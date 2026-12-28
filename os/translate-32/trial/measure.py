@@ -7,22 +7,24 @@ def launcher(who, turn):
     with side(who) as s:
         for start in ('first start', 'later start'):
             if start == 'first start': home()
-            begin, c0 = time.monotonic(), s.cpu(); seen = []
+            begin, c0 = time.monotonic(), s.cpu(); seen = []; blank = screen.pieces()
             log = open(f'{work}/launcher-{who}.log', 'w')
             p = s.start('cd /opt/itch && exec ./itch --no-sandbox --disable-gpu', stdout=log, stderr=log, env={'DISPLAY': ':7'})
             while (now := time.monotonic() - begin) < 15:
                 part = screen.part(*LOGO)
                 if not seen or part != seen[-1][1]: seen.append((now, part))
                 time.sleep(.005)
-            if p.poll() is not None or seen[-1][0] < .3: no_result(f'launcher {who}, {start}', f'ended: {p.poll()}, last change after {seen[-1][0]:.2f} s'); print(open(log.name).read()[-1500:]); break
+            if p.poll() is not None or sum(x != y for x, y in zip(blank, screen.pieces())) < 100: no_result(f'launcher {who}, {start}', f'ended: {p.poll()}, last change after {seen[-1][0]:.2f} s'); print(open(log.name).read()[-1500:]); break
             note(f'launcher, {start}: seconds until its first screen stands', who, seen[-1][0]); note(f'launcher, {start}: seconds of processor in 15 s', who, s.cpu() - c0)
             note(f'launcher, {start}: memory, MB', who, s.memory()); screen.save(f'{who}-{turn}-{start.split()[0]}')
             if start == 'later start':
                 key('mousemove', '640', '441', 'click', '1'); time.sleep(.6)
                 note('launcher: a key until it stands on the screen, ms', who, typing(screen, FIELD)); screen.save(f'{who}-{turn}-typed')
-            open(s.group + '/cgroup.kill', 'w').write('1'); p.wait()
-            # Killed, it leaves the lock that keeps a second one from starting.
-            sh(f'rm -f {old}/tmp/home/.config/itch/Singleton*')
+            # Ended as a person ends it: after a kill the next start showed nothing now and then, on both sides.
+            p.terminate()
+            try: note(f'launcher, {start}: ended in order', who, float(p.wait(8) is not None))
+            except subprocess.TimeoutExpired: no_result(f'launcher {who}, {start}', 'does not end when asked')
+            open(s.group + '/cgroup.kill', 'w').write('1'); p.wait(); time.sleep(.5)
             while open(s.group + '/cgroup.procs').read().strip(): time.sleep(.01)
     screen.close()
 
