@@ -787,7 +787,7 @@ def greeter(hc, renderer, target, rt, say):
         who = signs_in(a, l)
         say(ok and took > 0.9 and is_cover and who == mei, f"it does not draw: after {took:.1f} s the cover takes its place, and keys count, for the one who was picked: {l.words(n)}, {is_cover}, {who}")
         a.say(say="get_ready", change=2, picked=True, user=ann)
-        ok = until(lambda t: (t.get("chosen"), t["field"]) == (ann, True)) and hc.wait_for(is_its, 2, 0.02)
+        ok = until(lambda t: (t.get("chosen"), t.get("field")) == (ann, True)) and hc.wait_for(is_its, 2, 0.02)
         say(ok and hc.wait_for(lambda: l.words(n)[-1:] == [("drawn", 2)] and l.keys() == "take", 1, 0.01), f"and once it draws they count: {d.told()}, {l.words(n)}, {l.keys()}")
 
     # A service that comes and goes.
