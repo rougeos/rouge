@@ -44,6 +44,12 @@
 //   says `"locked"`: whether the screen is locked (T1781). And
 //   `"desktops":{"all":[1,3],"inSight":3}` (T629): the desktops of the bar's screen, from left to
 //   right, by numbers that are never used again. The program says `{"desktop":3}` to go to one.
+// - For the piece that draws the system's questions (`questions`, T1734), the state line also says
+//   `"question":{"mayShow":true,"hidden":0}`: false while no question may be seen (the lock), and
+//   `hidden` counts how often that began, so that one that was over before the line came is heard
+//   of too. With one up it also has `"up":"7"` and `"asked"`: whether the person's own press started the app. The program
+//   says `{"question":"up","number":"7","app":"…","token":"…"}`, then `"answered"` or `"down"`.
+//
 // - For the piece with `awake = yes` (`showsAwakeApps`; T868), the state line also says
 //   `"awake":[{"id":"org.example.Video","stopped":false}]`, the apps that keep the screen on or would
 //   if they were not stopped, and `"awakeUntil"` while the person's own hour runs, in milliseconds
@@ -82,6 +88,26 @@ import { log, shellFeed } from "@rouge-kit/react/platform";
 
 /** A system key the desktop acts on, by its name on the feed. */
 export type SystemKey = "volumeUp" | "volumeDown" | "mute" | "brightnessUp" | "brightnessDown" | "keyboardLightUp" | "keyboardLightDown" | "play" | "next" | "previous";
+
+/** What the compositor says of the system's question: whether one may be seen, the number of the one
+ *  that is up, and whether the person's own press asked for it. */
+export interface QuestionFeed {
+  readonly mayShow: boolean;
+  /** How often it has happened that none could be shown. */
+  readonly hidden: number;
+  readonly up: string | undefined;
+  readonly isAsked: boolean;
+  /** Its word on the last press it was asked about, by the piece's number for it. */
+  readonly judged?: { readonly press: number; readonly counts: boolean };
+}
+
+/** What the piece that draws the questions says of one. The token is a secret, never logged. */
+export type QuestionLine =
+  | { readonly question: "up"; readonly number: string; readonly app: string; readonly token: string | undefined }
+  /** A button was pressed: does the person's press count? `press` is the piece's own number for it. */
+  | { readonly question: "answered"; readonly number: string; readonly press: number }
+  /** `saved`: the person's yes is kept, and the app opens. */
+  | { readonly question: "down"; readonly number: string; readonly saved?: true };
 
 /** How the launcher's panel stands: on the screen or off it. */
 export type LauncherState = "opened" | "closed";
@@ -198,6 +224,8 @@ let canLock: boolean | undefined;
 const awakeListeners = new Set<(awake: Awake | undefined) => void>();
 let awake: Awake | undefined;
 const appsListeners = new Set<(told: ToldApps | undefined) => void>();
+const questionListeners = new Set<(feed: QuestionFeed | undefined) => void>();
+let question: QuestionFeed | undefined;
 let focus: FocusedApp | undefined;
 let capsLock: boolean | undefined;
 let launcher: LauncherState | undefined;
@@ -237,6 +265,25 @@ function publishAppsToStart(start: readonly string[]): void {
   }
   appsToStart = start;
   restoreListeners.forEach((listener) => listener(start));
+}
+
+function publishQuestion(next: QuestionFeed | undefined): void {
+  if (next?.mayShow === question?.mayShow && next?.hidden === question?.hidden && next?.up === question?.up && next?.isAsked === question?.isAsked && next?.judged?.press === question?.judged?.press) {
+    return;
+  }
+  question = next;
+  questionListeners.forEach((listener) => listener(next));
+}
+
+/** What a line says of the question, or undefined for one that says nothing of it. */
+function questionOf(value: unknown): QuestionFeed | undefined {
+  if (value === null || typeof value !== "object") {
+    return undefined;
+  }
+  const { mayShow, hidden, up, asked, judged } = value as { mayShow?: unknown; hidden?: unknown; up?: unknown; asked?: unknown; judged?: unknown };
+  const { press, counts } = (judged !== null && typeof judged === "object" ? judged : {}) as { press?: unknown; counts?: unknown };
+  return { mayShow: mayShow === true, hidden: typeof hidden === "number" ? hidden : 0, up: typeof up === "string" ? up : undefined, isAsked: asked === true,
+    judged: typeof press === "number" ? { press, counts: counts === true } : undefined };
 }
 
 function publishCanLock(value: boolean): void {
@@ -440,6 +487,9 @@ function openFeed(): void {
     if ("switcher" in message) {
       publishSwitcher(switcherOf(message.switcher));
     }
+    if ("question" in message) {
+      publishQuestion(questionOf(message.question));
+    }
     if ("restore" in message) {
       publishAppsToStart(appsToStartOf(message.restore));
     }
@@ -478,6 +528,7 @@ function openFeed(): void {
     publishCanLock(false);
     publishSwitcher(undefined);
     publishApps(undefined, "");
+    publishQuestion(undefined);
   });
 }
 
@@ -740,4 +791,29 @@ export function askForDesktop(desktop: number): void {
 /** Says whether motion is reduced, for all that the compositor moves. */
 export function sayMotion(isReduced: boolean): void {
   sayOfArea({ motion: isReduced ? "reduced" : "full" });
+}
+
+/** What the compositor says of the question now (undefined: it has no such words for this program),
+ *  and each change of it; returns the way to stop. */
+export function watchQuestionFeed(listener: (feed: QuestionFeed | undefined) => void): { readonly now: QuestionFeed | undefined; readonly stop: () => void } {
+  openFeed();
+  questionListeners.add(listener);
+  return { now: question, stop: () => questionListeners.delete(listener) };
+}
+
+/** Says a line about the question to a compositor that has said `question`; to any other, nothing: a
+ *  line it does not know ends what it hears from the program. Returns whether the line was
+ *  written. */
+export function sayOfQuestion(line: QuestionLine): boolean {
+  const fd = shellFeed();
+  if (fd === undefined || question === undefined) {
+    return false;
+  }
+  try {
+    writeSync(fd, `${JSON.stringify(line)}\n`);
+    return true;
+  } catch (e) {
+    log(`[shell-feed] the compositor could not be told of the question: ${(e as Error).message}`);
+    return false;
+  }
 }

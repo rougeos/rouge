@@ -5,7 +5,7 @@ status: in-progress
 owner: t1806-apps-again
 area: kit
 created: 2026-12-26
-updated: 2026-12-28T13:09Z
+updated: 2026-12-28T13:19Z
 parent: T426
 preview: canvas kit/t1806-offer: Desktop: the apps you had open
 ---
@@ -101,3 +101,4 @@ Lean: 1
 - 2026-12-28T11:55Z The offer is handed in: kit/t1806-notice dc77c41fa, run 52286575180 passed, hosted check 17 of 17 with four faults seen red. Left: the box and the setting.
 - 2026-12-28T12:47Z Handoff: kit/t1806-notice dc77c41fa is pushed and handed in (run 52286575180 passed), waiting to land.
   - Left: the box in Restart and Sign Out (check T2200's closing order first), then the setting. No job running.
+- 2026-12-28T13:19Z In the 59th build (kit/joint-59a); both whole runs started.

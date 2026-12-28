@@ -53,6 +53,8 @@ const NOT_MOVED = {
   // Places on a whole screen, and not spaces between things.
   "packages/lock-look/src/lockClock.tsx": { "py-[155px]": 1, "-my-[155px]": 1, "py-[116px]": 1, "-my-[116px]": 1 },
   "apps/shell-launcher/src/launcherPanel.tsx": { "px-[72px]": 1, "py-[96px]": 1 },
+  // 12 pt under the menu bar's 28, in a surface that is the whole screen.
+  "apps/shell-questions/src/questions.tsx": { "pt-10": 1 },
   // The page of an error that no app caught, clear of the window controls.
   "packages/react/src/uncaught.ts": { "pt: 48": 1 },
 };

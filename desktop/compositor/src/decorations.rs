@@ -573,6 +573,15 @@ impl Comp {
         }
     }
 
+    /// The person asks for `w` to close: by the red button, or by Alt-F4 (state.rs).
+    pub fn close_asked(&mut self, w: &Window) {
+        self.ping_window(w);
+        self.closed_by_person(w);
+        if let Some(tl) = w.toplevel() {
+            tl.send_close();
+        }
+    }
+
     /// A release while a frame's button is held: it acts if the pointer is
     /// still on it. True when the release was the held button's.
     pub fn frame_release(&mut self, button: u32, pos: Point<f64, Logical>) -> bool {
@@ -583,7 +592,6 @@ impl Comp {
         if self.frame_part(&w, pos) != Some(Part::Button(held.part)) {
             return true;
         }
-        let Some(tl) = w.toplevel().cloned() else { return true };
         match held.part {
             // What draws a window that shows it by itself can still close it (T662), also if it takes the
             // word back while the button is held.
@@ -594,11 +602,7 @@ impl Comp {
             CLOSE if self.holder(&w).is_some() => {
                 tracing::info!("close: window {} is held by a dialog by now: not closed", held.window);
             }
-            CLOSE => {
-                self.ping_window(&w);
-                self.closed_by_person(&w);
-                tl.send_close();
-            }
+            CLOSE => self.close_asked(&w),
             ZOOM => self.mode_zoom(&w),
             _ => {}
         }

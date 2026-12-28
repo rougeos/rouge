@@ -5,7 +5,7 @@ status: in-progress
 owner: t431-corners-on
 area: kit
 created: 2026-12-22
-updated: 2026-12-28T13:03Z
+updated: 2026-12-28T13:25Z
 ---
 
 ## Goal
@@ -147,3 +147,7 @@ And one thing a bar needs: which window has the focus (its app and its title), g
   - Found: in run 52293380799 the parts 2 and 5 broke off in the new step (a name that was gone), so the steps after it had not run at all.
   - Kit's x86_64 jobs of run 52293385541 are all green.
   - A trial reads every picture a check takes and says which looks at a pixel under the corners, to find checks that are green and test less.
+- 2026-12-28T13:25Z The hosted jobs on 0f13906a1.
+  - The new lines pass, 162 on both renderers and at every scale, six times over. Five faults put back one at a time are each caught by the line meant: square by default (the old default), "default" as off, a screen added square, the corners drawn over the lock's cover and the sign-in screen, the corners gone after the lock opens.
+  - The frame drawn in full at 1: pixman 0.49 ms with them, 0.48 without; gles 3.10 to 3.16 against 3.05 to 3.09. Two moves of the pointer damage 912 pixels either way.
+  - Two of kit's checks were green and tested less: they read the bare desktop's color at the screen's corner, which is black now (material, several-windows). They read it beside the corner (55a95ec17).
