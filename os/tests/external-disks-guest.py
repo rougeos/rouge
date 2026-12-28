@@ -883,6 +883,58 @@ def disc():
     eject("disc-eject", ANN, d, a)
     wait(lambda: of(ANN, "disks", a) is None, 10)
     say("disc-after", "ann's file", shown(of(ANN, "disks", a)))
+    # The tray is open now. The disc is put in, and the drive plugged in with it, again
+    # and again: what is on it is known a moment after it is there.
+    with open(f"{RUN}/disc-events", "w") as f:
+        events = subprocess.Popen(["udevadm", "monitor", "--kernel", "--udev", "--property", "--subsystem-match=block"], stdout=f)
+    seen = []
+    for _ in range(5):
+        seen.append(watched(lambda: tray(d, False))[1])
+        tray(d, True)
+        wait(lambda: "optical" not in json.dumps(state(ANN)), 10)
+    tray(d, False)
+    for _ in range(3):
+        d, file = watched(lambda: plugged_again(d))
+        seen.append(file)
+    events.terminate()
+    events.wait()
+    say("disc-first", "ann's file, each time from the first moment on", " | ".join(seen))
+    say("disc-events", "the kernel's events and udev's", " / ".join(disc_events(read(f"{RUN}/disc-events"))))
+
+
+def tray(d, is_open):
+    def ask():
+        fd = os.open(f"/dev/{d}", os.O_RDONLY | os.O_NONBLOCK)
+        try:
+            fcntl.ioctl(fd, 0x5309 if is_open else 0x5319)  # CDROMEJECT, CDROMCLOSETRAY
+            return True
+        except OSError:
+            return False  # somebody else has it open too
+        finally:
+            os.close(fd)
+    if wait(ask, 10) is None:
+        say("broken tray", "the tray", "not opened" if is_open else "not closed")
+
+
+def plugged_again(d):
+    """The drive's driver lets go of it and takes it up again."""
+    port = re.search(r".*/\d+-[\d.]+:[\d.]+(?=/)", os.path.realpath(f"/sys/block/{d}"))[0]
+    driver = os.path.realpath(f"{port}/driver")
+    for what in ("unbind", "bind"):
+        with open(f"{driver}/{what}", "w") as f:
+            f.write(os.path.basename(port))
+        wait(lambda: bool(glob.glob(f"{port}/host*/target*/*/block/*")) == (what == "bind"), 20)
+    return os.path.basename((glob.glob(f"{port}/host*/target*/*/block/*") or ["none"])[0])
+
+
+def disc_events(text):
+    """One line an event: who, when, what, the disk's number, and what is known of the disc."""
+    for event in text.split("\n\n"):
+        head = re.search(r"^(KERNEL|UDEV) *\[([\d.]+)\] (\w+)", event, re.M)
+        has = dict(line.split("=", 1) for line in event.splitlines() if "=" in line)
+        if head and has.get("DEVNAME", "").startswith("/dev/sr"):
+            known = [k for k in ("DISK_MEDIA_CHANGE", "DISK_EJECT_REQUEST", "ID_CDROM_MEDIA", "ID_CDROM_MEDIA_TRACK_COUNT_DATA", "ID_FS_TYPE") if k in has]
+            yield f"{head[1][0]} {head[2]} {has['DEVNAME'][5:]} {head[3]} {has.get('DISKSEQ')} {'+'.join(known)}"
 
 
 def bad():
