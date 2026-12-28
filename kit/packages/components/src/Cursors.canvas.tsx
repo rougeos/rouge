@@ -31,11 +31,6 @@ const MAC_LACKS: Partial<Record<Kind, string>> = {
 
 /** What is seen on Rouge's own desktop where it is not the kind's own shape. */
 const DESKTOP_LACKS: Partial<Record<Kind, string>> = {
-  "vertical-text": "the arrow: the set has no such cursor",
-  cell: "the arrow: the set has no such cursor",
-  move: "the arrow: the set has no such cursor",
-  "zoom-in": "the arrow: the set has no such cursor",
-  "zoom-out": "the arrow: the set has no such cursor",
   "col-resize": "the left and right arrows of ew-resize",
   "row-resize": "the up and down arrows of ns-resize",
 };
