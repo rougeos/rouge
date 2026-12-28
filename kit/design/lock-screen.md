@@ -236,6 +236,14 @@ A design round of 32 iterations in the live entry, "Lock screen (compare)", whic
 
 What the two moves cost, off screen on the owner's laptop at 1440 by 900 and scale 2, the machine busy with other work (medians, 2026-12-23, two rounds in turn with the older way, on the renderer's pin of that day): signing in 34 ms a frame, against 47 drawn again at every size; locking 37 against 48. In a window neither was measured. About half of the processor's part that is left goes to the desktop's windows, which are drawn again though nothing in them changes.
 
+**On the desktop itself (T2220, 2026-12-28).** The compositor moves the desktop and fades the locked screen over it, by its own clock; the locked screen's program grows and blurs what is on it (`desktop/compositor/README.md`, "The moves"; `apps/lock/src/useLockMove.ts`). Three things the design did not say:
+
+- **Turned round.** The order to lock while the screen opens, and the right password while it locks, turn the move round from where it is. It is over 0.6 s later.
+- **Waking has no move.** Only the time and the date fade in, in 0.3 s. A sleep, dark screens and another person's session lock at once.
+- **Without a graphics card**, or without the memory for the picture that is blurred, it is the fade alone, in the time of the move. With reduced motion that is 0.18 s.
+
+The sign-in screen has no move into the desktop yet.
+
 **The prompt's place (T1618, 2026-12-26).** Until then the person and the field were centered in the space under the time, as the owner had asked at 1440 by 900. Both places were then shown at the sizes of a laptop, a 24, 27 and 32 inch and an ultrawide display (the entry "Login screen: larger displays (compare)"). The owner: "Let's do the bottom option. Downside on large screen is that changing user is far away. But let's go with this for now. We'll tweak when it gets some use." So the other people's pictures stay at the top right, far from the field on a large display, to be looked at again after some use.
 
 Checked by `apps/prototypes/test/lock_screen.py`, without a GPU: the prompt's place, the bar, the people, their names and the keyboard's way through them; the clock's digits inside the box the scene draws the time from, frame by frame through a roll; the dots that stay in the field until the answer is there, and the refusal that empties it; signing in and locking again in the live entry, over the gold and over a wallpaper, with the field empty and focused while the flakes glide, also when the lock comes while the sign-in still moves. Not checked, and the owner's judgment: how the moves look, and a digit cut in the middle of its roll in the time the scene draws.
