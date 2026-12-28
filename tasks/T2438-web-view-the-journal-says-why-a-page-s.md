@@ -5,7 +5,7 @@ status: in-progress
 owner: t2418-web-door
 area: kit
 created: 2026-12-28
-updated: 2026-12-28T17:18Z
+updated: 2026-12-28T17:25Z
 parent: T2435
 ---
 
@@ -32,3 +32,4 @@ Asked for by the base system's coordinator on 2026-12-28, beside T2435.
 - 2026-12-28T16:58Z The brief's place does not work: the engine's error output is closed on purpose, so the engine says the reason over the line and the app prints it (go from kit-coordinator: closed list and a number, one line a stop, a bound of 20 a minute).
 - 2026-12-28T17:17Z Widened with the base's finding in T2435: the engine's main program can end by itself soon after its first picture. First its own end goes to the journal, then a page's; and a trial that starts it many times is to show the cause.
 - 2026-12-28T17:18Z Grown by kit-coordinator (T2435's finding): first the engine program's own end goes to the app's journal (signal or exit code, how long it ran), then the page's end; why 'the web engine is gone' is not in an image's journal; and hosted rounds to make the end happen.
+- 2026-12-28T17:25Z Built on kit/t2438-page-ended (106f35671): a page's end said over the line and written by the app (20 a minute at most), and the engine program's own end written by its minder with signal or code and how long it ran. Found: kit-run unsets KIT_WEB_ENGINE_ERRORS, so DL7's engine errors went nowhere (told os-coordinator). Three hosted jobs started: checks on arm64, 40 starts on arm64 and x86_64.

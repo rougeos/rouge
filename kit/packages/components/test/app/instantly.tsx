@@ -139,7 +139,7 @@ const Content: FC<ContentProps> = props => {
       <Beside role="none" testID={`beside-${id}`} style={{ w: ordinary }} />
       <Beside role="none" testID={`stir-${id}`} style={{ w: stir }} />
       <Listed role="none" style={{ h: listed }}>
-        <VirtualList items={ROWS} rowHeight={20} className="h-full w-full" getKey={(i) => i} renderRow={() => <Row role="none" />} />
+        <VirtualList items={ROWS} rowHeight={20} className="size-full" getKey={(i) => i} renderRow={() => <Row role="none" />} />
       </Listed>
       <Button testID={`one-${id}`} onPress={() => change("one", other)}>One</Button>
       <Button testID={`turned-${id}`} onPress={() => change("turned", other)}>Turned</Button>

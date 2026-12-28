@@ -26,7 +26,8 @@ Each of these is a fault that was put back and seen here:
 22. an Escape on an empty field that leaves the choice where it is;
 23. a choice that counts after a press of another button than the first;
 24. a letter for the next person under the picture of the one before;
-25. the setup of a new computer taken for this screen (T2432).
+25. the setup of a new computer taken for this screen (T2432);
+26. a level told of a key that no desktop's program has.
 
 What this cannot try, and an image's test has to: that the service takes the compositor of the
 sign-in screen for what it is, and that the session it starts comes to the front."""
@@ -447,6 +448,12 @@ def program(hc, renderer, target, rt, say, right, everyone):
         of = lambda t: {k: t.get(k) for k in ("people", "chosen", "step", "why", "check", "typed")}
         say(of(d.told()) == {"people": everyone, "chosen": mei, "step": None, "why": None, "check": "ready", "typed": 0},
             f"the lock's program is told the people, who is chosen, and nothing else of them: {of(d.told())}")
+
+        # The volume's keys: they are for the program of somebody's desktop, and there is none here (T2219).
+        n = len(d.lines())
+        hc.press(ctl, 115, 114, 113)
+        time.sleep(0.4)
+        say(d.lines()[n:] == [], f"a key for the volume types nothing and tells it nothing: {d.lines()[n:]}")
 
         # Its choice counts after a press on it, once, and only for one of the list.
         d.says({"choose": tom})

@@ -1,13 +1,15 @@
 // The compositor's line to this program (T2218; desktop/compositor/src/lock_program.rs says all of it).
-// It tells the lock's whole state at each change, how many characters are typed and never which. This
-// program says that it has drawn a state, that its button for Return was pressed, and at the sign-in screen
-// which person was. There is no word that opens the screen, here or there.
+// It tells the lock's whole state at each change, how many characters are typed and never which, and
+// between the states what a key for the volume or a light has just made of it (T2219). This program says
+// that it has drawn a state, that its button for Return was pressed, and at the sign-in screen which person
+// was. There is no word that opens the screen, here or there.
 //
 // A line that is not understood is left out, and nothing is drawn for it: the compositor then has no
-// answer, and shows its cover. Of several that come together the newest state alone is read. What the line
-// says is never written to a log.
+// answer, and shows its cover. Of several that come together the newest state alone is read, and the newest
+// level. What the line says is never written to a log.
 import { Socket } from "node:net";
 import { log, shellLock } from "@rouge-kit/react/platform";
+import type { SystemChange } from "@rouge-kit/shell-menubar/overlay";
 import { cleaned } from "@rouge-kit/system";
 
 //
@@ -107,12 +109,14 @@ const VERSION = 1;
 const TYPED_MOST = 13;
 /** In a state's text. (In a name the quotes would be escaped.) */
 const IS_TYPED = /"typed":[1-9]/;
+const IS_LEVEL = /"level":"/;
 
 //
 // The line.
 //
 
 const listeners = new Set<(state: LockState) => void>();
+const levelListeners = new Set<(change: SystemChange) => void>();
 let state: LockState | undefined;
 let typings = 0;
 let socket: Socket | undefined;
@@ -195,6 +199,15 @@ function wordsOf(text: string): Record<string, unknown> | undefined {
   }
 }
 
+/** What a line says of a level, from 0 to 10,000; undefined for one that says nothing of it. */
+function changeOf({ level: kind, at, muted }: Record<string, unknown>): SystemChange | undefined {
+  if (!isCount(at) || at > 10_000 || typeof muted !== "boolean") {
+    return undefined;
+  }
+  const level = at / 10_000;
+  return kind === "volume" ? { kind, level, isMuted: muted } : kind === "brightness" || kind === "keyboard" ? { kind, level } : undefined;
+}
+
 function openLine(): void {
   const fd = shellLock();
   if (socket || fd === undefined) {
@@ -218,6 +231,7 @@ function openLine(): void {
       return;
     }
     typings += lines.filter(text => IS_TYPED.test(text)).length;
+    const level = lines.findLast(text => IS_LEVEL.test(text));
     let next: LockState | undefined;
     while (next === undefined && lines.length > 0) {
       const line = wordsOf(lines.pop()!);
@@ -227,6 +241,10 @@ function openLine(): void {
       const told = next;
       state = told;
       listeners.forEach(listener => listener(told));
+    }
+    const change = level === undefined ? undefined : changeOf(wordsOf(level) ?? {});
+    if (change) {
+      levelListeners.forEach(listener => listener(change));
     }
   });
   // The compositor ends this program, or is gone itself.
@@ -238,6 +256,13 @@ export function watchLock(listener: (state: LockState) => void): { readonly now:
   openLine();
   listeners.add(listener);
   return { now: state, stop: () => listeners.delete(listener) };
+}
+
+/** Each time a key has changed a level, as it stands then (an event, not a state); returns the way to stop. */
+export function watchLevel(listener: (change: SystemChange) => void): () => void {
+  openLine();
+  levelListeners.add(listener);
+  return () => levelListeners.delete(listener);
 }
 
 const say = (line: object): void => void socket?.write(`${JSON.stringify(line)}\n`);

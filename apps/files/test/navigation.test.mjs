@@ -45,7 +45,7 @@ await build({
     name: "navigation",
     setup(b) {
       b.onResolve({ filter: /^(navigation-host|@rouge-kit\/react|\.\/(?:files|fileDialogs)\.tsx)$/ }, ({ path, importer }) =>
-        path === "navigation-host" || importer.endsWith("/startFiles.tsx") ? { path: "host", namespace: "test" } : undefined);
+        path === "navigation-host" || /\/(?:startFiles|filesWindow)\.tsx$/.test(importer) ? { path: "host", namespace: "test" } : undefined);
       b.onLoad({ filter: /.*/, namespace: "test" }, () => ({
         resolveDir: app,
         contents: `

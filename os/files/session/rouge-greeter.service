@@ -32,7 +32,11 @@ SystemCallErrorNumber=EPERM
 
 Type=notify
 NotifyAccess=main
-# Stand-in until the compositor has its greeter mode: locked, with no shell.
+# In a session of this class the compositor lists the people and signs one in
+# (T2326): its cover has the chosen person's sign-in name and the password's
+# field. --no-shell-folders keeps the program that draws a person's locked
+# screen away: it knows no list of people yet, and would lie over the cover
+# without saying who is chosen (T2398).
 ExecStart=/usr/libexec/rouge-compositor --start locked --no-shell-folders --cursor-theme /usr/share/icons/rouge
 Restart=always
 RestartSec=200ms

@@ -193,8 +193,9 @@ const WindowPage: FC = () => {
     <Page>
       {/* Return puts a text on the clipboard, for the launcher's check of `native.copy`. */}
       <Field testID="sh-field" keys={["Enter"]} onKeyDown={() => void native.copy("from a window").then(setIsTaken)} />
-      <Clock role="status" testID="sh-copied">{String(isTaken)}</Clock>
       <Button testID="sh-press" role="button" aria-label={`pressed ${count}`} onPress={press} />
+      {/* Last: the button above has its place under the surfaces (menubar.py, shell.py). */}
+      <Clock role="status" testID="sh-copied">{String(isTaken)}</Clock>
     </Page>
   );
 };

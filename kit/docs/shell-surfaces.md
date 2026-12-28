@@ -183,6 +183,16 @@ A `Menu`, a `MenuBar` or a `ContextMenu` in a `<ShellSurface>` is written as in 
   by Left and Right, as in a window. After Left or Right with the pointer off the bar, the pointer opens
   another title's menu only once something was pressed again: the compositor takes such a menu for what
   was chosen (T2389).
+- **Menus side by side are one row** inside a `MenuRow`, as the desktop's menu bar is (T1790). While one is
+  open, Left and Right close it and open the next as it is seen, round at the ends. Each `Menu` and
+  `MenuBar` inside takes its place by itself. What opens something else takes one with `useMenuRowStop`, as
+  the clock does for the Control Center.
+  - An arrow held down goes one step: the next menu is a surface of its own, which gets no repeats of a key
+    that was pressed before it came.
+  - A menu whose first row is a slider opens with no row chosen, and the arrows go on along the row. Down
+    chooses the slider, and then they move it.
+  - The Control Center has the focus on itself, and the arrows go on, until Down or Tab goes in to its
+    first tile. From then on they are its own. Escape closes it from anywhere in it.
 - **It goes with its surface**: when the surface is removed, made again or closed by the display
   server with a menu open, the menu closes first and the keyboard goes back to the window.
 - **A screen reader reads it** (T535): its items, the row the arrows are on, and it can press one. In the
@@ -333,7 +343,9 @@ on), and each system key is a line of its own, `{"key":"volumeUp","repeat":false
 `volumeUp`, `volumeDown`, `mute`, `micMute`, `brightnessUp`, `brightnessDown`,
 `keyboardLightUp`, `keyboardLightDown`, `play`, `next` and `previous`; a key line is an event,
 not a state, so every one comes, in order, and a held level repeats from the compositor
-(`"repeat":true`). While a piece takes them, no app gets those keys.
+(`"repeat":true`). While a piece takes them, no app gets those keys. While the screen is locked its state
+line has `"levels":true` too, and it says what a key made of a level,
+`{"level":"volume","at":4375,"muted":false}` (`sayLevel`; T2219): the locked screen shows it.
 
 The one piece that also declares `locksScreen` (the menu bar; `may_lock = yes` in its piece file,
 T1516) has `"canLock"` in its state line: `true` while a person's order to lock the screen is taken,
@@ -522,6 +534,10 @@ useEffect(() => {
   void surfacesHanded().then(({ isHanded }) => { if (isHanded) sayDrawn(state.number); });
 }, [state.number]);
 ```
+
+Between the states the line says how loud or how bright it is after a key for that (`watchLevel`; T2219). The
+pill for it is the menu bar's own, `OverlayPill` of `@rouge-kit/shell-menubar/overlayPill`. It is an event,
+which is not answered.
 
 `surfacesHanded()` answers when every surface of the program has given the display server the picture
 of all that was rendered before the call, seen or not. `presentedIn` waits for a picture to be on the

@@ -7,7 +7,7 @@
 // display and of the keyboard's light, as the power service answers a key (T1262). The microphone
 // and the output come later (kit/docs/proposals/bar-center-piece.md), and the now-playing
 // indicator after them.
-import { BAR_HEIGHT } from "./topBar.tsx";
+import { PLAIN_BAR } from "./barShape.ts";
 
 //
 // Types.
@@ -20,6 +20,14 @@ export type SystemChange =
   | { readonly kind: "volume"; readonly level: number; readonly isMuted: boolean }
   | { readonly kind: "brightness"; readonly level: number }
   | { readonly kind: "keyboard"; readonly level: number };
+
+/** A place in points: its start and top, its width and height. */
+export interface OverlayBox {
+  readonly x: number;
+  readonly y: number;
+  readonly w: number;
+  readonly h: number;
+}
 
 /** How a grow or a fade runs: its time in milliseconds, and a spring's bounce. */
 export interface OverlayGrow {
@@ -42,7 +50,7 @@ export const OVERLAY_PILL = { w: 232, h: 44, gap: 8 } as const;
 /** The surface's thickness: the bar's 28 and, under it, the room for what grows out of the
  *  middle: the now-playing panel's 8 + 90 (the proposal's section 3), the larger of the two, so
  *  that the surface is measured at its final size. Only the bar's 28 is kept from windows. */
-export const BAR_SURFACE_HEIGHT = BAR_HEIGHT + 8 + 90;
+export const BAR_SURFACE_HEIGHT = PLAIN_BAR.height + 8 + 90;
 
 /** How the pill grows and goes back: the now-playing motion as the owner settled it (T313,
  *  2026-12-21: "0.3s is the right duration, with bounce 0.15 and 50% overlap"), which T344 took
@@ -81,7 +89,7 @@ export const LIGHT_STEP_BPS = 625;
 /** Where the pill rests, and where it grows from and goes back to in the bar (half its size, in the
  *  bar's middle, behind the camera housing where there is one), on a surface of this width with a bar
  *  of this height. */
-export const overlayBoxes = (width: number, barHeight: number) => {
+export const overlayBoxes = (width: number, barHeight: number): { readonly rest: OverlayBox; readonly start: OverlayBox } => {
   const { w, h, gap } = OVERLAY_PILL;
   const x = Math.round((width - w) / 2);
   return { rest: { x, y: barHeight + gap, w, h }, start: { x: x + w / 4, y: (barHeight - h / 2) / 2, w: w / 2, h: h / 2 } };

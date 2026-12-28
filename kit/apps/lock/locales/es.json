@@ -333,7 +333,7 @@
       "source": "Sign In",
       "where": [
         "src/lockPassword.tsx:146",
-        "src/lockScreen.tsx:67"
+        "src/lockScreen.tsx:68"
       ],
       "state": "draft",
       "translation": "Iniciar sesión"
@@ -341,7 +341,7 @@
     "TVjQaWt2": {
       "source": "Lock Screen",
       "where": [
-        "src/lockScreen.tsx:67"
+        "src/lockScreen.tsx:68"
       ],
       "state": "draft",
       "translation": "Pantalla de bloqueo"
@@ -349,7 +349,7 @@
     "YQsxQBYC": {
       "source": "{$time}, {$date}",
       "where": [
-        "src/lockScreen.tsx:73"
+        "src/lockScreen.tsx:74"
       ],
       "state": "draft",
       "translation": "{$time}, {$date}"
