@@ -15,6 +15,8 @@ use std::time::Duration;
 
 use tokio::time::Instant;
 
+use crate::messages::Cable;
+
 /// The places of rouge-cable-write.
 pub const SLOTS: usize = 8;
 /// When an address is asked for again, after the cable went in (a switch that
@@ -52,6 +54,54 @@ impl Card {
 pub struct Look {
     pub cards: Vec<Card>,
     pub unread: HashSet<String>,
+}
+
+/// What the cables come to, as the state file says them (com.rougeos.Network).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Wired {
+    /// The furthest of the cards: joined is one with an address that reaches
+    /// further than its cable.
+    pub cable: Cable,
+    /// Of each cable that is joined: another one after each time.
+    pub joins: Vec<String>,
+}
+
+impl Default for Wired {
+    fn default() -> Wired {
+        Wired { cable: Cable::None, joins: Vec::new() }
+    }
+}
+
+/// Each card's part of that, over the looks: one that cannot be read keeps its
+/// own.
+#[derive(Default)]
+pub struct Wires {
+    cards: HashMap<String, (u32, Cable, Option<u64>)>,
+    joined: u64,
+}
+
+impl Wires {
+    pub fn look(&mut self, look: &Look) -> Wired {
+        self.cards.retain(|name, _| look.unread.contains(name) || look.cards.iter().any(|c| c.name == *name));
+        for card in &look.cards {
+            let far = match (card.has_carrier, card.addresses.is_empty()) {
+                (false, _) => Cable::Unplugged,
+                (true, true) => Cable::Joining,
+                (true, false) => Cable::Joined,
+            };
+            let before = self.cards.get(&card.name).filter(|(number, ..)| *number == card.number).and_then(|c| c.2);
+            let join = (far == Cable::Joined).then(|| {
+                before.unwrap_or_else(|| {
+                    self.joined += 1;
+                    self.joined
+                })
+            });
+            self.cards.insert(card.name.clone(), (card.number, far, join));
+        }
+        let mut joins: Vec<u64> = self.cards.values().filter_map(|c| c.2).collect();
+        joins.sort_unstable();
+        Wired { cable: self.cards.values().map(|c| c.1).max().unwrap_or(Cable::None), joins: joins.iter().map(|j| format!("cable {j}")).collect() }
+    }
 }
 
 /// What rouge-cable-write is asked.

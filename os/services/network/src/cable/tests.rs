@@ -226,3 +226,25 @@ fn a_refused_asking_for_a_silent_router_is_tried_again() {
     assert_eq!(bed.at(64, &cards), [Ask::Again { card: 2 }]);
     assert_eq!(bed.at(65, &cards), []);
 }
+
+#[test]
+fn the_word_is_the_furthest_card_s_and_each_join_is_another() {
+    let mut wires = Wires::default();
+    let mut look = |cards: &[Card], unread: &[&str]| {
+        let wired = wires.look(&Look { cards: cards.to_vec(), unread: unread.iter().map(|n| n.to_string()).collect() });
+        (wired.cable, wired.joins)
+    };
+    assert_eq!(look(&[], &[]), (Cable::None, vec![]));
+    let out = card(2, "enp1", false, &[]);
+    assert_eq!(look(std::slice::from_ref(&out), &[]), (Cable::Unplugged, vec![]));
+    assert_eq!(look(&[out.clone(), card(3, "enp2", true, &[])], &[]).0, Cable::Joining);
+    let joined = card(3, "enp2", true, &[V6]);
+    let (cable, first) = look(&[out.clone(), joined.clone()], &[]);
+    assert_eq!((cable, first.len()), (Cable::Joined, 1));
+    // More addresses are no other join, and a card that cannot be read stays.
+    assert_eq!(look(&[out.clone(), card(3, "enp2", true, &[V6, V4])], &[]).1, first);
+    assert_eq!(look(std::slice::from_ref(&out), &["enp2"]), (Cable::Joined, first.clone()));
+    look(&[out.clone(), card(3, "enp2", false, &[])], &[]);
+    let (_, again) = look(&[out, joined], &[]);
+    assert!(again.len() == 1 && again != first);
+}

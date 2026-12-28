@@ -234,7 +234,7 @@ fn watched(name: &str, link: Option<String>, slot: Option<&str>, refused: &'stat
             }
         });
         let places = Places { sys: folder.clone(), files, program, router: folder.join("no-router"), is_test: false };
-        tokio::spawn(watch(bus, places, Some(heard)));
+        tokio::spawn(watch(bus, places, Some(heard), tokio::sync::watch::channel(None).0));
         if ends {
             server.emit_signal(None::<()>, "/a", "org.freedesktop.DBus.Properties", "PropertiesChanged", &()).await.unwrap();
             tokio::time::sleep(Duration::from_millis(50)).await;

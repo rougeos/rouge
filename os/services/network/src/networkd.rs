@@ -15,10 +15,11 @@ use futures_lite::StreamExt;
 use serde::Deserialize;
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::UnixStream;
+use tokio::sync::watch::Sender;
 use tokio::time::Instant;
 use zbus::{Connection, MatchRule, MessageStream};
 
-use crate::cable::{Ask, Cables, Card, Look, SLOTS, Silent};
+use crate::cable::{Ask, Cables, Card, Look, SLOTS, Silent, Wired, Wires};
 use crate::online;
 
 /// There while this computer's cables are networkd's (the word `cable`).
@@ -227,8 +228,9 @@ struct Places {
     is_test: bool,
 }
 
-/// For as long as the service runs. `socket`: the bus's.
-pub async fn run(bus: Connection, socket: &str) {
+/// For as long as the service runs. `socket`: the bus's. `said` hears what the
+/// cables come to, from the first look that says it.
+pub async fn run(bus: Connection, socket: &str, said: Sender<Option<Wired>>) {
     // On a connection of its own, on which nothing is asked: the library reads
     // no more of one whose queue is full, answers and calls included.
     let listening = match UnixStream::connect(socket).await {
@@ -244,11 +246,12 @@ pub async fn run(bus: Connection, socket: &str) {
         rouge_peer::log!("rouge-network: not told when a cable changes: looked at every {} s", POLL.as_secs());
     }
     let places = Places { sys: SYS.into(), files: FILES.into(), program: PROGRAM.into(), router: ROUTER.into(), is_test: std::env::var_os("ROUGE_CABLE_TEST").is_some() };
-    watch(bus, places, heard).await
+    watch(bus, places, heard, said).await
 }
 
-async fn watch(bus: Connection, places: Places, mut heard: Option<MessageStream>) {
+async fn watch(bus: Connection, places: Places, mut heard: Option<MessageStream>, said: Sender<Option<Wired>>) {
     let mut cables = Cables::default();
+    let mut wires = Wires::default();
     let mut silent = Silent::default();
     let mut router_due = Instant::now();
     let mut router_missed = 0;
@@ -257,7 +260,12 @@ async fn watch(bus: Connection, places: Places, mut heard: Option<MessageStream>
         // None: until something is heard.
         let mut wake = heard.is_none().then(|| Instant::now() + POLL);
         let look = match cards(&bus, &places.sys, places.is_test).await {
-            Some(look) => slots(&places.files).map(|slots| (look, slots)),
+            // What is said of them does not wait for the files.
+            Some(look) => {
+                let wired = Some(wires.look(&look));
+                said.send_if_modified(|said| std::mem::replace(said, wired) != *said);
+                slots(&places.files).map(|slots| (look, slots))
+            }
             None => None,
         };
         match look {

@@ -65,6 +65,9 @@ type Security (open, password, enterprise, other)
 # No file: not known. That is not "no network". The folder is there from the
 # computer's start and stays while the service is stopped or starts again:
 # where there is no folder, this computer has no network service.
+# Where the cables are networkd's (specs/42-networks.md, section 2.2): no file
+# until the cables are known, or 5 s after the service's start; then `none`
+# until they are. Later, when networkd does not answer, the last words stay.
 type State (
   # 1. With another number, take the file for "not known".
   version: int,
@@ -114,8 +117,16 @@ type State (
 #   online: a server of ours answers
 type Internet (offline, unknown, sign_in, no_internet, online)
 
-#   none: no port. unplugged. joining: plugged in, no address yet. joined.
-# With several ports, the one that is furthest.
+# The computer's cables, the furthest of them: joined over joining over
+# unplugged over none. With several cables one word.
+#   none: no wired port now.
+#   unplugged: a port, and no cable or nothing at its other end.
+#   joining: something at the other end, and no address yet that reaches
+#     further than the cable. It can stay so for good, where nobody gives
+#     out addresses: there is no word for "no address" yet, so do not show
+#     it as a wait that ends.
+#   joined: the port has such an address, IPv4 or IPv6. It says nothing of
+#     the internet: that is `internet`.
 type Cable (none, unplugged, joining, joined)
 
 type Wifi (

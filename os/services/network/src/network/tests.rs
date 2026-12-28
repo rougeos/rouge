@@ -503,6 +503,10 @@ fn bed_in(folder: PathBuf, prepare: impl FnOnce(&mut World) + Send + 'static) ->
 }
 
 fn bed_of(folder: PathBuf, at: Arc<Mutex<Option<u32>>>, prepare: impl FnOnce(&mut World) + Send + 'static) -> Bed {
+    bed_wired(folder, at, None, prepare)
+}
+
+fn bed_wired(folder: PathBuf, at: Arc<Mutex<Option<u32>>>, wired: Option<watch::Receiver<Option<Wired>>>, prepare: impl FnOnce(&mut World) + Send + 'static) -> Bed {
     let _ = std::fs::create_dir(folder.join("area"));
     let (shown, seen) = (at.clone(), at.clone());
     let hub = Arc::new(Hub::new(move || shown.lock().unwrap().map(|uid| AtScreen { uid, class: "user".into() })));
@@ -518,7 +522,7 @@ fn bed_of(folder: PathBuf, at: Arc<Mutex<Option<u32>>>, prepare: impl FnOnce(&mu
             let file = StateFile::new(&place).unwrap();
             let folders = Folders { accounts: place.join("accounts"), sys: place.join("sys") };
             let people = People::new(place.join("state"), folders);
-            let ended = serve(&shared, file, people, client, &place.join("area"), &place.join("online"), None).await;
+            let ended = serve(&shared, file, people, client, &place.join("area"), &place.join("online"), None, wired).await;
             rouge_peer::log!("the service ended: {ended:?}");
         });
     });
@@ -2396,4 +2400,36 @@ fn a_check_comes_not_too_soon_after_the_last() {
         assert_eq!(reply.join().unwrap(), SIGN_IN);
     });
     assert_eq!((internet(&bed.state()), &bed.state()["cable"]), ((Some("sign_in"), true), &"joined".into()));
+}
+
+fn cable_joined() -> Option<Wired> {
+    Some(Wired { cable: Cable::Joined, joins: vec!["cable 1".into()] })
+}
+
+/// A service whose cables are networkd's, and what stands for its watch.
+fn wired_bed(name: &str) -> (Bed, watch::Sender<Option<Wired>>) {
+    let (said, wired) = watch::channel(None);
+    (bed_wired(people(name).0, Arc::new(Mutex::new(Some(1000))), Some(wired), |_| {}), said)
+}
+
+#[test]
+fn no_file_before_the_cables_are_known() {
+    let (bed, said) = wired_bed("cables-soon");
+    std::thread::sleep(CABLES_TIME / 2);
+    assert_eq!(bed.state(), Json::Null);
+    said.send(cable_joined()).unwrap();
+    let first = bed.until("there", |s| !s.is_null());
+    assert_eq!((first["cable"].as_str(), first["internet"].as_str()), (Some("joined"), Some("unknown")));
+}
+
+#[test]
+fn a_networkd_that_says_nothing_does_not_take_the_file_away() {
+    let began = std::time::Instant::now();
+    let (bed, said) = wired_bed("cables-never");
+    let first = bed.until("there", |s| !s.is_null());
+    assert!(began.elapsed() >= CABLES_TIME);
+    assert_eq!((first["cable"].as_str(), first["wifi"]["on"].as_bool()), (Some("none"), Some(true)));
+    // It answers after all.
+    said.send(cable_joined()).unwrap();
+    bed.until("joined by cable", |s| s["cable"] == "joined");
 }

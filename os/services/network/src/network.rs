@@ -17,9 +17,11 @@ use std::sync::mpsc::SyncSender;
 use std::time::Duration;
 
 use tokio::io::unix::AsyncFd;
+use tokio::sync::watch;
 use tokio::task::JoinHandle;
 use tokio::time::Instant;
 
+use crate::cable::Wired;
 use crate::file::{Count, StateFile, since_start};
 use crate::hub::{Hub, Order};
 use crate::manager::{self, Fault, Heard, Lock, Manager, New, Picture, Point, Profile, Radio, Step};
@@ -29,6 +31,8 @@ use crate::online::{self, Found};
 use crate::people::{Account, People};
 use crate::screen::{Changes, Who};
 
+/// So long after the start the file waits for the cables.
+const CABLES_TIME: Duration = Duration::from_secs(if cfg!(test) { 2 } else { 5 });
 const SOCKET: &str = "/run/dbus/system_bus_socket";
 /// The protected store. Mounted: what is saved is there at the next start.
 const AREA: &str = "/var/lib/rouge/area";
@@ -192,6 +196,9 @@ struct Network<'a> {
     area: &'a Path,
     /// Where rouge-online listens.
     online: PathBuf,
+    wired: Option<watch::Receiver<Option<Wired>>>,
+    /// Until then no file is written while the cables are not known.
+    cables_until: Option<Instant>,
     people: People,
     /// Who is at the screen, once Wi-Fi is as they left it.
     person: Option<u32>,
@@ -251,17 +258,30 @@ pub async fn run(hub: &Hub, file: StateFile, people: People) -> io::Result<()> {
     let bus = zbus::connection::Builder::unix_stream(stream).build().await.map_err(|_| io::Error::other("the bus does not take the service"))?;
     // The wired cards are networkd's on this computer: looked after beside
     // what NetworkManager does.
-    if Path::new(networkd::WORD).exists() {
-        tokio::spawn(networkd::run(bus.clone(), SOCKET));
-    }
+    let wired = Path::new(networkd::WORD).exists().then(|| {
+        let (said, wired) = watch::channel(None);
+        tokio::spawn(networkd::run(bus.clone(), SOCKET, said));
+        wired
+    });
     let changes = Changes::new();
     if changes.is_none() {
         rouge_peer::log!("rouge-network: not told when another person comes to the screen: looked at every {} s", PERSON_AGAIN.as_secs());
     }
-    serve(hub, file, people, bus, Path::new(AREA), Path::new(online::SOCKET), changes).await
+    serve(hub, file, people, bus, Path::new(AREA), Path::new(online::SOCKET), changes, wired).await
 }
 
-pub async fn serve(hub: &Hub, file: StateFile, people: People, bus: zbus::Connection, area: &Path, online: &Path, changes: Option<AsyncFd<Changes>>) -> io::Result<()> {
+/// `wired`: where the cables are networkd's, what its watch says of them.
+#[allow(clippy::too_many_arguments)]
+pub async fn serve(
+    hub: &Hub,
+    file: StateFile,
+    people: People,
+    bus: zbus::Connection,
+    area: &Path,
+    online: &Path,
+    changes: Option<AsyncFd<Changes>>,
+    wired: Option<watch::Receiver<Option<Wired>>>,
+) -> io::Result<()> {
     let (manager, mut heard) = Manager::new(bus).await.map_err(|e| io::Error::other(format!("the bus: {e}")))?;
     let mut me = Network {
         hub,
@@ -269,6 +289,8 @@ pub async fn serve(hub: &Hub, file: StateFile, people: People, bus: zbus::Connec
         file,
         area,
         online: online.into(),
+        cables_until: wired.as_ref().map(|_| Instant::now() + CABLES_TIME),
+        wired,
         people,
         person: None,
         said: None,
@@ -315,11 +337,22 @@ pub async fn serve(hub: &Hub, file: StateFile, people: People, bus: zbus::Connec
             }
             // How things are is read before anything is said of it.
             () = check_ends(&mut me.check) => me.must_read = true,
+            () = cables_change(&mut me.wired) => me.must_read = true,
             // Looked at in each turn.
             () = screen_changes(changes.as_ref()) => {}
             () = tokio::time::sleep_until(wake.unwrap_or_else(Instant::now)), if wake.is_some() => {}
         }
     }
+}
+
+/// Until the cables come to something else; for ever where nobody says it.
+async fn cables_change(wired: &mut Option<watch::Receiver<Option<Wired>>>) {
+    if let Some(wired) = wired
+        && wired.changed().await.is_ok()
+    {
+        return;
+    }
+    std::future::pending().await
 }
 
 /// Until the check under way is over; for ever when there is none.
@@ -528,13 +561,26 @@ impl Network<'_> {
     async fn read(&mut self) {
         self.must_read = false;
         match self.manager.read().await {
-            Ok(now) => {
+            Ok(mut now) => {
+                self.wire(&mut now);
                 self.checked.take_if(|c| c.joins != now.joins());
                 self.now = Some(now);
                 self.note();
             }
             Err(e) => self.lose(&e),
         }
+    }
+
+    /// Puts what the cables are in the place of what NetworkManager says of
+    /// them, which holds none then.
+    fn wire(&mut self, now: &mut Picture) {
+        let Some(wired) = &mut self.wired else { return };
+        let wired = wired.borrow_and_update().clone().unwrap_or_default();
+        // Whether a cable's traffic costs, nobody says yet.
+        if wired.cable == Cable::Joined {
+            now.metered = None;
+        }
+        (now.cable, now.cable_joins) = (Some(wired.cable), wired.joins);
     }
 
     /// Looks, acts, and says how things are.
@@ -554,6 +600,10 @@ impl Network<'_> {
                 // computer has slept.
                 self.fault = None;
                 self.forget_check();
+                self.must_read = true;
+            }
+            // Before anything is said of them, however the turn began.
+            if self.wired.as_ref().is_some_and(|w| w.has_changed().unwrap_or(false)) {
                 self.must_read = true;
             }
             if self.must_read {
@@ -1367,7 +1417,7 @@ impl Network<'_> {
         let until = self.waits.iter().map(|w| w.until).chain(self.looks().map(|(_, until)| until)).chain(check);
         let all = join.chain(until.map(Some)).chain([look, self.read_again, self.person_again, self.must_read.then(Instant::now)]);
         // Never at once: whatever is late is tried a little later again.
-        all.flatten().min().map(|at| at.max(Instant::now() + Duration::from_millis(20)))
+        all.chain([self.cables_until]).flatten().min().map(|at| at.max(Instant::now() + Duration::from_millis(20)))
     }
 
     // ---- What is said ----
@@ -1379,7 +1429,18 @@ impl Network<'_> {
             self.hindered = hindrance;
             self.hub.hinder(hindrance);
         }
-        let state = self.state();
+        // No file before the cables are known, for a while: it carries the
+        // Wi-Fi too, which a networkd that never answers must not take away.
+        if let Some(until) = self.cables_until {
+            let is_known = self.wired.as_ref().is_some_and(|w| w.borrow().is_some());
+            if is_known || until <= Instant::now() {
+                self.cables_until = None;
+                if !is_known {
+                    rouge_peer::log!("rouge-network: networkd has not said how the cables are: said as none until it does");
+                }
+            }
+        }
+        let state = if self.cables_until.is_none() { self.state() } else { None };
         let internet = state.as_ref().map(|s| s.internet);
         self.file.say(state)?;
         let is_look_over = std::mem::take(&mut self.is_look_over);
