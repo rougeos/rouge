@@ -6,7 +6,7 @@
       "where": [
         "src/appGrid.tsx:53",
         "src/launcherField.tsx:96",
-        "src/launcherResults.tsx:57"
+        "src/launcherResults.tsx:55"
       ],
       "state": "draft",
       "translation": "Applications"
@@ -49,7 +49,7 @@
     "kx0s-nyQ": {
       "source": "Results",
       "where": [
-        "src/launcherResults.tsx:56"
+        "src/launcherResults.tsx:54"
       ],
       "state": "draft",
       "translation": "Résultats"
@@ -57,7 +57,7 @@
     "WtWFJ-Mv": {
       "source": "In {$name}",
       "where": [
-        "src/launcherResults.tsx:64"
+        "src/launcherResults.tsx:62"
       ],
       "state": "draft",
       "translation": "Dans {$name}"
