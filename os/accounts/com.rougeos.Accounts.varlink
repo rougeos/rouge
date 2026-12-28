@@ -189,12 +189,16 @@ type Account (
 # (ResetPassword); password_by_administrator_begun, one began to and it was not
 # finished, so their password is the one before; password_by_recovery_key, it was
 # set with their recovery key; password_by_repair, it was set by a repair of the
-# computer; recovery_key_used, somebody signed in or unlocked the screen with their
-# recovery key; new_recovery_key; protection_on; protection_off;
-# protection_by_repair, the administrators' key to their folder was of no use any
-# more and the computer ended it, so advanced protection is on and their recovery key
-# is the one before. For a word that you do not know, say that something about their
-# password or recovery key changed.
+# computer; own_password, one of their own was set in the place of one that an
+# administrator had or may have had; recovery_key_used, somebody signed in or
+# unlocked the screen with their recovery key; new_recovery_key; protection_on;
+# protection_off; protection_by_repair, the administrators' key to their folder was
+# of no use any more and the computer ended it, so advanced protection is on and
+# their recovery key is the one before. For a word that you do not know, say that
+# something about their password or recovery key changed.
+# own_password is for two readers. Whoever set it has nothing to do. Whoever did not:
+# somebody who knew their password changed it. Nothing here can tell the two apart, so
+# say both.
 # time: seconds since 1970, by the computer's clock.
 # new: true through the fifth sign-in since with a password that no administrator
 # knows, and false from the sixth on. Show it without being asked as long as it is.

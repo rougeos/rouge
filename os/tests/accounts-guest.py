@@ -7127,7 +7127,7 @@ def ac16(say):
     S["users"][ACD]["pw"] = mine
     say("a password of their own, and one more by the recovery key, which is told", [r["reply"], k["reply"], known, happened(ACD)],
         "error" not in r["reply"] and "error" not in k["reply"] and known == ["recovery_key"] and key_opens(ACD, own, mine) == [False, True]
-        and happened(ACD)[0][0] == ["password_by_recovery_key", True, None])
+        and happened(ACD)[0][:2] == [["password_by_recovery_key", True, None], ["own_password", True, None]])
     signout(ACD)
     ok = fe("signin", ACD, env={"PASSWORD": key})[0]
     account_in(ACD)

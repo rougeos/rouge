@@ -747,6 +747,12 @@ pub(crate) fn sign_in_for_tests(user: &str, password: &str) -> Result<Value, Str
     op_signin(&json!({"user": user, "password": password}))
 }
 
+/// Root's wipe, as a request makes it.
+#[cfg(all(test, feature = "test-hook"))]
+pub(crate) fn wipe_for_tests(user: &str) -> Result<Value, String> {
+    op_wipe(&json!({"user": user}))
+}
+
 /// A password in its one form, let go as soon as it has opened the folder.
 trait Secret {
     fn secret(&mut self) -> &[u8];
@@ -2023,9 +2029,10 @@ fn op_wipe(req: &Value) -> R {
                     return Err(format!("{name} is the last administrator and cannot be wiped until another account is an administrator (D131)"));
                 }
             }
-            Ok(None) => {
+            Ok(None) if !steps::is_only_a_change(&ctx(), name)? => {
                 record(name)?;
             }
+            Ok(None) => {}
             // Its administrator flag from the signed header copy, for the
             // same check (D131); with no header copy, it is no
             // administrator anyone can use. An image that cannot be read

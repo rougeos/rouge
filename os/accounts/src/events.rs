@@ -1,6 +1,6 @@
 //! What happened to an account's keys (task T2341; spec 26 section 18.4), for its
-//! person to read: a password that somebody else gave it, each use of its recovery
-//! key, a new one, and advanced protection. Kept in the machine area, one file an
+//! person to read: a password that somebody else gave it, their own in its place, each
+//! use of its recovery key, a new one, and advanced protection. Kept in the machine area, one file an
 //! account, for as long as there is the account. No call removes or marks anything.
 
 use crate::record::{Record, Res, KIND_PASSWORD};
@@ -34,6 +34,9 @@ pub enum What {
     PasswordByAdministratorBegun,
     PasswordByRecoveryKey,
     PasswordByRepair,
+    /// One of their own, set with the one before, which somebody else had or may have
+    /// had.
+    OwnPassword,
     /// A sign-in or an unlock.
     RecoveryKeyUsed,
     NewRecoveryKey,

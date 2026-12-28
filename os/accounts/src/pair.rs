@@ -270,8 +270,8 @@ pub fn note_public(ctx: &Ctx, rec: &Record, vk: &VolumeKey) -> Res<bool> {
     if rec.public.as_ref() == Some(&public) {
         return Ok(false);
     }
-    // A copy for another half would not open.
-    let rec = Record { public: Some(public), copy: None, ..rec.clone() };
+    // A copy stays: only one that was tried and does not open goes (`open_or_end`).
+    let rec = Record { public: Some(public), ..rec.clone() };
     ctx.area.write_record(&rec)?;
     Ok(true)
 }
@@ -499,6 +499,23 @@ mod tests {
         assert_eq!((&told("ben")[0]["what"], told("ben")[0].get("by"), told("cat")), (&json!("protection_by_repair"), None, json!([])));
         assert_eq!((record(&b, "cat"), slots("cat")), (cat, 3));
         assert_eq!(settle(&c, &no_lock).unwrap(), Vec::<String>::new());
+    }
+
+    /// A copy is for the half that the folder's key makes, whatever the record says of
+    /// it. So a sign-in that sets the half right leaves the copy.
+    #[test]
+    fn a_sign_in_that_writes_a_public_half_keeps_the_copy() {
+        let b = Bed::new("pair-half");
+        b.account("ann", "pw");
+        let images = Imgs(b.disk.clone());
+        let c = b.ctx(&images, &NoHook);
+        let whole = record(&b, "ann");
+        for damaged in [None, Some("0".repeat(64))] {
+            b.area.write_record(&Record { public: damaged, ..whole.clone() }).unwrap();
+            let (rec, vk) = steps::opened(&c, "ann", b"pw").unwrap();
+            assert_eq!(note_public(&c, &rec, &vk), Ok(true));
+            assert_eq!((record(&b, "ann"), opened(&c, "ann", "pw")), (whole.clone(), Ok(current(&c).unwrap())));
+        }
     }
 
     /// It would count by its name for as long as there is the account, and no start

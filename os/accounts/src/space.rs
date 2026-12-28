@@ -6760,6 +6760,14 @@ mod root {
         let _torn = Torn(base.clone());
         sh("udevadm settle -t 10");
         crate::own::account_for_tests(&base.join("area"), "fc", 6 << 30, "correct horse battery").unwrap();
+        // In one process there is one service, so its wipe of a name that has a change
+        // and no more is here too (task T2341).
+        assert_eq!(crate::own::wipe_for_tests("gone"), Err(format!("gone{}", crate::steps::NO_ACCOUNT)));
+        let area = crate::store::Area::open(&base.join("area")).unwrap();
+        area.write_intent("gone", &crate::store::Intent::Passwd { kind: "password".into(), old: 0, new: 2, verified: true, before: vec![0, 1], uuid: "x".into(),
+                                                                 fp: "x".into(), sweep: vec![], entry: None }).unwrap();
+        assert_eq!(crate::own::wipe_for_tests("gone").map(|r| r["erased_keyslots"].clone()), Ok(serde_json::json!(0)));
+        assert_eq!(area.read_intent("gone"), Ok(None));
         let file = disk().image("fc").unwrap();
         let held = allocated_bytes(&file);
         std::fs::write("/run/rouge/accounts/test-pause", "fail signin fc 1\n").unwrap();

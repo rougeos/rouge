@@ -371,7 +371,13 @@ pub fn passwd_proven(ctx: &Ctx, user: &str, old: &[u8], new: &[u8], proven: impl
     // With the full check: the image must be this account's.
     let (slot, vk) = authenticate(&rec, &*keys, old)?;
     proven()?;
-    let entry = (slot != rec.password_slot()?).then(|| Event::now(What::PasswordByRecoveryKey, None)).transpose()?;
+    let what = if slot != rec.password_slot()? {
+        Some(What::PasswordByRecoveryKey)
+    } else {
+        // Whoever else had it may be the one who asks.
+        rec.known.iter().any(|k| k.trim_end_matches('?') == KIND_PASSWORD).then_some(What::OwnPassword)
+    };
+    let entry = what.map(|w| Event::now(w, None)).transpose()?;
     // An ordinary change sweeps no slot (spec 26 section 4): a slot the
     // record does not name is left as it is (final review, L4).
     replace(ctx, &*keys, &rec, (vk, new), Change { op: "passwd", kind: KIND_PASSWORD, sweep: Vec::new(), entry })
@@ -1054,6 +1060,12 @@ pub fn unreadable_is_admin(ctx: &Ctx, user: &str) -> Res<bool> {
     Ok(matches!(header_copy(ctx, user)?, HeaderCopy::Ours(h) if h.admin))
 }
 
+/// Whether all that there is of `user` is a change that waits for its image. A wipe
+/// takes that away too.
+pub fn is_only_a_change(ctx: &Ctx, user: &str) -> Res<bool> {
+    Ok(ctx.area.read_record(user)?.is_none() && !ctx.images.exists(user)? && ctx.area.read_intent(user)?.is_some())
+}
+
 /// The caller has checked D131 and signed the user out.
 pub fn wipe(ctx: &Ctx, user: &str) -> Res<usize> {
     let (uuid, vk) = to_wipe(ctx, user)?;
@@ -1226,15 +1238,9 @@ pub fn recover(ctx: &Ctx, user: &str) -> Res<Option<Recovered>> {
     ctx.area.sync_intents()?;
     let same_image = |uuid: &str| -> Res<bool> { Ok(ctx.images.exists(user)? && ctx.images.open(user)?.uuid() == uuid) };
     let (did, done) = match intent {
-        // Committed, it waits for its image as a record's change does: the new slot
-        // is there, and the old ones still have to go.
-        Intent::Passwd { uuid, verified: true, .. } if !same_image(&uuid)? => return Err(IMAGE_MISMATCH.into()),
-        Intent::Passwd { kind, uuid, .. } if !same_image(&uuid)? => {
-            // The image this change was about is gone or was replaced: there
-            // is nothing of it to undo.
-            ctx.area.remove_intent(user)?;
-            (Did::Dropped, format!("{} change about another image dropped", called(&kind)))
-        }
+        // It waits for its image as a record's change does: a slot has to go there,
+        // the new one or the old ones.
+        Intent::Passwd { uuid, .. } if !same_image(&uuid)? => return Err(IMAGE_MISMATCH.into()),
         Intent::Passwd { kind, old, new, verified: false, before, entry, .. } => {
             let keys = ctx.images.open(user)?;
             let rec = record_of(ctx, user)?;
@@ -2032,12 +2038,12 @@ pub mod tests {
         let _ = recover(&c, "u1");
         assert!(b.disk.opens("u1", b"pw2") || b.disk.opens("u1", b"pw1"));
         assert!(b.disk.opens("u1", rk.as_bytes()));
-        // An intent about another image of the same name: dropped untouched.
+        // An intent about another image of the same name: it waits, and nothing is touched.
         let slots = b.disk.imgs.borrow()["u1"].slots.clone();
         b.area.write_intent("u1", &Intent::Passwd { kind: KIND_PASSWORD.into(), old: n, new: 1, verified: false, before: vec![n], uuid: "other".into(), fp: String::new(), sweep: vec![], entry: None }).unwrap();
-        recover(&c, "u1").unwrap();
+        assert_eq!(recover(&c, "u1"), Err(IMAGE_MISMATCH.into()));
         assert_eq!(b.disk.imgs.borrow()["u1"].slots, slots);
-        assert_eq!(b.area.read_intent("u1").unwrap(), None);
+        assert!(b.area.read_intent("u1").unwrap().is_some());
     }
 
     #[test]
@@ -3126,6 +3132,8 @@ pub mod tests {
     fn every_reachable_state_of_a_password_change_keeps_a_password() {
         let b = Bed::new("x-pw");
         let rk = b.account("u1", "old-pw");
+        // Which another has, so its person is told: once, and never after the mark is gone.
+        b.area.write_record(&Record { known: vec![KIND_PASSWORD.into()], ..b.area.read_record("u1").unwrap().unwrap() }).unwrap();
         let op = |c: &Ctx| {
             let _ = passwd(c, "u1", b"old-pw", b"new-pw");
         };
@@ -3137,6 +3145,9 @@ pub mod tests {
             if pass(b, "u1", &rk)? != Some(true) {
                 return Err("the recovery key does not pass".into());
             }
+            if b.area.read_record("u1")?.is_some_and(|r| r.known.is_empty()) && entries(b, "u1", What::OwnPassword)? != (1, 1) {
+                return Err("no longer known to another, and not one entry".into());
+            }
             Ok(())
         };
         let after = |b: &Bed| -> Res<()> {
@@ -3144,6 +3155,10 @@ pub mod tests {
             let (o, n) = (pass(b, "u1", "old-pw")?, pass(b, "u1", "new-pw")?);
             if o == n {
                 return Err("both passwords pass after recovery".into());
+            }
+            let is_new = n == Some(true);
+            if (b.area.read_record("u1")?.is_some_and(|r| r.known.is_empty()), entries(b, "u1", What::OwnPassword)?) != (is_new, (is_new as u64, is_new as usize)) {
+                return Err("another count of entries, or still known".into());
             }
             if b.area.read_intent("u1")?.is_some() {
                 return Err("an intent is left after recovery".into());
@@ -3968,9 +3983,9 @@ pub mod tests {
     }
 
     /// As a record's change does (`own_image`): else a key that was to go would open the
-    /// folder once its image is back.
+    /// folder once its image is back, whichever of the two it is.
     #[test]
-    fn a_committed_change_waits_for_its_image() {
+    fn a_change_of_a_key_waits_for_its_image() {
         for what in ["protect", "reset"] {
             let b = Bed::new(&format!("commit-waits-{what}"));
             let rk = ann_and_ben(&b);
@@ -3986,26 +4001,51 @@ pub mod tests {
             };
             let c = b.ctx(&imgs, &NoHook);
             let (his, hers) = (|| b.disk.imgs.borrow_mut().remove("ben").unwrap(), || b.disk.imgs.borrow()["ann"].clone());
-            // Not committed, there is nothing that waits.
-            cut(3);
-            let image = his();
-            assert_eq!(recover(&c, "ben").unwrap().unwrap().did, Did::Dropped);
-            b.disk.imgs.borrow_mut().insert("ben".into(), image);
-            b.disk.with("ben", |i| i.slots.retain(|s, _| *s < 3));
-            cut(4);
-            let (image, before) = (his(), b.area.read_record("ben").unwrap());
-            for another in [None, Some(hers())] {
-                another.map(|i| b.disk.imgs.borrow_mut().insert("ben".into(), i));
-                assert_eq!(recover(&c, "ben").err(), Some(IMAGE_MISMATCH.into()), "{what}");
-                assert!(b.area.read_intent("ben").unwrap().is_some() && b.area.read_record("ben").unwrap() == before);
-                assert_eq!((begin_request(&c, "ben", false).is_err(), begin_request(&c, "ben", true).is_ok()), (true, true));
+            for (step, did) in [(3, Did::Undone), (4, Did::Finished)] {
+                cut(step);
+                let (image, before) = (his(), b.area.read_record("ben").unwrap());
+                for another in [None, Some(hers())] {
+                    another.map(|i| b.disk.imgs.borrow_mut().insert("ben".into(), i));
+                    assert_eq!(recover(&c, "ben").err(), Some(IMAGE_MISMATCH.into()), "{what} {step}");
+                    assert!(b.area.read_intent("ben").unwrap().is_some() && b.area.read_record("ben").unwrap() == before);
+                    assert_eq!((begin_request(&c, "ben", false).is_err(), begin_request(&c, "ben", true).is_ok()), (true, true));
+                }
+                b.disk.imgs.borrow_mut().insert("ben".into(), image);
+                assert_eq!(recover(&c, "ben").unwrap().unwrap().did, did, "{what}");
+                if did == Did::Undone {
+                    settled(&b, "ben", "old-pw").unwrap();
+                }
             }
-            b.disk.imgs.borrow_mut().insert("ben".into(), image);
-            assert_eq!(recover(&c, "ben").unwrap().unwrap().did, Did::Finished);
             let opens = ["old-pw", "new-pw", &rk].map(|p| b.disk.opens("ben", p.as_bytes()));
             assert_eq!((opens, pair.way_in(&b.area.read_record("ben").unwrap().unwrap()).unwrap().is_some()),
                        if what == "reset" { ([false, true, true], true) } else { ([true, false, false], false) });
             assert_eq!(b.disk.with("ben", |i| i.slots.len()), if what == "reset" { 3 } else { 2 });
+        }
+    }
+
+    /// Its image and its record are gone, so nothing will ever end it.
+    #[test]
+    fn a_change_that_is_all_there_is_goes_with_a_wipe_and_the_name_is_free() {
+        for step in [3, 4] {
+            let b = Bed::new(&format!("only-a-change-{step}"));
+            ann_and_ben(&b);
+            let imgs = Imgs(b.disk.clone());
+            let c = b.ctx(&imgs, &NoHook);
+            let hook = At { op: "passwd", step, check: None };
+            passwd(&b.ctx(&imgs, &hook), "ben", b"old-pw", b"new-pw").unwrap_err();
+            let (image, record) = (b.disk.imgs.borrow_mut().remove("ben").unwrap(), b.area.read_record("ben").unwrap().unwrap());
+            assert_eq!(is_only_a_change(&c, "ben"), Ok(false), "it has a record");
+            b.area.remove_record("ben").unwrap();
+            b.disk.imgs.borrow_mut().insert("ben".into(), image);
+            assert_eq!(is_only_a_change(&c, "ben"), Ok(false), "it has an image");
+            b.disk.imgs.borrow_mut().remove("ben").unwrap();
+            assert_eq!((is_only_a_change(&c, "ben"), is_only_a_change(&c, "nobody")), (Ok(true), Ok(false)));
+            let new = NewAccount { admin: false, ..one("ben", record.uid) };
+            assert_eq!(recover(&c, "ben"), Err(IMAGE_MISMATCH.into()));
+            assert!(create(&c, &new).is_err());
+            assert_eq!((wipe(&c, "ben"), b.area.read_intent("ben"), b.area.intents()), (Ok(0), Ok(None), Ok(vec![])));
+            create(&c, &new).unwrap();
+            settled(&b, "ben", "pw").unwrap();
         }
     }
 
@@ -4044,22 +4084,23 @@ pub mod tests {
     }
 
     /// One's own recovery key stands for the password that was forgotten, and says
-    /// so.
+    /// so. The password before does where another had it, and else not.
     #[test]
-    fn a_new_password_by_the_recovery_key_has_an_entry_and_one_by_the_old_password_none() {
+    fn a_new_password_by_the_recovery_key_or_by_one_that_another_had_has_an_entry() {
         let b = Bed::new("pw-by-key");
         let rk = ann_and_ben(&b);
         let imgs = Imgs(b.disk.clone());
         let c = b.ctx(&imgs, &NoHook);
         passwd(&c, "ben", b"old-pw", b"new-pw").unwrap();
-        assert_eq!(entries(&b, "ben", What::PasswordByRecoveryKey), Ok((0, 0)));
-        passwd_proven(&c, "ben", rk.as_bytes(), b"next", || Ok(())).unwrap();
-        assert_eq!(entries(&b, "ben", What::PasswordByRecoveryKey), Ok((1, 1)));
-        settled(&b, "ben", "next").unwrap();
+        // It is no word for the sign-in screen: whoever set it had the one before.
         let of_password = || b.area.events("ben").unwrap().of_password(&b.area.read_record("ben").unwrap().unwrap()).map(|e| e.what);
+        assert_eq!((entries(&b, "ben", What::OwnPassword), of_password()), (Ok((1, 1)), None));
+        passwd_proven(&c, "ben", rk.as_bytes(), b"next", || Ok(())).unwrap();
+        assert_eq!(entries(&b, "ben", What::PasswordByRecoveryKey), Ok((1, 2)));
+        settled(&b, "ben", "next").unwrap();
         assert_eq!(of_password(), Some(What::PasswordByRecoveryKey));
         passwd(&c, "ben", b"next", b"pw").unwrap();
-        assert_eq!(of_password(), None);
+        assert_eq!((entries(&b, "ben", What::OwnPassword), of_password()), (Ok((1, 2)), None));
         // They go with the account, also one that a cut left.
         let left = b.area.events("ben").unwrap();
         wipe(&c, "ben").unwrap();
@@ -4092,7 +4133,9 @@ pub mod tests {
             assert_eq!(known(), [if back { "recovery?" } else { KIND_RECOVERY }]);
             new_key(&c, "u1", b"next").unwrap();
             assert_eq!(known(), Vec::<String>::new());
+            // Told where another had the one before, or may have, and only there.
             passwd(&c, "u1", b"next", b"pw").unwrap();
+            assert_eq!(entries(&b, "u1", What::OwnPassword).unwrap().0, 1 + back as u64);
         }
         // Whoever makes their own account knows it alone.
         let b = Bed::new("known-own");
