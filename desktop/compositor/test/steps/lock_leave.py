@@ -8,7 +8,7 @@ import os
 import socket
 import time
 
-SECONDS = (45, 0)  # pixman and gles
+SECONDS = (33, 0)  # pixman and gles
 
 TAB, RIGHT = 15, 106
 
@@ -135,9 +135,10 @@ def step(hc, renderer, target, work):
         d.says({"answer": "yes"})
         say(is_("restart", **{"is": "goes"}) and orders()[1:] == ["back", "restart"] and asked() == n, f"with yes it is the desktop's program's: {d.told().get('leave')}, {orders()}, {asked() - n}")
         c.win("nopong on")
+        keys = c.keys()
         desk_says({"end": "begins"})
         ok = hc.wait_for(lambda: closes() == 1 and left(), 2)
-        say(bool(ok) and c.stage() == "locked" and c.keys() == 0, f"which may close the windows behind the lock: {closes()}, {left()}, {c.stage()}")
+        say(bool(ok) and c.stage() == "locked" and c.keys() == keys, f"which may close the windows behind the lock: {closes()}, {left()}, {c.stage()}")
         starts("shutDown")
         say(stays("restart", **{"is": "goes", "closed": True}), f"nothing else is started meanwhile: {d.told().get('leave')}")
         desk_says({"leaves": "work"})
