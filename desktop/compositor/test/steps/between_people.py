@@ -5,7 +5,10 @@ There is one compositor here, and `test_lock` sends it behind another session an
 First a person's session, then the same with a program that draws its locked screen, then what that
 program asks for, then the sign-in screen."""
 import contextlib
+import json
 import os
+import signal
+import socket
 import time
 
 SECONDS = (45, 0)
@@ -79,7 +82,7 @@ def person(hc, renderer, target, rt, say):
             clear()
             c.type(right)
             hc.press(c.ctl, hc.ENTER)
-            assert hc.stage_is(c.ctl, "open"), f"the password does not open it: {c.stage()}, {c.seen()}"
+            return hc.stage_is(c.ctl, "open")
 
         # A service of today.
         assert hc.wait_for(c.can_lock, 5), "the service is not found"
@@ -89,7 +92,7 @@ def person(hc, renderer, target, rt, say):
         a.conns[0].sendall(b'{"say":"lock","change":1}\n')
         say(hc.wait_for(lambda: a.came == 2, 5), f"and a word from it ends the connection: {a.came}")
         assert hc.wait_for(c.can_lock, 5), "no other connection"
-        opens()
+        assert opens(), f"the password does not open it: {c.stage()}, {c.seen()}"
 
         # One that knows them, after a start of its own.
         a.stop()
@@ -137,10 +140,10 @@ def person(hc, renderer, target, rt, say):
         types()
         say(ok and shows((2, None)), f"but after Escape: {c.seen()}")
         away(), front()
-        assert shows(None), "a field"
+        gone = shows(None)
         for state in ("press", "release"):
             hc.told_to(c.ctl, {"cmd": "test_button", "x": 40, "y": 300, "state": state})
-        say(shows((0, None)), f"or a press: {c.seen()}")
+        say(gone and shows((0, None)), f"or a press: {c.seen()}")
 
         # A word lasts until the next, a sleep, or the connection's end.
         away()
@@ -193,14 +196,29 @@ def person(hc, renderer, target, rt, say):
         say(ok and c.stage() == "locked", f"and the end of the connection: {c.stage()}")
 
         # The next lock is the person's own.
-        opens()
+        ok = opens()
         hc.press(c.ctl, hc.KEYS["q"], held=(hc.CONTROL, hc.SUPER))
         types()
-        say(hc.stage_is(c.ctl, "locked") and shows((2, None)), f"locked by the person: keys count at once: {c.seen()}")
+        say(ok and hc.stage_is(c.ctl, "locked") and shows((2, None)), f"locked by the person: keys count at once: {c.seen()}")
+
+        # A word that is not read yet as the password goes out.
+        clear()
+        c.type(right)
+        came = a.came
+        c.comp.send_signal(signal.SIGSTOP)
+        with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as s:
+            s.connect(c.ctl)
+            s.sendall(json.dumps({"cmd": "test_key", "code": hc.ENTER}).encode() + b"\n")
+            a.say(say="get_ready", change=12)
+            n = len(a.words)
+            c.comp.send_signal(signal.SIGCONT)
+            s.recv(1)
+        say(hc.stage_is(c.ctl, "open") and l.words(n) == [("no", 12)] and a.came == came, f"a word that comes in the moment of a Return: it has its answer, and the password its own, on one connection: {c.stage()}, {l.words(n)}, {a.came - came}")
+        hc.press(c.ctl, hc.KEYS["q"], held=(hc.CONTROL, hc.SUPER))
 
         # What is none of its words.
         came = a.came
-        a.say(say="unlock", change=12)
+        a.say(say="unlock", change=13)
         say(hc.wait_for(lambda: a.came == came + 1, 5) and c.stage() == "locked", f"another word ends the connection, and does nothing: {c.stage()}")
 
 
