@@ -731,9 +731,12 @@ impl Comp {
     pub fn lock_program_forgets(&mut self) {
         self.lock_program.menu_closes();
         self.lock_program.bar_closes();
-        self.lock_program.press = None;
-        // The sign-in screen never opens, so that it is never locked anew either.
+        // (The clock of the Escapes stands still in a sleep.)
+        (self.lock_program.press, self.lock_program.escapes) = (None, [None; 2]);
+        // The sign-in screen never opens, so that it is never locked anew either. What was drawn before
+        // the program was put aside is old by now.
         if self.lock.is_greeter {
+            self.lock_program.is_stale |= self.lock_program.is_aside;
             self.lock_program_shuts();
         }
     }
