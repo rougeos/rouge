@@ -1287,7 +1287,7 @@ fn handle_request(state: &mut Comp, req: Request) -> (Value, Option<Vec<u8>>) {
             if let Some(ask) = ask {
                 state.text_ask(ask);
             }
-            let put = crate::text_input::Put { finished: &finished, unfinished: &unfinished, marked: marked.map(|[from, to]| from..to) };
+            let put = crate::text_input::Put { finished: &finished, unfinished: &unfinished, marked: marked.map(|[from, to]| from..to), is_typed: false };
             let is_put = field.map(|f| state.text_put(f, &put));
             let field = state.text_field().map(|f| {
                 json!({"number": f.number, "secret": f.kind.is_secret, "sensitive": f.kind.is_sensitive, "refuses_emoji": f.kind.refuses_emoji,

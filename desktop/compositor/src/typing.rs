@@ -4,6 +4,9 @@
 //! - **It is asked about a key only in a field** (`typing_field`): the app with the keyboard says that
 //!   text is written there, and not that it is a password's. The desktop's own keys come before it, and
 //!   one with Command, Control or Option held is never asked about (state.rs, `key_does`).
+//! - **In an app that leaves its accents to us** (accents.rs) the keys go this way with no method on too,
+//!   and in a password's field, where none is ever asked: accents as text among letters as keys can
+//!   change places in it.
 //! - **What comes while a question is open waits behind it,** keys and buttons, and the pointer behind
 //!   a button (`Typing::waits`). So nothing overtakes, and the keyboard's own state is read in order.
 //! - **A character that it does not take goes to the app as text,** in one change with what the method
@@ -33,7 +36,12 @@ use smithay::{
     utils::{Logical, Point},
 };
 
-use crate::{small_method::Small, state::Comp, text_input::Put};
+use crate::{
+    accents::{Accents, Made},
+    small_method::Small,
+    state::Comp,
+    text_input::Put,
+};
 
 /// How long the keys wait for an answer.
 const ANSWERS_WITHIN: Duration = Duration::from_millis(250);
@@ -84,6 +92,8 @@ pub struct Typing {
     is_on: bool,
     /// Who is asked. None while `is_on`: it has just ended.
     pub method: Option<Small>,
+    /// The sequences of dead keys and Compose, which come before the method.
+    pub accents: Accents,
     /// How many were started, for the check.
     pub starts: u32,
     ends: Vec<Instant>,
@@ -165,10 +175,10 @@ impl Comp {
         self.text_ask(on);
     }
 
-    /// The field that a method writes in now, by its number.
+    /// The field that keys are written in as text now, by its number.
     pub fn typing_field(&self) -> Option<u64> {
-        let field = self.typing.is_on.then(|| self.text_field())??;
-        (!field.kind.is_secret).then_some(field.number)
+        let field = self.text_field()?;
+        (field.leaves_accents || (self.typing.is_on && !field.kind.is_secret)).then_some(field.number)
     }
 
     /// A key pressed in the field that `typing_field` names.
@@ -176,10 +186,21 @@ impl Comp {
         if field != self.typing.field {
             // What was unfinished in the field before is its app's, to keep or to drop.
             self.typing.forgets();
+            self.typing.accents.forgets();
             self.typing.field = field;
         }
-        let Some(method) = self.typing.method.as_mut().filter(|_| !self.typing.owes) else {
-            return self.typing_writes(String::new(), String::new(), None, Some(key));
+        match self.typing.accents.hears(key.sym) {
+            Made::Nothing => {}
+            // Held, it is one part all the same.
+            Made::Part => return self.key_repeat_stop(),
+            Made::Text(text) => {
+                self.typing_word_ends();
+                return self.typing_writes(Put { finished: &text, is_typed: true, ..Put::default() }, None);
+            }
+        }
+        let is_secret = self.text_field().is_some_and(|f| f.kind.is_secret);
+        let Some(method) = self.typing.method.as_mut().filter(|_| !self.typing.owes && !is_secret) else {
+            return self.typing_writes(Put { is_typed: true, ..Put::default() }, Some(key));
         };
         self.typing.asked += 1;
         let number = self.typing.asked;
@@ -220,24 +241,29 @@ impl Comp {
         self.typing.owes = false;
         // None: it came too late. The method was told to forget that word.
         let Some(key) = self.typing.question.take() else { return };
-        self.typing_writes(answer.finished, answer.unfinished, answer.marked, (!answer.is_taken).then_some(key));
+        let put = Put { finished: &answer.finished, unfinished: &answer.unfinished, marked: answer.marked, is_typed: false };
+        self.typing_writes(put, (!answer.is_taken).then_some(key));
     }
 
     /// One change of the field, and with it a key that nobody took: a character as the end of what is
     /// finished, any other key after it.
-    fn typing_writes(&mut self, mut finished: String, unfinished: String, marked: Option<Range<usize>>, key: Option<Key>) {
+    fn typing_writes(&mut self, put: Put, key: Option<Key>) {
         let letter = key.and_then(|k| k.letter());
+        let mut finished = put.finished.to_owned();
         finished.extend(letter);
+        let unfinished = put.unfinished;
         let is_change = !(finished.is_empty() && unfinished.is_empty() && self.typing.shown.is_empty());
-        let is_put = is_change && self.text_put(self.typing.field, &Put { finished: &finished, unfinished: &unfinished, marked });
-        self.typing.shown = if is_put { unfinished } else { String::new() };
+        let is_put = is_change && self.text_put(self.typing.field, &Put { finished: &finished, ..put });
+        self.typing.shown = if is_put { unfinished.to_owned() } else { String::new() };
         if let Some(key) = key.filter(|_| letter.is_none() || !is_put) {
             self.key_goes_on(key);
         }
     }
 
-    /// The word is finished as it is shown. A key that waits for its answer goes on as it is.
+    /// The word is finished as it is shown, and a sequence that was begun is over. A key that waits for its
+    /// answer goes on as it is.
     pub fn typing_word_ends(&mut self) {
+        self.typing.accents.forgets();
         let key = self.typing.question.take();
         if key.is_none() && self.typing.shown.is_empty() {
             return;
@@ -245,7 +271,7 @@ impl Comp {
         self.typing.owes |= key.is_some();
         let shown = std::mem::take(&mut self.typing.shown);
         self.typing.forgets();
-        self.typing_writes(shown, String::new(), None, key);
+        self.typing_writes(Put { finished: &shown, ..Put::default() }, key);
     }
 
     /// The method's program has ended, or is ended here for its silence.

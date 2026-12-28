@@ -189,11 +189,11 @@ impl Marks {
     }
 
     /// Whether this was tried with text put in its fields: by the library that makes the connection.
-    /// Not where GTK 4 is, which leaves accents to the desktop once it is offered this. Nor with SDL,
-    /// whose games say that a text field is there, nor with what it and others draw a title bar with.
+    /// Not with SDL, whose games say that a text field is there, nor with what it and others draw a
+    /// title bar with.
     fn takes_text(&self) -> bool {
-        let is_tried = self.gdk3 || self.qt_wayland || self.firefox || self.ours || (self.chromium && !self.embedded);
-        is_tried && !self.gtk4 && !self.own_drawing
+        let is_tried = self.gdk3 || self.gtk4 || self.qt_wayland || self.firefox || self.ours || (self.chromium && !self.embedded);
+        is_tried && !self.own_drawing
     }
 
     fn toolkit(&self) -> Toolkit {
@@ -299,8 +299,11 @@ impl Reads {
                 Some((Waits::Client(client), _)) => state.toolkit_is(&client, marks.toolkit(), Some(took)),
                 Some((Waits::Coming(Some(coming)), _)) => {
                     let (stream, data) = *coming;
-                    tracing::debug!("{:?} connects: text {} be put in its fields, read in {:.2} ms", data.process.and_then(Process::pid), if marks.takes_text() { "can" } else { "can't" }, took.as_secs_f64() * 1000.0);
-                    state.let_in(stream, ClientState { takes_text: marks.takes_text(), ..data });
+                    // GTK 4 makes no accents once it is offered this. It keeps its own where we have none.
+                    let leaves_accents = marks.gtk4;
+                    let takes_text = marks.takes_text() && (!leaves_accents || state.typing.accents.is_there());
+                    tracing::debug!("{:?} connects: text {} be put in its fields, read in {:.2} ms", data.process.and_then(Process::pid), if takes_text { "can" } else { "can't" }, took.as_secs_f64() * 1000.0);
+                    state.let_in(stream, ClientState { takes_text, leaves_accents, ..data });
                 }
                 Some((Waits::Coming(None), _)) | None => {}
             }
@@ -340,6 +343,11 @@ impl Reads {
 /// first configure; unknown before.
 pub fn of(surface: &WlSurface) -> Toolkit {
     surface.client().map_or(Toolkit::Unknown, |c| of_client(&c))
+}
+
+/// Whether a surface's client leaves accents to us (accents.rs).
+pub fn leaves_accents(surface: &WlSurface) -> bool {
+    surface.client().is_some_and(|c| c.get_data::<ClientState>().is_some_and(|d| d.leaves_accents))
 }
 
 pub fn of_client(client: &Client) -> Toolkit {
@@ -468,8 +476,8 @@ mod tests {
             (&["/usr/lib/rouge/kit_node_host.node", "/usr/lib/rouge/libcef.so", "/usr/lib/rouge/chrome_100_percent.pak"], true),
             (&[], false),
             (&["/usr/lib64/libgtk-3.so.0"], false),
-            (&["/usr/lib64/libgtk-4.so.1"], false),
-            (&["/usr/lib64/libgtk-4.so.1", GDK3], false),
+            (&["/usr/lib64/libgtk-4.so.1"], true),
+            (&["/usr/lib64/libgtk-4.so.1", "/usr/lib64/libSDL3.so.0"], false),
             (&["/app/lib/libSDL2-2.0.so.0", GDK3], false),
             (&["/usr/lib64/libdecor-0.so.0", GDK3], false),
             (&["/opt/x/chrome_100_percent.pak", "/opt/x/libcef.so"], false),

@@ -1814,7 +1814,7 @@ impl Comp {
         // The key that locks; and what a key did to the password.
         let mut is_lock = false;
         let mut typed = Did::Nothing;
-        // The field that a typing method writes in, and the key it is asked about (typing.rs).
+        // The field that keys are written in as text, and such a key (typing.rs).
         let field = if pressed { self.typing_field() } else { None };
         let mut asked = None;
         let kept = kb.input::<i32, _>(self, code, state, serial, time, |data, held, keysym| {
@@ -2881,6 +2881,8 @@ pub struct ClientState {
     pub toolkit: std::sync::Mutex<crate::toolkit::Known>,
     /// Text may be put in its fields (text_input.rs), as it was known when it connected.
     pub takes_text: bool,
+    /// It leaves accents to the desktop, as it is offered text input (accents.rs).
+    pub leaves_accents: bool,
     /// The app it is, for one from a sandbox's socket (sandbox.rs).
     pub app: Option<Arc<crate::sandbox::App>>,
     /// The app of the image that the unit it ran in when it connected is named

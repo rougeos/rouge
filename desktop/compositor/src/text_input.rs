@@ -10,12 +10,14 @@
 //! - **What an app says counts from its `commit`,** as the protocol has it, and only between the
 //!   `enter` and the `leave` that it is told. A field enabled just before the keyboard went to another
 //!   window of the same app can be taken for that window's until the app has read the `leave`.
-//! - **Asked only while somebody wants to know** (`text_ask`). At any other time an app is told
-//!   nothing, and what it says is dropped.
+//! - **Asked only while somebody wants to know** (`text_ask`), but for an app that leaves its accents to
+//!   us (accents.rs), which always is. At any other time an app is told nothing, and what it says is
+//!   dropped.
 //! - **The text around the caret is dropped as it arrives.** Nothing here keeps a letter of an app's,
 //!   nor writes one in the log.
-//! - **A password's field, a PIN's or one whose text is hidden gets nothing** (`text_put`), judged as
-//!   the text is put in and not only as the field is found.
+//! - **A password's field, a PIN's or one whose text is hidden gets nothing** (`text_put`) but what the
+//!   keys themselves type (`Put::is_typed`), judged as the text is put in and not only as the field is
+//!   found.
 //! - **What it costs:** `PER_CLIENT` text inputs count for a client, and of each a few numbers are
 //!   kept, committed or not. A commit answers nothing, draws nothing and wakes nobody: who puts text in
 //!   asks for the field when it needs it. So an app that never commits holds those numbers, and one
@@ -44,7 +46,7 @@ use smithay::{
     wayland::{Dispatch2, GlobalDispatch2, text_input::TextInputSeat},
 };
 
-use crate::{app_scale, shape, state::Comp};
+use crate::{app_scale, shape, state::Comp, toolkit};
 
 /// The text inputs of one client that count. It can make more, and those are told nothing.
 const PER_CLIENT: usize = 32;
@@ -86,6 +88,8 @@ pub struct Field {
     /// Where it writes, in our points from the corner of the surface that has the keyboard, and inside
     /// its window. None: the app does not say.
     pub caret: Option<Rectangle<i32, Logical>>,
+    /// Its app leaves accents to us (accents.rs).
+    pub leaves_accents: bool,
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
@@ -117,6 +121,8 @@ pub struct Put<'a> {
     pub unfinished: &'a str,
     /// The part of `unfinished` that is marked, in bytes, or an empty one for a caret. None: neither.
     pub marked: Option<Range<usize>>,
+    /// It is what the person's own keys type, and nobody else's: a hidden field takes it.
+    pub is_typed: bool,
 }
 
 impl Put<'_> {
@@ -239,7 +245,7 @@ impl Comp {
                 }
             }
         }
-        let focus = self.seat.text_input().focus().filter(|_| self.text.asks);
+        let focus = self.seat.text_input().focus().filter(|s| self.text.asks || toolkit::leaves_accents(s));
         self.text.on = focus.and_then(|s| s.client().map(|c| (s, c.id())));
         if let Some((surface, client)) = &self.text.on {
             for input in self.text.of(client) {
@@ -276,13 +282,13 @@ impl Comp {
                 None => cut(app_scale::rect_holding(caret, (0, 0).into(), k), app_scale::rect(shape::sane_rect(bbox_from_surface_tree(surface, (0, 0))), k)),
             }
         });
-        Some(Field { number: kept.number, kind: kept.kind, caret })
+        Some(Field { number: kept.number, kind: kept.kind, caret, leaves_accents: toolkit::leaves_accents(surface) })
     }
 
     /// Puts text in the field of this number. False, and nothing is sent: that field is not in use any
     /// more, it takes text from nobody but the keyboard, or the protocol can't carry the text.
     pub fn text_put(&self, field: u64, put: &Put) -> bool {
-        let Some((_, input, commits, _)) = self.text_in_use().filter(|(.., now)| now.number == field && !now.kind.is_secret && put.is_sound()) else {
+        let Some((_, input, commits, _)) = self.text_in_use().filter(|(.., now)| now.number == field && (put.is_typed || !now.kind.is_secret) && put.is_sound()) else {
             return false;
         };
         if !put.finished.is_empty() {
@@ -455,7 +461,7 @@ mod tests {
 
     #[test]
     fn a_text_that_the_protocol_cannot_carry_is_refused() {
-        let put = |finished, unfinished, marked| Put { finished, unfinished, marked }.is_sound();
+        let put = |finished, unfinished, marked| Put { finished, unfinished, marked, is_typed: false }.is_sound();
         assert!(put("한", "글", Some(0..3)) && put("", "", None) && put("", "글", Some(3..3)));
         assert!(!put("a\0", "", None) && !put("", "\0", None));
         assert!(!put("", "글", Some(1..3)) && !put("", "글", Some(0..4)));

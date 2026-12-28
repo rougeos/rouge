@@ -29,11 +29,11 @@ def step(hc, renderer, target, work):
 
     comp, ctl, cenv, log = hc.start(renderer, target, rt, "wayland-offer", {"ROUGE_COMPOSITOR_TEST_INPUT": "1"})
     try:
-        r = offered(cenv, GDK3)[0]
-        say(r is False, f"nobody has added a method: a GTK 3 app is not offered it: {r}")
+        r = [offered(cenv, f)[0] for f in (GDK3, "libgtk-4.so.1")]
+        say(r == [False, False], f"nobody has added a method: a GTK 3 app is not offered it, nor a GTK 4 one, which would lose its accents: {r}")
         hc.ask(ctl, {"cmd": "test_typing", "added": True})
         for files, want in (((GDK3,), True), (("libQt6WaylandClient.so.6",), True), ((GDK3, "libxul.so"), True), (("chrome_100_percent.pak",), True),
-                            (("kit_node_host.node",), True), ((), False), ((GDK3, "libgtk-4.so.1"), False), ((GDK3, "libSDL3.so.0"), False),
+                            (("kit_node_host.node",), True), ((), False), (("libgtk-4.so.1",), True), ((GDK3, "libSDL3.so.0"), False),
                             ((GDK3, "libdecor-0.so.0"), False), (("chrome_100_percent.pak", "libcef.so"), False)):
             r = offered(cenv, *files)[0]
             say(r is want, f"an app with {files or 'none of the files'} is {'' if want else 'not '}offered it: {r}")
