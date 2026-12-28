@@ -13,7 +13,7 @@ import time
 
 SECONDS = (90, 0)
 LIMIT_S = 1.5  # in the place of every limit
-RIGHT = 106
+LEFT, RIGHT = 105, 106
 
 
 def step(hc, renderer, target, work):
@@ -216,6 +216,7 @@ def person(hc, renderer, target, rt, say):
             s.recv(1)
         say(hc.stage_is(c.ctl, "open") and l.words(n) == [("no", 12)] and a.came == came, f"a word that comes in the moment of a Return: it has its answer, and the password its own, on one connection: {c.stage()}, {l.words(n)}, {a.came - came}")
         hc.press(c.ctl, hc.KEYS["q"], held=(hc.CONTROL, hc.SUPER))
+        assert hc.stage_is(c.ctl, "locked"), f"it is not locked: {c.stage()}"
 
         # What is none of its words.
         came = a.came
@@ -581,6 +582,16 @@ def greeter(hc, renderer, target, rt, say):
         who = signs_in(a, l)
         say(ok and who == ann, f"another word: what was typed goes, and somebody else is chosen: {l.got}, {who}")
         say(l.says([("no", 2), ("locked", 2)], l.word("open", 2), l.word("lock", 2)) and l.lock()["stage"] == "locked", f"it has nothing to open: {l.got}")
+        # One that waits for its connection, for the same person.
+        n = len(a.tries)
+        a.ready.clear()
+        l.types("right", hc.ENTER)
+        waits = l.shows((5, "wait"))
+        ok = l.says([("drawn", 3)], l.word("get_ready", 3, picked=True, user=ann))
+        a.ready.set()
+        ok = l.shows((0, None)) and ok
+        time.sleep(0.3)
+        say(waits and ok and len(a.tries) == n, f"a sign-in that is not sent yet goes with what was typed: {l.got}, {l.seen()}, {len(a.tries) - n}")
         found = [n for n in (ann, mei, tom) if n in l.logged()]
         say(not found, f"with the log at its loudest no name is in it: {found}")
 
@@ -602,11 +613,18 @@ def greeter(hc, renderer, target, rt, say):
     with screen("wayland-greeter-signed-in", people=signed_in, last=mei) as (a, l):
         ok = l.shows((0, None), LIMIT_S + 5)
         say(ok, f"somebody who is signed in, and a service that brings nobody forward: there is a field, as before: {l.seen()}")
+        l.types("ve")
+        assert l.shows((2, None)), f"typed: {l.seen()}"
         a.stop()
         a.others = True
         known = l.is_known()
         a.start()
         ok = known() and l.shows(None)
+        # (An arrow chooses only while nothing is typed.)
+        hc.press(l.ctl, RIGHT)
+        ok = l.shows((0, None)) and ok
+        hc.press(l.ctl, LEFT)
+        ok = l.shows(None) and ok
         n = len(a.words)
         l.types("ve", hc.ENTER)
         hc.wait_for(lambda: len(a.words) > n, 3, 0.01)

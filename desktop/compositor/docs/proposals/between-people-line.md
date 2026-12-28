@@ -91,7 +91,7 @@ Neither side says a new line before the other has said `people`. `1` is the vers
 | Waiting for its `change` | Not sent again: "One moment…" | No | No | `locked`; the `change` stands |
 | Behind | Never | `drawn` | `will_open`, once | `locked` at once |
 | About to sleep, or asleep | Never. One that waits is given up | No | No. One that was taken lapses | Locked. It owes no answer |
-| Dark, or a screen is held (T2261) | The press that lights it asks for nothing | By its row above | By its row above | The same. No dark or held screen is waited for |
+| Dark, or a screen is held (T2261) | The press that lights it asks for nothing | By its row above | By its row above | The same. No dark screen is waited for. A held one is for `locked`: a monitor that comes back may still show its last frame |
 | The greeter | After a press, for one who is signed in. Ends a `signin` | `drawn`, in front too | No | `locked` at once |
 
 - **`step`, `done` and `back`** count while a `change` waits, in front or behind. Else they end the connection.
