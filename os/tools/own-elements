@@ -259,6 +259,10 @@ cache_elements() {
   echo rouge/image-policy.bst
   # Our own compositor (task T240), TEST/dev image only for now.
   printf '%s\n' rouge/compositor.bst test/compositor-hooks.bst
+  # fcitx5 and its Korean engine (task T2308), TEST/dev image only for now:
+  # rouge/typing.bst takes its files from the four others, which are built
+  # for that alone.
+  printf '%s\n' rouge/nlohmann-json.bst rouge/libhangul.bst rouge/fcitx5.bst rouge/fcitx5-hangul.bst rouge/typing.bst
   # The desktop's portal backend (task T341), TEST/dev image only: a small
   # Rust build.
   echo services/portal/portal.bst

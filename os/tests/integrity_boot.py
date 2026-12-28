@@ -1536,6 +1536,34 @@ G33_GENERATORS = [
 ]
 
 
+def t_typing():
+    """G37 (task T2308): fcitx5 and its Korean engine as the image holds them,
+    in typing-guest.py."""
+    crit = ("The image holds of fcitx5, libhangul and fcitx5's Korean engine the files of rouge/typing.bst's list and no "
+            "other: none for a bus, a session or a service, none that starts by itself and none setuid; their license "
+            "texts are there. A signed-in person's program may make a user namespace. In the limits that the desktop "
+            "will start it in, as a copy of them, and with a dbus-daemon in the compositor's place, fcitx5 starts, types "
+            "one Korean syllable and ends with the program that started it")
+    checks_wanted = ["the files are the list's and no other", "the license texts are there", "none of them is setuid or setgid",
+                     "a person's program may make a user namespace", "fcitx5 starts in the limits",
+                     "one Korean syllable is typed", "it is in the limits itself", "it ends with the program that started it"]
+    d = overlay("G37")
+    with vm(d, "G37") as v:
+        v.login(300)
+        push_file(v, os.path.join(os.path.dirname(os.path.abspath(__file__)), "typing-guest.py"),
+                  "/run/typing-guest.py")
+        _, out = v.run("python3 -I /run/typing-guest.py", timeout=600)
+        v.poweroff()
+    try:
+        got = json.loads(out.strip().splitlines()[-1])
+    except (ValueError, IndexError):
+        got = {}
+    checks = got.get("checks") or {}
+    bad = [c for c in checks_wanted if checks.get(c) is not True] + [c for c in checks if c not in checks_wanted]
+    record("G37", "fcitx5 in the image is what is written down, and types Korean", crit, not bad,
+           f"not so, or not said: {bad}\n" + (json.dumps(got.get("seen"), indent=1, ensure_ascii=False) if got else out[-3000:]))
+
+
 def t_start_places():
     """G33 (tasks T2150, T2157): what a person's service manager takes things
     from at a sign-in, against the lists above, and the folders of a person's
