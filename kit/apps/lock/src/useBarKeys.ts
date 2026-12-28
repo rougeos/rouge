@@ -16,6 +16,12 @@ export interface BarStop {
   readonly onPress?: () => void;
 }
 
+export interface BarKeysController {
+  readonly keys: LockBarKeys;
+  /** A menu of the bar is open. */
+  readonly hasMenu: boolean;
+}
+
 //
 // Constants.
 //
@@ -30,9 +36,10 @@ const MENU_KEYS = { up: "ArrowUp", down: "ArrowDown", left: "ArrowLeft", right: 
 //
 
 /** `stops`: in the order Tab takes them. `isAsking`: a question on the screen has the keys. */
-export const useBarKeys = controller(function useBarKeys(stops: readonly BarStop[], isAsking: boolean): LockBarKeys {
+export const useBarKeys = controller(function useBarKeys(stops: readonly BarStop[], isAsking: boolean): BarKeysController {
   const [stop, setStop] = useState<string>();
   const [request, setRequest] = useState<LockBarKeys["request"]>();
+  const [hasMenu, setHasMenu] = useState(false);
   const menuKeys: LockBarKeys["menuKeys"] = useRef(null);
   // The menu that is open, and whether Return has chosen in it, so that it closes by itself.
   const open = useRef<{ readonly id: string; hasChosen: boolean }>(undefined);
@@ -89,8 +96,9 @@ export const useBarKeys = controller(function useBarKeys(stops: readonly BarStop
 
   const onOpenChange = (id: string, isOpen: boolean) => {
     open.current = isOpen ? { id, hasChosen: false } : undefined;
+    setHasMenu(isOpen);
     sayMenu(isOpen);
   };
 
-  return { stop, request, menuKeys, room: SCREEN, onOpenChange };
+  return { keys: { stop, request, menuKeys, room: SCREEN, onOpenChange }, hasMenu };
 });

@@ -5,7 +5,7 @@ status: in-progress
 owner: t2219-lock-works
 area: kit
 created: 2026-12-27
-updated: 2026-12-28T16:00Z
+updated: 2026-12-28T16:27Z
 parent: T1276
 ---
 
@@ -67,3 +67,5 @@ It needs the lock program first.
   - Others signed in, a line of the system's, or a failure: a sentence without names, and nothing happens.
   - Piece 1 is with the outside readers. The sign-in screen's repair is in the 64th by itself.
   - Next: the compositor's half of piece 2, Tab from the field to the bar.
+- 2026-12-28T16:07Z Both readings of piece 1 are received and judged; one round of repairs.
+- 2026-12-28T16:27Z Piece 1's round of repairs is on kit/t2219-levels, a branch without piece 2, so that it can be joined by itself. Its jobs run: the compositor's steps, the faults, and the framework's parts.

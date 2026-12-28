@@ -23,13 +23,15 @@
 //
 // A press on the empty ground between and after the items clears the selection, unless Shift or
 // Command is held, and gives the grid the focus.
-import { useCallback, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import type { Icon as IconData } from "@rouge-kit/icons";
 import { t, useLocale, type Text } from "@rouge-kit/intl";
 import { Image, native, TemplateList, when, type DecodedImage, type KeyDownEvent, type PressEvent } from "@rouge-kit/react";
 import { tiwi } from "@rouge-kit/style";
 import { Column } from "./column.tsx";
+import { CellField, EDITING_KEYS, type ItemEdit } from "./cellField.tsx";
 import { CutTextTooltip } from "./cutTextTooltip.tsx";
+import { EmptyContent } from "./emptyContent.tsx";
 import { isDrawnIcon, type DrawnIcon } from "./drawn-icons.ts";
 import { DrawnIconPicture } from "./drawnIconPicture.tsx";
 import { FitCount } from "./fitCount.tsx";
@@ -39,6 +41,7 @@ import { useMetrics, wrappingLabelStyle } from "./scale.ts";
 import { GRID_KEYS, useSelectable } from "./selectable.ts";
 import { selectionFamily, selectionShowsFocus, useFocusPreview, useSelectionLook, type SelectionLook } from "./selection-look.ts";
 import type { SelectionMode } from "./selection.ts";
+import { useEditedRow } from "./useEditedRow.ts";
 import { useDrawnIcons } from "./useDrawnIcons.ts";
 
 //
@@ -85,6 +88,14 @@ type Line = { readonly key: string }
   & { readonly [P in `m${Place}`]: DecodedImage | null }
   & { readonly [P in `s${Place}`]: Sel }
   & { readonly [P in `o${Place}` | `c${Place}` | `f${Place}` | `x${Place}`]: boolean };
+
+/** What a line's places draw that differs between the template and the line React draws. */
+interface LineValues {
+  readonly ink: (place: Place) => any;
+  readonly sel: (place: Place) => any;
+  readonly hasNoPicture: (place: Place) => any;
+  readonly placeKey: (place: Place) => string | number;
+}
 
 //
 // Constants.
@@ -143,6 +154,8 @@ export interface IconGridProps<T> {
   readonly look?: SelectionLook;
   /** Shown when there are no items. */
   readonly emptyText?: Text;
+  /** As the table's and the list's: shown in the place of `emptyText` when there are no items. */
+  readonly emptyContent?: ReactNode;
   /** As the table's: the grid takes the keyboard focus as it appears. */
   readonly shouldAutoFocus?: boolean;
   /** Keep this item in view, as the table's. */
@@ -150,6 +163,11 @@ export interface IconGridProps<T> {
   /** What the grid shows (a folder's id), as the table's: when it changes, the grid shows its
    *  start, or the `reveal` item, in the frame that draws the new items. */
   readonly contentKey?: string | number;
+  /** One item's name being edited, for as long as the app gives it: a field in the name's place,
+   *  centered, one line, with the error under it over what is below; nothing moves. As the table's
+   *  `edit`: the field belongs to the item and moves with it, and the app has the last word on when
+   *  it ends. */
+  readonly edit?: ItemEdit;
   /** Previews only: `focus` draws the grid as keyboard-focused. */
   readonly forceState?: readonly ForcedState[];
   readonly className?: string;
@@ -362,6 +380,13 @@ const Name = tiwi.text`
   truncate-middle
 `;
 
+// The edited name's place: as tall as the name's shape of one line.
+const NameEdit = tiwi(Row)`
+  w-full
+  justify-center
+  items-center
+`;
+
 const EmptyLayout = tiwi(Column)`
   grow
   items-center
@@ -379,8 +404,8 @@ const Empty = tiwi.text`
 export function IconGrid<T>(props: IconGridProps<T>) {
   const {
     label, items, itemKey, title, icon, isIconFilled = false, iconTone, picture, isDisabled, isOpenable, iconSize = 64, selectionMode = "multiple",
-    selected, defaultSelected, look: ownLook = "accent", emptyText = t`No Items`, shouldAutoFocus, reveal, contentKey,
-    forceState, className, testID = "grid", onSelectionChange, onOpen, onKeyDown, onItemsInView,
+    selected, defaultSelected, look: ownLook = "accent", emptyText = t`No Items`, emptyContent, shouldAutoFocus, reveal, contentKey,
+    edit, forceState, className, testID = "grid", onSelectionChange, onOpen, onKeyDown, onItemsInView,
   } = props;
   const forced = useForced(forceState);
   const { direction } = useLocale();
@@ -396,14 +421,22 @@ export function IconGrid<T>(props: IconGridProps<T>) {
   const disabled = useMemo(() => new Set(isDisabled ? items.filter(isDisabled).map(itemKey) : []), [items, itemKey, isDisabled]);
   const shut = useMemo(() => new Set(isOpenable ? items.filter((item) => !isOpenable(item)).map(itemKey) : []), [items, itemKey, isOpenable]);
   const places = useMemo(() => new Map(order.map((k, i) => [k, i])), [order]);
-  const lineOf = (key: string) => `l${Math.floor((places.get(key) ?? 0) / columns)}`;
+  // An edit of an item that is here. Its line keeps one key wherever the item goes, so that the
+  // line React draws for the field, and the field, stay the same ones.
+  const editAt = edit ? places.get(edit.item) : undefined;
+  const editing = editAt !== undefined && fitting !== undefined ? edit : undefined;
+  const editLine = editing ? Math.floor(editAt! / columns) : -1;
+  const keyOfLine = (l: number) => (l === editLine ? `e:${editing!.item}` : `l${l}`);
+  const lineOf = (key: string) => keyOfLine(Math.floor((places.get(key) ?? 0) / columns));
+  const isEditing = useRef(false);
+  isEditing.current = !!editing;
   const s = useSelectable({
     order, disabled, rowHeight: lineHeight, inset: INSET, mode: selectionMode, selected, defaultSelected, onSelectionChange,
     grid: { columns, rowOf: lineOf, isRtl: direction === "rtl" },
     text: (k) => (places.has(k) ? title(items[places.get(k)!]!) : ""),
   });
   const isPreview = useFocusPreview();
-  const isFocused = s.focused || !!forced.forceState?.includes("focus") || isPreview;
+  const isFocused = s.focused || !!editing || !!forced.forceState?.includes("focus") || isPreview;
   const look = useSelectionLook(ownLook, "list");
   const family = selectionFamily(look, isFocused);
   const drawnOf = useDrawnIcons(iconSize);
@@ -443,9 +476,11 @@ export function IconGrid<T>(props: IconGridProps<T>) {
     reported.current = keys;
     report.current(keys);
   }, []);
+  const { isAway: isEditAway, onRange: onEditRange, show: showEdit, leave: leaveEdit, onFocus: onEditFocus } = useEditedRow(s.listRef, editing && keyOfLine(editLine), editLine, editing?.item);
   const onVisibleRange = useCallback((first: number, last: number) => {
     range.current = [first, last];
     reportInView();
+    onEditRange(first, last);
   }, [reportInView]);
 
   // Where the list goes with a change, in the frame that draws it: as the table's for the item to
@@ -469,7 +504,7 @@ export function IconGrid<T>(props: IconGridProps<T>) {
       const [from, to] = [r[0] * was.columns, r[1] * was.columns];
       const at = s.state.cursor !== null ? places.get(s.state.cursor) : undefined;
       const kept = at !== undefined && at >= from && at < to ? at : from;
-      native.show(list, from === 0 ? "start" : { visible: `l${Math.floor(kept / columns)}` });
+      native.show(list, from === 0 ? "start" : { visible: keyOfLine(Math.floor(kept / columns)) });
     }
   }, [shown, contentKey, columns, items.length === 0]);
   useLayoutEffect(() => {
@@ -493,7 +528,7 @@ export function IconGrid<T>(props: IconGridProps<T>) {
   const lines = useMemo<Line[]>(() => {
     const next = new Map<string, { sources: readonly unknown[]; line: Line }>();
     const out = Array.from({ length: Math.ceil(items.length / columns) }, (_, l) => {
-      const key = `l${l}`;
+      const key = keyOfLine(l);
       const cells = items.slice(l * columns, (l + 1) * columns).map((item, i): Cell & { item: T } => {
         const k = order[l * columns + i]!;
         const isSelected = s.state.selected.has(k);
@@ -531,12 +566,104 @@ export function IconGrid<T>(props: IconGridProps<T>) {
     });
     cache.current = next;
     return out;
-  }, [items, order, columns, s.state.selected, s.state.cursor, disabled, family, look, title, icon, iconTone, pictures, drawnOf, shut]);
+  }, [items, order, columns, s.state.selected, s.state.cursor, disabled, family, look, title, icon, iconTone, pictures, drawnOf, shut, editLine, editing?.item]);
 
   const text = { size: m.text, lh: m.line };
   // Selected or not, so that a selection moves nothing.
   const namePadding = wrappingLabelStyle(m);
   const box = { w: iconSize, h: iconSize };
+
+  const hasEmptyContent = items.length === 0 && emptyContent != null && emptyContent !== false;
+  // A line, written once for the template and for the one line React draws (`editing`).
+  const drawLine = (r: Line, v: LineValues, field?: { readonly place: number; readonly content: ReactNode }) => (
+    <Items role="row" style={{ h: lineHeight }}>
+      {PLACES.map((i) => when(r[`p${i}`], (
+        <PlaceBox key={v.placeKey(i)} role="none" style={{ h: itemHeight }}>
+          {when(r[`k${i}`], (
+            <Item
+              role="gridcell"
+              aria-label={r[`t${i}`]}
+              aria-selected={r[`o${i}`]}
+              aria-disabled={r[`f${i}`]}
+              testID={`${testID}-${r[`k${i}`]}`}
+              focusable={false}
+              pressSelects
+              $faded={r[`f${i}`]}
+              style={{ w: WIDTHS[iconSize] }}
+              onPress={(e: PressEvent) => {
+                // The press that left the field, where the app kept the edit.
+                if (isEditing.current) {
+                  return;
+                }
+                const key = String(r[`k${i}`]);
+                s.live.current(key, { shift: e.shift, cmd: e.cmd, alt: e.alt });
+                // The second press of a double press opens what the first selected.
+                if (e.count >= 2 && !e.shift && !e.cmd) {
+                  open.current(key);
+                }
+              }}
+              accessibleActions={onOpen ? [{ name: t`Open`, isDisabled: r[`x${i}`], onInvoke: () => {
+                // Asked while a name is edited: the draft, the field and the selection stay.
+                if (isEditing.current) {
+                  return;
+                }
+                const key = String(r[`k${i}`]);
+                s.live.current(key, { shift: false, cmd: false, alt: false });
+                open.current(key);
+              } }] : undefined}
+            >
+              {field?.place === i ? undefined : <Cursor role="none" $cur={r[`c${i}`]} />}
+              <IconBox role="none" $ink={v.ink(i)} style={box}>
+                <IconBack role="none" $sel={v.sel(i)} />
+                {when(v.hasNoPicture(i), when(r[`g${i}`], <Glyph glyph={r[`g${i}`]!} filled={isIconFilled} stroke={1.25} style={box} />))}
+                {when(v.hasNoPicture(i), when(r[`d${i}`], <DrawnIconPicture picture={r[`d${i}`]!} size={iconSize} windows="all" testID={`${testID}-${r[`k${i}`]}-drawing`} />))}
+                {when(r[`m${i}`], <Picture source={{ pixels: r[`m${i}`]! }} $size={`${iconSize}`} testID={`${testID}-${r[`k${i}`]}-picture`} isDecorative />)}
+              </IconBox>
+              {field?.place === i ? (
+                <NameEdit role="none" style={{ h: m.height }}>{field.content}</NameEdit>
+              ) : (
+                <NameBox role="none" $sel={v.sel(i)} style={namePadding}>
+                  <Name style={text}>{r[`t${i}`]}</Name>
+                </NameBox>
+              )}
+            </Item>
+          ))}
+        </PlaceBox>
+      )))}
+    </Items>
+  );
+  // The places of the edited line are known by their items: the field stays the same element when
+  // its item takes another place.
+  const edited = editing ? lines[editLine] : undefined;
+  const editedPlace = editing ? editAt! % columns : -1;
+  const editedRow = editing && edited ? {
+    key: edited.key,
+    content: drawLine(edited, {
+      ink: (i) => edited[`i${i}`], sel: (i) => edited[`s${i}`], hasNoPicture: (i) => edited[`m${i}`] === null, placeKey: (i) => edited[`k${i}`] ?? i,
+    }, {
+      place: editedPlace,
+      content: (
+        <CellField
+          key={editing.item}
+          label={editing.label}
+          text={editing.text}
+          initialSelection={editing.initialSelection}
+          error={editing.error}
+          reasonAlign="center"
+          isAway={isEditAway}
+          isPreview={!!forced.forceState?.includes("focus")}
+          metrics={m}
+          height={m.height - 4}
+          testID={`${testID}-edit`}
+          onChange={editing.onChange}
+          onCommit={editing.onCommit}
+          onCancel={editing.onCancel}
+          onShow={showEdit}
+          leaveRef={leaveEdit}
+        />
+      ),
+    }),
+  } : undefined;
 
   return (
     <Frame
@@ -550,14 +677,25 @@ export function IconGrid<T>(props: IconGridProps<T>) {
       focusable
       autoFocus={shouldAutoFocus}
       forceState={forced.forceState}
-      keys={GRID_KEYS}
+      // While a name is edited its field has the keys: a letter typed there selects no item. The controls of an
+      // empty grid keep theirs, as a list's.
+      keys={editing ? EDITING_KEYS : hasEmptyContent ? undefined : GRID_KEYS}
       onKeyDown={onKey}
-      onFocus={() => s.setFocused(true)}
-      onBlur={() => s.setFocused(false)}
+      // Its own focus or that of what is in it: the field of an edit gives it back without the
+      // selection ever changing its color.
+      onFocusWithin={s.setFocused}
+      onFocus={onEditFocus}
     >
       <Across role="none"><FitCount width={WIDTHS[iconSize]} onChange={setFitting} /></Across>
-      <Body ref={s.bodyRef} measure role="none" focusable={false} onPress={(e: PressEvent) => s.pressEmpty({ shift: e.shift, cmd: e.cmd, alt: e.alt })}>
-        {items.length === 0 ? (
+      <Body ref={s.bodyRef} measure role="none" focusable={false} onPress={(e: PressEvent) => {
+        // The press that left the field, where the app kept the edit.
+        if (!isEditing.current) {
+          s.pressEmpty({ shift: e.shift, cmd: e.cmd, alt: e.alt });
+        }
+      }}>
+        {hasEmptyContent ? (
+          <EmptyContent holder={s.wrapRef}>{emptyContent}</EmptyContent>
+        ) : items.length === 0 ? (
           <EmptyLayout role="none"><Empty testID={`${testID}-empty`}>{emptyText}</Empty></EmptyLayout>
         ) : fitting === undefined ? undefined : (
           <CutNames isEnabled testID={testID}>
@@ -569,51 +707,10 @@ export function IconGrid<T>(props: IconGridProps<T>) {
               initialScroll={shown !== undefined ? { row: lineOf(shown) } : undefined}
               onVisibleRange={onVisibleRange}
               testID={`${testID}-list`}
-              row={(r) => (
-                <Items role="row" style={{ h: lineHeight }}>
-                  {PLACES.map((i) => when(r[`p${i}`], (
-                    <PlaceBox key={i} role="none" style={{ h: itemHeight }}>
-                      {when(r[`k${i}`], (
-                        <Item
-                          role="gridcell"
-                          aria-label={r[`t${i}`]}
-                          aria-selected={r[`o${i}`]}
-                          aria-disabled={r[`f${i}`]}
-                          testID={`${testID}-${r[`k${i}`]}`}
-                          focusable={false}
-                          pressSelects
-                          $faded={r[`f${i}`]}
-                          style={{ w: WIDTHS[iconSize] }}
-                          onPress={(e: PressEvent) => {
-                            const key = String(r[`k${i}`]);
-                            s.live.current(key, { shift: e.shift, cmd: e.cmd, alt: e.alt });
-                            // The second press of a double press opens what the first selected.
-                            if (e.count >= 2 && !e.shift && !e.cmd) {
-                              open.current(key);
-                            }
-                          }}
-                          accessibleActions={onOpen ? [{ name: t`Open`, isDisabled: r[`x${i}`], onInvoke: () => {
-                            const key = String(r[`k${i}`]);
-                            s.live.current(key, { shift: false, cmd: false, alt: false });
-                            open.current(key);
-                          } }] : undefined}
-                        >
-                          <Cursor role="none" $cur={r[`c${i}`]} />
-                          <IconBox role="none" $ink={r[`i${i}`].is(...INKS)} style={box}>
-                            <IconBack role="none" $sel={r[`s${i}`].is(...SELS)} />
-                            {when(r[`m${i}`].not(), when(r[`g${i}`], <Glyph glyph={r[`g${i}`]} filled={isIconFilled} stroke={1.25} style={box} />))}
-                            {when(r[`m${i}`].not(), when(r[`d${i}`], <DrawnIconPicture picture={r[`d${i}`]} size={iconSize} windows="all" testID={`${testID}-${r[`k${i}`]}-drawing`} />))}
-                            {when(r[`m${i}`], <Picture source={{ pixels: r[`m${i}`] }} $size={`${iconSize}`} testID={`${testID}-${r[`k${i}`]}-picture`} isDecorative />)}
-                          </IconBox>
-                          <NameBox role="none" $sel={r[`s${i}`].is(...SELS)} style={namePadding}>
-                            <Name style={text}>{r[`t${i}`]}</Name>
-                          </NameBox>
-                        </Item>
-                      ))}
-                    </PlaceBox>
-                  )))}
-                </Items>
-              )}
+              reactRow={editedRow}
+              row={(r) => drawLine(r as unknown as Line, {
+                ink: (i) => r[`i${i}`].is(...INKS), sel: (i) => r[`s${i}`].is(...SELS), hasNoPicture: (i) => r[`m${i}`].not(), placeKey: (i) => i,
+              })}
             />
           </CutNames>
         )}

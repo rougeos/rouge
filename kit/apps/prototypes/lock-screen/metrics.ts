@@ -2,7 +2,7 @@
 import type { AvatarMeasure } from "@rouge-kit/lock-look";
 
 /** A picture's size: the tile it sits in picks one by how many people there are. */
-export type AvatarSize = "huge" | "large" | "medium" | "small" | "tiny" | "bar";
+export type AvatarSize = "huge" | "large" | "medium" | "small" | "tiny";
 
 /** Diameter, initials' size and their line (macOS's for the size, D98), in points. */
 export const AVATAR: Record<AvatarSize, AvatarMeasure> = {
@@ -11,13 +11,11 @@ export const AVATAR: Record<AvatarSize, AvatarMeasure> = {
   medium: { d: 72, text: 27, line: 33 },
   small: { d: 56, text: 21, line: 25 },
   tiny: { d: 32, text: 13, line: 16 },
-  /** In layout D, beside the bar at the top right, in a ring as tall as the bar (T310). */
-  bar: { d: 24, text: 10, line: 12 },
 };
 
 /** A user tile's width for each picture size: the picture and room for a name of about 14
  *  characters at 14 pt under it. */
-export const TILE_W: Record<AvatarSize, number> = { huge: 176, large: 144, medium: 120, small: 104, tiny: 100, bar: 24 };
+export const TILE_W: Record<AvatarSize, number> = { huge: 176, large: 144, medium: 120, small: 104, tiny: 100 };
 
 /** The gap between tiles in a row. */
 export const TILE_GAP = 16;

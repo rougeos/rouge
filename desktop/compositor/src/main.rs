@@ -753,6 +753,7 @@ fn run(args: Args, start: Instant, notify: Option<String>, credentials: Option<P
                 state.between_turn();
                 state.switcher_row_turn();
                 state.menu_takes_pointer_back();
+                state.keyboard_follow();
                 state.pointer_follow();
                 state.restore_turn();
                 state.leave_follow();

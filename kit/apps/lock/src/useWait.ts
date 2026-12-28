@@ -13,6 +13,8 @@ export interface WaitController {
   /** In seconds, 1 or more. Undefined: no wait, it is over, or nobody can see it: what a sleep leaves on
    *  the screen has no time in it that is old at the wake. */
   readonly left: number | undefined;
+  /** There is a wait, and how long cannot be read. */
+  readonly isUnknown: boolean;
 }
 
 //
@@ -45,16 +47,15 @@ export const useWait = controller(function useWait(until: number | undefined, is
     }
     let timer: ReturnType<typeof setTimeout> | undefined;
     const next = () => {
+      // Also at first: the end may have come since this was drawn.
+      drawAgain();
       const now = sinceStart();
       if (now === undefined || now >= until) {
         return;
       }
       const left = until - now;
       // To the last minute, and in it to the next whole second; the last of them is the wait's end.
-      timer = setTimeout(() => {
-        drawAgain();
-        next();
-      }, 1000 * (left > COUNTED_S ? left - COUNTED_S : left - Math.ceil(left) + 1) + 20);
+      timer = setTimeout(next, 1000 * (left > COUNTED_S ? left - COUNTED_S : left - Math.ceil(left) + 1) + 20);
     };
     next();
     const stop = onMinute(drawAgain);
@@ -64,6 +65,9 @@ export const useWait = controller(function useWait(until: number | undefined, is
     };
   }, [until, isShown]);
 
-  const now = until === undefined || !isShown ? undefined : sinceStart();
-  return { left: until === undefined || now === undefined || now >= until ? undefined : Math.ceil(until - now) };
+  if (until === undefined || !isShown) {
+    return { left: undefined, isUnknown: false };
+  }
+  const now = sinceStart();
+  return { left: now === undefined || now >= until ? undefined : Math.ceil(until - now), isUnknown: now === undefined };
 });

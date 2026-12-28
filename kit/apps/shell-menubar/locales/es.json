@@ -4,7 +4,7 @@
     "BkLXeJvV": {
       "source": "{$title}, wants attention",
       "where": [
-        "src/appStatusItem.tsx:67"
+        "src/appStatusItem.tsx:58"
       ],
       "state": "draft",
       "translation": "{$title}, requiere atención"
@@ -12,7 +12,8 @@
     "iFPxU4ve": {
       "source": "Wants attention",
       "where": [
-        "src/appStatusItem.tsx:67"
+        "src/appStatusItem.tsx:58",
+        "src/appStatusRest.tsx:63"
       ],
       "state": "draft",
       "translation": "Requiere atención"
@@ -56,6 +57,35 @@
       ],
       "state": "draft",
       "translation": "Salir"
+    },
+    "f3RjzgYF": {
+      "source": {
+        "match": [
+          "count"
+        ],
+        "one": "{$count} more app",
+        "other": "{$count} more apps"
+      },
+      "where": [
+        "src/appStatusRest.tsx:53"
+      ],
+      "state": "draft",
+      "translation": {
+        "match": [
+          "count"
+        ],
+        "one": "{$count} app más",
+        "many": "{$count} apps más",
+        "other": "{$count} apps más"
+      }
+    },
+    "2SobbIWo": {
+      "source": "+{$count}",
+      "where": [
+        "src/appStatusRest.tsx:64"
+      ],
+      "state": "draft",
+      "translation": "+{$count}"
     },
     "7rM91dac": {
       "source": "Battery {$level}%, charging",
@@ -929,7 +959,7 @@
     "H09FjAtE": {
       "source": "Menu bar",
       "where": [
-        "src/topBar.tsx:105"
+        "src/topBar.tsx:106"
       ],
       "state": "draft",
       "translation": "Barra de menús"
@@ -937,7 +967,7 @@
     "uAQUqIoZ": {
       "source": "Status",
       "where": [
-        "src/topBar.tsx:113"
+        "src/topBar.tsx:114"
       ],
       "state": "draft",
       "translation": "Estado"

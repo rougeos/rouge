@@ -86,7 +86,7 @@ export const LockLeave: FC<LockLeaveProps> = props => {
   const isRestart = leave.what === "restart";
   // `abs`: start, top, end, bottom.
   return (
-    <Card role={isAsking ? "dialog" : "alert"} aria-label={isAsking ? (isRestart ? t`Restart?` : t`Shut Down?`) : undefined} testID="lock-leave" style={{ abs: [null, inset + UNDER_BAR, inset, null] }}>
+    <Card takesPointer role={isAsking ? "dialog" : "alert"} aria-label={isAsking ? (isRestart ? t`Restart?` : t`Shut Down?`) : undefined} testID="lock-leave" style={{ abs: [null, inset + UNDER_BAR, inset, null] }}>
       {isAsking ? (
         <>
           <Title>{isRestart ? t`Restart?` : t`Shut Down?`}</Title>

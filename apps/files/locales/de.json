@@ -58,8 +58,8 @@
       "source": "Home",
       "where": [
         "src/fileDialog.tsx:154",
-        "src/files.tsx:100",
-        "src/files.tsx:106",
+        "src/files.tsx:102",
+        "src/files.tsx:108",
         "src/filesNeighbor.tsx:36",
         "src/saveActions.tsx:121"
       ],
@@ -111,7 +111,7 @@
       "source": "Favorites",
       "where": [
         "src/fileDialog.tsx:175",
-        "src/files.tsx:105"
+        "src/files.tsx:107"
       ],
       "state": "draft",
       "translation": "Favoriten"
@@ -145,7 +145,6 @@
       "where": [
         "src/fileDialog.tsx:195",
         "src/fileDialog.tsx:395",
-        "src/files.tsx:236",
         "src/filesNeighbor.tsx:38"
       ],
       "state": "draft",
@@ -237,7 +236,7 @@
       "source": "Places",
       "where": [
         "src/fileDialog.tsx:376",
-        "src/files.tsx:262"
+        "src/files.tsx:275"
       ],
       "state": "draft",
       "translation": "Orte"
@@ -246,7 +245,6 @@
       "source": "Opening folder…",
       "where": [
         "src/fileDialog.tsx:395",
-        "src/files.tsx:236",
         "src/filesNeighbor.tsx:38"
       ],
       "state": "draft",
@@ -263,8 +261,7 @@
     "4TVVsSme": {
       "source": "No matches",
       "where": [
-        "src/fileDialog.tsx:396",
-        "src/files.tsx:237"
+        "src/fileDialog.tsx:396"
       ],
       "state": "draft",
       "translation": "Keine Treffer"
@@ -273,7 +270,6 @@
       "source": "This folder is empty",
       "where": [
         "src/fileDialog.tsx:396",
-        "src/files.tsx:237",
         "src/filesNeighbor.tsx:38"
       ],
       "state": "draft",
@@ -289,7 +285,7 @@
       },
       "where": [
         "src/fileDialog.tsx:427",
-        "src/files.tsx:246"
+        "src/files.tsx:259"
       ],
       "state": "draft",
       "translation": {
@@ -360,7 +356,7 @@
     "yD_wHrtC": {
       "source": "An item with this name already exists.",
       "where": [
-        "src/files.tsx:40",
+        "src/files.tsx:41",
         "src/rename.ts:66"
       ],
       "state": "draft",
@@ -369,7 +365,7 @@
     "VovQJ0AW": {
       "source": "This name contains an invalid character.",
       "where": [
-        "src/files.tsx:41",
+        "src/files.tsx:42",
         "src/rename.ts:56"
       ],
       "state": "draft",
@@ -378,7 +374,7 @@
     "BndyfWH1": {
       "source": "Choose a shorter name.",
       "where": [
-        "src/files.tsx:42",
+        "src/files.tsx:43",
         "src/rename.ts:57"
       ],
       "state": "draft",
@@ -387,7 +383,7 @@
     "XTajKNwP": {
       "source": "The folder or item has changed. Check the folder and try again.",
       "where": [
-        "src/files.tsx:43"
+        "src/files.tsx:44"
       ],
       "state": "draft",
       "translation": "Der Ordner oder das Objekt hat sich geändert. Prüfe den Ordner und versuche es erneut."
@@ -395,7 +391,7 @@
     "samzAiLp": {
       "source": "You don’t have permission to make this change.",
       "where": [
-        "src/files.tsx:44"
+        "src/files.tsx:45"
       ],
       "state": "draft",
       "translation": "Du hast keine Berechtigung für diese Änderung."
@@ -403,7 +399,7 @@
     "P8VnhtA4": {
       "source": "There isn’t enough space on the disk.",
       "where": [
-        "src/files.tsx:45"
+        "src/files.tsx:46"
       ],
       "state": "draft",
       "translation": "Auf dem Laufwerk ist nicht genug Speicherplatz frei."
@@ -411,7 +407,7 @@
     "N54kf1DZ": {
       "source": "This location doesn’t support this change.",
       "where": [
-        "src/files.tsx:46"
+        "src/files.tsx:47"
       ],
       "state": "draft",
       "translation": "An diesem Ort ist diese Änderung nicht möglich."
@@ -419,7 +415,7 @@
     "9AwCZciS": {
       "source": "Files couldn’t make the change. Check the folder and try again.",
       "where": [
-        "src/files.tsx:47"
+        "src/files.tsx:48"
       ],
       "state": "draft",
       "translation": "Dateien konnte die Änderung nicht vornehmen. Prüfe den Ordner und versuche es erneut."
@@ -427,7 +423,7 @@
     "7EZXQUz1": {
       "source": "Files made the change but couldn’t save your new selection.",
       "where": [
-        "src/files.tsx:48"
+        "src/files.tsx:49"
       ],
       "state": "draft",
       "translation": "Dateien hat die Änderung vorgenommen, konnte aber deine neue Auswahl nicht sichern."
@@ -435,7 +431,7 @@
     "KCa1EGz6": {
       "source": "Files made the change, but a different item now has that name.",
       "where": [
-        "src/files.tsx:49"
+        "src/files.tsx:50"
       ],
       "state": "draft",
       "translation": "Dateien hat die Änderung vorgenommen, aber jetzt trägt ein anderes Objekt diesen Namen."
@@ -443,7 +439,7 @@
     "H--j0Zrd": {
       "source": "Files made the change but couldn’t verify the result. Check the folder.",
       "where": [
-        "src/files.tsx:50"
+        "src/files.tsx:51"
       ],
       "state": "draft",
       "translation": "Dateien hat die Änderung vorgenommen, konnte das Ergebnis aber nicht überprüfen. Prüfe den Ordner."
@@ -451,7 +447,7 @@
     "6RS7qTur": {
       "source": "New name",
       "where": [
-        "src/files.tsx:192"
+        "src/files.tsx:194"
       ],
       "state": "draft",
       "translation": "Neuer Name"
@@ -459,7 +455,7 @@
     "598XO1hq": {
       "source": "Opening…",
       "where": [
-        "src/files.tsx:240"
+        "src/files.tsx:253"
       ],
       "state": "draft",
       "translation": "Wird geöffnet …"
@@ -467,7 +463,7 @@
     "jqzUyMi-": {
       "source": "Unavailable",
       "where": [
-        "src/files.tsx:241"
+        "src/files.tsx:254"
       ],
       "state": "draft",
       "translation": "Nicht verfügbar"
@@ -475,7 +471,7 @@
     "lX1IJYBd": {
       "source": "Sorting by size…",
       "where": [
-        "src/files.tsx:242"
+        "src/files.tsx:255"
       ],
       "state": "draft",
       "translation": "Nach Größe sortieren …"
@@ -483,7 +479,7 @@
     "q72xV-AB": {
       "source": "Sorting by date…",
       "where": [
-        "src/files.tsx:243"
+        "src/files.tsx:256"
       ],
       "state": "draft",
       "translation": "Nach Datum sortieren …"
@@ -491,7 +487,7 @@
     "YMwvW5zo": {
       "source": "Sort stopped. Showing name order.",
       "where": [
-        "src/files.tsx:244"
+        "src/files.tsx:257"
       ],
       "state": "draft",
       "translation": "Sortierung gestoppt. Nach Namen sortiert."
@@ -499,7 +495,7 @@
     "wbQ98Lys": {
       "source": "Some details unavailable",
       "where": [
-        "src/files.tsx:245"
+        "src/files.tsx:258"
       ],
       "state": "draft",
       "translation": "Einige Angaben fehlen"
@@ -513,7 +509,7 @@
         "other": "{$count} items"
       },
       "where": [
-        "src/files.tsx:247"
+        "src/files.tsx:260"
       ],
       "state": "draft",
       "translation": {
@@ -527,7 +523,7 @@
     "uWi2Q-sG": {
       "source": "Sidebar",
       "where": [
-        "src/files.tsx:252",
+        "src/files.tsx:265",
         "src/filesToolbar.tsx:75"
       ],
       "state": "draft",
@@ -536,7 +532,7 @@
     "sER-bsx1": {
       "source": "Files",
       "where": [
-        "src/files.tsx:275"
+        "src/files.tsx:288"
       ],
       "state": "draft",
       "translation": "Dateien"
@@ -544,7 +540,7 @@
     "IcSWCjng": {
       "source": "Change File Extension?",
       "where": [
-        "src/files.tsx:396"
+        "src/files.tsx:409"
       ],
       "state": "draft",
       "translation": "Dateiendung ändern?"
@@ -552,7 +548,7 @@
     "5uspPyIT": {
       "source": "Remove File Extension?",
       "where": [
-        "src/files.tsx:396"
+        "src/files.tsx:409"
       ],
       "state": "draft",
       "translation": "Dateiendung entfernen?"
@@ -560,7 +556,7 @@
     "rbCdqgzj": {
       "source": "Rename “{$original}” to “{$proposed}” or “{$both}”? Changing the extension won’t convert the file.",
       "where": [
-        "src/files.tsx:398"
+        "src/files.tsx:411"
       ],
       "state": "draft",
       "translation": "„{$original}“ in „{$proposed}“ oder „{$both}“ umbenennen? Durch die Änderung der Endung wird die Datei nicht konvertiert."
@@ -568,7 +564,7 @@
     "4gU7aiYM": {
       "source": "Rename “{$original}” to “{$proposed}”? Changing the extension won’t convert the file.",
       "where": [
-        "src/files.tsx:399"
+        "src/files.tsx:412"
       ],
       "state": "draft",
       "translation": "„{$original}“ in „{$proposed}“ umbenennen? Durch die Änderung der Endung wird die Datei nicht konvertiert."
@@ -576,7 +572,7 @@
     "qKBO1ryN": {
       "source": "Rename “{$original}” to “{$proposed}”? Without “{$previousExtension}”, apps may not recognize the file.",
       "where": [
-        "src/files.tsx:400"
+        "src/files.tsx:413"
       ],
       "state": "draft",
       "translation": "„{$original}“ in „{$proposed}“ umbenennen? Ohne „{$previousExtension}“ erkennen Apps die Datei möglicherweise nicht."
@@ -584,7 +580,7 @@
     "R8lp6XVd": {
       "source": "Remove Extension",
       "where": [
-        "src/files.tsx:401"
+        "src/files.tsx:414"
       ],
       "state": "draft",
       "translation": "Endung entfernen"
@@ -592,7 +588,7 @@
     "daBuk6cr": {
       "source": "Use New Extension",
       "where": [
-        "src/files.tsx:402"
+        "src/files.tsx:415"
       ],
       "state": "draft",
       "translation": "Neue Endung verwenden"
@@ -600,7 +596,7 @@
     "Ey8mkQq7": {
       "source": "Use “{$nextExtension}”",
       "where": [
-        "src/files.tsx:402"
+        "src/files.tsx:415"
       ],
       "state": "draft",
       "translation": "„{$nextExtension}“ verwenden"
@@ -608,7 +604,7 @@
     "swExigPI": {
       "source": "Keep “{$bothExtensions}”",
       "where": [
-        "src/files.tsx:405"
+        "src/files.tsx:418"
       ],
       "state": "draft",
       "translation": "„{$bothExtensions}“ behalten"
@@ -616,7 +612,7 @@
     "0X8SXWTj": {
       "source": "Keep Both Extensions",
       "where": [
-        "src/files.tsx:405"
+        "src/files.tsx:418"
       ],
       "state": "draft",
       "translation": "Beide Endungen behalten"
@@ -624,7 +620,7 @@
     "9OZLKHLy": {
       "source": "“{$proposed}” is already in use.",
       "where": [
-        "src/files.tsx:424"
+        "src/files.tsx:437"
       ],
       "state": "draft",
       "translation": "„{$proposed}“ wird bereits verwendet."
@@ -632,7 +628,7 @@
     "78AbI-Eq": {
       "source": "“{$both}” is already in use.",
       "where": [
-        "src/files.tsx:425"
+        "src/files.tsx:438"
       ],
       "state": "draft",
       "translation": "„{$both}“ wird bereits verwendet."
@@ -640,7 +636,7 @@
     "sP_gHkCt": {
       "source": "Change Made",
       "where": [
-        "src/files.tsx:446"
+        "src/files.tsx:459"
       ],
       "state": "draft",
       "translation": "Änderung vorgenommen"
@@ -648,7 +644,7 @@
     "krM5KTGC": {
       "source": "Couldn’t Make Change",
       "where": [
-        "src/files.tsx:446"
+        "src/files.tsx:459"
       ],
       "state": "draft",
       "translation": "Änderung fehlgeschlagen"
@@ -898,6 +894,70 @@
       ],
       "state": "draft",
       "translation": "Einfachen Dialog anzeigen"
+    },
+    "CsRlVOK-": {
+      "source": "You don’t have permission to open this folder.",
+      "where": [
+        "src/folderStatus.tsx:27"
+      ],
+      "state": "draft",
+      "translation": "Du hast keine Berechtigung, diesen Ordner zu öffnen."
+    },
+    "LQ8WvicF": {
+      "source": "The folder couldn’t be found at this location.",
+      "where": [
+        "src/folderStatus.tsx:28"
+      ],
+      "state": "draft",
+      "translation": "An diesem Ort wurde der Ordner nicht gefunden."
+    },
+    "lijeoh-l": {
+      "source": "Go Up",
+      "where": [
+        "src/folderStatus.tsx:30"
+      ],
+      "state": "draft",
+      "translation": "Nach oben"
+    },
+    "BURMMTXW": {
+      "source": "Can’t Open This Folder",
+      "where": [
+        "src/folderStatus.tsx:35"
+      ],
+      "state": "draft",
+      "translation": "Dieser Ordner kann nicht geöffnet werden"
+    },
+    "o7sWa9eS": {
+      "source": "No Matching Items",
+      "where": [
+        "src/folderStatus.tsx:35"
+      ],
+      "state": "draft",
+      "translation": "Keine Treffer"
+    },
+    "GJr1spZ4": {
+      "source": "This Folder Is Empty",
+      "where": [
+        "src/folderStatus.tsx:35"
+      ],
+      "state": "draft",
+      "translation": "Dieser Ordner ist leer"
+    },
+    "6gRgw8Tt": {
+      "source": "Retry",
+      "where": [
+        "src/folderStatus.tsx:44"
+      ],
+      "state": "draft",
+      "translation": "Wiederholen"
+    },
+    "NGh5_uly": {
+      "source": "Clear Search",
+      "where": [
+        "src/folderStatus.tsx:47"
+      ],
+      "state": "draft",
+      "translation": "Suche löschen"
     },
     "CE6nYOcq": {
       "source": "Create a folder in “{$folder}”.",

@@ -5,7 +5,7 @@ status: in-progress
 owner: t1922-typing-build
 area: kit
 created: 2026-12-27
-updated: 2026-12-28T15:56Z
+updated: 2026-12-28T16:41Z
 parent: T193
 ---
 
@@ -248,3 +248,15 @@ Lean: 1
   - What it costs then, in an app that stands still: the letter can land before the Return, and in Firefox the Return can be lost, as without the wait. No letter was lost.
   - All its faults are seen, 14 of 14 (the last: 52325494900).
   - On the 63rd's content: 52328806308 and 52328818619, green. The whole desktop run is going: 52330040015.
+- 2026-12-28T16:08Z Piece 2b is handed in for the 64th build: kit/t1922-piece2b, 12dcb88cc, with piece 2 in it.
+  - Whole desktop run 52330040015: 24 of 24 jobs green, 9,898 points on arm64 and 9,900 on x86_64, none failed.
+  - Three are UNJUDGED and not typing's: the portal's two, and a dragged window on arm64, which is so on main too (T1591).
+  - Not measured: the time from a key to its text in our own app.
+- 2026-12-28T16:10Z Pieces 2 and 2b are in the 64th build's tree. Next, agreed with the coordinator, in this order:
+  - Switching (started, kit/t1922-switching): the person's methods in keyboard.json, Control-Space and the key 한/영. Both are the desktop's only while there is more than one entry, else the app's as today. A switch finishes the word as it is shown. Two people never share a running fcitx5. The system's question gets no typing method at all.
+  - The item in the menu bar, off until a method is added.
+  - The list of words with pinyin, Settings, zhuyin. The round with the owner for the list waits.
+  - Several layouts stay a task of their own (T1797); the file's form takes them from the start.
+- 2026-12-28T16:41Z Switching (item 1 of what is left) is written on kit/t1922-switching: the person's list in keyboard.json, Control-Space and the key 한/영, with one method and with two.
+  - A new step, switching, is green on both renderers. 12 of its 13 faults were seen; the 13th needs two methods in the list, which the step has now. The checks run again on 2f90a77b8.
+  - Nothing is asked in the system's question, and with nobody's method in the list both keys are the app's.

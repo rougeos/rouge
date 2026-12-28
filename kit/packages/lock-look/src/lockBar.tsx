@@ -62,7 +62,7 @@ export const LockBar: FC<LockBarProps> = props => {
   return (
     <Corner role="none" style={{ abs: [null, inset, inset, null] }}>
       {children}
-      <Bar $frosted={isFrosted} role="toolbar" aria-label={label} testID={testID}>
+      <Bar $frosted={isFrosted} takesPointer role="toolbar" aria-label={label} testID={testID}>
         <LockBarItems items={items} keys={keys} />
       </Bar>
     </Corner>

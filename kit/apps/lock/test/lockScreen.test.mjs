@@ -25,6 +25,8 @@ const LINE = `
   export const watchKeys = l => (listeners.add(l), () => listeners.delete(l));
   export const watchLevel = () => () => {};
   export const askForCheck = () => said.push("submit");
+  export const nameOf = (name, user) => name ?? user;
+  export const askForPerson = user => said.push("choose " + (user ?? "somebody else"));
   export const sayMenu = isOpen => said.push(isOpen ? "menu opens" : "menu closes");
   export const leaveBar = () => said.push("bar is left");
   export const askToStart = what => said.push("start " + what);
@@ -49,7 +51,7 @@ await build({
 });
 const m = await import(pathToFileURL(join(dir, "lock.mjs")).href);
 
-const LOCKED = { number: 1, stage: "locked", isResting: false, screens: ["eDP-1"], typed: 0, isCapsLockOn: false, layout: "German", check: "ready", until: undefined, leave: undefined };
+const LOCKED = { number: 1, stage: "locked", isResting: false, screens: ["eDP-1"], typed: 0, typings: 0, isCapsLockOn: false, layout: "German", check: "ready", until: undefined, leave: undefined, signIn: undefined, between: undefined };
 
 /** The main display's picture, and what a test does with it. */
 function screen(t, { state = {}, connection = { kind: "wifi", bars: 3 } } = {}) {
@@ -60,8 +62,8 @@ function screen(t, { state = {}, connection = { kind: "wifi", bars: 3 } } = {}) 
   const waiting = [];
   t.mock.method(m.native, "afterDrawn", (_, then) => waiting.push(then));
   m.said.length = 0;
-  const fakes = [m.fake(m.usePerson, () => ({ name: "Ada", color: "#3b82c4" })), m.fake(m.useBattery, () => ({ battery: { level: 82, state: "discharging" } })), m.fake(m.useNetwork, () => ({ connection }))];
-  const page = next => h(m.Fakes, { fakes }, h(m.LockScreen, { w: 1440, h: 900, state: { ...LOCKED, ...next }, isMain: true, onSubmit() {} }));
+  const fakes = [m.fake(m.usePerson, () => ({ person: { name: "Ada", color: "#3b82c4" } })), m.fake(m.useBattery, () => ({ battery: { level: 82, state: "discharging" } })), m.fake(m.useNetwork, () => ({ connection }))];
+  const page = next => h(m.Fakes, { fakes }, h(m.LockScreen, { w: 1440, h: 900, state: { ...LOCKED, ...next }, isMain: true, onSubmit() {}, onChoose: user => m.said.push(`choose ${user ?? "somebody else"}`) }));
   let r;
   act(() => { r = create(page(state), { createNodeMock: () => ({}) }); });
   t.after(() => act(() => r.unmount()));
@@ -78,6 +80,8 @@ function screen(t, { state = {}, connection = { kind: "wifi", bars: 3 } } = {}) 
     /** What was said since the last time. */
     said: () => m.said.splice(0),
     host: id => all(p => p.testID === id)[0]?.props,
+    /** What takes the pointer, of what has a key. */
+    pointer: () => all(p => p.takesPointer && p.testID).map(n => n.props.testID),
     /** Which of these have the ring. */
     ringed: () => all(p => p.role === "button" && p.forceState?.includes("focus")).map(n => n.props.testID),
     entries: () => all(p => p.role === "menuitem").map(n => text(n)),
@@ -115,18 +119,45 @@ test("Tab goes to the menu, which has Sleep, Restart and Shut Down and nothing e
   }
 });
 
+test("somebody else is the bar's first stop, where there is a way to them", t => {
+  const s = screen(t, { state: { between: { hasField: true, hasOthers: true, isChanging: false, why: undefined } } });
+  s.key("tab");
+  assert.deepEqual([s.ringed(), s.said()], [["lock-somebody-else"], []]);
+  s.key("return");
+  assert.deepEqual([s.ringed(), s.said()], [["lock-somebody-else"], ["choose somebody else"]]);
+  s.key("tab");
+  assert.deepEqual(s.ringed(), ["lock-power"]);
+  s.key("backtab", "backtab");
+  assert.deepEqual([s.ringed(), s.said()], [[], ["bar is left"]]);
+  s.now({ between: { hasField: false, hasOthers: true, isChanging: true, why: undefined } });
+  s.key("tab");
+  assert.deepEqual(s.ringed(), ["lock-power"]);
+});
+
+test("the sign-in screen has no menu: there is no desktop to do what it says", t => {
+  const ada = { user: "ada", name: "Ada", isNameShared: false, isSignedIn: false, isSigningOut: false, hasUnsaved: false };
+  const s = screen(t, { state: { signIn: { people: [ada], chosen: "ada", hasField: true, canContinue: false, isStarting: false, why: undefined } } });
+  s.key("tab");
+  assert.deepEqual([s.host("lock-power"), s.ringed(), s.said()], [undefined, [], ["bar is left"]]);
+});
+
 test("a click on the button opens the menu, which stays, and one on a row chooses it", t => {
   const s = screen(t);
+  assert.deepEqual(s.pointer(), ["lock-controls"]);
   const track = (phase, more) => act(() => s.host("lock-power").onTrack({ phase, x: 5, y: 5, dx: 0, dy: 0, ...more }));
   track("down");
   assert.deepEqual([s.entries(), s.lit(), s.said()], [["Sleep", "Restart", "Shut Down"], [], ["menu opens"]]);
   track("up");
   act(() => s.host("lock-power").onPress());
   assert.deepEqual([s.entries().length, s.ringed(), s.said()], [3, [], []]);
+  // A press beside it is its own too, on a surface that lets the pointer through.
+  assert.deepEqual(s.pointer(), ["lock-outside", "lock-controls"]);
   // Its keys are the menu's, too.
   s.key("down", "down", "return", "menuClosed");
   s.drawn();
-  assert.deepEqual([s.said().toSorted(), s.entries()], [["menu closes", "start restart"], []]);
+  assert.deepEqual([s.said().toSorted(), s.entries(), s.pointer()], [["menu closes", "start restart"], [], ["lock-controls"]]);
+  s.now({ leave: { what: "restart", is: "asks", hasClosed: false } });
+  assert.deepEqual(s.pointer(), ["lock-controls", "lock-leave"]);
 });
 
 test("an arrow and Return in one go choose what the arrow went to", t => {
