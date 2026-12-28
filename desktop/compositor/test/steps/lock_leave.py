@@ -178,7 +178,9 @@ def step(hc, renderer, target, work):
         press()
         pid = d.pid
         d.says({"start": "signOut"})
+        # (It goes on answering: one that does not is ended for that.)
+        was = hc.wait_for(lambda: d.answers().get("leave", {}).get("what") == "signOut", 1, 0.02)
         d = born()
-        say(d.pid != pid and orders() == [], f"Sign Out is none of its words, and ends it: {d.pid != pid}, {orders()}")
+        say(not was and d.pid != pid and orders() == [], f"Sign Out is none of its words, and ends it: {was}, {d.pid != pid}, {orders()}")
         for p in desks[1:]:
             p.close()
