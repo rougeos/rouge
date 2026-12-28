@@ -78,21 +78,43 @@ fn folders() -> Option<(PathBuf, PathBuf)> {
     (folder.is_absolute() && disks.is_absolute()).then_some((folder, disks))
 }
 
+/// Where the apps that run are read (`disks/running.rs`). Without a runtime folder, Flatpak's
+/// instances are not there either.
+fn places() -> disks::Places {
+    let uid = rustix::process::getuid().as_raw();
+    disks::Places {
+        slice: format!("/sys/fs/cgroup/user.slice/user-{uid}.slice/user@{uid}.service/app.slice").into(),
+        instances: runtime_folder().map(|folder| folder.join(".flatpak")).unwrap_or_default(),
+    }
+}
+
+/// The file in which the desktop reads for whom a drive is held, in the unit's own runtime folder.
+fn report() -> Option<PathBuf> {
+    runtime_folder().map(|folder| folder.join("rouge-portal/holds.json"))
+}
+
+fn runtime_folder() -> Option<PathBuf> {
+    std::env::var_os("XDG_RUNTIME_DIR").map(PathBuf::from).filter(|folder| folder.is_absolute())
+}
+
 fn start(folder: PathBuf, disks: PathBuf) -> Result<(), Failure> {
     let (send, values) = watch::channel(None);
     std::thread::Builder::new().name("store".into()).spawn(move || store::follow(&folder, &send))?;
-    let (tell_closing, closing) = mpsc::channel(EVENTS);
+    let (tell_disks, of_disks) = mpsc::channel(EVENTS);
     if let Some(watched) = disks::watch(&disks) {
-        std::thread::Builder::new().name("disks".into()).spawn(move || disks::follow(&disks, watched, &tell_closing))?;
+        let tell = tell_disks.clone();
+        std::thread::Builder::new().name("disks".into()).spawn(move || disks::follow(&disks, watched, &tell))?;
     }
     // One thread answers everything: no handler does blocking work.
     let runtime = tokio::runtime::Builder::new_current_thread().enable_all().thread_keep_alive(Duration::from_millis(1)).build()?;
-    runtime.block_on(serve(values, closing))
+    runtime.block_on(serve(values, tell_disks, of_disks))
 }
 
 /// Returns only when it could not start, the bus is gone, or a part of it has ended. Each is an error,
 /// and the service manager starts the program again.
-async fn serve(mut file: watch::Receiver<Option<Appearance>>, closing: mpsc::Receiver<Vec<String>>) -> Result<(), Failure> {
+async fn serve(
+    mut file: watch::Receiver<Option<Appearance>>, tell_disks: mpsc::Sender<disks::Event>, of_disks: mpsc::Receiver<disks::Event>,
+) -> Result<(), Failure> {
     tokio::spawn(alive());
     // Past the wait it starts with the defaults, and what the file says is signaled when it is read.
     if matches!(tokio::time::timeout(FIRST_READ, file.wait_for(Option::is_some)).await, Ok(Err(_))) {
@@ -110,8 +132,9 @@ async fn serve(mut file: watch::Receiver<Option<Appearance>>, closing: mpsc::Rec
         // Tasks of their own, and at work before the name is asked for: what the bus answers goes past them.
         let (awake, told) = Awake::new(connection.clone(), awake_gate, awake_events);
         let (awake, told) = (tokio::spawn(awake.run()), tokio::spawn(told));
-        let dialogs = tokio::spawn(Dialogs::new(connection.clone(), gate, events, tell).await?.run());
-        let disks = tokio::spawn(disks::run(connection.clone(), closing));
+        let dialogs = tokio::spawn(Dialogs::new(connection.clone(), gate, events, tell, tell_disks.clone()).await?.run());
+        let keeper = disks::Keeper::new(places(), report(), tell_disks);
+        let disks = tokio::spawn(disks::run(connection.clone(), keeper, of_disks));
         let mut tasks = [("the file dialogs", dialogs), ("the requests to keep the screen on", awake), ("what tells the compositor of them", told), ("the files on external disks", disks)];
         // (Another program that has it is an error of this call's.)
         connection.request_name_with_flags(NAME, RequestNameFlags::DoNotQueue.into()).await?;

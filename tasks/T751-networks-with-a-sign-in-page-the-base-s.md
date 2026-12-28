@@ -5,7 +5,7 @@ status: in-progress
 owner: t-network-service
 area: os
 created: 2026-12-23
-updated: 2026-12-28T09:02Z
+updated: 2026-12-28T09:56Z
 ---
 
 ## Goal
@@ -116,3 +116,13 @@ Lean: 1
   - Unit tests: 23 of rouge-online, 62 of rouge-network, against servers that the tests make
   - The interface has sign_in_open, with three example lines for the desktop
   - New record NW25: a server of the test's own on the image
+- 2026-12-28T09:41Z Run 52261908808: NW19 to NW23 pass, NW25 red in one of 18 checks
+  - The fault was the test's own server: it hung up after the first message's second packet, where it should stay silent
+  - Shown on the build machine both ways, and repaired; the program is unchanged
+  - The run goes again
+- 2026-12-28T09:48Z Both outside reviews of the second part are read. One fault found: with the first server silent and a sign-in page that holds the secure connection open, the answer was "unknown" instead of "sign-in page".
+  - It is being repaired, with small points beside it.
+  - The one red check of the last run was the test's own fault, and is repaired.
+- 2026-12-28T09:56Z The points of both outside readings are repaired in one commit, which goes up when the current run has ended
+  - A page that was caught at the second server counts at the end of the round
+  - The build tries the servers' file as the program does

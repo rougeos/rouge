@@ -5,7 +5,7 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-27
-updated: 2026-12-28T09:36Z
+updated: 2026-12-28T09:55Z
 blocked: Waiting for sidebar review (T2032), shared disk support and removal status (T2305), chooser handoff and document access (T2035, T2325) and an image with desktop 50 or later.
 parent: T117
 ---
@@ -249,3 +249,5 @@ Start with a focused design round and the interface with the system. Check the i
   - Open, Open With and a multiple selection share Kit’s host.openFiles. Files cannot always tell which app will get a file. Asked Kit where it will wait for the portal to hold the volume and how to handle a close, a cancellation or a failed launch.
 - 2026-12-28T09:36Z OS recommends holding the volume in Kit after resolving the recipient. Kit’s interface is pending. Confirmed the client exposes an opening number and the Files reader keeps it. Check it after acquiring the hold. Reopen only after a known idle close before delivery, revalidate the same item and never repeat a handoff of uncertain outcome.
   - Updated the plan and Files spec. The service controls the quiet interval. A healthy filesystem on multiple disks can return not_readable. Explain the inability to read it without suggesting damage or erasure. No conflicting wording found in Files or the T2032 preview.
+- 2026-12-28T09:55Z Kit confirmed T2325 piece 4. Kit’s host.openFiles will wait for the portal after resolving the receiving app. The file dialog will wait too and handle an idle close itself. Files can reopen and recheck an item only when told the volume closed before delivery.
+  - Asked Kit how to distinguish partial delivery to multiple apps. Never repeat a file already delivered or one whose delivery is uncertain. The exact result is pending. OS keeps automatic closing off until the Kit change lands and all 50 handoffs pass again in T2305.

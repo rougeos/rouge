@@ -5,7 +5,7 @@ status: in-progress
 owner: os-coordinator
 area: os
 created: 2026-12-26
-updated: 2026-12-28T09:30Z
+updated: 2026-12-28T09:52Z
 ---
 
 ## Goal
@@ -87,3 +87,10 @@ Lean: 1
 - 2026-12-28T09:30Z The changed words of the apps service went to Apps and Kit before main; no field is added or removed.
   - The image will hold FlatPort to its own apps and the parts of them: no shared runtime or extension may come from it. FlatPort's coordinator agreed (09:30Z). Its list has none today.
   - Flathub's key gets the same treatment as a task of its own, T2343.
+- 2026-12-28T09:50Z A source can be marked in the image as one that gives apps only: its own apps and what belongs to them, nothing that another source's apps would use. FlatPort is marked so.
+  - The service holds to it at every install and update, and Flatpak looks for no runtime there.
+  - All tests of the service pass, with throwaway keys.
+  - Next: the tests in the image.
+- 2026-12-28T09:52Z The rule for FlatPort is built and read: it gives its own apps and what belongs to them, and nothing that another source's apps would use.
+  - An install or an update that would break it ends before anything is downloaded.
+  - Next: the tests on an image, then both outside reviews.
