@@ -3588,6 +3588,9 @@ def t_play():
         end = time.time() + 30
         while time.time() < end and any(is_sample(w) for w in windows()):
             time.sleep(1)
+        # A window left over would pass for one that the launcher opened.
+        read, left, _ = windows_checked()
+        gone = read and not any(is_sample(w) for w in left)
 
         def panel_until(ok):
             end = time.time() + 15
@@ -3606,7 +3609,8 @@ def t_play():
         screendump(qsock, "G7-launcher-sample")
         keys(("ret", True), ("ret", False))
         seen_s, ws = wait_windows({"the sample app": is_sample}, seconds=60)
-        checks34["its name typed in the launcher and Return opens it"] = listed and seen_s["the sample app"]
+        checks34["with no window of it left, its name typed in the launcher and Return opens it"] = (
+            gone and listed and seen_s["the sample app"])
         if not seen_s["the sample app"] and (launcher_state().get("launcher") or {}).get("open"):
             keys(("esc", True), ("esc", False), ("esc", True), ("esc", False))
         rcrun(f"{mgr} flatpak kill {sample}", timeout=60, lines=3)
