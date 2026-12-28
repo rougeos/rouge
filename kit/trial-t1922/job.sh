@@ -2,7 +2,7 @@
 # A trial, never lands (T1922). Run from kit/ in a hosted job: kit/trial-t1922/job.sh [ROUND...]
 set -uo pipefail
 here=$PWD/trial-t1922; T=$(git rev-parse --show-toplevel)
-more=(); [ "${1:-}" = order ] && more=(gtk3 gtk4 python3-gobject python3-pyqt6 qt6-qtwayland)
+more=(); [ "${1:-}" = order ] && more=(gtk3 gtk4 python3-gobject gobject-introspection cairo-gobject python3-pyqt6 qt6-qtwayland)
 "$here/setup.sh" "${more[@]}" || { echo "BROKEN: the packages"; exit 9; }
 export TRIAL_ROOT=$T/build/t1922/root TRIAL_WORK=/tmp/t1922 TRIAL_FILES=${KIT_JOB_FILES:-$T/build/t1922/files}
 mkdir -p "$TRIAL_WORK" "$TRIAL_FILES"

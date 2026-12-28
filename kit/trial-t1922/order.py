@@ -78,7 +78,7 @@ def rounds(kind, cases, method, as_text, engine=True):
                 wrong = []
                 for _ in range(8):
                     before = read()
-                    send(["-d", pause] + keys + ["-s", "30"])
+                    send((["-d", pause] if pause != "0" else []) + keys + ["-s", "30"])
                     end = time.monotonic() + 1.5
                     while time.monotonic() < end and read()[len(before):] != want:
                         time.sleep(0.02)
@@ -98,7 +98,7 @@ def rounds(kind, cases, method, as_text, engine=True):
 print("\n######## E. Finished text and the key after it")
 for kind in ("gtk3", "gtk4", "qt6"):
     for args in ([("words and spaces", WORDS), ("words and Return", LINES)], "hangul", False), ([("words and spaces", WORDS), ("words and Return", LINES)], "hangul", True), \
-                ([("accents by dead keys", ACCENTS)], "keyboard-us-intl", False, False), ([("accents by dead keys", ACCENTS)], "keyboard-us-intl", False), ([("accents by dead keys", ACCENTS)], "keyboard-us-intl", True):
+                ([("accents by dead keys", ACCENTS)], "keyboard-us", False, False), ([("accents by dead keys", ACCENTS)], "keyboard-us", False), ([("accents by dead keys", ACCENTS)], "keyboard-us", True):
         try:
             rounds(kind, *args)
         except Exception as e:
