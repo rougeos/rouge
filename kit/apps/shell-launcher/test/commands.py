@@ -136,6 +136,10 @@ class Commands(Desktop):
     def in_front(self):
         return next((w["title"] for w in ask(self.ctl, {"cmd": "windows"})["windows"] if w["focused"]), None)
 
+    def opened(self, count):
+        """So many windows are on the screen: one takes the keyboard as it comes, also from a window put in front before."""
+        return bool(wait_for(lambda: sum(w.get("mapped", False) for w in ask(self.ctl, {"cmd": "windows"})["windows"]) == count, 10, 0.05))
+
     def readers(self):
         """The processes that read the menus."""
         found = []
@@ -155,7 +159,7 @@ def from_the_menus(d):
     check("commands.piece-file", "app_menus = yes" in d.piece, {"piece": d.piece[1:]})
     w = Writer(d, d.address, {"key": "a", "isBold": True, "canErase": False}, {"key": "b"})
     try:
-        wait_for(lambda: len(ask(d.ctl, {"cmd": "windows"})["windows"]) == 2, 10, 0.05)
+        d.opened(2)
         d.front("Window a")
         settled(d)
         d.opens("bo")
@@ -285,7 +289,7 @@ def another_app(d):
         wait_for(lambda: d.in_front() == "Window z", 10, 0.05)
         w = Writer(d, d.address, {"key": "a"}, n=3)
         # (It opens behind: nobody asked for it.)
-        wait_for(lambda: len(ask(d.ctl, {"cmd": "windows"})["windows"]) == 2, 10, 0.05)
+        d.opened(2)
         is_first = d.front("Window a")
         settled(d)
         # Another comes forward over it while the panel is there: the item is for the window that was named, or for none.
