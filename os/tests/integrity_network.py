@@ -259,10 +259,10 @@ def t_network_online():
     network_record("NW20", "Each kind of reply gives its word, in time",
                    "302, 200, 511, 204, 500, silence, and nobody there: `sign_in` or `unknown`, each within 7 s. While a "
                    "check waits, another call is answered within 2 s, and the calls that come meanwhile share the one question", checks, said, "words")
-    network_record("NW21", "Nobody asks a network by itself, nor for the sign-in screen or the setup",
+    network_record("NW21", "Nobody asks a network by itself, nor for the sign-in screen; the setup of a new computer may",
                    "For 20 s after a join, with nobody signed in, no program of the computer asks the network for a page. With the sign-in screen's "
-                   "user at the screen, and with the setup's, CheckInternet is refused and nothing is asked, while the setup's other "
-                   "calls are taken; it is also refused to another service's user", checks, said, "unasked")
+                   "user at the screen CheckInternet is refused to it and to the setup's user, and it is refused to another service's; nothing is "
+                   "asked. With the setup at the screen its call is one question, and the hotel sees it", checks, said, "unasked")
     network_record("NW22", "A hostile reply is given up in time",
                    "A line without an end, a byte at a time, half a line, a status that is no number, another protocol, and bytes that are no "
                    "text: each check ends within 7 s with `unknown`, and nothing of the reply is in the log", checks, said, "hostile")

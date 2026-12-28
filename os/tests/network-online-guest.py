@@ -199,18 +199,22 @@ def unasked(check):
     check("joined, and nobody has checked", nw.end(got) == "done" and internet(got["file"]) == ("unknown", None), got)
     time.sleep(20)
     check("for 20 s nobody asks for any page", not seen() and internet() == ("unknown", None), [seen(), internet()])
-    for user, pam, vt in (("rouge-greeter", "rouge-greeter", 10), ("rouge-setup", "rouge-setup", 11)):
-        at_the_screen(user, pam, vt)
+    # The one that comes to the screen last is there.
+    at_the_screen("rouge-setup", "rouge-setup", 11)
+    at_the_screen("rouge-greeter", "rouge-greeter", 10)
+    for user, what in (("rouge-greeter", "the sign-in screen"), ("rouge-setup", "the setup's user behind it")):
         got = nw.ask(user, "CheckInternet")
-        check(f"{user} at the screen is refused", nw.end(got) == "Refused not_allowed", got)
-    got = nw.ask("rouge-setup", "SetWifi", on=True)
-    check("the setup's other calls are taken", nw.end(got) == "done", got)
+        check(f"{what} is refused", nw.end(got) == "Refused not_allowed", got)
     got = nw.sh("systemd-run", "-q", "--wait", "--pipe", "--uid=rouge-example", "python3", "-I", nw.ME, "boxed", "CheckInternet")[1]
     check("another service is refused", got == "Refused not_allowed", got)
     check("and still nobody has asked", not seen() and internet() == ("unknown", None), [seen(), internet()])
     # Had anybody asked, the hotel would have seen it.
     got = nw.ask("root", "CheckInternet")
     check("root's call is a question, and the hotel sees it", word(got) == "sign_in" and len(seen()) == 1, [got, seen()])
+    nw.front("rouge-setup")
+    time.sleep(EVERY)
+    got = nw.ask("rouge-setup", "CheckInternet")
+    check("the setup's too, once it is at the screen", word(got) == "sign_in" and len(seen()) == 2, [got, seen()])
     for user in ("rouge-greeter", "rouge-setup"):
         nw.sh("systemctl", "stop", f"nw-{user}")
 

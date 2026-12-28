@@ -263,7 +263,8 @@ method Forget(network: string, revision: int) -> ()
 # ---- The sign-in page ----
 
 # Asks the network now whether it wants a sign-in page, and says so in the file
-# as well. The service never asks by itself. So one place in the desktop calls it
+# as well. The service never asks by itself. So one place in the desktop, and one
+# in the setup of a new computer, calls it
 #   - once after each join and each wake: when the file has no
 #     `internet_checked`. While the screen is locked it waits for the unlock.
 #   - every 5 seconds while the sign-in window is open
@@ -288,9 +289,6 @@ method Forget(network: string, revision: int) -> ()
 # Unavailable `failed`: no answer that can be used; the network may have been
 # asked. NotKnown means the same here. In both cases the file says what it said
 # before.
-#
-# Who may call: the person at the screen, and root at any time. The setup of a
-# new computer is told not_allowed for now.
 method CheckInternet() -> (internet: Internet)
 
 

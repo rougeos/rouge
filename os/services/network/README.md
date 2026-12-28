@@ -48,7 +48,7 @@ It stores nothing. The saved networks and their passwords are in NetworkManager'
 
 - **Who can reach the socket.** Every local process (mode 0666). A Flatpak app does not see it by default.
 - **What it can do that its caller cannot.** Join and leave networks, save them, and turn Wi-Fi off, for the whole computer. It has no capability, no network of its own and no state.
-- **Who gets what.** Every call: a program of the person at the screen or of the setup of a new computer while that is at the screen, outside a sandbox; and root. The setup does not get `CheckInternet` (`may_check` in `src/screen.rs`). Everyone else: `not_allowed`, someone signed in behind another person or from afar and the sign-in screen included. The desktop cannot be told from that person's other unsandboxed programs ([D183](../../../decisions/D183-an-apps-name-only-restricts.md)).
+- **Who gets what.** Every call: a program of the person at the screen or of the setup of a new computer while that is at the screen, outside a sandbox; and root. Everyone else: `not_allowed`, someone signed in behind another person or from afar and the sign-in screen included. The desktop cannot be told from that person's other unsandboxed programs ([D183](../../../decisions/D183-an-apps-name-only-restricts.md)).
 - **Who can read the file.** Every program outside a sandbox: the name of the network that the computer is on, never the networks near by, which say where the computer is. Those go only to whoever has a list open.
 - **What it reads that others control.**
   - From a caller, one message of at most 4096 bytes within 10 s, into its type. A name of 1 to 32 bytes, a password of 1 to 64, an identifier of letters and digits.

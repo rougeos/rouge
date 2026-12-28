@@ -400,23 +400,28 @@ fn a_wish_and_its_end() {
     assert_eq!(hear(&mut s), line("bad-request"));
 }
 
-/// Which is the owner's to say (T751): it changes with screen::may_check alone.
+/// The setup of a new computer has it asked while it is at the screen (D453),
+/// and the sign-in screen never.
 #[test]
-fn the_setup_has_no_network_asked() {
+fn who_has_the_network_asked() {
+    const GREETER: u32 = 60;
     let bed = bed();
-    *bed.at.lock().unwrap() = Some(AtScreen { uid: 855, class: "greeter".into() });
     let setup = Who::Program(855);
-    assert_eq!(hear(&mut bed.call(setup, &request("check-internet"))), line("refused-not-allowed"));
-    assert!(!bed.hub.has_orders());
-    let mut s = bed.call(setup, &request("leave"));
-    bed.order().tell.try_send(Reply::Done).unwrap();
-    assert_eq!(hear(&mut s), line("leave-done"));
-    for (who, uid, class) in [(Who::Root, 855, "greeter"), (ANN, 1000, "user")] {
+    for (who, uid, class) in [(setup, 855, "greeter"), (Who::Root, GREETER, "greeter"), (ANN, 1000, "user")] {
         *bed.at.lock().unwrap() = Some(AtScreen { uid, class: class.into() });
         let mut s = bed.call(who, &request("check-internet"));
         bed.order().tell.try_send(Reply::Internet(Internet::SignIn)).unwrap();
         assert_eq!(hear(&mut s), line("check-internet-sign-in"), "{who:?}");
     }
+    // The setup's user with somebody else at the screen, or nobody.
+    for screen in [Some((GREETER, "greeter")), Some((1000, "user")), None] {
+        *bed.at.lock().unwrap() = screen.map(|(uid, class)| AtScreen { uid, class: class.into() });
+        for who in [Who::Program(GREETER), Who::Another, setup] {
+            // Before a word is sent.
+            assert_eq!(hear(&mut bed.connect(who)), line("refused-not-allowed"), "{who:?} {screen:?}");
+        }
+    }
+    assert!(!bed.hub.has_orders());
 }
 
 #[test]
