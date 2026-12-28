@@ -38,7 +38,7 @@ def run(desktop, held):
         env.pop(k, None)
     control = os.path.join(place, "paste.control")
     log_path = os.path.join(place, "compositor.log")
-    app = compositor = program = None
+    app = compositor = None
 
     def ok(**request):
         reply = ask(control, request)
@@ -83,11 +83,10 @@ def run(desktop, held):
         with open(log_path, "w") as log:
             compositor = subprocess.Popen(
                 [COMPOSITOR, "--headless", "--size", "900x800", "--scale", "1", "--renderer", "pixman", "--socket", "paste", "--control",
-                 "--no-shell-folders", "--wallpaper", "none"], env=env, stdout=log, stderr=subprocess.STDOUT)
+                 "--no-shell-folders", "--wallpaper", "none", "--shell", f"{NODE} {CLI} start --bundle {PROGRAM}"],
+                cwd=KIT, env=dict(env, KIT_SHELL="1", KIT_INSPECT=bar.path), stdout=log, stderr=subprocess.STDOUT)
         wait_for(lambda: os.path.exists(control), 15)
         ours = {"XDG_RUNTIME_DIR": place, "WAYLAND_DISPLAY": "paste", "XDG_CURRENT_DESKTOP": desktop}
-        program = subprocess.Popen([NODE, CLI, "start", "--bundle", PROGRAM], cwd=KIT,
-                                   env=dict(env, **ours, KIT_SHELL="1", KIT_INSPECT=bar.path), stdout=open(os.path.join(place, "program.log"), "w"), stderr=subprocess.STDOUT)
         wait_for(lambda: in_program("layer") and in_program("own") and len(windows()) == 1, 40)
         its_window = windows()[0]["id"]
         app = App(bundle=APP, size="400x300", painter="cpu", n=0, cwd=os.path.dirname(APP), env={"SHELL_TEST_MODE": "window", **ours})
@@ -151,15 +150,13 @@ def run(desktop, held):
         check(f"paste.{name}.ran-to-its-end", False, f"{type(error).__name__}: {error}")
     finally:
         if failures:
-            for file in (log_path, os.path.join(place, "program.log")):
-                if os.path.exists(file):
-                    print("--- %s\n%s" % (file, open(file, errors="replace").read()[-2000:]), flush=True)
+            if os.path.exists(log_path):
+                print("--- %s\n%s" % (log_path, open(log_path, errors="replace").read()[-3000:]), flush=True)
         if app:
             app.stop()
-        for p in (program, compositor):
-            if p:
-                p.send_signal(signal.SIGTERM)
-                p.wait(10)
+        if compositor:
+            compositor.send_signal(signal.SIGTERM)
+            compositor.wait(10)
 
 
 def main():

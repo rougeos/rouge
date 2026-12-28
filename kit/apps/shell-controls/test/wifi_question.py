@@ -91,14 +91,16 @@ def run(place):
         c.d.hold(held, C)
         time.sleep(0.3)
 
-    def box():
-        """The pixels of the question's field, which shows its letters."""
+    def field():
         def walk(node):
             if node.get("role") == "textbox":
                 return node
             return next((found for child in node.get("children") or [] if (found := walk(child))), None)
-        question = c.d.node(f"{anchor}-password")
-        x, y, w, h = walk(question)["bounds"]
+        return walk(c.d.node(f"{anchor}-password"))
+
+    def box():
+        """The pixels of the question's field, which shows its letters."""
+        x, y, w, h = field()["bounds"]
         rows = c.d.picture()
         return [pixel(rows, i, j) for j in range(round(dy + y + 3), round(dy + y + h - 3)) for i in range(round(dx + x + 3), round(dx + x + w - 3))]
 
@@ -118,13 +120,16 @@ def run(place):
         return bool(wait_for(lambda: box() in as_typed, 4, 0.1))
 
     def pastes():
+        # The press on the switch took the keyboard off the field.
+        click(field())
         with_from, with_fromx = types("from"), types("fromx")
+        differ = with_from[0] not in with_fromx
         c.d.hold(held, A)
         c.d.key(BACKSPACE)
         time.sleep(0.3)
         emptied = box() not in with_from
         c.d.hold(held, V)
-        check(f"{at}.paste.what-an-app-copied", emptied and looks(with_from), {"emptied": emptied, "from_and_fromx_differ": with_from[0] not in with_fromx})
+        check(f"{at}.paste.what-an-app-copied", differ and emptied and looks(with_from), {"emptied": emptied, "from_and_fromx_differ": differ})
         types("fromx")
         c.d.hold(held, A)
         c.d.hold(held, C)

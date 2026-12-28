@@ -34,7 +34,7 @@ const Program: FC = () => (
         <Field testID="layer" aria-label="Layer" />
       </Page>
     </ShellSurface>
-    <Window title="Paste">
+    <Window title="Paste" onClose={() => {}}>
       <Page>
         <Field testID="own" aria-label="Own" />
       </Page>
