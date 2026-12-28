@@ -5,8 +5,8 @@ status: in-progress
 owner: Preview interaction agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-27T05:30Z
-blocked: Waiting for the physical pinch comparison in T643 iteration 8 and the final shared control from Kit T1118.
+updated: 2026-12-28T16:28Z
+blocked: Waiting for feedback on the physical gesture in T643 iteration 9 and the final Kit T1118 revision. Motion checks in the app follow approval.
 parent: T643
 ---
 
@@ -101,3 +101,9 @@ Keep this design round on T643. The first window and launch checks can continue 
 - 2026-12-27T05:30Z I checked signed local preview bfa10d3b1 on Kit 67cd5bdde. The four motion examples are unchanged from the last review. The Mac module from 52061667195 matched the worktree. Scoped types and off-screen drawings passed at both scales in light and dark. The View menu still has all four commands.
   - Kit reports 40 Mac checks and separate simulated zoom cases on Linux. Those checks did not include a physical trackpad pinch. The fifth entry compares three strengths for the stop at 100%.
 - 2026-12-27T05:30Z blocked: Waiting for the physical pinch comparison in T643 iteration 8 and the final shared control from Kit T1118.
+- 2026-12-28T14:33Z unblocked
+- 2026-12-28T14:33Z blocked: Iteration 8’s comparison ended when the owner rejected the 100% stop. Waiting for Kit’s T1118 trial with frame checks and a matching Mac module before reviewing the four Preview cases again.
+- 2026-12-28T16:16Z unblocked: Checking the four existing Preview cases on Kit T1118 at ddc09b941, including T2336. Use the existing View commands and leave out the comparison of stop strengths.
+- 2026-12-28T16:17Z Kit supplied the combined T1118 and T2336 branch at ddc09b941. Kit reports 67,522 frames checked across three seeds. The four existing Preview examples passed types at efbef34e1. The matching Mac module build is 52335006824.
+- 2026-12-28T16:28Z T643 iteration 9 uses efbef34e1 with T1118 at ddc09b941. The four examples and their View menus passed offscreen review in light and dark at 1× and 2×. Zoom crosses 100% freely. J saves the last frames locally in this trial if the picture jumps.
+- 2026-12-28T16:28Z blocked: Waiting for feedback on the physical gesture in T643 iteration 9 and the final Kit T1118 revision. Motion checks in the app follow approval.

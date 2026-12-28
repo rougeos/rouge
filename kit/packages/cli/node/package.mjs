@@ -69,6 +69,11 @@ const WEB_ENGINE = {
 const WEB_PACKAGE = "@rouge-kit/web";
 const LICENSE_FILE = /^(LICEN[SC]E|COPYING|NOTICE)/i;
 
+/** The one thing beside its window and the graphics card that a package may ask of its sandbox, and
+ *  only for kit.usesAppsService: the apps service's socket, to read. The folder and the mode are
+ *  written here and nowhere else. */
+const APPS_SERVICE = "xdg-run/rouge-apps/apps:ro";
+
 /** For each language we write a reason in, what its key is called in Flatpak's metadata (D450): a
  *  locale as key files and desktop entries write them, one a language. A new one takes a row. */
 export const KEY_LANGUAGES = { de: "de", es: "es", fr: "fr", it: "it", ko: "ko", "pt-BR": "pt_BR", "zh-Hans": "zh_CN", "zh-Hant": "zh_TW" };
@@ -157,7 +162,9 @@ function readApp(dir, trialId) {
   if (trialId.startsWith(`${APP_ID_NAMESPACE}.`)) throw new Error(`--id ${trialId}: a trial build takes an id outside ${APP_ID_NAMESPACE}: on Rouge an app under it starts only from the image`);
   const name = `${app.name} (Trial)`;
   Object.assign(pkg.kit, { id: trialId, name });
-  return { ...app, id: trialId, name, packageJson: Buffer.from(`${JSON.stringify(pkg, null, 2)}\n`) };
+  // The apps service is for ids of ours: a trial neither says that it uses it nor asks for it.
+  delete pkg.kit.usesAppsService;
+  return { ...app, id: trialId, name, usesAppsService: false, packageJson: Buffer.from(`${JSON.stringify(pkg, null, 2)}\n`) };
 }
 
 /**
@@ -209,6 +216,8 @@ autodelete=false
 
 // The last group is ours: Flatpak carries it and gives it no meaning. The base system's apps service
 // reads it before a download, against the framework that will be there (docs/interface-number.md).
+// Every app built with the framework follows the person's key for shortcuts itself (D257): the
+// compositor tells such an app what is held, and translates nothing for it.
 const metadata = (app, framework, arch, needs, catalogs) => `[Application]
 name=${app.id}
 runtime=org.freedesktop.Platform/${arch}/${framework.platform}
@@ -218,8 +227,11 @@ command=start
 [Context]
 sockets=wayland;
 devices=dri;
-
+${app.usesAppsService ? `filesystems=${APPS_SERVICE};\n` : ""}
 ${extensions(app, framework).map(extensionGroup).join("\n")}
+[X-Rouge]
+follows-shortcut-key=true
+
 ${permissionsGroup(app, catalogs)}[Rouge Framework]
 needs=${needs}
 `;

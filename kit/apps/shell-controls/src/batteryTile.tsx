@@ -3,8 +3,9 @@
 import type { FC } from "react";
 import { batteryLevel, batteryMedium } from "@rouge-kit/icons";
 import { t } from "@rouge-kit/intl";
+import { useBattery } from "@rouge-kit/shell-db/battery";
+import { batteryTime } from "./batteryTime.ts";
 import { QuickTile } from "./quickTile.tsx";
-import { useBatteryTile } from "./useBatteryTile.ts";
 
 //
 // Props.
@@ -20,18 +21,14 @@ interface BatteryTileProps {
 
 export const BatteryTile: FC<BatteryTileProps> = props => {
   const { testID } = props;
-  const { battery } = useBatteryTile();
+  const { battery } = useBattery();
   if (battery === undefined) {
     return null;
   }
   const { percentage, state, timeToEmpty, timeToFull } = battery;
   const percent = Math.round(percentage);
   const seconds = state === "charging" ? timeToFull : state === "discharging" ? timeToEmpty : undefined;
-  const hours = seconds === undefined ? 0 : Math.floor(seconds / 3600);
-  const minutes = seconds === undefined ? 0 : Math.floor((seconds % 3600) / 60);
-  const time = hours === 0 ? t`${minutes} min`
-    : minutes === 0 ? t`${hours} h`
-    : t`${hours} h ${minutes} min`;
+  const time = batteryTime(seconds ?? 0);
   const status = state === "full" ? t`Charged`
     : state === "charging" ? (seconds === undefined ? t`${percent}%, charging` : t`${percent}%, ${time} to full`)
     : state === "notCharging" ? t`${percent}%, on power`

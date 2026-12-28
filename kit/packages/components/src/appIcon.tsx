@@ -1,14 +1,27 @@
-// The icon of an installed app, from the file that `apps.names` (@rouge-kit/system) gives for it:
+// An app's icon, the same in every place that shows one (T2330): the launcher, the dock, the app
+// switcher, a notice, a question, a store.
 //
-//   <AppIcon icon={installed.icons.get(id)} size={48} standIn={<Icon icon={appWindow} size={48} />} />
+//   <AppIcon icon={installed.icons.get(id)} size={48} />
 //
-// The file is another app's, so its pixels come from the base's confined decoder (useAppIcon.ts).
+// `icon` is the file that `apps.names` (@rouge-kit/system) gives, undefined for an app with none, or
+// a picture that the app has from somewhere else (`decodeAppIcon`). `size` is the side of the box.
+// Our own icons are drawn with a margin in it: their tile is 832 of 1024 wide.
+//
+// Every icon has our tile's shape and our one shadow, whoever made the app (T2392). How a picture
+// gets it is told from its pixels as it is decoded (`decodeAppIcon`): a full square is scaled into
+// the tile (T508, the owner: "Make sure the app icons use curvature continuity, like our dock
+// icons"), one opaque over the whole tile is cut to it, and any other is shown whole on a plain tile,
+// at 80% of its side.
+//
+// A file is another app's, so its pixels come from the base's confined decoder (useAppIcon.ts).
 // The place has its size from the first frame, so nothing moves when the icon arrives.
-import type { FC, ReactNode } from "react";
+import type { FC } from "react";
 import type { Text } from "@rouge-kit/intl";
-import { Image } from "@rouge-kit/react";
-import { tiwi } from "@rouge-kit/style";
+import type { DecodedImage } from "@rouge-kit/react";
 import type { AppIconFile } from "@rouge-kit/system";
+import { iconShape } from "./app-icons.ts";
+import { AppIconPicture } from "./appIconPicture.tsx";
+import { AppIconVeil } from "./appIconVeil.tsx";
 import { useAppIcon } from "./useAppIcon.ts";
 
 //
@@ -17,14 +30,11 @@ import { useAppIcon } from "./useAppIcon.ts";
 
 export interface AppIconProps {
   /** Undefined for an app with none. */
-  readonly icon: AppIconFile | undefined;
+  readonly icon: AppIconFile | DecodedImage | undefined;
   /** Each side, in points. */
   readonly size: number;
-  /** The size it is decoded for, if not its own: that of a larger place that shows the same apps. The
-   *  two then share one picture, which this one draws smaller. */
-  readonly decodedSize?: number;
-  /** Drawn in the icon's place until it is there, and for an app that has none. */
-  readonly standIn: ReactNode;
+  /** The app does not answer: its icon is darkened, in its own shape, with a spinner (D202). */
+  readonly isNotResponding?: boolean;
   /** The app's name, where nothing beside the icon says it; otherwise the icon is hidden from
    *  assistive technology. */
   readonly label?: Text;
@@ -33,32 +43,18 @@ export interface AppIconProps {
 }
 
 //
-// Style.
-//
-
-const Place = tiwi.view`
-  relative
-  shrink-0
-  items-center
-  justify-center
-`;
-
-const Picture = tiwi(Image)`
-  absolute
-  inset-0
-`;
-
-//
 // Component.
 //
 
 export const AppIcon: FC<AppIconProps> = props => {
-  const { icon, size, decodedSize = size, standIn, label, className, testID } = props;
-  const { image } = useAppIcon(icon, decodedSize);
+  const { icon, size, isNotResponding, label, className, testID } = props;
+  const file = icon && "folder" in icon ? icon : undefined;
+  const { image: read } = useAppIcon(file, size);
+  const image = icon && "folder" in icon ? read : icon;
 
   return (
-    <Place role={label ? "image" : "none"} aria-label={label} style={{ w: size, h: size }} className={className} testID={testID}>
-      {image ? <Picture source={{ pixels: image }} isDecorative /> : standIn}
-    </Place>
+    <AppIconPicture picture={image && { image, shape: iconShape(image) }} size={size} isDimmed={false} label={label} className={className} testID={testID}>
+      {isNotResponding ? <AppIconVeil size={size} /> : undefined}
+    </AppIconPicture>
   );
 };

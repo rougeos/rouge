@@ -450,8 +450,11 @@ jobs:
         # The part is the job's place in the matrix: the job's name must say the same.
         [ "$PART" = "$((INDEX + 1))" ] || { echo "matrix.part $PART is not the job's place $((INDEX + 1))"; exit 1; }
         mkdir -p ../../build
-        python3 -I test/headless-check.py --renderer all --shard "$PART/$TOTAL" --target target/checked --pictures ../../build/desktop-pictures 2>&1 | tee ../../build/headless-check.log
-        exit "${PIPESTATUS[0]}"
+        rc=0
+        python3 -I test/headless-check.py --renderer all --shard "$PART/$TOTAL" --target target/checked --pictures ../../build/desktop-pictures 2>&1 | tee ../../build/headless-check.log || rc=$?
+        # UNJUDGED is not a pass: each is a warning on the run (T2411).
+        sed -n 's/^UNJUDGED/::warning::&/p' ../../build/headless-check.log
+        exit "$rc"
     - name: Keep the check's log
       if: always()
       timeout-minutes: 5

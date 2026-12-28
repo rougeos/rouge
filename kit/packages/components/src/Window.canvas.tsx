@@ -356,6 +356,16 @@ export const ControlsAtEnd = entry("Window controls at the end", () => (
 // tokens.md, "Corners"), with a title bar and with a toolbar, the controls on the corner's
 // diagonal; and the corner alone, black on white, for the check on drawn pixels
 // (test/window-corner.mjs). The 12 pt corner it replaced was compared here until T145.
+// The bar of our own windows, and the shorter one the desktop draws over an app that has no frame of
+// ours (T828): the same material, line, lights and title.
+export const TitleBars = entry("Window title bars", () => (
+  <Stack>
+    <WindowFrame title="A window of ours" layout="unified" width={420} height={110} />
+    <WindowFrame title="A window of another app" layout="unified" titleBarSize="short" width={420} height={110} />
+    <WindowFrame title="A window of another app" layout="unified" titleBarSize="short" isActive={false} width={420} height={110} />
+  </Stack>
+), { group: "Components/Window frame", size: "content", background: "sunken" });
+
 export const Corners = entry("Window corners", () => (
   <CornerPage>
     <CornerPair>

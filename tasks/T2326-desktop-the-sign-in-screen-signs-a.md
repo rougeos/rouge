@@ -5,7 +5,8 @@ status: in-progress
 owner: t2315-between-people
 area: kit
 created: 2026-12-28
-updated: 2026-12-28T08:50Z
+updated: 2026-12-28T14:25Z
+blocked: The trial needs an image where the sign-in screen's unit starts without --no-shell-folders and the test image shows our sign-in screen. That is the base's part of the nineteenth joint image (specs/os-plan.md), with the check G20.
 parent: T1276
 priority: high
 ---
@@ -25,10 +26,10 @@ This is step 8 of the [lock page](desktop/compositor/docs/proposals/lock-and-sig
 
 ## Done when
 
-- [ ] Against a stand-in for the service: a person is chosen and signs in; wrong, too early, busy, no room, a desktop that did not start and a lost connection each end in words; a try that is given up is taken back; each seen red once
-- [ ] The password is in no log, no inspect output, no program's memory but the compositor's, and is wiped after each try
-- [ ] With no lock program somebody can still choose a person and sign in
-- [ ] Both outside readers have read it before it lands
+- [x] Against a stand-in for the service: a person is chosen and signs in; wrong, too early, busy, no room, a desktop that did not start and a lost connection each end in words; a try that is given up is taken back; each seen red once
+- [x] The password is in no log, no inspect output, no program's memory but the compositor's, and is wiped after each try
+- [x] With no lock program somebody can still choose a person and sign in
+- [x] Both outside readers have read it before it lands
 - [ ] On an image: the computer starts to it, a person signs in, signs out and signs in again
 
 ## Log
@@ -70,3 +71,38 @@ This is step 8 of the [lock page](desktop/compositor/docs/proposals/lock-and-sig
   - Waiting for: what the two outside readers say of the first two, as the coordinator has judged it, and T2313 on main.
 - 2026-12-28T08:48Z The readings' list is worked into the first two pieces, 67eb1d2cc on kit/t2326-first-two. Four jobs run on it: clean, and all faults of the first two again with the new ones.
 - 2026-12-28T08:50Z All five pieces have the repaired first two now, 7d52714ea, and one thing more, b2264894c: Escape on an empty field goes back to whom the sign-in screen began with, as the approved look has it. Its clean job is gh-52260263188.
+- 2026-12-28T09:10Z Main with T2313 is merged into both branches: the first two pieces are d80daa556 on kit/t2326-first-two, all five e005e5a64 on kit/t2326-sign-in.
+  - Every fault of the first two, old and new, is caught as named beforehand on 67eb1d2cc: gh-52259994605, gh-52259959127, gh-52259967741.
+  - Running: clean on both merged heads, with main's new step for the login service (gh-52263259692, gh-52263269238), and the faults of the third to fifth piece again with the two for Escape (gh-52263279236, gh-52263289217).
+- 2026-12-28T09:23Z The first two pieces are ready for the whole desktop run: fbc13ac44 on kit/t2326-first-two, main with T2313 merged.
+  - Clean on d80daa556, gh-52263259692: 516 unit tests, clippy both ways, the sign-in's step 67 lines and the lock's steps 425, 0 failed. fbc13ac44 adds only the step's measured time.
+  - All five are clean on e005e5a64, gh-52263269238: 522 unit tests, clippy both ways, 89 and 425 lines, 0 failed. The nine faults in the step are caught as named, gh-52263279236 and gh-52263289217.
+  - One of four faults in the unit tests was not caught: Escape that chooses somebody where nobody is chosen. The test has that case now, a0097f481; gh-52265355860 judges it.
+- 2026-12-28T09:28Z The fault that was missed is caught now: all four in the unit tests are red as named on a0097f481, gh-52265355860, and the clean round before them has 522 unit tests and clippy green.
+  - Every fault of all five pieces has been seen red. Heads: fbc13ac44 for the first two, a0097f481 for all five.
+  - Waiting for: the whole desktop run of the first two on both processor types, and the coordinator's landing.
+- 2026-12-28T09:55Z The first two pieces have their whole desktop run on both processor types, 52269885338, started by the coordinator. All five pieces are accepted as built; their own whole run follows when that one has ended.
+  - What a long list means for the lock's program is in lock-line.md, ff7c0586b on kit/t2326-sign-in.
+- 2026-12-28T10:09Z The whole desktop run of the first two (52269885338) ended green on both processor types. That of all five pieces (kit/t2326-sign-in, ff7c0586b) is started.
+- 2026-12-28T10:22Z The whole desktop run of all five pieces ended green on both processor types: 52272302306, kit/t2326-sign-in, ff7c0586b, all 24 jobs.
+- 2026-12-28T12:02Z All five parts are written and checked; nothing runs. The first two, (a) and (b), are with the coordinator for landing (kit/t2326-first-two).
+  - Parts (c) to (e) go to the outside readers together with T2315's pieces 2 to 4, on kit/t2315-request (a58acd77e). Its whole desktop run is green on both processor types: 52281523405, on 59b552fd6; only a file of the checks has changed since.
+  - Left: the outside readings, the landing, and the check on an image.
+- 2026-12-28T12:02Z checked: Against a stand-in for the service: a person is chosen and signs in; wrong, too early, busy, no room, a desktop that did not start and a lost connection each end in words; a try that is given up is taken back; each seen red once
+- 2026-12-28T12:02Z checked: With no lock program somebody can still choose a person and sign in
+- 2026-12-28T12:02Z Two items of "Done when" are checked: the sign-in against a stand-in with all its ends (gh-52285099467; every fault seen red by gh-52265355860), and the sign-in with no lock program.
+  - The password's item stays open for one part. Checked are the log at its loudest, the control socket and the compositor's own memory while a try runs. Not measured is the memory of the program that draws the sign-in screen: it is told how many characters are typed, never which.
+  - That check comes into the step with the next change to it, so that the outside readers' head does not move for it.
+- 2026-12-28T12:12Z Its first two parts are on main (4ae1edd36's text, now in 4c377e2b6). Parts (c) to (e): both outside readings received and judged.
+- 2026-12-28T12:47Z checked: The password is in no log, no inspect output, no program's memory but the compositor's, and is wiped after each try
+- 2026-12-28T12:47Z The password's item is checked: the memory of the program that draws the sign-in screen has nothing of what is typed, as it is typed or later (gh-52294611135; the same search finds it in the compositor's meanwhile). That line has not been seen red.
+  - Parts (c) to (e) are in kit/t2315-between-people = 575697b55. Left: to land, and the image.
+- 2026-12-28T12:48Z The first two parts are on main since 4c377e2b6: choosing a person and signing in at the sign-in screen. Left: parts (c) to (e) with T2315 (kit/t2315-between-people), and a trial on an image with the real account service.
+- 2026-12-28T12:50Z For the base system: this comes with the nineteenth joint image, in specs/os-plan.md (the unit of the sign-in screen, the test image's default, G20 with real keys).
+- 2026-12-28T13:41Z Parts (c) to (e) are ready to be taken, in kit/t2315-between-people, c2564c917. Whole desktop run 52304557152 is green on both processor types, 0 failed.
+  - Left: the landing, and the trial on an image: the computer starts to the sign-in screen, a person signs in with real keys, signs out and signs in again.
+- 2026-12-28T14:01Z checked: Both outside readers have read it before it lands
+- 2026-12-28T14:01Z checked: Both outside readers have read it before it lands
+- 2026-12-28T14:25Z Parts (c) to (e) are on main with the 61st build (093ecc9b6). The compositor that main holds at 26caf9275 is the one of the whole desktop run 52310004710: 24 jobs green, 0 failed on both processor types.
+  - Left is the trial on an image: the computer starts to the sign-in screen, a person signs in with real keys, signs out and signs in again.
+- 2026-12-28T14:25Z blocked: The trial needs an image where the sign-in screen's unit starts without --no-shell-folders and the test image shows our sign-in screen. That is the base's part of the nineteenth joint image (specs/os-plan.md), with the check G20.

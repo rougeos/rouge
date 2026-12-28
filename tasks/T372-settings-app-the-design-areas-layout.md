@@ -5,10 +5,11 @@ status: in-progress
 owner: settings design agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-28T08:52Z
+updated: 2026-12-28T13:44Z
 blocked: waiting for the owner's answer
 waiting: the owner
 preview: canvas kit/t372-settings-design: Settings: one subject an area; Settings: Appearance; Settings: Wallpaper; Settings: Agents; Settings: Agents, Access and Work; Settings: Screen A, one page; Settings: Screen B, a tab for each screen; Settings: Screen C, a list of screens; Settings: Screen B and C, one of three screens; Settings: names for System & Updates (compare); Settings: the languages you type in (compare); Settings: no shortcuts, or a marked link (compare)
+priority: high
 ---
 
 ## Goal
@@ -388,3 +389,17 @@ Lean: 1
   - As it is: 18 passed, none failed (job 52259899479). With the line's rule taken out: section.press.lines is red and nothing else (job 52259907624).
   - The first pair of jobs was red in four places by a fault of the check itself: it looked for the line in the tree, which holds only what assistive technology reads. It asks what is drawn now.
   - The kit run of the branch is started, arm64 only.
+- 2026-12-28T09:10Z The kit run of kit/t372-section-rows passed at d6241421f, every arm64 job (run 52260424842). It is ready for the coordinator to land.
+  - A correction to the entry before: two of the section's four canvas entries had been looked at then, not four. All four have been now.
+  - One small flaw found in the last: between two marked rows that touch, the panel shows for 1 pt at both ends of the line. A search marks one row, so it is seen only in the canvas and the test. Told to the coordinator, who decides whether it is closed first.
+- 2026-12-28T09:11Z A correction to the entry before: the gap between two marked rows does show in Settings. When a search leads to a list, every row of the list is marked, so rows that touch are. The coordinator was asked to hold the landing.
+  - It is closed at 714666fca on kit/t372-section-rows: rows marked together are one tint, with no line between them. On main they have a hairline over the tint.
+  - A new check holds it, section.several.seam. Three hosted jobs run now: as it is, without the pressed rule, and without the marked line; then the kit run again.
+- 2026-12-28T09:14Z The section's check at 714666fca, on hosted runners: 19 passed as it is (job 52263438969).
+  - Without the pressed rule only section.press.lines is red (52263445921); without the marked line only section.several.seam is (52263453408).
+  - The kit run of that head is started. The coordinator holds the landing until it is green.
+- 2026-12-28T09:32Z The kit run of kit/t372-section-rows passed at 714666fca, every arm64 job (run 52263946022). It merges cleanly with main; the coordinator has it for the next landing.
+  - The design itself waits for the owner's answer to iteration 9.
+- 2026-12-28T10:04Z priority: high
+- 2026-12-28T13:18Z In the 59th build (kit/joint-59a); both whole runs started.
+- 2026-12-28T13:44Z On main with the 59th build (dee5decaf).

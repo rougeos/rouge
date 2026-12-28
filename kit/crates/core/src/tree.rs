@@ -62,6 +62,7 @@ pub struct InputState {
     /// Bumped on every user edit; the interface echoes it back so stale values are ignored.
     pub seq: u64,
     pub secure: bool,
+    pub revealed: bool,
     pub multiline: bool,
     /// It asks for a password: `value` is then always empty.
     pub password: Option<Password>,
@@ -174,6 +175,10 @@ pub struct Tree {
     /// The roots whose content changed since [`Tree::take_touched`], and [`ROOT`] for what is at
     /// the top in no root.
     touched: Vec<NodeId>,
+    /// How each node changed since [`Tree::take_changes`].
+    changes: HashMap<NodeId, Change>,
+    /// The changes applied now move ([`Tree::animate`]).
+    is_moving: bool,
     /// Per virtual list: (its version, row index -> child id).
     #[allow(clippy::type_complexity, reason = "one map, named by its comment")]
     rows: RefCell<HashMap<NodeId, (u64, HashMap<usize, NodeId>)>>,
@@ -184,6 +189,10 @@ pub struct Tree {
     warnings: Vec<String>,
     /// What the log has named already ([`Tree::name_unread`]).
     unread: HashSet<String>,
+    /// The nodes that have been hidden from assistive technology (`aria-hidden`), and those of
+    /// them already named for holding what takes the focus ([`Tree::name_hidden_focus`]).
+    hidden_from_assistive: HashSet<NodeId>,
+    named_hidden_focus: HashSet<NodeId>,
     /// Set once any node has had a style with window-relative lengths: from then on, what a
     /// backend built depends on the window's exact size, not only on its breakpoint.
     pub window_relative: bool,
@@ -198,6 +207,20 @@ pub struct Tree {
     /// The commands of each window as last published, by its node ([`ROOT`]: the app's one window,
     /// with no node; `Op::Commands`, `docs/commands.md`).
     commands: HashMap<NodeId, Value>,
+}
+
+/// How a node changed: by a batch that moves, or by one that lands at once ([`crate::motion`]). The last
+/// one counts.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Change {
+    /// It lands at once.
+    pub lands: bool,
+    /// It moves. Neither: nothing of it changed but what it holds.
+    pub moves: bool,
+    /// It was put where it is by a change that landed at once: it does not enter.
+    pub comes_at_once: bool,
+    /// It lost a child by one: that child does not leave.
+    pub loses_at_once: bool,
 }
 
 fn key_for(id: NodeId, p: &Props) -> String {
@@ -217,6 +240,11 @@ impl Tree {
         if props.password.is_some() {
             props.secure = true;
             props.multiline = false;
+        } else if props.revealed {
+            props.revealed = false;
+            // Out of `raw` too, or it would come true when the element is given a password later.
+            raw.remove("revealed");
+            self.warnings.push("only a field that asks for a password can show its letters (`revealed`)".into());
         }
         self.window_relative |= props.uses_window();
         props
@@ -278,6 +306,29 @@ impl Tree {
         if !self.touched.contains(&root) {
             self.touched.push(root);
         }
+    }
+
+    /// Whether the changes applied from here on move, or land at once.
+    pub fn animate(&mut self, is_moving: bool) {
+        self.is_moving = is_moving;
+    }
+
+    /// How the nodes that `is_ours` changed since the last call. The others' stay, for whoever draws them.
+    pub fn take_changes(&mut self, is_ours: impl Fn(&Tree, NodeId) -> bool) -> HashMap<NodeId, Change> {
+        let all = std::mem::take(&mut self.changes);
+        // One root draws all of it.
+        if self.root.len() <= 1 && self.left.is_empty() {
+            return all;
+        }
+        let (ours, others) = all.into_iter().partition(|(id, _)| is_ours(self, *id));
+        self.changes = others;
+        ours
+    }
+
+    fn note(&mut self, id: NodeId) {
+        let is_moving = self.is_moving;
+        let change = self.changes.entry(id).or_default();
+        (change.lands, change.moves) = (!is_moving, is_moving);
     }
 
     fn ask(&mut self, id: NodeId, effect: Effect) {
@@ -344,6 +395,7 @@ impl Tree {
     fn delete(&mut self, id: NodeId, root: Option<NodeId>, gone: &mut Vec<NodeId>) {
         if let Some(n) = self.nodes.remove(&id) {
             gone.push(id);
+            self.changes.remove(&id);
             if self.inputs.remove(&id).is_some() {
                 self.effects.push((About::WasIn(root), Effect::InputRemoved(id)));
             }
@@ -387,7 +439,7 @@ impl Tree {
                 }
                 let key = key_for(id, &props);
                 if kind == Kind::Input {
-                    let state = InputState { secure: props.secure, multiline: props.multiline, password: props.password, ..InputState::default() };
+                    let state = InputState { secure: props.secure, revealed: props.revealed, multiline: props.multiline, password: props.password, ..InputState::default() };
                     self.inputs.insert(id, state);
                     self.ask(id, Effect::InputCreated(id));
                 } else if props.autofocus {
@@ -415,6 +467,9 @@ impl Tree {
                 } else if props.follow_end {
                     self.ask(id, Effect::Show(key.clone(), id, crate::props::ScrollPlace::End));
                 }
+                if props.assistive_hidden {
+                    self.hidden_from_assistive.insert(id);
+                }
                 self.rev += 1;
                 let inputs_below = (kind == Kind::Input) as u32;
                 self.nodes.insert(id, Box::new(Node { kind, raw, classes, props, parent: ROOT, children: vec![], ver: self.rev, inputs_below, key }));
@@ -430,7 +485,7 @@ impl Tree {
                     raw.remove("tw");
                 }
                 let classes = classes.unwrap_or(was_classes);
-                let template_changed = ["template", "key", "counted"].iter().any(|k| changes.contains_key(*k));
+                let template_changed = ["template", "key", "counted", "reorder"].iter().any(|k| changes.contains_key(*k));
                 for (k, v) in changes {
                     if v.is_null() {
                         raw.remove(&k);
@@ -446,6 +501,9 @@ impl Tree {
                     raw.insert("password".into(), serde_json::json!({"key": first.key, "repeats": first.repeats}));
                     props.rare_mut().password = Some(first);
                     (props.secure, props.multiline) = (true, false);
+                    // What came with the other password is not for this one's letters: dots.
+                    raw.remove("revealed");
+                    props.revealed = false;
                     self.warnings.push(format!("input {id}: it keeps the password it was given first; another password, or an ordinary field, is another element, with a `key` of its own"));
                 }
                 if let Some(list) = &classes {
@@ -462,7 +520,7 @@ impl Tree {
                 n.classes = classes;
                 if n.kind == Kind::Input
                     && let Some(i) = self.inputs.get_mut(&id)
-                    && (i.secure != props.secure || i.multiline != props.multiline || i.password != props.password)
+                    && (i.secure != props.secure || i.revealed != props.revealed || i.multiline != props.multiline || i.password != props.password)
                 {
                     // An ordinary input from here on asks for one: what is in it is none.
                     if i.password != props.password {
@@ -470,6 +528,7 @@ impl Tree {
                         i.value.clear();
                     }
                     i.secure = props.secure;
+                    i.revealed = props.revealed;
                     i.multiline = props.multiline;
                     i.password = props.password;
                     self.effects.push((About::Node(id), Effect::InputConfigured(id)));
@@ -477,11 +536,15 @@ impl Tree {
                 if was.draggable != props.draggable {
                     self.effects.push((About::Program, Effect::Draggable(id)));
                 }
+                if props.assistive_hidden {
+                    self.hidden_from_assistive.insert(id);
+                }
                 n.props = props;
                 if n.kind == Kind::TList && template_changed {
                     let raw = n.raw.clone();
                     self.set_template(id, &raw);
                 }
+                self.note(id);
                 self.bump(id);
                 Ok(true)
             }
@@ -490,6 +553,7 @@ impl Tree {
                     return Err(format!("records: not a template list {id}"));
                 }
                 self.lists.entry(id).or_default().splice(start, delete, records, &drawings);
+                self.note(id);
                 self.bump(id);
                 if let Some(n) = self.nodes.get(&id).filter(|n| n.props.follow_end) {
                     self.effects.push((About::Node(id), Effect::Follow(n.key.clone(), id)));
@@ -500,6 +564,7 @@ impl Tree {
                 let n = self.nodes.get_mut(&id).ok_or_else(|| format!("text: unknown node {id}"))?;
                 n.raw.insert("text".into(), Value::String(text.clone()));
                 n.props.text = Some(text);
+                self.note(id);
                 self.bump(id);
                 Ok(true)
             }
@@ -540,11 +605,16 @@ impl Tree {
                 } else {
                     self.touch(child)
                 }
+                self.note(child);
+                self.changes.entry(child).or_default().comes_at_once = !self.is_moving;
                 self.bump(parent);
                 Ok(true)
             }
             Op::Remove { parent: _, child } => {
                 let root = self.root_of(child);
+                if let Some(parent) = self.nodes.get(&child).map(|n| n.parent).filter(|p| *p != ROOT) {
+                    self.changes.entry(parent).or_default().loses_at_once = !self.is_moving;
+                }
                 self.detach(child);
                 if root == Some(child) && self.nodes[&child].kind == Kind::Window {
                     self.left.push(child);
@@ -552,6 +622,10 @@ impl Tree {
                     self.delete_whole(child, root);
                 }
                 Ok(true)
+            }
+            Op::Animate { on } => {
+                self.is_moving = on;
+                Ok(false)
             }
             Op::Focus { id } => {
                 if let Some(n) = self.nodes.get(&id) {
@@ -651,6 +725,7 @@ impl Tree {
         l.template = template;
         l.key_field = raw.get("key").and_then(Value::as_str).map(str::to_string);
         l.counted_field = raw.get("counted").and_then(Value::as_str).map(str::to_string);
+        l.reorder_fields = raw.get("reorder").and_then(|v| serde::Deserialize::deserialize(v).ok());
         l.version += 1;
         let v = l.version;
         l.changed.iter_mut().for_each(|c| *c = v);
@@ -799,8 +874,29 @@ impl Tree {
             .collect()
     }
 
-    /// Problems found since the last call (props that could not be decoded).
+    /// Warns, once for each, of a part hidden from assistive technology that holds something the
+    /// keyboard's focus can reach: a person with a screen reader would land on nothing there.
+    fn name_hidden_focus(&mut self) {
+        let found: Vec<(NodeId, String)> = self
+            .hidden_from_assistive
+            .iter()
+            .filter(|id| !self.named_hidden_focus.contains(id))
+            .filter_map(|&id| {
+                let n = self.nodes.get(&id).filter(|n| n.props.assistive_hidden)?;
+                let at = self.first_focusable(id, &|_| false)?;
+                Some((id, format!("{}: hidden from assistive technology (aria-hidden), and {} in it takes the keyboard's focus: a screen reader would land on nothing", n.key, self.nodes[&at].key)))
+            })
+            .collect();
+        for (id, warning) in found {
+            self.named_hidden_focus.insert(id);
+            self.warnings.push(warning);
+        }
+    }
+
+    /// Problems found since the last call (props that could not be decoded, a focusable element
+    /// in a hidden part).
     pub fn take_warnings(&mut self) -> Vec<String> {
+        self.name_hidden_focus();
         std::mem::take(&mut self.warnings)
     }
 

@@ -97,6 +97,8 @@ The disk service (`rouge-disks`) closes a volume that nobody uses, so that the d
 
 **The hold** is one handle on the root of a volume (`O_PATH`: nothing is asked of the drive), however many files and apps. The kernel does not unmount what a handle is on (tried: `kit/tests/ci/disks-hold.sh`). It is there while an app runs that was given a file of the volume, or a folder on it, whether or not the app still shows it.
 
+**Only external disks may stand in the disk service's file, never a share** (T2381). To take the hold is quick on a disk, and is done on the thread that serves everybody. On a folder whose server does not answer it waits, and every other app's request with it (seen, with a file system that never answers).
+
 **When it is taken:**
 
 - At once, for what our own file dialog gives.
@@ -106,9 +108,23 @@ The disk service (`rouge-disks`) closes a volume that nobody uses, so that the d
 
 **Nothing rests without this program's word** (`MayRest` on the disk service's socket). It is said for a `soon`, with the number of the file that says it, after the document portal has answered anew and while nothing is held on the volume; and once more when the last hold on a volume ends, so that the service tries again soon. So a volume with only a grant the net catches stays open when this program is not running, is stuck or late, or cannot tell which apps run or what they were given.
 
-It does not cover an app of ours that shows a document and holds no handle on it (T2325): the service's rest stays off until that is answered.
+An app of ours that shows a document and holds no handle on it says so to Kit (`disks.keepFor`, `kit/packages/system/README.md`).
+
+An app of another maker that opens a file through the desktop has that file itself, so its volume is held by that app already.
 
 **Which apps run** (`disks/running.rs`): those with processes in a scope `app-flatpak-ID-N.scope` under the person's `app.slice`, window or not, and those that Flatpak lists in `$XDG_RUNTIME_DIR/.flatpak` with a process that has not ended. The end of either is told by the kernel; nothing is polled.
+
+### A file on its way to an app
+
+Between a press on "Open with" and the app's having the file, nothing may use the drive. So Kit, before it hands a file over, asks for a hold on the socket `$XDG_RUNTIME_DIR/rouge-portal/hold`, and our file dialog holds before it answers.
+
+- **Who may ask:** the person's own programs outside a sandbox (`rouge-peer`). An app in a sandbox cannot reach the socket.
+- **The words:** one line `{"app":"ID","uris":[…]}`, answered `{"paths":[…]}` with `held`, `closed` (on a volume that is not open any more) or `other` for each; without `app`, nothing is held and only what is closed is told. Then `{"handed":["UNIT",…]}`: the files went out, to an app that these units start; or `{"left":true}`: nothing did. A connection that ends without a word counts as `handed`, with no unit.
+- **How long:** while the caller is connected, ten minutes at most. Then while a unit that was asked to start the app has processes, and 60 s more. An app that is seen running has a hold of its own, by the rule above, beside this one. An app outside Flatpak is never seen: its hold ends with those limits. Only a unit named for the app counts.
+- **`held` is proof:** a handle on a volume that is mounted there.
+- **A chosen volume that closed before the dialog answered** is opened again (`Open`), each held before the next is opened, and the files are found by their place in it; the answer has their new addresses. Where that fails, or what was chosen leads out of the volume, the dialog ends without a choice. All of it has 45 s.
+- **A file of the disks that is missing or not understood** says nothing: what is held stays.
+- **What cannot be watched** is looked at again after 60 s. Otherwise no time of ours runs.
 
 **For the desktop**, which finds this program as the user of the drive: `$XDG_RUNTIME_DIR/rouge-portal/holds.json`, only the person's to read and out of a sandbox's reach, replaced whole: `{"version":1,"written":N,"holds":[{"volume":"...","apps":["..."]}]}`. `written` is the number of the disks' file that was read last.
 

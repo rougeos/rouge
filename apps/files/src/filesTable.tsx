@@ -1,11 +1,11 @@
 import { useContext, useMemo, type FC } from "react";
 import { SelectAll, useCommandHandler } from "@rouge-kit/commands";
 import { Table, type TableColumn, type TableEdit, type TableSort } from "@rouge-kit/components";
-import { archive, file, fileText, folder, image } from "@rouge-kit/icons";
 import { currentLanguage, formatSize, languageTag, t, type Text } from "@rouge-kit/intl";
 import { useDisplayScale } from "@rouge-kit/react";
 import { Open } from "./commands.ts";
-import { isImageName, suffix } from "./fileKinds.ts";
+import { fileIcon } from "./fileIcon.ts";
+import { suffix } from "./fileKinds.ts";
 import type { EntryDetails, FolderEntry, FolderSnapshot } from "./folderCache.ts";
 import { shortenedRows } from "./folderRows.ts";
 import { FolderCacheContext } from "./useFolder.ts";
@@ -32,23 +32,6 @@ export const FILE_COLUMNS = [
   {
     id: "name", title: t`Name`, value: entry => entry.label ?? entry.name, isSortable: true,
     cut: "middle",
-    isIconFilled: true,
-    iconTone: entry => entry.kind === "directory" ? "accent" : "secondary",
-    icon: entry => {
-      if (entry.kind === "directory") {
-        return folder;
-      }
-      if (entry.kind !== "file") {
-        return file;
-      }
-      switch (suffix(entry.name)) {
-        case "zip": case "gz": case "tar":
-          return archive;
-        case "pdf": case "txt": case "md":
-          return fileText;
-        default: return isImageName(entry.name) ? image : file;
-      }
-    },
   },
   {
     id: "modified", title: t`Modified`, width: 123, isSortable: true,
@@ -155,7 +138,7 @@ export const FilesTable: FC<FilesTableProps> = props => {
     ? rows.map(row => measured.get(row.name) ?? shortened?.get(row.name) ?? row)
     : rows, [rows, measured, shortened]);
   const columns = useMemo(() => [
-    { ...FILE_COLUMNS[0], picture: (row: ListEntry) => picture(byName.get(row.name) ?? row) },
+    { ...FILE_COLUMNS[0], icon: fileIcon, picture: (row: ListEntry) => picture(byName.get(row.name) ?? row) },
     FILE_COLUMNS[1], FILE_COLUMNS[2], FILE_COLUMNS[3],
   ], [picture, byName]);
   const canAct = !edit && !isBusy;

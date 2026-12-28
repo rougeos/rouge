@@ -84,6 +84,7 @@ test("every state of the examples is read", () => {
   });
   assert.equal(readNetworkState(JSON.stringify(stateOf("state-wifi-held-off"))).wifi.heldOffBy, "switch");
   assert.equal(readNetworkState(JSON.stringify(stateOf("state-sign-in"))).internet, "signIn");
+  assert.equal(readNetworkState(JSON.stringify({ ...stateOf("state-sign-in"), sign_in_open: "http://203.0.113.7/" })).signInPage, "http://203.0.113.7/");
   assert.equal(readNetworkState(JSON.stringify(stateOf("state-no-internet"))).internet, "noInternet");
   assert.equal(readNetworkState(JSON.stringify(stateOf("state-metered"))).isMetered, true);
   assert.equal(readNetworkState(JSON.stringify(stateOf("state-not-kept"))).isKept, false);

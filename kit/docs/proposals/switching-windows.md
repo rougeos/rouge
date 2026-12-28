@@ -1,8 +1,9 @@
 # A key that switches between apps and windows (T2208)
 
 **State: decided** ([D264](../../../decisions/D264-a-row-of-icons-switches-between-apps.md)). The keys
-work (the compositor, `desktop/compositor/src/switcher.rs`). The row is not built yet: it was drawn in
-a design round (branch `kit/t2208-switcher`, `apps/prototypes/switcher`).
+work (the compositor, `desktop/compositor/src/switcher.rs`). The row is drawn by the desktop's program
+(`kit/apps/shell-switcher`; [shell surfaces](../shell-surfaces.md), "The row of apps"); it was first drawn
+in a design round (branch `kit/t2208-switcher`, `apps/prototypes/switcher`).
 
 ## What the others do
 
@@ -45,8 +46,8 @@ The classic macOS settles most of it ([D63](../../../decisions/D063-the-classic-
   under 44 pt, the apps split evenly into two rows. One app: the panel holds it alone. None: the key
   does nothing.
 - **Two screens:** the panel is on the screen that has the keyboard.
-- **Minimized windows** are settled with minimizing (T780, T1941). The lean: an app whose windows are
-  all minimized gets its last one back, which the Mac does not do.
+- **Minimized windows** (T780, T2390): an app whose windows are all minimized gets the one used last back, which
+  the Mac does not do. If it has another, that one comes and the minimized stay.
 - **Left out for now:** Q (quit) and H (hide) in the panel, as there is nothing yet for either to ask.
 - **No thumbnails:** they would come late. The overview of windows is T801.
 

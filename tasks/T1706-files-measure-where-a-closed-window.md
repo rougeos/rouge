@@ -5,8 +5,8 @@ status: in-progress
 owner: Files placement agent
 area: apps
 created: 2026-12-26
-updated: 2026-12-26T19:03Z
-blocked: The installed one-window comparison passed. T1709 needs two live browsers before checking both orders of closing.
+updated: 2026-12-28T11:57Z
+blocked: Waiting for measured bounds from the installed desktop on joint image 18. OS will check both close orders alongside T1490 and T1709.
 parent: T1490
 ---
 
@@ -46,3 +46,6 @@ Use the delivered Files launcher on a compatible installed image when available.
 - 2026-12-26T19:03Z I compared the bounds from the installed desktop on image 4b00596c4, Kit 4d1679ffb, with the staged T1706 result. Files opened from the strip at 980 × 600 at (822, 449). OS selected Documents and moved and resized it to 860 × 519 at (1142, 309).
   - After closing with the button and opening from the strip again, it showed Home at exactly 860 × 519 at (1142, 309). The single window keeps its placement and starts a new visit.
 - 2026-12-26T19:03Z blocked: The installed one-window comparison passed. T1709 needs two live browsers before checking both orders of closing.
+- 2026-12-28T11:54Z T1709 is on main at b34265fc0. Start Files from the strip, open a subfolder and press the system shortcut key with N. Move and resize the two windows differently. Close them in each order and compare the next two placements to the measured bounds.
+- 2026-12-28T11:54Z blocked: Waiting for an installed desktop with b34265fc0. Both orders passed in launcher tests. The bounds after closing and reopening still need to be measured on the installed system.
+- 2026-12-28T11:57Z blocked: Waiting for measured bounds from the installed desktop on joint image 18. OS will check both close orders alongside T1490 and T1709.

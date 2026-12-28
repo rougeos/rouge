@@ -41,6 +41,8 @@ use crate::{
 
 /// The key above Tab, as the kernel numbers it (KEY_GRAVE).
 const ABOVE_TAB: u32 = 41;
+/// Why the launcher goes, as the log has it.
+const KEY: &str = "the key that switches apps";
 
 #[derive(Default)]
 pub struct Switcher {
@@ -180,6 +182,7 @@ impl Comp {
     pub fn switcher_cancel(&mut self) {
         self.switcher_repeat_ends();
         let Some(gesture) = self.switcher.gesture.take() else { return };
+        self.feed_area();
         self.switcher_keyboard_back(gesture.had);
     }
 
@@ -199,15 +202,16 @@ impl Comp {
         }
     }
 
-    /// Whether the key is the switcher's now; the launcher goes first if it is open.
-    fn switcher_is_free(&mut self) -> bool {
-        self.launcher_close("the key that switches apps");
-        !self.lock.is_shut() && !self.lock.is_greeter && self.exclusive_over_edge().is_none()
+    /// Whether a window may be chosen now, by the switcher's key or in the dock, which it may not be in the
+    /// middle of another choice; the launcher goes first if it is open.
+    pub fn switcher_is_free(&mut self, by: &str) -> bool {
+        self.launcher_close(by);
+        self.switcher.gesture.is_none() && !self.lock.is_shut() && !self.lock.is_greeter && self.exclusive_over_edge().is_none()
     }
 
     /// The windows there are, on every desktop, with who each one's app is: the ones used last first,
     /// then those never used, the top one first. Dialogs are their window's.
-    fn switch_windows(&self) -> Vec<(Which, Window)> {
+    pub fn switch_windows(&self) -> Vec<(Which, Window)> {
         let who = self.apps_who();
         let mut windows: Vec<(Which, Window)> = self
             .windows()
@@ -239,7 +243,7 @@ impl Comp {
     }
 
     fn switcher_begin(&mut self, by: By, way: isize) {
-        if !self.switcher_is_free() {
+        if !self.switcher_is_free(KEY) {
             return;
         }
         let windows = self.switch_windows();
@@ -257,6 +261,8 @@ impl Comp {
             (false, _) => order.len() - 1,
         };
         self.switcher.gesture = Some(Gesture { order, at, by, had: had.clone(), repeat: None });
+        // No question over a choice (questions.rs).
+        self.feed_area();
         self.switcher_takes_keyboard();
         self.focus_return = had;
     }
@@ -325,9 +331,11 @@ impl Comp {
         self.switcher_repeat_ends();
         let windows = self.switcher_prune();
         let Some(mut gesture) = self.switcher.gesture.take() else { return };
+        self.feed_area();
         let Some(app) = gesture.order.get(gesture.at) else { return self.switcher_keyboard_back(gesture.had.take()) };
         let its: Vec<&Window> = windows.iter().filter(|(a, _)| a == app).map(|(_, w)| w).collect();
-        let Some(top) = its.first() else { return self.switcher_keyboard_back(gesture.had) };
+        // (A minimized one comes back only for an app that has no other.)
+        let Some(top) = its.iter().find(|w| !self.is_minimized(w)).or(its.first()) else { return self.switcher_keyboard_back(gesture.had) };
         // A window that opened meanwhile and waits for the keyboard gives way to the choice.
         self.focus_return = None;
         if !self.switcher_bring(top) {
@@ -336,7 +344,7 @@ impl Comp {
             return self.switcher_keyboard_back(gesture.had);
         }
         // The others under it, in the order they were used.
-        let under: Vec<&Window> = its.iter().skip(1).rev().filter(|w| self.space.away(w).is_none()).copied().collect();
+        let under: Vec<&Window> = its.iter().rev().filter(|w| *w != top && self.space.away(w).is_none()).copied().collect();
         for w in under {
             let front = self.front_of(w);
             self.raise_group(&front);
@@ -345,15 +353,56 @@ impl Comp {
         self.ping_window(top);
     }
 
-    /// The desktop of `w` comes, if it is out of sight. False: it cannot.
-    fn switcher_bring(&mut self, w: &Window) -> bool {
+    /// The choice as the row is told of it (switcher_row.rs), while there is one.
+    pub fn switcher_told(&mut self) -> Option<serde_json::Value> {
+        self.switcher.gesture.as_ref()?;
+        let windows = self.switcher_prune();
+        let g = self.switcher.gesture.as_ref()?;
+        let apps = g.order.iter().take(crate::switcher_row::APPS_MAX).map(|app| {
+            let its: Vec<&Window> = windows.iter().filter(|(a, _)| a == app).map(|(_, w)| w).collect();
+            let surfaces = || its.iter().filter_map(|w| w.toplevel()).map(|t| t.wl_surface());
+            serde_json::json!({
+                "id": crate::switcher_row::id_of_app(app, || surfaces().next().map(crate::feed::app_id_of).unwrap_or_default()),
+                "stuck": surfaces().any(|s| s.client().is_some_and(|c| self.client_stuck(&c.id()))),
+                "asks": its.iter().any(|w| w.user_data().get::<std::cell::RefCell<WinData>>().is_some_and(|d| d.borrow().attention)),
+            })
+        });
+        Some(serde_json::json!({"at": g.at, "apps": apps.collect::<Vec<_>>()}))
+    }
+
+    /// The app at `at` is the choice, and made now.
+    pub fn switcher_choose_at(&mut self, at: usize) {
+        match self.switcher.gesture.as_mut() {
+            Some(g) if at < g.order.len() => g.at = at,
+            _ => return,
+        }
+        self.switcher_choose();
+    }
+
+    /// `w` comes back if it is minimized, and its desktop comes, if it is out of sight. False: it cannot.
+    pub fn switcher_bring(&mut self, w: &Window) -> bool {
+        self.unminimize(w, false);
         let Some(desktop) = self.space.away(w) else { return true };
         self.show_desktop(desktop, Some(w), Going::Seen).is_ok()
     }
 
+    /// The window that the key above Tab goes to, or the dock, comes forward with the keyboard. A menu that is
+    /// open goes first: ended later, it would give the keyboard back to who had it before.
+    pub fn switcher_to(&mut self, w: &Window) {
+        // (It may be another client's.)
+        self.copy_late_noted();
+        if let Some((serial, grab)) = self.client_grab.as_ref().and_then(|g| Some((g.serial, g.popup.clone()?))) {
+            self.end_menus(serial, grab);
+        }
+        if self.switcher_bring(w) {
+            self.focus_window(w);
+            self.ping_window(w);
+        }
+    }
+
     /// The next window of the app in front, or with `way` -1 the one before.
     fn switcher_window(&mut self, way: isize) {
-        if !self.switcher_is_free() {
+        if !self.switcher_is_free(KEY) {
             return;
         }
         let windows = self.switch_windows();
@@ -362,7 +411,12 @@ impl Comp {
             Some(f) => windows.iter().find(|(_, w)| w == f).map(|(a, _)| a.clone()),
             None => Self::switch_apps(&windows).into_iter().next(),
         };
-        let mut ring: Vec<Window> = windows.iter().filter(|(a, _)| Some(a) == app.as_ref()).map(|(_, w)| w.clone()).collect();
+        let its = windows.iter().filter(|(a, _)| Some(a) == app.as_ref()).map(|(_, w)| w);
+        // (The minimized ones are passed over, but for the last used of an app that has no other.)
+        let mut ring: Vec<Window> = its.clone().filter(|w| !self.is_minimized(w)).cloned().collect();
+        if ring.is_empty() {
+            ring.extend(its.take(1).cloned());
+        }
         if let Some(i) = ring.iter().position(|w| Some(w) == front.as_ref()) {
             ring[..=i].rotate_right(1);
         }
@@ -378,8 +432,6 @@ impl Comp {
                 }
             }
             (len, front) => {
-                // (Another window of the app may be another client's.)
-                self.copy_late_noted();
                 let to = match front {
                     None => ring[0].clone(),
                     Some(front) if way == 1 => {
@@ -390,13 +442,7 @@ impl Comp {
                     }
                     Some(_) => ring[len - 1].clone(),
                 };
-                if let Some((serial, grab)) = self.client_grab.as_ref().and_then(|g| Some((g.serial, g.popup.clone()?))) {
-                    self.end_menus(serial, grab);
-                }
-                if self.switcher_bring(&to) {
-                    self.focus_window(&to);
-                    self.ping_window(&to);
-                }
+                self.switcher_to(&to);
             }
         }
     }

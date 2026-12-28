@@ -27,7 +27,9 @@ from offered_globals import HEADER, differences, parse  # noqa: E402
 LIST = "os/tests/offered-globals"
 ELEMENT = "os/elements/rouge/compositor.bst"
 TABLE = "desktop/compositor/src/globals.rs"
-RULES = {"All": "all", "NotApps": "programs", "Shell": "shell"}
+# TakesText (T1922): any program whose toolkit was tried with it, and only once the person has added a
+# typing method. So its line in the list is "optional".
+RULES = {"All": "all", "NotApps": "programs", "Shell": "shell", "TakesText": "all"}
 
 
 class CouldNotRead(Exception):
@@ -41,7 +43,7 @@ def table(source):
     if not body:
         raise CouldNotRead(f"{TABLE} has no TABLE as this check knows it")
     code = re.sub(r"//[^\n]*", "", body[1])
-    entry = re.compile(r'\(\s*"([a-z0-9_]+)",\s*(All|NotApps|Shell),?\s*\),?')
+    entry = re.compile(r'\(\s*"([a-z0-9_]+)",\s*(' + "|".join(RULES) + r'),?\s*\),?')
     rest = entry.sub("", code).strip()
     if rest:
         raise CouldNotRead(f"{TABLE}: not read as an entry of the table: {rest[:80]!r}")
@@ -124,6 +126,9 @@ def self_test():
               '    ("c", Shell),\n    (\n        "d",\n        All,\n    ),\n];\n')
     found = table(source)
     case("a table and its list agree", compare(listed, found) == [])
+    case("a rule with a condition is read as who may have it at all",
+         table(source.replace('("a", All)', '("a", TakesText)')) == found)
+    case("a rule that is not known is refused", refused(table, source.replace('("a", All)', '("a", Some)')))
     case("a name too many in the table", len(compare(listed, {**found, "e": "shell"})) == 1)
     case("a name the table lacks", len(compare(listed, {k: v for k, v in found.items() if k != "c"})) == 1)
     case("another rule", len(compare(listed, {**found, "b": "all"})) == 1)

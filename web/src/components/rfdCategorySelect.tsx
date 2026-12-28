@@ -1,7 +1,7 @@
 import type { FC } from 'react'
 import { Select } from '@base-ui/react/select'
 import tiwi from 'tiwi'
-import { useTranslations } from '../i18n'
+import { useRfdsTranslations } from '../i18n/messages/rfds'
 
 //
 // Constants.
@@ -144,7 +144,7 @@ const ItemCount = tiwi.span`
 
 export const RfdCategorySelect: FC<RfdCategorySelectProps> = props => {
   const { value, categories, categoryCounts, totalCount, onChange } = props
-  const t = useTranslations()
+  const t = useRfdsTranslations()
 
   const selectedValue = value.length > 0 ? value : ALL_VALUE
   const selectedLabel = value.length > 0 ? value : t('rfds.filter.allCategories')

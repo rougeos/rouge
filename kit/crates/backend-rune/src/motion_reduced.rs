@@ -85,6 +85,7 @@ static TOLD: Mutex<bool> = Mutex::new(false);
 pub(crate) fn before_view(h: &Host, is_reduced: bool) {
     let state = &h.motion;
     state.is_animated.set(state.was_asked.replace(false));
+    crate::at_once::before_view(h, state.is_animated.get());
     state.is_reduced.set(Some(is_reduced));
     // Held while it is sent, so that an older one cannot pass it (`connected`).
     let mut told = TOLD.lock().unwrap();
@@ -113,7 +114,7 @@ pub(crate) fn element(h: &Host, id: NodeId, st: &Style, plan: &Plan, e: El) -> E
     let mut all = h.program.moving.borrow_mut();
     let seen = all.entry(id).or_insert_with(|| Seen::new(h.slot, st, now));
     seen.slot = h.slot;
-    let is_hidden = seen.drawn(st, plan, is_reduced, h.motion.is_animated.get(), now);
+    let is_hidden = seen.drawn(st, plan, is_reduced, h.motion.is_animated.get() && !crate::at_once::lands(h, id), now);
     if !is_reduced || !plan.travels {
         return e;
     }

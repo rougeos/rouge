@@ -1,13 +1,11 @@
 ---
 id: T1612
 title: Dialogs: a roomier line height for their text, side by side
-status: in-progress
-owner: t1611-title-gap
+status: done
+owner: t454-build
 area: kit
 created: 2026-12-26
-updated: 2026-12-27T02:49Z
-blocked: waiting for the owner's answer
-waiting: the owner
+updated: 2026-12-28T13:05Z
 parent: T771
 preview: canvas kit/t1612-dialog-lines: Dialog: line height (compare)
 ---
@@ -33,6 +31,10 @@ Dialog text, now at 13: which line height?
 
 Lean: 2
 
+## Answer
+
+- 2026-12-28T09:39Z option 2: 19
+
 ## Thread
 
 - 2026-12-26T11:45Z agent, iteration 1: The dialog text sits on a line of 17. Side by side on a window: 17 (today), 19, 20 and 21, with the space under the title and above the buttons growing with it; a one-line dialog, the app data warning, a list of choices and a long one that scrolls. The buttons at the top show one column alone, to flip between them.
@@ -46,11 +48,12 @@ Lean: 2
 - 2026-12-27T02:49Z agent, iteration 2: 13 is in the preview now: the description, the buttons and the choices. The columns are line 16 (what 13 gives by itself), 18, 19 and 20, with the gaps as before; 20 has the same 10 and 20 as the one you liked.
   - Look at the app data warning and the long one. At 13, a line of 20 is airier than 20 was at 14; 19 has the proportion you saw. I would take 19, and 20 is fine if you like the air. If the preview is open, close it and open it again.
   - your turn: 20 or 19?
+- 2026-12-28T09:39Z owner: Go for 19.
 
 ## Done when
 
-- [ ] The owner has compared line heights in short and long dialogs through Open Preview and has chosen
-- [ ] The choice is in the library's dialog with its checks and the design note, and Apps is told
+- [x] The owner has compared line heights in short and long dialogs through Open Preview and has chosen
+- [x] The choice is in the library's dialog with its checks and the design note, and Apps is told
 
 ## Log
 
@@ -67,3 +70,15 @@ Lean: 2
   - The preview drew 14 (main). T1601 settled 13 for large controls and the dialog's description, not yet on main: the preview gets 13 so that 20 is judged at the real size.
 - 2026-12-27T02:48Z asked: Dialog text, now at 13: which line height? (1: 20; 2: 19; 3: 18; 4: 16, as 13 comes)
 - 2026-12-27T02:48Z The preview now draws T1601's 13 pt, with lines 16, 18, 19 and 20 (commit on kit/t1612-dialog-lines). The owner liked 20 at 14 pt; asked to confirm it at 13, my lean 19 (the same proportion).
+- 2026-12-28T09:39Z answered: option 2 (19)
+- 2026-12-28T09:53Z The owner chose a line of 19 (09:39Z: "Go for 19."). It lands with the dialogs' spacing in T454, by the same agent, with its check and the design note.
+- 2026-12-28T09:53Z assigned: t454-build
+- 2026-12-28T10:45Z t454-build: taking it (the coordinator's assignment): 19 goes in with the dialogs' spacing on kit/t454-dialog.
+- 2026-12-28T12:07Z Built with T454's dialog family on kit/t454-dialog (7fddfa5bf): description on a line of 19, 10 under the title, 12 above what follows. Whole run 52285454006 passed; handed to the coordinator to land.
+- 2026-12-28T13:05Z done
+- 2026-12-28T13:05Z checked: The owner has compared line heights in short and long dialogs through Open Preview and has chosen
+- 2026-12-28T13:05Z checked: The choice is in the library's dialog with its checks and the design note, and Apps is told
+
+## Result
+
+On main with the 57th build (2c45c37ea), with T454's spacing. A dialog's text stands on a line of 19, as the owner chose. Apps is told.

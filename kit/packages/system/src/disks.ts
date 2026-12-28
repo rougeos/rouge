@@ -10,12 +10,12 @@
 import { openFolder, type Folder } from "@rouge-kit/fs";
 import { callService, type ServiceMethod, type ServiceResult } from "./serviceCall.ts";
 import { callFailureOf } from "./serviceEnd.ts";
-import { fieldsOf, countOf } from "./serviceRead.ts";
+import { fieldsOf, countOf, textOf, type Fields } from "./serviceRead.ts";
 import { followStateFile, readStateOnce, reread, type FollowedState, type StateFile } from "./stateFile.ts";
-import { DISKS_MAX_FILE, readDisksFile, type DisksFile, type DisksState, type ReadOnly } from "./disksState.ts";
+import { AccountName, DISKS_MAX_FILE, readDisksFile, type DisksFile, type DisksState, type ReadOnly } from "./disksState.ts";
 import type { OwnSource } from "./sources.ts";
 
-export { canBeTakenOut, DiskText } from "./disksState.ts";
+export { AccountName, canBeTakenOut, DiskText } from "./disksState.ts";
 export type {
   AskedBy, Closing, Disk, DiskKind, DisksState, EjectedDisk, EjectEnd, FormerDisk, ReadOnly, TakingOut, VanishedDisk, Volume,
   VolumeLabel, VolumeRest, VolumeState, Writing,
@@ -23,7 +23,7 @@ export type {
 export { diskName, volumeName } from "./diskNames.ts";
 
 /** `gone`: no such volume or disk any more. `behind`: somebody else is at the screen. `inUse`:
- *  somebody else has this disk open. `closing`: it is being ejected, or the computer is going down.
+ *  somebody else has this disk, and people cannot share one here. `closing`: it is being ejected, or the computer is going down.
  *  `notAllowed`: this app may not ask (a sandboxed one). */
 export type DisksRefusal = "gone" | "behind" | "locked" | "inUse" | "encrypted" | "notReadable" | "closing" | "notAllowed" | "other";
 
@@ -68,7 +68,7 @@ export type TakeUpResult =
   /** It was closed for the rest, or a newer word was seen: `disks.open` at the next use of the person's. */
   | { readonly kind: "rested" }
   /** `gone`: not this opening any more. `closing`: an eject began, or has ended since. `inUse`:
-   *  somebody else has the disk open. */
+   *  as for `disks.open`. */
   | { readonly kind: "refused"; readonly reason: "gone" | "closing" | "inUse" }
   | { readonly kind: "notOpened" };
 
@@ -78,14 +78,22 @@ export type OpenVolumeResult =
   | { readonly kind: "notOpened" }
   | DisksNotDone;
 
+/** An eject that was tried, and how it ended. */
+interface EjectTried {
+  readonly eject: number;
+  /** Somebody else had asked for it already, and this call waited for theirs. */
+  readonly askedByOther: AccountName | undefined;
+}
+
 export type EjectDiskResult =
   /** Whether it can be taken out now is `canBeTakenOut`, when the sentence is drawn. */
-  | { readonly kind: "done"; readonly eject: number; readonly power: "off" | "on" | undefined }
-  /** `volumes` are still held; the others are closed now. */
-  | { readonly kind: "busy"; readonly eject: number; readonly volumes: readonly string[] }
-  | { readonly kind: "gone"; readonly eject: number }
+  | EjectTried & { readonly kind: "done"; readonly power: "off" | "on" | undefined }
+  /** `volumes` are still held, by the person asking or by those in `heldBy`; the others are closed
+   *  now, for everybody. */
+  | EjectTried & { readonly kind: "busy"; readonly volumes: readonly string[]; readonly heldBy: readonly AccountName[] }
+  | EjectTried & { readonly kind: "gone" }
   /** Not everything may have been written. */
-  | { readonly kind: "failed"; readonly eject: number; readonly isAfterSleep: boolean }
+  | EjectTried & { readonly kind: "failed"; readonly isAfterSleep: boolean }
   | DisksNotDone;
 
 export interface DisksCallOptions {
@@ -99,6 +107,21 @@ export interface OpenVolumeOptions extends DisksCallOptions {
   readonly canRest?: boolean;
 }
 
+/** What is held for a document. `notNeeded`: it is on no open volume of an external disk, or there
+ *  is no disk service. `notKept`: it is on one, which could not be had now; it is tried again after
+ *  an eject that ends `busy`, at a new opening and when the state is back. Neither is a reason not to
+ *  open the document. */
+export type DocumentHold =
+  | { readonly kind: "notNeeded" }
+  | { readonly kind: "kept" | "notKept"; readonly volume: string };
+
+export interface KeptDocument {
+  /** What is held once the first try is over: up to 40 seconds, so do not make the document wait. */
+  readonly held: Promise<DocumentHold>;
+  /** The document is closed. Resolves once nothing is held for it. */
+  readonly release: () => Promise<void>;
+}
+
 export interface Disks {
   /** `noService`: there is no disk service here. It and `unknown` are not "no disks": say that disks
    *  are not available. */
@@ -108,6 +131,9 @@ export interface Disks {
   /** Ejects a whole disk, by its `attachment`. It has no limit in time: what is left is written
    *  first. */
   readonly eject: (attachment: string, options?: DisksCallOptions) => Promise<EjectDiskResult>;
+  /** Keeps the drive of the document at `path` from resting while it is open: for one that is read by
+   *  name again later, with nothing held open between. An eject goes through as it would. */
+  readonly keepFor: (path: string) => KeptDocument;
 }
 
 export interface DisksPlaces {
@@ -191,8 +217,21 @@ export function disksAt({ file, socket, isMountRoot = isRootOfMount }: DisksPlac
   const service = { interface: NAME, socket: { path: socket } };
   const openCall: ServiceMethod<{ readonly volume: string; readonly rests?: boolean }, unknown> =
     { service, method: "Open", timeoutMs: OPEN_MS, read: fieldsOf };
-  const ejectCall: ServiceMethod<{ readonly attachment: string }, number> = {
-    service, method: "Eject", timeoutMs: Infinity, read: (answer) => countOf(fieldsOf(answer).eject),
+  /** What a reply and a NotEjected say of the eject they end. */
+  const ejectSaid = ({ eject, asked_by_other: other }: Fields) => ({
+    eject: countOf(eject),
+    askedByOther: other === undefined ? undefined : new AccountName(textOf(other)),
+  });
+  /** A NotEjected's, which `callService` has not read: what is not understood says nothing. */
+  const failedSaid = (parameters: Fields) => {
+    try {
+      return ejectSaid(parameters);
+    } catch {
+      return undefined;
+    }
+  };
+  const ejectCall: ServiceMethod<{ readonly attachment: string }, ReturnType<typeof ejectSaid>> = {
+    service, method: "Eject", timeoutMs: Infinity, read: (answer) => ejectSaid(fieldsOf(answer)),
   };
   /** The openings of which a newer word was seen at `rest`: nothing takes them up by itself. */
   const newerRests = new Set<number>();
@@ -419,21 +458,116 @@ export function disksAt({ file, socket, isMountRoot = isRootOfMount }: DisksPlac
     const result = await callService(ejectCall, { attachment }, { signal });
     const refused = notDone(result);
     if (refused) return refused;
-    const number = result.kind === "done" ? result.value
-      : result.kind === "failed" && typeof result.parameters.eject === "number" ? result.parameters.eject : undefined;
-    const end = signal?.aborted ? undefined : await endOf(attachment, previous, number, signal);
+    const reply = result.kind === "done" ? result.value
+      : result.kind === "failed" ? failedSaid(result.parameters) : undefined;
+    const end = signal?.aborted ? undefined : await endOf(attachment, previous, reply?.eject, signal);
     await reread(following);
     if (!end) return { kind: "notKnown" };
+    // The end may be a later eject's than the reply's, which then says nothing of it.
+    const askedByOther = end.askedByOther ?? (reply?.eject === end.eject ? reply.askedByOther : undefined);
+    const tried = { eject: end.eject, askedByOther };
     switch (end.end) {
       case "done":
-        return { kind: "done", eject: end.eject, power: end.power };
+        return { kind: "done", ...tried, power: end.power };
       case "busy":
-        return { kind: "busy", eject: end.eject, volumes: end.busy };
+        return { kind: "busy", ...tried, volumes: end.busy, heldBy: end.heldBy };
       case "gone":
-        return { kind: "gone", eject: end.eject };
+        return { kind: "gone", ...tried };
       case "failed":
-        return { kind: "failed", eject: end.eject, isAfterSleep: end.isAfterSleep };
+        return { kind: "failed", ...tried, isAfterSleep: end.isAfterSleep };
     }
+  };
+
+  const keepFor: Disks["keepFor"] = (path) => {
+    const ending = new AbortController();
+    let document = path;
+    let id = "";
+    let latest: DisksFile | undefined;
+    /** The volume, held open. */
+    let kept: OpenedVolume | undefined;
+    /** The opening and the ejects so far of the last try: one try for each, so no refusal is asked
+     *  again and again. */
+    let tried: string | undefined;
+    let taking: Promise<void> | undefined;
+    let closed: Promise<unknown> = Promise.resolve();
+    let followed: FollowedState | undefined;
+
+    const isIn = (folder: string | undefined) =>
+      folder !== undefined && (document === folder || document.startsWith(`${folder}/`));
+    const drop = () => {
+      if (!kept) return;
+      closed = Promise.all([closed, kept.folder.close()]);
+      kept = undefined;
+    };
+    /** The opening and the ejects so far, where the volume can be held now. */
+    const now = () => {
+      const found = latest && volumeOf(latest.state, id);
+      if (!found || found.disk.closing || found.volume.state !== "open" || found.volume.rest === "other"
+        || !isIn(latest!.folders.get(id))) return undefined;
+      const { opening } = found.volume;
+      return { opening: opening!, key: `${opening} ${ejectOf(latest!.state, found.disk.attachment)?.eject ?? 0}` };
+    };
+    /** Lets go and takes up as the last state says. It alone decides, from this one watch: the held
+     *  folder's own signals come from another, which can see what this one does not. */
+    const settle = () => {
+      const next = now();
+      if (kept && next?.key !== tried) drop();
+      if (ending.signal.aborted || kept || taking || !next || next.key === tried) return;
+      // A newer word holds back what is not a use of the person's: only the first try is one.
+      if (tried !== undefined && newerRests.has(next.opening)) return;
+      tried = next.key;
+      taking = take().finally(() => {
+        taking = undefined;
+        settle();
+      });
+    };
+    const take = async () => {
+      const result = await open(id, { canRest: true, signal: ending.signal });
+      if (result.kind !== "opened") return;
+      if (ending.signal.aborted || result.untilClosing().aborted) return result.folder.close();
+      kept = result;
+    };
+
+    const start = async (): Promise<DocumentHold> => {
+      const first = await readStateOnce(stateFile);
+      if (first.kind !== "value") return { kind: "notNeeded" };
+      const { realpath } = process.getBuiltinModule("node:fs/promises");
+      document = await realpath(path).catch(() => path);
+      const volume = [...first.value.folders].find(([, folder]) => isIn(folder))?.[0];
+      if (volume === undefined || ending.signal.aborted) return { kind: "notNeeded" };
+      id = volume;
+      latest = first.value;
+      settle();
+      followed = followStateFile(stateFile, (file) => {
+        latest = file;
+        settle();
+      }, lost, lost);
+      following.add(followed);
+      await taking;
+      return { kind: kept ? "kept" : "notKept", volume };
+    };
+    const lost = () => {
+      latest = undefined;
+      // Let go, and what is read next is tried again.
+      drop();
+      if (tried !== undefined) tried = "";
+    };
+    const held = start();
+
+    return {
+      held,
+      release: async () => {
+        ending.abort();
+        drop();
+        await held;
+        if (followed) {
+          following.delete(followed);
+          followed.end();
+        }
+        await taking;
+        await closed;
+      },
+    };
   };
 
   return {
@@ -444,6 +578,7 @@ export function disksAt({ file, socket, isMountRoot = isRootOfMount }: DisksPlac
     },
     open,
     eject,
+    keepFor,
   };
 }
 

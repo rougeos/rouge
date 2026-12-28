@@ -5,8 +5,8 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-27
-updated: 2026-12-28T10:13Z
-blocked: Waiting for sidebar review (T2032), shared disk support and removal status (T2305), chooser handoff and document access (T2035, T2325) and an image with desktop 50 or later.
+updated: 2026-12-28T16:52Z
+blocked: Waiting for the sidebar review in T2032 and the shared disk interface and removal status in T2305. Files and the chooser still need an installed test with disposable drives under T2035.
 parent: T117
 ---
 
@@ -252,3 +252,16 @@ Start with a focused design round and the interface with the system. Check the i
 - 2026-12-28T09:55Z Kit confirmed T2325 piece 4. Kit’s host.openFiles will wait for the portal after resolving the receiving app. The file dialog will wait too and handle an idle close itself. Files can reopen and recheck an item only when told the volume closed before delivery.
   - Asked Kit how to distinguish partial delivery to multiple apps. Never repeat a file already delivered or one whose delivery is uncertain. The exact result is pending. OS keeps automatic closing off until the Kit change lands and all 50 handoffs pass again in T2305.
 - 2026-12-28T10:13Z Kit 55 includes the portal hold while the recipient runs (56ec75849). T2325’s next part is in checks and will return a result per file. Retry only an item that never went out and only after confirming the same item on a new opening. Keep automatic closing off.
+- 2026-12-28T11:33Z Reviewed the two-account interface in T2305 with OS and Kit. Each person opens a volume separately. Someone else having it open need not prevent Open or an Eject attempt. A busy result needs the names of the people still using it.
+  - Kit currently refuses to take up an opening if anyone else has the drive open. Asked Kit to distinguish shared access from the older service, preserve the caller’s own opening and retain the whole-disk check before telling anyone to unplug.
+- 2026-12-28T12:44Z For image 18, compare the transfer window with the slow drive case in T2323. OS measured 5.8 seconds to copy 60 MB and 0.5 seconds to eject in run 52272058346. The last 16 MiB may still be waiting to reach the disk. Wait for eject confirmation before saying it is safe to unplug.
+  - T2331 retained the volume name in 50 of 50 unexpected removals. Check that Files keeps the right name with two matching labels and never applies the old action to the remaining disk. The installed Files checks are still open.
+- 2026-12-28T12:50Z Kit confirmed that disks.ts will check the current person’s own opening before refusing access. That change is due with the OS change for two accounts. Whole-disk eject confirmation is still required.
+- 2026-12-28T14:40Z Kit finished T2325 on main in build 58. Its file handoff and document holds are available for the Files and chooser checks.
+  - OS and Kit agreed on the two-account design. Files can offer shared access only when the service advertises shared_open. A busy eject names other accounts without showing their apps or paths. Wait for confirmation for the entire disk before saying it is safe to unplug.
+- 2026-12-28T14:40Z blocked: Waiting for the sidebar review in T2032 and the shared disk interface and removal status in T2305. Files and the chooser still need an installed test with disposable drives under T2035.
+- 2026-12-28T15:30Z Reviewed the proposed shared-disk interface at ca5afe524 with OS and Kit. A person can have every volume closed and still see a busy disk because another account is using it. Show who holds it from held_by, separately from whoever requested eject.
+  - Kit will support the old and new state formats before the service changes. The service is planned after image 20 at the earliest. Verify the whole disk again before showing that it can be unplugged.
+- 2026-12-28T16:52Z Checked Kit 58’s handoff on main. Kit returns one result per file. Only closedBeforeDelivery proves the drive closed before the file went out.
+  - After reopening, verify that file on the same disk and volume. Never send the entire selection again. Direct drags and Preview documents read by path need their own holds.
+  - Updated the Files spec. The installed trial still needs all 50 handoffs to succeed. Automatic closing stays off.

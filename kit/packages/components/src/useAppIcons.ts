@@ -4,7 +4,7 @@
 import { controller, useDisplayScale, type DecodedImage } from "@rouge-kit/react";
 import type { AppIconFile } from "@rouge-kit/system";
 import { useCallback, useEffect, useRef, useSyncExternalStore } from "react";
-import { appIcons, iconKey } from "./app-icons.ts";
+import { appIcons, decodedSide, iconKey } from "./app-icons.ts";
 
 //
 // Types.
@@ -28,7 +28,7 @@ export const useAppIcons = controller(function useAppIcons(
   icons: ReadonlyMap<string, AppIconFile>,
   size: number,
 ): AppIconsController {
-  const side = Math.ceil(size * useDisplayScale());
+  const side = decodedSide(size, useDisplayScale());
   const wanted = ids.flatMap(id => {
     const icon = icons.get(id);
     return icon ? [{ id, icon }] : [];

@@ -21,19 +21,25 @@
 //! app that has a file open keeps the disk busy all the same.
 //!
 //! What is closing is in the file of `rouge-disks` (os/services/disks/com.rougeos.Disks.varlink).
+pub mod hand_over;
 mod holds;
 mod running;
 
-use std::collections::HashMap;
-use std::future::{Future, pending};
+use std::collections::{BTreeMap, HashMap, VecDeque};
+use std::fmt::Write as _;
+use std::future::{Future, pending, poll_fn};
 use std::io;
 use std::path::{Path, PathBuf};
+use std::pin::pin;
+use std::task::Poll;
 use std::thread::sleep;
 use std::time::Duration;
 
+use rouge_portal::app::is_app_id;
 use serde_json::{Value as Json, json};
 use tokio::net::UnixStream;
-use tokio::sync::mpsc;
+use tokio::sync::{mpsc, oneshot};
+use tokio::time::Instant;
 use zbus::Connection;
 use zbus::proxy::{Builder, CacheProperties, MethodFlags};
 
@@ -41,6 +47,8 @@ use crate::say;
 use crate::store::{Log, Watch, read};
 
 use holds::{Holds, Volume};
+pub use hand_over::{hold_chosen, listen};
+use running::{is_unit_of, unit_events};
 pub use running::Places;
 use running::{Wakes, running};
 
@@ -61,12 +69,25 @@ const LIMIT: Duration = Duration::from_secs(5);
 const LOOK: Duration = Duration::from_secs(1);
 /// Where the disk service is asked.
 pub const SOCKET: &str = "/run/rouge-disks/disks";
+/// Where Kit asks for a hold, under the runtime folder.
+pub const HOLD_SOCKET: &str = "rouge-portal/hold";
+/// How long a file on its way is held for once nothing of the start is under way any more.
+pub const ON_THE_WAY: Duration = Duration::from_secs(60);
+/// How long a caller that stays connected and says nothing is waited for.
+pub const CONNECTED: Duration = Duration::from_secs(600);
+const MOST_SEEN: usize = 64;
 
 /// What the task that holds hears of.
 pub enum Event {
     File(Snapshot),
-    /// Our file dialog gave an app these (`file://` URIs).
-    Gave(String, Vec<String>),
+    /// These are about to be handed to an app: what holds them is named by a ticket, a new one or
+    /// `ticket`. No `app`: it is only asked what is closed, and nothing is held. `opened`: a volume, with
+    /// its folder, that was opened again just before.
+    Hold { ticket: Option<u64>, app: Option<String>, uris: Vec<String>, opened: Option<(String, String)>, answer: oneshot::Sender<Held> },
+    /// What the ticket holds went out to the app, which these units were asked to start.
+    Handed(u64, Vec<String>),
+    /// What the ticket holds did not go.
+    Left(u64),
     /// An app that something is held for may have ended.
     Ran,
 }
@@ -90,8 +111,9 @@ pub fn watch(folder: &Path) -> Option<io::Result<Watch>> {
     folder.parent().is_some_and(Path::is_dir).then(|| Watch::new(folder, &[FILE]))
 }
 
-/// Sends what the file says of open and closing volumes, at each change of that, for ever.
-pub fn follow(folder: &Path, mut watched: io::Result<Watch>, tell: &mpsc::Sender<Event>) {
+/// Sends what the file says of open and closing volumes, at each change of that, for ever: on a way of
+/// its own, which the keeper takes before anything else.
+pub fn follow(folder: &Path, mut watched: io::Result<Watch>, tell: &mpsc::UnboundedSender<Snapshot>) {
     let (mut file_log, mut folder_log) = (Log::default(), Log::default());
     let (mut last, mut told) = (0, None);
     loop {
@@ -99,10 +121,12 @@ pub fn follow(folder: &Path, mut watched: io::Result<Watch>, tell: &mpsc::Sender
         // No file, or one that is not understood, says of nothing that it is closing.
         let text = read(&folder.join(FILE), MAX);
         file_log.say(ABOUT, text.as_ref().err().cloned().unwrap_or_default());
-        let now = snapshot(&text.ok().flatten().unwrap_or_default(), &mut last);
-        if !now.closing.is_empty() || told.as_ref() != Some(&now.volumes) {
+        // A file that is not there or not understood says nothing: what is held stays.
+        if let Some(now) = text.ok().flatten().and_then(|text| snapshot(&text, &mut last))
+            && (!now.closing.is_empty() || told.as_ref() != Some(&now.volumes))
+        {
             told = Some(now.volumes.clone());
-            if tell.blocking_send(Event::File(now)).is_err() {
+            if tell.send(now).is_err() {
                 return;
             }
         }
@@ -122,13 +146,14 @@ pub fn follow(folder: &Path, mut watched: io::Result<Watch>, tell: &mpsc::Sender
 
 /// The file's open and closing volumes. `closing`: the folders of what is closing by an eject after
 /// `last`, which becomes the last of them. The numbers only go up, also when the service starts again.
-fn snapshot(text: &[u8], last: &mut u64) -> Snapshot {
+/// None: it is not understood.
+fn snapshot(text: &[u8], last: &mut u64) -> Option<Snapshot> {
     let state: Json = serde_json::from_slice(text).unwrap_or_default();
     let list = |of: &Json, key: &str| of.get(key).and_then(Json::as_array).cloned().unwrap_or_default();
     let number = |of: &Json, key: &str| of.get(key).and_then(Json::as_u64);
     let word = |of: &Json, key: &str| of.get(key).and_then(Json::as_str).map(str::to_owned);
     if number(&state, "version") != Some(1) {
-        return Snapshot::default();
+        return None;
     }
     let mut now = Snapshot { written: number(&state, "written").unwrap_or_default(), ..Snapshot::default() };
     let before = *last;
@@ -150,7 +175,7 @@ fn snapshot(text: &[u8], last: &mut u64) -> Snapshot {
             now.volumes.push(Volume { id, folder, is_closing: eject.is_some(), is_soon });
         }
     }
-    now
+    Some(now)
 }
 
 /// Whether the portal's path, which ends with a NUL, is of a file in one of the folders. Not the
@@ -164,6 +189,20 @@ fn is_inside(path: &[u8], folders: &[String]) -> bool {
 fn is_of(path: &[u8], folder: &str) -> bool {
     let path = path.strip_suffix(b"\0").unwrap_or(path);
     path.strip_prefix(folder.as_bytes()).is_some_and(|rest| rest.is_empty() || rest.starts_with(b"/"))
+}
+
+/// The `file://` URI of a path, as our dialog makes it.
+fn uri_of(path: &[u8]) -> String {
+    let mut uri = String::from("file://");
+    for &byte in path {
+        match byte {
+            b'a'..=b'z' | b'A'..=b'Z' | b'0'..=b'9' | b'-' | b'.' | b'_' | b'~' | b'/' => uri.push(char::from(byte)),
+            _ => {
+                let _ = write!(uri, "%{byte:02X}");
+            }
+        }
+    }
+    uri
 }
 
 /// The path of a `file://` URI, as our dialog makes it.
@@ -189,52 +228,272 @@ pub struct Keeper {
     report: Option<PathBuf>,
     snapshot: Snapshot,
     reported: String,
+    /// What is held for files on their way, by ticket.
+    pending: BTreeMap<u64, Pending>,
+    ticket: u64,
+    /// The folders that volumes have had, each with its volume, the oldest first: what tells a closed one.
+    seen: VecDeque<(String, String)>,
+    /// The volumes that were opened again and that the file does not name yet, by folder, and until when
+    /// that is waited for.
+    ahead: BTreeMap<String, (Volume, Instant)>,
+    /// How long a hold waits to see its app, once nothing of the start is under way.
+    limit: Duration,
+    /// When it is looked again, where something will not be told; and whether the documents are to be
+    /// asked then.
+    again: Option<Instant>,
+    is_owed: bool,
+    /// The folders of each eject, for the task that has the document portal let go of them.
+    renew: mpsc::UnboundedSender<Vec<String>>,
+    renewals: Option<mpsc::UnboundedReceiver<Vec<String>>>,
+}
+
+/// Files on their way to an app.
+struct Pending {
+    /// Empty: no app's name, which is never seen running and never told.
+    app: String,
+    /// None while the caller is still connected, and has not said that they went: no time runs.
+    units: Option<Vec<String>>,
+    until: Option<Instant>,
+    /// How many addresses it is of: no more units than that are looked for.
+    most: usize,
+}
+
+/// What the keeper says of a `Hold`.
+pub struct Held {
+    pub ticket: u64,
+    /// One for each address: `held`, `closed` or `other`.
+    pub words: Vec<&'static str>,
+    /// The volumes of the closed ones: each one's id, and the folder it had.
+    pub closed: Vec<(String, String)>,
 }
 
 impl Keeper {
     pub fn new(places: Places, report: Option<PathBuf>, tell: mpsc::Sender<Event>) -> Self {
-        Self { holds: Holds::default(), wakes: Wakes::new(tell), places, report, snapshot: Snapshot::default(), reported: String::new() }
+        let (renew, renewals) = mpsc::unbounded_channel();
+        Self {
+            renew,
+            renewals: Some(renewals),
+            holds: Holds::default(),
+            wakes: Wakes::new(tell),
+            places,
+            report,
+            snapshot: Snapshot::default(),
+            reported: String::new(),
+            pending: BTreeMap::new(),
+            ticket: 0,
+            seen: VecDeque::new(),
+            ahead: BTreeMap::new(),
+            limit: ON_THE_WAY,
+            again: None,
+            is_owed: false,
+        }
+    }
+
+    /// The volume that is open and has `path`, and else the folder that a closed one had.
+    fn volume_of(&self, path: &[u8]) -> Result<&Volume, Option<&(String, String)>> {
+        match self.snapshot.volumes.iter().find(|volume| is_of(path, &volume.folder)) {
+            Some(volume) => Ok(volume),
+            None => Err(self.seen.iter().find(|(folder, _)| is_of(path, folder))),
+        }
+    }
+
+    /// The last of the file's volumes, with what was opened again and is not in it yet.
+    fn follow(&mut self, mut snapshot: Snapshot) {
+        let now = Instant::now();
+        self.ahead.retain(|folder, (_, until)| *until > now && !snapshot.volumes.iter().any(|volume| volume.folder == *folder));
+        for (volume, _) in self.ahead.values() {
+            let is_closing = snapshot.volumes.iter().any(|other| other.id == volume.id && other.is_closing);
+            snapshot.volumes.push(Volume { is_closing, ..volume.clone() });
+        }
+        self.snapshot = snapshot;
+        // First: an eject waits for this.
+        self.holds.follow(&self.snapshot.volumes);
+        if !self.snapshot.closing.is_empty() {
+            // Nobody takes them any more only when the program ends.
+            let _ = self.renew.send(std::mem::take(&mut self.snapshot.closing));
+        }
+        for volume in &self.snapshot.volumes {
+            if !self.seen.iter().any(|(folder, _)| *folder == volume.folder) {
+                self.seen.push_back((volume.folder.clone(), volume.id.clone()));
+            }
+        }
+        while self.seen.len() > MOST_SEEN {
+            let is_open = |folder: &String| self.snapshot.volumes.iter().any(|volume| volume.folder == *folder);
+            let Some(oldest) = self.seen.iter().position(|(folder, _)| !is_open(folder)) else { break };
+            self.seen.remove(oldest);
+        }
+    }
+
+    fn opened(&mut self, id: String, folder: String) {
+        if self.snapshot.volumes.iter().any(|volume| volume.folder == folder) {
+            return;
+        }
+        // (A volume that the file says is closing is closing, however it was opened.)
+        let is_closing = self.snapshot.volumes.iter().any(|volume| volume.id == id && volume.is_closing);
+        let until = self.after(self.limit);
+        let volume = Volume { id, folder: folder.clone(), is_closing, is_soon: false };
+        self.ahead.insert(folder, (volume.clone(), until));
+        self.snapshot.volumes.push(volume);
+    }
+
+    fn hold(&mut self, ticket: Option<u64>, app: Option<String>, uris: &[String], opened: Option<(String, String)>) -> Held {
+        if let Some((id, folder)) = opened {
+            self.opened(id, folder);
+        }
+        let ticket = ticket.unwrap_or_else(|| {
+            self.ticket = self.ticket.wrapping_add(1);
+            self.ticket
+        });
+        let is_asked_only = app.is_none();
+        let app = app.filter(|app| is_app_id(app)).unwrap_or_default();
+        let (mut words, mut closed) = (Vec::new(), BTreeMap::new());
+        for uri in uris {
+            let found = self.volume_of(&path_of(uri)).cloned().map_err(Option::<&(String, String)>::cloned);
+            words.push(match found {
+                Ok(volume) if is_asked_only && self.holds.is_there(&volume.folder) => "other",
+                Ok(volume) if !is_asked_only && self.holds.add_on_the_way(&volume, ticket, &app) => "held",
+                Ok(volume) => {
+                    closed.insert(volume.folder, volume.id);
+                    "closed"
+                }
+                Err(Some((folder, id))) => {
+                    closed.insert(folder, id);
+                    "closed"
+                }
+                Err(None) => "other",
+            });
+        }
+        if words.contains(&"held") {
+            let pending = self.pending.entry(ticket).or_insert(Pending { app, units: None, until: None, most: 0 });
+            pending.most = pending.most.saturating_add(uris.len());
+        }
+        Held { ticket, words, closed: closed.into_iter().map(|(folder, id)| (id, folder)).collect() }
+    }
+
+    /// `limit` from now, with a wake then.
+    fn after(&self, limit: Duration) -> Instant {
+        let now = Instant::now();
+        let until = now.checked_add(limit).unwrap_or(now);
+        self.wakes.at(until);
+        until
+    }
+
+    /// Something will not be told: it is looked at again after a while.
+    fn look_again(&mut self) {
+        if self.again.is_none_or(|at| at <= Instant::now()) {
+            self.again = Some(self.after(self.limit));
+        }
+    }
+
+    /// Moves on what is held for files on their way. Returns the folders that are held for nobody any
+    /// more, and whether there is something new to read.
+    fn pass(&mut self, apps: &BTreeMap<String, running::Signs>) -> (Vec<String>, bool) {
+        let now = Instant::now();
+        let (mut over, mut is_new, mut wake) = (Vec::new(), false, Vec::new());
+        for (&ticket, pending) in &mut self.pending {
+            // While its caller is connected, nothing runs out.
+            let Some(units) = &pending.units else { continue };
+            // An app that runs has a hold of its own from then; this one goes on for the start.
+            if apps.contains_key(&pending.app) {
+                self.holds.arrived(ticket);
+            }
+            let events: Vec<_> = units.iter().filter_map(|unit| unit_events(&self.places, unit)).collect();
+            if !events.is_empty() {
+                is_new |= self.wakes.watch(&running::Signs::of(events));
+                pending.until = None;
+                continue;
+            }
+            match pending.until {
+                None => {
+                    let until = now.checked_add(self.limit).unwrap_or(now);
+                    pending.until = Some(until);
+                    wake.push(until);
+                    // With no time at all, at once.
+                    is_new |= until <= now;
+                }
+                Some(until) if until <= now => over.push(ticket),
+                Some(_) => {}
+            }
+        }
+        for until in wake {
+            self.wakes.at(until);
+        }
+        let mut released = Vec::new();
+        for ticket in over {
+            released.extend(self.let_go(ticket));
+        }
+        (released, is_new)
+    }
+
+    fn let_go(&mut self, ticket: u64) -> Vec<String> {
+        self.pending.remove(&ticket);
+        self.holds.forget(ticket)
     }
 
     /// `documents`: the paths that an app was given, as the document portal has them. Returns the
-    /// volumes that may rest, each with the number of the file that was read.
-    pub async fn take<F, Asked>(&mut self, event: Event, documents: F) -> Vec<(String, u64)>
+    /// volumes that may rest, each with the number of the file that was read. What the file says next
+    /// comes on `news`, and is not kept waiting by the document portal.
+    pub async fn take<F, Asked>(&mut self, event: Event, news: &mut mpsc::UnboundedReceiver<Snapshot>, documents: F) -> Vec<(String, u64)>
     where
         F: Fn(String) -> Asked,
         Asked: Future<Output = zbus::Result<Vec<Vec<u8>>>>,
     {
-        let is_file = matches!(event, Event::File(_));
+        let mut is_file = matches!(event, Event::File(_));
+        let mut left = Vec::new();
         match event {
-            Event::File(snapshot) => {
-                self.snapshot = snapshot;
-                // First: an eject waits for this.
-                self.holds.follow(&self.snapshot.volumes);
-            }
-            // (One that does not run, as an app outside a sandbox, is let go of again in `settle`.)
-            Event::Gave(app, uris) => {
-                let paths: Vec<_> = uris.iter().map(|uri| path_of(uri)).collect();
-                for volume in &self.snapshot.volumes {
-                    if paths.iter().any(|path| is_of(path, &volume.folder)) {
-                        self.holds.add(volume, &app);
-                    }
+            Event::File(snapshot) => self.follow(snapshot),
+            Event::Hold { ticket, app, uris, opened, answer } => {
+                let held = self.hold(ticket, app, &uris, opened);
+                // Nobody waits for it any more: nothing was handed over.
+                let ticket = held.ticket;
+                if answer.send(held).is_err() {
+                    left = self.let_go(ticket);
                 }
             }
+            Event::Handed(ticket, mut units) => {
+                if let Some(pending) = self.pending.get_mut(&ticket) {
+                    units.retain(|unit| is_unit_of(unit, &pending.app));
+                    units.truncate(pending.most);
+                    pending.units = Some(units);
+                    // From now on, what is under way says how long.
+                    pending.until = None;
+                }
+            }
+            Event::Left(ticket) => left = self.let_go(ticket),
             Event::Ran => {}
         }
-        let mut released = self.settle();
-        if !is_file && released.is_empty() {
+        let mut released = left;
+        released.extend(self.settle());
+        let is_owed = std::mem::take(&mut self.is_owed);
+        if !is_file && !is_owed && released.is_empty() {
             return Vec::new();
         }
-        let is_answered = match tokio::time::timeout(LOOK, self.look(documents)).await {
-            Ok(Ok(())) => true,
-            // (No names of files or apps in the log.)
-            Ok(Err(error)) => {
-                say(format_args!("a drive stays open: the document portal says: {error}"));
-                false
-            }
-            Err(_) => {
-                say("a drive stays open: the document portal does not answer");
-                false
+        let is_answered = loop {
+            let came = {
+                let mut asked = pin!(tokio::time::timeout(LOOK, self.look(&documents)));
+                poll_fn(|context| match news.poll_recv(context) {
+                    Poll::Ready(Some(snapshot)) => Poll::Ready(Err(snapshot)),
+                    _ => asked.as_mut().poll(context).map(Ok),
+                })
+                .await
+            };
+            match came {
+                Ok(Ok(Ok(()))) => break true,
+                // (No names of files or apps in the log.)
+                Ok(Ok(Err(error))) => {
+                    say(format_args!("a drive stays open: the document portal says: {}", kind_of(&error)));
+                    break false;
+                }
+                Ok(Err(_)) => {
+                    say("a drive stays open: the document portal does not answer");
+                    break false;
+                }
+                // The look is broken off: what is closing is let go of first, and it starts over.
+                Err(snapshot) => {
+                    self.follow(snapshot);
+                    released.extend(self.settle());
+                    is_file = true;
+                }
             }
         };
         released.extend(self.settle());
@@ -284,10 +543,23 @@ impl Keeper {
     /// that are held for nobody any more because their apps have ended.
     fn settle(&mut self) -> Vec<String> {
         let mut released = Vec::new();
-        // Where it cannot be read which apps run, everything stays held.
-        while let Some(apps) = running(&self.places) {
+        let now = Instant::now();
+        if self.ahead.values().any(|(_, until)| *until <= now) {
+            let expired: Vec<String> = self.ahead.iter().filter(|(_, (_, until))| *until <= now).map(|(folder, _)| folder.clone()).collect();
+            expired.iter().for_each(|folder| drop(self.ahead.remove(folder)));
+            self.snapshot.volumes.retain(|volume| !expired.contains(&volume.folder));
+            self.holds.follow(&self.snapshot.volumes);
+        }
+        loop {
+            // Where it cannot be read which apps run, everything stays held.
+            let Some(apps) = running(&self.places) else {
+                self.is_owed = true;
+                self.look_again();
+                break;
+            };
+            let (over, mut is_new) = self.pass(&apps);
+            released.extend(over);
             released.extend(self.holds.keep(|app| apps.contains_key(app)));
-            let mut is_new = false;
             for app in self.holds.apps() {
                 if let Some(signs) = apps.get(app) {
                     is_new |= self.wakes.watch(signs);
@@ -296,6 +568,9 @@ impl Keeper {
             if !is_new {
                 break;
             }
+        }
+        if self.wakes.has_failed() {
+            self.look_again();
         }
         let report = self.holds.report(self.snapshot.written);
         if let Some(file) = self.report.as_ref().filter(|_| report != self.reported) {
@@ -338,13 +613,19 @@ async fn may_rest(socket: &Path, volume: &str, written: u64) -> io::Result<()> {
 }
 
 /// Holds, and at an eject has the portal let go. It never ends.
-pub async fn run(bus: Connection, mut keeper: Keeper, mut events: mpsc::Receiver<Event>) -> String {
-    while let Some(event) = events.recv().await {
-        let closing = match &event {
-            Event::File(snapshot) => snapshot.closing.clone(),
-            _ => Vec::new(),
-        };
-        for (volume, written) in keeper.take(event, |app| given(&bus, app)).await {
+pub async fn run(bus: Connection, mut keeper: Keeper, mut events: mpsc::Receiver<Event>, mut news: mpsc::UnboundedReceiver<Snapshot>) -> String {
+    if let Some(renewals) = keeper.renewals.take() {
+        tokio::spawn(let_the_portal_go(bus.clone(), renewals));
+    }
+    loop {
+        // What the file says goes before all else: an eject waits for it.
+        let event = poll_fn(|context| match news.poll_recv(context) {
+            Poll::Ready(Some(snapshot)) => Poll::Ready(Some(Event::File(snapshot))),
+            _ => events.poll_recv(context),
+        })
+        .await;
+        let Some(event) = event else { break };
+        for (volume, written) in keeper.take(event, &mut news, |app| given(&bus, app)).await {
             // Not waited for: an eject comes next.
             tokio::spawn(async move {
                 if let Ok(Err(error)) = tokio::time::timeout(LOOK, may_rest(Path::new(SOCKET), &volume, written)).await {
@@ -352,17 +633,30 @@ pub async fn run(bus: Connection, mut keeper: Keeper, mut events: mpsc::Receiver
                 }
             });
         }
-        if closing.is_empty() {
-            continue;
-        }
-        match tokio::time::timeout(LIMIT, renew(&bus, &closing)).await {
+    }
+    pending().await
+}
+
+/// Has the document portal let go of the files of each eject, one eject after the other, beside the
+/// keeper: it goes on meanwhile.
+async fn let_the_portal_go(bus: Connection, mut ejects: mpsc::UnboundedReceiver<Vec<String>>) {
+    while let Some(folders) = ejects.recv().await {
+        match tokio::time::timeout(LIMIT, renew(&bus, &folders)).await {
             Ok(Ok(())) => {}
             // (No names of files or apps in the log.)
-            Ok(Err(error)) => say(format_args!("the document portal may still hold a disk: {error}")),
+            Ok(Err(error)) => say(format_args!("the document portal may still hold a disk: {}", kind_of(&error))),
             Err(_) => say("the document portal may still hold a disk: it does not answer"),
         }
     }
-    pending().await
+}
+
+/// What kind of error it is, without its text, which can name a file or an app.
+fn kind_of(error: &zbus::Error) -> &str {
+    match error {
+        zbus::Error::MethodError(name, ..) => name.as_str(),
+        zbus::Error::InputOutput(_) => "an input or output error",
+        _ => "an error",
+    }
 }
 
 async fn documents_portal(bus: &Connection) -> zbus::Result<zbus::Proxy<'static>> {
@@ -427,7 +721,7 @@ mod tests {
         for line in examples.lines() {
             let example: Json = serde_json::from_str(line).expect("an example");
             let Some(state) = example.get("state") else { continue };
-            let folders = snapshot(state.to_string().as_bytes(), &mut 0).closing;
+            let folders = snapshot(state.to_string().as_bytes(), &mut 0).expect("understood").closing;
             if !folders.is_empty() {
                 seen.push((example["name"].as_str().expect("a name").to_owned(), folders));
             }
@@ -459,10 +753,11 @@ mod tests {
     #[test]
     fn each_eject_once() {
         let mut last = 0;
-        assert_eq!(snapshot(&closing(&[7]), &mut last).closing, ["/d7"]);
-        assert!(snapshot(&closing(&[7]), &mut last).closing.is_empty());
-        assert_eq!(snapshot(&closing(&[9, 7, 8]), &mut last).closing, ["/d9", "/d8"]);
-        assert!(snapshot(&closing(&[8, 9]), &mut last).closing.is_empty());
+        let mut read = |ejects| snapshot(&closing(ejects), &mut last).expect("understood").closing;
+        assert_eq!(read(&[7]), ["/d7"]);
+        assert!(read(&[7]).is_empty());
+        assert_eq!(read(&[9, 7, 8]), ["/d9", "/d8"]);
+        assert!(read(&[8, 9]).is_empty());
     }
 
     #[test]
@@ -470,8 +765,13 @@ mod tests {
         let whole = String::from_utf8(closing(&[7])).expect("a text");
         let wrong = [r#"{"version":1}"#, r#"{"version":1,"disks":{}}"#, r#"{"version":1,"disks":[1,{"closing":{"eject":-1}},{"closing":{"eject":3}}]}"#, "[]", ""];
         for text in wrong.map(String::from).into_iter().chain([whole.replace(":1,", ":2,"), whole.replace("/d7", ""), whole.replace("/d7", "/"), whole.replace('}', "")]) {
-            assert!(snapshot(text.as_bytes(), &mut 0).closing.is_empty(), "{text}");
+            assert!(snapshot(text.as_bytes(), &mut 0).is_none_or(|read| read.closing.is_empty()), "{text}");
         }
+        // Not the same as a file with no volumes: what is held stays.
+        for text in ["", "[]", "junk", r#"{"version":2,"disks":[]}"#] {
+            assert_eq!(snapshot(text.as_bytes(), &mut 0), None, "{text}");
+        }
+        assert_eq!(snapshot(br#"{"version":1,"disks":[]}"#, &mut 0), Some(Snapshot::default()));
     }
 
     #[test]
@@ -491,7 +791,8 @@ mod tests {
         keeper: Keeper,
         /// What each app was given, as the document portal would say it.
         given: Mutex<HashMap<String, Vec<Vec<u8>>>>,
-        _events: mpsc::Receiver<Event>,
+        events: mpsc::Receiver<Event>,
+        news: (mpsc::UnboundedSender<Snapshot>, mpsc::UnboundedReceiver<Snapshot>),
     }
 
     impl Drop for Stand {
@@ -514,9 +815,11 @@ mod tests {
             let places = Places { slice: root.join("slice"), instances: root.join("instances") };
             let runtime = tokio::runtime::Builder::new_current_thread().enable_all().build().expect("a runtime");
             let entered = runtime.enter();
-            let keeper = Keeper::new(places, Some(root.join("report/holds.json")), tell);
+            let mut keeper = Keeper::new(places, Some(root.join("report/holds.json")), tell);
+            // The check's volumes are folders and no mounts.
+            keeper.holds.is_mounted = |_| true;
             drop(entered);
-            Self { runtime, root, keeper, given: Mutex::default(), _events: events }
+            Self { runtime, root, keeper, given: Mutex::default(), events, news: mpsc::unbounded_channel() }
         }
 
         fn folder(&self) -> String {
@@ -540,8 +843,8 @@ mod tests {
 
         fn take(&mut self, event: Event) -> Vec<(String, u64)> {
             let given = &self.given;
-            let keeper = &mut self.keeper;
-            self.runtime.block_on(keeper.take(event, |app| {
+            let (keeper, news) = (&mut self.keeper, &mut self.news.1);
+            self.runtime.block_on(keeper.take(event, news, |app| {
                 let paths = given.lock().expect("a lock").get(&app).cloned().unwrap_or_default();
                 async move { Ok(paths) }
             }))
@@ -564,6 +867,38 @@ mod tests {
             let folder = self.folder();
             let fds = fs::read_dir("/proc/self/fd").expect("the handles");
             fds.flatten().filter(|fd| fs::read_link(fd.path()).is_ok_and(|to| to.to_str() == Some(&folder))).count()
+        }
+
+        fn asked(&mut self, ticket: Option<u64>, app: Option<&str>, uris: Vec<String>, opened: Option<(&str, &str)>) -> Held {
+            let (answer, mut answered) = oneshot::channel();
+            let opened = opened.map(|(volume, folder)| (volume.to_owned(), folder.to_owned()));
+            self.take(Event::Hold { ticket, app: app.map(str::to_owned), uris, opened, answer });
+            answered.try_recv().expect("an answer")
+        }
+
+        /// A file of the volume, and one of no drive, on their way to `app`.
+        fn hold(&mut self, app: &str) -> (u64, Vec<&'static str>) {
+            let uris = vec![format!("file://{}/one", self.folder()), "file:///home/x".into()];
+            let held = self.asked(None, Some(app), uris, None);
+            (held.ticket, held.words)
+        }
+
+        /// A unit that was asked to start an app: with processes, or none any more.
+        fn unit(&self, name: &str, is_populated: bool) {
+            let unit = self.root.join("slice").join(name);
+            fs::create_dir_all(&unit).expect("a unit");
+            fs::write(unit.join("cgroup.events"), format!("populated {}\n", u8::from(is_populated))).expect("its events");
+        }
+
+        /// The file names no volume.
+        fn empty(&mut self) {
+            self.take(Event::File(Snapshot { written: 8, ..Snapshot::default() }));
+        }
+
+        /// Whether the keeper is woken by itself within a moment.
+        fn is_woken(&mut self) -> bool {
+            let events = &mut self.events;
+            self.runtime.block_on(async { tokio::time::timeout(Duration::from_secs(5), events.recv()).await.is_ok() })
         }
 
         fn report(&self) -> Json {
@@ -628,10 +963,10 @@ mod tests {
         stand.starts(APP);
         let volume = Volume { id: "a-p1".into(), folder: stand.folder(), is_closing: false, is_soon: true };
         let file = || Event::File(Snapshot { written: 8, volumes: vec![volume.clone()], closing: Vec::new() });
-        let keeper = &mut stand.keeper;
+        let (keeper, news) = (&mut stand.keeper, &mut stand.news.1);
         stand.runtime.block_on(async {
-            assert_eq!(keeper.take(file(), |_| async { Err(zbus::Error::Failure("no".into())) }).await, []);
-            assert_eq!(keeper.take(file(), |_| pending()).await, []);
+            assert_eq!(keeper.take(file(), news, |_| async { Err(zbus::Error::Failure("no".into())) }).await, []);
+            assert_eq!(keeper.take(file(), news, |_| pending()).await, []);
         });
         // Which apps run cannot be read: nothing is said, and what is held stays.
         stand.gives(APP, "one");
@@ -663,6 +998,30 @@ mod tests {
     }
 
     #[test]
+    fn an_eject_does_not_wait_for_the_document_portal() {
+        let mut stand = Stand::new("eject-first");
+        stand.starts(APP);
+        let folder = stand.folder();
+        let snapshot = |is_closing| {
+            let volume = Volume { id: "a-p1".into(), folder: folder.clone(), is_closing, is_soon: false };
+            Snapshot { written: 7, volumes: vec![volume], closing: if is_closing { vec![folder.clone()] } else { Vec::new() } }
+        };
+        // A hold, so that there is a handle to let go of, and then the file's news while the portal is
+        // asked and does not answer.
+        stand.file(false);
+        let held = stand.asked(None, Some(OTHER), vec![format!("file://{folder}/one")], None);
+        assert_eq!(held.words, ["held"]);
+        stand.news.0.send(snapshot(true)).expect("sent");
+        let (keeper, news) = (&mut stand.keeper, &mut stand.news.1);
+        stand.runtime.block_on(async {
+            keeper.take(Event::File(snapshot(false)), news, |_| pending()).await;
+        });
+        assert_eq!(stand.handles(), 0);
+        let renewals = stand.keeper.renewals.as_mut().expect("not taken");
+        assert_eq!(renewals.try_recv().expect("told"), std::slice::from_ref(&folder));
+    }
+
+    #[test]
     fn let_go_at_closing_and_held_again_when_it_stays() {
         let mut stand = Stand::new("closing");
         stand.starts(APP);
@@ -679,18 +1038,198 @@ mod tests {
         assert!(stand.keeper.holds.apps().is_empty());
     }
 
+    const UNIT: &str = "app-org.example.App@1.service";
+    const NEXT: &str = "app-org.example.App@2.service";
+
     #[test]
-    fn what_our_dialog_gives_is_held_at_once() {
+    fn what_our_dialog_gives_is_held_for_an_app_that_is_not_seen_too() {
         let mut stand = Stand::new("dialog");
-        stand.starts(APP);
         stand.file(false);
-        assert_eq!(stand.handles(), 0);
-        let uri = format!("file://{}/a%20b", stand.folder());
-        stand.take(Event::Gave(APP.into(), vec![uri.clone()]));
+        let held = stand.asked(None, Some(OTHER), vec![format!("file://{}/a%20b", stand.folder())], None);
+        assert_eq!(held.words, ["held"]);
+        stand.take(Event::Handed(held.ticket, Vec::new()));
         assert_eq!(stand.handles(), 1);
-        // For an app that runs in no scope of Flatpak's, one outside a sandbox, nothing is.
-        stand.take(Event::Gave(OTHER.into(), vec![uri]));
+    }
+
+    #[test]
+    fn a_file_on_its_way_is_held_while_its_caller_is_there_whatever_the_time() {
+        let mut stand = Stand::new("on-the-way");
+        stand.keeper.limit = Duration::ZERO;
+        stand.file(false);
+        let (ticket, words) = stand.hold(APP);
+        assert_eq!(words, ["held", "other"]);
+        stand.take(Event::Ran);
+        assert_eq!(stand.handles(), 1);
+        assert_eq!(stand.report()["holds"][0]["apps"], serde_json::json!([APP]));
+        // Nothing may rest meanwhile.
+        assert_eq!(stand.soon(8), []);
+        assert_eq!(stand.take(Event::Left(ticket)), [("a-p1".to_owned(), 8)]);
+        assert_eq!(stand.handles(), 0);
+    }
+
+    #[test]
+    fn a_hold_ends_at_its_limit_once_the_files_went() {
+        let mut stand = Stand::new("limit");
+        stand.file(false);
+        let (ticket, _) = stand.hold(APP);
+        stand.take(Event::Handed(ticket, Vec::new()));
+        assert_eq!(stand.handles(), 1);
+        let (ticket, _) = stand.hold(OTHER);
+        stand.keeper.limit = Duration::ZERO;
+        stand.take(Event::Handed(ticket, Vec::new()));
+        stand.take(Event::Ran);
+        assert_eq!(stand.keeper.pending.len(), 1);
+    }
+
+    #[test]
+    fn an_app_that_is_seen_has_its_own_hold_and_a_second_start_keeps_its() {
+        let mut stand = Stand::new("two-starts");
+        stand.keeper.limit = Duration::ZERO;
+        stand.starts(APP);
+        stand.unit(UNIT, true);
+        stand.unit(NEXT, true);
+        stand.file(false);
+        let (first, _) = stand.hold(APP);
+        stand.take(Event::Handed(first, vec![UNIT.into()]));
+        let (second, _) = stand.hold(APP);
+        stand.take(Event::Handed(second, vec![NEXT.into()]));
         assert_eq!(stand.keeper.holds.apps().into_iter().collect::<Vec<_>>(), [APP]);
+        // The app that ran ends, and the first start with it: the second is still coming.
+        stand.ends(APP);
+        stand.unit(UNIT, false);
+        stand.take(Event::Ran);
+        stand.take(Event::Ran);
+        assert_eq!(stand.handles(), 1);
+        stand.unit(NEXT, false);
+        stand.take(Event::Ran);
+        stand.take(Event::Ran);
+        assert_eq!(stand.handles(), 0);
+    }
+
+    #[test]
+    fn only_a_unit_of_the_app_counts() {
+        let mut stand = Stand::new("other-unit");
+        stand.keeper.limit = Duration::ZERO;
+        stand.unit("app-org.example.Other@1.service", true);
+        stand.file(false);
+        let (ticket, _) = stand.hold(APP);
+        stand.take(Event::Handed(ticket, vec!["app-org.example.Other@1.service".into()]));
+        stand.take(Event::Ran);
+        assert_eq!(stand.handles(), 0);
+    }
+
+    #[test]
+    fn nothing_held_leaves_nothing_behind() {
+        let mut stand = Stand::new("nothing-held");
+        stand.file(false);
+        let held = stand.asked(None, Some(APP), vec!["file:///home/x".into()], None);
+        assert_eq!(held.words, ["other"]);
+        assert!(stand.keeper.pending.is_empty());
+        // Only asked: nothing is held for it, on the volume or not.
+        let held = stand.asked(None, None, vec![format!("file://{}/one", stand.folder())], None);
+        assert_eq!(held.words, ["other"]);
+        assert!(stand.keeper.pending.is_empty());
+        assert_eq!(stand.handles(), 0);
+    }
+
+    #[test]
+    fn a_name_that_is_no_apps_is_held_and_not_told() {
+        let mut stand = Stand::new("no-name");
+        stand.file(false);
+        assert_eq!(stand.hold("<no app>").1, ["held", "other"]);
+        assert_eq!(stand.handles(), 1);
+        assert_eq!(stand.report()["holds"][0]["apps"], serde_json::json!([]));
+    }
+
+    #[test]
+    fn a_volume_that_has_closed_is_told_apart() {
+        let mut stand = Stand::new("closed");
+        stand.file(false);
+        stand.empty();
+        let held = stand.asked(None, Some(APP), vec![format!("file://{}/one", stand.folder()), "file:///home/x".into()], None);
+        assert_eq!(held.words, ["closed", "other"]);
+        assert_eq!(held.closed, [("a-p1".to_owned(), stand.folder())]);
+        assert!(stand.keeper.pending.is_empty());
+    }
+
+    #[test]
+    fn a_folder_with_no_volume_on_it_is_not_held() {
+        let mut stand = Stand::new("unmounted");
+        stand.file(false);
+        stand.keeper.holds.is_mounted = |_| false;
+        assert_eq!(stand.hold(APP).1, ["closed", "other"]);
+        assert_eq!(stand.handles(), 0);
+        assert!(stand.keeper.pending.is_empty());
+        let plain = stand.folder();
+        stand.keeper.holds.is_mounted = holds::is_mounted;
+        assert!(!stand.keeper.holds.is_there(&plain));
+        assert!(stand.keeper.holds.is_there("/proc"));
+    }
+
+    #[test]
+    fn a_volume_that_was_opened_again_outlives_an_older_file() {
+        let mut stand = Stand::new("opened-again");
+        stand.file(false);
+        let folder = stand.folder();
+        stand.empty();
+        let uris = vec![format!("file://{folder}/one")];
+        let held = stand.asked(None, Some(APP), uris.clone(), Some(("a-p1", &folder)));
+        assert_eq!(held.words, ["held"]);
+        stand.empty();
+        assert_eq!(stand.handles(), 1);
+        // And not for ever.
+        stand.keeper.ahead.values_mut().for_each(|(_, until)| *until = Instant::now());
+        stand.take(Event::Ran);
+        assert_eq!(stand.handles(), 0);
+    }
+
+    #[test]
+    fn a_volume_that_is_closing_is_not_held_however_it_was_opened() {
+        let mut stand = Stand::new("closing-opened");
+        let volume = Volume { id: "a-p1".into(), folder: "/old".into(), is_closing: true, is_soon: false };
+        stand.take(Event::File(Snapshot { written: 7, volumes: vec![volume], closing: Vec::new() }));
+        let folder = stand.folder();
+        let held = stand.asked(None, Some(APP), vec![format!("file://{folder}/one")], Some(("a-p1", &folder)));
+        assert_eq!(held.words, ["closed"]);
+        assert_eq!(stand.handles(), 0);
+    }
+
+    #[test]
+    fn what_is_forgotten_first_is_the_oldest_that_is_not_open() {
+        let mut stand = Stand::new("forgotten");
+        let volume = |folder: String| Volume { id: "a-p1".into(), folder, is_closing: false, is_soon: false };
+        let open = volume("/a".into());
+        let mut file = |volumes: Vec<Volume>| drop(stand.take(Event::File(Snapshot { written: 7, volumes, closing: Vec::new() })));
+        for number in 0..MOST_SEEN * 2 {
+            file(vec![open.clone(), volume(format!("/b{number:04}"))]);
+        }
+        assert_eq!(stand.keeper.seen.len(), MOST_SEEN);
+        assert!(stand.keeper.seen.iter().any(|(folder, _)| folder == "/a"));
+        assert!(stand.keeper.seen.iter().all(|(folder, _)| folder != "/b0000"));
+    }
+
+    #[test]
+    fn what_cannot_be_watched_is_looked_at_again() {
+        let mut stand = Stand::new("blind");
+        stand.keeper.wakes.blind();
+        stand.keeper.limit = Duration::from_millis(50);
+        stand.unit(UNIT, true);
+        stand.file(false);
+        let (ticket, _) = stand.hold(APP);
+        stand.take(Event::Handed(ticket, vec![UNIT.into()]));
+        assert!(stand.is_woken());
+    }
+
+    #[test]
+    fn what_runs_is_read_again_when_it_could_not_be() {
+        let mut stand = Stand::new("unread");
+        stand.file(false);
+        let (ticket, _) = stand.hold(APP);
+        stand.keeper.limit = Duration::from_millis(50);
+        fs::rename(stand.root.join("slice"), stand.root.join("gone")).expect("moved");
+        stand.take(Event::Handed(ticket, Vec::new()));
+        assert!(stand.keeper.is_owed);
+        assert!(stand.is_woken());
     }
 
     #[test]

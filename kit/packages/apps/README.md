@@ -122,8 +122,8 @@ const result = await openSettings({ page: "apps.defaults", kind: "application/pd
 
 - **Only for a press by the person,** first thing in its handler: a button such as "Choose the app for PDF
   files…". Never by itself, at start or on a timer. Nothing checks this yet, so it is yours to keep.
-- **`page`** is one of a short list. Today that is `apps.defaults`, Default Apps. `kind` is the kind of file it
-  is about, or `x-scheme-handler/https` for the browser and `x-scheme-handler/mailto` for mail. The links of
+- **`page`** is one of a short list: `apps.defaults`, Default Apps; `battery`; `sound`. `kind` is for
+  `apps.defaults`: the kind of file it is about, or `x-scheme-handler/https` for the browser and `x-scheme-handler/mailto` for mail. The links of
   Settings itself (`x-scheme-handler/rouge-settings`) have no app to choose, and reject.
 - **It answers `delivered` or `unconfirmed`,** and no more: not whether the page has that kind, which app is
   the default, or what the person did.
@@ -370,6 +370,12 @@ For a file. Only `delivered` handed the file over, and `noAnswer` may have. No s
 | `refused` | `reason`, `app` | `notInHome`: the app opens only what is in Home, and the file is not. `byApp`: the app refused for another reason of its own. The next two have no `app`, and `appsForFile` gives them too. `temporaryFolder`: the file is in `/tmp` or `/var/tmp`, or reached through one: no app is given it from there (below). `sandboxed`: this app runs in a sandbox, where files are not opened this way yet. `tooMany` has no `app` either (above). |
 | `noAnswer` | `app` | The app was asked and gave no answer in time. It may have the file: do not send it again. |
 | `startFailed` | `app` | The app could not be started, ended while it was starting, or needs a terminal. |
+| `closedBeforeDelivery` | | The file's external drive was closed before the file was handed over: nothing went out. |
+
+- **`closedBeforeDelivery`:** a drive that nobody uses is closed by itself. Open the volume again
+  (`disks.open`), find the file by its place in the volume (its old path is dead), and ask anew: that
+  is not sending twice. Of several files, each answer says whether it went out; ask again only for
+  those that did not.
 
 - **`fileKind`** is a MIME type, for code and never to show.
 - **An app's `name`** is safe to show, and is the only text of a result that is.

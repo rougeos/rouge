@@ -80,9 +80,9 @@ pub const RADIUS_MAX: u32 = crate::painter::RADIUS_MAX;
 pub const RECTS_MAX: usize = 64;
 /// The range a coordinate the client gives is brought into.
 pub const SANE: i64 = 65536;
-/// The controls' block: three buttons, in points (decorations.rs draws them).
-pub const CONTROLS_W: i32 = 54;
-pub const CONTROLS_H: i32 = 14;
+/// The controls' block: the three buttons' lights, in points (decorations.rs draws them).
+const CONTROLS_W: i32 = crate::decorations::LIGHTS.0;
+const CONTROLS_H: i32 = crate::decorations::LIGHTS.1;
 /// The buttons as `set_disabled_controls` has them.
 const CLOSE_BIT: u32 = shape::Control::Close as u32;
 const MINIMIZE_BIT: u32 = shape::Control::Minimize as u32;
@@ -462,6 +462,11 @@ impl Comp {
     /// Whether the window's close button is drawn disabled.
     pub fn is_close_disabled(&self, w: &Window) -> bool {
         self.disabled_now(w) & CLOSE_BIT != 0
+    }
+
+    /// Whether the app said that the window may not be minimized.
+    pub fn is_minimize_disabled(&self, w: &Window) -> bool {
+        self.disabled_now(w) & MINIMIZE_BIT != 0
     }
 
     /// Whether the window shows by itself that its app does not answer: then nothing is drawn over it for

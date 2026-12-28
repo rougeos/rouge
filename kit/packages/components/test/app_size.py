@@ -19,6 +19,7 @@ import json, os, stat, struct, subprocess, sys, tempfile, time
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 from window_min_prop import IS_MAC, KIT, build_pointer, check, failures, unjudged  # noqa: E402
+from verdicts import not_judged  # noqa: E402
 from kitapp import App  # noqa: E402
 if not IS_MAC:
     from content_size import COMPOSITOR, Session  # noqa: E402
@@ -28,9 +29,12 @@ if not IS_MAC:
 
 BUNDLE = os.path.join(HERE, "app", "dist", "appSize.mjs")
 COMPACT, ERROR, BROWSE = (440, 175), (440, 197), (680, 480)
+# The forms whose height is their content's: a bar of 30, and what is in the `<WindowFit>`.
+FIT, MORE = (440, 202), (440, 242)
 KIT_SECTION = {"id": "com.rougeos.test.AppSize", "runsWithoutWindow": True, "size": [500, 400], "titleBar": "hidden"}
 # A form's color, as the three bytes of a pixel of a committed buffer (blue, green, red).
-COLORS = {(32, 32, 192): "compact", (64, 128, 32): "error", (192, 64, 32): "browse"}
+COLORS = {(32, 32, 192): "compact", (64, 128, 32): "error", (192, 64, 32): "browse",
+          (128, 32, 128): "fit", (32, 128, 192): "more"}
 CTRL, LOGO = 29, 125
 SET_MAXIMIZED, UNSET_MAXIMIZED = 9, 10
 SETTLE_S = 0.5
@@ -155,7 +159,7 @@ def on_linux(folder):
         return
     os.environ["ROUGE_COMPOSITOR_TEST_INPUT"] = "1"
     # Each in a compositor of its own: nothing one leaves is the other's.
-    for part in (dialog, maximized):
+    for part in (dialog, maximized, opens, no_fit):
         own = os.path.join(folder, part.__name__)
         os.mkdir(own)
         session = Session(own, 1)
@@ -206,16 +210,19 @@ def dialog(folder, session):
         for code in (CTRL, LOGO):
             ctl(cmd="test_key", code=code, state=state)
 
-    def step(name, button, want, form):
-        """One change of form, and all that is to hold of it."""
+    def step(name, button, want, form, stale=0):
+        """One change of form, and all that is to hold of it. `stale`: the frames that may show the
+        new form in the window as it was, which is how a height that is the content's starts. Two on
+        Linux: the frame that lays the content out, and the one that hears what it laid out."""
         before, old, seen = frame(), proxy.frames[-1], len(proxy.frames)
         w.press(button)
         got = w.settled(want)
         now = frame()
         frames = proxy.frames[seen:]
-        wrong = [f for f in frames if f not in (old, (want, form))]
+        early = [f for f in frames if f == (old[0], form) and f != (want, form)]
+        wrong = [f for f in frames if f not in (old, (want, form)) and f not in early]
         check(f"app-size.{name}.size", got == want and now[2:] == want, {"window": got, "compositor": now, "wanted": want})
-        check(f"app-size.{name}.frames", not wrong and frames[-1:] == [(want, form)], {"before": old, "frames": frames[:8], "wrong": wrong[:4]})
+        check(f"app-size.{name}.frames", not wrong and len(early) <= stale and frames[-1:] == [(want, form)], {"before": old, "frames": frames[:8], "wrong": wrong[:4], "early": len(early)})
         check(f"app-size.{name}.place", anchor(now) == anchor(before), {"before": before, "after": now})
         report = mine()["dialog"]
         check(f"app-size.{name}.same", report["parent"] == parent and report["modal"] and w.is_focused() and len(w.said("mounted")) == 1,
@@ -275,6 +282,23 @@ def dialog(folder, session):
         w.press("compact")
         w.settled(COMPACT)
 
+        # A height that is the content's: a line comes and goes, and the width is the app's.
+        step("content.fit", "fit", FIT, "fit", stale=2)
+        step("content.gains", "more", MORE, "more", stale=2)
+        step("content.loses", "fit", FIT, "fit", stale=2)
+        step("content.numbers", "compact", COMPACT, "compact")
+        step("content.back", "more", MORE, "more", stale=2)
+        # The person's size is theirs until the content changes its height.
+        resize((30, 20))
+        theirs = w.settled()
+        w.press("rename")
+        kept = w.settled()
+        w.press("fit")
+        after = w.settled(FIT)
+        check("app-size.content.theirs", theirs != MORE and kept == theirs and after == FIT, {"theirs": theirs, "kept": kept, "after": after})
+        w.press("compact")
+        w.settled(COMPACT)
+
         x, y, _, _ = frame()
         keys("press")
         ctl(cmd="test_drag", x=x + 200, y=y + 100, to_x=210, to_y=y + 100)
@@ -294,7 +318,7 @@ def dialog(folder, session):
               {"window": got, "compositor": now})
         w.press("none")
         kept = w.settled()
-        check("app-size.none", kept == got and len(w.told()) == 2, {"window": kept, "was": got, "told": w.told()})
+        check("app-size.none", kept == got and len(w.told()) == 3, {"window": kept, "was": got, "told": w.told()})
     finally:
         w.stop()
         proxy.close()
@@ -318,30 +342,154 @@ def maximized(folder, session):
         proxy.close()
 
 
+def opens(folder, session):
+    """Shown first at its content's height."""
+    w, proxy = app_of(folder, session, "opens", {"FORM": "fit"})
+    try:
+        first = w.settled(FIT)
+        check("app-size.content.opens", first == FIT and proxy.frames[:1] == [(FIT, "fit")], {"window": first, "frames": proxy.frames[:3]})
+    finally:
+        w.stop()
+
+
+def no_fit(folder, session):
+    """In development, a content's height with no `<WindowFit>` is said once, and no size taken."""
+    app = os.path.join(folder, "nofit-dev")
+    os.makedirs(os.path.join(app, "src"))
+    fixture = os.path.join(HERE, "app")
+    with open(os.path.join(app, "package.json"), "w") as f:
+        json.dump({"name": "app-size-dev", "private": True, "kit": KIT_SECTION}, f)
+    with open(os.path.join(app, "src", "main.tsx"), "w") as f:
+        f.write(f'import "{os.path.relpath(os.path.join(fixture, "appSize.tsx"), os.path.join(app, "src"))}";\n')
+    with open(os.path.join(app, "src", "app.css"), "w") as f:
+        f.write(f'@import "{os.path.relpath(os.path.join(fixture, "app.css"), os.path.join(app, "src"))}";\n')
+    a = App(dev=True, size=None, painter="cpu", n=1, cwd=app, env={**session.env, "KIT_NEW_INSTANCE": "test", "FORM": "nofit", "APP_OUT": os.path.join(folder, "nofit.jsonl")})
+    try:
+        a.wait_first_frame(90)
+        # The probe socket is the demo's alone.
+        a.has_probe = False
+        a.wait_sockets()
+        read = lambda: tuple(round(x) for x in a.inspect.call("layout")["window"])
+        time.sleep(SETTLE_S)
+        opened = read()
+        # Another change to the window: the line is not said again.
+        a.action("as-rename")
+        time.sleep(SETTLE_S)
+        said = [l for l in open(a.err_path, errors="replace").read().splitlines() if "no <WindowFit>" in l]
+        check("app-size.content.no-fit", opened == (500, 400) and read() == opened and len(said) == 1, {"opened": opened, "then": read(), "said": len(said)})
+    finally:
+        a.stop()
+
+
+# A form's color as `macframes` names it, and how far a captured byte may be from it.
+MAC_COLORS = {"compact": "c02020", "error": "208040", "browse": "2040c0", "fit": "802080", "more": "c08020"}
+MAC_NEAR = 24
+
+
+class MacFrames:
+    """Every picture of the app's window (macframes.swift): its size and its color."""
+
+    def __init__(self, folder, program, pid):
+        self.path = os.path.join(folder, "frames.txt")
+        self.out = open(self.path, "w")
+        self.p = subprocess.Popen([program, str(pid)], stdout=self.out, stderr=subprocess.STDOUT)
+        end = time.time() + 20
+        while time.time() < end and self.p.poll() is None and not self.lines():
+            time.sleep(0.05)
+
+    def lines(self):
+        return open(self.path, errors="replace").read().splitlines()
+
+    def why_not(self):
+        lines = self.lines()
+        return None if lines[:1] == ["ready"] else (lines[:3] or ["no answer"])
+
+    def frames(self):
+        def form(colors):
+            near = lambda a, b: all(abs(int(a[i:i + 2], 16) - int(b[i:i + 2], 16)) <= MAC_NEAR for i in (0, 2, 4))
+            found = {next((name for name, want in MAC_COLORS.items() if near(c, want)), "?" + c) for c in colors}
+            return found.pop() if len(found) == 1 else "mixed " + " ".join(sorted(found))
+        out, self.painted = [], []
+        for line in self.lines():
+            parts = line.split()
+            if len(parts) == 7:
+                out.append(((int(parts[0]), int(parts[1])), form(parts[2:5])))
+                self.painted.append((int(parts[5]), int(parts[6])))
+        return out
+
+    def stop(self):
+        self.p.kill()
+        self.p.wait()
+        self.out.close()
+
+
+# Each change of form on macOS: its name, the button, the size, the form's color.
+MAC_STEPS = (("browse", "browse", BROWSE, "browse"), ("back", "compact", COMPACT, "compact"), ("error", "error", ERROR, "error"),
+             ("less", "compact", COMPACT, "compact"), ("twice", "twice", ERROR, "error"),
+             ("content.fit", "fit", FIT, "fit"), ("content.gains", "more", MORE, "more"), ("content.loses", "fit", FIT, "fit"))
+
+
 def on_mac(folder, pointer):
     w = Sized(folder, "mac", {})
+    said = []
 
     def anchor():
-        x, y, fw, _ = (float(n) for n in subprocess.run([pointer, "win", str(w.a.p.pid)], capture_output=True, text=True, timeout=30).stdout.split())
+        said.append(subprocess.run([pointer, "win", str(w.a.p.pid)], capture_output=True, text=True, timeout=30).stdout.strip())
+        x, y, fw, _ = (float(n) for n in said[-1].split())
         return (round(y), round(x * 2 + fw))
 
     try:
         first = w.settled(COMPACT)
         at = anchor()
         check("app-size.first", first == COMPACT and w.is_focused(), {"window": first, "focused": w.is_focused()})
-        for name, button, want in (("browse", "browse", BROWSE), ("back", "compact", COMPACT), ("error", "error", ERROR),
-                                   ("less", "compact", COMPACT), ("twice", "twice", ERROR)):
+        for name, button, want, _ in MAC_STEPS:
             w.press(button)
             got = w.settled(want)
             now = anchor()
             check(f"app-size.{name}.size", got == want, {"window": got, "wanted": want})
-            check(f"app-size.{name}.place", abs(now[0] - at[0]) <= 1 and abs(now[1] - at[1]) <= 2, {"first": at, "now": now})
+            check(f"app-size.{name}.place", abs(now[0] - at[0]) <= 1 and abs(now[1] - at[1]) <= 2, {"first": at, "now": now, "rect": said[-1]})
             check(f"app-size.{name}.same", w.is_focused() and len(w.said("mounted")) == 1, {"focused": w.is_focused(), "mounted": len(w.said("mounted"))})
         w.press("screen")
         got = w.settled()
         check("app-size.screen", 800 < got[0] < 9000 and 500 < got[1] < 9000, {"window": got})
         check("app-size.untold", w.told() == [], {"told": w.told()})
     finally:
+        w.stop()
+    mac_pictures(folder)
+
+
+def mac_pictures(folder):
+    """The same changes, picture by picture, in an app of their own: while its window is captured the
+    system adds one of its own to the app's, so no place is read here."""
+    program = os.path.join(folder, "macframes")
+    built = subprocess.run(["swiftc", "-O", "-o", program, os.path.join(HERE, "macframes.swift")], capture_output=True, text=True)
+    if built.returncode != 0:
+        check("app-size.frames-helper", False, {"swiftc": built.returncode, "error": built.stderr[-1500:]})
+        return
+    w = Sized(folder, "mac-pictures", {})
+    shots = None
+    try:
+        w.settled(COMPACT)
+        shots = MacFrames(folder, program, w.a.p.pid)
+        if shots.why_not():
+            not_judged("app-size.frames", "no pictures of the window", {"why": shots.why_not()})
+            return
+        for name, button, want, form in MAC_STEPS:
+            seen = len(shots.frames())
+            before = w.size()
+            w.press(button)
+            w.settled(want)
+            frames = shots.frames()[seen:]
+            old = shots.frames()[seen - 1] if seen else (before, None)
+            # Nothing but the old picture, the new one at its size, and at most one of the new form
+            # in the window as it was.
+            early = [f for f in frames if f == (before, form) and before != want]
+            wrong = [f for f in frames if f not in (old, (want, form)) and f not in early]
+            check(f"app-size.{name}.frames", not wrong and len(early) <= 1 and frames[-1:] == [(want, form)],
+                  {"before": old, "frames": frames[:10], "wrong": wrong[:5], "early": len(early), "painted": shots.painted[seen:][:10]})
+    finally:
+        if shots:
+            shots.stop()
         w.stop()
 
 

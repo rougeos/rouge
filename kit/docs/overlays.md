@@ -35,7 +35,7 @@ Rune, `docs/backend.md`). What is not built is listed at the end.
 
 ```
 overlay: { anchor?: key, at?: [x, y], side?: "top"|"bottom"|"start"|"end",
-           align?: "start"|"center"|"end", gap?: pt, margin?: pt (8), fit?: bool,
+           align?: "start"|"center"|"end", gap?: pt, margin?: pt (8), fit?: bool, within?: key,
            modal?: bool, outside?: bool (true), restore?: bool (true), passive?: bool }
 ```
 
@@ -50,6 +50,10 @@ frame that draws it draws it in place.
 - `side`, `align`, `gap`: where it goes. It flips to the opposite side when the chosen side has
   no room, and shifts along the side to stay `margin` points inside the window.
 - `fit`: at most as long as the room on its side.
+- `within`: the key of a node that it stays inside instead of the window, `margin` points in; with
+  `fit` it is no longer than that node leaves, along the side too. It is worked out in the same layout
+  pass, so it follows when that node moves or changes size. Quick Look's panel stays so between a
+  window's bars (T2324). Such an overlay is always drawn in the window, never in a surface of its own.
 - `modal`: focus moves to its first focusable node and stays inside (Tab cycles). With no
   anchor (a dialog), a field that asks for the focus is brought into view in the area that scrolls
   around it. What is below cannot be pressed or focused. Escape sends `dismiss`; with `outside` (a menu), so does a press

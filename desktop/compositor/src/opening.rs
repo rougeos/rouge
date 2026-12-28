@@ -47,8 +47,9 @@
 //!   and `OPENING`, counted from the press, end it too, and the keyboard is
 //!   given back. A button does first what it does to what is under the pointer:
 //!   what it gives the keyboard to has it, and after a press on the desktop
-//!   nobody. A surface that takes the keyboard exclusively (a system prompt)
-//!   ends it, and it is given back after.
+//!   nobody. A press on the bar or the dock is good for a menu all the same
+//!   (state.rs, `bar_keeps_press`). A surface that takes the keyboard
+//!   exclusively (a system prompt) ends it, and it is given back after.
 //! - **An app that does not open:** the shell may have its launcher back to say
 //!   so, as long as nothing was typed (launcher.rs, `launcher_asked`), for an
 //!   app that was started from the panel, and only for that one. Nobody has the
@@ -65,7 +66,7 @@ use smithay::{
         },
         wayland_server::protocol::wl_surface::WlSurface,
     },
-    utils::{Logical, Point},
+    utils::{Logical, Point, Serial},
 };
 
 use crate::{
@@ -123,7 +124,7 @@ impl Comp {
         self.opening.press = press;
         let panel = self.launcher.opening();
         let until = self.activation.presses.made(press).map(|at| at + self.opening.life).filter(|u| *u > Instant::now());
-        let Some(until) = until.filter(|_| panel.is_some() || !self.keyboard_is_kept()) else { return };
+        let Some(until) = until.filter(|_| panel.is_some() || !self.keyboard_is_kept() || self.question_has_keyboard()) else { return };
         self.opening_over("another app opens");
         let timer = self.handle.insert_source(Timer::from_deadline(until), |_, _, state| {
             if let Some(w) = &mut state.opening.wait {
@@ -141,6 +142,11 @@ impl Comp {
         self.opening.wait =
             Some(Wait { had, is_taken: false, panel, is_typed, is_pressed: false, is_asked: false, is_pictured: false, picture: None, timer });
         self.opening_take();
+    }
+
+    /// Whether the app that opens was started with that press of the person's.
+    pub fn opening_is_of(&self, press: u64) -> bool {
+        self.is_opening() && self.opening.press == press
     }
 
     /// Whether an app opens.
@@ -188,13 +194,15 @@ impl Comp {
     }
 
     /// A button did all that it does. `waits`: it went down on a window that
-    /// comes forward as it is up (the first click).
-    pub fn opening_button(&mut self, is_down: bool, waits: bool) {
+    /// comes forward as it is up (the first click). `press`: this one, if it went to a surface, and that
+    /// surface's root.
+    pub fn opening_button(&mut self, is_down: bool, waits: bool, press: Option<(Serial, WlSurface)>) {
         let Some(w) = &mut self.opening.wait else { return };
         if is_down && waits {
             (w.is_pressed, w.is_typed) = (true, true);
         } else if is_down || (w.is_pressed && self.buttons_down.is_empty()) {
-            self.opening_over("a button");
+            // The bar's menu is asked for with this press, after the keyboard went back.
+            self.bar_keeps_press(press, |state| state.opening_over("a button"));
         }
     }
 
