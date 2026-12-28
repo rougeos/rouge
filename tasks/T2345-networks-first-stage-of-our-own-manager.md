@@ -5,7 +5,7 @@ status: in-progress
 owner: os-coordinator
 area: os
 created: 2026-12-28
-updated: 2026-12-28T12:03Z
+updated: 2026-12-28T12:40Z
 parent: T1901
 ---
 
@@ -52,3 +52,9 @@ Whoever builds it has not read NetworkManager's code (D411).
   - A cable that is put back became the first way out again for IPv4 and not for IPv6. The cause was a router that does not say its card's address: our kernel then never tries it while another way out works. Nearly every real router says it. The kernel option for preferred routers cures the rest; it goes to the coordinator for T1917.
   - networkd does not hear a refusal at its first renewal, because it listens at its own address alone. It has another address at seven eighths of the lent time, not within 10 s as specs/42-networks.md asks.
   - Compared with NetworkManager from outside, on the same 29 odd answers: the settings now follow the network's packet size and name endings, as today, and use one IPv6 address, as today.
+- 2026-12-28T12:38Z Pieces 3 and 4 are committed on base/networkd-cable (7 files of settings, their element, the test's networks and three groups of tests), signed and not pushed: the coordinator reads them first.
+  - Every part passes in a container of the test image on aarch64: late port, slow and odd servers, a taken address, renewal, kinds of address, a router that changes, name servers, two cables, and networkd killed 20 times beside 10,000 routes of others. The source checks pass.
+  - Not run: a virtual machine, an image built with the element, x86_64.
+- 2026-12-28T12:40Z The trial's open question is answered: with the cable under systemd-networkd, apps are told 'online' and 'offline' as today.
+  - The settings for cables and three groups of tests are written and read; they run on an image next. The image does not start systemd-networkd yet.
+  - When a cable has no address yet, it is asked for again every 4 seconds.
