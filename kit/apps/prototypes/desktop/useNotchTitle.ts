@@ -5,7 +5,7 @@
 // of the way back (the owner, 2026-12-21, of the card: "In the same way that they're at the leading
 // edge of the entrance animation, they should be on the trailing edge of the exit").
 import { useEffect, useRef, useState } from "react";
-import { native, type HostNode } from "@rouge-kit/react";
+import { instantly, native, type HostNode } from "@rouge-kit/react";
 import type { NotchTitlePace } from "./barFillet.tsx";
 import { NOTCH_TITLE_ITEM_BACK, NOTCH_TITLE_PACES } from "./notch-title-moment.ts";
 import { NOW_PLAYING_START_MS } from "./nowPlayingGrowth.tsx";
@@ -33,7 +33,8 @@ export const useNotchTitle = (isShown: boolean, isStill: boolean, song: string, 
   };
   useEffect(() => {
     if (!isDrawn || isMeasured) return undefined;
-    const t = setInterval(read, 16);
+    // At once: the start is as wide as the notch, and must not still be on its way there.
+    const t = setInterval(() => instantly(read), 16);
     return () => clearInterval(t);
   }, [isDrawn, isMeasured, song]);
 
