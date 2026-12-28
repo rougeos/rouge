@@ -466,6 +466,8 @@ pub struct Comp {
     /// xdg-dialog's global, and the windows' handles (dialogs.rs, foreign.rs).
     pub dialog_state: smithay::wayland::shell::xdg::dialog::XdgDialogState,
     pub foreign: crate::foreign::Foreign,
+    /// An item of an app's menus that the person chose in the shell (app_menus.rs).
+    pub app_menu: Option<crate::app_menus::Chosen>,
     /// The windows' names, and where each was (sessions.rs).
     pub sessions: crate::sessions::Sessions,
     /// The last session's windows, as they come back (T426).
@@ -714,6 +716,7 @@ impl Comp {
             shape_global,
             dialog_state,
             foreign,
+            app_menu: None,
             sessions,
             restore: Default::default(),
             callers: Default::default(),
@@ -1592,13 +1595,22 @@ impl Comp {
 
     /// Ping a client through `shell`, a bind of its.
     pub fn ping(&mut self, id: ClientId, shell: Rc<ShellClient>) {
+        let is_soon = |p: &Ping| p.last.is_some_and(|t| t.elapsed() < PING_EVERY);
+        if !self.pings.get(&id).is_some_and(is_soon) {
+            self.ping_now(id, shell);
+        }
+    }
+
+    /// The same, however short a time after the last one: whether it was sent. None is while
+    /// another is waited for.
+    pub fn ping_now(&mut self, id: ClientId, shell: Rc<ShellClient>) -> bool {
         if !shell.alive() {
-            return;
+            return false;
         }
         let p = self.pings.entry(id.clone()).or_insert_with(|| Ping { shell: shell.clone(), pending: None, last: None, answering: true });
         let now = std::time::Instant::now();
-        if p.pending.is_some() || p.last.is_some_and(|t| now.duration_since(t) < PING_EVERY) {
-            return;
+        if p.pending.is_some() {
+            return false;
         }
         let serial = smithay::utils::SERIAL_COUNTER.next_serial();
         // Its timer first: a ping with no end would be waited for always, and
@@ -1637,12 +1649,12 @@ impl Comp {
             Ok(t) => t,
             Err(e) => {
                 tracing::warn!("the ping's timer could not be registered: {e}: not asked");
-                return;
+                return false;
             }
         };
         if shell.send_ping(serial).is_err() {
             self.handle.remove(timer);
-            return;
+            return false;
         }
         // Sent now, not at the end of this turn of the loop: the frame drawn
         // after the press that caused it (an idle callback, before the
@@ -1654,6 +1666,7 @@ impl Comp {
         p.shell = shell;
         p.pending = Some(serial);
         p.last = Some(now);
+        true
     }
 
     /// The client answered through this bind of its, if it was asked there last.
@@ -1683,6 +1696,7 @@ impl Comp {
                 self.holds_now(&w);
             }
         }
+        self.app_menu_answered(&id);
     }
 
     /// A client has just been marked not answering (D202, S1): what it

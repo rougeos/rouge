@@ -13,21 +13,46 @@
 //!   that gave it goes, unless another has given one since.
 //! - **Bounds:** one address for each surface, of a form the bus knows and of at most `LONGEST`
 //!   bytes for each part; any other is none.
+//!
+//! **An item is chosen** in the bar or in the launcher, and runs in the app as if it had been chosen
+//! there. The piece says so (`Say`), and is told when its word to the app may go, which goes over
+//! the bus. In this order:
+//!
+//! 1. The person's last press went to that piece and gave nothing yet (`Presses::take`), and the
+//!    window is the one in front, of an app that answers. Else it is refused.
+//! 2. The shell's menu and the launcher's panel go, and the window has the keyboard.
+//! 3. The press counts as one in that app (`Presses::hand`): it is given what is copied, and what
+//!    it opens comes forward.
+//! 4. The app answers a ping that was sent after all that, so it has read it. The keyboard comes by
+//!    one connection and the item by another: without this the item could come first, and Paste
+//!    find no field.
+//! 5. The window has the keyboard still, and the piece is told `now`. If the answer takes longer
+//!    than `WITHIN` it is told `refused`: what runs long after the press is a surprise.
 
-use std::cell::RefCell;
+use std::{
+    cell::RefCell,
+    rc::Rc,
+    time::{Duration, Instant},
+};
 
 use smithay::{
-    reexports::wayland_server::{
-        Client, DataInit, DisplayHandle, New, Resource, Weak,
-        backend::{ClientId, ObjectId},
-        protocol::wl_surface::WlSurface,
+    reexports::{
+        calloop::{
+            RegistrationToken,
+            timer::{TimeoutAction, Timer},
+        },
+        wayland_server::{
+            Client, DataInit, DisplayHandle, New, Resource, Weak,
+            backend::{ClientId, ObjectId},
+            protocol::wl_surface::WlSurface,
+        },
     },
     wayland::{Dispatch2, GlobalDispatch2, compositor::with_states},
 };
 
 use crate::{
     clients,
-    state::{ClientState, Comp},
+    state::{ClientState, Comp, client_id, win_id},
 };
 
 #[allow(non_upper_case_globals, non_camel_case_types, dead_code, unused_imports, clippy::all)]
@@ -52,6 +77,8 @@ const _PROTOCOL: &[u8] = include_bytes!("../protocols/kde-appmenu.xml");
 
 /// The bus's own bound for a name, and ours for a path, which it has none for.
 const LONGEST: usize = 255;
+/// How long an app has to answer once an item was chosen.
+const WITHIN: Duration = Duration::from_secs(1);
 
 /// The object on the session bus that has a window's menus, as its app says.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -106,6 +133,127 @@ pub fn client_told(surface: &WlSurface) -> serde_json::Value {
     match clients::app_of(&client) {
         Some(app) => serde_json::json!({"sandbox": app.told()}),
         None => serde_json::json!({"process": client.get_data::<ClientState>().and_then(|d| d.process?.pid())}),
+    }
+}
+
+/// `{"app_menu":"press","window":12,"n":5}`: the person chose an item of that window's menus.
+#[derive(Debug, PartialEq, serde::Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Say {
+    #[serde(rename = "app_menu")]
+    _press: Word,
+    window: u64,
+    /// The piece's own number for it.
+    n: u64,
+}
+
+#[derive(Debug, PartialEq, serde::Deserialize)]
+#[serde(rename_all = "lowercase")]
+enum Word {
+    Press,
+}
+
+/// An item that was chosen, while its app has not answered.
+pub struct Chosen {
+    piece: usize,
+    generation: u64,
+    n: u64,
+    window: WlSurface,
+    client: ClientId,
+    /// The ping that is waited for was sent for this. (Not while an earlier one is.)
+    is_asked: bool,
+    /// None once it has gone off.
+    timer: Option<RegistrationToken>,
+}
+
+impl Comp {
+    /// The person chose an item of a window's menus in piece `i`.
+    pub fn app_menu_said(&mut self, i: usize, generation: u64, said: &Say) {
+        self.app_menu_over(false);
+        if let Err(why) = self.app_menu_begins(i, generation, said) {
+            // (No louder, as a piece can say it as often as it likes.)
+            tracing::debug!("shell process `{}`: an item of an app's menus is refused: {why}", self.shell[i].name());
+            self.app_menu_tell(i, said.n, false);
+        }
+    }
+
+    fn app_menu_begins(&mut self, i: usize, generation: u64, said: &Say) -> Result<(), &'static str> {
+        let piece = self.shell[i].client.clone();
+        if !piece.as_ref().is_some_and(|c| self.activation.presses.take(c)) {
+            return Err("no press on the piece");
+        }
+        let surface = self.feed_focused().cloned().ok_or("no window is in front")?;
+        let window = self.window_for_surface(&surface).filter(|w| win_id(w) == said.window).ok_or("another window is in front")?;
+        let client = client_id(&window).filter(|c| !self.client_stuck(c)).ok_or("the app does not answer")?;
+        if let Some(root) = self.client_grab.as_ref().filter(|g| piece.as_ref() == Some(&g.client)).and_then(|g| g.popup_root.clone()) {
+            self.end_menus_of(&root);
+        }
+        self.launcher_close("an item of an app's menus was chosen");
+        if !self.app_menu_reaches(&surface) {
+            self.focus_in_place(&window);
+        }
+        if !self.app_menu_reaches(&surface) {
+            return Err("something else keeps the keyboard");
+        }
+        self.copy_again(&client);
+        self.activation.presses.hand(client.clone(), Instant::now(), crate::launched::step_now());
+        let timer = Timer::from_duration(WITHIN);
+        let timer = self
+            .handle
+            .insert_source(timer, |_, _, state| {
+                if let Some(c) = &mut state.app_menu {
+                    c.timer = None;
+                }
+                state.app_menu_over(false);
+                TimeoutAction::Drop
+            })
+            .map_err(|_| "its timer cannot be set")?;
+        self.app_menu = Some(Chosen { piece: i, generation, n: said.n, window: surface, client, is_asked: false, timer: Some(timer) });
+        self.app_menu_asks();
+        Ok(())
+    }
+
+    /// Whether what the person types goes to this window.
+    fn app_menu_reaches(&self, window: &WlSurface) -> bool {
+        let focus = self.seat.get_keyboard().and_then(|k| k.current_focus());
+        focus.and_then(|f| self.window_of(&f)).is_some_and(|w| w.toplevel().is_some_and(|t| t.wl_surface() == window))
+    }
+
+    /// Asks the app, unless an answer to an earlier ping is still to come.
+    fn app_menu_asks(&mut self) {
+        let Some((client, window)) = self.app_menu.as_ref().map(|c| (c.client.clone(), c.window.clone())) else { return };
+        let Some(shell) = self.window_for_surface(&window).and_then(|w| Some(Rc::new(w.toplevel()?.client()))) else { return };
+        let is_asked = self.ping_now(client, shell);
+        if let Some(c) = &mut self.app_menu {
+            c.is_asked = is_asked;
+        }
+    }
+
+    /// The client answered a ping.
+    pub fn app_menu_answered(&mut self, client: &ClientId) {
+        match self.app_menu.as_ref().filter(|c| c.client == *client).map(|c| c.is_asked) {
+            Some(true) => {
+                let has_keyboard = self.app_menu.as_ref().is_some_and(|c| self.app_menu_reaches(&c.window));
+                self.app_menu_over(has_keyboard);
+            }
+            Some(false) => self.app_menu_asks(),
+            None => {}
+        }
+    }
+
+    /// What was chosen may run now, or does not.
+    fn app_menu_over(&mut self, may_run: bool) {
+        let Some(c) = self.app_menu.take() else { return };
+        if let Some(t) = c.timer {
+            self.handle.remove(t);
+        }
+        if self.feed_stands(c.piece, c.generation) {
+            self.app_menu_tell(c.piece, c.n, may_run);
+        }
+    }
+
+    fn app_menu_tell(&mut self, i: usize, n: u64, may_run: bool) {
+        self.feed_event(i, &serde_json::json!({"app_menu": if may_run { "now" } else { "refused" }, "n": n}));
     }
 }
 

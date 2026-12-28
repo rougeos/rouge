@@ -106,8 +106,8 @@ pub struct Decl {
     /// (restore.rs; T426). Needs `feed = yes`.
     pub restores: bool,
     /// `app_menus = yes`: the piece is told on its feed where the menus of the
-    /// window in front are, and whose window it is (app_menus.rs; T741). Needs
-    /// `feed = yes`.
+    /// window in front are, and whose window it is, and says there that the
+    /// person chose an item (app_menus.rs; T741). Needs `feed = yes`.
     pub app_menus: bool,
     /// `may_lock = yes`: the piece may ask on its feed for the screen to be
     /// locked, and is told there whether it can be (feed.rs; T1516). Needs
