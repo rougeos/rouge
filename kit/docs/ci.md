@@ -982,6 +982,10 @@ and each is the same pixels as with our file given alone and unlike the line wit
 is `image-fonts`, whose probe asks fontconfig and so does not run on a Mac. It posts no input and is never
 UNJUDGED. About 3 s, the app's build included (run 51556933327).
 
+`macos.web` (T2054) runs the tests of `crates/web`: what carries the messages to a web engine in a program of
+its own, and that program's start and end, with a stand-in for the engine. It opens no window and has no
+browser. 83 s with nothing of it compiled before (run 52186473771).
+
 Its last check, `macos.fs` (T641, T690, T726), runs the tests of `@rouge-kit/fs` with the module just
 built: the rename and the move that never replace another item and the open that takes only a regular
 file, on a Mac's own file system. It opens no window and compiles nothing in Rust. Its line gives the
@@ -1117,7 +1121,8 @@ Every crate of `kit/`'s workspaces that has tests, and where they run (T542, 202
 
 | Crate | Tests run in |
 | --- | --- |
-| `kit-core`, `kit-style-resolve`, `kit-macros`, `kit-web` | unit-rust |
+| `kit-core`, `kit-style-resolve`, `kit-macros` | unit-rust |
+| `kit-web` | unit-rust, and `macos.web` for what only macOS has |
 | `kit-autocorrect` | unit-rust; its four floors, which need dictionaries, in the autocorrect job |
 | `kit-backend-rune` | build, stage `backend-tests` |
 | the system helper's workspace, `system/` (`artwork`, `helper`) | unit-rust, stage `system` |

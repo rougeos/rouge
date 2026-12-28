@@ -8,8 +8,7 @@ the frames come from the Chromium Embedded Framework's off-screen mode for now, 
 our own embedding of Chromium, which will hand over the same kind of shared texture.
 
 Status: a prototype. It works on macOS (Apple Silicon) and on Linux, with a page at one pixel a point there.
-On Linux the engine is a program of its own ([below](#the-engine-in-a-program-of-its-own)); on macOS it is
-in the app's process still.
+The engine is a program of its own ([below](#the-engine-in-a-program-of-its-own)).
 
 ## Layers
 
@@ -91,11 +90,13 @@ as with the Embedded Framework today, and what the renderer reads later may have
 
 ## The engine in a program of its own
 
-What `<WebView>` uses on Linux. macOS follows (T2054).
+What `<WebView>` uses.
 
 | | |
 | --- | --- |
-| `crates/web/src/line.rs` | the messages, their limits, and the socket |
+| `crates/web/src/line.rs` | the messages and their limits |
+| `crates/web/src/line/socket.rs`, `ports.rs` | what carries them on Linux, and on macOS |
+| `crates/web/src/program.rs` | how the engine's program is started and ended, on both |
 | `crates/web/src/engine.rs` | the framework's side: `Engine`, one an app, and `View` |
 | `crates/web/src/serve.rs` | the engine's side, as far as it is the same for every engine |
 | `crates/web-cef/src/program.rs` | `kit-web-engine`, the program over the Embedded Framework |
@@ -107,8 +108,17 @@ not is not known.
 
 ### The line
 
-The framework and the engine's program talk over one socket without a name, made for that one
-engine, with messages of ours that name no engine. A message and its files travel together.
+The framework and the engine's program talk with messages of ours that name no engine. A message and its
+files travel together. On Linux they go over one socket without a name, made for that one engine.
+
+**On macOS they go from port to port**, and a picture is a right to a surface of the system's instead of a file.
+A program that is started there can only be given what any other program gets that the app starts at that
+moment. So it is given a door: a port for one greeting. The kernel says who greets, and only the program that we
+started is let in (`a_stranger_is_not_let_in`). Its greeting brings a right to one answer, and the answer brings
+both ports. The app makes them, so but for that one answer it never sends to a port that the engine names
+(`a_greeting_brings_one_right_to_one_answer`). After that nobody else has a way to either side. Strangers may
+have left it no room at the door; then it is started once more by itself
+(`a_program_that_found_no_room_is_started_once_more`).
 
 **The app takes the engine's messages as hostile**, because the engine runs the web's code. The engine's
 side uses the same code with the same limits, but it trusts its app in one thing: where its files are, as
@@ -130,7 +140,7 @@ download's name is counted in its own bytes, as a folder does.
 | What | The app ends the line at | What the engine's side does before | Check (`crates/web`) |
 | --- | --- | --- | --- |
 | A message | more than 64 KiB or 4 files, or another number of files than it says | nothing longer comes about: its texts are cut (below) | `a_hostile_message_ends_the_line_and_leaves_nothing_open` |
-| A file | anything but memory and a graphics card's buffer | it sends no other | `a_file_that_is_no_pictures_ends_the_line` |
+| A file | anything but memory and a graphics card's buffer; on macOS anything but a surface, as large as the message says and laid out as pictures are | it sends no other | `a_file_that_is_no_pictures_ends_the_line`, `what_no_message_of_ours_has_ends_the_line`, `a_surface_is_what_it_says`, `a_surface_of_another_shape_is_refused` |
 | An address | 32 KiB | one that is longer is told as whose it is: `https://a.example/`, `blob:https://a.example/`, or `data:` | `an_address_is_told_whole_or_as_whose_it_is` |
 | A title, a name, a reason | 1 KiB | cut, between two letters | `a_page_at_its_limits_takes_no_other_along` |
 | Who asks | 1 KiB | the question is refused: a part of an origin is somebody else's | `what_does_not_fit_is_made_to_or_left_out` |
@@ -159,6 +169,18 @@ download's name is counted in its own bytes, as a folder does.
   never answer. So a file is asked for its name first, which the kernel keeps, and for more only when that is a
   graphics card's buffer's. One of another kind is closed on a thread that nobody waits for, and so is the app's
   end of the line, with what waits in it unread.
+- **On macOS a message keeps what came with it until all of that is known to be surfaces** (`line/ports.rs`). Else
+  it goes back whole, on such a thread too, and the line ends at once. So nothing in the app closes a thing
+  that it does not know while it holds a lock, whatever ends the line (`what_is_no_surface_holds_nobody_up`,
+  `what_waits_at_the_door_holds_nobody_up`).
+- **A surface brings what its maker attached to it.** Nothing of ours reads that; the renderer reads what says
+  how colors are meant. Three of these the app sets itself when it takes a picture in: the YCbCr matrix, the
+  transfer function and the color primaries. Whoever made the surface can change them after, and a picture with
+  a value that the renderer does not know is not drawn. Two are not set, and are read for a picture in HDR only:
+  the light levels of its content, and of the display that it was made on. One of another form is left out. So an
+  engine can get its own colors wrong, and nothing else. The renderer can also be given all five, and then it
+  reads none from the surface. Our message has no field for them yet, as every picture is plain sRGB; one in
+  another color space would bring it.
 - **A picture's file is as long as its rows need, where the rows are plain.** How a graphics card lays them
   otherwise only its driver knows: that is judged when the renderer imports the picture, which it refuses for
   a file shorter than the driver asks for. Memory is read, never mapped: a file that the engine cuts short
@@ -183,11 +205,15 @@ download's name is counted in its own bytes, as a folder does.
   it is reloaded. Nothing starts it again by itself, so an engine that dies at each start is tried once a
   press. The next one starts when the one before has ended, as both use the same folder, or 3 s after that one
   was killed.
+- **What broken engines leave has an end.** What one sent that is no picture is closed out of the way, and may
+  take its time. While four such closings have been held up for a second or more, in the whole app, no other
+  engine is started: its page stays stopped, as after any start that fails, and the next press tries again
+  (`line/closing.rs`, `no_engine_is_started_while_too_much_is_held_up`).
 - **When it does not answer for 5 s its pages say so**; a start may take 30 s. The question goes along with input, a command or a
   load, so an app that is left alone has no timer. What a person does over the page meanwhile is not done
   later. The page and its window close at once all the same. Reload is the way out: it ends that engine,
   with every page in it, and opens this page in a new one.
-- **It gets nothing else of the app's**: its end of the line as standard input, a process group of its own,
+- **It gets nothing else of the app's**: its end of the line (on Linux as standard input), a process group of its own,
   the variables listed in `PASSED_ON` (`engine.rs`), and no other descriptor. Its own errors go nowhere,
   as they may hold addresses; `KIT_WEB_ENGINE_ERRORS=1` lets them through for a trial.
 - **All pages are in one engine**, so a page that ends the engine takes the others along. They come back
@@ -205,9 +231,8 @@ Where an app has no folders, as in a checkout, each start of the engine makes a 
 folder for files of the moment, and it goes with the engine. The engine removes it at its end. When that was
 killed the app does, on a thread that nobody waits for. Neither follows a link, or goes deeper than 64 folders:
 what is below stays. When both are killed, or the app is and its engine hangs, files may be left there too;
-nothing of ours removes them later. On macOS, where the engine is in the app's process still, it is left
-to the system to clear. `KIT_WEB_DATA` names another place. The variables that say where are read once, when the
-app opens its first page.
+nothing of ours removes them later. `KIT_WEB_DATA` names another place. The variables that say where are read
+once, when the app opens its first page.
 
 Nothing of a page lasts yet: cookies and storage are in memory, and gone when the engine ends.
 
@@ -358,4 +383,3 @@ launcher must account for it (and the reason should be found).
 - **Input methods.** Composition and commit are forwarded; not tested with a real input method.
 - **Frame pacing.** The engine draws at the rate we set (60 by default), not in step with our
   display; external begin frames would tie the two.
-- **Shutdown** on macOS: the engine in the app's process is not shut down before that ends.
