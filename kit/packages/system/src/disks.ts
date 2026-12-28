@@ -99,6 +99,20 @@ export interface OpenVolumeOptions extends DisksCallOptions {
   readonly canRest?: boolean;
 }
 
+/** What is held for a document. `notNeeded`: it is on no open volume of an external disk, or there
+ *  is no disk service. `notKept`: it is on one, which could not be had now; it is taken when it can
+ *  be. Neither is a reason not to open the document. */
+export type DocumentHold =
+  | { readonly kind: "notNeeded" }
+  | { readonly kind: "kept" | "notKept"; readonly volume: string };
+
+export interface KeptDocument {
+  /** What is held once the first try is over: up to 40 seconds, so do not make the document wait. */
+  readonly held: Promise<DocumentHold>;
+  /** The document is closed. Resolves once nothing is held for it. */
+  readonly release: () => Promise<void>;
+}
+
 export interface Disks {
   /** `noService`: there is no disk service here. It and `unknown` are not "no disks": say that disks
    *  are not available. */
@@ -108,6 +122,9 @@ export interface Disks {
   /** Ejects a whole disk, by its `attachment`. It has no limit in time: what is left is written
    *  first. */
   readonly eject: (attachment: string, options?: DisksCallOptions) => Promise<EjectDiskResult>;
+  /** Keeps the drive of the document at `path` from resting while it is open: for one that is read by
+   *  name again later, with nothing held open between. An eject goes through as it would. */
+  readonly keepFor: (path: string) => KeptDocument;
 }
 
 export interface DisksPlaces {
@@ -436,6 +453,96 @@ export function disksAt({ file, socket, isMountRoot = isRootOfMount }: DisksPlac
     }
   };
 
+  const keepFor: Disks["keepFor"] = (path) => {
+    const ending = new AbortController();
+    let document = path;
+    let id = "";
+    let latest: DisksFile | undefined;
+    /** The volume, held open. */
+    let kept: OpenedVolume | undefined;
+    /** The opening and the ejects so far of the last try: one try for each, so no refusal is asked
+     *  again and again. */
+    let tried: string | undefined;
+    let taking: Promise<void> | undefined;
+    let closed: Promise<unknown> = Promise.resolve();
+    let followed: FollowedState | undefined;
+
+    const isIn = (folder: string | undefined) =>
+      folder !== undefined && (document === folder || document.startsWith(`${folder}/`));
+    const drop = () => {
+      if (!kept) return;
+      closed = Promise.all([closed, kept.folder.close()]);
+      kept = undefined;
+    };
+    const consider = () => {
+      if (ending.signal.aborted || kept || taking || !latest) return;
+      const found = volumeOf(latest.state, id);
+      if (!found || found.volume.state !== "open" || found.volume.rest === "other") return;
+      const { opening } = found.volume;
+      const key = `${opening} ${ejectOf(latest.state, found.disk.attachment)?.eject ?? 0}`;
+      // A newer word holds back what is not a use of the person's: only the first try is one.
+      if (key === tried || (tried !== undefined && newerRests.has(opening!)) || !isIn(latest.folders.get(id))) return;
+      tried = key;
+      taking = take().finally(() => {
+        taking = undefined;
+        consider();
+      });
+    };
+    const take = async () => {
+      const result = await open(id, { canRest: true, signal: ending.signal });
+      if (result.kind !== "opened") return;
+      const signal = result.untilClosing();
+      if (ending.signal.aborted || signal.aborted) return result.folder.close();
+      kept = result;
+      signal.addEventListener("abort", () => {
+        drop();
+        consider();
+      }, { once: true });
+    };
+
+    const start = async (): Promise<DocumentHold> => {
+      const first = await readStateOnce(stateFile);
+      if (first.kind !== "value") return { kind: "notNeeded" };
+      const { realpath } = process.getBuiltinModule("node:fs/promises");
+      document = await realpath(path).catch(() => path);
+      const volume = [...first.value.folders].find(([, folder]) => isIn(folder))?.[0];
+      if (volume === undefined || ending.signal.aborted) return { kind: "notNeeded" };
+      id = volume;
+      latest = first.value;
+      consider();
+      followed = followStateFile(stateFile, (file) => {
+        latest = file;
+        if (volumeOf(file.state, id)?.volume.rest === "other") drop();
+        consider();
+      }, lost, lost);
+      following.add(followed);
+      await taking;
+      return { kind: kept ? "kept" : "notKept", volume };
+    };
+    const lost = () => {
+      latest = undefined;
+      // What is read next is tried again.
+      if (tried !== undefined) tried = "";
+      drop();
+    };
+    const held = start();
+
+    return {
+      held,
+      release: async () => {
+        ending.abort();
+        drop();
+        await held;
+        if (followed) {
+          following.delete(followed);
+          followed.end();
+        }
+        await taking;
+        await closed;
+      },
+    };
+  };
+
   return {
     state: {
       family: `disks ${file}`,
@@ -444,6 +551,7 @@ export function disksAt({ file, socket, isMountRoot = isRootOfMount }: DisksPlac
     },
     open,
     eject,
+    keepFor,
   };
 }
 

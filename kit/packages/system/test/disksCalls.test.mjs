@@ -3,7 +3,7 @@
 // the root of a mount, and that what is held is let go, are tried on real mounts in disksMounts.mjs. Run with Node's type stripping.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
+import { mkdirSync, readdirSync, readFileSync, readlinkSync, renameSync, writeFileSync } from "node:fs";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -582,4 +582,158 @@ test("a newer word at `rest`: let go once, and no taking up by itself until a us
     assert.equal(next.kind, "opened", how);
     t.after(() => next.folder.close());
   }
+});
+
+// What keeps a drive from resting for an open document (keepFor). That a folder is held is read in
+// /proc: how many descriptors this process has open on it.
+const noProc = skip || (process.platform !== "linux" && "needs /proc");
+const holding = (folder) => readdirSync("/proc/self/fd").filter((fd) => {
+  try {
+    return readlinkSync(`/proc/self/fd/${fd}`) === folder;
+  } catch {
+    return false;
+  }
+}).length;
+
+/** A plugged-in volume with a document on it, open in the service and not held by this process. */
+async function withDocument(t) {
+  const { fake, disks, state } = await standIn(t);
+  const attachment = fake.plugIn();
+  const volume = `${attachment}-p1`;
+  const opened = await disks.open(volume, { canRest: true });
+  assert.equal(opened.kind, "opened");
+  const folder = join(fake.folder, `${volume}-${opened.opening}`);
+  await opened.folder.close();
+  const path = join(folder, "page.pdf");
+  writeFileSync(path, "x");
+  const keep = (at = path) => {
+    const kept = disks.keepFor(at);
+    t.after(() => kept.release());
+    return kept;
+  };
+  const inState = () => state().disks[0]?.volumes[0];
+  return { fake, disks, state, inState, attachment, volume, folder, path, keep };
+}
+
+test("keepFor: a path on no volume of an external disk holds nothing and asks nothing", { skip: noProc }, async (t) => {
+  const { fake, folder, keep } = await withDocument(t);
+  const asked = fake.calls.length;
+  for (const path of [import.meta.filename, `${folder}-other/page.pdf`, fake.folder]) {
+    assert.deepEqual(await keep(path).held, { kind: "notNeeded" }, path);
+  }
+  assert.equal(fake.calls.length, asked);
+  assert.equal(holding(folder), 0);
+});
+
+test("keepFor: a drive that rested before is not woken", { skip: noProc }, async (t) => {
+  const { fake, volume, inState, keep } = await withDocument(t);
+  fake.setRest(volume, "closed");
+  await until(() => inState().state === "closed", "the rest");
+  const asked = fake.calls.length;
+  assert.deepEqual(await keep().held, { kind: "notNeeded" });
+  assert.equal(fake.calls.length, asked);
+  assert.equal(inState().state, "closed");
+});
+
+test("keepFor: without a disk service there is nothing to hold", { skip: noProc }, async () => {
+  const disks = disksAt({ file: "/nowhere/state.json", socket: "/nowhere/disks" });
+  const kept = disks.keepFor(import.meta.filename);
+  assert.deepEqual(await kept.held, { kind: "notNeeded" });
+  await kept.release();
+});
+
+test("keepFor: one hold for each document, let go of by its own release", { skip: noProc }, async (t) => {
+  const { fake, volume, folder, keep } = await withDocument(t);
+  const first = keep();
+  assert.deepEqual(await first.held, { kind: "kept", volume });
+  const one = holding(folder);
+  assert.ok(one > 0, "nothing is held");
+  assert.deepEqual(fake.calls.at(-1).parameters, { volume, rests: true });
+  const second = keep();
+  assert.deepEqual(await second.held, { kind: "kept", volume });
+  assert.equal(holding(folder), 2 * one);
+  await first.release();
+  assert.equal(holding(folder), one);
+  await second.release();
+  assert.equal(holding(folder), 0);
+});
+
+test("keepFor: released before it is held, nothing stays held", { skip: noProc }, async (t) => {
+  const { fake, folder, keep } = await withDocument(t);
+  const { release } = fake.holdCall();
+  const asked = fake.calls.length;
+  const kept = keep();
+  await until(() => fake.calls.length > asked, "the call");
+  await kept.release();
+  release();
+  await kept.held;
+  assert.equal(holding(folder), 0);
+});
+
+test("keepFor: a rest does not take the hold, a word that is newer does", { skip: noProc }, async (t) => {
+  const { fake, disks, attachment, volume, folder, inState, keep } = await withDocument(t);
+  await keep().held;
+  fake.setRest(volume, "soon");
+  await until(() => inState().rest === "soon", "soon");
+  fake.setRest(volume, undefined);
+  await until(() => inState().rest === undefined, "given up");
+  assert.ok(holding(folder) > 0, "a rest took it");
+  const asked = fake.calls.length;
+  fake.setRest(volume, "later");
+  await until(() => holding(folder) === 0, "let go at a newer word");
+  fake.setRest(volume, undefined);
+  await until(() => inState().rest === undefined, "the word gone");
+  assert.equal(fake.calls.length, asked);
+  assert.equal(holding(folder), 0);
+  // Nor after a later eject that ends busy: only a use of the person's takes it up again.
+  const [{ volume: id }] = [inState()];
+  fake.setBusy(id, true);
+  assert.equal((await disks.eject(attachment)).kind, "busy");
+  await until(() => inState().state === "open", "open after a busy eject");
+  assert.equal(fake.calls.length, asked + 1, "it was asked for again");
+  assert.equal(holding(folder), 0);
+});
+
+test("keepFor: takes the volume again when the service starts anew, and when its file is back", { skip: noProc }, async (t) => {
+  const { fake, attachment, volume, folder, keep } = await withDocument(t);
+  await keep().held;
+  const asked = fake.calls.length;
+  fake.restart();
+  await until(() => fake.calls.length > asked && holding(folder) > 0, "taken after the restart");
+  writeFileSync(join(fake.folder, "state.json"), "not a state");
+  await until(() => holding(folder) === 0, "let go without a state");
+  fake.setTakingOut(attachment, { now: "not_safe", why: "open" });
+  await until(() => holding(folder) > 0, "taken again");
+  assert.deepEqual(fake.calls.at(-1).parameters, { volume, rests: true });
+});
+
+test("keepFor: lets go at an eject and takes the volume again after a busy one", { skip: noProc }, async (t) => {
+  const { fake, disks, state, attachment, volume, folder, keep } = await withDocument(t);
+  await keep().held;
+  fake.setBusy(volume, true);
+  const { finish } = fake.holdEject();
+  const busy = disks.eject(attachment);
+  await until(() => holding(folder) === 0, "let go at the eject");
+  finish();
+  assert.equal((await busy).kind, "busy");
+  await until(() => holding(folder) > 0, "taken again");
+  fake.setBusy(volume, false);
+  const asked = fake.calls.length;
+  assert.equal((await disks.eject(attachment)).kind, "done");
+  await until(() => state().disks.length === 0, "the disk gone");
+  assert.equal(holding(folder), 0);
+  assert.equal(fake.calls.length, asked + 1, "something was asked after the eject");
+});
+
+test("keepFor: a document opened while its drive is being ejected is kept after a busy end", { skip: noProc }, async (t) => {
+  const { fake, disks, state, attachment, volume, folder, keep } = await withDocument(t);
+  fake.setBusy(volume, true);
+  const { finish } = fake.holdEject();
+  const busy = disks.eject(attachment);
+  await until(() => state().disks[0]?.closing !== undefined, "the eject under way");
+  assert.deepEqual(await keep().held, { kind: "notKept", volume });
+  assert.equal(holding(folder), 0);
+  finish();
+  await busy;
+  await until(() => holding(folder) > 0, "taken");
 });
