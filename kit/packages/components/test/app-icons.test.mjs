@@ -23,6 +23,8 @@ await build({
     contents: `
       export { AppIcons, appIcons, decodeAppIcon, decodedSide, iconShape, readAppIconsAhead } from "./src/app-icons.ts";
       export { AppIcon } from "./src/appIcon.tsx";
+      export { approvedIconPixels } from "./canvas/approvedIcons.ts";
+      export { APPROVED_ICON_PIXELS } from "./canvas/approvedIconPixels.ts";
       export { useAppIcon } from "./src/useAppIcon.ts";
       export { useAppIcons } from "./src/useAppIcons.ts";
       export { fake, Fakes } from "@rouge-kit/react";`,
@@ -41,7 +43,7 @@ await build({
   plugins: [styleCompilerEsbuild()],
   logLevel: "error",
 });
-const { AppIcon, AppIcons, appIcons, decodeAppIcon, decodedSide, fake, Fakes, iconShape, readAppIconsAhead, useAppIcon, useAppIcons } = await import(pathToFileURL(join(dir, "app-icons.mjs")).href);
+const { APPROVED_ICON_PIXELS, AppIcon, AppIcons, approvedIconPixels, appIcons, decodeAppIcon, decodedSide, fake, Fakes, iconShape, readAppIconsAhead, useAppIcon, useAppIcons } = await import(pathToFileURL(join(dir, "app-icons.mjs")).href);
 
 // In the native module's place: a picture is only named by what holds it. The pixels it was last
 // given are kept, for what the decoding does to them.
@@ -405,9 +407,9 @@ function drawing(picture) {
   let shown;
   act(() => { shown = create(h(AppIcon, { icon: imageOf(picture), size: 1024 })); });
   const [{ props }] = drawn(shown, "image");
-  const tiles = drawn(shown, "view").filter((node) => node.props.style?.radius !== undefined);
+  const under = drawn(shown, "view").filter((node) => node.props.style?.radius !== undefined).map((node) => [node.props.style.abs, node.props.style.w, node.props.tw?.fill]);
   act(() => shown.unmount());
-  return { at: [props.style.abs, props.style.w], radius: props.style.radius, under: tiles.map((node) => [node.props.style.abs, node.props.style.w, node.props.tw?.fill]) };
+  return { at: [props.style.abs, props.style.w], radius: props.style.radius, under };
 }
 
 const OUR_TILE = [[96, 96], 832];
@@ -426,9 +428,17 @@ test("a picture opaque over our whole tile is cut to it, over our shadow, on no 
   }
 });
 
+test("our own icons are cut to the tile at every size, never put on a plate", () => {
+  for (const [app, sides] of Object.entries(APPROVED_ICON_PIXELS)) {
+    for (const side of Object.keys(sides).map(Number)) {
+      assert.equal(iconShape(imageOf(approvedIconPixels(app, side))), "tile", `${app} at ${side}`);
+    }
+  }
+});
+
 test("any other picture is shown whole on a plain tile", () => {
   const others = {
-    round: cover((x, y) => Math.hypot(x - 512, y - 512) <= 500),
+    round: cover((x, y) => Math.hypot(x - 512, y - 512) <= 480),
     wide: cover((x, y) => Math.abs(y - 512) < 240),
     "smaller than our tile": cover(roundSquare(120, 40)),
     "a hole in it": cover((x, y) => Math.hypot(x - 512, y - 512) > 60),
@@ -467,7 +477,7 @@ test("an app that does not answer: our tile darkened, with a spinner", (t) => {
   const veils = (shown) => drawn(shown, "view").filter((node) => node.props.tw?.fill === "#000000a6").length;
   const turning = (shown) => drawn(shown, "view").filter((node) => node.props.tw?.loop?.k === "spin").length;
 
-  image = imageOf(cover((x, y) => Math.hypot(x - 512, y - 512) <= 500));
+  image = imageOf(cover((x, y) => Math.hypot(x - 512, y - 512) <= 480));
   const answering = of(iconOf("a"), false);
   assert.deepEqual([veils(answering), turning(answering)], [0, 0]);
 
