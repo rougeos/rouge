@@ -166,7 +166,7 @@ pub fn start(state: &mut Comp, folder: Option<OsString>, wait: Duration, devices
     let ours = folder.clone();
     state
         .handle
-        .insert_source(told, |event, _, state| {
+        .insert_source(told, move |event, _, state| {
             let Event::Msg(Chosen { key, methods, is_forgetting }) = event else { return };
             if key != state.shortcut_key {
                 state.shortcut_key = key;
