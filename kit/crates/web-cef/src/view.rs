@@ -134,8 +134,9 @@ impl CefView {
             "is" => f.is(&id, focus, page::element(&said)),
             "holds" => {
                 let (of, within, frames) = page::holds(&said);
-                let address = string(&browser.frame_by_identifier(Some(&of.as_str().into()))?.url());
-                f.holds(focus, &address, &frames, within)
+                let held = browser.frame_by_identifier(Some(&of.as_str().into()))?;
+                // Only the document that holds it can say where it is.
+                (string(&held.parent()?.identifier()) == id).then(|| f.holds(&of, focus, &string(&held.url()), &frames, within))?
             }
             _ => {
                 f.leaves(&id);

@@ -148,16 +148,19 @@ fn the_documents_above_say_where_a_frame_is() {
     assert_eq!(f.takes("a", inside("top-of-a")), asks("top-of-a", 1));
     assert_eq!(place(&f), Some(CORNER), "not known yet");
     let frames = [held("https://a.example/", 60, 60), held("https://b.example/", 0, 0)];
-    assert_eq!(f.holds(1, "https://a.example/", &frames, Some("top-of-b".into())), asks("top-of-b", 1));
+    // Of a frame that was not asked for.
+    f.holds("b", 1, "https://a.example/", &frames, None);
     assert_eq!(place(&f), Some(CORNER));
-    assert_eq!(f.holds(1, "https://b.example/", &[held("https://b.example/", 100, 200)], None), None);
+    assert_eq!(f.holds("top-of-a", 1, "https://a.example/", &frames, Some("top-of-b".into())), asks("top-of-b", 1));
+    assert_eq!(place(&f), Some(CORNER));
+    assert_eq!(f.holds("top-of-b", 1, "https://b.example/", &[held("https://b.example/", 100, 200)], None), None);
     assert_eq!(place(&f), Some([100.0, 170.0, 1.0, 0.0]));
-    // Not asked for.
-    f.holds(1, "https://b.example/", &[held("https://b.example/", 0, 0)], None);
+    // Once more, with nothing asked.
+    f.holds("top-of-b", 1, "https://b.example/", &[held("https://b.example/", 0, 0)], None);
     assert_eq!(place(&f), Some([100.0, 170.0, 1.0, 0.0]));
     // Of the focus before.
     f.takes("a", inside("top-of-a"));
-    f.holds(1, "https://a.example/", &frames, None);
+    f.holds("top-of-a", 1, "https://a.example/", &frames, None);
     assert_eq!(place(&f), Some(CORNER));
 }
 
@@ -166,7 +169,7 @@ fn a_frame_that_is_not_found_leaves_the_list_in_the_corner() {
     let there = |frames: &[Held]| {
         let mut f = Focus::default();
         f.takes("a", inside("a"));
-        f.holds(1, "https://a.example/", frames, None);
+        f.holds("a", 1, "https://a.example/", frames, None);
         place(&f)
     };
     let (it, other) = (held("https://a.example/", 60, 60), held("https://b.example/", 0, 0));
@@ -179,9 +182,9 @@ fn a_frame_that_is_not_found_leaves_the_list_in_the_corner() {
     let mut f = Focus::default();
     let mut next = f.takes("a", inside("a"));
     let mut asked = 0;
-    while next.is_some() {
+    while let Some(Ask::Frames { of, .. }) = next {
         asked += 1;
-        next = f.holds(1, "b", &[held("b", 1, 1)], Some("b".into()));
+        next = f.holds(&of, 1, "b", &[held("b", 1, 1)], Some("b".into()));
     }
     assert_eq!((asked, place(&f)), (ABOVE, Some(CORNER)));
 }

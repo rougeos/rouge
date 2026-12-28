@@ -72,8 +72,8 @@ struct Holder {
 /// Where the element's place is counted from, in the page.
 enum Origin {
     Known([i32; 2]),
-    /// As far as it is known, and how many documents were asked.
-    Sought([i32; 2], usize),
+    /// `of` is the frame whose place is asked for: the element is at `at` in it. `asked`: how many documents were.
+    Sought { of: String, at: [i32; 2], asked: usize },
     Unknown,
 }
 
@@ -82,7 +82,7 @@ impl Focus {
     pub fn takes(&mut self, frame: &str, element: Element) -> Option<Ask> {
         *self = Focus { focus: self.focus.wrapping_add(1), ..Focus::default() };
         let (is_secret, within) = (element.is_password, element.within.clone());
-        let origin = if within.is_some() { Origin::Sought([0; 2], 1) } else { Origin::Known([0; 2]) };
+        let origin = within.clone().map_or(Origin::Known([0; 2]), |of| Origin::Sought { of, at: [0; 2], asked: 1 });
         self.holder = Some(Holder { frame: frame.into(), element, is_secret, origin });
         within.map(|of| Ask::Frames { of, focus: self.focus })
     }
@@ -124,11 +124,14 @@ impl Focus {
         if std::mem::take(&mut self.asks_again) { self.ask() } else { None }
     }
 
-    /// The answer of a document: the frames in it, where the one that is looked for has this address now.
+    /// The answer of the document that holds the frame `of`, which has this address now: the frames in it.
     /// `within`: the frame that their places are counted from, as in [`Element::within`].
-    pub fn holds(&mut self, focus: u32, address: &str, frames: &[Held], within: Option<String>) -> Option<Ask> {
+    pub fn holds(&mut self, of: &str, focus: u32, address: &str, frames: &[Held], within: Option<String>) -> Option<Ask> {
         let holder = self.holder.as_mut().filter(|_| focus == self.focus)?;
-        let Origin::Sought([x, y], asked) = holder.origin else { return None };
+        let ([x, y], asked) = match &holder.origin {
+            Origin::Sought { of: sought, at, asked } if sought == of => (*at, *asked),
+            _ => return None,
+        };
         holder.origin = Origin::Unknown;
         let mut same = frames.iter().filter(|f| f.address == address);
         let held = match (same.next(), same.next(), frames) {
@@ -141,7 +144,7 @@ impl Focus {
         match within {
             None => holder.origin = Origin::Known(origin),
             Some(of) if asked < ABOVE => {
-                holder.origin = Origin::Sought(origin, asked + 1);
+                holder.origin = Origin::Sought { of: of.clone(), at: origin, asked: asked + 1 };
                 return Some(Ask::Frames { of, focus });
             }
             Some(_) => {}
