@@ -1163,8 +1163,8 @@ shares no build with the renderer.
     ([protocols/rouge-window-pictures-v1.xml](protocols/rouge-window-pictures-v1.xml), offered to the desktop's
     pieces), and it is drawn over the dock's own pixels and under its menus. A dock that lies has a window's
     picture in the wrong place of its own surface, and no more. A window has none, and the dock shows its app's
-    icon, where its fade has none: it was not in sight, or was full screen, more went at once than a quarter of a
-    second has room for, or the renderer is another since.
+    icon, where its fade has none: it was not in sight, or was full screen, or more went at once than a quarter of a
+    second has room for.
 - **A window's shape** (task T120, stage 4, the compositor's half; `rouge_window_shape_v1` in
   [protocols/rouge-window-shape-v1.xml](protocols/rouge-window-shape-v1.xml), all of its handling
   in `src/shape.rs`). Offered to every client, it describes only the client's own window: its

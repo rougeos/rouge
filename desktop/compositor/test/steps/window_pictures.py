@@ -13,9 +13,9 @@ WIDTH, HEIGHT = 400, 60
 COLOR, OTHER = (0x22, 0x22, 0x22), (0x44, 0x44, 0x44)
 # pictures.rs: PLACES_MAX, SIDE_MAX, LINGERS.
 MOST, SIDE_MAX, LINGERS = 64, 144, 1
-# A window with a margin round its body, as an app that draws its own shadow has, and the menu over the body's
-# first quarter; and a tall one.
-WIDE, MENU, TALL = (0x33, 0x55, 0xAA), (0xAA, 0x33, 0x22), (0xCC, 0x88, 0x22)
+# A window with a margin round its body, as an app that draws its own shadow has, and what is over the body's
+# first quarter, of a surface of its own; and a tall one.
+WIDE, PART, TALL = (0x33, 0x55, 0xAA), (0x77, 0x77, 0x77), (0xCC, 0x88, 0x22)
 
 
 def step(hc, renderer, target, work):
@@ -103,7 +103,7 @@ def step(hc, renderer, target, work):
         # Two windows, one after the other.
         a, A = app(300, 200, WIDE)
         a("geometry 50 50 200 100")
-        a("popup-at 40 15 100 50 aa3322")
+        a("subsurface 50 50 100 50")
         time.sleep(0.3)
         minimize(a, A)
         b, B = app(120, 240, TALL)
@@ -119,7 +119,7 @@ def step(hc, renderer, target, work):
         name(at_a, at_b, commit=False)
         early = off(see(), nothing)
         pieces["dock"](f"pictures {DOCK} commit")
-        shown = {(30, 9): MENU, (40, 15): MENU, (48, 9): WIDE, (64, 16): WIDE, (24, 26): WIDE, (54, 26): WIDE,
+        shown = {(30, 9): PART, (40, 15): PART, (48, 9): WIDE, (64, 16): WIDE, (24, 26): WIDE, (54, 26): WIDE,
                  (82, 8): TALL, (72, 30): TALL, (92, 50): TALL,
                  # Round it, at its round corners, and what is in front.
                  (20, 6): COLOR, (21, 7): COLOR, (67, 6): COLOR, (18, 18): COLOR, (69, 18): COLOR, (40, 4): COLOR, (40, 31): COLOR, (58, 22): COLOR, (66, 28): COLOR}
@@ -144,12 +144,12 @@ def step(hc, renderer, target, work):
             name(lie, at_b)
             rows = hc.png_rgba(ask(cmd="picture")["png"])[2]
             wrong = [(x, y) for y in range(TOP - 8, H) for x in range(LEFT, W) if not LEFT + 68 <= x < LEFT + 96
-                     and any(hc.close(hc.pixel(rows, x, y), v, 3) for v in (WIDE, MENU, (0x11, 0xAA, 0x99)))]
+                     and any(hc.close(hc.pixel(rows, x, y), v, 3) for v in (WIDE, PART, (0x11, 0xAA, 0x99)))]
             if wrong or off(see(), {(82, 30): TALL}):
                 seen[what] = wrong[:2]
         say(not seen, f"no picture for a place {', '.join(lies)}: {seen or 'none'}")
         name(at_a, place(A, 120, 6, 48, 24), at_b)
-        got = off(see(), {(30, 9): MENU, (130, 9): COLOR, (160, 20): COLOR, (82, 30): TALL})
+        got = off(see(), {(30, 9): PART, (130, 9): COLOR, (160, 20): COLOR, (82, 30): TALL})
         say(not got, f"a window has one place, the first: {got}")
         r = name(at_a, at_b, piece="bar", layer=BAR)
         got = off(see(y=0), {p: OTHER for p in shown})
@@ -178,7 +178,7 @@ def step(hc, renderer, target, work):
         hc.ask(ctl, {"cmd": "lock"})
         assert hc.stage_is(ctl, "locked"), "it does not lock"
         at = see()
-        got = sum(any(hc.close(at(x, y), v, 3) for v in (WIDE, MENU, TALL)) for x in range(WIDTH) for y in range(HEIGHT))
+        got = sum(any(hc.close(at(x, y), v, 3) for v in (WIDE, PART, TALL)) for x in range(WIDTH) for y in range(HEIGHT))
         kept = held()["sizes"]
         hc.ask(ctl, {"cmd": "unlock"})
         assert hc.stage_is(ctl, "open"), "it does not open"
