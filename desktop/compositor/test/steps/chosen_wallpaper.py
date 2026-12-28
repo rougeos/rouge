@@ -17,7 +17,9 @@ Each of these is a fault that was put back and seen here:
 11. the sign-in screen that reads a person's choice;
 12. a helper that hangs, waited for though something else is chosen;
 13. a picture kept that no screen has the size of;
-14. a second picture for a second screen of the same size.
+14. a second picture for a second screen of the same size;
+15. a new picture that is no new element of the scene;
+16. the memory of a picture kept after a change.
 
 What this cannot try, and an image's test has to: the picture helper itself, with its sandbox."""
 
@@ -323,21 +325,23 @@ def step(hc, renderer, target, work):
         finally:
             pr.close()
 
-    # A 4K screen's picture is 33 MB: what was held for a change is let go of after it.
-    with Desk("memory", args=("--size", "3840x2160"), first={"blue": 40}) as d:
+    # A 4K screen's picture is 33 MB. Ours goes back to the system as soon as the renderer has it; the
+    # renderer, which is in our process here, keeps the memory of one picture more after a change.
+    with Desk("memory", args=("--size", "3840x2160")) as d:
         def held():
             with open(f"/proc/{d.comp.pid}/status") as f:
-                return int(next(l for l in f if l.startswith("RssAnon:")).split()[1]) / 1024
-        d.until(lambda w: w["loads"] == 1)
-        time.sleep(0.5)
-        sizes = [held()]
-        for n in range(4):
-            d.choose(60 + 40 * n)
-            d.until(lambda w: w["loads"] == 2 + n)
+                return round(int(next(l for l in f if l.startswith("RssAnon:")).split()[1]) / 1024)
+        time.sleep(1)
+        gradients, sizes = held(), []
+        for n in range(5):
+            d.choose(40 + 40 * n)
+            d.until(lambda w: w["loads"] == 1 + n)
             time.sleep(0.3)
             sizes.append(held())
-        print(f"MEASURE {renderer}: the compositor's own memory with a picture of 3840x2160, then after each of four changes: {[round(m) for m in sizes]} MB (T1528)", flush=True)
-        say(d.wall()["loads"] == 5 and max(sizes[1:]) - sizes[0] < 16, f"changes leave no memory behind: {[round(m) for m in sizes]} MB")
+        w = d.wall()
+        print(f"MEASURE {renderer}: 3840x2160: our memory with the gradient {gradients} MB, after each of five choices {sizes} MB; "
+              f"the longest part {w['part_ms']:.2f} ms (T1528)", flush=True)
+        say(w["loads"] == 5 and max(sizes) - gradients < 40, f"after a change no more is held than one picture of the renderer's: {gradients} MB, then {sizes}")
 
     # 6. What cannot be shown: the gradient, said once, asked for once.
     with Desk("failures", first={"blue": 40}) as d:

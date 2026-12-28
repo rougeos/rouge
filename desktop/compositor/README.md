@@ -484,7 +484,13 @@ shares no build with the renderer.
     behind the lock's cover, so that it is there when the desktop is seen; where it is not, the log
     says by how much it was late.
   - **While it changes** there is, for a moment, one picture more in our memory and one more with
-    the renderer: at 4K 33 MB each. The helper's own memory is its own, 1 GiB at most.
+    the renderer: at 4K 33 MB each. Ours goes back to the system as soon as the renderer has it. The
+    software renderer keeps the memory of one picture for the next change. The helper's own memory
+    is its own, 1 GiB at most.
+  - **What it takes** at 3840x2160 on a hosted machine (4 arm64 processors; the helper without its
+    outer sandbox, about 5 ms more): 0.17 s for a JPEG of 12 megapixels, 0.30 s for one of 48, 0.41 s
+    for a PNG and 0.46 s for an AVIF of 24, and 0.02 to 0.03 s of ours to mix it and find its color.
+    The desktop's bar comes about 1.4 s after the compositor's start, and the opening after that.
   - **What cannot be shown** (the copy gone, a picture refused, a helper that hangs) is the
     gradient, with one line in the log. It is not tried again until something is chosen or the
     session starts.
