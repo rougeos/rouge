@@ -5,8 +5,9 @@ the test's own (T2345; the numbers are those of specs/42-networks.md, section 6)
     network-cable-guest.py PART...
         As root, with network-cables.py beside this file. PART is one of files,
         late (C1), slow (C2, C3), odd (C4), taken (C5), renewal (C6), families
-        (C7), changes (C8), names (C9), two (C10) and others (C11, without the
-        part of a VPN's service). The last line is JSON:
+        (C7), changes (C8), names (C9), two (C10), unsaid (known, not judged)
+        and others (C11, without the part of a VPN's service). The last line is
+        JSON:
         {"checks": {part: {what: bool}}}.
 
 The image starts NetworkManager and not networkd. This stops the one and starts
@@ -77,7 +78,7 @@ class Program:
         """Everything of this card goes, and it starts over."""
         sh("busctl", "call", *NETWORKD, "ReconfigureLink", "i", open(f"/sys/class/net/{card}/ifindex").read().strip())
 
-    def asks_again(self, seconds=45, every=5):
+    def asks_again(self, seconds=45, every=4):
         """While a cable has no address, in the background."""
         def run(end=now() + seconds):
             while now() < end:
@@ -465,6 +466,27 @@ def part_two():
     check("two", "a cable that is renamed works on", page()[0] == 1 and addresses("cable9", 4), f"{page()} {addresses('cable9', 4)}")
 
 
+# ---- Known, and not judged ----
+
+def part_unsaid():
+    """A cable that is put back, where the routers do not say the addresses of
+    their cards. Without IPV6_ROUTER_PREF (T1917) our kernel takes such a router
+    only when there is no other: IPv6 stays on the second cable."""
+    begin(networks=2, routers=[{"last": 1, "preference": "medium", "lifetime": 1800, "card": False}])
+    for k in (1, 2):
+        nets.plug(k, k)
+        PROGRAM.gives(k, f"cable{k}", 100 * k)
+    PROGRAM.reads()
+    until("both have addresses", lambda: all(addresses(f"cable{k}", f) for k in (1, 2) for f in (4, 6)), 15)
+    nets.plug(1, 1, False)
+    time.sleep(3)
+    t = now()
+    nets.plug(1, 1)
+    took = [joined(1, 15, t, f) for f in ("-4", "-6")]
+    check("unsaid", "the first cable is first again within 15 s, over IPv4", took[0], took[0] and f"{took[0]:.1f} s")
+    check("unsaid", "the same over IPv6", took[1], took[1] and f"{took[1]:.1f} s")
+
+
 # ---- C11 ----
 
 def part_others():
@@ -513,7 +535,7 @@ def part_others():
 
 
 PARTS = {"files": part_files, "late": part_late, "slow": part_slow, "odd": part_odd, "taken": part_taken, "renewal": part_renewal, "families": part_families,
-         "changes": part_changes, "names": part_names, "two": part_two, "others": part_others}
+         "changes": part_changes, "names": part_names, "two": part_two, "unsaid": part_unsaid, "others": part_others}
 
 if __name__ == "__main__":
     if len(sys.argv) != 2 or sys.argv[1] not in PARTS:

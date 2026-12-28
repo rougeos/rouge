@@ -30,7 +30,8 @@ change while the computer is on it:
                the far host), or a number of seconds before each answer
     first_dead the first of two name servers is nobody
     routers    a list of {"last", "preference", "lifetime"}: a router each, with
-               the address fe80::LAST. Empty: no IPv6
+               the address fe80::LAST. With "card": False it does not say the
+               address of its card. Empty: no IPv6
     range      1 or 2, see above
     ahead      seconds that its time server is ahead of this machine
 """
@@ -373,7 +374,7 @@ def routers(n):
                         # Its name server (RFC 8106).
                         + struct.pack("!BBHI", 25, 3, 0, 1800) + prefix[:15] + b"\x01"
                         # Its card's address, as nearly every router says it.
-                        + b"\x01\x01" + card)
+                        + (b"\x01\x01" + card if r.get("card", True) else b""))
             source = f"fe80::{r['last']}"
             sh("ip", "address", "replace", f"{source}/64", "dev", "br0", "nodad", check=False)
             try:

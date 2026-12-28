@@ -360,10 +360,14 @@ def t_cable_odd():
     killed under load."""
     with vm(overlay("NC4"), "NC4") as v:
         v.login(300)
-        checks, said = cable_parts(v, "odd", "others")
+        checks, said = cable_parts(v, "odd", "unsaid", "others")
         v.poweroff()
     network_record("NC4", "Odd and damaged answers of an address server", "Each odd answer: joined, or no address. 10,000 damaged ones: joined afterwards, and no service "
                    "started again", checks, said, "odd")
+    # Judged once the kernel has IPV6_ROUTER_PREF (T1917).
+    known = checks.get("unsaid", {})
+    record("NC10b", "A cable that is put back, where the router does not say its card's address", "Not judged. Without IPV6_ROUTER_PREF in the kernel, IPv6 stays on the other cable",
+           "recorded" if len(known) == 2 else False, "\n".join(f"{what}: {'yes' if ok else 'no'}" for what, ok in known.items()) or said)
     network_record("NC11", "networkd killed under load", "Killed 20 times beside 10,000 routes of others: two downloads go on, and nothing of the others' is touched",
                    checks, said, "others")
 

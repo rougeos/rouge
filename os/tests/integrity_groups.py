@@ -252,7 +252,7 @@ GROUPS = {
     ],
     "network-cable-odd": [
         # The same with odd and damaged answers, and with networkd killed under
-        # load (records NC4 and NC11): one start.
+        # load (records NC4, NC10b and NC11): one start.
         "NC4",
     ],
     "network-online": [

@@ -1,6 +1,6 @@
 # 42. The computer's networks: a manager of our own
 
-**Status: decided are the manager itself ([D411](../decisions/D411-networkmanager-now-our-own-later.md)), what it is made of and its order of building ([D461](../decisions/D461-networkd-for-the-plumbing-our-own-choosing.md)), who may change what ([D462](../decisions/D462-who-forgets-a-network-and-whose-wifi-switch.md)) and how a computer learns that it is online ([D453](../decisions/D453-a-small-server-says-whether-a-computer-is-online.md)). The rest is a design (T1901). What it leans on was tried in a virtual machine. Nothing is built; the first stage is T2345.**
+**Status: decided are the manager itself ([D411](../decisions/D411-networkmanager-now-our-own-later.md)), what it is made of and its order of building ([D461](../decisions/D461-networkd-for-the-plumbing-our-own-choosing.md)), who may change what ([D462](../decisions/D462-who-forgets-a-network-and-whose-wifi-switch.md)) and how a computer learns that it is online ([D453](../decisions/D453-a-small-server-says-whether-a-computer-is-online.md)). The rest is a design (T1901). What it leans on was tried in a virtual machine. Of the first stage (T2345) networkd's settings for a cable are built; it is not started yet.**
 
 A network manager joins the computer to Wi-Fi and cables, keeps the saved networks, and chooses between them. Today that is NetworkManager, behind a small service of ours. This page is about what takes its place. What is in the image today is in [spec 04](04-state-model.md), section 3.3, and in [the service's README](../os/services/network/README.md).
 
@@ -52,10 +52,10 @@ networkd offers two commands that matter here:
 
 Two limits belong to the first command:
 
-- It throws away an answer that is on its way. So on a cable it is used every 5 s for 45 s, and after that networkd waits in its own patient way. The price: a server that needs 10 s for each answer is reached about 13 s later than by networkd alone.
+- It throws away an answer that is on its way. So on a cable it is used every 4 s for 45 s, and after that networkd waits in its own patient way. The price: a server that needs 10 s for each answer is reached about 13 s later than by networkd alone.
 - networkd's manual does not promise that the address is kept. It was so in the trial, and a test watches it at every update of systemd.
 
-**Each link gets a route table of its own**, with a rule that whatever carries this link's address uses this link's table. Without it, open connections stall as soon as another link comes first. Our program writes the rule into the same small file once it knows the address.
+**Each link gets a route table of its own**, with a rule that whatever carries this link's address uses this link's table. Without it, open connections stall as soon as another link comes first. Our program writes the rule into the same small file once it knows the address. The numbers of rules and tables, for this and for a person's VPN, are one list: [os/docs/network-numbers.md](../os/docs/network-numbers.md).
 
 **Two additions in the image**, both from the trial (D461):
 
@@ -216,7 +216,7 @@ IPv4 and IPv6 are the old and the new kind of internet address. Most networks ha
 | C3 | No server at all | "No address", never "joined" | VM |
 | C4 | Odd answers of an address server, each kind that we know of, and 10,000 damaged ones | Joined, or "no address" within 75 s. No service starts again | VM |
 | C5 | The offered address is already taken | Declined, and joined with another one within 30 s | VM |
-| C6 | At renewal the server is gone, refuses, or is silent | The address is kept until its time is up; after a refusal a new one within 10 s | VM |
+| C6 | At renewal the server is gone, refuses, or is silent | Silent: kept until its time is up. A refusal: another address before that, as networkd hears one only once it asks every server (section 7) | VM |
 | C7 | IPv4 only; IPv6 only; IPv6 only with a translator; IPv6 announced but dead | Each named rightly within 15 s, and pages open within 5 s where they can. A program that speaks only IPv4 on an IPv6-only network is a known gap (section 7) | VM |
 | C8 | The router changes its range; two routers of different preference | The new address is used within 10 s; the preferred router carries the traffic | VM |
 | C9 | The name server is slow, the first one is dead, answers are cut short | Every name is found, the first within 6 s, the next ones within 1 s | VM |
@@ -279,7 +279,9 @@ We can do only what networkd can do, until we replace that piece. Our interface 
 - **Change a link's place without a gap in IPv6.** That link has no IPv6 route for up to 1.5 s, until the router has answered again.
 - **Keep the IPv6 addresses of today.** NetworkManager makes the lasting part of an address in another way. Each network sees another IPv6 address once, on the day of the change. The hardware address and the IPv4 address can stay.
 - **Know that a cable was plugged in at another place.** It asks for its old address first, is refused, and starts anew, which takes a moment.
-- **Come back from being killed without a trace.** It makes its addresses anew: IPv4 is away for a few hundredths of a second, IPv6 for 2 to 3 s.
+- **Hear a refusal at once.** When it renews an address it first asks its own server alone, and listens at its own address alone. A refusal is sent to everybody, so it is not heard. After seven eighths of the address's time it asks every server, hears the refusal, and has another address.
+- **Come back from being killed without a trace.** It makes its addresses anew: IPv4 is silent for about 1.4 s, IPv6 for about 3 s. Downloads go on: two of them lived through 20 kills.
+  - Most of the time without IPv4 is networkd looking whether another computer has the address already. That stays: without it, two computers can end up with the same address and neither works properly (C5).
 
 ### What was weighed against it
 
