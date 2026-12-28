@@ -601,6 +601,7 @@ pub(crate) fn after_batch(program: &Rc<Program>, batch: Left) {
             let Some(s) = s else { continue };
             share.is_animated = batch.is_animated && share.is_changed;
             share.landing.push(batch.landing.clone());
+            share.lost.push(batch.lost.clone());
             if share.is_changed && share.closes.is_none() && s.is_requested() && let Some(p) = &batch.presenting {
                 share.presenting.push(p.clone());
                 is_shown_by_one = true;

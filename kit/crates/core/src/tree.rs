@@ -172,7 +172,7 @@ pub struct Tree {
     /// Bumped on every change.
     pub rev: u64,
     effects: Vec<(About, Effect)>,
-    /// The keys of the nodes this batch has deleted ([`Tree::has_lost`]).
+    /// The keys of the nodes deleted since [`Tree::take_lost_keys`].
     lost_keys: HashSet<String>,
     /// The roots whose content changed since [`Tree::take_touched`], and [`ROOT`] for what is at
     /// the top in no root.
@@ -763,15 +763,10 @@ impl Tree {
         self.bump(id);
     }
 
-    /// A new batch of ops starts: what the one before deleted is forgotten.
-    pub fn start_batch(&mut self) {
-        self.lost_keys = HashSet::new();
-    }
-
-    /// Whether this batch deleted what was keyed `key`, and nothing is keyed so now: the focus
-    /// still names it until the next frame, and is on nothing.
-    pub fn has_lost(&self, key: &str) -> bool {
-        self.lost_keys.contains(key) && self.find_key(key).is_none()
+    /// The keys of the nodes deleted since the last call. Until the next frame the focus still names
+    /// one of them that had it, and is on nothing, if nothing else is keyed so now.
+    pub fn take_lost_keys(&mut self) -> HashSet<String> {
+        std::mem::take(&mut self.lost_keys)
     }
 
     /// The effects queued since the last call, in order, for a program that draws one root.
