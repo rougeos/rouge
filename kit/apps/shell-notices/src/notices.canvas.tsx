@@ -44,8 +44,24 @@ const MESSAGE = notice(7, {
 const CALL = notice(8, { app: "com.example.Chat", title: "Missed call from Ben", body: "", posted: MONDAY });
 const EARLIER_QUIT = notice(6, { kind: "appQuit", app: "com.example.Sketch", posted: MONDAY });
 
+// An app's words from right to left, beside English ones (T1889).
+const HEBREW = notice(9, {
+  app: "com.example.Chat", title: "מאיה", body: "ארוחת צהריים ב-12:00? במקום ליד הנהר יש שולחן בחוץ, וגם בן יבוא אם נסיים עד שתיים.",
+});
+const ARABIC = notice(10, { app: "com.example.Chat", title: "مكالمة فائتة من سامي", body: "اتصل بي عندما تستطيع." });
+
 const BANNERS: readonly NoticeView[] = [BATTERY, MESSAGE, QUIT];
+const RIGHT_TO_LEFT: readonly NoticeView[] = [MESSAGE, HEBREW, ARABIC];
 const GROUPS: readonly (readonly NoticeView[])[] = [[BATTERY], [MESSAGE], [CALL], [QUIT, EARLIER_QUIT], [LOW], [OUT], [CUT]];
+
+//
+// Props.
+//
+
+interface NoticesProps {
+  readonly banners: readonly NoticeView[];
+  readonly groups: readonly (readonly NoticeView[])[];
+}
 
 //
 // Style.
@@ -82,17 +98,23 @@ const Black = tiwi.view`
 
 const noop = () => undefined;
 
-const Notices: FC = () => (
-  <Layout>
-    <Screen>
-      {BANNERS.map(view => <NoticeBanner key={view.id} notice={view} testID={`banner-${view.kind}-${view.id}`} onOpen={noop} onExpire={noop} onClear={noop} />)}
-    </Screen>
-    <Fakes fakes={[fake(useNoticeList, () => ({ groups: GROUPS, open: noop, clear: noop }))]}>
-      <Black appearance="dark">
-        <NoticeList testID="notices" onOpened={noop} />
-      </Black>
-    </Fakes>
-  </Layout>
-);
+const Notices: FC<NoticesProps> = props => {
+  const { banners, groups } = props;
 
-export const DesktopNotices = entry("Banners and the column", () => <Notices />, { group: GROUP, padding: 24, background: "sunken" as const, size: [944, 808] });
+  return (
+    <Layout>
+      <Screen>
+        {banners.map(view => <NoticeBanner key={view.id} notice={view} testID={`banner-${view.kind}-${view.id}`} onOpen={noop} onExpire={noop} onClear={noop} />)}
+      </Screen>
+      <Fakes fakes={[fake(useNoticeList, () => ({ groups, open: noop, clear: noop }))]}>
+        <Black appearance="dark">
+          <NoticeList testID="notices" onOpened={noop} />
+        </Black>
+      </Fakes>
+    </Layout>
+  );
+};
+
+export const DesktopNotices = entry("Banners and the column", () => <Notices banners={BANNERS} groups={GROUPS} />, { group: GROUP, padding: 24, background: "sunken" as const, size: [944, 808] });
+
+export const RightToLeftNotices = entry("Words from right to left, beside English", () => <Notices banners={RIGHT_TO_LEFT} groups={RIGHT_TO_LEFT.map(view => [view])} />, { group: GROUP, padding: 24, background: "sunken" as const, size: [944, 808] });
