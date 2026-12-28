@@ -6,6 +6,8 @@
   starts it), changes that may be lost, little space and almost none, a battery about to run out;
 - a banner is at the top end under the bar, as wide as the design's; a press beside it reaches the
   window under it, and the keyboard stays where it was; it leaves after its time, but a critical one;
+- the desktop shows blurred behind a banner as far as it is painted, and where the compositor's blur is off the
+  banner is opaque;
 - what a banner showed is in the column under the tiles, reached and cleared with the keyboard;
 - nothing is shown while the screen is locked, and what came meanwhile is in the column after;
 - Do Not Disturb holds back all but the critical, and is still on after the program ended.
@@ -37,7 +39,7 @@ from atspi import Client, said  # noqa: E402
 from checks import check, failures  # noqa: E402
 from painter import COMPOSITOR, ask, near, pixel, png_rows, wait_for  # noqa: E402
 from shell import window  # noqa: E402
-from launcher import BUNDLE, Desktop, ask_ok  # noqa: E402
+from launcher import BUNDLE, OPAQUE, Desktop, ask_ok  # noqa: E402
 
 # Where the workflow's build job puts the stand-ins, beside the native module; else a checkout's own build.
 FAKES = next((folder for folder in (os.path.join(KIT, "target", "addon"), os.path.join(KIT, "system", "target", "release"))
@@ -368,6 +370,17 @@ def checks(n):
     time.sleep(8)
     check("notices.a-critical-banner-stays", bool(n.banners("spaceOut") and n.banners("battery")), {"banners": [b["id"] for b in n.banners()]})
     n.keep("banners-critical")
+    # Behind them the desktop is blurred, as far as they are painted (T2491).
+    told, seen = lambda: (d.app.call("window").get("material") or {}).get("banners") or {}, []
+    x, y, w, h = n.card_on_screen(n.banners("spaceOut")[0])
+    for on in (True, False, True):
+        ask(d.ctl, {"cmd": "set_material", "on": on})
+        wait_for(lambda: told().get("drawn") is on, 5, 0.02)
+        time.sleep(0.4)
+        seen.append((told(), pixel(d.picture(), x + 6, y + round(h / 2))))
+    (at, tint), (_, opaque), (_, again) = seen
+    check("notices.the-desktop-is-blurred-behind-a-banner", at.get("rects") == [[0, 0, 65536, 65536, 0]] and at.get("tint") == 0xD6 and tint != opaque
+          and near(opaque, OPAQUE) and again == tint, {"told": at, "tint": tint, "opaque": opaque, "again": again})
     n.power(State=1, WarningLevel=1)
     check("notices.power-takes-the-battery-notice-down", bool(wait_for(lambda: not n.banners("battery"), 5)), {"banners": [b["id"] for b in n.banners()]})
     n.space(free=50_000_000_000)

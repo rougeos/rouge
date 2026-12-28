@@ -76,6 +76,10 @@ interface NoticeCardProps {
   /** A field under the text, in place of the actions (a reply being written). */
   readonly footer?: ReactNode;
   readonly place: NoticeCardPlace;
+  /** A banner in a surface of its own: what is behind it is the desktop, which the compositor blurs,
+   *  as far as the card is painted (kit/docs/shell-surfaces.md, "The material"). Default: it is in a
+   *  window, over the window's own picture (the prototypes). */
+  readonly isOverDesktop?: boolean;
   readonly controls: NoticeCardControls;
   /** Default: at once. */
   readonly motion?: NoticeCardMotion;
@@ -112,8 +116,6 @@ const Card = tiwi(Column)`
     place: {
       banner: `
         w-[360px]
-        bg-material
-        backdrop-material
         border-hairline
         border-line-1
         shadow-menu
@@ -127,6 +129,16 @@ const Card = tiwi(Column)`
       column: `
         w-[360px]
         bg-surface-2
+      `,
+    },
+    behind: {
+      desktop: `
+        bg-chrome
+        translucent:bg-material
+      `,
+      window: `
+        bg-material
+        backdrop-material
       `,
     },
     critical: `
@@ -342,7 +354,7 @@ const Bare = tiwi(Row)`
 
 export const NoticeCard: FC<NoticeCardProps> = props => {
   const {
-    appName, title, body, time, tile, actions, picture, footer, place, controls, motion, isAnnounced, isCritical, isUnread, focusRef, testID,
+    appName, title, body, time, tile, actions, picture, footer, place, isOverDesktop, controls, motion, isAnnounced, isCritical, isUnread, focusRef, testID,
     onOpen, onClose, onAction, onPointerOver,
   } = props;
   const [isOver, setIsOver] = useState(false);
@@ -399,6 +411,7 @@ export const NoticeCard: FC<NoticeCardProps> = props => {
 
   return (
     <Card
+      isWindowMaterial={isOverDesktop}
       role={role}
       aria-label={t`${appName}: ${title}`}
       focusable={false}
@@ -415,6 +428,7 @@ export const NoticeCard: FC<NoticeCardProps> = props => {
       onKeyDown={hasFooter ? undefined : onKey}
       style={place === "banner" ? { transformOrigin: "top right" } : undefined}
       $place={place}
+      $behind={place !== "banner" ? undefined : isOverDesktop ? "desktop" : "window"}
       $critical={isCritical}
       $motion={motion}
     >
