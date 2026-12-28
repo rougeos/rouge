@@ -6,7 +6,7 @@ date: 2026-12-26
 decided_by: owner
 supersedes: []
 superseded_by: []
-refined_by: []
+refined_by: [D265]
 refines: []
 specs:
   - specs/02-desktop-environment.md
@@ -48,12 +48,10 @@ The owner chose the option and gave no reason beyond it. What the question had s
 
 ## Open
 
-- What a desktop behind may go on doing: music, a call, a download.
 - Whose apps are paused first when memory runs out.
 - How many people can be signed in at once.
-- Whether one person may sign another one out, and who.
 
-The page that settles them is T1939's.
+The page that settles them is T1939's ([several-people.md](../desktop/compositor/docs/proposals/several-people.md)). What a desktop behind may go on doing, and who may sign another person out, are answered since ([D265](D265-the-sound-of-a-desktop-behind-stops.md)).
 
 ## Links
 

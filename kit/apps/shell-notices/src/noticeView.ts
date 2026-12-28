@@ -1,6 +1,6 @@
 // A notice as it is drawn: its row made into words, in the language of this moment, with its app's
 // name and icon and what a press on it does.
-import { plural, select, t, type Text } from "@rouge-kit/intl";
+import { formatDate, formatTime, plural, select, t, type Text } from "@rouge-kit/intl";
 import type { AppIconFile } from "@rouge-kit/system";
 import type { NoticeCardAction } from "./noticeCard.tsx";
 import { CRITICAL, dataOf, type NoticeKind, type NoticeRow } from "./rules.ts";
@@ -37,24 +37,19 @@ export interface NoticeView {
 function timeOf(posted: number, now: number): Text {
   const then = new Date(posted);
   if (now - posted >= 6 * 24 * 60 * 60_000) {
-    const date = then.getDate();
-    const month = select(`${then.getMonth()}`, { "0": "Jan", "1": "Feb", "2": "Mar", "3": "Apr", "4": "May", "5": "Jun", "6": "Jul", "7": "Aug", "8": "Sep", "9": "Oct", "10": "Nov", other: "Dec" });
-    return t`${month} ${date}`;
+    return formatDate(then, { month: "short", day: "numeric" });
   }
   if (then.toDateString() !== new Date(now).toDateString()) {
-    return select(`${then.getDay()}`, { "0": "Sun", "1": "Mon", "2": "Tue", "3": "Wed", "4": "Thu", "5": "Fri", other: "Sat" });
+    return formatDate(then, { weekday: "short" });
   }
-  const hour = then.getHours() % 12 || 12;
-  const minute = `${then.getMinutes()}`.padStart(2, "0");
-  const half = then.getHours() < 12 ? "am" : "pm";
-  return t`${hour}:${minute} ${select(half, { am: "AM", other: "PM" })}`;
+  return formatTime(then);
 }
 
 function words(row: NoticeRow, appName: string): Pick<NoticeView, "title" | "body"> {
-  const { bytes = 0, percent } = dataOf(row);
+  const { bytes = 0, percent, network: name = "" } = dataOf(row);
   const isSmall = bytes < 1e9;
   const size = isSmall ? Math.round(bytes / 1e6) : Math.round(bytes / 1e8) / 10;
-  const unit = select(isSmall ? "mb" : "gb", { mb: "MB", other: "GB" });
+  const unit = isSmall ? t({ note: "Megabytes, after a number" })`MB` : t({ note: "Gigabytes, after a number" })`GB`;
   switch (row.kind) {
     case null:
       return { title: row.title || appName, body: row.body ?? "" };
@@ -66,6 +61,8 @@ function words(row: NoticeRow, appName: string): Pick<NoticeView, "title" | "bod
       return { title: t`Disk space is low`, body: t`${size} ${unit} is left. Delete files you no longer need.` };
     case "spaceOut":
       return { title: t`The disk is almost full`, body: t`${size} ${unit} is left. Apps may not be able to save your work.` };
+    case "joinFailed":
+      return { title: t`Couldn’t Join ${name}`, body: "" };
     case "battery":
       return {
         title: t`Battery is low`,

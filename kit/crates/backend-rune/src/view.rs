@@ -58,7 +58,9 @@ fn own_curve(n: &kit_core::tree::Node) -> Option<Curve> {
 /// (`presses`, 0 for a key and for assistive technology), and whether it came too early (signals.rs).
 pub(crate) fn press_mods(h: &Host, tx: &Tx, presses: u32) -> PressMods {
     let m = tx.mods();
-    PressMods { shift: m.shift, cmd: m.cmd, alt: m.alt, count: presses, early: crate::signals::early(h, tx, presses) }
+    // A shell surface is no window that a press brings forward.
+    let activating = crate::signals::is_activating(tx) && !crate::shell::active();
+    PressMods { shift: m.shift, cmd: m.cmd, alt: m.alt, count: presses, early: crate::signals::early(h, tx, presses), activating }
 }
 
 /// The environment a node resolves in and the curve its size and place follow, as `build` works
@@ -283,11 +285,17 @@ fn build_inner(h: &Host, id: NodeId, inh: &Inherited, env: Env, flow: Option<Cur
                 _ => ts.size,
             };
             let c = inh2.color.as_ref().map(|c| c.resolve(dark)).unwrap_or(theme::text(dark));
+            if let Some(share) = st.arc {
+                let stroke = p.stroke.unwrap_or(2.0);
+                crate::arc::element(id, share, &mut st, size, stroke, color(c))
+            } else {
+            crate::arc::saw_icon(id, &st);
             match &p.glyph {
                 Some(g) => rune::icon(icons::drawing(g, p.stroke.unwrap_or(2.0), p.filled), size).color(color(c)),
                 // No glyph: its room alone. A reader is told nothing of it: VoiceOver reads a row by the
                 // first thing in it, and said nothing for a sidebar's row without an icon.
                 None => el().size(size, size).role(role(Role::None)),
+            }
             }
         }
         Kind::Input => {
@@ -338,6 +346,11 @@ fn build_inner(h: &Host, id: NodeId, inh: &Inherited, env: Env, flow: Option<Cur
             }
             if let Some(edit) = h.editors.get(&id) {
                 crate::autocorrect::set_correcting(edit.model_id(), spelling == kit_core::props::Spelling::Correct);
+            }
+            // A word wider than a text area is cut where its line ends, as in a wrapping text: it
+            // ran past the edge, where it could not be read.
+            if p.multiline {
+                e = e.wrap_anywhere()
             }
             if !p.multiline {
                 e = e.single_line()
@@ -725,6 +738,10 @@ fn build_inner(h: &Host, id: NodeId, inh: &Inherited, env: Env, flow: Option<Cur
     let selects_initially = n.kind == Kind::Input && p.initial_selection.is_some();
     if listens_focus || n.kind == Kind::Input || is_kept {
         e = e.on_focus_change(move |h: &mut Host, on: bool, tx: &mut Tx| {
+            #[cfg(feature = "overlay-surfaces")]
+            if !crate::popups::is_focus_told(h, id, false, on) {
+                return;
+            }
             h.focus_moved(tx);
             // Once the keyboard has left it, it is switched off as any other.
             if !on && h.field_edits.kept == Some(id) {
@@ -752,6 +769,10 @@ fn build_inner(h: &Host, id: NodeId, inh: &Inherited, env: Env, flow: Option<Cur
     }
     if listens_within || is_dialog || is_menu {
         e = e.on_focus_within_change(move |h: &mut Host, on: bool, tx: &mut Tx| {
+            #[cfg(feature = "overlay-surfaces")]
+            if !crate::popups::is_focus_told(h, id, true, on) {
+                return;
+            }
             if is_menu {
                 h.focus_moved(tx);
             }
@@ -899,6 +920,12 @@ fn build_inner(h: &Host, id: NodeId, inh: &Inherited, env: Env, flow: Option<Cur
     if let Some((outer, _)) = boxed {
         e = reports_scroll(multiline_box(e, &n.key, &outer, forced_ring, &plan, p.matched.is_some(), dark), id, p)
     }
+    // The press that brings a window forward moves no caret, drops no selection and destroys
+    // nothing (D213); the renderer keeps it from all of those, on this element and inside it.
+    let is_text = matches!(n.kind, Kind::Text | Kind::Raw) && st.select == Some(true);
+    if (n.kind == Kind::Input || is_text || p.is_destructive) && !crate::shell::active() {
+        e = e.waits_on_activating_press(true)
+    }
     e
 }
 
@@ -983,6 +1010,8 @@ pub fn view(h: &Host, cx: &mut Cx<Host>) -> El {
     let (width, height) = cx.window_size();
     if !crate::shell::active() {
         crate::resized::seen(h.slot, cx, (width, height));
+        crate::app_size::seen(h.slot, cx);
+        crate::min_size::seen(h.slot, (width, height));
     }
     let mut env = Env {
         dark: h.program.dark_override.get().unwrap_or_else(|| cx.system_dark()),

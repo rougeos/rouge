@@ -202,7 +202,7 @@ pub fn batches() -> Vec<Value> {
             ["c", 9, "surface", {}],
             ["c", 10, "scene", {}],
             ["c", 11, "shell_surface", {}],
-            ["c", 12, "window", {"window": {"id": "main", "first_size": [800.0, 600.0], "content_size": {"width": 640.0, "height": 480.0}}}],
+            ["c", 12, "window", {"window": {"id": "main", "first_size": [800.0, 600.0], "size": [440.0, 175.0], "content_size": {"width": 640.0, "height": 480.0}}}],
             ["c", 13, "image", {}],
         ]}),
         json!({"ops": [
@@ -228,6 +228,7 @@ pub fn batches() -> Vec<Value> {
             ["ff", 1, 7],
             ["fp", 1, 8],
             ["pi", 1, 9],
+            ["hd", 10],
             ["rd", 8, 0, 2, [{"id": "r1"}]],
             ["sv", "width", 120.5],
             ["cm", {"menus": []}],
@@ -300,10 +301,10 @@ pub fn templates() -> Vec<Value> {
 /// Every event, with every word a field of it may hold. The fields that are left out at times are
 /// in one example and not in another.
 pub fn events() -> Vec<Event> {
-    let mods = PressMods { shift: true, cmd: true, alt: true, count: 2, early: Some("shown") };
+    let mods = PressMods { shift: true, cmd: true, alt: true, count: 2, early: Some("shown"), activating: true };
     let none = PressMods { count: 1, ..PressMods::default() };
     let zoom = |phase| Event::Zoom { id: 7, scale: 1.5, x: 1.5, y: 2.5, phase, wheel: true };
-    let track = |phase| Event::Track { id: 7, phase, x: 1.5, y: 2.5, w: 30.5, h: 40.5, dx: 5.5, dy: 6.5, canceled: false, input: 9, early: (phase == "up").then_some("focus") };
+    let track = |phase| Event::Track { id: 7, phase, x: 1.5, y: 2.5, w: 30.5, h: 40.5, dx: 5.5, dy: 6.5, canceled: false, input: 9, early: (phase == "up").then_some("focus"), activating: phase != "move" };
     let drag = |phase| Event::Drag { id: 7, phase, placed: [1.5, 2.5], room: [30.5, 40.5], canceled: false, input: 9 };
     let adjust = |step, limit, value| Event::Adjust { id: 7, step, limit, value };
     let mut all = vec![
@@ -340,6 +341,7 @@ pub fn events() -> Vec<Event> {
         Event::FocusPlace { ask: 8, rect: None, visible: None },
         Event::Presented { seq: 3, ms: 1.5 },
         Event::PresentedIn { ask: 9, shown: true },
+        Event::Handed { ask: 10, handed: true },
         Event::Error { message: "bad batch".into() },
         Event::Ping { seq: 3 },
         Event::Key { key: "a".into(), shift: true, cmd: true, alt: true, ctrl: true, repeat: true, root: None, early: Some("repeat") },

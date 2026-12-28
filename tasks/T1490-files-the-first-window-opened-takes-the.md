@@ -5,8 +5,8 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-24
-updated: 2026-12-26T19:05Z
-blocked: Check the two close orders when T1709 provides two browsers. Check restart with open windows on the image with T1684 and T1509.
+updated: 2026-12-28T03:51Z
+blocked: Waiting for two Files windows in T1709 to verify both close orders and a full restart with both windows open. The single-window sign-in check passed.
 parent: T423
 ---
 
@@ -74,3 +74,5 @@ Waits for the owner's answer on T423, question 1. The framework needs no change:
 - 2026-12-26T19:03Z checked: Files is closed with its last window and opened again: the window is where it was, with the size it had
 - 2026-12-26T19:03Z blocked: Check the two close orders when T1709 provides two browsers. Check restart with open windows on the image with T1684 and T1509.
 - 2026-12-26T19:05Z Also checked both Files suites on main 4995895dc in run 51990147267. All 74 native checks passed on each, including files-restore.back. The installed test PC result above covered closing a single window.
+- 2026-12-28T03:51Z OS confirmed that the installed desktop 45 session restored a single tall Files window in place after sign-out and sign-in. This covers one open window. T1709 is still needed to check both orders of closing two windows and to restore both after a restart.
+- 2026-12-28T03:51Z blocked: Waiting for two Files windows in T1709 to verify both close orders and a full restart with both windows open. The single-window sign-in check passed.

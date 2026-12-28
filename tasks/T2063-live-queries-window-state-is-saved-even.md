@@ -1,11 +1,11 @@
 ---
 id: T2063
 title: Live queries: window state is saved even when the disk is full
-status: in-progress
+status: done
 owner: t2063-state-room
 area: kit
 created: 2026-12-27
-updated: 2026-12-27T21:21Z
+updated: 2026-12-28T03:44Z
 ---
 
 ## Goal
@@ -26,7 +26,7 @@ Nothing special is built for backups.
 
 ## Done when
 
-- [ ] With the folder full, and with another program filling it, a running app and one that starts again keep 200 of 200 small writes, on our own kernel, with two connections in the app
+- [x] With the folder full, and with another program filling it, a running app and one that starts again keep 200 of 200 small writes, on our own kernel, with two connections in the app
 - [x] New rows are tried as well as changed ones, up to the size that is set aside, and what an app is told when it is used up
 - [x] The log is still there after every way an app ends: closed, killed, ended by the system, a clean end of its last window
 - [x] A power cut while the folder is full leaves a database that opens, and it is said how many of the last writes can be missing
@@ -98,3 +98,12 @@ Nothing special is built for backups.
 - 2026-12-27T20:48Z ea30eaedd read and joined to the forty-fifth's tree. On both types: 102 live-query tests, the two- and three-writer cases and the reading beside them on a really full volume, each new check red with its fault. What is left is the same trial on our own kernel, in the base's image.
 - 2026-12-27T21:21Z The repair for two connections is on main with 95865a3af. The whole run 52170767696 was read job by job on both processor types and macOS.
   - Open, item 1: the same trial on our own kernel, in the base's image. Not run: macOS, Bun.
+- 2026-12-28T02:39Z blocked: Built and on main. Left is the trial with a full disk on our own kernel, on an image that has it: the base's fifteenth.
+- 2026-12-28T03:44Z unblocked
+- 2026-12-28T03:44Z checked: With the folder full, and with another program filling it, a running app and one that starts again keep 200 of 200 small writes, on our own kernel, with two connections in the app
+- 2026-12-28T03:44Z The full-volume trial ran on a real computer with our own kernel, from the base's fifteenth image: 0 failed, every case.
+- 2026-12-28T03:44Z done
+
+## Result
+
+Window state and an app's small writes are kept when the disk is full: room is set aside, an app can ask whether the disk is full, and a power cut leaves a database that opens. Tried on both processor types and on a real computer with our own kernel.

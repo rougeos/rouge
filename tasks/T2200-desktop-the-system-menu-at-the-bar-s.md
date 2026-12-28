@@ -5,9 +5,7 @@ status: in-progress
 owner: t2200-system-menu
 area: kit
 created: 2026-12-27
-updated: 2026-12-27T23:27Z
-blocked: waiting for the owner's answer
-waiting: the owner
+updated: 2026-12-28T08:22Z
 preview: canvas kit/t2200-menu: System menu and the end of a session
 ---
 
@@ -48,6 +46,20 @@ On this Mac the preview may not get Control-Escape; Control and the period do th
 4. Not yet, see my note
 
 Lean: 1
+
+## Answer
+
+- 2026-12-28T06:00Z option 4: Not yet, see my note
+
+## Thread
+
+- 2026-12-28T06:00Z owner: Let's match the macOS order (Lock Screen with sign out, Sleep with Restart/Shut down).
+- 2026-12-28T06:01Z agent, iteration 1: The menu is in macOS's order: Sleep with Restart and Shut Down, Lock Screen with Sign Out
+  - Open the menu at the left: three groups. About and Settings stay together at the top (macOS has a line between them; say if you want it too)
+  - your turn: yes, or what to change, also for the question before a session ends and for the key
+- 2026-12-28T06:02Z agent: To see the new order, close the preview and press Open Preview again
+- 2026-12-28T06:18Z owner: Good. Ship it!
+- 2026-12-28T06:18Z agent: Thank you: the design is settled as it stands. Making it work on a real computer and checking it comes next; the coordinator decides when it lands
 
 ## Done when
 
@@ -91,3 +103,34 @@ Lean: 1
 - 2026-12-27T22:36Z asked: **The menu behind the mark at the far left, and what happens when you restart.** Today the mark opens nothing, and nobody can restart, shut down or sign out from the desktop. Open Preview shows a small desktop with the menu in its bar. The buttons under it change what is going on: nothing unfinished, one app at work, several, somebody else signed in. Then choose Restart, Shut Down or Sign Out in the menu. **The menu:** About This Computer, Settings, Lock Screen, Sleep, Restart, Shut Down, Sign Out. A row whose window does not exist yet is left out until it does. **When it asks.** With nothing unfinished, it acts at once, with no question. It asks only when an app is in the middle of something, such as copying photos: Wait lets the computer restart by itself once the app is done, and the bar shows that it is waiting. With somebody else signed in it asks for an administrator, as you decided, and says no more than "Marie is signed in". **How apps end.** The desktop first closes every window, as if you had pressed its close button. So an app of another maker can still ask whether to save a letter. Today such an app is simply ended, and the letter is lost. **The key.** Control-Escape opens this menu from anywhere, also over a full screen app. The arrows go through it, and Escape puts the cursor back where it was. Two other keys would do: Control-F2, which macOS uses for this, or a tap on the Command (Windows) key alone, which people from Windows know from their Start menu. I picked Control-Escape because it opened the Start menu before there was a Windows key, it is on every keyboard, and nothing opens by accident. On this Mac the preview may not get Control-Escape; Control and the period do the same there. (1: Yes, as drawn; 2: Yes, but always ask before Restart and Shut Down; 3: Yes, but another key (say which); 4: Not yet, see my note)
 - 2026-12-27T22:37Z Plan for closing windows before a session ends sent to the coordinator (read in the compositor's record.rs, restore.rs, decorations.rs, apps.rs; nothing built). The library's part (Menu's openRequest, the dialog with one button, with checks) waits for the coordinator's word that step 1 is on main.
 - 2026-12-27T23:27Z kit/t2200-end (from the forty-sixth's commit) at 1abcfd90c: the dialog with one button and Menu's openRequest, each with its check (a new part menu-key). Its full run and a hosted job with faults are going.
+- 2026-12-27T23:39Z The posted round is at 02e9bf9d1: the titles of an end that cannot happen or failed are shorter, since one did not fit its line. Drawn off screen (gh-52188997758); nothing else changed.
+- 2026-12-27T23:41Z kit/t2200-end at 1abcfd90c: with faults put back (gh-52188091859, clean run 0 failures) the checks of the one-button dialog and of the menu's key have each been seen to fail, but the one that no menu is there before the key. Escape needs both its routes cut. The branch's full run 52188059998 is still going.
+- 2026-12-27T23:55Z Step 1 is on main with f92f43261: the calls to sign out, restart, shut down and sleep, each answer with its own case, with a stand-in. The whole run 52187839185 was read job by job on both processor types and macOS, with none red.
+  - Nothing has met the real login service yet. The menu itself waits for the owner's answer to the round.
+- 2026-12-27T23:57Z To build into the client with the menu (from the base, T2221): a first call whose connection ends with no reply is "not known". Nothing is sent again by itself; the time in the service's README is waited out from the call, and then the person is offered to try again.
+  - The same holds after "ready", once the call is sent. Before the call is sent, an ended connection means that nothing was begun.
+- 2026-12-28T00:00Z Library part (dialog with one button, menu opened by a key) repaired after review: kit/t2200-end at 460063201.
+  - Escape leaves a switched-off lone button alone; a menu mounted with a pending request stays shut; the redundant isCancel is gone.
+  - Hosted job gh-52190599225: tsc, dialog-choice, menu-key, dialogs, dialog-height, 0 failures; each of three faults seen red. The full run 52188059998 passed on 1abcfd90c, before these repairs.
+- 2026-12-28T01:02Z The dialog with one button and the menu that a key opens are on main with 1df86d3c0. The whole run 52196525433 was read job by job on both processor types and macOS, with none red; the desktop's own run 52194160182 too.
+- 2026-12-28T01:13Z The library part is on main in the forty-seventh (1df86d3c0). The design branch kit/t2200-menu stays at 02e9bf9d1 without main merged while the owner's preview runs from it; main is merged at the next step after the owner's answer.
+- 2026-12-28T03:06Z priority: high
+- 2026-12-28T06:00Z answered: option 4 (Not yet, see my note)
+- 2026-12-28T06:01Z Owner, in the thread (2026-12-28): "Let's match the macOS order (Lock Screen with sign out, Sleep with Restart/Shut down)." Done: About, Settings | Sleep, Restart, Shut Down | Lock Screen, Sign Out.
+- 2026-12-28T06:07Z The reordered menu drawn off screen and looked at, light and dark: as macOS orders it (hosted job gh-52236247795, d7a7cc086; types pass).
+- 2026-12-28T06:18Z Owner, in the thread (2026-12-28T06:18Z): "Good. Ship it!" The design is right: the menu in macOS's order, the question before a session ends, windows closed first, Control-Escape.
+  - Entry "System menu and the end of a session" (Desktop/Menu bar), kit/t2200-menu at d7a7cc086.
+  - The design only: nothing on an image does this yet, and no checks of the menu are written.
+- 2026-12-28T06:25Z First hand-in begun on kit/t2200-menu: main merged (9b2ec1e0b); the menu offers Sleep and Lock Screen by the desktop's own calls (aaa4c6750). About This Computer is left out: Settings has no window yet. A refused sleep says nothing until the dialog of the second hand-in. Check job gh-52239191020 runs.
+- 2026-12-28T07:04Z priority: cleared
+- 2026-12-28T07:10Z The menu's Sleep and Lock Screen are checked in a headless session (gh-52244453796: rows and the lock's order pass; with a fault put back both turn red). Draft translations in seven languages. Next: Control-Escape in the compositor.
+- 2026-12-28T07:13Z Control-Escape written (c76207901): desktop/compositor/src/menu_key.rs gives the bar the keyboard and then the key, back after 250 ms with no menu; piece line `menu =`. Check job gh-52245878317 (compositor only, with two faults); not yet tried with the real bar.
+- 2026-12-28T07:16Z Coordinator's split: the menu without its key is on kit/t2200-first (3339289e6, main 651375f88 merged), its full run going. The key is on kit/t2200-key (c6e3f380a), with a check that drives the desktop's program under our compositor; job gh-52246330266.
+- 2026-12-28T07:31Z Run 52246093281 of the menu without its key: unit and clean-install red from the canvas importing a battery hook that moved on main, plus the dialog file's name and two unlisted white text colors in unit. Repaired (fcadd4452, on kit/t2200-check); plain tests and the catalog check pass locally; type-check and canvas snapshot run as hosted job gh-52248509836. Waiting for the run's other jobs before one push.
+- 2026-12-28T07:34Z Key into the menu bar, first job (gh-52246807753): the compositor's ten checks pass and both put-in faults go red (5 and 2). The real-bar check did not run: the piece's program does not get the inspect socket's variable, and clippy refused one conversion. Both repaired, the first piece's repair and main merged into kit/t2200-key; second job gh-52248923207.
+- 2026-12-28T07:36Z Repair of the first piece checked (hosted gh-52248509836: type-check, 1533 plain tests and the canvas snapshot pass) and pushed with main to kit/t2200-first, 78ea717fa; its full run started.
+- 2026-12-28T07:48Z With the real bar, Control-Escape opens the menu and Escape gives the window the keyboard back (gh-52248923207); the second Control-Escape left the menu open, because the menu claimed Escape without a modifier only. The menu now takes Control-Escape as Escape (one line in menuList, with a change entry); third job gh-52250883342.
+- 2026-12-28T07:56Z The first piece (the menu with Sleep and Lock Screen, without the key) is ready to land: kit/t2200-first 78ea717fa, run 52249313849 passed (arm64; x86_64 and macOS not run: nothing of theirs changed). Sent to the coordinator.
+- 2026-12-28T07:58Z The coordinator accepted the first piece (kit/t2200-first 78ea717fa) for the 54th build. Next: the key as its own piece, then the second half.
+- 2026-12-28T08:02Z Key into the menu bar: hosted job gh-52250883342 passes (CLI, clippy, pieces tests, the compositor's checks, three checks with the real bar) and both put-in faults turn red. Main merged and pushed to kit/t2200-key (bbc3015b3); full run started. Not in it yet: ending a choice of the app switcher (T2208, not on main).
+- 2026-12-28T08:22Z Key branch: main with the switcher and the new session rules merged; a case added that Control-Escape while an app is being chosen ends the choice and opens nothing (the switcher's modifier is held, so the key is not the menu's). Job gh-52255932219. The earlier full run on the key (52252783572) passed before this merge. Second half started on kit/t2200-ending: the client for Prepare and the call on the same connection, with five cases against a stand-in; two put-in faults made them fail.

@@ -2,10 +2,10 @@
 id: T497
 title: Onboarding — Resume setup from the answers already saved
 status: in-progress
-owner: apps-t497
+owner: apps-coordinator
 area: apps
 created: 2026-12-22
-updated: 2026-12-27T23:36Z
+updated: 2026-12-28T08:14Z
 blocked: Waiting for the owner to compare the top bars and shorter setup flow in iteration 4.
 waiting: the owner
 parent: T118
@@ -248,3 +248,9 @@ Follow D501 and T461. Coordinate with OS and Kit on which answers can be collect
 - 2026-12-27T23:32Z The OS draft dc347a933 now includes a disk ID for every Windows warning. T2245 checks the two generated 256 GB disks and a stale list. If the list lacks an ID, refresh it once and keep the plan. If it is still missing, ask for a new plan and review it again.
 - 2026-12-27T23:36Z The T2244 private import patch works with the Kit T2218 package at d5ebc960d. The standard bar uses the shared controls. Five imports still belong to the example. Keep soft controls in the comparison until the owner chooses. Check appearance and motion after review.
   - The T2245 trial matched the installer warnings to the two unnamed drives or just the second. A fresh list resolved a single change without losing the plan. A second replacement required another plan and confirmation. These were simulator results.
+- 2026-12-27T23:58Z Kit expects to land @rouge-kit/lock-look in the next joint group. Its exports differ from the T2244 draft. At integration, check the landed index before replacing the local styling.
+  - Kit’s Bluetooth proposal covers initial setup without a wired keyboard or pointer. Keep it for review when the base service is available. No pairing behavior is decided here.
+- 2026-12-28T01:15Z T2264 confirmed the T2244 draft works unchanged against the landed public appearance exports. The five remaining sample imports supply demonstration content and scenery. The soft bar remains a design option. No preview changed.
+- 2026-12-28T02:51Z assigned: apps-coordinator
+- 2026-12-28T08:14Z D453 allows setup to call CheckInternet once after the person chooses a network. Use Kit’s sign-in window (T2161) if required. Asked Kit to include the setup caller. Check the image for T751 first.
+  - A connection alone cannot establish internet access. Wait for a confirmed result before showing Online. Sign-in on an already configured computer makes no check.

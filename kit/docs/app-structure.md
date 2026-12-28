@@ -300,7 +300,7 @@ effect, so that a component that goes away takes its handler with it:
 
 - **Several handlers may be registered.** All are called; the process ends when all have
   settled (a handler may return a promise) or **200 ms** after the event, whichever comes first,
-  whatever the app is doing then. A handler that throws or rejects is named in one line of the
+  whatever the app is doing then, but a write of its database (below). A handler that throws or rejects is named in one line of the
   app's log and does not stop the others. A handler that is still running at the bound is not
   told: the process ends. The framework's log says so in one line. (With the app on the drawing
   thread, `KIT_THREAD=interface`, a handler that never returns holds the thread that would end
@@ -311,6 +311,13 @@ effect, so that a component that goes away takes its handler with it:
   termination, hang-up or interrupt signal, as at the end of a session, an update restarting it,
   a terminal closed or Ctrl-C). D501 tells the first from the other two: an explicit close
   retires the window from the open set, a quit or a restart keeps it.
+- **A write of the app's database is waited for.** A transaction or a single write of
+  `@rouge-kit/live-query` that is under way, or waits for another's lock, as the process is told to
+  end is committed first, however it ends: **4 s** from the event at most, the app's window gone
+  meanwhile (but with the app on the drawing thread, where the write holds the window too). It holds the app's thread, so `onClosing` runs after it, with its 200 ms from then.
+  One that takes longer is cut off, whole, with one line in the log. Not waited for: files being
+  copied, a database the app opened by other means, a Rust app's own writes, and a write the app
+  has only planned (a timer): that one is `onClosing`'s.
 - **What the app has asked of another goes out first.** A `startApp`, `openFile` or other request
   of `@rouge-kit/apps` that opens or starts an app, still under way, is waited for, with the window
   gone: **3 s** from the event at most, the handlers' time within it, and one line in the log if it
@@ -685,6 +692,24 @@ in a thread of its own ([threads.md](threads.md)); a slow frame does.
 
 A whole one is `packages/components/test/app/severalWindows.tsx` (`Question`).
 
+## The first click in a window behind
+
+The click that brings a window forward acts as any other (D213), with two exceptions that the framework
+makes by itself:
+
+- on text (a field, or text that can be selected) it moves no caret, drops no selection and moves no focus;
+- on a control marked `isDestructive` it does nothing.
+
+So an app marks each button that destroys something (`Button`, `IconButton`, `Pressable`, `CommandButton`;
+`Dialog`'s `isDestructive` marks its confirm button). It writes no rule of its own. A right click opens its
+menu at once, on these too.
+
+How the framework knows which press it was: macOS says it of each press; on our Wayland desktop the
+compositor's order does (the press is sent before the window gets the keyboard), also when the app was too busy
+to read the two apart. Another Linux desktop may give the keyboard before the click, and X11 has no such order:
+there such a press can count as an ordinary one, and act. A press's event says whether it was that click
+(`isActivating`), for an element of the app's own that must treat it otherwise.
+
 ## The window's first size and its title bar
 
 An app states them in its declaration, beside its minimum size (T561;
@@ -728,9 +753,35 @@ design is [proposals/window-content-size.md](proposals/window-content-size.md)):
 - **An open window keeps its size** when its document is replaced, also by a `<Window>` with another
   `key` rendered in the same commit: that is the same window. One that closed and is rendered again
   is a new window, with its own first size.
-- Which size a window opens at, the first that is given: `--size`, `initialSize` (below),
-  `initialContentSize`, `size` in the declaration, the framework's default. Over all but `--size` goes the size that
-  the desktop kept for the window ("A window that is opened again is where it was").
+- Which size a window opens at, the first that is given: `--size`, `size` (below), `initialSize`,
+  `initialContentSize`, `size` in the declaration, the framework's default. Over all but `--size` and the
+  window's `size` goes the size that the desktop kept for the window ("A window that is opened again is where
+  it was").
+
+### A window that changes size while it is open
+
+Take `initialSize` for a window that only opens at a size the person chose before. Take `size` for one that
+changes form while it is open, such as a save dialog that opens out to browse (T2309).
+
+```tsx
+// `kept` is the size of the Browse form, from `onResizeEnd`.
+<Window parent={parent} isModal={isModal} isRestorable={false}
+  size={isSimple ? { width: 440, height: isReplacing ? 288 : problem ? 197 : 175 } : kept ?? { width: 980, height: 600 }}
+  minSize={isSimple ? { width: 440, height: 120 } : { width: 680, height: 360 }}
+  onResizeEnd={isSimple ? undefined : keep} onClose={cancel}>
+```
+
+- **The value counts.** A new object with the same width and height is no change. When the value changes,
+  the open window takes it: the same window, with the same content, parent and focus.
+- **It is never told as `onResizeEnd`.** The person may resize the window all the same, and keeps their size
+  until the app gives another value. What to keep, and for which form, is the app's: in the example the
+  desktop keeps nothing, since the window is not restored.
+- **The minimum changes in the same render**, where one form is smaller than another's.
+- **It is held to the screen's room and the smallest size.** While the window is maximized, tiled or full
+  screen nothing happens; the last value counts once it floats again.
+- **The top edge and the horizontal middle stay.** On Wayland this is the desktop's to do: ours does it for a
+  window with a `parent`, and leaves the top left of any other where it is.
+- There is no animation.
 
 ### A window that opens at the size it kept
 

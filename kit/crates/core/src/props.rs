@@ -322,6 +322,9 @@ pub struct WindowProps {
     /// The size it is first shown at (`initialSize`), its width and height in points; over
     /// `content_size`. What counts is what it says when it is shown.
     pub first_size: Option<(f32, f32)>,
+    /// The size the app gives it (`size`): at its first showing, over `first_size`, and whenever
+    /// the value changes.
+    pub size: Option<(f32, f32)>,
     /// The size its content has, for its first size (`initialContentSize`;
     /// docs/proposals/window-content-size.md).
     pub content_size: Option<crate::backend::ContentSize>,
@@ -344,7 +347,7 @@ pub struct WindowProps {
 /// Without the handle: whoever has it can hold that window, so it is in no log.
 impl std::fmt::Debug for WindowProps {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        let WindowProps { id, title, loading, closable, minimizable, first_size, content_size, min_size, tells_late_size, parent, modal, restorable } = self;
+        let WindowProps { id, title, loading, closable, minimizable, first_size, size, content_size, min_size, tells_late_size, parent, modal, restorable } = self;
         f.debug_struct("WindowProps")
             .field("id", id)
             .field("title", title)
@@ -352,6 +355,7 @@ impl std::fmt::Debug for WindowProps {
             .field("closable", closable)
             .field("minimizable", minimizable)
             .field("first_size", first_size)
+            .field("size", size)
             .field("content_size", content_size)
             .field("min_size", min_size)
             .field("tells_late_size", tells_late_size)
@@ -371,6 +375,7 @@ impl Default for WindowProps {
             closable: true,
             minimizable: true,
             first_size: None,
+            size: None,
             content_size: None,
             min_size: None,
             tells_late_size: false,
@@ -555,6 +560,9 @@ pub struct Props {
     /// A panel beside the work (Quick Look): a press on it stops at it and leaves the keyboard
     /// focus where it is, also a press on a control in it that takes no focus.
     pub floating_panel: bool,
+    /// A press on it destroys something (a delete's button): the press that brings its window
+    /// forward does nothing to it (D213).
+    pub is_destructive: bool,
     /// This element's background is the material of its window or shell surface: where the platform
     /// blurs what is behind it (our compositor), it is asked to do so behind this element's
     /// rectangle, cut to the window's corners or, in a shell surface, to the element's own, and

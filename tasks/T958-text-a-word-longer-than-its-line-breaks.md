@@ -5,7 +5,8 @@ status: in-progress
 owner: t251-fonts
 area: kit
 created: 2026-12-23
-updated: 2026-12-27T21:44Z
+updated: 2026-12-28T02:39Z
+blocked: The page is written. Whether we take hyphenation patterns, which stand under other licenses, is asked when a German text first needs one.
 ---
 
 ## Goal
@@ -65,3 +66,4 @@ The first step is a page on what exists, with no code: which dictionaries there 
 - 2026-12-25T07:02Z blocked: Nobody is working on this now. The first step (the hyphen at a soft hyphen) is on main in 4d3f412be. What is left is the decision on hyphenation patterns, which waits for a second language: the coordinator closes this task or keeps it until then.
 - 2026-12-27T21:44Z unblocked
 - 2026-12-27T21:44Z The second language is decided (D262). The patterns are data under other licenses, which is the owner's call. It is asked when a German text needs it; until then lines break at soft hyphens and spaces.
+- 2026-12-28T02:39Z blocked: The page is written. Whether we take hyphenation patterns, which stand under other licenses, is asked when a German text first needs one.

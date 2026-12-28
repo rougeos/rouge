@@ -117,7 +117,7 @@ struct Stats {
 
 impl Entering {
     /// Whether the next frame differs from this one for the window.
-    fn runs(&self, id: u64) -> bool {
+    pub(crate) fn runs(&self, id: u64) -> bool {
         self.held.is_none() && self.windows.iter().any(|e| e.id == id)
     }
 

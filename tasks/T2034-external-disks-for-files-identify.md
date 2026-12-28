@@ -1,13 +1,11 @@
 ---
 id: T2034
 title: External disks for Files — Identify accessible volumes and safely eject a whole device
-status: in-progress
+status: done
 owner: t2034-external-disks
 area: os
 created: 2026-12-27
-updated: 2026-12-27T21:34Z
-blocked: waiting for the owner's answer
-waiting: the owner
+updated: 2026-12-28T09:04Z
 parent: T2031
 ---
 
@@ -19,13 +17,16 @@ Please assess the existing disk service and session permissions with Kit. Provid
 
 ## Choice
 
-Four rules for external disks: USB sticks, memory cards, disks in a case. A trial on the system is done, and I need your word before Files can use it.
+External disks: yes, two people can use one at the same time. Shall it work like that?
 
-When a disk opens (by itself, or when you click it) is a question of its own, in T2036.
+Today's trial version lets only one person at a time use a disk. I had recommended that so nobody else can read your stick. But a Mac and Windows let everybody who is signed in use it, and whoever sits at the computer can hold the stick in their hand anyway. So I change my recommendation.
 
-a) Whose is a disk when two people are signed in?
-Example: Ann opens a USB stick and copies a film to it. Then Bob comes to the front while Ann stays signed in.
-Recommended: a disk is nobody's until somebody opens it. Then it is theirs until it is closed. Bob sees "in use by Ann", and can neither read it nor eject it. Ann's copy goes on.
+a) Two people and one disk.
+Example: Ann opens a USB stick and copies a film to it. She stays signed in, and Bob comes to the computer.
+Recommended: Bob sees the stick, clicks it and uses it too. Ann's copy goes on.
+- Bob gets nothing without that click. As long as he has not opened the disk while sitting at the computer, none of his apps can read it.
+- Eject is for the whole disk. If Ann's copy still runs, Bob reads "Ann is still using this disk", and nothing is cut off.
+- It has to be built first. Until then the one who opened the disk has it alone.
 
 b) A disk that holds files of other people.
 Disks from a Linux computer remember who owns each file. A stick in the usual format does not, so this is rare.
@@ -36,18 +37,22 @@ Example: a photo app asks for a folder, and you pick the top of the stick.
 Recommended: not in the first version. Any folder on the disk, yes. The reason: an app that holds the whole disk also holds everything you put on it later, for other purposes.
 
 d) Erasing and formatting a disk.
-Recommended: not in the first version of Files, and closed to every program until we have designed it well. Today the Linux part under it lets any program of yours outside a sandbox erase a stick without asking. That is closed in any case.
+Recommended: not in the first version of Files. No program can do it until we have designed it well.
 
-1. All four as recommended
-2. I answer point by point
+1. All four as recommended: two people can use a disk together
+2. One person at a time, the rest as recommended
 3. Let an app have a whole disk too, the rest as recommended
 
 Lean: 1
 
+## Answer
+
+- 2026-12-28T08:27Z option 1: All four as recommended: two people can use a disk together; That works for now. But for the whole "only available after click", we'll have to see how that feels in practice. Agents might want access without needing the user to click first. We also need to decide how an app requests access to an external drive.
+
 ## Done when
 
-- [ ] Tell Apps and Kit which operations and access are available on the image, what changes for each attachment and how to handle an interrupted request.
-- [ ] Demonstrate with disposable media that a busy or partly unmounted disk cannot report a successful eject and a stale request cannot target a replacement. Check removal and reconnect, including read-only media.
+- [x] Tell Apps and Kit which operations and access are available on the image, what changes for each attachment and how to handle an interrupted request.
+- [x] Demonstrate with disposable media that a busy or partly unmounted disk cannot report a successful eject and a stale request cannot target a replacement. Check removal and reconnect, including read-only media.
 
 ## Log
 
@@ -234,3 +239,92 @@ Lean: 1
   - An eject says "done" only if the disk's count of errors is known and the same as at the opening, and nobody else can use the disk meanwhile.
   - One person can have eight requests under way, not more.
   - Left: the test on an image (G29, running), then the fifteenth joint branch.
+- 2026-12-27T22:57Z G29 on an image (run 52174586577): 169 of 170 rows as wanted, `lint (sources)` green.
+  - The red row was the test's own: it read a card's entry in the file a moment before the card's volumes were known. It waits for them now, as the other cases do.
+  - G29 runs again alone, in run 52184545837.
+- 2026-12-27T23:12Z Merged into the fifteenth joint branch; its full run is going, with the test of external disks in it.
+  - One small repair follows for the sixteenth: a disk that was just put in may say "not readable" for a moment, before its partitions are known.
+- 2026-12-27T23:15Z On base/external-disks-2, from the fifteenth joint branch: a disk that was just put in is not to be called "not readable" before its partitions are known.
+  - G29 reads the file from the first moment on now. It runs first against the service as it was, to show the rows red; the service's change and its unit tests come meanwhile.
+- 2026-12-27T23:19Z The disk service shows a disk once its partitions are known; one that is shown already stays as it was while they are looked for anew. After five seconds it is shown as it is known.
+  - 52 unit tests pass, and each of the ten new conditions was taken away once: a test was red for every one.
+  - It goes on an image as soon as the run with the service as it was (52186737079) has ended. The interface is as it was.
+- 2026-12-28T00:24Z The joint branch's full run (52185682085) turned S1 red: it asked that udisks2 had not run when the start had finished, and the disk service now asks it with the first sign-in, as meant. S1 asks the promise that holds: no unit of the start wants udisks2, only a person's manager wants the disk service, and neither ran before somebody signed in. Being run on the same images.
+- 2026-12-28T00:27Z G29 on the landing's head (run 52184545837) is green, all 171 rows. The card reader's case is proven both ways: without its driver at the service's start the card is listed and cannot be opened, with it it can.
+  - The new G29 against the service as it was (run 52186737079) is red where it should be: a card is called not readable first and has its volume then, when it is put in and when its partitions are looked for anew.
+  - Other rows were red in that run for a fault in the test itself (a function's name used twice); it is repaired. The service's change goes on an image now.
+- 2026-12-28T00:48Z S1 now allows one second between the disk service and the sign-in that wants it; green on the joint branch's images (run 52195258606): signed in, the disk service 18 ms later, udisks 45 ms after that.
+  - On a computer that shows the sign-in screen the disk service starts with that screen, whose user has a service manager too. The performance spec says so.
+- 2026-12-28T01:00Z G29 with the service's change is green on an image, all 174 rows (run 52195001939, base/external-disks-2 at 29d347749).
+  - From the first moment on, the file has one reading of a card: the volume that is there, also while its partitions are looked for anew. An empty card is still called not readable.
+  - The branch is ready for the sixteenth joint branch, which has the full run.
+- 2026-12-28T01:01Z Read by the OS coordinator, whole: base/external-disks-2 at 29d347749, accepted. It lands with the sixteenth joint branch.
+  - A disk that was just put in is in a person's file once its partitions are known, five seconds at the most; one that is shown already stays as it was meanwhile. G29 is green with it, 174 rows (run 52195001939), and red with the service as it was (run 52186737079).
+- 2026-12-28T01:23Z G29 was red once on the joint branch's image: a stick pulled out in the middle of an eject. The eject said `failed` and not `gone`, which is as true.
+  - But the entry of the same disk in `vanished` said that nothing was being written. After an eject that failed, that is not known. It is the service, not the test alone; the coordinator has the finding, and nothing is built yet.
+- 2026-12-28T01:26Z A stick pulled out during an eject: the test takes both orders now, each only as a whole (base/disks-cut). Three runs of G29 side by side are started.
+- 2026-12-28T01:29Z Apps' reading of the interface (T2269): the state file says how the last eject ended, not which opening it belonged to. Files keeps the disk's warning apart from a copy's result. No change now.
+  - Told to Apps and Kit: the stricter words of `was_writing` that come with the sixteenth joint branch.
+- 2026-12-28T01:36Z The service's half is written: a disk that goes after an eject that did not end done is told as 'not known whether something was still to be written', however much later, also over a restart of the service; and an open volume stays open until its disk has gone.
+  - 54 unit tests are green; each of 66 rules taken away once makes a test red. It is pushed once the three runs of the test have ended.
+- 2026-12-28T01:44Z The test for a stick pulled out during an eject ran three times: right in all three. One of the three runs is red for another row: a disc that had just been put in was called 'not readable' for a moment, and opened without trouble 0.2 s later.
+  - The service's change is pushed (base/disks-gone) and builds an image for G29.
+- 2026-12-28T01:45Z On main with the fifteenth joint branch, after a full run (52198118399) in which G29 alone was red.
+  - A stick pulled out in the middle of an eject can end in two true ways, `gone` or `failed`; the test took one. It takes both now, each only as a whole (440d0683a).
+  - The test was then run three times: green twice, red once on another row. A disc that had just been put in was shown as not readable for a moment, and opened 0.2 s later.
+  - That moment is known for cards and told to Files; its repair, for discs too, comes with the sixteenth.
+  - The owner's four answers are still open.
+- 2026-12-28T01:45Z The disc that is called not readable for a moment is repaired in the same change (coordinator): a disk or a disc is shown once what is on it is known. First: what tells that it is not known yet.
+- 2026-12-28T01:47Z The disc's test watches from the first moment on now: the disc put in five times, its drive plugged in three times. It runs twice on the image before the repair, to see the order of the events.
+- 2026-12-28T02:09Z Seen in the events: a drive plugged in with a disc has a new number at once, and what is on the disc comes one event later. On the image before the repair the file called it not readable in 2 of 6 tries.
+  - Repaired: a disk is shown once what udisks says is about its present number, five seconds at the latest. 55 unit tests are green.
+  - Pushed (base/disks-gone); it builds an image, and G29 runs on it five times.
+- 2026-12-28T02:21Z Two outside readings of the change are judged. Nothing is wrong in what was repaired; eight neighbours of it are taken in one round, each with a unit test.
+  - The image that is being built runs to its end first.
+- 2026-12-28T02:21Z Both outside readers have read the repair for a disk that is pulled out and for a disc that comes with its drive. Eight neighbouring points are taken, in one round:
+  - what a person is told after an opening that failed half way, or a disk pulled while it is being opened
+  - an error of the last writing is kept before anything else is done
+  - a card or disc that was changed is shown only when what is known is really its own
+  - a disk that looked not ready just before the five seconds were over is looked at once more
+  - The sixteenth joint branch waits for it.
+- 2026-12-28T02:28Z The eight neighbours are written, each with a unit test; 60 are green.
+  - The number of the disk is read from the links that systemd's rules give each disk, in place of a line of our own. A run on the older image shows whether udisks hands them on for a stick, a card and a disc.
+- 2026-12-28T02:40Z The image hands on the links: a stick, a card and a disc each come with their own number, partitions too. So our own line in the rules is dropped.
+  - The disc's test opened the tray in a way that this virtual drive does not hold to. It is opened by udisks now, and a run on the older image tries that.
+- 2026-12-28T02:54Z The disc's test works: opened by udisks, the tray gives a new disc each time, and all eight readings were right on the older image.
+  - The round is committed locally, 61 unit tests and the source checks are green. It is pushed when the image run in progress has ended.
+- 2026-12-28T03:04Z The first image with the new service: 176 of 178 rows of G29 are right, the card, the disc and the disk that is cut off among them.
+  - The two others are the disc's test itself, which opened the tray in the wrong way. That is corrected.
+  - The round is pushed as ea4c0bec2 and its image builds. G29 follows five times on it.
+- 2026-12-28T03:04Z Correction: 177 of the 178 rows were right. The other red line was a message of the test about the tray, not a row.
+- 2026-12-28T03:15Z Each of the service's 91 rules was taken away once: each time a unit test is red. Two rules had none and have one now; 62 tests are green.
+- 2026-12-28T03:42Z The image of ea4c0bec2 is built and its G29 is green, all 178 rows: the first of five. The other four run side by side on it.
+- 2026-12-28T04:00Z G29 is green five times out of five on the image of the round, with all 178 rows each time.
+  - A card or a disc was never shown as one that cannot be read first: 15 card rows, 15 closings of the tray and 25 plug-ins.
+  - Part B is ready for review at 94ff230c6. After the image's commit it adds two unit tests and nothing else.
+- 2026-12-28T04:03Z checked: Demonstrate with disposable media that a busy or partly unmounted disk cannot report a successful eject and a stale request cannot target a replacement. Check removal and reconnect, including read-only media.
+- 2026-12-28T04:07Z Read whole and accepted; G29 passed five times out of five on the new image. Merged into the sixteenth joint branch, whose full run is 52221675647.
+- 2026-12-28T04:18Z Part B is accepted and merged into the sixteenth. Next: Kit's trial of its disk client against the real service on an image, with a virtual stick.
+- 2026-12-28T04:20Z Kit's trial is bundled from main at daccc5323, and Kit's arm64 module of the same day is at hand (run 52211272587; nothing that this client uses has changed between the two).
+  - It runs on a local aarch64 machine of the sixteenth's image, with one virtual stick, as the person at the screen.
+  - Waiting for that image: the job began at 04:07Z and usually takes a good hour.
+- 2026-12-28T05:15Z Kit's trial of its client passed against the real service, all four checks, on a stick with FAT and on one with exFAT.
+  - The image is the sixteenth's (run 52221675647, aarch64) on a local machine, the client is main's daccc5323, the native module is of run 52211272587.
+  - The file that the trial wrote was whole on the exFAT stick after the eject.
+  - It stays a check by hand: it needs a bundle and a module that the repository does not hold. How it is run is in os/docs/external-disks.md, on base/disks-gone.
+- 2026-12-28T06:04Z priority: high
+- 2026-12-28T06:04Z On main with the sixteenth joint branch: a disk appears once its partitions are known, and a disk that is pulled out while open is told as such.
+- 2026-12-28T06:26Z answered: option 2 (I answer point by point); Can't two people access the disk at the same time?
+- 2026-12-28T06:29Z asked: External disks: yes, two people can use one at the same time. Shall it work like that? Today's trial version lets only one person at a time use a disk. I had recommended that so nobody else can read your stick. But a Mac and Windows let everybody who is signed in use it, and whoever sits at the computer can hold the stick in their hand anyway. So I change my recommendation. a) Two people and one disk. Example: Ann opens a USB stick and copies a film to it. She stays signed in, and Bob comes to the computer. Recommended: Bob sees the stick, clicks it and uses it too. Ann's copy goes on. - Bob gets nothing without that click. As long as he has not opened the disk while sitting at the computer, none of his apps can read it. - Eject is for the whole disk. If Ann's copy still runs, Bob reads "Ann is still using this disk", and nothing is cut off. - It has to be built first. Until then the one who opened the disk has it alone. b) A disk that holds files of other people. Disks from a Linux computer remember who owns each file. A stick in the usual format does not, so this is rare. Recommended: open the disk and show what the rights on it allow. We never change the owners on it, because the disk may go back to where it came from. c) May an app get a whole external disk? Example: a photo app asks for a folder, and you pick the top of the stick. Recommended: not in the first version. Any folder on the disk, yes. The reason: an app that holds the whole disk also holds everything you put on it later, for other purposes. d) Erasing and formatting a disk. Recommended: not in the first version of Files. No program can do it until we have designed it well. (1: All four as recommended: two people can use a disk together; 2: One person at a time, the rest as recommended; 3: Let an app have a whole disk too, the rest as recommended)
+- 2026-12-28T06:30Z checked: Tell Apps and Kit which operations and access are available on the image, what changes for each attachment and how to handle an interrupted request.
+- 2026-12-28T06:30Z The owner asked whether two people can use a disk at the same time. They can, as on a Mac, and the question is in the inbox again with that as the recommendation.
+  - Today's service gives a disk to the person who opened it first. That stays until the owner has answered.
+  - How it would be built goes into the page of T2305. Item 1 is ticked: Apps and Kit were told with the sixteenth's landing.
+- 2026-12-28T08:27Z answered: option 1 (All four as recommended: two people can use a disk together); That works for now. But for the whole "only available after click", we'll have to see how that feels in practice. Agents might want access without needing the user to click first. We also need to decide how an app requests access to an external drive.
+- 2026-12-28T08:28Z The owner's rules are recorded as D456. Two people at one disk is built with T2305. How an app asks for a drive, and an agent without a click, is T2332. The service itself is on main.
+- 2026-12-28T08:28Z done
+- 2026-12-28T09:04Z priority: cleared
+
+## Result
+
+The disk service that Files uses is on main, and the owner's four rules are recorded (D456). Two people at one disk goes on in T2305, an app's own request for a drive in T2332.

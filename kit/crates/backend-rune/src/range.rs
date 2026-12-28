@@ -69,7 +69,8 @@ pub(crate) fn range_control(mut e: El, id: NodeId, p: &Props) -> El {
             if is_tracked {
                 // Let go: a menu held open chooses by it.
                 let early = if phase == "up" { crate::signals::early(h, tx, 1) } else { None };
-                emit(Event::Track { id, phase, x, y: d.y, w: d.w, h: d.h, dx, dy: d.dy, canceled, input, early });
+                let activating = phase != "move" && crate::signals::is_activating(tx) && !crate::shell::active();
+                emit(Event::Track { id, phase, x, y: d.y, w: d.w, h: d.h, dx, dy: d.dy, canceled, input, early, activating });
             }
             tx.live_only();
         });

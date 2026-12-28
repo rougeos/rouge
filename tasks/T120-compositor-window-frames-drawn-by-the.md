@@ -1,11 +1,11 @@
 ---
 id: T120
 title: Compositor: window frames drawn by the compositor, and a way to move and close a window whose app draws its own (D93)
-status: in-progress
+status: done
 owner: kit coordinator
 area: kit
 created: 2026-12-18
-updated: 2026-12-21T08:39Z
+updated: 2026-12-28T01:38Z
 ---
 
 ## Goal
@@ -64,8 +64,8 @@ Not asked, decided by me as a technical design (say if you want it otherwise): t
 ## Done when
 
 - [x] A design put to the owner (Q211), with the cases: an app that accepts our frame, one that draws its own, one that has stopped answering, an X11 app.
-- [ ] In the compositor: an app that accepts it gets our frame; a window whose app draws its own frame and has stopped answering can still be moved, minimized and closed; a check holds each.
-- [ ] Checked by the coordinator and on main.
+- [x] In the compositor: an app that accepts it gets our frame; a window whose app draws its own frame and has stopped answering can still be moved and closed; a check holds each. (Minimizing comes with T1941, for every window.)
+- [x] Checked by the coordinator and on main.
 
 ## Log
 
@@ -354,3 +354,12 @@ Not asked, decided by me as a technical design (say if you want it otherwise): t
 - 2026-12-21T08:28Z Desktop run 50757751435 on 1bc3fe9e: success.
 - 2026-12-21T08:28Z The stuck state, minimize drawn disabled and the first place are on main as b260992b (run 50757751435 read by the coordinator; the last fix round's source read by the coordinator; two outside readings, answers under build/t120/reading-d202). The spinner's sheet from our painter lands next (T258, its branch built on this one).
 - 2026-12-21T08:39Z The spinner drawn by our painter is on main as 86c74d7d. The desktop workflow's set-up step was broken on main from 4a2c6d0a to ffc527d4 (a script called by a path that does not resolve from the job's working folder); fixed, the OS coordinator told.
+- 2026-12-28T01:38Z reworded item 2 of 'Done when'; it was: In the compositor: an app that accepts it gets our frame; a window whose app draws its own frame and has stopped answering can still be moved, minimized and closed; a check holds each.
+- 2026-12-28T01:38Z checked: In the compositor: an app that accepts it gets our frame; a window whose app draws its own frame and has stopped answering can still be moved and closed; a check holds each. (Minimizing comes with T1941, for every window.)
+- 2026-12-28T01:38Z checked: Checked by the coordinator and on main.
+- 2026-12-28T01:38Z done
+
+## Result
+
+On main since b260992b and 86c74d7d. An app that accepts our frame gets it (the check's step server_frames). A window whose app does not answer is darkened, shows a spinner, can be moved from anywhere in it and closed (the step stuck).
+Minimizing a window is a piece of its own, T1941: its motion is with the owner.

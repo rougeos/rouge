@@ -4,7 +4,9 @@
     "1TNIigcr": {
       "source": "Open",
       "where": [
-        "src/commands.ts:11"
+        "src/commands.ts:11",
+        "src/fileDialog.tsx:357",
+        "src/fileDialogWindow.tsx:38"
       ],
       "state": "draft",
       "translation": "열기"
@@ -30,19 +32,308 @@
     "i0qMbrOo": {
       "source": "Home",
       "where": [
+        "src/fileDialog.tsx:145",
         "src/files.tsx:71",
-        "src/files.tsx:77"
+        "src/files.tsx:77",
+        "src/saveActions.tsx:118"
       ],
       "state": "draft",
       "translation": "홈"
     },
+    "E_muDO-t": {
+      "source": "Documents",
+      "where": [
+        "src/fileDialog.tsx:147"
+      ],
+      "state": "draft",
+      "translation": "문서"
+    },
+    "fK7YOwEi": {
+      "source": "Downloads",
+      "where": [
+        "src/fileDialog.tsx:147"
+      ],
+      "state": "draft",
+      "translation": "다운로드"
+    },
+    "-0B-ueUD": {
+      "source": "Projects",
+      "where": [
+        "src/fileDialog.tsx:147"
+      ],
+      "state": "draft",
+      "translation": "프로젝트"
+    },
+    "hxFuirtG": {
+      "source": "{$home} / {$destination}",
+      "where": [
+        "src/fileDialog.tsx:157",
+        "src/fileDialog.tsx:171"
+      ],
+      "state": "draft",
+      "translation": "{$home} / {$destination}"
+    },
+    "ndvY0CRX": {
+      "source": "{$label} ({$location})",
+      "where": [
+        "src/fileDialog.tsx:163"
+      ],
+      "state": "draft",
+      "translation": "{$label}({$location})"
+    },
     "X9kySAGk": {
       "source": "Favorites",
       "where": [
+        "src/fileDialog.tsx:166",
         "src/files.tsx:76"
       ],
       "state": "draft",
       "translation": "즐겨찾기"
+    },
+    "xrF3d7f_": {
+      "source": "Choose a valid file name.",
+      "where": [
+        "src/fileDialog.tsx:183"
+      ],
+      "state": "draft",
+      "translation": "유효한 파일 이름을 입력하세요."
+    },
+    "fp3RpvTg": {
+      "source": "Choose a name that isn’t already in use.",
+      "where": [
+        "src/fileDialog.tsx:184"
+      ],
+      "state": "draft",
+      "translation": "사용 중이 아닌 이름을 입력하세요."
+    },
+    "RLe7VkF6": {
+      "source": "Checking…",
+      "where": [
+        "src/fileDialog.tsx:186"
+      ],
+      "state": "draft",
+      "translation": "확인 중…"
+    },
+    "rVY1Q_6m": {
+      "source": "The selection changed. Check it again.",
+      "where": [
+        "src/fileDialog.tsx:187"
+      ],
+      "state": "draft",
+      "translation": "선택 항목이 변경되었습니다. 다시 확인하세요."
+    },
+    "5yjq-nR1": {
+      "source": "Choose a different file.",
+      "where": [
+        "src/fileDialog.tsx:188"
+      ],
+      "state": "draft",
+      "translation": "다른 파일을 선택하세요."
+    },
+    "LmsvZL-n": {
+      "source": "Can’t open this folder",
+      "where": [
+        "src/fileDialog.tsx:189",
+        "src/fileDialog.tsx:329",
+        "src/files.tsx:145"
+      ],
+      "state": "draft",
+      "translation": "이 폴더를 열 수 없음"
+    },
+    "ee6Z8Kcz": {
+      "source": "The disk didn’t respond. Try again.",
+      "where": [
+        "src/fileDialog.tsx:190"
+      ],
+      "state": "draft",
+      "translation": "디스크가 응답하지 않습니다. 다시 시도하세요."
+    },
+    "oCVNyYaI": {
+      "source": "Check the destination again.",
+      "where": [
+        "src/fileDialog.tsx:191"
+      ],
+      "state": "draft",
+      "translation": "저장 위치를 다시 확인하세요."
+    },
+    "D8gbKpYf": {
+      "source": "Choose at most {$limit} files.",
+      "where": [
+        "src/fileDialog.tsx:192"
+      ],
+      "state": "draft",
+      "translation": "파일을 최대 {$limit}개까지 선택하세요."
+    },
+    "U0JEdGer": {
+      "source": "Select the files again.",
+      "where": [
+        "src/fileDialog.tsx:193"
+      ],
+      "state": "draft",
+      "translation": "파일을 다시 선택하세요."
+    },
+    "0gIqZwj-": {
+      "source": "File Type",
+      "where": [
+        "src/fileDialog.tsx:248"
+      ],
+      "state": "draft",
+      "translation": "파일 유형"
+    },
+    "kXd_Nha0": {
+      "source": "All Files",
+      "where": [
+        "src/fileDialog.tsx:252"
+      ],
+      "state": "draft",
+      "translation": "모든 파일"
+    },
+    "N4OXxEV3": {
+      "source": "Open Folder",
+      "where": [
+        "src/fileDialog.tsx:270",
+        "src/fileDialog.tsx:357"
+      ],
+      "state": "draft",
+      "translation": "폴더 열기"
+    },
+    "5k0NLbvZ": {
+      "source": "Review",
+      "where": [
+        "src/fileDialog.tsx:270"
+      ],
+      "state": "draft",
+      "translation": "확인"
+    },
+    "tfDRzkOf": {
+      "source": "Save",
+      "where": [
+        "src/fileDialog.tsx:270",
+        "src/fileDialogWindow.tsx:38"
+      ],
+      "state": "draft",
+      "translation": "저장"
+    },
+    "xVhL_N_u": {
+      "source": "Places",
+      "where": [
+        "src/fileDialog.tsx:311",
+        "src/files.tsx:125"
+      ],
+      "state": "draft",
+      "translation": "위치"
+    },
+    "4zLtBzbQ": {
+      "source": "Opening folder…",
+      "where": [
+        "src/fileDialog.tsx:329",
+        "src/files.tsx:145"
+      ],
+      "state": "draft",
+      "translation": "폴더 여는 중…"
+    },
+    "Aovm5Q_4": {
+      "source": "Filtering…",
+      "where": [
+        "src/fileDialog.tsx:330"
+      ],
+      "state": "draft",
+      "translation": "필터링 중…"
+    },
+    "4TVVsSme": {
+      "source": "No matches",
+      "where": [
+        "src/fileDialog.tsx:330",
+        "src/files.tsx:146"
+      ],
+      "state": "draft",
+      "translation": "일치하는 항목 없음"
+    },
+    "TIDZXOLg": {
+      "source": "This folder is empty",
+      "where": [
+        "src/fileDialog.tsx:330",
+        "src/files.tsx:146"
+      ],
+      "state": "draft",
+      "translation": "빈 폴더"
+    },
+    "HjG62joB": {
+      "source": {
+        "match": [
+          "selectedCount"
+        ],
+        "one": "{$selectedCount} item selected",
+        "other": "{$selectedCount} items selected"
+      },
+      "where": [
+        "src/fileDialog.tsx:352",
+        "src/files.tsx:94"
+      ],
+      "state": "draft",
+      "translation": {
+        "match": [
+          "selectedCount"
+        ],
+        "other": "{$selectedCount}개 항목 선택됨"
+      }
+    },
+    "f3sj6m6V": {
+      "source": "Choose a file",
+      "where": [
+        "src/fileDialog.tsx:353"
+      ],
+      "state": "draft",
+      "translation": "파일 선택"
+    },
+    "dEgA5A3C": {
+      "source": "Cancel",
+      "where": [
+        "src/fileDialog.tsx:354",
+        "src/saveActions.tsx:167"
+      ],
+      "state": "draft",
+      "translation": "취소"
+    },
+    "fsKpF-Qu": {
+      "source": "Replace File?",
+      "where": [
+        "src/fileDialog.tsx:369"
+      ],
+      "state": "draft",
+      "translation": "파일을 대치하시겠습니까?"
+    },
+    "yQLMlJRl": {
+      "source": "“{$fileName}” already exists in {$fullPath}. Replacing it will erase its current contents.",
+      "where": [
+        "src/fileDialog.tsx:370"
+      ],
+      "state": "draft",
+      "translation": "‘{$fullPath}’에 ‘{$fileName}’ 파일이 이미 있습니다. 대치하면 기존 내용이 삭제됩니다."
+    },
+    "fqSfXY2t": {
+      "source": "Replace",
+      "where": [
+        "src/fileDialog.tsx:371"
+      ],
+      "state": "draft",
+      "translation": "대치"
+    },
+    "MhEDzZlQ": {
+      "source": "Save from {$name}",
+      "where": [
+        "src/fileDialogWindow.tsx:40"
+      ],
+      "state": "draft",
+      "translation": "{$name}에서 저장"
+    },
+    "vqiIhfbI": {
+      "source": "Open in {$name}",
+      "where": [
+        "src/fileDialogWindow.tsx:40"
+      ],
+      "state": "draft",
+      "translation": "{$name}에서 열기"
     },
     "598XO1hq": {
       "source": "Opening…",
@@ -92,25 +383,6 @@
       "state": "draft",
       "translation": "일부 정보 사용 불가"
     },
-    "HjG62joB": {
-      "source": {
-        "match": [
-          "selectedCount"
-        ],
-        "one": "{$selectedCount} item selected",
-        "other": "{$selectedCount} items selected"
-      },
-      "where": [
-        "src/files.tsx:94"
-      ],
-      "state": "draft",
-      "translation": {
-        "match": [
-          "selectedCount"
-        ],
-        "other": "{$selectedCount}개 항목 선택됨"
-      }
-    },
     "TQ-bAXky": {
       "source": {
         "match": [
@@ -130,50 +402,10 @@
         "other": "{$count}개 항목"
       }
     },
-    "xVhL_N_u": {
-      "source": "Places",
-      "where": [
-        "src/files.tsx:125"
-      ],
-      "state": "draft",
-      "translation": "위치"
-    },
-    "4zLtBzbQ": {
-      "source": "Opening folder…",
-      "where": [
-        "src/files.tsx:145"
-      ],
-      "state": "draft",
-      "translation": "폴더 여는 중…"
-    },
-    "LmsvZL-n": {
-      "source": "Can’t open this folder",
-      "where": [
-        "src/files.tsx:145"
-      ],
-      "state": "draft",
-      "translation": "이 폴더를 열 수 없음"
-    },
-    "4TVVsSme": {
-      "source": "No matches",
-      "where": [
-        "src/files.tsx:146"
-      ],
-      "state": "draft",
-      "translation": "일치하는 항목 없음"
-    },
-    "TIDZXOLg": {
-      "source": "This folder is empty",
-      "where": [
-        "src/files.tsx:146"
-      ],
-      "state": "draft",
-      "translation": "빈 폴더"
-    },
     "6YtxFjtz": {
       "source": "Name",
       "where": [
-        "src/filesTable.tsx:33"
+        "src/filesTable.tsx:31"
       ],
       "state": "draft",
       "translation": "이름"
@@ -181,7 +413,7 @@
     "tgWuMBYi": {
       "source": "Modified",
       "where": [
-        "src/filesTable.tsx:54"
+        "src/filesTable.tsx:52"
       ],
       "state": "draft",
       "translation": "수정일"
@@ -189,8 +421,8 @@
     "YIDRsnGW": {
       "source": "…",
       "where": [
-        "src/filesTable.tsx:57",
-        "src/filesTable.tsx:69"
+        "src/filesTable.tsx:55",
+        "src/filesTable.tsx:67"
       ],
       "state": "draft",
       "translation": "…"
@@ -198,9 +430,9 @@
     "Ef7StMIK": {
       "source": "Unknown",
       "where": [
+        "src/filesTable.tsx:56",
         "src/filesTable.tsx:58",
-        "src/filesTable.tsx:60",
-        "src/filesTable.tsx:70"
+        "src/filesTable.tsx:68"
       ],
       "state": "draft",
       "translation": "알 수 없음"
@@ -208,7 +440,7 @@
     "Cj2Gtdnw": {
       "source": "Size",
       "where": [
-        "src/filesTable.tsx:65"
+        "src/filesTable.tsx:63"
       ],
       "state": "draft",
       "translation": "크기"
@@ -216,7 +448,7 @@
     "h47p9LbO": {
       "source": "—",
       "where": [
-        "src/filesTable.tsx:67"
+        "src/filesTable.tsx:65"
       ],
       "state": "draft",
       "translation": "—"
@@ -224,7 +456,7 @@
     "KSCnVQSs": {
       "source": "Kind",
       "where": [
-        "src/filesTable.tsx:77"
+        "src/filesTable.tsx:73"
       ],
       "state": "draft",
       "translation": "종류"
@@ -232,7 +464,7 @@
     "kNqMMdfv": {
       "source": "Folder",
       "where": [
-        "src/filesTable.tsx:80"
+        "src/filesTable.tsx:76"
       ],
       "state": "draft",
       "translation": "폴더"
@@ -240,7 +472,7 @@
     "KLXi-rZH": {
       "source": "Symbolic link",
       "where": [
-        "src/filesTable.tsx:81"
+        "src/filesTable.tsx:77"
       ],
       "state": "draft",
       "translation": "심볼릭 링크"
@@ -248,7 +480,7 @@
     "CcK-Ft_X": {
       "source": "PDF",
       "where": [
-        "src/filesTable.tsx:84"
+        "src/filesTable.tsx:80"
       ],
       "state": "draft",
       "translation": "PDF"
@@ -256,7 +488,7 @@
     "jumlv71V": {
       "source": "JPEG",
       "where": [
-        "src/filesTable.tsx:86"
+        "src/filesTable.tsx:82"
       ],
       "state": "draft",
       "translation": "JPEG"
@@ -264,7 +496,7 @@
     "QYvhhqD7": {
       "source": "ZIP",
       "where": [
-        "src/filesTable.tsx:87"
+        "src/filesTable.tsx:83"
       ],
       "state": "draft",
       "translation": "ZIP"
@@ -272,7 +504,7 @@
     "u6Hp4NSJ": {
       "source": "Markdown",
       "where": [
-        "src/filesTable.tsx:88"
+        "src/filesTable.tsx:84"
       ],
       "state": "draft",
       "translation": "Markdown"
@@ -280,7 +512,7 @@
     "xeiujyTX": {
       "source": "Text",
       "where": [
-        "src/filesTable.tsx:89"
+        "src/filesTable.tsx:85"
       ],
       "state": "draft",
       "translation": "텍스트"
@@ -288,7 +520,7 @@
     "fUbSaQKD": {
       "source": "GPX",
       "where": [
-        "src/filesTable.tsx:90"
+        "src/filesTable.tsx:86"
       ],
       "state": "draft",
       "translation": "GPX"
@@ -296,7 +528,7 @@
     "6N5Lt-yR": {
       "source": "CSV",
       "where": [
-        "src/filesTable.tsx:91"
+        "src/filesTable.tsx:87"
       ],
       "state": "draft",
       "translation": "CSV"
@@ -304,7 +536,7 @@
     "xuQc2MMB": {
       "source": "PNG",
       "where": [
-        "src/filesTable.tsx:92"
+        "src/filesTable.tsx:88"
       ],
       "state": "draft",
       "translation": "PNG"
@@ -312,7 +544,7 @@
     "p8IXMDOL": {
       "source": "AVIF",
       "where": [
-        "src/filesTable.tsx:93"
+        "src/filesTable.tsx:89"
       ],
       "state": "draft",
       "translation": "AVIF"
@@ -320,7 +552,7 @@
     "JpWn8Ifs": {
       "source": "SVG",
       "where": [
-        "src/filesTable.tsx:94"
+        "src/filesTable.tsx:90"
       ],
       "state": "draft",
       "translation": "SVG"
@@ -328,7 +560,7 @@
     "MK0iF4-g": {
       "source": "WebP",
       "where": [
-        "src/filesTable.tsx:95"
+        "src/filesTable.tsx:91"
       ],
       "state": "draft",
       "translation": "WebP"
@@ -336,7 +568,7 @@
     "wRkP2dgp": {
       "source": "GIF",
       "where": [
-        "src/filesTable.tsx:96"
+        "src/filesTable.tsx:92"
       ],
       "state": "draft",
       "translation": "GIF"
@@ -346,7 +578,7 @@
       "context": "file kind",
       "note": "Regular file in the Kind column.",
       "where": [
-        "src/filesTable.tsx:97"
+        "src/filesTable.tsx:93"
       ],
       "state": "draft",
       "translation": "파일"
@@ -354,7 +586,7 @@
     "_IX_7x3-": {
       "source": "Other",
       "where": [
-        "src/filesTable.tsx:99"
+        "src/filesTable.tsx:95"
       ],
       "state": "draft",
       "translation": "기타"
@@ -362,10 +594,44 @@
     "UxKoFfFM": {
       "source": "Navigation",
       "where": [
-        "src/filesToolbar.tsx:49"
+        "src/filesToolbar.tsx:50"
       ],
       "state": "draft",
       "translation": "탐색"
+    },
+    "osj-gbrr": {
+      "source": "Show Simple Dialog",
+      "where": [
+        "src/filesToolbar.tsx:56"
+      ],
+      "state": "draft",
+      "translation": "간단한 대화상자 보기"
+    },
+    "9WM4vBdW": {
+      "source": "Save As",
+      "where": [
+        "src/saveActions.tsx:130",
+        "src/saveActions.tsx:134"
+      ],
+      "state": "draft",
+      "translation": "별도 저장"
+    },
+    "YvwwqCOX": {
+      "source": "Where",
+      "where": [
+        "src/saveActions.tsx:150",
+        "src/saveActions.tsx:153"
+      ],
+      "state": "draft",
+      "translation": "위치"
+    },
+    "_cV6MfWV": {
+      "source": "Browse…",
+      "where": [
+        "src/saveActions.tsx:165"
+      ],
+      "state": "draft",
+      "translation": "둘러보기…"
     },
     "eymLqdQU": {
       "source": {
@@ -376,7 +642,7 @@
         "other": "Copying {$count} items"
       },
       "where": [
-        "src/transferQueue.ts:325"
+        "src/transferQueue.ts:347"
       ],
       "state": "draft",
       "translation": {
@@ -395,7 +661,7 @@
         "other": "Moving {$count} items"
       },
       "where": [
-        "src/transferQueue.ts:326"
+        "src/transferQueue.ts:348"
       ],
       "state": "draft",
       "translation": {
@@ -414,7 +680,7 @@
         "other": "Transferring {$count} items"
       },
       "where": [
-        "src/transferQueue.ts:327"
+        "src/transferQueue.ts:349"
       ],
       "state": "draft",
       "translation": {

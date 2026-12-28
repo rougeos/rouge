@@ -205,6 +205,8 @@ This is the largest finding of this research.
 
 ### 5.2 Does a user's key stay in memory during sleep? (D120)
 
+Written before D134: our own service ([26](26-account-service.md)) replaced homed, so what is said here of homed's lock is what homed offers, not what the image runs.
+
 **Mechanics.** systemd-homed can lock a user's folder when the machine sleeps: it suspends the encrypted volume, wipes its key from memory and freezes the user's programs; anything touching the folder stalls until the user authenticates again ([homectl](https://www.freedesktop.org/software/systemd/man/latest/homectl.html)). It is off by default and chosen per session, through the `suspend=` option of homed's PAM module ([pam_systemd_home](https://www.freedesktop.org/software/systemd/man/latest/pam_systemd_home.html)); the desktop must then show a lock screen that re-authenticates through homed. Proposed integration work in systemd and GNOME for this was closed without merging in April 2026 (systemd PR #31796, per its API record; GNOME's state not confirmed).
 
 **What locking at sleep would cost us under D120.** Unlocking a folder needs the password passed through the TPM ([21](21-boot-integrity.md) section 3.4) and then the deliberately slow key derivation that protects LUKS keyslots, which takes on the order of a second or two by design **(cryptsetup's default, recalled, unverified for homed)**. So on every wake:

@@ -53,6 +53,9 @@ import threading
 import time
 import traceback
 
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import guest_lib  # noqa: E402
+
 AG = "/run/ag"
 STATE = f"{AG}/state.json"
 FE = "/usr/bin/rouge-accounts"
@@ -663,8 +666,8 @@ def cmd_setup(specs):
     for spec in specs:
         user, _, flag = spec.partition(":")
         pw = f"{user}-first-{random.getrandbits(32):08x}"
-        # No --recovery-key: the service makes one for every account (spec 26
-        # section 4), and a reply without one is a fail.
+        # The service makes a recovery key for every account (spec 26 section 4),
+        # and a reply without one is a fail.
         args = ["create", user, "--size", S.get("size", "1G")]
         if flag == "admin":
             args.append("--admin")
@@ -6820,4 +6823,5 @@ def main():
 
 
 if __name__ == "__main__":
+    guest_lib.test_machine_only()
     main()

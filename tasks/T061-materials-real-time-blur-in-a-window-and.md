@@ -5,8 +5,8 @@ status: in-progress
 owner: frost agent
 area: kit
 created: 2026-12-17
-updated: 2026-12-27T21:45Z
-blocked: The time of a frame while content scrolls under a blurred bar, on a real graphics card: T2213's pack.
+updated: 2026-12-28T03:50Z
+blocked: Item 1's exact cost of a frame needs a card whose own time can be read; what a person sees is measured and right. Item 2: the row of Q96 is the coordinator's.
 preview: canvas kit/t061-frost: Materials
 ---
 
@@ -312,3 +312,5 @@ Lean: 1
 - 2026-12-22T19:56Z No agent is at work here: the one material is on main and the task stays open only for the owner's look at it in the canvas and the Tasks app (both reopened from main at 19:13Z), and for the blur behind windows, which is T530.
 - 2026-12-22T19:56Z blocked: Nothing to build here: waits on the frame cost on a real GPU (the laptop's trial) and on the blur behind windows (T530); the owner's look at the material is in their rebuilt canvas.
 - 2026-12-27T21:45Z blocked: The time of a frame while content scrolls under a blurred bar, on a real graphics card: T2213's pack.
+- 2026-12-28T03:50Z Read on a real computer from the base's fifteenth image: a list that scrolls under a blurred bar, and one behind an open menu, reach the screen as evenly as under an opaque bar. No refresh went without a new frame. The card's own time for one frame cannot be read on that image.
+- 2026-12-28T03:50Z blocked: Item 1's exact cost of a frame needs a card whose own time can be read; what a person sees is measured and right. Item 2: the row of Q96 is the coordinator's.

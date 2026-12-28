@@ -37,6 +37,7 @@ the backend, whatever the app.
 | `KIT_APP_ID` | `crates/node-host/src/lib.rs` | The app's id, the window's Wayland app id and the first part of its shell surfaces' names. `kit-react start` and `dev` set it from `kit.id` in the app's package.json, with `.Devel` in dev mode (docs/shell-surfaces.md). |
 | `KIT_APP_HELPER` | `packages/system/src/appHelper.ts` | The path of the app's own compiled program ([app-helper.md](app-helper.md)). `kit-react start` and `dev` find it from `kit.helper` in the app's package.json, and clear the variable where there is none. |
 | `KIT_OPENS`, `KIT_OPENS_WITHIN`, `KIT_LINKS`, `KIT_ACTIONS` | `crates/core/src/opens.rs`, `launch.rs` | What the app declares in its `package.json`, as the launcher passes it: the kinds of file it opens, the place it opens them in, the schemes of links it takes, the actions it exports (`docs/app-structure.md`, "Launches"). Not for a person to set. |
+| `KIT_ENDS_WHEN_HUNG` | `crates/node-host/src/lib.rs` | `1`, in a process handed its connection by the compositor: the piece ends itself when it hangs. Set by the launcher from the declaration (`docs/proposals/desktop-program.md`). |
 | `KIT_RUNS_WITHOUT_WINDOW`, `KIT_WINDOWLESS` | `crates/node-host/src/lib.rs` | `1`: the process stays when its window closes; it starts with none. Set by the launcher from the declaration (`docs/app-structure.md`, "An app that runs without a window"). |
 | `KIT_NEW_INSTANCE` | `packages/cli/node/launch.mjs` | `1`: start a second process of an app that is open, as `--new-instance` does. The checks' session sets `test`. |
 | `KIT_LANG` | `packages/intl` | The language of the app's text: any it has a file for, declared or not; `pseudo-long` for the made-up one that shows text that is not localized or does not fit. Without it the session's `LANGUAGE` and `LANG`, among `kit.languages`. |
@@ -53,7 +54,8 @@ the backend, whatever the app.
 | `KIT_ROWS_WAIT_MS` | `crates/backend-rune/src/rows.rs` | How long a frame waits for a virtual list's rows before it gives up and logs a line. Default 1000 ms (`docs/lists.md`). |
 | `KIT_VLIST_MAX` | `packages/react/src/virtualList.tsx` | The most rows a virtual list keeps mounted. Default 200; `0` means no limit. |
 | `KIT_LAUNCHED_AT` | `packages/react/src/reconciler.ts` | Set by the launcher (wall-clock milliseconds) so the app can report its start-up time. Not set by hand. |
-| `KIT_WEB_DATA` | `crates/node-host/src/web.rs` | The web view's profile folder. Default: `kit-web` in the system's temporary folder. |
+| `KIT_WEB_DATA` | `crates/node-host/src/web.rs` | Where the web engine keeps its files. Default: `web` in the app's own cache, or a new folder for the run (`docs/web-view.md`, "Where the engine keeps its files"). |
+| `KIT_WEB_ENGINE` | `crates/node-host/src/web.rs` | The web engine's program, until it has a package (T1662). Without it a page has stopped. |
 | `KIT_CEF_DIR`, `KIT_WEB_HELPER`, `KIT_WEB_FLAGS` | `crates/web-cef` | The stand-in web engine's distribution folder, its helper executable, and extra engine flags (`docs/web-view.md`, `crates/web-cef/fetch.sh`). |
 
 ### The memory pools
@@ -185,7 +187,7 @@ Set by `kit-canvas` (`packages/canvas/node`) or the canvas's dev scripts for the
 | --- | --- | --- |
 | `KIT_ADDON_LOCKED` | `crates/node-host/build-addon.sh`, `apps/canvas/dev/build-mac` | Set while a build holds the native module's lock, so a nested call does not wait on itself. |
 | `KIT_ADDON_REUSE` | `apps/canvas/dev/build-mac` | `1`: take a native module already made from the same Rust inputs, here or by main's workflow, instead of building one. The previews and a worktree's pictures set it. |
-| `KIT_ADDON_FEATURES` | `crates/node-host/build-addon.sh`, `apps/canvas/dev/addon-inputs` | Cargo features to add to the native module; the checks' build adds `test-hooks`. |
+| `KIT_ADDON_FEATURES` | `crates/node-host/build-addon.sh`, `apps/canvas/dev/addon-inputs` | Cargo features to add to the native module; the checks' build adds `test-hooks` and `kit-node-host/web`. |
 | `KIT_MAC_PREPARED` | `apps/canvas/dev/build-mac` | Set while it holds its worktree's own lock (the packages, a module to reuse), so that its second start does not wait on itself. |
 | `KIT_MAC_BUILD` | `apps/canvas/dev/mac-env.sh` | The root of the Mac's build state. Default under the repository's `build/`. |
 | `KIT_RUNE_PATCH` | `apps/canvas/dev/build-mac` | Build the Mac canvas against a local checkout of the renderer's fork instead of the pinned revision. |

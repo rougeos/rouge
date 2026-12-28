@@ -1,12 +1,11 @@
 ---
 id: T123
 title: Reorganize kit: code, folders and interfaces reviewed as a whole and put in order
-status: in-progress
+status: done
 owner: kit coordinator
 area: kit
 created: 2026-12-18
-updated: 2026-12-22T02:06Z
-blocked: the coordinator: no agent is at work on it. The first reorganization review's stages are done but for its written review, which sits on a branch; the next weekly review is owed and replaces it
+updated: 2026-12-28T03:09Z
 ---
 
 ## Goal
@@ -26,9 +25,9 @@ A change to what a developer writes (names of components, properties, the Rust i
 ## Done when
 
 - [x] A map of kit and a ranked list of what is out of place, with a staged plan, read by the coordinator
-- [ ] Each stage landed on main on a workflow run the coordinator has read: same behaviour, same pictures, no check lost
-- [ ] kit's README and docs describe the layout as it is, and say where a new crate, package, component, test, tool or doc goes
-- [ ] Interface changes proposed, each decided, and the specs updated for those made
+- [x] Each stage landed on main on a workflow run the coordinator has read: same behaviour, same pictures, no check lost
+- [x] kit's README and docs describe the layout as it is, and say where a new crate, package, component, test, tool or doc goes
+- [x] Interface changes proposed, each decided, and the specs updated for those made
 
 ## Log
 
@@ -346,3 +345,13 @@ A change to what a developer writes (names of components, properties, the Rust i
   - and candidate 17, the rest of tests/bench (goes to the next weekly review). Stage 12 of the candidates, the single thread model, is T200 (the coordinator's).
 - 2026-12-18T21:12Z Stage 8 is proven on main's run 50383719277 (on 9d3d1e43): passed, both architectures.
 - 2026-12-22T02:06Z blocked: the coordinator: no agent is at work on it. The first reorganization review's stages are done but for its written review, which sits on a branch; the next weekly review is owed and replaces it
+- 2026-12-28T03:09Z checked: Each stage landed on main on a workflow run the coordinator has read: same behaviour, same pictures, no check lost
+- 2026-12-28T03:09Z checked: kit's README and docs describe the layout as it is, and say where a new crate, package, component, test, tool or doc goes
+- 2026-12-28T03:09Z checked: Interface changes proposed, each decided, and the specs updated for those made
+- 2026-12-28T03:09Z done
+
+## Result
+
+The stages of the first review are on main (T1022), and the weekly review that replaces this one is done (T2268).
+
+The proposals on names are decided: two are done, the rest are one task, to be done in one landing before the first release (T2291).

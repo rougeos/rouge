@@ -2,7 +2,7 @@ import { useContext, useMemo, type FC } from "react";
 import { SelectAll, useCommandHandler } from "@rouge-kit/commands";
 import { Table, type TableColumn, type TableSort } from "@rouge-kit/components";
 import { archive, file, fileText, folder, image } from "@rouge-kit/icons";
-import { currentLanguage, languageTag, t, type Text } from "@rouge-kit/intl";
+import { currentLanguage, formatSize, languageTag, t, type Text } from "@rouge-kit/intl";
 import { useDisplayScale } from "@rouge-kit/react";
 import { Open } from "./commands.ts";
 import { isImageName, suffix } from "./fileKinds.ts";
@@ -18,8 +18,6 @@ import { useVisiblePictures } from "./useVisiblePictures.ts";
 const LOCALE = languageTag(currentLanguage());
 const MODIFIED = new Intl.DateTimeFormat(LOCALE, { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
 const OTHER_YEAR = new Intl.DateTimeFormat(LOCALE, { dateStyle: "medium" });
-const SIZES = ["byte", "kilobyte", "megabyte", "gigabyte", "terabyte"].map(unit =>
-  new Intl.NumberFormat(LOCALE, { style: "unit", unit, unitDisplay: unit === "byte" ? "long" : "short", maximumFractionDigits: 1 }));
 
 interface ListEntry extends FolderEntry {
   readonly details?: EntryDetails | "unknown" | "busy";
@@ -28,7 +26,7 @@ interface ListEntry extends FolderEntry {
 const rowKey = (entry: FolderEntry) => entry.name;
 const isOpenable = (entry: FolderEntry) => entry.kind === "directory";
 
-const COLUMNS = [
+export const FILE_COLUMNS = [
   {
     id: "name", title: t`Name`, value: entry => entry.label ?? entry.name, isSortable: true,
     cut: "middle",
@@ -68,9 +66,7 @@ const COLUMNS = [
       if (!entry.details) return "";
       if (entry.details === "busy") return t.string`…`;
       if (entry.details === "unknown" || entry.details.size === undefined) return t.string`Unknown`;
-      const size = Number(entry.details.size);
-      const unit = Math.min(SIZES.length - 1, Math.floor(Math.log10(Math.max(1, size)) / 3));
-      return SIZES[unit].format(size / 1000 ** unit);
+      return formatSize(Number(entry.details.size));
     },
   },
   {
@@ -149,8 +145,8 @@ export const FilesTable: FC<FilesTableProps> = props => {
   // Reversing a complete reading keeps the rows and their formatted cells.
   const displayed = useMemo(() => measured.size ? rows.map(row => measured.get(row.name) ?? row) : rows, [rows, measured]);
   const columns = useMemo(() => [
-    { ...COLUMNS[0], picture: (row: ListEntry) => picture(byName.get(row.name) ?? row) },
-    COLUMNS[1], COLUMNS[2], COLUMNS[3],
+    { ...FILE_COLUMNS[0], picture: (row: ListEntry) => picture(byName.get(row.name) ?? row) },
+    FILE_COLUMNS[1], FILE_COLUMNS[2], FILE_COLUMNS[3],
   ], [picture, byName]);
   const canOpen = (keys: readonly string[]) =>
     keys.length === 1 && rows.some(row => row.name === keys[0] && isOpenable(row));

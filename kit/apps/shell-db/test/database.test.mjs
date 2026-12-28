@@ -96,13 +96,15 @@ test("a file of a newer version is left byte for byte, and what it would hold is
   assert.deepEqual(logged, ["[notices] the file is of a newer version and is left as it is, so the notices are in memory only"]);
 });
 
-test("another process has the file: it is not moved, whatever is in it", needsAddon, async () => {
+test("another process has the file: it is not moved, whatever is in it", needsAddon, async t => {
   const { home, path } = folder();
   const holder = run(home, `
     const store = await m.giveTables([table("told")]);
     store.put("told", { id: "a", value: "1" });
     say("held");
     for await (const chunk of process.stdin) {}`);
+  // Also where the check fails: it would keep the test waiting for good.
+  t.after(() => holder.child.kill("SIGKILL"));
   assert.equal(await holder.first(), "held");
   writeFileSync(path, "this is no database, and long enough to be read as one".repeat(100));
   const before = snapshot(path);

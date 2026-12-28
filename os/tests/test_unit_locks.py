@@ -86,6 +86,19 @@ class Locks(unittest.TestCase):
         _, found = compare({"ProtectSystem": "strict"}, ("1 0 0:1 / / rw btrfs",))
         self.assertIn("ProtectSystem:/usr", found)
 
+    def test_a_part_of_the_kernels_settings_kept_writable(self):
+        # wpa_supplicant's unit (os/files/network/50-rouge-wifi.conf).
+        here = "/proc/sys/net/ipv4/conf"
+        unit = {"ProtectKernelTunables": "yes", "ReadWritePaths": f"-{here}"}
+        proc = HOST + ("6 1 0:6 / /proc rw proc",)
+
+        def found(settings, part):
+            lines = proc + (f"7 6 0:6 /sys /proc/sys {settings} proc", f"8 7 0:6 /sys/net/ipv4/conf {here} {part} proc", "9 2 0:2 / /sys ro sysfs")
+            return set(locks.compare(unit, process(lines, absent=("/proc/sysrq-trigger",)), process(proc), True)[1])
+        self.assertEqual(found("ro", "rw"), set())
+        self.assertEqual(found("rw", "rw"), {"ProtectKernelTunables:/proc/sys"})
+        self.assertEqual(found("ro", "ro"), {f"ReadWritePaths:{here}"})
+
     def test_read_only_and_inaccessible_paths(self):
         unit = {"ReadOnlyPaths": "-/sys", "InaccessiblePaths": "/tmp"}
         _, found = compare(unit)

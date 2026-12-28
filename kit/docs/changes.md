@@ -1,8 +1,14 @@
 # What changed in the framework, for the people who write apps on it
 
-A dated list, newest first, of every change on `main` that someone writing an app has to know
-about: a prop renamed, removed or added, a control that behaves differently, a new control, a
-change to the template, the commands or the checks, a change of the lock file.
+**This page takes no new entries since 2026-12-28 (T2268): each one is a file of its own in
+[`changes/`](changes/).** What it holds below stays here as the history up to then.
+
+To read the folder: the names start with the date, so `ls kit/docs/changes | tail` shows the newest.
+`git grep -l '^\*\*Act' -- kit/docs/changes` lists those an app must act on.
+
+The record is of every change on `main` that someone writing an app has to know about: a prop
+renamed, removed or added, a control that behaves differently, a new control, a change to the
+template, the commands or the checks, a change of the lock file.
 
 Why it exists: the apps have a coordinator of their own since 2026-12-22, and the owner asked that
 the two sides keep each other current (owner, 2026-12-21: "Occasionally, they'll need to coordinate
@@ -12,9 +18,12 @@ let them know about updates to kit, so that they can update apps in consequence.
 How it works, in both directions:
 
 - **From the framework to the apps.** A change that an app's author must act on, or would want to
-  use, gets an entry here in the same commit that lands it. The framework's coordinator checks this
-  at each landing ([review-checklist.md](review-checklist.md)) and tells the apps' coordinator by
-  message when an entry is marked **Act**.
+  use, gets an entry in the same commit that lands it: a file `changes/DATE-TASK.md`, such as
+  `changes/2026-12-28-T2205.md` (a second entry of a task on one day adds a word:
+  `…-T2205-menu.md`), with a `## DATE: what changed (TASK)` heading. A branch that still adds to
+  this page is not wrong: the framework's coordinator moves its entry when it lands. The
+  coordinator checks for the entry at each landing ([review-checklist.md](review-checklist.md)) and
+  tells the apps' coordinator by message when an entry is marked **Act**.
 - **From the apps to the framework.** A control that does not cover a case an app has, or a fault
   found in one, is a task of area `kit` on the board, created by the apps' coordinator: what the
   app needs, the smallest example that shows it, and what it blocks. The framework's coordinator
@@ -27,6 +36,64 @@ Each entry says what changed, and one of:
 - **New**: something an app can start using.
 - **Note**: nothing to change; worth knowing.
 
+## 2026-12-28: when the screen locks by itself is the person's choice (T2205)
+
+**New.** `screenLock.settings` in `@rouge-kit/system`: `lockAfter`, seconds (30 to 86400) or `"never"`, not
+set is ten minutes. A screen in Settings can offer it. An app that plays a film or a game holds the
+dim and the lock the way it already keeps the screen on.
+
+## 2026-12-28: a database write under way is finished before the app's process ends (T2231)
+
+**Note.** A write through `@rouge-kit/live-query` that is under way, or waits for another's lock, as
+an app is told to end is now committed: the process waits for it, 4 s at most, instead of ending
+200 ms after it was told. Nothing to change. Not waited for: files being copied, a database opened
+by other means, a Rust app's own writes
+([app-structure.md](app-structure.md#when-the-process-ends)).
+
+## 2026-12-28: a dialog with one button, and a menu that a key opens (T2200)
+
+- **New:** a `Dialog` without `onCancel` has its confirm button alone, which Return and Escape both
+  press: for what can only be told.
+- **New:** `Menu` takes `openRequest`: each new number above 0 opens it with its first item
+  highlighted, or closes it when it is open, for a key that leads to it.
+
+## 2026-12-28: a popover in a surface of its own holds text fields (T2043)
+
+**Note.** A popover with a text field, in a popup of its own (a menu of the shell), ended the app; it
+now takes what is typed, secure fields too, and needs nothing from the app. Two things still differ
+from a popover drawn in the window ([overlays.md](overlays.md)): what the app itself asks of it
+(`Tx::focus`, a password's `focus()`) does not reach it, and it keeps its focus when another
+popover opens, so one that closes as the focus leaves it does not close then.
+
+## 2026-12-27: dates and times by the language and the region (T2209)
+
+**New.** `formatDate(date, { weekday, month, day, year }, timeZone?)` and `formatTime(date, timeZone?)`
+of `@rouge-kit/intl` write a date and a time in the app's language, in the region of the person's
+formats and on their 12- or 24-hour clock. **Act** for an app that writes day names, month names or
+"AM" and "PM" itself: take these instead.
+
+## 2026-12-27: only a window that a person has seen comes back after a restart (T2165)
+
+**Note:** an app changes nothing. A window that was never in sight, or is under 50 by 50 points, is not one that its
+app is started again for.
+
+## 2026-12-27: a sidebar's rows have a menu, and a row can open nothing (T2060)
+
+- **New:** a `ContextMenu` whose `entries` are a function, around a `Sidebar`, opens the menu of the
+  row that was pressed, as around a `Table`: the function gets `[item.id]`, or `[]` beside the rows,
+  and `onAction(value, rows)` the same ([lists.md](lists.md), "A menu for the rows").
+- **New:** `SidebarItem.isOpenable`. `false` draws the row dimmed and keeps it from being selected,
+  but it has its menu and its actions. For a folder or a disk that is away, use it instead of
+  `isDisabled`, which has no menu. Say why with `badge` and `badgeLabel`.
+- **Note:** a press on a disabled sidebar row selected it, and no longer does.
+
+## 2026-12-27: on macOS, `bringForward` is no longer lost just after a window opens (T2212)
+
+**Note.** On macOS an app that asked for one of its windows to come forward right after another had
+opened over it could have the order dropped: not late, lost, and the window stayed behind
+(149 times in 1500 tries on a hosted Mac). It is run now. Nothing to change; a workaround that
+asked twice or waited before asking can go.
+
 ## 2026-12-27: the key for shortcuts is the person's, and changes while an app runs (T1796)
 
 **Act if** your app formats a shortcut once and keeps the string (`formatShortcut`, `shortcutKeys`
@@ -36,6 +103,21 @@ Format it as you draw, or draw `Shortcut`; a component that formats it itself ca
 [commands.md](commands.md), "The platforms").
 
 ## 2026-12-27
+
+- **Act: `WebView` is in a package of its own, `@rouge-kit/web`** (T2054). Import it, `WebViewHandle` and
+  `WebViewState` from there and no longer from `@rouge-kit/react`, and name the package in `package.json`.
+  An app that shows no page has nothing of it. `label` takes a message too, and is "Web page" in the
+  person's language without one. `className` and `style` go to the box around the page. `src` is the first
+  address, not the present one: an app that gives it what `onStateChange` tells visits each page again
+  ([web-view.md](web-view.md#in-react)).
+- **New: a page that stopped, or does not answer, says so** (T2054). `WebView` shows a notice with a
+  Reload button over the last picture, and the rest of the window goes on. Its look is a proposal. On
+  Linux the engine is a program of its own, named by `KIT_WEB_ENGINE` until it has a package
+  ([web-view.md](web-view.md#the-engine-in-a-program-of-its-own)).
+
+- **Note: the lock screen's look is a package, `@rouge-kit/lock-look`** (T1945, T2218). For the desktop's own
+  programs and the first-start setup, not for apps: the bar, the time, the person, the gold, where they stand, and the
+  move into the desktop (`LeavingScreen`, `DesktopTransition`, `SIGN_IN`). It holds no words and nothing of the computer.
 
 - **New. What the person said each app may do follows changes: `answers.list` in `@rouge-kit/system`**
   (T1744; [README](../packages/system/README.md#calling-a-service-of-the-systems)). Read it with
@@ -70,6 +152,11 @@ Format it as you draw, or draw `Shortcut`; a component that formats it itself ca
     changes now fades in at its new place, where it appeared at once. Nothing to change.
   - `useIsMotionReduced()` (`@rouge-kit/react`) says whether the setting is on, on Linux and on
     macOS. An app needs it only for motion it computes or times by itself.
+- **New. The first permission question for an installed app** (T2156). `appsService.access` now gives
+  `isFirstStart` and `asks` independently of the permission report. Show a pending question only
+  when the first is known to be true and the list is known and nonempty. An older service leaves both unknown.
+  `appsService.about` gives the origin of an installed app's name and whether its publisher was
+  confirmed. See [the system package](../packages/system/README.md#calling-a-service-of-the-systems).
 - **New: an app can refuse a database that a newer version made, and leave it as it was** (T2102).
   `LiveDb.open(path, { newestVersion: 7 })` answers the `LiveDb`, or `{ reason: "newer", found, newest }`;
   `openState` takes the same option. Without it, nothing changes

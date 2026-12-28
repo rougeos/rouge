@@ -5,8 +5,8 @@ status: in-progress
 owner: t172-languages
 area: os
 created: 2026-12-18
-updated: 2026-12-27T22:29Z
-blocked: Accepted and in the fourteenth joint branch, whose runs are going. After it is on main: the apps service takes over a person's further languages and formats too.
+updated: 2026-12-28T06:04Z
+blocked: Its part is on main with the sixteenth joint branch. Left: the texts of the can't-start screen, which wait for T1540.
 ---
 
 ## Goal
@@ -23,10 +23,10 @@ The OS owes:
 
 ## Done when
 
-- [ ] The session's environment carries the user's languages and region, with a test
-- [ ] A machine language setting that the screens before sign-in read
+- [x] The session's environment carries the user's languages and region, with a test
+- [x] A machine language setting that the screens before sign-in read
 - [ ] Early-boot text in the machine's language, with the way it is drawn chosen and measured (initrd size)
-- [ ] Our services' user-facing messages are ids with values; the extraction check runs in the OS lint job
+- [x] Our services' messages to a person are codes with values; the OS lint job checks every interface file for prose without a code
 - [x] Locale data in the image settled with the kit coordinator and the language list (Q153)
 
 ## Log
@@ -98,3 +98,49 @@ The OS owes:
   - The page on our image says now that Noto is in it.
   - The three old worktrees, their local branches and the build cache are gone.
 - 2026-12-27T22:29Z Full run 52172292132 on 5e4bf344e is green, every job. F28 passes with its four checks: a new language, the others with the formats, an app installed later, and back to the computer's language with nothing fetched. The branch merges with main without a conflict. Ready for the coordinator.
+- 2026-12-28T01:45Z blocked: The apps service takes over a person's further languages and formats: on main with the fifteenth joint branch. Left: the session's environment, the start's own text, and our services' messages.
+- 2026-12-28T01:58Z unblocked
+- 2026-12-28T01:58Z The next stage begins: the session's environment by the person's languages and formats, then our services' messages as ids with values. It lands with the seventeenth joint branch.
+- 2026-12-28T02:00Z The next stage has begun, on base/languages-session. First the reading of the four open items, against the sixteenth joint branch:
+  - Item 1, the session: built. The one mapping is in os/accounts/src/userdb.rs (session, line 232) and spec 26; G25 tests it in the service manager, the compositor, a text sign-in and a program that the bus starts.
+  - Missing in item 1: a test with a sandboxed app, a planted fault, and a decision on a change made while signed in. Spec 26 and the framework's notes say it holds from the next sign-in.
+  - A dev environment of ours does not exist yet, nor its terminal. A plain container gets none of the variables.
+  - Item 2, the computer's language before sign-in: true (rouge-computer line 429, rouge-greeter.service line 28; tests CA1 to CA4 and G25).
+  - Item 3, text before the desktop: missing. The only text of ours found is os/files/stop/words.en; it is drawn by a program on the EFI partition, not in the initrd.
+  - Item 4, messages: missing. Most interfaces found so far answer in short codes. The installer's Note carries an English sentence beside its code. Nothing in os/ uses the framework's message form, and the lint job has no check.
+- 2026-12-28T02:00Z checked: A machine language setting that the screens before sign-in read
+- 2026-12-28T02:00Z Where the four open items stand, read in the code:
+  - The session's environment by the person's languages and formats is built; its test does not yet cover a sandboxed app, and gets a planted fault. A change takes effect at the next sign-in, for everything, as agreed.
+  - The computer's language for the screens before a sign-in: on main and tested (CA1 to CA4, G25). Ticked.
+  - Text before the desktop: only the two screens of a computer that cannot start. What eight languages add is measured; their words wait for the owner (T1540).
+  - Our services answer with codes. A list of every text that a person can still see in English follows, with the smallest change for each.
+- 2026-12-28T02:06Z The next stage, as far as it is:
+  - Item 1: G25 also asks an app in Flatpak's sandbox, and what is started after a change in the same session, which keeps the languages of the sign-in. Pushed on base/languages-session with a run of G25 alone; no result yet.
+  - Item 3, measured in scratch copies with draft words: the program of the two early screens is 59 to 61 KB today, about 102 KB with the five European languages added, and about 347 KB with Chinese and Korean too. Both architectures are the same to within 1 KB.
+  - Correction to the reading of this morning: words.en is not the only text before the desktop. rouge-boot-failed writes two English lines on the text console.
+  - Item 4: every interface, unit, script and patch under os/ is read for texts. A new source check, os/tools/interface-words, refuses a field of prose without a code beside it; its self-test and the other source checks that run on a Mac pass. Committed, not pushed while the run goes on.
+- 2026-12-28T02:10Z Every text of ours that a person can come to see was looked for, in our services' interfaces and in the rest of the base:
+  - Our services answer with codes; the desktop and the apps have the words. A small check in the lint job keeps it so.
+  - Shown and still English: the texts of a computer that cannot start (two screens and two lines on the console), the boot menu's "Help with starting", and the names of the folders Desktop, Documents and Downloads in Files.
+  - The first waits for the owner's word on the text (T1540). The menu is drawn before any language is known and stays. The folders keep their names on the disk; showing them translated is passed on to Files.
+  - The program that draws the two screens is about 60 KB today; with all eight languages it would be about 350 KB, most of it Chinese and Korean letters.
+- 2026-12-28T02:11Z Correction to the list: the folders that a person's own folder starts with are named by D407. Files' translated names for them are in design already (T658, T1690), with the real names kept on the disk.
+- 2026-12-28T03:19Z G25 is green in run 52206368007, with the sandboxed app and the change that waits for the next sign-in.
+  - The three planted faults run in a local VM now. A first try proved nothing: that disk carried a key for remote access, so the computer had an account already.
+  - My mistake: the lint commit was pushed without naming its job and began a full run. It was cancelled within a minute, and the lint alone runs now (52215894890).
+- 2026-12-28T03:24Z The three planted faults are seen by G25 in a local VM, each in its own visit:
+  - A variable taken from the sandboxed app: the app's check is red.
+  - A change that reaches the running session: the check after the change is red.
+  - LANG taken from the person's service manager: the checks of the manager and of a program it starts are red.
+  - One more check was red there, and is no fault of the branch: main's image still has the older desktop, whose pieces get no PANGO_LANGUAGE. The branch's own run, with the newer desktop, is green.
+- 2026-12-28T03:31Z base/languages-session read by the coordinator and merged into the sixteenth (326bf9716), with an exception for a Bluetooth device's own name.
+  - Each of G25's three new checks turned red on its planted fault.
+  - It needs the desktop's version of the sixteenth, which it has there.
+- 2026-12-28T03:31Z reworded item 4 of 'Done when'; it was: Our services' user-facing messages are ids with values; the extraction check runs in the OS lint job
+- 2026-12-28T03:46Z The lint run 52215894890 is green at 13a165bd2, the head of base/languages-session: the source checks with the new one, and the lint of the x86_64 images.
+  - The branch is ready to be read. It has had no full run, and the lint of the aarch64 images did not run.
+  - Open in T172 after it lands: item 3, which waits for the owner's words (T1540).
+- 2026-12-28T05:26Z blocked: Its part is done and lands with the sixteenth joint branch; what is left after that (the texts of the can't-start screen) waits for the owner's answer on T1540.
+- 2026-12-28T06:04Z checked: The session's environment carries the user's languages and region, with a test
+- 2026-12-28T06:04Z checked: Our services' messages to a person are codes with values; the OS lint job checks every interface file for prose without a code
+- 2026-12-28T06:04Z blocked: Its part is on main with the sixteenth joint branch. Left: the texts of the can't-start screen, which wait for T1540.

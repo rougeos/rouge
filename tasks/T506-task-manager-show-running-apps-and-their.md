@@ -2,11 +2,11 @@
 id: T506
 title: Task Manager — Show running apps and their resource use
 status: in-progress
-owner: apps-t506
+owner: apps-coordinator
 area: apps
 created: 2026-12-22
-updated: 2026-12-27T22:53Z
-blocked: Waiting for the owner’s review of iteration 5. Live launch identities and actions still depend on Kit T1151.
+updated: 2026-12-28T09:26Z
+blocked: Waiting for the owner’s review of the fixed labels in iteration 6. Live launch identities and actions still depend on Kit T1151.
 waiting: the owner
 parent: T118
 preview: canvas kit/t506-disclosure: Apps/Task Manager/Running apps
@@ -41,6 +41,11 @@ Use T464 and Q503 to agree on which processes appear. Reuse desktop activity inf
 - 2026-12-27T04:04Z agent, state: I’ll make the chevron the click target for expansion, leave a click on the row for selection, and indent each child. I’ll try “2 processes” in the sample. Kit’s shared table needs the chevron first (T1661).
 - 2026-12-27T04:50Z agent, iteration 5: Reopen Running apps. Click Horizon to select the group, then use its chevron to show three indented processes. Try selecting one time and closing the group. Quit should clear rather than target the whole group.
   - Do the process counts and indentation make the two levels clear? These are sample processes.
+- 2026-12-28T09:23Z owner: Indentation and chevron are good.
+  - Let's not update the button copy depending on what's selected.
+- 2026-12-28T09:24Z agent, state: I’ll keep the chevrons and indentation and use Quit and Force Quit for every selection. The confirmation will still say which processes it affects.
+- 2026-12-28T09:26Z agent, iteration 6: Do the fixed labels look right now? In Running apps, select Splice Room and then one of its indented rows. The toolbar keeps Quit and Force Quit… in the same place.
+  - Force Quit… shows the process count for the group or the start time for one process. The confirmation button always says Force Quit. These are sample processes.
 
 ## Done when
 
@@ -166,3 +171,18 @@ Use T464 and Q503 to agree on which processes appear. Reuse desktop activity inf
   - Both copies shared one 100 MiB total. The readings alone cannot tell a translation from a replacement. Keep the original launch selection and desktop recheck in D541.
 - 2026-12-27T22:53Z Kit agreed to include the original launch details in T1151. For each observed start, keep its name then. A missed start has only its ID. For a store app the planned record also identifies the original installation and whether it remains current.
   - The group still owns the resource total. The desktop must recheck the chosen launches. No change to the preview.
+- 2026-12-28T02:51Z assigned: apps-coordinator
+- 2026-12-28T08:37Z The owner requested one app icon control in T1734. Checked the Task Manager preview against Kit T2330 at 49a48b8ad. A group needs its app icon or the shared fallback. Each launch keeps its clock. The name is already in the row.
+  - Kit Table currently draws a picture directly and skips the shared shape and fallback. Asked Kit for a supported way to mix these in one 16 pt column. Use the launch identity in T1151 so a replacement under the same ID cannot supply the wrong icon. Iteration 5 stays unchanged.
+- 2026-12-28T08:37Z Kit confirmed that Table uses a row template and proposed a column that supplies an app icon file. An app with no file would get the shared fallback. A launch row would keep its clock. Confirmed that fits and asked Kit to check sorting during a pending image read.
+  - Kit will decide whether that support goes into T2330 or a separate task. No change to the preview.
+- 2026-12-28T08:43Z Kit queued T2337 for table rows after T2330 lands. Its checks cover a missing icon, a launch clock and sorting while an icon loads. Iteration 5 stays unchanged.
+- 2026-12-28T09:24Z unblocked: The owner accepted the chevron and indentation. Preparing fixed button labels in the sample only.
+- 2026-12-28T09:24Z The owner, 28 December 2026 UTC, on iteration 5
+  - “Indentation and chevron are good.
+  - Let's not update the button copy depending on what's selected.”
+- 2026-12-28T09:26Z Reviewed the three visible label changes. The group count stays in the table and warning, and the accessible labels still identify the selection. The preview now has the current canvas fix from T1616.
+  - The first local check stopped before launch because the Mac reported memory pressure. Using the existing native module for offscreen review.
+- 2026-12-28T09:26Z Local preview 8bddd24c1 keeps Quit, Force Quit… and the confirmation button Force Quit fixed. Updated the Apps spec to put the count on the group row and in the warning.
+  - Scoped TypeScript passed. Reused the native module at low priority with a capped JavaScript heap. Running apps and four focused layouts drew in light and dark. At 480 points the buttons line up for the group and its child. The warnings identify two Splice Room processes or the one started at 8:12 AM. No real process was touched.
+- 2026-12-28T09:26Z blocked: Waiting for the owner’s review of the fixed labels in iteration 6. Live launch identities and actions still depend on Kit T1151.

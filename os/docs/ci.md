@@ -8,9 +8,10 @@ How to get a run of the OS workflows, how to wait for one without spending the s
 os/tools/ci-wait latest [BRANCH] [WORKFLOW]    # the newest run (default base.yml, current branch)
 os/tools/ci-wait status RUN_ID                 # its state; once ended, one line per job, result and minutes
 os/tools/ci-wait wait RUN_ID [--max-minutes N] # waits, then prints as status does
+os/tools/ci-wait wait RUN_ID --rerun           # starts the failed jobs again, then waits for that attempt
 ```
 
-It asks GitHub for nothing by itself: all agents read one answer, the hundred newest runs, kept in `build/github-runs.json` of the main checkout and asked for again when it is a minute old (`kit/tests/tools/github_runs.py`, T918). Only the jobs of an ended run cost a call, once for everyone. So any number may wait, and none needs a loop of its own; `latest` may miss a push of the last minute. A call that fails prints `not known` and is never read as finished or failed; when GitHub refuses calls, the wait says until when and goes on. Exit status: 0 passed, 1 failed or cancelled, 2 not ended yet, 3 not known. Do not use `gh run watch`, which asks every three seconds. Run `wait` as a background job and go on with other work: a run takes about 40 minutes.
+It asks GitHub for nothing by itself: all agents read one answer, the hundred newest runs, kept in `build/github-runs.json` of the main checkout and asked for again when it is a minute old (`kit/tests/tools/github_runs.py`, T918). Only the jobs of an ended run cost a call, once for everyone. So any number may wait, and none needs a loop of its own; `latest` may miss a push of the last minute. A call that fails prints `not known` and is never read as finished or failed; when GitHub refuses calls, the wait says until when and goes on. A wait takes the attempt that is newest when it starts: only an answer asked for since then ends it. GitHub can answer with the earlier attempt's result for a while after `gh run rerun` (three wrong readings, T2110), so start a rerun with `wait RUN_ID --rerun`: it runs `gh run rerun RUN_ID --failed`, looks a minute later whether the attempt's number has risen, asks once more if not, and then says that it was never queued (exit 3). Exit status: 0 passed, 1 failed or cancelled, 2 not ended yet, 3 not known. Do not use `gh run watch`, which asks every three seconds. Run `wait` as a background job and go on with other work: a run takes about 40 minutes.
 
 ## Getting a run on a work branch
 
@@ -42,7 +43,7 @@ A push to a work branch runs every job (about 50, 45 to 60 minutes) unless its h
 
 Words add up: `[updates] [accounts]` runs both. With no word, everything runs, so a forgotten word never gives a green run that tested less. A word the plan does not know changes nothing and shows as a warning on the run; a word that only talks about these jobs is written without brackets. `[dev]` keeps its meaning (the dev image's jobs, rehearsed on the branch, [install.md](install.md)); alone it names no job and everything runs, and with other words it adds what the dev jobs wait for (both images and both lints). On `main`, on pull requests and on runs started by hand the words do nothing: every job runs, and the lab and dev tags still wait for all of them.
 
-One job runs whatever the words say, and says a fault in the run's first minute: `lint (sources)`. It has every check that needs no image: the service units and users as the repository holds them ([service.md](service.md), "What the build checks"), the lists every element must be in (`os/tools/own-elements check`), and the tools' own tests. All but the first are written once in `base.yml` and run again in the lint job after the images.
+One job runs whatever the words say, and says a fault in the run's first minute: `lint (sources)`. It has every check that needs no image: the service units and users as the repository holds them ([service.md](service.md), "What the build checks"), the lists every element must be in (`os/tools/own-elements check`), and the tools' own tests. They are listed in `os/tools/check-sources`, which the job runs, and the lint job after the images runs it again: before a push of an OS branch run `os/tools/check-sources`.
 
 The run's first job, `plan`, decides (`os/tools/ci-plan`, its self-test first) and writes a table to the run's summary: each job, whether it runs, and why (`skipped: the head commit names [integrity] only`). A selective run also says so in a notice. Before pushing, `os/tools/ci-plan show refs/heads/base/<name> push "<message>"` prints the plan a message would give. After a change to a workflow, run `os/tools/workflow-step-length` too: GitHub starts no run for a workflow with a step script over 21,000 characters.
 
@@ -85,13 +86,13 @@ gh workflow run accounts.yml --ref base/<name> -f run-id=<a base run that built 
 
 The updates workflow is started the same way (`gh workflow run updates.yml --ref base/<name> -f run-id=<run> -f fail=false -f 'parts=["I"]'`), but only once the base run it names has ended: on a branch without the commit "Updates by hand: parts started on a base run no longer cancel that run's own" it cancels that run's own updates parts.
 
-Commit the fix with `[skip ci]` so that the push starts no base run. `parts` is a JSON list of the full test's jobs (`O` holds the ordinary tests and the parts of the services tested with it; `CDE`, `P-kill-1` and the others are the stress test's). One job takes 20 to 40 minutes against about 45 for a base run, and uses one runner instead of twenty. It holds only while nothing that goes into the image has changed since that base run; the proof before a merge is still one green base run on the head commit. First used on 2026-12-18 (run 50325519871, after a branch had spent three base runs on faults in its test script).
+Commit the fix with `[skip ci]` so that the push starts no base run. `parts` is a JSON list of the full test's jobs (`O` and `O2` hold the ordinary tests and the parts of the services tested with them; `CDE-C`, `P-kill-1` and the others are the stress test's). One job takes 20 to 40 minutes against about 45 for a base run, and uses one runner instead of twenty. It holds only while nothing that goes into the image has changed since that base run; the proof before a merge is still one green base run on the head commit. First used on 2026-12-18 (run 50325519871, after a branch had spent three base runs on faults in its test script).
 
 ## The accounts jobs after a build
 
 After a base run's build, `accounts.yml` runs ten jobs side by side, each booting its own machines; the run's accounts verdict waits for the longest. Which part runs in which job is the table in `os/tests/accounts.py` (`TABLE`), with each part's time. A job is kept at about 15 minutes, of which 5 to 7 are preparation (the image loaded, sealed and installed): a new part goes in the shortest job, or in a new one. Two parts are longer than that alone and are not split: P-power (13 minutes) and FP (11).
 
-With `mode=full`, `O` runs every part that writes no stress line. Asked for by name (`parts=["CT"]`, `["HC"]`, `["GB"]`), a part runs alone. The verdict requires a stress line from each stress part that ran, and a result for each test ID of every other one (the same table).
+With `mode=full`, `O` and `O2` run every part that writes no stress line, and the long stress parts are split over several jobs (`FULL_SHARES`), so that each of the 24 jobs ends within 50 minutes of its 75. The full counts are run by hand, at least before a change to the account service that touches how a folder is opened, closed or re-keyed lands. Asked for by name (`parts=["CT"]`, `["HC"]`, `["GB"]`), a part runs alone. The verdict requires a stress line from each stress part that ran, and a result for each test ID of every other one (the same table).
 
 ### No request may become slow
 
@@ -239,6 +240,10 @@ Names and lines for an offset come from the unstripped module of the same build:
 - The framework's native module (`kit/node-host.bst`): names and lines, `usr/lib/debug` of the same artifact, the same way. GitHub's cache keeps `main`'s artifact only until `main` has built a newer module, so for an older image build the element again at its commit (about 20 minutes).
 - freedesktop-sdk's libraries: the same `usr/lib/debug` of their artifacts.
 
+## The size limits of the product images
+
+The lint jobs end with `os/tools/image-size-check` on each product image (T2110): `/usr` unpacked, and the layers as they are published (zstd level 9, added up from the manifest that `os/tools/load-image` writes with `PACKED_MANIFEST`; the archives between jobs hold the layers unpacked). The limits are in `os/files/image-size-limits`, which says who raises one and how. A product image with no line is red. A red line prints the figure, the limit and the ten largest growths by element since main's newest green run (only the elements that have a layer of their own are known by name), and the figures of every run are in its lint report.
+
 ## A red run on main: run the failed jobs again
 
 When a run of `main` is red on a test that its change does not touch (a flake), start its failed jobs again ("Re-run failed jobs", or `gh run rerun RUN_ID --failed`), not the whole run: about 25 minutes and a few runners instead of 45 and thirty. The lab and dev tags still move on that run when the second attempt passes, and only then (checked once, task T320):
@@ -266,7 +271,7 @@ Each image job restores, then saves when needed, these entries (`ARCH` is `x86_6
 
 | Family | Key | Holds | Saved |
 | --- | --- | --- | --- |
-| Our elements | `own-ARCH-KERNEL-ACCOUNTS-<hash of os/>`, or that key and `-partial-<run>-<attempt>` (below, "A build that runs out of time") | the artifacts of `os/tools/own-elements`, about 0.5 GB (task T2107; its export prints what each element adds) | when the key missed, also after a build step that failed or ran out of time; a branch keeps one, main the two newest; under the exact name only when every element was copied whole |
+| Our elements | `own-ARCH-KERNEL-<hash of os/>`, or that key and `-partial-<run>-<attempt>` (below, "A build that runs out of time") | the artifacts of `os/tools/own-elements`, about 0.5 GB (task T2107; its export prints what each element adds) | when the key missed, also after a build step that failed or ran out of time; a branch keeps one, main the two newest; under the exact name only when every element was copied whole |
 | Our large elements | `own-ARCH-blobs-<hash of their BuildStream keys>` (`os/tools/ci-blobs-key`) | the firmware and, on x86_64, Nvidia's user space (`own-elements ... blobs`), 1.1 GB unpacked on x86_64; a branch that changes neither saves none | when the key missed, and both are in the local cache |
 | Our kernel | `own-ARCH-kernel-<hash of what builds it>`, or with `-partial-<run>-<attempt>` as above (`kernel.yml` saves in the same family under a name of its own, `KERNEL_YML_KEY` in `os/tools/ci-keys`) | the kernel and its relink kit (`own-elements ... kernel`), about 0.1 GB | when the key missed, also after a build step that failed or ran out of time |
 | Node | `own-ARCH-node-<hash of what builds it>` | `rouge/nodejs.bst` ([node.md](node.md)), about 0.04 GB stored (140 to 180 MB on disk) | when the key missed, and Node is in the local cache |
@@ -445,7 +450,7 @@ When several differ, begin with the one that the others are built from: its diff
 
 ### Every element is in a group
 
-`os/tools/own-elements check`, in `base.yml`'s lint job, refuses an element that is in no group, or not named there as left out, with the reason. Left out today: a hardware variant's elements, the other account service (`rouge/accounts-homed.bst`), what is in no image, and what an image is composed from (its files are compared in the image).
+`os/tools/own-elements check`, in `base.yml`'s lint job, refuses an element that is in no group, or not named there as left out, with the reason. Left out today: a hardware variant's elements, what is in no image, and what an image is composed from (its files are compared in the image).
 
 That the check can still find a difference is shown in every run: the image job builds `test/build-again-plant.bst` two times, which differs on purpose, and fails unless every difference is named.
 

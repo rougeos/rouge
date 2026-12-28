@@ -1,0 +1,252 @@
+{
+  "language": "es",
+  "messages": {
+    "DXyUul3I": {
+      "source": "Notification banners",
+      "where": [
+        "src/noticeBanners.tsx:37"
+      ],
+      "state": "draft",
+      "unsure": "Said by a screen reader only: the area where banners show.",
+      "translation": "Avisos de notificación"
+    },
+    "Thry0Gri": {
+      "source": "{$appName}: {$title}",
+      "where": [
+        "src/noticeCard.tsx:390"
+      ],
+      "state": "draft",
+      "translation": "{$appName}: {$title}"
+    },
+    "bUW6N8vR": {
+      "source": "Open {$appName}: {$title}",
+      "where": [
+        "src/noticeCard.tsx:409"
+      ],
+      "state": "draft",
+      "translation": "Abrir {$appName}: {$title}"
+    },
+    "hzS5fUmf": {
+      "source": "{$title}. {$body}",
+      "where": [
+        "src/noticeCard.tsx:413"
+      ],
+      "state": "draft",
+      "translation": "{$title}. {$body}"
+    },
+    "OtVxO6BY": {
+      "source": "Close {$title}",
+      "where": [
+        "src/noticeCard.tsx:421",
+        "src/noticeCard.tsx:431"
+      ],
+      "state": "draft",
+      "translation": "Cerrar {$title}"
+    },
+    "0HkRiw7K": {
+      "source": "Clear {$title}",
+      "where": [
+        "src/noticeCard.tsx:421",
+        "src/noticeCard.tsx:431"
+      ],
+      "state": "draft",
+      "translation": "Borrar {$title}"
+    },
+    "8wM9abZ9": {
+      "source": "Show Less",
+      "where": [
+        "src/noticeGroup.tsx:74"
+      ],
+      "state": "draft",
+      "translation": "Mostrar menos"
+    },
+    "Pua4-qzM": {
+      "source": {
+        "match": [
+          "others"
+        ],
+        "other": "{$others} more from {$name}"
+      },
+      "where": [
+        "src/noticeGroup.tsx:74"
+      ],
+      "state": "draft",
+      "translation": {
+        "match": [
+          "others"
+        ],
+        "one": "{$others} más de {$name}",
+        "many": "{$others} más de {$name}",
+        "other": "{$others} más de {$name}"
+      }
+    },
+    "iDNBZe9e": {
+      "source": "Notifications",
+      "where": [
+        "src/noticeList.tsx:70",
+        "src/noticeList.tsx:72",
+        "src/noticeList.tsx:78"
+      ],
+      "state": "draft",
+      "translation": "Notificaciones"
+    },
+    "RUYsn0BH": {
+      "source": "Clear All",
+      "where": [
+        "src/noticeList.tsx:73"
+      ],
+      "state": "draft",
+      "translation": "Borrar todo"
+    },
+    "hG1UlXq-": {
+      "source": "No Notifications",
+      "where": [
+        "src/noticeList.tsx:76"
+      ],
+      "state": "draft",
+      "translation": "No hay notificaciones"
+    },
+    "UPyNTsP_": {
+      "source": "MB",
+      "note": "Megabytes, after a number",
+      "where": [
+        "src/noticeView.ts:52"
+      ],
+      "state": "draft",
+      "translation": "MB"
+    },
+    "T0oKJoj5": {
+      "source": "GB",
+      "note": "Gigabytes, after a number",
+      "where": [
+        "src/noticeView.ts:52"
+      ],
+      "state": "draft",
+      "translation": "GB"
+    },
+    "xpTvIvId": {
+      "source": "{$appName} quit unexpectedly",
+      "where": [
+        "src/noticeView.ts:57"
+      ],
+      "state": "draft",
+      "translation": "{$appName} se cerró de forma inesperada"
+    },
+    "2GDiKY8b": {
+      "source": "You can open it again.",
+      "where": [
+        "src/noticeView.ts:57"
+      ],
+      "state": "draft",
+      "translation": "Puedes volver a abrirla."
+    },
+    "QVa1p0NX": {
+      "source": "Recent changes may be missing",
+      "where": [
+        "src/noticeView.ts:59"
+      ],
+      "state": "draft",
+      "translation": "Puede que falten cambios recientes"
+    },
+    "Z9cSpehq": {
+      "source": "The computer lost power before everything was saved. Check your latest work.",
+      "where": [
+        "src/noticeView.ts:59"
+      ],
+      "state": "draft",
+      "translation": "El equipo se quedó sin corriente antes de guardarlo todo. Comprueba tu último trabajo."
+    },
+    "2lQmByug": {
+      "source": "Disk space is low",
+      "where": [
+        "src/noticeView.ts:61"
+      ],
+      "state": "draft",
+      "translation": "Queda poco espacio en disco"
+    },
+    "RgQ4zkLx": {
+      "source": "{$size} {$unit} is left. Delete files you no longer need.",
+      "where": [
+        "src/noticeView.ts:61"
+      ],
+      "state": "draft",
+      "translation": "Quedan {$size} {$unit}. Elimina los archivos que ya no necesites."
+    },
+    "oEUXedFT": {
+      "source": "The disk is almost full",
+      "where": [
+        "src/noticeView.ts:63"
+      ],
+      "state": "draft",
+      "translation": "El disco está casi lleno"
+    },
+    "vcme4tBV": {
+      "source": "{$size} {$unit} is left. Apps may not be able to save your work.",
+      "where": [
+        "src/noticeView.ts:63"
+      ],
+      "state": "draft",
+      "translation": "Quedan {$size} {$unit}. Es posible que las aplicaciones no puedan guardar tu trabajo."
+    },
+    "ZaDIp0z1": {
+      "source": "Couldn’t Join {$name}",
+      "where": [
+        "src/noticeView.ts:65"
+      ],
+      "state": "draft",
+      "translation": "No se pudo conectar a {$name}"
+    },
+    "QPLsRm1j": {
+      "source": "Battery is low",
+      "where": [
+        "src/noticeView.ts:68"
+      ],
+      "state": "draft",
+      "translation": "Batería baja"
+    },
+    "Qze32pjS": {
+      "source": "Plug in the power adapter.",
+      "where": [
+        "src/noticeView.ts:69"
+      ],
+      "state": "draft",
+      "translation": "Conecta el adaptador de corriente."
+    },
+    "D6QoJPdu": {
+      "source": {
+        "match": [
+          "percent"
+        ],
+        "other": "{$percent}% is left. Plug in the power adapter."
+      },
+      "where": [
+        "src/noticeView.ts:69"
+      ],
+      "state": "draft",
+      "translation": {
+        "match": [
+          "percent"
+        ],
+        "one": "Queda el {$percent} %. Conecta el adaptador de corriente.",
+        "many": "Queda el {$percent} %. Conecta el adaptador de corriente.",
+        "other": "Queda el {$percent} %. Conecta el adaptador de corriente."
+      }
+    },
+    "D-NlUCFN": {
+      "source": "System",
+      "where": [
+        "src/noticeView.ts:82"
+      ],
+      "state": "draft",
+      "translation": "Sistema"
+    },
+    "n7laGhbv": {
+      "source": "Open Again",
+      "where": [
+        "src/noticeView.ts:86"
+      ],
+      "state": "draft",
+      "translation": "Volver a abrir"
+    }
+  }
+}

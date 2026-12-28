@@ -98,6 +98,9 @@ pub struct WinData {
     pub wants_frame: bool,
     /// It never has been, since then (apps.rs, `now`).
     pub waiting: Option<std::time::Duration>,
+    /// When it last got the keyboard, by the switcher's count (switcher.rs); 0: never, and below 0:
+    /// it has since gone behind the others of its app.
+    pub used: i64,
     /// Its step in the cascade from the centre, while it is shown there.
     pub step: Option<i32>,
     /// The output it was on when that screen went, by name, and its place from that screen's
@@ -231,6 +234,10 @@ pub struct Comp {
     pub away: crate::away::Away,
     pub layouts: crate::layout::Layouts,
     pub shortcut_key: crate::shortcut_key::ShortcutKey,
+    /// What the screen does when nobody uses the machine (unused.rs).
+    pub unused: crate::unused::Unused,
+    /// Screens that left while dark (held_screens.rs).
+    pub held_screens: crate::held_screens::HeldScreens,
     /// Who started us, as a unit (session.rs).
     pub manager: crate::session::Manager,
     /// What keeps the screen on, and which apps the person stopped (awake.rs).
@@ -370,6 +377,10 @@ pub struct Comp {
     pub key_fates: std::collections::HashMap<smithay::input::keyboard::Keycode, KeyFate>,
     /// The launcher's panel, kept off the screen until its key (launcher.rs).
     pub launcher: crate::launcher::Launcher,
+    /// The system menu's key (menu_key.rs).
+    pub menu_key: crate::menu_key::MenuKey,
+    /// The program that draws the locked screen, over the cover (lock_program.rs).
+    pub lock_program: crate::lock_program::LockProgram,
     /// The end edge of the desktop's area, and what lies beside it (edge.rs).
     pub edge: crate::edge::Edge,
     /// An app that opens, while nobody has the keyboard (opening.rs).
@@ -378,6 +389,8 @@ pub struct Comp {
     pub speed: crate::speed::Speed,
     /// The held system key that repeats, and its timer.
     pub key_repeat: Option<KeyRepeat>,
+    /// The key that switches apps and windows (switcher.rs).
+    pub switcher: crate::switcher::Switcher,
     /// The longest a held system key repeats (`key_repeat_start`).
     pub repeat_limit: std::time::Duration,
     /// The control socket's open connections, and whether a picture is
@@ -579,6 +592,8 @@ impl Comp {
             away: crate::away::Away::new(),
             layouts: Default::default(),
             shortcut_key: Default::default(),
+            unused: crate::unused::Unused::new(),
+            held_screens: Default::default(),
             manager: Default::default(),
             awake,
             apps: Default::default(),
@@ -645,10 +660,13 @@ impl Comp {
             activation,
             key_fates: Default::default(),
             launcher: Default::default(),
+            menu_key: Default::default(),
+            lock_program: Default::default(),
             edge: Default::default(),
             opening: Default::default(),
             speed: Default::default(),
             key_repeat: None,
+            switcher: Default::default(),
             repeat_limit: REPEAT_LIMIT,
             control_conns: 0,
             control_picture_busy: false,
@@ -844,10 +862,10 @@ impl Comp {
     }
 
     /// Whether no window gets the keyboard now: a layer surface holds it
-    /// exclusively, or the screen is locked. The window that would have it waits
+    /// exclusively, the screen is locked, or an app is being chosen. The window that would have it waits
     /// (`focus_return`).
     pub fn keyboard_is_kept(&self) -> bool {
-        self.lock.is_shut() || self.exclusive_layer().is_some()
+        self.lock.is_shut() || self.exclusive_layer().is_some() || self.switching().is_some()
     }
 
     /// Give the keyboard to a layer surface, remembering who had it, so that it
@@ -855,6 +873,7 @@ impl Comp {
     /// While the screen is locked it is not remembered: one that holds the
     /// keyboard exclusively has it as the lock opens.
     pub fn focus_layer(&mut self, surface: &WlSurface) {
+        self.switcher_cancel();
         let kb = self.seat.get_keyboard().unwrap();
         if !self.lock.is_shut() && kb.current_focus().as_ref() != Some(surface) {
             self.focus_return = self.keyboard_had();
@@ -965,6 +984,7 @@ impl Comp {
             && self.window_for_surface(&f).is_none()
             && !self.layer_takes_keyboard(&f)
             && self.popups.find_popup(&f).is_none()
+            && !self.menu_key_waits_on(&f)
         {
             let had = self.focus_return.take();
             if !self.give_back(had.as_ref()) {
@@ -983,11 +1003,14 @@ impl Comp {
     }
 
     /// The surface under a point, front to back: overlay and top layers,
-    /// windows, bottom and background layers. None while the screen is locked:
-    /// the cover is over them all.
+    /// windows, bottom and background layers. While the screen is locked, what
+    /// the program that draws it has there, or none: the cover is over them all.
+    /// The pointer is over it then, and has its press there (`button_input`);
+    /// what a press does to windows, menus, the launcher and the edge is not
+    /// reached (`button_does`), nor is a scroll or a gesture (scroll.rs).
     pub fn surface_under(&self, pos: Point<f64, Logical>) -> Option<(WlSurface, Point<f64, Logical>)> {
         if self.lock.is_shut() {
-            return None;
+            return self.lock_program_under(pos);
         }
         let screen = self.screen_at(pos);
         // (A layer map's places are from its own screen's corner.)
@@ -1282,11 +1305,21 @@ impl Comp {
     /// new popup only once its last is gone, with none open from it.
     ///
     /// One that does not pass ends its client: true, and it is left with no
-    /// parent and in no tree.
+    /// parent and in no tree. The program that draws the locked screen has
+    /// none, whatever it is of (lock_program.rs): true, and that one is told
+    /// to go.
     fn popup_refused(&mut self, popup: &PopupSurface, new: bool) -> bool {
         let surface = popup.wl_surface();
+        let is_locks = surface.client().is_some_and(|c| crate::shell::draws_lock(&c));
         let why = match popup_parents(surface) {
             Err(why) => why,
+            Ok(()) if is_locks => {
+                // (One of a layer surface comes here twice.)
+                if new {
+                    popup.send_popup_done();
+                }
+                return true;
+            }
             Ok(()) if !new || with_states(surface, |s| s.data_map.insert_if_missing_threadsafe(|| HadPopup)) => return false,
             // A surface whose popups come and go (a menu hidden and shown).
             Ok(()) => {
@@ -1742,6 +1775,12 @@ impl Comp {
         let number = code.raw().saturating_sub(8);
         if !pressed {
             self.activation.presses.went_up(number, std::time::Instant::now());
+            self.switcher_up(number);
+        }
+        // Before the key is routed: the bar is given the keyboard, and the key then goes to it
+        // as any key, with a serial it can open its menu with.
+        if pressed && self.is_menu_key(code) {
+            self.menu_key_pressed();
         }
         let kb = self.seat.get_keyboard().unwrap();
         let focus = kb.current_focus();
@@ -1755,6 +1794,8 @@ impl Comp {
         let mut stroke = Stroke::Command;
         let mut is_launcher = false;
         let mut desktop = None;
+        // What the key that switches apps asks (switcher.rs).
+        let mut switch = None;
         // An app opens, and nobody has the keyboard, or still the launcher it
         // was started from (opening.rs): this key is dropped, and whether it
         // was Escape.
@@ -1780,7 +1821,11 @@ impl Comp {
             // symbol: no modifier changes it (Shift+Play is XF86AudioPause on
             // the standard layouts, and still the bar's).
             let first = keysym.raw_syms().first().map(|s| s.raw());
-            let fate = if (keysyms::KEY_XF86Switch_VT_1..=keysyms::KEY_XF86Switch_VT_12).contains(&sym) {
+            // A press on a dark screen only lights it (unused.rs), and runs no command. At the
+            // lock it is the password's first letter too.
+            let fate = if data.unused.only_lights && !is_locked {
+                KeyFate::Dropped
+            } else if (keysyms::KEY_XF86Switch_VT_1..=keysyms::KEY_XF86Switch_VT_12).contains(&sym) {
                 KeyFate::Vt
             } else if !is_locked && crate::launcher::is_key(first, held) && data.launcher_key_kept() {
                 is_launcher = true;
@@ -1804,6 +1849,9 @@ impl Comp {
             } else if crate::lock::is_key(|| crate::layout::letter_of(&keysym), held) {
                 is_lock = true;
                 KeyFate::Locked
+            } else if let Some(act) = crate::switcher::act_of(number, first, held, data.shortcut_key, data.switching()) {
+                switch = Some(act);
+                KeyFate::Dropped
             } else if data.drag.is_some() && sym == keysyms::KEY_Escape && !(held.ctrl || held.alt || held.logo) {
                 ends_drag = true;
                 KeyFate::Dropped
@@ -1868,7 +1916,9 @@ impl Comp {
         // any key under the lock, also one that goes to another terminal.
         // A modifier or a release names the press before it.
         let to = keyed.filter(|_| kept.is_none() && modifier.is_some());
-        if pressed && modifier == Some(false) && !is_locked && (kept != Some(0) || is_launcher) {
+        // The first press of a choice of app or window is the person's, as the launcher's key is.
+        let is_switch = self.switching().is_none() && matches!(switch, Some(crate::switcher::Act::Tab(..) | crate::switcher::Act::Window(..)));
+        if pressed && modifier == Some(false) && !is_locked && (kept != Some(0) || is_launcher || is_switch) {
             let now = std::time::Instant::now();
             self.activation.presses.pressed(now, crate::launched::step_now(), stroke);
             if let Some(c) = to {
@@ -1900,9 +1950,16 @@ impl Comp {
         self.lock_typed(typed);
         // Last: they may move the keyboard, which the next key then follows.
         if is_launcher {
+            self.switcher_cancel();
             self.launcher_key(time);
         }
+        if let Some(act) = switch {
+            self.switcher_act(act, number);
+        }
+        let held = kb.modifier_state();
+        self.switcher_modifiers(&held);
         if let Some(way) = desktop {
+            self.switcher_cancel();
             self.step_desktop(self.pointer_screen(), way);
         }
         if is_lock {
@@ -1993,18 +2050,35 @@ impl Comp {
     /// (launcher.rs), and for all that its release does.
     pub fn button_input(&mut self, button: u32, state: smithay::backend::input::ButtonState, time: smithay::backend::input::InputTime) {
         let is_down = state == smithay::backend::input::ButtonState::Pressed;
+        // A new press takes the choice of app back, and goes on as any press; one held from
+        // before goes on too, with what it drags.
+        if is_down {
+            self.switcher_cancel();
+        }
         if !is_down {
             self.activation.presses.went_up(button, std::time::Instant::now());
         }
-        // Locked: known to be held, and nobody's. The release of one pressed
-        // before is nobody's either (lock.rs), and one pressed now is let go
-        // after the lock without a word to anybody.
+        // A press on a dark screen only lights it (unused.rs).
+        let only_lights = is_down && self.unused.only_lights;
+        if only_lights && !self.lock.is_shut() {
+            self.button_is_down(button);
+            return self.press_kept(button);
+        }
+        // Locked: known to be held, and nobody's but the locked screen's
+        // (lock_program.rs). The release of one pressed before is nobody's either
+        // (lock.rs), and one pressed now is let go after the lock without a word
+        // to anybody.
         if self.lock.is_shut() {
+            let is_its = self.buttons_down.contains(&button) && !self.kept_presses.contains(&button);
             self.buttons_down.retain(|b| *b != button);
             self.kept_presses.retain(|b| *b != button);
             if is_down {
                 self.button_is_down(button);
-                self.press_kept(button);
+                if only_lights || !self.lock_program_press(button, time) {
+                    self.press_kept(button);
+                }
+            } else if is_its {
+                self.lock_program_release(button, time);
             }
             return;
         }
@@ -2494,8 +2568,8 @@ impl Comp {
         let was = self.screen_at(pointer.current_location());
         self.pointer_motion(&pointer, pos, under, time);
         // The pointer is drawn by us: it moved, so the screen it left and the one it is on
-        // changed. It is not drawn over the cover (render.rs).
-        if !self.lock.is_shut() {
+        // changed. It is not drawn over the cover (render.rs), but over what a program draws there.
+        if !self.lock.is_shut() || self.lock_program.is_seen() {
             self.schedule_redraw_on(was.bit() | self.screen_at(pos).bit());
         }
     }
@@ -2745,6 +2819,8 @@ pub struct ClientState {
     pub shell: Option<usize>,
     /// Which start of it (`ShellProc::generation`).
     pub shell_run: u64,
+    /// It is the piece that draws the locked screen (lock_program.rs).
+    pub draws_lock: bool,
     /// The number of its socket, which is the library's and open for as long
     /// as the client is there (behind.rs, `watch_for_room`).
     pub socket: Option<std::os::fd::RawFd>,
@@ -2880,6 +2956,8 @@ impl CompositorHandler for Comp {
         {
             window.on_commit();
             if root == *surface {
+                // Whether this commit may draw a size that was asked of it.
+                let was_asked = window.user_data().get::<RefCell<WinData>>().is_some_and(|d| d.borrow().asked().is_some());
                 if let Some(d) = window.user_data().get::<RefCell<WinData>>()
                     && !window.toplevel().is_some_and(crate::mode::is_ack_waiting)
                 {
@@ -2890,6 +2968,7 @@ impl CompositorHandler for Comp {
                     self.map_if_ready(&window);
                     self.mode_commit(&window);
                     size_left(&window);
+                    self.dialog_sized(&window, was_asked);
                     self.session_commit(&window, true);
                 } else {
                     self.session_commit(&window, false);
@@ -2911,8 +2990,9 @@ impl CompositorHandler for Comp {
         self.edge_commit(surface);
         // After an unmap the client commits again to ask for its initial
         // configure; it is not sent with the unmap.
-        if !unmapped && !self.launcher_commit(surface) {
-            ensure_initial_configure(self, surface, had_buffer && !has_buffer(surface));
+        let hides = had_buffer && !has_buffer(surface);
+        if !unmapped && !self.lock_program_commit(surface, &root, hides) && !self.launcher_commit(surface) {
+            ensure_initial_configure(self, surface, hides);
         }
         grabs::resize_commit(self, surface);
         self.pointer_recheck = true;
@@ -2933,6 +3013,7 @@ impl CompositorHandler for Comp {
         self.feed_gone(surface);
         self.keeper_gone(surface);
         self.launcher_gone(|l| l.wl_surface() == surface);
+        self.lock_program_lost(|l| l.wl_surface() == surface);
         self.edge_gone(surface);
         // A subsurface, a popup or a drag's picture going takes its pixels with it.
         let is_drag_icon = self.drag.as_ref().is_some_and(|d| d.icon.as_ref() == Some(surface));
@@ -3397,6 +3478,13 @@ impl Comp {
         self.pointer_motion(&pointer, pos, under, smithay::backend::input::InputTime::now());
     }
 
+    /// The pointer is over nothing, where it stands.
+    pub(crate) fn pointer_to_nobody(&mut self) {
+        let pointer = self.seat.get_pointer().unwrap();
+        self.glide_over(None);
+        self.pointer_motion(&pointer, pointer.current_location(), None, smithay::backend::input::InputTime::now());
+    }
+
     /// The pointer's motion to `pos`, where `under` is, for every focus the
     /// compositor itself finds. While a button that was down as a popup grab
     /// began is still down (`held_press`), and nothing of its client is under
@@ -3460,7 +3548,13 @@ impl Comp {
             return self.screens.ids().filter(|s| self.cards(*s).iter().any(|c| c.away == Some(desktop))).fold(0, |on, s| on | s.bit());
         }
         let screen = self.surface_screen(root);
-        if layer_map_for_output(&self.screens[screen].output).layer_for_surface(root, WindowSurfaceType::TOPLEVEL).is_some() {
+        // (The locked screen's also where the cover is seen instead: it is told
+        // with the passes that it may go on drawing.)
+        if self.lock_program.output_of(root).is_some() {
+            return if self.lock_program.is_hidden(self.lock.stage()) { 0 } else { screen.bit() };
+        }
+        if layer_map_for_output(&self.screens[screen].output).layer_for_surface(root, WindowSurfaceType::TOPLEVEL).is_some()
+        {
             return screen.bit();
         }
         if matches!(&self.cursor_status, CursorImageStatus::Surface(s) if s == root) || self.drag_icon() == Some(root) {
@@ -3620,6 +3714,13 @@ impl XdgShellHandler for Comp {
     }
 
     fn new_toplevel(&mut self, surface: ToplevelSurface) {
+        if let Some(c) = surface.wl_surface().client().filter(crate::shell::draws_lock) {
+            // (What an earlier start of it left behind is not this one's.)
+            if crate::shell::running(self, &c).is_some() {
+                self.lock_program_opens_window();
+            }
+            return;
+        }
         // Its client's factor at the scale drawn at now: the scale may have
         // changed while it had no window (app_scale.rs).
         if let Some(d) = surface.wl_surface().client().as_ref().and_then(|c| c.get_data::<ClientState>()) {
@@ -3642,7 +3743,7 @@ impl XdgShellHandler for Comp {
         let window = Window::new_wayland_window(surface);
         let id = self.next_window_id;
         self.next_window_id += 1;
-        window.user_data().insert_if_missing(|| RefCell::new(WinData { id, mapped: false, wants_frame, waiting: Some(crate::apps::now()), step: None, was_on: None, radius: None, frame: Default::default(), passes: Default::default(), fit: None, drawing: None, taken: None, placed_size: None, touched: false, home: None, opened_by: None, attention: false, unasked: false, modal: false, over: None, dialogs: Vec::new(), belonged: None, session: Default::default() }));
+        window.user_data().insert_if_missing(|| RefCell::new(WinData { id, mapped: false, wants_frame, waiting: Some(crate::apps::now()), step: None, was_on: None, radius: None, frame: Default::default(), passes: Default::default(), fit: None, drawing: None, taken: None, placed_size: None, touched: false, home: None, opened_by: None, attention: false, unasked: false, modal: false, over: None, dialogs: Vec::new(), belonged: None, session: Default::default(), used: 0 }));
         self.unmapped.push(window);
     }
 
@@ -3923,7 +4024,7 @@ impl WlrLayerShellHandler for Comp {
 
     fn new_layer_surface(&mut self, surface: WlrLayerSurface, wl_output: Option<WlOutput>, _layer: Layer, namespace: String) {
         let layer = LayerSurface::new(surface, namespace);
-        if self.launcher_made(&layer) || self.edge_made(&layer) {
+        if self.lock_program_made(&layer, wl_output.as_ref()) || self.launcher_made(&layer) || self.edge_made(&layer) {
             return;
         }
         let output = match &wl_output {
@@ -3960,6 +4061,9 @@ impl WlrLayerShellHandler for Comp {
     }
 
     fn layer_destroyed(&mut self, surface: WlrLayerSurface) {
+        if self.lock_program_lost(|l| *l.layer_surface() == surface) {
+            return;
+        }
         self.launcher_gone(|l| *l.layer_surface() == surface);
         self.edge_gone(surface.wl_surface());
         self.end_menus_of(surface.wl_surface());
@@ -4088,6 +4192,7 @@ impl SeatHandler for Comp {
         self.copy_follows(client);
         if let Some(f) = focused {
             crate::behind::keep_more(&self.dh, f);
+            self.switcher_used(f);
         }
         // A window with the keyboard has the attention it asked for.
         if let Some(w) = focused.and_then(|f| self.window_of(f))

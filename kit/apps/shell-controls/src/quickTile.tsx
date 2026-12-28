@@ -25,7 +25,7 @@ import { tiwi } from "@rouge-kit/style";
 import type { HostNode } from "@rouge-kit/react";
 import type { FilledIcon, Icon as IconData } from "@rouge-kit/icons";
 import { chevronDown } from "@rouge-kit/icons";
-import type { Text } from "@rouge-kit/intl";
+import { t, type Text } from "@rouge-kit/intl";
 import { Column, Icon, Menu, Pressable, Row, type MenuEntry } from "@rouge-kit/components";
 
 //
@@ -60,6 +60,8 @@ interface QuickTileProps {
   readonly testID: string;
   readonly onToggle?: () => void;
   readonly onMenu?: (value: string) => void;
+  /** The menu has opened or closed. */
+  readonly onMenuOpenChange?: (isOpen: boolean) => void;
 }
 
 //
@@ -68,7 +70,7 @@ interface QuickTileProps {
 
 const Tile = tiwi(Row)`
   items-stretch
-  h-14
+  min-h-14
   rounded-[18px]
   corner-continuous
   overflow-hidden
@@ -123,6 +125,7 @@ const Toggle = tiwi(Pressable)`
   min-w-0
   items-center
   gap-1.5
+  py-1
   ps-2
   pe-0.5
 
@@ -156,16 +159,18 @@ const Texts = tiwi(Column)`
   min-w-0
 `;
 
+// Two lines where a language needs them: a compound breaks at its soft hyphen, and the tile's row
+// grows with it.
 const Name = tiwi.text`
   text-xs
   font-semibold
-  truncate
+  line-clamp-2
 `;
 
 const Status = tiwi.text`
   text-[11px]
   leading-[14px]
-  truncate
+  line-clamp-2
   opacity-70
 `;
 
@@ -197,6 +202,7 @@ const Fact = tiwi(Row)`
   min-w-0
   items-center
   gap-1.5
+  py-1
   ps-2
   pe-2
 `;
@@ -206,7 +212,7 @@ const Fact = tiwi(Row)`
 //
 
 export const QuickTile: FC<QuickTileProps> = props => {
-  const { label, status, icon, filledIcon, state, menuLabel, menu, isMenuInitiallyOpen, toggleRef, isFixedWidth, testID, onToggle, onMenu } = props;
+  const { label, status, icon, filledIcon, state, menuLabel, menu, isMenuInitiallyOpen, toggleRef, isFixedWidth, testID, onToggle, onMenu, onMenuOpenChange } = props;
   const isOn = state === "on";
   const isDisabled = state === "unavailable";
   if (onToggle === undefined) {
@@ -226,7 +232,7 @@ export const QuickTile: FC<QuickTileProps> = props => {
   }
   return (
     <Tile role="group" aria-label={label} $look={state} $width={isFixedWidth ? "fixed" : "shared"}>
-      <Toggle ref={toggleRef} label={`${label}, ${status}`} isPressed={isOn} isDisabled={isDisabled} testID={testID} $look={isOn ? "on" : "off"} onPress={onToggle}>
+      <Toggle ref={toggleRef} label={t`${label}, ${status}`} isPressed={isOn} isDisabled={isDisabled} testID={testID} $look={isOn ? "on" : "off"} onPress={onToggle}>
         <Disc role="none" $look={isOn ? "on" : "off"}>
           {filledIcon ? <Icon icon={filledIcon} isFilled size={16} /> : <Icon icon={icon} size={16} stroke={1.75} />}
         </Disc>
@@ -248,6 +254,7 @@ export const QuickTile: FC<QuickTileProps> = props => {
             </Chevron>
           }
           onAction={onMenu}
+          onOpenChange={onMenuOpenChange}
         />
       ) : null}
     </Tile>

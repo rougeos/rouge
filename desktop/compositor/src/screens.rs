@@ -94,6 +94,8 @@ pub struct ScreenState {
     /// Whether a wake-up is set for the frame that tries the blur again while it is off, or lets a
     /// wide picture go (blur.rs, `Cache::wakes_in`).
     pub material_timer: bool,
+    /// A timer answers its frames while nothing is drawn for a sleep (render.rs).
+    pub asleep_timer: bool,
     /// The screen's time of its last refresh, in microseconds, where it gives
     /// one.
     pub last_refresh_us: Option<u64>,
@@ -147,6 +149,7 @@ impl ScreenState {
             pace: crate::pace::Pace::new(),
             pace_timer: false,
             material_timer: false,
+            asleep_timer: false,
             last_refresh_us: None,
             layer_zones: HashMap::new(),
             held_zones: Vec::new(),
@@ -276,6 +279,9 @@ impl Comp {
             && let Ok(r) = find_popup_root_surface(&popup)
         {
             root = r;
+        }
+        if let Some(output) = self.lock_program.output_of(&root) {
+            return self.screens.ids().find(|s| self.screens[*s].output == *output).unwrap_or_else(|| self.main_screen());
         }
         let is_of = |w: &&Window| w.toplevel().is_some_and(|t| *t.wl_surface() == root);
         if let Some(window) = self.windows().chain(self.unmapped.iter()).find(is_of) {

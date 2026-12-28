@@ -79,7 +79,7 @@ function render(el) {
 test("with nothing given, a control's element takes its own props only", () => {
   // As the pressable() helper that usePressable replaced made them (checked equal while both existed).
   const press = () => {};
-  const none = { "aria-pressed": undefined, "aria-expanded": undefined, "aria-haspopup": undefined, disabled: undefined, defaultAction: undefined, cancelAction: undefined, onTrack: undefined, onFocus: undefined, onBlur: undefined, forceState: undefined, testID: undefined, pressHold: undefined };
+  const none = { "aria-pressed": undefined, "aria-expanded": undefined, "aria-haspopup": undefined, disabled: undefined, defaultAction: undefined, cancelAction: undefined, isDestructive: undefined, onTrack: undefined, onFocus: undefined, onBlur: undefined, forceState: undefined, testID: undefined, pressHold: undefined };
   assert.deepEqual(hostOf({ label: "Save", onPress: press }, undefined), { ...none, role: "button", "aria-label": "Save", focusable: true, onPress: press });
   assert.deepEqual(hostOf({ label: "Save", isDisabled: true, onPress: press }, undefined), { ...none, role: "button", "aria-label": "Save", disabled: true, focusable: false, onPress: undefined });
   assert.deepEqual(hostOf({ label: "Save", isDisabled: false, isDefault: true, testID: "save" }, undefined), { ...none, role: "button", "aria-label": "Save", disabled: false, focusable: true, defaultAction: true, onPress: undefined, testID: "save" });
@@ -196,6 +196,25 @@ test("a menu's trigger is an ordinary button, which opens the menu; a menu in a 
   assert.equal(byTestID(nested, "inner").length, 1);
   assert.equal(byTestID(nested, "outer").length, 0);
   act(() => nested.unmount());
+});
+
+test("a menu says when it opens and closes, also when it goes from the screen while open", () => {
+  const told = [];
+  const menu = () => h(m.Menu, { label: "Edit", testID: "edit", entries: [{ label: "Undo", value: "undo" }], onAction: () => {}, onOpenChange: (isOpen) => told.push(isOpen), trigger: h(m.Button, null, "Edit") });
+  const r = render(menu());
+  const press = () => act(() => byTestID(r, "edit")[0].props.onPress());
+  const list = () => r.root.find((n) => typeof n.type !== "string" && n.props.onPick !== undefined);
+  assert.deepEqual(told, []);
+  press();
+  assert.deepEqual(told, [true]);
+  act(() => list().props.onClose());
+  assert.deepEqual(told, [true, false]);
+  press();
+  act(() => list().props.onPick("undo"));
+  assert.deepEqual(told, [true, false, true, false]);
+  press();
+  act(() => r.unmount());
+  assert.deepEqual(told, [true, false, true, false, true, false]);
 });
 
 test("a trigger of an app's own making opens the menu the same way: a Pressable, or usePressable by name", () => {

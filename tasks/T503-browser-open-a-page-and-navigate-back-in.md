@@ -5,7 +5,7 @@ status: in-progress
 owner: apps coordinator
 area: apps
 created: 2026-12-22
-updated: 2026-12-27T23:27Z
+updated: 2026-12-28T05:57Z
 blocked: Waiting for Kit to provide the proposed WebPage lifetime and navigation state through the supported sandboxed web view. The summary in T1658 is on main.
 parent: T118
 ---
@@ -83,3 +83,32 @@ Use Kit’s Chromium web view and plan for Linux, macOS and Windows (D69). Confi
   - Check native input and the selected action when palette items change order. The public previews remain as they were.
 - 2026-12-27T23:27Z T2243 found that a title update can put a second tab with the same address and label under the original row. Activating by row ran a different action in ten of 16 generated cases. Replaying an earlier action could also restore a closed tab or undo a later visit.
   - Resolve a delayed choice against current results while its profile, tab and Favorite still match. The trial preserved all twelve valid actions. A new press of Enter depends on which row is visibly selected. Keep that design choice open.
+- 2026-12-27T23:56Z Kit 9603da638 landed the web package on main. Its package tree and both workspace files match the T2234 rehearsal. I checked that the proposed manifest change still applies. No app on main imports the old symbols.
+  - Use WebView from @rouge-kit/web with a fixed initial address. A view still owns one page. The examples remain local samples until the design and page lifetime work are settled.
+- 2026-12-28T00:01Z Kit confirmed no ready host with the real engine is kept. The current Linux checks exercise React with a stand-in and the real engine in Rust. T2253 will try the two together using only generated local articles. This does not check the pending design or real profiles.
+- 2026-12-28T00:12Z T2253 ran the actual Kit component with the separate engine on Linux arm64. The page followed the link to A winter crossing and returned to The outer islands with Forward available. One request reached each article. The public samples still use local content and separate tab histories are open.
+- 2026-12-28T00:23Z T2254 kept one live Linux arm64 page while the surrounding controls changed the available space six times. Both articles were requested once each. The link remained clickable after moving. Back, Forward and Back survived the changes. This used a component fixture. The two Cosmos previews and the separate page and profile work are unchanged.
+- 2026-12-28T00:36Z T2257 proved different Back histories at one URL with two live views on Linux arm64. Removing the right view left the other one usable. A Favorite should follow its own tab identity whenever multiple tabs have the same address. The trial does not cover a page whose own view closes or a different profile.
+- 2026-12-28T01:09Z T2263 removed and recreated the first of two views of the same article. The first lost its typed draft and Back history. The second kept its draft. Saving the address alone cannot resume the living tab.
+  - Kit has the paired trial from 52198857677. Keep Favorites behavior open in T2064. The engine trial did not test profile storage or change either preview.
+- 2026-12-28T01:14Z Kit added the two-draft case from T2263 to T2184. Check that retaining the actual document preserves its text and Back history when its view goes away.
+- 2026-12-28T01:38Z T2271 separates the React article tests on Linux arm64 from engine checks on Linux x86_64 and macOS. Windows still needs a host and a pinned engine. T2273 repeats the live article and Back check through the same public component on x86_64.
+- 2026-12-28T01:46Z T2273 passed on Linux x86_64. The same public WebView and separate engine at f3d466dcd restored the first article on Back on both Linux architectures. Each article loaded once.
+  - The layout, two-view and draft trials cover arm64 only. An installed browser and isolation between profiles still need checking.
+- 2026-12-28T01:49Z OS started T1662 for shared engine delivery. The first extension is for testing only. T2275 tracks how Software describes the need to reopen a browser using the previous build. T2276 prepares the link and Back check for the isolated Mac.
+- 2026-12-28T01:54Z T2276 prepared the two local pages and expected navigation states for Apple silicon. The regular Mac module lacks the web feature. The isolated trial needs the demo, web module and separate engine built together. Kit has the request.
+- 2026-12-28T01:59Z Kit confirmed the isolated Mac and the hosted Mac as options for a trial. Waiting for the T2054 launch procedure. The separate Mac engine is still on a review branch.
+- 2026-12-28T02:06Z Kit started the first hosted Mac demo trial in run 52206981733. Earlier Mac checks used the measuring program without React. This trial uses two local pages, a link click and the demo’s Back button. The result and launch instructions are pending.
+- 2026-12-28T02:15Z D213 distinguishes the tab strip from the page. The first click on a tab can switch to it while raising the window. Inside web content, the first click should raise the window without opening a link, pressing a button or moving the caret. Kit T2239 tracks this separately from T2210.
+- 2026-12-28T02:19Z T2281 reviewed the two Cosmos samples. Close Tab drops its history but leaves the saved destination. When connecting real pages, check for lost drafts from the close icon, a persistent Favorite’s close action and the palette. Verify whether a palette stays open when another window comes forward.
+- 2026-12-28T02:54Z Kit reports that hosted Mac run 52210496364 opened a local page in the React demo, followed a link and returned with Back. The run uses the theme fix on kit/t2054-mac-engine (058e50b0a). The Mac engine is in review. The installed Cosmos window, real profiles and isolation remain unverified.
+- 2026-12-28T03:11Z Kit packaging on main at b5fc4ed3d now adds the separate engine extension when an app depends on @rouge-kit/web. T1662 still needs to verify the installed version and restart behavior. Packaging alone does not establish working navigation.
+- 2026-12-28T04:57Z Reviewed Kit’s build 50 proposal against T2183 and T2226. A page can keep its question while hidden. Key the prompt by the request number and read the current question on return. A stopped link leaves the current document in place. Asked Kit to align its browser example with the keyed prompt.
+  - A saved visit would reopen once in its own profile. Today’s engine cannot restore its history. The proposal covers a late save after Close. Asked Kit to clarify how a later Back to A wins over a late save of B, including a second save after scrolling or restarting.
+  - These are interface proposals. The running web view still refuses site questions and discards a page when its view goes away.
+- 2026-12-28T04:58Z Updated the Cosmos section of spec 17 with the proposed behavior and the current engine limits. Checked both links to Kit’s proposal. Neither preview nor the browser’s runtime changed.
+- 2026-12-28T04:59Z Verified Kit’s revision 1cf5b1332. Both examples now key the prompt by its request number. Back reuses a history entry, so the proposal orders saves with a separate counter on each tab. It advances before requesting the record and resumes from the stored count after restart.
+  - This resolves the design questions in T2184 and T2228. Keeping a page live and restoring its history remain engine work.
+- 2026-12-28T05:56Z D450 (T2079) applies when Cosmos can capture audio or video. Checked the five packages under apps on main and the T2058 browser preview. None captures audio or video, and the preview has no package declaration. No app needs new permissions today.
+  - When capture is available, give each supported input its own localized reason. Check site permission separately for the requesting tab and profile. Keep the same package usable on other Linux systems. Asked Kit and OS to flag the packer and first image with support.
+- 2026-12-28T05:57Z D255 calls for both inputs in the first release. Spec 17 now gives the two proposed package reasons. Use them when the first recording-capable Cosmos Flatpak is built. The site request remains a separate choice.

@@ -5,7 +5,7 @@ import { ConcurrentRoot, DefaultEventPriority, DiscreteEventPriority, Continuous
 import { createContext, createElement, type ReactNode, type RefObject } from "react";
 // intl depends on nothing of ours (only on react): keep it so, or this import makes a cycle.
 import { onLanguageChange, t, textEngineTag } from "@rouge-kit/intl";
-import { commandLogoChanged, inWorker, loadHost, log, useSyncConsole, type NativeHost } from "./platform.ts";
+import { commandLogoChanged, inWorker, loadHost, log, shellLock, useSyncConsole, type NativeHost } from "./platform.ts";
 import type { AccessibleAction, FocusPlace, Glyph, ScrollPlace, TextCaret } from "./elements.ts";
 import { answerCutText, askCutText } from "./cutText.ts";
 import { answerHeldWindows, knowWindow } from "./forgottenWindows.ts";
@@ -205,6 +205,32 @@ export function presentedIn(windowId: string, { signal }: { readonly signal?: Ab
       ask.sent = { claim, number: ++lastAsk };
       ops.push(["pi", root, lastAsk]);
       // A commit that changes nothing sends nothing by itself.
+      scheduleFlush();
+    });
+  });
+}
+
+const handedAnswers = new Map<number, (isHanded: boolean) => void>();
+
+/**
+ * Whether every `<ShellSurface>` that is shown has given the display server its picture with what this
+ * turn changed. Unlike `presentedIn` and `notifyOnNextCommit` it says nothing of the screen: the display
+ * server may show the picture later, or not at all. For a program that tells it on another line that a
+ * picture is there to be shown.
+ *
+ * Call it in the turn that makes the change, before or after it, or in an effect of what is to be drawn.
+ * With nothing left to change it is answered as soon as that is known.
+ *
+ * `isHanded` is false when a surface went before it had, and in an app that has none.
+ */
+export function surfacesHanded(): Promise<{ readonly isHanded: boolean }> {
+  const { mounted } = thread;
+  if (mounted?.down !== "no") return Promise.resolve({ isHanded: false });
+  return new Promise((resolve) => {
+    // As in `presentedIn`: the question goes in the batch of what this turn changed.
+    reconciler.updateContainer(mounted.element, mounted.root, null, () => {
+      handedAnswers.set(++lastAsk, (isHanded) => resolve({ isHanded }));
+      ops.push(["hd", lastAsk]);
       scheduleFlush();
     });
   });
@@ -443,6 +469,7 @@ function wireWindow(w: Props): Props {
   const first = goodSize("initialSize", w.initialSize, "it is not used");
   const content = goodSize("initialContentSize", w.initialContentSize, "the window opens at the size in the package file");
   const min = goodSize("minSize", w.minSize, "it is not used");
+  const size = goodSize("size", w.size, "it is not used");
   if (w.id != null) knowWindow(w.id);
   return {
     ...(w.id != null && { id: w.id }),
@@ -451,6 +478,7 @@ function wireWindow(w: Props): Props {
     ...(w.isClosable === false && { closable: false }),
     ...(w.isMinimizable === false && { minimizable: false }),
     ...(first && { first_size: [first.width, first.height] }),
+    ...(size && { size: [size.width, size.height] }),
     ...(content && { content_size: { width: content.width, height: content.height, ...(content.isProportional && { is_proportional: true }) } }),
     // In development, one that comes after the window is shown is said by the backend, which knows.
     ...(content && process.env.NODE_ENV !== "production" && { tells_late_size: true }),
@@ -465,7 +493,7 @@ function wireWindow(w: Props): Props {
  *  desktop has of it. */
 function withAskedSize(node: HostNode, wire: Props): Props {
   if (!askedSizes.has(node) || !wire.window) return wire;
-  const { first_size: _first, content_size: _content, tells_late_size: _tells, ...rest } = wire.window;
+  const { first_size: _first, size: _size, content_size: _content, tells_late_size: _tells, ...rest } = wire.window;
   return { ...wire, window: { ...rest, restorable: false } };
 }
 
@@ -834,6 +862,7 @@ export function toWire(type: string, p: Props, share = false): Props {
   if (p.windowRadius !== undefined) w.window_radius = p.windowRadius;
   if (p.isWindowMaterial) w.is_window_material = true;
   if (p.isWindowContent) w.is_window_content = true;
+  if (p.isDestructive) w.is_destructive = true;
   // A text whose children are strings and numbers only carries them as one string; one with
   // elements inside is a paragraph, whose children are its runs (docs/proposals/inline-text.md).
   if (type === "text" && isTextContent(p.children)) {
@@ -1217,6 +1246,11 @@ function handle(m: any, traced = false) {
     focusAnswers.delete(m.ask);
     return;
   }
+  if (m.t === "handed") {
+    handedAnswers.get(m.ask)?.(m.handed);
+    handedAnswers.delete(m.ask);
+    return;
+  }
   if (m.t === "presentedin") return [...shownAsks].find((ask) => ask.sent?.number === m.ask)?.answer(m.shown);
   if (m.t === "focusplace") {
     focusPlaceAnswers.get(m.ask)?.(m.rect && { rect: m.rect, visible: m.visible });
@@ -1335,10 +1369,10 @@ function handle(m: any, traced = false) {
   const t0 = performance.now();
   try {
     switch (m.t) {
-      case "press": p.onPress?.({ type: "press", target: node, shift: !!m.shift, cmd: !!m.cmd, alt: !!m.alt, count: m.count ?? 1 }); break;
+      case "press": p.onPress?.({ type: "press", target: node, shift: !!m.shift, cmd: !!m.cmd, alt: !!m.alt, count: m.count ?? 1, isActivating: !!m.activating }); break;
       case "dpress": p.onDoublePress?.({ type: "dpress", target: node }); break;
       case "action": p.accessibleActions?.[m.n]?.onInvoke(); break;
-      case "longpress": p.onLongPress?.({ type: "press", target: node, shift: !!m.shift, cmd: !!m.cmd, alt: !!m.alt, count: 1 }); break;
+      case "longpress": p.onLongPress?.({ type: "press", target: node, shift: !!m.shift, cmd: !!m.cmd, alt: !!m.alt, count: 1, isActivating: !!m.activating }); break;
       case "input":
         node.nativeValue = m.v;
         node.seq = m.seq;
@@ -1375,14 +1409,14 @@ function handle(m: any, traced = false) {
       case "adjust": p.onAdjust?.({ step: m.step, limit: m.limit, value: m.value }); break;
       case "pointer": p.onPointerMove?.({ x: m.x, y: m.y }); break;
       case "track":
-        p.onTrack?.({ phase: m.phase, x: m.x, y: m.y, w: m.w, h: m.h, dx: m.dx ?? 0, dy: m.dy ?? 0, canceled: !!m.canceled });
+        p.onTrack?.({ phase: m.phase, x: m.x, y: m.y, w: m.w, h: m.h, dx: m.dx ?? 0, dy: m.dy ?? 0, canceled: !!m.canceled, isActivating: !!m.activating });
         answerInput(m);
         break;
       case "drag":
         p.onDrag?.({ phase: m.phase, placed: m.placed, room: m.room, isCanceled: !!m.canceled });
         answerInput(m);
         break;
-      case "row": p.onRowAction?.(m.key, m.action, { shift: !!m.shift, cmd: !!m.cmd, alt: !!m.alt, count: m.count ?? 1 }, m.at && { x: m.at[0], y: m.at[1] }); break;
+      case "row": p.onRowAction?.(m.key, m.action, { shift: !!m.shift, cmd: !!m.cmd, alt: !!m.alt, count: m.count ?? 1, isActivating: !!m.activating }, m.at && { x: m.at[0], y: m.at[1] }); break;
       case "range":
         if (tracing) tracer().ranges.push([m.first, m.last, wall()]);
         instantly(() => p.onRange?.(m.first, m.last));
@@ -1950,6 +1984,9 @@ function outOfStep(message: string) {
 // app anew. Once for each reload, so that an app that throws at every mount is not mounted for ever.
 function onUncaught(e: unknown) {
   log("uncaught", (e as Error)?.stack ?? e);
+  // The program that draws the locked screen: it has nothing on the screen any more, and says that to
+  // nobody. The compositor starts it again.
+  if (shellLock() !== undefined) host.exitNow?.(1);
   const mounted = thread.mounted;
   if (!(globalThis as any).__kitDevMode) {
     if (!goesOnAfterErrors()) host.appFailed?.(String(e), thread.hasDrawn);

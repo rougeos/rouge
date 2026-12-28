@@ -300,6 +300,16 @@ test("a part whose table the file cannot make costs no part its store, and the f
   assert.equal(made.logged.length, 1);
 });
 
+test("a table with no file is there at once, and nothing of it goes to a file", async () => {
+  const at = path();
+  const made = await store(at);
+  const kept = made.database.keep({ name: "volume", columns: "id TEXT PRIMARY KEY, value TEXT NOT NULL" });
+  kept.put("volume", row("v"));
+  made.store.put("told", row("a"));
+  assert.deepEqual([kept.get("volume", "v").value, made.files.notices.all("SELECT name FROM sqlite_schema WHERE name = 'volume'"), inFile(at), made.logged], ["vv", [], ["a"], []]);
+  assert.throws(() => made.database.give([table("volume")]), /volume/);
+});
+
 test("a table is given once, and behind a file there is", async () => {
   const made = await store(path());
   assert.throws(() => made.database.give([table("told")]), /told/);

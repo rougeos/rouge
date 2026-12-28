@@ -270,7 +270,7 @@ impl Drop for RecoveryKey {
 }
 
 /// A recovery key: 256 random bits as 64 "modhex" characters in eight
-/// groups, the format homed used.
+/// groups, the format of systemd's recovery keys.
 pub fn new_recovery_key() -> Res<RecoveryKey> {
     const MODHEX: &[u8; 16] = b"cbdefghijklnrtuv";
     let mut b = random(32)?;

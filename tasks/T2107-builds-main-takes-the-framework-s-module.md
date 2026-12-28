@@ -5,7 +5,7 @@ status: in-progress
 owner: t1491-module
 area: os
 created: 2026-12-27
-updated: 2026-12-27T21:29Z
+updated: 2026-12-28T06:46Z
 blocked: Accepted and in the fourteenth. Waits until that is on main; then main's first image builds are read.
 parent: T2098
 ---
@@ -55,3 +55,8 @@ The cause, measured in T2098: main takes a module only from a run of the head th
   - The framework's module was taken from a branch run (52159072118) on both architectures, not compiled. Taking it: 22 s x86_64, 10 s aarch64.
   - Our elements' entries: 0.47 GB x86_64, 0.51 GB aarch64. Firmware and graphics user space: 0.70 and 0.73 GB.
   - Store: 52.4 GB in 83 entries, not under 45. 18.3 GB of it is 16 large entries of branches that do not have the change yet.
+- 2026-12-27T22:42Z First branch run after it, x86_64 only (52173768770): one entry of our elements, 0.47 GB. Firmware and graphics user space read from main's, none saved by the branch.
+  - Store later the same evening: 45.6 GB in 82 entries, still just over 45.
+  - To read once more in two days.
+- 2026-12-28T06:46Z The cache was over its limit on 2026-12-28 (58.9 GB listed, 50 allowed): 42 GB were copies of freedesktop-sdk's x86_64 parts, one for each branch.
+  - The cause and the repair are in T1503's log. The two days of this task's last item count from the seventeenth's landing.

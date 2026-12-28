@@ -5,7 +5,8 @@ status: in-progress
 owner: t1864-desktop-database
 area: kit
 created: 2026-12-27
-updated: 2026-12-27T23:00Z
+updated: 2026-12-28T02:43Z
+blocked: On main. Left is the battery in the same database, which comes with the battery's menu (T2223).
 ---
 
 ## Goal
@@ -71,3 +72,12 @@ Today only the notifications and Do Not Disturb are in SQLite. The rest is read 
   - later changes: median 1.38 against 1.22 to 1.25, one of 288 at 5.07 ms against 2.15 at worst on main;
   - start to the first frame and memory unchanged.
   - The landing condition on later changes is missed by that one sample, so the coordinator decides. Head f5a0b7193; the whole kit run is started.
+- 2026-12-27T23:37Z Step 2 is ready for the forty-seventh: kit/t1864-live-values at d79e26457.
+  - The whole kit run passed on both processor types (52184945576, at f5a0b7193; the one commit since changes the page only).
+  - The page states the two costs and that the coordinator accepted them.
+  - No further value moves until the coordinator has seen which tables would come next.
+- 2026-12-27T23:38Z Read whole and joined into the forty-seventh. Whole run 52184945576 passed on both processor types; macOS not run, no Rust changed.
+  - The next live value is the battery, with the bar's battery menu (T2223).
+- 2026-12-28T01:02Z The second step is on main with 1df86d3c0: the sound output's volume and mute come from the desktop's database. The whole run 52196525433 was read job by job on both processor types and macOS, with none red; the desktop's own run 52194160182 too.
+  - Next is the battery, with its menu (T2223).
+- 2026-12-28T02:43Z blocked: On main. Left is the battery in the same database, which comes with the battery's menu (T2223).

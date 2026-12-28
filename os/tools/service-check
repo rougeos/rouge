@@ -30,7 +30,8 @@ merges. So it keeps what a service may install small, and reads little.
         allows; Listen...= only under /run/NAME/, and in a user unit only under
         %t/NAME/ with SocketMode=0600 and DirectoryMode=0700; Service= and
         Unit= only its own units; SystemCallFilter= refuses @aio or io_uring's
-        three calls. A service that the registry says runs as
+        three calls; ProtectKernelTunables=yes only with PrivateNetwork=yes or
+        BindReadOnlyPaths=/sys. A service that the registry says runs as
         the person has no system unit and no sysusers.d file; only a service
         that runs as the person may install a shell piece
         (usr/share/rouge/shell.d/NAME.shell, a regular file with only command,
@@ -65,7 +66,8 @@ merges. So it keeps what a service may install small, and reads little.
         numbers used once, numbers in the range, or the word `person` in
         the number's place for a service that runs as the signed-in person,
         in their own service manager, and has no user; each element exists, in
-        services/NAME/, and is a file, not a link. With ROOT (an image's
+        services/NAME/, and is a file, not a link (the user of a program that
+        is not ours has the element that OTHERS below names). With ROOT (an image's
         root, `/` inside it): every sysusers.d file named rouge-*.conf
         follows the rules above for the user of its name; no other
         sysusers.d file uses a number of the range or puts anyone in a
@@ -105,6 +107,11 @@ NAME = re.compile(r"rouge-([a-z0-9]+(?:-[a-z0-9]+)*)\Z")
 DIGITS = re.compile(r"[0-9]+\Z")
 # In the registry, in the number's place: the service runs as the person.
 PERSON = "person"
+# A program of the base that is not ours, under a user of ours: the element
+# that gives its unit that user. A new one is added here once it is ruled on.
+OTHERS = {
+    "rouge-wifi": "rouge/network.bst",  # wpa_supplicant (T2201)
+}
 NOLOGIN = ("-", "/usr/bin/nologin", "/usr/sbin/nologin", "/sbin/nologin", "/bin/false", "/usr/bin/false")
 NO_HOME = ("-", "/")
 
@@ -288,7 +295,8 @@ def check_element(name, element, where, bad):
     folder is services/<name>/, or, for the service of a hardware variant
     (os/docs/hardware-variant.md), variants/<variant>/ when the user's name
     is rouge-<variant>-<more>: the name is what puts the service's units
-    and files inside the variant's own bound (os/tools/variant-check)."""
+    and files inside the variant's own bound (os/tools/variant-check). A
+    program that is not ours has the one element of OTHERS."""
     d = folder(name)
     parts = element.split("/")
     full = os.path.join(ELEMENTS, element)
@@ -297,10 +305,15 @@ def check_element(name, element, where, bad):
     own = d is not None and parts[:2] == ["services", d]
     variant = d is not None and parts[0] == "variants" and len(parts) >= 3 \
         and re.fullmatch(r"[a-z0-9]+", parts[1]) is not None and d.startswith(parts[1] + "-")
-    if not clean or not (own or variant):
+    if name in OTHERS:
+        if element != OTHERS[name]:
+            bad.append(f"{where}: {element} is not {OTHERS[name]}, the element of {name} (OTHERS)")
+            return
+    elif not clean or not (own or variant):
         bad.append(f"{where}: {element} is not an element in services/{d or '<name>'}/ (for {name}), "
                    "nor in variants/<variant>/ for a user named rouge-<variant>-<more>")
-    elif os.path.islink(full):
+        return
+    if os.path.islink(full):
         bad.append(f"{where}: {element} is a link, not an element")
     elif not os.path.isfile(full):
         bad.append(f"{where}: {element} does not exist under os/elements")
@@ -568,8 +581,26 @@ def check_run_folder(p, lines, bad):
                    "is read-only but for what the unit names")
 
 
+def check_kernel_settings(p, lines, bad):
+    """A unit with ProtectKernelTunables=yes has a network of its own
+    (PrivateNetwork=yes), or says BindReadOnlyPaths=/sys as well."""
+    if not p.endswith(".service"):
+        return
+    asked, bound = {}, set()
+    for s, k, v in lines:
+        if s != "Service":
+            continue
+        if k in ("ProtectKernelTunables", "PrivateNetwork"):
+            asked[k] = v.lower() in ("yes", "true", "on", "1")
+        elif k == "BindReadOnlyPaths":
+            bound = bound | set(v.split()) if v else set()
+    if asked.get("ProtectKernelTunables") and not asked.get("PrivateNetwork") and "/sys" not in bound:
+        bad.append(f"{p}: ProtectKernelTunables=yes needs PrivateNetwork=yes, or BindReadOnlyPaths=/sys beside it")
+
+
 def check_refused(p, lines, bad):
     check_run_folder(p, lines, bad)
+    check_kernel_settings(p, lines, bad)
     if p.endswith(".service") and os.path.basename(p) not in NOT_HELD and not refuses_uring(lines):
         bad.append(f"{p}: SystemCallFilter= must refuse @aio (~@aio), or, where the older calls of that group "
                    f"are needed, {' '.join(sorted(URING))}, with the reason in a comment")
@@ -1266,7 +1297,9 @@ def check_unit_sources(bad):
                 path = os.path.join(root, f)
                 if f.endswith(".service") and not os.path.islink(path):
                     rel = os.path.relpath(path, REPO)
-                    check_run_folder(rel, unit_lines(path, bad, rel), bad)
+                    lines = unit_lines(path, bad, rel)
+                    check_run_folder(rel, lines, bad)
+                    check_kernel_settings(rel, lines, bad)
 
 
 def cmd_sources():

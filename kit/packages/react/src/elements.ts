@@ -237,6 +237,9 @@ export interface BaseProps {
    *  in an app's own window; of one inside another, the inner counts. With none, the content is
    *  the whole window. */
   isWindowContent?: boolean;
+  /** A press on it destroys something: the press that brings its window forward does nothing on
+   *  it or inside it. The library's buttons and `Pressable` take `isDestructive` and set this. */
+  isDestructive?: boolean;
 }
 
 /** A range control asked to change its value (protocol event `adjust`): exactly one field is set. */
@@ -263,6 +266,9 @@ export interface TrackEvent {
    *  window by its title bar) goes to its place at the press plus the travel. */
   dx: number;
   dy: number;
+  /** On `down` and `up`: the press is the one that brought its window forward
+   *  ({@link PressEvent.isActivating}). */
+  isActivating: boolean;
   /** On `up`: the gesture was taken away (Escape, focus lost); put back what it moved. */
   canceled: boolean;
 }
@@ -327,6 +333,10 @@ export interface PressEvent {
   /** The press's place in a run of quick presses by the pointer: 2 for the second press of a
    *  double press, 3 for a triple; 1 for a single press, a key or assistive technology. */
   count: number;
+  /** The pointer's press that brought its window forward. It acts as any other, except on text
+   *  and on what is marked destructive; `false` for a touch, a key or assistive technology, and
+   *  on a shell surface. */
+  isActivating: boolean;
 }
 
 /** A key named in `keys`, pressed while the element or a descendant had focus. */
@@ -490,7 +500,7 @@ export interface TListProps extends BaseProps {
   /** `false`: no scroll bar. */
   scrollBar?: boolean;
   onRange?: (first: number, last: number) => void;
-  onRowAction?: (key: string, action: number, mods: { shift: boolean; cmd: boolean; alt: boolean; count: number }, at?: { x: number; y: number }) => void;
+  onRowAction?: (key: string, action: number, mods: { shift: boolean; cmd: boolean; alt: boolean; count: number; isActivating: boolean }, at?: { x: number; y: number }) => void;
 }
 
 /** A picture another producer draws and replaces over time (a web view's page): `source` names it. */
@@ -529,7 +539,7 @@ export interface ShellSurfaceElementProps extends BaseProps {
 /** A window of the app (window.tsx): at the top of the tree. `window` is what the app says of it, as
  *  `<Window>` has it. */
 export interface WindowElementProps extends BaseProps {
-  window?: Partial<Pick<WindowProps, "id" | "title" | "isClosable" | "isMinimizable" | "isLoading" | "initialSize" | "initialContentSize" | "minSize" | "parent" | "isModal" | "isRestorable">>;
+  window?: Partial<Pick<WindowProps, "id" | "title" | "isClosable" | "isMinimizable" | "isLoading" | "initialSize" | "size" | "initialContentSize" | "minSize" | "parent" | "isModal" | "isRestorable">>;
 }
 
 /** A picture fitted to its box (image.tsx): `image` on the wire as docs/protocol.md gives it,

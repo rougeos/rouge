@@ -106,6 +106,8 @@ export function useRowMenu(o: RowMenuOptions) {
   const only = open?.rows.length === 1 ? open.rows[0] : undefined;
   return {
     isOpen: open !== undefined,
+    /** The one row it is about. */
+    only,
     /** The one row it is about, when the selection does not say so: the list outlines it. */
     outlined: only !== undefined && !o.selected.has(only) ? only : undefined,
     isFocused,

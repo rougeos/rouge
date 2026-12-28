@@ -33,6 +33,8 @@ export interface PressableProps {
   readonly role?: "button" | "tab";
   /** Takes no input and is skipped by Tab. */
   readonly isDisabled?: boolean;
+  /** A press destroys something: the click that brings its window forward does not run it. */
+  readonly isDestructive?: boolean;
   /** A short click is still drawn pressed for a moment (default); `false` for one that shows
    *  its click another way. */
   readonly hasPressHold?: boolean;
@@ -81,9 +83,9 @@ const Frame = tiwi.view``;
 export const Pressable: FC<PressableProps> = props => {
   const {
     label, description, role, isDisabled, isOpen, popup, isPressed, isSelected, isFocusable = true, keys, style, forceState, testID, className, ref, children, onPress,
-    onTrack, onKeyDown, hasPressHold = true,
+    onTrack, onKeyDown, hasPressHold = true, isDestructive,
   } = props;
-  const host = usePressable({ label, role, isDisabled, isOpen, popup, isPressed, forceState, testID, onPress, onTrack, hasPressHold });
+  const host = usePressable({ label, role, isDisabled, isOpen, popup, isPressed, isDestructive, forceState, testID, onPress, onTrack, hasPressHold });
   return (
     <Frame ref={ref} className={className} style={style} {...host} focusable={isFocusable && host.focusable} aria-description={description} aria-selected={isSelected} keys={keys} onKeyDown={onKeyDown}>
       <PressableContext.Provider value={undefined}>{children}</PressableContext.Provider>

@@ -5,7 +5,7 @@ status: in-progress
 owner: t2054-engine-program
 area: kit
 created: 2026-12-27
-updated: 2026-12-27T23:08Z
+updated: 2026-12-28T08:36Z
 ---
 
 ## Goal
@@ -133,3 +133,50 @@ Nothing of Chromium is compiled here. If pictures or keys arrive clearly later t
 - 2026-12-27T23:08Z The macOS side goes on, on a branch of its own over the joined tree (`kit/t2054-mac-engine`, not pushed yet).
   - The app now makes both ports of the line itself, and lets the engine's program in with one answer. Every right that comes is judged as it comes, by its kind and by its whole shape.
   - A Mac job runs the checks with each of 42 faults put back; a Linux job runs the same sources there.
+- 2026-12-27T23:55Z The Linux half is on main with f92f43261: the engine runs in a program of its own, and `WebView` is in `@rouge-kit/web`. The whole run 52187839185 was read job by job on both processor types and macOS, with none red.
+  - Open: the macOS half with its two readings, and the look of the notice for a stopped page.
+- 2026-12-28T00:04Z The macOS half is on its own branch, kit/t2054-mac-engine, on main with the forty-sixth: three commits (the line and the program's start, the engine's program, the step in CI with the pages).
+  - The new step passed on a hosted Mac: 32 tests of the crate and 18 with the stand-in, in 83 s (run 52186473771).
+  - On Linux the same sources: 63 and 17 tests, no lint (run 52186479462).
+  - Next: the rest of the faults put back one at a time, the real engine on a Mac, then the whole run.
+- 2026-12-28T00:14Z From the apps' trial (T2253, hosted job gh-52192225822, arm64): the first time the component itself ran over the real engine on Linux.
+  - One view with a fixed address, two local pages: both were fetched, both titles and addresses arrived, and Back and Forward were right before the link, after it and after going back.
+  - After the check the cleanup of the test session printed twelve lines about processes it may not read; nothing failed by them.
+- 2026-12-28T01:21Z The macOS half: every one of 44 faults put back was seen by a check (runs 52186473771, 52197729053, 52199316693).
+  - The real engine on a hosted Mac, in the app's process and in its program: both measured, 14 checks of pages passed, no engine left (run 52199316693).
+  - Two checks that waited for a state which the next one can overtake are repaired, in a commit of their own that went to the coordinator (run 52196633955).
+  - Main with the forty-seventh is merged. The whole run on both processors and a Mac is under way; the hand-in follows it.
+- 2026-12-28T02:13Z The macOS half is handed in: kit/t2054-mac-engine at 1c65782bf.
+  - The whole run 52203127897 is green in every job, on both processors, on macOS 15 and on macOS 27.
+  - The new step runs on macOS 27 too, as the same step: 32 and 18 tests passed on each.
+  - Next: the coordinator's reading, then the two outside readings. Beside it, a section on running the demo on a Mac (T2276).
+- 2026-12-28T02:42Z The macOS half is handed in and read by the coordinator; its whole run was green on both processor types and on macOS. Both outside readers have it now.
+- 2026-12-28T02:50Z The web demo runs on a hosted Mac with the engine in its own program (gh-52210496364): a page, its link by a click, and Back.
+  - The demo did not build before: its theme lacked the design tokens that the web view's notice uses. Repaired in 93a7b79df.
+  - How to run it and a check of it is in kit/docs/web-view.md, "Running it on macOS" (058e50b0a), and with the apps' coordinator for T2276.
+- 2026-12-28T02:56Z The readings of the macOS half are in (the coordinator's and two outside ones): the design stays, and a list of corrections comes before the merge.
+  - Next: one commit with them, each with its check seen red, some measurements, then a whole run.
+- 2026-12-28T02:56Z Both outside readings of the macOS half are in and judged; the repairs are with the agent.
+- 2026-12-28T03:13Z The points of the macOS readings are written, with their checks and the page. Two hosted jobs run: the Mac (gh-52215017702) and Linux with the lints (gh-52215218479).
+- 2026-12-28T04:35Z The new cases of the macOS line are red on the branch as it was and green with the change.
+  - Linux: the tests, the lints and 10 of 10 faults (gh-52217103514). Mac: the tests, three rounds of them, and 16 of 16 new faults (gh-52216687952).
+  - The 44 older faults run once more, as their code changed (gh-52224522392). The commit comes after that.
+- 2026-12-28T05:18Z Committed locally: 71e41e816 (the points of the readings), and main with the fiftieth merged (847b25659). Not pushed yet.
+  - gh-52224522392 ended at the 45 minutes a job may take: the tests green, 22 of the 44 older faults seen, none missed. The other 22 run now (gh-52230402379). The whole run follows.
+- 2026-12-28T06:12Z gh-52230402379 judged none of the 22 faults it was for: the script's own helper waited for a child that the first fault leaves stopped, until the 45 minutes were over. The clean build was green in it (38 and 19 tests, three rounds).
+  - The helper is repaired and tried by itself; the 22 run again on the branch as pushed, 847b25659.
+- 2026-12-28T06:30Z The other 22 older faults are seen, none missed (gh-52237459623). With gh-52224522392 that is 44 of 44, and 16 of 16 new ones (gh-52216687952).
+  - The whole run of both systems is started on 847b25659.
+- 2026-12-28T07:16Z The macOS half is ready to be read: kit/t2054-mac-engine at 298031f5e.
+  - The whole run passed on both systems, 52239875047 on 847b25659: arm64, x86_64, macOS 15 and 27. The commit after it is Markdown only (the entry for app authors as a file of its own).
+  - All faults put back were seen: 44 older and 16 new on macOS, 10 on Linux.
+- 2026-12-28T07:28Z The macOS half is accepted and goes into the next joint build.
+  - Piece (g) begins: the way that ran the engine inside the app is taken out, on kit/t2054-in-process-out, from 298031f5e.
+- 2026-12-28T08:02Z Taking out the in-process way: the code and the pages are written, on kit/t2054-in-process-out. First results with the real engine and one way left:
+  - Linux (gh-52250305262): the probe's check 13 of 13, scales 34 of 34, states 13 of 13, and the pack's reading runs. macOS (gh-52250309625): the demo's three checks pass.
+  - That Linux job is red all the same: the probe is linted now and had a constant that nothing used (removed), and my script counted processes that had already ended. Both run again.
+- 2026-12-28T08:11Z On main with 4646f0429: on macOS too, the engine is a program of its own. What is left is the old way inside the app's process, being taken out.
+- 2026-12-28T08:36Z The in-process way is out, on kit/t2054-in-process-out with main merged. Seen with the real engine:
+  - Linux (gh-52252943746): lints, the tests of kit-web, the probe's check, scales, states and the pack's reading. macOS (gh-52252948285): states, latency, pages, show.
+  - Found on the way and repaired in a commit of its own: text from an input method never reached a page of the real engine. The probe has a check for it, red without the repair (gh-52254856132).
+  - What web-probe can no longer compare: the engine in the app's process against the engine in a program of its own. That was a moving page's hand-over, start of drawing and submit; a move and a key on a page at rest; the memory of the two; the engine's start marks. Each is still measured for the one way there is, except the start marks. No measurement we still need had the old way as its only control, so the probe does not keep it.
