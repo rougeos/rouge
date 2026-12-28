@@ -595,7 +595,7 @@ impl Comp {
     }
 
     /// The piece says that it has drawn the view it was told with this number.
-    pub fn launcher_drew(&mut self, n: u64) {
+    pub fn launcher_says_drawn(&mut self, n: u64) {
         if n <= self.launcher.views {
             self.launcher.said = n;
         }
