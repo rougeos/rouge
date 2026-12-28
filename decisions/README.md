@@ -209,6 +209,8 @@ Run `python3 tools/decisions` before you commit a record. It names each record w
 | [D558](D558-files-thumbnail-budget.md) | Share up to 100 MB of Files thumbnails per account | decided | 2026-12-27 |
 | [D559](D559-files-crash-recovery.md) | Offer once to reopen windows after a confirmed Files crash | decided | 2026-12-27 |
 | [D560](D560-files-rename-visible-name.md) | Start a rename with the name shown in Files | decided | 2026-12-28 |
+| [D561](D561-files-temporary-window.md) | Offer a temporary Files window or Retry when window storage fails | decided | 2026-12-28 |
+| [D562](D562-usb-writer-hosts.md) | Prepare a PC installer on Windows, Linux and macOS | decided | 2026-12-28 |
 
 ### Apps
 

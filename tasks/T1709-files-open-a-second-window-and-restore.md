@@ -5,7 +5,7 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-26
-updated: 2026-12-28T11:36Z
+updated: 2026-12-28T11:43Z
 parent: T1490
 preview: canvas kit/t1709-new-window: Apps/Files/New Window
 ---
@@ -31,7 +31,7 @@ Keep ordinary activation and folder Open distinct from New Window. T1684 covers 
 
 ## Done when
 
-- [ ] Review the New Window command with the owner. Check that a new browser has a new identity, follows the last used view per T786 once available and can navigate without changing its neighbor. Keep commands with the focused window.
+- [x] Review the New Window command with the owner. Check that a new browser has a new identity, follows the last used view per T786 once available and can navigate without changing its neighbor. Keep commands with the focused window.
 - [ ] Check both close orders, closing during a read, activation and an outside Open. Only the first new window reuses the last place. Confirm that a closed controller cannot touch a replacement, and closing one browser leaves transfers and the other browser alive.
 - [ ] On restart, restore each known offered window once with its own folder, selection, size and position. Keep an unknown, missing or repeated ID from displacing another. Verify through the installed launcher on the desktop.
 
@@ -98,3 +98,8 @@ Keep ordinary activation and folder Open distinct from New Window. T1684 covers 
   - T1509, T1713, T1715 and T1841 are on main. Check each browser’s own selection and the reply to a delayed Open or Show. Keep the folder cache, transfer queue and database alive when either window closes.
 - 2026-12-28T11:36Z The Kit event test restored a second folder into a live session, selected a file there, sent New Window to that browser and closed the new one. The other two kept their own folder and selection. All 13 table tests passed.
   - Two launcher regressions on obsolete saved keys surfaced during the change. Both pass after the fix. The launcher suite passed 94 tests with ten Linux cases skipped locally. Linux checks and the installed trial are still to come.
+- 2026-12-28T11:40Z Pushed 3db51dd30 on kit/t1709-integration for Linux checks on both architectures. The local Files run passed 715 with 100 skipped. The last focused run passed 168 with 19 skipped. The updated checks include simultaneous restore offers and a Show request while another window is being used.
+  - The compositor test now moves the first window, opens a second with the shortcut, navigates it up a folder, restarts and checks both selections on screen. It then closes the front window. The installed desktop trial remains separate.
+- 2026-12-28T11:40Z The short run 52287293522 started on 3db51dd30. The last launcher cleanup widened a reserved UUID to a string. The focused test run passed, but the typecheck caught it after the push. Corrected the type locally and verified it with the Files typecheck. Waiting for both Linux desktop runs to report before pushing again.
+- 2026-12-28T11:43Z Checked the logs of both apps-screens jobs in 52287293522. The headless desktops on arm64 and x86_64 both passed all ten files-restore checks. After restarting, both window positions, the two folder selections and the focused window matched. Closing the front browser left the other selected file visible.
+- 2026-12-28T11:43Z checked: Review the New Window command with the owner. Check that a new browser has a new identity, follows the last used view per T786 once available and can navigate without changing its neighbor. Keep commands with the focused window.

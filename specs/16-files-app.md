@@ -552,7 +552,9 @@ In T2090 and T2099 the older Files code rejected the newer databases. The two fi
 
 An older backup without the reserved file looks like a first upgrade. Importing missing rows from it brought a closed window back. The trial required separate evidence of an upgrade to import those windows. Today the system gives the app no indication that its data came from a backup. Whether to import those old windows remains open. Losing the reserved file after the move left the four transfer records intact and started with no saved windows.
 
-**Open in Q545 (T1207).** Even with a reserve, a first launch can lack the space to create it. Another process can hold the store. The proposed fallback for a fresh launch or a verified Open is a temporary window with a notice that Files will forget its folder and layout. It uses the same reactive database in memory. File changes are real. A later launch can try saving again. Leave existing windows alone and never substitute a new window for a failed Restore.
+**Decided in [D561](../decisions/D561-files-temporary-window.md) (T1207, T2370).** A first launch can lack space for the reserve. Another process can hold the database. If Files can open the requested folder but cannot save a new window, offer a temporary window or Retry. Keep the temporary window free of ongoing notices. It forgets the folder and layout when it closes. A later launch tries normal storage again.
+
+File changes are real. Transfers still require a durable record. Retry only the window request. Leave existing visits intact and never substitute another folder for a failed Restore. A newer database version has its own refusal.
 
 In the Mac trial, another process held the writer while Files tried to open its window database. Kit’s T2063 branch (fad6fc98f) reported contention in 58–85 ms across ten attempts, down from 5.27 seconds. With a second connection in the same process, opening succeeded but the first write to initialize Files failed after about 1.1 seconds. Check both steps. The trial used a working transfer store and a page limit on the window database. It did not exercise a full filesystem.
 

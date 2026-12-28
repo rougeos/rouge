@@ -5,9 +5,7 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-23
-updated: 2026-12-27T20:16Z
-blocked: waiting for the owner's answer
-waiting: the owner
+updated: 2026-12-28T11:43Z
 parent: T118
 ---
 
@@ -36,6 +34,10 @@ This covers writing the USB drive only. Resizing a Windows partition would be a 
 
 Lean: 1
 
+## Answer
+
+- 2026-12-28T10:51Z option 4: Windows, Linux and macOS
+
 ## Done when
 
 - [x] Agree with OS how to identify a compatible image, select a removable destination, verify the result and recover from interruption.
@@ -58,3 +60,6 @@ Lean: 1
   - After an interruption tell the person the drive is unfinished and ask them to choose it again for a full rewrite. Platform choice, release key, location, published sizes, design and physical tests remain open.
 - 2026-12-27T20:16Z checked: Agree with OS how to identify a compatible image, select a removable destination, verify the result and recover from interruption.
 - 2026-12-27T20:16Z Clarification on the virtual trial. The image size stayed fixed. The second drive was larger than that same image, so the backup table was short of the end of the drive.
+- 2026-12-28T10:51Z answered: option 4 (Windows, Linux and macOS)
+- 2026-12-28T11:41Z The owner chose “Windows, Linux and macOS” on 28 December 2026. All three make a drive for a PC. This leaves the design and physical verification on each host ahead.
+- 2026-12-28T11:43Z Recorded the three writing systems in D562. PC startup remains under D428. The proposed checks from T2182 still require a Kit build on Windows and evidence of direct readback on macOS. The app can follow launch.
