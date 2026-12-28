@@ -47,8 +47,8 @@ fault in it harms one app.
   other (read).
 - **If it crashes,** calls for looking are `interrupted`, changes are `notKnown` (section 3), and the next call starts a new one.
 
-**An ended process can stay.** On Linux 7.0 a killed process that had written to a share stayed until 4 s after the server was back, and
-nothing could end it sooner; one that only read was gone at once (seen on a hosted runner; the image has 7.4 and is still to be
+**An ended process can stay.** On Linux 7.0 a killed process that had written to a share stayed until 3 to 4 s after the server was
+back, in a wait that a kill does not break; one that only read was gone at once (seen on a hosted runner; the image has 7.4 and is still to be
 tried). The app is gone from the screen then, but its unit still has a process in it, so it looks as if it ran. If the image does the same:
 
 - Outside a sandbox the process gets a unit of its own, so that the app's unit ends without it.
@@ -223,8 +223,10 @@ The base system runs it on the image, whose kernel is newer.
 | Question | On the runner |
 | --- | --- |
 | Does an ended process stay until its data has arrived? | Yes, if it had written (section 1) |
-| Two connections give one new name by a link at the same moment | One gets it, the other is told that it exists: 1,000 of 1,000. With the rename that is asked never to replace, a file was lost in 487 and in 500 of 500 |
-| Is a file lost by the rename in steps, if somebody saves or removes something between two steps? | None, in 240 tries at chosen moments and 1,000 against somebody who saves all the time. In 904 of these 1,000 an older version of the other person's file stayed under a name of ours |
+| Two connections give one new name by a link at the same moment | One gets it, the other is told that it exists: 1,000 of 1,000 on each share. With the rename that is asked never to replace, a file was lost in 487 and in 500 of 500 |
+| Rename in steps: somebody saves or removes something under the **old** name between two steps | No file lost, 240 of 240 |
+| The same against somebody who saves under the old name all the time | No file lost in 1,000, but only 13 came as far as our removal. In 904 an older version of the other's file stayed under a name of ours |
+| Somebody replaces or removes the **new** name between two steps | Our file is gone, 240 of 240, as it would be if they did so after any rename |
 | What does a call say whose answer was lost? | Link and rename: done, and it was. Removal: "no such file", and it was done |
 | Does reading past this computer's memory show what the server has? | Yes after another connection's change, 200 of 200. After an end by force: **not seen yet**, the runner's kernel did not end the waits |
 
