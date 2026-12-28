@@ -9606,12 +9606,10 @@ def t_external_disks():
         "slow-moves": r"[3-9]|\d\d", "slow-eject": "ok off; ok off; one eject", "slow-whole": r"60 of 60 MB whole.*",
         # Pulled out in the middle of an eject, there are two orders. The disk is seen
         # to be gone first; or the last of it cannot be written first, and it leaves the
-        # list a moment after the eject has ended. Each is taken only as a whole. (The
-        # second one's "was writing no" is not right: after an eject that failed, that is
-        # not known. The service's next change says so.)
+        # list a moment after the eject has ended. Each is taken only as a whole.
         "cut-eject": "NotEjected (gone|failed)",
         "cut-file": r"NotEjected gone: gone, asked by person, power -; was open True, was writing yes, during a sleep False"
-                    r"|NotEjected failed: failed, asked by person, power -; was open False, was writing no, during a sleep False",
+                    r"|NotEjected failed: failed, asked by person, power -; was open False, was writing not_known, during a sleep False",
         "killed-file": "gone, then there", "killed-eject": "no answer.*", "killed-again": off, "killed-whole": r"60 of 60 MB whole.*",
         # Files handed to an app.
         "handed-read": r"reads: .*", "handed-without": r"NotEjected busy p2 .*", "handed-portal": "active", "handed-read-again": r"reads: .*",
