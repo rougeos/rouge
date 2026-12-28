@@ -396,9 +396,10 @@ impl Comp {
     /// comes before them. Its drag region stays the compositor's, as a bar is.
     ///
     /// No window is hit beside the desktop's area (edge.rs), nor while the
-    /// screen's desktops move (row.rs).
+    /// screen's desktops move (row.rs), nor while the question about the paused
+    /// apps is over them all (paused.rs).
     pub fn window_hit(&self, pos: Point<f64, Logical>) -> WinHit {
-        if self.edge_strip().is_some_and(|s| s.contains(pos)) || self.screens[self.screen_at(pos)].row.is_moving() {
+        if self.paused.question().is_some() || self.edge_strip().is_some_and(|s| s.contains(pos)) || self.screens[self.screen_at(pos)].row.is_moving() {
             return WinHit::Nothing;
         }
         self.window_hit_among(pos, |w, loc, g, pos| self.is_near(w, loc, g, pos))
@@ -429,7 +430,9 @@ impl Comp {
             // are no client's (D202), and its frame (bar, buttons, edges) is
             // hit before any of them (S6: a popup it left over the bar does
             // not take the close button's press).
-            let kept = || if !self.answering(w) { Some(Part::Stuck) } else { self.holder(w).map(|_| Part::Held) };
+            // One whose app is paused takes none either (paused.rs), as one that a dialog holds.
+            let is_paused = || w.toplevel().is_some_and(|t| crate::paused::is_paused(t.wl_surface()));
+            let kept = || if !self.answering(w) { Some(Part::Stuck) } else { (is_paused() || self.holder(w).is_some()).then_some(Part::Held) };
             let part = self.frame_part(w, pos);
             // A popup of the window is above everything of it.
             if let Some((s, p)) = w.surface_under(local, WindowSurfaceType::POPUP) {
@@ -586,9 +589,7 @@ impl Comp {
     pub fn close_asked(&mut self, w: &Window) {
         self.ping_window(w);
         self.closed_by_person(w);
-        if let Some(tl) = w.toplevel() {
-            tl.send_close();
-        }
+        self.send_close(w);
     }
 
     /// A release while a frame's button is held: it acts if the pointer is

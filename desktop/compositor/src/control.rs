@@ -1678,7 +1678,7 @@ fn handle_request(state: &mut Comp, req: Request) -> (Value, Option<Vec<u8>>) {
             match w {
                 Some(w) => {
                     state.ping_window(&w);
-                    w.toplevel().unwrap().send_close();
+                    state.send_close(&w);
                     json!({"ok": true})
                 }
                 None => json!({"ok": false, "error": "no such window"}),
@@ -1859,6 +1859,7 @@ fn windows(state: &Comp) -> Vec<Value> {
                 // A person has seen it (restore.rs): what a check waits for.
                 "seen": crate::sessions::with(w, |s| s.is_seen) == Some(true),
                 "answering": state.answering(w),
+                "paused": crate::paused::is_paused(tl.wl_surface()),
                 "framed": state.frame_draws.contains_key(&win_id(w)),
                 "decorated": crate::decorations::decorated(tl),
                 "shape": state.shape_report(w),
