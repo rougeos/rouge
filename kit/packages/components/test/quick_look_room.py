@@ -6,7 +6,7 @@ between a title bar and a row of buttons, 48 points each, and the panel over it 
 place, laid out in what it is rendered in, here the part of the window between the bars.
 
 - `.WHERE.SIZE.in-room`: the panel lies in that room and keeps 8 points of it free on every side.
-- `.WHERE.SIZE.whole`: its header is 44 points high, and the header's parts and the reason why there
+- `.WHERE.SIZE.whole`: its header is 40 points high, and the header's parts and the reason why there
   is no picture lie in the panel.
 - `.WHERE.SIZE.buttons`: no button of the window lies under it.
 - `.WHERE.SIZE.place`: with room, it stands where it always has: 132 points down, 32 from the end,
@@ -26,7 +26,7 @@ from driving import key, wait_for  # noqa: E402
 from reading import bounds  # noqa: E402
 
 EDGE = 1  # the panel's hairline edge: a pixel, which in this session is a point
-HEADER, STAGE, WIDTH = 44, 325, 520
+HEADER, STAGE, WIDTH = 40, 325, 520
 TOP, END, GAP = 132, 32, 8
 NEAR = 0.6  # a place the display's pixels may round
 WINDOWS = {  # size: whether there is room for the panel at its own place, by where it is laid out

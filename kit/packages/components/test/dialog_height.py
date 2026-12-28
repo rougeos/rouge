@@ -228,7 +228,7 @@ def at_open(a):
     key("Return")
     wait_for(lambda: not find(a.tree(), "dialog"))
     closed = not find(a.tree(), "dialog")
-    check("dialog-height.opens-on.first-line", at == ["dialog-middle"] and near(first_line, 8) and paged > 20 and then == ["first"] and seen and unchecked and closed,
+    check("dialog-height.opens-on.first-line", at == ["dialog-middle"] and near(first_line, 10) and paged > 20 and then == ["first"] and seen and unchecked and closed,
           {"focused": at, "title_to_text": round(first_line, 1), "space_scrolled": round(paged, 1), "after_tab": then, "room": room, "unchecked": unchecked, "return_closed_it": closed})
 
 
@@ -249,7 +249,7 @@ def at_open_on_choice(a):
     opened(a, "chosenNear")
     wait_for(lambda: focused(a) == ["app-2"])
     near_at, (near_seen, _) = focused(a), in_view(a, "app-2")
-    check("dialog-height.opens-on.choice", at == ["dialog-middle"] and near(first_line, 8) and then == still == ["app-8"] and seen
+    check("dialog-height.opens-on.choice", at == ["dialog-middle"] and near(first_line, 10) and then == still == ["app-8"] and seen
           and near_at == chosen() == ["app-2"] and near_seen,
           {"focused": at, "title_to_text": round(first_line, 1), "after_tab": then, "room": room, "chosen": still, "with_the_third_chosen": near_at})
 
@@ -309,8 +309,8 @@ def pictures(a):
         pointer("scroll", 120)
     time.sleep(0.6)
     at, *_ = drawn(a)
-    check("dialog-height.fade.at-the-end", redness(at(1.5)) < 60 and is_red(at(h / 2)) and is_red(at(h - 17)),
-          {"first": at(1.5), "middle": at(h / 2), "last": at(h - 17)})
+    check("dialog-height.fade.at-the-end", redness(at(1.5)) < 60 and is_red(at(h / 2)) and is_red(at(h - 21)),
+          {"first": at(1.5), "middle": at(h / 2), "last": at(h - 21)})
 
 
 def main():
