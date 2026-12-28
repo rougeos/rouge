@@ -370,6 +370,50 @@ def sidebar_focus(app):
     check("files-home.sidebar-reopen", bool(wait_for(lambda: node(app, divider))), focused(app))
 
 
+def inline_edits(app, home):
+    """Rename in Documents after sidebar_focus. Only List hides this extension (D560)."""
+    folder = home / "Documents"
+    (folder / "Lake.txt").write_bytes(b"notes")
+
+    for view, pane, original, stem in (("columns", "files-columns-1", "Lake.txt", "Shore"),
+                                      ("icons", "files-icons", "Shore.txt", "Tide")):
+        if view == "icons":
+            click(app, "files-toolbar-view-icons")
+        field = pane + "-edit"
+        target = stem + ".txt"
+
+        def draft():
+            return next((n["value"] for n in walk(node(app, field)) if "value" in n), None)
+
+        def selected(name):
+            return "selected" in node(app, pane + "-" + name).get("states", [])
+
+        if not wait_for(lambda: node(app, pane + "-" + original)):
+            check(f"files-home.{view}-source", False, focused(app))
+            return
+        click(app, pane + "-" + original)
+        key("Return")
+        check(f"files-home.{view}-edit", wait_for(lambda: draft() == original and focused(app) == [field]),
+              [draft(), focused(app)])
+        capture(app, view + "-edit")
+        typed("Bad/")
+        key("Return")
+        click(app, pane + "-Guide.md")
+        check(f"files-home.{view}-refused", wait_for(lambda: draft() == "Bad/.txt" and focused(app) == [field]
+              and selected(original)), [draft(), focused(app)])
+        key("Left", "Escape")
+        check(f"files-home.{view}-cancel", wait_for(lambda: draft() is None and selected(original)
+              and focused(app) == [pane]) and (folder / original).is_file(), focused(app))
+        key("Return")
+        typed(stem)
+        key("Return")
+        check(f"files-home.{view}-renamed", wait_for(lambda: selected(target) and draft() is None
+              and focused(app) == [pane]) and not (folder / original).exists()
+              and (folder / target).read_bytes() == b"notes", [draft(), focused(app)])
+        key("Up" if view == "columns" else "Left")
+        check(f"files-home.{view}-after-rename", wait_for(lambda: selected("Guide.md")), focused(app))
+
+
 def show_item(bundle):
     """T1710. Use Kit's asker and its measured items, with the shipping Files on the session bus."""
     sys.path.insert(0, str(KIT / "packages/components/test"))
@@ -461,6 +505,7 @@ def main():
             exercise(app, home)
             edits(app, home)
             sidebar_focus(app)
+            inline_edits(app, home)
         finally:
             app.stop()
     show_item(bundle)

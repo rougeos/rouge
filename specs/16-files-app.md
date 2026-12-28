@@ -523,7 +523,7 @@ All 16 replacements under the same name produced a fresh page. None of the 48 in
 
 ## New Folder and Rename
 
-In Home on Linux, use **New Folder** (Ctrl-Shift-N) in the current folder or select one file or folder and press Return to rename it in the list. Both actions are also available in the toolbar and File menu. Return accepts the draft and Escape cancels. The owner approved this interaction in T634. T081 records the keyboard shortcuts.
+In Home on Linux, use **New Folder** (Ctrl-Shift-N) in the current folder or select one file or folder and press Return to rename it in place in Large Icons, List or Columns. Both actions are also available in the toolbar and File menu. Return accepts the draft and Escape cancels. The owner approved this interaction in T634. T081 records the keyboard shortcuts.
 
 Neither operation replaces an existing item (T635). After Files checks the changed entry in the refreshed listing, it selects the item and returns keyboard focus to the list. Up and Down continue from the new position after sorting. If Files cannot confirm the result, it tells the person to check the folder before trying again. A late result cannot take focus in a different folder.
 
@@ -531,7 +531,7 @@ In T1182, another empty directory took the new folder’s name while Files refre
 
 **Decided ([D527](../decisions/D527-confirm-extension-changes.md)).** Before renaming a file to a different extension, ask for confirmation. Compare the proposed name with the complete original name, even when the list shows a shorter one. If `file.jpg` appears as `file` and the person enters `file.png`, show the change from `.jpg` to `.png`. Changing only the stem needs no such confirmation. Cancelling leaves the file untouched.
 
-**Decided ([D560](../decisions/D560-files-rename-visible-name.md), T634).** Start the field with the name shown in the list. If the list shows `Lake` for `Lake.jpg`, select `Lake` and preserve the hidden `.jpg` on an ordinary rename. If two names would both read `Map`, show `Map.jpg` and `Map.pdf` in the list and in the field. Check the whole folder even when a search hides one of them. Select only `Map` when editing starts.
+**Decided ([D560](../decisions/D560-files-rename-visible-name.md), T634).** Start the field with the displayed name. Large Icons and Columns show the full name and select only the part before the extension. If the list shows `Lake` for `Lake.jpg`, select `Lake` and preserve the hidden `.jpg` on an ordinary rename. If two names would both read `Map`, show `Map.jpg` and `Map.pdf` in the list and in the field. Check the whole folder even when a search hides one of them. Select only `Map` when editing starts.
 
 When someone adds a new extension, show both complete names. Offer **Use “.png”** and **Keep “.png.jpg”** whether they type `Lake.png` over `Lake` or type `Map.png` over the selected part of `Map.jpg`. Cancel returns to the draft. Show a forbidden character or an existing name in the same tooltip beside the field (T634, T887). Keep the draft and focus in place.
 
