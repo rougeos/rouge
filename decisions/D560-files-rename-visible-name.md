@@ -38,4 +38,4 @@ The label of a file can change when a sibling is renamed. Check for matching nam
 
 ## Related decision and specification
 
-This refines [D527](D527-confirm-extension-changes.md) and supersedes no earlier decision. See [Files, next interactions](../specs/16-files-app.md#next-interactions-under-review).
+This refines [D527](D527-confirm-extension-changes.md) and supersedes no earlier decision. See [New Folder and Rename in Files](../specs/16-files-app.md#new-folder-and-rename).

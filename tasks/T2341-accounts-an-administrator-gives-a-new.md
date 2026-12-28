@@ -1,13 +1,11 @@
 ---
 id: T2341
 title: Accounts: an administrator gives a new password to somebody who forgot theirs
-status: queued
+status: in-progress
 owner: os-coordinator
 area: os
 created: 2026-12-28
-updated: 2026-12-28T10:04Z
-blocked: waiting for the owner's answer
-waiting: the owner
+updated: 2026-12-28T10:13Z
 parent: T1813
 priority: high
 ---
@@ -55,9 +53,13 @@ I recommend the first because people do forget passwords, and an adult who wants
 
 Lean: 1
 
+## Answer
+
+- 2026-12-28T10:05Z option 1: Yes, but each adult can switch it off for their own account; Also to help with the flows: 1. When an admin creates a new account, they see the recovery key. The new user doesn't see it on first use. 2. When a non-child enables advanced protection, they see a new recovery key (that the admin doesn't have) and can write it down at this time.
+
 ## Done when
 
-- [ ] The owner has said for whom it works
+- [x] The owner has said for whom it works
 - [ ] The design says where the second key lies and what somebody with the computer in hand gains by it, read by both outside readers
 - [ ] A reset with an administrator's password keeps all files, the old password opens nothing, and the person is told at their next sign-in, each shown by a test
 
@@ -73,3 +75,15 @@ Lean: 1
 - 2026-12-28T10:04Z reworded item 1 of 'Done when'; it was: The owner has said for whom it works, and who sees a new person's recovery key
 - 2026-12-28T10:04Z Asked again in plain words, written with another agent's help and tested on a reader who knew nothing about it.
   - Settled by the coordinator, and no longer in the question: the recovery key of a new person is shown to that person alone, at their first sign-in.
+- 2026-12-28T10:05Z answered: option 1 (Yes, but each adult can switch it off for their own account); Also to help with the flows: 1. When an admin creates a new account, they see the recovery key. The new user doesn't see it on first use. 2. When a non-child enables advanced protection, they see a new recovery key (that the admin doesn't have) and can write it down at this time.
+- 2026-12-28T10:06Z checked: The owner has said for whom it works
+- 2026-12-28T10:06Z Answered by the owner and recorded as D464. It goes to whoever builds the fourth stage of T1813, first as a design.
+  - An administrator can give a new password to somebody who is not one. An adult turns that off with advanced protection.
+  - The administrator who adds a person is shown that person's recovery key. The new person is not.
+  - Turning on advanced protection shows a new recovery key, and the old one opens nothing any more.
+- 2026-12-28T10:10Z started
+- 2026-12-28T10:13Z The design is written and with the coordinator, for both outside readers. Nothing is built.
+  - Each folder that allows it gets a third key, which only an administrator's password releases. Advanced protection destroys it and gives the person a new recovery key.
+  - An administrator never has such a key, so none can reset another one. Whoever stops being an administrator stays protected.
+  - Every use is kept in a list that no call can clear, and the person is told at their next sign-ins.
+  - Four points are to be decided first, among them a new password with one's own recovery key.
