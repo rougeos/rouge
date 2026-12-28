@@ -4,6 +4,7 @@ program with the keyboard. test/app/pasteSurfaces.tsx is a bar with a field; bes
 with Control:
 
 - the surface's field takes what the app copied, and what was copied in itself;
+- a field in a popover of the surface takes a paste, and what is copied and cut there arrives;
 - the app's window pastes as before;
 - an app that offers a copy and never sends it (stopped) holds nothing up: the surface goes on
   drawing what is typed, and nothing arrives late.
@@ -25,7 +26,64 @@ from kitapp import App, CLI, Inspect, NODE, PAINTER_ENV, find, inspect_path  # n
 PROGRAM = os.path.join(HERE, "app", "dist", "pasteSurfaces.mjs")
 APP = os.path.join(HERE, "app", "dist", "shell.mjs")
 # The kernel's numbers of the keys.
-CTRL, LOGO, A, B, C, D, V, BACKSPACE, RIGHT = 29, 125, 30, 48, 46, 32, 47, 14, 106
+CTRL, LOGO, A, B, C, D, V, X, BACKSPACE, RIGHT = 29, 125, 30, 48, 46, 32, 47, 45, 14, 106
+
+
+def popover(name, held, key, click, says, in_app, in_program, their_window, theirs):
+    """The field of the bar's popover: a popup, whose runtime is its own."""
+    popped = lambda: (in_program("popped") or {}).get("value") or ""
+
+    def in_the_app():
+        click(in_app("sh-field"), their_window)
+        key(A, held)
+
+    def opened():
+        click(in_program("open"))
+        if not wait_for(lambda: in_program("popped"), 5):
+            raise RuntimeError("the popover did not open")
+        click(in_program("popped"))
+
+    in_the_app()
+    key(BACKSPACE)
+    key(B)
+    key(C)
+    key(A, held)
+    key(C, held)
+    key(RIGHT)
+    key(V, held)
+    got = says(theirs, "bcbc")
+    check(f"paste.{name}.popover.the-app-has-copied", got == "bcbc", got)
+    opened()
+    key(V, held)
+    got = says(popped, "bc")
+    check(f"paste.{name}.popover.what-an-app-copied", got == "bc", got)
+    key(A, held)
+    key(BACKSPACE)
+    key(D)
+    key(B)
+    key(A, held)
+    key(C, held)
+    key(BACKSPACE)
+    key(V, held)
+    got = says(popped, "db")
+    check(f"paste.{name}.popover.what-was-copied-in-it", got == "db", got)
+    in_the_app()
+    key(V, held)
+    got = says(theirs, "db")
+    check(f"paste.{name}.popover.an-app-pastes-its-copy", got == "db", got)
+    opened()
+    key(A, held)
+    key(BACKSPACE)
+    key(C)
+    key(D)
+    key(A, held)
+    key(X, held)
+    got = says(popped, "")
+    check(f"paste.{name}.popover.cut-empties-it", got == "" and in_program("popped") is not None, got)
+    in_the_app()
+    key(V, held)
+    got = says(theirs, "cd")
+    check(f"paste.{name}.popover.an-app-pastes-what-was-cut", got == "cd", got)
 
 
 def run(desktop, held):
@@ -148,6 +206,7 @@ def run(desktop, held):
         key(V, held)
         got = says(layer, "bbcbcbcd")
         check(f"paste.{name}.never-sent.the-next-paste-works", got == "bbcbcbcd", got)
+        popover(name, held, key, click, says, in_app, in_program, their_window, theirs)
     except Exception as error:  # noqa: BLE001: a step that got stuck is a failure of its own
         check(f"paste.{name}.ran-to-its-end", False, f"{type(error).__name__}: {error}")
     finally:

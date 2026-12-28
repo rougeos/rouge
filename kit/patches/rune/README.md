@@ -3557,6 +3557,6 @@ size.
 
 - **What**: `proposed/clipboard-in-popups.patch`, against `6dc0e9b9`. Each popup of a `PopupHost` has a clipboard of its own, served with the host's poll: what its runtime asks is flushed after the frames, and what was read is given to it before them.
 - **Why**: a popup's runtime is its own, and nothing took its clipboard requests: in a popover of the desktop (the question for a network's password) Control-V put nothing in, and nothing could be copied there.
-- **Tests**: behaviour `wifi-question` (`*.paste.*`), red without it.
+- **Tests**: behaviour `wifi-question` (`*.paste.*`) and `paste-surfaces` (`paste.*.popover.*`), red without it.
 - **Upstream**: not reported.
 - **Status**: proposed, not in the pin.
