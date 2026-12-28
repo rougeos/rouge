@@ -23,11 +23,14 @@ import contextlib
 import hashlib
 import json
 import math
+import mmap
 import os
 import re
 import shlex
 import signal
+import stat
 import statistics
+import struct
 import subprocess
 import sys
 import threading
@@ -1390,9 +1393,32 @@ def parse_zram_mm_stat(raw: str | None) -> dict[str, int]:
 
 
 def generate_zram_corpus(pattern: str, num_pages: int, page_size: int = DEFAULT_ZRAM_PAGE_SIZE) -> bytes:
-    """Generate deterministic 16 KiB page buffers for zero, text_code, or incompressible patterns."""
+    """Generate deterministic 16 KiB page buffers for zero, heap_structs, text_code, or incompressible patterns."""
     if pattern == "zero":
         return b"\x00" * (num_pages * page_size)
+    if pattern == "heap_structs":
+        # Realistic 64-bit pointer/struct/zero-padded anonymous RAM pages where word-oriented
+        # compressors such as hardware Apple WKdm achieve representative compression ratios.
+        chunks: list[bytes] = []
+        slots_per_page = page_size // 64
+        for p in range(num_pages):
+            row = bytearray(page_size)
+            for s in range(slots_per_page):
+                idx = p * slots_per_page + s
+                struct.pack_into(
+                    "<QQQIIQQ",
+                    row,
+                    s * 64,
+                    0xFFFF800080000000 + (idx % 32) * 16,
+                    0x0000AAAA00001000 + (idx % 16) * 8,
+                    0,
+                    idx % 256,
+                    0x00000001 | ((p & 0xFFFF) << 8),
+                    0,
+                    0x0000FFFF80000000 + (idx % 8) * 32,
+                )
+            chunks.append(bytes(row))
+        return b"".join(chunks)
     if pattern == "text_code":
         # Structured C/JSON/log-like compressible text varied deterministically per page
         # so pages compress realistically without collapsing into same-page deduplication.
@@ -1533,11 +1559,15 @@ def run_wkdm_zram_workload(
                     wkdm_report["reason"] = f"block device {dev_node} not present"
                 else:
                     target_algos = [a for a in ("wkdm", "zstd", "lz4") if a in available]
-                    patterns = ("zero", "text_code", "incompressible")
+                    patterns = ("zero", "heap_structs", "text_code", "incompressible")
                     corpora = {
                         pat: generate_zram_corpus(pat, bounded_pages, page_size)
                         for pat in patterns
                     }
+                    expected_sha = {
+                        pat: hashlib.sha256(buf).hexdigest() for pat, buf in corpora.items()
+                    }
+                    use_direct = hasattr(os, "O_DIRECT") and stat.S_ISBLK(os.stat(dev_node).st_mode)
                     benchmarks: dict[str, dict[str, Any]] = {}
 
                     for algo in target_algos:
@@ -1557,16 +1587,79 @@ def run_wkdm_zram_workload(
 
                             sampler_thread = threading.Thread(target=_sampler, daemon=True)
                             sampler_thread.start()
+                            chunk_bytes = 1024 * 1024
                             t0 = monotonic_fn()
+                            t1 = t0
+                            t2 = t0
+                            readback_ok = False
                             try:
-                                with open(dev_node, "r+b", buffering=0) as fdev:
-                                    mv = memoryview(payload)
-                                    chunk_bytes = 1024 * 1024
-                                    for off in range(0, len(payload), chunk_bytes):
-                                        fdev.write(mv[off : off + chunk_bytes])
-                                    os.fsync(fdev.fileno())
+                                if use_direct:
+                                    wbuf = mmap.mmap(-1, len(payload))
+                                    rbuf = mmap.mmap(-1, min(chunk_bytes, len(payload)))
+                                    mv = memoryview(wbuf)
+                                    fd = os.open(dev_node, os.O_RDWR | os.O_DIRECT)
+                                    try:
+                                        wbuf.write(payload)
+                                        t0 = monotonic_fn()
+                                        for off in range(0, len(payload), chunk_bytes):
+                                            step = min(chunk_bytes, len(payload) - off)
+                                            written = os.pwrite(fd, mv[off : off + step], off)
+                                            if written != step:
+                                                raise OSError(
+                                                    f"short O_DIRECT write on {dev_node}: {written} != {step}"
+                                                )
+                                        t1 = monotonic_fn()
+                                        h = hashlib.sha256()
+                                        for off in range(0, len(payload), chunk_bytes):
+                                            step = min(chunk_bytes, len(payload) - off)
+                                            if step == len(rbuf):
+                                                got = os.preadv(fd, [rbuf], off)
+                                                if got != step:
+                                                    raise OSError(
+                                                        f"short O_DIRECT read on {dev_node}: {got} != {step}"
+                                                    )
+                                                h.update(rbuf)
+                                            else:
+                                                tail = mmap.mmap(-1, step)
+                                                try:
+                                                    got = os.preadv(fd, [tail], off)
+                                                    if got != step:
+                                                        raise OSError(
+                                                            f"short O_DIRECT tail read on {dev_node}: {got} != {step}"
+                                                        )
+                                                    h.update(tail)
+                                                finally:
+                                                    tail.close()
+                                        t2 = monotonic_fn()
+                                        readback_ok = h.hexdigest() == expected_sha[pat]
+                                    finally:
+                                        os.close(fd)
+                                        mv.release()
+                                        wbuf.close()
+                                        rbuf.close()
+                                else:
+                                    with open(dev_node, "r+b", buffering=0) as fdev:
+                                        mv = memoryview(payload)
+                                        for off in range(0, len(payload), chunk_bytes):
+                                            fdev.write(mv[off : off + chunk_bytes])
+                                        os.fsync(fdev.fileno())
+                                        t1 = monotonic_fn()
+                                        fdev.seek(0)
+                                        h = hashlib.sha256()
+                                        rem = len(payload)
+                                        while rem > 0:
+                                            data = fdev.read(min(chunk_bytes, rem))
+                                            if not data:
+                                                break
+                                            h.update(data)
+                                            rem -= len(data)
+                                        t2 = monotonic_fn()
+                                        readback_ok = rem == 0 and h.hexdigest() == expected_sha[pat]
+                                if not readback_ok:
+                                    raise OSError(
+                                        f"SHA-256 readback mismatch on {dev_node} ({algo}/{pat})"
+                                    )
                             finally:
-                                t1 = monotonic_fn()
                                 stop_evt.set()
                                 sampler_thread.join(timeout=2.0)
                                 run_hwmon.append(read_hwmon_snapshot(paths))
@@ -1574,6 +1667,7 @@ def run_wkdm_zram_workload(
                             hwmon_overall.extend(run_hwmon)
                             mm = parse_zram_mm_stat(_read_text(sys_dir / "mm_stat"))
                             elapsed = max(t1 - t0, 1e-6)
+                            read_elapsed = max(t2 - t1, 1e-6)
                             orig = mm.get("orig_data_size", 0)
                             compr = mm.get("compr_data_size", 0)
                             mem_used = mm.get("mem_used_total", 0)
@@ -1591,6 +1685,10 @@ def run_wkdm_zram_workload(
                                 "pages": bounded_pages,
                                 "elapsed_s": round(elapsed, 4),
                                 "pages_per_sec": round(bounded_pages / elapsed, 2),
+                                "read_elapsed_s": round(read_elapsed, 4),
+                                "read_pages_per_sec": round(bounded_pages / read_elapsed, 2),
+                                "readback_sha256_ok": readback_ok,
+                                "direct_io": use_direct,
                                 "throughput_mib_s": round(
                                     (bytes_per_run / (1024.0 * 1024.0)) / elapsed, 2
                                 ),
