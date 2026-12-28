@@ -1,4 +1,4 @@
-import { useContext, useMemo, type FC } from "react";
+import { useContext, useMemo, type FC, type ReactNode } from "react";
 import { SelectAll, useCommandHandler } from "@rouge-kit/commands";
 import { Table, type TableColumn, type TableEdit, type TableSort } from "@rouge-kit/components";
 import { currentLanguage, formatSize, languageTag, t, type Text } from "@rouge-kit/intl";
@@ -99,7 +99,7 @@ export interface FilesTableProps {
   readonly sort: TableSort;
   readonly edit?: TableEdit;
   readonly isBusy?: boolean;
-  readonly emptyText: Text;
+  readonly emptyContent: ReactNode;
   readonly testID: string;
   readonly onSelect: (keys: string[]) => void;
   readonly onSort: (sort: TableSort) => void;
@@ -113,7 +113,7 @@ export interface FilesTableProps {
 export const FilesTable: FC<FilesTableProps> = props => {
   const {
     path, contentKey, title, snapshot, rows, details, byName, selected, sort, edit, isBusy,
-    emptyText, testID, onSelect, onSort, onOpen,
+    emptyContent, testID, onSelect, onSort, onOpen,
   } = props;
   const cache = useContext(FolderCacheContext);
   const pixels = Math.ceil(16 * useDisplayScale());
@@ -157,7 +157,7 @@ export const FilesTable: FC<FilesTableProps> = props => {
       selected={selected}
       sort={sort}
       edit={edit}
-      emptyText={emptyText}
+      emptyContent={emptyContent}
       shouldBounce
       shouldAutoFocus
       reveal={selected.length === 1 ? selected[0] : undefined}
