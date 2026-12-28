@@ -388,21 +388,6 @@ def run(work, built):
         check("lock.the-networks-sign-is-in-the-bar-and-never-its-name", came and same and weak and off and gone,
               {"joined": came, "the same for another name": same, "fewer bars": weak, "Wi-Fi off": off, "no network service": gone})
 
-        # The microphone's sign (T110): orange while a program records, whichever it is; as it was for a
-        # moment when the service stops answering, then gray; and gone when nothing records.
-        is_orange = lambda b: sum(near(p, (249, 115, 22), 40) for p in b) > 30
-        uses.tell([{"word": "microphone", "state": "open", "app": "org.example.Recorder", "name": "", "since": 5}])
-        recording = comes(is_orange, "recording")
-        uses.tell(None)
-        time.sleep(2)
-        held = comes(is_orange)
-        gray = bool(wait_for(lambda: is_composed() and not is_orange(bar()) and bar() != without, 10, 0.2))
-        picture("recording-not-known")
-        uses.tell([])
-        over = bool(wait_for(lambda: is_composed() and bar() == without, 40, 0.5))
-        check("lock.the-microphones-sign-is-in-the-bar", recording and held and gray and over,
-              {"while one records": recording, "2 s after the service went": held, "later, gray": gray, "with nothing recording": over})
-
         # The bar's menu by the keys alone, and what it starts (T2219).
         def key(*codes):
             for code in codes:
@@ -682,6 +667,23 @@ def run(work, built):
             told(cmd="test_key", code=CAPS)
             back = wait_for(is_seen, SOON)
             check(f"lock.an-error-in-{how}-ends-it", len(places) == 1 and bool(faulty) and bool(ended) and bool(back), {"places": len(places), "began": bool(faulty), "ended": bool(ended), "back": bool(back)})
+
+        # The microphone's sign (T110): orange while a program records, whichever it is; as it was for a
+        # moment when the service stops answering, then gray; and gone when nothing records.
+        # (Last: it waits long, and what is typed in the field is not kept for that long.)
+        without = bar()
+        is_orange = lambda b: sum(near(p, (249, 115, 22), 40) for p in b) > 30
+        uses.tell([{"word": "microphone", "state": "open", "app": "org.example.Recorder", "name": "", "since": 5}])
+        recording = comes(is_orange, "recording")
+        uses.tell(None)
+        time.sleep(2)
+        held = comes(is_orange)
+        gray = bool(wait_for(lambda: is_composed() and not is_orange(bar()) and bar() != without, 10, 0.2))
+        picture("recording-not-known")
+        uses.tell([])
+        over = bool(wait_for(lambda: is_composed() and bar() == without, 40, 0.5))
+        check("lock.the-microphones-sign-is-in-the-bar", recording and held and gray and over,
+              {"while one records": recording, "2 s after the service went": held, "later, gray": gray, "with nothing recording": over})
 
         # Nothing of the lock is in the log but that it was locked and opened.
         said = open(log_path, errors="replace").read()

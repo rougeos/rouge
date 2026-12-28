@@ -337,11 +337,12 @@ def recording_checks(bar, uses, image):
         return found
 
     def rows():
-        menu, found = find(bar.tree(), "menu-bar-recording-menu"), {}
+        """Each row of the menu as its words and its node, one for one: a row twice is to be seen twice."""
+        menu, found = find(bar.tree(), "menu-bar-recording-menu"), []
 
         def walk(node):
             if node.get("role") == "menuitem":
-                found[plain(node.get("label"))] = node
+                found.append((plain(node.get("label")), node))
             for child in node.get("children", []):
                 walk(child)
 
@@ -397,15 +398,16 @@ def recording_checks(bar, uses, image):
 
     found = press()
     want = ["Recorder", "A program that calls itself ffmpeg"]
-    check("menubar.recording-menu", list(found) == want, {"rows": list(found)})
+    words = [label for label, _ in found]
+    check("menubar.recording-menu", words == want, {"rows": words})
     calls = os.path.join(image, "recorder-calls")
     with open(calls, "w") as heard:
         monitor = subprocess.Popen(["dbus-monitor", "--session", "interface='org.freedesktop.Application'"], stdout=heard)
     standin = subprocess.Popen(["dbus-test-tool", "echo", "--session", f"--name={app_id}"])
     try:
         time.sleep(0.5)
-        if "Recorder" in found:
-            bar.inspect.act(found["Recorder"]["id"], surface="menu-bar")
+        if "Recorder" in words:
+            bar.inspect.act(found[words.index("Recorder")][1]["id"], surface="menu-bar")
         end = time.time() + 10
         while "member=Activate" not in open(calls).read() and time.time() < end:
             time.sleep(0.1)
@@ -423,9 +425,9 @@ def recording_checks(bar, uses, image):
     check("menubar.recording-not-known", held == "Microphone in use" and gray == "Microphone use not known" and not has_orange()
           and find(bar.tree(), "recording-dot") is None and said() == [],
           {"after 2 s": held, "later": gray, "said": said()})
-    found = press()
-    check("menubar.recording-not-known-says-why", list(found) == ["Your computer cannot tell whether the microphone is in use"],
-          {"rows": list(found)})
+    words = [label for label, _ in press()]
+    check("menubar.recording-not-known-says-why", words == ["Your computer cannot tell whether the microphone is in use"],
+          {"rows": words})
     pointer("click")
 
     uses.tell([])
@@ -434,8 +436,8 @@ def recording_checks(bar, uses, image):
     check("menubar.recording-over", gone is None, {"item": gone})
 
     uses.stop()
-    time.sleep(7)
-    without = label(bar, item)
+    # (Found to be no service after the pause under way, 30 s at most.)
+    without = label_once(bar, item, None, 45)
     check("menubar.recording-no-service", without is None, {"item": without})
 
 
