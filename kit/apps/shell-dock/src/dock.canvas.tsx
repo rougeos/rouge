@@ -9,7 +9,7 @@ import { WallpaperField } from "../../prototypes/materials/wallpaperField.tsx";
 import { WALLPAPERS } from "../../prototypes/materials/wallpaper-tint.ts";
 import { DockBar } from "./dockBar.tsx";
 import { surfaceHeight, type DockSize } from "./dockGeometry.ts";
-import type { DockApp, DockCondition } from "./dockRow.ts";
+import type { DockApp, DockCondition, DockWindow } from "./dockRow.ts";
 import { useDockApps } from "./useDockApps.ts";
 
 //
@@ -40,6 +40,11 @@ const NO_ICON: DockApp = { ...app("Files", "running"), id: "org.example.Chess", 
 
 const STATES: readonly DockApp[] = [app("Files"), app("Browser", "running"), app("Mail", "starting"), app("Messages", "late"), app("Notes", "stuck"), NO_ICON];
 
+const MINIMIZED: readonly DockWindow[] = [
+  { window: 1, name: "Trip to Lisbon", icon: approvedIconFile("Notes") },
+  { window: 2, name: "Chess", icon: undefined },
+];
+
 /** More than the screen's width holds at the size that was chosen. */
 const MANY: readonly DockApp[] = [0, 1, 2].flatMap(time => USUAL.map(each => ({ ...each, id: `${each.id}-${time}` })));
 
@@ -49,6 +54,7 @@ const MANY: readonly DockApp[] = [0, 1, 2].flatMap(time => USUAL.map(each => ({ 
 
 interface ShownProps {
   readonly apps: readonly DockApp[];
+  readonly minimized: readonly DockWindow[];
   readonly size: DockSize;
 }
 
@@ -76,12 +82,12 @@ const Bottom = tiwi.view`
 //
 
 const Shown: FC<ShownProps> = props => {
-  const { apps, size } = props;
+  const { apps, minimized, size } = props;
   const height = surfaceHeight(size);
   const nothing = () => {};
 
   return (
-    <Fakes fakes={[...approvedIconFakes(), fake(useDockApps, () => ({ apps, onLauncher: nothing, onPress: nothing, onAsk: nothing, onBring: nothing, onKeep: nothing, onForceQuit: nothing }))]}>
+    <Fakes fakes={[...approvedIconFakes(), fake(useDockApps, () => ({ apps, minimized, onLauncher: nothing, onPress: nothing, onAsk: nothing, onBring: nothing, onKeep: nothing, onForceQuit: nothing }))]}>
       <Screen role="none" style={{ w: WIDTH, h: height }}>
         <Wallpaper role="none" style={{ abs: [0, height - AREA] }}><WallpaperField wallpaper={WALLPAPERS.warm} w={WIDTH} h={AREA} /></Wallpaper>
         <Bottom role="none"><DockBar size={size} testID="dock" /></Bottom>
@@ -94,11 +100,12 @@ const Shown: FC<ShownProps> = props => {
 // Entries.
 //
 
-const show = (title: string, apps: readonly DockApp[], size: DockSize = "regular", more: { readonly moving?: true } = {}) =>
-  entry(`The dock: ${title}`, () => <Shown apps={apps} size={size} />, { group: GROUP, size: "content", ...more });
+const show = (title: string, apps: readonly DockApp[], size: DockSize = "regular", more: { readonly moving?: true } = {}, minimized: readonly DockWindow[] = []) =>
+  entry(`The dock: ${title}`, () => <Shown apps={apps} minimized={minimized} size={size} />, { group: GROUP, size: "content", ...more });
 
 export const Usual = show("the first apps", USUAL);
 export const Small = show("small", USUAL, "small");
 export const States = show("each state", STATES, "regular", { moving: true });
 export const Empty = show("no app kept", []);
 export const Many = show("more than fit", MANY);
+export const Minimized = show("two windows minimized", USUAL, "regular", {}, MINIMIZED);

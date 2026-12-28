@@ -6,13 +6,15 @@
 //! - **What it is told**: `"windows":[{"window":12,"id":"org.example.Mail","title":"Inbox",
 //!   "front":true}]`, whole at each change: the windows on every desktop, `WINDOWS_MAX` at most, the one
 //!   used last first, as the switcher has them (switcher.rs). `program` in place of `id` for what is no
-//!   app (apps.rs). `front` is there for the one with the keyboard alone. Dialogs are their window's and
-//!   not listed. A window's number is never used again.
+//!   app (apps.rs). `front` is there for the one with the keyboard alone, and `"minimized":true` for one
+//!   that is in the dock (minimize.rs). Dialogs are their window's and not listed. A window's number is
+//!   never used again.
 //! - **A title is private**, and a claim: cleaned as every string of the feed, cut at `TITLE_MAX`, and in
 //!   no log, no error and no answer of the control socket. The one in front is told as it changes; those
 //!   behind are read again `TITLES_EVERY` at most, so that one that goes on changing there (a terminal's)
 //!   does not have the dock drawn at each.
-//! - **It says** `{"bring":12}`: that window comes forward with the keyboard, and its desktop with it.
+//! - **It says** `{"bring":12}`: that window comes forward with the keyboard, and its desktop with it,
+//!   out of the dock if it was minimized.
 //!   That needs a press of the person's on the piece, one for each (`feed_is_pressed`), and does nothing
 //!   while the screen is locked, nor for a number that no window has.
 
@@ -96,6 +98,9 @@ impl Comp {
             (one["window"], one["title"]) = (id.into(), title.clone().into());
             if is_front {
                 one["front"] = true.into();
+            }
+            if self.is_minimized(&w) {
+                one["minimized"] = true.into();
             }
             told.push(one);
             titles.insert(id, title);

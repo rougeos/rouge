@@ -420,15 +420,18 @@ desktop/compositor/README.md, "The dock's windows"). The piece declares `dockSur
 surface that shows them; its piece file then says `dock = <the app's id>.<name>`.
 
 - `watchWindows` gives them all, on every desktop, the one used last first: `{window, app, title,
-  isInFront}`. `app` is an app's id, or a number for a program that is no app, as in "How each app is".
-  Dialogs are not in it.
-- `bringWindow(window)` for a press on this program. Each press is good for one window. Nothing comes while
-  the screen is locked.
+  isInFront, isMinimized}`. `app` is an app's id, or a number for a program that is no app, as in "How each
+  app is". Dialogs are not in it.
+- `bringWindow(window)` for a press on this program, for a minimized one too. Each press is good for one
+  window. Nothing comes while the screen is locked.
+- A window can be minimized only while the piece's `dockSurface` is on the screen: a dock that goes gives
+  back what is in it.
 - **A title is private.** Show it, and write it into no log and no file. The compositor and
   `@rouge-kit/shell-feed` do the same.
 - With the feed gone there are none, and a press on an app starts it, as before.
 
-The dock reads them by its own hook, `useDockWindows` (apps/shell-dock).
+The dock reads them by its own hook, `useDockWindows` (apps/shell-dock), and shows the minimized ones after
+the apps, each by its app's icon.
 
 ## The desktops' row
 

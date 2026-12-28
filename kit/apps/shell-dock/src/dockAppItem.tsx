@@ -11,7 +11,7 @@
 import { useEffect, useState, type FC } from "react";
 import { AppIcon, Row } from "@rouge-kit/components";
 import { tiwi } from "@rouge-kit/style";
-import type { DockMetrics } from "./dockGeometry.ts";
+import { DRAWN, type DockMetrics } from "./dockGeometry.ts";
 import { DockItem } from "./dockItem.tsx";
 import { appMenu, appStateText, WINDOW_VALUE } from "./dockMenus.ts";
 import type { DockApp } from "./dockRow.ts";
@@ -22,9 +22,6 @@ import type { DockApp } from "./dockRow.ts";
 
 /** An app that opens within this is not said to be opening: nothing flashes for it. */
 const SAID_AFTER_MS = 300;
-
-/** The drawn icons keep a margin in their file: the tile is 832 of 1024, and fills the dock's. */
-const DRAWN = 1024 / 832;
 
 //
 // Props.

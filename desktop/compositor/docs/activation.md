@@ -67,8 +67,8 @@ that is over, or has already brought a window forward, counts as none here.
 
 ## What a good token does
 
-- **For a window that is open:** it is raised and gets the keyboard. A minimized one is shown again (once
-  minimizing exists). If a dialog holds it (T664), the dialog comes forward.
+- **For a window that is open:** it is raised and gets the keyboard. A minimized one comes
+  back (T2390). If a dialog holds it (T664), the dialog comes forward.
 - **For a window not yet shown:** the consent stays with the window. When the window first appears, rules 2
   to 5 are judged again. If they hold it takes the keyboard, and otherwise it opens as an unasked one.
 - **While a menu or a move holds the input:** it waits for that to end, and is then judged again.

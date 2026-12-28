@@ -217,6 +217,8 @@ export interface ToldWindow {
   readonly title: string;
   /** It has the keyboard, or a dialog of its has. */
   readonly isInFront: boolean;
+  /** It is in the dock, and not on its desktop. */
+  readonly isMinimized: boolean;
 }
 
 /** How each app is, all of it at each change. */
@@ -504,9 +506,9 @@ function windowsOf(value: unknown): readonly ToldWindow[] | undefined {
     return undefined;
   }
   return value.flatMap((row: unknown) => {
-    const { window, id, program, title, front } = (row !== null && typeof row === "object" ? row : {}) as Record<string, unknown>;
+    const { window, id, program, title, front, minimized } = (row !== null && typeof row === "object" ? row : {}) as Record<string, unknown>;
     const app = typeof id === "string" ? { id } : typeof program === "number" ? { program } : undefined;
-    return typeof window === "number" && app !== undefined ? [{ window, app, title: typeof title === "string" ? title : "", isInFront: front === true }] : [];
+    return typeof window === "number" && app !== undefined ? [{ window, app, title: typeof title === "string" ? title : "", isInFront: front === true, isMinimized: minimized === true }] : [];
   });
 }
 
@@ -727,8 +729,8 @@ export function watchWindows(listener: (windows: readonly ToldWindow[] | undefin
   return { now: toldWindows, stop: () => windowsListeners.delete(listener) };
 }
 
-/** Has a window come forward with the keyboard, and its desktop with it (`ToldWindow.window`): for a
- *  press of the person's on this program, each good for one. */
+/** Has a window come forward with the keyboard, and its desktop with it (`ToldWindow.window`), minimized
+ *  or not: for a press of the person's on this program, each good for one. */
 export function bringWindow(window: number): void {
   if (toldWindows !== undefined) {
     sayBack("a window could not be brought forward", { bring: window });

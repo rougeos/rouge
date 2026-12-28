@@ -1223,6 +1223,11 @@ impl Comp {
         }
     }
 
+    /// Whether piece `i` is told of the person's windows now.
+    pub fn feed_has_dock(&self, i: usize) -> bool {
+        self.feed.conns.get(&i).is_some_and(|c| c.dock)
+    }
+
     /// What is said of the person's windows may be another (dock.rs).
     pub fn feed_dock(&mut self) {
         if self.feed.conns.values().any(|c| c.dock) {

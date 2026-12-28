@@ -4,7 +4,7 @@
     "1iAfs_8J": {
       "source": "Dock",
       "where": [
-        "src/dockBar.tsx:86"
+        "src/dockBar.tsx:95"
       ],
       "state": "draft",
       "translation": "Dock"
@@ -12,7 +12,7 @@
     "VDvaN2bU": {
       "source": "Apps",
       "where": [
-        "src/dockBar.tsx:87"
+        "src/dockBar.tsx:97"
       ],
       "state": "draft",
       "translation": "앱"
@@ -20,7 +20,7 @@
     "NSqvPvTA": {
       "source": "Keep in Dock",
       "where": [
-        "src/dockMenus.ts:14"
+        "src/dockMenus.ts:26"
       ],
       "state": "draft",
       "translation": "Dock에 유지"
@@ -28,7 +28,7 @@
     "1TNIigcr": {
       "source": "Open",
       "where": [
-        "src/dockMenus.ts:16"
+        "src/dockMenus.ts:31"
       ],
       "state": "draft",
       "translation": "열기"
@@ -36,15 +36,31 @@
     "h3wZdcxK": {
       "source": "Force Quit",
       "where": [
-        "src/dockMenus.ts:18"
+        "src/dockMenus.ts:33"
       ],
       "state": "draft",
       "translation": "강제 종료"
     },
+    "_EQ7lQHm": {
+      "source": "Bring Back",
+      "where": [
+        "src/dockMenus.ts:37"
+      ],
+      "state": "draft",
+      "translation": "다시 표시"
+    },
+    "xU9tEIPL": {
+      "source": "{$label} (minimized)",
+      "where": [
+        "src/dockMenus.ts:41"
+      ],
+      "state": "draft",
+      "translation": "{$label}(최소화됨)"
+    },
     "RiQMUh3p": {
       "source": "Running",
       "where": [
-        "src/dockMenus.ts:23"
+        "src/dockMenus.ts:52"
       ],
       "state": "draft",
       "translation": "실행 중"
@@ -52,7 +68,7 @@
     "fPIHTiXh": {
       "source": "{$name} is opening",
       "where": [
-        "src/dockMenus.ts:29"
+        "src/dockMenus.ts:58"
       ],
       "state": "draft",
       "translation": "{$name} 여는 중"
@@ -60,7 +76,7 @@
     "_EaP0BXn": {
       "source": "{$name} is taking long to open",
       "where": [
-        "src/dockMenus.ts:31"
+        "src/dockMenus.ts:60"
       ],
       "state": "draft",
       "translation": "{$name} 여는 데 오래 걸리고 있음"
@@ -68,10 +84,26 @@
     "wX_R2MIS": {
       "source": "{$name} is not answering",
       "where": [
-        "src/dockMenus.ts:33"
+        "src/dockMenus.ts:62"
       ],
       "state": "draft",
       "translation": "{$name} 응답 없음"
+    },
+    "T3Mld1qj": {
+      "source": "Window",
+      "where": [
+        "src/dockRow.ts:86"
+      ],
+      "state": "draft",
+      "translation": "창"
+    },
+    "l9n1ekPe": {
+      "source": "Minimized window",
+      "where": [
+        "src/dockWindowItem.tsx:43"
+      ],
+      "state": "draft",
+      "translation": "최소화된 창"
     }
   }
 }
