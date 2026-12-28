@@ -183,7 +183,8 @@ def its_program_hangs(hc, say, renderer, target, rt):
         again = asks(desk, pressed)
         units = [u["app"] for u in last_told(desk)["units"]]
         took = ends(pid)
-        say(again > pressed and units == ["org.example.X"] and 1.2 < took < 6, f"the next one has the question, and longer to draw it as it starts: {again}, {units}, {took:.1f} s")
+        # (The press that the last one did not hear had a number of its own.)
+        say(again > pressed + 1 and units == ["org.example.X"] and 1.2 < took < 6, f"the next one has the question, and longer to draw it as it starts: {again}, {units}, {took:.1f} s")
 
         desk, pid = program("desk")
         ask(cmd="lock")
