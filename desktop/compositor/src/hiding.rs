@@ -10,9 +10,9 @@
 //! - **It comes** as the pointer is in the last `EDGE` points of the screen, over its own width, with no
 //!   button held. Its width is that of its input region. For one that is there already it comes as the button
 //!   is let go.
-//! - **It goes** `LEAVES` after the pointer has left it and what lies under it. It stays while a popup of its is
-//!   open, while it has the keyboard, and while a button is held that went down on it. A popup and the keyboard bring
-//!   it too.
+//! - **It goes** `LEAVES` after the pointer has left it and what lies under it, if nothing calls it again by
+//!   then. It stays while a popup of its is open and while it has the keyboard, and these two bring it too. The
+//!   time does not begin while any button is held; one that goes down once it has begun changes nothing.
 //! - **The piece's word** `{"dock":"look"}` brings it for `LOOK`: something is to be seen there that the person
 //!   waits for (an app that could not open). It is heard once in `LOOK_EVERY`, and nothing is kept of one that
 //!   comes while it cannot be shown.
@@ -195,22 +195,17 @@ impl Comp {
             self.hiding.looks_until = None;
             return self.hiding_goes(true);
         }
-        let holds = |f: &WlSurface| f == l.wl_surface();
-        if PopupManager::popups_for_surface(l.wl_surface()).next().is_some() || self.seat.get_keyboard().and_then(|k| k.current_focus()).as_ref().is_some_and(holds) {
-            return self.hiding_comes();
-        }
-        let is_held = !self.buttons_down.is_empty();
-        let pos = self.seat.get_pointer().map(|p| p.current_location()).unwrap_or_default();
-        let reach = self.hiding_reach(&l);
-        let is_on_it = reach.is_some_and(|r| if self.hiding.is_out { r.contains(pos) } else { calls(r, pos) && !is_held });
-        if is_on_it {
+        if self.hiding_is_wanted(&l) {
             self.hiding_comes();
-        } else if self.hiding.is_out && !is_held && self.hiding.goes.is_none() {
+        } else if self.hiding.is_out && self.buttons_down.is_empty() && self.hiding.goes.is_none() {
             let now = Instant::now();
             let stays = self.hiding.looks_until.map_or(Duration::ZERO, |until| until.saturating_duration_since(now)).max(LEAVES);
             let timer = self.handle.insert_source(Timer::from_deadline(now + stays), |_, _, state: &mut Comp| {
                 state.hiding.goes = None;
-                state.hiding_goes(false);
+                // (As it is now: what this turn of the loop brought is not looked at yet.)
+                if !state.hiding.dock.clone().is_some_and(|l| state.hiding_is_wanted(&l)) {
+                    state.hiding_goes(false);
+                }
                 TimeoutAction::Drop
             });
             match timer {
@@ -221,6 +216,16 @@ impl Comp {
                 }
             }
         }
+    }
+
+    /// Whether a popup of its, the keyboard or the pointer brings it, or keeps it.
+    fn hiding_is_wanted(&self, l: &LayerSurface) -> bool {
+        let holds = |f: &WlSurface| f == l.wl_surface();
+        if PopupManager::popups_for_surface(l.wl_surface()).next().is_some() || self.seat.get_keyboard().and_then(|k| k.current_focus()).as_ref().is_some_and(holds) {
+            return true;
+        }
+        let pos = self.seat.get_pointer().map(|p| p.current_location()).unwrap_or_default();
+        self.hiding_reach(l).is_some_and(|r| if self.hiding.is_out { r.contains(pos) } else { calls(r, pos) && self.buttons_down.is_empty() })
     }
 
     /// The piece's word: something is to be seen in it.

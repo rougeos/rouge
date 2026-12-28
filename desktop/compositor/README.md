@@ -1954,7 +1954,8 @@ What a client can and cannot do today:
     neither the coming nor the going.
   - *It comes* as the pointer is in the last 3 points of the screen, within the width of its input region, with
     no button held; for a popup of its own; and with the keyboard. *It goes* 300 ms after the pointer has left it
-    and what lies under it, but not while one of these holds it, or a button that went down on it.
+    and what lies under it, but not while a popup or the keyboard holds it. The 300 ms do not begin while any
+    button is held; one that goes down once they have begun changes nothing.
   - *Not over a full-screen window*, nor behind the lock.
   - *Away*, its surface is in the layout as before, with its size and its buffer: minimized windows stay in it,
     and popups are placed as if it were out. It takes no pointer, and no frame is drawn for it.
