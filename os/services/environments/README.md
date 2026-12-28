@@ -23,18 +23,15 @@ Later tasks give it dev environments: links between apps and environments, and a
 
 An app's trust module is replaced by a client of the certificate socket, so that it trusts what the computer trusts, certificates added to it included. Programs that use PKCS#11 see them (GnuTLS, NSS); OpenSSL reads the runtime's own bundle and does not, with this service or with Flatpak's helper.
 
-The socket is a unit of the person's manager (`rouge-environments-certs.socket`), and each connection is a unit of its own that runs `p11-kit remote` over the computer's trust store, read only. So:
+The socket is a unit of the person's manager (`rouge-environments-certs.socket`). `rouge-environments-certs.service` answers on it: `p11-kit server`, which starts one `p11-kit remote` over the computer's trust store, read only, for each connection. There is no code of ours in it. It is started with the service, and the socket starts it again when asked.
 
-- A restart of the service leaves running apps their certificates. With Flatpak's helper, whose server dies with it, a running app would trust no certificate at all.
-- A connection that sends nothing is closed after 10 s. One that sends its first byte and then nothing stays, and counts.
+A restart or a crash of either unit leaves running apps their certificates: the processes of open connections stay (`KillMode=process`), and a new connection is answered by the next server. With Flatpak's helper, whose server dies with it, a running app would trust no certificate at all.
 
 **An app given a socket where nobody answers trusts no certificate at all.** So the service opens a connection and waits up to 5 s for the server's first byte before it names the socket. If there is none, the app is started without it and trusts its runtime's own certificates.
 
 ### How many connections
 
-`MaxConnections=256`, a first figure: what an ordinary app takes is still to be counted.
-
-systemd closes a connection over the bound as soon as it takes it. An app that starts then gets the runtime's own certificates. An app that was already running and connects then trusts nothing until it is started again. systemd can bound the connections of one source, which on this kind of socket is the user's id, the same for every app of the person, so no app has a bound of its own.
+`p11-kit`'s client opens one connection for each process that loads the trust module (`p11-kit/rpc-client.c`, `rpc_unix_connect` from `C_Initialize`, 0.26.6). The unit allows 128 at once (`TasksMax=129`, one of them the server). Each is a process of about 1.7 MB while it is open. Past that, an app that starts gets the runtime's own certificates, after the 5 s that the check waits. `systemctl --user restart rouge-environments-certs` starts the server afresh.
 
 ## If the service is down
 
@@ -44,6 +41,6 @@ systemd closes a connection over the bound as soon as it takes it. An app that s
 
 ## Tests
 
-- `cargo test` here: the copies and the watch, what counts as an answer on the socket, a silent connection.
+- `cargo test` here: the copies and the watch, what counts as an answer on the socket.
 - `os/tools/service-check`: it alone may install the bus file of `org.freedesktop.Flatpak`, and every image is checked for who is named there.
 - F32, in the image (`os/tests/flatpak-guest.py`, `environments`).

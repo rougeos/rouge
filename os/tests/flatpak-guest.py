@@ -710,9 +710,12 @@ def f32_owner(user):
 
 
 def f32_old(user):
-    """Processes of the person that are Flatpak's helper, or its certificate server."""
-    rc, out = sh(f"pgrep -u {uid_of(user)} -af 'flatpak-session-helper|p11-kit server|p11-kit-server'")
-    return out.splitlines()
+    """Processes of the person that are Flatpak's helper, or a certificate server that is not ours."""
+    left = sh(f"pgrep -u {uid_of(user)} -af 'flatpak-session-helper'")[1].splitlines()
+    for line in sh(f"pgrep -u {uid_of(user)} -af 'p11-kit server|p11-kit-server'")[1].splitlines():
+        if "rouge-environments-certs.service" not in sh(f"cat /proc/{line.split()[0]}/cgroup")[1]:
+            left.append(line)
+    return left
 
 
 def environments(user, pw):
@@ -784,6 +787,15 @@ def environments(user, pw):
             if res["pid_after"] not in ("0", "", res["pid_before"]):
                 break
             time.sleep(0.5)
+        # The certificate server too, and only it: the app is served by the next.
+        served = "systemctl --user show -P MainPID rouge-environments-certs.service"
+        res["server_before"] = as_user(user, served)[1].strip()
+        res["server_kill"] = as_user(user, "systemctl --user kill --kill-whom=main -s KILL rouge-environments-certs.service")
+        for _ in range(60):
+            res["server_after"] = as_user(user, served)[1].strip()
+            if res["server_after"] not in ("0", "", res["server_before"]):
+                break
+            time.sleep(0.5)
         set_zone("/usr/share/zoneinfo/America/Lima")
         res["after_kill"] = f32_wait(read_log, {"zone": "America/Lima"})
         res["stop"] = as_user(user, "systemctl --user stop rouge-environments.service")
@@ -811,9 +823,12 @@ def environments(user, pw):
 
         # f. No server for the certificates: the runtime's own, never none.
         reload = " && systemctl --user daemon-reload"
-        as_user(user, "systemctl --user mask --runtime 'rouge-environments-certs@.service'" + reload)
+        server = "rouge-environments-certs"
+        as_user(user, f"systemctl --user mask --runtime --now {server}.service" + reload)
         res["no_server"] = f32_once(user, once)
-        as_user(user, "systemctl --user unmask --runtime 'rouge-environments-certs@.service'" + reload)
+        # A socket whose service would not start stays failed until asked again.
+        as_user(user, f"systemctl --user unmask --runtime {server}.service" + reload
+                + f" && systemctl --user reset-failed {server}.socket; systemctl --user restart {server}.socket")
         res["server_again"] = f32_once(user, once)
         # And no service at all: the app still starts.
         as_user(user, "systemctl --user mask --runtime --now rouge-environments.service" + reload)

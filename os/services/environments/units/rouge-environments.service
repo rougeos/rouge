@@ -4,9 +4,10 @@
 [Unit]
 Description=Rouge dev environments: what starting an app asks of the session
 PartOf=graphical-session.target
-# The certificate socket listens before anyone is told where it is. A helper
-# that cannot have it still answers, without it.
-Wants=rouge-environments-certs.socket
+# The certificate socket listens before anyone is told where it is, and its
+# server starts with us, so that no app waits for that. A helper that cannot
+# have them still answers, without the socket.
+Wants=rouge-environments-certs.socket rouge-environments-certs.service
 After=rouge-environments-certs.socket
 StartLimitIntervalSec=0
 

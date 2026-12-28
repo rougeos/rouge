@@ -19,7 +19,7 @@ use monitor::{Monitor, Watch};
 
 const NAME: &str = "org.freedesktop.Flatpak";
 /// How long the certificate socket has to answer before an app is started with
-/// its runtime's own certificates. A first answer starts a unit.
+/// its runtime's own certificates. The first one may wait for the server to start.
 const ANSWER: Duration = Duration::from_secs(5);
 /// Changes come in bunches: a file is written, then renamed into place.
 const SETTLE: Duration = Duration::from_millis(100);

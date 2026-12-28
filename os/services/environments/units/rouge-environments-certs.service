@@ -1,0 +1,54 @@
+# The computer's trusted certificates, for apps: p11-kit's own server over the
+# computer's trust store, read only, on the socket of
+# rouge-environments-certs.socket. It runs one `p11-kit remote` for each
+# connection (os/services/environments/README.md; task T2355).
+[Unit]
+Description=Rouge: the computer's certificates, for apps
+Requires=rouge-environments-certs.socket
+After=rouge-environments-certs.socket
+StartLimitIntervalSec=0
+
+[Service]
+Type=exec
+# The server removes the path it was named as it ends. The socket is the
+# manager's, so it is given a name that nothing has.
+ExecStart=/usr/bin/p11-kit server -f -n %t/rouge-environments/unused --provider p11-kit-trust.so "pkcs11:model=p11-kit-trust?write-protected=yes"
+# It prints the lines a shell would take its address from.
+StandardOutput=null
+StandardError=journal
+# The connections of running apps are processes of their own: they stay when
+# the server is restarted or ends, and the apps keep their certificates.
+KillMode=process
+Restart=on-failure
+RestartSec=1
+# How it ends when asked to.
+SuccessExitStatus=255
+UMask=0077
+NoNewPrivileges=yes
+ProtectSystem=strict
+ReadOnlyPaths=/run
+ProtectHome=read-only
+PrivateTmp=yes
+PrivateDevices=yes
+PrivateNetwork=yes
+RestrictAddressFamilies=AF_UNIX
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+RestrictNamespaces=yes
+RestrictRealtime=yes
+LockPersonality=yes
+MemoryDenyWriteExecute=yes
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+SystemCallFilter=~@privileged @resources @aio
+SystemCallErrorNumber=EPERM
+LimitCORE=0
+# README.md, "How many connections": the server and 128 of them, at about
+# 1.7 MB each.
+TasksMax=129
+MemoryMax=256M
+MemorySwapMax=0
+OOMPolicy=continue
+# Well past the connections it serves at once.
+LimitNOFILE=65536

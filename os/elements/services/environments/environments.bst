@@ -49,10 +49,10 @@ config:
   - cargo build --release --frozen --offline --manifest-path services/environments/Cargo.toml --jobs "${MAXJOBS}"
   - cargo test --release --frozen --offline --manifest-path services/environments/Cargo.toml --jobs "${MAXJOBS}"
   install-commands:
-  - install -Dm755 -t "%{install-root}%{libexecdir}/%{name}" services/environments/target/release/rouge-environments services/environments/target/release/rouge-environments-certificates
+  - install -Dm755 -t "%{install-root}%{libexecdir}/%{name}" services/environments/target/release/rouge-environments
   # Nothing is linked into a target: the bus starts the service, and the
-  # service wants the socket.
-  - install -Dm644 -t "%{install-root}%{userunitdir}" services/environments/units/rouge-environments.service services/environments/units/rouge-environments-certs.socket services/environments/units/rouge-environments-certs@.service
+  # service wants the certificate socket and its server.
+  - install -Dm644 -t "%{install-root}%{userunitdir}" services/environments/units/rouge-environments.service services/environments/units/rouge-environments-certs.socket services/environments/units/rouge-environments-certs.service
   - install -Dm644 -t "%{install-root}%{datadir}/dbus-1/services" services/environments/units/org.freedesktop.Flatpak.service
   # The licence of every crate in Cargo.lock: ours and each vendored one,
   # as services/portal/portal.bst does (writes INDEX and copies every licence

@@ -13,12 +13,6 @@ publish = false
 name = "rouge-environments"
 path = "src/main.rs"
 
-# What the certificate socket's unit runs for one connection. A program of its
-# own, so that the service itself holds no code that starts a program.
-[[bin]]
-name = "rouge-environments-certificates"
-path = "src/certificates.rs"
-
 [dependencies]
 libc = "0.2"
 rouge-peer = { path = "../../peer" }

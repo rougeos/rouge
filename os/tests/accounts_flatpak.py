@@ -148,6 +148,7 @@ def judge_environments(en):
         and g("start").get("socket") == "1",
         "restart": en.get("pid_after") not in (None, "", "0", en.get("pid_before"))
         and g("after_kill").get("zone") == "America/Lima" and g("after_kill").get("added") == "1"
+        and en.get("server_after") not in (None, "", "0", en.get("server_before"))
         and g("stopped").get("added") == "1",
         # Without a grant the app's bus proxy stops the call: it never reaches us.
         "host": en.get("ran") is False and all(failed(k) for k in ("host_person", "host_spawn_person", "host_app",
