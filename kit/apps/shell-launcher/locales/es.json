@@ -5,49 +5,67 @@
       "source": "Apps",
       "where": [
         "src/appGrid.tsx:53",
-        "src/appResults.tsx:75"
+        "src/launcherField.tsx:96",
+        "src/launcherResults.tsx:57"
       ],
       "state": "draft",
       "translation": "Aplicaciones"
     },
-    "kx0s-nyQ": {
-      "source": "Results",
+    "CTqTgrf5": {
+      "source": "Shortcuts",
       "where": [
-        "src/appResults.tsx:74"
+        "src/launcherField.tsx:96",
+        "src/shortcutsList.tsx:104",
+        "src/shortcutsPanel.tsx:119"
       ],
       "state": "draft",
-      "translation": "Resultados"
-    },
-    "A1taO8QU": {
-      "source": "Search",
-      "where": [
-        "src/launcherField.tsx:64",
-        "src/launcherField.tsx:66"
-      ],
-      "state": "draft",
-      "translation": "Buscar"
+      "translation": "Atajos de teclado"
     },
     "UHqhrpbK": {
       "source": "Launcher",
       "where": [
-        "src/launcherPanel.tsx:205"
+        "src/launcherPanel.tsx:208"
       ],
       "state": "draft",
       "unsure": "The panel of apps and search: no settled name.",
       "translation": "Lanzador"
     },
+    "A1taO8QU": {
+      "source": "Search",
+      "where": [
+        "src/launcherPanel.tsx:212"
+      ],
+      "state": "draft",
+      "translation": "Buscar"
+    },
     "Lfkmi8xb": {
       "source": "{$name} could not be opened.",
       "where": [
-        "src/launcherPanel.tsx:217"
+        "src/launcherPanel.tsx:226"
       ],
       "state": "draft",
       "translation": "No se pudo abrir {$name}."
     },
+    "kx0s-nyQ": {
+      "source": "Results",
+      "where": [
+        "src/launcherResults.tsx:56"
+      ],
+      "state": "draft",
+      "translation": "Resultados"
+    },
+    "WtWFJ-Mv": {
+      "source": "In {$name}",
+      "where": [
+        "src/launcherResults.tsx:64"
+      ],
+      "state": "draft",
+      "translation": "En {$name}"
+    },
     "MA3x23Yz": {
       "source": "No Results",
       "where": [
-        "src/launcherPanel.tsx:235"
+        "src/noResults.tsx:40"
       ],
       "state": "draft",
       "translation": "No hay resultados"
@@ -67,6 +85,23 @@
       ],
       "state": "draft",
       "translation": "Página {$number} de {$count}"
+    },
+    "BBqGS9fq": {
+      "source": "Desktop",
+      "where": [
+        "src/shortcutsList.tsx:111"
+      ],
+      "state": "draft",
+      "unsure": "The part of the list with the desktop's own shortcuts, not one of the person's desktops.",
+      "translation": "Escritorio"
+    },
+    "ZRYFoRHc": {
+      "source": "Search Shortcuts",
+      "where": [
+        "src/shortcutsPanel.tsx:123"
+      ],
+      "state": "draft",
+      "translation": "Buscar atajos de teclado"
     }
   }
 }
