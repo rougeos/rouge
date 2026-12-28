@@ -34,6 +34,7 @@ The tests and what they share are in integrity_*.py beside this file, which keep
     signed UKI.
 """
 import argparse
+import functools
 import os
 import shutil
 import sys
@@ -136,6 +137,11 @@ TESTS["NW24"] = t_network_helper  # the Wi-Fi helper under its own user (task T2
 TESTS["NW26"] = t_network_rules  # whose the saved networks and the switch are, and the address a network sees (task T2344)
 TESTS["NW10"] = t_network_quiet  # the same when nobody looks, without the machine area, and under a flood; records NW10, NW13, NW14 and NW16
 TESTS["NW18"] = t_network_setup  # a network saved by the setup of a new computer, before there is an account
+TESTS["NC1"] = t_cable  # a cable under systemd-networkd, which the image does not start yet (task T2345); records NC1, NC5 to NC10
+TESTS["NC2"] = t_cable_slow  # the same with a switch and an address server that are slow
+TESTS["NC4"] = t_cable_odd  # the same with odd and damaged answers, and networkd killed under load; records NC4, NC10b and NC11
+for _t in ("C1A", "C1B", "C1C", "C1D"):  # five each of the 20 late ports of C1, by name only (task T2345)
+    TESTS[_t] = functools.partial(t_cable_late, _t)
 TESTS["TT1"] = t_tpm_tries  # a power cut is not a failed try on the TPM (task T1548)
 
 

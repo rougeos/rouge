@@ -1,0 +1,57 @@
+# One request of rouge-network about a wired card (T2345). Its user alone may
+# write the eight folders and have networkd read them; not root, whom every
+# bus and polkit rule trusts.
+[Unit]
+Description=A wired card's place in networkd's settings
+CollectMode=inactive-or-failed
+
+[Service]
+ExecStart=/usr/libexec/rouge-cable-write/rouge-cable-write
+StandardInput=socket
+StandardOutput=journal
+StandardError=journal
+User=rouge-cable-write
+Group=rouge-cable-write
+UMask=0022
+CapabilityBoundingSet=
+AmbientCapabilities=
+NoNewPrivileges=yes
+ProtectSystem=strict
+ReadOnlyPaths=/run
+ReadWritePaths=/run/rouge-cable-write/times
+ReadWritePaths=/run/systemd/network/50-rouge-cable-1.network.d /run/systemd/network/50-rouge-cable-2.network.d
+ReadWritePaths=/run/systemd/network/50-rouge-cable-3.network.d /run/systemd/network/50-rouge-cable-4.network.d
+ReadWritePaths=/run/systemd/network/50-rouge-cable-5.network.d /run/systemd/network/50-rouge-cable-6.network.d
+ReadWritePaths=/run/systemd/network/50-rouge-cable-7.network.d /run/systemd/network/50-rouge-cable-8.network.d
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+DevicePolicy=closed
+PrivateNetwork=yes
+IPAddressDeny=any
+RestrictAddressFamilies=AF_UNIX
+PrivateIPC=yes
+RemoveIPC=yes
+KeyringMode=private
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+ProcSubset=pid
+ProtectProc=invisible
+RestrictNamespaces=yes
+RestrictRealtime=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+MemoryDenyWriteExecute=yes
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+SystemCallFilter=~@privileged @resources @aio
+SystemCallErrorNumber=EPERM
+LimitCORE=0
+MemoryMax=32M
+MemorySwapMax=0
+TasksMax=8
+RuntimeMaxSec=10

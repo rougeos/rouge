@@ -345,6 +345,72 @@ def t_network_rules():
                    checks, f"NW26 took {time.time() - t0:.0f} s\n{first}\n[after the restart]\n{second}", "prepare", "rules", "choices", "after-rules")
 
 
+def cable_parts(v, *parts):
+    return network_parts(v, *parts, guest="network-cable-guest.py", more=("network-cables.py",))
+
+
+def t_cable():
+    """NC1, NC5 to NC10: a cable under systemd-networkd with the image's files.
+    The image does not start networkd yet: the test does (T2345,
+    os/tests/network-cable-guest.py). The numbers are those of
+    specs/42-networks.md, section 6."""
+    with vm(overlay("NC1"), "NC1") as v:
+        v.login(300)
+        checks, said = cable_parts(v, "files", "taken", "renewal", "families", "changes", "names", "two")
+        v.poweroff()
+    network_record("NC1", "networkd's files for a cable", "networkd is not started by the image. Started by the test, it joins a cable. No address is made of the card's own, "
+                   "and the same network gives the same ones again. Root alone can ask it or change it, over the bus and its sockets. Started again or killed, it is back "
+                   "within 3 s and has left what others made", checks, said, "files")
+    network_record("NC5", "An address that another device has is not used", "It is declined, and another one is used within 30 s", checks, said, "taken")
+    network_record("NC6", "An address server that goes away or says no at the renewal", "Silent: the address is kept until its time is up, and not longer. A no: another address before that",
+                   checks, said, "renewal")
+    network_record("NC7", "One kind of address alone, both, a translator, and IPv6 that leads nowhere", "A page within 15 s, and pages open within 5 s where they can",
+                   checks, said, "families")
+    network_record("NC8", "A router that changes", "The preferred of three routers carries the traffic, and the next one when it leaves. Another range is used within 10 s, and nothing "
+                   "of the old one is left", checks, said, "changes")
+    network_record("NC9", "Name servers that are slow, not there, or cut their answers short", "Each name is found: the first within 6 s, the next within 1 s, or 3 s where each "
+                   "answer takes 2", checks, said, "names")
+    network_record("NC10", "Two cables", "The first carries the traffic. One pulled, put back or taken out: a page at every moment, never 3 s without. What carries a cable's address "
+                   "goes out by that cable", checks, said, "two")
+
+
+def t_cable_slow():
+    """NC2: the same with a switch and a server that are slow."""
+    with vm(overlay("NC2"), "NC2") as v:
+        v.login(300)
+        checks, said = cable_parts(v, "late", "slow")
+        v.poweroff()
+    network_record("NC2", "A switch that opens its port after 30 s, and a server that answers after 40 s and after 3 min", "Joined within 6 s of the port's opening, three of "
+                   "three; within 10 s of the server's 40 s, and within 70 s of its 3 min. No address is made up before", checks, said, "late", "slow")
+
+
+def t_cable_late(tid):
+    """C1A to C1D: five of the 20 late ports that C1 asks for before the cable
+    is the default. Run only by name, the four side by side."""
+    with vm(overlay(tid), tid) as v:
+        v.login(300)
+        checks, said = cable_parts(v, "late-of-five")
+        v.poweroff()
+    network_record(tid, "A switch that opens its port after 30 s: five of C1's 20", "Joined within 6 s of the port's opening, five of five", checks, said, "late")
+
+
+def t_cable_odd():
+    """NC4, NC11: the same with odd and damaged answers, and with networkd
+    killed under load."""
+    with vm(overlay("NC4"), "NC4") as v:
+        v.login(300)
+        checks, said = cable_parts(v, "odd", "unsaid", "others")
+        v.poweroff()
+    network_record("NC4", "Odd and damaged answers of an address server", "Each odd answer: joined, or no address. 10,000 damaged ones: joined afterwards, and no service "
+                   "started again", checks, said, "odd")
+    # Judged once the kernel has IPV6_ROUTER_PREF (T1917).
+    known = checks.get("unsaid", {})
+    record("NC10b", "A cable that is put back, where the router does not say its card's address", "Not judged. Without IPV6_ROUTER_PREF in the kernel, IPv6 stays on the other cable",
+           "recorded" if len(known) == 2 else False, "\n".join(f"{what}: {'yes' if ok else 'no'}" for what, ok in known.items()) or said)
+    network_record("NC11", "networkd killed under load", "Killed 20 times beside 10,000 routes of others: two downloads go on, and nothing of the others' is touched",
+                   checks, said, "others")
+
+
 def t_network_quiet():
     """NW10, NW13, NW14, NW16, NW17: rouge-network looks around for an open
     list alone, works without the machine area, cannot be kept from the person
