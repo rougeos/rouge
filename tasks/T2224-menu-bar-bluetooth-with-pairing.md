@@ -5,8 +5,11 @@ status: in-progress
 owner: t2224-client
 area: kit
 created: 2026-12-27
-updated: 2026-12-28T04:57Z
+updated: 2026-12-28T06:23Z
+blocked: waiting for the owner's answer
+waiting: the owner
 parent: T193
+preview: canvas kit/t2224-menu: Desktop/Bluetooth/Devices connected; Desktop/Bluetooth/Nothing connected; Desktop/Bluetooth/Connecting; Desktop/Bluetooth/Couldn't connect; Desktop/Bluetooth/A press that was refused; Desktop/Bluetooth/A long name; Desktop/Bluetooth/No paired devices; Desktop/Bluetooth/Off; Desktop/Bluetooth/Off by a switch; Desktop/Bluetooth/On for the keyboard; Desktop/Bluetooth/Switching off the only keyboard; Desktop/Bluetooth/Disconnecting the only keyboard; Desktop/Bluetooth/Switching off two keyboards; Desktop/Bluetooth/Switching off, another keyboard stays; Desktop/Bluetooth/Status not known, no item; Desktop/Bluetooth/No adapter, nothing
 ---
 
 ## Goal
@@ -16,6 +19,38 @@ There is no way to pair headphones, a mouse or a keyboard today, though the imag
 D210 gives Bluetooth a menu in the bar and a tile in the Control Center. The page is `kit/design/status-items.md`, section 4.4. Pairing shows a number to compare, or one to type, in the desktop's own dialog.
 
 It begins with a study and a design page: the way to the service under it is the part to settle first.
+
+## Choice
+
+Bluetooth's menu is drawn like the network menu you approved, for the bar and for the Control Center. Two small questions come with it.
+
+Open Preview shows it with devices connected, connecting, refused, off, and when you are about to switch off the only keyboard: then it says "Your keyboard will stop working." and asks once more. The icon in the bar shows on or off, and has no sign for "connected".
+
+(1) Where do you add a new device?
+
+- In a small window that opens from "Add Device…" in this menu (my pick). Then Bluetooth is complete before Settings exists.
+- Only in Settings, later. Until then no new device can be added on the desktop.
+
+(2) A paired device belongs to the whole computer. May somebody who is not an administrator forget a device that others use too?
+
+- Yes, and it says so first: "Others who use this computer will lose it too." (my pick)
+- No, only an administrator may.
+
+1. Ship it, both as you picked
+2. Ship it, but only an administrator may forget a device
+3. Ship it, but adding a device waits for Settings
+4. Not yet, see my note
+
+Lean: 1
+
+## Thread
+
+- 2026-12-28T06:13Z agent, iteration 1: Bluetooth in the bar and the Control Center is drawn, like the network menu.
+  - The bar's icon shows on or off, and no sign for "connected".
+  - Two questions come with it.
+  - 1. Pairing a new device: now, in a small window opened by "Add Device…" in this menu (my pick), or later, only in Settings?
+  - 2. May someone who is not an administrator forget a device that others on this computer use too? Yes, and it says so first: "Others who use this computer will lose it too." (my pick). Or: only an administrator may.
+  - your turn: the look, yes or what to change, and the two answers
 
 ## Done when
 
@@ -53,3 +88,12 @@ It begins with a study and a design page: the way to the service under it is the
 - 2026-12-28T04:24Z The client is accepted and joined onto the next build's tree (the fiftieth). Left: the trial for a built system as one file, then the menu's half after the owner's answer on the network menu.
 - 2026-12-28T04:29Z t2224-client: the base's trial is one file (87,335 bytes, sha256 cf8f2bbc33c6400ddacc61b5d8466e7b3f2cda8e9296d55ea173e76d5136120d). Hosted gh-52224159050: three runs without --pair and three with it against the stand-in, each PASS: 0 failed; no local path in the file. Sent to kit-coordinator. Not run on an image.
 - 2026-12-28T04:57Z On main with the fiftieth (fe2995bd9): the client, its stand-in and the shared parts. Left here: the menu, after the owner's answer on the network menu.
+- 2026-12-28T06:02Z The owner, in the network menu's thread (2026-12-28T06:01Z), after "Yes that's good. Ship it!": "(Same for bluetooth of course)." So the Bluetooth menu has the same look, with the same switch at its top. Its build begins from the network menu's branch.
+  - The two questions (where pairing happens, who may forget a device that others use too) are still the owner's: they come with the menu's preview, and nothing of the two is built before.
+- 2026-12-28T06:02Z started
+- 2026-12-28T06:03Z t2224-client: the menu's half begins on kit/t2224-menu, after the owner approved the network menu. Plan sent to kit-coordinator.
+- 2026-12-28T06:07Z t2224-client: Bluetooth's item, menu and tile are drawn on kit/t2224-menu, with 15 canvas entries in English and German.
+  - No checks and no whole run yet: they wait for the owner's word on the look.
+- 2026-12-28T06:13Z preview: canvas kit/t2224-menu: Desktop/Bluetooth/Devices connected; Desktop/Bluetooth/Nothing connected; Desktop/Bluetooth/Connecting; Desktop/Bluetooth/Couldn't connect; Desktop/Bluetooth/A press that was refused; Desktop/Bluetooth/A long name; Desktop/Bluetooth/No paired devices; Desktop/Bluetooth/Off; Desktop/Bluetooth/Off by a switch; Desktop/Bluetooth/On for the keyboard; Desktop/Bluetooth/Switching off the only keyboard; Desktop/Bluetooth/Disconnecting the only keyboard; Desktop/Bluetooth/Switching off two keyboards; Desktop/Bluetooth/Switching off, another keyboard stays; Desktop/Bluetooth/Status not known, no item; Desktop/Bluetooth/No adapter, nothing
+- 2026-12-28T06:13Z t2224-client: iteration 1 of the menu is posted for the owner (kit/t2224-menu 17c51abd5), with the two questions. Waiting on the thread; no checks before the owner's word on the look.
+- 2026-12-28T06:23Z asked: Bluetooth's menu is drawn like the network menu you approved, for the bar and for the Control Center. Two small questions come with it. Open Preview shows it with devices connected, connecting, refused, off, and when you are about to switch off the only keyboard: then it says "Your keyboard will stop working." and asks once more. The icon in the bar shows on or off, and has no sign for "connected". (1) Where do you add a new device? - In a small window that opens from "Add Device…" in this menu (my pick). Then Bluetooth is complete before Settings exists. - Only in Settings, later. Until then no new device can be added on the desktop. (2) A paired device belongs to the whole computer. May somebody who is not an administrator forget a device that others use too? - Yes, and it says so first: "Others who use this computer will lose it too." (my pick) - No, only an administrator may. (1: Ship it, both as you picked; 2: Ship it, but only an administrator may forget a device; 3: Ship it, but adding a device waits for Settings; 4: Not yet, see my note)

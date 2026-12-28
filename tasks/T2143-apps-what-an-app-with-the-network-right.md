@@ -5,10 +5,11 @@ status: in-progress
 owner: t1983-proc-list
 area: os
 created: 2026-12-27
-updated: 2026-12-27T18:40Z
+updated: 2026-12-28T07:04Z
 blocked: waiting for the owner's answer
 waiting: the owner
 parent: T1940
+priority: high
 ---
 
 ## Goal
@@ -70,3 +71,4 @@ Lean: 1
   - Every one of 188 helpers ended by itself. The one that once stayed in the first trial was not seen again.
 - 2026-12-27T18:40Z asked: How should apps that may use the internet share one computer? How it works under the hood: Linux gives all programs one network. With Flatpak, an app that may use the internet gets that same one. It includes `localhost`, the address by which programs on one computer talk to each other. Before two people can be signed in at once, that has to be split. What I recommend: each person's apps get a small network of their own. A helper program (`pasta`, already in our image, Podman uses it) carries everything to the real network and back. Tried on the test PC: calls, games and downloads are no worse than today. It leaves three choices. a) May your own apps still reach each other on `localhost`? - Example: an app says "sign in with your browser", and the browser hands the answer back to the app over `localhost`. Password managers and web pages you are developing work that way too. - My lean: yes. Cutting every app off alone is stricter, but all of these break until we write a bridge for them. b) What about finding devices at home? - Example: a browser looks for your TV to cast a video. The helper carries that question out, but not the answer back, so it stops working. - My lean: we write a small relay that brings back casting, speakers and printers, before any app is offered to people. LocalSend and games played over the home network look for each other in ways of their own, and each needs a line added by name. - The other way: such an app may ask for the computer's real network, and gives up this protection. c) May other devices at home reach a server inside an app? - Example: your phone joins a game that an app on the computer hosts. - My lean: only after you turn it on for that app. Not urgent for the apps themselves. It holds up signing in a second person beside the first. (1: All three as recommended; 2: I answer point by point; 3: Cut every app off alone, also from your own other apps)
 - 2026-12-27T18:40Z checked: What the owner has to rule on is in the inbox
+- 2026-12-28T07:04Z priority: high

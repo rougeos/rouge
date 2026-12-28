@@ -1,6 +1,6 @@
 //! The line between the framework and a web engine in a program of its own: the messages
 //! ([`message`]), what a picture must be before it is touched ([`Picture`]), what may be said when
-//! ([`Ledger`]), and the socket that carries them (`Line`, Linux so far). No engine is named here,
+//! ([`Ledger`]), and what carries them ([`Line`]: a socket on Linux, ports on macOS). No engine is named here,
 //! and both sides use the same code.
 //!
 //! **Each side takes the other's messages as hostile.** The engine runs the web's code, so what it
@@ -9,8 +9,9 @@
 //!
 //! - A message is at most [`MESSAGE_BYTES`] long and carries at most [`HANDLES`] descriptors, and
 //!   exactly as many as it says it does.
-//! - A descriptor is memory's or a graphics card's. Any other ends the line, and nothing here waits for the
-//!   file system behind it: that may be one of the engine's own, which never answers.
+//! - What comes with a message is a picture's: memory, a graphics card's, or a surface of the system's. It is
+//!   judged as it comes. Anything else ends the line, and is closed on a thread that nobody waits for
+//!   (`closing`): behind it may be a file system of the engine's own, which never answers.
 //! - Every text, number and list in it has a limit, checked as it is read ([`message::read`]).
 //! - The app holds at most [`WAITING`] messages for an engine that does not read, of [`WAITING_BYTES`]
 //!   together, and the engine what its pages may have to say ([`Message::WAITING`](message::Message)).
@@ -23,18 +24,34 @@
 //!   of a known field is sent only to a side that said in its hello that it can take it.
 //! - Nothing a page wrote is in an [`End`], so none of it reaches a log.
 
-#[cfg(target_os = "linux")]
+#[cfg(any(target_os = "linux", target_os = "macos"))]
 mod channel;
+#[cfg(any(target_os = "linux", target_os = "macos"))]
+pub(crate) mod closing;
 mod ledger;
 pub mod message;
 mod picture;
-
+#[cfg(target_os = "macos")]
+mod ports;
+#[cfg(target_os = "macos")]
+mod shared;
 #[cfg(target_os = "linux")]
-pub use channel::{Line, pair};
+mod socket;
+
+#[cfg(any(target_os = "linux", target_os = "macos"))]
+pub use channel::{Line, Put};
 pub use ledger::{LENT, Ledger, PAGES, Verdict};
 #[cfg(target_os = "linux")]
-pub use picture::{Opened, Room};
+pub use picture::Opened;
+#[cfg(any(target_os = "linux", target_os = "macos"))]
+pub use picture::Room;
 pub use picture::{Picture, Pixels, Plane, UNSEEN, within};
+#[cfg(target_os = "macos")]
+pub use ports::{Handle, Way};
+#[cfg(target_os = "macos")]
+pub use shared::{Surface, Surface as Arrived};
+#[cfg(target_os = "linux")]
+pub use socket::{Arrived, Handle, Way, pair};
 
 /// The interface's number. A new message or field is not a new number; taking one away or
 /// changing what it means is.
