@@ -5,7 +5,7 @@ status: in-progress
 owner: os-coordinator
 area: os
 created: 2026-12-26
-updated: 2026-12-28T09:52Z
+updated: 2026-12-28T12:50Z
 ---
 
 ## Goal
@@ -94,3 +94,28 @@ Lean: 1
 - 2026-12-28T09:52Z The rule for FlatPort is built and read: it gives its own apps and what belongs to them, and nothing that another source's apps would use.
   - An install or an update that would break it ends before anything is downloaded.
   - Next: the tests on an image, then both outside reviews.
+- 2026-12-28T10:13Z The build now stops at a fault in the order file (14 broken files tried). A new image test, F30, with a made-up source in FlatPort's place: 13 of 13 checks on a local machine, among them both keys replaced while the person is signed out and while the source is off. Every test that keeps Flathub's server out keeps FlatPort's out too. The whole Flatpak part is running locally before the push.
+- 2026-12-28T10:25Z Pushed base/flatport dba44d54d with [accounts] [lint] [integrity:DL1]. Before it, the whole Flatpak part on a local machine: F30 13 of 13, and every other test green but three that are this machine's: F14 (78 of 83 checks) fails the same five network checks as in every local run, since the machine has no default route, and two time limits were passed while the Mac was at a load of 15.
+- 2026-12-28T10:47Z F14 now says itself which of its checks need a default route: on a machine without one they are not judged, and F14 stays red there, so that a runner without a route cannot pass unseen. Being tried in the local machine; it is pushed only after run 52275506802 has ended.
+- 2026-12-28T11:00Z Run 52275506802 ended red in the image build, so no image test ran. One of the service's own tests called find, which the build does not have; the other 145 passed there, and the element with FlatPort's file and the order was built.
+  - Repaired on the branch, not pushed: all 146 pass on a local machine with only the build's tools. A second push is asked of the coordinator.
+- 2026-12-28T11:19Z Second push, 02d234b56, run 52283862030 with the same job words. In it: the repaired unit test, and F14 says which four of its checks need a default route. The whole Flatpak part ran again locally: F14 79 hold, 4 not judged, none failed; F30 passes.
+- 2026-12-28T11:43Z Both outside readers have the code of the second source of apps; its image run is still going.
+- 2026-12-28T11:56Z Both outside readings of the second source of apps are judged: the design stands, one round of repairs.
+  - What a source that gives only apps may bring is held to in one more case.
+  - A list of sources that cannot be read, or a source whose keys were all withdrawn, ends as no source.
+  - The run on the image goes on undisturbed and is read first.
+- 2026-12-28T12:02Z Both outside readings are in and the coordinator has ordered one round of repairs. Begun, locally: nothing is pushed while the run goes on.
+- 2026-12-28T12:19Z Proposal, not built in this round: keep Flathub as FlatPort is kept, with its keys as a file of the image.
+  - What it gives: a system update replaces or withdraws Flathub's keys in accounts that exist already; the sign-in has one way for all sources instead of two, and its one step that waits for the network goes.
+  - What a person would lose: what they set for Flathub themselves. Its entry is written whole when it differs from the image's: another address (a mirror) and another title at the next sign-in; a filter, a subset, a priority and a default branch when the image changes the entry or the keys.
+  - What stays: that they switched it off, and what is installed.
+  - A middle way: carry the filter, the subset and the priority over, as the switch is today, and give up only the address and the title. This is what I would build.
+- 2026-12-28T12:24Z Run 52283862030 on 02d234b56 is green, every job.
+  - F30: 13 of 13 checks. F14: 83 of 83, all judged. DL1 to DL5 pass. The lint reads FlatPort's key: it has no end.
+  - The time limits of the same part, read on the runner: an account's creation 3.7 s (limit 7), a sign-in 1.8 s at most (limit 5), a start 15.6 s (limit 30).
+  - The repairs of the two readings are written; their unit tests pass (151). They are tried whole on this Mac before anything is pushed.
+- 2026-12-28T12:32Z The full run at 02d234b56 is green on every job. The eight repairs from both readings are written and accepted: a fault in the image's order of sources means that no source of others' is used, and a source that gives apps only never gives an app the runtime it runs on. One more run on an image, then it goes into the eighteenth.
+- 2026-12-28T12:48Z The repairs are accepted. One small addition is committed locally: the sign-in script holds a source's name to 255 characters, as the service does, with a test. Left before the push: the whole tests on it, the mutations 6 to 16, the test with only the build's tools, F30 on a local machine.
+- 2026-12-28T12:48Z The whole tests pass on the last local commit: 152 passed, 0 failed. Left before the push: the mutations 6 to 16, the test with only the build's tools, F30 on a local machine.
+- 2026-12-28T12:50Z FlatPort's own file now writes its name as Flatport. Keys, address and the source's name are as before. To look at before the push: whether our file shows the name the same way.

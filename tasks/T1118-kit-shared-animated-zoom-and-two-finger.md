@@ -5,7 +5,7 @@ status: in-progress
 owner: t1118-zoom
 area: kit
 created: 2026-12-23
-updated: 2026-12-27T07:05Z
+updated: 2026-12-28T12:50Z
 blocked: Waits for the next round on T643 (kit/t1118-zoom-view 67cd5bdde): the owner's trial with real fingers, of the fast pinch out and of the stop at 100%. The head and the module were given to the coordinator.
 parent: T643
 preview: canvas kit/t1118-zoom-view: Zoom view: a large picture; Zoom view: a page; Zoom view: a small picture
@@ -183,3 +183,8 @@ Give apps a shared Kit primitive using T1025 and T134. Keep zoom about the gestu
   - macOS: 40 lines right, none wrong: commands, posted strokes, glides into both edges, the canvas opening; the three entries drawn in light and dark.
   - No pinch was tried on macOS, and nothing with real fingers. x86_64, the documents and the permanent check wait for the owner's word.
 - 2026-12-27T07:05Z blocked: Waits for the next round on T643 (kit/t1118-zoom-view 67cd5bdde): the owner's trial with real fingers, of the fast pinch out and of the stop at 100%. The head and the module were given to the coordinator.
+- 2026-12-28T12:14Z The owner on T643 (2026-12-28): the picture still jumps partly out of view, and the stop at 100% goes.
+  - Plan sent to the coordinator: take the stop out, write a check of every drawn frame first, then repair.
+  - The stop as built is in commit bd9b827f9, to find it again.
+- 2026-12-28T12:27Z Round 3: check written (test/zoom_jump.py, every drawn frame, named and seeded random); a repair drafted (ways stepped a frame at a time, held in bounds each frame); hosted runs of the check without and with it are going.
+- 2026-12-28T12:50Z Stopping for a restart: kit/t1118-zoom-view 094d5960a (not finished). Stop out; new every-frame check and repair unproven (gh-52296030399, gh-52296068202 running); J trace not compiled. Left: read runs, prove check red and repair green, macOS module, round.

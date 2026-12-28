@@ -28,7 +28,7 @@ ID = MANIFEST["kit"]["id"]
 ROUNDS = int(os.environ.get("FILES_REOPENS", "3"))
 
 
-def opened(root, *, full=False):
+def opened(root, *, full=False, with_proof=False):
     """The saved windows, from a copy: the app keeps the database itself for its own process. The log is
     copied first, so that what goes from it into the database meanwhile is in one of the two at least."""
     db = root / "apps" / ID / "data/windows.sqlite"
@@ -37,8 +37,11 @@ def opened(root, *, full=False):
             shutil.copy(f"{db}-wal", into)
         shutil.copy(db, into)
         with closing(sqlite3.connect(Path(into) / db.name)) as connection:
+            # A selection first has a temporary marker. Only a completed identity
+            # capture can bring the highlighted rows back after a session ends.
+            where = " where selection_proof like '{%'" if with_proof else ""
             records = connection.execute(
-                "select window_key, path, selected, direction from open_windows order by rowid").fetchall()
+                "select window_key, path, selected, direction from open_windows" + where + " order by rowid").fetchall()
     return records if full else [record[:3] for record in records]
 
 

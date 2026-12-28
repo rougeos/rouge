@@ -1,15 +1,12 @@
 ---
 id: T2341
 title: Accounts: an administrator gives a new password to somebody who forgot theirs
-status: queued
+status: in-progress
 owner: os-coordinator
 area: os
 created: 2026-12-28
-updated: 2026-12-28T10:04Z
-blocked: waiting for the owner's answer
-waiting: the owner
+updated: 2026-12-28T12:47Z
 parent: T1813
-priority: high
 ---
 
 ## Goal
@@ -55,9 +52,13 @@ I recommend the first because people do forget passwords, and an adult who wants
 
 Lean: 1
 
+## Answer
+
+- 2026-12-28T10:05Z option 1: Yes, but each adult can switch it off for their own account; Also to help with the flows: 1. When an admin creates a new account, they see the recovery key. The new user doesn't see it on first use. 2. When a non-child enables advanced protection, they see a new recovery key (that the admin doesn't have) and can write it down at this time.
+
 ## Done when
 
-- [ ] The owner has said for whom it works
+- [x] The owner has said for whom it works
 - [ ] The design says where the second key lies and what somebody with the computer in hand gains by it, read by both outside readers
 - [ ] A reset with an administrator's password keeps all files, the old password opens nothing, and the person is told at their next sign-in, each shown by a test
 
@@ -73,3 +74,34 @@ Lean: 1
 - 2026-12-28T10:04Z reworded item 1 of 'Done when'; it was: The owner has said for whom it works, and who sees a new person's recovery key
 - 2026-12-28T10:04Z Asked again in plain words, written with another agent's help and tested on a reader who knew nothing about it.
   - Settled by the coordinator, and no longer in the question: the recovery key of a new person is shown to that person alone, at their first sign-in.
+- 2026-12-28T10:05Z answered: option 1 (Yes, but each adult can switch it off for their own account); Also to help with the flows: 1. When an admin creates a new account, they see the recovery key. The new user doesn't see it on first use. 2. When a non-child enables advanced protection, they see a new recovery key (that the admin doesn't have) and can write it down at this time.
+- 2026-12-28T10:06Z checked: The owner has said for whom it works
+- 2026-12-28T10:06Z Answered by the owner and recorded as D464. It goes to whoever builds the fourth stage of T1813, first as a design.
+  - An administrator can give a new password to somebody who is not one. An adult turns that off with advanced protection.
+  - The administrator who adds a person is shown that person's recovery key. The new person is not.
+  - Turning on advanced protection shows a new recovery key, and the old one opens nothing any more.
+- 2026-12-28T10:10Z started
+- 2026-12-28T10:13Z The design is written and with the coordinator, for both outside readers. Nothing is built.
+  - Each folder that allows it gets a third key, which only an administrator's password releases. Advanced protection destroys it and gives the person a new recovery key.
+  - An administrator never has such a key, so none can reset another one. Whoever stops being an administrator stays protected.
+  - Every use is kept in a list that no call can clear, and the person is told at their next sign-ins.
+  - Four points are to be decided first, among them a new password with one's own recovery key.
+- 2026-12-28T10:20Z priority: cleared
+- 2026-12-28T10:21Z The coordinator accepts the design with five changes before the readers get it. A new password with one's own recovery key is decided: yes. The age groups (T2340) and the binding of the machine area (T2362) are conditions for the first release.
+- 2026-12-28T10:24Z The coordinator's five changes are in the design, which is ready for both outside readers. Nothing is built.
+  - The locking uses OpenSSL's own HPKE, which the base already has, so no new library is needed. A small trial on OpenSSL 3.5.9 did what the design asks; not yet tried inside the image or on x86_64.
+  - Keeping the recovery key itself in place of a third key was compared and set aside: it would go on opening the account after the way in is taken out.
+  - The first release that has this needs T2362 and T2340 too.
+- 2026-12-28T10:43Z The coordinator accepts the changed design and starts both outside readers on it. It stays as it is until their findings come.
+  - Decided: a new administrator makes a recovery key of their own before they can give others a new password. The right itself counts at once.
+  - A third condition for the first release that has this: no earlier version for people that keeps no list of entries.
+- 2026-12-28T10:44Z The design is written and read by the coordinator. Both outside readers have it now.
+  - A new administrator makes a recovery key of their own before they can give others a new password.
+  - Building waits for the readers. The change before it, showing the recovery key to whoever adds a person (T1813), begins now.
+- 2026-12-28T11:11Z Both outside readings and the coordinator's decisions on them are read whole. Six points go back to the coordinator before the page is written anew, among them who makes the computer's key pair where accounts exist already.
+  - The page is written after the answer; stage 4 of T1813 goes on meanwhile.
+- 2026-12-28T11:19Z The design is written anew after the coordinator's decisions, and is with the coordinator to read. Nothing is built.
+- 2026-12-28T11:22Z The coordinator has accepted the design. It is built once stage 4 of T1813 is green and what its readers find is repaired; the finished code then goes to both outside readers.
+- 2026-12-28T11:34Z The page is written anew after both outside readings and accepted. Building starts when stage 4 of T1813 is green.
+- 2026-12-28T12:47Z The administrators' pair, its copies and the list of events are written as a first piece on base/account-reset, local, work in progress.
+  - It is not compiled as it stands and none of its tests has run. The session ends here; the next steps are in the handoff.

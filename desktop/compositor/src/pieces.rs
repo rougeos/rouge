@@ -520,11 +520,11 @@ pub fn read(folders: &[PathBuf], strict: bool) -> Vec<ShellProc> {
     for name in one_with(|d| &mut d.ends, &mut list) {
         tracing::warn!("shell piece `{name}`: `ends = yes` refused, an earlier piece has it; it starts without");
     }
-    for name in one_with(|d| &mut d.switcher, &mut list) {
-        tracing::warn!("shell piece `{name}`: `switcher` refused, an earlier piece has it; it starts without");
-    }
     for name in one_with(|d| &mut d.menu, &mut list) {
         tracing::warn!("shell piece `{name}`: `menu` refused, an earlier piece has it; it starts without");
+    }
+    for name in one_with(|d| &mut d.switcher, &mut list) {
+        tracing::warn!("shell piece `{name}`: `switcher` refused, an earlier piece has it; it starts without");
     }
     for name in one_with(|d| &mut d.area, &mut list) {
         tracing::warn!("shell piece `{name}`: `area` refused, an earlier piece has it; it starts without");
