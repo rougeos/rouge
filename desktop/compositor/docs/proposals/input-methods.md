@@ -28,7 +28,7 @@ The owner has answered the page's two questions ([section 14](#14-for-the-owner)
                        (the list of words, the item)
 ```
 
-**The two talk on a line of their own.** No other program is on it, and fcitx5 is on no other. The compositor starts fcitx5 itself, as it starts the desktop's pieces, and takes the line only from the process it started. A name is never what decides.
+**The two talk on a line of their own.** No other program is on it, and fcitx5 is on no other. The compositor starts fcitx5 itself, as it starts the desktop's pieces, and takes the line only from the process it started. A name is never what decides, and no process number that is looked up later: the kernel says of each connection which process made it, and that has to be the only child of the one that the compositor started. Anybody else's is closed unread.
 
 There are two ways to join them:
 
@@ -44,7 +44,7 @@ There are two ways to join them:
 
 **My pick: (b).** It is the interface that fcitx5's own plugins for GTK and Qt use [S], so it is not a side door. It gives an exact answer to the three hard points: order, a hang, and whose key it is. The compositor then needs neither protocol, and fcitx5 can be built without Wayland, X11 and all of its own drawing [S].
 
-It was tried with a script at our end, not yet in the compositor's own code.
+It is how the compositor does it (`src/engine.rs`, `src/engine_line.rs`).
 
 ### The line inside the compositor
 
@@ -59,6 +59,7 @@ It was tried with a script at our end, not yet in the compositor's own code.
 - a message: 64 KiB;
 - a list: ten rows, each of 256 bytes;
 - finished or unfinished text: 4,000 bytes, since a message to an app holds 4,096 in all [S];
+- all that it says between two keys that it is asked about: 1 MiB. What nobody asked for is read and dropped until then;
 - only the few kinds of message that this design uses.
 
 Anything else ends fcitx5, as a crash would. That is judged as a message is read. The compositor looks at an answer's text once more before it is used, wherever it came from.
@@ -100,7 +101,7 @@ So in a game, a list or a menu no question is asked, and a key costs what it cos
 
 | Place | What happens |
 | --- | --- |
-| The lock | The word is finished as the screen locks. fcitx5 is told that the field is gone, and is asked nothing until the unlock |
+| The lock | The word is finished as the screen locks. fcitx5 is asked nothing until the unlock |
 | Sign-in and first setup | Another compositor, for nobody yet. It never starts fcitx5 |
 | An administrator's question | Refused for that window as a whole, whatever its field says |
 | A field marked as sensitive, but not hidden (a private browser window) | Typing works, and nothing is learned [M] |
@@ -116,6 +117,7 @@ So in a game, a list or a menu no question is asked, and a key costs what it cos
 
 - Keys and clicks that come while a question is open wait behind it, so nothing overtakes.
 - **A key that waited is asked about only in the field it was typed in.** A field that becomes a password's, or is none any more, counts as another one: nothing typed in the one before goes on in it.
+- **fcitx5 hears of the keys that it is asked about, and of nothing else.** That a word is over, or that a field is sensitive, it is told with the next of them. So neither a key of a password nor the moment that one was pressed is on the line.
 - **Nothing waits long.** A key that has waited for 250 ms is not asked about any more and goes to the app as it is. So with a method that is slow at every key, the longest wait is about half a second, for the key that locks the screen too.
 - A held key that fcitx5 takes, such as Backspace in a word, is repeated by the compositor. One that goes to the app as a key is repeated by the app, as today.
 
@@ -275,7 +277,7 @@ As [status-items 4.6](../../../../kit/design/status-items.md) has it, and only w
 | The unfinished text | Becomes text as it is shown: 한, or `ni hao`. Nothing seen goes away |
 | The keys that waited, and the next ones | Go straight to the app, in order, as plain letters |
 | The item | Is dimmed |
-| fcitx5 | A late answer is dropped, and it is told to forget the word. With no answer for 2 s it is ended |
+| fcitx5 | A late answer is dropped, and it forgets the word before the next key. With no answer for 2 s it is ended |
 | It is late three times in a row, or sends what can't be used | Ended, as if it had not answered. The key goes to the app. An answer that came in good time counts as such, also when another window had the keyboard by then |
 | Its next start | At once. It was ready again after 51 or 52 ms, in 6 of 6 tries [M]. The next word is typed in the method again |
 | If it ends three times in a minute | It is not started again by itself. The menu says "Korean stopped working", with Try Again |
@@ -284,7 +286,7 @@ If it ends, its line closes. That was known after 0.7 ms [M], and the same follo
 
 **If the app itself moves away from the field,** the unfinished text is the app's to keep or drop. When the *person* moves away, by a click or another window, the word is finished first [J].
 
-**One way for all of it** (`typing_word_ends` in `src/typing.rs`). The compositor finishes the word itself, from what is shown, and tells the method to forget it. It does so for a shortcut, a click, another window, the lock and a missing answer, so none of them waits for the method.
+**One way for all of it** (`typing_word_ends` in `src/typing.rs`). The compositor finishes the word itself, from what is shown, and the method forgets it before its next key. It does so for a shortcut, a click, another window, the lock and a missing answer, so none of them waits for the method.
 
 - As the screen locks, the keys that still wait go to the app first, so none of them lands in the password. What was typed after the key that locks is the password's.
 - If the app has left the field when an answer comes, its text goes nowhere, and the key goes to the app as a key.
@@ -310,9 +312,11 @@ Each person has a compositor of their own, and so an fcitx5 of their own.
 - no network at all;
 - the system's files to read, and one folder to write, for the learned words. Its settings are made new at each start, in memory;
 - nothing else of the person's folder, and no other program's sockets or processes;
-- the line, and nothing else to speak on.
+- the line, and nothing else to speak on;
+- no system call that no typing method needs: to look into another process, to load a program into the kernel, to keep a key there, and the like (`src/engine_limits.rs` has the list). Each is refused, not punished, so that a library that only asks goes on;
+- 512 MiB of address space, 64 MiB for a file, 4 MiB for what it writes in memory, and no core dump.
 
-What it needs fits in this: on the private line it opened two sockets, both on that line [M]. The limits themselves are not tried. The hosted machine does not let a program make them, so that is a check of piece 2.
+**Each was tried from inside** (`test/engine-limits-check.py`): a program in fcitx5's place tries every one once, and sees through each wall that is taken out. fcitx5 itself gets ready in the same limits and types Korean. The workflow does that on the machine of its job with the virtual card, where one setting lets a program make such walls. Where they can't be made, fcitx5 is not started at all.
 
 **Memory** [M]: it runs only for a person who has added a method, 10 MB. Korean adds 1 MB and zhuyin 11 MB. Pinyin adds 64 MB, and only from the first switch to it.
 
