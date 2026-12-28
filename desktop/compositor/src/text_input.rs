@@ -195,7 +195,8 @@ impl Said {
             None => {}
         }
         let Some(field) = &mut self.field else { return };
-        let was = std::mem::replace(&mut field.kind, sent.kind.unwrap_or(field.kind));
+        let was = field.kind;
+        field.kind = sent.kind.unwrap_or(was);
         if was.is_secret != field.kind.is_secret {
             field.number = next();
         }
