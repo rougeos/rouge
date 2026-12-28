@@ -16,13 +16,13 @@ ap.add_argument("--newer")
 A = ap.parse_args()
 ROOT = os.path.abspath(A.root); LIB = os.path.join(ROOT, "usr/lib64")
 WORK = tempfile.mkdtemp(prefix="t1922-"); FILES = os.environ.get("KIT_JOB_FILES", WORK)
-os.environ.update(LC_ALL="C.UTF-8", LANG="C.UTF-8", XKB_DEFAULT_LAYOUT="us", XKB_DEFAULT_VARIANT="intl", XKB_DEFAULT_OPTIONS="compose:menu")
+os.environ.update(LC_ALL="C.UTF-8", LANG="C.UTF-8", XKB_DEFAULT_LAYOUT="us,ru", XKB_DEFAULT_VARIANT="intl,", XKB_DEFAULT_OPTIONS="compose:menu,grp:sclk_toggle")
 RETURN, TAB, KEY_A, BACK, CTRL = 28, 15, 30, 14, 29
 BROWSERS = ("firefox", "chromium", "electron")
 
 GTK = '''import sys, gi
 V = sys.argv[1]
-gi.require_version("Gtk", V)
+gi.require_version("Gtk", V); gi.require_version("Gdk", V)
 from gi.repository import Gdk, Gtk
 say = lambda what, t: print(what, (t or "").encode().hex(), flush=True)
 def on(app):
@@ -303,23 +303,41 @@ def trial(name):
     return rows
 
 
-T_, E_, B_, ONE, SPACE, GRAVE, ESCAPE, RIGHT = 20, 18, 48, 2, 57, 41, 1, 106
+T_, E_, B_, ONE, SPACE, GRAVE, ESCAPE, RIGHT, SEMICOLON, OTHER, SHIFT = 20, 18, 48, 2, 57, 41, 1, 106, 39, 70, 42
 SEQUENCES = (
     ("dead acute, e, b", (ACUTE, E_, B_)), ("dead acute, t, b", (ACUTE, T_, B_)), ("dead acute, 1, b", (ACUTE, ONE, B_)),
     ("dead acute, space, b", (ACUTE, SPACE, B_)), ("dead acute, dead acute, b", (ACUTE, ACUTE, B_)), ("dead acute, dead grave, e, b", (ACUTE, GRAVE, E_, B_)),
     ("dead acute, Escape, e", (ACUTE, ESCAPE, E_)), ("dead acute, Return, e", (ACUTE, RETURN, E_)), ("dead acute, Backspace, e", (ACUTE, BACK, E_)),
     ("dead acute, Right, e", (ACUTE, RIGHT, E_)), ("Compose, o, t, b", (COMPOSE, 24, T_, B_)), ("Compose, Escape, e", (COMPOSE, ESCAPE, E_)),
-    ("Compose, o, Backspace, b", (COMPOSE, 24, BACK, B_)), ("Escape alone, e", (ESCAPE, E_)))
+    ("Compose, o, Backspace, b", (COMPOSE, 24, BACK, B_)), ("Escape alone, e", (ESCAPE, E_)),
+    ("dead acute, 1", (ACUTE, ONE)), ("dead acute, semicolon, b", (ACUTE, SEMICOLON, B_)), ("dead acute, T, b", (ACUTE, -SHIFT, T_, SHIFT, B_)),
+    ("dead diaeresis, t, b", (-SHIFT, ACUTE, SHIFT, T_, B_)), ("dead acute, Russian a, b", (ACUTE, OTHER, 33, OTHER, B_)),
+    ("dead acute, dead grave, dead acute, e, b", (ACUTE, GRAVE, ACUTE, E_, B_)), ("dead acute, dead grave, t, b", (ACUTE, GRAVE, T_, B_)))
 
 
 def sequences(name):
     """What each writes for a dead key or Compose that comes to nothing, and which keys its app hears of."""
+    def press(app, keys):
+        held = set()
+        for k in keys:
+            if k < 0: held.add(-k); app.key(-k, "press")
+            elif k in held: held.remove(k); app.key(k, "release")
+            else: app.key(k)
+            time.sleep(0.04)
     def all_of(app, when):
         for what, keys in SEQUENCES:
-            app.clear(); app.keys.clear()
-            for k in keys: app.key(k); time.sleep(0.04)
+            # Two Escapes first: some leave a sequence open, and the next would begin in it.
+            app.key(ESCAPE); app.key(ESCAPE); app.clear(); app.keys.clear()
+            before = open(app.log, errors="replace").read().count("\n")
+            press(app, keys)
             got = app.settle()
-            print(f"SEQ {name} | {when} | {what} | {json.dumps(got['text'], ensure_ascii=False)} | shown {json.dumps(got['shown'], ensure_ascii=False)} | keys {json.dumps(app.keys, ensure_ascii=False)}", flush=True)
+            wire = sum(bool(re.search(r"wl_keyboard[#@]\d+\.key\(.*, 1\)", l)) for l in open(app.log, errors="replace").read().split("\n")[before:])
+            print(f"SEQ {name} | {when} | {what} | {json.dumps(got['text'], ensure_ascii=False)} | shown {json.dumps(got['shown'], ensure_ascii=False)} | keys {json.dumps(app.keys, ensure_ascii=False)} | sent {wire}", flush=True)
+        app.key(ESCAPE); app.key(ESCAPE); app.clear(); app.key(TAB); time.sleep(0.3)
+        for what, keys in SEQUENCES[:3]:
+            app.key(CTRL, "press"); app.key(KEY_A); app.key(CTRL, "release"); app.key(BACK); app.settle(0.2)
+            press(app, keys); print(f"SEQ {name} | {when} | in its password field: {what} | {json.dumps(app.settle()['password'], ensure_ascii=False)}", flush=True)
+        app.key(SHIFT, "press"); app.key(TAB); app.key(SHIFT, "release"); time.sleep(0.3)
     app = App(name, added=False)
     try: all_of(app, "today")
     finally: app.stop()
