@@ -274,7 +274,7 @@ test("eject: failed, gone, and refused", { skip }, async (t) => {
   const attachment = fake.plugIn();
   fake.failNextEject();
   const failed = await disks.eject(attachment);
-  assert.deepEqual({ ...failed, eject: 0 }, { kind: "failed", eject: 0, isAfterSleep: false });
+  assert.deepEqual({ ...failed, eject: 0 }, { kind: "failed", eject: 0, askedByOther: undefined, isAfterSleep: false });
   const held = fake.holdEject();
   const asked = disks.eject(attachment);
   await until(() => fake.calls.length === 2, "the call");
@@ -292,14 +292,16 @@ test("eject: the ends as the examples have them", { skip }, async (t) => {
     said(answer)(call);
   });
   const E = 812350003;
+  const alone = { askedByOther: undefined };
+  const busy = { ...alone, heldBy: [] };
   const cases = [
-    ["eject-done", "state-ejected-done", { kind: "done", eject: E, power: "off" }],
-    ["eject-done-power-on", "state-ejected-done-power-on", { kind: "done", eject: E, power: "on" }],
-    ["not-ejected-busy", "state-ejected-busy", { kind: "busy", eject: E, volumes: [`${ID}-p2`] }],
-    ["not-ejected-gone", "state-ejected-gone", { kind: "gone", eject: E }],
-    ["not-ejected-failed", "state-ejected-failed", { kind: "failed", eject: E, isAfterSleep: false }],
-    ["not-ejected-failed", "state-ejected-failed-after-sleep", { kind: "failed", eject: E, isAfterSleep: true }],
-    ["not-known", "state-ejected-done", { kind: "done", eject: E, power: "off" }],
+    ["eject-done", "state-ejected-done", { kind: "done", ...alone, eject: E, power: "off" }],
+    ["eject-done-power-on", "state-ejected-done-power-on", { kind: "done", ...alone, eject: E, power: "on" }],
+    ["not-ejected-busy", "state-ejected-busy", { kind: "busy", ...busy, eject: E, volumes: [`${ID}-p2`] }],
+    ["not-ejected-gone", "state-ejected-gone", { kind: "gone", ...alone, eject: E }],
+    ["not-ejected-failed", "state-ejected-failed", { kind: "failed", ...alone, eject: E, isAfterSleep: false }],
+    ["not-ejected-failed", "state-ejected-failed-after-sleep", { kind: "failed", ...alone, eject: E, isAfterSleep: true }],
+    ["not-known", "state-ejected-done", { kind: "done", ...alone, eject: E, power: "off" }],
     ["not-known", "state-closed", { kind: "notKnown" }],
     ["refused-behind", "state-closed", { kind: "refused", reason: "behind" }],
     ["refused-in-use", "state-closed", { kind: "refused", reason: "inUse" }],
@@ -351,7 +353,7 @@ test("eject: a lost reply while it goes on is waited for in the file", { skip },
   await new Promise((resolve) => setTimeout(resolve, 500));
   assert.equal(isOver, false, "told before the eject had ended");
   end();
-  assert.deepEqual(await asked, { kind: "done", eject: 812350003, power: "off" });
+  assert.deepEqual(await asked, { kind: "done", eject: 812350003, askedByOther: undefined, power: "off" });
 });
 
 test("eject: a signal stops the wait, not the eject", { skip }, async (t) => {
@@ -832,10 +834,14 @@ test("shared: an eject is given up as another holds a volume, and it opens again
   const { fake, disks, state, attachment, first, second, told, mine } = await withBob(t);
   fake.setOthers(attachment, [{ name: "bob", holds: [second] }]);
   const before = mine.untilClosing();
-  const ended = await disks.eject(attachment);
+  const held = fake.holdEject();
+  const asked = disks.eject(attachment);
+  await until(() => told.at(-1).disks[0]?.closing !== undefined, "closing");
+  assert.equal(told.at(-1).disks[0].closing.askedByOther, undefined);
+  held.finish();
+  const ended = await asked;
   assert.deepEqual({ ...ended, eject: 0 }, { kind: "busy", eject: 0, volumes: [second], heldBy: [bob], askedByOther: undefined });
   await until(() => state().ejected.length === 1, "the end");
-  assert.ok(told.some((s) => s.disks[0]?.closing), "closing was told before the end");
   const [disk] = state().disks;
   assert.deepEqual(disk.alsoOpenFor, [bob]);
   assert.deepEqual(disk.volumes.map((v) => v.state), ["closed", "closed"]);
