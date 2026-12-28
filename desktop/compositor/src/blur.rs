@@ -79,6 +79,9 @@
 //!   slow (`FREEZE_OVER_MS`): decided in each frame from that frame and the
 //!   picture's own record. Let go, it is made again in the next frame (asked
 //!   for at the release). A client moving its own rectangles is never frozen.
+//! - **Over something that plays**, pixman: a blur that follows its surface (`Follow`) and is
+//!   slow goes for as long as the surface is there. The others are the desktop's own, at rest or
+//!   for a moment; a banner comes by itself over a film.
 //! - **Caps**, per output's pass (one cache each; this stage drives one
 //!   output): at most `schedule::ADMIT_MAX` materials admitted, their
 //!   pictures together at most `PICTURES_OUTPUTS` outputs' worth (each
@@ -1158,6 +1161,8 @@ struct Entry<T> {
     bytes: usize,
     /// Of a followed one: that picture, cut.
     cut: Option<Cut<T>>,
+    /// Of a followed one: its blur was slow over something that plays, and it goes without from then on.
+    goes_without: bool,
     bag: DamageBag<i32, Physical>,
     /// Its last blurs' times (ms), the newest last, at most `TIMES`.
     times: Vec<f64>,
@@ -1181,6 +1186,7 @@ impl<T> Entry<T> {
             tex: None,
             bytes: 0,
             cut: None,
+            goes_without: false,
             bag: DamageBag::default(),
             times: Vec::new(),
             drawn: 0,
@@ -2156,6 +2162,15 @@ fn prepass<R, F, S, C>(
         let (dec, frozen) = decide(Now { stale, reusable, moved, grabbed: o.grabbed && !cache.again, slow, moves, changed, quiet, wide: wide.is_some() });
         if frozen {
             cache.stats.frozen = cache.stats.frozen.saturating_add(1);
+        }
+        // For as long as its surface is there, so that its look changes once at the most: in its
+        // second frame where something plays already, when next to nothing of it is painted.
+        entry.goes_without |= o.follows.is_some() && slow && !quiet;
+        let goes_without = entry.goes_without && o.follows.is_some();
+        let dec = if goes_without { Decision::Keep } else { dec };
+        if goes_without {
+            entry.tex = None;
+            entry.bytes = 0;
         }
         let mut blurred = false;
         if dec != Decision::Keep {
