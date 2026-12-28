@@ -319,7 +319,7 @@ impl Wallpaper {
 
     /// The chosen picture is still to come, and none is shown meanwhile.
     pub fn is_awaited(&self) -> bool {
-        self.chosen.name.is_some() && self.pictures.is_empty()
+        self.chosen.name.is_some() && !self.has_pictures()
     }
 
     fn has(&self, px: Size<i32, Physical>) -> bool {

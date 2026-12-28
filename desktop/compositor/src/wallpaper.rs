@@ -187,6 +187,11 @@ impl Wallpaper {
         if self.pictures.first().is_some_and(|p| p.name.is_some()) { "picture" } else { self.source.name() }
     }
 
+    /// Something is shown that came from the thread, and not the frames' own gradient.
+    pub fn has_pictures(&self) -> bool {
+        !self.pictures.is_empty()
+    }
+
     /// The picture for a pass of `px` pixels: the one made for it, else the largest there is.
     fn at(&self, px: Size<i32, Physical>) -> Option<&Picture> {
         let largest = || self.pictures.iter().max_by_key(|p| i64::from(p.size.0) * i64::from(p.size.1));

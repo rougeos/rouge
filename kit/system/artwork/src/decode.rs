@@ -72,7 +72,7 @@ mod tests {
     fn only_a_whole_answer_of_the_asked_size() {
         let good = "{\"protocol\":1,\"kind\":\"png\",\"width\":128,\"height\":128}\n";
         assert_eq!(answer(good, 65536), Ok(vec![7; 65536]));
-        let long = "x".repeat(33);
+        let long = format!("{{\"protocol\":1,\"error\":\"{}\"}}\n", "x".repeat(33));
         for (line, pixels, word) in [
             (good, 65535, "failed"),
             (good, 65537, "failed"),
@@ -85,7 +85,7 @@ mod tests {
             ("{\"protocol\":1,\"error\":\"damaged\",\"width\":128,\"height\":128}\n", 65536, "damaged"),
             ("{\"protocol\":1,\"error\":7}\n", 0, "failed"),
             ("{\"protocol\":1,\"error\":\"two words\"}\n", 0, "failed"),
-            (&format!("{{\"protocol\":1,\"error\":\"{long}\"}}\n"), 0, "failed"),
+            (long.as_str(), 0, "failed"),
             ("", 0, "failed"),
             ("\n", 65536, "failed"),
         ] {

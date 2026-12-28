@@ -166,6 +166,7 @@ odd = os.path.join(os.fsencode(root), b"odd-\xff.jpg")
 os.rename(picture("odd"), odd)
 answer = helper.choose(list(odd))
 report(answer == ("done", None) and account.copy() == "odd", "a-path-that-is-no-text", (answer, account.there()))
+helper.told({"picture": os.path.join(account.copies, account.file()["picture"])})
 
 # Whatever is refused leaves the wallpaper as it is, and no copy behind.
 before, value = account.file(), helper.value

@@ -440,19 +440,21 @@ shares no build with the renderer.
     reserve (the bar, a dock), as windows are placed: a menu that would reach under the bar
     slides or flips off it, by the popup's own positioner rules, as a menu does on macOS. A
     layer surface's popup (the bar's own menus) is kept within the whole output (T535).
-- **The wallpaper** (T810; `src/wallpaper.rs`): the compositor draws it itself, under everything,
-  from the first frame. No program runs to show it (the one that did took about 183 MB).
-  - **What it shows** today is the desktop's gradient: `#3d4a5c` at the top left, `#5b4a6b` on the
-    line through the two other corners and `#8a6a52` at the bottom right, mixed in sRGB. These are
-    the colors and the rule of the program it replaces (`kit/apps/shell-background`), which the
-    check compares. A chosen picture is the task's second part.
+- **The wallpaper** (T810, T1528; `src/wallpaper.rs`): the compositor draws it itself, under
+  everything, from the first frame. No program runs to show it (the one that did took about 183 MB).
+  - **What it shows** is the picture that the person has chosen (below). Without one it is the
+    desktop's gradient: `#3d4a5c` at the top left, `#5b4a6b` on the line through the two other
+    corners and `#8a6a52` at the bottom right, mixed in sRGB. These are the colors and the rule of
+    the program it replaces (`kit/apps/shell-background`), which the check compares.
   - **How it is drawn**: one opaque picture at exactly the pixels the scene is composed in, so it
-    is copied and never scaled. It is made at the first frame, and again only when that size
-    changes: another mode, or the shrink way turned on or off or at another whole scale. An exact
-    change of scale keeps it.
-  - **Memory**: one copy, the renderer's (the card's on OpenGL ES, pixman's own there): 4 bytes a
-    pixel, 16 MB at 2560x1600. The shrink way composes at the next whole scale, so its copy is
-    larger: 29 MB there at 1.5.
+    is copied and never scaled. The gradient is made at the first frame, and again only when that
+    size changes: another mode, or the shrink way turned on or off or at another whole scale. An
+    exact change of scale keeps it, and a chosen picture too.
+  - **Memory**: one copy for each size of screen, the renderer's (the card's on OpenGL ES, pixman's
+    own there): 4 bytes a pixel, 16 MB at 2560x1600 and 33 MB at 3840x2160. The shrink way composes
+    at the next whole scale, so its copy is larger: 29 MB at 2560x1600 and 1.5. Each screen has a
+    gradient of its own. Screens of one size share a chosen picture: 33 MB for two 4K screens,
+    and 50 MB for one of 4K and one of 2560x1600.
   - **In the scene** it is the lowest thing: a window's material blurs it like anything else
     behind it, the rounded corners are over it, and a full-screen window hides it. A piece on the
     background layer that covers the display hides it too, so an older image's background program
@@ -462,6 +464,34 @@ shares no build with the renderer.
     control socket's `wallpaper` says it, where that socket is on.
   - `--wallpaper none` shows the plain color instead (`BG`): it is for checks that read a color
     behind windows.
+- **A chosen picture** (T1528; `src/chosen.rs`):
+  - **The choice** is `~/config/desktop/wallpaper.json`, `{"picture":"NAME"}`: NAME is the desktop's
+    own copy of the picture, in `~/config/desktop/wallpapers/`. The system helper makes both
+    ([its README](../../kit/system/README.md#wallpaper)). We follow the file as we follow the other
+    choices, and write neither. A name has only the characters `0-9a-f`, so no other file can be
+    meant. A file that cannot be taken changes nothing; one with no picture is the gradient.
+  - **It is never decoded here.** The base's [picture helper](../../os/docs/picture-helper.md) does
+    it in its sandbox, for each size of screen once: at exactly the screen's pixels, filled without
+    stretching, the middle kept. Its answer comes through a pipe into our own memory, where nobody
+    can change it once it was looked at. It is shown only when it is the size asked for, whole, with
+    not a byte more, from a helper that ended without failure within 15 s.
+  - **Where a picture is clear**, the gradient is behind it.
+  - **No frame waits for it.** A thread starts the helper, reads and mixes. The renderer is given
+    the pixels between frames, 2 MB at a time, and shows the picture in one frame once it has all.
+  - **Until it comes**, what was there stays: at the session's start the gradient, after another
+    choice the picture before it, on a screen of a new size the middle of the picture there is. The
+    opening of a session never waits for it. The picture is asked for as the compositor starts,
+    behind the lock's cover, so that it is there when the desktop is seen; where it is not, the log
+    says by how much it was late.
+  - **While it changes** there is, for a moment, one picture more in our memory and one more with
+    the renderer: at 4K 33 MB each. The helper's own memory is its own, 1 GiB at most.
+  - **What cannot be shown** (the copy gone, a picture refused, a helper that hangs) is the
+    gradient, with one line in the log. It is not tried again until something is chosen or the
+    session starts.
+  - **Its mean** is the windows' tint, that of the main screen's picture, and a material's blur is
+    of the picture.
+  - **The locked screen** shows nothing of it: its cover is over all. **The sign-in screen** reads
+    no choice and shows the gradient.
 - **The desktop's rounded corners** (task T431; `src/corners.rs`; the canvas's look in
   `kit/docs/screen-corners.md`). On by default, all four, at the windows' radius of 18 points
   (`FRAME_RADIUS`; the owner, 2026-12-28). With the radius at 0 nothing of it is in the scene, and
@@ -1767,7 +1797,7 @@ shares no build with the renderer.
   | `{"cmd":"alignment"}` | how a dragged window resists where it lines up (above, "A dragged window resists where it lines up"): `hold` (points of the pointer's travel), `pass_speed` (points a second), `gap` (points), the `default` of each, and a note on the units |
   | `{"cmd":"set_alignment","hold":32,"pass_speed":250,"gap":1}` | any of them set now, the others kept: `hold` from 0 to 200 (0: off), `pass_speed` from 0 to 5000 (0: speed never passes), `gap` a whole number from 0 to 4; or `"default":true` alone for the defaults. A drag in progress takes them at its next motion; held until the session ends, not saved. Answers as `alignment`; anything else is refused with `ok: false` and changes nothing |
   | `{"cmd":"desktop_corners"}` | the desktop's rounded corners: `radius` in points (0: off), `corners` (`all` or `top`), the `area` they round (x, y, width, height in points), whether they are `drawn` now (false when off or under a full-screen window), `square_px` (each round corner's square, a side in the output's pixels at its scale, to crop a picture of exactly them), `made` (how many times their pictures were made), `scale` and `radius_max` |
-  | `{"cmd":"wallpaper"}` | what is behind everything (above, "The wallpaper"): `shows` (`gradient` or `none`), its mean `color` (null with none), the kept picture's `size` in pixels, how many were made since the start (`makes`) and what the last took (`made_ms`) |
+  | `{"cmd":"wallpaper"}` | what is behind everything (above, "The wallpaper"): `shows` (`picture`, `gradient` or `none`), its mean `color` (null with none), its `size` in pixels on the first screen, how many gradients the frames made since the start (`makes`) and what the last took (`made_ms`); of a chosen picture, the sizes held (`pictures`), how many came (`loads`, the last made in `load_ms`) or did not (`failures`), and in how many `parts` the renderer was given them, the longest in `part_ms` |
   | `{"cmd":"feed"}` | the focused window's feed: `built`, the state lines built so far, and the `pieces` that have one (never a line's text) |
   | `{"cmd":"launcher"}` | the launcher's panel: whether there is a `surface`, it is `ready`, it is `open`, a key `waits` for it, and its process was `ended` for having none; and `shown_us`, the last 64 openings in microseconds, from the key's own time to the refresh that shows the panel (headless: the refresh a screen would show it at) |
   | `{"cmd":"set_desktop_corners","radius":16,"corners":"top"}` | either or both set now: `radius` a whole number of points from 0 (off) to 64, or `"default"` (18, the windows' radius); `corners` `"all"` or `"top"`. Answers as `desktop_corners`; anything else is refused with `ok: false` and changes nothing |
@@ -2669,7 +2699,7 @@ it (`mod_drag`), and docs/window-frames.md describes it as interim.
 
 ## Not in it yet
 
-A wallpaper chosen by the person (T810's second part); panels; animations; the shape protocol (a window's own radius); several outputs; hot-plug;
+The wallpaper's change as a motion, a picture for each screen or for light and dark; panels; animations; the shape protocol (a window's own radius); several outputs; hot-plug;
 Xwayland; the lock's program; screen capture protocols; input injection; the pointer path of T106;
 the reserved action of T107; minimize; a server frame's hover look; the start-up picture as the first
 frame; a configuration file for the shell's processes; the rule for a new window without an
@@ -2724,7 +2754,8 @@ a VT, with a logind session: `rouge-compositor --start open`. Options:
 --drm-device /dev/dri/cardN       the card (default: the first with a connected connector)
 --cursor-theme DIR                our cursor theme, whose pictures a client's cursor is recognized by
 --material on|off                 whether surfaces' materials are blurred (default on)
---wallpaper gradient|none         what is behind everything (default gradient; none: a plain color)
+--wallpaper gradient|none         what is behind everything (default gradient: the person's picture, and
+                                  the gradient without one; none: a plain color)
 --start locked|open               how it starts (default: locked on a screen, but for a permission to open; open
                                   headless). open: for the checks, and until T1306 (above, "The lock")
 ```
