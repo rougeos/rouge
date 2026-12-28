@@ -522,8 +522,10 @@ def control(machine, ctl, stop):
 
 # What each image that does not boot says on its console: the F tests judge
 # the way back only when it was really tried.
+# The initrd's systemd writes no status line (T2452): an initrd that fails says
+# the line of our hook.
 FAILS_WITH = {"hang": "update test: this image hangs on purpose",
-              "noroot": "Failed to mount Root Partition"}
+              "noroot": "This computer could not finish starting"}
 
 
 def console_text(path):
