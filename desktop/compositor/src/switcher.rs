@@ -332,7 +332,8 @@ impl Comp {
             return self.switcher_keyboard_back(gesture.had);
         }
         // The others under it, in the order they were used.
-        for w in its.iter().skip(1).rev().filter(|w| self.space.away(w).is_none()) {
+        let under: Vec<&Window> = its.iter().skip(1).rev().filter(|w| self.space.away(w).is_none()).copied().collect();
+        for w in under {
             let front = self.front_of(w);
             self.raise_group(&front);
         }
