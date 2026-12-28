@@ -88,7 +88,8 @@ CHECKS = [
     check("unit tests of rouge-install", ["python3", "-B", "os/tests/rouge-install-unit.py"], timed=True),
     # The keys the installer puts into the firmware, against a made-up one
     # (T2361).
-    check("unit tests of rouge-enroll", PY + ["os/tests/test_enroll.py"]),
+    check("unit tests of rouge-enroll", PY + ["os/tests/test_enroll.py"],
+          linux="needs Linux (the cryptography library as the images have it)"),
     # The installer's service and the stick's mode (T1561).
     check("unit tests of the installer's service", ["python3", "-B", "os/tests/rouge-installer-unit.py"],
           timed=True),
