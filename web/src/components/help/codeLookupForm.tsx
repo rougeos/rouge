@@ -2,7 +2,7 @@ import type { FC } from 'react'
 import { Button as BaseButton } from '@base-ui/react/button'
 import { Input as BaseInput } from '@base-ui/react/input'
 import tiwi from 'tiwi'
-import { useTranslations } from '../../i18n'
+import { useHelpTranslations } from '../../i18n/messages/help'
 import { MAX_RECOVERY_CODE_LENGTH } from '../../lib/recoveryCodes'
 
 //
@@ -138,7 +138,7 @@ const FieldHint = tiwi.p`
 
 export const CodeLookupForm: FC<CodeLookupFormProps> = props => {
   const { action, defaultCode, heading, hasSubmittedCode } = props
-  const t = useTranslations()
+  const t = useHelpTranslations()
 
   return (
     <FormCard method="get" action={action}>
