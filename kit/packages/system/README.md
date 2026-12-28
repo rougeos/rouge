@@ -584,15 +584,42 @@ const ended = await disks.eject(disk.attachment);
   takes no such signal. Do not use `releaseHeld` for a disk: it lets go in every window, of what was
   chosen since too. After `busy`, `disks.open` gives the same opening again.
 - `disks.eject` takes a whole disk and has no limit in time. It ends as `done`, `busy` (with the
-  volumes still held; who holds them is not said), `gone`, `failed` (`isAfterSleep`), `refused`,
+  volumes still held, and in `heldBy` the other accounts that hold one), `gone`, `failed` (`isAfterSleep`), `refused`,
   `unavailable` or `notKnown`. An eject that was in the list before the call is never its end.
   Aborting `signal` ends the wait, not the eject. There is no "force".
   The end is the newest one for that disk, which may be a later eject's than the one the call
   began: it does not say whose request succeeded.
 - A test plays the service with `startFakeDisks()` (`@rouge-kit/system/testing`): `plugIn`,
-  `unplug`, `setBusy`, `failNextEject`, `holdEject`, `holdCall`, `loseReply`, `setRest`,
-  `setTakingOut`, `restart`. `startFakeDisks({ isOlderService: true })` is the service without rests.
+  `unplug`, `setOthers`, `otherEjects`, `setBusy`, `failNextEject`, `holdEject`, `holdCall`,
+  `loseReply`, `setRest`, `setTakingOut`, `restart`. `startFakeDisks({ isOlderService: true })` is
+  the service without rests, which gives a disk to one person at a time.
 - On a built system: `test/disksTrial.mjs`.
+
+### Several people at one disk
+
+Where the service allows it, several signed-in accounts have one disk open together, each after an
+`open` of their own. The state is one person's view: a volume that only somebody else has open is
+`closed`.
+
+- `alsoOpenFor`: everybody else who has the disk open. While it is not empty, `canBeTakenOut` is
+  undefined: say neither "free" nor "in use".
+- `isUsedByAnother`: only of a service where people cannot share. The disk is theirs alone, lists no
+  volumes and everything asked of it is refused (`inUse`). `alsoOpenFor` names them there too.
+- `askedByOther`, on `closing`, on an entry of `ejected` and on each end of `disks.eject`: somebody
+  else asked for the eject.
+- `heldBy`, on an entry that ended `busy` and on the `busy` end of `disks.eject`: the others who hold
+  a volume. After such an end the volumes that nobody holds are closed for everybody, so `disks.open`
+  gives a new opening.
+
+Each of these is an `AccountName`: `name.text` is the account's `signInName` in `accounts.list`, where
+the name to show is. Where it is not found there, show `isolated(name.text)`. Log neither.
+
+```ts
+const others = disk.alsoOpenFor.map(({ text }) => list.others.find((a) => a.signInName === text)?.displayName ?? isolated(text));
+```
+
+In a test, `setOthers(attachment, [{ name: "bob", holds: [volume] }])` says who else has the disk, and
+`otherEjects(attachment, "bob")` is their eject.
 
 ### Can it be taken out, and volumes that rest
 
