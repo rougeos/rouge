@@ -24,6 +24,8 @@ interface SoundOutputRow {
   /** The rest is null where `kind` is not "value", and where the sound server does not say. */
   readonly isPresent: 0 | 1 | null;
   readonly name: string | null;
+  readonly deviceKind: SoundOutput["kind"] | null;
+  readonly deviceNumber: number | null;
   readonly volume: number | null;
   readonly isMuted: 0 | 1 | null;
 }
@@ -39,7 +41,7 @@ function follow(): void {
     return;
   }
   isFollowed = true;
-  const store = memoryTable({ name: "soundOutput", columns: "id INTEGER PRIMARY KEY, kind TEXT NOT NULL, isPresent INTEGER, name TEXT, volume REAL, isMuted INTEGER" });
+  const store = memoryTable({ name: "soundOutput", columns: "id INTEGER PRIMARY KEY, kind TEXT NOT NULL, isPresent INTEGER, name TEXT, deviceKind TEXT, deviceNumber INTEGER, volume REAL, isMuted INTEGER" });
   const write = () => {
     const now = current(sound.output);
     const output = now.kind === "value" ? now.value : undefined;
@@ -48,6 +50,8 @@ function follow(): void {
       kind: now.kind,
       isPresent: output === undefined ? null : Number(output.isPresent),
       name: output?.name ?? null,
+      deviceKind: output?.kind ?? null,
+      deviceNumber: output?.number ?? null,
       volume: output?.volume ?? null,
       isMuted: output?.isMuted === undefined ? null : Number(output.isMuted),
     });
@@ -66,9 +70,12 @@ export const useSoundOutput = controller(function useSoundOutput(): SystemValue<
   follow();
   const [row] = useLiveQuery<SoundOutputRow>("SELECT * FROM soundOutput", [], ["soundOutput"]);
   return useMemo((): SystemValue<SoundOutput> => {
-    const { kind, isPresent, name, volume, isMuted } = row!;
+    const { kind, isPresent, name, deviceKind, deviceNumber, volume, isMuted } = row!;
     return kind === "value"
-      ? { kind, value: { isPresent: isPresent === 1, name: name ?? undefined, volume: volume ?? undefined, isMuted: isMuted === null ? undefined : isMuted === 1 } }
+      ? { kind, value: {
+          isPresent: isPresent === 1, name: name ?? undefined, kind: deviceKind ?? undefined, number: deviceNumber ?? undefined,
+          volume: volume ?? undefined, isMuted: isMuted === null ? undefined : isMuted === 1,
+        } }
       : { kind };
   }, [row]);
 });

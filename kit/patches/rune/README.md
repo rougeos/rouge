@@ -414,6 +414,7 @@ Patches added after this base, with the checks their authors named (not reverted
 | A virtual grid holds the item that is named when its columns change (`virtual-grid-kept-item.patch`, `749c9af0`, in the pin from `6dc0e9b9`) | unit test `what_the_person_was_at_keeps_its_height_in_the_view` (`kit-backend-rune`), red without it | T2395 |
 | A cell of a virtual grid has a row and a column for a reader (`virtual-grid-cell-places.patch`, `d0c59187`, in the pin from `6dc0e9b9`) | behaviour `icon-grid` (`icon-grid.reader`), red without it | T2395 |
 | A clamp with a kept tail fills the lines before its last (`middle-tail-clamp-last-line.patch`, `e5120854`, in the pin from `f17fb003`): a long name over two lines is cut in the second | behaviour `truncate-middle`, its cases of two lines: the first line whole, the cut in the second | T861 |
+| A clamp with a kept tail breaks its earlier lines at words (`middle-tail-clamp-breaks-at-words.patch`): the cut is on the last line | behaviour `truncate-middle` (`tm.*.words.*`), red without it | T1603 |
 | A due input timer draws its frame in a window at rest (`input-timers-at-rest.patch`, `978875d4`, in the pin from `f17fb003`): a press held still is told on time with nothing else moving | behaviour `long-press`, on both painters | T872 |
 | A press under a text area's last line goes to the end of the text (`press-under-the-text.patch`, `443d4036`, in the pin from `f17fb003`) | behaviour `text-foot.*` | T901 |
 | A centered caret at a line's start hangs into the field's padding (`caret-into-padding.patch`, `6ae5ec77`, in the pin from `f17fb003`): it stands on its insertion point there too | behaviour `caret-place.*`, which fails at every line's start without it | T821 |
@@ -552,6 +553,7 @@ This is the renderer's part of the running list of patches that their own projec
 | A virtual grid holds the item that is named when its columns change (`virtual-grid-kept-item.patch`, `749c9af0`) | yes | it always holds the first visible one, so the keyboard's item can leave the view |
 | A cell of a virtual grid has a row and a column for a reader (`virtual-grid-cell-places.patch`, `d0c59187`) | yes | a grid's cells have no place for a reader today |
 | A clamp with a kept tail fills the lines before its last (`middle-tail-clamp-last-line.patch`, `e5120854`) | yes | a search that takes for granted what does not hold; no change of interface |
+| A clamp with a kept tail breaks its earlier lines at words (`middle-tail-clamp-breaks-at-words.patch`) | yes | the longest beginning can end a line with the ellipsis; no change of interface |
 | A due input timer draws its frame in a window at rest (`input-timers-at-rest.patch`, `978875d4`) | yes | a plain fault: a hold or a key sequence's timeout does not fire in a window at rest |
 | The caret stays in view when its viewport gets shorter (`caret-in-view-when-shorter.patch`, `da108480`) | yes | a case its own rule leaves out |
 | A press under the last line goes to the end of the text (`press-under-the-text.patch`, `443d4036`) | yes, with the rule stated | a choice of behaviour, as most text areas do |
@@ -3629,3 +3631,22 @@ size.
 - **Tests**: none in the renderer. In the framework: behaviour `place-keys`, red without it.
 - **Upstream**: a candidate, not reported.
 - **In the pin** since 2026-12-28: `91a69c6a` (tag `pin-2026-12-28g`), on `f69051a1`.
+
+### Text: a clamp with a kept tail breaks its earlier lines at words (T1603)
+
+- **What**: `middle-tail-clamp-breaks-at-words.patch`, `clamp_middle_tail` and the string it lays
+  out. A head that ends in the last line of the whole text is laid out first with no break after
+  that line's start (the text's own `no_wrap_ranges`), and taken where that start stays; so the
+  lines before the last are those of the whole text and the cut is on the last. It replaces the
+  second start of the search that `middle-tail-clamp-last-line.patch` added. What is drawn has the
+  same letters as before.
+- **Why**: the longest beginning that fits can leave part of the last line on the line before,
+  since a line may break after an ellipsis and at a space in the kept tail: "Rental agree…" /
+  "d copy.pdf" for "Rental agreement, signed copy.pdf".
+- **Where the longest beginning stays**: not even one letter of the last line fits with the kept
+  tail, or the tail starts before that line (with ten wide letters, a narrow box).
+- **Cost**: at most one more layout for a text cut this way, and the search from there.
+- **Custom text layouts** (`clamp_middle_tail_custom`) are not changed; our backend has none.
+- **Tests**: none in the renderer. Behaviour `truncate-middle`, `tm.*.words.*`.
+- **Upstream**: a candidate, with the clamp patch before it.
+- **In the pin** since 2026-12-28: `59caf08a` (tag `pin-2026-12-28h`), on `91a69c6a`.

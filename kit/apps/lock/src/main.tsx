@@ -35,7 +35,7 @@ const firstState = new Promise<LockState>(resolve => {
 // Started again in the middle of a lock, its first picture is a whole one. At the sign-in screen nobody's
 // account is read: the compositor says who there is.
 await Promise.race([
-  Promise.all([firstState.then(({ signIn }) => signIn ? undefined : read(accounts.list)), read(network.state)]),
+  Promise.all([firstState.then(({ signIn }) => signIn ? undefined : read(accounts.list)), read(network.connection)]),
   new Promise(resolve => setTimeout(resolve, FIRST_READING_MS)),
 ]);
 render(<LockProgram />);

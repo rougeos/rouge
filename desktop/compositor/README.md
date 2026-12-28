@@ -669,11 +669,19 @@ shares no build with the renderer.
       while it is what is seen. A Return ends its menu, so at worst one is lost to it: the next is the password's.
     - **Tab goes from the password's field to its bar** (T2219), and the first character typed is back at the field,
       with the Return after it (step file `lock_bar`).
-    - **Sleep, Restart and Shut Down are all it can start** (T2219; `src/leave.rs` has the list), each with a press on
-      it, and before the last two the person is asked. Yes needs a press that began when the question was on the screen.
-      The desktop's program does it, and may close the windows behind the lock for that alone. Each order has a number,
-      `{"leave":"restart","n":4}`, which is in all that is said back of it, `{"end":"begins","n":4}` and
-      `{"leaves":"work","n":4}`: a word of an earlier one means nothing (step file `lock_leave`).
+    - **Sleep, Restart, Shut Down and a network that the computer has saved are all it can start** (T2219;
+      `src/leave.rs` has the list), each with a press on it, and before a restart or a shutdown the person is asked.
+      Yes needs a press that began when the question was on the screen. The desktop's program does it, and may close the
+      windows behind the lock for that alone. Each order has a number, `{"leave":"restart","n":4}`, which is in all that
+      is said back of it, `{"end":"begins","n":4}` and `{"leaves":"work","n":4}`: a word of an earlier one means nothing
+      (step file `lock_leave`).
+      - A network is named by its id, whose form alone is looked at (`{"join":"<id>","n":5}`, `{"joins":"done","n":5}`),
+        and 5 s lie between two (step file `lock_join`).
+      - Each order says by when it has to have begun, `"by":81234567`, 5 s from the press, in milliseconds of the
+        monotonic clock (Node's `process.hrtime`). The desktop's program begins none that it reads later.
+      - **What the list does not hold:** the lock's program runs as the person, and the services answer it without the
+        compositor, as they do every program of the person's outside a sandbox. So the list keeps our own program to
+        what it is for. It is no wall against one that was taken over.
     - What it may not say ends it, as a window of its does, and 5 s without an answer. It is started again as any piece.
     - Before a sleep, and before the screens go dark, its picture without the time has to be on the screen, or the
       cover, which it is after 0.3 s. Then what it drew before is not shown again afterwards: it has an old time on it.
@@ -1197,6 +1205,15 @@ shares no build with the renderer.
   - *No window is lost:* when the dock goes, they wait 5 s for its next start; then all come back to their
     desktops, behind what is there, and the keyboard stays. As a session ends, those that are asked to close come
     back for their question, and are minimized again if the end is called off.
+  - *Its small picture* (T2393, `src/pictures.rs`): made once as the window goes, of the picture its fade has: the
+    window's body without its shadow, 48 points at its screen's scale on the longer side, 144 pixels at most. 64
+    windows have one, 5.3 MB in all. It is in memory alone, for as long as the window is minimized, through the
+    lock as well. No program gets it: the dock is told its size on the feed and says where it belongs
+    ([protocols/rouge-window-pictures-v1.xml](protocols/rouge-window-pictures-v1.xml), offered to the desktop's
+    pieces), and it is drawn over the dock's own pixels and under its menus. A dock that lies has a window's
+    picture in the wrong place of its own surface, and no more. A window has none, and the dock shows its app's
+    icon, where its fade has none: it was not in sight, or was full screen, or more went at once than a quarter of a
+    second has room for.
 - **A window's shape** (task T120, stage 4, the compositor's half; `rouge_window_shape_v1` in
   [protocols/rouge-window-shape-v1.xml](protocols/rouge-window-shape-v1.xml), all of its handling
   in `src/shape.rs`). Offered to every client, it describes only the client's own window: its
@@ -1774,8 +1791,9 @@ shares no build with the renderer.
   - `info` on the control socket tells of it (`alive`): the signs, and how many of them the timer woke the loop for.
 - **Keeping the screen on** (T868, D241, `src/awake.rs`):
   - Any app may ask for it, with a surface (`zwp_idle_inhibit_manager_v1`). It holds only while the last
-    frame showed that surface and the session has the screen. Hidden, covered whole, or gone, it
-    holds nothing. One point of it left to see is seen.
+    frame showed that surface and the desktop is in sight: not behind the lock or another session, nor
+    with the screens dark or all gone. Hidden, minimized, covered whole, or gone, it holds nothing. One
+    point of it left to see is seen.
   - It holds only while the person can be told of it and stop it: while a piece with `awake = yes` runs,
     is heard, and has read what it was sent. So nothing holds between two of its starts, nor before it
     has read its first state, nor once it has left its feed unread for 5 s, until it has read all of
@@ -1795,8 +1813,8 @@ shares no build with the renderer.
     `{"awake":"hold","seconds":3600}`, and 0 to end it. An hour is the most that is taken. The compositor
     keeps the end, on the clock that counts sleep, so that it comes though the piece has gone; the state
     line says it while it runs, `"awakeUntil":1767040860000` (milliseconds since 1970). It names no app
-    and needs no piece that shows it. Behind the lock, and while the session does not have the screen, it
-    holds nothing, and afterwards what is left of it holds again. A closed lid and Sleep win. It ends with
+    and needs no piece that shows it. While the desktop is out of sight, as above, it holds nothing, and
+    afterwards what is left of it holds again. A closed lid and Sleep win. It ends with
     the session.
   - A stop is for the app, not for a window: it holds for all of its windows and connections, until the
     person allows the app again or the last connection of the app to the desktop has gone. Nothing else
@@ -2028,7 +2046,8 @@ What a client can and cannot do today:
   its feed, and to no app: which windows are open, on every desktop, and what each is called, is private.
   - The state line has `"windows":[{"window":12,"id":"org.example.Mail","title":"Inbox","front":true}]`, the
     one used last first and 64 at most. `id` is the app as in "How each app is", and `program` stands in its
-    place for what is none. `"minimized":true` is there for one that is minimized. A window's number is ours and
+    place for what is none. `"minimized":true` is there for one that is minimized. With it,
+    `"picture":[48,30]` is the size in pixels of its small picture, where it has one. A window's number is ours and
     is never used again. A dialog is not listed.
   - A title is a claim and private. It is cleaned as the feed's others and cut at 128 characters, and no line of
     the log and no answer of the control socket's `feed` has one.
@@ -2948,7 +2967,7 @@ it (`mod_drag`), and docs/window-frames.md describes it as interim.
 
 The wallpaper's change as a motion, a picture for each screen or for light and dark; panels; animations; the shape protocol (a window's own radius); several outputs; hot-plug;
 Xwayland; the lock's program; screen capture protocols; input injection; the pointer path of T106;
-the reserved action of T107; a minimized window's picture in the dock, and its way there (T1941); a server frame's hover look; a fade from the start-up
+the reserved action of T107; a minimized window's way to its place in the dock (T1941); a server frame's hover look; a fade from the start-up
 picture; a configuration file for the shell's processes; the rule for a new window without an
 activation token (designed in `docs/activation.md`, T511); per-client quotas; a BuildStream element.
 

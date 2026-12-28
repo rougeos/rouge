@@ -7,8 +7,8 @@
 //! What the app is told, one line each time it changes:
 //! - `noService`: no sound server or session manager answers, or the monitor is not installed;
 //! - a value: `isPresent` (false when the server has no default output), then the output's name,
-//!   its volume (on the cubic scale the volume controls show: 1 is full, above 1 amplified) and
-//!   whether it is muted, each `null` where the server does not say.
+//!   its kind and number (below), its volume (on the cubic scale the volume controls show: 1 is
+//!   full, above 1 amplified) and whether it is muted, each `null` where the server does not say.
 //!
 //! A write comes on the input as a line, `{"write":"sound.output","id":N,"value":{"volume":0.4}}`
 //! or `{…,"value":{"isMuted":true}}`. Its answer is a line with the same id and a result: `done`,
@@ -18,9 +18,15 @@
 //! they came. The value the app shows after a write is the one read back from the monitor.
 //!
 //! `sound.devices` is served while the app says that it watches it: `noService` as above, or
-//! `{"outputs":[{"id":29,"name":"Speakers","isDefault":true}],"inputs":[…]}`, each list in the
-//! order of the ids. Its writes are `{"output":29}` and `{"input":31}`, the id of a device in the
-//! list; `unavailable` for one that is not there. The choice is the session manager's to keep.
+//! `{"outputs":[{"id":29,"name":"Speakers","kind":"speakers","number":null,"isDefault":true}],"inputs":[…]}`,
+//! each list in the order of the ids. Its writes are `{"output":29}` and `{"input":31}`, the id of a
+//! device in the list; `unavailable` for one that is not there. The choice is the session manager's to
+//! keep.
+//!
+//! A device's `kind` is the base system's word for a socket of the computer (`headphones`), from which
+//! the app names it in the person's language, and `number` tells apart those that would read the same:
+//! 2 for the second (os/docs/sound.md). What has a name of its own has no kind, and its name holds the
+//! number.
 //!
 //! The family also serves `sound.levels.N`, what the output plays as N numbers (levels.rs), while
 //! the app says that it watches one: `{"watch":["sound.levels.5"]}`.
@@ -49,6 +55,8 @@ const DEVICES: &str = "sound.devices";
 const MAX_OBJECT: usize = 1 << 20;
 /// The longest name passed on to the app.
 const MAX_NAME: usize = 200;
+/// The longest word for a device's kind passed on to the app.
+const MAX_KIND: usize = 40;
 /// The longest refusal passed on to the app.
 const MAX_DETAIL: usize = 400;
 /// How long the session manager's tool may take to set a value before it is ended and the write
@@ -489,9 +497,9 @@ const MAX_NODES: usize = 256;
 const MAX_KEPT_NAME: usize = 1024;
 
 /// What the sources read of the server, and nothing else: the session manager's "default"
-/// metadata (the default output's and input's names) and, of each node, its names, its class, its
-/// loudest channel's gain and its mute. The monitor describes every object of the server (clients, ports, links,
-/// devices, up to 1 MiB each); the rest is dropped as it is read.
+/// metadata (the default output's and input's names) and, of each node, its names, its kind and
+/// number, its class, its loudest channel's gain and its mute. The monitor describes every object of
+/// the server (clients, ports, links, devices, up to 1 MiB each); the rest is dropped as it is read.
 #[derive(Default)]
 pub struct Model {
     nodes: HashMap<u64, Node>,
@@ -505,6 +513,9 @@ pub struct Model {
 struct Node {
     /// node.description, node.nick and node.name, in the order a name is chosen.
     names: [Option<String>; 3],
+    /// rouge.sound.kind and rouge.sound.number, which the base system gives with the name.
+    kind: Option<String>,
+    number: Option<u32>,
     is_output: bool,
     is_input: bool,
     /// The loudest channel's gain, as the server keeps it (not yet on the controls' scale).
@@ -557,6 +568,8 @@ impl Model {
         if let Some(props) = info.get("props") {
             node.names = ["node.description", "node.nick", "node.name"]
                 .map(|k| props.get(k).and_then(Json::as_str).map(|s| s.chars().take(MAX_KEPT_NAME).collect()));
+            node.kind = props.get("rouge.sound.kind").and_then(Json::as_str).and_then(|s| clean(s, MAX_KIND));
+            node.number = props.get("rouge.sound.number").and_then(whole_number);
             let class = props.get("media.class").and_then(Json::as_str);
             node.is_output = matches!(class, Some("Audio/Sink" | "Audio/Duplex"));
             node.is_input = matches!(class, Some("Audio/Source" | "Audio/Source/Virtual" | "Audio/Duplex"));
@@ -625,12 +638,16 @@ impl Model {
                 // The default output may be one of the nodes not kept.
                 return json!({ "source": SOURCE, "state": "unknown" });
             }
-            return json!({ "source": SOURCE, "state": "value", "value": { "isPresent": false, "name": null, "volume": null, "isMuted": null } });
+            return json!({ "source": SOURCE, "state": "value", "value": {
+                "isPresent": false, "name": null, "kind": null, "number": null, "volume": null, "isMuted": null
+            } });
         };
         let name = shown_name(node);
         // The server keeps each channel's gain; the controls show its cube root (wpctl's scale).
         let volume = node.gain.map(|v| (v.cbrt() * 1000.0).round() / 1000.0);
-        json!({ "source": SOURCE, "state": "value", "value": { "isPresent": true, "name": name, "volume": volume, "isMuted": node.is_muted } })
+        json!({ "source": SOURCE, "state": "value", "value": {
+            "isPresent": true, "name": name, "kind": node.kind, "number": node.number, "volume": volume, "isMuted": node.is_muted
+        } })
     }
 
     /// The outputs, or the inputs, in the order of their ids. The server's stand-in output for a
@@ -653,7 +670,8 @@ impl Model {
         let list = |is_output: bool| {
             let default = defaults[usize::from(!is_output)].as_deref();
             let row = |(id, n): (u64, &Node)| {
-                json!({ "id": id, "name": shown_name(n), "isDefault": default.is_some() && n.names[2].as_deref() == default })
+                let is_default = default.is_some() && n.names[2].as_deref() == default;
+                json!({ "id": id, "name": shown_name(n), "kind": n.kind, "number": n.number, "isDefault": is_default })
             };
             self.devices(is_output).into_iter().map(row).collect::<Vec<_>>()
         };
@@ -665,6 +683,14 @@ impl Model {
 /// as a player's text is (`player::clean`). The first of the node's names with something left.
 fn shown_name(node: &Node) -> Option<String> {
     node.names.iter().flatten().find_map(|s| clean(s, MAX_NAME))
+}
+
+/// A property that is a whole number: the monitor writes a text that reads as one as a number.
+fn whole_number(value: &Json) -> Option<u32> {
+    match value {
+        Json::String(s) => s.parse().ok(),
+        v => v.as_u64().and_then(|n| n.try_into().ok()),
+    }
 }
 
 #[cfg(test)]
@@ -688,7 +714,7 @@ mod tests {
         m.apply(defaults("speakers"));
         m.apply(node(40, "headphones", 1.0, false));
         m.apply(node(41, "speakers", 0.064, false));
-        assert_eq!(m.line()["value"], json!({ "isPresent": true, "name": "speakers output", "volume": 0.4, "isMuted": false }));
+        assert_eq!(m.line()["value"], json!({ "isPresent": true, "name": "speakers output", "kind": null, "number": null, "volume": 0.4, "isMuted": false }));
         assert_eq!(m.output_node(), Some(41));
     }
 
@@ -711,7 +737,7 @@ mod tests {
         m.apply(defaults("speakers"));
         m.apply(node(41, "speakers", 0.064, false));
         m.apply(json!({ "id": 41, "info": { "params": { "Props": [ { "mute": true, "channelVolumes": [0.125, 0.125] } ] } } }));
-        assert_eq!(m.line()["value"], json!({ "isPresent": true, "name": "speakers output", "volume": 0.5, "isMuted": true }));
+        assert_eq!(m.line()["value"], json!({ "isPresent": true, "name": "speakers output", "kind": null, "number": null, "volume": 0.5, "isMuted": true }));
         // The default moves to another output, then is cleared.
         m.apply(node(40, "headphones", 1.0, false));
         m.apply(json!({ "id": 33, "metadata": [ { "subject": 0, "key": "default.audio.sink", "value": "{\"name\":\"headphones\"}" } ] }));
@@ -725,7 +751,7 @@ mod tests {
         let mut m = Model::default();
         m.apply(defaults("speakers"));
         m.apply(json!({ "id": 41, "type": "PipeWire:Interface:Node", "info": { "props": { "node.name": "speakers" } } }));
-        assert_eq!(m.line()["value"], json!({ "isPresent": true, "name": "speakers", "volume": null, "isMuted": null }));
+        assert_eq!(m.line()["value"], json!({ "isPresent": true, "name": "speakers", "kind": null, "number": null, "volume": null, "isMuted": null }));
         // Nonsense in the volumes is not a volume.
         m.apply(json!({ "id": 41, "info": { "params": { "Props": [ { "channelVolumes": ["x", -1, null] } ] } } }));
         assert_eq!(m.line()["value"]["volume"], Json::Null);
@@ -816,11 +842,44 @@ mod tests {
         // An app's stream is no device.
         m.apply(json!({ "id": 70, "type": "PipeWire:Interface:Node", "info": { "props": { "node.name": "player", "media.class": "Stream/Output/Audio" } } }));
         assert_eq!(m.devices_line()["value"], json!({
-            "outputs": [ { "id": 41, "name": "speakers output", "isDefault": true }, { "id": 50, "name": "headphones output", "isDefault": false } ],
-            "inputs": [ { "id": 55, "name": "mic", "isDefault": false }, { "id": 60, "name": "webcam", "isDefault": true } ],
+            "outputs": [ { "id": 41, "name": "speakers output", "kind": null, "number": null, "isDefault": true },
+                         { "id": 50, "name": "headphones output", "kind": null, "number": null, "isDefault": false } ],
+            "inputs": [ { "id": 55, "name": "mic", "kind": null, "number": null, "isDefault": false },
+                        { "id": 60, "name": "webcam", "kind": null, "number": null, "isDefault": true } ],
         }));
         m.apply(json!({ "id": 60, "info": null }));
-        assert_eq!(m.devices_line()["value"]["inputs"], json!([ { "id": 55, "name": "mic", "isDefault": false } ]));
+        assert_eq!(m.devices_line()["value"]["inputs"], json!([ { "id": 55, "name": "mic", "kind": null, "number": null, "isDefault": false } ]));
+    }
+
+    #[test]
+    fn a_sockets_kind_and_number() {
+        let mut m = Model::default();
+        m.apply(defaults("sink-2"));
+        let long = "k".repeat(500);
+        let cases = [
+            (json!("headphones"), Json::Null, json!("headphones"), Json::Null),
+            // A text on the server; the monitor writes one that reads as a number as a number.
+            (json!("headphones"), json!(2), json!("headphones"), json!(2)),
+            (json!("headphones"), json!("3"), json!("headphones"), json!(3)),
+            // A thing with a name of its own, the second of that name.
+            (Json::Null, json!(2), Json::Null, json!(2)),
+            // Any program can make a node: no other value is a kind or a number.
+            (json!(7), json!("two"), Json::Null, Json::Null),
+            (json!("\n"), json!(-2), Json::Null, Json::Null),
+            (json!(long), json!(1.5), json!("k".repeat(MAX_KIND)), Json::Null),
+            (json!({}), json!(1u64 << 40), Json::Null, Json::Null),
+        ];
+        for (id, (kind, number, _, _)) in cases.iter().enumerate() {
+            m.apply(json!({ "id": id + 1, "type": "PipeWire:Interface:Node", "info": { "props": {
+                "node.name": format!("sink-{}", id + 1), "media.class": "Audio/Sink", "rouge.sound.kind": kind, "rouge.sound.number": number } } }));
+        }
+        let outputs = m.devices_line()["value"]["outputs"].clone();
+        for (n, (_, _, kind, number)) in cases.iter().enumerate() {
+            assert_eq!((&outputs[n]["kind"], &outputs[n]["number"]), (kind, number), "case {n}");
+        }
+        // The output in use, and a change that names neither.
+        m.apply(json!({ "id": 2, "info": { "params": { "Props": [ { "mute": true, "channelVolumes": [1.0] } ] } } }));
+        assert_eq!(m.line()["value"], json!({ "isPresent": true, "name": "sink-2", "kind": "headphones", "number": 2, "volume": 1.0, "isMuted": true }));
     }
 
     #[test]

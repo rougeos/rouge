@@ -158,7 +158,7 @@ The default sound output (`SoundOutput`), which `useSystemWrite` also sets:
 | Field | |
 | --- | --- |
 | `isPresent` | false when the sound server has no default output. Not `noService` |
-| `name` | as the server gives it ("Speakers") |
+| `name`, `kind`, `number` | what names it, as for a device of the list below; show `soundDeviceName(output)` |
 | `volume` | on the scale volume controls show: 1 is full, above 1 amplified |
 | `isMuted` | |
 
@@ -168,9 +168,18 @@ more outputs than the helper keeps (256) and the default is one it did not keep.
 ### `sound.devices`
 
 The outputs and inputs there are (`SoundDevices`: `outputs` and `inputs`), each with its `id`,
-`name` and `isDefault`. `useSystemWrite` chooses one, `{ output: id }` or `{ input: id }`; the
+`name`, `kind`, `number` and `isDefault`. `useSystemWrite` chooses one, `{ output: id }` or `{ input: id }`; the
 session manager keeps the choice, over a restart too, and returns to a device that comes back. A
 device that comes or goes shows at once. Served only while watched.
+
+**The name to show is `soundDeviceName(device)`**, the same in every app and in the person's
+language; undefined where a device has no name. The base system gives a socket of the computer its
+`kind` (`headphones`, `line-out`, `speakers`, `digital-output`, `digital-input`, `microphone`,
+`headset-microphone`, `line-in`, `screen`, `built-in`), and `number` to the second and later ones that
+would read the same: "Headphones", "Headphones 2". A display (but one that tells no name), and what is
+connected by USB or Bluetooth, has a name of its own and no kind: its `name` is shown as it came, any
+number in it. So is that of a kind that this version does not know. The shown name changes with the
+language: it is for a person to read, and nothing is sorted, kept or found by it.
 
 ### `sound.levels`
 

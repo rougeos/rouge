@@ -895,6 +895,7 @@ impl Comp {
             }
             (true, false) => {
                 self.leave_over();
+                self.join_over();
                 self.give_back_to_all();
                 self.between_opened();
             }
@@ -920,6 +921,9 @@ impl Comp {
         }
         if was_shut != self.lock.is_shut() {
             self.unused_lock_moved();
+        }
+        if was_shut != self.lock.is_shut() || event == Event::Away {
+            self.keep_awake_look();
         }
         if was != is || self.lock.moves() {
             self.schedule_redraw();

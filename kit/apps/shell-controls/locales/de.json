@@ -318,7 +318,7 @@
         "src/bluetoothTile.tsx:48",
         "src/darkModeTile.tsx:32",
         "src/doNotDisturbTile.tsx:30",
-        "src/soundTile.tsx:38"
+        "src/soundTile.tsx:37"
       ],
       "state": "draft",
       "translation": "Ein"
@@ -342,7 +342,7 @@
     "1dPuqti2": {
       "source": "Controls and Notifications",
       "where": [
-        "src/controlColumn.tsx:95"
+        "src/controlColumn.tsx:111"
       ],
       "state": "draft",
       "translation": "Steuerung und Benachrichtigungen"
@@ -350,7 +350,7 @@
     "JmlKErRc": {
       "source": "Quick Controls",
       "where": [
-        "src/controlColumn.tsx:96"
+        "src/controlColumn.tsx:119"
       ],
       "state": "draft",
       "translation": "Schnelleinstellungen"
@@ -436,7 +436,7 @@
     "_RvKRCPr": {
       "source": "Unnamed Device",
       "where": [
-        "src/soundMenu.ts:13"
+        "src/soundMenu.ts:14"
       ],
       "state": "draft",
       "translation": "Unbenanntes Gerät"
@@ -444,7 +444,7 @@
     "DqbwqcA7": {
       "source": "Sound Status Not Available",
       "where": [
-        "src/soundMenu.ts:27"
+        "src/soundMenu.ts:28"
       ],
       "state": "draft",
       "translation": "Tonstatus nicht verfügbar"
@@ -452,7 +452,7 @@
     "WRO4DJbk": {
       "source": "Couldn’t Switch to {$name}",
       "where": [
-        "src/soundMenu.ts:32"
+        "src/soundMenu.ts:33"
       ],
       "state": "draft",
       "translation": "Wechsel zu {$name} nicht möglich"
@@ -460,8 +460,8 @@
     "fx5vX_gZ": {
       "source": "Sound",
       "where": [
-        "src/soundMenu.ts:35",
-        "src/soundTile.tsx:42"
+        "src/soundMenu.ts:36",
+        "src/soundTile.tsx:41"
       ],
       "state": "draft",
       "translation": "Ton"
@@ -469,7 +469,7 @@
     "idNgGApC": {
       "source": "No Volume Control",
       "where": [
-        "src/soundMenu.ts:36"
+        "src/soundMenu.ts:37"
       ],
       "state": "draft",
       "translation": "Keine Lautstärkeregelung"
@@ -477,7 +477,7 @@
     "_cF7Rs7l": {
       "source": "Volume",
       "where": [
-        "src/soundMenu.ts:36",
+        "src/soundMenu.ts:37",
         "src/volumeBar.tsx:34"
       ],
       "state": "draft",
@@ -486,7 +486,7 @@
     "gh06VDcP": {
       "source": "Output",
       "where": [
-        "src/soundMenu.ts:39"
+        "src/soundMenu.ts:40"
       ],
       "state": "draft",
       "translation": "Ausgabe"
@@ -494,7 +494,7 @@
     "QjCdtikl": {
       "source": "No Output Devices",
       "where": [
-        "src/soundMenu.ts:39"
+        "src/soundMenu.ts:40"
       ],
       "state": "draft",
       "translation": "Keine Ausgabegeräte"
@@ -502,7 +502,7 @@
     "XU5AOgQ5": {
       "source": "Input",
       "where": [
-        "src/soundMenu.ts:41"
+        "src/soundMenu.ts:42"
       ],
       "state": "draft",
       "translation": "Eingabe"
@@ -510,7 +510,7 @@
     "bBMVPw0Y": {
       "source": "No Input Devices",
       "where": [
-        "src/soundMenu.ts:41"
+        "src/soundMenu.ts:42"
       ],
       "state": "draft",
       "translation": "Keine Eingabegeräte"
@@ -518,7 +518,7 @@
     "VHwky7LX": {
       "source": "Sound Settings…",
       "where": [
-        "src/soundMenu.ts:42"
+        "src/soundMenu.ts:43"
       ],
       "state": "draft",
       "translation": "Toneinstellungen …"
@@ -542,7 +542,7 @@
     "4ooABID9": {
       "source": "Sound Options",
       "where": [
-        "src/soundTile.tsx:46"
+        "src/soundTile.tsx:45"
       ],
       "state": "draft",
       "translation": "Tonoptionen"
@@ -608,7 +608,7 @@
     "uEEHCrcM": {
       "source": "The password is wrong.",
       "where": [
-        "src/wifiPassword.tsx:70"
+        "src/wifiPassword.tsx:80"
       ],
       "state": "draft",
       "translation": "Das Passwort ist falsch."
@@ -616,7 +616,7 @@
     "mTcxW54f": {
       "source": "Enter the password.",
       "where": [
-        "src/wifiPassword.tsx:70"
+        "src/wifiPassword.tsx:80"
       ],
       "state": "draft",
       "translation": "Gib das Passwort ein."
@@ -624,7 +624,7 @@
     "3c5NVJp3": {
       "source": "Wi-Fi Password",
       "where": [
-        "src/wifiPassword.tsx:73"
+        "src/wifiPassword.tsx:83"
       ],
       "state": "draft",
       "translation": "WLAN-Passwort"
@@ -632,7 +632,7 @@
     "xHbgoN6o": {
       "source": "Password for “{$name}”",
       "where": [
-        "src/wifiPassword.tsx:75"
+        "src/wifiPassword.tsx:85"
       ],
       "state": "draft",
       "translation": "Passwort für „{$name}“"
@@ -640,8 +640,8 @@
     "8ZsakTZc": {
       "source": "Password",
       "where": [
-        "src/wifiPassword.tsx:77",
-        "src/wifiPassword.tsx:79"
+        "src/wifiPassword.tsx:87",
+        "src/wifiPassword.tsx:89"
       ],
       "state": "draft",
       "translation": "Passwort"
@@ -649,8 +649,8 @@
     "sqa3-Ipz": {
       "source": "Show Password",
       "where": [
-        "src/wifiPassword.tsx:88",
-        "src/wifiPassword.tsx:89"
+        "src/wifiPassword.tsx:98",
+        "src/wifiPassword.tsx:99"
       ],
       "state": "draft",
       "translation": "Passwort anzeigen"
@@ -658,7 +658,7 @@
     "dEgA5A3C": {
       "source": "Cancel",
       "where": [
-        "src/wifiPassword.tsx:92"
+        "src/wifiPassword.tsx:102"
       ],
       "state": "draft",
       "translation": "Abbrechen"
@@ -666,7 +666,7 @@
     "t8Lc2Xqq": {
       "source": "Joining…",
       "where": [
-        "src/wifiPassword.tsx:93"
+        "src/wifiPassword.tsx:103"
       ],
       "state": "draft",
       "translation": "Verbinden …"
@@ -674,7 +674,7 @@
     "0wdd7XGK": {
       "source": "Join",
       "where": [
-        "src/wifiPassword.tsx:93"
+        "src/wifiPassword.tsx:103"
       ],
       "state": "draft",
       "translation": "Verbinden"

@@ -33,7 +33,13 @@ def reading(family, source, value):
 
 
 def expect(app, name, item, label):
-    actual = lambda: node(app, "settings-" + item).get("label")
+    def actual():
+        words = node(app, "settings-" + item).get("label")
+        if item == "sound-device-detail" and words:
+            # Kit isolates a device's own name with two invisible direction marks.
+            return words.removeprefix("\u2068").removesuffix("\u2069")
+        return words
+
     check("settings." + name, wait_for(lambda: actual() == label, tries=40), actual())
 
 
@@ -46,21 +52,23 @@ def capture(app, name):
     (folder / f"{name}.json").write_text(json.dumps(app.tree(), indent=2))
 
 
-def launch(home, desktop, accounts_socket=None):
+def launch(home, desktop, accounts_socket=None, *, device=None, language="en"):
     data = home / "apps" / "com.rougeos.Settings" / "data"
     reserved = data.parent / "reserved"
     for folder in (data, reserved):
         folder.mkdir(mode=0o700, parents=True, exist_ok=True)
     plan = home / "readings.json"
+    if device is None:
+        device = {"name": "Speakers"}
     plan.write_text(json.dumps({
         "power": reading("power", "power.battery", {"isPresent": False} if desktop else None),
         "sound": reading("sound", "sound.output", {
-            "isPresent": True, "name": "Speakers", "volume": 0.4, "isMuted": False,
+            "isPresent": True, "volume": 0.4, "isMuted": False, **device,
         } if desktop else None),
     }))
     bundle = BUILD / "settings-password/app.mjs" if accounts_socket else APP / "dist/app.mjs"
     return App(bundle=str(bundle), cwd=APP, size=None, env={
-        "HOME": str(home), "XDG_DATA_HOME": str(data), "KIT_LANG": "en",
+        "HOME": str(home), "XDG_DATA_HOME": str(data), "KIT_LANG": language,
         "KIT_APP_ID": data.parent.name, "ROUGE_RESERVED_DIR": str(reserved),
         "KIT_SYSTEM_HELPER": str(KIT / "packages/system/test/fakeHelper.mjs"),
         "FAKE_HELPER_PLAN": str(plan), "FAKE_HELPER_LOG": str(home / "readings.log"),
@@ -102,6 +110,24 @@ def exercise(home, desktop):
             capture(app, "power")
     finally:
         app.stop()
+
+
+def sound_names(home):
+    for case, language, device, label in (
+        ("numbered", "de", {"name": "Headphones 2", "kind": "headphones", "number": 2}, "Kopfhörer 2"),
+        ("named", "de", {"name": "Speakers"}, "Speakers"),
+        ("future", "de", {"name": "Rear Panel 2", "kind": "future", "number": 2}, "Rear Panel 2"),
+        ("unnamed", "en", {}, "Device name unknown"),
+    ):
+        app = launch(home, desktop=True, device=device, language=language)
+        try:
+            app.wait_first_frame()
+            app.wait_sockets()
+            app.inspect.idle(5)
+            click(app, "settings-area-sound")
+            expect(app, "sound." + case, "sound-device-detail", label)
+        finally:
+            app.stop()
 
 
 def account(home, revision, may):
@@ -331,6 +357,7 @@ if __name__ == "__main__":
     with tempfile.TemporaryDirectory(dir=BUILD, prefix="settings-") as root:
         exercise(Path(root), desktop=False)
         exercise(Path(root), desktop=True)
+        sound_names(Path(root))
         with tempfile.TemporaryDirectory(dir=run_folder()) as run, socket.socket(socket.AF_UNIX) as listener:
             listener.bind(str(Path(run) / "accounts"))
             listener.listen()

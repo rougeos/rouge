@@ -67,7 +67,18 @@ test("with no word from the sound server, that alone is said", () => {
 test("a device that could not be chosen is named, and one with no name is still a row", () => {
   const entries = soundEntries(soundFixture({ failure: fixtureSoundRow(2, "Studio Display"), outputs: [fixtureSoundRow(5, undefined)] }));
   assert.match(row(entries, "failure").label, /Couldn’t Switch to .*Studio Display/);
-  assert.equal(row(entries, "output:5").label, "Unnamed Device");
+  assert.equal(String(row(entries, "output:5").label), "Unnamed Device");
+});
+
+test("a socket is named by its kind and number, and the rows stay in the order they came", () => {
+  const socket = (id, kind, number) => ({ ...fixtureSoundRow(id, "as the server has it"), kind, number });
+  const outputs = [socket(1, "speakers"), socket(2, "headphones"), fixtureSoundRow(3, "Studio Display"), socket(4, "headphones", 2)];
+  const entries = soundEntries(soundFixture({ outputs, inputs: [socket(5, "line-in")], failure: outputs[3] }));
+  assert.deepEqual([1, 2, 3, 4].map((id) => String(row(entries, `output:${id}`).label).replace(/[\u2068\u2069]/g, "")),
+    ["Speakers", "Headphones", "Studio Display", "Headphones 2"]);
+  assert.equal(String(row(entries, "input:5").label), "Line In");
+  assert.equal(row(entries, "failure").label, "Couldn’t Switch to Headphones 2");
+  assert.deepEqual(items(entries).map((entry) => entry.value).filter((value) => value.startsWith("output:")), ["output:1", "output:2", "output:3", "output:4"]);
 });
 
 test("while the menu is open a row keeps its place: gone stays, and what is new comes at the end", () => {
