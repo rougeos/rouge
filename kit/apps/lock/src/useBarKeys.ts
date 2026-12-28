@@ -20,6 +20,9 @@ export interface BarStop {
 // Constants.
 //
 
+/** The `testID` of the screen's own element, which has all the others in it. */
+export const SCREEN = "lock";
+
 const MENU_KEYS = { up: "ArrowUp", down: "ArrowDown", left: "ArrowLeft", right: "ArrowRight", tab: "Tab", backtab: "Tab", return: "Enter" } as const satisfies Partial<Record<LockKey, string>>;
 
 //
@@ -89,5 +92,5 @@ export const useBarKeys = controller(function useBarKeys(stops: readonly BarStop
     sayMenu(isOpen);
   };
 
-  return { stop, request, menuKeys, onOpenChange };
+  return { stop, request, menuKeys, room: SCREEN, onOpenChange };
 });

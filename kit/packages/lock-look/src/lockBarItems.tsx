@@ -38,6 +38,8 @@ export interface LockBarKeys {
   readonly request: { readonly stop: string; readonly number: number } | undefined;
   /** Where the open menu puts its key handler. */
   readonly menuKeys: { current: ((e: Pick<KeyDownEvent, "key">) => void) | null };
+  /** The element that fills the surface: the menus are drawn inside it. */
+  readonly room: string;
   readonly onOpenChange: (stop: string, isOpen: boolean) => void;
 }
 
@@ -103,6 +105,7 @@ export const LockBarItems: FC<LockBarItemsProps> = props => {
             openRequest={keys?.request?.stop === item.testID ? keys.request.number : undefined}
             keysTo={keys?.menuKeys}
             hasKeys={keys?.stop === item.testID}
+            within={keys?.room}
             testID={item.testID}
             trigger={typeof item.trigger === "string"
               ? <Button isPill label={name}>{item.trigger}</Button>

@@ -515,6 +515,8 @@ The piece never has the keyboard, so it is told the keys that are for its bar (`
 password's field on, the arrows, Tab and Return, until a character is typed, which is the password's again and which
 it is not told. `useBarKeys` has the bar's stops in Tab's order; an item that is to be reached by the keys goes in
 that list. A `Menu` on such a surface takes its keys through `keysTo`, and `hasKeys` draws the ring on its trigger.
+The compositor dismisses every popup of the piece, so the menu is drawn in the surface itself (`within`), which is
+the display's whole size.
 
 What is started there, Sleep, Restart and Shut Down and nothing else, it asks the compositor for (`askToStart`), and
 the state says what became of it (`state.leave`). The desktop's program does it (`watchLeave` and `sayLeaves` of

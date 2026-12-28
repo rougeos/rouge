@@ -11,6 +11,7 @@ import { LockLeave } from "./lockLeave.tsx";
 import { LockLevel } from "./lockLevel.tsx";
 import { LockPassword } from "./lockPassword.tsx";
 import { LockStatus } from "./lockStatus.tsx";
+import { SCREEN } from "./useBarKeys.ts";
 import { useBattery } from "./useBattery.ts";
 import { useLockTime } from "./useLockTime.ts";
 import { usePerson } from "./usePerson.ts";
@@ -58,7 +59,7 @@ export const LockScreen: FC<LockScreenProps> = props => {
 
   // `leaving`: the way into the desktop is T2220's. `abs`: start, top, end, bottom.
   return (
-    <LeavingScreen w={w} h={h} testID="lock" label={isMain ? t`Lock Screen` : undefined} leaving={undefined} isTimeInScene>
+    <LeavingScreen w={w} h={h} testID={SCREEN} label={isMain ? t`Lock Screen` : undefined} leaving={undefined} isTimeInScene>
       {() => ({
         background: <LockGold w={w} h={h} color={color} isMoving={isMoving} part={isMain ? "behind" : "whole"} />,
         clock: now ? (

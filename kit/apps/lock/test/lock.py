@@ -403,6 +403,19 @@ def run(work, built):
             key(ESCAPE)
             saw[what] = {"menu": bool(menu), "asked": question, "ordered": orders()[n:], "said": bool(said and stays), "gone at a key": bare() is not None}
             check(f"lock.starts-{what}", bool(menu) and question == asks and bool(ordered) and set(orders()[n:]) <= {what, "back"} and bool(said and stays) and saw[what]["gone at a key"] and accounts.asked == [], saw[what])
+        # And by the pointer: a press on the button, and one on the menu's first row.
+        def click(x, y):
+            for state in ("press", "release"):
+                told(cmd="test_button", x=x, y=y, state=state)
+        n = len(orders())
+        click(W - 34 - 17, 50)
+        menu = lists("pointer-menu")
+        click(W - 100, 88)
+        ordered = wait_for(lambda: orders()[n:n + 1] == ["sleep"], 5)
+        said = shows()
+        click(W // 2, H // 2)
+        key(ESCAPE)
+        check("lock.the-menu-by-the-pointer", bool(menu) and bool(ordered) and bool(said) and bare() is not None, {"menu": bool(menu), "ordered": orders()[n:], "said": bool(said)})
         # None of it costs the password anything.
         typed(PASSWORD[:3])
         key(TAB)
@@ -417,9 +430,6 @@ def run(work, built):
         accounts.asked.clear()
 
         # The button for Return.
-        def click(x, y):
-            for state in ("press", "release"):
-                told(cmd="test_button", x=x, y=y, state=state)
         click(W // 2 - 60, FIELD_Y)
         click(W // 2, H // 2)
         time.sleep(0.5)

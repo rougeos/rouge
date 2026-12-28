@@ -31,6 +31,9 @@ export interface MenuProps {
   readonly keysTo?: { current: ((e: Pick<KeyDownEvent, "key">) => void) | null };
   /** On such a surface: the keys are on the trigger. */
   readonly hasKeys?: boolean;
+  /** The key (test id) of an element of the surface that the open menu stays inside. It is then drawn in the
+   *  surface, never in one of its own, which the locked screen's display server refuses. */
+  readonly within?: string;
   readonly testID?: string;
   /** The trigger: a pressable control (a Button, an IconButton, or a control that calls
    *  usePressable), which takes the press that opens the menu, its open state and its key from
@@ -58,7 +61,7 @@ const TriggerBox = tiwi.view`
 
 /** A button that opens a menu of actions below it. */
 export const Menu: FC<MenuProps> = props => {
-  const { label, entries, align = "start", isInitiallyOpen, defaultSubmenu, openRequest, keysTo, hasKeys, testID, trigger, onAction, onOpenChange } = props;
+  const { label, entries, align = "start", isInitiallyOpen, defaultSubmenu, openRequest, keysTo, hasKeys, within, testID, trigger, onAction, onOpenChange } = props;
   const [isOpen, setIsOpen] = useState(!!isInitiallyOpen || !!defaultSubmenu);
   // The item chosen as the menu opens: the first that can be, when it was no pointer that opened it.
   const [initial, setInitial] = useState<string>();
@@ -99,7 +102,7 @@ export const Menu: FC<MenuProps> = props => {
           label={label}
           entries={entries}
           role="menu"
-          overlay={{ anchor: key, side: "bottom", align, gap: 2, modal: !hold.isHeld, fit: true }}
+          overlay={{ anchor: key, side: "bottom", align, gap: 2, modal: !hold.isHeld, fit: true, within }}
           size={MENU_SIZE}
           initial={initial}
           openSubmenu={defaultSubmenu}

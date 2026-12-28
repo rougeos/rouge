@@ -56,6 +56,8 @@ function screen(t, { state = {}, connection = { kind: "wifi", bars: 3 } } = {}) 
   t.mock.method(m.native, "hasSystemMenus", () => false);
   t.mock.method(m.native, "rect", () => null);
   t.mock.method(m.native, "setValue", () => {});
+  // A chosen row blinks first where a menu is ours to draw.
+  t.mock.method(m.native, "afterDrawn", (_, then) => then());
   m.said.length = 0;
   const fakes = [m.fake(m.usePerson, () => ({ name: "Ada", color: "#3b82c4" })), m.fake(m.useBattery, () => ({ battery: { level: 82, state: "discharging" } })), m.fake(m.useNetwork, () => ({ connection }))];
   const page = next => h(m.Fakes, { fakes }, h(m.LockScreen, { w: 1440, h: 900, state: { ...LOCKED, ...next }, isMain: true, onSubmit() {} }));
