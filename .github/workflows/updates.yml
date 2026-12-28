@@ -21,6 +21,8 @@
 #      that holds another system, with power cuts on the way (task T1876),
 #      a stick's second system installed from its store (I16, T1759), and
 #      that stick with one flipped bit (I17, I18, T2016);
+#   IW rouge-install beside a stand-in for Windows, whose start-up partition
+#      stays its own (I19, task T1619);
 #   P  power cuts on bootc's writes to the EFI partition: 3 seconds after
 #      `bootc rollback`, 3 inside the finalize of an update restart, 2 after
 #      `bootc switch` and the update after them (task T270);
@@ -50,7 +52,7 @@
 # Jobs side by side, each on its own overlays of its own disk A: F (the image
 # that hangs) and FN (the image whose root cannot be mounted), MS
 # (measurements and sequences), R (room for an update), I (the install
-# command), IC (its cuts and refusals), IG (beside another system), IS (the installer's stick), P (power cuts), B (after going back), E (the boot bundle), G, GF, GP and GN
+# command), IC (its cuts and refusals), IG and IW (beside another system), IS (the installer's stick), P (power cuts), B (after going back), E (the boot bundle), G, GF, GP and GN
 # (a version on trial), ST (a version not to be skipped); each seals
 # only the images its tests use. A last job, verdict, merges their results
 # into one report, report-updates-x86_64, and fails if a test did not pass or
@@ -112,7 +114,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        part: ${{ fromJSON(inputs.parts || ((github.event_name == 'push' || inputs.fail == true || inputs.fail == 'true') && '["F","FN","MS","R","I","IC","IG","IS","P","B","E","ST","G","GF","GP","GN","K"]' || '["MS","R","I","IC","IG","IS","P","B","E","ST","G","GF","GP","GN","K"]')) }}
+        part: ${{ fromJSON(inputs.parts || ((github.event_name == 'push' || inputs.fail == true || inputs.fail == 'true') && '["F","FN","MS","R","I","IC","IG","IW","IS","P","B","E","ST","G","GF","GP","GN","K"]' || '["MS","R","I","IC","IG","IW","IS","P","B","E","ST","G","GF","GP","GN","K"]')) }}
     env:
       PART: ${{ matrix.part }}
     steps:
@@ -203,8 +205,8 @@ jobs:
           # rouge-install's cuts (task T1559) install the installer's own
           # image only.
           variants=(a)
-        elif [ "$PART" = IG ]; then
-          # Into given partitions (task T1876): A, and two, which the
+        elif [ "$PART" = IG ] || [ "$PART" = IW ]; then
+          # Into given partitions (tasks T1876, T1619): A, and two, which the
           # installed machine updates to.
           python3 os/tests/make-variant.py /var/tmp/oci/a /var/tmp/oci/two \
             --append /usr/lib/bootc/install/00-rouge.toml $'\n# install-test two\n' | tee out/variant-two.txt
@@ -325,7 +327,7 @@ jobs:
         elif [ "$PART" = G ] || [ "$PART" = GP ]; then
           seal localhost/rouge-test:unsigned-two localhost/rouge-test:two "$k" two
           seal localhost/rouge-test:unsigned-panic localhost/rouge-test:panic "$k" panic
-        elif [ "$PART" = GF ]; then
+        elif [ "$PART" = GF ] || [ "$PART" = IW ]; then
           seal localhost/rouge-test:unsigned-two localhost/rouge-test:two "$k" two
         elif [ "$PART" = K ]; then
           # Generation 2 (D440): the same keys, db2 as the signing key.
@@ -403,8 +405,8 @@ jobs:
           skopeo copy -q oci:/var/tmp/oci/liar oci:/var/tmp/registry:liar
           rm -rf /var/tmp/oci/old-reg /var/tmp/oci/liar
         fi
-        if [ "$PART" = I ] || [ "$PART" = IG ]; then
-          # The name the installed machines follow (I2 and I15 update to it).
+        if [ "$PART" = I ] || [ "$PART" = IG ] || [ "$PART" = IW ]; then
+          # The name the installed machines follow (I2, I15 and I19 update to it).
           skopeo copy -q oci:/var/tmp/registry:two oci:/var/tmp/registry:follow
         fi
         if [ "$PART" = IC ]; then
@@ -519,6 +521,8 @@ jobs:
           args=(--install-cuts)
         elif [ "$PART" = IG ]; then
           args=(--install-beside --stick-second out/stick.raw)
+        elif [ "$PART" = IW ]; then
+          args=(--install-windows)
         elif [ "$PART" = IS ]; then
           args=(--stick out/stick.raw --stick-nolist out/nolist.raw)
         elif [ "$PART" = P ]; then
@@ -596,14 +600,14 @@ jobs:
           p=$(sed -n 's/^part=//p' parts/part.txt)
           [ -n "$p" ] && mkdir -p "out/parts/$p" && cp -r parts/. "out/parts/$p/"
         fi
-        want="S-ABCA S-ABCA-same-manifest S-ABA R1 R2 R3 R4 I1 I2 I3 I4 I5 I6 I7 I8 I9 I15 I16 I17 I18 P-b P-c P-a P-d B1 B2 B3 B4 B5 B6 B7 ST1 ST2 ST3 E-bundle C-cuts G1 G2 G3 G4 G5 G6 G7 TS1 TS2 TS3 TS4 K1 K2 K3 K4 K5"
+        want="S-ABCA S-ABCA-same-manifest S-ABA R1 R2 R3 R4 I1 I2 I3 I4 I5 I6 I7 I8 I9 I15 I16 I17 I18 I19 P-b P-c P-a P-d B1 B2 B3 B4 B5 B6 B7 ST1 ST2 ST3 E-bundle C-cuts G1 G2 G3 G4 G5 G6 G7 TS1 TS2 TS3 TS4 K1 K2 K3 K4 K5"
         [ "$MEASURE" = true ] && want="M-ours M-kernel $want"
         [ "$FAIL" = true ] && want="F-hang F-noroot $want"
         # Parts named by hand: only their tests are wanted.
         if [ -n "$PARTS" ]; then
           picked=
           for t in $want; do
-            case "$t" in F-hang) p=F;; F-noroot) p=FN;; M-*|S-*) p=MS;; R*) p=R;; ST*) p=ST;; I[4-8]) p=IC;; I9) p=IS;; I1[5678]) p=IG;; I*) p=I;; P-*) p=P;; B*) p=B;; C-*|E-*) p=E;; G3) p=GN;; G2) p=GP;; G1|TS*) p=G;; G4|G5|G6|G7) p=GF;; K*) p=K;; *) p=;; esac
+            case "$t" in F-hang) p=F;; F-noroot) p=FN;; M-*|S-*) p=MS;; R*) p=R;; ST*) p=ST;; I[4-8]) p=IC;; I9) p=IS;; I1[5678]) p=IG;; I19) p=IW;; I*) p=I;; P-*) p=P;; B*) p=B;; C-*|E-*) p=E;; G3) p=GN;; G2) p=GP;; G1|TS*) p=G;; G4|G5|G6|G7) p=GF;; K*) p=K;; *) p=;; esac
             echo "$PARTS" | jq -e --arg p "$p" 'index($p) != null' >/dev/null && picked="$picked $t"
           done
           want=$picked

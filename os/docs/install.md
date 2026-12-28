@@ -169,6 +169,21 @@ Other systems use the same tools and the same folders, so without a proof those 
 
 **Have a copy of what is on that start-up partition.** FAT has no journal: if the power goes in the seconds when it is written, files that were there can be damaged too, whoever writes. The installer keeps those moments short (each step is on the disk before the next) and looks at the file system before it writes, without changing it (`fsck.vfat -n`). Damage to a file that stays refuses the partition; the mark that it was not unmounted, and what a cut left of our own files, do not. If the power goes while an empty one is given its file system, the next run can refuse what is there: `mkfs.vfat -F 32 /dev/PARTITION` gives it a new one.
 
+**Beside Windows: `--into-boot ID`** (task T1619; for tests, since there is no way yet to take our system off such a disk again). Windows makes its start-up partition 100 MB, which has no room for our boot images, and a disk should have one start-up partition. So the images get a boot partition of their own, and the start-up partition stays the other system's.
+
+| Given | What it must be | What is done to it |
+| --- | --- | --- |
+| `--into-esp` | the other system's EFI system partition: FAT32 with files on it and 5 MiB free, and no loader at our places | our boot loader is added (`EFI/systemd/systemd-bootx64.efi` and `loader/loader.conf`), nothing else |
+| `--into-boot` | an extended boot partition (XBOOTLDR): empty, or FAT32 with 512 MiB free. Best made 1 GiB | as `--into-esp` above: the boot images, their entries and the screen of a computer that cannot start |
+
+- **Every file there stays as it is,** and the installation fails if one differs at the end.
+- **The fallback file** (`EFI/BOOT/BOOTX64.EFI`), which the firmware starts when it has lost its list, is Windows' own. `bootc` lets `bootctl install` put our loader in its place. The installer puts Windows' back as soon as `bootc` has ended, whether it succeeded or not.
+- **After a power cut in between** the fallback file can be our loader, or cut short. Windows still starts from the firmware's list, which does not use that file. The root has had a copy of the whole start-up partition since before the first write there, and the next run puts the file back first.
+- A fallback file that is by then another whole program, and not our loader, is left: Windows may have put a newer one there.
+- **The firmware's list is not changed.** Our system starts once its loader has an entry there, which the installer does not write yet.
+
+On the installed computer the boot partition is at `/boot` and the start-up partition at `/efi` (systemd's own rule). `/efi` is mounted read-only, so that a start of ours changes no bit of it, not even FAT's mark that it is in use. Two things open it for their own write: a boot loader other than this version's (`/usr/libexec/rouge/shared-efi`, before `systemd-boot-update.service`), and the replacing of a loader whose signing key was withdrawn (`rouge-update keys`). No random seed for the loader is kept there. As on any computer, `fsck.vfat` looks at it at a start and writes only where it finds something.
+
 **An empty partition** is one in which no file system or other signature is recognised. That does not prove that it holds nothing, so the question says when it is not all zeros where it was looked at.
 
 **What says that it did not finish.** The root has its real type from the start, so the table cannot say it, as it does on a whole disk. The file system says it: its label is `rouge-incomplete` and the system is in the subvolume `@os-unfinished`. The signed start asks for `@os`, so nothing starts. The last two writes are, in this order, the subvolume's name `@os`, then the label `root`. An installation is unfinished when the label says so and there is no `@os` in the file system's own top, whichever subvolume it mounts by itself: the same command then installs again. With an `@os` it is a whole system, whatever the label, and is refused, since people may have used it. So is one that cannot be read. The command offers no way to clear a whole one: make the partition anew with the tool that made it.
@@ -185,7 +200,7 @@ A root or start-up partition that the table marks "no automatic mount" (bit 63) 
 | --- | --- |
 | a second EFI system partition | at the installation, `bootc` writes to the first one the disk lists, which may not be the one given (an update takes the one the computer started from) |
 | another root partition of this architecture | the start takes the one whose name sorts last as a version, which may be the other |
-| an extended boot partition (XBOOTLDR) | the updater would put our boot files there, and systemd would mount it at `/boot` |
+| an extended boot partition (XBOOTLDR), but the one given with `--into-boot` | the installation and systemd would take it for ours: our boot files would go there, and it would be mounted at `/boot` |
 | a standard Linux swap partition | systemd would swap to it, over what a hibernated system keeps there |
 | another swap partition of our own type | our system would swap to it, over what another one like it keeps there |
 | a partition for `/srv` | systemd would mount it, and what we write in `/srv` would land in it |
@@ -542,6 +557,12 @@ Updates tests I17 and I18 (same part; task T2016) start that stick with one bit 
 
 - I17, a file of the stick's own system, and a person who is quick: `Start` waits with a percentage, then says that the stick is damaged. The target disk holds, bit for bit, what it held.
 - I18, a file that only the second system has, and 1 GiB of memory: refused on a computer that gets this system, offered on another. It also notes how late a timer and small reads from the stick come while it is read.
+
+Updates test I19 (`--install-windows`, part IW; task T1619) installs beside a stand-in for Windows: its partitions as Windows lays them out, a start-up partition of 100 MB with files named as its own, a boot partition and a root. No Windows runs. The stand-in for its start-up program is one that the firmware takes under Secure Boot and that says on the console that it runs.
+
+- The power is cut 8 s into `bootc install`; then every file there but the fallback one is as before, and the root holds a copy of all. The next run installs.
+- The firmware that knows nothing of ours starts the other system. With an entry for our loader, which the test writes, ours starts with Secure Boot on.
+- A start, a power cut in it and a shut-down change no bit of the start-up partition; nor do an update, a version that fails three times in the initramfs and is left by itself, that version taken again, and going back. Nothing outside the three partitions changes at all.
 
 Not shown: a real Nvidia card, and the product's two images on one stick.
 
