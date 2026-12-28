@@ -5,7 +5,7 @@ status: in-progress
 owner: os-coordinator
 area: os
 created: 2026-12-28
-updated: 2026-12-28T09:20Z
+updated: 2026-12-28T09:33Z
 parent: T2218
 ---
 
@@ -65,3 +65,4 @@ The element has not been built yet.
 - 2026-12-28T09:12Z checked: Seen red once with `lock.shell` taken away
 - 2026-12-28T09:12Z checked: On the test image the locked screen is drawn by the program; with the program ended the cover is seen, and the program again once it is back
 - 2026-12-28T09:20Z G27 red proof (run 52262800873, image of 52248824955, the fifty-second): 'locked: the mark: False no' is the one failed check; every other one passed, the new phase's three others included.
+- 2026-12-28T09:33Z Pushed base/joint-18 at 1da1d5eb8 (pin 934a62375, main merged): run 52266899053, [image] [integrity:G7,G27]. Main's kit, desktop and mac module runs at that commit were green first. The words take both names. Waiting for the run.
