@@ -1,0 +1,18 @@
+# Where rouge-network asks for a card's place (rouge-cable-write). Not there
+# unless this computer's cables are networkd's, and nothing enables it yet: the
+# program of the word `cable` will (T2345).
+[Unit]
+Description=Where a wired card's place is asked for (socket)
+ConditionPathExists=/run/rouge/network-cable
+
+[Socket]
+ListenStream=/run/rouge-cable-write/socket
+SocketUser=rouge-network
+SocketMode=0600
+DirectoryMode=0755
+Accept=yes
+# One request at a time, and no limit that shuts the socket for good.
+MaxConnections=1
+PollLimitIntervalSec=1s
+PollLimitBurst=20
+TriggerLimitIntervalSec=0

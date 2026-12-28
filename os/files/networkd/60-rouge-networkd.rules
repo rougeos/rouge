@@ -1,6 +1,15 @@
 // No question lets anybody change networkd's work (D461): refused at once,
 // administrators included. Root is not asked. The bus and the socket are
 // closed before this (rouge-networkd.conf, 50-rouge-varlink.conf).
+//
+// One exception: rouge-cable-write has networkd read its files again, and
+// start a card over.
 polkit.addRule(function(action, subject) {
-    return action.id.indexOf("org.freedesktop.network1.") == 0 ? polkit.Result.NO : polkit.Result.NOT_HANDLED;
+    if (action.id.indexOf("org.freedesktop.network1.") != 0)
+        return polkit.Result.NOT_HANDLED;
+    if (subject.user == "rouge-cable-write" &&
+        (action.id == "org.freedesktop.network1.reload" ||
+         action.id == "org.freedesktop.network1.reconfigure"))
+        return polkit.Result.YES;
+    return polkit.Result.NO;
 });

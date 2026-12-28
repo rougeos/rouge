@@ -19,6 +19,8 @@ build-depends:
 
 depends:
 - freedesktop-sdk.bst:components/systemd.bst
+# Who writes a card's place; its right and its folders are this element's.
+- services/cable-write/cable-write.bst
 
 variables:
   strip-binaries: ''
@@ -30,11 +32,13 @@ config:
     d="%{install-root}%{indep-libdir}/systemd/network"
     install -d "$d"
     for n in 1 2 3 4 5 6 7 8; do
-      { printf '[Match]\nName=rouge-none\n\n'; cat cable.network; } > "$d/50-rouge-cable-$n.network"
+      { printf '[Match]\nName=rouge-none\nType=ether\nKind=!*\n\n'; cat cable.network; } > "$d/50-rouge-cable-$n.network"
     done
     # Cards alone: no bridge, no end of a container's cable, no Wi-Fi.
     { printf '[Match]\nType=ether\nKind=!*\n\n'; cat cable.network; } > "$d/60-rouge-cable.network"
     chmod 644 "$d"/*
+  # The folders that rouge-cable-write alone writes in.
+  - install -Dm644 rouge-cable-write.tmpfiles "%{install-root}%{indep-libdir}/tmpfiles.d/rouge-cable-write.conf"
   - install -Dm644 -t "%{install-root}%{indep-libdir}/systemd/networkd.conf.d" 50-rouge.conf
   - install -Dm644 -t "%{install-root}%{indep-libdir}/systemd/system/systemd-networkd-persistent-storage.service.d" 50-rouge-no-stop.conf
   - install -Dm644 -t "%{install-root}%{indep-libdir}/systemd/system/systemd-networkd-varlink.socket.d" 50-rouge-varlink.conf

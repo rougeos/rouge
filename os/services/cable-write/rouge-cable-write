@@ -1,0 +1,241 @@
+#!/usr/bin/python3 -I
+"""Writes which wired card has which place into networkd's settings (T2345;
+specs/42-networks.md). rouge-network asks over a socket; this program alone
+may write the eight folders and have networkd read them again.
+
+One request a connection, one line of words and numbers:
+
+    give CARD SLOT     slot SLOT (1 to 8) is for the card with number CARD
+    again CARD         ask for an address again: written anew and read
+    free SLOT          the slot is empty again
+    start-over CARD    networkd drops everything of the card and begins
+
+The answer is `ok` or `no WHY`. Nothing that the caller sends goes into a file:
+the card's name, kind and addresses are read from networkd.
+"""
+import ipaddress
+import json
+import os
+import re
+import socket
+import struct
+import subprocess
+import sys
+import time
+
+FOLDERS = "/run/systemd/network"
+# There while this computer's cables are networkd's (the word `cable`).
+WORD = "/run/rouge/network-cable"
+TIMES = "/run/rouge-cable-write/times/times.json"
+CALLER = "rouge-network"
+SLOTS = range(1, 9)
+NETWORKD = ("org.freedesktop.network1", "/org/freedesktop/network1", "org.freedesktop.network1.Manager")
+MOST_BYTES = 1 << 20
+MOST_ADDRESSES = 16
+CARD_NAME = re.compile(r"[A-Za-z0-9._-]{1,15}")
+# A budget for each card, in seconds, so that one card cannot use up another's.
+BUDGET = {"reload": 3, "slot": 60, "start-over": 60}
+
+
+class No(Exception):
+    pass
+
+
+def networkd(*call):
+    """A call of networkd's, and what it returned."""
+    r = subprocess.run(["/usr/bin/busctl", "--json=short", "call", *NETWORKD, *call], capture_output=True, timeout=5)
+    if r.returncode != 0:
+        raise No("networkd refused")
+    if len(r.stdout) > MOST_BYTES:
+        raise No("networkd's answer is too long")
+    return json.loads(r.stdout)["data"] if r.stdout.strip() else []
+
+
+def links():
+    return [number for number, _name, _path in networkd("ListLinks")[0]]
+
+
+def describe(number):
+    return json.loads(networkd("DescribeLink", "i", str(number))[0])
+
+
+def addresses_of(link):
+    """The link's addresses that are good beyond its cable, as text."""
+    found = []
+    for a in link.get("Addresses", []):
+        try:
+            x = ipaddress.ip_address(bytes(a["Address"]))
+        except (KeyError, TypeError, ValueError):
+            continue
+        if x.is_loopback or x.is_link_local or x.is_multicast or x.is_unspecified or getattr(x, "ipv4_mapped", None) or int(x) == 0xFFFFFFFF:
+            continue
+        found.append(str(x))
+    return found
+
+
+def wired(number):
+    """The card's description, or a refusal where it is not a wired card."""
+    link = describe(number)
+    if link.get("Type") != "ether" or link.get("Kind"):
+        raise No("not a wired card")
+    if not CARD_NAME.fullmatch(link.get("Name", "")):
+        raise No("a name that cannot be written")
+    return link
+
+
+def first_part(name):
+    """For a computer's name with a dot: the lines that send its first part
+    alone over IPv4, as was so before."""
+    if "." not in name:
+        return ""
+    part = name.split(".")[0].lower()
+    if part == "localhost":
+        return "SendHostname=no\n"
+    return f"Hostname={part}\n" if re.fullmatch(r"[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?", part) else ""
+
+
+def text(slot, card, addresses, computer):
+    table, metric = 10000 + slot, 100 + 10 * (slot - 1)
+    out = (f"[Match]\nName=\nName={card}\n\n[DHCPv4]\nRouteMetric={metric}\n{first_part(computer)}"
+           f"\n[IPv6AcceptRA]\nRouteMetric={metric}:{metric + 1}:{metric + 2}\n"
+           f"\n[Route]\nGateway=_dhcp4\nTable={table}\n\n[Route]\nGateway=_ipv6ra\nTable={table}\n")
+    for a in addresses:
+        # What `main` has a route of its own for (a neighbour, a container)
+        # goes by it; only the default route is taken from the card's table.
+        out += f"\n[RoutingPolicyRule]\nFrom={a}\nTable=main\nSuppressPrefixLength=0\nPriority={19000 + slot}\n"
+        out += f"\n[RoutingPolicyRule]\nFrom={a}\nTable={table}\nPriority={20000 + slot}\n"
+    return out
+
+
+def path(slot):
+    return f"{FOLDERS}/50-rouge-cable-{slot}.network.d/10-rouge.conf"
+
+
+def read(slot):
+    try:
+        with open(path(slot)) as f:
+            return f.read()
+    except FileNotFoundError:
+        return None
+
+
+def card_of(slot):
+    found = re.search(r"^Name=(.+)$", read(slot) or "", re.M)
+    return found[1] if found else None
+
+
+def write(slot, content):
+    new = path(slot) + "~"
+    with open(new, "w") as f:
+        f.write(content)
+    os.chmod(new, 0o644)
+    os.rename(new, path(slot))
+
+
+class Times:
+    def __init__(self):
+        try:
+            with open(TIMES) as f:
+                self.all = json.load(f)
+        except (FileNotFoundError, ValueError):
+            self.all = {}
+
+    def may(self, what, card):
+        then = self.all.get(f"{what} {card}")
+        if then is not None and time.clock_gettime(time.CLOCK_BOOTTIME) - then < BUDGET[what]:
+            raise No("too soon")
+
+    def did(self, what, card):
+        self.all[f"{what} {card}"] = time.clock_gettime(time.CLOCK_BOOTTIME)
+        with open(TIMES + "~", "w") as f:
+            json.dump(self.all, f)
+        os.rename(TIMES + "~", TIMES)
+
+
+def give(number, slot, times, anew=False):
+    link = wired(number)
+    card = link["Name"]
+    elsewhere = {a for other in links() if other != number for a in addresses_of(describe(other))}
+    mine = [a for a in addresses_of(link) if a not in elsewhere][:MOST_ADDRESSES]
+    content = text(slot, card, mine, socket.gethostname())
+    if card_of(slot) not in (None, card):
+        raise No("the slot has another card")
+    if any(card_of(s) == card for s in SLOTS if s != slot):
+        raise No("the card has another slot")
+    if content == read(slot) and not anew:
+        return
+    if card_of(slot) is None:
+        times.may("slot", card)
+    times.may("reload", card)
+    if card_of(slot) is None:
+        times.did("slot", card)
+    write(slot, content)
+    times.did("reload", card)
+    networkd("Reload")
+
+
+def request(line, times):
+    words = line.split(" ")
+    if not all(re.fullmatch(r"[0-9]{1,6}", w) for w in words[1:]):
+        raise No("not a request")
+    what, numbers = words[0], [int(w) for w in words[1:]]
+    if what == "give" and len(numbers) == 2 and numbers[1] in SLOTS:
+        give(numbers[0], numbers[1], times)
+    elif what == "again" and len(numbers) == 1:
+        card = wired(numbers[0])["Name"]
+        slot = next((s for s in SLOTS if card_of(s) == card), None)
+        if slot is None:
+            raise No("the card has no slot")
+        give(numbers[0], slot, times, anew=True)
+    elif what == "free" and len(numbers) == 1 and numbers[0] in SLOTS:
+        card = card_of(numbers[0])
+        if card is not None:
+            times.may("reload", card)
+            os.unlink(path(numbers[0]))
+            times.did("slot", card)
+            times.did("reload", card)
+            networkd("Reload")
+    elif what == "start-over" and len(numbers) == 1:
+        card = wired(numbers[0])["Name"]
+        if not any(card_of(s) == card for s in SLOTS):
+            raise No("the card has no slot")
+        times.may("start-over", card)
+        times.did("start-over", card)
+        networkd("ReconfigureLink", "i", str(numbers[0]))
+    else:
+        raise No("not a request")
+
+
+def main():
+    import pwd
+    c = socket.socket(fileno=os.dup(0))
+    try:
+        uid = struct.unpack("3i", c.getsockopt(socket.SOL_SOCKET, socket.SO_PEERCRED, 12))[1]
+        if uid != pwd.getpwnam(CALLER).pw_uid:
+            return
+        c.settimeout(2)
+        got = b""
+        while b"\n" not in got and len(got) < 64:
+            more = c.recv(64 - len(got))
+            if not more:
+                break
+            got += more
+        try:
+            if not got.endswith(b"\n"):
+                raise No("not a request")
+            if not os.path.exists(WORD):
+                raise No("the cables are not networkd's")
+            request(got[:-1].decode("ascii", "replace"), Times())
+            answer = "ok"
+        except No as e:
+            answer = f"no {e}"
+        except Exception as e:    # noqa: BLE001: the caller learns no more than this
+            print(f"rouge-cable-write: {type(e).__name__}", file=sys.stderr)
+            answer = "no it failed"
+        c.sendall((answer + "\n").encode())
+    except (TimeoutError, OSError):
+        pass
+
+
+if __name__ == "__main__":
+    main()

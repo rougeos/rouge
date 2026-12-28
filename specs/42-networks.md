@@ -43,7 +43,9 @@ The programs that read what strangers send are other people's and have been in u
 
 ### 2.2 How it steers networkd
 
-The image holds networkd's settings files: one for cables, one for Wi-Fi, and a few for links that need settings of their own, such as a fixed address. `rouge-network` may write only additions to these files, in folders that are empty at every start of the computer.
+The image holds networkd's settings files: one for cables, one for Wi-Fi, and a few for links that need settings of their own, such as a fixed address. The additions to these files are in folders that are empty at every start of the computer.
+
+**The cable's additions are written by a small program of their own**, `rouge-cable-write` ([os/services/cable-write/](../os/services/cable-write/README.md)), so that `rouge-network` needs no right that reaches further than asking for a card's place. It runs as a user of its own, not as root. It takes four requests (give a card a place, ask again, free a place, start a card over), reads the card's name, kind and addresses from networkd itself, and keeps a budget for each card.
 
 networkd offers two commands that matter here:
 
@@ -55,14 +57,14 @@ Two limits belong to the first command:
 - It throws away an answer that is on its way. So on a cable it is used every 4 s for 45 s, and after that networkd waits in its own patient way. The price: a server that needs 10 s for each answer is reached about 13 s later than by networkd alone.
 - networkd's manual does not promise that the address is kept. It was so in the trial, and a test watches it at every update of systemd.
 
-**Each link gets a route table of its own**, with a rule that whatever carries this link's address uses this link's table. Without it, open connections stall as soon as another link comes first. Our program writes the rule into the same small file once it knows the address. The numbers of rules and tables, for this and for a person's VPN, are one list: [os/docs/network-numbers.md](../os/docs/network-numbers.md).
+**Each link gets a route table of its own**, with a rule that whatever carries this link's address uses this link's table. Without it, open connections stall as soon as another link comes first. The rules are written into the same small file once the address is known. Before that rule stands a second one, for what `main` has a route of its own for: a neighbour on any link, or a container, is answered directly and not through this link's router. A VPN's own rules must come before both. The numbers of rules and tables, for this and for a person's VPN, are one list: [os/docs/network-numbers.md](../os/docs/network-numbers.md).
 
 **Two additions in the image**, both from the trial (D461):
 
 - networkd leaves alone every route, rule and gateway that it did not make.
 - The companion unit that keeps networkd's data loses its stop command. With it, a networkd that was killed came back after 45 s; without it, after 0.2 s.
 
-Only `rouge-network` and root may call networkd and the Wi-Fi helper.
+On the cable, networkd answers root, `rouge-cable-write` (four calls) and `rouge-network` (reading only); the Wi-Fi helper answers `rouge-network` and root.
 
 ### 2.3 Saved networks and passwords
 

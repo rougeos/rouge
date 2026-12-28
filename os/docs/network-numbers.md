@@ -14,6 +14,7 @@ The order is the decision. The values themselves are free.
 | Free | 10001–14999 | For an exception that must come before a person's VPN | Nobody yet |
 | A person's traffic | 15001–15999 | One rule a person: to the table of their tunnel | `rouge-tunnel` |
 | The landing | 20000 | Does nothing (`nop`). The marked packets go on from here | `rouge-tunnel`, made with 10000 |
+| What `main` has a route of its own for, asked from a link's address | 19001–19099 | A link's neighbours, containers: by `main`, without its default route. A VPN's rules stand before this | `rouge-network`, through networkd |
 | A link's own address | 20001–20099 | What carries a link's address goes to that link's table | `rouge-network`, through networkd |
 
 Every rule is there twice, for IPv4 and for IPv6.
@@ -24,7 +25,7 @@ Every rule is there twice, for IPv4 and for IPv6.
 | --- | --- | --- |
 | Table of a link | 10001–10099 | `rouge-network`, through networkd |
 | Table of a person's tunnel. Its last route is "unreachable", so nothing goes out beside a tunnel that is gone | 30001–30999 | `rouge-tunnel` |
-| Order of the links in the main table (metric): cables | 100, 110 … 190 | `rouge-network`, through networkd |
+| Order of the links in the main table (metric): cables | 100, 110 … 170; 200 for a card past the eighth | `rouge-network`, through networkd |
 | The same: Wi-Fi | 600 | NetworkManager until stage 2, then `rouge-network` |
 | The same: phones | 800 | `rouge-network`, from stage 3 |
 

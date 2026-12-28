@@ -7,6 +7,9 @@
 DHCP=ipv4
 IPv6AcceptRA=yes
 LinkLocalAddressing=ipv6
+# Nothing of ours reads what these would bring.
+LLDP=no
+LLMNR=no
 
 [DHCPv4]
 # The card's address says who asks, as before: an address that a router keeps
@@ -16,7 +19,9 @@ ClientIdentifier=mac
 SendDecline=yes
 # Some servers name no time for which the address is lent, or none at all.
 FallbackLeaseLifetimeSec=infinity
-RouteMetric=190
+RouteMetric=200
+UseCaptivePortal=no
+UseDNR=no
 # The size of packets, and the endings of names ("files" is found as
 # files.office.example), are the network's.
 UseMTU=yes
@@ -30,6 +35,7 @@ UseTimezone=no
 UseNTP=no
 
 [DHCPv6]
+UseDNR=no
 # No prefix for other computers is asked for, as before.
 UseDelegatedPrefix=no
 UseDomains=yes
@@ -42,5 +48,7 @@ UseNTP=no
 Token=prefixstable
 # Of several routers the one that is said to be preferred comes first: high,
 # medium, low. The kernel does not read their preference itself.
-RouteMetric=190:191:192
+RouteMetric=200:201:202
+UseCaptivePortal=no
+UseDNR=no
 UseDomains=yes
