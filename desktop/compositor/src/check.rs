@@ -13,18 +13,16 @@
 //!   typed into.
 //! - **A check that is given up ends its connection:** by Escape, a sleep, another
 //!   session in front, or after `LIMIT`. So its answer has nowhere to come in.
+//! - **The sign-in screen** has nothing of this: what the lock asks here goes on to
+//!   greet.rs there.
 //!
 //! The log has what was answered, and never what was asked.
 
 use std::{fmt::Display, path::PathBuf, time::Duration};
 
-use smithay::reexports::calloop::{
-    RegistrationToken,
-    timer::{TimeoutAction, Timer},
-};
-
 use crate::{
-    accounts_line::{AccountsLine, Holder, TURN},
+    accounts_line::{AccountsLine, Holder},
+    greet::Greet,
     lock::{Event, Sign, since_boot},
     state::Comp,
 };
@@ -34,9 +32,10 @@ use crate::{
 pub const SOCKET: &str = "/run/rouge/accounts-check";
 /// How long an answer is waited for. The service cannot end a check that has
 /// begun, so this is the only limit: its 10 s for a turn, the longest check seen
-/// (30 s), and 5 s to spare.
+/// (30 s), and 5 s to spare. A sign-in's first step is no longer than that (5 s for
+/// the try before it, then the check), and its limit begins anew at each.
 const LIMIT: Duration = Duration::from_secs(45);
-const HOLDER: Holder = Holder { line: |state| &mut state.check.line, said: Comp::check_said, lost: Comp::check_lost };
+const HOLDER: Holder = Holder { line: |state| &mut state.check.line, longest: 256, said: Comp::check_said, lost: Comp::check_lost };
 
 /// What the service says, one line each.
 #[derive(Debug, PartialEq, serde::Deserialize)]
@@ -54,27 +53,17 @@ enum Answer {
     Unavailable { reason: String },
 }
 
-/// The check that runs.
-struct Asked {
-    /// On the clock that goes on in a sleep.
-    at: Duration,
-    /// False: it waits for the connection, and the password is still here.
-    is_sent: bool,
-    limit: Option<RegistrationToken>,
-}
-
 pub struct Checks {
     line: AccountsLine,
-    asked: Option<Asked>,
-    /// There has been a check since this start.
-    was_ready: bool,
+    /// The sign-in screen's.
+    pub greet: Greet,
     /// `LIMIT`, or the check's (main.rs).
     pub limit: Duration,
 }
 
 impl Default for Checks {
     fn default() -> Self {
-        Checks { line: AccountsLine::default(), asked: None, was_ready: false, limit: LIMIT }
+        Checks { line: AccountsLine::default(), greet: Greet::default(), limit: LIMIT }
     }
 }
 
@@ -84,20 +73,21 @@ impl Checks {
         self.line.is_ready()
     }
 
-    /// Whether there has been one since this start.
-    pub fn was_ready(&self) -> bool {
-        self.was_ready
-    }
-
-    /// Whether a check runs.
+    /// Whether a check runs, or a sign-in.
     pub fn runs(&self) -> bool {
-        self.asked.is_some()
+        self.line.runs() || self.greet.runs()
     }
 
     /// Whether the last connection was lost, with no other yet.
     pub fn is_lost(&self) -> bool {
-        self.line.is_lost()
+        self.line.is_lost() || self.greet.is_lost()
     }
+}
+
+/// When the next try can be, `seconds` from now: in whole seconds, and never too
+/// early.
+pub fn until(seconds: u64) -> Option<u64> {
+    (seconds > 0).then(|| since_boot().as_secs().saturating_add(seconds).saturating_add(1))
 }
 
 impl Comp {
@@ -114,28 +104,20 @@ impl Comp {
         let answer: Answer = serde_json::from_slice(line).map_err(|_| "the service said something else")?;
         if answer == Answer::Ready {
             self.check.line.answers()?;
-            self.check.was_ready = true;
             tracing::info!("the password can be checked");
-            self.check_send();
+            self.accounts_send(HOLDER);
             self.feed_can_lock();
             self.lock_field();
             return Ok(());
         }
-        let Some(asked) = self.check.asked.take_if(|a| a.is_sent) else { return Err(TURN) };
-        if let Some(t) = asked.limit {
-            self.handle.remove(t);
-        }
-        let took = since_boot().saturating_sub(asked.at);
+        let (took, is_in_time) = self.accounts_answered(HOLDER)?;
         tracing::info!("the password check: {answer:?} after {:.1} s", took.as_secs_f64());
-        // (In whole seconds, and never too early.)
-        let next = |seconds: u64| (seconds > 0).then(|| since_boot().as_secs().saturating_add(seconds).saturating_add(1));
         self.lock.until = match answer {
-            Answer::Wrong { seconds } | Answer::Early { seconds } => next(seconds),
+            Answer::Wrong { seconds } | Answer::Early { seconds } => until(seconds),
             _ => None,
         };
         let sign = match answer {
-            // The limit's own timer stands still in a sleep.
-            _ if took >= self.check.limit => Sign::Cannot,
+            _ if !is_in_time => Sign::Cannot,
             Answer::Right => {
                 self.lock_on(Event::Right, "the right password");
                 return Ok(());
@@ -151,62 +133,24 @@ impl Comp {
     /// Return was pressed: what was typed is checked. It is sent now, or as soon
     /// as there is a connection.
     pub fn check_ask(&mut self) {
-        if !self.check.line.has_service() {
-            self.password.wipe();
-            return self.lock_says(Sign::Cannot);
-        }
-        let limit = self.handle.insert_source(Timer::from_duration(self.check.limit), |_, _, state| {
-            if let Some(asked) = &mut state.check.asked {
-                asked.limit = None;
-            }
+        let late = |state: &mut Comp| {
             state.check_ends("there was no answer in time");
             state.lock_says(Sign::Cannot);
-            TimeoutAction::Drop
-        });
-        let limit = match limit {
-            Ok(t) => Some(t),
-            Err(e) => {
-                tracing::warn!("no password check without a limit to it: {e}");
-                self.password.wipe();
-                return self.lock_says(Sign::Cannot);
-            }
         };
-        self.check.asked = Some(Asked { at: since_boot(), is_sent: false, limit });
-        self.accounts_open(HOLDER);
-        self.check_send();
-    }
-
-    /// Sends what was typed, if a check waits for that and there is one to ask.
-    fn check_send(&mut self) {
-        let is_ready = self.check.is_ready();
-        let Some(asked) = self.check.asked.as_mut().filter(|a| !a.is_sent && is_ready) else { return };
-        // The limit's own timer stands still in a sleep, and may come after this.
-        if since_boot().saturating_sub(asked.at) >= self.check.limit {
-            self.check_over();
-            return self.lock_says(Sign::Cannot);
+        let is_asked = if self.lock.is_greeter { self.greet_ask() } else { self.accounts_ask(HOLDER, "{\"op\":\"check\"".into(), self.check.limit, late) };
+        if !is_asked {
+            self.lock_says(Sign::Cannot);
         }
-        match self.check.line.ask("{\"op\":\"check\"", &mut self.password) {
-            Ok(()) => asked.is_sent = true,
-            Err(why) => self.check_lost(&why),
-        }
-    }
-
-    /// No check runs any more, and nothing is left of its password. Whether one
-    /// ran.
-    fn check_over(&mut self) -> bool {
-        let Some(asked) = self.check.asked.take() else { return false };
-        if let Some(t) = asked.limit {
-            self.handle.remove(t);
-        }
-        self.password.wipe();
-        true
     }
 
     /// The check that runs is given up, if one does, and what it would say with
     /// it: its connection ends, and the next is opened. Nothing is left of the
     /// password, sent or not.
     pub fn check_ends(&mut self, why: &str) {
-        if !self.check_over() {
+        if self.lock.is_greeter {
+            return self.greet_ends(why);
+        }
+        if !self.accounts_over(HOLDER) {
             return;
         }
         tracing::info!("the password check is given up: {why}");
@@ -220,7 +164,7 @@ impl Comp {
         if self.accounts_lost(HOLDER) {
             tracing::warn!("the password cannot be checked now, and the screen is not locked by hand meanwhile: {why}");
         }
-        let was_asked = self.check_over();
+        let was_asked = self.accounts_over(HOLDER);
         self.feed_can_lock();
         // The person sees what came of the try, also once there is another connection.
         if was_asked {

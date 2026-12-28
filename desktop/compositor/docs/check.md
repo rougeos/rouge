@@ -339,6 +339,10 @@ And the lock's password (T1516), in two steps, with a stand-in for the account s
   system key in the compositor's hand, locks after that key. With no place for a password in memory the cover says that
   none can be checked. With its memory shut, another process of the same user is refused it, and its map.
 
+The sign-in screen has a step of its own, `greeter` (T2326; `test/steps/greeter.py`, whose head lists the faults that
+were seen), with the same stand-in as the service's other socket: the list and its changes, who is chosen, each end of
+a sign-in, one that is given up, and the limit that begins anew at each step.
+
 Not checked there: the 45 s themselves (the limit is 1.5 s), a sleep in the middle of a check (the limit counts it by
 the clock that goes on), and what the image's own file rights add.
 

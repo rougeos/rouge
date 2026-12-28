@@ -573,9 +573,7 @@ shares no build with the renderer.
     desktop behind may do and costs, and the pieces in order.
 - **The password** (T1516; `src/password.rs`, `src/check.rs`, `src/accounts_line.rs`; the page's sections 5 and 6).
   What is typed under the lock opens it, once the account service has said that it is right.
-  - **Typing**: a dot for each character, 13 at most. Backspace takes the last one, Escape all, Return asks. In a session of
-    class `greeter` (`XDG_SESSION_CLASS`, read once at the start) there is no field until there has been a check once: the
-    padlock stands alone and what is typed is not kept. Dead keys
+  - **Typing**: a dot for each character, 13 at most. Backspace takes the last one, Escape all, Return asks. Dead keys
     and Compose sequences give what the system's own table says for the session's language, or `en_US.UTF-8`'s where
     it has none for that. A file of the person's own (`~/.XCompose`) does not count here, as the sign-in screen cannot
     read it. What is typed and then left alone goes after 60 s. It is 1,024 bytes long at most: a character with no
@@ -590,6 +588,20 @@ shares no build with the renderer.
     process of the person may read it or attach to it, as the libraries that a key passes through zero nothing.
     **It leaves no core dump there either**, and a debugger, a profiler and a count of its memory (`smaps`) need
     root. Without a screen it stays open.
+- **The sign-in screen** (T2326; `src/greet.rs`; the page's sections 3, 4 and 9). In a session of class `greeter`
+  (`XDG_SESSION_CLASS`, read once at the start) the lock asks the account service for the list of people and for a
+  sign-in, on `/run/rouge/greet`, and never for a check. Nothing there opens the screen: the service starts the
+  person's session behind it, brings that forward, and ends this one.
+  - **Who is chosen** is known to the compositor alone: whoever signed in last, or else the first of the list. Left and
+    Right choose the one before or after, while nothing is typed. Where the chosen person leaves the list, what was
+    typed goes and nobody is chosen until the next arrow.
+  - **There is a field** only where somebody can sign in: somebody is chosen, and at least one person is not just being
+    signed out. Else the padlock stands alone and what is typed is not kept. A service that goes later leaves the
+    field, with its sign.
+  - **A sign-in that is given up** (Escape, a sleep, 45 s with no word of the service) ends its connection, and the
+    service takes back what it did. Another session in front does not end it.
+  - **Not built yet**: the name on this plain screen, what the lock's program is told of the people, and a start with
+    no other program and no socket for one. Keys are the computer's own layout, for everyone.
   - **The check**: a connection to `/run/rouge/accounts-check`, opened at the start and kept
     ([spec 26](../../specs/26-account-service.md), 18.4). There is a check once the service has said
     `{"answer":"ready"}` on it. A lost connection is opened again after 1 s, then after twice as long each time, up
