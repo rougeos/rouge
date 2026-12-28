@@ -5,7 +5,7 @@ import os
 import socket
 import time
 
-SECONDS = (12, 12)
+SECONDS = (8, 8)
 
 ESC, TAB, GRAVE, META = 1, 15, 41, 125
 NS = "org.rouge.Shell.switcher"
