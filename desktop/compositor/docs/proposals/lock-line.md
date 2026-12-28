@@ -144,6 +144,7 @@ stage is `open` then, and the state's own words are at rest:
 | `{"menu":"open"}`, `{"menu":"closed"}` | `open` after a press on it, once for each press; else it is answered with `closed` |
 | `{"start":"restart"}` | One of the list above. After a press on it, once for each press, not while a password is checked, and never at the sign-in screen, which has no desktop to do it. Sleep goes on at once, and the others have the question first |
 | `{"answer":"yes"}`, `{"answer":"no"}` | To that question. `yes` after a press on it that began when the question was drawn |
+| `{"by":1}` | At a question for an administrator: whose password it wants, by the place in `by`. After a press on it, and not while a password is checked. It empties the field. There `submit` and `{"answer":"no"}` count after a press too, and `yes` is no word of it |
 | `{"bar":"closed"}` | Tab went past the bar's last stop, or `backtab` before its first: the keys are the field's again. It is not answered |
 
 A press is one of the first button. It counts once. Only one that opened a menu
