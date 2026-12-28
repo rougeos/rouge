@@ -97,3 +97,18 @@ Only root and `rouge-disks` may speak to udisks, the disk service under ours. Ea
 The service checks who calls: a person's own program outside a sandbox, and for most calls the person at the screen. It asks udisks for nothing but opening, closing and switching off, and does not take its word for the last two: before `done`, it opens the disk for itself alone, has it written out, and compares the disk's own count of errors.
 
 A volume is opened by the kernel alone. The image is not built with a program that would do it in the kernel's place, such as ntfs-3g (`os/elements/rouge/disks-rights.bst`): it could still write after the volume is closed.
+
+## The framework's client against the service
+
+The framework's client (`@rouge-kit/system/disks`) has a trial of its own, [disksTrial.mjs](../../kit/packages/system/test/disksTrial.mjs): it finds a stick, opens it and writes to it, is refused an eject while it holds a file, lets go, and ejects. It is run by hand, because it needs two files that are not in the repository. On a Mac, with `os/tools/mac-vm` ([mac-vm.md](mac-vm.md)):
+
+1. **The trial in one file.** Bundle it with esbuild and the settings of `kit/packages/cli/node/build.mjs` (for Node, as a module, with the `require` line of its banner).
+2. **The framework's native module**, `kit_node_host.node`, of about the same commit as the client: `gh run download RUN -n kit-bin-ARM64`, from a green run of the workflow `kit`.
+3. **The machine.** `mac-vm make RUN_ID` and `mac-vm start`. Put both files, `os/tests/external-disks-guest.py` and `os/tests/guest_lib.py` into `/run/g29`, readable for everybody. `python3 -I /run/g29/external-disks-guest.py setup` makes two people and signs them in, `ann` at the screen.
+4. **The stick**, and no other external disk. A raw file with one partition, plugged in over the machine's `qmp.sock`: `blockdev-add` with a `node-name`, then `device_add` with `driver=usb-storage`, `bus=usb-bus.0`, that `drive`, a `serial` and `removable=true`. `external-disks-guest.py make SERIAL exfat:TRIAL` puts a file system on it. Then pull it out (`device_del`, `blockdev-del`) and plug it in again, as a person would.
+5. **The trial**, as `ann`, in a unit of that person's service manager, as an app is (root becomes that person as `as_user` in `external-disks-guest.py` does):
+   `systemd-run --user --wait --pipe --collect -E KIT_ADDON=/run/g29/kit_node_host.node /usr/bin/node /run/g29/disks-trial.mjs`
+
+It prints `PASS` for `state`, `open`, `busy` and `done`. The service's journal has one line for it, `not ejected: Busy`, which is the refusal that the trial asks for.
+
+Last run on 2026-12-28 (UTC), with the image of run 52221675647 (aarch64), the client of daccc5323 and the module of run 52211272587: all four passed, on a stick with FAT and on one with exFAT. The file that the trial had written was on the exFAT stick afterwards. Not tried: a real stick, and x86_64.

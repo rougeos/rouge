@@ -3152,8 +3152,8 @@ def t_play():
         # The desktop brings back what a person has seen, no window that was covered as it came:
         # it stands in front for a moment before Files covers it whole.
         time.sleep(4)
-        record = f"/home/{u}/config/xdg/state/rouge-compositor/windows.json"
-        _, kept = v.run(f"python3 -I -c 'import json; print([e.get(\"app\") or e for e in json.load(open(\"{record}\"))[\"entries\"]])' 2>&1 | cut -c1-600")
+        windows_file = f"/home/{u}/config/xdg/state/rouge-compositor/windows.json"
+        _, kept = v.run(f"python3 -I -c 'import json; print([e.get(\"app\") or e for e in json.load(open(\"{windows_file}\"))[\"entries\"]])' 2>&1 | cut -c1-600")
         ev.append(f"--- what the desktop would open again, before Files covers the tests' app: {kept}")
         front = next((w for w in ws if is_files(w)), None)
         free = uncovered(front.get("frame") or front, [w.get("frame") or w for w in ws if w is not front and w.get("mapped")]) if front else []
