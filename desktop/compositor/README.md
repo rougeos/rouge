@@ -1682,6 +1682,9 @@ shares no build with the renderer.
     the display once, from a connection or a process of its own, before they really start.
   - A token of an app in a sandbox names nobody. 64 launches are known at once, and one of the shell's
     never goes for another's.
+  - **An app with a window that never showed** has `"waiting":8123456`: when the last of them was made, on the
+    same clock. It is not among its `windows`, which are all that were shown and are there, on any desktop. So
+    one that has just closed its only window may have the next on its way (T2301).
   - **Whether it answers** is the ping's word (above, "A window whose app is not answering"). An app is also
     asked as a token names it, and when the piece says so: `{"apps":"ask","id":"…"}` at a press on its icon or its
     menu, `{"apps":"ask"}` once a second while a list of the apps is open. The compositor has no timer of its own

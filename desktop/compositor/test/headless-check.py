@@ -3177,6 +3177,8 @@ def app_states(renderer, target, work):
         slides = service(SLIDES)
         slides(f"toplevel 240 170 5533aa app={SLIDES} nobuffer")
         ok, r = comes(lambda: app(SLIDES), (0, True, "late"), 3)
+        waits = lambda: next((a.get("waiting") for a in now()["apps"] if a["id"] == SLIDES), None)
+        waited, began = waits(), since(SLIDES)
         time.sleep(0.3)
         n = pings(slides)
         say(apps="ask", id=SLIDES)
@@ -3184,6 +3186,14 @@ def app_states(renderer, target, work):
         n = pings(slides) - n
         slides("redraw")
         ok2, r2 = comes(lambda: app(SLIDES), (1, True, None))
+        expect(waited is not None and began <= waited <= time.monotonic() * 1000 and waits() is None,
+               f"it is told since when a window of it waits: {waited}, made after {began}, until it shows: {waits()}")
+        two = ask(ctl, {"cmd": "test_desktop_add"})["desktop"]
+        one = ask(ctl, {"cmd": "desktops"})["rows"][0]["in_sight"]
+        ask(ctl, {"cmd": "test_desktop_go", "desktop": two})
+        ok3, r3 = stays(lambda: app(SLIDES), (1, True, None), 0.5)
+        ask(ctl, {"cmd": "test_desktop_go", "desktop": one})
+        expect(one != two and ok3, f"a window on another desktop than the one in sight is a window: {r3}")
         expect(ok and n == 0 and ok2, f"one whose window waits to be shown takes long: {r}, and is not asked meanwhile ({n}), until it shows: {r2}")
         gone(slides)
         comes(lambda: app(SLIDES), None)
