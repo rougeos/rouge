@@ -26659,12 +26659,14 @@ def lock_line(renderer, target, work):
         d.up()
         lock(c, d)
         must(blue(c), "its picture")
-        # (Where passes wait for what is drawn in answer to a refresh: with none that does, each tells it at once.)
-        waits = lambda: ask(c.ctl, {"cmd": "frames"})["frames"]["wait_us"]
-        must(wait_for(lambda: frames_of(d, 500) and waits(), 20), "passes that wait")
-        first = waits()
-        done = int(d.p("layer-frames one 1000 still").split()[1])
-        say(done >= 15, f"with nothing drawn anew it has its frame all the same: {done} in a second, where passes wait {first} us, and then {waits()}")
+        # (Where passes wait for what is drawn in answer to a refresh: else each tells it at once.)
+        frames = lambda: ask(c.ctl, {"cmd": "frames"})["frames"]
+        every_other = lambda ms: int(d.p("layer-frames one %d %d %d 2040a0" % (ms, *SIZE)).split()[1])
+        must(wait_for(lambda: every_other(500) and frames()["wait_us"], 20), "passes that wait")
+        was = frames()
+        done = every_other(1000)
+        now = {k: v - was[k] for k, v in frames().items() if k in ("drawn", "empty", "waited", "late")}
+        say(done >= 15 and now["drawn"] >= 5 and now["empty"] >= 5, f"every other time with nothing drawn anew, it has its frame all the same: {done} in a second, and {now}")
 
 
 def lock_password(renderer, target, work):
