@@ -34,7 +34,7 @@ if [ "$mode" = apps ]; then
     python3 - <<'PY' || exit 9
 p = "src/toolkit.rs"; s = open(p).read()
 for a, b in (("#[derive(Default)]\nstruct Marks {", "#[derive(Debug, Default)]\nstruct Marks {"),
-             ("                    let leaves_accents = marks.gtk4;\n", "                    let leaves_accents = marks.gtk4;\n                    tracing::info!(\"CONNECTS {marks:?} in {took:?}\");\n")):
+             ("                    let (takes_text, leaves_accents) = (marks.takes_text(), marks.leaves_accents());\n", "                    let (takes_text, leaves_accents) = (marks.takes_text(), marks.leaves_accents());\n                    tracing::info!(\"CONNECTS {marks:?} in {took:?}\");\n")):
     assert s.count(a) == 1, a
     s = s.replace(a, b)
 open(p, "w").write(s)
