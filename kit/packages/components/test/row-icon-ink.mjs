@@ -195,12 +195,12 @@ for (const mode of apps ? ["light", "dark"] : []) {
       `selected, the text's contrast ${dist(there.text, there.fill)} there and ${dist(one.text, one.fill)} absent, whose icon is ${rgb(one.icon)} beside text ${rgb(one.text)}`);
   }
   // A point of the picture's flat part, 5 pt above its middle and clear of its symbol, against the same
-  // point of it whole. The picture is 16 pt in a place of 22, 8 pt inside the row.
+  // point of it whole. The picture is 16 pt, 18 pt inside the row.
   const point = (id, dx = 0, dy = -5) => {
     const row = apps.byId.get(id);
     if (!row) return void check(`${name}.${id}.${mode}`, false, `no row #${id}`);
     const [x, y, , h] = apps.local(row.bounds);
-    return at(pic, Math.floor((x + 19 + dx) * scale), Math.floor((y + h / 2 + dy) * scale));
+    return at(pic, Math.floor((x + 26 + dx) * scale), Math.floor((y + h / 2 + dy) * scale));
   };
   // Its picture is at half strength in all three: the same color of its own, halfway to each row's
   // ground.
