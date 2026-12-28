@@ -81,13 +81,10 @@ class Guard:
         return calls
 
 
-def step(hc, renderer, target, work):
-    say = lambda ok, what: hc.check(ok, f"{renderer}: paused: {what} (T1485)")
-    rt = os.path.join(work, f"{renderer}-paused")
-    folder, base = os.path.join(rt, "shell.d"), os.path.join(rt, "base")
+def pieces(rt, probe):
+    """The two pieces of the shell here, the bar's and the question's: their folder, and where each comes."""
+    folder, listeners = os.path.join(rt, "shell.d"), {}
     os.makedirs(folder, 0o700)
-    probe = os.path.abspath(os.path.join(target, "examples", "probe-client"))
-    listeners = {}
     for name, has in (("bar", "awake = yes\nends = yes"), ("desk", f"memory = {QUESTION}")):
         path = os.path.join(rt, name + ".sock")
         listeners[name] = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
@@ -95,11 +92,127 @@ def step(hc, renderer, target, work):
         listeners[name].listen(4)
         with open(os.path.join(folder, name + ".shell"), "w") as f:
             f.write(f"command = {probe} --connect {path}\nfeed = yes\n{has}\n")
+    return folder, listeners
+
+
+def last_told(piece, key="memory"):
+    """That key of the piece's last state line."""
+    got = piece("feed")
+    states = [v for v in map(json.loads, json.loads(got)["lines"]) if "focus" in v] if got.startswith("{") else []
+    return states[-1].get(key) if states else None
+
+
+def says(piece, **said):
+    piece("feed-write " + (json.dumps(said) + "\n").encode().hex())
+
+
+def step(hc, renderer, target, work):
+    say = lambda ok, what: hc.check(ok, f"{renderer}: paused: {what} (T1485)")
+    apps_are_paused(hc, say, renderer, target, os.path.join(work, f"{renderer}-paused"))
+    its_program_hangs(hc, say, renderer, target, os.path.join(work, f"{renderer}-paused-hangs"))
+
+
+def its_program_hangs(hc, say, renderer, target, rt):
+    """The program that asks the question does not draw it: it is ended after four looks at it, here 0.15 s apart, and
+    not before it has run for twelve."""
+    folder, listeners = pieces(rt, os.path.abspath(os.path.join(target, "examples", "probe-client")))
+    guard = Guard(os.path.join(rt, "memory"))
+    comp, ctl, cenv, log = hc.start(renderer, target, rt, f"wayland-hangs-{renderer}", {
+        "ROUGE_COMPOSITOR_TEST_INPUT": "1", "ROUGE_COMPOSITOR_TEST_MEMORY_LOOK_MS": "150",
+        "ROUGE_COMPOSITOR_TEST_MEMORY": guard.path}, ("--shell-folders", folder))
+    mid, side = (hc.SIZE[0] // 2, hc.SIZE[1] // 2), (hc.SIZE[0] - 5, 15)
+    running = []
+
+    def ask(**req):
+        return hc.told_to(ctl, req)
+
+    def click(x, y):
+        ask(cmd="test_motion", x=x, y=y)
+        ask(cmd="test_click", x=x, y=y)
+
+    def program(name):
+        p = hc.ShellProbe(listeners[name])
+        running.append(p)
+        return p, int(p("pid").split()[1])
+
+    def runs(pid):
+        return os.path.exists(f"/proc/{pid}")
+
+    def asks(piece, after=0):
+        """The number of the state that it is to draw, once that is a later one."""
+        n = lambda: (last_told(piece) or {}).get("n", 0)
+        hc.wait_for(lambda: n() > after, 4)
+        return n()
+
+    def ends(pid, within=8):
+        """How long until it has ended."""
+        at = time.monotonic()
+        hc.wait_for(lambda: not runs(pid), within, 0.02)
+        return time.monotonic() - at
+
+    try:
+        bar, _ = program("bar")
+        bar("layer bar top 800 28 336699 anchor=tlr exclusive=28 keyboard=none")
+        desk, pid = program("desk")
+        desk(f"layer {QUESTION} overlay {SIZE[0]} {SIZE[1]} 993366 anchor=t keyboard=none")
+        guard.watched()
+        guard.tell((1, "app-x-1.scope", "org.example.X", MIB))
+        first = asks(desk)
+        says(desk, memory="drawn", n=first)
+        desk(f"layer-keyboard {QUESTION} exclusive")
+        had = bar("pointer")
+        time.sleep(12 * 0.15 + 0.4)
+        click(*mid)
+        pressed = asks(desk, first)
+        says(desk, memory="drawn", n=pressed)
+        time.sleep(6 * 0.15)
+        say(0 < first < pressed and runs(pid), f"a program that draws the question is left alone, and is asked anew by a press: {first}, {pressed}, {runs(pid)}")
+
+        os.kill(pid, signal.SIGSTOP)
+        time.sleep(6 * 0.15)
+        stands = runs(pid)
+        click(*side)
+        kept = bar("pointer") == had
+        click(*mid)
+        took = ends(pid)
+        click(*side)
+        free = hc.wait_for(lambda: bar("pointer") != had, 2)
+        say(stands and kept and 0.4 < took < 4 and free, f"one that hangs is ended after a press, and the rest of the screen takes one again: {stands}, {kept}, after {took:.1f} s, {had}, {bar('pointer')}")
+
+        desk, pid = program("desk")
+        again = asks(desk, pressed)
+        units = [u["app"] for u in last_told(desk)["units"]]
+        took = ends(pid)
+        say(again > pressed and units == ["org.example.X"] and 1.2 < took < 6, f"the next one has the question, and longer to draw it as it starts: {again}, {units}, {took:.1f} s")
+
+        desk, pid = program("desk")
+        ask(cmd="lock")
+        hc.stage_is(ctl, "locked")
+        time.sleep(16 * 0.15)
+        locked = runs(pid)
+        ask(cmd="unlock")
+        took = ends(pid)
+        say(locked and 0.4 < took < 5, f"nobody waits for it behind the lock, and from then on it has its time anew: {locked}, {took:.1f} s")
+        say(comp.poll() is None, "the compositor runs on, with a program that hangs")
+    finally:
+        for p in running:
+            p.close()
+        hc.stop(comp, log)
+        guard.listener.close()
+        for listener in listeners.values():
+            listener.close()
+
+
+def apps_are_paused(hc, say, renderer, target, rt):
+    probe = os.path.abspath(os.path.join(target, "examples", "probe-client"))
+    folder, listeners = pieces(rt, probe)
+    base = os.path.join(rt, "base")
     # The guard's folder is not there yet, nor its socket.
     open(os.path.join(rt, "org.example.C.desktop"), "w").close()
     comp, ctl, cenv, log = hc.start(renderer, target, rt, f"wayland-paused-{renderer}", {
         "ROUGE_COMPOSITOR_TEST_INPUT": "1", "ROUGE_COMPOSITOR_TEST_PING_MS": "400",
-        "ROUGE_COMPOSITOR_TEST_TAKEN_MS": "60000",  # (The pieces here read their lines when they are asked.)
+        # (The pieces here read their lines when they are asked, and draw nothing by themselves.)
+        "ROUGE_COMPOSITOR_TEST_TAKEN_MS": "60000", "ROUGE_COMPOSITOR_TEST_MEMORY_LOOK_MS": "60000",
         "ROUGE_COMPOSITOR_TEST_MEMORY": os.path.join(base, "memory")}, ("--shell-folders", folder))
     W, H = hc.SIZE
     apps, desk, bar = {}, None, None
@@ -153,15 +266,13 @@ def step(hc, renderer, target, work):
 
     def told(key="memory"):
         """That key of its piece's last state line."""
-        got = (desk if key == "memory" else bar)("feed")
-        states = [v for v in map(json.loads, json.loads(got)["lines"]) if "focus" in v] if got.startswith("{") else []
-        return states[-1].get(key) if states else None
+        return last_told(desk if key == "memory" else bar, key)
 
     def refusals():
         return sum(json.loads(line).get("memory") == "refused" for line in json.loads(desk("feed"))["lines"])
 
     def order(**said):
-        (desk if "memory" in said else bar)("feed-write " + (json.dumps(said) + "\n").encode().hex())
+        says(desk if "memory" in said else bar, **said)
 
     def button(state, x, y):
         ask(cmd="test_button", x=x, y=y, state=state)
