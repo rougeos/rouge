@@ -5,7 +5,7 @@ status: in-progress
 owner: our-apps agent
 area: os
 created: 2026-12-22
-updated: 2026-12-28T06:52Z
+updated: 2026-12-28T07:56Z
 ---
 
 ## Goal
@@ -128,3 +128,7 @@ To design and build, with the delivery work (T245, T515) because 'our source' mu
   - One test was corrected before the push: G14 has two music players and took the first by name, and the test app's new name had changed the order.
 - 2026-12-28T06:41Z The full run on base/app-ids is 52240557752. What an app signed by our own key may do is T2312, a task of its own.
 - 2026-12-28T06:52Z Local tests on the ARM build machine: all of the Flatpak part and the session groups pass, apart from three rows. One was the test's own wording and is repaired in the pushed branch; one needs a PC speaker, which that machine has not; for the third the machine's missing network is the likely reason, and the full run decides.
+- 2026-12-28T07:51Z Full run 52240557752 of 7b65ab8f8: every x86_64 test job that has ended is green, and the tests of this task are among them (F1 to F3, F14, F17, F18, G3, G10, G14, G16, G24, DL1 to DL5, the check of each image).
+  - The three checks that were red on the Mac pass there: they came from that trial's setup.
+  - Still running: one job of the updates group, and the aarch64 image, which is built from scratch.
+- 2026-12-28T07:56Z In the seventeenth joint branch. The full run has no red row: 434 rows on x86_64, 429 passed and 5 only recorded; the aarch64 image is still building.

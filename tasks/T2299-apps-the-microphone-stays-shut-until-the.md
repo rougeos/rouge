@@ -5,7 +5,7 @@ status: in-progress
 owner: t1733-answers
 area: os
 created: 2026-12-28
-updated: 2026-12-28T07:16Z
+updated: 2026-12-28T07:56Z
 parent: T1733
 ---
 
@@ -78,3 +78,10 @@ First a trial, since two things are only read and not tried: what well-known app
   - An ended connection means "not known", never "nobody records".
 - 2026-12-28T07:16Z Kit's word on the sign's list (Uses) is there, with five points on it; it is built with the rest. And D452: a yes to the microphone gives the microphone alone.
   - Every opening is told in order over one connection of the rule's that stays open. When it ends, the list is not known, and never 'nobody'.
+- 2026-12-28T07:54Z The services are written: 5080a9d98 on base/microphone (local).
+  - rouge-permissions has the question alone after 300 ms, `Tell` and `Uses`; rouge-apps has `Reasons` (D450); rouge-answers takes the word microphone.
+  - Unit tests: 43 for rouge-permissions, 142 for rouge-apps and 30 for rouge-answers, all pass.
+  - The rule, its plugin, the stand-in, the apps' own sound socket and Flatpak's patch 0010: 4e479e2c3, in no image yet. All rows of the lab pass with the sound server's next version. With today's one row differs, a new recording after a no is not told as refused; it hears nothing.
+  - Kit's 16 example lines all hold with the changed interface. That test waits for Kit's file on main.
+  - Next: image test G34, red without the rule and then green.
+- 2026-12-28T07:56Z The interface is settled with Kit and read by the coordinator. The first image with it is next, with a test that takes the rule away at its end and must then fail.

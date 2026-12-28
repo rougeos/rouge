@@ -47,7 +47,6 @@ fn folder() -> impl Fn() -> Option<String> {
 }
 
 /// The engine in a program of its own.
-#[cfg(target_os = "linux")]
 mod engine {
     use std::sync::OnceLock;
 
@@ -97,81 +96,6 @@ mod engine {
                 None
             }
             Event::Visit { .. } | Event::Download { .. } | Event::Closed => None,
-        }
-    }
-}
-
-/// The engine in this process, until its program is there too (T2054).
-#[cfg(not(target_os = "linux"))]
-mod engine {
-    use std::sync::OnceLock;
-
-    use kit_core::surface::SurfaceHost;
-    use kit_web::{EngineConfig, WebEngine, WebEvent};
-
-    use super::*;
-
-    pub struct Page {
-        view: Arc<dyn WebView>,
-        waiting: Arc<Mutex<Vec<Value>>>,
-    }
-
-    fn engine() -> Result<Arc<dyn WebEngine>> {
-        let post_ui = backend().post_ui().ok_or_else(|| Error::from_reason("this backend cannot host web views"))?;
-        static FOLDER: OnceLock<Option<String>> = OnceLock::new();
-        // Only the engine's own program removes a folder of one run. Here it is left to the system, which
-        // clears the person's folder for files of the moment.
-        let one_of_this_run = || Some(std::mem::ManuallyDrop::new(kit_web::folder::new(&std::env::temp_dir()).ok()?).path.clone());
-        let data_dir = FOLDER.get_or_init(|| folder()().or_else(one_of_this_run)).clone().ok_or_else(|| Error::from_reason("no folder for the web engine"))?;
-        Ok(kit_web_cef::engine(EngineConfig { post_ui, data_dir }))
-    }
-
-    pub fn open(host: Arc<dyn SurfaceHost>, options: ViewOptions, wake: Arc<dyn Fn() + Send + Sync>) -> Result<Page> {
-        let waiting: Arc<Mutex<Vec<Value>>> = Arc::default();
-        let said = waiting.clone();
-        let events = Arc::new(move |event: WebEvent| {
-            said.lock().unwrap().push(match event {
-                WebEvent::Url(url) => json!({ "is": "state", "state": { "url": url } }),
-                WebEvent::Title(title) => json!({ "is": "state", "state": { "title": title } }),
-                WebEvent::Loading { loading, can_back, can_forward } => {
-                    json!({ "is": "state", "life": "live", "state": { "isLoading": loading, "canGoBack": can_back, "canGoForward": can_forward } })
-                }
-                WebEvent::FirstFrame { ms } => json!({ "is": "first-frame", "ms": ms }),
-                WebEvent::LoadError { url, message } => json!({ "is": "error", "url": url, "message": message }),
-                WebEvent::Crashed => json!({ "is": "state", "life": "stopped", "state": {} }),
-                WebEvent::Closed => return,
-            });
-            wake();
-        });
-        let view = engine()?.create(host, options, events).map_err(Error::from_reason)?;
-        Ok(Page { view, waiting })
-    }
-
-    pub fn hear(page: &Page) -> Vec<Value> {
-        std::mem::take(&mut page.waiting.lock().unwrap())
-    }
-
-    impl WebView for Page {
-        fn navigate(&self, url: &str) {
-            self.view.navigate(url);
-        }
-        fn back(&self) {
-            self.view.back();
-        }
-        fn forward(&self) {
-            self.view.forward();
-        }
-        fn reload(&self) {
-            self.view.reload();
-        }
-        fn stop(&self) {
-            self.view.stop();
-        }
-        fn eval(&self, script: &str) -> bool {
-            self.view.eval(script)
-        }
-        fn close(&self) {
-            self.view.close();
         }
     }
 }

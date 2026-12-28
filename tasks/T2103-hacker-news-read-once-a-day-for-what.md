@@ -5,8 +5,8 @@ status: in-progress
 owner: t-daily-news
 area: os
 created: 2026-12-27
-updated: 2026-12-27T21:06Z
-blocked: The next reading is on 2026-12-28.
+updated: 2026-12-28T08:00Z
+blocked: The next reading is on 2026-12-29.
 ---
 
 ## Goal
@@ -25,7 +25,7 @@ The rule stands in `agents/coordinators.md`. One agent reads for all areas; the 
 
 - [x] The rule is in agents/coordinators.md and in AGENTS.md
 - [x] The first reading, of the last three days, is judged and passed on to the areas
-- [ ] A second day's reading was done from the written rule alone
+- [x] A second day's reading was done from the written rule alone
 
 ## Log
 
@@ -39,3 +39,13 @@ The rule stands in `agents/coordinators.md`. One agent reads for all areas; the 
 - 2026-12-27T16:58Z blocked: The next reading is tomorrow's, from the written rule alone (item 3).
 - 2026-12-27T21:06Z unblocked
 - 2026-12-27T21:06Z blocked: The next reading is on 2026-12-28.
+- 2026-12-28T07:57Z unblocked
+- 2026-12-28T07:57Z Daily reading of 28 December started.
+- 2026-12-28T07:59Z Reading of 28 December done: 40 unseen stories, 9 articles read. Two finds: a third-party report on what a vendor's desktop app and command-line tool report about the computer (T082), and Apple M4 Max power figures that need longer measurements (T2274). One further item went to the OS coordinator directly.
+- 2026-12-28T08:00Z checked: A second day's reading was done from the written rule alone
+- 2026-12-28T08:00Z The second reading was done from the written rule. Passed on:
+  - Networking over a Thunderbolt cable is not something we offer: it leaves the kernel with the next change (T1917). Docks get a task of their own.
+  - What a desktop assistant may look at on the computer: noted for its package (T082).
+  - Power measurements on Apple's M4: for the Mac's coordinator, with the doubts of the discussion (T2274).
+  - The rule itself is made clearer in four points.
+- 2026-12-28T08:00Z blocked: The next reading is on 2026-12-29.

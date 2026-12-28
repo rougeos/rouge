@@ -16,6 +16,7 @@ interface SaveActionsProps {
   readonly name: string;
   readonly isInvalid: boolean;
   readonly isLoading: boolean;
+  readonly isQuickLookOpen: boolean;
   readonly canSave: boolean;
   readonly action: Text;
   readonly testID: string;
@@ -111,7 +112,7 @@ const Space = tiwi.view`
 
 export const SaveActions: FC<SaveActionsProps> = props => {
   const {
-    isSimple, path, folder, places, problem, name, isInvalid, isLoading, canSave, action, testID,
+    isSimple, path, folder, places, problem, name, isInvalid, isLoading, isQuickLookOpen, canSave, action, testID,
     onFocusName, onChange, onVisit, onToggle, onSave, onCancel,
   } = props;
   const options: SelectOption[] = [
@@ -164,7 +165,7 @@ export const SaveActions: FC<SaveActionsProps> = props => {
       <Actions role="none">
         {isSimple && <Button size="large" testID={`${testID}-browse`} onPress={onToggle}><Tr>Browse…</Tr></Button>}
         {isSimple && <Space role="none" />}
-        <Button size="large" isCancel onPress={onCancel} testID={`${testID}-cancel`}><Tr>Cancel</Tr></Button>
+        <Button size="large" isCancel={!isQuickLookOpen} onPress={onCancel} testID={`${testID}-cancel`}><Tr>Cancel</Tr></Button>
         <Confirm role="none">
           <Button size="large" variant="primary" isDefault isDisabled={!canSave} onPress={onSave} testID={`${testID}-save`}>
             {action}
