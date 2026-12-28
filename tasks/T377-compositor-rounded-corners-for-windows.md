@@ -5,7 +5,8 @@ status: in-progress
 owner: coordinator
 area: kit
 created: 2026-12-22
-updated: 2026-12-23T22:44Z
+updated: 2026-12-28T01:38Z
+blocked: The laptop: one look at rounded corners there, together with T431's trial. Everything else is on main.
 ---
 
 ## Goal
@@ -147,3 +148,4 @@ It is the look of every window on the first machine the owner tries.
 - 2026-12-23T21:58Z The one red line of corners_review (over a corner 9.35 ms, between 3.02 and 3.09 for the other two places) did not come back: 25 rounds on a hosted runner, none failed. In 3 of them every figure was about 8 ms in place of 4, with the cores free: the machine itself has two speeds.
   - The bound stays. A round over it is now taken again, twice at most: what a corner costs would be there in each of them. In the fifth tree.
 - 2026-12-23T22:44Z The check takes a round over its bound again, on main in 7460894b9.
+- 2026-12-28T01:38Z blocked: The laptop: one look at rounded corners there, together with T431's trial. Everything else is on main.

@@ -62,7 +62,8 @@ class Facts(dict):
 class VM:
     def __init__(self, disk, log, *, arch="x86_64", vars_file, code, secure_boot=False,
                  tpm_dir=None, memory=4096, extra_drives=(), accel="kvm", drive_opts="",
-                 uefi_vars_json=None, console_log=None, netdev_opts="", extra_args=(), cpu=None):
+                 uefi_vars_json=None, console_log=None, netdev_opts="", extra_args=(), cpu=None,
+                 usb=False):
         self.disk, self.log_path = disk, log
         self.arch, self.vars_file, self.code = arch, vars_file, code
         self.secure_boot, self.tpm_dir = secure_boot, tpm_dir
@@ -81,6 +82,9 @@ class VM:
         # More QEMU arguments, appended last: for example a display device
         # and a QMP socket for screenshots (integrity test G1).
         self.extra_args = list(extra_args)
+        # A USB controller, for disks that are plugged in and pulled out while
+        # it runs: plug() and unplug().
+        self.usb = usb
         # The CPU model; by default the host's, or QEMU's "max" when emulated.
         self.cpu = cpu
         self.buf = b""
@@ -145,12 +149,14 @@ class VM:
                      "-device", "virtconsole,chardev=con1"]
         args += ["-chardev", f"socket,id=ser0,path={sockpath},server=on,wait=on",
                  "-serial", "chardev:ser0"]
-        # QEMU's own control socket, for what_waits(): it works when the
-        # guest's shell is gone.
+        # QEMU's own control socket, for what_waits(), which works when the
+        # guest's shell is gone, and for qmp().
         self.monitor = os.path.join(work, f".qmp-{os.getpid()}-{id(self)}.sock")
         if os.path.exists(self.monitor):
             os.unlink(self.monitor)
         args += ["-qmp", f"unix:{self.monitor},server=on,wait=off"]
+        if self.usb:
+            args += ["-device", "qemu-xhci,id=plug,p2=8,p3=8"]
         args += self.extra_args
         self.logf = open(self.log_path, "ab")
         self.proc = subprocess.Popen(args, stdin=subprocess.DEVNULL)
@@ -252,6 +258,64 @@ class VM:
 
     def __exit__(self, *exc):
         self.stop()
+
+    # -- disks that come and go --------------------------------------------
+    def qmp(self, command, **arguments):
+        """One command of the machine's monitor (QMP); what it returned. An
+        error of QEMU's is a RuntimeError with its text."""
+        with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as s:
+            s.settimeout(30)
+            s.connect(self.monitor)
+            with s.makefile("rw") as f:
+                f.readline()  # the greeting
+                for name, args in (("qmp_capabilities", {}), (command, arguments)):
+                    f.write(json.dumps({"execute": name, "arguments": args}) + "\n")
+                    f.flush()
+                    while True:  # events come in between
+                        r = json.loads(f.readline())
+                        if "return" in r or "error" in r:
+                            break
+        if "error" in r:
+            raise RuntimeError(f"{command}: {r['error'].get('desc')}")
+        return r["return"]
+
+    def plug(self, name, image, *, serial, read_only=False, write_rate=None, bad_sector=None, disc=False):
+        """Plug a USB stick in: IMAGE (raw) with that serial number. With
+        WRITE_RATE it takes no more than so many bytes a second; writing to
+        BAD_SECTOR fails. DISC: a drive for optical discs, with IMAGE in it.
+        Needs usb=True."""
+        disk = {"driver": "raw", "read-only": read_only,
+                "file": {"driver": "file", "filename": image, "read-only": read_only}}
+        if bad_sector:
+            disk = {"driver": "blkdebug", "image": disk, "inject-error": [
+                {"event": "none", "iotype": "write", "sector": bad_sector, "errno": 5, "once": False}]}
+        if write_rate:
+            self.qmp("object-add", **{"qom-type": "throttle-group", "id": f"{name}-rate",
+                                      "limits": {"bps-write": write_rate}})
+            disk = {"driver": "throttle", "throttle-group": f"{name}-rate", "read-only": read_only, "file": disk}
+        self.qmp("blockdev-add", **{"node-name": name, **disk})
+        if disc:
+            self.qmp("device_add", driver="usb-bot", id=f"{name}-usb", bus="plug.0", serial=serial)
+            self.qmp("device_add", driver="scsi-cd", id=f"{name}-disc", bus=f"{name}-usb.0", drive=name)
+            self.qmp("qom-set", path=f"/machine/peripheral/{name}-usb", property="attached", value=True)
+            return
+        self.qmp("device_add", driver="usb-storage", id=f"{name}-usb", bus="plug.0", drive=name,
+                 serial=serial, removable=True)
+
+    def unplug(self, name, *, write_rate=None):
+        """Pull it out, without a word to the system in the machine."""
+        self.qmp("device_del", id=f"{name}-usb")
+        for _ in range(100):  # the drive is let go a moment after the device
+            try:
+                self.qmp("blockdev-del", **{"node-name": name})
+                break
+            except RuntimeError as e:
+                last = e
+                time.sleep(0.1)
+        else:
+            raise last
+        if write_rate:
+            self.qmp("object-del", id=f"{name}-rate")
 
     # -- console ----------------------------------------------------------
     def text(self):

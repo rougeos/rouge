@@ -475,11 +475,13 @@ fn answer_of(r: &Res<()>) -> Answer {
     let is = |kind: &str| e.starts_with(kind);
     if is(steps::BAD_PASSWORD) {
         Answer::Wrong(0)
-    } else if is("Busy") {
+    } else if space::passes(e) {
+        // A lock, or a resize or balance of the folder's file system: a try a
+        // little later gets past it.
         Answer::Busy
     } else if *e == turns::NO_MEMORY {
         Answer::Unavailable("memory")
-    } else if is(steps::IMAGE_MISMATCH) || is(steps::NOT_LUKS) || is(steps::NOT_AN_IMAGE) {
+    } else if is(steps::IMAGE_MISMATCH) || is(steps::NOT_LUKS) || is(steps::NOT_AN_IMAGE) || is(space::IMAGE_UNSAFE) {
         Answer::Unavailable("image")
     } else if is(steps::NEEDS_REPAIR) {
         Answer::Unavailable("repair")
@@ -1202,10 +1204,12 @@ fn tell_session(dir: &Path, name: &str, (uid, gid): (u32, u32), lost: Option<boo
     }
 }
 
-/// The session's file taken away: at a sign-out, a wipe and a creation.
+/// The session's files taken away: at a sign-out, a wipe and a creation.
 fn forget_notice(name: &str, uid: u32) {
-    if let Err(e) = answer::forget(Path::new(answer::NOTICES), uid) {
-        rouge_peer::log!("{name}: the notice for the session: {e}");
+    for dir in [answer::NOTICES, answer::ANSWERS] {
+        if let Err(e) = answer::forget(Path::new(dir), uid) {
+            rouge_peer::log!("{name}: the notice for the session: {dir}: {e}");
+        }
     }
 }
 
@@ -1816,7 +1820,8 @@ fn boot_ms() -> u64 {
 /// the disk does, so it is made before the files' lock is taken, and only here.
 /// A request never waits for one.
 fn commit_and_publish() {
-    space::commit_changes();
+    // A commit that failed leaves the figures marked as lacking a change.
+    let _ = space::commit_changes();
     publish();
     keyboards_again();
 }
@@ -2108,6 +2113,11 @@ fn log_end(op: &str, user: &str, t0: Instant, started: u128, resp: &Value) {
     util::log_line("ops.log", &log.to_string());
 }
 
+/// Whether this is the `signout-all` of the unit's stop.
+fn stops_the_service(req: &Value) -> bool {
+    req["op"] == "signout-all" && req["stop"] == true
+}
+
 fn serve_one(mut stream: UnixStream) {
     let mut line = Vec::with_capacity(REQUEST_MAX);
     if !read_request(&mut stream, &mut line) {
@@ -2133,6 +2143,10 @@ fn serve_one(mut stream: UnixStream) {
             // The stop's own request is not one that a stop waits for.
             answering = (op != "signout-all").then(under_way);
             all_out = (op == "signout-all").then(space::SigningAllOut::begin);
+            if stops_the_service(&req) {
+                // Nothing more is opened after its answer either.
+                space::SigningAllOut::for_good();
+            }
             log_start(&op, &user, started);
             let r = if op == "room" && trailing {
                 // A protocol error, however the reads were grouped: nothing
@@ -2279,6 +2293,78 @@ pub fn run() {
 mod tests {
     use super::*;
 
+    // Task T1988: the log's reader goes away in the middle of a change, and the
+    // change is finished. The service itself, built as the image builds it (a
+    // panic ends it), its log a stream socket as the journal's is.
+    #[test]
+    #[ignore = "needs root and the program beside the tests (accounts-root.yml)"]
+    fn a_change_is_finished_with_nobody_reading_the_log() {
+        use std::io::{BufRead, BufReader, Read, Write};
+        let program = std::env::current_exe().unwrap().with_file_name("rouge-accounts");
+        assert!(program.is_file(), "{} is not there", program.display());
+        // A mount namespace of its own, with nothing of the machine's in the
+        // service's folders. The change: the wipe of a record that cannot be
+        // read, which the service says in its log before it removes it.
+        let script = "mount -t tmpfs tmpfs /run && mount -t tmpfs tmpfs /var/lib && \
+            mkdir -p /var/lib/rouge/area/accounts/users /var/lib/rouge/homes && \
+            printf x > /var/lib/rouge/area/accounts/users/ghost.json && exec \"$0\" serve";
+        let (log, theirs) = UnixStream::pair().unwrap();
+        let mut service = std::process::Command::new("unshare")
+            .args(["-m", "--propagation", "private", "sh", "-c", script])
+            .arg(&program)
+            .stderr(std::os::fd::OwnedFd::from(theirs))
+            .spawn()
+            .unwrap();
+        // Ended whatever the test finds.
+        struct End<'a>(&'a mut std::process::Child);
+        impl Drop for End<'_> {
+            fn drop(&mut self) {
+                let _ = self.0.kill();
+                let _ = self.0.wait();
+            }
+        }
+        let inside = format!("/proc/{}/root", service.id());
+        let mut service = End(&mut service);
+        let mut log = BufReader::new(log);
+        let mut said = String::new();
+        while !said.contains("listening on") {
+            assert!(log.read_line(&mut said).unwrap() > 0, "the service did not start: {said}");
+        }
+        let connect = || {
+            let s = UnixStream::connect(format!("{inside}{}", util::SOCKET)).unwrap();
+            s.set_read_timeout(Some(Duration::from_secs(30))).unwrap();
+            s
+        };
+        let answer = |mut s: UnixStream| {
+            let mut answer = String::new();
+            s.read_to_string(&mut answer).unwrap();
+            serde_json::from_str::<Value>(&answer).unwrap_or_else(|e| panic!("no answer ({e}): {answer:?}"))
+        };
+        let ask = |request: &str| {
+            let mut s = connect();
+            s.write_all(format!("{request}\n").as_bytes()).unwrap();
+            answer(s)
+        };
+        // It is past what it says as it starts.
+        assert_eq!(ask(r#"{"op":"ping"}"#)["ok"], true);
+        let mut change = connect();
+        change.write_all(br#"{"op":"wipe","user":"ghost"}"#).unwrap();
+        // The reader of the log goes away, with the request on its way.
+        drop(log);
+        change.write_all(b"\n").unwrap();
+        let mut done = String::new();
+        change.read_to_string(&mut done).unwrap();
+        if done.is_empty() {
+            std::thread::sleep(Duration::from_millis(200));
+            panic!("no answer; the service ended: {:?}", service.0.try_wait());
+        }
+        let done: Value = serde_json::from_str(&done).unwrap();
+        assert_eq!(done["ok"], true, "{done}");
+        assert!(!Path::new(&format!("{inside}{AREA}/users/ghost.json")).exists(), "the record is still there");
+        assert_eq!(ask(r#"{"op":"ping"}"#)["ok"], true, "the service is gone");
+        drop(service);
+    }
+
     // Task T2027: what the service's stop waits for, and for how long.
     #[test]
     fn a_stop_waits_for_what_had_begun_and_no_longer_than_its_limit() {
@@ -2397,6 +2483,8 @@ mod tests {
             (format!("{}: crypt_load", steps::NOT_LUKS), Unavailable("image")),
             (format!("{}: ann.home is a link", steps::NOT_AN_IMAGE), Unavailable("image")),
             (steps::NEEDS_REPAIR.to_string(), Unavailable("repair")),
+            (format!("{}: the image shares its blocks with another file", space::IMAGE_UNSAFE), Unavailable("image")),
+            ("an exclusive operation (balance) is under way on the folder's file system".to_string(), Busy),
             ("ann: no such account".to_string(), Unavailable("account")),
             ("open ann.home: Input/output error".to_string(), Unavailable("error")),
         ] {
@@ -2454,6 +2542,21 @@ mod tests {
         let l = answer::images(&dir, &names, &mut |_, _| answer::Now::Closed).unwrap();
         assert!(l.iter().any(|i| i.file == "bad.home" && i.user.as_deref() == Some("bad")), "{l:?}");
         std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    // Task T178: after the stop's `signout-all` has been answered, the service
+    // still opens nothing.
+    #[test]
+    fn the_stops_sign_out_of_everyone_holds_until_the_service_ends() {
+        assert!(!stops_the_service(&serde_json::json!({"op": "signout-all", "stop": false})));
+        assert!(!stops_the_service(&serde_json::json!({"op": "signout", "stop": true})));
+        assert!(stops_the_service(&serde_json::json!({"op": "signout-all", "stop": true})));
+        space::SigningAllOut::for_good();
+        let held = space::signing_all_out();
+        // Taken back, for the tests that share this process.
+        drop(space::SigningAllOut);
+        assert!(held);
+        assert!(include_str!("../own/rouge-accounts.service").contains("\nExecStop=/usr/bin/rouge-accounts signout-all stop\n"));
     }
 
     #[test]

@@ -5,7 +5,8 @@ status: in-progress
 owner: t2213-image-looks
 area: kit
 created: 2026-12-27
-updated: 2026-12-27T23:33Z
+updated: 2026-12-28T01:13Z
+blocked: Waiting on the base, nothing to do meanwhile: the pack's second run on the test PC, and overlay-surfaces landing on main (then the line in test-hooks.test.mjs).
 ---
 
 ## Goal
@@ -44,3 +45,4 @@ A look happens once; a line in the image's tests holds at every landing. The bas
 - 2026-12-27T23:33Z checked: The tasks that waited for them are closed or say what was found
 - 2026-12-27T23:33Z Accepted, with the head 39218efdb for the base's sixteenth. The five tasks: T2093, T661 and T1016 are closed; T361 and T714 have their look on the image, and what is left of each is back in the queue.
   - Left here: the pack's second run on the test computer, and the line about the module's features once the base has them on main.
+- 2026-12-28T01:13Z blocked: Waiting on the base, nothing to do meanwhile: the pack's second run on the test PC, and overlay-surfaces landing on main (then the line in test-hooks.test.mjs).

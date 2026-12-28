@@ -5,7 +5,7 @@ status: in-progress
 owner: t1864-desktop-database
 area: kit
 created: 2026-12-27
-updated: 2026-12-27T23:38Z
+updated: 2026-12-28T01:02Z
 ---
 
 ## Goal
@@ -77,3 +77,5 @@ Today only the notifications and Do Not Disturb are in SQLite. The rest is read 
   - No further value moves until the coordinator has seen which tables would come next.
 - 2026-12-27T23:38Z Read whole and joined into the forty-seventh. Whole run 52184945576 passed on both processor types; macOS not run, no Rust changed.
   - The next live value is the battery, with the bar's battery menu (T2223).
+- 2026-12-28T01:02Z The second step is on main with 1df86d3c0: the sound output's volume and mute come from the desktop's database. The whole run 52196525433 was read job by job on both processor types and macOS, with none red; the desktop's own run 52194160182 too.
+  - Next is the battery, with its menu (T2223).
