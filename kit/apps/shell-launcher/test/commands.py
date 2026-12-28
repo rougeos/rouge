@@ -39,7 +39,7 @@ from painter import ask, wait_for  # noqa: E402
 APP = os.path.join(KIT, "packages", "components", "test", "app", "dist", "exportedMenus.mjs")
 READER = next((p for p in (os.path.join(KIT, "target", "addon", "rouge-menus"), os.path.join(KIT, "system", "target", "release", "rouge-menus")) if os.access(p, os.X_OK)), None)
 WRITER, ONCE = "org.example.Writer", "org.example.Once"
-APPS = ["org.example.Files", ONCE, "org.example.Settings", "org.example.TaskManager", WRITER]
+APPS = ["org.example.Files", "org.example.Settings", "org.example.TaskManager", ONCE, WRITER]
 END = 107
 # How long something that must not come is waited for.
 QUIET_S = 0.5

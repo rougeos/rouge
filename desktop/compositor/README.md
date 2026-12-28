@@ -2169,8 +2169,8 @@ What a client can and cannot do today:
     ready for the next time.
   - It shows the apps, or the list of shortcuts (T741): Command-? opens it with that. While it is open
     each of the two keys goes to its own from the other, and puts its own away. The feed says what it is
-    to show (`launcherView`), and the piece draws it. Kept, it is drawn with the apps, so the list comes
-    with the panel's next picture, or 50 ms later as it is; a key pressed meanwhile brings it at once and is
+    to show (`launcherView`), and the piece draws it and says so. Kept, it is drawn with the apps, so the list
+    comes once it is drawn, or 50 ms later as it is; a key pressed meanwhile brings it at once and is
     the panel's. The question mark is found by what the key types, on any layout that has one.
   - The key again, a press outside, the shell, the end of its process and another surface that takes
     the keyboard exclusively (a system prompt) close it, and its popups with it. The press outside does

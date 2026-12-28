@@ -3,7 +3,7 @@
 // They are read once, as the panel opens. The list of shortcuts is made of them, so for that they are read
 // earlier: as the compositor says that the panel will show the list. They go as the panel closes.
 import { hasFrontMenus, readFrontMenus, watchAppMenus, type ReadAppMenu } from "@rouge-kit/shell-app-menus";
-import { watchLauncher, watchLauncherView, type LauncherEvent, type LauncherView } from "@rouge-kit/shell-feed";
+import { watchLauncher, watchLauncherView, type LauncherEvent, type ToldLauncherView } from "@rouge-kit/shell-feed";
 
 const listeners = new Set<() => void>();
 let isWatching = false;
@@ -53,8 +53,8 @@ function start(): void {
     isOpen = event === "opened" || (event === "wanted" && isOpen);
     look();
   };
-  const seeView = (view: LauncherView | undefined) => {
-    isListNext = view === "shortcuts";
+  const seeView = (told: ToldLauncherView | undefined) => {
+    isListNext = told?.view === "shortcuts";
     look();
   };
   seeView(watchLauncherView(seeView).now);

@@ -10,12 +10,14 @@
 // where the graphics driver has nothing kept (T1046). So the panel, which nobody sees yet, is made
 // once the program's first frame is on the screen: the bar's.
 //
-// At the key of the list of shortcuts the compositor shows the panel with its next picture, or 50 ms later as
-// it is. So the list is drawn once the menus it is made of are read, and an app that is slow to say them is not
-// waited for.
+// At the key of the list of shortcuts the compositor shows the panel once it is told that the list is drawn, or
+// 50 ms later as it is. So the list is drawn once the menus it is made of are read, and an app that is slow to
+// say them is not waited for.
 import { useCallback, useEffect, useState } from "react";
-import { controller, notifyOnNextCommit } from "@rouge-kit/react";
-import { goToLauncherView, watchLauncher, watchLauncherView, type LauncherEvent, type LauncherView } from "@rouge-kit/shell-feed";
+import { controller, notifyOnNextCommit, surfacesHanded } from "@rouge-kit/react";
+import {
+  goToLauncherView, sayLauncherDrawn, watchLauncher, watchLauncherView, type LauncherEvent, type LauncherView, type ToldLauncherView,
+} from "@rouge-kit/shell-feed";
 import { onceFrontIsRead } from "./frontMenus.ts";
 
 //
@@ -79,15 +81,15 @@ export const useLauncherSurface = controller(function useLauncherSurface(): Laun
     };
   }, []);
 
-  const [view, setView] = useState<LauncherView | undefined>(undefined);
+  const [told, setTold] = useState<ToldLauncherView | undefined>(undefined);
   useEffect(() => {
     let stopWaiting = () => {};
-    const see = (next: LauncherView) => {
+    const see = (next: ToldLauncherView) => {
       stopWaiting();
-      if (next === "shortcuts") {
-        stopWaiting = onceFrontIsRead(READ_WITHIN, () => setView(next));
+      if (next.view === "shortcuts") {
+        stopWaiting = onceFrontIsRead(READ_WITHIN, () => setTold(next));
       } else {
-        setView(next);
+        setTold(next);
       }
     };
     const { now, stop } = watchLauncherView(see);
@@ -100,7 +102,21 @@ export const useLauncherSurface = controller(function useLauncherSurface(): Laun
     };
   }, []);
 
+  useEffect(() => {
+    let isCurrent = true;
+    if (told && isKept) {
+      void surfacesHanded().then(({ isHanded }) => {
+        if (isHanded && isCurrent) {
+          sayLauncherDrawn(told.number);
+        }
+      });
+    }
+    return () => {
+      isCurrent = false;
+    };
+  }, [told, isKept]);
+
   const close = useCallback(() => setIsReady(false), []);
 
-  return { isKept, isReady, view: view ?? "apps", close, goTo: view === undefined ? undefined : goToLauncherView };
+  return { isKept, isReady, view: told?.view ?? "apps", close, goTo: told && goToLauncherView };
 });

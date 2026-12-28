@@ -61,9 +61,11 @@
 //!   shortcuts at Command-?. The feed says which (`"launcherView"`), and the piece
 //!   draws it. Each key goes to its own from the other one, and puts its own away;
 //!   the piece's button goes to the other: `{"launcher":"open","view":"shortcuts"}`.
-//!   Kept, the panel is always drawn with the apps. So at Command-? it is shown with
-//!   its next picture, or `PICTURE` later as it is. A key meanwhile is the panel's: it
-//!   is shown before the key goes on.
+//!   Kept, the panel is always drawn with the apps. So at Command-? it is shown once
+//!   the piece has drawn the list, or `PICTURE` later as it is. A key meanwhile is the
+//!   panel's: it is shown before the key goes on. The piece says which picture is there,
+//!   `{"launcher":"drawn","n":4}` with the number (`"launcherViews"`) that it was told with
+//!   the view: another picture may come before, as the caret goes with the keyboard.
 //! - **A timer that cannot be set:** the key does not wait then, and the kept
 //!   panel's callbacks come with its next commit. Both are said in the log.
 
@@ -243,8 +245,11 @@ pub struct Launcher {
     openings: u64,
     /// What it shows or is to show: the apps, while it is kept and no key waits.
     view: View,
-    /// It has drawn nothing since that became another.
-    is_stale: bool,
+    /// How often that became another; the newest of these the piece says it has drawn, and the
+    /// newest that counts, as its picture is here or was seen without.
+    views: u64,
+    said: u64,
+    drew: u64,
     turns: Option<Turns>,
     /// What its last commit asked for and had.
     asked: Size<i32, Logical>,
@@ -279,7 +284,9 @@ impl Default for Launcher {
             is_open: false,
             openings: 0,
             view: View::Apps,
-            is_stale: false,
+            views: 0,
+            said: 0,
+            drew: 0,
             turns: None,
             asked: Size::default(),
             had_buffer: false,
@@ -311,10 +318,21 @@ impl Launcher {
     }
 
     /// How the feed says it: whether the panel is on the screen, how often it
-    /// came there, and what it is to show. (A state that was over before its line
-    /// was sent is seen in the count.)
-    pub fn told(&self) -> (&'static str, u64, View) {
-        (if self.is_open { "opened" } else { "closed" }, self.openings, self.view)
+    /// came there, what it is to show and the number of that. (A state that was over
+    /// before its line was sent is seen in the count.)
+    pub fn told(&self) -> (&'static str, u64, View, u64) {
+        (if self.is_open { "opened" } else { "closed" }, self.openings, self.view, self.views)
+    }
+
+    /// The piece has not drawn what it is to show.
+    fn is_stale(&self) -> bool {
+        self.drew < self.views
+    }
+
+    fn is_to_show(&mut self, view: View) -> bool {
+        let is_another = std::mem::replace(&mut self.view, view) != view;
+        self.views += u64::from(is_another);
+        is_another
     }
 
     /// Which opening of the panel this is, while it is on the screen.
@@ -445,7 +463,6 @@ impl Comp {
         let has = has_buffer(surface);
         let had = std::mem::replace(&mut self.launcher.had_buffer, has);
         self.launcher.asked = l.cached_state().size;
-        self.launcher.is_stale = false;
         if self.launcher.is_open {
             if self.launcher_is_ready() {
                 in_the_middle(surface, self.launcher_size());
@@ -467,7 +484,7 @@ impl Comp {
             crate::shell::layer_committed(self, i, l.namespace(), first, has, None);
         }
         self.opening_pictured();
-        if !self.launcher_turned() && !self.launcher_answer() && !self.launcher_comes_back() {
+        if !self.launcher_answer() && !self.launcher_comes_back() {
             self.launcher_call();
         }
         true
@@ -481,6 +498,10 @@ impl Comp {
         let Some(w) = self.launcher_waits_no_more() else { return false };
         if self.launcher_is_kept_out() {
             self.launcher_is_to_show(View::Apps);
+            return false;
+        }
+        if self.launcher.is_stale() {
+            self.launcher_turns(w.key_us);
             return false;
         }
         tracing::info!("the launcher opens {} ms after its key", w.since.elapsed().as_millis());
@@ -568,9 +589,31 @@ impl Comp {
 
     /// What the panel shows, or is to show: the piece is told, and draws it.
     fn launcher_is_to_show(&mut self, view: View) {
-        if std::mem::replace(&mut self.launcher.view, view) != view {
-            self.launcher.is_stale = true;
+        if self.launcher.is_to_show(view) {
             self.feed_launcher();
+        }
+    }
+
+    /// The piece says that it has drawn the view it was told with this number.
+    pub fn launcher_drew(&mut self, n: u64) {
+        if n <= self.launcher.views {
+            self.launcher.said = n;
+        }
+    }
+
+    /// Once a turn of the loop, after all that came in it: what the piece says counts once its
+    /// picture is here, and a panel that waits for it opens.
+    pub fn launcher_turn(&mut self) {
+        if self.launcher.said <= self.launcher.drew {
+            return;
+        }
+        let client = self.launcher_piece().and_then(|i| self.shell[i].client.as_ref());
+        if client.is_some_and(|c| self.held.has(c)) {
+            return;
+        }
+        self.launcher.drew = self.launcher.said;
+        if !self.launcher.is_stale() {
+            self.launcher_turned();
         }
     }
 
@@ -604,7 +647,7 @@ impl Comp {
         // Before the keyboard is given back: it is the panel's next.
         if !was_waiting && is_ready && self.buttons_down.is_empty() {
             self.launcher_is_to_show(view);
-            return if self.launcher.is_stale { self.launcher_turns(time.micros()) } else { self.launcher_open(Some(time.micros())) };
+            return if self.launcher.is_stale() { self.launcher_turns(time.micros()) } else { self.launcher_open(Some(time.micros())) };
         }
         self.opening_over("the launcher's key");
         if was_waiting {
@@ -617,7 +660,7 @@ impl Comp {
         }
     }
 
-    /// The panel is shown with its next picture, or `PICTURE` later as it is.
+    /// The panel is shown once the piece has drawn its view, or `PICTURE` later as it is.
     fn launcher_turns(&mut self, key_us: u64) {
         let timer = self.handle.insert_source(Timer::from_duration(self.launcher.picture), |_, _, state| {
             // (This timer ends by itself.)
@@ -635,12 +678,12 @@ impl Comp {
         }
     }
 
-    /// Its picture is there, or a key comes that is the panel's: whether it waited for that.
-    pub fn launcher_turned(&mut self) -> bool {
-        let Some(t) = self.launcher.turns.take() else { return false };
-        self.handle.remove(t.timer);
-        self.launcher_open_turned(t.key_us);
-        true
+    /// Its picture is there, or a key comes that is the panel's: a panel that waited for it opens.
+    pub fn launcher_turned(&mut self) {
+        if let Some(t) = self.launcher.turns.take() {
+            self.handle.remove(t.timer);
+            self.launcher_open_turned(t.key_us);
+        }
     }
 
     fn launcher_open_turned(&mut self, key_us: u64) {
@@ -664,6 +707,7 @@ impl Comp {
         let s = &mut self.launcher;
         (s.is_open, s.key_us, s.is_queued, s.frames) = (true, key_us, false, 0);
         s.openings += 1;
+        s.drew = s.views;
         self.feed_launcher();
         self.layers_changed();
     }
@@ -682,7 +726,7 @@ impl Comp {
         let s = &mut self.launcher;
         (s.is_open, s.key_us, s.is_queued, s.frames) = (false, None, false, 0);
         // (Told with the rest, below.)
-        s.is_stale |= std::mem::take(&mut s.view) != View::Apps;
+        s.is_to_show(View::Apps);
         self.end_menus_of(l.wl_surface());
         // The ones with no grab: nothing else ends them.
         let popups: Vec<_> = PopupManager::popups_for_surface(l.wl_surface()).map(|(p, _)| p).collect();

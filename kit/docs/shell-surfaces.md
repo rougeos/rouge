@@ -422,8 +422,9 @@ surface's `name`; its piece file then says `launcher = <the app's id>.<name>`.
 - `openLauncher()` opens the panel for a press on a button of the program's own, the dock's (T780). The compositor takes the word once for a press, and only for one on a surface of this program.
 - The panel shows one of two (T741): the apps at Command-Space, or the list of shortcuts at Command-?. Which is the
   compositor's to say, before the panel is on the screen and while it is: `watchLauncherView`. Away, it is always
-  the apps, drawn and ready. At the list's key the compositor waits for the panel's next picture, 50 ms at the most. So the
-  app draws the list in one go, with the shortcuts of the app in front in it.
+  the apps, drawn and ready. At the list's key the compositor waits until the app says that the list is drawn
+  (`sayLauncherDrawn`, once `surfacesHanded` has answered), 50 ms at the most. So the app draws the list in one go, with
+  the shortcuts of the app in front in it.
 - `goToLauncherView(view)` goes to the other one, for a press on the panel's own button. It counts as `openLauncher` does.
 - `askForLauncher(opening)` asks for the panel back, to say that an app started from it did not open.
   `opening` is what `launcherOpening()` gave as the app was started. The compositor shows the panel only

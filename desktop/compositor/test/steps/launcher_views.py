@@ -55,8 +55,20 @@ def step(hc, renderer, target, work):
         of = lambda: hc.pixel(hc.png_rgba(hc.ask(ctl, {"cmd": "picture"})["png"])[2], hc.SIZE[0] // 2, hc.SIZE[1] // 2)
         return bool(hc.wait_for(lambda: hc.close(of(), color), 2))
 
-    def draws(color):
+    def paints(color):
         bar(f"layer-draw {PANEL} 200 120 {'%02x%02x%02x' % color}")
+
+    def says(n=None):
+        """That the view it was told last is drawn."""
+        lines = [json.loads(l) for l in json.loads(bar("feed"))["lines"]]
+        n = next(l["launcherViews"] for l in reversed(lines) if "launcherViews" in l) if n is None else n
+        bar("feed-write " + (json.dumps({"launcher": "drawn", "n": n}) + "\n").encode().hex())
+        # (Read by the time the next question is answered.)
+        now()
+
+    def draws(color):
+        paints(color)
+        says()
 
     def opens(within):
         t = time.monotonic()
@@ -109,6 +121,19 @@ def step(hc, renderer, target, work):
         apps_key()
         say(now() == (True, "apps", False), f"and at once when they are: {now()}")
         apps_key()
+
+        # Another picture comes before it: the caret that went with the keyboard.
+        list_key()
+        paints(APPS)
+        time.sleep(0.1)
+        early = now()
+        says(0)
+        old = now()
+        draws(LIST)
+        say(early == old == (False, "shortcuts", True) and now() == (True, "shortcuts", False) and shows(LIST),
+            f"a picture that is not said to be the list is not taken for it: {early}, an older one said {old}, then {now()}")
+        list_key()
+        draws(APPS)
 
         # A piece that draws nothing.
         list_key()
@@ -167,12 +192,18 @@ def step(hc, renderer, target, work):
         bar(f"layer-unmap {PANEL}")
         list_key()
         waits = now()
+        bar(f"layer-map {PANEL} 200 120 cc2222")
+        draws(LIST)
+        say(waits == (False, "shortcuts", False) and opens(2) and now()[1] == "shortcuts" and shows(LIST), f"with no panel yet the list's key waits for it: {waits}, {now()}")
+        list_key()
+        bar(f"layer-unmap {PANEL}")
+        list_key()
         apps_key()
         other = now()
-        list_key()
-        bar(f"layer-map {PANEL} 200 120 2244cc")
-        say(waits == (False, "shortcuts", False) and other == (False, "apps", False) and opens(2) and now()[1] == "shortcuts", f"with no panel yet the last key counts: {waits}, {other}, {now()}")
-        list_key()
+        bar(f"layer-map {PANEL} 200 120 cc2222")
+        says()
+        say(other == (False, "apps", False) and opens(2) and now()[1] == "apps", f"and the last key counts: {other}, {now()}")
+        apps_key()
 
         # Locked: nothing.
         hc.ask(ctl, {"cmd": "lock"})
