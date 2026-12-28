@@ -284,14 +284,6 @@
       "state": "draft",
       "translation": "답을 기다리는 질문이 있습니다. Control-Command-N을 누르면 그곳으로 이동합니다."
     },
-    "2uq3pJ7c": {
-      "source": "A question is waiting.",
-      "where": [
-        "src/questions.tsx:76"
-      ],
-      "state": "draft",
-      "translation": "답을 기다리는 질문이 있습니다."
-    },
     "WD58TDgr": {
       "source": "The publisher of this app isn’t confirmed.",
       "where": [

@@ -284,14 +284,6 @@
       "state": "draft",
       "translation": "有一个问题等待回答。按 Control-Command-N 可前往。"
     },
-    "2uq3pJ7c": {
-      "source": "A question is waiting.",
-      "where": [
-        "src/questions.tsx:76"
-      ],
-      "state": "draft",
-      "translation": "有一个问题等待回答。"
-    },
     "WD58TDgr": {
       "source": "The publisher of this app isn’t confirmed.",
       "where": [
