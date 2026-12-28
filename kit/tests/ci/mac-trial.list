@@ -1,0 +1,10 @@
+# What this branch tries: see mac-trial beside this file. T1118: zoom_jump.py's cases on macOS, by fingers
+# and keys posted through the system, and the owner's findings of T643 as before (zoom_mac.py).
+patches=(free-pan-goes-on-after-a-jump.patch)
+keep=()
+parts() {
+  bundle zoomJump.tsx zoomJump.mjs
+  bundle zoomTrial.tsx zoomTrial.mjs
+  part zoom.mac.jump 1100 env ZOOM_SEQUENCES=80 python3 kit/packages/components/test/zoom_mac_jump.py
+  part zoom.mac 420 python3 kit/packages/components/test/zoom_mac.py
+}
