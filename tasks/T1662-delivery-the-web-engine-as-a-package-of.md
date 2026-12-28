@@ -5,7 +5,7 @@ status: in-progress
 owner: t1662-web-engine
 area: os
 created: 2026-12-26
-updated: 2026-12-28T07:57Z
+updated: 2026-12-28T11:19Z
 parent: T1656
 ---
 
@@ -62,3 +62,8 @@ Its branch is the number of the interface between the framework and the engine, 
 - 2026-12-28T06:47Z Translations alone (the coordinator's question): an update of them says update and then restart for that app and no other; held in the service's test, seen red with translations left out of the start's note. It is wanted: the folder has no lock file, so an update empties it under the open app. DL7 and DL8 written, run 52238388284.
 - 2026-12-28T07:12Z Run 52238388284: DL6 passed, DL7 and DL8 not reached, by a fault of the test itself (a command with no file yet read the console). Repaired and pushed again.
 - 2026-12-28T07:57Z Run 52245793883: DL7 red for real: the app starts and no page comes, no engine process, no window; why is not yet known. Test now gathers that; run started. DL8 rests on DL7's open app, so not judged.
+- 2026-12-28T08:38Z DL7's cause: the stand-in Platform lacked libdl.so.2 (engine never loaded) and any Vulkan driver (an app with a web view then shows no window at all: for Kit, told). Both given to the stand-in; run started.
+- 2026-12-28T09:12Z Run 52258544925: the page IS drawn by the engine out of the extension (first picture 477 ms); DL6 and all of DL8 pass. DL7 still red on three checks: a dev app lay over the window (seen in the screenshot), and no engine process was found by name. Fixed the first, gathering the second; run started.
+- 2026-12-28T10:25Z Runs 52263711951 and 52269601085: with a software graphics driver the window shows (480x560) and the screen has the page's colour; the page's process is found by its parent and killed, the app stays. Left: DL7 read the window too early and the screen after the app was closed; fixed, run 52275431729 started.
+- 2026-12-28T11:02Z DL6, DL7, DL8 green on 2cc933bdc (run 52275431729), reported for the seventeenth. Now: a run with both planted faults, to see DL7 and DL8 red.
+- 2026-12-28T11:19Z The page is drawn by the engine out of its own package, a page that crashes leaves the app, and a newer engine arrives under an open app: all three green on an image. It is in the seventeenth joint branch.

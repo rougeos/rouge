@@ -10,9 +10,10 @@
 // items that need the base system (sound, Bluetooth; T197), before the battery at the end.
 // The clock opens the Control Center (apps/shell-controls), where the compositor can make room. The
 // two rows are laid out to take them.
-import type { FC, ReactNode } from "react";
+import { useContext, useEffect, useState, type FC, type ReactNode } from "react";
 import { Row } from "@rouge-kit/components";
 import { t } from "@rouge-kit/intl";
+import { addKeyListener, SurfaceContext } from "@rouge-kit/react";
 import { useDesktopEdge } from "@rouge-kit/shell-controls/edge";
 import { useDoNotDisturb, useHasNewNotices } from "@rouge-kit/shell-notices";
 import { tiwi } from "@rouge-kit/style";
@@ -21,6 +22,7 @@ import { BatteryStatus } from "./batteryStatus.tsx";
 import { Clock } from "./clock.tsx";
 import { DesktopDots } from "./desktopDots.tsx";
 import { FocusedAppName } from "./focusedAppName.tsx";
+import { SessionWaitingItem } from "./sessionWaitingItem.tsx";
 import { SystemMenu } from "./systemMenu.tsx";
 import { WifiStatus } from "./wifiStatus.tsx";
 
@@ -42,6 +44,10 @@ interface TopBarProps {
   /** The base system's status items, before the battery. None on the screen yet: the canvas puts
    *  a few of the icon set's there to judge the scale of the status icons. */
   readonly status?: ReactNode;
+  /** Previews only: the system menu drawn open. */
+  readonly isSystemMenuOpen?: boolean;
+  /** The key into the bar (T1790): each new number above 0 opens or closes the system menu. */
+  readonly systemMenuRequest?: number;
 }
 
 //
@@ -80,18 +86,28 @@ const End = tiwi(Row)`
 //
 
 export const TopBar: FC<TopBarProps> = props => {
-  const { shape, status } = props;
+  const { shape, status, isSystemMenuOpen, systemMenuRequest } = props;
   const { isAvailable, isWanted, toggle } = useDesktopEdge();
   const { isOn: isDoNotDisturb } = useDoNotDisturb();
   const hasNewNotices = useHasNewNotices();
+  // The key into the bar, Control-Escape: the compositor gives the bar the keyboard and then the
+  // key (desktop/compositor/src/menu_key.rs). Only on a surface of its own, not in a preview.
+  const surface = useContext(SurfaceContext);
+  const [keyRequest, setKeyRequest] = useState(0);
+  useEffect(() => surface ? addKeyListener((key) => {
+    if (key.ctrl && !key.repeat && key.key === "Escape") {
+      setKeyRequest((n) => n + 1);
+    }
+  }, surface) : undefined, [surface]);
 
   return (
     <Band role="group" aria-label={t`Menu bar`} testID="menu-bar" takesPointer style={{ h: shape.height }}>
       <Start role="none">
-        <SystemMenu />
+        <SystemMenu isInitiallyOpen={isSystemMenuOpen} openRequest={systemMenuRequest ?? keyRequest} />
         <FocusedAppName />
       </Start>
       <Spacer role="none" />
+      <SessionWaitingItem />
       <DesktopDots />
       <End role="group" aria-label={t`Status`}>
         {status}

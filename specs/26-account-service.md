@@ -152,7 +152,7 @@ Every account gets a recovery key at creation; the request has no way to leave i
 
 Recovery: if the area record exists, delete the intent (it was complete). If the intent says `published` and the record is missing, the image is kept and taken back in like any image without a record (section 3), then the intent is deleted: a creation intent whose removal a power cut undid can come back after the account was in use, and if the record was lost as well, removing the image would delete a live account (crash re-review, finding 4; unit `a_creation_intent_brought_back_after_use_never_removes_the_image`). Otherwise close any device the creation opened, and remove the image (`.new` or renamed) and the intent. A create cut short before step 6 is undone, never finished: its recovery key was never shown to anyone.
 
-**The window.** From step 6 (the area record) until the reply reaches the client, the account exists and its recovery key has not been shown. A cut in that window leaves an account whose key nobody saw: the client sees no answer, and a retry says the account exists. For the first account nothing is published before its key was seen (section 6.9). For a further one the window is there today; how it is closed is the open question of section 18.4.
+**The window.** From step 6 (the area record) until the reply reaches the client, the account exists and its recovery key has not been shown. A cut in that window leaves an account whose key nobody saw: the client sees no answer, and a retry says the account exists. For the first account nothing is published before its key was seen (section 6.9). For a further one the window is there today; `Confirm` closes it (section 18.4).
 
 ### 6.4 Wiping an account (D128)
 
@@ -740,7 +740,7 @@ The recovery key opened the folder after every one (175/175 ×2, 100/100 ×3). I
 ## 15. Questions for the owner
 
 1. **Shared free space, no reserve.** All accounts share the disk's free space; no account has a fixed share. The cost: one user, or one runaway app, can fill the disk. Then saving fails in every other signed-in user's folder too, until space is freed. Nobody is locked out and nothing already saved is lost, but unsaved work can be. Do we want a reserve? Each user could keep some space nobody else can take, or the system could keep a reserve that only sign-in and the account service may use.
-2. **An account whose recovery key was never shown.** If the power is cut, or the service stops, after an account is created but before the screen shows its recovery key, the account exists and nobody has seen its key. Should the service notice this, from a mark it keeps until the key has been shown, and offer a new recovery key at the user's first sign-in? Answered for the first account in section 6.9. For every other it is part of the open question in section 18.4, whose recommended answer is this mark.
+2. **An account whose recovery key was never shown.** If the power is cut, or the service stops, after an account is created but before the screen shows its recovery key, the account exists and nobody has seen its key. Should the service notice this, from a mark it keeps until the key has been shown, and offer a new recovery key at the user's first sign-in? Answered for the first account in section 6.9. For every other one the administrator who adds them confirms that they have seen it, before the account can be used (section 18.4, D464).
 3. **Forgotten password.** Signing in with the recovery key works today, but a user who forgot their password cannot set a new one with it: a password change asks for the current password. Should "I forgot my password", with the recovery key, set a new password? The steps exist: `repair` (section 6.1) does exactly this, but only for an account whose password slot is damaged, and is refused otherwise. Allowing it always is a one-line change to that refusal; who may ask for it (the user at the sign-in screen, an administrator) is the question.
 4. **Wrong passwords.** Decided by the owner on 2026-12-26 (T1276): the two screens wait after wrong passwords, three tries free, then 1, 5 and 15 minutes, 1, 3 and 8 hours, and 8 hours for each one after that, never for good. Built in T1307; how is in section 18.4.
 5. **What someone with the disk in hand can still do** (section 18.3, to be read as written there): deny service, roll back a folder's contents under its current header, read metadata, read and write a folder with a secret they once held, roll the whole machine area back to an older copy, and, from another system booted on the machine, write accounts into the area. Are these accepted as limits? The area rollback and the writes from another system are the larger two; each needs a change outside this service (a counter off the disk; binding the area's secret to the signed boot policy of spec 04 section 3.6.2).
@@ -932,18 +932,15 @@ The service has a socket for each kind of caller, and none does another's work.
 | 1, **built** | The file, the socket, `Change` | AC1 to AC6 (section 12) |
 | 2, **built** | `SetPassword`, `RemoveOwn` | AC7 and AC8; the way to the sign-in screen with a session in front in G20 |
 | 3, **built** | `Remove`, `SetAdministrator` | AC9 and AC10: someone who signed in since, a name that was made again, a caller who has gone, two administrators at once |
-| 4, not built | `Add`, `NewRecoveryKey`, `Confirm`; after the owner's answer | A full disk. A key without `Confirm` opens nothing. Every cut, for the key's slot too |
+| 4, not built | `Add`, `NewRecoveryKey`, `Confirm` | A full disk. A key without `Confirm` opens nothing. Every cut, for the key's slot too |
 | The app data switch, **built** | `SetAppDataChanges`, but for a person's own "on" | AC11 to AC13 |
 | 5, not built; after T878's second stage | A person's own "on": the call waits for the desktop's question, then it is done or `declined` | The right password, a wrong one, a cancelled question |
 
-**Open: who sees a new person's recovery key?** The owner's to decide, asked before stage 4. D120 gives everybody a key and does not say how a further account's is handed over. D158 says that an administrator cannot open another person's folder.
+**Who sees a new person's recovery key: the administrator who adds them** (D464, 2026-12-28). `Add` answers with the key and waits for `Confirm`, as section 6.9 does for the first account. The new person is not shown it at their first sign-in, and `recovery_key_seen` is not needed.
 
-1. **The person, at their first sign-in (recommended).** Their setup asks for a password of their own, calls `NewRecoveryKey` and shows the key to them alone. `Confirm` tells the service that it was seen; until then `recovery_key_seen` is false and their setup offers it again.
-2. The administrator who adds them, at that moment. `Add` then answers with the key and waits for `Confirm`, as section 6.9 does for the first account, and `recovery_key_seen` goes.
+**An administrator gives a new password** to somebody who is not an administrator, with their own password in the call, and the files stay (D464). An adult turns that off for their own account with advanced protection: they are shown a new recovery key, the old one opens nothing any more, and the administrator's way in is taken out. A child cannot turn it off. A new password from an administrator, and a sign-in with the recovery key, are told to the person at their next sign-in. Where the second key lies, and what somebody with the computer in hand gains by it, is designed in T2341 and read by both outside readers before it is built.
 
-Example: a parent adds Marie. With 2 the key is on the parent's screen, and whoever noted it can sign in as Marie for good, also after she has changed her password. With 1 only Marie has seen it. A first password forgotten before her first sign-in means adding the account again; nothing is in it yet.
-
-`NewRecoveryKey` is wanted with either answer: a key cannot be shown a second time, so Settings has "New Recovery Key…".
+`NewRecoveryKey` is wanted as well: a key cannot be shown a second time, so Settings has "New Recovery Key…".
 
 #### The lock's check
 
