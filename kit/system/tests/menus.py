@@ -436,6 +436,7 @@ def an_app_that_is_slow(desk, a):
     report(got["menu"] == 2 and state_of(got) == "ready" and took < 0.85
            and calls == ["AboutToShow 1", "Event 1 opened", "GetLayout 1 1", "Event 1 closed", "AboutToShow 2", "Event 2 opened", "GetLayout 2 1"],
            "closed-before-it-is-read", f"{got} after {took:.2f} s, {calls}")
+    # What is closed again before the app has answered is asked for once at the most, and the app is not told of it.
     for _ in range(50):
         for id in (1, 2):
             desk.ask(50, open=id), desk.ask(50, close=id)
@@ -443,9 +444,9 @@ def an_app_that_is_slow(desk, a):
     got = desk.until(lambda l: l.get("menu") == 1)
     desk.rest()
     calls = a.calls()
-    events = [c.split()[1:] for c in calls if c.startswith("Event")]
-    is_open = {id: sum(1 if what == "opened" else -1 for i, what in events if i == id) for id in ("1", "2")}
-    report(titles(got) == ["SecretOpen", "Save"] and is_open == {"1": 1, "2": -1} and len(calls) < 30, "many-opens-and-closes", f"{is_open} of {len(calls)} calls")
+    others = [c for c in calls if not c.startswith("AboutToShow")]
+    report(titles(got) == ["SecretOpen", "Save"] and others == ["Event 2 closed", "Event 1 opened", "GetLayout 1 1"] and len(calls) <= 101 + len(others),
+           "many-opens-and-closes", f"{others[:12]} of {len(calls)} calls")
     desk.ask(50, close=1)
     # Too slow to be read whole: what there is by then, and what the person opens does not wait for it.
     a.tell({"slow": 900})
@@ -767,7 +768,8 @@ def an_icons_menu():
     after = value(0.5), a.calls()
     report(pressed == ["Event 2 clicked"] and calls == ["Event 0 closed"] and after == (None, []), "it-is-closed-at-its-end", f"{pressed}, {calls}, {after}")
 
-    # Changed over and over, it is read now and then: the first change at once, and the last one in the end.
+    # Changed over and over, it is read now and then: the first change at once, and the last one in the end. (One more for a
+    # change that came while a reading was waited for: it is in that one, and is read again.)
     reader.say({"begins": True})
     value()
     time.sleep(0.4)
@@ -782,7 +784,7 @@ def an_icons_menu():
     while (more := value(0.6)) is not None:
         last = more
     readings = len(a.calls())
-    report(titles(first) == ["Change"] and at < 0.2 and titles(last) == ["Change 23"] and readings <= took / 0.25 + 2, "it-is-read-now-and-then",
+    report(titles(first) == ["Change"] and at < 0.2 and titles(last) == ["Change 23"] and readings <= took / 0.25 + 3, "it-is-read-now-and-then",
            f"after {at:.2f} s, {readings} readings in {took:.1f} s, {last}")
     reader.say({"ends": True})
     a.calls()
