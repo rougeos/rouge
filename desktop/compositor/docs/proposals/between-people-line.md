@@ -50,7 +50,7 @@ Neither side says a new line before the other has said `people`. `1` is the vers
 | `{"answer":"unavailable","reason":"memory"}` | Not begun. `memory`: section 9's sentence. `closing`: "Signing out…", with the clock. `account` (nobody has that name), `sleep`, `error`: "Cannot change now" |
 | `{"say":"get_ready","change":41,"picked":true}` | Before a session is brought forward. The lock program draws a new picture. `picked`: keys count right after the first frame. To the greeter also `"user":"tom"`, if somebody was chosen. Until they are in its list nobody is chosen; without `user`, or with the next change, that ends |
 | `{"say":"open","change":41}` | After a sign-in at the greeter, before that session is brought forward: it opens as it comes to the front |
-| `{"say":"lock","change":41}` | Be locked. What `get_ready` and `open` gave is gone. To the one in front where nobody asked (a sign-out), and to the other when a change is given up. **(B)** That one hears it before the one who asked hears `back`, also while it is in front itself. **(B)** It is said again on each new connection of that session until `locked` comes, but nothing from before a sleep is said after it |
+| `{"say":"lock","change":41}` | Be locked. What `get_ready` and `open` gave is gone. To the one in front where nobody asked (a sign-out), and to the other when a change is given up. **(B)** That one hears it before the one who asked hears `back`, also while it is in front itself. **(B)** It is said once. Where the connection ends before it is read, what those two gave ends with that, and a desktop that is open is locked as it leaves the front. So the service goes on without `locked` then |
 
 | The compositor says | When, and what the service does |
 | --- | --- |
