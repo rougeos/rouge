@@ -534,14 +534,17 @@ test("again: an eject that begins as it returns reaches the new one", { skip }, 
 
 /** A volume opened over the examples, and their states written one by one. */
 async function overExamples(t) {
+  /** The opening that the next Open gives. */
+  let opening = 812300417;
   const stand = await plain(t, (call) => {
     write("state-open");
-    call.answer({ opening: 812300417, folder: "/" });
+    call.answer({ opening, folder: "/" });
   });
   const write = (name) => {
     const state = structuredClone(NEXT[name].state);
     for (const volume of state.disks[0].volumes) {
       if (volume.folder === undefined) continue;
+      volume.opening = opening;
       volume.folder = join(stand.folder, "open");
       mkdirSync(volume.folder, { recursive: true });
     }
@@ -550,13 +553,13 @@ async function overExamples(t) {
   const opened = await stand.disks.open(P1, { canRest: true });
   assert.equal(opened.kind, "opened");
   t.after(() => opened.folder.close());
-  return { ...stand, write, opened };
+  return { ...stand, write, opened, openAnewNext: () => void (opening += 1000) };
 }
 
 test("a newer word at `rest`: let go once, and no taking up by itself until a use", { skip }, async (t) => {
   for (const [after, isClosing] of [["state-closed-at-rest", false], ["state-open", false], ["state-open", true]]) {
     const how = `${after}, the reader closed: ${isClosing}`;
-    const { disks, write, opened } = await overExamples(t);
+    const { disks, write, opened, openAnewNext } = await overExamples(t);
     const signal = opened.untilRest();
     write("state-open-rest-soon");
     await until(() => signal.aborted, how);
@@ -568,9 +571,13 @@ test("a newer word at `rest`: let go once, and no taking up by itself until a us
     write(after);
     await pause();
     assert.deepEqual(await opened.again(), { kind: "rested" }, how);
-    if (after !== "state-open") continue;
+    // The person's next use: the same opening where it stayed, a new one after it was closed.
+    if (after === "state-closed-at-rest") openAnewNext();
     const used = await disks.open(P1, { canRest: true });
+    assert.equal(used.kind, "opened", how);
     t.after(() => used.folder.close());
+    assert.equal(used.opening, opened.opening + (after === "state-closed-at-rest" ? 1000 : 0), how);
+    assert.equal(used.untilRest().aborted, false, how);
     const next = await used.again();
     assert.equal(next.kind, "opened", how);
     t.after(() => next.folder.close());

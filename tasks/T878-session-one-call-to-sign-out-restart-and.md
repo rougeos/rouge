@@ -5,8 +5,7 @@ status: in-progress
 owner: coordinator
 area: os
 created: 2026-12-23
-updated: 2026-12-26T20:40Z
-blocked: Stage 1 is on main. Stage 2, the administrator's password in the desktop's own dialog, waits for the lock screen's last points (Kit's T1516).
+updated: 2026-12-28T10:19Z
 ---
 
 ## Goal
@@ -229,3 +228,6 @@ A firmware update being written always holds a restart, whatever you choose here
 - 2026-12-26T20:38Z Stage 1 is on main: sign out, restart and shut down in one call; with others signed in it names them and asks for an administrator. Its three tests pass on the image. Codex did not read the security parts, Gemini and a fresh Claude reader did.
   - Left: stage 2, the administrator's password in the desktop's own dialog.
 - 2026-12-26T20:40Z blocked: Stage 1 is on main. Stage 2, the administrator's password in the desktop's own dialog, waits for the lock screen's last points (Kit's T1516).
+- 2026-12-28T10:19Z unblocked
+- 2026-12-28T10:19Z Stage 2 can be built, and could have been since 2026-12-26: the lock screen's part it waited for (T1516) was done that day. The reason on this task was not looked at again; that is the coordinator's slip.
+  - It is built once for four callers: a restart with others signed in, the switch for one's own app data (D534), and forgetting another person's network or Bluetooth device (D465).

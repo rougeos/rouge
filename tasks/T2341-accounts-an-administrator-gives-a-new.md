@@ -1,13 +1,11 @@
 ---
 id: T2341
 title: Accounts: an administrator gives a new password to somebody who forgot theirs
-status: queued
+status: in-progress
 owner: os-coordinator
 area: os
 created: 2026-12-28
-updated: 2026-12-28T09:20Z
-blocked: waiting for the owner's answer
-waiting: the owner
+updated: 2026-12-28T10:13Z
 parent: T1813
 priority: high
 ---
@@ -22,34 +20,46 @@ Today only the person's own recovery key helps. An administrator cannot open ano
 
 ## Choice
 
-When somebody forgets their password, may an administrator give them a new one?
+Should the person who manages a computer be able to set a new password for somebody who forgot theirs, if that also lets them get into that person's files?
 
-You said probably yes. Please confirm one consequence first: an administrator who can do this can also read that person's files. They set a new password and sign in as that person. Today nobody can, by your rule of December 16: "I don't think we'll allow cross user data access at all."
+You were right, my last three versions were bad. This one was written with the help of another agent, and tested on a reader who knew nothing about it. The point about who sees the recovery key is gone: there is nothing to decide in it.
 
-Without it, a forgotten password can cost all files. The only other way back is the recovery key, a long code that each person is shown once and has to write down.
+Anna manages the family computer. Ben, another adult, has an account on it.
 
-An example: Paul is the administrator. Marie forgets her password. Paul types his own, gives her a new one, and her files are all there. Paul could also do it when Marie has not asked. He cannot do it unseen: her old password stops working, and her screen tells her.
+Ben forgets his password. Today only his recovery key can help him: a long code that he was told to write down when he got his account. If he has lost that too, he never gets his files back. Anna cannot help him.
 
-Windows and macOS let an administrator do this too.
+If Anna can set a new password for Ben, he gets everything back. But she could also do that without being asked, sign in as Ben and read his files. The computer would tell Ben that she did it, but only afterwards.
 
-a) For whom does it work?
-- Recommended: for everybody who is not an administrator. They are told at their first sign-in.
-- An adult can switch it off for themself. For a child, and on a computer of an organization, only an administrator can.
-- What it costs: somebody who does not trust their administrator has to know about that switch.
+You told me two things: administrators should be able to reset passwords, and nobody should get into another person's files. Both together are not possible, so which one counts here?
 
-b) When an administrator adds a person, who sees that person's recovery key?
-- Recommended: only the person, at their first sign-in. An administrator who saw it could sign in as them for good, without anybody noticing.
+Yes, but Ben can switch it off (my recommendation).
+- Anna can help him from the start, and the computer tells him so when he first signs in.
+- If Ben does not want that, he switches it off for his own account. Then Anna cannot get in, and only his recovery key can save his files. Only Ben can switch it back on.
+- A child cannot switch it off.
 
-1. Both as recommended
-2. Only for children's accounts; b as recommended
-3. For everybody who is not an administrator, and nobody can switch it off; b as recommended
-4. I answer point by point
+Only for children.
+- Anna can help a child who has an account. She can never get into Ben's.
+- If Ben loses both his password and his recovery key, his files are gone.
+
+Yes, always.
+- Ben can always be helped, but he cannot keep Anna out.
+
+I recommend the first because people do forget passwords, and an adult who wants full privacy can still have it.
+
+1. Yes, but each adult can switch it off for their own account
+2. Only for children's accounts
+3. Yes, always
+4. I answer in my own words
 
 Lean: 1
 
+## Answer
+
+- 2026-12-28T10:05Z option 1: Yes, but each adult can switch it off for their own account; Also to help with the flows: 1. When an admin creates a new account, they see the recovery key. The new user doesn't see it on first use. 2. When a non-child enables advanced protection, they see a new recovery key (that the admin doesn't have) and can write it down at this time.
+
 ## Done when
 
-- [ ] The owner has said for whom it works, and who sees a new person's recovery key
+- [x] The owner has said for whom it works
 - [ ] The design says where the second key lies and what somebody with the computer in hand gains by it, read by both outside readers
 - [ ] A reset with an administrator's password keeps all files, the old password opens nothing, and the person is told at their next sign-in, each shown by a test
 
@@ -58,3 +68,22 @@ Lean: 1
 - 2026-12-28T09:16Z asked: Somebody forgets their password: for whom may an administrator set a new one? You said that administrators should probably be able to do this. It changes a rule of yours, so I ask before it is built. How it is today: each person's files are locked with their own password. Nobody else can open them, an administrator neither. That is your rule of December 16 ("I don't think we'll allow cross user data access at all."). Who forgets their password has one way back, the recovery key: a long code that they were shown once and should have written down. Without it their files are lost. What a reset needs: the computer keeps a second key to that person's files, and an administrator's password releases it. So an administrator who can set a new password can also read the files, by setting one and signing in as that person. An example: Paul is the administrator, Marie is not. Marie forgets her password. Paul types his own, gives her a new one, and all her files are there. Paul could do the same when Marie has not asked. He cannot do it unseen: her old password stops working, and her screen tells her. On Windows and on a Mac an administrator can do this too. a) For whom does it work? - Recommended: for everybody who is not an administrator. The person is told so at their first sign-in. An adult can switch it off in Settings for themself, and then only their recovery key helps. In a child's account, and on a computer of an organization, only an administrator can switch it off. - What it costs: somebody who shares a computer with an administrator they do not trust has to know about that switch. b) Who sees the recovery key of a person whom an administrator adds? - Recommended: only that person, at their first sign-in. If the administrator saw it, they could sign in as that person for good, without anybody noticing. (1: Both as recommended; 2: A reset only for children's accounts, everybody else has their recovery key; b as recommended; 3: A reset for everybody who is not an administrator, and nobody can switch it off; b as recommended; 4: I answer point by point)
 - 2026-12-28T09:18Z priority: high
 - 2026-12-28T09:20Z reworded: When somebody forgets their password, may an administrator give them a new one? You said probably yes. Please confirm one consequence first: an administrator who can do this can also read that person's files. They set a new password and sign in as that person. Today nobody can, by your rule of December 16: "I don't think we'll allow cross user data access at all." Without it, a forgotten password can cost all files. The only other way back is the recovery key, a long code that each person is shown once and has to write down. An example: Paul is the administrator. Marie forgets her password. Paul types his own, gives her a new one, and her files are all there. Paul could also do it when Marie has not asked. He cannot do it unseen: her old password stops working, and her screen tells her. Windows and macOS let an administrator do this too. a) For whom does it work? - Recommended: for everybody who is not an administrator. They are told at their first sign-in. - An adult can switch it off for themself. For a child, and on a computer of an organization, only an administrator can. - What it costs: somebody who does not trust their administrator has to know about that switch. b) When an administrator adds a person, who sees that person's recovery key? - Recommended: only the person, at their first sign-in. An administrator who saw it could sign in as them for good, without anybody noticing. (1: Both as recommended; 2: Only for children's accounts; b as recommended; 3: For everybody who is not an administrator, and nobody can switch it off; b as recommended; 4: I answer point by point)
+- 2026-12-28T09:44Z answered: option 4 (I answer point by point); I don't understand B. If the admin can already reset the password, what does it change if they can see the key?
+- 2026-12-28T09:46Z asked: When somebody forgets their password, may an administrator give them a new one? You asked what b) changes, if an administrator can reset the password anyway. It changes whether the person can notice. An example: Paul is the administrator, Marie is not. - With a reset, Paul has to replace Marie's password. Hers stops working, so she finds out the next time she signs in. - With Marie's recovery key, Paul signs in as her and changes nothing. Her own password goes on working, and nothing tells her. The key also stays good after she picks a new password. So I would never show it to him. It costs nothing: Marie sees her key at her own first sign-in, and Paul does not. I do it that way unless you say otherwise, and there is nothing left to decide in b). What I still need from you is for whom a reset works. An administrator who can reset a password can also read that person's files, because they can then sign in as them. Today nobody can, by your rule of December 16: "I don't think we'll allow cross user data access at all." Without a reset, a forgotten password and a lost recovery key together cost all files. Everybody who is not an administrator, with a way out (recommended). - They are told about it at their first sign-in. - An adult can switch it off for themself. For a child, and on a computer of an organization, only an administrator can. - What it costs: somebody who does not trust their administrator has to know about that switch. Children only. - Nobody can get into an adult's files. - What it costs: an adult who has lost both the password and the recovery key loses their files. Everybody who is not an administrator, with no way out. - The simplest to explain, and close to what Windows and macOS do. - What it costs: an adult who shares a computer cannot keep their files from its administrator. (1: Everybody who is not an administrator; an adult can switch it off for themself; 2: Only children's accounts; 3: Everybody who is not an administrator, and nobody can switch it off; 4: I answer point by point)
+- 2026-12-28T09:53Z answered: I still understand 0% of your explanation. This is really not acceptable. Please explain this WAY better, or get some help from another agent or something.
+- 2026-12-28T10:03Z asked: Should the person who manages a computer be able to set a new password for somebody who forgot theirs, if that also lets them get into that person's files? You were right, my last three versions were bad. This one was written with the help of another agent, and tested on a reader who knew nothing about it. The point about who sees the recovery key is gone: there is nothing to decide in it. Anna manages the family computer. Ben, another adult, has an account on it. Ben forgets his password. Today only his recovery key can help him: a long code that he was told to write down when he got his account. If he has lost that too, he never gets his files back. Anna cannot help him. If Anna can set a new password for Ben, he gets everything back. But she could also do that without being asked, sign in as Ben and read his files. The computer would tell Ben that she did it, but only afterwards. You told me two things: administrators should be able to reset passwords, and nobody should get into another person's files. Both together are not possible, so which one counts here? Yes, but Ben can switch it off (my recommendation). - Anna can help him from the start, and the computer tells him so when he first signs in. - If Ben does not want that, he switches it off for his own account. Then Anna cannot get in, and only his recovery key can save his files. Only Ben can switch it back on. - A child cannot switch it off. Only for children. - Anna can help a child who has an account. She can never get into Ben's. - If Ben loses both his password and his recovery key, his files are gone. Yes, always. - Ben can always be helped, but he cannot keep Anna out. I recommend the first because people do forget passwords, and an adult who wants full privacy can still have it. (1: Yes, but each adult can switch it off for their own account; 2: Only for children's accounts; 3: Yes, always; 4: I answer in my own words)
+- 2026-12-28T10:04Z reworded item 1 of 'Done when'; it was: The owner has said for whom it works, and who sees a new person's recovery key
+- 2026-12-28T10:04Z Asked again in plain words, written with another agent's help and tested on a reader who knew nothing about it.
+  - Settled by the coordinator, and no longer in the question: the recovery key of a new person is shown to that person alone, at their first sign-in.
+- 2026-12-28T10:05Z answered: option 1 (Yes, but each adult can switch it off for their own account); Also to help with the flows: 1. When an admin creates a new account, they see the recovery key. The new user doesn't see it on first use. 2. When a non-child enables advanced protection, they see a new recovery key (that the admin doesn't have) and can write it down at this time.
+- 2026-12-28T10:06Z checked: The owner has said for whom it works
+- 2026-12-28T10:06Z Answered by the owner and recorded as D464. It goes to whoever builds the fourth stage of T1813, first as a design.
+  - An administrator can give a new password to somebody who is not one. An adult turns that off with advanced protection.
+  - The administrator who adds a person is shown that person's recovery key. The new person is not.
+  - Turning on advanced protection shows a new recovery key, and the old one opens nothing any more.
+- 2026-12-28T10:10Z started
+- 2026-12-28T10:13Z The design is written and with the coordinator, for both outside readers. Nothing is built.
+  - Each folder that allows it gets a third key, which only an administrator's password releases. Advanced protection destroys it and gives the person a new recovery key.
+  - An administrator never has such a key, so none can reset another one. Whoever stops being an administrator stays protected.
+  - Every use is kept in a list that no call can clear, and the person is told at their next sign-ins.
+  - Four points are to be decided first, among them a new password with one's own recovery key.

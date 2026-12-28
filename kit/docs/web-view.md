@@ -426,6 +426,7 @@ runs. An app whose engine is a program of its own runs under the official binary
 - **Accessibility.** The page's accessibility tree is not delivered to ours.
 - **Drag and drop, context menus, file choosers, dialogs (`alert`), permissions, downloads,
   new windows** (one that a person's press opens is the same view's next page for now).
-- **Input methods.** Composition and commit are forwarded; not tested with a real input method.
+- **Input methods.** The engine takes composed and committed text (`web-probe states`), but the app's surface element
+  sends neither yet: only keys (T2303).
 - **Frame pacing.** The engine draws at the rate we set (60 by default), not in step with our
   display; external begin frames would tie the two.
