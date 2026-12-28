@@ -276,6 +276,9 @@ cache_elements() {
   # The questions about it (the same task), TEST/dev image only: a small Rust
   # build.
   echo services/permissions/permissions.bst
+  # What answers org.freedesktop.Flatpak (task T2355), in every image: a small
+  # Rust build.
+  echo services/environments/environments.bst
   # The computer's networks (task T898), with what the base gives the service:
   # TEST/dev image only for now; a small Rust build.
   printf '%s\n' services/network/network.bst rouge/network-rights.bst

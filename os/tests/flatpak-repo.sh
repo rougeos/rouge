@@ -44,7 +44,7 @@ for loader in /lib64/ld-linux-x86-64.so.2 /lib/ld-linux-aarch64.so.1; do
   [ -e "$loader" ] && break
 done
 # With "wayland" also the sound tools of org.rouge.Test.Sound (G24).
-for bin in /usr/bin/bash /usr/bin/gdbus /usr/bin/busctl /usr/bin/fc-match /usr/bin/genl /usr/bin/od \
+for bin in /usr/bin/bash /usr/bin/gdbus /usr/bin/busctl /usr/bin/fc-match /usr/bin/genl /usr/bin/od /usr/bin/trust /usr/bin/flatpak-spawn \
     ${with_wayland:+/usr/bin/pactl /usr/bin/pacat /usr/bin/head /usr/bin/wc \
     /usr/bin/dbus-test-tool /usr/bin/sleep}; do
   [ -e "$bin" ] || continue
@@ -57,6 +57,25 @@ for bin in /usr/bin/bash /usr/bin/gdbus /usr/bin/busctl /usr/bin/fc-match /usr/b
     done
   done
 done
+# For F32 (the computer's certificates in an app): p11-kit's two modules and
+# what they link, the line that loads the runtime's own store, and one
+# throwaway authority in it, which an app sees when it is given no socket.
+modules=$(dirname /usr/lib/*-linux-gnu/pkcs11/p11-kit-trust.so)
+mkdir -p "$rt$modules" "$rt/usr/share/p11-kit/modules" "$rt/usr/share/pki/ca-trust-source/anchors"
+cp /usr/share/p11-kit/modules/p11-kit-trust.module "$rt/usr/share/p11-kit/modules/"
+for m in "$modules/p11-kit-trust.so" "$modules/p11-kit-client.so"; do
+  cp -L "$m" "$rt$m"
+  for p in $("$loader" --list "$m" | grep -o '/[^ ]*'); do
+    for q in "$p" "$(readlink -f "$p")"; do
+      rel=${q#/usr}
+      mkdir -p "$rt/usr$(dirname "$rel")"
+      cp -L "$q" "$rt/usr$rel"
+    done
+  done
+done
+openssl req -x509 -newkey ec -pkeyopt ec_paramgen_curve:P-256 -nodes -days 3650 -subj "/CN=F32 runtime" \
+  -addext basicConstraints=critical,CA:TRUE -keyout /dev/null \
+  -out "$rt/usr/share/pki/ca-trust-source/anchors/f32-runtime.pem" 2>/dev/null
 if [ "$with_wayland" = wayland ]; then
   [ -x "$gfx" ] || { echo "no $gfx" >&2; exit 1; }
   cp -L "$gfx" "$rt/usr/bin/rouge-gfx-client"
