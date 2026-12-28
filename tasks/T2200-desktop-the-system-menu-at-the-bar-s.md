@@ -5,7 +5,7 @@ status: in-progress
 owner: t2200-system-menu
 area: kit
 created: 2026-12-27
-updated: 2026-12-28T12:47Z
+updated: 2026-12-28T13:00Z
 preview: canvas kit/t2200-menu: System menu and the end of a session
 ---
 
@@ -156,3 +156,10 @@ Lean: 1
   - Left: merge main into each and land in that order, then the spec's line for the later order.
 - 2026-12-28T12:47Z Rulings on the second half (kit/t2200-ask 6da6d217d, on kit/t2200-close 6d5098bda): yes to the order that waits, to an end that goes ahead when the list of unfinished work cannot be read within 3 s, and to one button when somebody else is signed in, until the service takes a password.
   - Left: main merged (conflicts in feed.rs and others), the code of the closing order read by the coordinator, spec 34 section 5 gets its line for the order that waits
+- 2026-12-28T12:56Z started
+- 2026-12-28T12:56Z Resumed by a new session of t2200-system-menu: main is merged into kit/t2200-close and then kit/t2200-ask, for the 58th build.
+- 2026-12-28T13:00Z Main merged into both branches: kit/t2200-close 4cf937f88, kit/t2200-ask de5fa00ea.
+  - The base's menu line is out of launcher.bst, and a refusal of the switcher that the merge had doubled is taken out.
+  - Two check lines added for the order that waits: it needs a press, and a lock drops it.
+  - Hosted jobs run: gh-52300015771 (clippy, unit tests), gh-52300043909 and gh-52300071246 (steps, both renderers), gh-52300106040 and gh-52300142271 (ten faults).
+- 2026-12-28T13:00Z The closing order (closing.rs) and the store behind Restart and Sign Out (sessionEnd.ts) are read by the coordinator: nothing to change. What the merge of main changes is read again before landing.

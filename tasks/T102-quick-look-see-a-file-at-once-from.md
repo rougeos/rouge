@@ -5,7 +5,7 @@ status: in-progress
 owner: t102-quick-look
 area: kit
 created: 2026-12-17
-updated: 2026-12-28T10:18Z
+updated: 2026-12-28T13:02Z
 blocked: waiting for the owner's answer
 waiting: the owner
 preview: canvas kit/t102-pages-round: PDF: Before and Now; Picture in a Panel: Over a List; Picture to the Edges: Over a List
@@ -455,3 +455,4 @@ Lean: 1
 - 2026-12-28T10:18Z preview: canvas kit/t102-pages-round: PDF: Before and Now; Picture in a Panel: Over a List; Picture to the Edges: Over a List
 - 2026-12-28T10:18Z asked: Quick Look for PDFs: is this design right? Open Preview shows the last version beside the new one. What changed is in this task's thread, iteration 2. If you choose 1, I write the checks and it goes into Files. (1: Yes, as it is; 2: Almost, see my note)
 - 2026-12-28T10:18Z Iteration 2 is with the owner, with a question, at 63ae79121 on kit/t102-pages-round. The preview has its module from run 52273217209 and compiles nothing.
+- 2026-12-28T13:02Z Iteration 3 in work (b on kit/t102-pages-round): the owner's remark in T1938 (11:09Z) on the letterboxed wide page. Each page is now as high as its own shape; thumbnails too. 52 plain tests pass, 1 skipped; a trial in a real window on a hosted runner follows.
