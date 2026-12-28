@@ -1834,7 +1834,7 @@ impl Comp {
                     keysyms::KEY_Control_L | keysyms::KEY_Control_R | keysyms::KEY_Alt_L | keysyms::KEY_Alt_R | keysyms::KEY_Meta_L | keysyms::KEY_Meta_R | keysyms::KEY_Super_L | keysyms::KEY_Super_R
                 )
             };
-            sym(code) == keysyms::KEY_Escape || leads(code) || keys.into_iter().any(leads)
+            sym(code) == keysyms::KEY_Escape || leads(code) || keys.iter().any(|held| leads(*held))
         })
     }
 
