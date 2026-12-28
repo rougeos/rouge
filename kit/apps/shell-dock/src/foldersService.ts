@@ -9,8 +9,8 @@
 //   or a disk that does not answer, holds that thread and nothing else. The dock's own thread gets a
 //   change once it is known to be sound, one at a time, `APART_MS` from the one before.
 // - A few connections at once, one call on each, `MAX_CALL` bytes long at most, held to while it is
-//   read. A call that is not whole after `WHOLE_MS` is dropped with its connection, and one whose caller
-//   closes its end before the answer is dropped too.
+//   read. A call that is not whole after `WHOLE_MS` is dropped with its connection. A change whose caller
+//   closes its end is dropped where it still waits; one that the dock has been given is done all the same.
 // - Who can call: the person's own programs outside a sandbox. The runtime folder is the person's, the
 //   socket has mode 0600, and an app in a sandbox does not see it. Such a program can write the dock's
 //   file as it is. What it gains here is an icon added to the dock, or taken away.
@@ -35,17 +35,18 @@ export interface FoldersServiceOptions {
   readonly socket: string;
   /** Where the person's files are. */
   readonly home: string;
-  /** Those in the dock as it starts. */
-  readonly folders: readonly ToldFolder[];
-  /** A folder is to be kept, which was there a moment ago, or let go. */
-  readonly onKeep: (path: Uint8Array, isKept: boolean) => KeepOutcome | Promise<KeepOutcome>;
+  /** Those in the dock at the moment it is called. */
+  readonly folders: () => readonly ToldFolder[];
+  /** A folder is to be kept, which was there a moment ago, or let go. As it ends, `folders` has it so.
+   *  Undefined where that cannot be done now. */
+  readonly onKeep: (path: Uint8Array, isKept: boolean) => KeepOutcome | undefined | Promise<KeepOutcome | undefined>;
   /** It is over by itself: why, for the log. */
   readonly onEnded: (why: string) => void;
 }
 
 export interface FoldersService {
-  /** The folders in the dock, now and until the next time. */
-  readonly tell: (folders: readonly ToldFolder[]) => void;
+  /** `folders` may have others now. */
+  readonly tell: () => void;
   readonly end: () => void;
 }
 
@@ -62,7 +63,8 @@ interface Bounds {
 /** From the dock's own thread. */
 type Order =
   | { readonly kind: "list"; readonly folders: readonly unknown[] }
-  | { readonly kind: "outcome"; readonly turn: number; readonly outcome: KeepOutcome | undefined }
+  /** With the folders as they are after it, so that whoever has the answer finds it so. */
+  | { readonly kind: "outcome"; readonly turn: number; readonly outcome: KeepOutcome | undefined; readonly folders: readonly unknown[] }
   | { readonly kind: "end" };
 
 /** To it. */
@@ -82,7 +84,7 @@ export const BOUNDS: Bounds = {
   maxCall: 4096,
   // What fits in such a call.
   maxPath: 2900,
-  // Each folder on the way is watched, on the dock's own thread (folderItems.ts).
+  // Each folder on the way is watched (folderItems.ts).
   maxDepth: 64,
   wholeMs: 2000,
   apartMs: 250,
@@ -97,11 +99,11 @@ const MAX_HEAP_MB = 32;
 // Functions.
 //
 
-export function serveFolders({ socket, home, folders: first, onKeep, onEnded }: FoldersServiceOptions, bounds: Bounds = BOUNDS): FoldersService {
+export function serveFolders({ socket, home, folders, onKeep, onEnded }: FoldersServiceOptions, bounds: Bounds = BOUNDS): FoldersService {
   const { Worker } = process.getBuiltinModule("node:worker_threads");
-  const listOf = (folders: readonly ToldFolder[]) => folders.map(folder => ("word" in folder ? { word: folder.word } : { path: Buffer.from(folder.path).toString("base64") }));
+  const listNow = () => folders().map(folder => ("word" in folder ? { word: folder.word } : { path: Buffer.from(folder.path).toString("base64") }));
   // From its text, as the folders' reader is (folderItems.ts): an app is one file, with none beside it to name.
-  const thread: Worker = new Worker(`(${serve})(require("node:worker_threads").parentPort, ${JSON.stringify({ socket, home, first: listOf(first), bounds, name: DOCK_INTERFACE })})`, {
+  const thread: Worker = new Worker(`(${serve})(require("node:worker_threads").parentPort, ${JSON.stringify({ socket, home, first: listNow(), bounds, name: DOCK_INTERFACE })})`, {
     eval: true, execArgv: [], resourceLimits: { maxOldGenerationSizeMb: MAX_HEAP_MB },
   });
   thread.unref();
@@ -120,7 +122,7 @@ export function serveFolders({ socket, home, folders: first, onKeep, onEnded }: 
     try {
       outcome = await onKeep(path, isKept);
     } finally {
-      order({ kind: "outcome", turn, outcome });
+      order({ kind: "outcome", turn, outcome, folders: listNow() });
     }
   };
 
@@ -135,11 +137,12 @@ export function serveFolders({ socket, home, folders: first, onKeep, onEnded }: 
   thread.on("exit", code => ended(`its thread was over (${code})`));
 
   return {
-    tell: folders => order({ kind: "list", folders: listOf(folders) }),
+    tell: () => order({ kind: "list", folders: listNow() }),
     end: () => {
       if (!isOver) {
         isOver = true;
-        // The thread takes its socket away, and is over with it.
+        // The thread is over with it. Its socket stays, and refuses whoever comes: one that is there may be
+        // another program's by now, and the next to start puts its own in this one's place.
         order({ kind: "end" });
       }
     },
@@ -150,7 +153,8 @@ export function serveFolders({ socket, home, folders: first, onKeep, onEnded }: 
 function serve(port: MessagePort, { socket: place, home, first, bounds, name }: { readonly socket: string; readonly home: string; readonly first: readonly unknown[]; readonly bounds: Bounds; readonly name: string }): void {
   const { createServer } = process.getBuiltinModule("node:net");
   const { isUtf8 } = process.getBuiltinModule("node:buffer");
-  const { chmodSync, lstatSync, readFileSync, realpathSync, renameSync, rmSync, unlinkSync } = process.getBuiltinModule("node:fs");
+  const { chmodSync, lstatSync, readFileSync, realpathSync, renameSync, rmSync } = process.getBuiltinModule("node:fs");
+  const { threadId } = process.getBuiltinModule("node:worker_threads");
 
   /** A call that waits for its turn. */
   interface Change {
@@ -273,6 +277,7 @@ function serve(port: MessagePort, { socket: place, home, first, bounds, name }: 
       const why = isKept ? fault(path) : undefined;
       if (why !== undefined) {
         answer(from, { outcome: why });
+        lastAt = performance.now(); // The look at it has its cost too.
       } else {
         current = { from, turn: ++lastTurn };
         port.postMessage({ kind: "keep", turn: lastTurn, path: Uint8Array.from(Buffer.from(path, "latin1")), isKept });
@@ -367,8 +372,7 @@ function serve(port: MessagePort, { socket: place, home, first, bounds, name }: 
 
   // Made under another name and put in place whole: it never stands there with other rights, and takes
   // the place of one that a program left as it ended.
-  const made = `${place}.${process.pid}`;
-  let mine: number | undefined;
+  const made = `${place}.${process.pid}.${threadId}`;
   const over = (why: string) => port.postMessage({ kind: "ended", why });
   server.on("error", (error: NodeJS.ErrnoException) => over(error.code ?? error.name));
   try {
@@ -379,7 +383,6 @@ function serve(port: MessagePort, { socket: place, home, first, bounds, name }: 
   server.listen(made, () => {
     try {
       chmodSync(made, 0o600);
-      mine = lstatSync(made).ino;
       renameSync(made, place);
     } catch (error) {
       rmSync(made, { force: true });
@@ -388,21 +391,17 @@ function serve(port: MessagePort, { socket: place, home, first, bounds, name }: 
   });
 
   port.on("message", (order: Order) => {
-    if (order.kind === "outcome") {
-      settle(order.turn, order.outcome);
-    } else if (order.kind === "list") {
+    if (order.kind === "end") {
+      rmSync(made, { force: true });
+      process.exit();
+    }
+    // Something else of the dock may have changed.
+    if (JSON.stringify(order.folders) !== JSON.stringify(list)) {
       list = order.folders;
       followers.forEach(to => write(to, { parameters: { folders: list }, continues: true }, false));
-    } else {
-      try {
-        // Another program's may be there by now.
-        if (mine !== undefined && lstatSync(place).ino === mine) {
-          unlinkSync(place);
-        }
-      } catch {
-        // It is gone.
-      }
-      process.exit();
+    }
+    if (order.kind === "outcome") {
+      settle(order.turn, order.outcome);
     }
   });
 }

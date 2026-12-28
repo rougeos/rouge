@@ -127,5 +127,8 @@ function readFolders(parameters: unknown): readonly DockFolder[] {
 function pathFrom(base64: string): FolderPath {
   const { isUtf8 } = process.getBuiltinModule("node:buffer");
   const bytes = Buffer.from(base64, "base64");
+  if (bytes.length === 0 || bytes.includes(0) || bytes.toString("base64") !== base64) {
+    throw new Error("not a path");
+  }
   return isUtf8(bytes) ? bytes.toString() : Uint8Array.from(bytes);
 }

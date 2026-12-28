@@ -105,11 +105,16 @@ test("any folder is kept after the others, once, and comes back as it is on the 
   assert.ok(store.written.every(([depth]) => depth === 1), JSON.stringify(store.written));
 });
 
-test("a folder that is there already, or not there, writes nothing", () => {
+test("Downloads is written once the person keeps it, and stays where a later program has others first", () => {
   const store = plainStore();
-  assert.equal(setFolderKept(store, STANDARD, "Downloads", true), "kept");
   assert.equal(setFolderKept(store, STANDARD, "Projects", false), "letGo");
-  assert.equal(store.written.length, 0);
+  assert.equal(store.written.length, 0, "what is not there is let go already");
+  assert.equal(setFolderKept(store, STANDARD, "Downloads", true), "kept");
+  assert.deepEqual(store.all("dockFolders"), [{ id: "downloads", position: 0, view: "grid" }]);
+  assert.deepEqual(store.all("dockSettings").map(({ id }) => id), ["areFoldersArranged"]);
+  const written = store.written.length;
+  assert.equal(setFolderKept(store, STANDARD, "Downloads", true), "kept");
+  assert.equal(store.written.length, written, "a second time writes nothing");
 });
 
 test("a folder that has two names in the dock goes with both", () => {
@@ -143,6 +148,11 @@ test("the dock holds so many folders, and one of a kind that is not known counts
   assert.equal(setFolderKept(store, STANDARD, "one more", true), "full");
   assert.equal(setFolderKept(store, STANDARD, "3", true), "kept", "one that is there is no more");
   assert.deepEqual(named(store), before);
+  // The first ones count where nothing was written yet.
+  const other = plainStore();
+  for (let i = 1; i < MAX_FOLDERS; i++) other.put("dockFolders", { id: `later:${i}`, position: i, view: "grid" });
+  assert.equal(setFolderKept(other, STANDARD, "one more", true), "full");
+  assert.equal(other.all("dockFolders").length, MAX_FOLDERS);
   setFolderKept(store, STANDARD, "3", false);
   assert.equal(setFolderKept(store, STANDARD, "one more", true), "kept");
   assert.equal(named(store).at(-1), "one more");
