@@ -1,6 +1,6 @@
-# The commands of the app in front, in the launcher (apps/shell-launcher, T741): found, run in their own window
-# or nowhere, and an app that does not answer. UNJUDGED without the compositor's binary, which every shard fetches.
-part launcher-commands 10
+# The commands of the app in front, in the launcher and in its list of shortcuts (apps/shell-launcher, T741): found,
+# run in their own window or nowhere, and an app that does not answer. UNJUDGED without the compositor's binary, which every shard fetches.
+part launcher-commands 16
 # rouge-menus is the build job's (target/addon) or a checkout's own (system/target/release); with neither, it is
 # built here where cargo is, and commands.py says in one FAIL line when there is none.
 build() {
@@ -14,4 +14,9 @@ build() {
     echo "launcher-commands: no rouge-menus and no cargo to build it"
   fi
 }
-run() { timeout 200 python3 apps/shell-launcher/test/commands.py; }
+run() {
+  local failed=0
+  timeout 200 python3 apps/shell-launcher/test/commands.py || failed=$((failed + $?))
+  timeout 200 python3 apps/shell-launcher/test/shortcuts.py || failed=$((failed + $?))
+  return $failed
+}

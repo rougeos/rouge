@@ -376,16 +376,22 @@ def that_do_not_answer(d):
         w.a.stop()
 
 
-def main():
-    missing = [name for name, there in (("bundle", os.path.exists(BUNDLE) and os.path.exists(APP)), ("system helper", HELPER), ("rouge-menus", READER)) if not there]
+def missing_for_commands(name):
+    """What is not there to run these checks with: said, and whether that is the end of them."""
+    missing = [what for what, there in (("bundle", os.path.exists(BUNDLE) and os.path.exists(APP)), ("system helper", HELPER), ("rouge-menus", READER)) if not there]
     if not os.access(COMPOSITOR, os.X_OK):
         if os.path.exists(os.path.join(KIT, "target", "compositor", "required")):
-            check("commands.compositor", False, f"no compositor at {os.path.relpath(COMPOSITOR, KIT)}, and this run must have one")
+            check(f"{name}.compositor", False, f"no compositor at {os.path.relpath(COMPOSITOR, KIT)}, and this run must have one")
         else:
-            print(f"UNJUDGED commands: SKIPPED, no compositor at {os.path.relpath(COMPOSITOR, KIT)} (KIT_COMPOSITOR)", flush=True)
-        return len(failures)
+            print(f"UNJUDGED {name}: SKIPPED, no compositor at {os.path.relpath(COMPOSITOR, KIT)} (KIT_COMPOSITOR)", flush=True)
+        return True
     if missing:
-        check("commands.stand", False, "missing: " + ", ".join(missing) + " (behaviour.sh builds them)")
+        check(f"{name}.stand", False, "missing: " + ", ".join(missing) + " (behaviour.sh builds them)")
+    return bool(missing)
+
+
+def main():
+    if missing_for_commands("commands"):
         return len(failures)
     d = Commands()
     try:
