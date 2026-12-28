@@ -11,6 +11,7 @@ for p in "$TRIAL_ROOT"/usr/lib64/fcitx5/lib{kimpanel,hangul,pinyin,chewing,class
 done
 case "${1:-}" in
   order) python3 -B "$here/order.py" ;;
+  peak) python3 -B "$here/peak.py" ;;
   step-b) shift; python3 -B "$here/line.py" "$@" ;;
   *) python3 -B "$here/trial.py" "$@" ;;
 esac
