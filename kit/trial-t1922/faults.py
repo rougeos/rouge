@@ -72,6 +72,7 @@ FAULTS = {
     "noise-for-ever": ([(EL, "UNASKED_MAX: usize = 1 << 20", "UNASKED_MAX: usize = 1 << 40")], "one that writes without end"),
     "text-too-long": ([(EL, "TEXT_MAX: usize = 4000", "TEXT_MAX: usize = 40000"), (TY, "text.len() + char::MAX.len_utf8() <= TEXT_MAX", "text.len() < TEXT_MAX * 10"), (TI, "t.len() <= TEXT_MAX && ", "")], "a text that is too long"),
     "answer-dropped": ([(EN, "        for told in told {\n", "        for told in told.into_iter().filter(|_| heard.is_ok()) {\n")], "with bytes that are nothing right after it counts"),
+    "repeat-stays": ([(ST, "            self.key_repeat_start(code, Repeats::Typed(key));\n            self.typing_key(field, key);\n", "            self.typing_key(field, key);\n            self.key_repeat_start(code, Repeats::Typed(key));\n")], "one that can't be asked any more"),
     "end-overtakes": ([(EN, "            while self.engine_hears(number, conn) == Found::Something {}\n", "            let _ = conn;\n")], "with its end right after it counts"),
     "key-lost": ([(TY, "} else { is_taken && is_there() };", "} else { let _ = is_there; is_taken };")], "a key that it takes and writes nothing for"),
     "slow-start-ended": ([(TY, "if state.typing.is_starting() {", "if false {")], "a slow start goes on all the same"),
