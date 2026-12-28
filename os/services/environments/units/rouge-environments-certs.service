@@ -27,7 +27,9 @@ UMask=0077
 NoNewPrivileges=yes
 ProtectSystem=strict
 ReadOnlyPaths=/run
-ProtectHome=read-only
+# The socket comes as a descriptor and the store is under /usr and /etc:
+# nothing of the person's is needed.
+ProtectHome=yes
 PrivateTmp=yes
 PrivateDevices=yes
 PrivateNetwork=yes
