@@ -1,9 +1,8 @@
 // The way from the battery's menu to Settings' page on the battery: the controller of the menu's last
-// row. Offered only where Settings is the system's own: an app that a person installed under its id is
-// never taken for it.
+// row, offered only where the computer has Settings.
 import { openSettings } from "@rouge-kit/apps";
 import { controller, log } from "@rouge-kit/react";
-import { apps, useSystemValue } from "@rouge-kit/system";
+import { useHasSettings } from "@rouge-kit/shell-controls/useHasSettings";
 
 //
 // Types.
@@ -20,10 +19,8 @@ export interface BatterySettingsController {
 //
 
 export const useBatterySettings = controller(function useBatterySettings(): BatterySettingsController {
-  const installed = useSystemValue(apps.names);
-
   return {
-    isOffered: installed.kind === "value" && installed.value.apps.get("com.rougeos.Settings")?.isSystem === true,
+    isOffered: useHasSettings(),
     open: () => {
       openSettings({ page: "battery" }).then(
         ({ kind }) => {
