@@ -252,7 +252,7 @@ In the first three the Returns come after the text that was typed after them, an
 
 fcitx5 never learns the place. It has no use for it here.
 
-**The pointer.** A row lights up under it, and a press picks the word. The list stays while the pointer goes to it. A press anywhere else finishes the word first and then does what it does.
+**The pointer.** A press picks the word. Nothing changes under the pointer, as in our other lists: the one row that is lit is the one Space takes. The list stays while the pointer goes to it. A press anywhere else finishes the word first and then does what it does.
 
 **The keys,** all fcitx5's own [M]: the up and down arrows move the mark, 1 to 9 pick, Space picks the marked one, and going past the last row turns the page, as `=` and Page Down do, and `-` and Page Up back. Return writes the letters as they are. Escape drops the word.
 
@@ -267,11 +267,21 @@ fcitx5 never learns the place. It has no use for it here.
 - **It ends:** the list goes, and the menu bar with it. The unfinished text stays in the app, and what is picked is seen there. The program is started again after 0.1 s, as any piece is [S], and is given the list as it is then.
 - **It stalls:** an old list is worse than none, since its rows are not the ones the keys pick. The program says which list its picture shows. If that is not the newest for 150 ms, the compositor takes the list off the screen until it is [J].
 
-**The look** is a design round with the owner. I would start from a menu:
+**The look** is a design round with the owner, which has not been held. What is built takes a menu's parts as they are (`kit/apps/shell-words`):
 
-- The menu's panel, its rows and its highlight. The number stands before the word, in the secondary color.
-- One column of nine rows. Two small arrows at the bottom, only if there are more pages.
+- The menu's panel, its rows of 24 points and its highlight. The number stands before the word, in the secondary color.
+- One column of up to nine rows. Two small arrows under them, only if there are more pages; the one with no page on its side is faint.
+- What is typed so far as a first line, small, only in an app that may not show it.
 - No help lines, no emoji among the words (we have the picker), no movement: it is there, and it is gone.
+
+What the round has to settle, each with what is built first:
+
+1. **One column, or one row of words** as a Mac has it, which covers less of the text below.
+2. **The size of the characters:** a menu's 13 points, or larger. A character of many strokes is hard to tell from its neighbor at 13.
+3. **The marked word:** a menu's gray, or the accent color.
+4. **The arrows:** under the words, with no press on them. Or a button for each, or none.
+5. **The width:** as wide as the longest word, so it changes with each letter. Or one width while a word lasts.
+6. **The numbers:** always there, or only once an arrow key was used.
 
 **fcitx5's own words are never on the list.** I pressed 11 of its shortcuts. As shipped 7 did something: five switched the method and two brought a line of help. With all of them taken off none did [M]. The two lines:
 
@@ -422,7 +432,7 @@ I built fcitx5's two files from it with fcitx5's own tools. It works [M]:
 | 3a | The person's list, Control-Space and the key marked 한/영; the system's question is refused as a whole (section 4) | With a choice and with none; keys that wait; a switch between two people; three ends in a minute | medium |
 | 3b | The item and its menu (built). Seen by a person: with the list of words, piece 4 | A person's day: apps, lock, a password, a game, two people | small |
 | 4a | Pinyin, and its words in the compositor (built) | Words with their keys, at both ends of the list; a word that is too long; a switch between two methods; what it learned is saved; typed with fcitx5 itself, in its limits | medium |
-| 4b | The list of words, after its design round | Its place at each edge, on two screens at two scales, with no caret given; an old list pressed; read aloud by the screen reader | large |
+| 4b | The list of words (built, with a menu's look); its design round is still to come | Its place at each edge, on two screens at two scales, with no caret given; an old list pressed; read aloud by the screen reader | large |
 | 5 | Settings and first setup | Add, remove, switch, forget learned words | medium |
 | 6 | Zhuyin, and Traditional from pinyin | As 4, with these | small |
 
