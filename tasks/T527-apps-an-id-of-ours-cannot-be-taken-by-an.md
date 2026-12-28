@@ -5,7 +5,7 @@ status: in-progress
 owner: our-apps agent
 area: os
 created: 2026-12-22
-updated: 2026-12-28T06:41Z
+updated: 2026-12-28T06:52Z
 ---
 
 ## Goal
@@ -127,3 +127,4 @@ To design and build, with the delivery work (T245, T515) because 'our source' mu
 - 2026-12-28T06:35Z base/app-ids is pushed with main merged in (7b65ab8f8); its full run is 52240557752.
   - One test was corrected before the push: G14 has two music players and took the first by name, and the test app's new name had changed the order.
 - 2026-12-28T06:41Z The full run on base/app-ids is 52240557752. What an app signed by our own key may do is T2312, a task of its own.
+- 2026-12-28T06:52Z Local tests on the ARM build machine: all of the Flatpak part and the session groups pass, apart from three rows. One was the test's own wording and is repaired in the pushed branch; one needs a PC speaker, which that machine has not; for the third the machine's missing network is the likely reason, and the full run decides.

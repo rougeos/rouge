@@ -5,7 +5,7 @@ status: in-progress
 owner: t516 agent
 area: os
 created: 2026-12-22
-updated: 2026-12-28T06:41Z
+updated: 2026-12-28T06:43Z
 blocked: Its next stage, the App Store as a sandboxed app, needs T527 on main.
 ---
 
@@ -210,3 +210,8 @@ The part that only reads (what is installed, what an app would get) is being bui
 - 2026-12-28T06:41Z The page for the store as a sandboxed app is accepted by the coordinator and with Apps now. Nothing is built before Apps has answered and T527 is on main.
   - It begins with the calls that only read. The catalogue's text and the pictures come from the service, and the store reads no folder of the computer.
   - The store comes with the system's image first. Its updates between two releases are T2312.
+- 2026-12-28T06:43Z Apps has agreed to the read-only half: the catalogue's text and the pictures from the service.
+  - The store's app id is settled: `com.rougeos.Store`, shown as "Software".
+  - A picture that is missing is simply unavailable; a catalogue replaced meanwhile is told once for the whole answer.
+  - Pictures are passed on as they are and drawn in the store's own sandbox.
+  - Building waits for T527 on main.

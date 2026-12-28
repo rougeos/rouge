@@ -5,7 +5,7 @@ status: in-progress
 owner: t1733-answers
 area: os
 created: 2026-12-28
-updated: 2026-12-28T06:40Z
+updated: 2026-12-28T07:00Z
 parent: T1733
 ---
 
@@ -44,3 +44,6 @@ First a trial, since two things are only read and not tried: what well-known app
   - What does not hold: "the app sees no microphone" while there is no answer yet. A page in Chromium then says "no microphone found" without ever trying to record, so nothing can ask the person. The GNOME recorder shows a running recording and writes an empty file, also after the yes.
   - What works: one stand-in called "Microphone" that gives silence until the answer. Chromium, Firefox and the recorder then go on by themselves with the yes.
   - Still to look at: Mumble, Audacity and a video call app while waiting, the reading of the answers, and a package with our section on another Linux.
+- 2026-12-28T07:00Z Settled with Kit for the section's texts, and written into D450:
+  - Languages are spelled `pt_BR`, `zh_CN`; the line with no language is English.
+  - A reason is one line of at most 120 characters. One that is longer is passed over, never cut.
