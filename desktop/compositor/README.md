@@ -775,6 +775,13 @@ shares no build with the renderer.
     counts but Escape. 1.5 s after the service has begun there is a sign to wait, and before that nothing in the field's
     place. Escape gives the change up, and so do a sleep, 1 s without a first word, and 15 s without an end. The
     connection ends with it, so nothing that comes late has a way in.
+- **The question for an administrator** (T2380; `src/administrator.rs`): a restart with somebody else signed in,
+  another person's network or device forgotten, one's own app data shown. The account service puts it to the
+  compositor in front, on the connection of the check, and will have the password for it from there. So far there are
+  only the words, and what follows from each: nothing can show a question, so the service is told that the words are not
+  known (`people`, version 1), and one that comes all the same is declined.
+  - Each has a number. An answer that has one is never taken for the lock's.
+  - `test/administrator-lines.jsonl` has every line and whole conversations. It is the base system's own, for both halves.
 - **Nobody at the screen** (T2205; `src/unused.rs`). The person's time is `lockAfter` in
   `~/config/desktop/screen.json` (30 to 86400 seconds, or `"never"`; not there, and anything else, is
   600), followed while the compositor runs.

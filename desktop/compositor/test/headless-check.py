@@ -26452,14 +26452,15 @@ class Accounts:
     try goes on, whoever has gone. `repeats`: a step that it says again and again.
 
     With `knows` it has the words of a change between people too
-    (docs/proposals/between-people-line.md), of that version, and says so; with `others`
+    (docs/proposals/between-people-line.md), and from 2 on those of a question for an
+    administrator (administrator-lines.jsonl), of that version, and says so; with `others`
     that it can bring another person forward. `words` has what the compositor said of
     them, each with its connection; `say` says one, on the connection that said `people`
     last. `greets` is said right after each `people`."""
 
     ARRIVE, TURN = 10, 10  # check.rs, turns.rs
     READY = b'{"answer":"ready"}\n'
-    WORDS = ("people", "change", "drawn", "will_open", "locked", "setting_up", "shown", "no")
+    WORDS = ("people", "change", "drawn", "will_open", "locked", "setting_up", "shown", "no", "asked", "confirm", "decline")
     GONE = "given up"
 
     def __init__(self, path, right, people=None):

@@ -10,6 +10,7 @@
 mod accents;
 mod accounts_line;
 mod activation;
+mod administrator;
 mod alive;
 mod app_menus;
 mod app_scale;
