@@ -119,6 +119,10 @@ depends:
 # run with no window (Files alone). TEST/dev image only for now, as the
 # framework it runs on (os/files/product-absent).
 - apps/files.bst
+# The image's own app installation (task T515): the apps that come with it,
+# sandboxed, and what they run on. In no product image while the framework is
+# not (os/files/product-absent).
+- delivery/core.bst
 - apps/system-apps.bst
 # The account service with its test hook (spec 26 section 6.8), for the
 # accounts tests.

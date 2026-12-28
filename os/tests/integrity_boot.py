@@ -1323,9 +1323,12 @@ def t_update():
             time.sleep(2)
             quiet(v)
             _, s2 = v.run("cat /usr/lib/rouge/stamp; bootc status 2>&1 | head -30; cat /proc/cmdline; "
+                          "flatpak list --installation=rouge --app --columns=application,installation; "
                           f"echo \"home file: $(cat {HOMES}/rouge-u1-marker 2>&1)\"")
             ev.append(f"after reboot:\n{s2}")
             ok &= "image B" in s2 and "home file: written-before-update" in s2
+            # The image's own apps are still there after the update (T515, G34).
+            ok &= re.search(r"^com\.rougeos\.TestSample\s", s2, re.M) is not None
             _, rb = v.run("bootc rollback 2>&1 | tail -5; echo rc=$?")
             ev.append(f"rollback:\n{rb}")
             m = v.mark()
