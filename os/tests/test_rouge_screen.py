@@ -164,6 +164,16 @@ class Rules(unittest.TestCase):
         self.word()
         self.assertEqual(self.tty1(), "\x1b[2J\x1b[H")
 
+    def test_between_two_attempts_the_word_is_drawn_and_the_next_one_starts(self):
+        self.without_the_text_login()
+        self.screen_never_runs()
+        self.put("run/rouge-screen.word", "")
+        status, started, asked = self.run_rules("not-new")
+        self.assertGreater(started.count("rouge-greeter.service"), 1)
+        self.assertNotIn("chvt", asked)
+        # A line that comes after it starts below it.
+        self.assertTrue(self.tty1().endswith(self.WORD + " It can take a few minutes.\n\n"), repr(self.tty1()))
+
     def test_the_word_comes_once_a_start(self):
         with open(os.path.join(os.path.dirname(SCRIPT), "rouge-screen-word.timer")) as f:
             timer = [l for l in f.read().splitlines() if l.startswith("On")]

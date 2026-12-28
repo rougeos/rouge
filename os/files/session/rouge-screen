@@ -73,7 +73,8 @@ put_word() {
   size=$(stty -F /dev/tty1 size 2>/dev/null) || size='25 80'
   column=$(((${size#* } - ${#word}) / 2 + 1))
   [ "$column" -gt 0 ] || column=1
-  to_tty1 "\033[2J\033[$((${size% *} / 2));${column}H$word"
+  # A line that follows, such as that of a start being counted, goes below.
+  to_tty1 "\033[2J\033[$((${size% *} / 2));${column}H$word\n\n"
 }
 
 # The same where it is in front now: the -failed run has nothing left to do.
