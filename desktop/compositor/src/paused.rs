@@ -714,6 +714,8 @@ mod tests {
         for (below, unit) in [
             ("app.slice/app-org.example.A-1.scope", Some("app-org.example.A-1.scope")),
             ("app.slice/app-x.slice/x.service/inner.scope/leaf", Some("x.service")),
+            // (An X11 app's server, which is the client here: the guard pauses it with the app.)
+            (r"app.slice/app-rouge\x2dx11.slice/rouge-x11@org.example.A-1.service", Some("rouge-x11@org.example.A-1.service")),
             ("user.slice/libpod-1.scope/container", Some("libpod-1.scope")),
             ("background.slice/y.service", Some("y.service")),
             ("session.slice/rouge-compositor.service", None),
