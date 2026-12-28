@@ -12,6 +12,8 @@
   with the keyboard left where it is;
 - one whose window waits is said to take long, one that does not answer to be so, once it was pressed on;
   their menus offer Force Quit in place of Open, and Force Quit ends the start that runs;
+- one that quit by a fault, kept or not, or could not open, is marked and says so, until it is started again
+  or Dismiss is picked in its menu;
 - the name is over an icon at once, and away while the menu is there, which opens over the icon, also while
   an app opens;
 - Keep in Dock is there after a restart;
@@ -133,7 +135,7 @@ class Dock(Desktop):
 
         def walk(node):
             id = node.get("id") or ""
-            if id.startswith("dock-") and id.removeprefix("dock-").count(".") >= 2 and not id.endswith(("-place", "-name", "-tip", "-menu")) and "-menu-" not in id:
+            if id.startswith("dock-") and id.removeprefix("dock-").count(".") >= 2 and not id.endswith(("-place", "-name", "-tip", "-menu", "-fault")) and "-menu-" not in id:
                 found.append((node["bounds"][0], id.removeprefix("dock-")))
             for child in node.get("children") or []:
                 walk(child)
@@ -150,12 +152,24 @@ class Dock(Desktop):
 
     def place(self, id):
         """The middle of an item, on the screen."""
-        x, y, w, h = self.node(f"dock-{id}")["bounds"]
+        # An answer that did not come is asked for again; an answer without the item is a fault.
+        node = find(wait_for(self.tree, 5, 0.02) or {}, f"dock-{id}")
+        assert node, f"{id} is not in the dock: {self.row()}"
+        x, y, w, h = node["bounds"]
         surface = self.usable() + OVER
         return x + w / 2, SCREEN[1] - surface + y + h / 2
 
-    def press(self, id, button=None):
+    def on_mark(self, id):
+        """A point of the red mark at a tile's corner, which is drawn and not in the tree, beside its sign."""
         x, y = self.place(id)
+        return round(x + 16), round(y - 20)
+
+    def is_marked(self, id):
+        r, g, b = pixel(self.picture(), *self.on_mark(id))[:3]
+        return r > 150 and g < 90 and b < 90
+
+    def press(self, id, button=None, at=None):
+        x, y = at or self.place(id)
         for state in ("press", "release"):
             ask(self.ctl, {"cmd": "test_button", "x": x, "y": y, "state": state, **({"button": button} if button else {})})
 
@@ -192,7 +206,7 @@ class Dock(Desktop):
         self.press(id, RIGHT)
         menu = f"dock-{id}-place-menu"
         top = wait_for(lambda: self.node(menu), 5, 0.02) or {}
-        rows = [row for row in (find(top, f"{menu}-{value}") for value in ("open", "quit", "keep")) if row]
+        rows = [row for row in (find(top, f"{menu}-{value}") for value in ("open", "dismiss", "quit", "keep")) if row]
         return top, sorted(rows, key=lambda row: row["bounds"][1])
 
     def pick(self, rows, label):
@@ -438,22 +452,49 @@ def small():
         d.stop("small")
 
 
-def force_quit():
-    """With a service manager's stand-in that says the app runs: what the menu's Force Quit asks of it."""
+class Manager:
+    """A stand-in for the service manager, on a bus of its own (kit/system/fake-units)."""
+
+    def __init__(self, fake):
+        self.address = f"unix:path=/tmp/kit-dock-bus-{os.getpid()}"
+        self.bus = int(subprocess.run(["dbus-daemon", "--session", "--fork", "--print-pid=1", f"--address={self.address}"], capture_output=True, text=True, check=True).stdout)
+        self.p = subprocess.Popen([fake], stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True, bufsize=1, env=dict(os.environ, DBUS_SESSION_BUS_ADDRESS=self.address))
+        self.called = []
+        self.p.stdout.readline()
+
+    def tells(self, id, start, active="active", result="success", code=0, status=0):
+        """How that start of the app is from now on."""
+        self.p.stdin.write(json.dumps({"unit": f"app-{id}@1.service", "active": active, "sub": "running" if active == "active" else active, "start": start, "job": 0,
+                                       "result": result, "code": code, "status": status}) + "\n")
+        self.p.stdin.flush()
+        while (line := self.p.stdout.readline().strip()) != "fake-units: set":
+            assert line, "the stand-in ended"
+            self.called.append(line)
+
+    def hears(self, start):
+        """Whether it is asked something of that start."""
+        os.set_blocking(self.p.stdout.fileno(), False)
+        wait_for(lambda: self.called.append((self.p.stdout.readline() or "").strip()) or any('"called"' in line and start in line for line in self.called), 5, 0.05)
+        os.set_blocking(self.p.stdout.fileno(), True)
+        return any('"called"' in line and start in line for line in self.called)
+
+    def stop(self):
+        self.p.kill()
+        self.p.wait()
+        os.kill(self.bus, signal.SIGTERM)
+
+
+def with_a_manager():
+    """What the service manager is asked for Force Quit, and what it tells of an app that ended."""
     fake = next((f for f in (os.path.join(KIT, "target", "addon", "kit-system-fake-units"), os.path.join(KIT, "system", "target", "release", "kit-system-fake-units")) if os.access(f, os.X_OK)), None)
     if fake is None:
         check("dock.force-quit", False, "no stand-in for the service manager (kit-system-fake-units) beside the system helper")
         return
-    address = f"unix:path=/tmp/kit-dock-bus-{os.getpid()}"
-    bus = int(subprocess.run(["dbus-daemon", "--session", "--fork", "--print-pid=1", f"--address={address}"], capture_output=True, text=True, check=True).stdout)
-    manager = subprocess.Popen([fake], stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True, bufsize=1, env=dict(os.environ, DBUS_SESSION_BUS_ADDRESS=address))
-    d = None
+    manager, d = Manager(fake), None
+    fault = lambda id: bool(wait_for(lambda: d.is_marked(id), 1, 0.05))  # noqa: E731
     try:
-        manager.stdout.readline()
-        manager.stdin.write(json.dumps({"unit": f"app-{NOTES}@1.service", "active": "active", "sub": "running", "start": STARTED, "job": 0, "result": "success", "code": 0, "status": 0}) + "\n")
-        manager.stdin.flush()
-        manager.stdout.readline()
-        d = Dock(compositor_env={"DBUS_SESSION_BUS_ADDRESS": address})
+        manager.tells(NOTES, STARTED)
+        d = Dock(compositor_env={"DBUS_SESSION_BUS_ADDRESS": manager.address})
         d.is_there()
         wait_for(lambda: d.row() == KEPT, 10)
         notes = d.open(NOTES)
@@ -464,17 +505,43 @@ def force_quit():
         d.away(NOTES)
         _, rows = d.menu(NOTES)
         picked = d.pick(rows, "Force Quit")
-        os.set_blocking(manager.stdout.fileno(), False)
-        said = []
-        wait_for(lambda: said.append(manager.stdout.readline()) or any(STARTED in (s or "") for s in said), 5, 0.05)
-        said = [s.strip() for s in said if s]
-        check("dock.force-quit", picked and any('"called"' in s and STARTED in s for s in said), {"picked": picked, "the_manager_was_told": said, "rows": [r.get("label") for r in rows]})
+        check("dock.force-quit", manager.hears(STARTED) and picked, {"picked": picked, "the_manager_was_told": manager.called, "rows": [r.get("label") for r in rows]})
+        notes.close()
+        manager.tells(NOTES, STARTED, "inactive")
+        d.comes(NOTES, None)
+
+        # A fault, of an app that is not kept: its place stays, marked, until the mark is dismissed.
+        manager.tells(OTHER, "6" * 32)
+        other = d.open(OTHER)
+        d.comes(OTHER, "Running")
+        unmarked = not d.is_marked(OTHER)
+        other.close()
+        manager.tells(OTHER, "6" * 32, "failed", "core-dump", 3, 11)
+        told = d.comes(OTHER, "Settings quit unexpectedly")
+        check("dock.one-that-quit-by-a-fault", told and unmarked and fault(OTHER) and d.row() == [*KEPT, OTHER],
+              {"said": d.said(OTHER), "marked": fault(OTHER), "marked_before": not unmarked, "row": d.row()})
+        _, rows = d.menu(OTHER)
+        labels = [r.get("label") for r in rows]
+        picked = d.pick(rows, "Dismiss")
+        gone = wait_for(lambda: d.row() == KEPT, 5)
+        check("dock.dismiss-takes-the-mark-away", labels == ["Open", "Dismiss", "Keep in Dock"] and picked and bool(gone), {"rows": labels, "row": d.row()})
+
+        # One that ends before its window; a press on the mark itself opens it again.
+        d.press(MAIL)
+        opening = d.comes(MAIL, "Mail is opening", 1)
+        manager.tells(MAIL, "7" * 32)
+        time.sleep(0.3)
+        manager.tells(MAIL, "7" * 32, "failed", "exit-code", 1, 1)
+        told = d.comes(MAIL, "Mail could not open")
+        check("dock.one-that-could-not-open", opening and told and fault(MAIL), {"opening": opening, "said": d.said(MAIL), "marked": fault(MAIL)})
+        d.press(MAIL, at=d.on_mark(MAIL))
+        again = d.comes(MAIL, "Mail is opening", 2)
+        unmarked = bool(wait_for(lambda: not d.is_marked(MAIL), 1, 0.05))
+        check("dock.a-press-opens-it-again", again and unmarked, {"said": d.said(MAIL), "marked": not unmarked})
     finally:
         if d is not None:
-            d.stop("force-quit")
-        manager.kill()
-        manager.wait()
-        os.kill(bus, signal.SIGTERM)
+            d.stop("with-a-manager")
+        manager.stop()
 
 
 def main():
@@ -482,7 +549,7 @@ def main():
         required = os.path.exists(os.path.join(KIT, "target", "compositor", "required"))
         print(f"{'FAIL' if required else 'UNJUDGED'} dock: no compositor at {COMPOSITOR}", flush=True)
         return int(required)
-    for part in (as_it_ships, after_a_restart, small, force_quit):
+    for part in (as_it_ships, after_a_restart, small, with_a_manager):
         part()
     return len(failures)
 

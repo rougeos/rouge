@@ -37,7 +37,7 @@ const USUAL: readonly DockApp[] = [
 /** An app with no icon among them, as another maker's may be. */
 const NO_ICON: DockApp = { ...app("Files", "running"), id: "org.example.Chess", name: "Chess", icon: undefined, isKept: false };
 
-const STATES: readonly DockApp[] = [app("Files"), app("Browser", "running"), app("Mail", "starting"), app("Messages", "late"), app("Notes", "stuck"), NO_ICON];
+const STATES: readonly DockApp[] = [app("Files"), app("Browser", "running"), app("Mail", "starting"), app("Messages", "late"), app("Notes", "stuck"), app("Music", "ended"), NO_ICON];
 
 /** More than the screen's width holds at the size that was chosen. */
 const MANY: readonly DockApp[] = [0, 1, 2].flatMap(time => USUAL.map(each => ({ ...each, id: `${each.id}-${time}` })));
@@ -80,7 +80,7 @@ const Shown: FC<ShownProps> = props => {
   const nothing = () => {};
 
   return (
-    <Fakes fakes={[...approvedIconFakes(), fake(useDockApps, () => ({ apps, onLauncher: nothing, onPress: nothing, onAsk: nothing, onKeep: nothing, onForceQuit: nothing }))]}>
+    <Fakes fakes={[...approvedIconFakes(), fake(useDockApps, () => ({ apps, onLauncher: nothing, onPress: nothing, onAsk: nothing, onKeep: nothing, onDismiss: nothing, onForceQuit: nothing }))]}>
       <Screen role="none" style={{ w: WIDTH, h: height }}>
         <Wallpaper role="none" style={{ abs: [0, height - AREA] }}><WallpaperField wallpaper={WALLPAPERS.warm} w={WIDTH} h={AREA} /></Wallpaper>
         <Bottom role="none"><DockBar size={size} testID="dock" /></Bottom>

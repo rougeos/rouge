@@ -138,6 +138,26 @@ def step(hc, renderer, target, work):
         say(got == ["refused"] and front() == on_a, f"the keyboard gone to another window meanwhile, the item does not run: {got} after {took:.2f} s, in front {front()}")
         b("pong-delay 0")
 
+        # The screen is locked before the item is chosen, and while the app has yet to answer.
+        press(MENU + 10, 10)
+        hc.ask(ctl, {"cmd": "lock"})
+        is_locked = hc.stage_is(ctl, "locked")
+        chooses(on_a, 11)
+        got, _ = answer(11)
+        hc.ask(ctl, {"cmd": "unlock"})
+        is_open = hc.stage_is(ctl, "open") and hc.wait_for(lambda: front() == on_a, 3)
+        a("pong-delay 500")
+        time.sleep(1.1)
+        press(MENU + 10, 10)
+        chooses(on_a, 12)
+        hc.ask(ctl, {"cmd": "lock"})
+        late, took = answer(12)
+        say(is_locked and is_open and got == ["refused"] and late == ["refused"], f"nothing runs on a locked screen: {got}, and locked meanwhile {late} after {took:.2f} s")
+        hc.ask(ctl, {"cmd": "unlock"})
+        a("pong-delay 0")
+        hc.stage_is(ctl, "open")
+        hc.wait_for(lambda: front() == on_a, 3)
+
         # An app that does not answer.
         a("nopong on")
         press(MENU + 10, 10)

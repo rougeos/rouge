@@ -44,3 +44,5 @@ While something is downloaded to a folder, a groove in its front fills with whit
 ## Using it
 
 `<FolderIcon kind="downloads" size={…} progress={0.62} />`. `size` means what it means for `AppIcon`: the side of the box, of which the folder is 832 of 1024. A tile of 48 points has a `size` of 48 × 1024 / 832, centered on it. The tile has to be on whole points, or the edges are soft.
+
+In a table, a list or a grid it is the row's or the item's icon: `icon: file => (file.isFolder ? drawnIcons.folder : drawnIcons.pdf)`. The row draws it at its own size, and the pale one where it is selected in the accent.

@@ -144,6 +144,7 @@
     "putBytes": "putBytes?(id: number, data: Uint8Array): void",
     "dropBytes": "dropBytes?(id: number): void",
     "putPixels": "putPixels?(width: number, height: number, rgba: Uint8Array): HeldPixels | \"corrupt\" | \"tooLarge\"",
+    "drawOwnSvg": "drawOwnSvg?(svg: string, side: number): HeldPixels",
     "renderPicture": "renderPicture?(spec: string, batch: string): Promise<{width: number; height: number; pixels: Uint8Array}>",
     "painterServe": "painterServe?(set: string, onEvent: (json: string) => void, display?: number): void",
     "painterSet": "painterSet?(set: string): void",
