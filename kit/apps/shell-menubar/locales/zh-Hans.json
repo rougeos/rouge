@@ -13,7 +13,7 @@
       "source": "Wants attention",
       "where": [
         "src/appStatusItem.tsx:58",
-        "src/appStatusRest.tsx:63"
+        "src/appStatusRest.tsx:72"
       ],
       "state": "draft",
       "translation": "需要关注"
@@ -67,7 +67,7 @@
         "other": "{$count} more apps"
       },
       "where": [
-        "src/appStatusRest.tsx:53"
+        "src/appStatusRest.tsx:62"
       ],
       "state": "draft",
       "translation": {
@@ -80,7 +80,7 @@
     "2SobbIWo": {
       "source": "+{$count}",
       "where": [
-        "src/appStatusRest.tsx:64"
+        "src/appStatusRest.tsx:73"
       ],
       "state": "draft",
       "translation": "+{$count}"
@@ -208,7 +208,7 @@
     "O_44acap": {
       "source": "{$date}  {$time}",
       "where": [
-        "src/clock.tsx:70"
+        "src/clock.tsx:82"
       ],
       "state": "draft",
       "translation": "{$date}  {$time}"
@@ -216,7 +216,7 @@
     "YtWZv3Sq": {
       "source": "Do Not Disturb is on",
       "where": [
-        "src/clock.tsx:74"
+        "src/clock.tsx:92"
       ],
       "state": "draft",
       "translation": "勿扰模式已开启"
@@ -224,7 +224,7 @@
     "1dPuqti2": {
       "source": "Controls and Notifications",
       "where": [
-        "src/clock.tsx:76"
+        "src/clock.tsx:95"
       ],
       "state": "draft",
       "translation": "控制与通知"
@@ -232,7 +232,7 @@
     "FmVxc3hk": {
       "source": "{$words}, new notifications",
       "where": [
-        "src/clock.tsx:76"
+        "src/clock.tsx:95"
       ],
       "state": "draft",
       "translation": "{$words}，有新通知"
@@ -955,7 +955,7 @@
     "H09FjAtE": {
       "source": "Menu bar",
       "where": [
-        "src/topBar.tsx:106"
+        "src/topBar.tsx:109"
       ],
       "state": "draft",
       "translation": "菜单栏"
@@ -963,7 +963,7 @@
     "uAQUqIoZ": {
       "source": "Status",
       "where": [
-        "src/topBar.tsx:114"
+        "src/topBar.tsx:118"
       ],
       "state": "draft",
       "translation": "状态"

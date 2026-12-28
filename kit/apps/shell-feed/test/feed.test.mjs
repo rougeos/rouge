@@ -256,7 +256,7 @@ if (process.argv[2] === "area") {
       { focus: { ...claims, title: "Other", id: "com.example.Notes" }, apps: [{ id: "com.example.Notes", windows: 1, answers: true }, null, { id: 3 }], programs: [] },
       {
         focus: { ...claims, program: 7 },
-        apps: [{ id: "com.example.Mail", windows: 0, answers: false, opening: { since: 12, late: true } }],
+        apps: [{ id: "com.example.Mail", windows: 0, answers: false, opening: { since: 12, late: true }, waiting: 14 }],
         programs: [{ program: 7, ...claims, windows: 2, answers: false }],
       },
     ];
@@ -264,7 +264,7 @@ if (process.argv[2] === "area") {
     assert.deepEqual(saw, [
       [{ id: "com.example.Notes", windows: 1, answers: true }, [], { id: "com.example.Notes" }],
       [
-        { id: "com.example.Mail", windows: 0, answers: false, opening: { since: 12, isLate: true } },
+        { id: "com.example.Mail", windows: 0, answers: false, opening: { since: 12, isLate: true }, waitingSince: 14 },
         [{ program: 7, claimed: { appId: "com.example.Notes", title: "Notes" }, windows: 2, answers: false }],
         { program: 7 },
       ],

@@ -616,7 +616,7 @@ name that apps look for; `helper/src/status_icons.rs` has the name and the limit
 one icon.
 
 - **The value:** `{"icons":[{"id":4,"app":"org.example.Chat","title":TEXT|null,"state":"active"|"attention"|"passive",
-  "picture":{"side":48,"pixels":BASE64}|null}]}`, the oldest first. `id` is never given again. The pixels are red,
+  "picture":{"side":48,"pixels":BASE64}|null}],"isWhole":true|false}`, the oldest first. `id` is never given again. The pixels are red,
   green, blue and alpha, not multiplied, of a square of at most 48. `unknown` while another program has
   the name, which is tried for again, up to a minute apart; `noService` with no session bus.
 - **Whose an icon is** comes from the control group of the process behind the connection that has it, and
@@ -644,6 +644,28 @@ one icon.
   once, so one that is lost is lost until the app starts again.
 - **Registered again,** it stays the same icon, and the last registration is the one that counts, with its name:
   an answer to a read from before it is dropped.
+- **They are kept over a restart of the desktop,** as most apps register once: a line for each in
+  `$XDG_RUNTIME_DIR/rouge-status-icons` (`kept_icons.rs`), which is the account's alone (0600), is put in the place
+  of the last as a whole, and goes with the session. A line has the connection the icon is on and its address,
+  and nothing the app said. It is only a hint: it is looked up and read as a registration is, so that
+  whoever writes one gets no more by it than by asking. One that is over 600 bytes is dropped, not cut.
+  - They are looked up before all that apps ask for, and are not counted with it. Each keeps its place, whether
+    the app has registered it anew by then or not.
+  - One whose lookup the bus does not answer in 5 seconds is looked up once more, 2 seconds later; one that is
+    answered with no is gone at once. A write that fails is tried again at the next change.
+  - How often the file is written has no limit of its own: that of the registrations holds, and the folder is in
+    memory. A program of the person's outside a sandbox can write any line into it, as it can ask for anything
+    in the person's name, and an icon is still only shown as its sandbox's.
+  - An app that registered an icon on another of its connections has it in its list there alone until it registers
+    it anew: a line does not say who registered it.
+- **`isWhole`** is true once 10 seconds have gone since the last of those was looked up, and each was read or
+  registered anew. Before that, an app that is not told may still have an icon, and nothing may be decided
+  by its absence. It comes whatever an app does, at most half a minute after the last lookup:
+  - An icon is read twice at most, 2 seconds each and 2 between, and the four of an app one after the other:
+    4 × 2 × 2 + 2 = 18 s. 32 icons, 16 at once, share the places: 32 × 2 × 2 / 16 = 8 s. They go before
+    all other reads, one of which may be under way as they begin and as they are read again: 2 × 2 = 4 s.
+  - The lookups take as long as the bus does: some milliseconds. With a bus that answers as late as it may, 32
+    lines, 16 at once, each twice with 6 answers of 5 s and 2 s between, are 2 × (2 × 6 × 5 + 2) = 124 s.
 - **The lines go out in turn with the rest.** A reader that stops reading them stops the family. It is the bar's
   program, and without that there is no bar.
 
@@ -657,6 +679,8 @@ one icon.
 | A picture | 4 MB and 32 sizes an answer, 512 a side, and a size that is that of its pixels |
 | Reads | four a second for an icon, 16 at once |
 | Lines to the bar | ten a second |
+| What is kept | 32 lines, of 600 bytes each |
+| Calls before the name is had | 32 wait, of 2 KB each |
 
 What one app sends holds up another's registration, and does not have it refused: for that more than 1,024
 connections have to wait at once, each with its first. An icon that is there stays. What each connection has sent is
