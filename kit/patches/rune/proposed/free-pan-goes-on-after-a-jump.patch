@@ -1,0 +1,38 @@
+diff --git a/crates/rune-runtime/src/runtime/scroll/free_pan.rs b/crates/rune-runtime/src/runtime/scroll/free_pan.rs
+index fff87a13..c6c1f6af 100644
+--- a/crates/rune-runtime/src/runtime/scroll/free_pan.rs
++++ b/crates/rune-runtime/src/runtime/scroll/free_pan.rs
+@@ -28,6 +28,19 @@ use crate::runtime::scroll_trackpad::VelocityTrack;
+     vel: [VelocityTrack; 2],
+ }
+ 
++impl FreePan {
++    /// An app's instant scroll moved viewport `id` on one axis under the fingers: their next
++    /// movement goes on from where it landed, and not from where they took it.
++    #[doc(hidden)] pub fn jumped(&mut self, id: NodeId, horizontal: bool, st: &ScrollState) {
++        if self.id != id {
++            return;
++        }
++        let axis = usize::from(!horizontal);
++        let travel = f64::from(self.travel[axis]);
++        self.origin[axis] = if horizontal { st.x.offset - st.x.toward(travel) } else { st.offset + travel };
++    }
++}
++
+ impl RuntimeCore {
+     /// The viewport a trackpad gesture at (x, y) pans freely, if any: the innermost scroll
+     /// viewport where the gesture starts, when it scrolls both ways and has `El::free_pan`.
+diff --git a/crates/rune-runtime/src/runtime/scroll/offset.rs b/crates/rune-runtime/src/runtime/scroll/offset.rs
+index 6a9896f4..7d099c63 100644
+--- a/crates/rune-runtime/src/runtime/scroll/offset.rs
++++ b/crates/rune-runtime/src/runtime/scroll/offset.rs
+@@ -677,6 +677,9 @@ impl requests::ScrollTables {
+                 // request in the same transaction to glide from the new offset.
+                 if st.glide().is_none() { st.land(stick); }
+             }
++            if let Some(pan) = &mut self.free_pan {
++                pan.jumped(id, horizontal, st);
++            }
+             let moved = (if horizontal { st.x.offset } else { st.offset } - was).abs();
+             if moved > 1e-6 {
+                 st.note_source(source);

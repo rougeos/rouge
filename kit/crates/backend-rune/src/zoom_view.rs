@@ -67,6 +67,8 @@ struct Element {
     is_held: bool,
     /// How often it was out of its bounds at rest, which nothing should leave it: for the recorder.
     mended: u32,
+    /// How many pinches took it: for the recorder.
+    pinches: u32,
     /// How many commands of the app's were carried out.
     commands: u64,
     telling: Telling,
@@ -101,6 +103,7 @@ impl Element {
             drawn: Live::new([0.0; 4]),
             is_held: false,
             mended: 0,
+            pinches: 0,
             commands: 0,
             telling: Telling::default(),
             built: [None; 2],
@@ -399,13 +402,15 @@ fn scrolled(k: (bool, NodeId), pos: &ScrollPos) {
     }
 }
 
-/// Scrolls to where the content is drawn, which `fix` made up for until now, unless the person
-/// scrolls it. Whether its box has another size than it was built with.
+/// Scrolls to where the content is drawn, which `fix` made up for until now, unless a glide, a return
+/// or the wheel moves it, which that would end. Fingers that pan it go on from there, and have to:
+/// until then the edges they meet are not the content's. Whether its box has another size than it was
+/// built with.
 fn scrolls_there(k: (bool, NodeId), moved_by: ScrollSource, tx: &mut Tx) -> bool {
     let mut all = elements();
     let Some(e) = all.get_mut(&k) else { return false };
     let is_theirs = e.scrolled.is_theirs() && !matches!(moved_by, ScrollSource::None | ScrollSource::Programmatic);
-    if is_theirs || e.is_held || e.view.is_pinched() {
+    if (is_theirs && !e.is_held) || e.view.is_pinched() {
         return false;
     }
     if let Some(to) = e.wants() {
@@ -469,6 +474,7 @@ fn magnified(k: (bool, NodeId), m: &MagnifyEvent, tx: &mut Tx) -> bool {
         let (scale, at) = e.now();
         tx.stop_scroll(e.key.clone());
         e.view.pinch(place, scale, at);
+        e.pinches += 1;
         e.scrolled.taken();
         e.telling.moved();
         e.is_held = false;
@@ -706,7 +712,7 @@ pub(crate) fn recorded(rt: &rune::Runtime<Host>) -> Vec<Value> {
         .into_iter()
         .map(|((_, id), e)| {
             json!({"key": e.key, "content": e.drawn.get(), "view": sh.rects.get(id).map(|r| r.get()), "offset": e.scrolled.offset(),
-                "pinched": e.view.is_pinched(), "scale": e.view.scale(), "at": e.view.at(), "fix": e.fix.get(), "source": e.pos.map(|p| format!("{:?}", p.source)), "mended": e.mended,
+                "pinched": e.view.is_pinched(), "scale": e.view.scale(), "at": e.view.at(), "fix": e.fix.get(), "source": e.pos.map(|p| format!("{:?}", p.source)), "mended": e.mended, "pinches": e.pinches, "commands": e.commands,
                 "bars": [thumb(&e.key, "scroll-bar"), thumb(&e.key, "scroll-bar-x")]})
         })
         .collect()
