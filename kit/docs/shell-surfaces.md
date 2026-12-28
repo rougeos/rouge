@@ -661,6 +661,9 @@ the display's whole size. What is to be pressed there says `takesPointer`, as ev
 `pointer="regions"`: the bar, the question, and the whole display while a menu is open, so that its rows
 take a press, and one beside them closes it and does nothing else.
 
+For a person with several keyboard layouts (T2485) `state.layouts` has their names and which one is on, the bar says
+it always, and `askToType` goes to another, by its place. The names come in English (`useLayoutNames`).
+
 What is started there, Sleep, Restart, Shut Down and a saved network and nothing else, it asks the compositor for
 (`askToStart`, `askToJoin`), and the state says what became of it (`state.leave`, `state.join`). The names of the
 networks are read while their menu is open and no longer (`useKnownNetworks`); the bar's sign needs none
