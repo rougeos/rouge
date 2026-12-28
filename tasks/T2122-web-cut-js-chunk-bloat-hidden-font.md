@@ -1,11 +1,11 @@
 ---
 id: T2122
 title: Web: cut JS chunk bloat, hidden font subsets, and CI install overhead (from T2119)
-status: queued
+status: in-progress
 owner: branding-coordinator
 area: branding
 created: 2026-12-27
-updated: 2026-12-27T16:02Z
+updated: 2026-12-28T13:34Z
 ---
 
 ## Goal
@@ -24,3 +24,9 @@ Ranked cuts to execute as our preview branches land on main:
 - [ ] Initial paint font payload drops by eliminating unnecessary fira-code, inter-extra, and duplicate Inter downloads
 - [ ] web.yml enables npm caching and avoids redundant generate:rfds invocations
 - [ ] Route CSS and i18n message catalogs stay route-split as preview branches merge
+
+## Log
+
+- 2026-12-28T13:32Z started: Overnight work per lead message #15770. Measure the current main site and active preview code first. Keep the owner’s design previews and the shared desktop runners free.
+- 2026-12-28T13:34Z Main built a 437,678-byte entry chunk with 411 decisions. The current home page loaded 81,236 bytes of fonts, including 34,608 bytes of Fira Code for metadata. Only T1665 and T1669 still import Drawer. T1649 still loads guide CSS globally.
+  - I am treating the preview-specific changes as integration work on separate branches so owner reviews stay stable.
