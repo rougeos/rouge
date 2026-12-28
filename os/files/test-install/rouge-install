@@ -1928,23 +1928,25 @@ def see_root(top):
 # A root is looked into from its own top, whichever subvolume it mounts by
 # itself, and a log left by a power cut stays as it is: replaying it writes.
 FROM_TOP = "ro,subvolid=5,rescue=nologreplay"
-# What fsck.vfat says of the mark of a file system that was not unmounted; and
-# of one that was cut between two writes of its bookkeeping, that harms no file.
+# What fsck.vfat says of the mark of a file system that was not unmounted, and
+# of a wrong number of free clusters: a hint that no file depends on, and that
+# Linux counts anew. And what it says of one that was cut between two writes of
+# its bookkeeping, that harms no file.
 FAT_MARK = (r"", r"fsck\.fat .*", r"There are differences between boot sector and its backup\.", r"This is mostly harmless\. .*",
             r"  65:01/00", r"  Not automatically fixing this\.", r"Dirty bit is set\. .*", r" Automatically removing dirty bit\.",
+            r"Free cluster summary (wrong|uninitialized) .*", r"  Auto-(correcting|setting)\.",
             r"Leaving filesystem unchanged\.")
 FAT_MARKED = re.compile("|".join(FAT_MARK))
 FAT_HARMLESS = re.compile("|".join((
     *FAT_MARK, r"  [0-9a-f:/, ]+", r"FATs differ but appear to be intact\.", r"FATs differ - using first FAT\.",
-    r"  Using first FAT\.", r"Free cluster summary (wrong|uninitialized) .*", r"  Auto-(correcting|setting)\.",
-    r"Reclaimed \d+ unused clusters? .*", r"Orphaned long file name part .*", r"  Auto-deleting\.")))
+    r"  Using first FAT\.", r"Reclaimed \d+ unused clusters? .*", r"Orphaned long file name part .*", r"  Auto-deleting\.")))
 
 
 def fat_damage(status, said, places=ESP_PLACES):
     """What may harm a file that stays on a start-up partition, by the first
     line of fsck.vfat's answer that tells of it, or None. What a cut did to the
     files at places does not count: they go. Without places nothing is ours to
-    repair, and only the mark of an unclean end does not count."""
+    repair, and only what FAT_MARK has does not count."""
     if status == 0:
         return None
     ours, ended = False, False

@@ -1464,13 +1464,17 @@ for what, status, said, want in (
     got = ri.fat_damage(status, said)
     check(f"the start-up partition's file system: {what}", got == want, got)
 
-# A shared one, where nothing is ours to repair: only the mark passes.
-for what, more in (("the mark of an unclean end alone", None), ("its summary is old", "Free cluster summary wrong (1 vs. really 2)"),
-                   ("one table is behind", "FATs differ but appear to be intact."), ("clusters of no file", "Reclaimed 3 unused clusters (12288 bytes)."),
+# A shared one, where nothing is ours to repair: only the mark passes, and the
+# number of free clusters, which no file depends on.
+for what, more in (("the mark of an unclean end alone", None), ("one table is behind", "FATs differ but appear to be intact."), ("clusters of no file", "Reclaimed 3 unused clusters (12288 bytes)."),
                    ("half of a name", 'Orphaned long file name part "x"')):
     said = DIRTY % (more or "")
     got = [ri.fat_damage(1, said, places) for places in ((), (ri.OWN_FOLDER,))]
     check(f"a shared start-up partition, {what}: {'refused' if more else 'taken'}, and taken after a cut of ours", got == [more, None], got)
+for more in "Free cluster summary wrong (1 vs. really 2)\n  Auto-correcting.", "Free cluster summary uninitialized (should be 2)\n  Auto-setting.":
+    got = [ri.fat_damage(1, said, ()) for said in (DIRTY % more, f"fsck.fat 4.2 (2021-01-31)\n{more}\n\nLeaving filesystem unchanged.\n"
+                                                   "/dev/disk/by-diskseq/7-part1: 6 files, 1029/130811 clusters\n")]
+    check(f"  {more.partition(' (')[0]}: taken, with the mark and without", got == [None, None], got)
 got = ri.fat_damage(1, DIRTY.replace("  65:01/00\n", "  65:01/00, 71:20/4e\n") % "", ())
 check("  another difference from the copy of its first sector: refused", got == "65:01/00, 71:20/4e", got)
 for what, name, places, want in (

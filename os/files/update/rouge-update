@@ -4033,7 +4033,7 @@ def self_test_keep_screen(check):
 
         # shared-efi, with programs that write down how they were called.
         script = os.path.join(os.path.dirname(script), "shared-efi")
-        asked, tools, efi, image = (os.path.join(d, n) for n in ("asked", "tools", "efi", "image"))
+        asked, synced, tools, efi, image = (os.path.join(d, n) for n in ("asked", "synced", "tools", "efi", "image"))
         os.mkdir(tools)
         ours, half, fallback = "EFI/ROUGE/BOOTX64.EFI", "EFI/ROUGE/BOOTX64.NEW", "EFI/BOOT/BOOTX64.EFI"
 
@@ -4072,6 +4072,8 @@ def self_test_keep_screen(check):
                                ("findmnt", f'[ "$*" = "-nro FSTYPE,FS-OPTIONS -M {efi}" ] || exit 9; {told}'),
                                ("bootctl", 'echo "bootctl $*" >>"$asked"'),
                                ("cp", does_cp or 'exec /bin/cp "$@"'),
+                               # What it is asked, what our folder holds then, and whether the one before is held open.
+                               ("sync", f'[ ! -e /dev/fd/8 ] && h= || h=" held"; echo "$*:" $(ls "{efi}/EFI/ROUGE")"$h" >>"{synced}"'),
                                # Where there is none (a Mac), the lock is not what is tested.
                                *(() if shutil.which("flock") else (("flock", '[ "$*" = "-w 60 9" ]'),)),
                                ("mountpoint", f"exit {int(not mounted)}"),
@@ -4085,7 +4087,7 @@ def self_test_keep_screen(check):
             tree(efi, files)
             folders(state)
             tree(image, {"systemd-bootx64.efi": b"not signed", "systemd-bootx64.efi.signed": image_has, **dict(more)})
-            for path, text in ((asked, ""), (os.path.join(d, "state"), state)):
+            for path, text in ((asked, ""), (synced, ""), (os.path.join(d, "state"), state)):
                 with open(path, "w") as f:
                     f.write(text)
             env = dict(os.environ, ROUGE_TEST_EFI=efi, ROUGE_TEST_LOADER=image, ROUGE_TEST_KEPT=os.path.join(d, "kept"),
@@ -4126,6 +4128,22 @@ def self_test_keep_screen(check):
         check("  it cannot be opened: said, nothing written", lambda: start(old, shut=32, asks=("rw",), fails="rw"))
         check("  it cannot be shut: said", lambda: start(old, shut=1, left=anew, fails="ro"))
         check("  the copy fails: said, shut, ours as it was", lambda: start(old, shut=1, does_cp='echo MZ >"$2"; exit 1'))
+
+        def syncs(files, **more):
+            """What was put on the disk, in order, with what our folder held."""
+            shared(files, **more)
+            with open(synced) as f:
+                return f.read().replace(f"{efi}/", "").replace(efi, "all").split("\n")[:-1]
+
+        def settled(holds):
+            """The whole file system, then our folder: FAT writes a renamed
+            file's entry with the file, not with the folder."""
+            return [f"--file-system all: {holds}", f"EFI/ROUGE: {holds}"]
+        check("  replaced: whole before it has the name, and the one before freed only after that", lambda: syncs({ours: old}) == [
+            f"{half}: BOOTX64.EFI BOOTX64.NEW held", *settled("BOOTX64.EFI held"), *settled("BOOTX64.EFI")])
+        check("  removed: on the disk the same way", lambda: syncs({ours: new, half: b"MZ"}) == settled("BOOTX64.EFI")
+              and syncs({ours: old}, does_cp='echo MZ >"$2"; exit 1') == settled("BOOTX64.EFI held"))
+        check("  nothing to do: nothing is synced", lambda: syncs({ours: new}) == [])
         for name in ("HUP", "INT", "TERM"):
             check(f"  stopped while it copies (SIG{name}): shut", lambda name=name: (lambda r: (
                 r[0], r[1][-1].split(",")[1], r[2][ours]) == (1, "ro", old))(shared({ours: old}, does_cp=f'kill -{name} $PPID; sleep 1')))

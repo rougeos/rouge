@@ -27,11 +27,20 @@ how=${1:-update}
 
 # By what the file system says of itself. Where that cannot be told: an error.
 close() {
+    exec 8<&- # it would keep the partition open
     state=$(findmnt -nro FSTYPE,FS-OPTIONS -M "$efi") || return 1
     case "$state," in
     *"vfat ro,"*) ;;
     *"vfat "*) mount -o "remount,ro,$options" "$efi" ;;
     esac
+}
+
+# What was renamed or removed is on the disk. FAT writes a renamed file's entry
+# with the file and not with its folder, so the whole file system first; that
+# sends no flush to the drive, which the folder's does (our bootc's patch 0002).
+settle() {
+    sync --file-system "$efi"
+    sync "$efi/EFI/ROUGE"
 }
 
 # "systemd-boot 261.5" of a program that says so, else nothing.
@@ -75,14 +84,20 @@ half=$half.NEW
 if [ "$how" = replace ] || older "$loader" "$1"; then
     mount -o "remount,rw,$options" "$efi"
     mkdir -p "${loader%/*}"
+    # Held open, the one before is not freed until the new one has its name on
+    # the disk: a cut in between finds one of the two whole.
+    [ ! -e "$loader" ] || exec 8<"$loader"
     if ! { cp "$1" "$half" && sync "$half" && mv -f "$half" "$loader"; }; then
         rm -f "$half"
+        settle
         exit 1
     fi
-    sync "${loader%/*}"
+    settle
+    exec 8<&-
+    settle
     echo "shared-efi: our boot loader is replaced with this version's"
 elif [ -e "$half" ]; then
     mount -o "remount,rw,$options" "$efi"
     rm -f "$half"
-    sync "${half%/*}"
+    settle
 fi

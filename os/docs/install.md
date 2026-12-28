@@ -185,7 +185,7 @@ Other systems use the same tools and the same folders, so without a proof those 
 - Our loader has no settings there (`loader/loader.conf`): without that file it does what `bootctl`'s own, which holds only comments, tells it.
 - **The firmware's list is not changed.** Our system starts once its loader has an entry there, which the installer does not write yet.
 
-**Its file system must be in order.** Before the first installation the check (`fsck.vfat -n`, which writes nothing) may find one thing, the mark that the partition was not unmounted. Anything else refuses it, also what would harm no file: the system that uses the partition has to check it (in Windows, the drive's error check). No refusal ever says to make this partition anew.
+**Its file system must be in order.** Before the first installation the check (`fsck.vfat -n`, which writes nothing) may find two things: the mark that the partition was not unmounted, and a wrong number of free clusters. That number is a hint which no file depends on, and Linux counts anew. Anything else refuses it, also what would harm no file: the system that uses the partition has to check it (in Windows, the drive's error check). No refusal ever says to make this partition anew.
 
 **After a power cut** there can only be what is in `EFI/ROUGE`. The root names both partitions, and keeps a copy of our loader, right before the first write there. The next run for the same two partitions does this:
 
@@ -198,6 +198,8 @@ Other systems use the same tools and the same folders, so without a proof those 
 
 - where our loader there is of an older version than this system's. `systemd-boot-update.service` runs it instead of `bootctl`. The same version built or signed anew opens nothing.
 - where our loader's signing key was withdrawn (`rouge-update keys`).
+
+The new one is whole on the disk under its second name, and the one before is not freed until the new one has its name there: a power cut in between leaves one of the two whole.
 
 It shuts the partition again at once, also when it is stopped. If that fails it is said. If it is killed, its unit shuts the partition (`ExecStopPost=`). Before a key is withdrawn the partition is seen to be read-only, whoever had opened it. No random seed for the loader is kept there. As on any computer, `fsck.vfat` looks at the partition at a start and writes only where it finds something.
 
