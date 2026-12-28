@@ -116,7 +116,6 @@ interface Rec {
   hasWord: boolean;
   /** The row has no word at its end: its name has the line to itself. */
   hasName: boolean;
-  /** How the name takes its room: `grow`, all that is left; `word`, its own width, beside a word. */
   depth: Depth;
   isExpandable: boolean;
   /** For dragging rows into another order: the first-level row it moves with, its section (none for a
