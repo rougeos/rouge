@@ -168,7 +168,8 @@ export class TransferRequests {
     try {
       const changes = writeFilesDb(this.db, () => this.db.run(`UPDATE transfer_requests SET state = 'answered', result = ?, progress = NULL
         WHERE id = ? AND session = ? AND batch = ? AND request = ?
-          AND ((state = ? AND result IS NULL) OR (state = 'answered' AND result = ?))`,
+          AND ((state = ? AND result IS NULL AND (state = 'claimed' OR progress IS NULL))
+            OR (state = 'answered' AND result = ?))`,
         [JSON.stringify(result), request.id, this.session, batch, JSON.stringify(request), state, conflict], TABLES).changes);
       return changes === 1 ? "matched" : "changed";
     } catch (error) {
