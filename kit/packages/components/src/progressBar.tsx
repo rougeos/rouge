@@ -88,11 +88,11 @@ const Sweep = tiwi.view`
 
 export const ProgressBar: FC<ProgressBarProps> = props => {
   const { label, value, testID } = props;
-  const { share, seconds } = useShareMotion(value);
+  const { share, percent, seconds } = useShareMotion(value);
 
   return (
     <Track $pending={share === undefined} role="progressbar" aria-label={label}
-      range={share === undefined ? undefined : { v: Math.floor(share * 100), min: 0, max: 100 }} testID={testID}>
+      range={percent === undefined ? undefined : { v: percent, min: 0, max: 100 }} testID={testID}>
       {share === undefined ? <>
         <Sweep key="first" style={FIRST} role="none" testID={testID && `${testID}-first`} />
         <Sweep key="second" style={SECOND} role="none" testID={testID && `${testID}-second`} />

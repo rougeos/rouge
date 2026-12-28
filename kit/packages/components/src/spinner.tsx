@@ -100,7 +100,7 @@ const Arc = tiwi.icon`
 export const Spinner: FC<SpinnerProps> = props => {
   const { size = 16, tone = "text", label = t`Loading`, value, isImmediate, testID } = props;
   const side = { w: size, h: size };
-  const { share, seconds } = useShareMotion(value);
+  const { share, percent, seconds } = useShareMotion(value);
   const isTurning = share === undefined;
   // Once it has known, it goes on drawing its arc as a share while it does not know again, so
   // that the way back is one movement too.
@@ -110,7 +110,7 @@ export const Spinner: FC<SpinnerProps> = props => {
 
   return (
     <Box $waits={!isImmediate} $tone={tone} style={side} role={isTurning ? "status" : "progressbar"} aria-label={label}
-      range={isTurning ? undefined : { v: Math.floor(share * 100), min: 0, max: 100 }} testID={testID}>
+      range={percent === undefined ? undefined : { v: percent, min: 0, max: 100 }} testID={testID}>
       <Track glyph={RING} filled={false} stroke={STROKES[size]} style={side} role="none" />
       <Arc $turning={isTurning} glyph={ARC} filled={false} stroke={STROKES[size]} role="none"
         style={{ ...side, arc, motion: seconds === undefined ? undefined : { d: seconds, e: [0, 0, 1, 1] } }} />

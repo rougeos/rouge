@@ -15,6 +15,8 @@ const SLACK = 1.1;
 export interface ShareMotion {
   /** `value` held to 0 to 1; undefined while the total is not known. */
   readonly share: number | undefined;
+  /** `share` in whole percents, to the nearest, for assistive technology; 100 only at 1. */
+  readonly percent: number | undefined;
   /** The seconds it takes to `share`; undefined sets it. */
   readonly seconds: number | undefined;
 }
@@ -33,5 +35,9 @@ export function useShareMotion(value: number | undefined): ShareMotion {
     last.current = { share, at, seconds };
   }
 
-  return { share, seconds: last.current.seconds };
+  // To the nearest, as an app writes it beside the control: a hundred times 0.58 is 57.999… as a
+  // float. Never done before it is.
+  const percent = share === undefined ? undefined : share === 1 ? 100 : Math.min(99, Math.round(share * 100));
+
+  return { share, percent, seconds: last.current.seconds };
 }

@@ -225,7 +225,13 @@ def shares(a, folder):
           {"samples": len(taken), "pieces": sorted({s[0] for s in taken}), "at rest": taken[-1]})
     node = find(a.tree(), "share")
     known = [node.get("role"), node.get("value")]
-    check("spinner.kind", unknown == ["status", None] and known == ["progressbar", "42"], {"unknown": unknown, "known": known})
+    # A share a hundred times which is just under its whole number as a float, and one that rounds
+    # to the whole before it is done.
+    for to in (58, 99.6):
+        a.action(f"to-{to}")
+        a.inspect.present()
+        known.append(find(a.tree(), "share").get("value"))
+    check("spinner.kind", unknown == ["status", None] and known == ["progressbar", "42", "58", "99"], {"unknown": unknown, "known": known})
 
     at = {42: taken[-1]}
     for to in (99, 100, 0, 0.4):
