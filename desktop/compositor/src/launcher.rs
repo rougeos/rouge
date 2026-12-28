@@ -411,7 +411,7 @@ impl Comp {
         }
         if let Some(i) = self.launcher_piece() {
             // No zone: a panel reserves nothing.
-            crate::shell::layer_committed(self, i, first, has, None);
+            crate::shell::layer_committed(self, i, l.namespace(), first, has, None);
         }
         self.opening_pictured();
         if !self.launcher_answer() && !self.launcher_comes_back() {

@@ -88,6 +88,13 @@ test("the declaration is read and checked", () => {
   assert.throws(() => withApp({ ...area, readsShellFeed: false }, readDeclaration), /needs kit.readsShellFeed/);
   assert.throws(() => withApp({ ...area, id: undefined }, readDeclaration), /needs kit.id/);
   assert.throws(() => withApp({ ...area, areaSurface: "the column" }, readDeclaration), /areaSurface must/);
+  // The surfaces that keep space from windows, which the session's start waits for (T780).
+  const reserving = { id: "com.rougeos.Shell", hasWindow: false, reservingSurfaces: ["menu-bar", "dock"] };
+  assert.deepEqual(withApp(reserving, readDeclaration).reservingSurfaces, ["menu-bar", "dock"]);
+  assert.throws(() => withApp({ ...reserving, hasWindow: undefined }, readDeclaration), /only for a piece of the desktop/);
+  assert.throws(() => withApp({ ...reserving, id: undefined }, readDeclaration), /need kit.id/);
+  assert.throws(() => withApp({ ...reserving, drawsLock: true }, readDeclaration), /keeps no space/);
+  for (const names of [[], "dock", ["the dock"], [""], [1]]) assert.throws(() => withApp({ ...reserving, reservingSurfaces: names }, readDeclaration), /reservingSurfaces must/);
   assert.equal(withApp({ name: "Tasks" }, readDeclaration).hasWindow, true);
   assert.throws(() => withApp({ id: "Dock" }, readDeclaration), /not an application id/);
   assert.throws(() => withApp({ hasWindow: "no" }, readDeclaration), /hasWindow/);

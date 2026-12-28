@@ -19,6 +19,7 @@
     "areaSurface": "column",
     "menuSurface": "menu-bar",
     "switcherSurface": "switcher",
+    "reservingSurfaces": ["menu-bar"],
     "languages": ["en", "de", "es", "fr", "it", "ko", "pt-BR", "zh-Hans"]
   },
   "scripts": {

@@ -37,6 +37,10 @@
 // - `areaSurface`: with `readsShellFeed`, the name of the piece's shell surface that the compositor
 //   shows beside the desktop's end edge as it moves that edge in (T1731; docs/shell-surfaces.md):
 //   `kit-react shell-piece` writes `area = <id>.<name>`. One piece only.
+// - `reservingSurfaces`: with `hasWindow: false`, the names of the piece's shell surfaces that keep
+//   space from windows (`isSpaceReserved`), `["menu-bar", "dock"]`: `kit-react shell-piece` writes
+//   `reserves = yes` and `zones = <id>.<name> <id>.<name>`, and the session's start waits for the
+//   space of every one (T780). A surface that does not always reserve is not named.
 // - `restoresApps`: with `readsShellFeed`, true for the one piece that starts the apps of the last
 //   session again (T426; docs/proposals/restoring-apps.md): `kit-react shell-piece` writes
 //   `restores = yes`. One piece only.
@@ -112,7 +116,7 @@ export const APP_ID_NAMESPACE = "com.rougeos";
 
 /** Every field of the declaration. A package and an app's files in the image refuse any other
  *  (refuseUnknownFields): a new field is added here and in readDeclaration. */
-export const DECLARED_FIELDS = ["id", "name", "summary", "description", "icon", "hasWindow", "hasSurfaces", "readsShellFeed", "takesSystemKeys", "locksScreen", "drawsLock", "restoresApps", "showsAwakeApps", "launcherSurface", "areaSurface", "menuSurface", "switcherSurface", "minSize", "size", "titleBar", "isListedInCanvas", "languages", "runsWithoutWindow", "endsWhenHung", "actions", "opens", "opensWithin", "links", "opensReadOnly", "helper", "permissions"];
+export const DECLARED_FIELDS = ["id", "name", "summary", "description", "icon", "hasWindow", "hasSurfaces", "readsShellFeed", "takesSystemKeys", "locksScreen", "drawsLock", "restoresApps", "showsAwakeApps", "launcherSurface", "areaSurface", "menuSurface", "switcherSurface", "reservingSurfaces", "minSize", "size", "titleBar", "isListedInCanvas", "languages", "runsWithoutWindow", "endsWhenHung", "actions", "opens", "opensWithin", "links", "opensReadOnly", "helper", "permissions"];
 
 /** The words of kit.permissions (D450), in the order a package writes them. */
 export const PERMISSIONS = ["microphone", "camera", "files", "notifications", "location"];
@@ -282,6 +286,12 @@ export function readDeclaration(dir = process.cwd()) {
     if (kit.hasWindow !== false) throw new Error(`${file}: kit.menuSurface is only for a piece of the desktop (kit.hasWindow false)`);
     if (kit.id === undefined) throw new Error(`${file}: kit.menuSurface is known to the compositor by the app's id and its name, so it needs kit.id`);
   }
+  if (kit.reservingSurfaces !== undefined) {
+    if (!Array.isArray(kit.reservingSurfaces) || kit.reservingSurfaces.length === 0 || kit.reservingSurfaces.some((name) => typeof name !== "string" || !/^[A-Za-z0-9-]{1,64}$/.test(name))) throw new Error(`${file}: kit.reservingSurfaces must be a list of shell surfaces' names (letters, digits and -, at most 64)`);
+    if (kit.hasWindow !== false) throw new Error(`${file}: kit.reservingSurfaces is only for a piece of the desktop (kit.hasWindow false)`);
+    if (kit.id === undefined) throw new Error(`${file}: kit.reservingSurfaces are known to the compositor by the app's id and their names, so they need kit.id`);
+    if (kit.drawsLock === true) throw new Error(`${file}: kit.reservingSurfaces: the piece that draws the locked screen keeps no space from windows (kit.drawsLock)`);
+  }
   if (kit.isListedInCanvas !== undefined && typeof kit.isListedInCanvas !== "boolean") throw new Error(`${file}: kit.isListedInCanvas must be true or false`);
   if (kit.runsWithoutWindow !== undefined && typeof kit.runsWithoutWindow !== "boolean") throw new Error(`${file}: kit.runsWithoutWindow must be true or false`);
   if (kit.runsWithoutWindow === true && kit.hasWindow === false) throw new Error(`${file}: kit.runsWithoutWindow is for an app with a window (kit.hasWindow is false)`);
@@ -379,6 +389,7 @@ export function readDeclaration(dir = process.cwd()) {
     ...(kit.switcherSurface ? { switcherSurface: kit.switcherSurface } : {}),
     ...(kit.areaSurface ? { areaSurface: kit.areaSurface } : {}),
     ...(kit.menuSurface ? { menuSurface: kit.menuSurface } : {}),
+    ...(kit.reservingSurfaces ? { reservingSurfaces: [...kit.reservingSurfaces] } : {}),
     ...(kit.summary ? { summary: kit.summary } : {}),
     ...(kit.description ? { description: kit.description } : {}),
     ...(kit.icon ? { icon: kit.icon } : {}),

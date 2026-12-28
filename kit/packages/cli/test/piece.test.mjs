@@ -40,6 +40,16 @@ test("a piece that keeps space from windows says so (T351)", () => {
   assert.match(text, /^reserves = yes$/m);
 });
 
+test("a piece names its surfaces that keep space, each as the compositor knows it (T780)", () => {
+  const decl = { id: "com.rougeos.Shell", hasWindow: false, name: "Desktop", reservingSurfaces: ["menu-bar", "dock"] };
+  // Said by the declaration alone, and once with the flag too.
+  for (const reserves of [false, true]) {
+    const lines = shellPiece(decl, { name: "shell", installed: "/opt/shell", order: 20, reserves }).split("\n");
+    assert.deepEqual(lines.filter((l) => /^(reserves|zones) /.test(l)), ["reserves = yes", "zones = com.rougeos.Shell.menu-bar com.rougeos.Shell.dock"]);
+  }
+  assert.doesNotMatch(shellPiece({ ...decl, reservingSurfaces: undefined }, { name: "shell", installed: "/opt/shell", reserves: true }), /zones/);
+});
+
 test("a piece that reads the compositor's feed says so, and only that one (T431)", () => {
   const text = shellPiece({ hasWindow: false, name: "Menu bar", readsShellFeed: true }, { name: "menu-bar", installed: "/opt/bar", launcher: "/opt/bin/kit-react", order: 20, reserves: true });
   const keys = text.split("\n").filter((l) => l.trim() && !l.startsWith("#")).map((l) => l.split("=")[0].trim());

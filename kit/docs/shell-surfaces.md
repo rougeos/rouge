@@ -280,6 +280,10 @@ most 2 seconds (T351). The surface's declared thickness puts its space in its fi
 so the wait is the piece's start, not its first frame; without `reserves = yes` the compositor
 would not wait for it at all, and the first windows could be placed before the piece is in.
 
+A piece with several such surfaces names them in its declaration, `"reservingSurfaces": ["menu-bar",
+"dock"]`. The file then says `reserves = yes` without the flag, and `zones =` with their full names,
+and the session's start waits for the space of every one, not of the first (T780).
+
 `feed = yes` is written from the declaration, not from a flag: an app that declares
 `"readsShellFeed": true` (with `hasWindow` false) gets the compositor's feed to the shell's
 pieces, below. The background and the painter do not declare it, and so never have it.
@@ -548,6 +552,10 @@ Declared once, in the `kit` section of the app's `package.json`:
 - **`launcherSurface`**: with `readsShellFeed` and an `id`, the name of the piece's surface that is
   the launcher's panel (above). `kit-react shell-piece` writes `launcher = <id>.<name>`. The first
   piece in start order that asks has it. There is none by default.
+- **`reservingSurfaces`**: with `hasWindow` false and an `id`, the names of the piece's surfaces that
+  keep space from windows (above). `kit-react shell-piece` writes `reserves = yes` and
+  `zones = <id>.<name> …`. A surface that is not always shown, or does not always reserve, is not
+  named: it would hold every session's start to its bound, 2 seconds. There are none by default.
 - **`hasSurfaces`**: with `hasWindow` false, `false` for a piece that draws nothing on screen (the
   desktop's painter, [painter.md](painter.md)): `kit-react start` runs its script with no drawing
   loop, so that the connection the shell hands it stays the script's own. The default is `true`.
@@ -581,7 +589,8 @@ Each is a present limit of what is built, not a principle:
 - `packages/components/test/session_start.py`, the behaviour part `session-start` (second shard,
   against our compositor): the development strip's first commit, with no buffer, holds its zone,
   and the usable area shrank before its first frame was presented. Then an app opens a window by
-  itself, and the strip names it until the window is gone (T511).
+  itself, and the strip names it until the window is gone (T511). Last, the desktop's program: the
+  session's start waits for the space of each surface that its declaration names (T780).
 - `packages/components/test/several_surfaces.py`, the behaviour part `several-surfaces` (second
   shard), under headless sway: a background, a bar, a dock, a panel and an overlay of one program,
   each at its place with its own pointer and keyboard; one that goes and another that comes while

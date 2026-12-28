@@ -8367,6 +8367,71 @@ def session_ready(renderer, target, work):
     quiet_l = listen("k-quiet.sock")
     case("ready-quiet-only", [], quiet_only, {"quiet": piece("k-quiet.sock", "shows = no\n")})
 
+    # (l) A piece whose file names the surfaces that reserve space, the desktop's one program with
+    # its bar and its dock: READY=1 waits for every one of them, whatever else of the piece reserves,
+    # and a window opened then lies between them (T780).
+    BAR, DOCK, ASIDE = 28, 88, 20
+    named = "reserves = yes\nzones = test.bar test.dock\n"
+
+    def two_zones(ready, lines, ctl, cenv, t0, name):
+        sh = pr = w = None
+        area = (ASIDE, BAR, SIZE[0] - ASIDE, SIZE[1] - BAR - DOCK)
+
+        def open_window():
+            # At READY=1, as the session's units do, whenever that is.
+            nonlocal pr, w
+            pr = Probe(target, cenv)
+            pr(f"toplevel 300 {area[3]} 3355aa")
+            w = window(ctl)
+
+        try:
+            sh = ShellProbe(both_l)
+            r = [sh(f"layer test.bar top 0 {BAR} 000000 anchor=tlr exclusive={BAR}")]
+            early = ready(0.25)
+            check(early is None, f"{renderer}: no READY=1 while one of the two surfaces that the piece's file names holds its zone ({r}): READY at {early} s (T780 l, one)")
+            if early is not None:
+                open_window()
+            r.append(sh(f"layer test.aside top {ASIDE} 0 777777 anchor=ltb exclusive={ASIDE}"))
+            early = ready(0.25) if early is None else early
+            check(early is None, f"{renderer}: nor with the zone of a surface that it does not name ({r[1:]}): READY at {early} s (T780 l, another)")
+            if early is not None and pr is None:
+                open_window()
+            r.append(sh(f"layer test.dock bottom 0 {DOCK} cc0000 anchor=blr exclusive={DOCK}"))
+            got = early if early is not None else ready(BOUND + 1)
+            said = wait_for(lambda: lines("READY=1 sent"), 2)
+            check(got is not None and said and "every shell process is in" in said[-1] and f"usable area {area[0]},{area[1]} {area[2]}x{area[3]}" in said[-1],
+                  f"{renderer}: READY=1 comes with the last one's zone, not at the bound, and its line names the room between them ({r[2:]}): at {got} s, {said} (T780 l, both)")
+            if pr is None:
+                open_window()
+            check(w is not None and w["y"] >= BAR and w["y"] + w["height"] <= SIZE[1] - DOCK,
+                  f"{renderer}: a window opened at READY lies between the two: {w and (w['y'], w['y'] + w['height'])}, room {(BAR, SIZE[1] - DOCK)} (T780 l, window)")
+        finally:
+            for s in (pr, sh):
+                if s:
+                    s.close()
+            both_l.close()
+
+    both_l = listen("l-both.sock")
+    case("ready-two-zones", [], two_zones, {"both": piece("l-both.sock", named)})
+
+    # (m) One of the two never holds its zone: READY at the bound, and the warning names that one.
+    def one_zone(ready, lines, ctl, cenv, t0, name):
+        sh = None
+        try:
+            sh = ShellProbe(both_l)
+            r = [sh(f"layer test.bar top 0 {BAR} 000000 anchor=tlr exclusive={BAR}"), sh(f"layer test.dock bottom 0 {DOCK} cc0000 anchor=blr")]
+            got = ready(BOUND + 1)
+            warned = wait_for(lambda: lines("WARN", "not waited for"), 2)
+            check(got is not None and got >= BOUND - 0.15 and warned and "no exclusive zone yet of `test.dock`)" in warned[0],
+                  f"{renderer}: with one of the two without a zone ({r}) READY=1 comes at the bound, and the warning names that surface: at {got} s, {warned} (T780 m)")
+        finally:
+            if sh:
+                sh.close()
+            both_l.close()
+
+    both_l = listen("m-both.sock")
+    case("ready-one-zone", [], one_zone, {"both": piece("m-both.sock", named)})
+
 
 def pieces(renderer, target, work):
     """T253: the shell's pieces from folders (README, "The shell's pieces
