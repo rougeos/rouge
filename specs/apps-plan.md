@@ -18,6 +18,8 @@ For [Software](17-first-party-apps.md#browsing-software), check a new install wh
 
 Try the first click on an installed system and decide what happens after power loss during sleep (T2036). Review the proposal for app and agent requests with OS and Kit (T2332). Use the [eject comparison](files-comparison.md#when-can-i-unplug-a-drive) and the idle drive trial (T2305) to check removal advice. Measure how quickly Files clears “Safe to unplug” when another app opens a drive. Check the status on returning to a session and help the person close the apps still using the drive (T2031, T2032, T111).
 
+Keep automatic closing off until a file handed to an app just before idle close can still be saved. Repeat the [handoff trial](16-files-app.md#external-disks) with Kit’s portal for Open With, dragging to an app and the file dialog (T2031, T2305, T2325).
+
 The eighteenth joint image is the first candidate for a test app to request a dialog from Files through Kit (T659). Verify which desktop it includes before testing. Sandboxed callers also need the portal front end in T1701.
 
 When checking app permissions (T498, T503), compare the installed app’s requests with the switches in Settings. Check microphone and camera separately once the OS reports them under [D450](../decisions/D450-a-package-names-the-microphone-in-a-section-of-ours.md). A playback-only app is the comparison case.
