@@ -406,7 +406,8 @@ compile). The renderer is only built as a dependency.
 ## A change to our apps alone
 
 **The short path** (T2287). A `kit/` branch whose diff against `main` holds files under `apps/` and
-otherwise only Markdown is judged by the jobs that read `apps/`, and nothing is built:
+otherwise only prose (Markdown outside the workflow's paths: the Tasks app's fixture is not prose) is
+judged by the jobs that read `apps/`, and nothing is built:
 
 | Job, on arm64 and on x86_64 at once | What reads `apps/` there |
 | --- | --- |
@@ -431,6 +432,18 @@ line.
 
 The whole run is also what starts by hand, on a word in the message (`[x86_64]`), and on `main`.
 On the short path x86_64 counts as arm64 does. Who may land by it: [agents/ci.md](../../agents/ci.md).
+
+**Measured** (2026-12-27, one run of each, runners free; push to verdict):
+
+| | Short path | Whole run, x86_64 at once |
+| --- | --- | --- |
+| Push to verdict | 6 min 25 s | 18 min 20 s |
+| Of it, waiting for a runner | about 20 s | about 10 s |
+| Jobs | the plan and 4 | the plan and about 35 |
+| Longest job | `apps unit`, 5 min 50 s (`apps-screens` 2 min 30 s) | the builds, 4 to 6 min, then the tests after them, up to 12 min |
+
+The short one was red, on a test of the Files app broken on purpose; a green one runs the same
+steps. When runners are busy, the waiting is what grows, and 4 jobs find room sooner than 35.
 
 ## The behaviour shards
 

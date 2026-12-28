@@ -273,9 +273,18 @@ jobs:
           echo "kit jobs: no. This branch changes $n file(s) against $BASE, none of them under this workflow's paths: nothing is built or checked. (A merge of main brings other parts' files into a push, and starts this run.) Start a run by hand to have it anyway."
         fi | tee -a "$GITHUB_STEP_SUMMARY"
         # A change to our apps and prose alone may go the short way (below), when what made this run is a
-        # changed file: not a start by hand, a word in the message or a comparison that failed.
-        if [[ "$kit_why" == "the branch changes "* ]] && [ -z "$(tail -n +2 <<<"$files" | grep -vE '^apps/|\.md$' || true)" ]; then
-          echo "apps=true" >> "$GITHUB_OUTPUT"
+        # changed file: not a start by hand, a word in the message or a comparison that failed. Prose is
+        # Markdown that kit() says no to: the Tasks app's fixture is Markdown and is checked.
+        if [[ "$kit_why" == "the branch changes "* ]]; then
+          apps=true
+          while read -r f; do
+            case "$f" in
+              ""|apps/*) ;;
+              *.md) if kit "$f"; then apps=; fi ;;
+              *) apps= ;;
+            esac
+          done < <(tail -n +2 <<<"$files")
+          if [ -n "$apps" ]; then echo "apps=true" >> "$GITHUB_OUTPUT"; fi
         fi
         x86_64() {
           case "$1" in

@@ -140,7 +140,9 @@ class ShortPath(unittest.TestCase):
             said = plan_of(files)
             self.assertEqual((said.get("apps"), said["kit"], said["x86_64"], said["macos"]), ("true", "true", "false", "false"), files)
         for files in (["apps/files/src/a.ts", "kit/crates/core/src/lib.rs"], ["apps/files/src/a.ts", "package-lock.json"],
-                      ["kit/apps/tasks/src/a.ts"], ["os/elements/a.bst", "apps/files/src/a.ts"], ["tasks/T1-x.md"]):
+                      ["kit/apps/tasks/src/a.ts"], ["os/elements/a.bst", "apps/files/src/a.ts"], ["tasks/T1-x.md"],
+                      # Markdown that is code to kit(): the Tasks app's fixture, which its parts draw.
+                      ["kit/apps/tasks/fixture/tasks/T1-a.md"], ["apps/files/src/a.ts", "kit/apps/tasks/fixture/tasks/T1-a.md"]):
             self.assertNotIn("apps", plan_of(files), files)
         self.assertNotIn("apps", plan_of(["apps/files/src/a.ts"], event="workflow_dispatch"))
         self.assertNotIn("apps", plan_of(["apps/files/src/a.ts"], message="all of it [x86_64]"))
