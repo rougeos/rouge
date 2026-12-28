@@ -8,7 +8,8 @@
 - a press starts an app, which gets a token; its dot is there from then on, and after 0.3 s it is said to
   be opening; a press on one that opens, or on the app in front, starts nothing; a press on one behind
   brings its window in front where the app is reached on the bus, as ours are, and starts no second copy
-  of one that only its command line reaches (its window does not come: that is the compositor's to do);
+  of one that only its command line reaches (its window does not come: that is the compositor's to do),
+  with the keyboard left where it is;
 - one whose window waits is said to take long, one that does not answer to be so, once it was pressed on;
   their menus offer Force Quit in place of Open, and Force Quit ends the start that runs;
 - the name is over an icon at once, and away while the menu is there, which opens over the icon;
@@ -26,7 +27,7 @@ there: without one all of it is UNJUDGED, except where the workflow requires one
     python3 apps/shell-dock/test/dock.py
 
 Each check prints PASS or FAIL with what it saw; the exit status is the number of failures."""
-import json, os, signal, sqlite3, subprocess, sys, time
+import glob, json, os, shutil, signal, sqlite3, subprocess, sys, time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 KIT = os.path.abspath(os.path.join(HERE, "..", "..", ".."))
@@ -88,6 +89,10 @@ class Dock(Desktop):
                 desktop.install(id, id.split(".")[-1], command, image=True)
             with open(desktop.at("image", "share", "applications", SETTINGS + ".desktop"), "a") as f:
                 f.write("DBusActivatable=true\n")
+            # As the image has it: an app of its own that the bus reaches has a unit. None runs in one here.
+            os.makedirs(desktop.at("units"))
+            open(desktop.at("units", f"app-{SETTINGS}.service"), "w").close()
+            more["env"].update(KIT_TEST_IMAGE_UNITS=desktop.at("units"), KIT_TEST_OWNER_UNCHECKED="1")
             os.makedirs(os.path.dirname(desktop.file()))
             if file is not None:
                 with open(desktop.file(), "wb") as f:
@@ -101,7 +106,7 @@ class Dock(Desktop):
                 f.write(RELAY)
             more["through"][:] = [sys.executable, desktop.at("relay.py"), desktop.at("cut")]
 
-        more["through"] = []
+        more["through"], more["env"] = [], dict(more.get("env") or {})
         more["compositor_env"] = {"ROUGE_COMPOSITOR_TEST_PING_MS": "500", "ROUGE_COMPOSITOR_TEST_LATE_MS": "1200", **more.get("compositor_env", {})}
         super().__init__(BUNDLE, prepare=prepare, **more)
         self.windows = []
@@ -272,9 +277,9 @@ def as_it_ships():
         wait_for(lambda: d.front() == OTHER, 5)
         d.press(NOTES)
         again = d.token(NOTES, 0.7)
-        check("dock.a-press-on-one-behind-starts-no-second-copy", again is None, {"started_again": again is not None, "front": d.front()})
+        check("dock.a-press-on-one-behind-starts-no-second-copy", again is None and d.front() == OTHER, {"started_again": again is not None, "front": d.front()})
         d.names(SETTINGS)
-        reached = App(bundle=WINDOW, size="400x300", cwd=os.path.dirname(WINDOW), env={"SHELL_TEST_MODE": "window", "KIT_APP_ID": SETTINGS, **d.ours})
+        reached = App(bundle=WINDOW, size="400x300", cwd=os.path.dirname(WINDOW), env={"SHELL_TEST_MODE": "window", "KIT_APP_ID": SETTINGS, "KIT_NEW_INSTANCE": None, **d.ours})
         try:
             reached.wait_first_frame(60)
             runs = d.comes(SETTINGS, "Running")
@@ -368,9 +373,14 @@ def after_a_restart():
         first.pick(rows, "Keep in Dock")
         wait_for(lambda: MAIL not in first.row(), 5)
         time.sleep(0.5)
-        with sqlite3.connect(first.file()) as db:
-            print("MEASURE dock: the file has", db.execute("SELECT count(*) FROM dockApps").fetchone()[0], "kept apps", flush=True)
-            file = db.serialize()
+        # From a copy: the program has the file for itself.
+        os.mkdir(first.at("copy"))
+        for path in glob.glob(first.file() + "*"):
+            shutil.copy(path, first.at("copy"))
+        db = sqlite3.connect(first.at("copy", "desktop.db"))
+        print("MEASURE dock: the file has", db.execute("SELECT count(*) FROM dockApps").fetchone()[0], "kept apps", flush=True)
+        file = db.serialize()
+        db.close()
     finally:
         first.stop("first")
     second = Dock(file=file)

@@ -40,11 +40,18 @@ const Bar = tiwi.view`
   corner-continuous
   bg-chrome
   translucent:bg-material
+  shadow-menu
+  motion-resize
+`;
+
+// Apart from the bar: as its border it would move all that is in it by its own width.
+const Edge = tiwi.view`
+  absolute
+  inset-0
+  corner-continuous
   border-hairline
   border-line-1
   dark:border-line-2
-  shadow-menu
-  motion-resize
 `;
 
 const LauncherTile = tiwi(Row)`
@@ -84,6 +91,7 @@ export const DockBar: FC<DockBarProps> = props => {
     <Room ref={room} role="none">
       {apps && width !== undefined ? (
         <Bar isWindowMaterial takesPointer role="toolbar" aria-label={t`Dock`} testID={testID} style={{ abs: [start, top], w: layout.width, h: layout.height, radius }}>
+          <Edge role="none" style={{ radius }} />
           <DockItem start={layout.starts.get(LAUNCHER)!} metrics={metrics} label={t`Apps`} testID={`${testID}-${LAUNCHER}`} onPress={onLauncher}>
             <LauncherTile role="none" style={{ radius: radius - inset }}><Icon icon={layoutGrid} size={Math.round(tile * 0.54)} stroke={1.75} /></LauncherTile>
           </DockItem>
