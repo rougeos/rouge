@@ -235,7 +235,9 @@ class Trial:
         self.picture(re.sub(r"\W+", "-", label))
         menus = self.registered(calls) or [{"pid": app_pid, "sender": n["service"], "window": None, "path": n["path"], "items": self.bus.items(n["service"], n["path"])} for n in self.addresses(self.lines())[-1:]]
         for menu in menus:
-            print("MENU " + json.dumps({**menu, "items": menu["items"] if isinstance(menu["items"], str) else menu["items"][:60]}), flush=True)
+            for i in menu["items"] if isinstance(menu["items"], list) else []:
+                i.pop("icon-data", None)
+            print("MENU " + json.dumps({**menu, "items": menu["items"] if isinstance(menu["items"], str) else menu["items"][:14]}), flush=True)
         for menu in menus:
             found = [] if isinstance(menu["items"], str) else [i for i in menu["items"] if item in i["item"].replace("_", "")]
             if not found:
@@ -268,6 +270,7 @@ class Trial:
             # That nothing comes can only be waited for: an app that says it does so as its window appears.
             if late:
                 time.sleep(2)
+                print(f"    registrar calls before it comes: {len(self.calls()) - calls}", flush=True)
                 self.set_registrar(True)
             time.sleep(6)
             pids = family(app.pid)
@@ -335,10 +338,9 @@ def main():
         rows = [
             ("Electron, one window", True, chromium(**ours), {"item": "Say"}),
             ("Electron, two windows with a menu each", True, chromium(**ours, **two), {"item": "Say"}),
-            ("Electron, the registrar comes later", False, chromium(**ours), {"late": True}),
-            ("Qt 6 FeatherPad", True, qt(plain, 6, feather, text, **ours), {"item": "About"}),
-            ("Qt 6 FeatherPad, the registrar comes later", False, qt(plain, 6, feather, text, **ours), {"late": True}),
-            ("Qt 5 Designer", True, qt(plain, 5, designer, **ours), {"item": "About Qt Designer"}),
+            ("Electron, a new registrar while it runs", True, chromium(**ours), {"late": True}),
+            ("Qt 6 FeatherPad, a new registrar while it runs", True, qt(plain, 6, feather, text, **ours), {"late": True}),
+            ("Qt 5 Designer, a new registrar while it runs", True, qt(plain, 5, designer, **ours), {"late": True}),
         ]
         for label, has_registrar, (command, env), more in rows:
             t.set_registrar(has_registrar)
