@@ -189,6 +189,44 @@ test("each refusal of the examples is a typed end of each call that can have it"
   assert.deepEqual(await calls.ResetPassword(fake.service), { kind: "refused", reason: "wrong", seconds: 0 });
 });
 
+test("leave after confirm does nothing: the answer is waited for", async (t) => {
+  for (const [name, call, list] of [
+    ["add", (service) => service.add(ADD), ADMINISTRATOR],
+    ["newRecoveryKey", (service) => service.newRecoveryKey({ revision: 7, password }), ADMINISTRATOR],
+    ["protect", (service) => service.protect({ revision: 7, password }), BENS],
+  ]) {
+    const { fake } = await recorded(t, list);
+    const offer = await call(fake.service);
+    const end = offer.confirm();
+    offer.leave();
+    assert.equal((await end).kind, "done", name);
+  }
+});
+
+test("a refused field is named as the page gave it", async (t) => {
+  const given = [
+    ["change", { revision: 7, displayName: "A", language: "de", moreLanguages: [], formats: "de", keyboard: { layout: "ch", variant: "" } }],
+    ["setAppDataChanges", { id: BEN.account, revision: 3, hasAppDataChanges: true }],
+    ["setPassword", { revision: 7, password, newPassword: other }],
+    ["remove", { password, id: BEN.account, revision: 3, isSignedIn: false }],
+    ["setAdministrator", { password, id: BEN.account, revision: 3, isAdministrator: true }],
+    ["add", ADD],
+    ["resetPassword", { password, id: BEN.account, revision: 3, newPassword: other }],
+  ];
+  for (const [name, argument] of given) {
+    // Each parameter that goes out is refused in turn.
+    let parameters, field;
+    const fake = await start(t, ADMINISTRATOR, (call) => {
+      parameters = Object.keys(call.parameters);
+      call.fail("Refused", { reason: "value", field });
+    });
+    await fake.service[name](argument);
+    const named = [];
+    for (field of parameters) named.push((await fake.service[name](argument)).field);
+    assert.deepEqual(named.sort(), Object.keys(argument).sort(), name);
+  }
+});
+
 test("a refused Confirm of a protection leaves no key in its end", async (t) => {
   const { recovery_key: key } = NEXT["protect-key-to-show"].answer.parameters;
   const fake = await start(t, BENS, (call) => (call.method === "Confirm" ? call.fail("Refused", { reason: "own_password" }) : call.answer({ recovery_key: key })));

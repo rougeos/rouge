@@ -185,14 +185,19 @@ function readPerson(v: unknown): AccountPerson {
   return { signInName: nameOf(o.name), displayName: optional(o.display_name, nameOf) || undefined };
 }
 
-function readEvent(v: unknown): AccountEvent {
+// A time is whatever the computer's clock said, also before 1970. One that is no whole number leaves out
+// its own line, never the list.
+const isTime = (v: unknown): v is number => Number.isSafeInteger(v);
+
+function readEvent(v: unknown): AccountEvent[] {
   const o = fieldsOf(v);
-  return { what: wordOf(EVENTS, o.what), time: countOf(o.time), isNew: truthOf(o.new), by: optional(o.by, readPerson) };
+  if (!isTime(o.time)) return [];
+  return [{ what: wordOf(EVENTS, o.what), time: o.time, isNew: truthOf(o.new), by: optional(o.by, readPerson) }];
 }
 
-function readEventCount(v: unknown): AccountEventCount {
+function readEventCount(v: unknown): AccountEventCount[] {
   const o = fieldsOf(v);
-  return { what: wordOf(EVENTS, o.what), count: countOf(o.count), time: countOf(o.last) };
+  return isTime(o.last) ? [{ what: wordOf(EVENTS, o.what), count: countOf(o.count), time: o.last }] : [];
 }
 
 /** What the reader's own row says an administrator knows. Absent: nothing. `unknown`, or a word not
@@ -228,8 +233,8 @@ export function readAccountList(text: string): AccountList {
       isRecoveryKeySeen: optional(own.o.recovery_key_seen, truthOf),
       ...readKnownToAdministrator(own.o.known_to_administrator),
       hasAdvancedProtection: optional(own.o.advanced_protection, truthOf),
-      events: optional(own.o.events, (value) => listOf(value, readEvent)) ?? [],
-      eventCounts: optional(own.o.event_counts, (value) => listOf(value, readEventCount)) ?? [],
+      events: optional(own.o.events, (value) => listOf(value, readEvent).flat()) ?? [],
+      eventCounts: optional(own.o.event_counts, (value) => listOf(value, readEventCount).flat()) ?? [],
       resetWaitsFor: optional(own.o.reset_waits_for, (value) => wordOf(WAITS, value)),
     },
     others: rows.filter((row) => row !== own).map((row) => row.account),
