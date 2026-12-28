@@ -16,6 +16,10 @@ in front of it, apart from it, before each step. Linux's names begin `first-clic
   which press it was (`isActivating`), the next one not.
 - `.menu`: a right press opens its menu at once, on a destructive button too.
 - `.front`: a press in the window that is already in front waits for nothing.
+- `.late.*` (our compositor): an app held still through a press on a window behind, so that it reads the
+  press, the release and the keyboard's coming together, still takes that press for the one that brought
+  the window forward: a destructive button does not run, a caret stays, a plain button acts. `.late.after-key`:
+  and a press after the window got the keyboard without one, read together with that, is an ordinary one.
 
 X11 is not judged here: no X server is driven by this check.
 
@@ -23,7 +27,7 @@ X11 is not judged here: no X server is driven by this check.
 
 Exit status: on Linux the number of failures; on macOS 1 with a failure, 2 when a check could not be
 judged, else 0."""
-import os, subprocess, sys, tempfile, time
+import os, signal, subprocess, sys, tempfile, time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 KIT = os.path.abspath(os.path.join(HERE, "..", "..", ".."))
@@ -144,6 +148,20 @@ class OursDesk(Desk):
 
     def menu_is_open(self):
         return self.has("ctx-menu")
+
+    def late(self, id, at=0.5, first=None):
+        """A press in `id` of window a with the app held still until the compositor has sent all of it;
+        `first`: asked of the compositor before the press."""
+        x, y, w, h = self.node(id)["bounds"]
+        hand = self.hand("a")
+        os.kill(self.app.p.pid, signal.SIGSTOP)
+        try:
+            if first:
+                self.request(first)
+            self.request({"cmd": "test_click", **hand.at(x + w * at, y + h / 2)})
+        finally:
+            os.kill(self.app.p.pid, signal.SIGCONT)
+        self.rest()
 
     def secondary(self, id):
         x, y, w, h = self.node(id)["bounds"]
@@ -362,6 +380,34 @@ def steps(desk):
     judge("front", [desk.out("deleted"), desk.focus()] == [str(int(before) + 1), ["second"]], [before, desk.out("deleted"), desk.focus()])
 
 
+def late_steps(desk):
+    """Our compositor's alone: macOS says of each press whether it activates."""
+    desk.front()
+    desk.press("first")
+    desk.chord("a")
+    desk.backspace()
+    desk.type("ab")
+    desk.behind()
+    desk.late("first", at=0.01)
+    desk.type("c")
+    judge("late.caret", desk.value("first") == "abc", desk.value("first"))
+
+    before = desk.out("deleted")
+    desk.behind()
+    desk.late("delete")
+    judge("late.destructive", desk.out("deleted") == before, [before, desk.out("deleted")])
+
+    before = desk.out("tracked")
+    desk.behind()
+    desk.late("act")
+    judge("late.plain", desk.out("tracked") == before + "1", [before, desk.out("tracked")])
+
+    before = desk.out("deleted")
+    desk.behind()
+    desk.late("delete", first={"cmd": "test_focus", "id": desk.window("a")["id"]})
+    judge("late.after-key", desk.out("deleted") == str(int(before) + 1), [before, desk.out("deleted")])
+
+
 def linux():
     if not os.access(COMPOSITOR, os.X_OK):
         if os.path.exists(os.path.join(KIT, "target", "compositor", "required")):
@@ -380,6 +426,7 @@ def linux():
             desk = OursDesk(side, app)
             desk.apart()
             steps(desk)
+            late_steps(desk)
         except RuntimeError as e:
             check(f"{NAME}.steps", False, str(e))
         finally:

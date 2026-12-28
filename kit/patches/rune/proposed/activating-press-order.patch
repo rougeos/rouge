@@ -1,0 +1,186 @@
+Subject: [PATCH] input: a Wayland press on a window that got the keyboard
+ after it activates it
+
+A compositor that sends the press before the keyboard's coming says by that
+order that the window did not have the keyboard. A program too busy to read
+the press before the release was told of the keyboard first and took the
+press for an unknown one, so what waits on an activating press ran.
+---
+ .../rune-host/src/input/press_activation.rs   | 12 +++--
+ .../src/platform/wayland/serial/wire.rs       |  7 +++
+ crates/rune-window/src/platform/wayland.rs    | 10 ++++
+ .../src/unix/wayland/seat/pointer.rs          |  7 ++-
+ .../src/unix/wayland/seat/serial.rs           | 53 ++++++++++++++++++-
+ 5 files changed, 84 insertions(+), 5 deletions(-)
+
+diff --git a/crates/rune-host/src/input/press_activation.rs b/crates/rune-host/src/input/press_activation.rs
+index 77c2db385..7642a78cf 100644
+--- a/crates/rune-host/src/input/press_activation.rs
++++ b/crates/rune-host/src/input/press_activation.rs
+@@ -1,7 +1,8 @@
+ //! Window-activation classification for mouse presses ([`crate::Tx::press_activation`]).
+ //!
+ //! Combines the window's own focus reports (`WindowEvent::Focused`) with the platform's word
+-//! when the host supplies one (Windows `WM_MOUSEACTIVATE` and macOS `acceptsFirstMouse:`).
++//! when the host supplies one (Windows `WM_MOUSEACTIVATE`, macOS `acceptsFirstMouse:` and the order
++//! of a Wayland compositor's events).
+ 
+ #[cfg(any(test, feature = "test-hooks"))]
+ use crate::PressActivation;
+@@ -40,7 +41,12 @@ use crate::PressActivation;
+     }
+     #[cfg(not(any(target_os = "windows", target_os = "macos")))]
+     {
+-        let _ = window;
+-        PlatformActivation::Unknown
++        // The compositor sends a press on a window without the keyboard before the keyboard's coming.
++        // A program that read both late hears the keyboard first, and only the order says which was which.
++        match crate::platform::wayland::serial::wire::take_left_press(window) {
++            Some(true) => PlatformActivation::Activating,
++            Some(false) => PlatformActivation::Ordinary,
++            None => PlatformActivation::Unknown,
++        }
+     }
+ }
+diff --git a/crates/rune-host/src/platform/wayland/serial/wire.rs b/crates/rune-host/src/platform/wayland/serial/wire.rs
+index 873b18613..b9c08ef76 100644
+--- a/crates/rune-host/src/platform/wayland/serial/wire.rs
++++ b/crates/rune-host/src/platform/wayland/serial/wire.rs
+@@ -153,6 +153,13 @@ impl Drop for SerialGuard {
+     })
+ }
+ 
++/// What the order of the compositor's events says of the left press on `window` not asked about yet:
++/// `Some(true)` when the keyboard came to the window after it. `None` off Wayland.
++#[doc(hidden)] pub fn take_left_press(window: &winit::window::Window) -> Option<bool> {
++    let display_ptr = window.wayland_display_ptr()?.as_ptr() as usize;
++    rw_wayland::take_left_press(display_ptr, window.wayland_surface_protocol_id()?)
++}
++
+ /// Tracks `window`'s focused surface locally for `latest_activation_input`.
+ ///
+ /// Keyboard serial invalidation happens synchronously in Wayland protocol dispatch order inside
+diff --git a/crates/rune-window/src/platform/wayland.rs b/crates/rune-window/src/platform/wayland.rs
+index 61919f5ff..76cf1aae1 100644
+--- a/crates/rune-window/src/platform/wayland.rs
++++ b/crates/rune-window/src/platform/wayland.rs
+@@ -440,6 +440,16 @@ pub fn latest_press_serial(
+     })
+ }
+ 
++/// Whether the keyboard came to the surface after a left press on it that was not asked about yet:
++/// the press was made on a window without the keyboard. `false`: it had the keyboard at the press.
++/// `None`: no such press, or no keyboard since. Asking forgets the press.
++pub fn take_left_press(display_ptr: usize, surface_protocol_id: u32) -> Option<bool> {
++    if_wayland!(wl_serial::take_left_press(display_ptr, surface_protocol_id), else {
++        let _ = (display_ptr, surface_protocol_id);
++        None
++    })
++}
++
+ /// Returns the latest press/down serial (pointer, touch, or keyboard) strictly scoped to
+ /// `surface_protocol_id` on the live `WaylandEventLoop` owning `display_ptr`.
+ pub fn latest_popup_grab_serial(
+diff --git a/crates/rune-window/src/unix/wayland/seat/pointer.rs b/crates/rune-window/src/unix/wayland/seat/pointer.rs
+index 243b33c54..8b438da70 100644
+--- a/crates/rune-window/src/unix/wayland/seat/pointer.rs
++++ b/crates/rune-window/src/unix/wayland/seat/pointer.rs
+@@ -349,7 +349,12 @@ impl Dispatch<WlPointer, PointerData> for WaylandState {
+             wl_pointer::Event::Button { serial, button, state: WEnum::Value(btn_state), .. } => {
+                 let pressed = matches!(btn_state, ButtonState::Pressed);
+                 if let Some(seat_name) = seat_global {
+-                    state.serial_tracker.lock().unwrap().on_pointer_button(seat_name, serial, pressed);
++                    let mut tracker = state.serial_tracker.lock().unwrap();
++                    tracker.on_pointer_button(seat_name, serial, pressed);
++                    // BTN_LEFT.
++                    if pressed && button == 0x110 {
++                        tracker.on_left_press(seat_name);
++                    }
+                 }
+                 let window_id = state
+                     .seats
+diff --git a/crates/rune-window/src/unix/wayland/seat/serial.rs b/crates/rune-window/src/unix/wayland/seat/serial.rs
+index 39be418b3..465797732 100644
+--- a/crates/rune-window/src/unix/wayland/seat/serial.rs
++++ b/crates/rune-window/src/unix/wayland/seat/serial.rs
+@@ -43,6 +43,18 @@ struct SeatSerials {
+     /// token is asked for with it, and the compositor judges it however far the pointer, the
+     /// focus or the surface has gone since. `last_input` forgets it as they go.
+     launch: Option<InputEntry>,
++    /// Presses of the left button that no one has asked about yet.
++    left_press: Option<LeftPress>,
++}
++
++/// Whether the keyboard came to a surface after a press on it, in the order the compositor sent the two.
++#[derive(Clone, Copy, Debug, PartialEq, Eq)]
++struct LeftPress {
++    surface: u32,
++    /// The keyboard was not on the surface at the press.
++    without_keyboard: bool,
++    /// And came to it after.
++    then_entered: bool,
+ }
+ 
+ /// Live per-display seat input serial tracker updated directly by `WaylandState` dispatch.
+@@ -147,7 +159,38 @@ impl WaylandSerialTracker {
+     }
+ 
+     pub(crate) fn on_keyboard_enter(&mut self, seat: u32, surface_id: u32) {
+-        self.seats.entry(seat).or_default().keyboard_focus = Some(surface_id);
++        let info = self.seats.entry(seat).or_default();
++        info.keyboard_focus = Some(surface_id);
++        if let Some(p) = &mut info.left_press
++            && p.surface == surface_id
++            && p.without_keyboard
++        {
++            p.then_entered = true;
++        }
++    }
++
++    /// The left button went down on the surface under the pointer.
++    pub(crate) fn on_left_press(&mut self, seat: u32) {
++        let info = self.seats.entry(seat).or_default();
++        let Some(surface) = info.pointer_focus else { return };
++        let without_keyboard = info.keyboard_focus != Some(surface);
++        match &mut info.left_press {
++            // A second press before the first was asked about: the first's answer stands.
++            Some(p) if p.surface == surface => {}
++            slot => *slot = Some(LeftPress { surface, without_keyboard, then_entered: false }),
++        }
++    }
++
++    /// Of the presses on `surface_id` not yet asked about: `true` when the keyboard came to the
++    /// surface after one, `false` when it had the keyboard at the press, `None` when neither is known.
++    pub(crate) fn take_left_press(&mut self, surface_id: u32) -> Option<bool> {
++        let info = self.seats.values_mut().find(|i| i.left_press.is_some_and(|p| p.surface == surface_id))?;
++        let p = info.left_press.take()?;
++        match (p.without_keyboard, p.then_entered) {
++            (true, true) => Some(true),
++            (false, _) => Some(false),
++            (true, false) => None,
++        }
+     }
+ 
+     pub(crate) fn on_keyboard_leave(&mut self, seat: u32, surface_id: u32) {
+@@ -155,6 +198,10 @@ impl WaylandSerialTracker {
+             if info.keyboard_focus == Some(surface_id) {
+                 info.keyboard_focus = None;
+             }
++            // A press from before the keyboard left says nothing of the next time it comes.
++            if info.left_press.is_some_and(|p| p.surface == surface_id) {
++                info.left_press = None;
++            }
+             if info
+                 .keyboard_press
+                 .is_some_and(|k| k.surface == Some(surface_id) || k.surface.is_none())
+@@ -462,6 +509,10 @@ pub(crate) fn latest_press_serial(
+     with_serials(display_ptr, |t| t.latest_press(surface_protocol_id)).flatten()
+ }
+ 
++pub(crate) fn take_left_press(display_ptr: usize, surface_protocol_id: u32) -> Option<bool> {
++    with_serials(display_ptr, |t| t.take_left_press(surface_protocol_id)).flatten()
++}
++
+ pub(crate) fn latest_popup_grab_serial(
+     display_ptr: usize,
+     surface_protocol_id: u32,
