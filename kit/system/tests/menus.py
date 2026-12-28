@@ -568,12 +568,23 @@ def the_registrar(desk, a, b, boxed):
     boxed.tell({"register": [1, "/menu/1"]})
     got = desk.front(72, sandbox(77)), desk.front(73, sandbox(78))
     report(titles(got[0]) == TOP and state_of(got[1]) == "none", "a-sandboxed-apps-registered-menu", got)
-    desk.front(74, is_process(a))
+    # A second window with a menu of its own, as Electron's: nothing says which menu is whose. So there is none for either
+    # window and no press reaches the first one's, until the second has gone.
+    top = desk.front(74, is_process(a))
+    first = desk.binding[74]
     a.tell({"register": [2, "/menu/2"]})
-    got = desk.top(74)
+    got = [desk.top(74), desk.front(76, is_process(a), is_only=False), desk.front(74, is_process(a), is_only=False)]
+    desk.rest(0.1), a.calls()
+    for window, binding in ((74, first), (74, None), (76, None)):
+        desk.ask(window, binding, press=5)
+    said, calls = [l.get("state") for l in desk.rest()], a.calls()
     a.tell({"unregister": 2})
-    back = desk.top(74)
-    report(state_of(got) == "none" and titles(back) == TOP, "several-of-one-program", f"{got}, {back}")
+    back = desk.front(74, is_process(a))
+    a.calls()
+    desk.ask(74, press=5)
+    is_so = titles(top) == TOP and [state_of(l) for l in got] == ["none"] * 3 and said == ["refused"] * 3 and calls == []
+    then = a.calls()
+    report(is_so and titles(back) == TOP and then == ["Event 5 clicked"], "several-of-one-program", f"{got}, {said}, {calls}, {back}, {then}")
     # What a program sends in one go counts in its order.
     said = b.tell({"burst": [[1, "/menu/1"], [1], [1, "/menu/2"], [2, "/menu/1"], [2], [3], [3, "/menu/1"], [1, "/menu/1"], [1, "/menu/2"], [3]] * 3})
     is_so = desk.keeps({a.name: {1: "/menu/1"}, b.name: {1: "/menu/2"}, boxed.name: {1: "/menu/1"}})
