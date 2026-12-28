@@ -9,6 +9,13 @@ service manager (kit/system/fake-units).
 - `app-icons.named-by-its-sandbox`: an app that says it is "Files" is called by its own name;
 - `app-icons.none-outside-a-sandbox` and `app-icons.passive-is-not-drawn`;
 - `app-icons.menu`: a press opens a menu that is the app's name, Open and Quit;
+- `app-icons.the-apps-own-rows-are-under-ours`: an app with a menu is asked for it as it is opened and not
+  before; its rows come under the bar's, with their marks;
+- `app-icons.a-row-pressed-is-told-once`: the app hears of that row, then that its menu is closed;
+- `app-icons.a-menu-is-not-seen-to-grow`: an app that takes 60 ms: the menu is there with its rows at once;
+- `app-icons.one-that-is-late-moves-nothing`: one that takes longer than the bar waits: the menu opens
+  without its rows, and they come under Open and Quit, which stay where they are;
+- `app-icons.one-that-does-not-answer`: the menu opens all the same, and says so after a time;
 - `app-icons.arrows`: Left goes on from the first of them to the system menu, and Right back to it (T1790);
 - `app-icons.says-that-it-could-not-quit`: with a manager that refuses, the menu's heading says so;
 - `app-icons.quit-ends-nothing-once-a-window-came`: a window opened between the menu and the press on
@@ -161,6 +168,22 @@ class Bar:
         start = f"{self.item(name)['id']}-menu"
         return {n["id"][len(start) + 1:]: n for n in walk(self.d.node(start) or {}) if re.fullmatch(re.escape(start) + r"-[A-Za-z]+", str(n.get("id") or ""))}
 
+    def opens(self, name):
+        """Presses the item: the seconds until its menu is there, the values of its rows as it is first seen, the app's
+        among them, and where Open and Quit are."""
+        start, began = f"{self.item(name)['id']}-menu", time.monotonic()
+        self.press(self.item(name))
+        menu = wait_for(lambda: self.d.node(start), 5, 0.002)
+        return time.monotonic() - began, self.all_rows(name, menu), self.places(name)
+
+    def all_rows(self, name, menu=None):
+        start = f"{self.item(name)['id']}-menu-"
+        found = [n for n in walk(menu or self.d.node(start[:-1]) or {}) if n.get("role", "").startswith("menuitem") and str(n.get("id") or "").startswith(start)]
+        return [n["id"][len(start):] for n in sorted(found, key=lambda n: n["bounds"][1])]
+
+    def places(self, name):
+        return {value: row["bounds"] for value, row in self.rows(name).items()}
+
     def close_menu(self, name):
         self.d.key(ESC)
         wait_for(lambda: self.d.node(f"{self.item(name)['id']}-menu") is None, 5, 0.05)
@@ -253,6 +276,54 @@ def icons():
         b.keep("menu")
         check("app-icons.menu", list(rows) == ["open", "quit"] and '"Chat"' in said, {"rows": list(rows), "menu": said[:600]})
         b.close_menu("Chat")
+
+        # The app's own menu.
+        without, _, _ = b.opens("Chat")
+        b.close_menu("Chat")
+        heard = lambda: [line for line in chat.tell({}, "set") if not line.startswith("GetLayout")]
+        own = [{"id": 1, "label": "New Message"}, {"id": 2, "label": "Muted", "toggle-type": "checkmark", "toggle-state": 1}, {"id": 3, "type": "separator"},
+               {"id": 4, "label": "Status", "children": [{"id": 5, "label": "Away"}]}, {"id": 6, "label": "Quit"}]
+        chat.tell({"menuAt": "/menu", "menu": own}, "set")
+        b.icon(chat, Menu={"path": "/menu"})
+        time.sleep(1)
+        before = heard()
+        b.opens("Chat")
+        ALL = ["open", "quit", "row:1", "row:2", "row:4", "row:6"]
+        came = wait_for(lambda: b.all_rows("Chat") == ALL, 5, 0.05)
+        said = json.dumps(b.d.node(f"{b.item('Chat')['id']}-menu"), ensure_ascii=False)
+        b.keep("own-rows")
+        check("app-icons.the-apps-own-rows-are-under-ours", before == [] and bool(came) and all(word in said for word in ("New Message", "Muted", "Status")),
+              {"asked_before": before, "rows": b.all_rows("Chat"), "menu": said[:600]})
+        heard()
+        picked = b.pick("Chat", "row:1")
+        after = []
+        wait_for(lambda: after.extend(heard()) or "Event 0 closed" in after, 5, 0.05)
+        check("app-icons.a-row-pressed-is-told-once", picked and after == ["Event 1 clicked", "Event 0 closed"] and b.d.node(f"{b.item('Chat')['id']}-menu") is None,
+              {"picked": picked, "told": after})
+
+        chat.tell({"menuAt": "/menu", "slow": 30}, "set")
+        # (On a busy machine it may take longer than the bar waits, and is late then: it is tried again.)
+        tried = []
+        while len(tried) < 5 and not any(seen == ALL for _, seen in tried):
+            quick, seen, _ = b.opens("Chat")
+            b.close_menu("Chat")
+            tried.append((round(quick * 1000), seen))
+        check("app-icons.a-menu-is-not-seen-to-grow", tried[-1][1] == ALL, {"ms_and_first_seen_with": tried, "ms_with_no_menu": round(without * 1000)})
+        chat.tell({"menuAt": "/menu", "slow": 300}, "set")
+        late, seen, there = b.opens("Chat")
+        came = wait_for(lambda: b.all_rows("Chat") == ALL, 5, 0.05)
+        check("app-icons.one-that-is-late-moves-nothing", seen == ["open", "quit"] and bool(came) and there == b.places("Chat"),
+              {"first_seen_with": seen, "ms": round(late * 1000), "places": [there, b.places("Chat")]})
+        b.close_menu("Chat")
+        chat.tell({"menuAt": "/menu", "slow": 60_000}, "set")
+        hung, seen, there = b.opens("Chat")
+        came = wait_for(lambda: b.all_rows("Chat") == ["open", "quit", "silent"], 5, 0.05)
+        b.keep("not-answering")
+        check("app-icons.one-that-does-not-answer", seen == ["open", "quit"] and bool(came) and there == b.places("Chat"), {"first_seen_with": seen, "ms": round(hung * 1000)})
+        b.close_menu("Chat")
+        chat.tell({"menuAt": "/menu", "slow": 0}, "set")
+        # (The rest is of one with no menu of its own.)
+        b.icon(chat)
 
         first = min(b.items(), key=lambda i: i["bounds"][0])
         is_open = lambda: [id for id in ("menu-bar-system", first["id"]) if b.d.node(f"{id}-menu") is not None]

@@ -181,7 +181,7 @@ impl Desk {
             && !unfilled(&rows).is_empty()
         {
             opened.is_filled = true;
-            menu.ask(Ask::All);
+            menu.ask(Ask::All(opened.opening));
         }
         cut(&mut rows);
         let told = value(opened.opening, read["state"].as_str().unwrap_or("none"), rows);
@@ -202,7 +202,7 @@ impl Opened {
         let (last, read) = watch::channel(Json::Null);
         let tell: Tell = Arc::new(move |line: &Json| {
             // (What the rows are stands, where filling the menus in them came to nothing.)
-            if line["all"] != true || line["state"] == "ready" {
+            if line["all"].is_null() || line["state"] == "ready" {
                 last.send_replace(line.clone());
             }
         });
