@@ -435,8 +435,12 @@ fn kind(level: u32, option: u32) -> Kind {
         (SOCKET, 26 | 51) => Kind::Filter,
         (INTERNET | INTERNET_6, 42 | 45) => Kind::Group(1),
         (INTERNET | INTERNET_6, 43 | 44 | 46 | 47) => Kind::Group(2),
-        // A list of senders, and the tables of the kernel's packet filter.
-        (INTERNET | INTERNET_6, 48 | 64..=95) => Kind::Unknown,
+        // A list of senders.
+        (INTERNET | INTERNET_6, 48) => Kind::Unknown,
+        // The tables of the kernel's packet filter. Next to them lie options of every day.
+        (INTERNET | INTERNET_6, 64 | 65) | (INTERNET, 128..=131) => Kind::Unknown,
+        // Encrypted networks, set up by an administrator.
+        (INTERNET, 16 | 17) | (INTERNET_6, 34 | 35) => Kind::Unknown,
         (PACKETS, 22) => Kind::Unknown,
         // What travels beside a message, given as an option; the same behind addresses.
         (INTERNET, 9) | (INTERNET_6, 6) | (TCP, 35) => Kind::Unknown,

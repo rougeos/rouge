@@ -66,7 +66,7 @@ net/bridge/netfilter/ebtables.c       tables of the packet filter: refused
 net/core/dev_ioctl.c                  a list of the network's interfaces, and their hardware (devices.rs)
 net/core/filter.c                     a filter for packets (sockets.rs)
 net/core/sock.c                       times in options (sockets.rs)
-net/ipv4/ip_sockglue.c                groups of receivers; two options are refused (sockets.rs)
+net/ipv4/ip_sockglue.c                groups of receivers; what options.c names is refused (sockets.rs)
 net/ipv4/netfilter/ip_tables.c        tables of the packet filter: refused
 net/ipv4/tcp.c                        receiving without a copy: refused (sockets.rs)
 net/ipv6/ipv6_sockglue.c              as for the older internet
@@ -74,6 +74,6 @@ net/ipv6/netfilter/ip6_tables.c       tables of the packet filter: refused
 net/netfilter/x_tables.c              tables of the packet filter: refused
 net/sctp/socket.c                     connecting to several addresses: refused (sockets.rs)
 net/socket.c                          messages, options and interfaces (sockets.rs, devices.rs)
-net/xfrm/xfrm_state.c                 encrypted networks, set up by an administrator: not translated
+net/xfrm/xfrm_state.c                 encrypted networks, set up by an administrator: the options are refused (sockets.rs), the rest is not translated
 net/xfrm/xfrm_user.c                  the same
 virt/kvm/kvm_main.c                   virtual machines: their requests are refused

@@ -211,6 +211,49 @@ static void datagrams(void)
     close(b);
 }
 
+/* Several items beside one message, sent and received, and with too little room for the second. */
+static void several_items(void)
+{
+    struct sockaddr_in6 here = { .sin6_family = AF_INET6, .sin6_addr = IN6ADDR_LOOPBACK_INIT };
+    socklen_t length = sizeof here;
+    int a = socket(AF_INET6, SOCK_DGRAM, 0), b = socket(AF_INET6, SOCK_DGRAM, 0), one = 1;
+    char text[16];
+    union { char bytes[256]; struct cmsghdr head; } items;
+    SHOW(bind(a, (void *)&here, sizeof here));
+    SHOW(getsockname(a, (void *)&here, &length));
+    SHOW(setsockopt(a, IPPROTO_IPV6, IPV6_RECVTCLASS, &one, sizeof one));
+    SHOW(setsockopt(a, IPPROTO_IPV6, IPV6_RECVHOPLIMIT, &one, sizeof one));
+    SHOW(setsockopt(a, IPPROTO_IPV6, IPV6_RECVPKTINFO, &one, sizeof one));
+
+    memset(&items, 0, sizeof items);
+    struct iovec piece = { "both", 4 };
+    struct msghdr message = { .msg_name = &here, .msg_namelen = sizeof here, .msg_iov = &piece, .msg_iovlen = 1, .msg_control = &items, .msg_controllen = 2 * CMSG_SPACE(sizeof(int)) };
+    struct cmsghdr *item = CMSG_FIRSTHDR(&message);
+    *item = (struct cmsghdr){ CMSG_LEN(sizeof(int)), IPPROTO_IPV6, IPV6_TCLASS };
+    *(int *)CMSG_DATA(item) = 0x20;
+    item = CMSG_NXTHDR(&message, item);
+    *item = (struct cmsghdr){ CMSG_LEN(sizeof(int)), IPPROTO_IPV6, IPV6_HOPLIMIT };
+    *(int *)CMSG_DATA(item) = 7;
+    int rooms[] = { sizeof items, 2 * CMSG_SPACE(sizeof(int)) + CMSG_SPACE(sizeof(struct in6_pktinfo)), 60, 50, 36, 32, 30, 20, 16, 13, 12, 5, 0 };
+    for (unsigned i = 0; i < sizeof rooms / sizeof *rooms; i++) {
+        SHOW(sendmsg(b, &message, 0));
+        union { char bytes[256]; struct cmsghdr head; } came;
+        memset(&came, 0, sizeof came);
+        struct iovec into = { text, sizeof text };
+        struct msghdr received = { .msg_iov = &into, .msg_iovlen = 1, .msg_control = &came, .msg_controllen = rooms[i] };
+        NUMBER("room", rooms[i]);
+        SHOW(recvmsg(a, &received, 0));
+        show_items(&received);
+        for (item = CMSG_FIRSTHDR(&received); item; item = CMSG_NXTHDR(&received, item))
+            if (item->cmsg_type != IPV6_PKTINFO && item->cmsg_len == CMSG_LEN(sizeof(int))) NUMBER("value", *(int *)CMSG_DATA(item));
+    }
+    /* The first is one byte too long: then the second does not start where it seems to. */
+    CMSG_FIRSTHDR(&message)->cmsg_len++;
+    SHOW(sendmsg(b, &message, 0));
+    close(a);
+    close(b);
+}
+
 static void streams(void)
 {
     struct sockaddr_in here = { .sin_family = AF_INET, .sin_addr.s_addr = htonl(INADDR_LOOPBACK) };
@@ -315,6 +358,7 @@ int main(void)
 {
     beside();
     datagrams();
+    several_items();
     streams();
     the_older_way();
     interfaces();

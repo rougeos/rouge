@@ -73,6 +73,7 @@ sudo tests/refused.sh FOLDER TRANSLATOR
 filter that ends whoever makes a 32-bit request. Both must show the same. A new translation gets a
 line in one of `tests/programs/`. `anything.c` throws senseless values at
 most numbers; its two lists say which it leaves out, and of which it compares only that they fail.
+`options.c` reads and sets every option of the usual sockets by its number, but those that it names.
 
 ## Known limits
 

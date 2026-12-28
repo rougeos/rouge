@@ -6,11 +6,15 @@ folder=$1
 mkdir -p "$folder"
 : "${CC32:=gcc -m32}" "${CC64:=gcc}"
 
+# The programs pass wrong sizes on purpose, which some distributions' compilers check unless told otherwise;
+# and some leave out the larger registers.
+options="-O1 -msse2 -U_FORTIFY_SOURCE -D_FORTIFY_SOURCE=0 -Wall -Wno-format-truncation -Wno-unused-result -Wno-stringop-overflow -Wno-stringop-overread"
+
 # compile NAME FILE [OPTION...]
 compile() {
     name=$1 file=$2
     shift 2
-    $CC32 -O1 -Wall -Wno-format-truncation -pthread -o "$folder/$name" "$here/$file" "$@" -lm
+    $CC32 $options -pthread -o "$folder/$name" "$here/$file" "$@" -lm
 }
 
 $CC64 -O1 -Wall -o "$folder/refuse32" "$here/refuse32.c"
