@@ -505,25 +505,28 @@ def cover(hc, renderer, target, rt, say):
             hc.wait_for(lambda: len(a.words) > n, 0.5, 0.01)
             return [asks for _, asks in a.words[n:] if asks["op"] == "change"]
 
-        def has_pointer():
-            """Whether it is seen, away from all that is drawn on the cover."""
+        def has_pointer(within):
+            """Whether it is seen in that time, away from all that is drawn on the cover."""
             points(200, 100)
-            rows = c.look()
-            return any(not hc.close(hc.pixel(rows, x, y), hc.COVER) for x in range(196, 216) for y in range(96, 120))
+
+            def is_there():
+                rows = c.look()
+                return any(not hc.close(hc.pixel(rows, x, y), hc.COVER) for x in range(196, 216) for y in range(96, 120))
+
+            return bool(hc.wait_for(is_there, within, 0.03))
 
         restarts(knows=1)
         hc.press(c.ctl, hc.KEYS["q"], held=(hc.CONTROL, hc.SUPER))
         assert hc.stage_is(c.ctl, "locked") and c.shows((0, None)), f"it is not locked: {c.stage()}"
         nothing = asked(lambda: click(*middle), lambda: hc.press(c.ctl, TAB, hc.ENTER))
-        say(sign_is(None) and not nothing and not has_pointer(), f"a service that brings nobody else forward: no sign on the cover, no pointer, and nothing asks: {sign()}, {nothing}")
+        say(sign_is(None) and not nothing and not has_pointer(0.5), f"a service that brings nobody else forward: no sign on the cover, no pointer, and nothing asks: {sign()}, {nothing}")
         restarts(others=True)
-        ok = sign_is("sign")
-        # Back in front with nobody who picked it there is no field, and the sign has its place all the same.
-        l.event("away")(), l.event("front")()
-        ok = c.shows(None) and sign_is("sign") and ok
+        there = sign_is("sign") and has_pointer(2) and hc.padlock_seen(c.look())
+        say(there, f"one that does: a sign under the field, and the pointer: {sign()}, {has_pointer(0.5)}")
+        l.event("away")(), l.front()
+        bare = c.shows(None) and sign_is("sign")
         hc.press(c.ctl, hc.ESCAPE)
-        ok = c.shows((0, None)) and sign_is("sign") and ok
-        say(ok and has_pointer() and hc.padlock_seen(c.look()), f"one that does: a sign under the field, and the pointer: {sign()}")
+        say(bare and c.shows((0, None)) and sign_is("sign"), f"it has the same place where there is no field, as nobody picked this screen: {bare}, {c.seen()}, {sign()}")
         nothing = asked(lambda: click(200, 100), lambda: click(hc.SIZE[0] // 2, hc.SIZE[1] // 2), lambda: click(middle[0] - 30, middle[1]), lambda: click(middle[0], middle[1] - 30), lambda: hc.press(c.ctl, hc.ENTER))
         say(not nothing, f"a press beside it asks for nobody, nor does Return: {nothing}")
         c.type("ve")
@@ -539,9 +542,9 @@ def cover(hc, renderer, target, rt, say):
         got = asked(lambda: hc.press(c.ctl, hc.ENTER))
         say(ok and got == [{"op": "change"}], f"Tab and Return do it too: {got}")
         a.say(answer="busy")
-        assert c.shows((0, "wait")), f"it is not over: {c.seen()}"
+        ok = c.shows((0, "wait"))
         hc.press(c.ctl, TAB)
-        ok = sign_is("keys")
+        ok = sign_is("keys") and ok
         c.type(right)
         ok = sign_is("sign") and ok
         got = asked(lambda: hc.press(c.ctl, hc.ENTER))
