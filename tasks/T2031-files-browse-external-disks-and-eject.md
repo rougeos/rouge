@@ -5,7 +5,7 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-27
-updated: 2026-12-28T06:57Z
+updated: 2026-12-28T07:42Z
 blocked: Waiting for the sidebar review (T2032), disk policy and safety signal (T2034, T2036, T2305), chooser handoff (T2035) and an image with desktop 50 or later.
 parent: T117
 ---
@@ -207,3 +207,9 @@ Start with a focused design round and the interface with the system. Check the i
 - 2026-12-28T06:57Z Kit recorded the disk case in T111. Files sends the disk connection and asks to eject it. Only the desktop names apps. Files receives ejected, cancelled or failed.
   - Cancel in a Save prompt stops the whole request without retry, including when Files is saving. Test that case as well as a successful quit and a failed eject.
   - OS reports that its T2305 virtual drive checks caught a false safe result after failure and a late withdrawal during opening. The installed sidebar still needs verification.
+- 2026-12-28T07:39Z Reviewing the OS idle close proposal with Kit in T2305. Checking which apps can save by path after an idle period and how Files can return to the same folder without confusing two attachments.
+- 2026-12-28T07:41Z Apps, OS and Kit agreed on an opt-in trial for closing idle volumes. Files can keep the last list for display while releasing its reader. Asked for advance warning because the reader holds the root until closed. OS accepted a per-volume signal separate from eject.
+  - With the same attachment, volume and opening, an aborted rest allows one Kit again() attempt without an Open call. After a completed rest, only deliberate use can request a new opening. Check a second volume stays available and the old selection cannot grant access.
+  - No shipped Apps editor saves an external document by path. Preview reopens between page reads. A running sandboxed app must retain the grant between reads. Test a delayed save and release after exit. No actual drive or installed grant was tested by Apps.
+- 2026-12-28T07:42Z OS confirmed the optional rest field on each volume. An open volume can report soon and a closed one can report closed. Eject still uses closing on the whole drive. Kit will supply a separate release signal.
+  - A second mount blocks Safe to unplug after an automatic close or eject. The service keeps the status unknown when it cannot see all users. OS is testing this first.
