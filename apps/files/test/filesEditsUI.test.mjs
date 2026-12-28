@@ -8,6 +8,9 @@ import { build } from "esbuild";
 import { createElement } from "react";
 import { act, create } from "react-test-renderer";
 import { byteNames } from "../src/byteNames.ts";
+import { installIconHost } from "./iconHost.mjs";
+
+installIconHost();
 
 const app = fileURLToPath(new URL("..", import.meta.url));
 const root = join(app, "../../build");
@@ -77,6 +80,7 @@ async function preview(t, screen = Actions.render()) {
   const table = () => tree.root.findByType(Table).props;
   return {
     table, field, host, focus: native.focus, registry,
+    toggleSidebar: () => act(() => host("files-toolbar-sidebar").onPress()),
     switchTo: view => act(() => host(`files-toolbar-view-${view}`).onPress()),
     icons: () => tree.root.findByType(IconGrid).props,
     column: index => tree.root.findAllByType(List).find(node => node.props.testID === `files-columns-${index}`).props,
@@ -123,6 +127,8 @@ test("switching folder views preserves the visit, byte keys, sort, search and hi
   const names = ui.table().rows.map(row => row.name);
   assert.deepEqual(new Set(names), new Set([raw.name, literal.name]));
   await ui.switchTo("icons");
+  await ui.toggleSidebar();
+  assert.equal(browser.sidebar.get().isCollapsed, true);
   assert.equal(browser.view.get(), "icons");
   assert.deepEqual(ui.icons().items.map(ui.icons().itemKey), names);
   assert.deepEqual(ui.icons().selected, [raw.name]);
@@ -130,6 +136,8 @@ test("switching folder views preserves the visit, byte keys, sort, search and hi
   const other = windows.open();
   assert.equal(other.view.get(), "icons");
   await ui.switchTo("columns");
+  await ui.toggleSidebar();
+  assert.equal(browser.sidebar.get().isCollapsed, false);
   assert.equal(browser.get(), original);
   assert.equal(browser.visit, visit);
   assert.equal(browser.view.get(), "columns");
@@ -165,6 +173,9 @@ test("reopening two windows restores the individual pickers and leaves their sav
   const second = windows.open();
   first.view.set("icons");
   second.view.set("columns");
+  first.sidebar.resize(420);
+  second.sidebar.resize(280);
+  second.sidebar.setCollapsed(true);
   second.activate();
   first.finish("quit");
   second.finish("quit");
@@ -189,10 +200,20 @@ test("reopening two windows restores the individual pickers and leaves their sav
     for (const browser of browsers) browser.finish("ended");
     reopened.raw.close();
   });
+  assert.equal(a.host("files-split-sidebar").style.w, 0);
+  await a.toggleSidebar();
+  assert.equal(a.host("files-split-sidebar").style.w, 280);
+  // An older preference outside the UI limits is bounded only for display.
+  assert.equal(b.host("files-split-sidebar").style.w, 320);
+  assert.equal(browsers[1].sidebar.get().width, 420);
   assert.deepEqual(a.column(0).selected, ["Lake.jpg"]);
   assert.deepEqual(b.icons().selected, ["Lake.jpg"]);
   assert.equal(await b.rename(), true);
   assert.equal(b.field().defaultValue, "Lake");
+  await b.type("Coast");
+  await b.toggleSidebar();
+  assert.equal(b.table().edit.text, "Coast");
+  assert.equal(a.host("files-split-sidebar").style.w, 280);
   assert.equal(browsers[1].view.get(), "icons");
   assert.equal(a.host("files-toolbar-view-columns")["aria-checked"], true);
   await b.escape();
