@@ -18,10 +18,11 @@ import { answersAt, type Answers, type AnswerState, type AnswersRead, type Answe
 import { bluetoothAt, type Bluetooth } from "./bluetooth.ts";
 import { fakeBluetoothService, type FakeBluetoothControls, type FakeBluetoothStart } from "./bluetoothTesting.ts";
 import { PERMISSIONS_SOCKET, permissionQuestionsAt, type PermissionQuestions } from "./permissionQuestions.ts";
+import { deviceUsesAt, type DeviceUse } from "./deviceUses.ts";
 import { powerService } from "./powerService.ts";
 import { observeRunningApps as observe, type RunningApp } from "./runningApps.ts";
 import type { ServiceAddress, ServiceMethod } from "./serviceCall.ts";
-import type { ComputerKeyboard, Remembered } from "./sources.ts";
+import type { ComputerKeyboard, OwnSource, Remembered } from "./sources.ts";
 
 /** Use the reader of `apps.running` on a test's own `app.slice` folder. It waits `interval`
  *  milliseconds between readings. Call the returned function to stop it. */
@@ -1096,9 +1097,23 @@ export interface FakePermissions {
   /** True: an answer is not kept (`Failed`), and the question stands. */
   readonly refuse: (isRefused: boolean) => void;
   readonly followers: () => number;
+  /** `deviceUses`, asked of this stand-in. */
+  readonly uses: OwnSource<readonly DeviceUse[]>;
+  /** Who records from now on, told to each that follows: nobody at first. `undefined`: not known, as
+   *  when the rule beside the sound server is not there, until a next list. */
+  readonly record: (uses: readonly FakeUse[] | undefined) => void;
   /** The calls that came, by method, in order. */
   readonly calls: readonly string[];
   readonly stop: () => Promise<void>;
+}
+
+/** A use as the service writes it: without `app`, `name` is what the program calls itself. */
+export interface FakeUse {
+  readonly word: string;
+  readonly state: "open" | "waiting" | "refused";
+  readonly app?: string;
+  readonly name: string;
+  readonly since: number;
 }
 
 /** A stand-in for the service of the questions (`com.rougeos.Permissions`): one follower, and an answer
@@ -1110,6 +1125,15 @@ export async function startFakePermissions(): Promise<FakePermissions> {
   let isRefused = false;
   let count = 0;
   const said: FakePermissions["said"][number][] = [];
+  let uses: readonly FakeUse[] | undefined = [];
+  const listeners = new Set<FakeCall>();
+  const record: FakePermissions["record"] = (now) => {
+    uses = now;
+    for (const listener of listeners) {
+      if (uses === undefined) listener.close();
+      else listener.progress({ uses });
+    }
+  };
   const tell = () => follower?.progress(standing ? { question: standing } : {});
   const take = (question: FakeQuestion | undefined) => {
     standing = question;
@@ -1117,6 +1141,12 @@ export async function startFakePermissions(): Promise<FakePermissions> {
     tell();
   };
   const fake = await startFakeService({ interface: "com.rougeos.Permissions", socket: { perPerson: PERMISSIONS_SOCKET } }, (call) => {
+    if (call.method === "Uses" && call.isFollowed) {
+      if (uses === undefined) return call.close();
+      listeners.add(call);
+      void call.left.then(() => listeners.delete(call));
+      return call.progress({ uses });
+    }
     if (call.method === "Watch" && call.isFollowed) {
       follower?.close();
       follower = call;
@@ -1147,6 +1177,8 @@ export async function startFakePermissions(): Promise<FakePermissions> {
   });
   return {
     questions: permissionQuestionsAt({ path: join(fake.folder, PERMISSIONS_SOCKET) }),
+    uses: deviceUsesAt({ path: join(fake.folder, PERMISSIONS_SOCKET) }),
+    record,
     folder: fake.folder,
     ask: (question) => {
       const number = String(++count);
