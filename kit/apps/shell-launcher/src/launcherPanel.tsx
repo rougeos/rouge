@@ -1,6 +1,7 @@
 // The launcher's panel (D99, kit/design/app-grid.md, section 9): a large field over the apps. With
 // nothing typed they are a grid, a page of 5 by 4 at a time; with a text, the list of those it finds,
-// and under them the commands of the app in front that it finds and that can run (T741).
+// under them the answer where the text is a sum or a conversion (T143, sums.ts), and under that the
+// commands of the app in front that it finds and that can run (T741).
 // The panel is as large with either, so that it never changes under the eye.
 //
 // The field has the keyboard for as long as the panel is there. What is selected in the grid or the
@@ -9,7 +10,8 @@
 //   else starts no app. The arrows go into the grid (gridKeys.ts).
 // - Typed: the first one found is selected. Up and Down move; Left, Right, Home and End are the
 //   caret's.
-// - Return or a press starts the app or runs the command, and the panel goes. Escape takes the text away, then the panel.
+// - Return or a press starts the app or runs the command, and the panel goes. On the answer it copies it,
+//   and the panel stays and says so. Escape takes the text away, then the panel.
 //
 // The key of the list of shortcuts turns the panel into that list. The launcher's own key is the
 // desktop's: it puts the panel away.
@@ -18,7 +20,7 @@
 // moved the selection, the list stays as it is until the text changes or the panel goes: an app that
 // is installed meanwhile waits, and one that is removed stays.
 import { useContext, useLayoutEffect, useMemo, useRef, useState, type FC } from "react";
-import { Tr, t } from "@rouge-kit/intl";
+import { Tr, languageTag, t, useLocale } from "@rouge-kit/intl";
 import { Column } from "@rouge-kit/components";
 import { addWindowSignalListener, SurfaceContext, type KeyDownEvent } from "@rouge-kit/react";
 import { tiwi } from "@rouge-kit/style";
@@ -30,7 +32,9 @@ import { LauncherResults } from "./launcherResults.tsx";
 import { NoResults } from "./noResults.tsx";
 import { PageDots } from "./pageDots.tsx";
 import { foldNames, rankNames } from "./rankNames.ts";
+import { answerTo, type Answer } from "./sums.ts";
 import { useAppCommands, type AppCommand } from "./useAppCommands.ts";
+import { useCopyAnswer } from "./useCopyAnswer.ts";
 import { useIconsAhead } from "./useIconsAhead.ts";
 import { useLauncherApps, type LauncherApp } from "./useLauncherApps.ts";
 
@@ -38,8 +42,11 @@ import { useLauncherApps, type LauncherApp } from "./useLauncherApps.ts";
 // Types.
 //
 
-/** One of the apps, or one of the commands of the app in front. */
-type Result = { readonly id: string; readonly app: LauncherApp } | { readonly id: string; readonly command: AppCommand };
+/** One of the apps, the answer to the text, or one of the commands of the app in front. */
+type Result =
+  | { readonly id: string; readonly app: LauncherApp }
+  | { readonly id: string; readonly answer: Answer }
+  | { readonly id: string; readonly command: AppCommand };
 
 interface PanelState {
   readonly text: string;
@@ -116,6 +123,8 @@ export const LauncherPanel: FC<LauncherPanelProps> = props => {
   const { testID, onClose, onSwitch } = props;
   const { apps: installed, failed, start } = useLauncherApps();
   useIconsAhead(installed);
+  const { language } = useLocale();
+  const { copied, copy } = useCopyAnswer();
   const { app: commandsApp, commands, run } = useAppCommands();
   const [state, setState] = useState(START);
 
@@ -134,16 +143,23 @@ export const LauncherPanel: FC<LauncherPanelProps> = props => {
   const apps = held ?? installed ?? NO_APPS;
   const foldedApps = useMemo(() => foldNames(apps), [apps]);
   const foldedCommands = useMemo(() => foldNames(commands.filter(command => !command.isDisabled)), [commands]);
+  // In the same picture as the letter: it is a few microseconds of reading the text.
+  const answer = useMemo(() => answerTo(text, languageTag(language)), [text, language]);
   const [foundApps, foundCommands] = useMemo(() => {
     if (!isTyped) {
       return [apps, []];
     }
     const some = rankNames(foldedCommands, text, MOST_COMMANDS);
-    return [rankNames(foldedApps, text, Math.min(MOST_APPS, MOST_RESULTS - some.length)), some];
-  }, [apps, foldedApps, foldedCommands, isTyped, text]);
+    // The answer and its title take the room of two rows.
+    return [rankNames(foldedApps, text, Math.min(MOST_APPS, MOST_RESULTS - some.length - (answer ? 2 : 0))), some];
+  }, [answer, apps, foldedApps, foldedCommands, isTyped, text]);
   const list = useMemo<readonly Result[]>(
-    () => [...foundApps.map(app => ({ id: app.id, app })), ...foundCommands.map(command => ({ id: `command-${command.id}`, command }))],
-    [foundApps, foundCommands],
+    () => [
+      ...foundApps.map(app => ({ id: app.id, app })),
+      ...(answer ? [{ id: "answer", answer }] : []),
+      ...foundCommands.map(command => ({ id: `command-${command.id}`, command })),
+    ],
+    [answer, foundApps, foundCommands],
   );
   const found = list.findIndex(result => result.id === state.selectedId);
   const selected = isTyped && list.length > 0 ? Math.max(0, found) : found;
@@ -182,6 +198,8 @@ export const LauncherPanel: FC<LauncherPanelProps> = props => {
       const result = now.list[now.selected];
       if (result && "app" in result) {
         open(result.app);
+      } else if (result && "answer" in result) {
+        copy(result.answer);
       } else if (result) {
         runCommand(result.command);
       }
@@ -240,12 +258,15 @@ export const LauncherPanel: FC<LauncherPanelProps> = props => {
       ) : list.length > 0 ? (
         <LauncherResults
           apps={foundApps}
+          answer={answer}
+          isCopied={answer !== undefined && copied === answer}
           commandsApp={commandsApp}
           commands={foundCommands}
           selected={selected}
           testID={testID}
           onOpen={open}
           onRun={runCommand}
+          onCopy={copy}
         />
       ) : installed ? (
         <NoResults testID={`${testID}-none`} />

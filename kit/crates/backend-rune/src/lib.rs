@@ -896,6 +896,13 @@ impl Backend for RuneBackend {
                 });
                 json!(true)
             }
+            Request::Copy { req, text } => {
+                HANDLE.get().ok_or("not running")?.app.update_if(move |_, tx| {
+                    tx.copy_then(text, move |_: &mut Host, result, _| emit(Event::Copied { req, taken: result.is_ok() }));
+                    false
+                });
+                json!(true)
+            }
             Request::ActivationToken { req } => {
                 launches::give_token(req);
                 json!(true)

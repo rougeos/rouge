@@ -246,6 +246,7 @@ fn encodes_events_as_the_interface_reads_them() {
     assert_eq!(v(Event::Launch { launch: kit_core::launch::Launch::Activate, ask: None, is_by_press: true }), json!({"t": "launch", "kind": "activate", "isByPress": true}));
     assert_eq!(v(Event::ActivationToken { req: 3, environment: [("A", "t".into())].into() }), json!({"t": "activationtoken", "req": 3, "environment": {"A": "t"}}));
     assert_eq!(v(Event::ActivationToken { req: 4, environment: [].into() }), json!({"t": "activationtoken", "req": 4, "environment": {}}));
+    assert_eq!(v(Event::Copied { req: 2, taken: false }), json!({"t": "copied", "req": 2, "taken": false}));
     // None that is held, and nobody knows: never the same.
     assert_eq!(v(Event::HeldWindows { req: 4, windows: Some(vec![]) }), json!({"t": "heldwindows", "req": 4, "windows": []}));
     assert_eq!(v(Event::HeldWindows { req: 4, windows: None }), json!({"t": "heldwindows", "req": 4}));
@@ -308,6 +309,9 @@ fn decodes_requests() {
     );
     assert!(Request::decode(r#"{"op":"cutText","req":5,"id":7}"#).is_err());
     assert!(Request::decode(r#"{"op":"cutText","id":7,"at":[1,2]}"#).is_err());
+    assert_eq!(Request::decode(r#"{"op":"copy","req":2,"text":"84"}"#).unwrap(), Request::Copy { req: 2, text: "84".into() });
+    assert!(Request::decode(r#"{"op":"copy","text":"84"}"#).is_err());
+    assert!(Request::decode(r#"{"op":"copy","req":2}"#).is_err());
     assert!(Request::decode(r#"{"op":"nope"}"#).is_err());
     assert!(Request::decode(r#"{"op":"scrolling","mode":"own"}"#).is_err());
     assert_eq!(Request::decode(r#"{"op":"launch","launch":"native"}"#).unwrap(), Request::Launch { launch: GlideLaunch::Native });
