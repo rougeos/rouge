@@ -32,7 +32,7 @@ sources:
 - kind: git_repo
   url: github:rougeos/rouge.git
   track: main
-  ref: 4c377e2b69b0f99ef372ecc3a3622ce674bace4b
+  ref: 658bf08968d790595b87fbcd9d6167ff3e094c32
 - kind: local
   path: files/kit-launcher
   directory: os-launcher
@@ -113,7 +113,8 @@ config:
   # nothing), its `menu = ` (T2200: kit.menuSurface menu-bar, the bar's own
   # surface, which the compositor gives the keyboard at Control-Escape), its `switcher = ` (T2208:
   # kit.switcherSurface switcher, the row of the open apps while Command-Tab is held; without the
-  # line the key switches unseen), its `restores = yes` (T1806: the compositor tells it which apps
+  # line the key switches unseen), its `questions = ` (T1734: kit.questionSurface question, what an app
+  # may do, asked at its first start; without the line a question cannot be answered), its `restores = yes` (T1806: the compositor tells it which apps
   # of the last session to start again); `--reserves` its `reserves = yes`, the
   # bar keeping its band from windows; and `awake = yes` (T868:
   # kit.showsAwakeApps, what keeps the screen on, for the Control Center;
@@ -130,7 +131,7 @@ config:
     for want in "command = %{bindir}/kit-react start --app %{appsdir}/shell --bundle %{appsdir}/shell/dist/app.mjs" \
                 "reserves = yes" "feed = yes" "keys = system" "restores = yes" "launcher = com.rougeos.Shell.launcher" \
                 "area = com.rougeos.Shell.column" "menu = com.rougeos.Shell.menu-bar" "switcher = com.rougeos.Shell.switcher" \
-                "awake = yes"; do
+                "questions = com.rougeos.Shell.question" "awake = yes"; do
       found=no
       while IFS= read -r line; do [ "$line" = "$want" ] && found=yes; done < ../../../shell.shell
       [ "$found" = yes ] || { echo "shell.shell: no line '$want'"; exit 1; }
