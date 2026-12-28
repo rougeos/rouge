@@ -5,7 +5,7 @@ status: in-progress
 owner: apps coordinator
 area: apps
 created: 2026-12-22
-updated: 2026-12-28T04:58Z
+updated: 2026-12-28T04:59Z
 blocked: Waiting for Kit to provide the proposed WebPage lifetime and navigation state through the supported sandboxed web view. The summary in T1658 is on main.
 parent: T118
 ---
@@ -107,3 +107,5 @@ Use Kit’s Chromium web view and plan for Linux, macOS and Windows (D69). Confi
   - A saved visit would reopen once in its own profile. Today’s engine cannot restore its history. The proposal covers a late save after Close. Asked Kit to clarify how a later Back to A wins over a late save of B, including a second save after scrolling or restarting.
   - These are interface proposals. The running web view still refuses site questions and discards a page when its view goes away.
 - 2026-12-28T04:58Z Updated the Cosmos section of spec 17 with the proposed behavior and the current engine limits. Checked both links to Kit’s proposal. Neither preview nor the browser’s runtime changed.
+- 2026-12-28T04:59Z Verified Kit’s revision 1cf5b1332. Both examples now key the prompt by its request number. Back reuses a history entry, so the proposal orders saves with a separate counter on each tab. It advances before requesting the record and resumes from the stored count after restart.
+  - This resolves the design questions in T2184 and T2228. Keeping a page live and restoring its history remain engine work.

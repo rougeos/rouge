@@ -84,7 +84,9 @@ When the writer exited before committing its SQLite transaction, all 12 cases re
 
 The current engine can reopen an address but cannot restore Back and Forward after a restart. If the history is unavailable, explain the loss and open only the saved address in the original profile. If that profile is missing or was recreated under the same name, explain why the tab cannot reopen and load nothing. A live tab kept across a layout or profile switch still needs its original page.
 
-**Check the order of saves.** Visit *The outer islands*, follow the link to *A winter crossing* and go Back. Let the save for *A winter crossing* finish last. Reopening should show *The outer islands* with *A winter crossing* in Forward. Repeat with two scroll positions in one visit and again after a restart. The latest position should survive even when an older save completes later.
+**Check the order of saves.** Visit *The outer islands*, follow the link to *A winter crossing* and go Back. Let the save for *A winter crossing* finish last. Reopening should show *The outer islands* with *A winter crossing* in Forward. Repeat with two scroll positions in one visit and again after a restart.
+
+Back returns to an earlier history entry. To tell which save is newer, the proposal gives each tab a counter. Increment it before requesting a save. When the record arrives, store it only if the tab still exists and the request’s count exceeds the last saved count. Resume counting from the saved value after restart. Closing a tab and opening the same address again starts a new tab with its own identity.
 
 **A question during a swipe (walkthrough T2183).** Personal and Studio both have *Last light* open at the same address in tab 2. Personal asks to use the camera. Cancelling a swipe leaves Personal selected and answers nothing. After switching to Studio and back, show the oldest question still pending on Personal’s page.
 
