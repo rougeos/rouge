@@ -25,7 +25,12 @@ def step(hc, renderer, target, work):
             fills = lambda want: bool(hc.wait_for(lambda: is_full() == want, 3, 0.03))
             refused = lambda: c.logged().count("the screen is not locked (the key)")
 
-            c.win("fullscreen on")
+            def goes_full():
+                # (Its next frame is as large as it was told.)
+                c.win("fullscreen on")
+                c.win("frame 500")
+
+            goes_full()
             assert mode() == "fullscreen" and fills(True), f"it is not in full screen: {mode()}"
             chord()
             is_locked = hc.stage_is(c.ctl, "locked") and hc.wait_for(lambda: hc.lock_state(c.ctl)["shown"], 3)
@@ -39,5 +44,5 @@ def step(hc, renderer, target, work):
             chord()
             say(mode() == "normal" and fills(False) and c.stage() == "open" and refused() == 1,
                 f"without it the same key leads to the desktop, out of the full screen, and the log says why nothing is locked: {mode()}, {c.stage()}, {refused()}")
-            c.win("fullscreen on")
+            goes_full()
             say(mode() == "normal" and not is_full(), f"and the app cannot go back into it by itself: {mode()}")
