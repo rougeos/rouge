@@ -31,6 +31,7 @@ mod settings_file;
 mod sound;
 mod storage;
 mod units;
+mod wallpaper;
 
 use std::ffi::c_int;
 use std::path::PathBuf;
@@ -56,6 +57,8 @@ pub struct Outside {
     /// The folder where the account service writes what it has to say to a session; its files are
     /// believed of `space_owner` too.
     pub notices: PathBuf,
+    /// The base's decoding helper (os/docs/picture-helper.md).
+    pub decoder: PathBuf,
 }
 
 unsafe extern "C" {
@@ -71,8 +74,8 @@ pub fn run(outside: Outside) -> ExitCode {
     // piece, and then keeps up to 64 MB for good.
     mallopt(M_MMAP_THRESHOLD, 1 << 20);
     let family = std::env::args().nth(1).unwrap_or_default();
-    if !["power", "sound", "player", "apps", "units", "storage", "appearance", "keyboard", "screen", "network", "computer", "notices", "session"].contains(&family.as_str()) {
-        eprintln!("kit-system: usage: kit-system power|sound|player|apps|units|storage|appearance|keyboard|screen|network|computer|notices|session");
+    if !["power", "sound", "player", "apps", "units", "storage", "appearance", "keyboard", "screen", "network", "wallpaper", "computer", "notices", "session"].contains(&family.as_str()) {
+        eprintln!("kit-system: usage: kit-system power|sound|player|apps|units|storage|appearance|keyboard|screen|network|wallpaper|computer|notices|session");
         return ExitCode::from(2);
     }
     // An app that somebody said to end is ended, though who asked has gone.
@@ -96,6 +99,9 @@ pub fn run(outside: Outside) -> ExitCode {
     }
     if family == "network" {
         return settings_file::run(&settings_file::NETWORK);
+    }
+    if family == "wallpaper" {
+        return wallpaper::run(outside.decoder);
     }
 
     // Power, the apps, the storage report and the notices take no writes: their input only ends them. The others read their own.

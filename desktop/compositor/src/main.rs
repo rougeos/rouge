@@ -19,6 +19,7 @@ mod backend;
 mod behind;
 mod between;
 mod check;
+mod chosen;
 mod closing;
 mod clients;
 #[cfg(feature = "test-hooks")]
@@ -686,6 +687,13 @@ fn run(args: Args, start: Instant, notify: Option<String>, credentials: Option<P
     // Which apps of other makers are told Control where Command is held (translate.rs).
     if let Err(e) = translate::start(&mut state) {
         tracing::warn!("no app of another maker is given Command: {e}");
+    }
+    // The picture the person has chosen (chosen.rs). The sign-in screen is nobody's.
+    if args.wallpaper == wallpaper::Source::Gradient
+        && !state.lock.is_greeter
+        && let Err(e) = chosen::start(&mut state, test_hooks::var_os(Hook::ShortcutKeyFolder), wait)
+    {
+        tracing::warn!("the wallpaper's choice is not followed: {e}");
     }
     // What the screen does when nobody uses it, by the person's choice (unused.rs).
     let second = test_hooks::parsed(Hook::ScreenSecondMs).filter(|_| state.test_input).map(std::time::Duration::from_millis);

@@ -101,9 +101,13 @@
 //!                       both set now: a radius in points (0: off;
 //!                       "default": the windows' radius), "all" or "top"
 //!   {"cmd":"wallpaper"} what is behind everything (wallpaper.rs): `shows`
-//!                       ("gradient" or "none"), its mean `color`, the kept
-//!                       picture's `size` in pixels, how many were made
-//!                       (`makes`) and what the last took (`made_ms`)
+//!                       ("picture", "gradient" or "none"), its mean `color`
+//!                       and the `size` in pixels on the first screen; how many
+//!                       gradients its frames made (`makes`, the last in
+//!                       `made_ms`); of a chosen picture (chosen.rs) the sizes
+//!                       held (`pictures`), how many came (`loads`, the last in
+//!                       `load_ms`) or did not (`failures`), and the `parts`
+//!                       the renderer was given, the longest in `part_ms`
 //!   {"cmd":"feed"}      the focused window's feed (feed.rs): `built`, the
 //!                       state lines built so far, and the `pieces` that
 //!                       have one
@@ -1036,8 +1040,11 @@ fn handle_request(state: &mut Comp, req: Request) -> (Value, Option<Vec<u8>>) {
         Request::Wallpaper => {
             let (w, s) = (&state.wallpaper, state.backend.wallpaper_stats());
             json!({"ok": true, "wallpaper": {
-                "shows": w.source.name(), "color": w.color.map(|[r, g, b]| format!("#{r:02x}{g:02x}{b:02x}")),
+                "shows": w.shows(), "color": w.color.map(|[r, g, b]| format!("#{r:02x}{g:02x}{b:02x}")),
                 "size": [s.size.0, s.size.1], "makes": s.makes, "made_ms": s.made_ms,
+                "pictures": w.pictures.iter().map(|p| [p.size.0, p.size.1]).collect::<Vec<_>>(),
+                "loads": w.chosen.loads, "load_ms": w.chosen.load_ms, "failures": w.chosen.failures,
+                "parts": w.parts, "part_ms": w.part_ms,
             }})
         }
         Request::Feed => json!({"ok": true, "feed": state.feed_report()}),
