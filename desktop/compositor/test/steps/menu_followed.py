@@ -140,13 +140,12 @@ def step(hc, renderer, target, work):
         button(desk)
         refused("one after a menu that a press outside closed", asked())
 
-        # Another piece's surface holds the keyboard, as the system's question does.
-        chosen("press", "destroyed")
-        began = time.monotonic()
+        # Another piece's surface holds the keyboard, as the system's question does. The bar's menu opens
+        # over it, for the press on the bar, and the keyboard is that surface's again after it.
         holder("layer holder overlay 100 100 00ff00 keyboard=exclusive")
-        waited = time.monotonic() - began
+        serial = chosen("press", "destroyed")
         r, kf = asked(), holder("kfocus")
-        say(r == "ok done 1" and waited < 0.8 and kf != "kfocus none", f"refused: one past a surface that holds the keyboard, {waited:.2f} s after the menu: {r}, that surface {kf}")
+        say(serial and r == "ok done 1" and kf == "kfocus other", f"refused: one past a surface that holds the keyboard (the menu opened: {bool(serial)}): {r}, that surface {kf}")
         bar("popup-destroy")
         holder("layer-destroy holder")
 

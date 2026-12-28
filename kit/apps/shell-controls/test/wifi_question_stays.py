@@ -75,8 +75,13 @@ class Question:
                 self.key(code)
         return None
 
-    def is_open(self):
-        return bool(wait_for(lambda: self.node() and self.field_focused(), 5, 0.02))
+    def stands(self):
+        """Whether the question is open and has the keys: Return with nothing typed leaves it, and it says
+        what is missing. (One that is refused the keyboard is there too, for some thousandths of a second.)"""
+        if not wait_for(lambda: self.node() and self.field_focused(), 5, 0.02):
+            return False
+        self.key(ENTER)
+        return bool(wait_for(lambda: find_words(self.node() or {}, "Enter the password."), 3, 0.05))
 
     def is_gone(self):
         return bool(wait_for(lambda: self.node() is None, 5, 0.02))
@@ -121,24 +126,20 @@ def run(place, with_window):
         back = [window] if window is not None and place == "bar" else []
         for by in ("press", "keys"):
             wrong = q.choose(by)
-            if not judge(f"{at}.by-{by}.opens-with-its-field-focused", not wrong and q.is_open(), q, {"wrong": wrong}):
+            if not judge(f"{at}.by-{by}.opens-and-has-the-keys", not wrong and q.stands(), q, {"wrong": wrong}):
                 continue
-            # Nothing typed: Return leaves it standing, and says what is missing. So Return arrives, and it stays.
-            q.key(ENTER)
-            asks = wait_for(lambda: find_words(q.node() or {}, "Enter the password."), 3, 0.05)
-            judge(f"{at}.by-{by}.stays-and-has-the-keys", asks, q)
             q.key(LETTER)
             q.key(ENTER)
             judge(f"{at}.by-{by}.a-letter-and-return-answer-it", q.is_joined() and q.is_gone(), q)
             judge(f"{at}.by-{by}.the-keyboard-is-back", wait_for(lambda: c.d.focused() == back, 3), q, {"windows": c.d.focused()})
 
         wrong = q.choose("press")
-        if judge(f"{at}.escape.opens", not wrong and q.is_open(), q, {"wrong": wrong}):
+        if judge(f"{at}.escape.opens", not wrong and q.stands(), q, {"wrong": wrong}):
             q.key(ESC)
             judge(f"{at}.escape.closes-it", q.is_gone() and not (place == "column" and c.d.node("control-center") is None), q)
             judge(f"{at}.escape.the-keyboard-is-back", wait_for(lambda: c.d.focused() == back, 3), q, {"windows": c.d.focused()})
         wrong = q.choose("press")
-        if judge(f"{at}.elsewhere.opens", not wrong and q.is_open(), q, {"wrong": wrong}):
+        if judge(f"{at}.elsewhere.opens", not wrong and q.stands(), q, {"wrong": wrong}):
             ask_ok(c.d.ctl, {"cmd": "test_click", "x": 200, "y": 500})
             judge(f"{at}.elsewhere.closes-it", q.is_gone(), q)
     finally:
