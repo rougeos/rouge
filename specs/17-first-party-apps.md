@@ -23,7 +23,7 @@ The apps we ship use the [app framework](13-app-framework.md). This list (D92) s
 | Passwords manager | "Simple passwords manager. With agent transparent access." | Our own password manager and an autofill API (D148). |
 | Task Manager (working title) | A task manager, added by the owner on 2026-12-22 (T464). | [Ship with the desktop](../decisions/D523-task-manager-delivery.md) and read CPU and memory use for this account’s running apps directly. [Quit and Force Quit](#task-manager) apply to a group or a single launch. Broader visibility remains open (Q503). The existing Tasks app is the project board. |
 | Terminal | Only development images may offer a system terminal. In the product, Terminal opens into development sandboxes. People can paste directly. Programs can copy and receive an immediate empty reply when they ask to read the clipboard ([D435](../decisions/D435-an-environments-programs-never-read-the-clipboard.md)). | Planned with the developer experience ([D502](../decisions/D502-terminal-and-development-images.md)). libghostty and built-in multiplexing like Rex are candidates (Q150). A shortcut to a new terminal is under consideration with Kit (T507, T742). |
-| Bootable USB tool | An app built with Kit to prepare a bootable USB drive for someone trying the system. | [D511](../decisions/D511-bootable-usb-app.md), T745. This can follow launch. OS supplies the image. |
+| [Bootable USB tool](#bootable-usb) | An app built with Kit to prepare a bootable USB drive for someone trying the system. | [D511](../decisions/D511-bootable-usb-app.md), T745. This can follow launch. OS supplies the image. |
 | Agent manager | Reuse the reference app’s usage reporting. Plan for automatic switching between subscriptions as a limit approaches, selected system actions through MCP and background tasks. | [D512](../decisions/D512-agent-manager-scope.md), T746–T748. Provider support, permissions and the scope of automatic switching are open. |
 | Screen capture | Capture a window with its shadow (D161, T065). | Review scrolling capture, extracting text from a region and redaction when work begins. The exact feature set remains open (Q158). |
 | [Software](../decisions/D552-software-name.md) | Added by the owner on 2026-12-18: "Other app to add to the list: app store." | Apps are Flatpaks (D21) and the catalog includes all of Flathub (D124); the app model (`03-app-model.md`), its permissions and updates are the OS coordinator's, and the store is the app that shows them. |
@@ -50,7 +50,49 @@ Across the apps:
 
 **Engine work (T503).** The design uses sample pages. A real tab needs its own page, with the same history in both layouts and a clear distinction between the current site and the address being typed. Verify the first real navigation and Back on each platform with Kit. [D255](../decisions/D255-web-pages-inside-apps.md) covers sign-in, filling passwords, web links and browser permissions.
 
+**Typing during a redirect (T2240).** In a trial with a simulated page, Personal and Studio both had *Last light* open in tab 2. Replacing the editor whenever the address changed erased unfinished edits in all eight redirect cases. Sharing one editor across profiles let Studio submit Personal’s draft in all four layouts. Giving each profile and tab its own edit kept the draft through a redirect and a cancelled swipe. Escape then showed the latest page. Switching profiles left the new field clear of the old draft.
+
+The trial also replayed old Submit commands after cancellation or a switch away and back. In a blank tab an old command could open a page and undo a visit in the other profile. Checking the current edit blocked these commands while accepting all four submissions held through title changes.
+
+The [Kit proposal](../kit/docs/proposals/web-view-component.md) distinguishes a requested address from the page on screen. An idle field can show a pending address the person entered, or one loading in a blank tab. For a link followed by the page, it keeps the address on screen until the next page arrives. Kit’s first component reports a single address. The trial supplied the distinction separately. Whether to restore unfinished typing when returning to a tab remains open.
+
+**When palette results move (T2243).** A person chose *Last light* in tab 2. Before the command ran, tab 1 at the same address acquired the same title and became the first match. Enter on the original row switched to tab 1. In another example, a visit added *Return to Favorite Home* above *Open Favorite*. The same row now requested a visit to the saved home page.
+
+In 16 generated cases across both tab layouts, using the row number ran a different command ten times. Replaying the original action restored six closed tabs and undid two later visits. Looking up the intended tab or Favorite again in the current results ran all 12 still-valid commands. In the other four cases the old command had no effect. The reader could search again and open *Reading the fog*. This trial supplied background titles and delayed actions directly. Which row to highlight as results change remains open. Check native key and pointer delivery with Kit.
+
+**What Reload opens (T2054, T2147).** In the Linux x86_64 engine trial, a reader followed a link from an article. While the new site had yet to answer, Reload opened the article again. Once the new page’s title appeared, Stop followed by Reload requested that new page. Show the address the engine reports. Keep the initial address fixed when switching layouts. Feeding each reported address back to the view as its starting address caused an extra visit on every link and Back in the trial with a simulated host.
+
+**Desktop coverage (T2271, T2273).** Kit exercised the engine on Linux arm64 and x86_64 and on Apple silicon Macs. Both Linux targets also passed the article and Back check through the public React component. The Mac still needs that check with the web demo and the local articles. Windows needs a native host and a pinned engine distribution. The installed browser remains unverified on every target.
+
+**Back in a live page (T2253, T2273).** On both Linux targets, a single Kit WebView opened *The outer islands* in the separate browser engine with no history in either direction. Following a link to *A winter crossing* made Back available. Back restored the original title and address. Only Forward was available then. Each run requested each article once.
+
+**Changing layouts (T2254).** On Linux arm64 the same component moved and resized six times to make room for the four arrangements. The link worked after the first move. Back, Forward and Back still worked after further moves. The view kept its starting address throughout and requested each article once.
+
+**Two visits to the same article (T2257).** On Linux arm64 the left view followed a link to *A winter crossing*. The right view had opened that article directly. Both showed the same title and address, but only the left could go back. Its Back and Forward actions left the right view unchanged. Closing the right view left the first one able to go back and follow the link again.
+
+**A draft when switching tabs (T2263).** In a second Linux arm64 trial, the reader typed *west* into the article on the left and *east* into the one on the right. Removing the left WebView and creating it again at the same address made another request. The new document opened with an empty field and no Back history. The right document kept its draft throughout.
+
+Use this pair to check switching away and returning to a live tab. If a Favorite resumes that tab, the draft and Back history should survive there too. Opening the saved address after closing the tab is a separate action. The trial used temporary local pages in the real Kit engine. It did not test profile storage or recovery after quitting.
+
 **Two profiles at the same site (trials T2084, T2094).** Personal opens a link in another tab. The person switches to Studio before it arrives. In the model, the new tab belongs to Personal. Its visits stay there even after the original tab closes. Closing and reopening a tab with the same title and address gives it a new identity so earlier replies cannot change it.
+
+**Reopening the app (T2226, D501).** In a trial with generated histories, Personal and Studio reopened the same article in tab 3. Each profile had its own previous page. Studio also had a Forward entry. Even within Personal, the same number and address could later refer to an unrelated tab. A distinct identity for each opening kept the Favorite attached to the original tab until Close. The saved front page survived Close.
+
+When the writer exited before committing its SQLite transaction, all 12 cases reopened with the previous tabs, selections and Favorites intact. Storage and retention policy remain open.
+
+**Proposed restore (Kit T2228).** [Kit’s proposal, section 2.5](../kit/docs/proposals/web-view-component.md#25-a-page-that-is-kept-and-opened-again-t2228-d501) would save the committed visit, its place in history and the original profile’s identity. A pending navigation stays out of the record. Showing the restored tab loads the visit once. Cosmos would skip adding a duplicate history entry and discard any save that arrives after Close.
+
+The current engine can reopen an address but cannot restore Back and Forward after a restart. If the history is unavailable, explain the loss and open only the saved address in the original profile. If that profile is missing or was recreated under the same name, explain why the tab cannot reopen and load nothing. A live tab kept across a layout or profile switch still needs its original page.
+
+**Check the order of saves.** Visit *The outer islands*, follow the link to *A winter crossing* and go Back. Let the save for *A winter crossing* finish last. Reopening should show *The outer islands* with *A winter crossing* in Forward. Repeat with two scroll positions in one visit and again after a restart.
+
+Back returns to an earlier history entry. To tell which save is newer, the proposal gives each tab a counter. Increment it before requesting a save. When the record arrives, store it only if the tab still exists and the request’s count exceeds the last saved count. Resume counting from the saved value after restart. Closing a tab and opening the same address again starts a new tab with its own identity.
+
+**A question during a swipe (walkthrough T2183).** Personal and Studio both have *Last light* open at the same address in tab 2. Personal asks to use the camera. Cancelling a swipe leaves Personal selected and answers nothing. After switching to Studio and back, show the oldest question still pending on Personal’s page.
+
+[Kit’s proposal, section 2.4](../kit/docs/proposals/web-view-component.md#24-a-question-and-how-it-ends-t2184) gives each request a new number. Use it as the prompt’s key so a press cannot answer an identical replacement. A new document at the same address ends the old questions. Stopping a navigation before it commits leaves the current document in place. Check whether the site withdrew the request, and only remember an answer if the engine accepted it.
+
+Today the engine refuses site questions. Camera and microphone withdrawal and a press held through a replacement still need live checks. How to signal a waiting question in another profile and which answers to remember remain open.
 
 **A tab that closes itself (T2097).** A site can open a page that starts a download, opens another tab and closes before the browser can show it. In [Kit’s proposal](../kit/docs/proposals/web-view-component.md#23-one-tab-of-a-browser), the controller can see that the page has closed when it accepts the offer. Keep the page offscreen and retain its handlers until the final close notification. The download and the surviving tab both belong to the profile that opened the page.
 
@@ -79,6 +121,20 @@ Try a small edit, save, then reopen the result in both the new editor and the or
 **Proposed by the owner on 26 December 2026 (T1685).** Connect to a Plex or Jellyfin server, choose a library and browse its contents in the video player. For example, someone could open a movie’s details or pick a season and find an episode. Show when the server is unavailable so a connection problem never looks like an empty library.
 
 Where to connect an account (Q208), what the two integrations can share (Q209), playback from the server and syncing watch progress remain open.
+
+## Bootable USB
+
+**Decided ([D511](../decisions/D511-bootable-usb-app.md)).** A Kit app will prepare a USB drive for a PC. It can follow launch. The [installer](../decisions/D428-the-first-installer.md) chooses the graphics support when that PC starts.
+
+**Proposed by Apps and OS (T745, T1759, T2182).** Choose the image for the destination PC. Check the detached Ed25519 signature over the original manifest bytes before parsing. Verify both the download and the unpacked image against their signed lengths and hashes before erasing anything.
+
+Show the entire removable drive and all volumes that will be lost. Exclude ambiguous or busy devices and storage backing the running system or the source image. Require a matching logical sector size and capacity for both the image and the stated minimum. Confirm the same drive is held unmounted before writing.
+
+Clear both ends of the physical drive. Write and verify the middle of the image before writing its last MiB and then its first. Flush each stage. Keep the backup partition table at the image boundary even on a larger drive. Read back exactly the image length in order outside the host cache and compare its hash. Report ejection separately.
+
+A partially written drive started in one virtual firmware trial. If verification did not finish, ask the person to choose the drive again and rewrite it from the beginning. A successful comparison only establishes what the drive returned at that time.
+
+**Open.** Q546 covers which computers can run the writer. The destructive action needs design review. The signing key, download address, release sizes and checks with physical drives remain open.
 
 ## First setup
 
@@ -113,9 +169,15 @@ Clicking the app row selects it. Clicking its chevron expands or collapses the g
 
 Keep the resource readings read-only (D523). The desktop checks the original launch identifiers again before acting (T1151). A launch that has ended cannot be replaced by one that started later, even under the same name. Quit lets the app handle unsaved work. Warn before Force Quit (T662).
 
+**Planned launch details (Kit T1151).** Installing an update can change the name of a copy that is still running in today’s reader (T2233). Kit plans to give each copy the name the desktop observed at launch. When the desktop missed the launch, only the identifier is available. For a store app, Kit also plans to identify which installation started the copy and whether it is still current. The resource total remains on the group.
+
 ## Notes
 
 [Defer a second recovery file](../decisions/D543-notes-defer-recovery-file.md) (T977). If the SQLite write fails, keep the unsaved text available for retry and warn before an ordinary close. A forced exit can still lose those edits.
+
+**Opening old notes in the single editor (T496, T791, T2241).** A line beginning with `- [x]` can be literal text in an older note or a checked task in an editor document. Two examples had identical title and body bytes. The trial knew each format in advance. It used `plainDocument` once for known plain text and kept the editor’s value intact on later saves. It left three titles with line breaks untouched.
+
+Checking a box leaves the words returned by `readDocument` unchanged. Comparing the full stored value on Retry preserved the other edit even when a simulated replacement reused the revision. Rebuilding from the words alone lost list or task formatting in four examples and a final blank line in another. The list preview needs the readable text. How to identify each format during conversion and handle older multiline titles remains open.
 
 <a id="browsing-the-store"></a>
 
@@ -157,6 +219,10 @@ When one source publishes a new catalog, share one background read across window
 
 T2066 tried storing the full revision key once per source, processor and language. An unchanged key needed no listing scan or write. For one edit, one removal and an insertion at the same position among 3,430 prepared builds, comparing and updating took 2.5–2.8 ms and wrote 49 KB to the SQLite journal. Replacing the catalog took 9.5–11.5 ms and wrote 2.25 MB. Moving the insertion 3,000 positions away pushed the first method to 8.9–10.8 ms and 1.43 MB. These are warm medians from two runs on generated data. They exclude parsing, preparing the listings and checkpointing. The trial still held all incoming rows in memory.
 
+**Interrupted import (T2106).** A truncated catalog produced all 3,430 listings before the reader reported failure. Treat listings as provisional until the final count agrees, the output ends cleanly and the reader exits successfully. Canceling after 128 listings also left the previous index intact. After restart both search views could still use it when the source matched. When the source changed or the views disagreed, they showed only the unaffected source.
+
+In three generated runs on an arm64 Mac, replacement took a median 22 ms from starting the read to updating both views. The native reader used about 2.2 MiB in samples. The headless test process went from 99.0 MiB before replacement to a peak of 102.6 MiB through publication. It held the incoming records in memory. The trial used a temporary importer and simulated inventory replies. Check larger, translated catalogs in the installed app.
+
 **Delivery trial.** Start with a native reader bundled with Software. The base toolchain can build it offline. The WebAssembly alternative needs a Rust target and LLVM backend missing from that toolchain. Kit T2067 and OS T2068 cover packaging and pinned inputs. Test the signed app on both Linux architectures in T2069, including licenses, a memory limit, an open catalog file and shutdown with the app. If the native package cannot ship, bring that choice back to the owner before changing the design.
 
 T1000 compared the same reader over three rounds per catalog on one arm64 Mac. Linux built the WebAssembly module. The labels below identify the catalogs. The times are medians from worker creation through receiving the first 24 matches, excluding the Software window.
@@ -176,7 +242,13 @@ If the system cannot read its bundled apps, keep showing the apps it found in th
 
 [Software’s Install button starts installation](../decisions/D410-the-store-installs-without-a-system-question.md). Put it on the app’s page. Selecting a search result opens that page. The service checks the signature of the Software app. First-launch permission questions still apply. Removing an app through Software keeps its saved data. Files and Settings can [ask whether to remove it](../decisions/D520-files-app-removal.md).
 
-Settings shows the service’s automatic app updates switch. Updates are on by default and include Software itself. If a new version has been staged while the app is running, show that it will be used the next time the app starts. The later [seamless restart](../decisions/D170-seamless-app-updates.md) is separate.
+Settings shows the service’s automatic app updates switch. Updates are on by default and include Software itself. If an update has been staged while the app is running, show that it will be used the next time the app starts. The later [seamless restart](../decisions/D170-seamless-app-updates.md) is separate.
+
+**Shared updates under trial (T1662, T2275).** Software can offer Update even when the app’s version stays the same. The proposed service sets `update` for a different app build, a newer component the app uses or a missing language. A single web engine download can serve two apps. Count the apps affected. The count alone says nothing about the number or size of downloads.
+
+Use `restart` to tell someone when to reopen an app. If only Cosmos still uses the old engine, only Cosmos needs to reopen. Once its last copy using the old engine closes, clear the notice on confirmation from the service. A framework update can affect every open app using it.
+
+A repair may finish on its own or arrive with another app’s installation. Read the installed list again after either change (T2277). The repair alone leaves `open_mark` unchanged because the running copies keep their original components. Compare the values in `Watch` and `List` again when an app starts or exits. A relaunch with a new engine changes the mark even at the same app version.
 
 [Update Now](../decisions/D540-store-update-now.md) (T1338) lets someone update while using the computer. Start automatically only when the machine is idle or the affected apps are unused. Ask before proceeding if any apps must close, identifying them first. Staging a version for the next launch does not itself require closing the app. Show the progress of an existing job without starting another installation. The precise idle timing remains open (Q165).
 
@@ -188,7 +260,13 @@ An app can close while its Software page stays open (T1652). Use the [open build
 
 **Decided in [D519](../decisions/D519-settings-storage.md) (T802).** Show where space goes by app, file and user.
 
+Under [D448](../decisions/D448-every-app-has-a-home-of-its-own.md), count the app’s own Home once in that account’s app data, by app ID. When the last installed copy is removed and its data kept, the same bytes move to retained data. This holds even if the only file is a document in the app’s Home. Exclude those bytes from personal folders, program size and reclaimable cache. The person can find the document through [Show App Data](16-files-app.md#apps-location-under-review).
+
 **Decided in [D525](../decisions/D525-show-app-data.md) and [D534](../decisions/D534-app-data-account-switch.md) (T778, T1115, T1607).** Put the option to allow changes in Files’ Show App Data view on each account page. It starts off and persists for that account. An administrator can change it for any account. A non-administrator can enable it for themselves with the system’s administrator password prompt. Everyone can disable it for themselves. Files asks for confirmation before showing data in either mode.
+
+**Integration in progress (OS T1607, Kit T2144).** Read the saved value and the permitted action separately. A missing value means off. Until the desktop can ask for an administrator’s password, a person without administrator rights can turn their own switch off and needs an administrator to turn it back on.
+
+Send one request at a time with the account, its displayed revision and the desired value. A delayed request to turn editing on could undo a more recent decision to turn it off. If the revision changed, read again and require a fresh press to enable editing. A revision change alone never blocks turning it off. After a lost reply, read again without repeating the request. The reply confirms the saved setting. Avoid saying editing has stopped everywhere. [Files](16-files-app.md#apps-location-under-review) can still be waiting for the new account reading or finishing a change it already sent (T2152).
 
 **Decided in [D526](../decisions/D526-storage-by-account.md) (T805).** Everyone sees their own breakdown. For other accounts the system supplies a single Other People total to ordinary sessions, without account names, identifiers or counts. Mark incomplete readings as partial without identifying anyone. Only administrators can see individual totals. Neither view exposes other people’s files.
 
@@ -219,6 +297,7 @@ Apple and Google each have a provider package, with multiple accounts per provid
 
 ## Open
 
+- **Q546** asks which systems should run the [bootable USB app](#bootable-usb) first. A Mac could prepare a drive for a PC.
 - **Q536** covers the default file formats for the [productivity suite](#productivity-suite).
 - **Q207:** music.
 - **Q208** covers which preferences belong in Settings or in the app. See the [proposal for account providers and their pages](18-settings.md).

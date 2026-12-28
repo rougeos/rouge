@@ -5,8 +5,8 @@ status: in-progress
 owner: Files actions agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-27T05:57Z
-blocked: Waiting for review of section headings and the row menu in iteration 8. Saving the folder choice is tracked by T1957.
+updated: 2026-12-28T05:32Z
+blocked: Waiting for the owner to review the document warning, retained App Home, group headings and row menu in iteration 9.
 waiting: the owner
 preview: canvas kit/t771-groups: Apps/Files/Apps
 ---
@@ -63,12 +63,18 @@ What the base brings, and points for the design (from the OS coordinator):
 - 2026-12-27T05:57Z agent, iteration 8: Group By → Status now gives Installed and Uninstalled their own headings. Try searching for Music to see one group, then clear Search and choose None for a single alphabetical list.
   - Right-click Music with Notes selected to compare the menu target with the selection. The preview uses sample apps and keeps your grouping choice until you close it.
   - Do the headings make the groups clear? Would you keep the Status column when grouped?
+- 2026-12-28T05:26Z agent, state: I’m adding the app’s own Home to Show App Data and making the removal warning clear about documents saved there. The grouping and context menu stay as they are.
+- 2026-12-28T05:32Z agent, iteration 9: Right-click Notes, choose Show App Data, confirm, then open App Home. You’ll find Trip checklist.md.
+  - Back in Apps, right-click Notes and choose Move to Trash. Leave Keep data and settings selected and click Remove App Only. Look under Uninstalled and follow the same steps to find the checklist.
+  - Does the warning make it clear when you would lose that document? You can also try Delete Data on Music. The headings and row menus are still here. All files and apps are samples.
 
 ## Done when
 
 - [ ] A design round with the owner: where the list is found, what a row shows, what delete says
 - [ ] Files shows installed apps by name and icon, and a double click starts one, seen in the image
-- [ ] Deleting an app there removes it, with T770
+- [ ] Removing an app from Files works with T770.
+  - With T2297, save a document in the app’s own Home as its only data. Show App Data must let the person find and copy it before and after Remove App Only.
+  - Warn before erasing documents in App Home. Check Keep nothing, Delete Data and Reset. A separate copy in Downloads must survive.
 
 ## Log
 
@@ -206,3 +212,30 @@ What the base brings, and points for the design (from the OS coordinator):
   - I also drew temporary copies starting with None and with a search for Music. None showed a single alphabetical list. The search showed only the Uninstalled heading. I did not exercise pointer input, live changes or preference storage.
 - 2026-12-27T05:57Z preview: canvas kit/t771-groups: Apps/Files/Apps
 - 2026-12-27T05:57Z blocked: Waiting for review of section headings and the row menu in iteration 8. Saving the folder choice is tracked by T1957.
+- 2026-12-27T16:42Z Kit T1670 landed in 4cdf3c009. The preview already uses its proposed row menu. Check the submitted row keys again before dispatch, including during the menu delay in T1592. Leave iteration 8 unchanged during review.
+- 2026-12-27T17:11Z Agreed how to stop pending changes in Show App Data with OS T1607. Read the value on the current own account. End pending edits across windows if it turns off, the reading is lost or the account or revision changes. A quick off and on can look like a single revision change.
+  - Recheck before each file. Already sent work finishes or fails normally. Keep an authorized recovery copy on the original file under D535. No change to the preview.
+- 2026-12-27T17:24Z T2146 checked the transfer queue with two readers and simulated accounts. After a change reached Files, neither Retry nor the next waiting file could restart a retired edit. Already sent work kept its result.
+  - The switch can change before Files hears about it. Keep a final check after any preparation and before dispatch. No preview change.
+- 2026-12-27T17:48Z In T2152 two processes saw off at different times. Files could still send a simulated request after Settings had learned of the change. Once Files read the new revision it canceled the pending edit, even if it missed the intervening off reading.
+  - Check the current own row again after preparation and before each dispatch. Asked Kit and OS how Files can refresh that reading independently of the watch.
+- 2026-12-27T17:51Z OS confirmed the list is replaced before a switch reply. Kit T2154 requests a fresh checked reading just before each edit. A timer or loss of the reader cannot stand in for a completed read.
+  - Check the account ID, revision and saved value after the read and before dispatch. A change concurrent with that final step can still overlap a file operation.
+- 2026-12-27T18:17Z Kit accepted the new account read for group 44 (T2144 and T2154, 3f32c72ba). In the two-process trial an edit stopped on the new revision even when the watch missed turning the setting off and back on. A fresh edit could proceed.
+  - This is the last check before dispatch. A change after dispatch cannot recall an operation.
+- 2026-12-27T19:26Z T2175 showed a cached account answer could allow a waiting edit after the person had turned editing off. Recheck before replacing an old result on Retry or Keep Both, and after preparation just before sending.
+  - Keep sent results. A later account change can overlap dispatch. This used recorded calls. The preview is unchanged.
+- 2026-12-27T20:54Z OS group 14 landed in 8cfe21dde with the account switch and fresh account read from T2144 and T2154. Recheck the current account and revision before sending a pending edit.
+  - The new image and an installed Settings to Files check are still outstanding. The review preview is unchanged.
+- 2026-12-28T05:26Z started: D448 changes what a person stands to lose. Update the existing Apps preview to show a document in the app’s Home before and after removal and warn before its data is erased. Keep the section headings and context menu under review.
+- 2026-12-28T05:26Z unblocked: Updating the existing Apps preview for the decision in T1910. Leave the section headings and row menu in place for review.
+- 2026-12-28T05:28Z The sample already keeps an app’s ID on Remove App Only, and Show App Data checks the current record. I’ll use that ID to show the same sample document before and after removal.
+  - The separate Reset and Delete Data prompts also need to say what happens to documents in App Home.
+- 2026-12-28T05:28Z The local Apps preview adds App Home to Show App Data. Notes shows Trip checklist.md before and after Remove App Only. Music starts uninstalled with Concert set list.txt.
+  - Keep nothing, Delete Data and Reset warn about documents in App Home. The privacy prompt, default choices, context menu and headings stay the same.
+  - Reviewed the two-file diff. No builds, tests or windows. The coordinator will check the preview. OS persistence is separate in T2297.
+- 2026-12-28T05:32Z reworded item 3 of 'Done when'; it was: Deleting an app there removes it, with T770
+- 2026-12-28T05:32Z Synced the focused canvas to main in fcd532fd8. Signed 1c204471a on the local preview branch. Scoped types passed. The unchanged Apps list and eight staged views rendered in light and dark.
+  - The initial attempt to start with a modal already open timed out. With Kit’s Preview wrapper in the offscreen copies I read the warnings for both choices, retained data and reset. Both Notes states showed the checklist. This does not test a real removal or interactive focus.
+  - Live persistence needs T2297 and erasing data needs T770. Neither runs in this design.
+- 2026-12-28T05:32Z blocked: Waiting for the owner to review the document warning, retained App Home, group headings and row menu in iteration 9.

@@ -34,6 +34,8 @@ Show a shortcut only for a configured folder that exists inside Home. Skip Home 
 
 Downloads starts as a removable favorite for the account’s standard Downloads folder (T658, 26 December 2026). People can replace it with another favorite. Each app chooses where it downloads files. Changing that app’s choice leaves the Files sidebar and existing files alone.
 
+**Favorites design (T1690, 27 December 2026).** The owner chose context menus for adding and removing a shortcut and asked for drag reordering through Kit (T2060). In the sample, choose **Remove from Favorites** on Downloads in the sidebar. The folder stays in Home. Use **Add to Favorites** on Downloads in the list to bring back the shortcut, even while Documents is selected. An unavailable folder keeps its menu so the person can still remove it. The preview uses temporary shortcuts. Reordering and the treatment of narrow rows are still under review.
+
 ## External disks
 
 **Requested on 27 December 2026 (T2031).** The owner asked Files to manage external disks. Today the browser starts at Home. The base can detect a USB disk on demand (T322). The following interaction is under review in T2032.
@@ -51,16 +53,47 @@ OS assigns each disk and volume a number. When names match, the design shows bot
 
 On `closing`, stop new work and release idle handles across windows and dialogs immediately. The service allows about a second before checking what still holds the disk. Leave active writes alone. A slow lookup may still be finishing after its reader has been retired. Closing a local cache cannot establish that eject succeeded.
 
-Check the current system state after a reply or lost connection. Only `done` for that eject confirms that the disk can be removed, including a reader that remains powered. If the result is `busy`, some volumes may already be closed. Read the remaining volumes and their access rights again.
+Check the current system state after a reply or lost connection. A successful eject can leave a reader powered and ready to open again. Before drawing a removal notice and on each new reading, require `canBeTakenOut(state, attachment)` to return the notice’s exact eject number. Withdraw the notice in every window when Files asks to open that disk or eject it again, or when the reading becomes unavailable. Announce each eligible result once across the windows (T2282).
+
+If the result is `busy`, some volumes may already be closed. Read the remaining volumes and their access rights again. For each new selection, get a fresh signal from `opened.untilClosing()` before awaiting `holdEntries`. The previous signal stays aborted even when the opening number survives. Release the selection and close any folder owned by that request on every exit, including a refusal while acquiring the selection (T2283).
+
+**Proposed service update (T2034, T2203, T2238).** Before Eject, remember the current eject number for that attachment. Once `closing` appears, eject continues even if the connection closes. The connection limit and the limit on outstanding requests are separate. Two windows and a chooser can encounter three different outcomes.
+
+| What Files receives | What Files can tell the person |
+| --- | --- |
+| `Unavailable` with reason `busy` | This request did nothing. The service already has eight requests for this person. Offer to try later. |
+| `NotEjected` with reason `busy` and an eject number | The system tried to eject the disk. Some volumes were still held. Check the current list before identifying them because other volumes may have closed. |
+| `NotKnown` or no reply | The outcome is uncertain. A connection may close before a request starts or while an eject continues. Read the current list before offering another action. |
+
+For a lost Open reply, check the volume and its opening. For a lost Eject reply, look for a pending eject or a newer result for the same attachment. Even when a reply arrives, Kit can return a later result for that attachment. Its number describes the disk and cannot identify which window asked. An earlier success cannot confirm this eject. The service clears `ejected` and `vanished` when it restarts. If the evidence is missing, keep the outcome unknown.
+
+A refusal with reason `closing` can mean the system is shutting down or restarting. For Open it can also mean the disk is being ejected. An Open request still in the queue when it expires or its caller disappears will never start. Check the current state for an opening already in progress.
 
 **Sleep and wake (planned in T2034).** When a USB disk stays connected and its port keeps power, keep its open folders and selections. If the port loses power or the disk disconnects, treat any returning disk as newly connected. Retire old selections, document access and queued actions. Never resume a write on the new mount.
+
+A failed eject with `after_sleep` means the computer slept with the volume open and the system cannot confirm that all writes finished. Data loss is unconfirmed. If the same disk is present, suggest opening a volume and ejecting again. Repeating Eject alone keeps returning `failed` until a volume has been reopened. Keep that choice with the person.
+
+If the disk disappears after a failed eject, keep the warning that some changes may still be unwritten. On the earlier T2034 image, `was_writing: no` can mean the volume was already closed when the disk disappeared. It cannot clear the earlier failure for that attachment. The corrected service reports `not_known` in this case. If removal came first, the eject can end with `gone` and the removal can report `yes`.
 
 The proposed system interface marks a removal during sleep with `during_sleep`. Avoid an unexpected disconnect warning for that event. Still explain any interrupted work. T2034 needs to verify the order on the image. Changing a card in a reader that stayed powered needs a separate hardware check.
 
 **Trials with simulated disks.** Check these cases again on disposable media before enabling disk operations.
 
+- In T2282 both windows withdrew the old removal notice when a powered reader reopened. In another case both saw a failure. The person reopened the volume and ejected it successfully before Kit received the earlier reply. Both calls returned the newer success number. A window started after the retry could no longer see the failure. Keep a copy’s own result separate from current advice about the disk.
+- In T2272 two windows shared the same warning in either event order. A window that saw the failure could keep it even if only the disappearance remained in the history. A new reader with only the older `no` could infer neither failure nor success. A replacement with the same name inherited no warning.
+- In T2269 Files missed an eject and a reopening. Reopening A in one example and B in the other left identical final reports after B ejected successfully and A failed after sleep. Only one failure closed the opening used for the original copy to A. The disk warning belongs to A in both cases. Even knowing which opening closed cannot establish that a particular file was lost.
+- In T2237 two disks had the same name and the same destination path. After two restarts Files still had both copy results and repeated neither copy. The saved requests could not tell which disk had unconfirmed writes after sleep. In the trial, linking the request and attempt to the attachment, volume and opening, then to the eject observed as that opening closed, identified one affected copy. The final disk report omits the opening. If that link is missing, report the disk outcome separately. A later successful eject can allow removal without verifying the earlier copy. Whether to save such a link, and for how long, remains open.
+- In T2238 two windows and a file chooser sent nine requests. Eight were admitted in the mixed case. Of three identical eject calls, one lost its reply, one reported a held volume and one hit the request limit. They produced one simulated eject. Retrying by name sent both Open and Eject to a replacement disk in separate trials. Checking the attachment first stopped both stale requests. Choosing the replacement explicitly allowed each action once.
+- In T2192 a late eject reply and a matching name marked an open replacement disk safe to remove. Checking the attachment and eject number against the latest state at display time prevented the false notice. A single observer for both windows counted each event once. The system keeps at most 20 results in each list and records no delivery receipts. How to avoid repeating or missing a notice across restarts remains open.
+- In T2203 the same powered reader still had an earlier `done` when a second eject lost its reply. Canceling the old pending notice as soon as the new request began prevented a stale “safe to unplug” message. Remember the previous eject number for that attachment. The T2034 branch checks that new attempts get higher numbers even after a busy or failed result or a service restart. Calls joining an eject already in progress share its number. If Files missed `closing` and has no eject number from the reply, the outcome of that request remains unknown. A newer event describes the disk until a volume reopens. It cannot identify which caller requested it.
+- The OS example `state-ejected-before` retains a successful eject beside an open volume. Check the current volumes again before showing the notice. Both windows suppressed the earlier success when a volume was opening, open or closing.
+- A watcher can miss `closing` and go straight to `busy`. In T2203 the surviving volume kept its opening number and accepted an old listing. Retiring idle visits once for the new busy event rejected four delayed callbacks across two windows. Later reports of the same event left the new visit alone. In T2206 all 20 simulated copies kept the source item and both parent folders until the reply. Retiring the visit left the destination unverified. A separate read refreshed the new visit only after checking the same opening and parent folder again.
+- Kit’s `releaseHeld` covers the whole mount for the process. In T2207 on Linux arm64, a late or repeated call released the new selection in a second window, including a request that had yet to return. Copy refused the item and left the destination alone.
+- The successful trial stopped taking new selections on that mount, waited for earlier calls and acquisitions to finish and shared one cleanup across both windows. Repeated closing notices for the same event joined that cleanup. Once it finished, a fresh choice in the surviving folder copied the selected file. The folders used tmpfs and the trial simulated the change in volume state. T2215 measures how long a reader keeps its folder open after closing starts.
 - In T2033 a replacement at the same path showed the previous contents. Giving each mount its own cache kept late results out of the new window. Cloned disks can share file identities. [Kit](../kit/packages/fs/README.md) cannot establish lasting identities on FAT and exFAT. T2037 covers holding the chosen item for one action.
 - In T2039 a disk changed while Files was marking a transfer as started in SQLite. Checking both mounts before and after this step kept all seven valid starts and blocked five that would have reached a replacement. History can describe each volume. A retry requires the original access on both sides.
+- In T2255 a waiting copy got another chance to start after a database lock. Checking both original openings around the claim caught six changes early. The destination could still turn read-only while Files compared the selected items. The last write check caught it before copying. No replacement received a copy in the simulation. Canceling during a lock could leave the history showing an unstarted request. Reopening started nothing.
+- In T2260 the canceled copy never started. Saving its cancellation once more after the lock cleared corrected the history in six cases. The first trial erased progress that another writer had added. T2262 requires the same pending copy with neither a result nor progress. The next copy can take its turn while Finish waits for the cancellation to be saved. Stop, immediate shutdown and another refusal can still leave the request marked unstarted. The trial used a real database and simulated disk events.
 - In T2041 both volume roots had the same relative path. Reusing a listing by path gave the copy operation the source folder twice. Comparing both the opening and path produced two distinct handles. When the connection failed after a confirmed copy, Files flagged the location as unverified and kept the copy complete.
 - In T2048, Home and a disk both contained a folder called Archive. Saving only the relative path reopened Home. Checking the volume opening first avoided reading either Home or a replacement. Back and Forward could still reach earlier folders when they skipped visits to disks the system had confirmed were gone.
 - In T2049, a late picture from a closed viewer left the newly opened picture alone. The decoder held its file until it finished. Check with the installed portal that a grant for a file on an external disk ends when the volume closes.
@@ -68,6 +101,7 @@ The proposed system interface marks a removal during sleep with `during_sleep`. 
 - In T2051 the current List reader showed all 22 thumbnails correctly. Sharing the experimental T1735 cache across drives showed an earlier drive’s pictures four times after replacement and four more after restart. Limiting reuse to the same volume opening kept all 22 correct and still let Home reuse its pictures after restart.
 - In T2053 a failed folder read kept the Save draft and canceled Replace. Closing the cache alone did not tell the chooser the disk had gone. In the trial, notifying the chooser first kept a late confirmation from reaching a different drive with the same name. Saving required a fresh choice of writable folder and another confirmation.
 - In T2085 the old Size and Modified results stayed out of the replacement listing, but all four trials that kept the old selection selected a same-named file on the new disk. A fresh visit with a cleared selection prevented that in all four comparisons. The second disk stayed usable. A deliberately delayed lookup held one folder handle past a second on eject, sign-out and shutdown.
+- Count a pending read through the last child folder’s close (T2139). In the T2215 Linux arm64 trial the idle reader had no open descriptors or watches by 0.496 ms. When the trial held a completed metadata reply for 1.25 seconds, the root closed in 0.086 ms but a child folder was still open at one second. The last scan confirmed release 0.2 ms after delivery. This measures a delayed reply on tmpfs. The installed trial still needs service delivery and a blocked device read.
 
 **Open.** [Q542](open-questions.md) covers when to mount an unlocked volume, including after USB power loss during sleep (T2036). Q541 covers dragging between disks. Trash on other volumes and the folder cache policy for removable media (Q206) remain open. The launcher initially skips removable drives ([D175](../decisions/D175-file-search-names-first.md)).
 
@@ -83,7 +117,7 @@ T659 starts with attaching a picture. Check the dialog above the caller with Fil
 
 **Decided in [D521](../decisions/D521-file-dialog-portal.md) (T692).** The shared desktop portal service forwards Open and Save requests to Files. If Files stops responding, the service returns an error to the caller without killing Files or interrupting a transfer. Keep a responsive dialog open as long as the person needs.
 
-**Starting point in [D545](../decisions/D545-refuse-temporary-home-writes.md) (T1082).** Refuse writes at the top of a temporary Home. Keep the app’s existing writable locations and current limits on the person’s Home. This requires a change to the launcher. The system dialog and its grants stay as they are.
+**Decided in [D448](../decisions/D448-every-app-has-a-home-of-its-own.md) (T1910).** Every app gets a Home of its own on the disk, inside its app storage. It replaces the temporary Home and the refusal that [D545](../decisions/D545-refuse-temporary-home-writes.md) started with. Current limits on the person’s Home, the system dialog and its grants stay as they are. OS builds the change to the launcher in T2297. Until it lands, an app’s Home is still temporary.
 
 An app can save in its own sandbox without ever asking Files. OS reproduced the hosted trial (T935) on the arm64 test image in T1071. In gedit 51.1’s own dialog, saving to the default Home appeared successful. After two normal exits and a forced stop, only the names remained in Recent. A document saved under `user/Documents` through the same dialog survived.
 
@@ -101,15 +135,13 @@ With gedit, removing the app and retaining its data kept the document through re
 Two launcher changes on main affect these checks.
 
 - The original trial needed a workaround to start LibreOffice. The [current rule for extra names](../decisions/D414-a-second-name-for-an-app.md) lets LibreOffice claim the name it needs (T1138). It started without the workaround in a headless Linux test. Opening a document in a window on the published image remains to be checked.
-- An app with access to the person’s entire `~/user` folder now gets a read-only list of standard folder locations (T1958). It can find the person’s Downloads folder even when its own Home is temporary. The image test found the saved file there after the app exited. Check a download in a real browser after closing and reopening it.
+- An app with access to the person’s entire `~/user` folder now gets a read-only list of standard folder locations (T1958). It can find the person’s Downloads folder even when its own Home is temporary. On the test PC, Chromium downloaded a 3 MB file to Downloads. The contents were intact after the browser closed.
 
-**Open in [Q529](open-questions.md).** Check whether compatibility justifies a private Home on disk from the outset. Include apps that create hidden folders such as `~/.myapp`. Measure launches, feature use, saved settings after restart and document recovery. Count actual failures separately from requested access.
+**The study behind D448 (T1910).** OS started the 150 most used free apps twice with each kind of Home. Of the 141 that show a window, five stopped with a Home that refuses, and none with a Home of its own. Three lose their settings today. Nothing was pressed or typed, so these are the least that break. Removing an app with its data must warn that documents may go too, and Settings counts the folder once as app data.
 
-In the 20 December Flathub snapshots (T1909), 98 of 4,224 distinct app IDs requested writes directly to a hidden entry such as `~/.myapp`, excluding `.config`, `.cache`, `.local` and `.var`. Of those, 82 requested neither broad writes (`home` or `host`) nor persistence. A request can name a file or a shared folder. All four apps that had trouble in T1071 requested `host`, so a trial restricted to those 82 would miss them. OS T1910 compares behavior on the same apps with a temporary, read-only or private Home.
+In the 20 December Flathub snapshots (T1909), 98 of 4,224 distinct app IDs requested writes directly to a hidden entry such as `~/.myapp`, excluding `.config`, `.cache`, `.local` and `.var`. Of those, 82 requested neither broad writes (`home` or `host`) nor persistence. A request can name a file or a shared folder. All four apps that had trouble in T1071 requested `host`, so a trial restricted to those 82 would miss them.
 
-The owner had suggested keeping a sandboxed app’s Home inside its own data (Q205). With refusal, existing persistent folders still count as app data. A failed Save outside the system dialog leaves Files with no document to recover.
-
-If the owner chooses a private Home on disk after the trials, Files should let the person inspect and copy its contents through Show App Data, including after removing the app alone. Before erasing data, warn that documents could be lost (T771). Settings should count the folder once in the app’s data, including retained data after removal (T802). Neither a leading dot nor a file’s location tells us that it is safe to discard.
+The owner suggested keeping a sandboxed app’s Home inside its own data (Q205) and chose that arrangement in T1910. See [Show App Data](#apps-location-under-review) and [Storage in Settings](17-first-party-apps.md#storage-in-settings). Neither a leading dot nor a file’s location tells us that it is safe to discard.
 
 Kit handles routing and the parent window (T340, T625, T664). OS wires the service into the image (T341). In Files (T659), measure time to the first usable listing, memory and cancellation while another window is busy. If the caller cancels before the dialog appears, suppress the window. Ignore a late confirmation for a request that has ended.
 
@@ -194,6 +226,12 @@ The owner approved **Browse Home**, iteration 4 of T484, for the first version o
 
 **Decided in [D524](../decisions/D524-files-transfer-lifetime.md) (T799).** Files continues running when the last browser window closes. Restore its collapsed transfers in a dedicated window that cannot close while it is the only way to see the unfinished work. Show conflicts that need an answer. On explicit Quit, offer to finish before quitting or stop safely. If interrupted, report unfinished work on reopening without silently replaying it, overwriting a file or deleting the source.
 
+**Finishing during a database write (T2249, T2256, T2258).** In a trial, two copies finished while another writer held the database. Choosing Finish could close Files before it saved either result. The proposed fix keeps Files open through each result’s already scheduled retry, due after 100 ms. It never runs the copy again. Cancel Finish lets the saves proceed without quitting. A second refusal leaves the outcome uncertain on reopening. The trial used a simulated desktop host.
+
+**When the desktop ends the session (T2231, T2265).** Kit gives a database write already in progress up to four seconds to finish. Files normally gets an immediate refusal if another writer holds the lock. During the 100 ms wait to try saving again, Kit sees no active write. Session end cancels the timer even if the person chose Finish. The copy can then appear as uncertain on reopening.
+
+In a trial with a simulated host, the proposed Finish change saved the result when the lock cleared before the retry. Ending the session first left the result uncertain in both versions. None of 20 fresh launches restarted a transfer. Check native exit, saved status and the destination after login on an installed system.
+
 **Decided in [D550](../decisions/D550-files-transfer-window.md) (T797).** All transfers share one window. Close collapses the group into a summary at the foot of the Files sidebar. With no browser to receive the group, disable Close while work is unfinished. Reopen the same group from the sidebar. New transfers join it wherever it is, including while collapsed. A person can stop an individual copy but cannot split it out or collapse it separately.
 
 Keep the speed visible in the summary. Preserve the source, destination, progress and any question that needs an answer. Give a completed transfer the same space as a running transfer so the window stays the same size. Animate the progress bar between measured values without changing the reported speed or advancing past the latest byte count.
@@ -207,6 +245,8 @@ T726 and T727 cover a move on one volume without replacing an existing file. T84
 **Decided in [D529](../decisions/D529-files-transfer-requests.md) (T881).** The UI schedules a copy or move by committing a request in the Files database. A separate engine inside Files executes the work. The [reactive views](10-reactive-data.md#requests-that-change-files) follow the same request from any window.
 
 After an interruption, show each affected transfer with its source and destination. Keep these details until the outcome is confirmed or the person dismisses the notice. A destination can exist before the engine records completion. Automatic resumption remains open. Do not silently replay an operation.
+
+**A lock before a copy starts (T2250, T2259).** In the trial, if a writer prevented the claim update from even starting, Files kept the copy at the front for 100 ms. It asked the host again and checked the same live request with no saved result or progress. A second refusal left the request unstarted. Moves and uncertain claims cannot trigger this wait. Reopening Files started nothing.
 
 **Decided in [D548](../decisions/D548-files-verified-move.md) (T1297).** An explicit Move of a regular file from Home to another disk removes the original to release its space. Before removal, verify that the complete copy is at the requested destination under the requested name, that it preserves the required contents and metadata, and that the source is still the same unchanged file. Removal must target only that verified original.
 
@@ -278,9 +318,17 @@ The owner proposed an Apps location on 2026-12-23 (Q31, T771). Try a sidebar ent
 
 **Decided in [D525](../decisions/D525-show-app-data.md) (T778).** Choosing Show App Data opens a warning for the selected app. Only after confirmation may the person browse and copy out their saved data, settings and state. This includes data kept after removal. The view is read-only by default. An advanced setting for administrators can enable writing. Keep the warning in both modes.
 
+Under [D448](../decisions/D448-every-app-has-a-home-of-its-own.md), include the app’s own Home in that view. A single document there counts as saved data even if the other folders are empty. After Remove App Only, the person can still find the app under Uninstalled and copy the document out. The T771 preview calls the folder App Home.
+
 Installation and permission records, caches and temporary files stay outside this view. The rule applies in Files. Other apps keep their existing access, including the Home limit on Open and Save. Reset, removal and deleting retained data remain separate actions.
 
 **Decided in [D534](../decisions/D534-app-data-account-switch.md) (T1115, OS T1607).** The setting is saved per account and starts off. Administrators can change it for any account. Other people can enable it for themselves after the system confirms an administrator’s password. Anyone can turn it off for themselves. The choice only affects the selected person’s view of their own app data.
+
+**Integration in progress (T1607, T1829, T2144).** Files reads the switch on the current person’s account. If the switch is off, the account reading goes stale or the account or its revision changes, cancel pending changes to app data in every window. This includes a waiting confirmation, Keep Both and Retry. A quick off and on can leave only a new revision as evidence. Even a language change can therefore require a fresh action.
+
+Check again before sending each file change in a batch. In T2152 a separate Files process could still accept a waiting confirmation after Settings reported success, until Files observed the new revision. The OS replaces the list before replying to Settings.
+
+Kit T2154 tracks a fresh read after preparation for each file. Compare the account ID, revision and saved value with the original confirmation. If the read fails or times out, stop the edit. A change can still arrive between the read and the file operation. An operation already sent may finish or fail. Keep its actual result. Turning the switch back on never restarts canceled work.
 
 **Decided in [D535](../decisions/D535-authorized-recovery-copy.md) (T1155).** A recovery copy already authorized from an opened file may finish after removal or reinstallation. Close the old view, keep using only the original open file and create the destination exclusively. Require fresh confirmation for any new copy. Do not remove an already published document on late cancellation.
 
@@ -292,7 +340,9 @@ In the T771 design round, open actions with a context click on the app itself. I
 
 **Design round.** Start with keeping the data selected and Cancel as the default button. Show the data size when known. Keep resetting a built-in app a separate action.
 
-The OS plan (T770) keeps data, configuration and state for an app removed on its own. It removes the program, menu entry, permissions, cache and temporary files. Files sends the choice to the platform. It never infers permission to delete data from a missing size.
+The OS plan (T770, T2297) keeps the app’s own Home, data, configuration and state when removing just the app. It removes the program, menu entry, permissions, cache and temporary files. Files sends the choice to the platform. It never infers permission to delete data from a missing size.
+
+Warn before erasing app data that this also deletes documents saved in the app’s own Home. This applies to Keep nothing, deleting data kept after removal and resetting an app’s data. A copy saved elsewhere, such as in the person’s Downloads, stays there.
 
 **Planned handoff to the apps service (T818, T1258, T1265).** The question belongs to the app the person selected. Files closes it when the selection changes or the app disappears. Before sending a choice, check the account, app ID, source and every installed branch. Stable and beta versions can share one data folder. Kit’s `installationsOf` supplies the complete set of installation identifiers. Updates keep them and a reinstall changes them. The date is only for display.
 
@@ -409,6 +459,10 @@ Quit, sign-out, restart, forced close and an unknown exit do not trigger the off
 **Recovery trial (T2077 and T2100).** Match the crash record to the saved window key, its placement and the run that showed it. In the simulation, closing Plans or restoring it from the desktop left only Reports to offer. Acknowledging an older crash left the newer report available.
 
 Recheck the window before opening it through either path. When a Close deletion failed, a simulated late desktop request reopened Plans by placement alone. The desktop normally removes an offer when the window appears. We have not seen it send that late request. If saving the restored window’s new owner and deleting its row on Close both failed, even the recovery offer could include Plans again. Keep uncertain rows and leave those folders closed.
+
+In T2105 the trial immediately excluded the closing window from both paths and recorded Close separately before attempting to delete the saved row. When deletion failed, the recorded Close still kept Plans closed after restart. Reports could reopen, as could a new window in the same position.
+
+**Still open.** If Files could save neither the new owner nor the Close and could not delete the row, the surviving data matched a crash with both folders still open. A restart could offer both again. The trial also skipped older windows without a recorded owner while preserving their rows. Check how to handle those windows and what evidence can survive a failed write before adopting this approach.
 
 ### Folder sort options
 

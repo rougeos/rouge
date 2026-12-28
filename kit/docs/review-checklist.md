@@ -20,6 +20,7 @@ answer (see [What the checks cover](#what-the-checks-cover)).
 4. Another package is imported by its name and `exports`, never by a relative path into it. [README](../README.md#where-things-go)
 5. Nothing a developer writes names the renderer or one of its types; props say what they mean. [spec 13](../../specs/13-app-framework.md#2-the-standing-rule)
 6. Every name a developer writes against is in American spelling. **(check)** [README](../README.md#decisions-that-bind-this-code)
+70. A check that needs our compositor, when it is written or changed, starts it with `tests/lib/compositor.py`'s `start`, not with a command line of its own. [README](../README.md#where-things-go)
 
 ## A component file
 
@@ -106,7 +107,7 @@ answer (see [What the checks cover](#what-the-checks-cover)).
 
 ## For the apps
 
-66. A change that someone writing an app must act on, or would want to use (a prop, a control's behavior, the template, the commands, the lock file), has its entry in the same commit. [changes](changes.md)
+66. A change that someone writing an app must act on, or would want to use (a prop, a control's behavior, the template, the commands, the lock file), has its entry, a file of its own in `changes/`, in the same commit. [changes](changes.md)
 
 ## Shell pieces
 

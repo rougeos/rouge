@@ -555,6 +555,9 @@ pub struct Props {
     /// A panel beside the work (Quick Look): a press on it stops at it and leaves the keyboard
     /// focus where it is, also a press on a control in it that takes no focus.
     pub floating_panel: bool,
+    /// A press on it destroys something (a delete's button): the press that brings its window
+    /// forward does nothing to it (D213).
+    pub is_destructive: bool,
     /// This element's background is the material of its window or shell surface: where the platform
     /// blurs what is behind it (our compositor), it is asked to do so behind this element's
     /// rectangle, cut to the window's corners or, in a shell surface, to the element's own, and
@@ -652,6 +655,11 @@ pub struct Rare {
     pub range: Option<RangeValue>,
     /// The window's own controls go here ([`WindowControls`]).
     pub window_controls: Option<WindowControls>,
+    /// This element takes room only while the window has controls of its own over its content, so
+    /// that where it has none (full screen, the platform's title bar) an app sees its window's
+    /// title centered. The components' `WindowTitleRow` says it for the room that balances the
+    /// controls; an app does not.
+    pub needs_window_controls: bool,
     /// The window's corners are this round, in points, where the platform rounds and shades the
     /// window for the app (a window opened without its title bar). Elsewhere it does nothing.
     pub window_radius: Option<f32>,

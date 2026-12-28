@@ -1,0 +1,255 @@
+{
+  "language": "de",
+  "messages": {
+    "7rM91dac": {
+      "source": "Battery {$level}%, charging",
+      "where": [
+        "src/batteryStatus.tsx:22"
+      ],
+      "state": "draft",
+      "translation": "Batterie {$level} %, wird geladen"
+    },
+    "3p1k0obZ": {
+      "source": "Battery {$level}%",
+      "where": [
+        "src/batteryStatus.tsx:23"
+      ],
+      "state": "draft",
+      "translation": "Batterie {$level} %"
+    },
+    "P9EkMFNh": {
+      "source": "Battery {$level}%, on power",
+      "where": [
+        "src/batteryStatus.tsx:24"
+      ],
+      "state": "draft",
+      "translation": "Batterie {$level} %, am Netz"
+    },
+    "O_44acap": {
+      "source": "{$date}  {$time}",
+      "where": [
+        "src/clock.tsx:70"
+      ],
+      "state": "draft",
+      "translation": "{$date}  {$time}"
+    },
+    "YtWZv3Sq": {
+      "source": "Do Not Disturb is on",
+      "where": [
+        "src/clock.tsx:74"
+      ],
+      "state": "draft",
+      "translation": "„Nicht stören“ ist aktiv"
+    },
+    "1dPuqti2": {
+      "source": "Controls and Notifications",
+      "where": [
+        "src/clock.tsx:76"
+      ],
+      "state": "draft",
+      "translation": "Steuerung und Benachrichtigungen"
+    },
+    "FmVxc3hk": {
+      "source": "{$words}, new notifications",
+      "where": [
+        "src/clock.tsx:76"
+      ],
+      "state": "draft",
+      "translation": "{$words}, neue Benachrichtigungen"
+    },
+    "tTyiKHRC": {
+      "source": "Desktops",
+      "where": [
+        "src/desktopDots.tsx:47"
+      ],
+      "state": "draft",
+      "translation": "Schreibtische"
+    },
+    "SCW6HAK_": {
+      "source": "Desktop {$number}",
+      "where": [
+        "src/desktopDots.tsx:53"
+      ],
+      "state": "draft",
+      "translation": "Schreibtisch {$number}"
+    },
+    "FvwIfE9k": {
+      "source": "Now Playing: {$title}",
+      "where": [
+        "src/nowPlayingItem.tsx:189"
+      ],
+      "state": "draft",
+      "translation": "Jetzt läuft: {$title}"
+    },
+    "sByrEMuB": {
+      "source": "Paused: {$title}",
+      "where": [
+        "src/nowPlayingItem.tsx:190"
+      ],
+      "state": "draft",
+      "translation": "Angehalten: {$title}"
+    },
+    "Gu5uIcWB": {
+      "source": "Now Playing: {$title}, {$artist}",
+      "where": [
+        "src/nowPlayingItem.tsx:192"
+      ],
+      "state": "draft",
+      "translation": "Jetzt läuft: {$title}, {$artist}"
+    },
+    "Tc7bn52J": {
+      "source": "Paused: {$title}, {$artist}",
+      "where": [
+        "src/nowPlayingItem.tsx:193"
+      ],
+      "state": "draft",
+      "translation": "Angehalten: {$title}, {$artist}"
+    },
+    "pipqSeXx": {
+      "source": "Now Playing",
+      "where": [
+        "src/nowPlayingPanel.tsx:86"
+      ],
+      "state": "draft",
+      "translation": "Jetzt läuft"
+    },
+    "DHhJ7smD": {
+      "source": "Previous",
+      "where": [
+        "src/nowPlayingPanel.tsx:101"
+      ],
+      "state": "draft",
+      "unsure": "One text for the previous or next track and for the previous or next item in Quick Look.",
+      "translation": "Vorheriges"
+    },
+    "IgrLD_jF": {
+      "source": "Pause",
+      "where": [
+        "src/nowPlayingPanel.tsx:112"
+      ],
+      "state": "draft",
+      "translation": "Anhalten"
+    },
+    "T91vKp9a": {
+      "source": "Play",
+      "where": [
+        "src/nowPlayingPanel.tsx:112"
+      ],
+      "state": "draft",
+      "translation": "Wiedergeben"
+    },
+    "hXzOVomn": {
+      "source": "Next",
+      "where": [
+        "src/nowPlayingPanel.tsx:123"
+      ],
+      "state": "draft",
+      "unsure": "One text for the previous or next track and for the previous or next item in Quick Look.",
+      "translation": "Nächstes"
+    },
+    "r6Rj5KMQ": {
+      "source": "Position, {$time} of {$total}",
+      "where": [
+        "src/nowPlayingPosition.tsx:179"
+      ],
+      "state": "draft",
+      "translation": "Position, {$time} von {$total}"
+    },
+    "p_78dYRA": {
+      "source": "Position",
+      "where": [
+        "src/nowPlayingPosition.tsx:189"
+      ],
+      "state": "draft",
+      "translation": "Position"
+    },
+    "mIEQ-ji1": {
+      "source": "Volume, muted",
+      "where": [
+        "src/overlayContent.tsx:156"
+      ],
+      "state": "draft",
+      "translation": "Lautstärke, stumm"
+    },
+    "q6SvszMX": {
+      "source": "Volume, {$percent}%",
+      "where": [
+        "src/overlayContent.tsx:156"
+      ],
+      "state": "draft",
+      "translation": "Lautstärke, {$percent} %"
+    },
+    "GbS-k3GI": {
+      "source": "Brightness, {$percent}%",
+      "where": [
+        "src/overlayContent.tsx:159"
+      ],
+      "state": "draft",
+      "translation": "Helligkeit, {$percent} %"
+    },
+    "_S-zNpkV": {
+      "source": "Keyboard light, {$percent}%",
+      "where": [
+        "src/overlayContent.tsx:162"
+      ],
+      "state": "draft",
+      "translation": "Tastaturbeleuchtung, {$percent} %"
+    },
+    "rq_V3c57": {
+      "source": "Caps Lock on",
+      "where": [
+        "src/overlayContent.tsx:165"
+      ],
+      "state": "draft",
+      "translation": "Feststelltaste an"
+    },
+    "Ef97VJK8": {
+      "source": "Caps Lock off",
+      "where": [
+        "src/overlayContent.tsx:165"
+      ],
+      "state": "draft",
+      "translation": "Feststelltaste aus"
+    },
+    "BIH8X5Vt": {
+      "source": "Caps Lock On",
+      "where": [
+        "src/overlayContent.tsx:182"
+      ],
+      "state": "draft",
+      "translation": "Feststelltaste an"
+    },
+    "801z_1cg": {
+      "source": "Caps Lock Off",
+      "where": [
+        "src/overlayContent.tsx:182"
+      ],
+      "state": "draft",
+      "translation": "Feststelltaste aus"
+    },
+    "oull3baR": {
+      "source": "System menu",
+      "where": [
+        "src/systemMenu.tsx:33"
+      ],
+      "state": "draft",
+      "translation": "Systemmenü"
+    },
+    "H09FjAtE": {
+      "source": "Menu bar",
+      "where": [
+        "src/topBar.tsx:88"
+      ],
+      "state": "draft",
+      "translation": "Menüleiste"
+    },
+    "uAQUqIoZ": {
+      "source": "Status",
+      "where": [
+        "src/topBar.tsx:95"
+      ],
+      "state": "draft",
+      "translation": "Status"
+    }
+  }
+}

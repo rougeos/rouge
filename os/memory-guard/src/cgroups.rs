@@ -9,6 +9,7 @@ use std::io::{self, Read, Write};
 use std::os::fd::{AsRawFd, FromRawFd, OwnedFd};
 use std::os::unix::fs::MetadataExt;
 use std::path::PathBuf;
+use std::sync::atomic::{AtomicBool, Ordering};
 
 /// The slices of a person's manager whose units are apps, agents and
 /// containers. `session.slice` is the desktop's own, `init.scope` the
@@ -17,6 +18,12 @@ pub const SLICES: [&str; 3] = ["app.slice", "user.slice", "background.slice"];
 /// Bounds on a person's tree, which they can grow as they like.
 const DEEPEST: usize = 8;
 const MOST_DIRS: usize = 4096;
+/// The most units of one person that are paused, and the longest path: what
+/// is kept of them is the guard's memory.
+pub const MOST_UNITS: usize = 512;
+const LONGEST: usize = 512;
+/// That a person has more groups than are looked at was said.
+pub static SAID_TOO_MANY: AtomicBool = AtomicBool::new(false);
 /// People's IDs (login.defs); root's manager and system users' are not looked at.
 const PEOPLE: std::ops::RangeInclusive<u32> = 1000..=60000;
 
@@ -101,7 +108,9 @@ impl Tree {
     pub fn units(&self, uid: u32) -> Vec<Unit> {
         let mut out = Vec::new();
         let Ok(base) = self.person(uid) else { return out };
-        let mut todo: Vec<(String, usize)> = SLICES.iter().map(|s| (s.to_string(), 1)).collect();
+        // Taken from the end: apps' slice first, so that the bounds leave
+        // out the others.
+        let mut todo: Vec<(String, usize)> = SLICES.iter().rev().map(|s| (s.to_string(), 1)).collect();
         let mut seen = 0;
         while let Some((path, depth)) = todo.pop() {
             let Ok(dir) = open_at(&base, &path, libc::O_RDONLY | libc::O_DIRECTORY) else { continue };
@@ -113,10 +122,19 @@ impl Tree {
                 let Ok(name) = e.file_name().into_string() else { continue };
                 seen += 1;
                 if seen > MOST_DIRS {
-                    eprintln!("uid {uid}: more than {MOST_DIRS} control groups; the rest are not looked at");
+                    // Once a pause, not at every look.
+                    if !SAID_TOO_MANY.swap(true, Ordering::Relaxed) {
+                        rouge_peer::log!("uid {uid}: more than {MOST_DIRS} control groups; the rest are not looked at");
+                    }
                     return out;
                 }
                 let below = format!("{path}/{name}");
+                if out.len() >= MOST_UNITS {
+                    return out;
+                }
+                if below.len() > LONGEST {
+                    continue;
+                }
                 if names::is_slice(&name) {
                     if depth < DEEPEST {
                         todo.push((below, depth + 1));
@@ -142,6 +160,18 @@ impl Tree {
     /// The unit's memory now, resident and swapped out.
     pub fn bytes(&self, uid: u32, path: &str, id: u64) -> io::Result<u64> {
         Ok(memory(&self.folder(uid, path, id)?))
+    }
+
+    /// Whether the group has a process.
+    pub fn populated(&self, uid: u32, path: &str, id: u64) -> io::Result<bool> {
+        let dir = self.folder(uid, path, id)?;
+        Ok(read_in(&dir, "cgroup.events")?.lines().any(|l| l == "populated 1"))
+    }
+
+    /// The unit's resident memory now.
+    pub fn current(&self, uid: u32, path: &str, id: u64) -> io::Result<u64> {
+        let dir = self.folder(uid, path, id)?;
+        read_in(&dir, "memory.current")?.trim().parse().map_err(|_| io::ErrorKind::InvalidData.into())
     }
 
     /// The unit's folder, only if it is still the group that was seen.
@@ -174,8 +204,16 @@ impl Tree {
 
     /// Push `bytes` of the unit's memory out. The kernel answers EAGAIN
     /// when it moved less.
-    pub fn reclaim(&self, uid: u32, path: &str, id: u64, bytes: u64) -> io::Result<()> {
-        self.write(uid, path, id, "memory.reclaim", &bytes.to_string())
+    /// `cancelled` is asked once the file is open, right before the write,
+    /// which then takes as long as the kernel takes.
+    pub fn reclaim(&self, uid: u32, path: &str, id: u64, bytes: u64, cancelled: &dyn Fn() -> bool) -> io::Result<()> {
+        let dir = self.folder(uid, path, id)?;
+        let mut file = File::from(open_at(&dir, "memory.reclaim", libc::O_WRONLY)?);
+        if cancelled() {
+            return Err(io::ErrorKind::Interrupted.into());
+        }
+        // One write, never tried again: Interrupted comes back as it is.
+        file.write(bytes.to_string().as_bytes()).map(|_| ())
     }
 }
 
@@ -190,6 +228,76 @@ fn read_in(dir: &OwnedFd, file: &str) -> io::Result<String> {
     Ok(s)
 }
 
+/// All that the guard reads and writes: a test gives it a kernel of its own.
+pub trait Kernel {
+    fn people(&self) -> Vec<u32>;
+    fn units(&self, uid: u32) -> Vec<Unit>;
+    fn is_frozen(&self, unit: &Unit) -> io::Result<bool>;
+    fn populated(&self, unit: &Unit) -> io::Result<bool>;
+    fn bytes(&self, unit: &Unit) -> io::Result<u64>;
+    fn freeze(&self, unit: &Unit, frozen: bool) -> io::Result<()>;
+    fn kill(&self, unit: &Unit) -> io::Result<()>;
+    /// Whether the person's slice is known to be gone, not only not seen.
+    fn slice_gone(&self, uid: u32) -> bool;
+    /// The list of what is paused, if there is one.
+    fn load(&self) -> io::Result<Option<String>>;
+    /// Replace the list, or remove it.
+    fn store(&self, list: Option<&str>) -> io::Result<()>;
+    /// Put aside a list that could not be read in full.
+    fn set_aside(&self, list: &str);
+}
+
+/// The running system: the control groups and the list's file.
+pub struct Host {
+    pub tree: Tree,
+    pub list: PathBuf,
+}
+
+impl Kernel for Host {
+    fn people(&self) -> Vec<u32> {
+        self.tree.people()
+    }
+    fn units(&self, uid: u32) -> Vec<Unit> {
+        self.tree.units(uid)
+    }
+    fn is_frozen(&self, u: &Unit) -> io::Result<bool> {
+        self.tree.is_frozen(u.uid, &u.path, u.id)
+    }
+    fn populated(&self, u: &Unit) -> io::Result<bool> {
+        self.tree.populated(u.uid, &u.path, u.id)
+    }
+    fn bytes(&self, u: &Unit) -> io::Result<u64> {
+        self.tree.bytes(u.uid, &u.path, u.id)
+    }
+    fn freeze(&self, u: &Unit, frozen: bool) -> io::Result<()> {
+        self.tree.freeze(u.uid, &u.path, u.id, frozen)
+    }
+    fn kill(&self, u: &Unit) -> io::Result<()> {
+        self.tree.kill(u.uid, &u.path, u.id)
+    }
+    fn slice_gone(&self, uid: u32) -> bool {
+        fs::metadata(self.tree.root.join(format!("user.slice/user-{uid}.slice"))).is_err_and(|e| e.kind() == io::ErrorKind::NotFound)
+    }
+    fn load(&self) -> io::Result<Option<String>> {
+        match fs::read_to_string(&self.list) {
+            Ok(t) => Ok(Some(t)),
+            Err(e) if e.kind() == io::ErrorKind::NotFound => Ok(None),
+            Err(e) => Err(e),
+        }
+    }
+    fn store(&self, list: Option<&str>) -> io::Result<()> {
+        let Some(text) = list else {
+            return fs::remove_file(&self.list).or_else(|e| if e.kind() == io::ErrorKind::NotFound { Ok(()) } else { Err(e) });
+        };
+        let tmp = self.list.with_extension("new");
+        fs::write(&tmp, text)?;
+        fs::rename(tmp, &self.list)
+    }
+    fn set_aside(&self, list: &str) {
+        let _ = fs::write(self.list.with_extension("bad"), list);
+    }
+}
+
 /// Whether an error says that the control group is no longer there, and not
 /// only that it could not be looked at just now.
 pub fn is_gone(e: &io::Error) -> bool {
@@ -200,7 +308,7 @@ pub fn is_gone(e: &io::Error) -> bool {
 #[cfg(test)]
 pub fn test_dir(name: &str) -> PathBuf {
     static N: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
-    let n = N.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+    let n = N.fetch_add(1, Ordering::Relaxed);
     let d = std::env::temp_dir().join(format!("rouge-memory-{name}-{}-{n}", std::process::id()));
     let _ = fs::remove_dir_all(&d);
     fs::create_dir_all(&d).unwrap();
@@ -221,6 +329,10 @@ pub mod fake {
     }
 
     pub fn unit(t: &Tree, uid: u32, path: &str, mib: u64) -> PathBuf {
+        // A test of a limit, run with the limit gone, must end here and not
+        // fill the machine's /tmp.
+        static MADE: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
+        assert!(MADE.fetch_add(1, std::sync::atomic::Ordering::Relaxed) < 4096, "too many units made by the tests");
         let d = dir(t, uid, path);
         fs::create_dir_all(&d).unwrap();
         for (f, v) in [
@@ -274,6 +386,18 @@ mod tests {
             ("user.slice/libpod-1.scope", 30),
         ];
         assert_eq!(got, want.map(|(a, b)| (a.to_string(), b)));
+    }
+
+    #[test]
+    fn what_one_person_can_make_the_guard_keep_is_bounded() {
+        let t = tree("many");
+        for i in 0..MOST_UNITS + 10 {
+            unit(&t, 1000, &format!("app.slice/a{i}.scope"), 1);
+        }
+        let long = "x".repeat(200);
+        unit(&t, 1001, &format!("app.slice/{long}.slice/{long}.slice/{long}.scope"), 1);
+        assert_eq!(t.units(1000).len(), MOST_UNITS);
+        assert_eq!(t.units(1001), []);
     }
 
     #[test]

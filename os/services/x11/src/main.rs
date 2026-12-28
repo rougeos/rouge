@@ -12,6 +12,15 @@
 //! session's socket given by mistake, for one. An X server there would make
 //! an X11 app one of the person's own programs.
 
+/// `eprintln!` that drops a line it cannot write: whoever reads our log can be gone before us, and
+/// `eprintln!` panics then, which ends the program where it stands (task T1988).
+macro_rules! log {
+    ($($line:tt)*) => {{
+        use ::std::io::Write as _;
+        let _ = ::std::writeln!(::std::io::stderr(), $($line)*);
+    }};
+}
+
 use std::{
     io::{self, Read, Write},
     os::unix::{net::UnixStream, process::CommandExt},
@@ -33,7 +42,7 @@ const MAKES_SANDBOXES: &str = "wp_security_context_manager_";
 fn main() -> ExitCode {
     let mut args = std::env::args_os().skip(1);
     let (Some(path), Some(program)) = (args.next(), args.next()) else {
-        eprintln!("usage: context-check SOCKET PROGRAM [ARG...]");
+        log!("usage: context-check SOCKET PROGRAM [ARG...]");
         return ExitCode::from(2);
     };
     let why = match within(WAIT, move || UnixStream::connect(&path).and_then(globals)) {
@@ -43,7 +52,7 @@ fn main() -> ExitCode {
         },
         Err(e) => format!("cannot ask the compositor: {e}"),
     };
-    eprintln!("context-check: {why}: no X server");
+    log!("context-check: {why}: no X server");
     ExitCode::FAILURE
 }
 

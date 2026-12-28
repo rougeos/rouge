@@ -16,7 +16,7 @@ specs:
 
 When our store installs mpv, Chromium, Chrome or Brave, it writes the settings that make the app decode video in hardware, where its makers left that off. A person's own setting wins.
 
-**Status:** decided on 2026-12-27 by the owner, answering task T2071. Not built.
+**Status:** decided on 2026-12-27 by the owner, answering task T2071. Built since (T2083).
 
 ## The question
 
@@ -43,6 +43,16 @@ The advice against it was that Chromium's makers say the switch can crash the br
 
 - A fault that these switches bring is ours to notice and to answer for. So they are tried first on a real card, with jumps in a film, small videos, calls and an hour of film played fast. If something does not hold, the owner is asked again.
 - A short list to keep: which app, which file, which line, for which graphics card. A line goes when the app's makers switch it on themselves.
+
+## What the trial showed
+
+The browsers were tried with Chromium on a computer with an Nvidia card.
+
+- With one of the two switches Chromium decodes video on the card. The other is not needed.
+- An AV1 film beside one of another format can end the browser's graphics process on these cards. So AV1 is left to the processor there (`--disable_accelerated_av1_decode`). With that it did not happen in any try, also with films that were looped and opened anew.
+- The limit: AV1 costs processor time, and the cause is not repaired. It is not known whether the fault is in the card maker's library or in what our translator hands it.
+- An update of a browser can drop a switch without a word. So it is looked at by hand each week ([apps-service.md](../os/docs/apps-service.md)).
+- Chrome and Brave were not played, only Chromium's source was read.
 
 ## Asking other projects
 

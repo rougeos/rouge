@@ -1,10 +1,10 @@
 # Typing Chinese and Korean (T1922)
 
-**Status:** a proposal for the owner. Nothing is built. Read on 2026-12-26.
+**Status:** decided by the owner on 2026-12-28 ([D263](../../../decisions/D263-chinese-and-korean-are-typed-with-fcitx5-in-our-look.md)): fcitx5, if all it shows can be drawn in our look; Simplified and Traditional; Control-Space alone, and an item in the menu bar with more than one method. Nothing is built. Sources read on 2026-12-26.
 
 How sure each claim is: **[S]** read at the source, **[M]** measured by us, **[R]** reported by others, **[J]** my judgement.
 
-**In short.** I would ship fcitx5, an open input framework, with three engines, under our own look and Settings. All are LGPL programs beside our code. There are [three choices](#your-three-choices).
+**In short.** I would ship fcitx5, an open input framework, with three engines, under our own look and Settings. All are LGPL programs beside our code. There were [three choices](#the-three-choices-as-they-were-put-to-the-owner).
 
 ## 1. How it works
 
@@ -144,7 +144,9 @@ Piece 1 decides the date: key order and GTK 4 may need work we cannot size yet.
 - How fcitx5 behaves with our own candidate list (it has an interface for that, [kimpanel][kp]) or how much can be built without X11 and Qt.
 - Whether GPL-3 or LGPL-3 terms about locked devices touch a verified image.
 
-## Your three choices
+## The three choices, as they were put to the owner
+
+Answered on 2026-12-28 ([D263](../../../decisions/D263-chinese-and-korean-are-typed-with-fcitx5-in-our-look.md)): the first as recommended, with the condition on its look; the second as recommended; for the third, Control-Space only.
 
 **1. What do we ship to do the typing?**
 

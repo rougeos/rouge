@@ -5,7 +5,8 @@ status: in-progress
 owner: os-coordinator
 area: os
 created: 2026-12-26
-updated: 2026-12-27T14:36Z
+updated: 2026-12-28T01:45Z
+blocked: The service is on main with the fifteenth joint branch. The question itself stays switched off until its look is settled (T1734) and the owner has answered T2079.
 parent: T277
 ---
 
@@ -175,3 +176,76 @@ Lean: 1
 - 2026-12-27T14:36Z The TEST image will confirm the tests' own apps itself, in a file that no product image may have. So only tests about the question, or whose app asks for files or notifications, save an answer.
   - rouge-permissions passes its 19 tests, rouge-apps its 120.
   - Waiting for the shared build lock for the machine's trial of our Flatpak; writing the pages meanwhile.
+- 2026-12-27T14:59Z First run of our Flatpak, rouge-answers, rouge-permissions and rouge-apps together, in the local machine: 44 of 48 checks of the new part RP pass.
+  - Two of the other four were the test's own (the way it links rouge-apps on the build machine, a service file that Flatpak rewrites).
+  - One was real, from today's change to the variable: a copy that a running app makes of itself after an update did not start. The portal now says so with an option of its own; the variable has only the value 1.
+  - The fourth check (permissions of an app the person said no to, by rouge-apps) waits for the corrected build.
+- 2026-12-27T15:03Z Correction to the entry before: the part has 44 checks and 40 passed, not 44 of 48.
+- 2026-12-27T15:13Z The whole of it ran in the local machine: all 45 checks of part RP hold, with our Flatpak (patch 0014), rouge-permissions, rouge-answers and rouge-apps.
+  - A real fault found and put right: after an update, an app that was still open lost its person's answers for the copies it makes of itself, since Flatpak moves the open build to another folder.
+  - The call that an ordinary start pays is 0.7 ms in the middle of 40.
+  - Pushed base/first-dialog (switch off) for a full run, run 52128027634. A second pass in the machine then showed a race in the test itself (it counted the questions too early); put right, and it goes up as one more push, which starts the run anew.
+- 2026-12-27T15:18Z Pushed again with the test corrected: full run 52128884611 on base/first-dialog (c8afb361e, switch off). Part RP also holds in the local machine with its processors kept busy. The machine is off. Next: the commit with the switch on, base/first-dialog-on, prepared here and pushed only when this run is green.
+- 2026-12-27T15:27Z Red in run 52128884611: lint (sources), because settings-notices.toml named neither the LICENSE nor the Cargo.lock of os/services/permissions.
+  - The two entries are in the work folder; every one-line check of that job was run there and passes, but the seal test, which needs a Linux machine.
+  - Added as asked: what --running-copy means, in os/docs/flatpak-ceiling.md, and a check in RP6 that an app's own words in the portal's call bring it nothing.
+  - Prepared, not pushed: base/first-dialog-on, one commit, the TEST image's ceiling with the two ask lines. It is being tried in the local machine.
+- 2026-12-27T15:35Z Part RP with the new check passes in the local machine: 46 of 46. The TEST image's new ceiling was tried there too, with the tests' own helper: an app that asks for files does not start before a yes (194), has them after it, and an app that asks nothing starts at once.
+  - Two signed commits, not pushed: the notices and the check on base/first-dialog, the switch on base/first-dialog-on.
+  - Waiting for run 52128884611 (its image is built, its tests started at 15:33 UTC), then for the twelfth joint branch on main.
+- 2026-12-27T15:43Z Both outside readings of the first dialog's branch are started (the change to Flatpak, the new program, the two older services' differences, the tests).
+- 2026-12-27T15:52Z Run 52128884611 is still going; two test jobs are red so far, both read.
+  - RP4: the check of an app that a system's service starts. The service had no home, and on the image Flatpak ends there before it looks at the app. A fault of the test. The service has a home now, and the check reaches the refusal it is about (no scope for its app). Mended in a commit, 46 of 46 in the local machine, not pushed.
+  - NW4 (the computer's networks, T898): right after Leave ends a join, NetworkManager is already joining the network that is kept, and the test wants to see no join. This branch changes nothing there; the evidence is in the run's report.
+- 2026-12-27T15:55Z Two more red jobs of run 52128884611 are read, both faults of tests that this branch's change left behind. I had not run these two parts before the push.
+  - AN1 to AN5: the test took an app's answer for one word only, and there are two words now. 38 of 38 checks in the local machine after the change (all but the power cut). The slow sign-out in it is the test's own held folder, which a green run leaves out.
+  - F14: the script that kills rouge-apps six times put its question without the new field, and got no answer. It answers now, in the local machine.
+- 2026-12-27T15:56Z Both outside readers have read the first dialog's branch, and every point is checked in the source.
+  - Sixteen repairs, most of them small: the order and the time of waiting questions, calls that are tried again, one text of the question.
+  - They are with its agent; then main is merged in and one full run follows.
+- 2026-12-27T15:58Z Both outside readings are in and judged. Working on the review points: repaired on the branch, each with a test, before the next push.
+- 2026-12-27T16:01Z The 10.3 s sign-out in RT-AN is no service's: AN5 signs a person out while its own program (a sleep) holds their folder, to see both openings at once. The first sign-out of the same start, with nothing held, took 0.35 s. In a green run the power cut that follows takes that start's journal with it, so the slow one is never counted; here the part ended before the cut.
+- 2026-12-27T16:08Z Run 52128884611 is read to its end: products, aarch64 and all updates groups are green. Red were five jobs, each explained:
+  - lint (sources), accounts short-1 (F14), short-3 (RP4), short-9 (AN): the branch's own tests and notices, repaired in three local commits.
+  - integrity network-calls (NW4): NetworkManager was already joining the network again; nothing of this branch.
+  - The review points are repaired in the sources, each with a test; the builds wait for a slot of the shared lock.
+- 2026-12-27T16:51Z Review points repaired; main is merged in (0013 before 0014), and base/first-dialog is pushed at abbbbd989 for its full run.
+  - In the local machine: part RP 56 of 56 checks, part AN 38 of 38 (without the power cut). Unit tests: rouge-permissions 23, rouge-answers 26, rouge-apps 124.
+  - Each repair was taken out once, and a test failed for each.
+  - The log lines of rouge-answers and rouge-permissions go through rouge_peer::log! (T1988).
+  - RT-AN on run 52128884611: main's green run 52119376345 has the same sign-out of 10.3 s, on purpose held by the test's own program. It is left out there only since the power cut follows.
+- 2026-12-27T17:06Z accounts-root 52140463431 is red in one test, and not by this branch: space::root::a_request_does_not_wait_for_a_resize_that_nobody_waits_for (space.rs:5984).
+  - Main's own run 52137629692 at fc0859799 and base/module-ancestor fail in the same line; base/joint-13 passes it.
+  - os/accounts and os/peer are main's here, without a change.
+  - The full run 52140463555 goes on; lint (sources) is green.
+- 2026-12-27T17:11Z Second look by two outside readers, at the changed parts only: small review points, no third round.
+  - The repairs and the merge of main go up in one push after the thirteenth has landed.
+- 2026-12-27T17:16Z Eight small review points repaired, each with a unit test that fails without its repair (rouge-permissions: 29 tests). Committed on the branch, not pushed: the full run 52140463555 still goes.
+  - rouge-answers follows in a commit of its own: only what was said about an install counts for it. 26 tests.
+  - The last push comes with main, once the thirteenth joint branch has landed.
+- 2026-12-27T18:02Z Full run 52140463555 of base/first-dialog (abbbbd989), read to its end: all green but G7 in integrity play, which is the crash of Tasks at its start (T1887) and not of this branch. All accounts groups are green, part RP on the image too.
+  - Since then on the branch, not pushed: eight review points, rouge-answers' rule for an answer that names no install, and Access.first_start in rouge-apps. In the local machine part RP holds 57 of 57 checks.
+  - Waiting for the thirteenth joint branch on main. Then the merge and the last push.
+- 2026-12-27T18:21Z Two small pieces for the last push, while it waits for the thirteenth joint branch.
+  - Access says which words an app declares (asks, asks_missing): the reading of Flatpak's patch, not a second one. 128 unit tests with the real library.
+  - rouge-answers tells that a person's answers have changed: a file for each person in /run/rouge/answers, with the number alone. 30 unit tests; the new checks of part AN (AN9) are next, in the local machine.
+- 2026-12-27T18:35Z Both pieces are on base/first-dialog, not pushed yet: 9aa0702bb (Access says which words an app declares) and ada3b3a59 (a file in /run says that a person's answers have changed).
+  - Part RP 58 of 58, part AN without the power cut 44 of 44, in the local machine with the real programs.
+  - Unit tests: rouge-apps 128 and 3, rouge-answers 30, the account service 314 (79 need root and run in the cloud).
+  - Two things outside the service itself: the folder is the base's (rouge/answers-rights.bst), and the account service takes a person's file away at the sign-out and with the account.
+  - Waiting for the thirteenth joint branch on main: then the merge and the one push.
+- 2026-12-27T18:47Z Main with the thirteenth joint branch is merged into base/first-dialog, and the branch is pushed once: head 83422926c. The full run is 52154778128, the account service's own 52154777946.
+  - Before the push: log-lines, service-check, own-elements, notices and the other source checks pass; the unit tests of all four programs pass on the merged tree.
+- 2026-12-27T20:14Z Run 52154778128 is still going; accounts-root 52154777946 is green. One red so far, F14, two checks, both from my change.
+  - The test asks rouge-apps-rules itself, and that program's own reply has another form since Access says which words an app declares. The program answered as it should each time; the test compared the old form.
+  - Repaired in the test alone and tried in the local machine with the real programs. The commit is local; it is not pushed while the run goes on.
+- 2026-12-27T20:22Z The full run 52154778128 (head 83422926c) has ended: everything green but F14, the two checks told before.
+  - The repair of the test is pushed as aa8235baa, without a new full run. The group short-1, which holds F14, runs again on the same images: 52166164376.
+  - Kit, the apps and the desktop read none of the reply that changed its form: it is between two units of the service.
+- 2026-12-27T20:42Z base/first-dialog is ready to merge at aa8235baa.
+  - F14 passes with all 80 checks in run 52166164376, on the images of the full run 52154778128; everything else in that run is green, and so is accounts-root 52154777946.
+  - The coordinator merges it with kit/t2156-apps-access into the fifteenth joint branch, whose full run holds F14 again.
+  - base/first-dialog-on, the switch in the TEST image, stays local until the desktop's dialog.
+- 2026-12-27T22:26Z The first half is in the fifteenth joint branch, switched off. Nothing to do here until that branch is on main; the second half waits for the look with the owner and for T2079.
+- 2026-12-28T00:06Z blocked: The service is accepted and lands with the fifteenth joint branch (its full run is going). The question itself stays switched off until its look is settled (T1734).
+- 2026-12-28T01:45Z blocked: The service is on main with the fifteenth joint branch. The question itself stays switched off until its look is settled (T1734) and the owner has answered T2079.

@@ -5,7 +5,8 @@ status: in-progress
 owner: t1774-keyboard-layout
 area: kit
 created: 2026-12-26
-updated: 2026-12-27T03:33Z
+updated: 2026-12-28T02:39Z
+blocked: Three of four are done. Left is the first item on an image: the chosen layout at the sign-in screen and in the setup.
 ---
 
 ## Goal
@@ -56,3 +57,4 @@ Found on 2026-12-26, while the base system's draft for the setup was read (T1757
   - In that build the last layout stays when the computer's layout is taken away again. The newer builds say "the computer has none" there, so nothing to repair.
   - Not seen: the sign-in screen and the first-start setup with another layout.
 - 2026-12-27T03:33Z checked: Seen on an image with a layout other than the American one
+- 2026-12-28T02:39Z blocked: Three of four are done. Left is the first item on an image: the chosen layout at the sign-in screen and in the setup.

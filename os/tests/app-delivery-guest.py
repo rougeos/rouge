@@ -473,6 +473,16 @@ def install(user):
     note("the exported command", entry)
     # Started with no file: %F is replaced by nothing, between Flatpak's marks.
     entry = re.sub(r" %[fFuU]", "", entry)
+    # What the app's helper reads (files/delivery/helper-check.ts): the
+    # catalogue of our source as Flatpak fetched it, compressed, in the app's
+    # own data folder, which its sandbox sees.
+    arch = sh("flatpak --default-arch", check=True)[1]
+    # Written from inside the sandbox, by the framework's Node: the stand-in
+    # Platform has a shell and little more.
+    write = 'require("fs");process.stdin.pipe(fs.createWriteStream(process.env.XDG_DATA_HOME+"/catalog.xml.gz"))'
+    rc, out = u(f'gzip -c "$FLATPAK_USER_DIR/appstream/{NAME}/{arch}/active/appstream.xml" | '
+                f"flatpak run --user --command=/app/lib/kit/bin/node {APP} -e 'const fs={write}'")
+    note(f"the catalogue given to the app (rc {rc})", out)
     u.background("app-delivery-app", f"exec {entry}")
     w = None
     for _ in range(60):
@@ -483,6 +493,7 @@ def install(user):
     note("windows", w)
     checks["its window is open in the session"] = bool(w) and w.count(APP) == 1
     note("its journal", u.direct("journalctl", "--user", "-u", "app-delivery-app", "-o", "cat", "--no-pager", "-n", "30")[1])
+    helper(u, arch)
     _, ps = u("flatpak ps --columns=application,runtime,runtime-branch")
     note("flatpak ps", ps)
     if is_stock():
@@ -498,6 +509,27 @@ def install(user):
     w = u.windows()
     checks["started again while it is open, it ends well and its one window stays"] = rc == 0 and bool(w) and w.count(APP) == 1
     note(f"a second start (rc {rc}); windows after it, focused, asking for attention: {u.windows('focused', 'attention')}", out)
+
+
+def helper(u, arch):
+    """The app's own compiled program (T2068): what the app said it made of the
+    catalogue (files/delivery/helper-check.ts)."""
+    said = None
+    for _ in range(30):
+        try:
+            with open(f"{u.home}/apps/{APP}/data/helper.json") as f:
+                said = json.load(f)
+            break
+        except OSError:
+            time.sleep(1)
+    note("the helper, as the app said it", json.dumps(said))
+    said = said or {}
+    whole, cut = said.get("whole") or {}, said.get("cut") or {}
+    rows = [json.loads(row) for row in whole.get("rows", [])]
+    checks["the app's appHelper() names the program its package holds"] = said.get("path") == "/app/lib/app/bin/catalog-reader"
+    checks["the program reads our source's catalogue and lists the TEST app"] = (
+        whole.get("status") == 0 and [(r.get("bundle"), r.get("name")) for r in rows] == [(f"app/{APP}/{arch}/stable", "Sample")])
+    checks["and refuses the same catalogue cut short"] = cut.get("status") == 1
 
 
 def update(user):
@@ -617,8 +649,8 @@ def repair(user):
     checks["the only key file in the account is Flathub's"] = [os.path.basename(f) for f in files.splitlines()] == ["flathub.trustedkeys.gpg"]
 
 
-# An installed app's six folders in ~/apps/<id> (T756, os/docs/apps.md).
-OWN = ("data", "config", ".local/state", "sandbox", "cache", "tmp")
+# An installed app's seven folders in ~/apps/<id> (T756, os/docs/apps.md).
+OWN = ("data", "config", ".local/state", "sandbox", "cache", "tmp", "reserved")
 
 # Run in an app's sandbox as `sh -c LOOK x <the person's folder> <the test's
 # folder in it>`: builtins only, as the stand-in platform has a shell and
@@ -636,7 +668,7 @@ own() {
   if [ $m = yes ] && echo x > "$2/dl4-own"; then echo "own=$1"; else echo "not-own=$1 mount=$m"; fi
 }
 own data "$XDG_DATA_HOME"; own config "$XDG_CONFIG_HOME"; own .local/state "$XDG_STATE_HOME"
-own sandbox "$app/sandbox"; own cache "$XDG_CACHE_HOME"; own tmp "$TMPDIR"
+own sandbox "$app/sandbox"; own cache "$XDG_CACHE_HOME"; own tmp "$TMPDIR"; own reserved "$ROUGE_RESERVED_DIR"
 echo done
 """
 
@@ -668,13 +700,13 @@ def folder(user):
     note("the folders in apps/<id> that hold what the app wrote", own)
     here = sorted(os.listdir(d))
     note("in the folder after both", here)
-    six = [f"own={k}" for k in OWN]
+    all_own = [f"own={k}" for k in OWN]
     checks["our app does not see the person's folder"] = (
         seen[APP].splitlines()[:1] == ["user=not-there"] and f"by-{APP}" not in here)
-    checks["our app keeps its six folders, and nothing else differs"] = (
-        seen[APP].splitlines() == ["user=not-there", *six, "done"] and own[APP] == list(OWN))
-    checks["an ordinary app still reads and writes the person's folder, beside its own six"] = (
-        seen[ORDINARY].splitlines() == ["user=seen", "read=the-chosen-one", "written", *six, "done"]
+    checks["our app keeps its seven folders, and nothing else differs"] = (
+        seen[APP].splitlines() == ["user=not-there", *all_own, "done"] and own[APP] == list(OWN))
+    checks["an ordinary app still reads and writes the person's folder, beside its own seven"] = (
+        seen[ORDINARY].splitlines() == ["user=seen", "read=the-chosen-one", "written", *all_own, "done"]
         and f"by-{ORDINARY}" in here and own[ORDINARY] == list(OWN))
 
     # A file opened with it: GIO starts the exported entry, and Flatpak hands

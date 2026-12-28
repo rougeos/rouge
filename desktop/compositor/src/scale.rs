@@ -109,7 +109,7 @@ use smithay::{
     desktop::{PopupKind, PopupManager, Window, layer_map_for_output},
     input::pointer::CursorImageStatus,
     output::{Mode, Output, Scale},
-    reexports::wayland_server::protocol::wl_surface::WlSurface,
+    reexports::wayland_server::{Resource, protocol::wl_surface::WlSurface},
     utils::{Logical, Point, Rectangle, Size},
     wayland::{
         compositor::{SurfaceData, get_parent, send_surface_state, with_states},
@@ -471,6 +471,12 @@ fn each_surface(c: &Comp, mut f: impl FnMut(&WlSurface, &SurfaceData, f64)) {
         let drawn = c.draw_scale(c.main_screen());
         l.with_surfaces(|s, d| f(s, d, drawn));
     }
+    // The locked screen's, drawn in the output's own pixels as the cover is (lock_program.rs).
+    for screen in c.screens.ids() {
+        for l in c.lock_program.on(&c.screens[screen].output) {
+            l.with_surfaces(|s, d| f(s, d, c.scale(screen)));
+        }
+    }
     if let CursorImageStatus::Surface(s) = &c.cursor_status {
         let own = c.scale(c.pointer_screen());
         crate::render::each_in_cursor_tree(s, |s, d| f(s, d, own));
@@ -581,11 +587,15 @@ impl Comp {
     /// The scale a surface is drawn at: the cursor's (its surface and its
     /// subsurfaces), in the output's pass, at the output's scale; any other
     /// at `draw_scale` (in the shrink way, the whole number the picture is
-    /// composed at), times its app's factor (app_scale.rs). 9 of the outside reading of T352. The surface's
+    /// composed at), times its app's factor (app_scale.rs). The locked screen's
+    /// are the output's too (lock_program.rs). 9 of the outside reading of T352. The surface's
     /// parents are walked up to `CURSOR_NODES` (a deeper one is no cursor
     /// that is drawn: `render::cursor_surface_ok`).
     pub fn scale_for(&self, surface: &WlSurface) -> f64 {
         let screen = self.surface_screen(surface);
+        if surface.client().is_some_and(|c| crate::shell::draws_lock(&c)) {
+            return self.scale(screen);
+        }
         if let CursorImageStatus::Surface(c) = &self.cursor_status {
             let mut s = surface.clone();
             for _ in 0..=crate::render::CURSOR_NODES {
@@ -698,6 +708,7 @@ impl Comp {
         // maximized and fullscreen windows fitted to it (one configure each,
         // bounds included).
         self.launcher_lay();
+        self.lock_program_lay();
         layer_map_for_output(&self.screens[screen].output).arrange();
         let windows: Vec<Window> = self.windows().chain(self.unmapped.iter()).cloned().collect();
         for w in &windows {
@@ -832,6 +843,8 @@ impl Comp {
 
     /// Every popup dismissed (the lock), or every one on a screen (`only`: a change of its scale).
     pub(crate) fn dismiss_popups(&mut self, only: Option<ScreenId>, by: &str) {
+        // A finished popup first: it is off the seat's grab only through this (finished.rs).
+        self.finished_goes();
         let is_meant = |screen| only.is_none_or(|o| o == screen);
         let windows = self.windows().chain(self.unmapped.iter()).filter(|w| is_meant(self.window_screen(w)));
         let mut roots: Vec<WlSurface> = windows.filter_map(|w| w.toplevel().map(|t| t.wl_surface().clone())).collect();

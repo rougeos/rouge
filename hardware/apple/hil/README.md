@@ -138,3 +138,58 @@ python3 -IB hardware/apple/hil/rouge-hil.py matrix-update \
   --evidence "Clean SMC reboot verified on bare-metal M1." \
   --render-support
 ```
+
+## Power & Battery Benchmarking (`power-bench.py`)
+
+Pure Python 3 stdlib (`python3 -IB`) Apple Silicon power, battery-life, and
+idle-wakeup harness covering M1 through M5+ targets by auto-discovering
+`macsmc_hwmon` power/temp rails, `macsmc-battery`, `/proc/interrupts`
+(GPU/DCP/mailbox/AVD), per-process context-switch wakeups + cgroup units, and
+`cpufreq`/`cpuidle` cluster residency. Runs locally on the target or remotely
+from the host over SSH (`--ssh user@host`, streaming itself to `python3 -IB -`
+with zero files installed on the target).
+
+Store measurement JSON and JSONL history artifacts outside tracked paths (for
+example under untracked `build/`).
+
+### Standardized Workloads & Measurement
+
+Supported workloads: `dpms-off`, `static-idle`, `idle-audit`, `light-desktop`,
+`windowed-video`, `browser-video`, `scroll`, and `wkdm-zram`. Any temporary
+DPMS blank (`fb0/blank=4`), panel/keyboard backlight override, external `--cmd`,
+or temporary `/dev/zram*` device is always restored/released in `finally`.
+
+```sh
+# Measure remotely over SSH, write JSON report, and append to longitudinal history:
+python3 -IB hardware/apple/hil/power-bench.py measure \
+  --ssh root@<target-host> \
+  --workload dpms-off,static-idle,idle-audit,wkdm-zram \
+  --backlight 200 \
+  --kbd-backlight 0 \
+  --label rev7-check \
+  --commit "$(git rev-parse --short HEAD)" \
+  --out build/power-after.json \
+  --append-history build/power-history.jsonl
+
+# Dedicated 30 s idle daemon wakeup audit:
+python3 -IB hardware/apple/hil/power-bench.py idle-audit \
+  --ssh root@<target-host> \
+  --max-idle-wakes-per-min 5.0
+```
+
+### Comparing Runs & Catching Regressions / Load Creep
+
+```sh
+# Compare two runs with power, idle-daemon wakeup, and idle GPU IRQ gates:
+python3 -IB hardware/apple/hil/power-bench.py compare \
+  build/power-before.json build/power-after.json \
+  --fail-on-regression-pct 5.0 \
+  --max-idle-wakes-per-min 5.0 \
+  --max-gpu-irq-per-sec 1.0 \
+  --allow-daemon rouge-updater.service
+
+# View chronological delta vs baseline and vs previous run across releases:
+python3 -IB hardware/apple/hil/power-bench.py history \
+  build/power-history.jsonl \
+  --workload static-idle
+```

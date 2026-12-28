@@ -328,15 +328,15 @@ pub fn loop_from(image: &File, label: &str) -> Res<(File, String)> {
         // SAFETY: flock takes an open descriptor.
         if unsafe { libc::flock(dev.as_raw_fd(), libc::LOCK_EX | libc::LOCK_NB) } != 0 {
             // The lock only keeps probes away: the device is bound without it.
-            eprintln!("{label:?}: the loop device of the folder's image could not be locked: {}", last_err());
+            rouge_peer::log!("{label:?}: the loop device of the folder's image could not be locked: {}", last_err());
         }
         // SAFETY: LOOP_CONFIGURE reads one loop_config.
         if unsafe { libc::ioctl(dev.as_raw_fd(), LOOP_CONFIGURE, &cfg as *const LoopConfig) } == 0 {
             match direct_io(&dev) {
                 // Not asked for by a test that wants the cache: nothing to say.
-                Ok(false) if cfg.info.lo_flags & LO_FLAGS_DIRECT_IO != 0 => eprintln!("{label:?}: the loop device of the folder's image goes through the memory cache: the kernel did not take direct I/O"),
+                Ok(false) if cfg.info.lo_flags & LO_FLAGS_DIRECT_IO != 0 => rouge_peer::log!("{label:?}: the loop device of the folder's image goes through the memory cache: the kernel did not take direct I/O"),
                 Ok(_) => {}
-                Err(e) => eprintln!("{label:?}: whether the loop device of the folder's image has direct I/O is not known: {e}"),
+                Err(e) => rouge_peer::log!("{label:?}: whether the loop device of the folder's image has direct I/O is not known: {e}"),
             }
             return Ok((dev, path));
         }

@@ -1,11 +1,11 @@
 ---
 id: T1516
 title: Lock: the compositor takes the password and has it checked (T1276, step 3)
-status: in-progress
+status: done
 owner: kit-coordinator
 area: kit
 created: 2026-12-24
-updated: 2026-12-26T19:00Z
+updated: 2026-12-27T22:00Z
 parent: T1276
 ---
 
@@ -27,7 +27,7 @@ The lock screen's approved look comes later, with a program of its own (step 5).
 - [x] It asks the account service, and each answer of the contract is shown; an answer that comes after a sleep, after Escape or after 45 s opens nothing
 - [x] The screen can be locked by hand, and never where the password could not be checked
 - [x] Both outside readers have read it, and each finding is settled
-- [ ] Seen on an image: locked, a wrong password, the right one, open again
+- [x] Seen on an image: locked, a wrong password, the right one, open again
 
 ## Log
 
@@ -108,3 +108,11 @@ The lock screen's approved look comes later, with a program of its own (step 5).
 - 2026-12-26T15:26Z On main in 4d1679ffb: the locked screen takes the password; the whole runs 51964774395 (kit) and 51965202683 (desktop) read job by job.
   - Left: seen on an image, with a wrong password and the right one, once the image has this build.
 - 2026-12-26T19:00Z Tried by hand on one of the two real machines, on an image with this in it: a wrong password is answered with the cross in the field, and the right one opens. (Read by the OS coordinator.)
+- 2026-12-27T22:00Z checked: Seen on an image: locked, a wrong password, the right one, open again
+- 2026-12-27T22:00Z done
+
+## Result
+
+On main in 4d1679ffb since 2026-12-26; whole runs 51964774395 (kit) and 51965202683 (desktop).
+
+The locked screen takes the password in the compositor, has it checked by the account service, and was tried by hand on a real machine: a wrong password shows the cross, the right one opens.

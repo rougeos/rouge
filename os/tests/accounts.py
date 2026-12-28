@@ -14,10 +14,11 @@ machine area's key comes from it).
     os/tests/accounts.py check | jobs | args --job JOB | wanted
         [--mode short|full] [--parts JSON]   (the table of the parts, for accounts.yml)
 
-Parts: O (the ordinary path), FP (Flatpak: F1 to F3, F5 to F13, F15, F19, F20, F22 to F26, os/tests/flatpak-guest.py;
+Parts: O (the ordinary path), FP (Flatpak: F1 to F3, F5 to F13, F15, F19, F20, F22 to F28, os/tests/flatpak-guest.py;
 F14, os/tests/apps-service-guest.py), SV (the
 service skeleton rouge-example: SV1 to SV16, os/tests/service-guest.py), AN (rouge-answers, what each person said an
-app may do: AN1 to AN8, os/tests/answers-guest.py), CT (containers: CT1 to CT11,
+app may do: AN1 to AN8, os/tests/answers-guest.py), RP (a start that waits for that
+answer: RP1 to RP8, os/tests/permissions-guest.py), CT (containers: CT1 to CT11,
 os/tests/containers-guest.py), AD (rouge-audio-dsp: AD1 to AD3,
 os/tests/audio-dsp-guest.py), HC (the hard conditions: HC1 to HC7,
 os/tests/hard-conditions-guest.py), SP (only the system's programs outside a
@@ -465,6 +466,53 @@ def standard_folders_ok(sf):
             and old.get("glib") == {**dict.fromkeys(glib), "desktop": "/home/u2/Desktop"})
 
 
+def o36():
+    """T2027. The release of /boot when idle must not be answered in the middle
+    of a shut-down: the service manager answers it only once boot.mount has
+    stopped, which waits for services whose own stop walks over /boot. The
+    test asks for a release after 1 s idle by a drop-in of its own, named to
+    sort before ours, which turns it off again; and a unit of its own holds
+    boot.mount's stop for 5 s, then makes a private view of the file system,
+    as several services do at their stop. Without ours: 90 s for each."""
+    b = Box("O36")
+    b.boot()
+    b.run("mkdir -p /etc/systemd/system/boot.automount.d && "
+          "printf '[Automount]\\nTimeoutIdleSec=1\\n' > /etc/systemd/system/boot.automount.d/10-test.conf && "
+          "printf '[Unit]\\nAfter=boot.mount\\n[Service]\\nType=oneshot\\nRemainAfterExit=yes\\n"
+          "ProtectSystem=strict\\nTimeoutStopSec=60\\nExecStart=/usr/bin/true\\nExecStop=/usr/bin/sleep 5\\n"
+          "ExecStopPost=/usr/bin/true\\n' > /etc/systemd/system/o36-holds-boot.service && "
+          "systemctl stop boot.mount boot.automount && systemctl daemon-reload && "
+          "systemctl start boot.automount o36-holds-boot.service", check=True)
+    _, said = b.run("systemctl show boot.automount -p TimeoutIdleUSec -p DropInPaths")
+    b.read_times()
+    b.times.end()
+    b.v.send("\nls /boot > /dev/null\n")
+    t0 = time.monotonic()
+    b.v.send("\nsystemctl poweroff\n")
+    while b.v.alive() and time.monotonic() - t0 < 300:
+        time.sleep(0.5)
+    took = time.monotonic() - t0
+    b.v.stop()
+    b.v = None
+    # What it costs: the partition is in use whenever the power is lost, and is
+    # then checked at the next start.
+    b.boot()
+    b.run("ls /boot > /dev/null", check=True)
+    b.power_cut()
+    b.boot()
+    _, checked = b.run("ls /boot/EFI > /dev/null && echo usable; "
+                       "journalctl -b -o short-monotonic --no-pager -u 'systemd-fsck@*'; "
+                       "systemctl show -p ExecMainStartTimestampMonotonic -p ExecMainExitTimestampMonotonic "
+                       "$(systemctl list-units --all --plain --no-legend 'systemd-fsck@*' | cut -d' ' -f1)")
+    b.poweroff()
+    record("O36", "A shut-down is not held by /boot's release when idle (T2027)",
+           "with a release asked for after 1 s idle by the test, ours keeps boot.automount's at never, and a shut-down "
+           "ordered just after /boot was used, with its unmount held for 5 s, ends within 30 s; after a power cut with "
+           "the partition mounted, it is usable at the next start (the check's lines are recorded)",
+           "TimeoutIdleUSec=infinity" in said and took < 30 and "usable" in checked,
+           f"took {took:.1f} s\n{said}\nafter the power cut:\n{checked}")
+
+
 def part_o():
     b = Box("O")
     b.boot()
@@ -574,6 +622,26 @@ def part_o():
            "passwd succeeds with the current password only, and its slot has the fixed numbers (T1135); admin on and "
            "off succeed; demoting the last administrator is refused (D131)",
            ok, json.dumps(p)[:800] + "\n" + slots + "\n" + a_on + "\n" + a_off + "\n" + a_last)
+
+    r = b.ag("stopanswers", "u2", timeout=900)["result"]
+    ok = (r["held"] and r["stop_waits"] and r["answered"][0] is True and ["signout", True] in r["end_lines"]
+          and r["stop"].get("rc") == 0 and r["held_for_good"] and r["unanswered"]
+          and r["stop_bounded"].get("rc") == 0 and 2 <= r["stop_bounded"]["s"] < 10)
+    record("O34", "The service's stop waits for the answers of the requests under way, and not for ever (T2027)",
+           "a sign-out held where its lock is dropped, let go 1 s into the stop: the stop is still waiting then, the "
+           "sign-out is answered and has its end line in ops.log; a request never let go holds the stop 2 s and "
+           "not more (the stop is over within 10 s)",
+           ok, json.dumps({k: v for k, v in r.items() if "queued" not in k and k not in ("held_under_lock", "all_out",
+                           "open_after_the_stop")}, indent=1))
+
+    ok = (r["held_under_lock"] and r["queued"] and r["all_out"] and r["stop_queued"].get("rc") == 0
+          and r["queued_answer"][0] is False and "was not opened" in r["queued_answer"][1].get("error", "")
+          and refused_by_the_stop(r["queued_answer"][1]) and r["open_after_the_stop"] == [False, []])
+    record("O35", "A sign-in that waits its turn while everyone is signed out opens nothing (T2027)",
+           "a sign-in that waits for the account's lock behind a sign-out held under it, then the service's stop, then "
+           "the hold let go: the sign-in is refused Busy before its folder is opened, and at the end no folder of the "
+           "account is mounted and no mapping of it is left",
+           ok, json.dumps(r, indent=1))
 
     b.poweroff()
     b.boot()
@@ -869,6 +937,7 @@ def part_o():
            "no crash or assertion lines; at every boot, systemd-homed, systemd-homework and homectl did not run "
            "and homed's userdb socket did not exist",
            not crashes and not ran, ("\n".join(crashes[:20]) or "no crash") + "\nhomed: " + (json.dumps(ran)[:2000] or "never ran"))
+    o36()
 
 
 def record_times(part, host=None, disk=None):
@@ -962,16 +1031,20 @@ def part_c_ended(cr):
 
 
 def died_ok(s):
-    """A shrink was cancelled by the end of the service, and no try left
-    anything worse."""
-    tries = s.get("tries") or []
-    return (s.get("cancelled_a_shrink") is True and s.get("signout") == "closed"
+    """No try left anything worse, and one cancelled a shrink by the end of
+    the service. "unjudged" where all is well and none did: not tried, which
+    is neither a pass nor a fault of the product."""
+    tries = [t for t in s.get("tries") or [] if "not_tried" not in t]
+    ok = ("error" not in s and s.get("signout") == "closed"
             # The resizer ended by itself each time: cancelled (10), no room
             # (11), not started (12) or done (0); and nothing else crashed.
             and all(not t["running_at_kill"] or t["resizer_status"] in (0, 10, 11, 12) for t in tries)
             and not any(t["other_crashes"] for t in tries)
             and all(t["writable"] and t["whole"] and not t["read_only"] and not t["kernel"]
                     and t["answers_s"] is not None and t["answers_s"] < 30 for t in tries))
+    if not ok:
+        return False
+    return True if s.get("cancelled_a_shrink") is True else "unjudged"
 
 
 def part_cde():
@@ -1032,9 +1105,11 @@ def part_cde():
                ev_e, json.dumps(r, indent=1), extra_fail=r["ok"] != COUNTS["E"])
     # Task T178. Last, after the parts' crash scans: the ABRT is its own.
     s = b.ag("shrinkDied", timeout=3600)["result"]
+    died = died_ok(s)
     record("S-C-died", "The account service ended during a shrink (T178)",
            "it answers again within 30 s, the folder is writable, its files are whole",
-           died_ok(s), json.dumps(s, indent=1))
+           died, ("not tried: no try ended the service while a shrink ran\n" if died == "unjudged" else "")
+           + json.dumps(s, indent=1))
     b.poweroff()
 
 
@@ -1130,6 +1205,13 @@ def power_calibrate(b, users):
     return seen
 
 
+def refused_by_the_stop(reply):
+    """The one refusal that a clean stop is expected to give a request (T2027):
+    `Busy`, because everyone is being signed out."""
+    error = (reply or {}).get("error", "")
+    return error.startswith("Busy: ") and error.endswith("stopped: the folder is being closed")
+
+
 def part_b(kind):
     n = B_SHORT_SPLIT[kind] if A.short else COUNTS["B"]
     b = new_box(f"B-{kind}")
@@ -1139,7 +1221,7 @@ def part_b(kind):
     pcal = {}
     landed = {"passwd": 0, "signin": 0, "update": 0, "signout": 0}
     tried = dict(landed)
-    inflight = {"completed": 0, "failed": 0}
+    inflight = {"completed": 0, "failed": 0, "refused": 0}
     t0 = time.time()
     attempts = 0
     plan = ops_plan(n)
@@ -1203,8 +1285,12 @@ def part_b(kind):
                 # error, not a miss.
                 if r.get("ok"):
                     inflight["completed"] += 1
+                elif refused_by_the_stop(r.get("reply")):
+                    inflight["refused"] += 1
                 else:
                     inflight["failed"] += 1
+                    # The guest's state is this one's copy at its next command.
+                    b.guest_fresh = False
                     b.state["events"].append({"t": time.time(), "kind": "restart-request-failed", "op": opid,
                                               "request": op, "reply": r.get("reply")})
         if was_landed:
@@ -1251,6 +1337,7 @@ def part_b(kind):
     if kind == "restart":
         counts["inflight_completed"] = inflight["completed"]
         counts["inflight_failed"] = inflight["failed"]
+        counts["inflight_refused"] = inflight["refused"]
     need_passwd = -(-n // 3)
     note = f"calibrated durations (s): {json.dumps(cal)}\npower-cut timing: {json.dumps(pcal)}\ntried: {json.dumps(tried)}"
     note += "\n/home free (MiB) at start and every 10 attempts: " + ", ".join(
@@ -1258,7 +1345,7 @@ def part_b(kind):
     note += "\nspace at the end: " + json.dumps(spaces[-1][1])[:3000]
     if kind == "restart":
         failed = [e for e in b.state["events"] if e.get("kind") == "restart-request-failed"]
-        note += f"\nin-flight requests during a restart: {inflight['completed']} completed, {inflight['failed']} failed"
+        note += f"\nin-flight requests during a restart: {inflight['completed']} completed, {inflight['failed']} failed, {inflight['refused']} refused because everyone was being signed out"
         note += "".join(f"\n  failed: {json.dumps(e)[:400]}" for e in failed)
     finish(b, f"B-{kind}", counts, extra_fail=total < n or landed["passwd"] < need_passwd or rk_opens != rk_total, note=note)
 
@@ -1762,11 +1849,16 @@ AN_TITLES = {
             "after an install of the app that was not there, and at the service's start for an app that was removed by the "
             "flatpak command; what is installed keeps its answer, and so does an app of the system's own; from inside "
             "rouge-apps.service there is no way to the answers' socket, from outside there is"),
+    "AN9": ("A change is told in /run", "fifty saves by the person, and at each reply their file has its revision already; "
+            "another person cannot read, write or remove it, nor can the person write it; a refused call leaves it as it is; "
+            "after a kill the folder is the same one and the file is back with the next answer; with no room for the file two "
+            "saves are kept, with one line in the journal, and the next call writes it; it goes at the sign-out and stays "
+            "gone when the account is removed"),
 }
 
 
 def part_an():
-    """AN1 to AN8: rouge-answers (os/services/answers, task T1733), with two
+    """AN1 to AN9: rouge-answers (os/services/answers, task T1733), with two
     people signed in and a third who is removed. The machine is cut while one
     of them saves, and started again."""
     t0 = time.time()
@@ -1789,7 +1881,7 @@ def part_an():
 
     try:
         b.boot()
-        take(guest("first"), ["AN1", "AN2", "AN3", "AN4", "AN5"])
+        take(guest("first"), ["AN1", "AN2", "AN3", "AN4", "AN5", "AN9"])
         phase = "AN-apps"
         take(guest("apps"), ["AN8"])
         phase = "AN-cut"
@@ -1805,6 +1897,57 @@ def part_an():
         b.poweroff()
         return
     record("AN-time", "Part AN's cost", "recorded", True, f"{time.time() - t0:.0f} s, two boots included")
+    b.poweroff()
+
+
+RP_TITLES = {
+    "RP1": ("An app's first start waits for the person's answer", "our Flatpak, rouge-permissions, rouge-answers and rouge-apps, with a ceiling that "
+            "has the two ask lines and a dialog that the test plays: the question names the app, its source, who confirmed it and what it asks for; a yes "
+            "gives the person's folder, a no does not, and neither is asked again; closed, the app ends with 193 and is asked about anew; one that asks for "
+            "nothing is a question only when nobody confirmed it; a family of names counts for the name itself, and a token that is none is left out; rouge-apps is started for the "
+            "question, and where it cannot be, the question says what is not known"),
+    "RP2": ("An update that asks for more", "only what is new is asked; closed, the app starts with what it had and the next start asks again; a build that asks for nothing new asks nothing"),
+    "RP3": ("Nobody to ask", "a dialog that does not show the question, none at all, rouge-permissions stopped, and one that says nothing: after 10 seconds an "
+            "app that was never asked about ends with 194, and one that was starts with what it had; with ROUGE_START_WITHOUT_QUESTIONS=1, or a service that refuses, the same at once"),
+    "RP4": ("What was answered cannot be read, and who has no answers", "rouge-answers stopped, silent for 5 seconds, and its file damaged: the app starts "
+            "without what is asked about, and says so; root and a service are never asked and get nothing of it; another person's yes gives nothing"),
+    "RP5": ("Two starts, a removal and a new install", "two starts of one app share one question; an app that is removed while its question stands ends with "
+            "195 and the question is taken down; a new install of an app has none of its old answers, nor one that was given to a question about another install"),
+    "RP6": ("Other ways to start an app", "a copy that a running app asks the Flatpak portal for is never asked about: after an update it has what the app has, after a removal nothing, also when the app "
+            "was installed anew; one of the newest build is a start like any other, and of the same install; an app that says the portal's word for a copy itself, in each "
+            "place that the call lets it write, gets no more than it has and starts no other app; a call on the bus "
+            "whose caller gave up opens the app once, after the answer; an app's own exit status is left as it is; the variable reaches neither the app nor what it starts, and only its value 1 counts"),
+    "RP7": ("What an ordinary start pays", "40 starts with nothing to ask: the call to rouge-answers takes at most 10 ms in the middle one"),
+    "RP8": ("What an app is said to have", "flatpak info and rouge-apps count the yes, and rouge-apps says so when the answers cannot be read, which words an app declares, and which app has its first question still to come; the command line gives nothing that was not answered; without the ask "
+            "lines neither service is asked"),
+}
+
+
+def part_rp():
+    """RP1 to RP8: a start that waits for the person's answer (our Flatpak's
+    patch 0014, os/services/permissions; task T1733), with two people signed
+    in and a ceiling of the test's in the place of the image's."""
+    t0 = time.time()
+    b = Box("RP")
+    try:
+        b.boot()
+        b.run("mkdir -p /run/rp && chmod 755 /run/rp", check=True)
+        b.push(os.path.join(HERE, "permissions-guest.py"), "/run/rp/rp.py")
+        b.push(FG_REPO, "/run/rp/flatpak-repo.sh")
+        b.run("chmod 644 /run/rp/rp.py", check=True)
+        rc, out = b.run("python3 -I /run/rp/rp.py all 2>/run/rp/err", timeout=900)
+        if rc != 0:
+            raise RuntimeError(f"the guest script ended with {rc}: {out[-2000:]}")
+        for tid, passed, evidence in sv_take(out, list(RP_TITLES), "RP")[0]:
+            record(tid, *RP_TITLES[tid], passed, evidence)
+    except Exception:  # noqa: BLE001
+        err = ""
+        if b.v:
+            _, err = b.run("tail -c 3000 /run/rp/err", timeout=60)
+        record("RP", "A start that waits for the person's answer (harness error)", "-", "error", traceback.format_exc() + "\n" + err)
+        b.poweroff()
+        return
+    record("RP-time", "Part RP's cost", "recorded", True, f"{time.time() - t0:.0f} s, a boot included")
     b.poweroff()
 
 
@@ -2222,11 +2365,32 @@ AC = {
             "that is being set: changed, once it is, and no try; the service killed before the removal is written down: the account is whole, and "
             "after: the next service removes it, its counts and its note; from start to end, one of two administrators: nothing of it left, nobody else "
             "signed out, and the one who stays may not be removed"),
+    "AC9": ("An administrator removes another person's account", "refused with no try: their own, an old press, somebody signed in whom the "
+            "page has as signed out, and anybody who is no administrator; somebody who signed in while the password was checked is not removed, nor "
+            "a name that was made again; the service killed after the sign-out: the account is whole, and once it is written down: the next service "
+            "removes it; somebody who is signed out; their programs are told of the end first; the program that asked gone after it had begun: done whole; "
+            "from start to end: the file says so at the reply, nothing of the account left and nobody else signed out"),
+    "AC10": ("An administrator gives and takes the right", "the last one keeps it; given: both files say so at the reply, and what is so already "
+             "changes nothing; one of two takes their own; the service killed while it is given: the next one gives it; two administrators at each "
+             "other: one is done, the other is refused as none, at once if it asks when that is written down; one removed while they take the "
+             "other's right: removed, and the right stays; the idle guard goes by it at once, in a session that began before, "
+             "and tells a program that watches all along"),
+    "AC11": ("An administrator sets the app data switch", "off for everybody at first; their own on, another's on and off, and somebody's who is "
+             "signed out: the files of both say so at the reply, the third person's is not written, and what is so already changes nothing; off "
+             "holds with an old revision, and the old press for on is then refused as changed; the service killed while it is set: the next one "
+             "has set it, and the others are as they were"),
+    "AC12": ("Anybody else switches it off for themselves alone", "refused with nothing changed: their own on, an administrator's off, another's on "
+             "or off, an account that there is not, and their own off from a sandbox; their own off is done; a second administrator sets another's, "
+             "and none from the moment that the right is taken, when their own stays as it is"),
+    "AC13": ("The switch is in the account's record alone", "the folder's copy of the record and the header's do not have it; written into the "
+             "folder's by hand, it counts for nothing when the account is taken back in, and the display name beside it does; set by an "
+             "administrator before the next sign-in, it stays; beside a removal under way it is set in under 2 s and an old press is "
+             "changed within 1 s, and only an account that there is not waits for its end; one that is gone is changed"),
 }
 
 
 def part_ac():
-    """AC1 to AC8 (task T1813): what a person's own programs read and ask of the
+    """AC1 to AC13 (tasks T1813, T1607): what a person's own programs read and ask of the
     accounts, on a machine without accounts."""
     b = Box("AC")
     b.boot()
@@ -2294,7 +2458,7 @@ FG = os.path.join(HERE, "flatpak-guest.py")
 FG_REPO = os.path.join(HERE, "flatpak-repo.sh")
 APPSG = os.path.join(HERE, "apps-service-guest.py")
 APPS_JOBS = os.path.join(HERE, "apps-jobs-guest.py")
-APPS_CHECKS = 79  # so that one that is not reached fails
+APPS_CHECKS = 83  # so that one that is not reached fails
 
 
 def judge_would_get(lo):
@@ -2447,22 +2611,26 @@ def judge_folders(fo, h):
         return out(k).splitlines()
 
     def subvols(text, person="u1"):
-        return all(re.search(rf"^{n} {person} 700 256\b", text, re.M) for n in ("cache", "tmp"))
-    dirs = ("data", "cache", "tmp", "config", ".local/state", "sandbox")
-    kept = {"has=fg-kept", "has=fg-data", "has=fg-config", "has=fg-state"}
+        return all(re.search(rf"^{n} {person} 700 256\b", text, re.M) for n in ("cache", "tmp", "reserved"))
+    dirs = ("data", "cache", "tmp", "config", ".local/state", "sandbox", "reserved")
+    kept = {"has=fg-kept", "has=fg-data", "has=fg-config", "has=fg-state", "has=fg-room"}
+    remade = "reserved was without the no-copy-on-write mark"
     tmp_there, tmp_gone = {"has=fg-gone", "has=.fg-hidden"}, {"lacks=fg-gone", "lacks=.fg-hidden"}
     ren = fo.get("renamed") or {}
     new_run = (ren.get("new_run") or [1, ""])[1].splitlines()
     return {
         "mounts": all({f"mount={d}" for d in dirs} | {"var_tmp=same"} <= set(lines(k)) for k in ("write", "write_other")),
+        "reserved": f"reserved={h}/apps/org.rouge.Test/reserved" in lines("write") and "marked reserved" in lines("state")
+                    and remade in out("plain_run") and remade not in out("write") + out("read"),
         "modes": subvols(out("state")) and all(re.search(rf"^{re.escape(d)} u1 700 ", out("state"), re.M) for d in dirs),
         "second start": all(kept | tmp_there | {"sibling=hidden"} <= set(lines(k)) for k in ("read", "read_other")),
         # config/user-dirs.dirs: where the person's own is shown to the app (T1958).
         "snapshot": set(lines("snapshot")) == {"./app.toml", "./data/fg-data", "./config/fg-config", "./config/user-dirs.dirs", "./.local/state/fg-state",
-                                               "cache 2", "tmp 2"},
+                                               "cache 2", "tmp 2", "reserved 2"},
         "restored": "wrote=yes" in lines("restored_run") and subvols(out("restored_state"))
                     and lines("restored_state")[-1:] == ["data"] and fo.get("snapshot_left") is False,
-        "plain": subvols(out("plain_state")) and ".cache.old" not in out("plain_state") and "has=fg-data" in lines("plain_run"),
+        "plain": subvols(out("plain_state")) and ".cache.old" not in out("plain_state") and "has=fg-data" in lines("plain_run")
+                 and "lacks=fg-room" in lines("plain_run") and "marked reserved" in lines("plain_state"),
         "persist": "record=hidden" in lines("persist") and {"record=hidden", "persisted=seen"} <= set(lines("persist_dot"))
                    and f"{h}/apps/org.rouge.Test/data/.fg-persist/f" in lines("persist_at")
                    and "record=seen" not in out("persist") + out("persist_dot"),
@@ -2486,7 +2654,9 @@ def judge_session_places(se):
     mine = {"user"}
     return {
         "the person writes them all": len(places) == 10 and ran("person") == (places, set(), places),
-        "the session reads them": {"unit", "dropin", "autostart", "bus", "bus_exports"} <= set(se.get("read") or []),
+        "the session reads them": {"unit", "dropin", "autostart", "bus_exports"} <= set(se.get("read") or []),
+        # The bus reads no service file of the data folder (T2157).
+        "the data folder's service file is not read": "bus" not in (se.get("read") or ["bus"]),
         "no ~/.config": (se.get("home_config") or [0])[0] != 0,
         "the override was set": (se.get("override") or [1])[0] == 0,
         **{f"the app, asking by {how}": ran(how) == (mine, places - mine, mine) for how in ("manifest", "override", "flags")},
@@ -2878,7 +3048,7 @@ def part_fp():
     data_ok = (all(inside.get(k) == [f"{ap}/{v}"] for k, v in
                    (("XDG_DATA_HOME", "data"), ("XDG_CACHE_HOME", "cache"), ("XDG_CONFIG_HOME", "config"),
                     ("XDG_STATE_HOME", ".local/state"), ("TMPDIR", "tmp")))
-               and set(inside.get("app_entry", [])) == {"data", "cache", "tmp", "config", ".local", "sandbox"} and inside.get("wrote_data") == ["yes"]
+               and set(inside.get("app_entry", [])) == {"data", "cache", "tmp", "config", ".local", "sandbox", "reserved"} and inside.get("wrote_data") == ["yes"]
                and "u1 " in ru.get("data_on_host", "") and "from-the-app" in ru.get("data_on_host", ""))
     seen = set(inside.get("visible", []))
     hidden = set(inside.get("hidden", []))
@@ -2916,7 +3086,7 @@ def part_fp():
            sp.get("file", "none") in sp.get("host", "").split() and app[0] == 0 and "ran" in app[1] and "SEEN" not in app[1], json.dumps(sp))
     record("F3", "The app runs under the folder's read-only root, keeps its files in apps/<id>, reaches only ~/user and the two style files",
            "with our patched Flatpak (D108): the app runs; its data, cache, config, state and temporary files are in "
-           "apps/org.rouge.Test/{data,cache,config,.local/state,tmp}, it sees those and sandbox there and nothing else, and "
+           "apps/org.rouge.Test/{data,cache,config,.local/state,tmp}, it sees those, sandbox and reserved there and nothing else, and "
            "what it writes lands in the folder, owned by the user; the system's global override, in the "
            "system installation, applies to the user's installation: the app asked for the whole home folder and "
            "gets only ~/user (writable), the two GTK style files (F19), its own data folder, and none else of config/xdg, its app.toml, another app's "
@@ -2948,9 +3118,9 @@ def part_fp():
                  and granted_filesystems(gperms) == STYLE_FILES + ["~/user"])
     spawned = g.get("spawned", "")
     spawn_ok = (gin.get("gdbus") != ["absent"]
-                and re.search(rf"fg-spawn-plain: XDG_DATA_HOME={re.escape(gd)}/data TMPDIR=\S+ sandbox=no$", spawned, re.M) is not None
-                and re.search(r"fg-spawn-clear: XDG_DATA_HOME=\S+ TMPDIR=\S+ sandbox=no$", spawned, re.M) is not None
-                and re.search(rf"fg-spawn-sandbox: XDG_DATA_HOME=(?!{re.escape(h)}/apps/)\S+ TMPDIR=unset sandbox=yes$", spawned, re.M) is not None)
+                and re.search(rf"fg-spawn-plain: XDG_DATA_HOME={re.escape(gd)}/data TMPDIR=\S+ ROUGE_RESERVED_DIR={re.escape(gd)}/reserved sandbox=no$", spawned, re.M) is not None
+                and re.search(rf"fg-spawn-clear: XDG_DATA_HOME=\S+ TMPDIR=\S+ ROUGE_RESERVED_DIR={re.escape(gd)}/reserved sandbox=no$", spawned, re.M) is not None
+                and re.search(rf"fg-spawn-sandbox: XDG_DATA_HOME=(?!{re.escape(h)}/apps/)\S+ TMPDIR=unset ROUGE_RESERVED_DIR=unset sandbox=yes$", spawned, re.M) is not None)
     gap = {k: gin.get(k) for k in ("bus_address", "flatpak_session_helper", "dev_entries", "dev", "slash_home_entry")}
     record("F5", "An app that asks for every kind of file access gets only ~/user, the two style files and its own data; sub-sandboxes keep the layout",
            "an app whose manifest asks for home, host, xdg-cache, xdg-config, xdg-data, xdg-documents, ~/config, "
@@ -3107,6 +3277,22 @@ def part_fp():
            "patch 0012; without it the app is told nothing and Downloads is a folder of its Home, lost when it ends)",
            bool(dirs_ok), json.dumps(di, indent=1)[:4000])
 
+    # F27: the video decoder's files (patch 0013, D442).
+    vd = r.get("video_decoder", {})
+    seen = lambda key: vd.get(key, "").split()
+    both, none = ["video200", "media200", "done"], ["done"]
+    f27 = {"with": seen("with") == both, "no_folder": seen("no_folder") == none, "taken": seen("taken") == none,
+           "without": seen("without") == none, "sub_plain": seen("sub_plain")[-3:] == both,
+           "sub_sandbox": seen("sub_sandbox")[-1:] == none and not set(both[:2]) & set(seen("sub_sandbox")),
+           "sub_gpu": seen("sub_gpu")[-3:] == both}
+    record("F27", "An app that may use the graphics card is given the video decoder's files and no other",
+           "with files made by hand, two of them linked in /dev/rouge/video-decoder: an app with the graphics card sees "
+           "those two, not the one without a link (the camera's stand-in), nor what a link gives under another name, "
+           "that leads nowhere or that is no device; an app without the card, the app with --nodevice=dri and a "
+           "--sandbox sub-sandbox see none; a sub-sandbox that keeps the card sees the two; without the folder "
+           "nothing changes (our Flatpak's patch 0013; without it no app sees them)",
+           all(f27.values()), ", ".join(f"{k} {v}" for k, v in f27.items()) + "\n" + json.dumps(vd, indent=1)[:4000])
+
     # F19: the two GTK style files (patch 0008, T1188).
     st = r.get("styles", {})
     f19 = judge_styles(st)
@@ -3153,12 +3339,12 @@ def part_fp():
     # F12: each app's folders (patch 0005).
     fo = r.get("folders", {})
     f12 = judge_folders(fo, h)
-    record("F12", "Each app has its data, cache and temporary folders; a snapshot leaves out the last two",
-           "two apps, each in apps/<id>: data, cache, tmp, config, .local/state and sandbox are each a mount of their own "
-           "inside, the person's, 0700; cache and tmp are subvolumes (inode 256); /var/tmp is tmp; a second start finds "
+    record("F12", "Each app has its data, cache, temporary and reserved folders; a snapshot leaves out the last three",
+           "two apps, each in apps/<id>: data, cache, tmp, config, .local/state, sandbox and reserved are each a mount of their own "
+           "inside, the person's, 0700; cache, tmp and reserved are subvolumes (inode 256), reserved with the no-copy-on-write mark and named in ROUGE_RESERVED_DIR; a sub-sandbox of --sandbox has no such variable (F5); /var/tmp is tmp; a second start finds "
            "what the first left, cache included, and neither app sees the other's folder. A snapshot of apps holds the "
-           "record, the data, the configuration and the state, and none of the files in cache and tmp; a start with the "
-           "snapshot in place of apps repairs its placeholders. Plain folders become subvolumes at the next start. "
+           "record, the data, the configuration and the state, and none of the files in cache, tmp and reserved; a start with the "
+           "snapshot in place of apps repairs its placeholders. Plain folders become subvolumes at the next start, and a plain reserved is said to be made anew. "
            "--persist keeps its folders in data, and --persist=. does not show the record. An app its maker renamed "
            "finds its data and cache under the new name, and the old path leads there. tmp keeps young files at the "
            "daily cleaning (whose timer is active), loses them once past the age (the line's own, with a second for "
@@ -3213,7 +3399,8 @@ def part_fp():
            "pipewire.service in the runtime folder, an autostart entry, a D-Bus service file in the person's data "
            "folder and in Flatpak's exports, a PipeWire configuration, and a unit, a drop-in and an environment.d file "
            "in config/xdg/config; and one in ~/user. Run by the person, every write succeeds, and the service manager "
-           "and the bus know the first five once they have looked again (which of the others they know is recorded). "
+           "and the bus know the unit, the drop-in, the autostart entry and the export's service file once they have "
+           "looked again, and the bus does not know the data folder's (which of the others they know is recorded). "
            "~/.config, the one folder of the person's where environment.d files are read, cannot be made. Run by an app "
            "that asks for home, host, xdg-config, xdg-data, xdg-cache, ~/config, ~/apps and xdg-run/systemd, in its "
            "manifest, by the person's override or on the command line, every write but the one in ~/user fails and "
@@ -3332,6 +3519,14 @@ def part_fp():
         _, err = b.run("cat /run/ag/apps.err", timeout=60)
         known = [json.loads(line) for line in err.splitlines() if line.startswith('{"check"')]
         s = {"checks": {k["check"]: k["ok"] for k in known}, "evidence": f"it said no more after: {known[-1:]}\n" + out[-3000:] + "\n" + err[-6000:]}
+    languages = {k: s["checks"].pop(k) for k in list(s["checks"]) if k.startswith("F28: ")}
+    record("F28", "The languages and the formats that the person takes for their account are fetched for their apps at once",
+           "in a session in English, with the day's round made, the person's own program changes the account's language to German: "
+           "within 60 seconds the German files of an app and of its runtime are there, beside the English ones, with no call to the apps' service; so are "
+           "the French and Italian ones once they read French too and have Italian formats, and an app installed after that has all of them; with "
+           "the computer's language again, nothing is left of it in Flatpak's settings and nothing is fetched (os/docs/apps-service.md, T2089, T172)",
+           len(languages) == 4 and all(languages.values()),
+           f"{languages}\n" + "\n".join(e for e in s["evidence"].split("\n--- ") if "F28: " in e.split("\n")[0]))
     bad = [k for k, v in s["checks"].items() if not v]
     record("F14", "The App Store's service tells a person's own programs about apps, and nobody else",
            f"each of {APPS_CHECKS} checks held: the socket is the person's alone, starts the service, and is left out of a "
@@ -3341,7 +3536,7 @@ def part_fp():
            "makes nothing there, and that folder missing or with an app in it changes no answer; "
            "the image's own apps are said to be the image's, and the desktop's reader lists them so too; when they cannot be read, the account's are listed without them, and what depends on them is "
            "said to be not known (T1142, T1158); List, "
-           "Look, Access and Refresh with its steps answer for a small signed source made in the machine; an unknown "
+           "Look, Access, About and Refresh with its steps answer for a small signed source made in the machine; an unknown "
            "app, an unknown source, a source that does not answer and no network are each their own error, within "
            "the time promised; what it says an app gets and is refused is what flatpak remote-info and flatpak info print, under the "
            "image's own ceiling and a strict one, before the install and after it, with a grant too, and the examples of "
@@ -3352,7 +3547,7 @@ def part_fp():
            "the socket's folder are refused, each with its line in the journal; an app sees neither the sockets nor which apps are "
            "installed, and the same look outside a sandbox finds each; an app and its runtime are installed within 15 seconds while another source is silent, by its name and by its "
            "address, and a job that needs that other source says so and can be cancelled (T1309); a language that is added comes for an app and for its runtime with no new build, "
-           "and the next round does nothing (T1250) (os/docs/apps-service.md, T807)",
+           "and the next round does nothing (T1250); a first install writes the app's settings from a list laid over the image's, as the person, where the app reads them, in a folder with the subfolders and the reserved subvolume of any other app's, and an update, a removal and a new install leave them as the person has them (T2083) (os/docs/apps-service.md, T807)",
            not bad and len(s["checks"]) == APPS_CHECKS, f"{len(s['checks'])} checks; failed: {bad}\n{s['evidence']}")
     f23_secrets(b)
     b.crashscan("0")
@@ -3534,14 +3729,16 @@ def stressed(name, run, short=None, full=None, lines=None):
 # job of its own.
 TABLE = [
     # The ordinary path (500 s) and speaker protection (45 s).
-    Part("O", part_o, "O", "O", ids=numbered("O", 33, (24,))),
+    Part("O", part_o, "O", "O", ids=numbered("O", 36, (24,))),
     Part("AD", part_ad, "O", "O", ids=numbered("AD", 3)),
     # The Flatpak tests (640 s).
-    Part("FP", part_fp, "short-1", "O", ids=numbered("F", 20, (4, 17, 18)) + ("F22", "F23", "F24", "F25", "F26", "SPC7")),
+    Part("FP", part_fp, "short-1", "O", ids=numbered("F", 20, (4, 17, 18)) + ("F22", "F23", "F24", "F25", "F26", "F27", "F28", "SPC7")),
     # Part P's power cuts (790 s).
     stressed("P-power", functools.partial(part_p, "power", "P-power"), "short-2"),
-    # Part P's kills (310 s) and Part A (190 s).
+    # Part P's kills (310 s), Part A (190 s), and the question at an app's first
+    # start (not measured on a runner yet).
     stressed("P-kill", functools.partial(part_p, "kill", "P-kill"), "short-3"),
+    Part("RP", part_rp, "short-3", "O", ids=numbered("RP", 8)),
     stressed("A", part_a, "short-3", "A"),
     # 400 s and 160 s.
     stressed("B-power", functools.partial(part_b, "power"), "short-4", "B-power"),
@@ -3549,7 +3746,7 @@ TABLE = [
     # 350 to 500 s.
     stressed("CDE", part_cde, "short-5", "CDE", ("C", "D", "E")),
     # What a person's own programs ask of the accounts (110 s).
-    Part("AC", part_ac, "short-5", "O", ids=numbered("AC", 6)),
+    Part("AC", part_ac, "short-5", "O", ids=numbered("AC", 13)),
     # The requests at the moments when they are most likely to be slow, with
     # the lock screen's checks (370 s), and containers (150 s).
     Part("HC", part_hc, "short-6", "O", ids=numbered("HC", 7) + numbered("LK", 6) + numbered("WT", 3)),
@@ -3571,7 +3768,7 @@ TABLE = [
     # and what each person said an app may do.
     stressed("F", part_f, "short-9", "F"),
     stressed("B-restart", functools.partial(part_b, "restart"), "short-9", "B-restart"),
-    Part("AN", part_an, "short-9", "O", ids=numbered("AN", 8)),
+    Part("AN", part_an, "short-9", "O", ids=numbered("AN", 9)),
 ]
 for _j in (1, 2, 3):
     TABLE.append(stressed(f"P-power-{_j}", functools.partial(part_p, "power", f"P-power-{_j}"), full=f"P-power-{_j}"))
@@ -3710,7 +3907,7 @@ def main():
             record_times(part, host, disk)
         disk.stop()
         record(f"PT-{part}", f"No start, restart or shut-down was slow or hung in part {part}",
-               person_times.CRITERION, *person_times.report(A.out, host))
+               person_times.CRITERION, *person_times.report(A.out, host, disk))
         print(f"-- {part} took {time.time() - t0:.0f} s", flush=True)
         # Leftover machines of a part that failed half-way.
         subprocess.run(["pkill", "-f", f"{A.work}/"], check=False)

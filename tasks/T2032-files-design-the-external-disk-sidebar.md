@@ -2,10 +2,10 @@
 id: T2032
 title: Files — Design the external disk sidebar and safe eject
 status: in-progress
-owner: apps-disk-design
+owner: apps-coordinator
 area: apps
 created: 2026-12-27
-updated: 2026-12-27T14:22Z
+updated: 2026-12-28T02:51Z
 blocked: Waiting for owner feedback on the external disk sidebar and the two matching drives in Open Preview.
 waiting: the owner
 parent: T2031
@@ -68,3 +68,8 @@ Use generated data in a focused canvas. Include a disk with two volumes and anot
   - The accessibility tree names each Atlas 7 row and disclosure by Disk 1 or Disk 2. The two actions say Eject “Atlas 7” (Disk 1) and Eject “Atlas 7” (Disk 2). Other buttons name Field SSD and USB Drive.
   - The read-only volume says Archive, Read Only. The writable volume says Archive. These are generated examples. Screen reader use and real disks remain unverified.
 - 2026-12-27T14:22Z I compared all ten pictures and checked the Matching disks tree. The two Eject actions each identify their disk and Archive on Disk 2 stays selected in the opening view. No live disk or screen reader was used.
+- 2026-12-27T19:54Z T2179 found two cases to include after the current review. Eject can close one volume before a second stays busy. A successfully ejected card can leave a powered reader in the list.
+  - Keep the current feedback request and preview unchanged. The new examples in T2034 give each volume its own state.
+- 2026-12-27T21:27Z For the next review, distinguish a failed eject after sleep from a disk that disappeared during sleep. The first means the system could not confirm all writes. If the same disk remains available, suggest opening a volume and ejecting again.
+  - A busy service and a disk held by an app need separate explanations. Existing design drawings are unchanged.
+- 2026-12-28T02:51Z assigned: apps-coordinator

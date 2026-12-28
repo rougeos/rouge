@@ -1,0 +1,79 @@
+# Stages the per-machine Apple Silicon ambient light sensor calibration file
+# (aop-als-cal.bin) from the SEP-backed machine area into
+# /run/rouge-apple-firmware/firmware/apple/aop-als-cal.bin after
+# rouge-machine-area.service opens (T474 Phase 2, T601).
+#
+# Runs completely unprivileged with PrivateDevices=yes (zero block-device or
+# APFS access) and cleanly skips when the file has not yet been captured.
+[Unit]
+Description=Stage per-machine Apple Silicon ambient light sensor calibration
+ConditionPathExists=/sys/firmware/devicetree/base/compatible
+ConditionPathIsMountPoint=/var/lib/rouge/area
+Wants=rouge-machine-area.service
+After=local-fs.target rouge-machine-area.service rouge-apple-fwextract.service rouge-apple-wireless-load.service
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+User=rouge-apple-fwextract
+Group=rouge-apple-fwextract
+StateDirectory=rouge/area/services/rouge-apple-fwextract
+StateDirectoryMode=0700
+ExecStart=/usr/libexec/rouge/variants/apple/fwextract --stage-als-cal --output-dir /run/rouge-apple-firmware/firmware --manifest /run/rouge-apple-firmware/manifest-als.json
+TimeoutStartSec=15s
+
+# No Linux capabilities at all.
+CapabilityBoundingSet=
+AmbientCapabilities=
+NoNewPrivileges=yes
+
+# Filesystem: read-only everywhere except StateDirectory, /run/rouge-apple-firmware,
+# and private /tmp; /dev/shm and /dev/mqueue are inaccessible.
+ProtectSystem=strict
+ReadOnlyPaths=/run
+ReadWritePaths=/run/rouge-apple-firmware
+RuntimeDirectory=rouge-apple-firmware
+RuntimeDirectoryMode=0755
+RuntimeDirectoryPreserve=yes
+ProtectHome=yes
+PrivateTmp=yes
+InaccessiblePaths=-/dev/shm -/dev/mqueue
+
+# Hardware access: zero device nodes needed.
+PrivateDevices=yes
+DevicePolicy=closed
+
+# Network and IPC: completely isolated.
+PrivateNetwork=yes
+IPAddressDeny=any
+RestrictAddressFamilies=none
+PrivateIPC=yes
+RemoveIPC=yes
+KeyringMode=private
+
+# Kernel and process isolation.
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+ProtectProc=invisible
+ProcSubset=pid
+RestrictNamespaces=yes
+RestrictRealtime=yes
+LockPersonality=yes
+# Pure Python stdlib (no ctypes/libffi).
+MemoryDenyWriteExecute=yes
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+SystemCallFilter=~@mount @swap @reboot @module @raw-io @debug @privileged @resources @aio
+SystemCallErrorNumber=EPERM
+UMask=0077
+LimitCORE=0
+MemoryMax=64M
+MemorySwapMax=0
+TasksMax=8
+
+[Install]
+WantedBy=multi-user.target

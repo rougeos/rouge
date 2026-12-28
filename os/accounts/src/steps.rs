@@ -537,6 +537,7 @@ pub fn settle_provisional(ctx: &Ctx, user: &str, known: &Record) -> Res<Record> 
     let mut rec = record_of(ctx, user)?;
     rec.real_name = known.real_name.clone();
     (rec.language, rec.layout, rec.variant) = (known.language.clone(), known.layout.clone(), known.variant.clone());
+    (rec.more_languages, rec.formats) = (known.more_languages.clone(), known.formats.clone());
     rec.provisional = false;
     ctx.area.write_record(&rec)?;
     Ok(rec)
@@ -606,7 +607,10 @@ pub fn make(ctx: &Ctx, a: &NewAccount) -> Res<Created> {
             gid: a.uid,
             real_name: a.real_name.to_string(),
             admin: a.admin,
+            app_data_changes: false,
             language: a.language.map(String::from),
+            more_languages: Vec::new(),
+            formats: None,
             layout: a.layout.map(String::from),
             variant: a.variant.map(String::from),
             luks_uuid: keys.uuid(),
@@ -704,7 +708,7 @@ pub fn confirm(ctx: &Ctx, rec: &Record, before: impl FnOnce() -> Res<()>) -> Res
     if let Err(e) = ready() {
         // No account, whether or not its folder can be removed now.
         if let Err(u) = undo(ctx, rec) {
-            eprintln!("{user}: undoing the first account: {u}");
+            rouge_peer::log!("{user}: undoing the first account: {u}");
         }
         return Err(NotDone::Undone(e));
     }
@@ -810,7 +814,7 @@ pub fn to_wipe(ctx: &Ctx, user: &str) -> Res<(String, String)> {
                                 and names that account, which is not revoked); nothing was wiped: put it back at \
                                 {other}.home, or remove it by hand"));
         }
-        eprintln!("{user:?}: the image at this name is {other:?}'s, whose identity is revoked: removed with this account");
+        rouge_peer::log!("{user:?}: the image at this name is {other:?}'s, whose identity is revoked: removed with this account");
     }
     // The identity of the image being wiped goes into the intent: every
     // replay revokes that image and destroys no other (spec 26 section 6.4).
@@ -823,7 +827,7 @@ pub fn to_wipe(ctx: &Ctx, user: &str) -> Res<(String, String)> {
             HeaderCopy::Ours(h) => (h.uuid, h.vk_check),
             HeaderCopy::Another(_, h) => (h.uuid, h.vk_check),
             _ => {
-                eprintln!("{user:?}: the record cannot be read ({e}) and the image at its name has no header copy this \
+                rouge_peer::log!("{user:?}: the record cannot be read ({e}) and the image at its name has no header copy this \
                            machine signed (none, or one that does not verify): the image cannot be revoked");
                 (String::new(), String::new())
             }
@@ -891,6 +895,25 @@ fn finish_wipe(ctx: &Ctx, user: &str, op: &str, uuid: &str, vk: &str) -> Res<usi
     ctx.hook.at(op, user, 4)?;
     ctx.area.remove_intent(user)?;
     Ok(erased)
+}
+
+/// What is left of `user`'s account after its wipe. `mapping` and `image` are what
+/// the kernel and the disk say of it. An answer that cannot be had counts as left.
+pub fn left(area: &Area, user: &str, mapping: Res<Option<String>>, image: Res<bool>) -> Vec<String> {
+    let record = match area.read_record(user) {
+        Ok(None) => None,
+        Ok(Some(_)) => Some("its record".to_string()),
+        Err(e) => Some(format!("its record ({e})")),
+    };
+    let mapping = match mapping {
+        Ok(m) => m.map(|m| format!("mapping {m}")),
+        Err(e) => Some(format!("perhaps a mapping ({e})")),
+    };
+    let image = match image {
+        Ok(there) => there.then(|| "its image".to_string()),
+        Err(e) => Some(format!("perhaps its image ({e})")),
+    };
+    [record, mapping, image].into_iter().flatten().collect()
 }
 
 // --- recovery (spec 26 sections 5 and 6.7) ----------------------------------------
@@ -2060,8 +2083,13 @@ pub mod tests {
         let rec = take_back(&c, "u1", &[]).unwrap();
         assert_eq!((rec.uid, rec.admin, rec.keys.clone(), rec.generation), (before.uid, before.admin, before.keys.clone(), before.generation));
         assert!(rec.provisional);
-        let settled = settle_provisional(&c, "u1", &before).unwrap();
-        assert_eq!(settled.real_name, before.real_name);
+        // A switch in the folder counts for nothing; one that an administrator
+        // set since stays.
+        assert!(!rec.app_data_changes);
+        let settled = settle_provisional(&c, "u1", &Record { app_data_changes: true, ..before.clone() }).unwrap();
+        assert_eq!((&settled.real_name, settled.app_data_changes), (&before.real_name, false));
+        b.area.write_record(&Record { app_data_changes: true, provisional: true, ..settled }).unwrap();
+        assert!(settle_provisional(&c, "u1", &before).unwrap().app_data_changes);
         // Another machine's key: not taken in.
         b.area.remove_record("u1").unwrap();
         let other = Ctx { key: vec![9u8; 32], ..b.ctx(&imgs, &NoHook) };
@@ -2687,10 +2715,10 @@ pub mod tests {
 
     /// Fails with the first violations of each kind, if any.
     fn report(what: &str, n: usize, bad: &[String]) {
-        eprintln!("{what}: {n} states, {} violations; {} runs with an image open failing", bad.len(),
+        rouge_peer::log!("{what}: {n} states, {} violations; {} runs with an image open failing", bad.len(),
                   FAILED_OPENS.with(|c| c.replace(0)));
         for m in bad.iter().filter(|m| m.contains("neither") && m.starts_with("after")).take(2) {
-            eprintln!("LOCKOUT AFTER RECOVERY: {m}");
+            rouge_peer::log!("LOCKOUT AFTER RECOVERY: {m}");
         }
         let first_after = bad.iter().find(|m| m.starts_with("after recovery"));
         let first_instant = bad.iter().find(|m| m.starts_with("at an instant"));
@@ -3348,7 +3376,7 @@ pub mod tests {
                 }
             };
             let (n, bad) = explore_as(&b, "u1", true, &op, &instant, &after);
-            eprintln!("repair: {} recoveries ended repaired", repaired.get());
+            rouge_peer::log!("repair: {} recoveries ended repaired", repaired.get());
             assert!(repaired.get() > 0, "no path ends repaired");
             report(&format!("repair (old slot {})", if wiped { "wiped" } else { "gone" }), n, &bad);
         }

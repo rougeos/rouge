@@ -316,7 +316,7 @@ export const WindowFrame: FC<WindowFrameProps> = props => {
               <ToolbarArea>{toolbar}</ToolbarArea>
             </ToolbarSizeContext.Provider>
           ) : (
-            <WindowTitleRow title={title} balance={TITLE_BALANCE} controls={at} isInactive={!isAppWindow && !isActive} />
+            <WindowTitleRow title={title} balance={TITLE_BALANCE} controls={at} isInactive={!isAppWindow && !isActive} isForWindowControls={isAppWindow} />
           )}
           {at === "end" ? lights : undefined}
         </Bar>

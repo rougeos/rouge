@@ -5,7 +5,7 @@ status: in-progress
 owner: Settings permissions agent
 area: apps
 created: 2026-12-26
-updated: 2026-12-27T00:40Z
+updated: 2026-12-27T21:23Z
 blocked: Waiting for the Settings design (T372) and the installed OS service (T1733). Verify the Kit reader and notification receiver together while the app stays open.
 parent: T498
 ---
@@ -58,3 +58,24 @@ Start with a private controller trial against generated replies. Keep the Settin
 - 2026-12-26T23:02Z I repeated all 31 private notification cases against the combined Kit revision 0f8daa76e, including 13 cases through its test socket. They passed without skips. The installed receiver and live updates still need verification.
 - 2026-12-27T00:30Z T1871 compares the Settings reader with Kit T1859. The existing 31 cases ran before Kit corrected the result for a service that refuses a caller without reading the request first.
 - 2026-12-27T00:40Z T1871 repeated the early refusal through the public Kit reader and the private controller. Keep a definite refusal through a superseding read for this visit. Do not show it in a later visit. Counting the last unsubscribe as the end of the visit worked in the generated example. Verify what that means for the mounted page in T372.
+- 2026-12-27T18:05Z In T2155 the two Settings trials showed an earlier answer if a replacement went unnoticed. Read on activation and retire the reader and its pending presses on a change of installation. A successful Answers read alone can still return data from an earlier install.
+  - Kit T2156 requests a distinct first-start reading. A true reading cannot promise a dialog until OS confirms that this app declares requests. Check change notices with T1744.
+- 2026-12-27T18:09Z OS confirmed the replacement check. Follow Apps.Watch, reread List after each change and end this visit when the row disappears or its installation changes. Withdraw its presses and read the installation, access and answers together for the next visit.
+  - OS plans a separate revision notice after Save or Forget. Watch for the file before reading and reread when the revisions disagree. The path and example still need confirmation (T1744).
+  - An explicit empty asks list means no requests. A missing list leaves them unknown. For a new installation with declared requests, show that the next open asks for access. Do not compare List’s branch identifier with the whole folder in Answers.
+- 2026-12-27T18:35Z OS ada3b3a59 documents the Answers revision file. Watch its parent before Read and compare revisions after the reply. On any mismatch or loss of the file, read again. If the file is still absent after the fresh Read, wait for the next change.
+  - The file contains no choices. Keep Apps.Watch and List for installation changes separately. Kit T1744 owns the change signal.
+- 2026-12-27T19:03Z In T2168, a fresh Answers read alone could return a retained yes from the previous installation. An edit refused as Changed could then offer a new press before the first question was recognized.
+  - On Changed or a lost reply, retire that visit and check List, Access and Read together. Never repeat the press. Until T1744, changes from another window can remain unseen until activation.
+- 2026-12-27T19:39Z Kit’s T1744 branch now follows the notification revision through answers.list. It refreshes after a save. Ask again on activation or Try Again. A failed read cannot tell us whether someone refused.
+  - T2178 will compare answer and installation changes in both orders while the window stays active. The Kit change is still on its branch. The installed service and T372 review remain separate.
+- 2026-12-27T19:48Z In T2178 the Kit candidate followed another window’s save. Both reinstall orders hid the previous choice when a first question was pending. A delayed read still exposed a stale press.
+  - A Save can return before the reread after two seconds. Keep a refused revision unavailable while waiting. I sent Kit the timing. Check the installed receiver and uncertain commits separately.
+- 2026-12-27T19:50Z In fda8b3bea Kit skips a reading if a newer revision notice reached it before the answer. An unseen change can still arrive too late. Kit plans to run the bounded version in group 45.
+  - I asked for a refresh result that distinguishes reaching the deadline from confirming the same revision. A save with an uncertain result must never run again automatically.
+- 2026-12-27T19:54Z Kit’s c269220a5 candidate answers refresh with isCurrent. False can mean the two-second deadline elapsed or there was no active watch. True still requires checking the list for an unavailable service or a failed read. A save keeps its own separate result.
+  - Check the caller against the final Kit branch before using it. The previous T2178 exercise predates this flag.
+- 2026-12-27T20:01Z T2181 confirmed that Try Again can distinguish an unchanged answer from a timeout. Require both a completed refresh and readable data. On expiry keep the switch inactive until a confirmed retry.
+  - Two fresh reads can still precede a late commit. Keep checking the revision on every new press. The generated service refused a separate stale edit, and no press ran twice. Check service ordering once the installed pieces are available.
+- 2026-12-27T21:23Z Kit T1744 landed in 6c6e27247. Use answers.list and request answers.refresh() on activation or Try Again. Check both isCurrent and the reading.
+  - The Kit trial used a stand-in. The Settings design and the installed service with change notifications remain outstanding.

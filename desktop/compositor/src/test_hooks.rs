@@ -50,6 +50,7 @@ hooks! {
     KeyboardRefuse = "ROUGE_KEYBOARD_REFUSE",
     LateMs = "ROUGE_COMPOSITOR_TEST_LATE_MS",
     LauncherMs = "ROUGE_COMPOSITOR_TEST_LAUNCHER_MS",
+    LockStartsMs = "ROUGE_COMPOSITOR_TEST_LOCK_STARTS_MS",
     NoRoundProgram = "ROUGE_COMPOSITOR_TEST_NO_ROUND_PROGRAM",
     OpeningMs = "ROUGE_COMPOSITOR_TEST_OPENING_MS",
     PasteMs = "ROUGE_COMPOSITOR_TEST_PASTE_MS",
@@ -67,11 +68,15 @@ hooks! {
     ScreensPanic = "ROUGE_COMPOSITOR_SCREENS_TEST_PANIC",
     ScreensRefuse = "ROUGE_COMPOSITOR_SCREENS_TEST_REFUSE",
     Shift = "ROUGE_COMPOSITOR_TEST_SHIFT",
+    ShortcutKeyFolder = "ROUGE_SHORTCUT_KEY_FOLDER",
+    ShortcutKeyMs = "ROUGE_COMPOSITOR_TEST_SHORTCUT_KEY_MS",
     Shut = "ROUGE_COMPOSITOR_TEST_SHUT",
     StoreBytes = "ROUGE_COMPOSITOR_TEST_STORE_BYTES",
     TakenMs = "ROUGE_COMPOSITOR_TEST_TAKEN_MS",
     ToolkitMs = "ROUGE_COMPOSITOR_TEST_TOOLKIT_MS",
     TypedMs = "ROUGE_COMPOSITOR_TEST_TYPED_MS",
+    // How long a second of unused.rs's times is.
+    ScreenSecondMs = "ROUGE_COMPOSITOR_TEST_SCREEN_SECOND_MS",
     // scanout_check.rs says what each of these orders does.
     #[cfg(feature = "scanout-check")]
     ScanoutCardNode = "ROUGE_SCANOUT_CHECK_CARD_NODE",

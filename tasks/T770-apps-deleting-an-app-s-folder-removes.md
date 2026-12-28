@@ -5,7 +5,7 @@ status: queued
 owner: coordinator
 area: os
 created: 2026-12-23
-updated: 2026-12-27T00:32Z
+updated: 2026-12-28T05:33Z
 ---
 
 ## Goal
@@ -72,3 +72,6 @@ To settle in the design: which program does it (a small service of the account, 
   - A removal with the data takes the program away first and the data after, so that the installation's identifier has ended before anything in the folder changes. With a test.
   - The entry of an app whose data is kept carries the identifier it had.
   - What holds already: a new installation has its new identifier before its program can start.
+- 2026-12-28T05:33Z From Apps, with D448 (a Home of its own for every app):
+  - an app whose only saved file lies in its own Home counts as one that has kept data.
+  - So what this task reports about retained data looks into `home` too, once T2297 is on an image.

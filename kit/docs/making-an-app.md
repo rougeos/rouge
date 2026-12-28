@@ -161,6 +161,8 @@ de: 23 messages, 1 broken, 0 missing, 0 stale, 22 draft
 - A slot is one line with the same `{$value}` and `{#tag}…{/tag}` as its English. A translation
   that needs another shape is a whole MessageFormat 2 message, a string that starts with `.input`.
 - Set `state` to `draft` for what an agent or a machine wrote, `translated` once a person has read it.
+- Where a draft is a guess, say why in `"unsure"` beside the translation: the person who reads the file
+  looks there first. `extract` keeps it until the English changes.
 - Korean: a particle after a name (을/를, 이/가) cannot follow the value. Write the sentence so that
   it needs none.
 - A changed English text keeps the old translation as `stale`, with the old English in `previous`.
@@ -202,6 +204,8 @@ Everything comes from the app's `package.json`. Beside what the app has already 
 | `summary` | One line that says what the app does: `"Browse folders in Home"`. |
 | `description` | A few sentences about the app, on one line: the text of its page in a store. |
 | `icon` | The app's icon, one square SVG drawing in its folder: `"icon.svg"`. For one of our own apps it is a copy of its drawing in [design/app-icons/](../design/app-icons.md), where it is changed. |
+
+An app with a compiled program of its own (`kit.helper`) gives two more options: [app-helper.md](app-helper.md).
 
 What the folder holds is in the proposal's
 [section 4](proposals/app-skeleton.md#what-the-packaging-step-hands-over-agreed-and-built-2026-12-23-t656).

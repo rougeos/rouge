@@ -9,7 +9,7 @@ import { dirname, join, relative } from "node:path";
 import { build } from "esbuild";
 import { APPS, createApp, KIT, TEMPLATE } from "../node/create.mjs";
 import { DECLARED_FIELDS, readDeclaration } from "../node/declaration.mjs";
-import { checkPackage, licensesOf, packageApp, readFramework } from "../node/package.mjs";
+import { checkPackage, licensesOf, packageApp, programProblem, readFramework } from "../node/package.mjs";
 
 mkdirSync(join(KIT, "tests", "run"), { recursive: true });
 const ROOT = mkdtempSync(join(KIT, "tests", "run", "package-"));
@@ -242,6 +242,131 @@ test("a trial build under an id of ours, or one that is no id, is refused, and n
   assert.equal(await packageApp({ dir: SAMPLE, out, framework: FRAMEWORK, arch: "x86_64", id: "com.rougeostrial.Sample" }), "com.rougeostrial.Sample");
 });
 
+/** The head of a program as a linker writes it: enough for what is read of one. */
+const program = ({ machine = 62, loader = "/lib64/ld-linux-x86-64.so.2", segment = 3 } = {}) => {
+  const named = Buffer.from(`${loader}\0`, "latin1");
+  const bytes = Buffer.alloc(64 + 2 * 56);
+  bytes.set([0x7f, 0x45, 0x4c, 0x46, 2, 1, 1]);
+  bytes.writeUInt16LE(3, 16);
+  bytes.writeUInt16LE(machine, 18);
+  bytes.writeBigUInt64LE(64n, 32);
+  bytes.writeUInt16LE(56, 54);
+  bytes.writeUInt16LE(2, 56);
+  bytes.writeUInt32LE(6, 64); // the table itself comes first, as in a real one
+  bytes.writeUInt32LE(segment, 64 + 56);
+  bytes.writeBigUInt64LE(BigInt(bytes.length), 64 + 56 + 8);
+  bytes.writeBigUInt64LE(BigInt(named.length), 64 + 56 + 32);
+  return Buffer.concat([bytes, named]);
+};
+const PROGRAMS = { x86_64: program(), aarch64: program({ machine: 183, loader: "/lib/ld-linux-aarch64.so.1" }) };
+const HELPER = "files/lib/app/bin/catalog-reader";
+const HELPER_LICENSES = "files/share/licenses/com.rougeos.Sample/catalog-reader";
+const withHelper = (change = () => {}) => app((p) => { p.kit.helper = { name: "catalog-reader", purpose: "Reads the catalog of apps" }; change(p); });
+/** The program and its licenses, as the base system's element hands them over. */
+const handed = (bytes = PROGRAMS.x86_64) => {
+  const dir = fresh("handed");
+  mkdirSync(join(dir, "licenses/crates/some-crate-1.0.0"), { recursive: true });
+  writeFileSync(join(dir, "licenses/LICENSE"), "ours");
+  writeFileSync(join(dir, "licenses/crates/some-crate-1.0.0/LICENSE-MIT"), "theirs");
+  writeFileSync(join(dir, "reader"), bytes);
+  return { helper: join(dir, "reader"), helperLicenses: join(dir, "licenses") };
+};
+
+test("a declared helper is carried as it is, with its licenses, and nothing else of the package changes", async () => {
+  const dir = withHelper();
+  for (const arch of ["x86_64", "aarch64"]) {
+    const out = fresh("out");
+    const given = handed(PROGRAMS[arch]);
+    // Whatever modes it comes with, setuid too: ours are written.
+    chmodSync(given.helper, 0o4711);
+    await packageApp({ dir, out, framework: FRAMEWORK, arch, ...given });
+    const [a, b] = [contents(await packaged(SAMPLE, arch)), contents(out)];
+    assert.equal(b[HELPER], `755 ${PROGRAMS[arch].toString("base64")}`);
+    assert.equal(b[`${HELPER_LICENSES}/crates/some-crate-1.0.0/LICENSE-MIT`], `644 ${Buffer.from("theirs").toString("base64")}`);
+    const more = ["files/lib/app/bin", HELPER, HELPER_LICENSES, ...["LICENSE", "crates", "crates/some-crate-1.0.0", "crates/some-crate-1.0.0/LICENSE-MIT"].map((p) => `${HELPER_LICENSES}/${p}`)];
+    assert.deepEqual(Object.keys(b).filter((path) => !(path in a)).sort(), more.sort());
+    assert.deepEqual(Object.keys(a).filter((path) => a[path] !== b[path]), ["files/lib/app/package.json"]);
+  }
+});
+
+test("the command takes the helper, and a trial build carries it too", () => {
+  const dir = withHelper();
+  const given = handed();
+  const run = (...args) => spawnSync(process.execPath, [join(KIT, "packages/cli/node/cli.mjs"), "package", "--framework", FRAMEWORK, "--arch", "x86_64", ...args], { cwd: dir, encoding: "utf8" });
+  const out = fresh("out");
+  const ran = run("--out", out, "--id", "org.example.SampleTrial", "--helper", given.helper, "--helper-licenses", given.helperLicenses);
+  assert.equal(ran.status, 0, ran.stderr);
+  assert.ok(existsSync(join(out, HELPER)));
+  assert.equal(read(out, "files/share/licenses/org.example.SampleTrial/catalog-reader/LICENSE"), "ours");
+  assert.match(run("--out", fresh("out"), "--helper-licenses", given.helperLicenses, "--helper").stderr, /--helper FILE is missing/);
+});
+
+test("a helper that is not the declared one, or no program for the architecture, is refused, and nothing is written", async () => {
+  const licenses = handed().helperLicenses;
+  const empty = fresh("empty");
+  mkdirSync(join(empty, "crates"), { recursive: true });
+  const linked = fresh("linked");
+  mkdirSync(linked);
+  symlinkSync("/etc/passwd", join(linked, "LICENSE"));
+  const link = fresh("link");
+  symlinkSync(handed().helper, link);
+  const cases = [
+    [SAMPLE, handed(), /the app declares no helper/],
+    [SAMPLE, { helper: "" }, /the app declares no helper/],
+    [withHelper(), {}, /--helper FILE is missing: the program catalog-reader/],
+    [withHelper(), { helper: handed().helper }, /--helper-licenses DIR is missing/],
+    [withHelper(), { helper: join(ROOT, "none"), helperLicenses: licenses }, /ENOENT/],
+    [withHelper(), { helper: licenses, helperLicenses: licenses }, /is not a plain file/],
+    [withHelper(), { helper: link, helperLicenses: licenses }, /is not a plain file/],
+    [withHelper(), { ...handed(), helperLicenses: empty }, /catalog-reader\/ holds no license of the helper/],
+    [withHelper(), { ...handed(), helperLicenses: linked }, /LICENSE is not a plain file/],
+    [withHelper(), handed(PROGRAMS.aarch64), /bin\/catalog-reader: it is built for aarch64, not x86_64/],
+    [withHelper(), handed(Buffer.from("#!/bin/sh\n".padEnd(100, "#"))), /bin\/catalog-reader: it is not a compiled program/],
+    [withHelper((p) => { p.kit.helper.name = "react"; }), handed(), /kit\.helper\.name react is the name of a package in the bundle/],
+  ];
+  for (const [dir, given, why] of cases) {
+    const out = fresh("out");
+    await assert.rejects(packageApp({ dir, out, framework: FRAMEWORK, arch: "x86_64", ...given }), why);
+    assert.ok(!existsSync(out), `${why}: ${out} was left behind`);
+  }
+});
+
+test("a program is told from what is none, for both architectures", () => {
+  for (const [arch, other] of [["x86_64", "aarch64"], ["aarch64", "x86_64"]]) {
+    const [own, machine] = [PROGRAMS[arch], PROGRAMS[arch].readUInt16LE(18)];
+    assert.equal(programProblem(own, arch), undefined);
+    assert.match(programProblem(PROGRAMS[other], arch), new RegExp(`built for ${other}, not ${arch}`));
+    assert.match(programProblem(program({ machine: 243 }), arch), /another processor \(243\)/);
+    assert.match(programProblem(program({ machine, segment: 1 }), arch), /a library, or a program linked/);
+    assert.match(programProblem(program({ machine, loader: "/lib/ld-musl.so.1" }), arch), /the loader "\/lib\/ld-musl\.so\.1"/);
+    assert.match(programProblem(own.subarray(0, 100), arch), /cut short/);
+    for (const none of [Buffer.alloc(0), own.subarray(0, 63), Buffer.from([0xcf, 0xfa, 0xed, 0xfe, ...Buffer.alloc(80)])]) assert.match(programProblem(none, arch), /not a compiled program for Linux/);
+    const small = Buffer.from(own);
+    small[4] = 1;
+    assert.match(programProblem(small, arch), /64 bits/);
+  }
+});
+
+test("the check refuses a second program and a helper changed after it was written", async () => {
+  const dir = withHelper();
+  const made = fresh("out");
+  await packageApp({ dir, out: made, framework: FRAMEWORK, arch: "x86_64", ...handed() });
+  const check = (out) => checkPackage({ dir, out, framework: SAID, arch: "x86_64" });
+  check(made);
+  for (const [spoil, why] of [
+    [(out) => cpSync(join(out, HELPER), join(out, "files/lib/app/bin/other")), /bin\/other is a file outside the layout/],
+    [(out) => chmodSync(join(out, HELPER), 0o4755), /catalog-reader has the mode 4755, not 755/],
+    [(out) => chmodSync(join(out, HELPER), 0o644), /catalog-reader has the mode 644, not 755/],
+    [(out) => rmSync(join(out, HELPER)), /catalog-reader is missing/],
+    [(out) => writeFileSync(join(out, HELPER), PROGRAMS.aarch64), /built for aarch64/],
+  ]) {
+    const out = fresh("spoiled");
+    cpSync(made, out, { recursive: true });
+    spoil(out);
+    assert.throws(() => check(out), why);
+  }
+});
+
 test("the command's own arguments are refused, each with its reason", async () => {
   const give = (args) => packageApp({ dir: SAMPLE, out: fresh("out"), framework: FRAMEWORK, arch: "x86_64", ...args });
   await assert.rejects(give({ arch: undefined }), /--arch : name one of x86_64, aarch64/);
@@ -326,4 +451,47 @@ test("the image's launcher, bundled into one file, still starts without the buil
   const r = spawnSync(process.execPath, [outfile, "nothing"], { encoding: "utf8" });
   assert.equal(r.status, 2, r.stderr);
   assert.match(r.stderr, /^usage: kit-react/);
+});
+
+const WITH_ENGINE = { ...SAID, web_engine: "com.example.Platform.Web", web_engine_branch: "1-26.08", web_engine_directory: "lib/web-engine" };
+const usesWeb = (pkg) => { pkg.dependencies["@rouge-kit/web"] = "*"; };
+
+test("an app that depends on the web view names the web engine too, and no other app does", async () => {
+  const framework = frameworkFile(WITH_ENGINE);
+  const out = await packaged(app(usesWeb), "x86_64", framework);
+  assert.ok(read(out, "metadata").includes(`autodelete=false
+
+[Extension com.example.Platform.Web]
+directory=lib/web-engine
+version=1-26.08
+no-autodownload=false
+autodelete=false
+
+[Rouge Framework]
+`), read(out, "metadata"));
+  assert.deepEqual(readdirSync(join(out, "files/lib/web-engine")), []);
+  const plain = await packaged(SAMPLE, "x86_64", framework);
+  assert.doesNotMatch(read(plain, "metadata"), /Platform\.Web/);
+  assert.ok(!existsSync(join(plain, "files/lib/web-engine")));
+});
+
+test("an app without a web view is packaged byte for byte as before, whether the framework names an engine or not", async () => {
+  assert.deepEqual(contents(await packaged(SAMPLE, "x86_64", frameworkFile(WITH_ENGINE))), contents(PACKAGE));
+});
+
+test("the check lets the engine's empty folder through, and refuses one with anything in it", async () => {
+  const framework = frameworkFile(WITH_ENGINE);
+  const dir = app(usesWeb);
+  const out = await packaged(dir, "x86_64", framework);
+  const check = () => checkPackage({ dir, out, framework: readFramework(framework), arch: "x86_64" });
+  assert.doesNotThrow(check);
+  writeFileSync(join(out, "files/lib/web-engine/engine"), "x", { mode: 0o644 });
+  assert.throws(check, /files\/lib\/web-engine\/engine is a file outside the layout/);
+  rmSync(join(out, "files/lib/web-engine"), { recursive: true });
+  assert.throws(check, /files\/lib\/web-engine is missing/);
+});
+
+test("a framework.json without a web engine refuses an app with a web view, and half of one refuses every app", async () => {
+  await assert.rejects(packaged(app(usesWeb)), /names no web engine/);
+  await assert.rejects(packaged(SAMPLE, "x86_64", frameworkFile({ ...SAID, web_engine: "com.example.Platform.Web" })), /"web_engine_branch" is missing/);
 });

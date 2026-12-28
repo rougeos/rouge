@@ -277,7 +277,7 @@ fn clear_stale(h: &Home) -> Option<String> {
         }
     }
     let msg = format!("{}: cleared what a stopped homed operation left ({})", h.name, done.join(", "));
-    eprintln!("{msg}");
+    rouge_peer::log!("{msg}");
     Some(msg)
 }
 
@@ -591,7 +591,7 @@ fn serve_one(stream: UnixStream) {
                          "user": user, "ok": resp["ok"], "seconds": t0.elapsed().as_secs_f64()});
     if let Some(e) = resp.get("error") {
         log["error"] = e.clone();
-        eprintln!("{op} {user}: {e}");
+        rouge_peer::log!("{op} {user}: {e}");
     }
     util::log_line("ops.log", &log.to_string());
     let mut w = stream;
@@ -607,13 +607,13 @@ pub fn run() {
     match reconcile() {
         Ok(v) => {
             util::log_line("ops.log", &json!({"t": util::now_ns().to_string(), "event": "reconcile", "result": v}).to_string());
-            eprintln!("reconciled: {v}");
+            rouge_peer::log!("reconciled: {v}");
         }
-        Err(e) => eprintln!("reconcile failed: {e}"),
+        Err(e) => rouge_peer::log!("reconcile failed: {e}"),
     }
     let listener = UnixListener::bind(SOCKET).expect("bind socket");
     std::fs::set_permissions(SOCKET, std::fs::Permissions::from_mode(0o600)).expect("socket mode");
-    eprintln!("listening on {SOCKET}");
+    rouge_peer::log!("listening on {SOCKET}");
     for stream in listener.incoming().flatten() {
         std::thread::spawn(move || serve_one(stream));
     }

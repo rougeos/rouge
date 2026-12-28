@@ -8,6 +8,14 @@ import { writeFilesDb } from "./writeFilesDb.ts";
 const TABLES = ["transfer_requests"];
 const READ = "SELECT session, state, request, progress, result FROM transfer_requests ORDER BY rowid";
 
+function isBusy(error: unknown) {
+  const { code, errcode } = (error ?? {}) as { code?: string; errcode?: number };
+  return code === "SQLITE_BUSY" || (code === "ERR_SQLITE_ERROR" && ((errcode ?? 0) & 0xff) === 5);
+}
+
+// A busy database prevented even trying the claim UPDATE.
+export class ClaimBlocked extends Error {}
+
 interface StoredAttempt {
   readonly request: TransferAttempt;
   readonly result?: TransferResult;
@@ -36,6 +44,7 @@ export interface SavedTransfer extends StoredAttempt {
 export class TransferRequests {
   private readonly db: LiveDb;
   private readonly session = randomUUID();
+  private readonly batches = new WeakMap<TransferAttempt, string>();
   private readonly handingOff = new Set<() => boolean>();
   private rows: readonly Row[] = [];
   private saved: readonly SavedTransfer[] = [];
@@ -93,6 +102,7 @@ export class TransferRequests {
       if (committed()) {
         stop();
         this.handingOff.delete(committed);
+        for (const { request } of items) this.batches.set(request, batch);
         accept();
       }
     });
@@ -120,15 +130,27 @@ export class TransferRequests {
   }
 
   claim(request: TransferAttempt) {
+    const batch = this.batches.get(request);
+    if (!batch) return false;
     // A reader can re-enter the scheduler inside a transaction. An UPDATE
     // alone would then prove only that the inner savepoint succeeded.
-    const key = [request.id, this.session, JSON.stringify(request)];
+    const key = [request.id, this.session, batch, JSON.stringify(request)];
     const claimed = this.db.entry(`SELECT 1 FROM transfer_requests
-      WHERE id = ? AND session = ? AND request = ? AND state = 'claimed'`, key, TABLES);
+      WHERE id = ? AND session = ? AND batch = ? AND request = ? AND state = 'claimed'`, key, TABLES);
     if (this.db.current(claimed).length) return false;
-    const changed = writeFilesDb(this.db, () => this.db.run(`UPDATE transfer_requests SET state = 'claimed'
-      WHERE id = ? AND session = ? AND request = ? AND state = 'pending'`, key, TABLES).changes);
-    return changed === 1 && this.db.current(claimed).length === 1;
+    let attempted = false;
+    try {
+      const changed = writeFilesDb(this.db, () => {
+        attempted = true;
+        return this.db.run(`UPDATE transfer_requests SET state = 'claimed'
+          WHERE id = ? AND session = ? AND batch = ? AND request = ? AND state = 'pending'
+            AND result IS NULL AND progress IS NULL`, key, TABLES).changes;
+      });
+      return changed === 1 && this.db.current(claimed).length === 1;
+    } catch (error) {
+      if (!attempted && isBusy(error)) throw new ClaimBlocked();
+      throw error;
+    }
   }
 
   progress(request: TransferAttempt, progress: Progress) {
@@ -137,10 +159,23 @@ export class TransferRequests {
       [JSON.stringify(progress), request.id, this.session, JSON.stringify(request)], TABLES).changes === 1);
   }
 
-  answer(request: TransferAttempt, result: TransferResult, state: Row["state"]) {
-    writeFilesDb(this.db, () => this.db.run(`UPDATE transfer_requests SET state = 'answered', result = ?, progress = NULL
-      WHERE id = ? AND session = ? AND request = ? AND state = ?`,
-      [JSON.stringify(result), request.id, this.session, JSON.stringify(request), state], TABLES));
+  answer(request: TransferAttempt, result: TransferResult, state: "pending" | "claimed", previous?: TransferResult) {
+    const batch = this.batches.get(request);
+    if (!batch) return "changed";
+    // Cancellation may arrive before the conflict was saved, or from a
+    // reader notified of its commit. Only that exact answer can be replaced.
+    const conflict = result.kind === "canceled" && previous?.kind === "exists" ? JSON.stringify(previous) : null;
+    try {
+      const changes = writeFilesDb(this.db, () => this.db.run(`UPDATE transfer_requests SET state = 'answered', result = ?, progress = NULL
+        WHERE id = ? AND session = ? AND batch = ? AND request = ?
+          AND ((state = ? AND result IS NULL AND (state = 'claimed' OR progress IS NULL))
+            OR (state = 'answered' AND result = ?))`,
+        [JSON.stringify(result), request.id, this.session, batch, JSON.stringify(request), state, conflict], TABLES).changes);
+      return changes === 1 ? "matched" : "changed";
+    } catch (error) {
+      if (isBusy(error)) return "busy";
+      throw error;
+    }
   }
 
   dismiss({ request, result }: StoredAttempt) {

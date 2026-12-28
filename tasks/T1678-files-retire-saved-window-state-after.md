@@ -5,8 +5,8 @@ status: in-progress
 owner: Files restore review
 area: apps
 created: 2026-12-26
-updated: 2026-12-27T15:07Z
-blocked: Waiting for Kit T2075 on main and an installed check of startup, Close and desktop restore. Keep uncertain rows. Suppress reopening if Files cannot establish which window still owns the placement.
+updated: 2026-12-28T03:51Z
+blocked: Kit T2075 landed in 17afccf22. Check startup, manual launch, Close and restore on an image with desktop 42 or later. Keep records when Files cannot tell which window owns a placement after a failed write.
 parent: T1490
 ---
 
@@ -39,7 +39,7 @@ Lean: 1
 ## Done when
 
 - [x] Trace a late offer, an empty first reply, a delayed session decision and a restart with the clock moved back. Preserve active or requested windows, including an offer accepted shortly before expiry.
-- [x] Exercise the grace period over restarts with a controlled clock. Explicit close still forgets the row immediately. Reclaim only obsolete window state. Keep unrelated windows, preferences, transfers and documents intact.
+- [ ] Verify the retirement rules on the installed desktop after the controlled clock checks. Cover manual launch, Close, a refused save, expiry and a desktop restore. Keep uncertain rows and all unrelated work intact.
 
 ## Log
 
@@ -111,3 +111,10 @@ Lean: 1
   - Sent Kit the four steps to reproduce it. In this case Files should remain silent because it has no record.
 - 2026-12-27T15:07Z The immediate return to the previous pair of placements failed on c1df5d909 and passed twice on Kit 9471f90c9. Retrying the same list after a failure worked too. Both replays matched across 31 generated databases.
   - The two simulated Files cases still need their own checks. Kit has the result. The installed session remains untested.
+- 2026-12-27T15:20Z T2105 tried blocking the closing window immediately, then saving its closed state separately before retiring the row. Both recovery paths left Plans closed and still opened Reports when the marker survived.
+  - A failed change of owner, failed Close marker and failed deletion left the same saved evidence as a genuine two-window crash. Missing ownership also affects legacy rows. Decide how to preserve proof across a restart before relying on this trial.
+- 2026-12-27T16:42Z T2075 landed in 17afccf22. The installed check still needs a manual launch, desktop restore and Close, including a refused write before a new run. Keep uncertain records until Files can distinguish the two histories from T2105.
+- 2026-12-27T18:51Z blocked: Kit T2075 landed in 17afccf22. Check startup, manual launch, Close and restore on an image with desktop 42 or later. Keep records when Files cannot tell which window owns a placement after a failed write.
+- 2026-12-28T02:44Z unchecked: Exercise the grace period over restarts with a controlled clock. Explicit close still forgets the row immediately. Reclaim only obsolete window state. Keep unrelated windows, preferences, transfers and documents intact.
+- 2026-12-28T02:44Z reworded item 2 of 'Done when'; it was: Exercise the grace period over restarts with a controlled clock. Explicit close still forgets the row immediately. Reclaim only obsolete window state. Keep unrelated windows, preferences, transfers and documents intact.
+- 2026-12-28T03:51Z Desktop 45 restored one open Files window after a normal sign-out. The placement alone cannot show which saved rows survived. Check explicit Close, a manual launch, refusal and expiry with the stored rows available for comparison.

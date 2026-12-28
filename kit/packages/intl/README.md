@@ -30,12 +30,23 @@ clipboard.write(t.string`Copied from ${source}`);
   on each change (`onLanguageChange`; the protocol's `language` request). It shapes and falls back
   in it: Han takes the forms of that language (Japanese, Simplified or Traditional Chinese,
   Korean), and its fonts. It is the app's language if that is Japanese, Chinese or Korean; else the
-  first of those the person has (`LANGUAGE`, else the locale), so that their own files and names
-  keep their forms in an app that is not translated; else the app's language. The field menu's
-  words stay the app's.
+  first of those the person has, so that their own files and names keep their forms in an app that
+  is not translated; else the app's language. The field menu's words stay the app's.
+- Two settings, each for one thing. The words follow `LANGUAGE`, else the locale. The shapes follow
+  `PANGO_LANGUAGE`, the list of all the languages the person reads, which the base system sets and GTK
+  apps read too; where it is not set, they follow the words' setting. So an English desktop can draw
+  the characters of a file's name as Japanese writes them.
 
 The build turns each `<Tr>` and `t` into a message value with its id and named values; where the
 build did not run, they draw the English as written.
+
+## Dates and times
+
+`formatDate(date, { weekday: "short", month: "short", day: "numeric" })` and `formatTime(date)` give
+text, in the session's time zone or the one passed. The words and their order are the app's
+language's; the region and the 12- or 24-hour clock are those of the person's formats (`LC_ALL`,
+`LC_TIME`, `LANG`), so English with German formats reads "Thu 15 Jan" and "16:40". English is written
+without commas. No table of names and no "AM" or "PM" is written in an app's own code.
 
 ## Translations
 

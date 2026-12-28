@@ -5,11 +5,12 @@ status: in-progress
 owner: Files actions agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-27T12:53Z
-blocked: Waiting for the owner to review iteration 6 in Open Preview.
+updated: 2026-12-28T05:37Z
+blocked: Waiting for the owner to review the spacing and 13 pt text in Simple Save and Attach a Picture, iteration 7.
 waiting: the owner
 parent: T651
 preview: canvas kit/t659-save-layout: Save in Downloads; Simple Save; Attach a Picture; Save with Quick Look; Save in Nested Folders; Save a Long Name; Save in a Byte Folder; Save in a Literal Folder; Save in Mixed Scripts; Save a Picture
+priority: high
 ---
 
 ## Goal
@@ -52,6 +53,14 @@ A person should be able to attach a picture in another app, try several pictures
 - 2026-12-27T12:53Z agent, iteration 6: Save now starts under the file list. Open always uses the full window. Both full dialogs show the destination in the title without a subtitle or a Where selector.
   - In Simple Save the fixed spacer and info button are gone. Try Browse, Quick Look and the inward arrows to return to the compact form.
   - your turn: Does the row feel right there, and is the destination clear from the title alone?
+- 2026-12-28T05:29Z owner: Ok, that works. A few things:
+  - 1. What is the Save As font size? I hope it's 13, like all our fonts.
+  - 2. In the simple save, the space between the middle (content) controls and the buttons should be the same as with the title.
+  - 3. "Choose a picture" looks like very small text. Are you sure it's 13? Also are you sure the button font size has been updated to the new main standard of 13?
+- 2026-12-28T05:34Z agent, state: I checked the preview you saw. “Save As”, “Where”, the filename and the buttons were all 14 pt. “Choose a picture” was 13 pt and a lighter gray. I’ll bring the others to 13 pt and match the space above and below the two fields.
+- 2026-12-28T05:37Z agent, iteration 7: In Simple Save, both gaps now measure 16 pt, including when there’s an error under the filename.
+  - Save As, Where, the filename and the buttons now use 13 pt. In Attach a Picture, “Choose a picture” is still 13 pt in the lighter gray. Compare it with Cancel beside it.
+  - Do the spacing and the hint look right now?
 
 ## Done when
 
@@ -250,3 +259,36 @@ A person should be able to attach a picture in another app, try several pictures
 - 2026-12-27T12:53Z Reviewed the revised drawings in both appearances, including the narrow window. The warning and both buttons fit with a 224-character name, and Save As stays aligned when an error appears.
   - The local sample is 124beb3b9. Regular Files still shows its subtitle. Check interaction, translations and live access after design approval.
 - 2026-12-27T12:53Z blocked: Waiting for the owner to review iteration 6 in Open Preview.
+- 2026-12-27T16:45Z T2132 identified an open requirement for saving over an existing file on an external disk. The choice must stay with the confirmed item and parent through the system handoff. Asked Kit how to convey that when only a held item can identify it. The design round is unchanged.
+- 2026-12-27T16:54Z Kit queued T2137 after T2045 to let pinChoice compare the held parent and selected items at confirmation. A same-name replacement should require a fresh choice. A missing identity alone does not reject Replace.
+  - This check ends at confirmation. The later portal handoff cannot compare identities on FAT or exFAT. My previous note described the desired coverage too broadly. The design review remains unchanged.
+- 2026-12-27T19:05Z Kit T2137 now has a candidate that accepts held items at pinChoice. Check how Files retains and releases the chosen folder and items while a dialog is open. Desktop 44 and a real eject remain pending.
+- 2026-12-27T19:16Z T2172 kept the selected files through confirmation. The prototype used one simulated volume. Combine with T2053 so removal of a disk does not discard the Save name, stop other dialogs or carry a Replace prompt into a new opening.
+- 2026-12-27T19:26Z In the T2174 trial an unavailable destination cleared the selection and Replace prompt but kept the name for another destination. A failure just after dismissal lost it.
+  - Check the point where Files hands over the choice before deciding when to close the window. Iteration 6 is unchanged.
+- 2026-12-27T19:34Z T2176 recovered the typed name at dismissal while Files still owned the request. The restored dialog had no selected destination or Replace confirmation. A new choice was required.
+  - Once the choice goes to Kit a failed portal check ends the request. Never retry it automatically. The design preview is unchanged.
+- 2026-12-27T20:25Z Kit 016fd8dc2 now accepts the folder and item holds at confirmation. The current Files server does not supply them yet. Use T2172 when connecting a verified external volume. The design remains unchanged.
+- 2026-12-27T21:18Z T2197 found that Simple Save can list two Documents destinations after a shortcut is removed. Compare the current folder with all menu choices before shortening their names. Keep translated parent names consistent in the title and Replace.
+  - The mock Attach action loses the folder. Save can still target Home when a folder there is highlighted. The Files request controller keeps the path and treats confirmation on a folder as navigation. Iteration 6 is unchanged.
+- 2026-12-27T21:24Z T2198 has a private draft for the next round. Both Attach routes return the selected picture with its folder. The proposed Open Folder action enters a highlighted directory and retains the typed name.
+  - The drawings show the two distinct Mail returns at 680 points and name the folder in Replace. Check focus, compact mode and the translated cases from T2197 before adopting. Iteration 6 is unchanged.
+- 2026-12-28T02:13Z Check the same D407 roles and the T2197 duplicate names through Attach, Save and Replace in each D262 language. Keep the selected paths exact after a language change. Wait for design approval before interaction checks.
+- 2026-12-28T03:06Z priority: high
+- 2026-12-28T05:34Z started: The owner likes the current layout and asked for matching gaps and a check on which text is 13 pt. I’ll update this preview and measure the result.
+- 2026-12-28T05:34Z unblocked: Checking the chooser typography and Simple Save spacing.
+- 2026-12-28T05:34Z The owner in T659 on 2026-12-27
+  - “Ok, that works. A few things:
+  - 1. What is the Save As font size? I hope it's 13, like all our fonts.
+  - 2. In the simple save, the space between the middle (content) controls and the buttons should be the same as with the title.
+  - 3. "Choose a picture" looks like very small text. Are you sure it's 13? Also are you sure the button font size has been updated to the new main standard of 13?”
+- 2026-12-28T05:35Z Iteration 6 left 27 pt between the title line and Save As, but 16 pt between Where and the buttons. The same difference shows with a validation message.
+  - The centered title has 11 pt below it within the bar. I’ll take those 11 pt off the form’s top inset.
+- 2026-12-28T05:35Z Updated Save As, Where, the returned destination and the attachment name to 13 pt. “Choose a picture” was already 13 pt. The path separator now uses the secondary gray from T862.
+  - Simple Save now allows 440 × 175 pt, or 197 pt high with the one-line error. The 5 pt top inset brings both gaps to 16 pt by layout. Replace keeps its 288 pt height. Offscreen review follows.
+- 2026-12-28T05:36Z The preview now uses the same control scale and focused canvas as main (e2b4d35d0). The worktree keeps its Quick Look design. The first offscreen check paused before starting at memory pressure level 2.
+- 2026-12-28T05:37Z The lead coordinator confirmed normal headroom for a serial check. Use the existing native module, one small render at a time, with no new worktree or rebuild.
+- 2026-12-28T05:37Z Signed the local design as 7f3332264. The scoped type check passed. Rendered ten chooser examples and six extra states at both widths in light and dark. All 64 drawings completed serially once memory pressure returned to normal.
+  - The title line to Save As and Where to the buttons both measure 16 pt with or without the one-line validation error. Simple Save is 440 × 175 pt, or 440 × 197 pt with the error. I inspected Simple Save, Attach, full Save, Quick Look and the long replacement question.
+  - The label token is 13 pt and the control scale matches main. The gray hint was already 13 pt. No live requests, synthetic input, CI or changes to real files.
+- 2026-12-28T05:37Z blocked: Waiting for the owner to review the spacing and 13 pt text in Simple Save and Attach a Picture, iteration 7.

@@ -87,7 +87,8 @@ export interface DialogProps {
   readonly testID?: string;
   readonly children?: ReactNode;
   readonly onConfirm: () => void;
-  readonly onCancel: () => void;
+  /** Without it there is one button, which Return and Escape both press. */
+  readonly onCancel?: () => void;
 }
 
 //
@@ -259,7 +260,7 @@ export const Dialog: FC<DialogProps> = props => {
     if (middle.current && offset) native.scrollTo(middle.current, 0, offset[1] + (e.key === "ArrowUp" ? -LINE : LINE));
   };
   return (
-    <Scrim overlay={isPreview ? undefined : { modal: true, outside: false }} onDismiss={onCancel} testID={testID && `${testID}-scrim`}>
+    <Scrim overlay={isPreview ? undefined : { modal: true, outside: false }} onDismiss={onCancel ?? (isConfirmDisabled ? undefined : onConfirm)} testID={testID && `${testID}-scrim`}>
       <Panel $width={isWide ? "wide" : "regular"} role="dialog" aria-label={title} testID={testID}>
         {/* Opaque: a dialog put up from a control on the material is not on it (material-context.ts). */}
         <OnMaterial.Provider value={false}>
@@ -285,8 +286,8 @@ export const Dialog: FC<DialogProps> = props => {
                 </Second>
               ) : undefined}
               <Pair ref={pair}>
-                <Button isCancel isDefault={isDestructive} onPress={onCancel} testID={testID && `${testID}-cancel`}>{cancelLabel}</Button>
-                <Button variant={isDestructive ? "base" : "primary"} isDefault={!isDestructive} isDisabled={isConfirmDisabled} onPress={onConfirm} testID={testID && `${testID}-confirm`}>{confirmLabel}</Button>
+                {onCancel ? <Button isCancel isDefault={isDestructive} onPress={onCancel} testID={testID && `${testID}-cancel`}>{cancelLabel}</Button> : undefined}
+                <Button variant={isDestructive && onCancel ? "base" : "primary"} isDestructive={isDestructive} isDefault={!isDestructive || !onCancel} isDisabled={isConfirmDisabled} onPress={onConfirm} testID={testID && `${testID}-confirm`}>{confirmLabel}</Button>
               </Pair>
             </Actions>
           </ControlSizeContext.Provider>

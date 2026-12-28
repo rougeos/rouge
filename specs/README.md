@@ -5,11 +5,12 @@ One file per area. Each spec separates decisions from open questions.
 | Spec | Area | Status |
 | --- | --- | --- |
 | [os-plan.md](os-plan.md) | The OS part's plan, in order: the bricks others build on, what is parked | Working plan |
-| [kit-plan.md](kit-plan.md) | The desktop part's plan, in order (the UI framework and the desktop environment): the bricks others build on, what waits | Working plan |
+| [kit-plan.md](kit-plan.md) | The desktop part's plan, in order (the UI framework and the desktop environment): what stands, what a person still misses, what comes next and what waits; what was planned until 2026-12-28 is in [kit-plan-2026-12.md](kit-plan-2026-12.md) | Working plan |
 | [apps-plan.md](apps-plan.md) | First-party apps, the handoff from Kit and dependencies on the desktop and OS | Working plan |
 | [branding-plan.md](branding-plan.md) | The Branding part's plan, in order: the public website (`web/`, TanStack Start on Cloudflare Workers) and RFD portal | Working plan |
 | [apps-work-log.md](apps-work-log.md) | Earlier Apps work, measurements and proposals through 24 December 2026 | Background |
 | [apps-review-2026-12-23.md](apps-review-2026-12-23.md) | Existing app screens, concrete failures and follow-up checks | Design review |
+| [apps-review-2026-12-27.md](apps-review-2026-12-27.md) | Shared build delays, Files startup, Software refreshes and app packaging | Weekly review |
 | [00-vision.md](00-vision.md) | Product vision, the seven pillars, the owner's refinements | Draft |
 | [open-questions.md](open-questions.md) | Every open question and every decision | Maintained by the orchestrator |
 | [01-base-system.md](01-base-system.md) | Comparative analysis of bases | Superseded by D18; kept as the record of alternatives |

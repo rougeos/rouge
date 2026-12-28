@@ -586,6 +586,12 @@ __attribute__((section(".osrel"), used)) static const char osrel[] =
     "IMAGE_ID=rouge-cannot-start\n"
     "ID=rouge-cannot-start\n";
 
+/* There is no kernel here. systemd's readers of EFI/Linux (bootctl, the login
+ * service) take a program for a readable one only with this section beside
+ * .osrel; without it they try the file 256 times and log each (T2113).
+ * systemd-boot does not look at it. */
+__attribute__((section(".linux"), used)) static const char no_kernel[] = "no kernel";
+
 static int word_in(const c16 *options, u32 bytes, const char *word, int *number)
 {
     u32 n = bytes / 2;

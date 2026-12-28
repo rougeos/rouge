@@ -58,7 +58,9 @@ fn own_curve(n: &kit_core::tree::Node) -> Option<Curve> {
 /// (`presses`, 0 for a key and for assistive technology), and whether it came too early (signals.rs).
 pub(crate) fn press_mods(h: &Host, tx: &Tx, presses: u32) -> PressMods {
     let m = tx.mods();
-    PressMods { shift: m.shift, cmd: m.cmd, alt: m.alt, count: presses, early: crate::signals::early(h, tx, presses) }
+    // A shell surface is no window that a press brings forward.
+    let activating = crate::signals::is_activating(tx) && !crate::shell::active();
+    PressMods { shift: m.shift, cmd: m.cmd, alt: m.alt, count: presses, early: crate::signals::early(h, tx, presses), activating }
 }
 
 /// The environment a node resolves in and the curve its size and place follow, as `build` works
@@ -126,6 +128,8 @@ pub(crate) fn build(h: &Host, id: NodeId, inh: &Inherited, env: Env, flow: Optio
         ver = mix(ver, crate::scene::revision());
         // A picture settled or was asked for again (image.rs).
         ver = mix(ver, crate::image::revision());
+        // What was drawn unseen under Reduce Motion has been let in (motion_reduced.rs).
+        ver = mix(ver, crate::motion_reduced::revision(h));
         ver = mix(ver, row_root as u64);
         // What keeps the keyboard while it is switched off changes with no change of the tree: it,
         // what is around it and what is switched off with it are built again (field_edits.rs).
@@ -343,6 +347,11 @@ fn build_inner(h: &Host, id: NodeId, inh: &Inherited, env: Env, flow: Option<Cur
             if let Some(edit) = h.editors.get(&id) {
                 crate::autocorrect::set_correcting(edit.model_id(), spelling == kit_core::props::Spelling::Correct);
             }
+            // A word wider than a text area is cut where its line ends, as in a wrapping text: it
+            // ran past the edge, where it could not be read.
+            if p.multiline {
+                e = e.wrap_anywhere()
+            }
             if !p.multiline {
                 e = e.single_line()
             } else if p.return_submits {
@@ -417,6 +426,9 @@ fn build_inner(h: &Host, id: NodeId, inh: &Inherited, env: Env, flow: Option<Cur
     if let Some(c) = p.window_controls {
         e = crate::window::holder(e, h.slot, id, c.start)
     }
+    if p.needs_window_controls {
+        e = crate::window::with_controls(e, h.slot)
+    }
     // Its part in the window's shape on our compositor (shape.rs): what moves the window, what
     // keeps its presses there, where the controls go.
     e = crate::shape::element(e, h, n, id);
@@ -439,6 +451,7 @@ fn build_inner(h: &Host, id: NodeId, inh: &Inherited, env: Env, flow: Option<Cur
     } else {
         e = motion::apply(e, &plan, p.matched.is_some());
     }
+    e = crate::motion_reduced::element(h, id, &st, &plan, e);
     if let Some(m) = &p.matched {
         e = e.matched(m.clone())
     }
@@ -663,7 +676,7 @@ fn build_inner(h: &Host, id: NodeId, inh: &Inherited, env: Env, flow: Option<Cur
             if (is_password || crate::password::has_keyboard(h)) && !crate::password::may_tell(k) {
                 return false;
             }
-            let Some(key) = key_name(&k.key) else { return false };
+            let Some(key) = key_name(k) else { return false };
             // `*` stands for any character typed (type-to-select in a menu or a list).
             let typed = matches!(&k.key, rune::Key::Text(t) if !t.trim().is_empty()) && !k.mods.cmd && !k.mods.ctrl && !k.mods.logo;
             // A chord the element does not name goes on to the window (`claims_key`).
@@ -725,6 +738,10 @@ fn build_inner(h: &Host, id: NodeId, inh: &Inherited, env: Env, flow: Option<Cur
     let selects_initially = n.kind == Kind::Input && p.initial_selection.is_some();
     if listens_focus || n.kind == Kind::Input || is_kept {
         e = e.on_focus_change(move |h: &mut Host, on: bool, tx: &mut Tx| {
+            #[cfg(feature = "overlay-surfaces")]
+            if !crate::popups::is_focus_told(h, id, false, on) {
+                return;
+            }
             h.focus_moved(tx);
             // Once the keyboard has left it, it is switched off as any other.
             if !on && h.field_edits.kept == Some(id) {
@@ -752,6 +769,10 @@ fn build_inner(h: &Host, id: NodeId, inh: &Inherited, env: Env, flow: Option<Cur
     }
     if listens_within || is_dialog || is_menu {
         e = e.on_focus_within_change(move |h: &mut Host, on: bool, tx: &mut Tx| {
+            #[cfg(feature = "overlay-surfaces")]
+            if !crate::popups::is_focus_told(h, id, true, on) {
+                return;
+            }
             if is_menu {
                 h.focus_moved(tx);
             }
@@ -899,6 +920,12 @@ fn build_inner(h: &Host, id: NodeId, inh: &Inherited, env: Env, flow: Option<Cur
     if let Some((outer, _)) = boxed {
         e = reports_scroll(multiline_box(e, &n.key, &outer, forced_ring, &plan, p.matched.is_some(), dark), id, p)
     }
+    // The press that brings a window forward moves no caret, drops no selection and destroys
+    // nothing (D213); the renderer keeps it from all of those, on this element and inside it.
+    let is_text = matches!(n.kind, Kind::Text | Kind::Raw) && st.select == Some(true);
+    if (n.kind == Kind::Input || is_text || p.is_destructive) && !crate::shell::active() {
+        e = e.waits_on_activating_press(true)
+    }
     e
 }
 
@@ -1001,6 +1028,7 @@ pub fn view(h: &Host, cx: &mut Cx<Host>) -> El {
     }
     // Read here, so the view runs again when it changes.
     crate::paint::set_reduced_motion(cx.is_reduced_motion());
+    crate::motion_reduced::before_view(h, cx.is_reduced_motion());
     // Read here, so the view runs again when it changes (rare: a client connects or leaves).
     crate::ASSISTIVE.store(cx.a11y_active(), std::sync::atomic::Ordering::Relaxed);
     h.env.set(Some(env));
@@ -1048,6 +1076,7 @@ pub fn view(h: &Host, cx: &mut Cx<Host>) -> El {
     {
         root = crate::popups::after_build(h, cx, root);
     }
+    crate::motion_reduced::after_view(h);
     crate::image::prune(h);
     crate::caret::tell(h);
     crate::field_edits::tell(h);

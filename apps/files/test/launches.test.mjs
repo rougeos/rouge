@@ -31,6 +31,7 @@ await build({
       export { useTransferWindow } from "./src/useTransferWindow.ts";
       export { openFilesDb } from "./src/openFilesDb.ts";
       export { FilesWindows } from "./src/windowState.ts";
+      export { LiveDb } from "@rouge-kit/live-query";
       export { host } from "test-host";
     `,
     resolveDir: app,
@@ -89,9 +90,13 @@ await build({
     },
   }],
 });
-const { host, startFiles, openFilesDb, FilesWindows, useTransferWindow } =
+const { host, startFiles, openFilesDb, FilesWindows, useTransferWindow, LiveDb } =
   await import(pathToFileURL(bundle).href);
 globalThis.IS_REACT_ACT_ENVIRONMENT = true;
+
+// The test's reader or competing writer joins an already open database. Only a
+// Files start needs the native module to check a log left by an earlier start.
+const openPeer = db => LiveDb.open(db.raw.get("PRAGMA database_list").file);
 
 const activate = { kind: "activate" };
 for (const [name, launches, expected] of [
@@ -460,7 +465,7 @@ for (const first of ["Work", "missing"]) {
 
 for (const stop of ["close", "quit", "reuse"]) {
   test("late restore cannot claim a retired window on " + stop, { timeout: 5000 }, async t => {
-    const { windows, key, user, session } = await sizeSession(t);
+    const { db: original, windows, key, user, session } = await sizeSession(t);
     const release = holdRead(t, session, "prepareRequest");
     let open, restore;
     await act(() => {
@@ -480,7 +485,7 @@ for (const stop of ["close", "quit", "reuse"]) {
       release();
       assert.deepEqual(await Promise.all([open, restore]), [false, false]);
     });
-    const db = await openFilesDb();
+    const db = stop === "quit" ? await openFilesDb() : await openPeer(original);
     try {
       assert.deepEqual(new FilesWindows(db).keys(), [remaining]);
     } finally {
@@ -1348,13 +1353,13 @@ async function transferSession(t, windowless = true) {
   });
   const show = (...ids) => act(() => { separate = new Set(ids); host.render(root); });
   const flush = render => tree.unstable_flushSync(render);
-  return { session, queue, windows, key, calls, commits, start, show, user, flush };
+  return { db, session, queue, windows, key, calls, commits, start, show, user, flush };
 }
 
 for (const pending of [false, true]) {
   test("a busy database cannot keep a closed window alive during " + (pending ? "restore" : "browsing"),
     { timeout: 5000 }, async t => {
-      const { session, windows, key, calls, start, show } = await transferSession(t, false);
+      const { db, session, windows, key, calls, start, show } = await transferSession(t, false);
       await show();
       const release = pending && holdRead(t, session, "prepareForOpen");
       await act(async () => {
@@ -1366,7 +1371,7 @@ for (const pending of [false, true]) {
       await listed(save);
       await act(() => { start("note"); });
 
-      const peer = await openFilesDb();
+      const peer = await openPeer(db);
       const logs = [];
       host.log = message => logs.push(message);
       t.after(() => { delete host.log; peer.raw.close(); });
@@ -1413,8 +1418,8 @@ for (const pending of [false, true]) {
 for (const sync of [false, true]) {
   test("a failed external visit keeps the browser and queued work alive, synchronous render " + sync,
     { timeout: 5000 }, async t => {
-      const { session, windows, key, calls, start, show, user, flush } = await transferSession(t);
-      const peer = await openFilesDb();
+      const { db, session, windows, key, calls, start, show, user, flush } = await transferSession(t);
+      const peer = await openPeer(db);
       const logs = [];
       let nav;
       let visit;
@@ -1519,8 +1524,8 @@ for (const sync of [false, true]) {
 }
 
 test("a busy database during window cleanup preserves the original Open error", async t => {
-  const { session, windows } = await sizeSession(t);
-  const peer = await openFilesDb();
+  const { db, session, windows } = await sizeSession(t);
+  const peer = await openPeer(db);
   t.after(() => peer.raw.close());
   const failure = new Error("first render failed");
   // At the visit's own render, past the empty window that shows first.

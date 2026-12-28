@@ -1,7 +1,8 @@
 // A window whose list of generated rows comes in one of four ways, for the check of the record of which
 // presented frame first showed which rows (test/first_rows.py, KIT_FIRST_ROWS; T1441). The app keeps
 // running without its window (`kit.runsWithoutWindow`), so that a launch opens it again; "Close" closes
-// it. Every opening starts over.
+// it, and each press of "Again" changes its own words and nothing else, so that a frame is drawn. Every
+// opening starts over.
 //
 // FIRST_ROWS_MODE:
 //   right    the rows from the first render on
@@ -73,6 +74,7 @@ const Listing: FC = () => {
 
 const App: FC = () => {
   const [isOpen, setOpen] = useState(!isWindowlessStart());
+  const [presses, setPresses] = useState(0);
 
   useEffect(() => onLaunch(() => setOpen(true)), []);
 
@@ -81,6 +83,9 @@ const App: FC = () => {
       <Page>
         <Button testID="close" onPress={() => setOpen(false)}>
           Close
+        </Button>
+        <Button testID="again" onPress={() => setPresses(before => before + 1)}>
+          {`Again ${presses}`}
         </Button>
         <Listing />
       </Page>

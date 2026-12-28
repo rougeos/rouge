@@ -1,0 +1,46 @@
+---
+id: T2297
+title: Apps: a Home of its own for every app
+status: in-progress
+owner: t807-apps-service
+area: os
+created: 2026-12-28
+updated: 2026-12-28T05:33Z
+parent: T1910
+---
+
+## Goal
+
+Every app gets a Home folder of its own on the disk, from its first start. Today that Home is in memory, and what an app writes there is gone when it closes.
+
+The owner chose it on 2026-12-27 (T1910): "option 1: A Home of its own for every app, from the start". It is D448.
+
+What a person notices:
+
+- An app that saves by itself, without the system's Save dialog, no longer loses the file. It lies in that app's own folder, where Files shows it.
+- Apps that keep their settings at the top of the Home (GIMP, Arduino IDE, Logseq) remember them.
+- Nothing of this lands in the person's real Home, and no app sees more of it than before.
+
+How:
+
+- One more folder beside `data`, `config`, `cache` and `tmp` in the app's own place. In the sandbox it stands where the Home is.
+- A patch of ours to Flatpak, after the ones we carry. It changes nothing where our folder layout is not used.
+- Folders that an app declares as its own keep their place.
+- It is kept in snapshots and in backups, as `data` is.
+
+Apps does the other half: the question before an app is removed with its data says that documents may go too, and Settings counts the folder once.
+
+## Done when
+
+- [ ] An app's Home is a folder of its own on the disk: a file saved there by an app with its own dialog is there after the app was closed and started again
+- [ ] The app sees nothing more of the person's real Home than before, and what it is told of the standard folders is unchanged
+- [ ] Folders that an app declares to keep are found again after the update, in an account made before it
+- [ ] An image test covers it and was seen red on an image without it
+- [ ] GIMP and one browser were looked at on the test PC
+
+## Log
+
+- 2026-12-28T05:24Z reworded item 3 of 'Done when'; it was: Folders that an app declares to keep, and a Home of an account made before, are found again after the update
+- 2026-12-28T05:25Z started
+- 2026-12-28T05:25Z Started. Branch base/app-home from the seventeenth joint branch. First the patches that lay out an app's folders are read, then the new one is written after all others.
+- 2026-12-28T05:33Z Apps' half is designed (T771, T802): the questions before an app's data is erased or reset warn that documents may go, and Settings counts the folder with the app's other data. Apps checks it on the image once this has landed and is told the commit.

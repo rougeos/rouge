@@ -5,7 +5,8 @@ status: in-progress
 owner: t1595-notices
 area: kit
 created: 2026-12-26
-updated: 2026-12-26T21:05Z
+updated: 2026-12-28T04:17Z
+blocked: The base's sixteenth image on main, which was built with the step in both elements. Then this is closed.
 parent: T1595
 ---
 
@@ -57,3 +58,8 @@ Found while the list for Settings was made (T1595). The elements that build the 
 - 2026-12-26T20:09Z The coordinator read the whole framework run (51996400285), 27 jobs on both processor types and macOS, no red line, and the trial of the repair. Accepted: it is in the tree of the build after the thirty-first.
   - The step in the two elements goes in with the base's next move of the pins. No image has been built with it yet, so both items stay open.
 - 2026-12-26T21:05Z The texts, their index and the script that gathers them are on main (29a9b5617). What is left is the step in the two elements, with the base's next move of its pins.
+- 2026-12-28T02:39Z blocked: The texts are on main. Left is the base's step that refuses an image without them; asked of the OS coordinator.
+- 2026-12-28T03:27Z The module's element runs the step and stops when a text is missing; the compositor's element does not yet. Asked of the base's coordinator for its next move of the pin.
+- 2026-12-28T03:27Z blocked: The module's build in the image stops when a text is missing. Left is the same step in the compositor's element, with the base's next move of the desktop's pin.
+- 2026-12-28T04:17Z The compositor's element has the step already: it stands in the file that both compositor elements take, and the base's sixteenth image was built with it. Nothing is left to add.
+- 2026-12-28T04:17Z blocked: The base's sixteenth image on main, which was built with the step in both elements. Then this is closed.

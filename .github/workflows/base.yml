@@ -24,16 +24,17 @@ on:
   # that every branch can restore from. Work branches (base/<name>) get runs
   # too, with no edit here: a push that needs no build says [skip ci] in its
   # head commit's message. A push that changes only Markdown under os/ starts
-  # no run (the pattern with `!`).
+  # no run (the pattern with `!`), and so does one under os/video-translator,
+  # which no image contains yet (T2078; its own workflow checks it).
   push:
     branches: [main, 'base/**']
-    paths: [os/**, '!os/**/*.md', .github/workflows/base.yml, .github/workflows/integrity.yml, .github/workflows/accounts.yml, .github/workflows/updates.yml, .github/workflows/lab.yml, .github/workflows/dev.yml, .github/workflows/variant-publish.yml]
+    paths: [os/**, '!os/**/*.md', '!os/video-translator/**', .github/workflows/base.yml, .github/workflows/integrity.yml, .github/workflows/accounts.yml, .github/workflows/updates.yml, .github/workflows/lab.yml, .github/workflows/dev.yml, .github/workflows/variant-publish.yml]
   # Pull requests, forks included, build and test with the read-only token
   # and no secrets (there are none). They may restore our cache but never
   # save to it (OWN_CACHE_SAVE below), so a pull request cannot put
   # artifacts in front of main's builds.
   pull_request:
-    paths: [os/**, '!os/**/*.md', .github/workflows/base.yml, .github/workflows/integrity.yml, .github/workflows/accounts.yml, .github/workflows/updates.yml, .github/workflows/lab.yml, .github/workflows/dev.yml, .github/workflows/variant-publish.yml]
+    paths: [os/**, '!os/**/*.md', '!os/video-translator/**', .github/workflows/base.yml, .github/workflows/integrity.yml, .github/workflows/accounts.yml, .github/workflows/updates.yml, .github/workflows/lab.yml, .github/workflows/dev.yml, .github/workflows/variant-publish.yml]
   workflow_dispatch:
     inputs:
       kernel:
@@ -199,136 +200,11 @@ jobs:
     timeout-minutes: 5
     steps:
     - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-    # The services checker against its planted faults (T213), as a user
-    # (an unreadable folder) and as root (a device node, a file capability).
-    - &src-services-checker
-      name: Self-test of the services checker
-      run: |
-        python3 -I os/tools/service-check-test
-        sudo python3 -I os/tools/service-check-test
-    # What the images no longer carry (T322): the check of it against
-    # made-up roots, a good one and each fault.
-    - &src-image-absent
-      name: Self-test of os/tools/image-absent
-      run: python3 -I os/tools/image-absent self-test
-    # The absence list's own check (os/tools/product-absent, task T257): it
-    # must pass a clean image and fail on a listed element carried, on a
-    # failed listing and on a listed name that is not an element.
-    - &src-product-absence-check
-      name: Self-test of the product absence check
-      run: os/tools/product-absent self-test
-    # Which keepers of the machine's secret an image carries (T260): each
-    # case must fail on a made-up root, a good one of each kind must pass.
-    - &src-keepers-check
-      name: Self-test of os/tools/keepers-check
-      run: python3 -I os/tools/keepers-check self-test
-    # How long the keys of other people's app sources last (task T1172), on
-    # made-up keys; the image's own are read further down.
-    - &src-key-days
-      name: Self-test of os/tools/key-days
-      run: python3 -I os/tools/key-days self-test
-    # The moving tag's decisions on each case (task T214), with no registry.
-    - &src-lab-tag
-      name: Self-test of os/tools/lab-tag
-      run: os/tools/lab-tag self-test
-    # The version helper and the label rewrite of sealing (task T325).
-    - &src-version-helper-and-oci-labels
-      name: Self-test of the version helper and os/tools/oci-labels
-      run: |
-        python3 -I os/files/update/rouge_version.py self-test
-        python3 -I os/tools/oci-labels self-test
-    # Every element of ours is in a cache list, or of a kind that is not
-    # cached on purpose (task T411): one that is in none is built again in
-    # every run and nobody sees it. And in a group of the reproducibility
-    # check, or named as not compared (task T264): one that is in none would
-    # never be compared, and nobody would know.
-    - &src-every-element-is-in-own-elements
-      name: Every element is in os/tools/own-elements
-      run: |
-        os/tools/own-elements self-test
-        os/tools/own-elements check
-    # Every license or notice file and every lock file of the repository has
-    # its line in settings-notices.toml (Kit's T1595; kit/docs/notices.md).
-    # Here only: it reads the repository, not an image.
-    - name: Every license notice is on the list that Settings shows
-      run: python3 -I kit/tests/ci/notices.py --files
-    # The comparison of the reproducibility check (repro.yml), on made-up
-    # files, archives and images.
-    - &src-build-again
-      name: Self-test of os/tools/build-again
-      run: python3 -I os/tools/build-again self-test
-    # The desktop entries' check's refused kinds (task T576): its verdict on
-    # made-up entries, with no image; the image's own run is further down.
-    - &src-desktop-entries-check
-      name: Self-test of os/tools/desktop-entries-check
-      run: python3 -I os/tools/desktop-entries-check self-test
-    # The kinds no app opens by a click (task T576): the rule and the check
-    # on made-up databases; the images' own run is further down.
-    - &src-not-opened-kinds
-      name: Self-test of os/tools/not-opened-kinds
-      run: python3 -I os/tools/not-opened-kinds self-test
-    # The Flatpak ceiling's lint (task T277): its verdict on each case.
-    - &src-flatpak-ceiling-lint
-      name: Self-test of os/tools/flatpak-ceiling-lint
-      run: python3 -I os/tools/flatpak-ceiling-lint self-test
-    # What the compositor offers, the list against its table at the pinned
-    # commit, which is fetched (task T611; os/docs/apps.md).
-    - &src-offered-globals
-      name: The list of what the compositor offers is its table
-      run: |
-        python3 -I os/tools/offered-globals-check self-test
-        python3 -I os/tools/offered-globals-check
-    # rouge-install's decisions on each case, with no disk (task T214).
-    - &src-rouge-install
-      name: Unit tests of rouge-install
-      run: python3 os/tests/rouge-install-unit.py
-    # The installer's service and the stick's mode, with no disk (T1561).
-    - &src-rouge-installer
-      name: Unit tests of the installer's service
-      run: python3 os/tests/rouge-installer-unit.py
-    # Every part of the accounts test has its row in the one table that
-    # accounts.yml asks (task T1498).
-    - &src-accounts-table
-      name: Every part of the accounts test has a row in its table
-      run: python3 os/tests/accounts.py check
-    # What main may take from a branch's run instead of compiling it (task
-    # T1491): each condition broken once.
-    - &src-kit-module
-      name: Self-test of os/tools/kit-module
-      run: python3 -I os/tools/kit-module self-test
-    # The dev image's publishing and start check (D189, task T214): where it
-    # may write, the index, what is pruned; what a clean start is.
-    - &src-dev-publish
-      name: Self-test of os/tools/dev-publish
-      run: python3 -I os/tools/dev-publish self-test
-    # The Mac's published image holds no firmware of Apple's or of its radio
-    # chips' maker (D186, task T1877), on made-up images.
-    - &src-mac-firmware-check
-      name: Self-test of os/tools/mac-firmware-check
-      run: python3 -I os/tools/mac-firmware-check self-test
-    - &src-dev-start-py
-      name: Self-test of os/tests/dev-start.py
-      run: python3 -I os/tests/dev-start.py self-test
-    # rouge-update's decisions (task T262): what bootc adds up, the refusal
-    # said for a person, the order of its steps.
-    - &src-rouge-update
-      name: Self-test of rouge-update
-      run: python3 -I os/files/update/rouge-update self-test
-    # The initramfs guard's verdict on a made-up initramfs (task T358).
-    - &src-initramfs-check
-      name: Self-test of os/tools/initramfs-check
-      run: python3 -I os/tools/initramfs-check self-test
-    # Sealing refuses a kernel whose relink kit the tools lack (task T397).
-    - &src-seal-image
-      name: Self-test of os/tools/seal-image's refusal
-      run: os/tools/seal-image-test
-    # The comparison of a unit's locks with its process (test G22, task
-    # T1692), over made-up mountinfo and status texts.
-    - &src-unit-locks
-      name: Self-test of os/tests/unit-locks-guest.py
-      run: python3 -I os/tests/test_unit_locks.py
-    - name: The services' units and users, as the repository holds them
-      run: python3 -I os/tools/service-check sources
+    # Every check that needs no image, side by side (task T2110). The script
+    # is the list of them, and the same command is run before a push.
+    - &src-check-sources
+      name: Checks of the sources (os/tools/check-sources)
+      run: python3 -I -B os/tools/check-sources
 
   # One job per architecture, so that the x86_64 tests start as soon as the
   # x86_64 image is built; a failed aarch64 image still fails the run. The
@@ -440,6 +316,19 @@ jobs:
         path: own-cache-kitbuild
         key: ${{ env.KIT_TOOLS_KEY }}
         restore-keys: own-${{ matrix.arch }}-kitbuild-
+    - name: Name the large elements' cache entry
+      if: env.OWN_CACHE == 'true'
+      run: os/tools/ci-blobs-key ${{ matrix.arch }} ${KERNEL} ${ACCOUNTS_SERVICE} | tee -a "$GITHUB_ENV"
+    # The large elements (firmware, Nvidia's user space), which almost no
+    # branch changes: main's entry serves all of them (task T2107).
+    - name: Restore our large elements from GitHub's cache
+      if: env.OWN_CACHE == 'true'
+      id: blobs-cache
+      uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: own-cache-blobs
+        key: ${{ env.BLOBS_KEY }}
+        restore-keys: own-${{ matrix.arch }}-blobs-
     - name: Restore our other elements from GitHub's cache
       if: env.OWN_CACHE == 'true'
       id: own-cache
@@ -508,8 +397,9 @@ jobs:
       env:
         GH_TOKEN: ${{ github.token }}
       run: |
-        # The history, without files: which heads main merged.
-        git fetch -q --no-tags --filter=tree:0 --depth=300 origin "${GITHUB_SHA}" || true
+        # The history and its folders, without files: which heads main merged,
+        # and what each commit of theirs had.
+        git fetch -q --no-tags --filter=blob:none --depth=300 origin "${GITHUB_SHA}" || true
         os/tools/kit-module take ${{ matrix.arch }} "${KIT_KEY}" own-cache-kit | tee out/kit-module.txt
     - name: Import the cache
       if: env.OWN_CACHE == 'true'
@@ -519,6 +409,7 @@ jobs:
         sudo -E os/tools/own-cache import own-cache-node
         sudo -E os/tools/own-cache import own-cache-kit
         sudo -E os/tools/own-cache import own-cache-kitbuild
+        sudo -E os/tools/own-cache import own-cache-blobs
         sudo -E os/tools/own-cache import own-cache
         sudo -E os/tools/own-cache import fdsdk-cache
         sudo -E os/tools/own-cache import fdsdk-all-cache
@@ -531,6 +422,7 @@ jobs:
         cat out/kit-module.txt >> out/cache-${{ matrix.arch }}.txt 2>/dev/null || true
         echo "kitbuild_cache_hit=${{ steps.kitbuild-cache.outputs.cache-matched-key || 'none' }}" | tee -a out/cache-${{ matrix.arch }}.txt
         echo "own_cache_hit=${{ steps.own-cache.outputs.cache-matched-key || 'none' }}" | tee -a out/cache-${{ matrix.arch }}.txt
+        echo "blobs_cache_hit=${{ steps.blobs-cache.outputs.cache-matched-key || 'none' }}" | tee -a out/cache-${{ matrix.arch }}.txt
     # The product images' absence list (os/files/product-absent, task T257):
     # before anything builds, so a mistake costs seconds. BuildStream lists
     # each product image's full dependencies; a listed element in one, a
@@ -679,8 +571,25 @@ jobs:
         # Run again, up to three attempts in all, when it failed while
         # fetching sources: what was fetched, pulled and built is kept
         # (bst-fetch-retry; run 50210484107 failed on one crate, task T138).
-        sudo -E os/tools/bst-fetch-retry $BST --builders 2 build ${PRODUCT_IMAGES} oci/test/image.bst rouge/seal-tools.bst delivery/repo.bst rouge/esp-pieces.bst
+        sudo -E os/tools/bst-fetch-retry $BST --builders 2 build ${PRODUCT_IMAGES} oci/test/image.bst rouge/seal-tools.bst delivery/repo.bst delivery/app-store-catalog-reader.bst rouge/esp-pieces.bst rouge/compositor.bst test/compositor-hooks.bst
         echo "BUILD_SECONDS=$(( $(date +%s) - t0 ))" >> "$GITHUB_ENV"
+    # The compositor for people holds none of the checks' options and variables
+    # (T1915, T1995), read in the stripped program itself; the TEST image's
+    # build must be refused by the same reading, or the check sees nothing.
+    - name: The compositor for people holds nothing of the tests
+      run: |
+        for e in "people rouge/compositor.bst" "hooks test/compositor-hooks.bst"; do
+          set -- $e
+          sudo rm -rf os/.compositor-$1
+          sudo -E $BST artifact checkout --deps none --directory /src/.compositor-$1 $2
+        done
+        sudo os/tools/product-absent program os/.compositor-people/usr/libexec/rouge-compositor
+        if sudo os/tools/product-absent program os/.compositor-hooks/usr/libexec/rouge-compositor > /tmp/hooks-program 2>&1; then
+          echo "product-absent passed the build with the checks' hooks" >&2; exit 1
+        fi
+        cat /tmp/hooks-program
+        grep -q "holds --control" /tmp/hooks-program && grep -q "holds ROUGE_COMPOSITOR_TEST_" /tmp/hooks-program
+        sudo rm -rf os/.compositor-people os/.compositor-hooks
     # After a build step that failed or ran out of time, and before anything
     # reads BuildStream's cache: BuildStream runs as root, under sudo, in a
     # container, and the runner's signals go to the step's shell (GitHub's
@@ -744,23 +653,40 @@ jobs:
     # no run's key matches exactly. The next run restores it by prefix (the
     # newest entry first), builds the rest and saves the whole under the
     # exact key (task T567).
+    # The large elements' entry: saved only whole (an entry cannot be changed,
+    # so a part of it would stay).
+    - name: Export our large elements for GitHub's cache
+      id: blobs-export
+      if: steps.build.outcome != 'skipped' && !cancelled() && env.OWN_CACHE_SAVE == 'true' && steps.blobs-cache.outputs.cache-hit != 'true'
+      run: |
+        mapfile -t blobs < <(os/tools/own-elements ${{ matrix.arch }} ${KERNEL} ${ACCOUNTS_SERVICE} blobs)
+        sudo -E os/tools/own-cache export own-cache-blobs ${{ matrix.arch }} "${blobs[@]}" -- --option kernel ${KERNEL} --option accounts ${ACCOUNTS_SERVICE} | tail -3
+        sudo chown -R "$(id -u)" own-cache-blobs 2>/dev/null || true
+        if [ -e own-cache-blobs.whole ]; then os/tools/ci-has-artifacts SAVE_BLOBS own-cache-blobs; fi
+        { du -sh own-cache-blobs 2>/dev/null || true; } | tee -a out/cache-${{ matrix.arch }}.txt
+    - uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      id: save-blobs
+      if: steps.blobs-export.outcome == 'success' && !cancelled() && env.OWN_CACHE_SAVE == 'true' && env.SAVE_BLOBS == 'true'
+      with:
+        path: own-cache-blobs
+        key: ${{ env.BLOBS_KEY }}
     - name: Save our elements to GitHub's cache
       id: own-export
       if: steps.build.outcome != 'skipped' && !cancelled() && env.OWN_CACHE_SAVE == 'true'
       run: |
         part=-partial-${{ github.run_id }}-${{ github.run_attempt }}
-        # Whole: a build that succeeded, or every element listed cached
-        # (own-cache's list of the keys it exported, one a line).
-        whole() { [ "${{ steps.build.outcome }}" = success ] || [ "$(sudo cat "$BST_CACHE/own-cache-keys" | wc -l)" -eq "$1" ]; }
+        # Whole: every element listed was copied whole (own-cache says so),
+        # whatever the build's outcome.
+        whole() { [ -e "$1.whole" ]; }
         # The list lives in os/tools/own-elements, shared with repro.yml.
         mapfile -t own < <(os/tools/own-elements ${{ matrix.arch }} ${KERNEL} ${ACCOUNTS_SERVICE} cache)
         sudo -E os/tools/own-cache export own-cache ${{ matrix.arch }} "${own[@]}" -- --option kernel ${KERNEL} --option accounts ${ACCOUNTS_SERVICE} | tail -3
-        if whole ${#own[@]}; then k=$OWN_KEY; else k=$OWN_KEY$part; fi
+        if whole own-cache; then k=$OWN_KEY; else k=$OWN_KEY$part; fi
         echo "own_key=$k" | tee -a out/cache-${{ matrix.arch }}.txt >> "$GITHUB_OUTPUT"
         if [ "${KERNEL}" = rouge ]; then
           mapfile -t kern < <(os/tools/own-elements ${{ matrix.arch }} ${KERNEL} ${ACCOUNTS_SERVICE} kernel)
           sudo -E os/tools/own-cache export own-cache-kernel ${{ matrix.arch }} "${kern[@]}" -- --option kernel rouge | tail -3
-          if whole ${#kern[@]}; then k=$KERNEL_KEY; else k=$KERNEL_KEY$part; fi
+          if whole own-cache-kernel; then k=$KERNEL_KEY; else k=$KERNEL_KEY$part; fi
           echo "kernel_key=$k" | tee -a out/cache-${{ matrix.arch }}.txt >> "$GITHUB_OUTPUT"
         fi
         sudo chown -R "$(id -u)" own-cache own-cache-kernel 2>/dev/null || true
@@ -874,7 +800,7 @@ jobs:
     # its step, and then every later run builds again: so each save is
     # checked, and a refused one shows as a warning and in cache-ARCH.txt.
     # The older entries of each family on this ref are then deleted, so that
-    # the cache stays within its 10 GB (task T084). Never fails the job.
+    # the cache stays within its limit (task T084). Never fails the job.
     - name: Check the saves and prune older entries of GitHub's cache
       if: always() && env.OWN_CACHE_SAVE == 'true'
       continue-on-error: true
@@ -883,13 +809,19 @@ jobs:
       run: |
         f=out/cache-${{ matrix.arch }}.txt; a=${{ matrix.arch }}
         if [ "${{ steps.save-own.outcome }}" = success ]; then os/tools/gh-cache check "${{ steps.own-export.outputs.own_key }}" own_cache | tee -a $f; fi
+        if [ "${{ steps.save-blobs.outcome }}" = success ]; then os/tools/gh-cache check "$BLOBS_KEY" blobs_cache | tee -a $f; fi
         if [ "${{ steps.save-kernel.outcome }}" = success ]; then os/tools/gh-cache check "${{ steps.own-export.outputs.kernel_key }}" kernel_cache | tee -a $f; fi
         if [ "${{ steps.save-node.outcome }}" = success ]; then os/tools/gh-cache check "$NODE_KEY" node_cache | tee -a $f; fi
         if [ "${{ steps.save-kit.outcome }}" = success ]; then os/tools/gh-cache check "$KIT_KEY" kit_cache | tee -a $f; fi
         if [ "${{ steps.save-kitbuild.outcome }}" = success ]; then os/tools/gh-cache check "$KIT_TOOLS_KEY" kitbuild_cache | tee -a $f; fi
         if [ "${{ steps.save-fdsdk.outcome }}" = success ]; then os/tools/gh-cache check "$FDSDK_KEY-run-${{ github.run_id }}-${{ github.run_attempt }}" fdsdk_cache | tee -a $f; fi
         if [ "${{ steps.save-fdsdk-all.outcome }}" = success ]; then os/tools/gh-cache check "$FDSDK_ALL_KEY-run-${{ github.run_id }}-${{ github.run_attempt }}" fdsdk_all_cache | tee -a $f; fi
-        os/tools/gh-cache prune "own-$a-${KERNEL}-${ACCOUNTS_SERVICE}-" 2
+        # A branch keeps one entry of our elements, main two (T2107): not in
+        # a cancelled run, and nothing without the name this run used.
+        if [ "${{ job.status }}" != cancelled ]; then
+          os/tools/gh-cache one "own-$a-${KERNEL}-${ACCOUNTS_SERVICE}-" "${{ steps.own-export.outputs.own_key }}"
+        fi
+        os/tools/gh-cache prune "own-$a-blobs-" 2
         os/tools/gh-cache prune "own-$a-kernel-" 2
         os/tools/gh-cache prune "own-$a-node-" 2
         os/tools/gh-cache prune "own-$a-kit-" 2
@@ -1148,6 +1080,7 @@ jobs:
         # what this job built.
         sudo -E $BST show --deps all --format '%{full-key} %{name}' oci/test/image.bst rouge/seal-tools.bst | sort -u > /tmp/test-keys
         echo "test_elements=$(wc -l < /tmp/test-keys)" | tee -a out/cache-products-x86_64.txt
+        os/tools/ci-blobs-key x86_64 ${KERNEL} ${ACCOUNTS_SERVICE} | tee -a "$GITHUB_ENV"
     # One call to the API every 20 seconds with the job's token, until the
     # image job has passed its step that checks its saves (or has ended).
     # The image job's name and that step's name are read here: a change to
@@ -1202,6 +1135,16 @@ jobs:
         path: own-cache-kit
         key: ${{ env.KIT_KEY }}
         restore-keys: own-x86_64-kit-
+    # The large elements (firmware, Nvidia's user space), which almost no
+    # branch changes: main's entry serves all of them (task T2107).
+    - name: Restore our large elements from GitHub's cache
+      if: env.OWN_CACHE_SAVE == 'true'
+      id: blobs-cache
+      uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: own-cache-blobs
+        key: ${{ env.BLOBS_KEY }}
+        restore-keys: own-x86_64-blobs-
     - name: Restore our other elements from GitHub's cache
       if: env.OWN_CACHE_SAVE == 'true'
       id: own-cache
@@ -1244,7 +1187,7 @@ jobs:
       if: env.OWN_CACHE_SAVE == 'true'
       run: |
         t0=$(date +%s)
-        for d in own-cache-kernel own-cache-node own-cache-kit own-cache fdsdk-cache-new fdsdk-all-cache-new; do sudo -E os/tools/own-cache import $d; done
+        for d in own-cache-kernel own-cache-node own-cache-kit own-cache-blobs own-cache fdsdk-cache-new fdsdk-all-cache-new; do sudo -E os/tools/own-cache import $d; done
         {
           echo "cache_import_seconds=$(( $(date +%s) - t0 ))"
           echo "own_cache_hit=${{ steps.own-cache.outputs.cache-matched-key || 'none' }} exact=${{ steps.own-cache.outputs.cache-hit || 'false' }}"
@@ -1501,7 +1444,7 @@ jobs:
         mapfile -t kern < <(os/tools/own-elements aarch64 ${KERNEL} ${ACCOUNTS_SERVICE} kernel "${VARIANT}")
         sudo -E os/tools/own-cache export own-cache-vkernel aarch64 "${kern[@]}" -- --option kernel ${KERNEL} --option variant "${VARIANT}" | tail -3
         k=$VARIANT_KERNEL_KEY
-        if [ "${{ steps.build.outcome }}" != success ] && [ "$(sudo cat "$BST_CACHE/own-cache-keys" | wc -l)" -ne "${#kern[@]}" ]; then
+        if [ ! -e own-cache-vkernel.whole ]; then
           k=$k-partial-${{ github.run_id }}-${{ github.run_attempt }}
         fi
         echo "vkernel_key=$k" | tee -a out/cache-variant.txt >> "$GITHUB_OUTPUT"
@@ -1694,30 +1637,7 @@ jobs:
     - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
     # What needs no image: the same steps as in "lint (sources)", which says
     # a fault in the run's first minute.
-    - *src-services-checker
-    - *src-image-absent
-    - *src-product-absence-check
-    - *src-keepers-check
-    - *src-key-days
-    - *src-lab-tag
-    - *src-version-helper-and-oci-labels
-    - *src-every-element-is-in-own-elements
-    - *src-build-again
-    - *src-desktop-entries-check
-    - *src-not-opened-kinds
-    - *src-flatpak-ceiling-lint
-    - *src-offered-globals
-    - *src-rouge-install
-    - *src-rouge-installer
-    - *src-accounts-table
-    - *src-kit-module
-    - *src-dev-publish
-    - *src-mac-firmware-check
-    - *src-dev-start-py
-    - *src-rouge-update
-    - *src-initramfs-check
-    - *src-seal-image
-    - *src-unit-locks
+    - *src-check-sources
     - name: Prepare runner
       run: |
         echo "JOB_START=$(date +%s)" >> "$GITHUB_ENV"
@@ -1763,7 +1683,8 @@ jobs:
         products=rouge; [ -n "${NVIDIA_IMAGE:-}" ] && products="rouge rouge-nvidia"
         echo "PRODUCTS=$products" >> "$GITHUB_ENV"
         for v in $products rouge-test; do
-          sudo LAYERKEEP_REPORT=out/layerkeep-$v.json os/tools/load-image in/$v-${{ matrix.arch }}.oci.tar.zst localhost/$v:${{ matrix.arch }}
+          packed=; [ "$v" = rouge-test ] || packed=out/packed-$v.json  # the size limits' (T2110)
+          sudo LAYERKEEP_REPORT=out/layerkeep-$v.json PACKED_MANIFEST=$packed os/tools/load-image in/$v-${{ matrix.arch }}.oci.tar.zst localhost/$v:${{ matrix.arch }}
         done
         sudo chown "$(id -u)" out/layerkeep-*.json
     - name: Lint and measure
@@ -2155,6 +2076,22 @@ jobs:
           fi
           echo "fonts_$v: $fonts" | tee -a out/image-${{ matrix.arch }}.txt
         done
+    # The languages of the first release (D262, T172): a font for a text in
+    # each, in its own shapes, and its regions, in every image. The same
+    # questions with Noto CJK taken away must fail for Chinese and Korean.
+    - name: Languages of each image
+      run: |
+        ask() { sudo podman run --rm --network none -v "$PWD/os/tests/languages-guest.sh:/run/languages.sh:ro" localhost/$1:${{ matrix.arch }} bash -c "$2 bash /run/languages.sh"; }
+        for v in $PRODUCTS rouge-test; do
+          ask $v "" > languages.txt || { echo "$v: a language of the first release:" >&2; grep -v "^ok" languages.txt >&2; exit 1; }
+          sed "s/^/languages_$v: /" languages.txt | tee -a out/image-${{ matrix.arch }}.txt
+        done
+        if ask rouge-test "rm /usr/share/fonts/noto/Noto*CJK*;" > languages.txt; then
+          echo "the check of languages passes without the fonts for Chinese and Korean" >&2; exit 1
+        fi
+        for l in zh-cn ko; do
+          [ "$(grep -c "^BAD.font.$l" languages.txt)" = 3 ] || { echo "without its fonts $l is not told:" >&2; cat languages.txt >&2; exit 1; }
+        done
     # What our user space needs from a kernel, asked of the configuration our
     # kernel was built with (os/tools/kernel-check over
     # kernel-required-options). freedesktop-sdk's kernel (by hand only) is
@@ -2245,6 +2182,25 @@ jobs:
           fi
           echo "play_set_absent_$v=yes" | tee -a out/image-${{ matrix.arch }}.txt
         done
+    # The size limits of the product images (task T2110,
+    # os/files/image-size-limits), last so that every other check has spoken.
+    # Over a limit, the growths are against the lists in the report of main's
+    # newest green run, when it can be fetched.
+    - name: Size limits of the product images
+      env:
+        GH_TOKEN: ${{ github.token }}
+      run: |
+        arch=${{ matrix.arch }}
+        run=$(gh run list -R "$GITHUB_REPOSITORY" --workflow base.yml --branch main --event push --status success --limit 1 --json databaseId --jq '.[0].databaseId') || run=
+        [ -z "$run" ] || gh run download "$run" -R "$GITHUB_REPOSITORY" -n report-lint-$arch -D /tmp/before || echo "no list of main's to compare with"
+        failed=
+        for v in $PRODUCTS; do
+          usr=$(sudo podman run --rm --network none localhost/$v:$arch du -xsm /usr | cut -f1)
+          python3 -I os/tools/image-size-check check --limits os/files/image-size-limits --image $v --arch $arch --usr "$usr" \
+            --manifest out/packed-$v.json --elements out/layerkeep-own-$v-$arch.txt --before /tmp/before/layerkeep-own-$v-$arch.txt ${run:+--before-run "$run"} \
+            | tee -a out/image-$arch.txt || failed=1
+        done
+        [ -z "$failed" ] || exit 1
     - name: Record time and disk
       if: always()
       run: |
@@ -2590,6 +2546,10 @@ jobs:
           "$(cat release/rouge-dev-x86_64.digest)" "$(cat release/rouge-dev-aarch64.digest)" | tee -a out/sign.txt
         rm -rf "$k/private"
         verify | tee -a out/sign.txt
+        # And as the updater reads it, both architectures (task T2108).
+        printf '[[registry]]\nlocation = "localhost:5000"\ninsecure = true\n' \
+          | sudo tee /etc/containers/registries.conf.d/zz-rehearsal.conf > /dev/null
+        os/tools/update-look "localhost:5000/rouge-dev:$SHA" "$VERSION" | tee -a out/sign.txt
         { echo '### The signature'; echo '```'; cat out/sign.txt; echo '```'; } >> out/summary.md
     # Task T1489: before `latest` moves. A list that names a version that is
     # not published, or drops one that `latest` has, stops the job here.

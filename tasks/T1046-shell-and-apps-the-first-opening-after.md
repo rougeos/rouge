@@ -5,8 +5,7 @@ status: in-progress
 owner: t389-perf
 area: kit
 created: 2026-12-23
-updated: 2026-12-24T06:36Z
-blocked: the readings on the test PC (T808, step 5) and on the laptop, each with the three folders of kept programs removed
+updated: 2026-12-28T03:50Z
 ---
 
 ## Goal
@@ -66,3 +65,8 @@ This waits for T808's step 5. A real graphics card compiles its own programs, an
   - kept: 18.0 to 38.3, the middle one 23.3. The aim was 100 ms with them removed.
   - The desktop's program draws its own first frame later with them removed: 478 ms after its start against 190 (middle values). The whole start of the session took about 2.9 s both ways.
   - Still open on the laptop: how long the bar stands still, and the lock screen. The test PC's reading is to come.
+- 2026-12-27T21:45Z blocked: The readings on the test PC, with T2213's pack, and on the laptop.
+- 2026-12-28T03:50Z Read on one of the two real machines, from the base's fifteenth image, the launcher's key to its picture, five and five in turn: with the kept programs removed the first opening takes long enough to be noticed; with them kept it does not. The letter typed after it is the same both ways.
+  - So the task goes on: what is compiled ahead, when, and at what cost (items 3 to 5).
+  - The lock screen's first opening was not read.
+- 2026-12-28T03:50Z unblocked

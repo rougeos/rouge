@@ -1,0 +1,50 @@
+# Puts the questions about what an app may do to the person, and tells the
+# starts that wait (os/services/permissions/README.md). From the skeleton of a
+# per-user service (os/services/example, rouge-example-user.service). Where it
+# differs, a comment says why.
+[Unit]
+Description=Questions about what an app may do
+Documentation=https://github.com/rougeos/rouge/blob/main/os/services/permissions/README.md
+Requires=rouge-permissions.socket
+# Who an app is from. Without it the question names what is not known.
+Wants=rouge-apps.socket
+After=rouge-permissions.socket rouge-apps.socket
+# Tried again for ever, one second apart: with systemd's own limit a service
+# that died five times would take its socket with it until the next sign-in.
+StartLimitIntervalSec=0
+
+[Service]
+ExecStart=/usr/libexec/rouge-permissions/rouge-permissions
+UMask=0077
+NoNewPrivileges=yes
+# The user manager runs these in a user namespace of their own.
+ProtectSystem=strict
+# The run folder is read-only but for what the unit names.
+ReadOnlyPaths=/run
+# Of the person's: the folder with the socket of rouge-apps, and nothing else.
+# It keeps nothing: the answers are kept by rouge-answers, under /run.
+ProtectHome=tmpfs
+BindReadOnlyPaths=-%t/rouge-apps
+PrivateTmp=yes
+PrivateDevices=yes
+PrivateNetwork=yes
+RestrictAddressFamilies=AF_UNIX
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+RestrictNamespaces=yes
+RestrictRealtime=yes
+LockPersonality=yes
+MemoryDenyWriteExecute=yes
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+SystemCallFilter=~@privileged @resources @aio
+SystemCallErrorNumber=EPERM
+LimitCORE=0
+Environment=MALLOC_ARENA_MAX=1
+MemoryMax=32M
+MemorySwapMax=0
+# The threads that serve its callers, made at the start, and the accepting one.
+TasksMax=49
+Restart=on-failure
+RestartSec=1

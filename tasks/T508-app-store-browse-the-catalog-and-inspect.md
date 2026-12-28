@@ -2,10 +2,10 @@
 id: T508
 title: App store — Browse the catalog and inspect an app’s permissions
 status: in-progress
-owner: apps-t508
+owner: apps-coordinator
 area: apps
 created: 2026-12-22
-updated: 2026-12-27T13:14Z
+updated: 2026-12-28T02:51Z
 blocked: Waiting for the owner to review Software iteration 5, including Back focus and download progress.
 waiting: the owner
 parent: T118
@@ -273,3 +273,9 @@ Start with a real catalog entry and its permissions. Work with OS on installatio
 - 2026-12-27T13:14Z I reviewed Discover, Education, the ten student picks, the equal Library columns, Updates and both widths of the screenshot dialog at e3225d063. I drew the revised narrow dialog independently. All four edges fit. The automatic example shows a spinner and 44% next to Tally.
   - Back now requests focus on the restored page. Real keyboard focus, resizing and input still need review. The listings, charts and updates are examples.
 - 2026-12-27T13:14Z blocked: Waiting for the owner to review Software iteration 5, including Back focus and download progress.
+- 2026-12-27T13:14Z The narrow screenshot dialog now fits with space on all sides. Updates uses the Kit spinner, with a percentage when the size is known.
+  - The scoped type check passed. All 15 Software entries and eight additional design states drew in both themes.
+  - The screenshot viewer was drawn in place for sizing. Live modal behavior and focus after Back still need review in the running preview.
+- 2026-12-27T22:36Z T2232 reproduced loss of 26 generated rows and the completion record in a private cleanup trial. The two search views can agree that a source is gone while one inventory still lists it. Before queuing removal and at the write, use the full current inventories and catalog observations. The current app has no such removal writer.
+- 2026-12-28T01:49Z T2275 found wording for the next design round. An update can repair the web engine without changing the app version. Say ‘Quit and reopen the app to use the update.’ The existing preview remains unchanged.
+- 2026-12-28T02:51Z assigned: apps-coordinator

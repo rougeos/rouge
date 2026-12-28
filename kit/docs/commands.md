@@ -91,6 +91,9 @@ const StarHandler: FC<StarHandlerProps> = props => {
 };
 ```
 
+A menu about the rows of a table inside takes a function, called with their keys
+([lists.md](lists.md), "A menu for the rows"): `items={(rows) => [item(Remove, { input: rows })]}`.
+
 A control of one's own reads a command through one hook: `useCommand(c)` gives `title`,
 `shortcut` (in the notation, for `Shortcut` and tooltips), `isEnabled`, `isChecked` and
 `invoke(input?)`, all as seen from the control's scope. The complete, running version is the
@@ -405,16 +408,24 @@ nothing and reports a `missing-input` error, which the inspect report lists.
   key, the macOS entries apply, and Control is a key of its own, as on a Mac. A text field takes the
   Mac's set of keys. An app learns that it is on our desktop from `XDG_CURRENT_DESKTOP` (the value
   `Rouge`), read once by the native module, which tells the renderer and JavaScript
-  (`isCommandLogo`), and which is there before an app's modules load, so a shortcut written at the
-  top of a module is right too. An app written in Rust sets `WindowSpec::is_command_logo` from
+  (`isCommandLogo`), and which is there before an app's modules load. An app written in Rust sets `WindowSpec::is_command_logo` from
   `is_command_logo`; there is none yet. Option (Alt) with a letter types nothing, as there are no
   characters of Option's own here, and AltGr types as before. Elsewhere on Linux nothing changes. On every platform a letter pressed with the
   logo key types nothing. The shell's global menu bar (D80) draws the key window's menus. The desktop
   prototype does this now for Files and Messages: it makes each app's registry, gives it to its
   window, and draws `CommandMenuBar` from it in the global bar, so the bar, the window's keys and the
   window's own menu row all come from that app's `commands.ts`. The real shell will read the same `cm`
-  document from the core instead of sharing a JavaScript object. The choice of Control here
-  (D257) is not built: [proposals/command-key.md](proposals/command-key.md).
+  document from the core instead of sharing a JavaScript object.
+- **The person's choice on our desktop** (D257): Command, which is the default, or Control, said by
+  the settings portal (`com.rougeos.desktop.keyboard`, `shortcut-key`: `command` or `control`; any
+  other word changes nothing). The renderer's portal worker reads and follows it, so a start waits
+  for nothing: until the answer, the key is Command. A change holds while the app runs: keys, `Shortcut`,
+  menu rows, the published list and `isCommandLogo` all say the new one (`useIsCommandLogo`, or
+  `subscribeCommandLogo` outside a component). A string that an app formatted once and kept, at the
+  top of a module or in state, stays as it was: format a shortcut as it is drawn, or draw
+  `Shortcut`. A portal that answers the first read after more than 10 s is heard at the next change
+  only. A portal that goes and comes back is followed again, but a change made while it was
+  gone is heard only at the next one, as for light and dark.
 
 ## The global menu bar (D80), and a window without one
 

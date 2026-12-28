@@ -1,11 +1,11 @@
 ---
 id: T2062
 title: Apps: a small folder with room of its own, for where the windows are
-status: in-progress
+status: done
 owner: t1632-small-writes
 area: os
 created: 2026-12-27
-updated: 2026-12-27T14:06Z
+updated: 2026-12-27T16:43Z
 parent: T1207
 ---
 
@@ -23,10 +23,10 @@ T1632 tried the ways to do it. The only fast one that kept writing while another
 
 ## Done when
 
-- [ ] A short page says the folder's name, who makes it and when, for our own apps and for apps from the store, and what happens on accounts that exist; Kit and Apps have agreed to it
-- [ ] On an image: with the account filled to the last byte and another program still filling it, an app saves 200 of 200 small changes, while running and after a new start
-- [ ] No snapshot of the account holds the folder, and the other folders of an app are as before
-- [ ] Kit and Apps are told when it is on main
+- [x] A short page says the folder's name, who makes it and when, for our own apps and for apps from the store, and what happens on accounts that exist; Kit and Apps have agreed to it
+- [x] On an image: with the account filled to the last byte and another program still filling it, an app saves 200 of 200 small changes, while running and after a new start
+- [x] No snapshot of the account holds the folder, and the other folders of an app are as before
+- [x] Kit and Apps are told when it is on main
 
 ## Log
 
@@ -49,3 +49,20 @@ T1632 tried the ways to do it. The only fast one that kept writing while another
   - F3, F5, F12 and DL4 passed (Flatpak's folders and a sub-sandbox's variable).
   - The one failure is part CDE's harness (shrinkDied), which e8e2e594c on main mends; this branch is older than it.
   - A program opened by Files gets no ROUGE_RESERVED_DIR.
+- 2026-12-27T15:46Z blocked: Built, read and green on its own branch. It is in the twelfth joint branch (run 52128091572), whose landing is the coordinator's.
+- 2026-12-27T16:27Z On `main` with the twelfth joint branch.
+- 2026-12-27T16:43Z checked: A short page says the folder's name, who makes it and when, for our own apps and for apps from the store, and what happens on accounts that exist; Kit and Apps have agreed to it
+- 2026-12-27T16:43Z checked: On an image: with the account filled to the last byte and another program still filling it, an app saves 200 of 200 small changes, while running and after a new start
+- 2026-12-27T16:43Z checked: No snapshot of the account holds the folder, and the other folders of an app are as before
+- 2026-12-27T16:43Z checked: Kit and Apps are told when it is on main
+- 2026-12-27T16:43Z done
+
+## Result
+
+On `main` with the twelfth joint branch (fc0859799), whose full run was green.
+
+Each app that asks gets `reserved/` in its own folder, named in `ROUGE_RESERVED_DIR`: no history, no copy-on-write, made before the app starts.
+
+On the image, with the account filled to its last byte and another program still filling it, 200 of 200 small changes are saved, while the app runs and after a new start.
+
+Kit and Apps are told. The framework's half is T2063.

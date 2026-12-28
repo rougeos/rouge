@@ -2,7 +2,8 @@
 # that runs as a person may read and ask, first of all Settings (T1813). This
 # file is the truth for names and types. examples.jsonl beside it has one line
 # for each call, each way it can end and each kind of file, with its `stage`
-# where that is not the first. Stages 1 and 2 are built.
+# where that is not the first. Stages 1 to 3 are built, and SetAppDataChanges but
+# for its stage 5.
 #
 # Reading:  /run/rouge/accounts-list/<uid>.json, one List, replaced whole.
 # Asking:   /run/rouge/accounts-ask, one call a connection. Only Confirm comes
@@ -91,11 +92,16 @@ type Account (
   # The sign-in name. It never changes.
   name: string,
 
-  # Absent: not known until this person signs in the next time. Then nothing is
-  # known of their language and keyboard either.
+  # Absent: not known until this person signs in the next time, as for an account
+  # that came back with its folder. Then nothing is known of their languages,
+  # formats and keyboard either, and `name` is all there is to call them by.
   display_name: ?string,
 
   administrator: bool,
+
+  # Whether Files lets them change their own app data (Show App Data). Off for a
+  # new account. Who may change this is said by `may`, not here.
+  app_data_changes: bool,
 
   # From the first step of a sign-in to the last of a sign-out. Absent: not
   # known.
@@ -103,9 +109,10 @@ type Account (
 
   # What the reader may do with this account: change (Change), password
   # (SetPassword), recovery_key (NewRecoveryKey), remove (RemoveOwn for one's
-  # own, Remove for another), administrator (SetAdministrator). On the reader's
-  # own row also: add (Add), a new account. A word is there only once its call
-  # is built.
+  # own, Remove for another), administrator (SetAdministrator), app_data_changes
+  # (SetAppDataChanges): to switch it to what it is not now. On the reader's own
+  # row also: add (Add), a new account. A word is there only once its call is
+  # built.
   may: []string,
 
   # ---- Of the reader's own account only ----
@@ -113,6 +120,13 @@ type Account (
   # What is saved, such as fr_CH.UTF-8. Absent: the computer's holds. A new one
   # holds from the next sign-in: LANG says which one holds now.
   language: ?string,
+
+  # The languages after it that they read, in order. Absent: none.
+  more_languages: ?[]string,
+
+  # The locale of numbers, dates and paper, such as de_CH.UTF-8. Absent: that of
+  # the language. Both hold from the next sign-in, as the language does.
+  formats: ?string,
 
   # What is saved. Absent: the computer's holds. A new one holds at once.
   keyboard: ?Keyboard,
@@ -139,10 +153,13 @@ type Keyboard (
 # nothing else named the revision does too.
 # display_name: 1 to 256 characters, none a control character or a colon.
 # language: "" for the computer's again.
+# more_languages: at most 8, [] for none. They come after a language of one's
+# own: without one, the refusal (value) names language, whichever was sent.
+# formats: "" for those of the language.
 # keyboard: layout "" and variant "" for the computer's again.
 # Of a language and a keyboard only the form is checked, not whether this
 # computer has them.
-method Change(revision: int, display_name: ?string, language: ?string, keyboard: ?Keyboard) -> (revision: int)
+method Change(revision: int, display_name: ?string, language: ?string, more_languages: ?[]string, formats: ?string, keyboard: ?Keyboard) -> (revision: int)
 
 # Stage 2. new_password: 1 to 256 bytes, and not of a recovery key's form.
 method SetPassword(revision: int, password: string, new_password: string) -> (revision: int)
@@ -160,14 +177,30 @@ method NewRecoveryKey(revision: int, password: string) -> (recovery_key: string)
 method Confirm() -> (revision: int)
 
 
+# ---- The app data switch ----
+
+# An administrator sets it for any account, their own too. Anybody else can only
+# switch their own off: to switch it on, or about another account, they are
+# Refused `not_allowed`.
+# No password. What is so already stays, and the revision with it, whichever the
+# call says. To switch it on, the revision has to be the row's, so an old press
+# never undoes a later one that switched it off. To switch it off, any will do.
+# Stage 5: anybody may ask to switch their own on. The desktop then asks for an
+# administrator's password, which no call here ever carries, and this call ends
+# when that is over: done, or Refused `declined`. Close the connection to take
+# the question away.
+method SetAppDataChanges(account: string, revision: int, app_data_changes: bool) -> (revision: int)
+
+
 # ---- An administrator's ----
 
 # Stage 4. `name` is the sign-in name. first_password is no proof: it opens the
 # new account the first time, and has the form of a new_password.
 method Add(password: string, name: string, display_name: string, first_password: string, administrator: bool) -> (account: string)
 
-# Stage 3. Another person's account and everything in it. signed_in: whether
-# the page said that they are signed in, and that their session ends with this.
+# Stage 3. Another person's account and everything in it; the caller's own is
+# Refused `value`, `account`. signed_in: whether the page said that they are
+# signed in, and that their session ends with this.
 method Remove(password: string, account: string, revision: int, signed_in: bool) -> ()
 
 # Stage 3. Of any account, the caller's own too.
@@ -182,6 +215,7 @@ method SetAdministrator(password: string, account: string, revision: int, admini
 #   changed: the account has changed or is gone: read the file again
 #   wrong: `password` is not right; the next try in `seconds`, 0 for at once
 #   early: `password` was not looked at; the next try in `seconds`
+#   declined: no administrator said yes to the desktop's question (stage 5)
 #   last_administrator: the computer needs one
 #   signed_in: they are signed in, and the call said they were not
 #   value: `field` cannot be like that

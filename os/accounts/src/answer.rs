@@ -19,6 +19,9 @@ pub const DIR: &str = "/run/rouge/space";
 /// What a session is told of its sign-in (task T1621), one file for each
 /// signed-in account.
 pub const NOTICES: &str = "/run/rouge/notices";
+/// The number of a person's answers about apps, of the service rouge-answers
+/// (task T1733), which is not told when an account signs out or goes.
+pub const ANSWERS: &str = "/run/rouge/answers";
 /// A file whose figures did not change is written again after this long, in
 /// seconds, so that its reader sees it is current.
 const RENEW: u64 = 10;
@@ -427,7 +430,7 @@ pub(crate) fn keep_only(dir: &Path, keep: impl Fn(&str) -> bool) -> Result<(), S
 pub(crate) fn say_once(last: &mut Option<String>, what: &str, dir: &Path, fault: Option<String>) {
     if fault != *last {
         if let Some(f) = &fault {
-            eprintln!("{what}: {}: {f}", dir.display());
+            rouge_peer::log!("{what}: {}: {f}", dir.display());
         }
         *last = fault;
     }
