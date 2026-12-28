@@ -5,7 +5,7 @@ status: in-progress
 owner: apps coordinator
 area: apps
 created: 2026-12-17
-updated: 2026-12-28T02:43Z
+updated: 2026-12-28T07:40Z
 blocked: Waiting for the installed grant in T844, the viewer and PDF delivery in T701 and the gesture review in T643. Verify two documents on the installed desktop.
 ---
 
@@ -124,3 +124,5 @@ Lean: 1
 - 2026-12-27T10:13Z T2023 compared 720 and 864 point page limits for the design trial. Try the same Letter page upright and sideways, then a short work area. Keep the margins outside the measured paper area so they stay fixed when Kit fits the window.
   - Use a timely first page size once. Keep later pages and changes in display density separate from the opening size. Check a late answer and a restored placement too. The packaged helper still rejects PDF in T701.
 - 2026-12-28T02:43Z Use the T1417 packaging candidate with T2020 and T2022 for the installed check. Open two documents at distinct scales with the real T844 read grant, close either one and reopen after the last closes. T643 and T701 remain prerequisites.
+- 2026-12-28T07:40Z Preview reopens a document for each new page or resize. For the T2305 disk trial, keep access to the selected document between reads. Try two documents in one app, close one and read another page of the second.
+  - Check that quitting releases both holds. Losing the drive must never silently reopen a different document with the same name. The installed grant still needs T844.

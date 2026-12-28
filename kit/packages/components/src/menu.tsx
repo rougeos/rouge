@@ -31,6 +31,9 @@ export interface MenuProps {
    *  the menu by itself (PressableContext). */
   readonly trigger: ReactNode;
   readonly onAction: (value: string) => void;
+  /** Told true as the menu opens, and false as it closes, also when it goes from the screen while
+   *  open: for what an app does only while its entries are seen. */
+  readonly onOpenChange?: (isOpen: boolean) => void;
 }
 
 //
@@ -49,12 +52,19 @@ const TriggerBox = tiwi.view`
 
 /** A button that opens a menu of actions below it. */
 export const Menu: FC<MenuProps> = props => {
-  const { label, entries, align = "start", isInitiallyOpen, defaultSubmenu, openRequest, testID, trigger, onAction } = props;
+  const { label, entries, align = "start", isInitiallyOpen, defaultSubmenu, openRequest, testID, trigger, onAction, onOpenChange } = props;
   const [isOpen, setIsOpen] = useState(!!isInitiallyOpen || !!defaultSubmenu);
   // The item chosen as the menu opens: the first that can be, when it was no pointer that opened it.
   const [initial, setInitial] = useState<string>();
   const key = useAnchorKey(testID);
   const box = useRef<any>(null);
+  const tell = useRef(onOpenChange);
+  tell.current = onOpenChange;
+  useEffect(() => {
+    if (!isOpen) return;
+    tell.current?.(true);
+    return () => tell.current?.(false);
+  }, [isOpen]);
   const hold = useHold(box, { open: () => { setInitial(undefined); setIsOpen(true); }, close: () => setIsOpen(false) });
   const openByKey = () => {
     setInitial(entries.filter(isMenuItem).find((i) => !i.isDisabled)?.value);
@@ -90,6 +100,7 @@ export const Menu: FC<MenuProps> = props => {
           drive={hold.drive}
           testID={`${key}-menu`}
           onPick={(v) => { setIsOpen(false); onAction(v); }}
+          onSwitch={onAction}
           onClose={() => setIsOpen(false)}
         />
       ) : undefined}

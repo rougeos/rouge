@@ -9,7 +9,11 @@
     ".": "./src/controlCenter.tsx",
     "./edge": "./src/useDesktopEdge.ts",
     "./levelBar": "./src/levelBar.tsx",
-    "./quickTile": "./src/quickTile.tsx"
+    "./quickTile": "./src/quickTile.tsx",
+    "./useWifi": "./src/useWifi.ts",
+    "./wifiMenu": "./src/wifiMenu.ts",
+    "./wifiModel": "./src/wifiModel.ts",
+    "./wifiTile": "./src/wifiTile.tsx"
   },
   "scripts": {
     "test": "node --test test/*.test.mjs"

@@ -238,7 +238,7 @@
     "H09FjAtE": {
       "source": "Menu bar",
       "where": [
-        "src/topBar.tsx:88"
+        "src/topBar.tsx:89"
       ],
       "state": "draft",
       "translation": "Barra de menus"
@@ -246,10 +246,66 @@
     "uAQUqIoZ": {
       "source": "Status",
       "where": [
-        "src/topBar.tsx:95"
+        "src/topBar.tsx:96"
       ],
       "state": "draft",
       "translation": "Status"
+    },
+    "v05deFvr": {
+      "source": "Network: connected by cable",
+      "where": [
+        "src/wifiStatus.tsx:69"
+      ],
+      "state": "draft",
+      "translation": "Rede: conectado por cabo"
+    },
+    "sOfJHcSj": {
+      "source": "Wi-Fi off",
+      "where": [
+        "src/wifiStatus.tsx:70"
+      ],
+      "state": "draft",
+      "translation": "Wi-Fi desativado"
+    },
+    "8iyPGIh2": {
+      "source": "Wi-Fi, not connected",
+      "where": [
+        "src/wifiStatus.tsx:71"
+      ],
+      "state": "draft",
+      "translation": "Wi-Fi, não conectado"
+    },
+    "bJdN6Lfs": {
+      "source": "Wi-Fi, connecting to {$name}",
+      "where": [
+        "src/wifiStatus.tsx:72"
+      ],
+      "state": "draft",
+      "translation": "Wi-Fi, conectando a {$name}"
+    },
+    "EpsxGw6j": {
+      "source": "Wi-Fi {$name}, no internet connection",
+      "where": [
+        "src/wifiStatus.tsx:73"
+      ],
+      "state": "draft",
+      "translation": "Wi-Fi {$name}, sem conexão com a internet"
+    },
+    "LumNVG5h": {
+      "source": "Wi-Fi {$name}, sign in required",
+      "where": [
+        "src/wifiStatus.tsx:74"
+      ],
+      "state": "draft",
+      "translation": "Wi-Fi {$name}, é necessário fazer login"
+    },
+    "GDOlnowZ": {
+      "source": "Wi-Fi {$name}",
+      "where": [
+        "src/wifiStatus.tsx:75"
+      ],
+      "state": "draft",
+      "translation": "Wi-Fi {$name}"
     }
   }
 }
