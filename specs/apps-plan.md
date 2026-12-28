@@ -1,6 +1,6 @@
 # Apps working plan
 
-**Installed today** — Files can browse Home read-only. The next checks start with a clean installation and use each app the way a person launches it. The [board](14-task-board.md) holds evidence and outstanding work. The [app list](17-first-party-apps.md) records the product scope.
+**Installed today** — The pinned image can browse Home read-only. Files on `main` also supports [New Folder and Rename](16-files-app.md#new-folder-and-rename) in Home on Linux (T634). The [board](14-task-board.md) holds evidence and outstanding work. The [app list](17-first-party-apps.md) records the product scope.
 
 The [lead coordinator](../agents/coordinators.md#lead-coordinator) has the owner’s authority for priorities and approvals (T2284). Apps owns design follow-up, review, verification and landing. T2286 groups related changes and checks into one task and one branch per Kit cycle. Use the [shared listener](../agents/coordinators.md#checking-that-a-listener-wakes-its-session) for actual board and mailbox events.
 
@@ -31,7 +31,7 @@ Kit’s combined run 52210602832 passed. The Files and Software changes are on m
 
 Use the [short CI path](../kit/docs/ci.md#a-change-to-our-apps-alone) for eligible changes under `apps/` (T2287). Apps reviews the unit and screen jobs on arm64 and x86_64 and can [land a green run](../agents/ci.md) directly. Mixed changes and missing compatible builds take the full route. Watch the full run on `main` and fix or revert a failing Apps change immediately.
 
-Connect the approved New Folder and Rename design in T634 to the existing guarded operations in T635 and T1187. Check extension visibility ([D560](../decisions/D560-files-rename-visible-name.md)), conflicts and selection after sorting, then try both actions on generated files in an installed session.
+On the first image with T634, open Files from the strip. In a generated Home, check that creating a folder and renaming one item leave the selection on the right row (T635, T1187). Try a conflicting name and a change of extension ([D560](../decisions/D560-files-rename-visible-name.md)), then move up one row with the keyboard.
 
 Keep the live transfer window, sidebar, stopping a copy, skipped conflicts and completed warnings together in T797 and T856. Revisit interrupted transfers there (T1689). Keep shortcut menus and reordering together in T1690 with T2060. Existing reviews for Open With, views and sidebar size stay in T644, T775 and T875. Wait for the design decision before verifying a visual change.
 
