@@ -2,6 +2,9 @@
 """The question when memory runs out, with our compositor and a stand-in for the base's guard (T2487, T1485):
 the whole way from what the guard says to the order that it gets.
 
+- the program's first frame is told, and the launcher is made with nobody asking, although the compositor
+  shows nothing of the question's surface; the launcher also in a program that makes such a surface with its
+  first picture (apps/shell/test/app/faults.tsx);
 - the question is in the middle of the main screen, which is dimmed around it, and no picture of the screen is
   dimmed without the question in it;
 - a press in the first half second orders nothing, and one after it does;
@@ -16,7 +19,7 @@ What the program alone does is memory.py's; what an app that is paused is sent i
     python3 apps/shell-questions/test/memoryGuarded.py
 
 Each check prints PASS or FAIL with what it saw; the exit status is the number of failures."""
-import os, signal, sys, time
+import json, os, signal, sys, time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 KIT = os.path.abspath(os.path.join(HERE, "..", "..", ".."))
@@ -25,7 +28,7 @@ for folder in ((KIT, "tests", "lib"), (KIT, "packages", "components", "test"), (
 from checks import check, failures  # noqa: E402
 from painter import COMPOSITOR, ask, near, pixel, png_rows, wait_for  # noqa: E402
 from paused import Guard  # noqa: E402
-from launcher import BUNDLE, HELPER, HELPERS, SCREEN, Desktop, ask_ok  # noqa: E402
+from launcher import BUNDLE, FAULTS, HELPER, HELPERS, SCREEN, Desktop, ask_ok  # noqa: E402
 
 SPACE = 57
 SIZE = (672, 640)
@@ -84,6 +87,7 @@ def the_whole_way():
     try:
         up = {"menu bar": bool(wait_for(lambda: d.node("menu-bar-clock"), 30)), "launcher": bool(d.is_ready()), "guard": bool(guard.watched(10))}
         check("memory-guarded.the-piece-names-its-surface", all(up.values()) and "memory = com.rougeos.Shell.memory" in d.piece, {**up, "piece": d.piece[1:]})
+        check("memory-guarded.the-first-frame-is-told", bool(wait_for(lambda: '"event":"first-frame"' in d.text(), 5)), {})
         guard.tell()
         time.sleep(0.5)
         g.plain = g.outside()
@@ -144,6 +148,24 @@ def the_whole_way():
         d.stop("memory-guarded")
 
 
+def beside_one_that_is_never_seen():
+    def prepare(desktop):
+        with open(desktop.at("state.json"), "w") as f:
+            json.dump({"unseen": True}, f)
+        env["FAULTS_STATE"] = desktop.at("state.json")
+
+    env = {}
+    d = Desktop(FAULTS, env, prepare=prepare)
+    try:
+        up = bool(wait_for(lambda: d.node("menu-bar-clock"), 30))
+        time.sleep(1)
+        told = '"event":"first-frame"' in d.text()
+        # (Not told: so the surface is one that the compositor does not show.)
+        check("memory-guarded.the-launcher-waits-for-none-that-is-never-seen", up and not told and bool(d.is_ready()), {"up": up, "first frame told": told, "launcher": d.now()})
+    finally:
+        d.stop("memory-guarded-unseen")
+
+
 def main():
     if not os.path.exists(BUNDLE):
         check("memory-guarded.app", False, f"no bundle at {os.path.relpath(BUNDLE, KIT)} (behaviour.sh builds it)")
@@ -156,6 +178,7 @@ def main():
         check("memory-guarded.system-helper", False, "no system helper, so no app has a name: none at " + ", ".join(HELPERS))
     else:
         the_whole_way()
+        beside_one_that_is_never_seen()
     print(f"{len(failures)} failures", flush=True)
     return len(failures)
 

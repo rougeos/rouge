@@ -2,12 +2,12 @@
 // feed says what is paused, and it alone judges a press: one that began before the question was
 // there does nothing. So nothing here guesses: a row says that it ends once the feed says so.
 //
-// The surface is made once the program's first frame is on the screen, as the launcher's is
+// The surface is made once the display server has the program's first pictures, as the launcher's is
 // (shell-launcher/src/useLauncherSurface.ts). The compositor shows nothing of it before there is a
 // question, and a commit that has one such surface in it is never told as seen: made with the menu bar,
-// it would keep the launcher waiting for ever.
+// the program's first frame would never be told.
 import { useEffect, useState } from "react";
-import { controller, notifyOnNextCommit } from "@rouge-kit/react";
+import { controller, surfacesHanded } from "@rouge-kit/react";
 import { onMemoryOrderRefused, orderOfMemory, sayMemoryDrawn, watchPausedMemory, type PausedMemory } from "@rouge-kit/shell-feed";
 import { apps, useSystemValue } from "@rouge-kit/system";
 import { memoryQuestionView, type MemoryQuestionView, type PausedApp } from "./pausedApps.ts";
@@ -43,20 +43,18 @@ interface Told {
 
 const NOTHING: Told = { paused: undefined, hasEnded: false, isFailed: false };
 
-const firstFrame = notifyOnNextCommit();
-
 //
 // Controller.
 //
 
 export const useMemoryQuestion = controller(function useMemoryQuestion(): MemoryQuestionController {
   const [{ paused, hasEnded, isFailed }, setTold] = useState(NOTHING);
-  const [isFirstSeen, setIsFirstSeen] = useState(false);
+  const [isFirstHanded, setIsFirstHanded] = useState(false);
   const installed = useSystemValue(apps.names);
 
   useEffect(() => {
     let isMounted = true;
-    void firstFrame.then(() => isMounted && setIsFirstSeen(true));
+    void surfacesHanded().then(() => isMounted && setIsFirstHanded(true));
     const tell = (next: PausedMemory | undefined) =>
       setTold(told => next ? { paused: next, hasEnded: told.hasEnded || next.units.some(unit => unit.isEnding), isFailed: told.isFailed && isSameButNumber(told.paused, next) } : NOTHING);
     const watch = watchPausedMemory(tell);
@@ -73,8 +71,8 @@ export const useMemoryQuestion = controller(function useMemoryQuestion(): Memory
   const end = (app: PausedApp) => void orderOfMemory({ end: app.unitIds });
   const resume = () => void orderOfMemory("goOn");
 
-  // A question waits for no other surface: with the screens off no first frame comes.
-  return { isKept: isFirstSeen || question !== undefined, question, isFailed, drawing: paused?.number, drawn: sayMemoryDrawn, end, resume };
+  // A question waits for no other surface.
+  return { isKept: isFirstHanded || question !== undefined, question, isFailed, drawing: paused?.number, drawn: sayMemoryDrawn, end, resume };
 });
 
 //

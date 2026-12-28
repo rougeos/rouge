@@ -3,8 +3,8 @@
 compositor from a piece file as `kit-react shell-piece` writes it. What the compositor does by itself
 is its own check's (desktop/compositor/test/headless-check.py, `launcher`); here is the panel:
 
-- it is ready with nobody asking, and off the screen, and made only once the bar's first frame is on
-  it, as one thread draws both; at the key it is in the middle, whole in its
+- it is ready with nobody asking, and off the screen, and made only once the compositor has the
+  bar's first picture, as one thread draws both; at the key it is in the middle, whole in its
   first picture and with the material as it stays, and the letters typed right after are in its field;
 - Escape takes the text, then the panel, and the window that had the keyboard has it again; the next
   opening starts afresh; nothing is drawn while it is away and nothing changes;
@@ -334,8 +334,8 @@ def as_it_ships():
             if "kit: shell trace " in l:
                 ms, what = l.split("kit: shell trace ", 1)[1].split(" ", 1)
                 at.setdefault(what.split(": Presented")[0].strip(), int(ms))
-        bar, panel = (next((at[w] for w in at if w.startswith(start)), None) for start in ("menu-bar: first frame presented", "launcher: show requested"))
-        check("launcher.made-after-the-bars-first-frame", bar is not None and panel is not None and bar <= panel, {"bar_ms": bar, "panel_ms": panel, "lines": sorted(at.items(), key=lambda i: i[1])[:12]})
+        bar, panel = (next((at[w] for w in at if w.startswith(start)), None) for start in ("every surface has given its picture", "launcher: show requested"))
+        check("launcher.made-after-the-bars-first-picture", bar is not None and panel is not None and bar <= panel, {"bar_ms": bar, "panel_ms": panel, "lines": sorted(at.items(), key=lambda i: i[1])[:12]})
         if not ready:
             print(d.text()[-3000:], flush=True)
             return
