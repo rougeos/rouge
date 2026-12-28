@@ -253,12 +253,11 @@ What a system does not have:
 | Kind | macOS | Rouge's desktop |
 | --- | --- | --- |
 | `context-menu` | its own | its own |
-| `vertical-text` | its own | the arrow (not in our set) |
 | `help`, `progress`, `wait` | the arrow (macOS offers them only privately, and we use no private interface) | its own |
-| `move` | the open hand | the arrow (not in our set) |
-| `cell` | the crosshair | the arrow (not in our set) |
+| `move` | the open hand | its own |
+| `cell` | the crosshair | its own |
 | `nesw-resize`, `nwse-resize` | its own from macOS 15, the crosshair before | its own |
-| `zoom-in`, `zoom-out` | their own from macOS 15, the arrow before | the arrow (not in our set) |
+| `zoom-in`, `zoom-out` | their own from macOS 15, the arrow before | their own |
 | `col-resize`, `row-resize` | their own | the arrows of `ew-resize` and `ns-resize` |
 
 Another Wayland compositor shows its own theme's picture for each shape the app asks for. The

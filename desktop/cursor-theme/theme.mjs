@@ -39,13 +39,19 @@ const SIZES = [24, 36, 48, 72];
 const FRAMES = 16;
 
 // The names a theme answers to, for each of our cursors: the CSS names (cursor-shape's), the
-// older X11 names toolkits try, and the CSS names our set has no drawing for yet, which show the
+// older X11 names toolkits try, and the CSS names without a drawing of their own, which show the
 // near one of ours as the compositor does (desktop/compositor/docs/cursors.md, "Names and the
 // set"). Each name other than the cursor's own is a link to its file.
 const NAMES = {
-  "default": ["left_ptr", "arrow", "top_left_arrow",
-    "cell", "plus", "vertical-text", "move", "dnd-move", "all-scroll", "fleur", "size_all",
-    "zoom-in", "zoom_in", "zoom-out", "zoom_out", "dnd-ask", "all-resize"],
+  // dnd-move is what a toolkit shows while it drags something that will move: the plain arrow,
+  // as on macOS.
+  "default": ["left_ptr", "arrow", "top_left_arrow", "dnd-move"],
+  "cell": ["plus"],
+  "vertical-text": [],
+  "move": ["fleur", "size_all", "all-scroll", "all-resize"],
+  "zoom-in": ["zoom_in"],
+  "zoom-out": ["zoom_out"],
+  "dnd-ask": [],
   "context-menu": [],
   "help": ["question_arrow", "whats_this", "left_ptr_help"],
   "pointer": ["pointing_hand", "hand2", "hand1", "hand"],
