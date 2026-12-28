@@ -4,6 +4,10 @@
 
 use std::{f64::consts::TAU, time::Duration};
 
+/// How long something takes to come, and to go back, as the standard set counts it: at rest after half as
+/// long again.
+pub const IN: f64 = 0.4;
+pub const BACK: f64 = 0.3;
 /// Nearer than this to its place, in points, and that slow, it is there.
 pub const NEAR: f64 = 0.25;
 

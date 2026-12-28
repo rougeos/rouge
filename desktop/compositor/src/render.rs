@@ -220,6 +220,8 @@ pub struct SceneInput<'a> {
     /// The end edge of that area, and what lies beside it (edge.rs): on the
     /// main screen, while there is any.
     pub edge: Option<&'a crate::edge::Edge>,
+    /// Where the dock is while it hides (hiding.rs).
+    pub hiding: &'a crate::hiding::Hiding,
     /// The grips' tints, when shown (grips_show.rs).
     pub grip_tints: &'a crate::grips_show::Tints,
     /// Whether surfaces' materials are blurred (material.rs, blur.rs).
@@ -323,6 +325,7 @@ macro_rules! scene_input {
             corners: &$c.screens[screen].desktop_corners,
             corners_top: $c.corners_top(screen),
             edge: Some(&$c.edge).filter(|e| e.is_drawn() && screen == $c.main_screen()),
+            hiding: &$c.hiding,
             grip_tints: &$c.screens[screen].grip_tints,
             // Off for a failure, the materials stay in the scene, drawn as nothing, so that a
             // blur can be tried again on one (schedule.rs, `Health`).
@@ -2316,8 +2319,10 @@ where
     R::TextureId: Clone + Texture + Send + 'static,
 {
     for l in which {
-        if let Some(geo) = map.layer_geometry(l) {
-            let loc = geo.loc.to_physical_precise_round(scale);
+        if let Some(geo) = map.layer_geometry(l)
+            && let Some(down) = s.hiding.of(l.wl_surface())
+        {
+            let loc = (geo.loc.to_f64() + Point::from((0.0, down))).to_physical_precise_round(scale);
             let app = App::of(l.wl_surface());
             let before = out.len();
             out.extend(l.render_elements::<AppSurface<R>>(r, loc, Scale::from(scale), 1.0).into_iter().map(|e| OutElems::Surface(Counted::new(app, e))));
@@ -3401,6 +3406,7 @@ impl Comp {
         // (Its step before the callbacks: the app draws it in that frame.)
         self.glide_frame(screen);
         self.edge_frame(screen);
+        self.hiding_frame(screen);
         self.row_frame(screen);
         self.send_frame_callbacks(screen);
     }
@@ -3419,10 +3425,11 @@ impl Comp {
         self.keep_awake_look();
         self.frames_shown(screen);
         self.screens[screen].last_empty_pass = (!drawn).then(Instant::now);
-        // The desktop's edge on its way (edge.rs), a row of desktops (row.rs), what leaves and what
-        // enters (leaving.rs, entering.rs), the cover that comes or goes (lock.rs): the next frame,
-        // at the next refresh (on the screen, once this one's page flip is done).
-        if self.edge.moves() && screen == self.main_screen() || self.screens[screen].row.goes() {
+        // The desktop's edge on its way (edge.rs), a dock that hides (hiding.rs), a row of
+        // desktops (row.rs), what leaves and what enters (leaving.rs, entering.rs), the cover that
+        // comes or goes (lock.rs): the next frame, at the next refresh (on the screen, once this
+        // one's page flip is done).
+        if self.edge.moves() && screen == self.main_screen() || self.hiding_is_moving(screen) || self.screens[screen].row.goes() {
             self.schedule_redraw_on(screen.bit());
         }
         if self.lock.moves() || self.unused.moves() {
