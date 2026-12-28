@@ -286,7 +286,7 @@ BY_NAME = {"NW0"}
 
 # The results a test must give, where one that is missing would otherwise go
 # unseen: the verdict fails without it (T1308).
-RECORDS = {"MG1": ("MG1",), "DL1": ("DL1", "DL2", "DL3", "DL4", "DL5"), "DL6": ("DL6",)}
+RECORDS = {"MG1": ("MG1",), "DL1": ("DL1", "DL2", "DL3", "DL4", "DL5"), "DL6": ("DL6", "DL7", "DL8")}
 
 # Tests that boot no installed TEST disk of this run: those of the product
 # images (with P0, P1 and P2; task T084), and U3, which boots main's image and

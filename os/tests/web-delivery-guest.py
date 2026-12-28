@@ -1,12 +1,17 @@
 #!/usr/bin/env python3
-"""DL6 (task T1662), the part that runs inside the machine, as root: the web
-engine as an extension of its own, shared by the apps with a web view
+"""DL6 to DL8 (task T1662), the part that runs inside the machine, as root: the
+web engine as an extension of its own, shared by the apps with a web view
 (os/docs/web-engine-delivery.md). It stands on os/tests/app-delivery-guest.py,
 which is on the same disk, with the source, the keys and the user that it
 makes.
 
     web-delivery-guest.py setup REPO PUBLISH   before the user's sign-in
     web-delivery-guest.py install USER         DL6
+    web-delivery-guest.py draws USER           DL7: the app open, its page drawn
+    web-delivery-guest.py crash USER           DL7: the page's process crashes
+    web-delivery-guest.py replace USER         DL8: another engine, the app open
+    web-delivery-guest.py after USER           DL8: the next start, what is left
+    web-delivery-guest.py sizes USER...        each account's disk, written down
 
 /run/apprepo/web is the repository of os/elements/delivery/web-test-repo.bst:
 the engine's extension, which holds a Chromium that is not our build (so the
@@ -17,6 +22,7 @@ import importlib.util
 import json
 import re
 import sys
+import time
 
 spec = importlib.util.spec_from_file_location("app_delivery", "/run/apprepo/app-delivery-guest.py")
 base = importlib.util.module_from_spec(spec)
@@ -25,6 +31,7 @@ spec.loader.exec_module(base)
 WEB = "/run/apprepo/web"
 APP = "com.rougeos.TestWeb"
 ENGINE = "com.rougeos.Platform.Web"
+UNIT = "web-delivery-app"
 checks, note, sh = base.checks, base.note, base.sh
 
 
@@ -86,6 +93,127 @@ def install(user):
     checks["and it sees the engine's program where the framework looks, with the lock file"] = seen.split()[-2:] == ["true", "true"]
 
 
+def pids(pattern):
+    return [int(p) for p in sh(f"pgrep -f -- '{pattern}'")[1].split()]
+
+
+def inside():
+    """The open app's root folder as the machine reaches it, or None."""
+    _, out = sh("for p in $(pgrep -f -- /app/); do [ -e /proc/$p/root/.flatpak-info ] && "
+                f"grep -q '^name={APP}$' /proc/$p/root/.flatpak-info && {{ echo /proc/$p/root; break; }}; done")
+    return out or None
+
+
+def start(u):
+    """The app, opened as a launcher does, and what it has said of its page."""
+    u("rm -f $(find ~/apps ~/.var -name web.json 2>/dev/null) 2>/dev/null; true")
+    u.background(UNIT, f"exec flatpak run --user {APP}")
+    said = {}
+    for _ in range(90):
+        _, out = u(f"cat $(find ~/apps/{APP} ~/.var/app/{APP} -name web.json 2>/dev/null | head -1) 2>/dev/null")
+        try:
+            said = json.loads(out)
+        except ValueError:
+            pass
+        if said.get("title") == "web page drawn" and "firstFrameMs" in said:
+            break
+        time.sleep(1)
+    note("what the app says of its page", said)
+    note("its journal", u.direct("journalctl", "--user", "-u", UNIT, "-o", "cat", "--no-pager", "-n", "30")[1])
+    return said
+
+
+def stop(u):
+    u(f"flatpak kill {APP}")
+    u.direct("systemctl", "--user", "stop", UNIT)
+    for _ in range(30):
+        if not inside():
+            break
+        time.sleep(1)
+
+
+def draws(user):
+    u = base.User(user)
+    said = start(u)
+    checks["the app's page is drawn and reports its title"] = said.get("title") == "web page drawn" and "firstFrameMs" in said
+    checks["its window is open"] = APP in (u.windows() or [])
+    checks["the engine runs, with a process for the page, from the extension"] = bool(pids("--type=renderer")) and bool(pids("/app/lib/web-engine/kit-web-engine"))
+
+
+def crash(user):
+    u = base.User(user)
+    before = inside()
+    renderers = pids("--type=renderer")
+    for p in renderers:
+        sh(f"kill -SEGV {p}")
+    time.sleep(8)
+    note("the page's processes, before and after", f"{renderers} -> {pids('--type=renderer')}")
+    checks["the page's process crashed"] = bool(renderers) and not set(renderers) & set(pids("--type=renderer"))
+    checks["and the app stays, with its window"] = before is not None and inside() is not None and APP in (u.windows() or [])
+    stop(u)
+
+
+def program(root):
+    return sh(f"sha256sum {root}/app/lib/web-engine/kit-web-engine | cut -c1-64")[1]
+
+
+def sizes(*users):
+    for name in users:
+        u = base.User(name)
+        note(f"disk of {name} in MB: the installation, the engine's checkouts, what waits to be removed",
+             u(f'cd "$FLATPAK_USER_DIR" && du -sm . runtime/{ENGINE} .removed 2>/dev/null')[1])
+
+
+def removed(u):
+    return u('ls -A "$FLATPAK_USER_DIR/.removed" 2>/dev/null')[1].split()
+
+
+def replace(user):
+    """Another engine in the same branch: its program and its files are others."""
+    u = base.User(user)
+    work = base.WORK
+    said = start(u)
+    root = inside()
+    old = program(root) if root else ""
+    app = u.installed(APP)
+    ref = next(r for r in refs(f"{work}/web") if r.startswith(f"runtime/{ENGINE}/"))
+    d, built = f"{work}/engine-2", f"{work}/built-engine-2"
+    # Bytes after the end of the program: another file, which still runs.
+    sh(f"ostree --repo={work}/web checkout -U {ref} {d} && cp --remove-destination $(readlink -f {d}/files/kit-web-engine) {d}/program && "
+       f"echo another build >> {d}/program && chmod 755 {d}/program && mv {d}/program {d}/files/kit-web-engine && echo 2 > {d}/files/build-2 && "
+       f"flatpak build-export --disable-sandbox --no-update-summary --runtime --files=files --timestamp=2012-12-12T12:12:12Z {built} {d} {ref.split('/')[-1]}",
+       timeout=1800, check=True)
+    note("the other engine, published", base.publish(built, "a", extra="--allow-ready-made"))
+    rc, out = u(f"flatpak update --user -y --noninteractive {ENGINE}", timeout=900)
+    note(f"the engine updated, the app open (rc {rc})", out)
+    new = sh(f"ostree --repo={base.STATE} cat {ref} /files/kit-web-engine | sha256sum | cut -c1-64")[1]
+    checks["the other engine is installed with the app open"] = rc == 0 and new != old and u.installed(ENGINE) == base.published(ref)
+    checks["no app was rebuilt or replaced"] = u.installed(APP) == app
+    now = inside()
+    checks["the open app still has its old files"] = bool(now) and bool(old) and program(now) == old and sh(f"test -s {now}/app/lib/web-engine/libcef.so")[0] == 0
+    checks["and it can see that a newer engine is there (.updated)"] = bool(now) and sh(f"test -e {now}/app/lib/web-engine/.updated")[0] == 0
+    note("what waits to be removed, the app open", removed(u))
+    sizes(user)
+    open(f"{work}/engines.json", "w").write(json.dumps({"old": old, "new": new}))
+    stop(u)
+
+
+def after(user):
+    u = base.User(user)
+    engines = json.load(open(f"{base.WORK}/engines.json"))
+    said = start(u)
+    root = inside()
+    checks["the next start has the new engine"] = bool(root) and program(root) == engines["new"]
+    checks["which draws the page"] = said.get("title") == "web page drawn" and "firstFrameMs" in said
+    stop(u)
+    # The old checkout goes with the next operation after the app closed.
+    rc, out = u(f"flatpak install --user -y --noninteractive --reinstall {base.NAME} {base.APP}", timeout=900)
+    note(f"the next operation (rc {rc}); what waits to be removed after it", f"{out}\n{removed(u)}")
+    checks["after the next operation the old checkout is gone"] = rc == 0 and not removed(u)
+    sizes(user)
+
+
 if __name__ == "__main__":
-    {"setup": setup, "install": install}[sys.argv[1]](*sys.argv[2:])
+    {"setup": setup, "install": install, "draws": draws, "crash": crash, "replace": replace, "after": after,
+     "sizes": sizes}[sys.argv[1]](*sys.argv[2:])
     print(json.dumps({"checks": base.checks, "evidence": "\n".join(base.evidence)}))

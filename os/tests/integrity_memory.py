@@ -452,20 +452,36 @@ def t_delivery():
 
 
 def t_web_delivery():
-    """DL6 (task T1662; os/docs/web-engine-delivery.md): the web engine as an extension of its own, from the same
-    signed source as t_delivery's. The machine's side is os/tests/web-delivery-guest.py, on the disk with both
-    repositories. The engine's files are not our build: for tests only."""
+    """DL6 to DL8 (task T1662; os/docs/web-engine-delivery.md): the web engine as an extension of its own, from
+    the same signed source as t_delivery's. The machine's side is os/tests/web-delivery-guest.py, on the disk
+    with both repositories. The engine's files are not our build: for tests only."""
     import random
-    crit = ("An app with a web view brings the web engine as an extension of its own, and no other app does",
-            "Publishing the engine is refused without the flag for tests, as it holds a ready-made Chromium, and an app "
-            "with a web view is refused when no repository holds its engine; published with the flag. Installing the "
-            "TEST app without a web view brings no engine; installing the one with a web view brings it, in the branch "
-            "of the interface's number, and from inside that app the engine's program is where the framework looks, "
-            "with the lock file that keeps an open app its old files")
-    user, pw = "dl", f"dl-{random.getrandbits(32):08x}"
-    v = vm(overlay("DL6"), "DL6", extra_args=["-drive", f"file={A.app_repo_disk},format=raw,if=virtio,snapshot=on"])
+    crits = {
+        "DL6": ("An app with a web view brings the web engine as an extension of its own, and no other app does",
+                "Publishing the engine is refused without the flag for tests, as it holds a ready-made Chromium, and an "
+                "app with a web view is refused when no repository holds its engine; published with the flag. Installing "
+                "the TEST app without a web view brings no engine; installing the one with a web view brings it, in the "
+                "branch of the interface's number, and from inside that app the engine's program is where the framework "
+                "looks, with the lock file that keeps an open app its old files"),
+        "DL7": ("The page is drawn by the engine out of the extension, and a page that crashes leaves the app",
+                "The TEST app with a web view, opened in a person's session, says its page's title and first picture, and "
+                "the screen shows the page's colour; the engine and the page's process run from /app/lib/web-engine. The "
+                "page's process is then killed with SIGSEGV: the app and its window stay, and the view shows something "
+                "else than the page's colour over part of it (its notice)"),
+        "DL8": ("A newer engine arrives under an open app, which keeps its old files until it is closed",
+                "With the app open, another engine of the same branch (another program file) is published and installed: "
+                "no app is replaced; the open app still reads the old program and library and finds .updated beside them; "
+                "the next start reads the new program and draws the page; after the next operation nothing waits to be "
+                "removed. Recorded: the disk that each of two accounts takes"),
+    }
+    user, other, pw = "dl", "dl2", f"dl-{random.getrandbits(32):08x}"
+    qsock = os.path.join(tempfile.mkdtemp(prefix="dl-"), "qmp.sock")
+    # Written to by the test, for the room: QEMU throws the changes away.
+    v = vm(overlay("DL6"), "DL6", extra_args=["-drive", f"file={A.app_repo_disk},format=raw,if=virtio,snapshot=on",
+                       "-vga", "none", "-device", "virtio-vga,xres=1280,yres=800", "-device", "qemu-xhci",
+                       "-device", "usb-tablet", "-qmp", f"unix:{qsock},server=on,wait=off"])
     guest = "python3 -I /run/apprepo/web-delivery-guest.py"
-    checks, evidence = {}, []
+    done = set()
 
     def phase(cmd, timeout):
         v.run(f"{guest} {cmd} > /run/dl.out 2>&1", timeout=timeout)
@@ -475,31 +491,67 @@ def t_web_delivery():
         except ValueError:
             _, out = v.run("tail -c 3000 /run/dl.out")
             r = {"checks": {f"{cmd.split()[0]} answered": False}, "evidence": out}
-        checks.update(r["checks"])
-        evidence.append(r["evidence"])
+        return r["checks"], r["evidence"]
+
+    def judge(tid, checks, ev):
+        done.add(tid)
+        record(tid, *crits[tid], bool(checks) and all(checks.values()),
+               "\n".join(f"{'ok' if ok else 'NOT OK'}: {n}" for n, ok in checks.items()) + "\n" + ev)
+
+    def of_the_page(name):
+        """How many pixels of the screen have the page's colour, rgb(200,60,40)."""
+        _, _, rgb = screendump(qsock, name)
+        return sum(1 for r, g, b in zip(rgb[0::3], rgb[1::3], rgb[2::3]) if abs(r - 200) < 8 and abs(g - 60) < 8 and abs(b - 40) < 8)
+
+    def person(name):
+        checks, ev = {}, ""
+        for title, cmd in ((f"the user {name} is made", f"NEWPASSWORD='{pw}' rouge-accounts create {name} --size 4G"),
+                           ("and signed in", f"PASSWORD='{pw}' rouge-accounts signin {name}"),
+                           ("and has a session", f"rouge-session start {name}")):
+            rc, _ = v.run(f"{cmd} > /run/dl.cmd 2>&1", timeout=300)
+            checks[title] = rc == 0
+            if rc:
+                ev += f"\n--- {title}: rc {rc}\n" + v.run("tail -5 /run/dl.cmd")[1]
+        return checks, ev
 
     try:
         v.start()
         v.login(300)
         v.run("mkdir -p /run/apprepo && mount LABEL=apprepo /run/apprepo", check=True)
-        phase("setup /run/apprepo/repo /run/apprepo/app-publish", 900)
-        for title, cmd in (("the user is made", f"NEWPASSWORD='{pw}' rouge-accounts create {user} --size 4G"),
-                           ("and signed in", f"PASSWORD='{pw}' rouge-accounts signin {user}"),
-                           ("and has a session", f"rouge-session start {user}")):
-            rc, _ = v.run(f"{cmd} > /run/dl.cmd 2>&1", timeout=300)
-            checks[title] = rc == 0
-            if rc:
-                evidence.append(f"--- {title}: rc {rc}\n" + v.run("tail -5 /run/dl.cmd")[1])
-        phase(f"install {user}", 1800)
+        checks, ev = phase("setup /run/apprepo/repo /run/apprepo/app-publish", 900)
+        c, e = person(user)
+        checks.update(c)
+        c, e2 = phase(f"install {user}", 1800)
+        judge("DL6", {**checks, **c}, ev + e + "\n" + e2)
+
+        checks, ev = phase(f"draws {user}", 600)
+        drawn = of_the_page("DL7-page")
+        checks["the screen shows the page's colour"] = drawn > 50000
+        c, e = phase(f"crash {user}", 600)
+        stopped = of_the_page("DL7-stopped")
+        checks.update(c)
+        checks["and the view says something over the page"] = 0 < stopped < drawn - 500
+        judge("DL7", checks, f"{ev}\n{e}\npixels of the page's colour: {drawn} drawn, {stopped} after the crash")
+
+        checks, ev = {}, ""
+        for step in ("replace", "after"):
+            c, e = phase(f"{step} {user}", 1800)
+            checks.update(c)
+            ev += f"\n=== {step}\n{e}"
+        # Last, so that its session is in front of nobody's: a second account, with an engine of its own.
+        c, e = person(other)
+        checks.update(c)
+        c2, e2 = phase(f"install {other}", 1800)
+        checks.update(c2)
+        ev += f"\n=== a second account\n{e}\n{e2}\n" + phase(f"sizes {user} {other}", 600)[1]
+        judge("DL8", checks, ev)
         v.poweroff()
-    except Exception:
-        checks["ran to its end"] = False
-        evidence.append(traceback.format_exc())
     finally:
         with contextlib.suppress(Exception):
             v.stop()
-        record("DL6", *crit, bool(checks) and all(checks.values()),
-               "\n".join(f"{'ok' if ok else 'NOT OK'}: {n}" for n, ok in checks.items()) + "\n" + "\n".join(evidence))
+        for tid in crits:
+            if tid not in done:
+                record(tid, *crits[tid], False, "not reached")
 
 
 # F1 (task T373): the image's font preferences (rouge/fonts.bst,
