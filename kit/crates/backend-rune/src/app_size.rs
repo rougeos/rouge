@@ -8,6 +8,11 @@
 //!
 //! A maximized, tiled or full-screen window is not the app's to size. What it gives meanwhile is
 //! taken once the window floats again, if it is still the last.
+//!
+//! The height may be that of the content (`height: "content"`): the window's `<WindowFit>`, laid
+//! out at its own height, and what the window draws around it (content_size.rs). It is asked again
+//! whenever that height changes. It is only known once the content is laid out, so one frame shows
+//! the new content in the window as it was.
 
 use std::collections::BTreeMap;
 use std::sync::{Mutex, MutexGuard, PoisonError};
@@ -16,10 +21,27 @@ use rune::{Cx, ResizeAnchor, Tx};
 
 use crate::host::{Host, Slot};
 
+/// The size an app says its window is to have.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) enum Given {
+    Size(f32, f32),
+    /// This width, and the content's height.
+    Content(f32),
+}
+
 #[derive(Default)]
 struct State {
     /// The value as last told: the same one again is no change.
-    given: Option<(f32, f32)>,
+    given: Option<Given>,
+    /// The size last asked of the platform for a height that follows the content: the same one
+    /// again is not asked for, so that a person's resize stays until the content changes.
+    asked: Option<(f32, f32)>,
+    /// The window's size, as its view last saw.
+    window: (f32, f32),
+    /// The app runs in development, which says what it gives wrongly.
+    is_told: bool,
+    /// It was said that there is no `<WindowFit>` to take a height from.
+    said_no_fit: bool,
     /// The window is maximized, tiled or full screen, as its view last saw.
     is_filling: bool,
     /// `given` came while it was, and is to be taken when it floats again.
@@ -50,8 +72,17 @@ fn held(slot: Slot, size: (f32, f32), room: Option<(f32, f32)>) -> (f32, f32) {
     crate::content_size::held_size(slot, size, room)
 }
 
+/// `given` as a size for a window `window` points high; none while there is no content to take a
+/// height from.
+pub(crate) fn resolve(slot: Slot, given: Given, window: f32, h: Option<&Host>) -> Option<(f32, f32)> {
+    match given {
+        Given::Size(width, height) => Some((width, height)),
+        Given::Content(width) => Some((width, crate::content_size::fit_height(slot, window, h)?)),
+    }
+}
+
 /// Whether [`give`] is about to ask the platform for `size`.
-pub(crate) fn is_about_to_give(slot: Slot, size: Option<(f32, f32)>) -> bool {
+pub(crate) fn is_about_to_give(slot: Slot, size: Option<Given>) -> bool {
     let all = states();
     let s = all.get(&slot);
     size.is_some() && s.and_then(|s| s.given) != size && !s.is_some_and(|s| s.is_filling) && crate::first_content::is_shown(slot)
@@ -59,14 +90,15 @@ pub(crate) fn is_about_to_give(slot: Slot, size: Option<(f32, f32)>) -> bool {
 
 /// The app gives the window this size, or none any more. After `min_size::give` for the same batch:
 /// its minimum may have changed with it. True when the platform was asked for a size.
-pub(crate) fn give(slot: Slot, size: Option<(f32, f32)>, tx: &mut Tx) -> bool {
-    let (size, room) = {
+pub(crate) fn give(h: &Host, slot: Slot, size: Option<Given>, tx: &mut Tx) -> bool {
+    let (size, room, window) = {
         let mut all = states();
         let s = all.entry(slot).or_default();
         if s.given == size {
             return false;
         }
         s.given = size;
+        s.asked = None;
         s.waits = false;
         // A window not shown yet takes it at its first showing.
         let Some(size) = size.filter(|_| crate::first_content::is_shown(slot)) else { return false };
@@ -75,25 +107,58 @@ pub(crate) fn give(slot: Slot, size: Option<(f32, f32)>, tx: &mut Tx) -> bool {
             s.waits = true;
             return false;
         }
-        (size, s.room)
+        (size, s.room, s.window)
     };
-    tx.resize_window_instant(held(slot, size, room));
+    // A height that follows the content, and whose content is new: asked once it is laid out.
+    let Some(to) = resolve(slot, size, window.1, Some(h)) else { return false };
+    ask(slot, size, held(slot, to, room), tx);
     true
 }
 
-/// The view of the window `slot` runs.
-pub(crate) fn seen(slot: Slot, cx: &Cx<Host>) {
-    let is_filling = cx.is_maximized() || cx.is_full_screen() || cx.tiled_edges().is_some_and(|e| e.any());
-    let due = {
+fn ask(slot: Slot, given: Given, to: (f32, f32), tx: &mut Tx) {
+    if matches!(given, Given::Content(_)) {
+        states().entry(slot).or_default().asked = Some(to);
+    }
+    tx.resize_window_instant(to);
+}
+
+/// The window's content, or the area around it, was laid out at another height. True when the
+/// platform was asked for a size.
+pub(crate) fn fitted(slot: Slot, tx: &mut Tx) -> bool {
+    if !crate::first_content::is_shown(slot) {
+        return false;
+    }
+    let (given, window, room, asked) = {
         let mut all = states();
         let s = all.entry(slot).or_default();
-        s.is_filling = is_filling;
-        (!is_filling && std::mem::take(&mut s.waits)).then_some(()).and(s.given).map(|size| (size, s.room))
+        let Some(given @ Given::Content(_)) = s.given else { return false };
+        if s.is_filling {
+            s.waits = true;
+            return false;
+        }
+        (given, s.window, s.room, s.asked)
     };
-    if let Some((size, room)) = due
-        && let Some(app) = crate::windows::of_slot(slot)
-    {
-        let to = held(slot, size, room);
-        app.update(move |_, tx| tx.resize_window_instant(to));
+    let Some(to) = resolve(slot, given, window.1, None).map(|to| held(slot, to, room)) else { return false };
+    if asked == Some(to) {
+        return false;
     }
+    tx.set_resize_anchor(ResizeAnchor::Top);
+    ask(slot, given, to, tx);
+    true
+}
+
+/// The app runs in development.
+pub(crate) fn told(slot: Slot, is_told: bool) {
+    states().entry(slot).or_default().is_told = is_told;
+}
+
+/// In development, a height that follows the content, of which it was not yet said that it has
+/// nothing to follow.
+pub(crate) fn wants_fit(slot: Slot) -> bool {
+    states().get(&slot).is_some_and(|s| s.is_told && !s.said_no_fit && matches!(s.given, Some(Given::Content(_))))
+}
+
+/// It was said.
+pub(crate) fn said_no_fit(slot: Slot) {
+    states().entry(slot).or_default().said_no_fit = true;
 }

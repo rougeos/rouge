@@ -25,6 +25,7 @@ use kit_core::{NOWHERE, NodeId, ROOT};
 use rune::{AppHandle, Tx, WindowHandle};
 
 use crate::drawers::{self, Drawer};
+use crate::app_size::Given;
 use crate::host::{Host, Left, OWN_WINDOW, Program, Share, Slot, unanswered};
 
 /// The app's windows. Changed on the drawing thread, but for [`start`]; read on any. Never held while
@@ -612,15 +613,17 @@ pub(crate) fn heed(h: &mut Host, tx: &mut Tx) -> bool {
         crate::shape::controls_said(may, tx);
     }
     let size = |size: &(f32, f32)| size.0 > 0.0 && size.1 > 0.0;
-    let is_sized_too = crate::app_size::is_about_to_give(slot, said.size.filter(size));
+    let app_size = said.size.filter(size).map(|(width, height)| Given::Size(width, height)).or(said.size_content.filter(|width| *width > 0.0).map(Given::Content));
+    crate::app_size::told(slot, said.tells_late_size);
+    let is_sized_too = crate::app_size::is_about_to_give(slot, app_size);
     let mut is_drawn_again = crate::min_size::give(slot, said.min_size.filter(size), h.env.get().map(|e| (e.width, e.height)), is_sized_too, tx);
     // After the minimum, which may have changed with it.
-    is_drawn_again |= crate::app_size::give(slot, said.size.filter(size), tx);
+    is_drawn_again |= crate::app_size::give(h, slot, app_size, tx);
     // Its first present waits for content (first_content.rs, T590).
     let says = crate::first_content::Says {
         loading: said.loading,
         first_size: said.first_size.filter(size),
-        app_size: said.size.filter(size),
+        app_size,
         content_size: said.content_size.filter(|c| size(&(c.width, c.height))),
         tells_late: said.tells_late_size,
     };

@@ -237,6 +237,9 @@ export interface BaseProps {
    *  in an app's own window; of one inside another, the inner counts. With none, the content is
    *  the whole window. */
   isWindowContent?: boolean;
+  /** This element is what a window takes its height from, when its `<Window size>` says
+   *  `height: "content"`: it is laid out at its own height. The components' `WindowFit` says it. */
+  isWindowFit?: boolean;
   /** A press on it destroys something: the press that brings its window forward does nothing on
    *  it or inside it. The library's buttons and `Pressable` take `isDestructive` and set this. */
   isDestructive?: boolean;

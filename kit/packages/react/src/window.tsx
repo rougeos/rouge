@@ -39,6 +39,13 @@ export interface WindowSize {
   readonly height: number;
 }
 
+/** A window's width in points, and the height of what it shows: its `<WindowFit>` (the components')
+ *  with what the window draws around its content. For `<Window size>` alone. */
+export interface ContentHeightSize {
+  readonly width: number;
+  readonly height: "content";
+}
+
 /** Another program's window, as the desktop names it: what a request that comes from it says (`FileRequest.parent`,
  *  @rouge-kit/apps). For `<Window parent>` alone: never shown, and never logged. */
 export interface WindowParent {
@@ -123,8 +130,13 @@ export interface WindowProps {
    *  it floats again. Left out, the window keeps the size it has.
    *
    *  For a window that changes form while it is open. For one that only opens at a size the person
-   *  chose before, `initialSize`. */
-  readonly size?: WindowSize;
+   *  chose before, `initialSize`.
+   *
+   *  Give a number for a height the app knows. `height: "content"` is for one that a text decides,
+   *  such as a translated line that wraps: the window has a `<WindowFit>`, and takes its height
+   *  again whenever that changes. The height is only known once the content is laid out, so one
+   *  frame shows the new content in the window as it was; with a number none does. */
+  readonly size?: WindowSize | ContentHeightSize;
   /** The smallest the window may be made, by the person or by the app. It may change while the
    *  window is open: a window smaller than its new minimum grows to it. For a window whose minimum
    *  depends on what it shows; one that is always the same is `kit.minSize`, which this goes over.

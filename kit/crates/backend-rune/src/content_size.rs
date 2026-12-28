@@ -19,6 +19,8 @@ use crate::host::{Host, Slot};
 use crate::windows::PerWindow;
 
 thread_local! {
+    /// In each window, the heights of its `<WindowFit>` elements as last laid out, in points.
+    static FITS: PerWindow<RefCell<HashMap<NodeId, f32>>> = const { PerWindow::new() };
     /// In each window, the marked elements' sizes as last laid out, in points.
     static SIZES: PerWindow<RefCell<HashMap<NodeId, (f32, f32)>>> = const { PerWindow::new() };
 }
@@ -27,19 +29,34 @@ fn of(slot: Slot) -> std::rc::Rc<RefCell<HashMap<NodeId, (f32, f32)>>> {
     SIZES.with(|all| all.of(slot))
 }
 
+fn fits(slot: Slot) -> std::rc::Rc<RefCell<HashMap<NodeId, f32>>> {
+    FITS.with(|all| all.of(slot))
+}
+
 /// A further window's go with it.
 pub(crate) fn forget(slot: Slot) {
+    FITS.with(|all| all.forget(slot));
     SIZES.with(|all| all.forget(slot));
 }
 
 /// A node as it is built: when it is the window's content, its laid-out size kept.
 pub(crate) fn element(e: El, n: &Node, id: NodeId, slot: Slot) -> El {
+    if n.props.is_window_fit && crate::shape::on_window_thread() {
+        return e.on_layout_any_exact(move |[_, _, _, height], tx: &mut Tx| {
+            fits(slot).borrow_mut().insert(id, height);
+            if !crate::app_size::fitted(slot, tx) {
+                tx.live_only();
+            }
+        });
+    }
     if !n.props.is_window_content || !crate::shape::on_window_thread() {
         return e;
     }
     e.on_layout_any_exact(move |[_, _, width, height], tx: &mut Tx| {
         laid_out(slot, id, (width, height));
-        tx.live_only();
+        if !crate::app_size::fitted(slot, tx) {
+            tx.live_only();
+        }
     })
 }
 
@@ -53,6 +70,27 @@ pub(crate) fn after_build(h: &Host) {
     let tree = h.tree();
     let is_in_it = |id: &NodeId| tree.nodes.get(id).is_some_and(|n| n.props.is_window_content) && tree.root_of(*id).is_some_and(|root| h.draws(root));
     of(h.slot).borrow_mut().retain(|id, _| is_in_it(id));
+    fits(h.slot).borrow_mut().retain(|id, _| is_fit(h, *id));
+    if crate::app_size::wants_fit(h.slot) && !tree.nodes.keys().any(|id| is_fit(h, *id)) {
+        crate::app_size::said_no_fit(h.slot);
+        eprintln!("kit: <Window size> asks for the content's height, and no <WindowFit> is in the window: it keeps its size");
+    }
+}
+
+fn is_fit(h: &Host, id: NodeId) -> bool {
+    let tree = h.tree();
+    tree.nodes.get(&id).is_some_and(|n| n.props.is_window_fit) && tree.root_of(id).is_some_and(|root| h.draws(root))
+}
+
+/// The height a window `window` points high takes to show its `<WindowFit>`: that, and what is
+/// around the window's content now. None while none is laid out. With `h`, those that left the
+/// tree since are not counted.
+pub(crate) fn fit_height(slot: Slot, window: f32, h: Option<&Host>) -> Option<f32> {
+    let is_in = |id: &NodeId| h.is_none_or(|h| h.tree().nodes.contains_key(id));
+    let fit = fits(slot).borrow().iter().filter(|(id, _)| is_in(id)).map(|(_, height)| *height).reduce(f32::max)?;
+    // Of one inside another, the outer is what the content has to itself.
+    let area = of(slot).borrow().iter().filter(|(id, _)| is_in(id)).map(|(_, size)| size.1).reduce(f32::max);
+    Some((fit + area.map_or(0.0, |area| (window - area).max(0.0))).ceil())
 }
 
 /// The size the window takes to show `content`, laid out at `window` now, on a screen that gives
