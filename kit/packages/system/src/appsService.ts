@@ -233,9 +233,10 @@ export interface OfferedApp {
   readonly permissions: Given<AppPermissions, "not-given" | "not-readable" | "rules-not-readable" | "too-many">;
   /** What the person will be asked at the first start here, in order. What belongs to such a word is
    *  in `refused` too, as nobody has said yes yet, and is not refused for good. An empty list means
-   *  nothing will be asked and every refusal stands: also for an app that declares words, on a
-   *  system that asks no such question (unlike `InstalledAccess.asks`). */
-  readonly asks: Given<readonly string[], "not-readable">;
+   *  every refusal stands, also for an app that declares words on a system that asks no such
+   *  question (unlike `InstalledAccess.asks`). It does not mean the app is asked nothing: a system
+   *  that asks also asks about an app whose publisher nobody confirmed. */
+  readonly asks: Given<readonly string[], "not-given" | "not-readable">;
 }
 
 export type CatalogueRefresh =
@@ -508,7 +509,7 @@ function readOffered(answer: unknown): OfferedApp {
     brings: listOf(o.brings, readExtra),
     can: can.kind === "value" ? can.value : can.reason,
     permissions: given(o, "permissions", readPermissions, ["not-given", "not-readable", "rules-not-readable", "too-many"]),
-    asks: readAsks(o),
+    asks: given(o, "asks", readWords, ["not-given", "not-readable"]),
   };
 }
 
@@ -522,16 +523,14 @@ function readAccess(answer: unknown): InstalledAccess {
     commit: textOf(o.commit),
     access: given(o, "access", readPermissions, ["not-readable", "rules-not-readable", "answers-not-readable", "too-many"]),
     isFirstStart: given(o, "first_start", truthOf, ["answers-not-readable"]),
-    asks: readAsks(o),
+    asks: given(o, "asks", readWords, ["not-readable"]),
   };
 }
 
-function readAsks(o: Fields): InstalledAccess["asks"] {
-  return given(o, "asks", (v) => {
-    const names = listOf(v, textOf);
-    if (names.some((name) => !name.trim())) throw new Error("empty permission name");
-    return names;
-  }, ["not-readable"]);
+function readWords(v: unknown): readonly string[] {
+  const words = listOf(v, textOf);
+  if (words.some((word) => !word.trim())) throw new Error("empty permission name");
+  return words;
 }
 
 function readAbout(answer: unknown): AppAbout {
