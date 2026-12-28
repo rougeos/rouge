@@ -24,6 +24,12 @@ SOURCE_DATE_EPOCH on every entry, and with this option the folders and files
 named in LIST, as content-dates.py prints it for the tree at ROOT, get their
 dates (font folders and GStreamer plugins: tasks T1147, T1157).
 
+A hard link's entry carries its target's time. The two names are one file, but
+whoever unpacks a layer sets the link's own time on it, while the composefs
+import takes the target's: with two times, the two readings of an image
+differ, and the sealed image is refused (the app installation's plugins, links
+to dated ones: task T515).
+
 Usage: normalize-layers.py LAYOUT_DIR [--keep-checksum] [--keep-dot-names]
                            [--dates ROOT LIST]
 Layers must be uncompressed (build-oci with gzip: disabled).
@@ -66,6 +72,7 @@ def rewrite_layer(src, dst, keep_checksum, keep_dot, dates):
     with open(src, "rb") as fin, open(dst, "wb") as fout:
         tin = tarfile.open(fileobj=fin, mode="r:")
         tout = tarfile.open(fileobj=fout, mode="w:", format=tarfile.PAX_FORMAT)
+        times = {}
         for member in tin:
             if not keep_dot:
                 if member.name in (".", "./"):
@@ -80,6 +87,9 @@ def rewrite_layer(src, dst, keep_checksum, keep_dot, dates):
                 }
             if member.isdir() or member.isreg():
                 member.mtime = dates.pop(strip_dot(member.name), member.mtime)
+                times[member.name] = member.mtime
+            elif member.islnk():
+                member.mtime = times[member.linkname]
             if member.isreg():
                 tout.addfile(member, tin.extractfile(member))
             else:
