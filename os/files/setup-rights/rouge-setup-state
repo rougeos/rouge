@@ -13,6 +13,7 @@ The stick's file is on the ESP, which anybody with the disk can write: it is
 read as an attacker's and is only ever a preselection.
 """
 import contextlib
+import glob
 import json
 import os
 import re
@@ -33,6 +34,10 @@ PROGRESS = "/var/lib/rouge/area/services/rouge-setup"
 # In it once nothing is left of the setup: the screen rules look for it.
 DONE = ".done"
 EFIVARS = "/sys/firmware/efi/efivars"
+MOUNTS = "/proc/self/mountinfo"
+BLOCK = "/sys/class/block"
+# In use only where the ESP stays another system's.
+EFI = "/efi"
 LOADER_GUID = "4a67b082-0a4c-41cf-b6c7-440b29bb8c4f"
 STICK = ("loader", "rouge", "setup.json")
 MAX_BYTES = 4096
@@ -56,19 +61,42 @@ def computer():
     return word if word in ("new", "not-new", "no-account") else "unavailable"
 
 
+def said(name):
+    with open(f"{EFIVARS}/{name}-{LOADER_GUID}", "rb") as f:
+        return f.read()[4:].decode("utf-16-le").rstrip("\0").lower()
+
+
+def boot_partition():
+    """The device this start's boot image came from: the ESP, or a boot
+    partition beside it (T1619). It is looked for on the running system's own
+    disk alone: a copy of that disk has the same ids."""
+    try:
+        uuid = said("StubDevicePartUUID")
+    except FileNotFoundError:
+        # The boot loader's partition is the same one, unless /efi is in use.
+        if os.path.ismount(EFI):
+            raise OSError("the boot image does not say which partition it came from")
+        uuid = said("LoaderDevicePartUUID")
+    with open(MOUNTS, encoding="utf-8") as f:
+        root = next((line.split(" - ")[1].split()[1] for line in f if line.split()[4] == "/sysroot"), "")
+    part = os.path.realpath(f"{BLOCK}/{os.path.basename(os.path.realpath(root))}")
+    for path in glob.glob(f"{os.path.dirname(part)}/*/uevent") if os.path.exists(f"{part}/partition") else ():
+        with open(path, encoding="utf-8") as f:
+            facts = dict(line.rstrip("\n").split("=", 1) for line in f if "=" in line)
+        if facts.get("PARTUUID") == uuid:
+            return f"/dev/{facts['DEVNAME']}"
+    raise OSError("the boot image's partition is not on the running system's disk")
+
+
 @contextlib.contextmanager
 def esp_mounted(read_only=False):
-    """The partition this start's boot image came from: the ESP, or a boot
-    partition beside it (T1619)."""
-    with open(f"{EFIVARS}/StubDevicePartUUID-{LOADER_GUID}", "rb") as f:
-        uuid = f.read()[4:].decode("utf-16-le").rstrip("\0")
-    if not re.fullmatch(r"[0-9A-Fa-f-]{36}", uuid):
-        raise OSError("the boot image's partition is not a UUID")
+    """That partition, mounted."""
+    device = boot_partition()
     mnt = tempfile.mkdtemp(prefix="rouge-setup-esp.", dir="/run")
     try:
         options = "nodev,nosuid,noexec,fmask=0177,dmask=0077"
-        mount = lambda extra: subprocess.run(["mount", "-t", "vfat", "-o", options + extra,
-                                              f"/dev/disk/by-partuuid/{uuid.lower()}", mnt], check=True, timeout=CALL_LIMIT)
+        mount = lambda extra: subprocess.run(["mount", "-t", "vfat", "-o", options + extra, device, mnt],
+                                             check=True, timeout=CALL_LIMIT)
         try:
             mount(",ro" if read_only else "")
         except subprocess.CalledProcessError:

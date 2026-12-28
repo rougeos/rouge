@@ -100,6 +100,53 @@ class Case(unittest.TestCase):
         except FileNotFoundError:
             return None
 
+    def test_the_partition_is_the_running_systems_own(self):
+        """Two disks with the same ids, one a copy of the other; the system runs
+        from the second."""
+        boot, esp = "4AAAAAAA-0000-4000-8000-00000000000A", "1AAAAAAA-0000-4000-8000-00000000000A"
+        self.s.BLOCK, devices = os.path.join(self.tmp, "block"), os.path.join(self.tmp, "devices")
+        self.s.MOUNTS, self.s.EFI = os.path.join(self.tmp, "mounts"), self.tmp
+        os.makedirs(self.s.BLOCK)
+        os.makedirs(self.s.EFIVARS)
+        for disk in ("nvme0n1", "nvme1n1"):
+            for part, uuid in (("p1", esp), ("p4", boot), ("p5", "x")):
+                folder = os.path.join(devices, disk, disk + part)
+                os.makedirs(folder)
+                with open(os.path.join(folder, "uevent"), "w") as f:
+                    f.write(f"DEVNAME={disk}{part}\nDEVTYPE=partition\nPARTUUID={uuid.lower()}\n")
+                open(os.path.join(folder, "partition"), "w").close()
+                os.symlink(folder, os.path.join(self.s.BLOCK, disk + part))
+            with open(os.path.join(devices, disk, "uevent"), "w") as f:
+                f.write(f"DEVNAME={disk}\nDEVTYPE=disk\n")
+            os.symlink(os.path.join(devices, disk), os.path.join(self.s.BLOCK, disk))
+
+        def says(name, uuid):
+            with open(os.path.join(self.s.EFIVARS, f"{name}-{self.s.LOADER_GUID}"), "wb") as f:
+                f.write(b"\x06\0\0\0" + (uuid + "\0").encode("utf-16-le"))
+
+        def runs_from(source):
+            with open(self.s.MOUNTS, "w") as f:
+                f.write("30 1 0:30 / / ro shared:1 - overlay overlay rw\n"
+                        f"31 30 0:31 /@os /sysroot ro,nodev shared:2 master:1 - btrfs {source} rw,subvol=/@os\n")
+        runs_from("/dev/nvme1n1p5")
+        says("LoaderDevicePartUUID", esp)
+        # The boot image does not say: the loader's partition, as long as
+        # that is no other system's.
+        self.assertEqual(self.s.boot_partition(), "/dev/nvme1n1p1")
+        self.s.EFI = "/"
+        self.assertRaises(OSError, self.s.boot_partition)
+        says("StubDevicePartUUID", boot)
+        self.assertEqual(self.s.boot_partition(), "/dev/nvme1n1p4")
+        runs_from("/dev/nvme0n1p5")
+        self.assertEqual(self.s.boot_partition(), "/dev/nvme0n1p4")
+        # Of a disk that the system does not run from: never.
+        says("StubDevicePartUUID", "9" + boot[1:])
+        self.assertRaises(OSError, self.s.boot_partition)
+        says("StubDevicePartUUID", boot)
+        for source in ("/dev/sda1", "none", "/dev/nvme0n1"):
+            runs_from(source)
+            self.assertRaises(OSError, self.s.boot_partition)
+
     def test_only_a_small_regular_file_with_one_name_is_read(self):
         self.assertIsNone(self.read())
         with open(self.stick, "wb") as f:
