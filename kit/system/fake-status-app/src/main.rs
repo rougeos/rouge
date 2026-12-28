@@ -30,6 +30,7 @@
 //! - `{"late":true}`: a read is answered by what is there as it comes, but not before `{"late":false}`.
 //! - `{"slow":1800}`: each read is answered so many milliseconds later, one after the other.
 //! - `{"error":"a.b.C"}`: every read is answered with that error; `null` ends it.
+//! - It prints `token /a TEXT` for each token that it is given for an icon.
 //! - `{"hold":true}`: answers no read from now on. `{"sayReads":true}`: prints `read /a Title` for each.
 use std::collections::HashMap;
 use std::io::BufRead;
@@ -103,6 +104,10 @@ async fn answer(conn: Connection, state: Shared) {
             // (Beside the reads: one that is slow holds up no other call.)
             let (conn, call) = (conn.clone(), message.clone());
             tokio::spawn(async move { menu.answer(&conn, &call).await.expect("a call as the menus have them") });
+            continue;
+        }
+        if header.member().is_some_and(|name| name == "ProvideXdgActivationToken") {
+            println!("token {path} {}", message.body().deserialize::<(String,)>().expect("a token").0);
             continue;
         }
         let name = message.body().deserialize::<(String, String)>().map(|(_, name)| name).unwrap_or_default();

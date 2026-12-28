@@ -754,6 +754,9 @@ Escape, the end of the time, a press, the launcher and a prompt each give the ke
 says. Another window that opens stays behind. The panel comes back for an app that did not open, with a
 mouse button held at its release, and not once something was typed or the time is over.
 
+A press that may open nothing (T2301, `row_token`) starts none of that: what is typed next reaches the window in
+front, and the token is as good as another.
+
 And its rules where something goes meanwhile (`opening_edges`): the window that had the keyboard closes, before
 the app is started or after, or is unmapped, and another opens; a letter with the panel still there; a menu of
 the panel's, of a surface that has the keyboard at a press, and a second one; a prompt before the token; a
