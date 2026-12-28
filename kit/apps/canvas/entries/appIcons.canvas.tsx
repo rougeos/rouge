@@ -124,22 +124,12 @@ const Places: FC = () => (
           <Name>Launcher</Name>
           <LauncherPanel testID="launcher" onClose={nothing} />
         </Place>
-        <Row className="items-start gap-6">
-          <Place>
-            <Name>A table's rows</Name>
-            <Rows role="none">
-              <Table className="grow" testID="rows" label="Apps" rows={ROWS} rowKey={row => row.name} columns={COLUMNS} />
-            </Rows>
-          </Place>
-          <Place>
-            <Name>Software</Name>
-            <Store role="none">
-              {APPS.map(name => (
-                <AppTile key={name} app={{ id: idOf(name), name, summary: "An app of this system", category: 0, icon: approvedIcon(name) }} onPress={nothing} />
-              ))}
-            </Store>
-          </Place>
-        </Row>
+        <Place>
+          <Name>A table's rows</Name>
+          <Rows role="none">
+            <Table className="grow" testID="rows" label="Apps" rows={ROWS} rowKey={row => row.name} columns={COLUMNS} />
+          </Rows>
+        </Place>
       </Column>
       <Column className="gap-6">
         <Place>
@@ -171,10 +161,20 @@ const Places: FC = () => (
           </Grid>
         </Place>
       </Column>
-      <Place>
-        <Name>Banners</Name>
-        {BANNERS.map(view => <NoticeBanner key={view.id} notice={view} testID={`banner-${view.id}`} onOpen={nothing} onExpire={nothing} onClear={nothing} />)}
-      </Place>
+      <Column className="gap-6">
+        <Place>
+          <Name>Banners</Name>
+          {BANNERS.map(view => <NoticeBanner key={view.id} notice={view} testID={`banner-${view.id}`} onOpen={nothing} onExpire={nothing} onClear={nothing} />)}
+        </Place>
+          <Place>
+            <Name>Software</Name>
+            <Store role="none">
+              {APPS.map(name => (
+                <AppTile key={name} app={{ id: idOf(name), name, summary: "An app of this system", category: 0, icon: approvedIcon(name) }} onPress={nothing} />
+              ))}
+            </Store>
+          </Place>
+      </Column>
     </Sheet>
   </Fakes>
 );
