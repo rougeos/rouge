@@ -173,9 +173,11 @@ Animate zooming in and out with the toolbar and keyboard. A two-finger pinch zoo
 
 ## Task Manager
 
-[Expand an app to see its running copies](../decisions/D541-task-manager-quit-scope.md) (T1148). Show total CPU and memory use for the signed-in account on the app row. Quit and Force Quit on that row affect the displayed group and show the count. On an individual row they affect only that copy.
+[Expand an app to see its running copies](../decisions/D541-task-manager-quit-scope.md) (T1148). Show the process count for a group alongside the app name, with total CPU and memory use for the signed-in account. Quit and Force Quit on the app row affect the displayed group. On an individual row they affect only that copy.
 
 Clicking the app row selects it. Clicking its chevron expands or collapses the group. Indent each child under its parent and keep resource values aligned (T506, T1661).
+
+Keep the toolbar labels **Quit** and **Force Quit…** for every selection. The warning names the app. For a group it includes the process count, and for a child row it includes the start time. Its confirmation button always says **Force Quit** (T506).
 
 Keep the resource readings read-only (D523). The desktop checks the original launch identifiers again before acting (T1151). A launch that has ended cannot be replaced by one that started later, even under the same name. Quit lets the app handle unsaved work. Warn before Force Quit (T662).
 
