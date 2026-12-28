@@ -5,7 +5,7 @@ status: in-progress
 owner: t2200-system-menu
 area: kit
 created: 2026-12-27
-updated: 2026-12-28T15:40Z
+updated: 2026-12-28T17:17Z
 preview: canvas kit/t2200-menu: System menu and the end of a session
 ---
 
@@ -189,3 +189,4 @@ Lean: 1
   - The job as a whole reads failed for a format check of my own that the repository does not ask for. Clippy of the stand-in had not run behind it and runs by itself now.
   - Not proven: x86_64, the real Settings app, a real user manager.
 - 2026-12-28T15:40Z Clippy of the system helper's workspace passes on d3579367f (gh-52328065099). The coordinator has read and accepted that head for the 64th (#16269); T2200 closes with that landing.
+- 2026-12-28T17:17Z On main with the 64th build (642944739). An app that was not opened says so in its dock item's menu and by a mark. Left: the trial on an image and the owner's look.

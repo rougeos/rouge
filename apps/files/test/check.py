@@ -46,7 +46,7 @@ def exercise(app, home):
     app.inspect.idle(5)
     check_size(app, "files-home.window-size")
     # The sidebar's list, and with it its fade and its scroll bar, starts on the content card's top line (T539).
-    ids = ("files-sidebar-list", "files-content")
+    ids = ("files-sidebar-list", "files-split-content-panel")
     drawn = app.inspect.call("drawn", ids=list(ids)) or {}
     tops = [((drawn.get(i) or {}).get("bounds") or [None, None])[1] for i in ids]
     check("files-home.sidebar-top", None not in tops and abs(tops[0] - tops[1]) < 0.5, dict(zip(ids, tops)))
@@ -71,6 +71,23 @@ def exercise(app, home):
     check("files-home.descending", rows(app) == descending, rows(app))
     click(app, "files-table-h-name")
     check("files-home.ascending", rows(app) == ascending, rows(app))
+
+    # Hiding the focused divider moves the keyboard into the folder. The
+    # toolbar brings the sidebar back at its last width without a new visit.
+    divider = "files-split-divider-sidebar"
+
+    def sidebar_width():
+        return ((app.inspect.drawn("files-split-sidebar") or {}).get("bounds") or [0, 0, 0])[2]
+
+    app.action(divider, "focus")
+    key("Right")
+    check("files-home.resize-sidebar", wait_for(lambda: sidebar_width() == 201), sidebar_width())
+    key("Return")
+    check("files-home.hide-sidebar", wait_for(lambda: not node(app, divider) and focused(app) == ["files-table"]),
+          focused(app))
+    click(app, "files-toolbar-sidebar")
+    check("files-home.restore-sidebar", wait_for(lambda: sidebar_width() == 201) and rows(app) == ascending,
+          [sidebar_width(), rows(app)])
 
     # A first click hints the child. Record every frame through the open, including
     # the old selection. The first different set of rows must be the entire child.
@@ -250,6 +267,32 @@ def edits(app, home):
     check("files-home.after-extension", wait_for(lambda: selected("Lake.txt")), focused(app))
 
 
+def sidebar_focus(app):
+    """Down selects the next file in Documents after the focused divider closes (T2426)."""
+    divider = "files-split-divider-sidebar"
+    first, second = "files-columns-1-.private", "files-columns-1-Guide.md"
+    click(app, "files-toolbar-view-columns")
+    click(app, "files-columns-0-Documents")
+    key("Right")
+    if not wait_for(lambda: node(app, first) and node(app, second)):
+        check("files-home.sidebar-documents", False, focused(app))
+        return
+    click(app, first)
+    check("files-home.sidebar-start", wait_for(lambda: "selected" in node(app, first).get("states", [])
+          and focused(app) == ["files-columns-1"]), focused(app))
+    app.action(divider, "focus")
+    check("files-home.sidebar-divider", wait_for(lambda: focused(app) == [divider]), focused(app))
+    key("Return")
+    check("files-home.sidebar-focus", wait_for(lambda: not node(app, divider)
+          and focused(app) == ["files-columns-1"]), focused(app))
+    key("Down")
+    check("files-home.sidebar-down", wait_for(lambda: "selected" in node(app, second).get("states", [])),
+          [focused(app), node(app, second).get("states", [])])
+    if not node(app, divider):
+        click(app, "files-toolbar-sidebar")
+    check("files-home.sidebar-reopen", bool(wait_for(lambda: node(app, divider))), focused(app))
+
+
 def show_item(bundle):
     """T1710. Use Kit's asker and its measured items, with the shipping Files on the session bus."""
     sys.path.insert(0, str(KIT / "packages/components/test"))
@@ -340,6 +383,7 @@ def main():
         try:
             exercise(app, home)
             edits(app, home)
+            sidebar_focus(app)
         finally:
             app.stop()
     show_item(bundle)
