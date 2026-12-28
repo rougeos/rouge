@@ -9354,6 +9354,57 @@ def frame_verdict(ms, bound, free, waited, others_ms):
     return "UNJUDGED" if loaded and others_ms >= excess else "FAIL", p95, excess
 
 
+# The longest that a moving picture may stand still by the compositor's own doing, in ms. A picture
+# of a drag takes it a few; a person sees a stop of this length.
+STOP_MS = 100
+
+
+def kept_from(pid):
+    """What `kept_between` compares, in ms so far (Linux /proc): how long the thread that draws ran
+    (the first of the process PID), the wait for a core of each thread of the process and of this
+    one, what the host took of all cores together, and how long other programs than these two ran."""
+    with open("/proc/stat") as f:
+        user, nice, system, _idle, _io, irq, softirq, host = (1000 * int(v) / os.sysconf("SC_CLK_TCK") for v in f.readline().split()[1:9])
+    ran, waits = {}, {}
+    for t in (*(f"/proc/{pid}/task/{t}" for t in os.listdir(f"/proc/{pid}/task")), "/proc/thread-self"):
+        with contextlib.suppress(OSError), open(f"{t}/schedstat") as f:
+            ran[t], waits[t] = (int(v) / 1e6 for v in f.read().split()[:2])
+    return ran[f"/proc/{pid}/task/{pid}"], waits, host, user + nice + system + irq + softirq - sum(ran.values())
+
+
+def kept_between(ms, a, b):
+    """The machine's part of `ms`, the time between two answers of `kept_from`: the waits for a core
+    and what the host took. The thread that draws sleeps while the others work, many times in one
+    picture, so on a busy core the waits come one after another and are added up.
+
+    What that thread ran is never the machine's, and the waits are no more so than other programs
+    ran: the rest was behind the compositor's own threads. On a busy machine this is the most that
+    can be the machine's: a sleep of the compositor's own can then be UNJUDGED."""
+    waited = sum(w - a[1].get(t, 0.0) for t, w in b[1].items())
+    return min(min(waited, max(0.0, b[3] - a[3])) + b[2] - a[2], ms - (b[0] - a[0]))
+
+
+def stop_verdict(ms, machines):
+    """PASS, FAIL or UNJUDGED for `ms` between two pictures of a movement, `machines` of them the
+    machine's (T2411). What is left without those is the compositor's own, and is never put down to
+    the machine: a stop of 300 ms was, in every run, and nobody saw it."""
+    if ms <= STOP_MS:
+        return "PASS"
+    return "FAIL" if ms - machines > STOP_MS else "UNJUDGED"
+
+
+def judge_stops(who, what, gaps):
+    """The verdict on a movement, by the worst of its `gaps`: (ms, the machine's part) for each time
+    between two of its pictures."""
+    ms, machines = max(gaps, key=lambda g: (("PASS", "UNJUDGED", "FAIL").index(stop_verdict(*g)), g[0]))
+    verdict = stop_verdict(ms, machines)
+    seen = f"{what}: at most {ms:.0f} ms between two of its pictures, {machines:.0f} of them the machine's (of its own at most {STOP_MS}) (T2411)"
+    if verdict == "UNJUDGED":
+        print(f"UNJUDGED {who}: the machine is loaded, enough to be the reason: {seen}", flush=True)
+    else:
+        check(verdict == "PASS", f"{who}: {seen}")
+
+
 def judge_frames(who, bound, what, ms, a, b, tag="frame time"):
     """The verdict on a bench's frame times, printed with all it was judged
     on, and counted if it failed; `a` and `b`: `cpu_sample` before and
@@ -9400,6 +9451,30 @@ def frame_rule(_target):
     check(line.startswith("UNJUDGED ") and len(failures) == n
           and all(f in line for f in ("p95 20.00 ms (bound 16.7 ms)", "waited 15%", "ran 400 ms in 2000 ms", "314 ms must come off")),
           f"an unjudged frame time says why, and is no failure: {line.lower()!r} (T586)")
+    # A stop between two pictures of a movement (`judge_stops`), the bad one among good ones.
+    for what, want, ms, machines in (
+            ("on the bound", "PASS", STOP_MS, 0),
+            ("over, nothing of it the machine's", "FAIL", 304, 0),
+            ("over, a little of it the machine's", "FAIL", 304, 203),
+            ("over, the machine's part the reason", "UNJUDGED", 304, 204),
+            ("just over, the machine's part the reason", "UNJUDGED", STOP_MS + 1, 1)):
+        out, before = io.StringIO(), list(failures)
+        with contextlib.redirect_stdout(out):
+            judge_stops("example", "a drag", [(24, 0), (ms, machines), (90, 90)])
+        got, failures[:] = out.getvalue().split()[0], before
+        check(got == want, f"a stop {what}: {got.lower()}, wanted {want.lower()} (T2411)")
+    # The longer stop is the machine's, the shorter one is not.
+    out, before = io.StringIO(), list(failures)
+    with contextlib.redirect_stdout(out):
+        judge_stops("example", "a drag", [(400, 390), (150, 0)])
+    line, failures[:] = out.getvalue().strip(), before
+    check(line.startswith("FAIL ") and "at most 150 ms" in line, f"a longer stop of the machine's hides none of the compositor's: {line.lower()!r} (T2411)")
+    a = (50.0, {"draws": 10.0, "works": 5.0, "check": 1.0}, 100.0, 1000.0)
+    for what, want, ran, others_ms in (("every wait, one after another, and the host's", 69.0, 3.0, 500.0),
+                                       ("no more of the waits than other programs ran", 15.0, 3.0, 5.0),
+                                       ("nothing of what the thread that draws ran", 20.0, 280.0, 500.0)):
+        got = kept_between(300.0, a, (50.0 + ran, {"draws": 40.0, "works": 25.0, "new": 7.0, "check": 3.0}, 110.0, 1000.0 + others_ms))
+        check(got == want, f"the machine's part of a stop: {what}: {got} ms, wanted {want} (T2411)")
 
 
 def window_frames(renderer, target, work):
@@ -15433,7 +15508,7 @@ def speed(renderer, target, work):
         check((others or renderer == "pixman") and started and not any(others.values()) and not any(started.values()),
               f"{name}: none of its {len(others)} other threads and none of the {len(started)} programs it started has the request: {others} {started} (T1513)")
         if takes:
-            speed_moves(name, target, ctl, cenv, lambda: asked(comp.pid), turn if has_turns else None)
+            speed_moves(name, target, ctl, cenv, comp.pid, lambda: asked(comp.pid), turn if has_turns else None)
         else:
             print(f"UNJUDGED {name}: the whole speed while pictures follow each other: this kernel has no least speed to set (T1591)", flush=True)
         if not has_turns:
@@ -15451,8 +15526,9 @@ def speed(renderer, target, work):
         speed_refused(renderer, target, work, asked, set_nr)
 
 
-def speed_moves(name, target, ctl, cenv, asked, turn):
-    """T1591: the whole speed while pictures follow each other, half at rest.
+def speed_moves(name, target, ctl, cenv, pid, asked, turn):
+    """T1591: the whole speed while pictures follow each other, half at rest;
+    and no movement stands still by the compositor's own doing (T2411).
     `asked`: what the kernel says is asked for the thread that draws. The
     pictures are made by the pointer and by a window dragged."""
     def now():
@@ -15465,18 +15541,20 @@ def speed_moves(name, target, ctl, cenv, asked, turn):
         ask(ctl, {"cmd": "test_motion", "x": 300 + n % 40 * 4, "y": 300})
 
     def steady(seconds, every, during=None):
-        """Motions `every` seconds apart. The longest time between two, and
-        what was asked halfway."""
+        """Motions `every` seconds apart. The time between each two with the
+        machine's part of it (`judge_stops`), and what was asked halfway."""
+        gaps, half, kept = [], None, kept_from(pid)
         start_at = last = time.monotonic()
-        longest, half, n = 0.0, None, 0
         while time.monotonic() - start_at < seconds:
-            (during or move)(n)
-            at = time.monotonic()
-            longest, last, n = max(longest, at - last), at, n + 1
+            (during or move)(len(gaps))
+            at, now_kept = time.monotonic(), kept_from(pid)
+            ms = 1000 * (at - last)
+            gaps.append((ms, kept_between(ms, kept, now_kept)))
+            last, kept = at, now_kept
             if half is None and at - start_at > seconds / 2:
                 half = (asked(), now())
             time.sleep(every)
-        return longest, half, n
+        return gaps, half
 
     def one_movement(what, seconds, every, during=None, begin=None):
         """`begin`: what starts the movement, done after the calls are first
@@ -15484,7 +15562,8 @@ def speed_moves(name, target, ctl, cenv, asked, turn):
         before, drawn = now(), frames(ctl)
         if begin:
             begin()
-        longest, (kernel, mid), n = steady(seconds, every, during)
+        gaps, (kernel, mid) = steady(seconds, every, during)
+        longest, n = max(ms for ms, _ in gaps) / 1000, len(gaps)
         drawn = frames(ctl) - drawn
         calls = mid["calls"] - before["calls"]
         if longest > 0.2:
@@ -15493,6 +15572,7 @@ def speed_moves(name, target, ctl, cenv, asked, turn):
             check(drawn >= n // 2 and mid["full"] and kernel.util_min == 1024 and calls == 1 and mid["wakes"] - before["wakes"] <= seconds / 0.3,
                   f"{name}: {what} asks for the whole speed, once: {kernel.util_min} halfway, {calls} call(s), {mid['wakes'] - before['wakes']} wake(s), "
                   f"{drawn} frames for {n} motions (T1591)")
+        judge_stops(name, what, gaps)
         given = rest()
         after, kernel = now(), asked()
         if longest <= 0.2:
@@ -33185,7 +33265,13 @@ def warm_up(renderer, target, work):
     on llvmpipe, the first frame with a buffer that covers the whole output
     compiles a variant of its own (25 ms on a build machine, about 68 on a
     runner, where layer_first bounds the frame at 50), which a window does not
-    pay. Mesa keeps it in its shader cache, which each step starts from (main)."""
+    pay. Mesa keeps it in its shader cache, which each step starts from (main).
+
+    Before both, a window with our title bar is dragged on llvmpipe, as `speed`
+    drags one (T2411): the bar's blur reads a picture of another size in a drag,
+    and this driver compiles its programs by the size of what they read, 115 to
+    300 ms in the middle of a person's movement. The product draws with pixman
+    where it has no other driver. How long it was is said, as no check sees it."""
     rt = os.path.join(work, renderer + "-warm-up")
     os.mkdir(rt, 0o700)
     t0 = time.monotonic()
@@ -33194,13 +33280,15 @@ def warm_up(renderer, target, work):
     listener.bind(sock)
     listener.listen(4)
     probe = os.path.join(target, "examples", "probe-client")
-    comp, ctl, cenv, log = start(renderer, target, rt, "wayland-warm", None, ("--shell", f"{probe} --connect {sock}"))
-    client, sh = None, None
+    comp, ctl, cenv, log = start(renderer, target, rt, "wayland-warm", {"ROUGE_COMPOSITOR_TEST_INPUT": "1"}, ("--shell", f"{probe} --connect {sock}"))
+    client, sh, stop_was = None, None, ""
     try:
         # It once took llvmpipe over a minute (a median is 4 s). Given up on
         # after 20, it left that wait to the first step, whose checks failed.
         wait_for(lambda: os.path.exists(ctl), 90)
         sh = ShellProbe(listener, 90)
+        if renderer == "gles":
+            stop_was = f"; a first drag stood still for {warm_drag(ctl, target, cenv):.0f} ms (T2411)"
         client = subprocess.Popen(
             [os.path.join(target, "examples", "test-client"), "64", "64", "336699", "warm-up"],
             env=cenv, stdout=subprocess.DEVNULL)
@@ -33219,7 +33307,39 @@ def warm_up(renderer, target, work):
             sh.close()
         stop(comp, log)
         listener.close()
-    print(f"--- warm-up {renderer}: {time.monotonic() - t0:.1f} s (not a check)", flush=True)
+    print(f"--- warm-up {renderer}: {time.monotonic() - t0:.1f} s (not a check){stop_was}", flush=True)
+
+
+def warm_drag(ctl, target, cenv):
+    """A window with our title bar dragged until the bar's blur has its picture
+    for a drag. The longest that a motion waited, in ms."""
+    def told(req):
+        r = ask(ctl, req)
+        if not r.get("ok"):
+            raise RuntimeError(f"{req}: {r}")
+        return r
+
+    a = Probe(target, cenv)
+    try:
+        a("toplevel 200 150 3355aa server")
+        w = wait_for(lambda: next((w for w in told({"cmd": "windows"})["windows"] if w["mapped"] and w["decorated"]), None))
+        x, y, longest = w["x"] + 100, w["y"] - 16, 0.0
+        told({"cmd": "test_button", "x": x, "y": y, "state": "press"})
+        for n in range(100):
+            t = time.monotonic()
+            told({"cmd": "test_motion", "x": x + 2 + n % 60, "y": y + n % 30})
+            made = told({"cmd": "material"})["stats"]["wide_blurs"]
+            # (Whichever of the two came after the drawing waited for it.)
+            longest = max(longest, time.monotonic() - t)
+            if made:
+                break
+            time.sleep(0.02)
+        else:
+            raise RuntimeError("the drag made no wide picture")
+        told({"cmd": "test_button", "x": x + 2, "y": y, "state": "release"})
+        return 1000 * longest
+    finally:
+        a.close()
 
 
 def frame_cost(renderer, target, work):
