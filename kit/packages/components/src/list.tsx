@@ -288,8 +288,9 @@ const Line = tiwi.view`
   text-primary
 
   ${{
-    // A sidebar's row with no picture: its texts stand further in from the highlight.
-    plain: "ps-3",
+    // A sidebar's row with no picture: its texts stand further in from the highlight, as far on
+    // both sides.
+    plain: "px-3",
     sel: {
       rest: "",
       off: "text-tertiary",
