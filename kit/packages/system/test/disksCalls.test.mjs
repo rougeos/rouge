@@ -690,7 +690,9 @@ test("keepFor: a rest does not take the hold, a word that is newer does", { skip
   fake.setBusy(id, true);
   assert.equal((await disks.eject(attachment)).kind, "busy");
   await until(() => inState().state === "open", "open after a busy eject");
-  assert.equal(fake.calls.length, asked + 1, "it was asked for again");
+  // Another round trip: a call that was on its way before it has arrived too.
+  await disks.eject("no-such-disk");
+  assert.deepEqual(fake.calls.slice(asked), ["Eject", "Eject"], "it was asked for again");
   assert.equal(holding(folder), 0);
 });
 
