@@ -15,7 +15,7 @@ The kernel says who calls; who is at the screen is the login service's word, ask
 | The person at the screen, outside a sandbox (the desktop and their other programs alike, [D183](../../decisions/D183-an-apps-name-only-restricts.md)) | everything; while the screen is locked only `Watch` |
 | An administrator | at the screen: as any person there. Elsewhere: nothing, as for them. (If the owner keeps `Forget` for administrators, this row gets it.) |
 | Root | everything, at any time |
-| Before anyone has signed in: the setup of a new computer, while it has no account and is at the screen | `Watch`, `Add`, `Pair`, `Answer`, `Cancel`, `SetPower`; keyboards and pointers only |
+| Before anyone has signed in: the setup of a new computer, while it has no account and is at the screen | `Watch`, `Add`, `Search`, `Pair`, `Answer`, `Cancel`, `SetPower`; keyboards and pointers only |
 | Before a sign-in otherwise (the sign-in screen), somebody signed in behind or from afar, a system service | nothing |
 | A sandboxed app | nothing, ever |
 
@@ -33,7 +33,9 @@ The state file is for everyone and has no name in it.
 | type an old device's code here (`RequestPinCode`) | `type_code_here` | `Answer` with `code` |
 | only a yes (`RequestAuthorization`) | nothing: `Pair` was the yes | the service answers yes for that device, no for any other |
 
-A question with no answer in 30 seconds is cancelled (`timed_out`). One `Add` runs in the computer at a time. `Pair`, `Answer` and `Cancel` are taken only from the process that holds the `Add`.
+One `Add` runs in the computer at a time. `Pair`, `Answer`, `Cancel` and `Search` are taken only from the process that holds the `Add`. After a pairing that did not succeed, the service keeps the device's row, though BlueZ may drop the device for a moment.
+
+**How long a question stands.** 30 seconds, then it is cancelled (`timed_out`). A number to type on a new keyboard has 55 seconds, anew with each digit the device tells, and 2 minutes at most. That is under what BlueZ 5.88 allows: it waits 60 seconds for an agent to answer (`REQUEST_TIMEOUT`, `src/agent.c`), and puts no limit of its own on showing a number. The kernel can end sooner: over Low Energy it gives a pairing up 30 seconds after its own last message (`SMP_TIMEOUT`), and what is typed does not start that anew.
 
 ## In the middle
 

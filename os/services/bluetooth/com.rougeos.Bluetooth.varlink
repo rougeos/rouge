@@ -63,7 +63,9 @@ type State (
   # false also where there is no adapter.
   on: bool,
   # Goes up with each change of what Watch says. A whole number up to 2^53 - 1;
-  # none comes twice until the computer starts again.
+  # none comes twice until the computer starts again. It moves also when the two
+  # fields above did not: to know whether Bluetooth went on or off, compare
+  # those two, never the file as a whole.
   changed: int
 )
 
@@ -88,6 +90,14 @@ type Device (
   device: string,
   # Absent: the device gives none. Show the word for its kind.
   name: ?Name,
+
+  # Always there. 1 for the first with this name; 2, 3 and so on for the next
+  # that comes while another one with it is anywhere in `devices` or `found`.
+  # (Where there is no name, those with the same kind count as the same.) A
+  # thing keeps its number until it is gone, from `found` to `devices` too. Only
+  # to show.
+  number: int,
+
   kind: Kind,
   link: Link,
   # true: the last Connect ended without a connection, and nothing has happened
@@ -96,7 +106,8 @@ type Device (
   # 0 to 100. Absent: the device does not say.
   battery: ?int,
   # true: without this device the computer would have no keyboard, or no
-  # pointer. Ask before disconnecting it, forgetting it or switching off.
+  # pointer. Ask before disconnecting or forgetting it. For switching off, see
+  # Watch: two keyboards can each be false here and both go.
   is_last_keyboard: bool,
   is_last_pointer: bool,
   # What the caller may do with it: connect, disconnect, forget.
@@ -107,9 +118,20 @@ type Name (text: string)
 
 # Called with `more`: the first reply at once, then the whole again when
 # anything changes, at most twice a second. Without `more` it is a BadRequest.
-# Every reply says at least `power`. It ends with Refused not_allowed when
-# somebody else comes to the screen.
-method Watch() -> (power: Power, devices: []Device)
+# It ends with Refused not_allowed when somebody else comes to the screen.
+#
+# off_leaves_no_keyboard, off_leaves_no_pointer: SetPower(false) would leave the
+# computer without a keyboard, or without a pointer. Ask before doing it.
+#
+# `devices` are in one order that no change of state alters: by kind, in the
+# order in which Kind names them, then by name (without one last), then by
+# number.
+method Watch() -> (
+  power: Power,
+  off_leaves_no_keyboard: bool,
+  off_leaves_no_pointer: bool,
+  devices: []Device
+)
 
 
 # ---- Calls ----
@@ -137,13 +159,16 @@ type Found (
   found: string,
   # Absent: it gives none. Only keyboards and mice are listed without a name.
   name: ?Name,
+  # As Device.number.
+  number: int,
   kind: Kind
 )
 
 # What the person has to do. Numbers are text, with their leading zeros.
 #   compare: show `number` (six digits); Cancel and Pair. Answer with `is_yes`.
 #   type_on_device: show `number` to be typed on the device, then Return; only
-#     Cancel. `typed` says how many are typed, where the device tells.
+#     Cancel. `typed` says how many are typed, where the device tells; over
+#     Bluetooth Low Energy the system does not pass that on.
 #   type_number_here: the device shows a number; Answer with `code` (6 digits).
 #   type_code_here: an old device, whose code is in its manual; Answer with
 #     `code` (1 to 16 characters).
@@ -165,28 +190,43 @@ type Pairing (found: string, question: ?Question)
 #   refused_here: the person said no, or called Cancel
 #   refused_by_device
 #   out_of_reach
-#   timed_out: a question not answered in 30 seconds, or no end from the device
+#   timed_out: no answer to a question in time, or no end from the device. In
+#     time is 30 seconds; for type_on_device it is 55 seconds, anew with each
+#     digit that the device tells, and 2 minutes at most. The system or the
+#     device may give up sooner: over Bluetooth Low Energy after about 30
+#     seconds of its own.
 #   not_known: an error that says nothing more. Watch tells whether it paired.
 type End (paired, refused_here, refused_by_device, out_of_reach, timed_out, not_known)
 
 # How the last pairing of this Add ended. `number` goes up with each end: say
-# something to the person once for each.
+# something to the person once for each. (It is not a Device's `number`: that
+# one is at the row, which `found` or `device` leads to.)
 type Ended (number: int, found: string, name: ?Name, end: End, device: ?string)
 
 # The one long call. Called with `more`; without, a BadRequest. While this
-# connection is open the computer searches (for 2 minutes at most, then
-# `is_searching` is false; close and call Add again to search again) and takes
-# a pairing that this caller asks for. The first reply comes at once; then the
-# whole again at each change.
+# connection is open the computer searches and takes a pairing that this caller
+# asks for. The first reply comes at once; then the whole again at each change.
+#
+# The search lasts 2 minutes from Add or from the last Search; then
+# `is_searching` is false. A pairing pauses the search, and `is_searching` stays
+# what it was: it says false only when the 2 minutes are over.
+#
+# `found` is in the order in which the devices were found, a new one at the end.
+# Only `paired` takes out the device of a pairing: after any other end its row
+# stays where it was until the Add ends, so that the person can try again.
+# Another row leaves when its device is no longer heard. At most 32 are listed:
+# keyboards, pointers, headphones, speakers and game pads before phones,
+# computers and the rest, and within that those already listed stay.
 #
 # Closing the connection cancels everything: the search, the pairing under way
 # and its question. A pairing that has ended stays.
 #
 # One in the whole computer: a second caller is told Unavailable `busy`. An
-# Add with nothing under way is ended after 10 minutes (Stopped `too_long`).
+# Add with nothing under way is ended 10 minutes after its caller's last call
+# (Stopped `too_long`).
 method Add() -> (session: string, is_searching: bool, found: []Found, pairing: ?Pairing, ended: ?Ended)
 
-# The next three are sent on other connections, by the same process that holds
+# The next four are sent on other connections, by the same process that holds
 # the Add. Anybody else is Refused `changed`, as with an old session.
 
 # Pair this one. The reply says that it has begun; Add tells the rest. One at a
@@ -199,6 +239,9 @@ method Answer(session: string, question: int, is_yes: bool, code: ?string) -> ()
 
 # Gives up the pairing under way; the Add goes on. With none: no error.
 method Cancel(session: string) -> ()
+
+# Search for 2 minutes from now, on the same Add. The rows stay.
+method Search(session: string) -> ()
 
 
 # ---- Every other end ----
