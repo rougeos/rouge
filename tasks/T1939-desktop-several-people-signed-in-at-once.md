@@ -5,10 +5,9 @@ status: in-progress
 owner: t1939-several
 area: kit
 created: 2026-12-27
-updated: 2026-12-27T06:57Z
-blocked: waiting for the owner's answer
-waiting: the owner
+updated: 2026-12-28T06:11Z
 parent: T1276
+priority: high
 ---
 
 ## Goal
@@ -53,6 +52,10 @@ The design itself is in desktop/compositor/docs/proposals/several-people.md, sec
 
 Lean: 1
 
+## Answer
+
+- 2026-12-28T06:11Z option 1: Both as you picked: it stops, and an administrator
+
 ## Done when
 
 - [ ] The page is on main, agreed with the base system's coordinator, and both outside readers have read it
@@ -94,3 +97,5 @@ Lean: 1
   - what each device does when somebody else comes to the front, a smaller share of the processor for everything of the person behind, what a second desktop takes in memory, and that pausing apps alone frees nothing.
   - The coming of the greeter over somebody else's locked session moved from piece 3 to piece 4.
   - The two questions to the owner are unchanged.
+- 2026-12-28T06:04Z priority: high
+- 2026-12-28T06:11Z answered: option 1 (Both as you picked: it stops, and an administrator)

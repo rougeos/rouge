@@ -5,7 +5,7 @@ status: in-progress
 owner: our-apps agent
 area: os
 created: 2026-12-22
-updated: 2026-12-28T04:46Z
+updated: 2026-12-28T06:41Z
 ---
 
 ## Goal
@@ -119,3 +119,11 @@ To design and build, with the delivery work (T245, T515) because 'our source' mu
 - 2026-12-28T04:12Z The lead coordinator has reviewed the last open point and decided it: the patch holds with one change, a stricter check of the files that an app brings along, with tests. In work; then the branch is brought up to date once the sixteenth joint branch is on main.
 - 2026-12-28T04:12Z Work goes on: the files that an app brings along are checked strictly, and a service file is written anew. In Flatpak's patch 0007, with its tests; not pushed until the split of the test files is on main.
 - 2026-12-28T04:46Z One change is being finished; the coordinator says when the branch goes on.
+- 2026-12-28T06:30Z The branch base/app-ids is ready and has main merged in; the coordinator has read it.
+  - In a virtual machine on aarch64, over the last test image: the Flatpak tests pass, and so do the session tests with the renamed test apps.
+  - Being tested now: three red checks, to see whether they come from this trial's own setup (no network, no PC speaker).
+- 2026-12-28T06:32Z The change is read whole by the coordinator and approved by the lead coordinator. It is pushed, and its full run starts.
+  - What it brings: an app under an id of ours is installed and started from the image's own installation only, nothing is installed for the whole machine, and no app owns a name that a program of the image owns.
+- 2026-12-28T06:35Z base/app-ids is pushed with main merged in (7b65ab8f8); its full run is 52240557752.
+  - One test was corrected before the push: G14 has two music players and took the first by name, and the test app's new name had changed the order.
+- 2026-12-28T06:41Z The full run on base/app-ids is 52240557752. What an app signed by our own key may do is T2312, a task of its own.

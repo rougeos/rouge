@@ -1,12 +1,11 @@
 ---
 id: T2221
 title: Session: whether a restart may happen is known before any window closes
-status: in-progress
+status: done
 owner: t878-leave
 area: os
 created: 2026-12-27
-updated: 2026-12-28T03:08Z
-blocked: Accepted; lands with the sixteenth joint branch.
+updated: 2026-12-28T06:04Z
 parent: T878
 ---
 
@@ -29,7 +28,7 @@ The administrator's password (D422, stage 2 of T878) comes into the same call la
 - [x] The call on the same connection checks again; a line or a person that came in between stops it
 - [x] The connection ends after ten minutes and when somebody else comes to the front, each shown by a test
 - [x] Restart, ShutDown and SignOut as the first message go on as before; LV2 shows both ways on the image
-- [ ] Read by both outside readers, and on main
+- [x] Read by both outside readers, and on main
 
 ## Log
 
@@ -62,3 +61,9 @@ The administrator's password (D422, stage 2 of T878) comes into the same call la
   - The end by time is shown with 8 seconds in place of the ten minutes. Not shown: that the time the computer sleeps counts.
 - 2026-12-27T23:54Z blocked: Accepted and green in every job; lands with the sixteenth joint branch.
 - 2026-12-28T03:08Z blocked: Accepted; lands with the sixteenth joint branch.
+- 2026-12-28T06:04Z checked: Read by both outside readers, and on main
+- 2026-12-28T06:04Z done
+
+## Result
+
+On main with the sixteenth joint branch. The desktop can ask first whether a restart, a shut-down or a sign-out would go through (Prepare), with nothing happening by it.

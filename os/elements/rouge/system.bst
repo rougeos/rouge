@@ -141,19 +141,10 @@ depends:
 - rouge/update.bst
 # Outside a sandbox only the system's programs run (D413, T276); log only.
 - rouge/system-programs.bst
+# The account service (spec 26).
+- rouge/accounts.bst
 
 (?):
-# The account service (spec 26): ours (the default), or the earlier front end
-# over systemd-homed with freedesktop-sdk's homed first-boot preset (spec 23).
-- accounts == "own":
-    depends:
-      (>):
-      - rouge/accounts.bst
-- accounts == "homed":
-    depends:
-      (>):
-      - rouge/accounts-homed.bst
-      - freedesktop-sdk.bst:vm/config/systemd-homed-firstboot.bst
 # The kernel: freedesktop-sdk's own (from its public cache), or ours with
 # signed modules (kernel/linux.bst), unless the hardware variant brings its
 # own (os/docs/hardware-variant.md; the same list in rouge/firmware.bst and

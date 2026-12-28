@@ -247,6 +247,16 @@ class Hangs(Fresh):
         self.say(m, 150, LOGIN)
         self.assertEqual([op for op, _ in self.times()], [P.START, P.OUR_START, P.OUR_START])
 
+    def test_a_prompt_with_a_line_of_the_kernels_in_its_middle_is_timed_all_the_same(self):
+        m = self.machine()
+        self.say(m, 3, FIRMWARE, KERNEL)
+        self.say(m, 15, "host-3d1e logi[    8.374343] clocksource: Watchdog remote CPU 3 read timed out\n", "n: root (automatic login)\n")
+        self.assertEqual([op for op, _ in self.times()], [P.START, P.OUR_START])
+        m.ordered("off", 20)
+        m.feed(b"", 21)
+        m.stopped(False, "n: root (automatic login)", 21)
+        self.assertEqual(P.FAULTS, [])
+
     def test_a_login_that_was_not_timed(self):
         m = self.machine()
         m.stopped(True, LOGIN, 30)

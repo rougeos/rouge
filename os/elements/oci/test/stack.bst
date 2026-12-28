@@ -117,18 +117,15 @@ depends:
 # framework it runs on (os/files/product-absent).
 - apps/files.bst
 - apps/system-apps.bst
+# The account service with its test hook (spec 26 section 6.8), for the
+# accounts tests.
+- test/accounts-test-hook.bst
+# A signed-in user's graphical session (spec 34, T208): needs our PAM
+# service, rouge-signin.
+- test/session.bst
+- test/setup-standin.bst
 
 (?):
-# The account service with its test hook (spec 26 section 6.8), for the
-# accounts tests; only with our own service.
-- accounts == "own":
-    depends:
-      (>):
-      - test/accounts-test-hook.bst
-      # A signed-in user's graphical session (spec 34, T208): needs our
-      # PAM service, rouge-signin.
-      - test/session.bst
-      - test/setup-standin.bst
 # Nvidia's driver, as in rouge-nvidia, for the lab's machine (spec 28
 # section 10.6): x86_64, our kernel only.
 - arch == "x86_64" and kernel == "rouge":

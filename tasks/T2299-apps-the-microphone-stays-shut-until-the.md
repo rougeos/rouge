@@ -5,7 +5,7 @@ status: in-progress
 owner: t1733-answers
 area: os
 created: 2026-12-28
-updated: 2026-12-28T05:54Z
+updated: 2026-12-28T06:40Z
 parent: T1733
 ---
 
@@ -33,3 +33,14 @@ First a trial, since two things are only read and not tried: what well-known app
 ## Log
 
 - 2026-12-28T05:54Z started
+- 2026-12-28T05:57Z Apps wants to know the first image whose Access gives microphone and camera in `asks`, to try an app that records beside one that only plays.
+- 2026-12-28T05:58Z The trial has begun, on the build machine (Fedora 44, PipeWire 1.6.12, WirePlumber 0.5.19, an unchanged Flatpak 1.18.6), in a runtime folder of its own, with made-up microphones that give a tone.
+  - Read so far in PipeWire 1.6.11 and WirePlumber 0.5.19:
+  - The sound server writes the app's id from its sandbox on each connection, and WirePlumber can hide a device from one connection; PipeWire then refuses the link.
+  - Hiding the microphones alone is not enough: an app that asks for the usual source is then given what the speakers play. So the rule has to refuse that too.
+  - An app that lists the microphones first and finds none may never try to record, so nothing would ask the person. That is what the trial with real apps has to show.
+- 2026-12-28T06:40Z Seen so far, with real apps from the store and made-up microphones.
+  - What holds: without a yes no tone of a microphone, of the speakers or of another program reaches an app, by the usual source, by name or by the speakers' monitor. Playing goes on. A yes gives sound after 20 to 50 ms and a no takes it within about 60 ms, without a restart of the app.
+  - What does not hold: "the app sees no microphone" while there is no answer yet. A page in Chromium then says "no microphone found" without ever trying to record, so nothing can ask the person. The GNOME recorder shows a running recording and writes an empty file, also after the yes.
+  - What works: one stand-in called "Microphone" that gives silence until the answer. Chromium, Firefox and the recorder then go on by themselves with the yes.
+  - Still to look at: Mumble, Audacity and a video call app while waiting, the reading of the answers, and a package with our section on another Linux.

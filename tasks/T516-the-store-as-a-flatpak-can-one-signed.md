@@ -5,7 +5,7 @@ status: in-progress
 owner: t516 agent
 area: os
 created: 2026-12-22
-updated: 2026-12-27T08:08Z
+updated: 2026-12-28T06:41Z
 blocked: Its next stage, the App Store as a sandboxed app, needs T527 on main.
 ---
 
@@ -203,3 +203,10 @@ The part that only reads (what is installed, what an app would get) is being bui
   - An id alone is not enough: a row carries the source's name and mark, the catalogue's mark, and the app's id, architecture and branch, and its picture comes from the same state of the catalogue as its text.
   - For an installed app, the same place and build as List gives.
   - Missing, removed or replaced answers "unavailable", also when the answer comes late. How it is carried is open.
+- 2026-12-28T06:39Z Stage C is begun on paper: a page for the OS coordinator and Apps, no code (untracked: build/t516/stage-c-page.md).
+  - Proposed: Software gets the catalogue's text and all pictures from the service, in two new calls that only read, and no folder of the computer.
+  - It is known by its id, which T527 keeps for the image's own app.
+  - Open: how Software and our other apps are updated between OS releases, since T527 starts them from the image alone.
+- 2026-12-28T06:41Z The page for the store as a sandboxed app is accepted by the coordinator and with Apps now. Nothing is built before Apps has answered and T527 is on main.
+  - It begins with the calls that only read. The catalogue's text and the pictures come from the service, and the store reads no folder of the computer.
+  - The store comes with the system's image first. Its updates between two releases are T2312.

@@ -5,9 +5,10 @@ status: in-progress
 owner: settings design agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-27T02:40Z
+updated: 2026-12-28T06:04Z
 waiting: the owner
 preview: canvas kit/t372-settings-design: Settings: tabs, and three other ways (compare); Settings: one subject an area; Settings: Your Account; Settings: Other Users; Settings: Network; Settings: Devices; Settings: Screen; Settings: Appearance; Settings: Sound; Settings: Notifications; Settings: Keyboard & Mouse; Settings: Apps; Settings: an app's page; Settings: updating apps automatically; Settings: Agents; Settings: Privacy; Settings: Battery; Settings: battery: an afternoon, ten days, a desktop; Settings: Storage; Settings: System & Updates; Settings: Language & Time; Settings: Accessibility; Settings: the other tabs; Settings: search; Settings: home first; Settings: by what you want to do; Settings: as macOS does it (reference); Settings: area icons (compare)
+priority: high
 ---
 
 ## Goal
@@ -301,3 +302,4 @@ The app itself, when it is built, is the apps coordinator's; this task is the de
 - 2026-12-27T02:40Z Two things wait for the owner's answer to iteration 8 (agreed with the kit coordinator, 2026-12-27).
   - The section's 14 points (df26838d0) stay on this branch until then. After it, they are one small change in the library, with its checks.
   - If the owner chooses tabs, a tab control becomes a task of its own in area kit: real tabs to assistive technology, the arrow keys, and the segmented control's look. The coordinator starts it at once.
+- 2026-12-28T06:04Z priority: high

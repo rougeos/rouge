@@ -61,7 +61,7 @@ if not hasattr(socket, "SO_PEERCRED"):
 chip = {"refusal": None}
 
 
-def check_chip(without):
+def check_chip(without):    # as ri's, whose other two arguments the service leaves out
     if chip["refusal"]:
         raise ri.Refuse(chip["refusal"])
 
@@ -83,10 +83,13 @@ def describe(p):
     t = disks[name] if name in disks else next(t for t in disks.values() if str(t["diskseq"]) == name)
     if t.get("hangs"):
         time.sleep(30)
+    if t.get("fails"):
+        raise OSError(5, "a dying disk")
     return dict(t)
 
 
 ri.check_chip = check_chip
+ri.windows_on = lambda name: (disks[name].get("windows") or "").split()
 ri.describe = describe
 asked_size = []
 ri.verdict = lambda t, running, sold: asked_size.append(sold) or t["verdict"]
@@ -110,7 +113,7 @@ with open(s.FOLLOW_FILE, "w") as f:
 check("the smallest disk asked for", s.look("/dev/sdb", {"sda"})[1]["verdict"] != "not_offered" and asked_size[-1] == 64 * 10 ** 9, asked_size)
 os.rename(s.SMALLEST_FILE, s.SMALLEST_FILE + ".away")
 kept_journal, ri.journal = ri.journal, lambda msg: None
-check("no file, no disk", {d["verdict"] for _, d in s.looked(sorted(disks))} == {"not_offered"})
+check("no file, no disk", {d["verdict"] for _, _, d in s.looked(sorted(disks))} == {"not_offered"})
 ri.journal = kept_journal
 os.rename(s.SMALLEST_FILE + ".away", s.SMALLEST_FILE)
 with open(os.path.join(files, "installer", "smallest-disk")) as f:
@@ -181,7 +184,7 @@ how = open(d + "/go").read()
 ev(step="copying")
 if how == "die":
     sys.exit(9)
-ev(result={"failed": how != "ok", "nothing_written": how == "early", "code": "source" if how == "source" else None})
+ev(result={"failed": how != "ok", "nothing_written": how in ("early", "disks"), "code": {"source": "source", "disks": "disk_changed"}.get(how)})
 """
 
 
@@ -371,6 +374,8 @@ w1.close()                                      # the screens die
 late = watcher()
 got = reply(late)["parameters"]
 check("one who joins late hears the same", got["state"] == "running" and got["plan"]["follows"] == "ghcr.io/x/y:z", got)
+while not os.path.exists(tmp + "/job"):
+    time.sleep(0.02)
 with open(os.path.join(tmp, "state.json")) as f:
     kept = f.read()
 go("ok")
@@ -379,7 +384,7 @@ check("and sees it end", seen[-1]["state"] == "installed" and seen[-1]["disk_unt
 with open(tmp + "/job") as f:
     job = json.load(f)
 check("the child gets the disk's facts and nothing from the caller",
-      job["diskseq"] == 7 and job["facts"]["serial"] == "S2" and set(job) == {"facts", "diskseq", "image", "follows", "swap"} and job["swap"] == 0, job)
+      job["diskseq"] == 7 and job["facts"]["serial"] == "S2" and set(job) == {"facts", "diskseq", "image", "follows", "swap", "windows"} and job["swap"] == 0 and job["windows"] == [], job)
 
 for f in ("go", "job"):
     if os.path.exists(f"{tmp}/{f}"):
@@ -410,6 +415,138 @@ with open(tmp + "/job") as f:
     check("and the run is told the same", json.load(f)["swap"] == 8 << 30)
 disks["sdb"]["size"] = kept_size
 
+# A drive that Windows encrypted, on a disk that stays (task T2185).
+def windows(there, here=None):
+    """Plan for the disk 7 with drives in these states on the disk 8 and on 7
+    itself: (the plan, the computer that Probe tells of)."""
+    disks["sdc"]["windows"], disks["sdb"]["windows"] = there, here
+    return (call(address, "Plan", {"disk": 7})["parameters"]["plan"], call(address, "Probe")["parameters"]["computer"])
+
+
+for state in ("active", "no_key", "unknown"):
+    p, computer = windows(state)
+    n = p["windows"][0]
+    check(f"a Windows drive, {state}: the plan names its disk", [x["code"] for x in p["windows"]] == [f"windows_{state}"]
+          and n["names"] == {"disk": "8", "model": ri.printable(disks["sdc"]["model"])[:64], "serial": "S1", "size_bytes": str(64 << 30)}
+          and len(n["sentence"]) < 300 and not p["start_windows"] and not computer["start_windows"], p["windows"])
+    for word in ({}, {"windows_confirmed": None}, {"windows_confirmed": False}):
+        r = call(address, "Start", {"plan": p["plan"], **word})
+        check(f"Start without the person's word {word}", error(r) == "WindowsNotConfirmed", r)
+    r = call(address, "Start", {"plan": p["plan"], "windows_confirmed": 1})
+    check("a word that is none", error(r) == "InvalidParameter" and r["parameters"]["parameter"] == "windows_confirmed", r)
+    check("nothing began", call(address, "Watch")["parameters"]["state"] != "running")
+for f in ("go", "job"):
+    if os.path.exists(f"{tmp}/{f}"):
+        os.unlink(f"{tmp}/{f}")
+r = call(address, "Start", {"plan": p["plan"], "windows_confirmed": True})
+check("the same plan is still good with it", r == {"parameters": {}}, r)
+go("ok")
+check("no word of a paused drive where there is none", to_end(watcher())[-1]["start_windows"] is False)
+with open(tmp + "/job") as f:
+    check("and the run is told what was confirmed", json.load(f).get("windows") == [[8, "windows_unknown"]])
+
+
+def between(before, change, **word):
+    """What Start says when the computer's disks change after the plan, and how
+    a run that it began ends."""
+    windows(before)
+    for f in ("go", "job"):
+        if os.path.exists(f"{tmp}/{f}"):
+            os.unlink(f"{tmp}/{f}")
+    p = call(address, "Plan", {"disk": 7})["parameters"]["plan"]["plan"]
+    there = dict(disks)
+    change()
+    r = call(address, "Start", {"plan": p, **word})
+    end = None
+    if r == {"parameters": {}}:
+        go("ok")
+        end = to_end(watcher())[-1]
+    disks.clear()
+    disks.update(there)
+    disks["sdc"]["windows"] = None
+    return r, end, p
+
+
+def comes(state):
+    return lambda: disks.update(sdx=disk(20, name="sdx", windows=state))
+
+
+SURE = {"windows_confirmed": True}
+for what, before, change, word in (
+        ("a disk with one came", None, comes("active"), {}), ("a disk that cannot be read came", None, comes("unknown"), {}),
+        ("one on that was paused", "paused", lambda: disks["sdc"].update(windows="active"), {}),
+        ("a second one came beside the one confirmed", "active", comes("active"), SURE),
+        ("another disk took the place of the one confirmed", "active", lambda: disks["sdc"].update(diskseq=21), SURE)):
+    r, _, p = between(before, change, **word)
+    n = r.get("parameters", {}).get("note") or {"sentence": ""}
+    check(f"Windows after the plan, {what}: Start is refused", error(r) == "DiskChanged" and n["code"] == "disk_changed"
+          and n["sentence"].startswith("Another disk came") and n["sentence"].endswith("begin again.")
+          and not os.path.exists(tmp + "/job") and error(call(address, "Start", {"plan": p})) == "UnknownPlan", r)
+for what, before, change, word, want in (
+        ("the confirmed disk was taken away", "active", lambda: disks.pop("sdc"), SURE, False),
+        ("a disk without one came", None, comes(None), {}, False), ("a paused one came", None, comes("paused"), {}, True),
+        ("a paused one was taken away", "paused", lambda: disks.pop("sdc"), {}, True)):
+    r, end, _ = between(before, change, **word)
+    check(f"Windows after the plan, {what}: it goes on", end and end["state"] == "installed" and end["start_windows"] is want, (r, end))
+p, computer = windows(None, "active")
+check("on the disk to erase it stops nothing", p["windows"] == [], p)
+p, computer = windows("active paused")
+check("one on and one paused on the same disk: both count", [x["code"] for x in p["windows"]] == ["windows_active"]
+      and p["start_windows"] and computer["start_windows"], (p, computer))
+p, computer = windows("paused", "active")
+check("a paused one stops nothing and is told", p["windows"] == [] and p["start_windows"] and computer["start_windows"], (p, computer))
+# Two disks of one size with neither a model nor a serial: the number alone
+# says which row of the list a note belongs to.
+windows(None)
+kept_journal, ri.journal = ri.journal, lambda msg: None
+for what, ways, want in (("both", ({"windows": "unknown"}, {"windows": "unknown"}), ["30", "31"]),
+                         ("only the second", ({}, {"windows": "unknown"}), ["31"]),
+                         ("neither can be read", ({"fails": True}, {"fails": True}), ["30", "31"])):
+    for name, seq, more in zip(("sdx", "sdy"), (30, 31), ways):
+        disks[name] = disk(seq, name=name, model="", serial="", **more)
+    rows = [d for d in call(address, "Probe")["parameters"]["disks"] if d["id"] in (30, 31)]
+    notes = call(address, "Plan", {"disk": 7})["parameters"]["plan"]["windows"]
+    check(f"two disks without a name, {what}: each note says its disk's id", [n["names"].get("disk") for n in notes] == want
+          and {**rows[0], "id": 0} == {**rows[1], "id": 0} and {n["code"] for n in notes} == {"windows_unknown"}
+          and all({**n["names"], "disk": ""} == {"disk": "", "model": "", "serial": "", "size_bytes": str(64 << 30)} for n in notes), notes)
+    check(f"two disks without a name, {what}: no two sentences are the same", len({n["sentence"] for n in notes}) == len(want), notes)
+# One is taken out and put back after the list was made: the plan has its new
+# number, the next list has it too, and asking for that leaves the plan good.
+disks["sdy"]["diskseq"] = 32
+p = call(address, "Plan", {"disk": 7})["parameters"]["plan"]
+told = [n["names"].get("disk") for n in p["windows"]]
+rows = [str(d["id"]) for d in call(address, "Probe")["parameters"]["disks"]]
+check("a disk put back since the list: the next list has the plan's number", told == ["30", "32"] and set(told) < set(rows), (told, rows))
+check("and the plan is still good", error(call(address, "Start", {"plan": p["plan"]})) == "WindowsNotConfirmed")
+del disks["sdx"], disks["sdy"]
+ri.journal = kept_journal
+for what, there, how, want in (("on a disk that stays, installed", "paused", "ok", True),
+                               ("on a disk that stays, failed", "paused", "fail", True),
+                               ("on the disk that was erased", None, "ok", False),
+                               ("on the disk to erase, failed after a write", None, "fail", False),
+                               ("on the disk to erase, nothing written", None, "early", True)):
+    windows(there, None if there else "paused")
+    start()
+    w = watcher()
+    go(how)
+    end = to_end(w)[-1]
+    check(f"a paused drive {what}: start Windows once {'' if want else 'is not said'}", end["start_windows"] is want, end)
+windows(None, "paused")
+kept_describe_, s.ri.describe = ri.describe, lambda p: (_ for _ in ()).throw(OSError(5, "a dying disk"))
+kept_journal, ri.journal = ri.journal, lambda msg: None
+states = s.windows_states(s.looked(["sdb"]))
+ri.describe, ri.journal = kept_describe_, kept_journal
+check("a disk that cannot be read may hold one", states == {7: ["unknown"]}, states)
+chip["refusal"] = ri.BAD_CHIP
+got = []
+for state in (None, "active", "paused", "unknown"):
+    disks["sdc"]["windows"], disks["sdb"]["windows"] = state, None
+    got.append(call(address, "Probe")["parameters"]["computer"]["refusal"]["code"])
+r = call(address, "Plan", {"disk": 7})
+check("the chip's refusal beside such a drive never says to clear it", got == ["chip_unusable"] + ["chip_of_windows"] * 3
+      and r["parameters"]["note"]["code"] == "chip_of_windows" and "Do not clear it" in r["parameters"]["note"]["sentence"], (got, r))
+chip["refusal"] = disks["sdc"]["windows"] = None
+
 start()
 go("fail")
 end = to_end(watcher())[-1]
@@ -419,6 +556,11 @@ start()
 go("early")
 end = to_end(watcher())[-1]
 check("a run refused before any write", end["note"]["code"] == "not_started" and end["disk_untouched"], end)
+start()
+go("disks")
+end = to_end(watcher())[-1]
+check("a run that found another disk with Windows says it, and that nothing was written", end["note"]["code"] == "disk_changed"
+      and end["note"]["sentence"].startswith("Another disk came") and end["disk_untouched"], end)
 start()
 go("die")
 end = to_end(watcher())[-1]
@@ -470,6 +612,15 @@ got = to_end(watcher())[-1]
 s.subprocess.Popen = real_popen
 check("a run that cannot be started is told", got["state"] == "failed" and got["note"]["code"] == "start"
       and got["disk_untouched"], (r, got))
+os.mkdir(os.path.join(tmp, "state.json.new"))
+start()
+time.sleep(0.5)
+begun = os.path.exists(tmp + "/job")
+go("ok")
+got = to_end(watcher())[-1]
+os.rmdir(os.path.join(tmp, "state.json.new"))
+check("a run whose beginning cannot be kept does not begin", not begun and got["state"] == "failed" and got["note"]["code"] == "start"
+      and got["disk_untouched"], (begun, got))
 
 # The service stops: its run is stopped, and the state says failed when it
 # has ended.
@@ -554,11 +705,12 @@ before = checks()
 start()
 w = watcher()
 stick("100")
-eventually(lambda: service.percent == 100)
+seen = [reply(w)["parameters"]]
+while seen[-1]["percent"] != 100:
+    seen.append(reply(w)["parameters"])
 time.sleep(0.2)
 check("a stick read to its end and not yet judged: no installation yet", not os.path.exists(tmp + "/job"))
 stick("whole")
-seen = [reply(w)["parameters"]]
 while seen[-1]["step"] == "checking":
     seen.append(reply(w)["parameters"])
 go("ok")
@@ -600,7 +752,40 @@ with open(os.path.join(tmp, "died.json"), "w") as f:
     f.write(kept_waiting)
 got = call(server(state="died.json")[1], "Watch")["parameters"]
 check("and one that died while it waited says the same", got["state"] == "failed" and got["note"]["code"] == "stopped"
-      and got["disk_untouched"] and got["percent"] is None, got)
+      and got["disk_untouched"] and got["percent"] is None and "began" not in got, got)
+# A drive that is paused on the disk to erase: said while nothing was written.
+for what, was, untouched in (("before the first percentage", dict(json.loads(kept_waiting), percent=None), True),
+                             ("once the run was begun, before its first step", dict(json.loads(kept), step="checking"), False)):
+    with open(os.path.join(tmp, "died.json"), "w") as f:
+        json.dump({**was, "start_windows": True}, f)
+    got = call(server(state="died.json")[1], "Watch")["parameters"]
+    check(f"a service that died {what}: disk_untouched is {untouched}", got["state"] == "failed" and got["note"]["code"] == "stopped"
+          and got["disk_untouched"] is untouched and got["start_windows"] is untouched, got)
+
+# A thread that cannot be started leaves nothing that is waited for.
+refused_threads, real_start = set(), threading.Thread.start
+
+
+def start_thread(self):
+    if getattr(getattr(self, "_target", None), "__name__", None) in refused_threads:
+        raise RuntimeError("can't start new thread")
+    real_start(self)
+
+
+threading.Thread.start = start_thread
+kept_journal, ri.journal = ri.journal, lambda msg: None
+fresh("whole", "threads")
+refused_threads.add("read_stick")
+r = call(address, "Probe")
+refused_threads.clear()
+call(address, "Probe")
+check("no thread for the stick's reading: the next call begins it", error(r) == "CannotCheck" and eventually(lambda: service.stick == "whole"),
+      (r, service.stick))
+refused_threads.add("follow")
+r = start()
+refused_threads.clear()
+threading.Thread.start, ri.journal = real_start, kept_journal
+check("no thread for the run: there is none", error(r) == "CannotCheck" and not service.running(), (r, service.state))
 stick("whole")
 service, address = kept_server
 
@@ -641,6 +826,8 @@ def in_pieces(tell):
     return 1000
 
 
+said, _ = judged(lambda tell: [tell(n, 1000) for n in (0, 500, 1000, 1100)] and 1100)
+check("a stick that gives more than it said: 100 at most", said == [{"percent": 0}, {"percent": 50}, {"percent": 100}, {"stick": "whole"}], said)
 said, asked = judged(in_pieces)
 check("the reading says each percentage once, then that the stick is whole",
       said == [*({"percent": n} for n in range(101)), {"stick": "whole"}], said[-3:])
@@ -653,10 +840,36 @@ for what, e, want in (("a damaged layer", ri.StickDamaged("the layer x"), {"stic
                       ("a system that is not the signed one", ri.Refuse(ri.STICK_DAMAGED), {"stick": "damaged"}),
                       ("a tool that gave no answer", ri.ToolHung("x"), {"stick": "damaged"}),
                       ("a file of the stick's own that cannot be read", OSError(5, "EIO"), {"stick": "damaged"}),
+                      ("an answer that makes no sense", TypeError("no list"), {"stick": "damaged"}),
                       ("a tool that was killed", ri.ToolFailed("bootc was killed"), {"percent": 0}),
                       ("no memory for a tool", OSError(12, "ENOMEM"), {"percent": 0})):
     said, _ = judged(raising(e))
     check(f"the reading, {what}: {want}", said[-1] == want, said)
+
+# And what Plan makes of it.
+kept_image, kept_journal, ri.journal = ri.check_image, ri.journal, lambda msg: None
+for what, e, want in (("a tool that was killed", ri.ToolFailed("bootc was killed"), "cannot_check"),
+                      ("an answer that makes no sense", TypeError("no list"), "source"), ("damage", ri.Refuse(ri.STICK_DAMAGED), "source")):
+    ri.check_image = lambda o, arch: (_ for _ in ()).throw(e)
+    r = call(address, "Plan", {"disk": 7})
+    check(f"Plan, {what}: {want}", error(r) == "CannotCheck" and r["parameters"]["note"]["code"] == want, r)
+ri.check_image, ri.journal = kept_image, kept_journal
+
+# What the child that installs hands to the engine.
+kept = {n: getattr(ri, n) for n in ("describe", "resolve_tools", "execute")}, s.child_events, {
+    n: s.signal.getsignal(n) for n in (s.signal.SIGINT, s.signal.SIGTERM, s.signal.SIGHUP)}, os.umask(0o022), kept
+handed = []
+s.child_events, ri.resolve_tools = Said, lambda names: {}
+ri.execute = lambda t, o, keys, arch, image: handed.append(o) or {"failed": False}
+s.run({"diskseq": 7, "facts": s.facts(disks["sdb"]), "image": {}, "follows": "x", "swap": 0, "windows": [[8, "windows_active"]]})
+for n, f in kept[0].items():
+    setattr(ri, n, f)
+s.child_events = kept[1]
+for n, f in kept[2].items():
+    s.signal.signal(n, f)
+os.umask(kept[3])
+kept = kept[4]
+check("the engine gets what was confirmed", [o.get("windows") for o in handed] == [[[8, "windows_active"]]], handed)
 
 # The last write was made and the run could not say so: the disk's own table
 # decides.
@@ -691,6 +904,32 @@ check("one look at a time for each disk", not {"/dev/sdd", "/dev/sde", "/dev/sdf
       and threading.active_count() <= before and next(x for x in r["disks"] if x["id"] == 9)["note"]["code"] == "unreadable",
       (looks, before, threading.active_count()))
 ri.describe = kept_describe
+# A look that left something behind and ends only after the next call began:
+# what it left still counts.
+gone, ended, looks = threading.Event(), threading.Event(), []
+
+
+def dying(p):
+    if p == "/dev/sdg":
+        looks.append(p)
+        ri.left_behind(lambda: not gone.is_set())
+        ended.wait(20)
+    return kept_describe(p)
+
+
+disks["sdg"], ri.describe = disk(12, name="sdg"), dying
+call(address, "Probe")
+call(address, "Probe")
+ended.set()
+time.sleep(0.3)
+call(address, "Probe")
+first = len(looks)
+gone.set()
+call(address, "Probe")
+del disks["sdg"]
+ri.describe = kept_describe
+check("a look that ends late does not forget what it left behind", (first, len(looks)) == (1, 2), (first, len(looks)))
+began = time.time()
 r = call(address, "Plan", {"disk": 7})
 check("a plan looks at its own disk alone", "parameters" in r and "plan" in r["parameters"] and time.time() - began < 1.5, r)
 
@@ -975,11 +1214,14 @@ for ending, state, untouched, code, *more in (
         ("installed", "installed", False, None), ("failed_early", "failed", True, "not_started"),
         ("failed_late", "failed", False, "copying"), ("room_short", "failed", False, "room_short"),
         ("discard_stuck", "failed", False, "discard_stuck"), ("stopped", "failed", False, "stopped"),
-        ("disk_changed", None, None, "disk_changed"), ("stick_early", "refused", None, "source"),
+        ("disk_changed", None, None, "disk_changed"), ("disk_came", "failed", True, "disk_changed"), ("stick_early", "refused", None, "source"),
         ("stick_waiting", "failed", True, "source"), ("stick_late", "failed", False, "source"),
-        ("installed", "installed", False, None, "--slow-stick")):
+        ("installed", "installed", False, None, "--slow-stick"),
+        ("installed", "installed", False, None, "--windows", "active"),
+        ("installed", "installed", False, None, "--windows", "paused")):
     at = os.path.join(tmp, f"standin-{ending}")
-    waits = ending == "stick_waiting" or bool(more)
+    waits = ending == "stick_waiting" or "--slow-stick" in more
+    windows_is = more[1] if "--windows" in more else None
     standin = subprocess.Popen([sys.executable, STANDIN, at, ending, "--seconds", "0.5", *more], stderr=subprocess.DEVNULL)
     try:
         eventually(lambda: answers(at))
@@ -994,9 +1236,14 @@ for ending, state, untouched, code, *more in (
             check(f"stand-in {ending}: the next Probe and Plan refuse", fits(found, "Note") and found["code"] == code
                   and error(got) == "ComputerRefused" and got["parameters"]["note"] == found, got)
             continue
-        plan = call(at, "Plan", {"disk": 12})["parameters"]
+        # Another disk than the one with Windows, where there is one.
+        plan = call(at, "Plan", {"disk": 11 if windows_is else 12})["parameters"]
         check(f"stand-in {ending}: Plan", fits(plan, replies["Plan"]), plan)
-        started = call(at, "Start", {"plan": plan["plan"]["plan"]})
+        if windows_is == "active":
+            refused = call(at, "Start", {"plan": plan["plan"]["plan"]})
+            check("stand-in: a Windows drive stops it", error(refused) == "WindowsNotConfirmed"
+                  and plan["plan"]["windows"][0]["names"]["model"] == "Disk with other systems", (refused, plan))
+        started = call(at, "Start", {"plan": plan["plan"]["plan"], "windows_confirmed": True})
         if state is None:
             got = started.get("parameters", {}).get("note")
             check(f"stand-in {ending}: Start is refused", fits(got, "Note") and got["code"] == code, started)
@@ -1005,12 +1252,37 @@ for ending, state, untouched, code, *more in (
         watching.sendall(b'{"method":"com.rougeos.Installer.Watch","more":true}\0')
         seen = to_end(watching)
         check(f"stand-in {ending}: the run", all(fits(r, replies["Watch"]) for r in seen)
-              and seen[-1]["state"] == state and seen[-1]["disk_untouched"] is untouched
+              and seen[-1]["state"] == state and seen[-1]["start_windows"] is (windows_is == "paused") and seen[-1]["disk_untouched"] is untouched
               and (seen[-1]["note"] or {}).get("code") == code, seen[-1:])
-        percents = [x["percent"] for x in seen if x["percent"] is not None]
-        check(f"stand-in {ending}: a percentage in checking alone{', where Start waits for the stick' if waits else ''}",
-              percents == sorted(percents) and all(x["step"] == "checking" for x in seen if x["percent"] is not None)
-              and (not waits or percents[-1] == (70 if code else 100)), percents)
+        # Watch sends the newest state: a watcher that wakes late misses the
+        # percentages in between, the last one too.
+        percents, last = [x["percent"] for x in seen if x["percent"] is not None], 70 if waits and code else 100
+        check(f"stand-in {ending}: a percentage in checking alone, that only grows",
+              percents == sorted(percents) and max(percents, default=0) <= last
+              and all(x["step"] == "checking" for x in seen if x["percent"] is not None), percents)
+        if waits:
+            # What its reading says, from the reading itself.
+            said = subprocess.run([sys.executable, STANDIN, at, ending, "--seconds", "0.1", *more, "--check"],
+                                  capture_output=True, text=True, timeout=60).stdout.splitlines()
+            check(f"stand-in {ending}: where Start waits for the stick, each percentage is said", [json.loads(x) for x in said]
+                  == [*({"percent": n} for n in range(last + 1)), {"stick": "damaged" if code else "whole"}], said[-3:])
+    finally:
+        standin.kill()
+        standin.wait()
+
+# Two of its disks that only their numbers tell apart.
+for which, want in (("both", ["15", "16"]), ("second", ["16"])):
+    at = os.path.join(tmp, f"standin-unnamed-{which}")
+    standin = subprocess.Popen([sys.executable, STANDIN, at, "--unnamed", which, "--seconds", "0.5"], stderr=subprocess.DEVNULL)
+    try:
+        there = eventually(lambda: answers(at))
+        probe = call(at, "Probe")["parameters"] if there else {"disks": []}
+        rows = {str(d["id"]): {**d, "id": 0} for d in probe["disks"]}
+        plan = call(at, "Plan", {"disk": 11})["parameters"] if there else {"plan": {"windows": []}}
+        notes = plan["plan"]["windows"]
+        check(f"stand-in, two disks without a name, {which}: each note says its disk's id", there and fits(probe, replies["Probe"])
+              and fits(plan, replies["Plan"]) and rows["15"] == rows["16"] and not rows["15"]["model"] and not rows["15"]["serial"]
+              and [(n["code"], n["names"].get("disk")) for n in notes] == [("windows_unknown", n) for n in want], (probe, notes))
     finally:
         standin.kill()
         standin.wait()
