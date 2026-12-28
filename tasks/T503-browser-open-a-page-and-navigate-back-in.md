@@ -5,7 +5,7 @@ status: in-progress
 owner: apps coordinator
 area: apps
 created: 2026-12-22
-updated: 2026-12-28T01:46Z
+updated: 2026-12-28T01:49Z
 blocked: Waiting for Kit to provide the proposed WebPage lifetime and navigation state through the supported sandboxed web view. The summary in T1658 is on main.
 parent: T118
 ---
@@ -95,3 +95,4 @@ Use Kit’s Chromium web view and plan for Linux, macOS and Windows (D69). Confi
 - 2026-12-28T01:38Z T2271 separates the React article tests on Linux arm64 from engine checks on Linux x86_64 and macOS. Windows still needs a host and a pinned engine. T2273 repeats the live article and Back check through the same public component on x86_64.
 - 2026-12-28T01:46Z T2273 passed on Linux x86_64. The same public WebView and separate engine at f3d466dcd restored the first article on Back on both Linux architectures. Each article loaded once.
   - The layout, two-view and draft trials cover arm64 only. An installed browser and isolation between profiles still need checking.
+- 2026-12-28T01:49Z OS started T1662 for shared engine delivery. The first extension is for testing only. T2275 tracks how Software describes the need to reopen a browser using the previous build. T2276 prepares the link and Back check for the isolated Mac.

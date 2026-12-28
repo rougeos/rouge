@@ -234,7 +234,9 @@ If the system cannot read its bundled apps, keep showing the apps it found in th
 
 [Software’s Install button starts installation](../decisions/D410-the-store-installs-without-a-system-question.md). Put it on the app’s page. Selecting a search result opens that page. The service checks the signature of the Software app. First-launch permission questions still apply. Removing an app through Software keeps its saved data. Files and Settings can [ask whether to remove it](../decisions/D520-files-app-removal.md).
 
-Settings shows the service’s automatic app updates switch. Updates are on by default and include Software itself. If a new version has been staged while the app is running, show that it will be used the next time the app starts. The later [seamless restart](../decisions/D170-seamless-app-updates.md) is separate.
+Settings shows the service’s automatic app updates switch. Updates are on by default and include Software itself. If an update has been staged while the app is running, show that it will be used the next time the app starts. The later [seamless restart](../decisions/D170-seamless-app-updates.md) is separate.
+
+**Shared updates (T1662, T2275).** A repair to the proposed shared web engine can affect two apps without changing either app’s version. Count the apps affected. The count alone says nothing about the number or size of downloads. If only the browser still uses the old engine, only the browser needs to reopen. A repair may finish in a job of its own or arrive with another app’s installation. Check the installed list again in either case (T2277).
 
 [Update Now](../decisions/D540-store-update-now.md) (T1338) lets someone update while using the computer. Start automatically only when the machine is idle or the affected apps are unused. Ask before proceeding if any apps must close, identifying them first. Staging a version for the next launch does not itself require closing the app. Show the progress of an existing job without starting another installation. The precise idle timing remains open (Q165).
 
