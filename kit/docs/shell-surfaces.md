@@ -184,9 +184,11 @@ A `Menu`, a `MenuBar` or a `ContextMenu` in a `<ShellSurface>` is written as in 
   another title's menu only once something was pressed again: the compositor takes such a menu for what
   was chosen (T2389).
 - **Menus side by side are one row** inside a `MenuRow`, as the desktop's menu bar is (T1790). While one is
-  open, Left and Right close it and open the next as it is seen, round at the ends; an arrow held down
-  goes one step. Each `Menu` and `MenuBar` inside takes its place by itself. What opens something else
-  takes one with `useMenuRowStop`, as the clock does for the Control Center.
+  open, Left and Right close it and open the next as it is seen, round at the ends. Each `Menu` and
+  `MenuBar` inside takes its place by itself. What opens something else takes one with `useMenuRowStop`, as
+  the clock does for the Control Center.
+  - An arrow held down goes one step: the next menu is a surface of its own, which gets no repeats of a key
+    that was pressed before it came.
   - A menu whose first row is a slider opens with no row chosen, and the arrows go on along the row. Down
     chooses the slider, and then they move it.
   - The Control Center has the focus on itself, and the arrows go on, until Down or Tab goes in to its

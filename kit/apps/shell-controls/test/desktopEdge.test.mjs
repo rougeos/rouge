@@ -55,7 +55,7 @@ function edge(t) {
   act(() => now.close());
   globalThis.edge.asked.length = 0;
   const steps = [];
-  const row = { step: (side, isHeld) => steps.push([side, isHeld]), place: "3 of 3" };
+  const row = { step: (side) => steps.push(side), place: "3 of 3" };
   return {
     steps, row, asked: globalThis.edge.asked,
     state: () => ({ isWanted: now.isWanted, row: now.row?.place }),
@@ -101,19 +101,19 @@ test("come back to at once, it stays", (t) => {
 test("a key that nothing in the column took", (t) => {
   const e = edge(t);
   e.do("openFrom", e.row);
-  e.do("hear", { key: "ArrowRight", repeat: false });
-  e.do("hear", { key: "ArrowLeft", repeat: true });
-  assert.deepEqual(e.steps, [[1, false], [-1, true]]);
-  e.do("hear", { key: "ArrowDown", repeat: false });
-  e.do("hear", { key: "ArrowRight", repeat: false });
+  e.do("hear", { key: "ArrowRight" });
+  e.do("hear", { key: "ArrowLeft" });
+  assert.deepEqual(e.steps, [1, -1]);
+  e.do("hear", { key: "ArrowDown" });
+  e.do("hear", { key: "ArrowRight" });
   assert.deepEqual([e.steps.length, e.state()], [2, { isWanted: true, row: undefined }], "gone in, the arrows are the column's");
-  e.do("hear", { key: "Escape", repeat: false });
+  e.do("hear", { key: "Escape" });
   assert.deepEqual([e.asked, e.state().isWanted], [[WIDTH, undefined], false]);
 });
 
 test("opened with the pointer, the arrows are the column's from the start", (t) => {
   const e = edge(t);
   e.do("toggle");
-  e.do("hear", { key: "ArrowRight", repeat: false });
+  e.do("hear", { key: "ArrowRight" });
   assert.deepEqual([e.steps, e.state()], [[], { isWanted: true, row: undefined }]);
 });

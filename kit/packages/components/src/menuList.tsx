@@ -173,8 +173,8 @@ export interface MenuListProps {
   /** A submenu: the pointer came into it. */
   readonly onPointerInside?: () => void;
   /** In a menu bar or a row of menus: Left or Right that the menu does not use moves to the menu before or
-   *  after. `isHeld`: the key was held down and came again by itself. */
-  readonly onSide?: (dir: 1 | -1, isHeld: boolean) => void;
+   *  after. */
+  readonly onSide?: (dir: 1 | -1) => void;
 }
 
 //
@@ -552,11 +552,11 @@ export const MenuList: FC<MenuListProps> = props => {
       case "ArrowRight":
         if (it && isSlider(it)) return setLevel(it, it.level! + LEVEL_STEP);
         if (hi && it?.submenu && !it.isDisabled) openSub(hi, true);
-        else onSide?.(1, e.repeat);
+        else onSide?.(1);
         return;
       case "ArrowLeft":
         if (it && isSlider(it)) return setLevel(it, it.level! - LEVEL_STEP);
-        return onBack ? onBack() : onSide?.(-1, e.repeat);
+        return onBack ? onBack() : onSide?.(-1);
       case "Enter":
       case " ":
         if (hi && it?.submenu && !it.isDisabled) return openSub(hi, true);
@@ -719,7 +719,7 @@ export const MenuList: FC<MenuListProps> = props => {
           drive={childDrive}
           size={size}
           // Right on an item with no submenu goes on to the next menu of a menu bar.
-          onSide={onSide ? (d, isHeld) => { if (d > 0) onSide(d, isHeld); } : undefined}
+          onSide={onSide ? (d) => { if (d > 0) onSide(d); } : undefined}
           testID={`${lk}-${sub.value}-menu`}
         />
       ) : undefined}

@@ -101,7 +101,7 @@ export const MenuBar: FC<MenuBarProps> = props => {
     const ways = stops.current.map(walk.add);
     return () => ways.forEach((takeOut) => takeOut());
   }, [walk, menus.length]);
-  const step = (by: 1 | -1, isHeld: boolean) => { if (open && !(row && isHeld)) walk.step(stops.current[open.i], by); };
+  const step = (by: 1 | -1) => { if (open) walk.step(stops.current[open.i], by); };
   const menu = open ? menus[open.i] : null;
   // A press on a title, held: its menu opens, and the held pointer moves to another title's menu
   // as the pointer does with the button up; a release on any title leaves the menu open.

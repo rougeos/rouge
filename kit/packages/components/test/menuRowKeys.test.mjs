@@ -50,7 +50,7 @@ function drawn(t, wrap) {
   const lists = () => r.root.findAll((n) => typeof n.type === "string" && n.props.role === "menu");
   return {
     // The first menu has the keys, and its submenus hear them from it.
-    key: (key, repeat = false) => act(() => lists()[0].props.onKeyDown({ key, repeat, preventDefault() {}, stopPropagation() {} })),
+    key: (key) => act(() => lists()[0].props.onKeyDown({ key, repeat: false, preventDefault() {}, stopPropagation() {} })),
     /** Each open menu: its name, what is said after it, and its chosen row. */
     open: () => lists().map(({ props }) => [String(props["aria-label"]), props["aria-description"] && String(props["aria-description"]), props["aria-activedescendant"]?.replace(/^.*-menu-/, "")]),
   };
@@ -94,13 +94,6 @@ test("a submenu takes Right first, and then Right goes on", (t) => {
   key("ArrowRight");
   key("ArrowRight");
   assert.deepEqual(open().map(([name]) => name), ["sound"]);
-});
-
-test("an arrow held down goes one step", (t) => {
-  const { key, open } = drawn(t, inRow);
-  key("ArrowRight");
-  key("ArrowRight", true);
-  assert.equal(open()[0][0], "sound");
 });
 
 test("in no row, Left and Right do nothing and no place is said", (t) => {

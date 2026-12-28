@@ -18,7 +18,7 @@ import { askForDesktopEdge, watchDesktopArea, type DesktopArea } from "@rouge-ki
 /** The bar's row, for a column that the arrows along the bar came to. */
 export interface BarRow {
   /** On along the bar. */
-  readonly step: (side: MenuRowSide, isHeld: boolean) => void;
+  readonly step: (side: MenuRowSide) => void;
   /** The clock's place in it, for a screen reader. */
   readonly place: Text | undefined;
 }
@@ -35,7 +35,7 @@ export interface DesktopEdgeController {
   readonly toggle: () => void;
   readonly close: () => void;
   /** A key that came to the column and to nothing in it. */
-  readonly hear: (key: { readonly key: string; readonly repeat: boolean }) => void;
+  readonly hear: (key: { readonly key: string }) => void;
   readonly openFrom: (row: BarRow) => void;
   /** The arrows are the column's from now on. */
   readonly goIn: () => void;
@@ -132,11 +132,11 @@ export const useDesktopEdge = controller(function useDesktopEdge(): DesktopEdgeC
   const toggle = useCallback(() => ask(!edge.isWanted), []);
   const close = useCallback(() => ask(false), []);
   const goIn = useCallback(() => publish({ ...edge, row: undefined }), []);
-  const hear = useCallback(({ key, repeat }: { readonly key: string; readonly repeat: boolean }) => {
+  const hear = useCallback(({ key }: { readonly key: string }) => {
     if (key === "Escape") {
       close();
     } else if (key === "ArrowRight" || key === "ArrowLeft") {
-      edge.row?.step(key === "ArrowRight" ? 1 : -1, repeat);
+      edge.row?.step(key === "ArrowRight" ? 1 : -1);
     } else if (key === "ArrowDown" || key === "Tab") {
       goIn();
     }

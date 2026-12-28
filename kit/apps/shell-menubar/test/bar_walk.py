@@ -5,7 +5,8 @@ sound's menu and the clock's Control Center are the stops. Control-Escape opens 
 
 - `bar-walk.right`, `bar-walk.left`: each arrow closes the one before and opens the next, round at both
   ends: one is open at a time, the window has the keyboard at none, and the edge is in for the clock alone.
-- `bar-walk.held`: an arrow held down goes one step.
+- `bar-walk.held`: an arrow held down goes one step. That is the display server's doing and none of ours: a
+  surface gets no repeats of a key pressed before it had the keyboard. No fault of ours turns it red.
 - `bar-walk.slider`: the sound's menu opens with no row chosen; Down chooses the volume, and then Left and
   Right move it and the menu stays.
 - `bar-walk.column-goes-in`: in the Control Center Down goes to the first tile, and so does Tab; from then

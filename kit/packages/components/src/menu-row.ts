@@ -34,9 +34,7 @@ export interface MenuRowWalk {
 
 /** What a stop is given by its row. */
 export interface MenuRowSelf {
-  /** `isHeld`: the key was held down and came again by itself. One press goes one step: the compositor
-   *  gives a bar's surface one menu for each (desktop/compositor/README.md). */
-  readonly step: (side: MenuRowSide, isHeld: boolean) => void;
+  readonly step: (side: MenuRowSide) => void;
   /** "3 of 6", for a screen reader, as it is now. */
   readonly place: () => Text | undefined;
 }
@@ -95,7 +93,7 @@ export function useMenuRowStop(box: { readonly current: HostNode | null }, stop:
   own.current ??= { node: () => box.current, open: () => latest.current.open(), close: () => latest.current.close() };
   const self = own.current;
   useEffect(() => walk?.add(self), [walk]);
-  return walk && { step: (side, isHeld) => { if (!isHeld) walk.step(self, side); }, place: () => placeText(walk.placeOf(self)) };
+  return walk && { step: side => walk.step(self, side), place: () => placeText(walk.placeOf(self)) };
 }
 
 export function placeText(place: ReturnType<MenuRowWalk["placeOf"]>): Text | undefined {
