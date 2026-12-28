@@ -487,6 +487,13 @@ def bs13(check):
     device = pairs_anew("ann", check)
     mine = whose("ann", "me")
     check("BS13", "whoever paired it reads me, and may forget it", "forget" in mine.get("may", []), mine)
+    # What is kept of who paired it outlasts bluetoothd. No link is left up over
+    # its restart (see run).
+    ask("ann", call=["Disconnect", {"device": mine.get("device", "")}])
+    sh("systemctl", "restart", "bluetooth.service")
+    time.sleep(3)
+    mine = whose("ann", "me")
+    check("BS13", "and still does after bluetoothd has started anew", "forget" in mine.get("may", []), mine)
     front("bob")
     theirs = whose("bob", "another")
     check("BS13", "another person reads another, and may not", "may" in theirs and "forget" not in theirs["may"], theirs)
