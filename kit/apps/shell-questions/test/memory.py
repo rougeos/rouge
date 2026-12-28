@@ -11,6 +11,7 @@ program's feed puts the key `memory` in the state lines, and keeps the program's
 - an app that ends says so, and its button takes no second press; after it the question says whether that
   was enough;
 - an order that is not taken is told, and the question stands;
+- it says that its picture is there for each number that a state has, also where nothing else changed;
 - with twelve apps, another person's and a long name, the title and Resume are in sight;
 - nothing of it is there behind the lock; it goes when nothing is paused, and the keyboard is where it was;
 - when the program ends while the question stands, the next one draws it as it is and orders nothing;
@@ -132,12 +133,19 @@ class Memory:
         memory = more if units is None else {"enough": enough, "units": units, **more}
         self.write("memory", json.dumps(memory) if memory else "")
 
-    def orders(self):
+    def lines(self):
         try:
             with open(self.d.at("orders")) as f:
                 return [json.loads(line) for line in f]
         except OSError:
             return []
+
+    def orders(self):
+        return [line for line in self.lines() if line["memory"] != "drawn"]
+
+    def drawn(self):
+        """The numbers of the states whose picture it said is there."""
+        return [line["n"] for line in self.lines() if line["memory"] == "drawn"]
 
     def ordered(self, since):
         """The orders after the first `since`, once there is one."""
@@ -255,6 +263,13 @@ def answers():
         m.write("say", '{"memory":"refused"}')
         failed = bool(wait_for(lambda: m.d.node("memory-failed"), 3))
         check("memory.an-order-not-taken-is-told", failed and m.question() is not None, {"told": failed})
+
+        unasked = m.drawn()
+        for n in (4, 5):
+            m.tell(two[:1], enough=True, n=n)
+            wait_for(lambda: n in m.drawn(), 3, 0.02)
+        check("memory.says-that-each-picture-is-there", not unasked and m.drawn() == [4, 5] and bool(m.d.node("memory-failed")),
+              {"with no number": unasked, "drawn": m.drawn(), "still told that an order was not taken": bool(m.d.node("memory-failed"))})
 
         # Behind the lock it has nothing to show, and the next question starts afresh.
         m.tell(locked=True)

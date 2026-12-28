@@ -64,8 +64,9 @@
 //   says `"memory":{"enough":true,"units":[…]}` while everything is paused, whole at each change, and
 //   `{"locked":true}` alone while the screen is locked. The program says
 //   `{"memory":"end","ids":["4711"]}` or `{"memory":"goOn"}`, each for one press of the person's; one
-//   that is not taken is answered with `{"memory":"refused"}`. The lines are written down in
-//   desktop/compositor/docs/memory-line.md.
+//   that is not taken is answered with `{"memory":"refused"}`. Where the key has an `"n":7`, the program
+//   says `{"memory":"drawn","n":7}` once its picture of that is with the compositor, which ends a program
+//   that does not. The lines are written down in desktop/compositor/docs/memory-line.md.
 //
 // - For the piece with `awake = yes` (`showsAwakeApps`; T868), the state line also says
 //   `"awake":[{"id":"org.example.Video","stopped":false}]`, the apps that keep the screen on or would
@@ -175,6 +176,8 @@ export interface PausedMemory {
   readonly otherBytes: number;
   /** False: pausing frees no more, and only ending one helps. */
   readonly isEnough: boolean;
+  /** Of this state, for `sayMemoryDrawn`; undefined from a compositor that does not ask for that. */
+  readonly number?: number;
 }
 
 /** What the piece that draws the questions says of one. The token is a secret, never logged. */
@@ -524,7 +527,7 @@ function publishMemory(next: PausedMemory | undefined): void {
 
 /** What a state line says is paused: undefined while nothing is, and behind the lock. */
 function pausedMemoryOf(value: unknown): PausedMemory | undefined {
-  const { units, others, enough } = (value !== null && typeof value === "object" ? value : {}) as { units?: unknown; others?: unknown; enough?: unknown };
+  const { units, others, enough, n } = (value !== null && typeof value === "object" ? value : {}) as { units?: unknown; others?: unknown; enough?: unknown; n?: unknown };
   if (!Array.isArray(units)) {
     return undefined;
   }
@@ -534,7 +537,7 @@ function pausedMemoryOf(value: unknown): PausedMemory | undefined {
       ? [{ id, app: typeof app === "string" ? app : undefined, name, isContainer: kind === "container", windowCount: typeof windows === "number" ? windows : 0, bytes: typeof bytes === "number" ? bytes : 0, isEnding: ending === true }]
       : [];
   });
-  return { units: own, otherBytes: typeof others === "number" ? others : 0, isEnough: enough !== false };
+  return { units: own, otherBytes: typeof others === "number" ? others : 0, isEnough: enough !== false, ...(typeof n === "number" && { number: n }) };
 }
 
 function publishAppsOffered(offer: readonly string[]): void {
@@ -1447,22 +1450,34 @@ export function onMemoryOrderRefused(listener: () => void): () => void {
   return () => memoryRefusedListeners.delete(listener);
 }
 
+/** The picture of the state `number` is with the compositor. */
+export function sayMemoryDrawn(number: number): void {
+  sayOfMemory({ memory: "drawn", n: number });
+}
+
 /** Orders those units to end, or everything to go on, for the press that is under way. Of more units
  *  than one line has room for, the first ones: the others stay listed. Nothing is said while nothing is
  *  paused: a compositor without these words ends what it hears from the program at a line it does not
  *  know. Returns whether the line was written. */
 export function orderOfMemory(order: { readonly end: readonly string[] } | "goOn"): boolean {
+  if (order === "goOn") {
+    return sayOfMemory({ memory: "goOn" });
+  }
+  let line = { memory: "end", ids: order.end };
+  while (Buffer.byteLength(JSON.stringify(line)) > MOST_SAID) {
+    line = { ...line, ids: line.ids.slice(0, -1) };
+  }
+  return sayOfMemory(line);
+}
+
+/** Says a line about what is paused, while something is. Returns whether it was written. */
+function sayOfMemory(line: object): boolean {
   const fd = shellFeed();
   if (fd === undefined || pausedMemory === undefined) {
     return false;
   }
-  const lineFor = (ids: readonly string[]) => JSON.stringify({ memory: "end", ids });
-  let ids = order === "goOn" ? [] : order.end;
-  while (Buffer.byteLength(lineFor(ids)) > MOST_SAID) {
-    ids = ids.slice(0, -1);
-  }
   try {
-    writeSync(fd, `${order === "goOn" ? JSON.stringify({ memory: "goOn" }) : lineFor(ids)}\n`);
+    writeSync(fd, `${JSON.stringify(line)}\n`);
     return true;
   } catch (e) {
     log(`[shell-feed] the compositor could not be told of the memory: ${(e as Error).message}`);
