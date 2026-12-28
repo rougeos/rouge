@@ -16,6 +16,10 @@ sources:
 
 build-depends:
 - freedesktop-sdk.bst:public-stacks/buildsystem-cmake.bst
+# The commands below cut the licence notices out of the tables with these two;
+# the cmake stack has neither.
+- freedesktop-sdk.bst:components/grep.bst
+- freedesktop-sdk.bst:components/sed.bst
 - freedesktop-sdk.bst:components/gettext.bst
 
 depends:
@@ -46,6 +50,14 @@ config:
   - ninja -C _build -j "${MAXJOBS}"
   install-commands:
   - env DESTDIR="%{install-root}" cmake --install _build
+  # Upstream's CMake build writes no pkg-config file (only its autotools build
+  # does), and fcitx5-hangul finds the library by one: without it, it would
+  # also not know that the version is 0.2. From upstream's own template.
+  - |
+    sed -e 's|@prefix@|%{prefix}|' -e 's|@exec_prefix@|%{prefix}|' \
+      -e 's|@libdir@|%{libdir}|' -e 's|@includedir@|%{includedir}|' \
+      -e 's|@PACKAGE_VERSION@|0.2.0|' libhangul.pc.in > libhangul.pc
+    install -Dm644 libhangul.pc "%{install-root}%{libdir}/pkgconfig/libhangul.pc"
   - install -Dm644 COPYING "%{install-root}%{licensedir}/COPYING"
   - |
     set -eu
