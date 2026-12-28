@@ -724,12 +724,16 @@ def environments(user, pw):
     log = f"{runtime}/fg-f32.log"
     loop, once, host = f"{WORK}/f32-loop.sh", f"{WORK}/f32-once.sh", f"{WORK}/f32-call.sh"
     marker = f"{runtime}/fg-f32-ran"
-    call = (f"gdbus call --session --timeout 20 --dest {F32_NAME} --object-path /org/freedesktop/Flatpak/Development "
-            f"--method org.freedesktop.Flatpak.Development.HostCommand \"b'/'\" \"[b'/usr/bin/touch', b'{marker}']\" "
-            "\"@a{uh} {}\" \"@a{ss} {}\" 0 2>&1")
+    # busctl, with each string as its bytes and a nul: gdbus reads an `aay`
+    # written as text as empty, and the helper would have refused that itself.
+    call = ("ay() { local s=$1 i; printf '%d' $((${#s} + 1)); "
+            "for ((i = 0; i < ${#s}; i++)); do printf ' %d' \"'${s:i:1}\"; done; printf ' 0'; }\n"
+            f"busctl --user --timeout=20 call {F32_NAME} /org/freedesktop/Flatpak/Development "
+            "org.freedesktop.Flatpak.Development HostCommand 'ayaaya{uh}a{ss}u' "
+            f"$(ay /) 2 $(ay /usr/bin/touch) $(ay {marker}) 0 0 0 2>&1\n")
     # A second with nothing to read is bash's own wait: the runtime has no sleep.
     for path, text in ((loop, F32_LOOK + "exec 3<> <(:)\nwhile :; do look; read -r -t 1 -u 3; done\n"),
-                       (once, F32_LOOK + "look\n"), (host, call + "\n")):
+                       (once, F32_LOOK + "look\n"), (host, call)):
         with open(path, "w") as f:
             f.write(text)
         os.chmod(path, 0o644)
@@ -807,7 +811,7 @@ def environments(user, pw):
 
         # e. Nothing runs on the computer through the name.
         inside = f"flatpak run --command=bash {F32_TALK} -c \"$(cat {host})\" 2>&1"
-        res["host_person"] = as_user(user, call)
+        res["host_person"] = as_user(user, f"bash {host}")
         res["host_spawn_person"] = as_user(user, f"flatpak-spawn --host touch {marker} 2>&1")
         res["host_app"] = as_user(user, inside, timeout=300)
         grant = f"{CEIL_GRANTS}/{F32_TALK}"
@@ -837,6 +841,8 @@ def environments(user, pw):
 
         # A new sign-in: the name is ours again, no other helper runs.
         res["cycle"] = cycle(user, pw)
+        # A sign-in by the account service alone starts no manager.
+        res["manager_after"] = manager(user)["state"]
         res["owner_after"] = f32_owner(user)
         res["old_after"] = f32_old(user)
     finally:
