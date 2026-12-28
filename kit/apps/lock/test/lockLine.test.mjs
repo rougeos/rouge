@@ -19,7 +19,7 @@ if (process.argv[2] === "program") {
     }
     return wasHeard;
   };
-  const { askForCheck, askForPerson, sayDrawn, watchLock } = await import("../src/lockLine.ts");
+  const { askForCheck, askForPerson, sayDrawn, watchLevel, watchLock } = await import("../src/lockLine.ts");
   const heard = state => {
     if (state.typed === 4) {
       // More than the socket holds, while nobody reads it.
@@ -37,6 +37,7 @@ if (process.argv[2] === "program") {
       askForPerson("tom");
     }
   };
+  watchLevel(change => process.stdout.write(`LEVEL ${JSON.stringify(change)}\n`));
   process.stdout.write(`NOW ${JSON.stringify(watchLock(heard).now ?? null)}\n`);
 } else {
   const STATE = { n: 1, stage: "locked", rests: false, screens: ["eDP-1", "DP-2"], typed: 0, caps: false, layout: "English (US)", check: "ready", until: null };
@@ -60,14 +61,16 @@ if (process.argv[2] === "program") {
         await new Promise(done => setTimeout(done, 1));
       }
     }
-    await new Promise(done => setTimeout(done, 200));
+    // With the line's end the program has nothing left to wait for, and ends by itself.
+    const isOver = new Promise(done => child.once("close", done));
+    child.stdio[3].end();
     if (late) {
       listen();
-      await new Promise(done => setTimeout(done, 500));
     }
-    child.kill();
+    await isOver;
     const lines = out.split("\n");
-    return { saw: lines.filter(l => l.startsWith("SAW ")).map(l => JSON.parse(l.slice(4))), first: lines[0], said, log: logged.split("\n").filter(l => l !== "") };
+    const levels = lines.filter(l => l.startsWith("LEVEL ")).map(l => JSON.parse(l.slice(6)));
+    return { levels, saw: lines.filter(l => l.startsWith("SAW ")).map(l => JSON.parse(l.slice(4))), first: lines[0], said, log: logged.split("\n").filter(l => l !== "") };
   };
   const line = o => `${JSON.stringify(o)}\n`;
 
@@ -114,6 +117,18 @@ if (process.argv[2] === "program") {
     const { saw, said } = await run([line({ lock: 1 }), ...bad, line({ ...STATE, n: 9 })]);
     assert.deepEqual(saw.map(s => s.number), [9]);
     assert.equal(said, '{"drawn":9}\n');
+  });
+
+  test("what a key made of a level is told between the states, and is not answered (T2219)", async () => {
+    const level = { level: "volume", at: 4375, muted: true };
+    const bad = [{ ...level, at: 10_001 }, { ...level, at: 0.5 }, { ...level, muted: undefined }, { ...level, level: "microphone" }, { ...level, level: undefined }];
+    const [whole, light] = [{ kind: "volume", level: 0.4375, isMuted: true }, { kind: "brightness", level: 1 }];
+    const { levels, saw, said } = await run([line({ lock: 1 }) + line(STATE) + line(level), ...bad.map(line), line({ level: "brightness", at: 10_000, muted: false })]);
+    assert.deepEqual(levels, [whole, light]);
+    assert.deepEqual([saw.length, said], [1, '{"drawn":1}\n']);
+    // Of several that come together the newest, whichever side of a state it is on.
+    const together = await run([line({ lock: 1 }), line({ ...level, at: 0 }) + line(level) + line(STATE), line({ ...STATE, n: 2 }) + line(level)]);
+    assert.deepEqual([together.levels, together.said], [[whole, whole], '{"drawn":1}\n{"drawn":2}\n']);
   });
 
   test("of another version nothing is read, and it is said once", async () => {

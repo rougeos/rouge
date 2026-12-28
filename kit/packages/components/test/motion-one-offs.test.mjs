@@ -72,7 +72,7 @@ const KEPT = {
   // The bar's overlay, on the now-playing motion (T344). The owner, 2026-12-21: "0.3s is the right
   // duration, with bounce 0.15 and 50% overlap".
   "kit/apps/shell-menubar/src/overlay.ts": ["bounce: 0.15"],
-  "kit/apps/shell-menubar/src/barCenter.tsx": ["duration-200", "ease-out", "spring={…}", "spring={…}", "transition"],
+  "kit/apps/shell-menubar/src/overlayPill.tsx": ["duration-200", "ease-out", "spring={…}", "spring={…}", "transition"],
 
   // The bar's now playing (T555): the prototype's motion (T313, below) as the owner settled it
   // again on the real bar. The owner, 2026-12-27, of its last round: "Yes. Good."
