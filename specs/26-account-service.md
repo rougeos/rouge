@@ -902,6 +902,10 @@ The service has a socket for each kind of caller, and none does another's work.
 - **One key that waits for each person,** and each new name for one administrator. A second call waits 10 s for the first to end, since a page that was closed may be on its way out. It ends with its connection, or after 30 minutes.
 - **What follows a change** is done before its intent goes, so it is done as well where recovery finishes the change: at a new password both counts of wrong tries are set back, at a removal the note and the session's notice go too.
 - **A file that cannot be written** makes the call `NotKnown`, whichever account's it is and though the change was made: the caller could otherwise go on with an old list, or with none. It is tried once more before that, and again at the next call.
+- **Limits that stay:**
+  - `repair` cannot tell whether the new password is the old one, since the slot that would say so is damaged. It takes `password` out of `known` all the same.
+  - Once a change is made, the writing of the files waits for its lock without a deadline. What is done under that lock is short.
+  - `NotKnown` for a file that is not written goes by every account's file, not by the caller's alone.
 - **The waits of one call** for somebody else's turn are 10 s together. A revision that is behind is `changed` only after the account's lock was held, so whoever changed the account has written the files by then.
 - **The operations log** (`ops.log`, section 12) has each change that touched a record, with its end, and nothing of a call that changed nothing, but for the password check of a removal or a change of the right, which stands there as the lock's do. The log is in memory and a person's programs can make the service write to it, so it begins anew at 16 MiB and keeps one older file.
 - **Not here:** a picture (the record has none), somebody else's name or password.

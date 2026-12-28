@@ -1478,7 +1478,14 @@ mod tests {
         b.area.write_record(&first).unwrap();
         assert_eq!(password_set(&ctx, first.uid, "ann", 1, "pw", "pw"), (Said::Value("new_password"), true));
         assert_eq!(password_set(&ctx, first.uid, "ann", 1, "not it", "not it"), (Said::Wrong(0), false));
-        assert_eq!((b.area.read_record("ann").unwrap(), b.area.read_intent("ann").unwrap()), (Some(first), None));
+        assert_eq!((b.area.read_record("ann").unwrap(), b.area.read_intent("ann").unwrap()), (Some(first.clone()), None));
+        // It is not begun, so ops.log has nothing of it. Another one is.
+        for (new, said_to_be) in [("pw", &["proven"][..]), ("new", &["proven", "begun"])] {
+            let said = std::cell::RefCell::new(Vec::new());
+            let mut want = SetPassword { revision: 1, password: password_of("pw"), new_password: password_of(new) };
+            set_password(&ctx, first.uid, "ann", &mut want, || said.borrow_mut().push("proven"), || said.borrow_mut().push("begun"));
+            assert_eq!(*said.borrow(), said_to_be, "{new}");
+        }
     }
 
     #[test]
