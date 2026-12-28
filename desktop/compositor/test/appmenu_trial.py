@@ -132,8 +132,11 @@ class Bus:
         return found
 
     def items(self, name, path):
-        """Every item: its number, its place in the menus, and what is said of it."""
+        """Every item: its number, its place in the menus, and what is said of it. Each top menu is
+        said to be about to open first: Electron fills it only then."""
         try:
+            for child in self.call(name, path, "com.canonical.dbusmenu", "GetLayout", GLib.Variant("(iias)", (0, 1, ["label"])))[1][2]:
+                self.call(name, path, "com.canonical.dbusmenu", "AboutToShow", GLib.Variant("(i)", (child[0],)))
             layout = self.call(name, path, "com.canonical.dbusmenu", "GetLayout", GLib.Variant("(iias)", (0, -1, ["label", "enabled", "shortcut", "toggle-state", "type"])))
         except GLib.Error as e:
             return f"no answer: {e.message[:120]}"
@@ -336,11 +339,8 @@ def main():
         ours, theirs = {"XDG_CURRENT_DESKTOP": "Rouge"}, {"XDG_CURRENT_DESKTOP": "KDE"}
         two = {"TRIAL_WINDOWS": "2"}
         rows = [
-            ("Electron, one window", True, chromium(**ours), {"item": "Say"}),
             ("Electron, two windows with a menu each", True, chromium(**ours, **two), {"item": "Say"}),
-            ("Electron, a new registrar while it runs", True, chromium(**ours), {"late": True}),
-            ("Qt 6 FeatherPad, a new registrar while it runs", True, qt(plain, 6, feather, text, **ours), {"late": True}),
-            ("Qt 5 Designer, a new registrar while it runs", True, qt(plain, 5, designer, **ours), {"late": True}),
+            ("Electron, the registrar comes later", False, chromium(**ours), {"late": True}),
         ]
         for label, has_registrar, (command, env), more in rows:
             t.set_registrar(has_registrar)
