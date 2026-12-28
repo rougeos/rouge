@@ -101,8 +101,9 @@ def ours(card):
         c.settimeout(60)
         try:
             if "certificate" not in mode:
-                c.recv(1 << 16)
-                c.recv(1)
+                # The first message may come in pieces: until the other side ends.
+                while c.recv(1 << 16):
+                    pass
             time.sleep(mode.get("late", 0))
             context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
             context.load_cert_chain(f"{TLS}/{mode['certificate']}.pem", f"{TLS}/{mode['certificate']}.key")
