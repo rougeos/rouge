@@ -3,10 +3,10 @@
 What the desktop, Settings and the setup of a new computer speak to about networks (task T898). They never speak to NetworkManager, which joins the networks underneath: only this service does ([D411](../../../decisions/D411-networkmanager-now-our-own-later.md); [os/files/network](../../files/network) closes it to everybody else).
 
 - `/run/rouge/network/state.json` says how things are. Everyone may read it.
-- `/run/rouge-network/socket` takes the calls, one a connection: look for networks near by, join, leave, turn Wi-Fi on and off, and ask whether a network wants a sign-in page and the internet is there.
+- `/run/rouge-network/socket` takes the calls, one a connection: look for networks near by, join, leave, turn Wi-Fi on and off, list the saved networks, change or forget one, and ask whether a network wants a sign-in page and the internet is there.
 - [com.rougeos.Network.varlink](com.rougeos.Network.varlink) is the truth for names, limits and ends. [examples.jsonl](examples.jsonl) has one line for every one of them; the tests of this service and of the desktop read the same file.
 
-**Not written yet:** the calls for the list of saved networks (to change and to forget one). While no server of ours is named in the image (T2329), `internet` says `sign_in` or `unknown` on a network, and never more. A company's network that root has saved is joined by NetworkManager itself and shown; `JoinSaved` says `unsupported` for it.
+**Not written yet:** a way for somebody who is no administrator to have one agree to `Forget` (T878). While no server of ours is named in the image (T2329), `internet` says `sign_in` or `unknown` on a network, and never more. A company's network that root has saved is joined by NetworkManager itself and shown; `JoinSaved` says `unsupported` for it.
 
 ## How it is made
 
@@ -17,6 +17,7 @@ What the desktop, Settings and the setup of a new computer speak to about networ
 | `src/file.rs` | The file, replaced whole, and the count of changes. |
 | `src/hub.rs` | Where the threads that serve callers and the one that joins networks meet. |
 | `src/network.rs` | That one thread: what is under way, what the file says, when to look around. |
+| `src/people.rs` | What is kept of each account: whether it has Wi-Fi off, and which networks it saved. |
 | `src/online.rs` | The question to [rouge-online](../online/README.md), and what it may answer. |
 | `src/manager.rs` | NetworkManager's calls, messages and numbers, and nothing of ours. What replaces it one day replaces this file. |
 
@@ -43,13 +44,32 @@ Whether a network wants a sign-in page, and whether the internet is there (T751)
 - The reply is the word that the file has when the reply goes out.
 - With `sign_in` the file may name an address to open (`sign_in_open`): the server of ours that the network caught the question to. Without it, that is `http://192.0.2.1/`.
 
-It stores nothing. The saved networks and their passwords are in NetworkManager's folder in the machine area. A profile in memory that no join of this process made is of one before it: joined, it is saved; else it is taken away. So is one that could not be saved, once the computer is off that network. One of a join that was given up is never saved, also when it is joined all the same.
+The saved networks and their passwords are in NetworkManager's folder in the machine area. A profile in memory that no join of this process made is of one before it: joined, it is saved; else it is taken away. So is one that could not be saved, once the computer is off that network. One of a join that was given up is never saved, also when it is joined all the same.
+
+## Whose the switch and the networks are
+
+A network is saved for the whole computer: everybody at the screen may join it, and change whether it is joined by itself ([D462](../../../decisions/D462-who-forgets-a-network-and-whose-wifi-switch.md)). Two things belong to a person.
+
+- **The switch.** Whoever comes to the screen finds Wi-Fi as they left it, and on if they never chose. Root and the setup of a new computer have no choice of their own.
+- **Who saved a network first**, and nobody else but an administrator may forget it ([D465](../../../decisions/D465-who-saved-a-network-may-forget-it.md)). Joining it, a new password and a change do not alter that. A reply says `me`, `another` or `unknown`, and never who.
+
+Both are in one file, `people.json` in the service's folder of the machine area. An account in it is its number and the UUID of its encrypted folder.
+
+- **When nothing changes.** Nobody is at the screen, their account cannot be told (it is tried again every 10 s), or the service starts anew in the middle of a session: Wi-Fi stays as it is.
+- **An account that is gone** stays in the file until the next start of the service or the next change of person. Then its networks are `unknown`. Where its number was given again, they read `another` until the new person first comes to the screen, and never `me`.
+- **The order.** Who saved a network is written before the network is. A cut in between leaves a note about a network that is not there, and never a network that seems to be somebody else's. The note goes with the next network that is saved.
+- **A file that cannot be read** counts as empty, and the log says so: everybody has Wi-Fi on, and each network is `unknown`.
+- **The computer's start.** NetworkManager reads the switch from a file of its own, which is in the machine area too ([os/files/network](../../files/network)): Wi-Fi that was left off is off from the first moment. Where that file is broken or missing, NetworkManager starts with Wi-Fi on, until the person who has it off comes to the screen.
+
+**The hardware address.** Each network sees another one, which is made up when the network is saved and stays the same. It is in the network's profile. One that has none, saved before this or by root's own tools, is given one at once, and sees it from the next join on; until then NetworkManager makes up another one for each join. So none sees the card's own, unless root wrote `permanent` there. A cable does.
 
 ## Threat list
 
 - **Who can reach the socket.** Every local process (mode 0666). A Flatpak app does not see it by default.
-- **What it can do that its caller cannot.** Join and leave networks, save them, and turn Wi-Fi off, for the whole computer. It has no capability, no network of its own and no state.
+- **What it can do that its caller cannot.** Join and leave networks, save them, and turn Wi-Fi off, for the whole computer. It has no capability and no network of its own.
 - **Who gets what.** Every call: a program of the person at the screen or of the setup of a new computer while that is at the screen, outside a sandbox; and root. Everyone else: `not_allowed`, someone signed in behind another person or from afar and the sign-in screen included. The desktop cannot be told from that person's other unsandboxed programs ([D183](../../../decisions/D183-an-apps-name-only-restricts.md)).
+- **Who may forget a network.** Whoever saved it first, and an administrator, which is asked of the account service at each call. When it does not answer within 2 s: `not_administrator`. No password is asked, so an administrator's other programs outside a sandbox can forget networks too.
+- **What it keeps of people.** Account numbers, folders' UUIDs and networks' identifiers, in a folder that it alone can enter. No name of a person or a network.
 - **Who can read the file.** Every program outside a sandbox: the name of the network that the computer is on, never the networks near by, which say where the computer is. Those go only to whoever has a list open.
 - **What it reads that others control.**
   - From a caller, one message of at most 4096 bytes within 10 s, into its type. A name of 1 to 32 bytes, a password of 1 to 64, an identifier of letters and digits.
@@ -59,10 +79,10 @@ It stores nothing. The saved networks and their passwords are in NetworkManager'
 - **What NetworkManager lets it do.** The calls and messages listed by name in [rouge-network.conf](../../files/network/rouge-network.conf), and four of its rights in [60-rouge-network.rules](../../files/network/60-rouge-network.rules). The call that gives a kept password back is not among them.
 - **Passwords.** One comes in with a call and goes to NetworkManager. All memory of the service is overwritten when it is given back, the bus library's too, so no copy outlives the join. No reply, no file of the service's and no line of its log ever holds one, there is no core file and no swap, and no call gives a kept one back.
 - **When it cannot tell.** Who is at the screen is not known: `not_allowed`. How things are is not known: no file. How a join ended is not known: `NotKnown`, never a success.
-- **Limits.** Eight connections per user ID and 32 in all, root apart: 42 threads, made at the start (`TasksMax=48`). Four open lists per account. An order waits only as long as the thread of its caller does, so one account has eight at the most. `MemoryMax=64M`.
+- **Limits.** Eight connections per user ID and 32 in all, root apart: 42 threads, made at the start, and up to 16 more for the questions about administrators (`TasksMax=60`). Four open lists per account. An order waits only as long as the thread of its caller does, so one account has eight at the most. `MemoryMax=64M`.
   - Another account's call is answered before it is read, so a silent connection holds its place for that moment only.
   - The programs of the person at the screen can fill their eight and end each other's joins; they could end the desktop too.
 
 ## Tests
 
-`src/tests.rs` runs the calls against a list and a joining thread of its own, and holds every line of `examples.jsonl` to the code. `src/network/tests.rs` runs the joining thread against a NetworkManager of its own. On the TEST image: NW4 to NW10, NW13, NW14 and NW16 to NW18 of `os/tests/integrity.py` (`os/tests/network-service-guest.py`), with virtual radios (`os/tests/network-radios.py`).
+`src/tests.rs` runs the calls against a list and a joining thread of its own, and holds every line of `examples.jsonl` to the code. `src/network/tests.rs` runs the joining thread against a NetworkManager of its own. On the TEST image: NW4 to NW10, NW13, NW14, NW16 to NW18 and NW26 of `os/tests/integrity.py` (`os/tests/network-service-guest.py`), with virtual radios (`os/tests/network-radios.py`).

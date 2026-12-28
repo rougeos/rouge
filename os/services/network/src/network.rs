@@ -9,21 +9,24 @@
 //! profile under the same identifier, which then takes the first one's place.
 //! So what an earlier process left behind explains itself: see `tidy`.
 
-use std::collections::{HashMap, HashSet, VecDeque};
+use std::collections::{BTreeSet, HashMap, HashSet, VecDeque};
 use std::io;
 use std::os::unix::fs::MetadataExt;
 use std::path::{Path, PathBuf};
 use std::sync::mpsc::SyncSender;
 use std::time::Duration;
 
+use tokio::io::unix::AsyncFd;
 use tokio::task::JoinHandle;
 use tokio::time::Instant;
 
 use crate::file::{Count, StateFile, since_start};
 use crate::hub::{Hub, Order};
 use crate::manager::{self, Fault, Heard, Lock, Manager, New, Picture, Point, Profile, Radio, Step};
-use crate::messages::{Cable, End, HeldBy, Internet, Joined, Joining, Name, NotJoined, Refused, Reply, Secret, Security, Seen, State, Unavailable, Wifi, Wish};
+use crate::messages::{Cable, End, HeldBy, Internet, Joined, Joining, May, Name, NotJoined, Refused, Reply, Saved, SavedBy, Secret, Security, Seen, State, Unavailable, Wifi, Wish};
 use crate::online::{self, Found};
+use crate::people::{Account, People};
+use crate::screen::{Changes, Who};
 
 const SOCKET: &str = "/run/dbus/system_bus_socket";
 /// The protected store. Mounted: what is saved is there at the next start.
@@ -53,6 +56,9 @@ const ROUNDS: usize = 8;
 const TIDY_AGAIN: Duration = Duration::from_secs(600);
 const UNANSWERED_AGAIN: Duration = Duration::from_secs(if cfg!(test) { 1 } else { 10 });
 const SAVED_MAX: usize = 300;
+/// Until it is asked once more who has come to the screen, or Wi-Fi is set for
+/// them, where that failed.
+const PERSON_AGAIN: Duration = Duration::from_secs(if cfg!(test) { 1 } else { 10 });
 /// From the start of one check of the internet to the next, whoever asks. With
 /// the check's own time (online.rs) that is less than its callers wait.
 const CHECK_AGAIN: Duration = Duration::from_millis(if cfg!(test) { 1000 } else { 3000 });
@@ -73,6 +79,9 @@ struct Join {
     has_password: bool,
     /// The one that is saved already.
     saved: Option<Profile>,
+    /// Whose it is once it is saved for the first time; None: not known, or it
+    /// is saved already.
+    by: Option<Account>,
     /// Something was ended for it: another join, or what could not be saved.
     has_ended: bool,
     until: Instant,
@@ -89,7 +98,7 @@ enum At {
     Trying { joined: String, profile: Option<String>, since: i64, gone: Option<Instant> },
 }
 
-/// Leave and SetWifi, until the computer has done it.
+/// What was taken, until the computer has done it.
 struct Wait {
     tell: SyncSender<Reply>,
     until: Instant,
@@ -99,6 +108,20 @@ struct Wait {
 enum What {
     Left(String),
     Switched(bool),
+    Changed { network: String, join_by_itself: Option<bool> },
+    /// With the profiles it had.
+    Forgotten { network: String, profiles: Vec<String> },
+}
+
+/// A saved network, as the list has it.
+#[derive(PartialEq)]
+struct Listed {
+    /// Another one with each new password.
+    profile: Profile,
+    /// The count at the last change of that.
+    revision: u64,
+    wrong_password: bool,
+    by: Option<Account>,
 }
 
 /// CheckInternet, for all who ask while it is under way.
@@ -138,6 +161,7 @@ struct Look {
 enum Act {
     Save,
     Delete,
+    GiveAddress,
 }
 
 /// The network that was left. NetworkManager does not go back to it by itself,
@@ -164,6 +188,14 @@ struct Network<'a> {
     area: &'a Path,
     /// Where rouge-online listens.
     online: PathBuf,
+    people: People,
+    /// Who is at the screen, once Wi-Fi is as they left it.
+    person: Option<u32>,
+    /// Who was there at the last look. Where Wi-Fi could not be set for them: not
+    /// tried again before this, and said in the log.
+    seen_person: Option<u32>,
+    person_again: Option<Instant>,
+    is_person_told: bool,
     count: Count,
     /// None: not known.
     now: Option<Picture>,
@@ -197,19 +229,23 @@ struct Network<'a> {
     given_up: HashSet<String>,
     bars: HashMap<(Vec<u8>, Security), u8>,
     joined_bars: Option<(String, u8)>,
-    saved: Vec<(String, Vec<u8>, Security)>,
+    saved: Vec<Listed>,
     /// What the callers' side was told last.
     hindered: Option<Unavailable>,
 }
 
-pub async fn run(hub: &Hub, file: StateFile) -> io::Result<()> {
+pub async fn run(hub: &Hub, file: StateFile, people: People) -> io::Result<()> {
     // Connected here: the library would start a thread for it.
     let stream = tokio::net::UnixStream::connect(SOCKET).await?;
     let bus = zbus::connection::Builder::unix_stream(stream).build().await.map_err(|_| io::Error::other("the bus does not take the service"))?;
-    serve(hub, file, bus, Path::new(AREA), Path::new(online::SOCKET)).await
+    let changes = Changes::new();
+    if changes.is_none() {
+        rouge_peer::log!("rouge-network: not told when another person comes to the screen: seen only when something else happens");
+    }
+    serve(hub, file, people, bus, Path::new(AREA), Path::new(online::SOCKET), changes).await
 }
 
-pub async fn serve(hub: &Hub, file: StateFile, bus: zbus::Connection, area: &Path, online: &Path) -> io::Result<()> {
+pub async fn serve(hub: &Hub, file: StateFile, people: People, bus: zbus::Connection, area: &Path, online: &Path, changes: Option<AsyncFd<Changes>>) -> io::Result<()> {
     let (manager, mut heard) = Manager::new(bus).await.map_err(|e| io::Error::other(format!("the bus: {e}")))?;
     let mut me = Network {
         hub,
@@ -217,6 +253,11 @@ pub async fn serve(hub: &Hub, file: StateFile, bus: zbus::Connection, area: &Pat
         file,
         area,
         online: online.into(),
+        people,
+        person: None,
+        seen_person: None,
+        person_again: None,
+        is_person_told: false,
         count: Count::new(),
         now: None,
         must_read: true,
@@ -256,6 +297,8 @@ pub async fn serve(hub: &Hub, file: StateFile, bus: zbus::Connection, area: &Pat
             }
             // How things are is read before anything is said of it.
             () = check_ends(&mut me.check) => me.must_read = true,
+            // Looked at in each turn.
+            () = screen_changes(changes.as_ref()) => {}
             () = tokio::time::sleep_until(wake.unwrap_or_else(Instant::now)), if wake.is_some() => {}
         }
     }
@@ -266,6 +309,19 @@ async fn check_ends(check: &mut Option<Check>) {
     match check {
         Some(Check { asking: Some(Asking { task, end: end @ None, .. }), .. }) => *end = Some(task.await.ok().flatten()),
         _ => std::future::pending().await,
+    }
+}
+
+/// Until the login service has written something; for ever where that is not
+/// told.
+async fn screen_changes(changes: Option<&AsyncFd<Changes>>) {
+    let Some(changes) = changes else { return std::future::pending().await };
+    match changes.readable().await {
+        Ok(mut ready) => {
+            changes.get_ref().flush();
+            ready.clear_ready();
+        }
+        Err(_) => std::future::pending().await,
     }
 }
 
@@ -295,6 +351,38 @@ fn why(reason: Option<u32>) -> NotJoined {
 /// Whether a network is joined with WPA3 alone. Once so, never again with less.
 fn is_strong_only<'a>(near: impl IntoIterator<Item = &'a Point>, saved: Option<&Profile>) -> bool {
     near.into_iter().all(|p| !p.is_weak_too) || saved.is_some_and(|s| s.is_strong_only)
+}
+
+impl Listed {
+    /// Whose it is, for this caller; None: no person's account.
+    fn saved_by(&self, caller: Option<&Account>) -> SavedBy {
+        match &self.by {
+            None => SavedBy::Unknown,
+            by if by.as_ref() == caller => SavedBy::Me,
+            Some(_) => SavedBy::Another,
+        }
+    }
+
+    fn told(&self, caller: Option<&Account>, by_administrator: bool) -> Saved {
+        let saved_by = self.saved_by(caller);
+        let may = [
+            (May::Change, true),
+            (May::Forget, by_administrator || saved_by == SavedBy::Me),
+            (May::Password, self.profile.security == Security::Password),
+        ];
+        Saved {
+            network: self.profile.network.clone(),
+            revision: self.revision,
+            name: Name::new(&self.profile.name),
+            security: self.profile.security,
+            join_by_itself: self.profile.joins_by_itself,
+            wrong_password: self.wrong_password,
+            // Not a word of root's.
+            address: self.profile.address.clone().filter(|a| a.contains(':')),
+            saved_by,
+            may: may.into_iter().filter_map(|(word, may)| may.then_some(word)).collect(),
+        }
+    }
 }
 
 impl Check {
@@ -453,6 +541,7 @@ impl Network<'_> {
                 self.read().await;
             }
             self.tidy().await;
+            self.follow_person().await;
             self.follow_join().await;
             self.go_back().await;
             self.follow_waits();
@@ -509,11 +598,18 @@ impl Network<'_> {
                 }
             }
         }
-        let mut saved: Vec<_> = now.profiles.iter().filter(|p| p.is_saved).map(|p| (p.network.clone(), p.name.clone(), p.security)).collect();
-        saved.sort();
-        saved.dedup();
+        let next = self.count.now() + 1;
+        let networks: BTreeSet<_> = now.profiles.iter().filter(|p| p.is_saved).map(|p| &p.network).collect();
+        self.wrong.retain(|w| networks.contains(w));
+        let saved = networks.iter().filter_map(|network| now.saved(|p| p.network == **network));
+        let list = |p: &Profile| Listed {
+            revision: self.saved.iter().find(|l| l.profile == *p).map_or(next, |l| l.revision),
+            wrong_password: self.wrong.contains(&p.network),
+            by: self.people.saved_by(&p.network).cloned(),
+            profile: p.clone(),
+        };
+        let saved: Vec<_> = saved.map(list).collect();
         if saved != self.saved {
-            self.wrong.retain(|w| saved.iter().any(|(network, ..)| network == w));
             self.saved = saved;
             self.count.next();
         }
@@ -522,7 +618,8 @@ impl Network<'_> {
     /// Puts in order what a join leaves, of this process or of one before it:
     /// one that is joined is saved, one that is not is taken away, and so is one
     /// that was given up. Of two that are saved for one network the one that is
-    /// joined stays, or else the one with the newer password.
+    /// joined stays, or else the one with the newer password. And one that root
+    /// saved without a hardware address of its own gets one.
     async fn tidy(&mut self) {
         let Some(now) = &self.now else { return };
         self.asked.retain(|(_, path), until| Instant::now() < *until && now.profiles.iter().any(|p| p.path == *path));
@@ -533,7 +630,8 @@ impl Network<'_> {
         let act = |p: &Profile| {
             if p.is_saved {
                 let stays = now.saved(|q| q.network == p.network).filter(|q| is_joined(q) || q.turn > p.turn);
-                stays.is_some_and(|q| q.is_ours && q.path != p.path).then_some(Act::Delete)
+                let is_over = stays.is_some_and(|q| q.is_ours && q.path != p.path);
+                if is_over { Some(Act::Delete) } else { p.address.is_none().then_some(Act::GiveAddress) }
             } else if self.given_up.contains(&p.uuid) {
                 Some(Act::Delete)
             } else if !p.is_ours {
@@ -546,12 +644,22 @@ impl Network<'_> {
             }
         };
         let others = now.profiles.iter().filter(|p| ours != Some(&*p.path));
-        let to_do: Vec<_> = others.filter_map(|p| Some((act(p)?, p.path.clone()))).filter(|what| !self.asked.contains_key(what)).collect();
-        for (act, path) in to_do {
+        let is_new = |(act, p): &(Act, &Profile)| !self.asked.contains_key(&(*act, p.path.clone()));
+        let to_do: Vec<_> = others.filter_map(|p| Some((act(p)?, p))).filter(is_new).map(|(act, p)| (act, p.clone())).collect();
+        for (act, profile) in to_do {
             match act {
-                Act::Save => drop(self.save(&path).await),
-                Act::Delete => drop(self.delete(&path).await),
+                Act::Save => drop(self.save(&profile.path).await),
+                Act::Delete => drop(self.delete(&profile.path).await),
+                Act::GiveAddress => self.give_address(&profile).await,
             }
+        }
+    }
+
+    async fn give_address(&mut self, profile: &Profile) {
+        let given = self.manager.set_address(profile, &manager::new_address()).await;
+        self.note_asked(Act::GiveAddress, &profile.path, &given);
+        if let Err(e) = given {
+            rouge_peer::log!("rouge-network: a network has no address of its own yet: {e}");
         }
     }
 
@@ -583,6 +691,71 @@ impl Network<'_> {
         }
     }
 
+    // ---- Whose Wi-Fi ----
+
+    /// Another person has come to the screen: Wi-Fi as they left it. The same
+    /// one again, nobody, the sign-in screen, or somebody who cannot be told:
+    /// it stays as it is.
+    async fn follow_person(&mut self) {
+        let person = self.hub.person();
+        if self.person != person {
+            self.person = None;
+        }
+        if self.seen_person != person {
+            (self.seen_person, self.person_again, self.is_person_told) = (person, None, false);
+        }
+        let (Some(number), None, Some(now)) = (person, self.person, &self.now) else { return };
+        let is_on = now.is_on;
+        if self.person_again.is_some_and(|at| Instant::now() < at) {
+            return;
+        }
+        self.person_again = None;
+        match self.arrive(number, is_on).await {
+            Ok(()) => self.person = Some(number),
+            Err(why) => {
+                // Once for each time that somebody comes.
+                if !std::mem::replace(&mut self.is_person_told, true) {
+                    rouge_peer::log!("rouge-network: Wi-Fi is not set for user {number}: {why}");
+                }
+                self.person_again = Some(Instant::now() + PERSON_AGAIN);
+            }
+        }
+    }
+
+    async fn arrive(&mut self, number: u32, is_on: bool) -> Result<(), String> {
+        let account = self.people.account(number).map_err(|e| e.to_string())?;
+        if self.people.is_last(&account) {
+            return Ok(());
+        }
+        let wants_on = self.people.is_on(&account);
+        if wants_on != is_on {
+            self.switch(wants_on).await.map_err(|e| e.to_string())?;
+        }
+        self.people.set(account, wants_on);
+        self.people.drop_gone();
+        // Whose the networks are.
+        self.must_read = true;
+        Ok(())
+    }
+
+    /// Off ends the join under way.
+    async fn switch(&mut self, is_on: bool) -> Result<(), Fault> {
+        self.must_read = true;
+        self.manager.switch(is_on).await?;
+        if !is_on {
+            self.drop_join(NotJoined::Interrupted).await;
+        }
+        Ok(())
+    }
+
+    /// The account of the person who calls. None: root, the setup, or it cannot
+    /// be told.
+    fn account_of(&self, who: Who) -> Option<Account> {
+        let number = self.hub.person().filter(|p| who == Who::Program(*p))?;
+        let account = self.people.account(number);
+        account.inspect_err(|e| rouge_peer::log!("rouge-network: which account user {number} is cannot be told: {e}")).ok()
+    }
+
     /// Gives up the join under way.
     async fn drop_join(&mut self, why: NotJoined) {
         let Some(join) = self.join.take() else { return };
@@ -609,7 +782,7 @@ impl Network<'_> {
         if !self.hub.may(who) {
             return self.tell(tell, Reply::End(End::Refused(Refused::NotAllowed)));
         }
-        let saved = match self.judge(&wish) {
+        let saved = match self.judge(who, &wish) {
             Ok(saved) => saved,
             Err(end) => return self.tell(tell, Reply::End(end)),
         };
@@ -621,7 +794,7 @@ impl Network<'_> {
             let end = if is_join { End::NotJoined(NotJoined::TimedOut) } else { End::Unavailable(Unavailable::Failed) };
             return self.tell(tell, Reply::End(end));
         }
-        self.begin(wish, saved, until, tell).await;
+        self.begin(who, wish, saved, until, tell).await;
     }
 
     fn hindrance(&self) -> Option<Unavailable> {
@@ -635,10 +808,12 @@ impl Network<'_> {
 
     /// Why this cannot be done, where that is known before anything is changed;
     /// else the network that it is about, if that is a saved one.
-    fn judge(&self, wish: &Wish) -> Result<Option<Profile>, End> {
+    fn judge(&self, who: Who, wish: &Wish) -> Result<Option<Profile>, End> {
         let hindrance = match (wish, self.hindrance()) {
-            // By cable too.
-            (Wish::CheckInternet, hindrance) => hindrance.filter(|why| *why == Unavailable::NotRunning),
+            // By cable too, and with Wi-Fi off.
+            (Wish::CheckInternet | Wish::ListSaved { .. } | Wish::Change { .. } | Wish::Forget { .. }, hindrance) => {
+                hindrance.filter(|why| *why == Unavailable::NotRunning)
+            }
             // On none it is no error.
             (Wish::Leave, Some(Unavailable::Off | Unavailable::HeldOff | Unavailable::NoDevice)) => None,
             (Wish::SetWifi(_), Some(Unavailable::Off)) | (Wish::SetWifi(false), Some(Unavailable::HeldOff)) => None,
@@ -649,7 +824,13 @@ impl Network<'_> {
         }
         const PASSWORD: End = End::Refused(Refused::Value("password"));
         let (name, security, password, saved) = match wish {
-            Wish::Leave | Wish::SetWifi(_) | Wish::CheckInternet => return Ok(None),
+            Wish::Leave | Wish::SetWifi(_) | Wish::CheckInternet | Wish::ListSaved { .. } => return Ok(None),
+            Wish::Change { network, revision, .. } | Wish::Forget { network, revision, .. } => {
+                let is_it = |l: &&Listed| l.profile.network == *network && l.revision == *revision;
+                let listed = self.saved.iter().find(is_it).ok_or(End::Refused(Refused::Changed))?;
+                let is_barred = matches!(wish, Wish::Forget { by_administrator: false, .. }) && listed.saved_by(self.account_of(who).as_ref()) != SavedBy::Me;
+                return if is_barred { Err(End::Refused(Refused::NotAdministrator)) } else { Ok(None) };
+            }
             Wish::Join { name, is_open, password } => {
                 let security = if *is_open { Security::Open } else { Security::Password };
                 let saved = self.saved(name, security);
@@ -676,15 +857,16 @@ impl Network<'_> {
         if password.as_ref().is_some_and(is_wrong) { Err(PASSWORD) } else { Ok(saved.cloned()) }
     }
 
-    async fn begin(&mut self, wish: Wish, saved: Option<Profile>, until: Instant, tell: SyncSender<Reply>) {
+    async fn begin(&mut self, who: Who, wish: Wish, saved: Option<Profile>, until: Instant, tell: SyncSender<Reply>) {
         match wish {
             Wish::Join { name, is_open, password } => {
                 let security = if is_open { Security::Open } else { Security::Password };
-                self.begin_join(tell, until, true, (name, security), password, saved).await;
+                let by = if saved.is_none() { self.account_of(who) } else { None };
+                self.begin_join((tell, until), true, (name, security), password, saved, by).await;
             }
             Wish::JoinSaved { password, .. } => {
                 let Some(saved) = saved else { return self.tell(tell, Reply::End(End::Refused(Refused::Changed))) };
-                self.begin_join(tell, until, false, (saved.name.clone(), saved.security), password, Some(saved)).await;
+                self.begin_join((tell, until), false, (saved.name.clone(), saved.security), password, Some(saved), None).await;
             }
             Wish::Leave => {
                 let has_ended = self.join.is_some();
@@ -707,12 +889,17 @@ impl Network<'_> {
                 }
             }
             Wish::SetWifi(is_on) => {
-                self.must_read = true;
                 let before = self.now.clone();
-                match self.manager.switch(is_on).await {
+                match self.switch(is_on).await {
                     Ok(()) => {
-                        if !is_on {
-                            self.drop_join(NotJoined::Interrupted).await;
+                        // Root and the setup have no choice of their own. And
+                        // what a person has just said is not set back, also
+                        // where it cannot be kept.
+                        if let Some(number) = self.hub.person().filter(|p| who == Who::Program(*p)) {
+                            self.person = Some(number);
+                        }
+                        if let Some(account) = self.account_of(who) {
+                            self.people.set(account, is_on);
                         }
                         self.waits.push(Wait { tell, until, what: What::Switched(is_on) });
                     }
@@ -723,7 +910,52 @@ impl Network<'_> {
                 }
             }
             Wish::CheckInternet => self.begin_check(tell),
+            Wish::ListSaved { by_administrator } => {
+                self.people.drop_gone();
+                self.note();
+                let caller = self.account_of(who);
+                // Root can save more than are kept from here.
+                let networks = self.saved.iter().take(SAVED_MAX).map(|l| l.told(caller.as_ref(), by_administrator)).collect();
+                self.tell(tell, Reply::Saved { networks, revision: self.count.now() });
+            }
+            Wish::Change { network, join_by_itself, .. } => {
+                let before = self.now.clone();
+                // One that is being tried with a new password too: it takes the
+                // saved one's place.
+                let others = self.profiles_of(&network).into_iter().filter(|p| join_by_itself.is_some_and(|on| on != p.joins_by_itself));
+                for profile in others {
+                    self.must_read = true;
+                    if let Err(e) = self.manager.set_joins_by_itself(&profile, join_by_itself == Some(true)).await {
+                        let end = self.not_done(&e, before.as_ref()).await;
+                        return self.tell(tell, end);
+                    }
+                }
+                self.waits.push(Wait { tell, until, what: What::Changed { network, join_by_itself } });
+            }
+            Wish::Forget { network, .. } => {
+                // First, so that it is not saved once more.
+                if self.join.as_ref().is_some_and(|j| j.saved.as_ref().is_some_and(|s| s.network == network)) {
+                    self.drop_join(NotJoined::Replaced).await;
+                    self.read().await;
+                }
+                self.must_read = true;
+                let before = self.now.clone();
+                let profiles: Vec<_> = self.profiles_of(&network).into_iter().map(|p| p.path).collect();
+                for profile in &profiles {
+                    if let Err(e) = self.delete(profile).await {
+                        let end = self.not_done(&e, before.as_ref()).await;
+                        return self.tell(tell, end);
+                    }
+                }
+                self.people.forget(&network);
+                self.waits.push(Wait { tell, until, what: What::Forgotten { network, profiles } });
+            }
         }
+    }
+
+    /// The saved one, and what is tried or left beside it.
+    fn profiles_of(&self, network: &str) -> Vec<Profile> {
+        self.now.iter().flat_map(|n| &n.profiles).filter(|p| p.network == network).cloned().collect()
     }
 
     // ---- Whether the internet is there ----
@@ -803,7 +1035,7 @@ impl Network<'_> {
         Reply::End(End::NotKnown)
     }
 
-    async fn begin_join(&mut self, tell: SyncSender<Reply>, until: Instant, is_by_name: bool, which: (Vec<u8>, Security), password: Option<Secret>, saved: Option<Profile>) {
+    async fn begin_join(&mut self, (tell, until): (SyncSender<Reply>, Instant), is_by_name: bool, which: (Vec<u8>, Security), password: Option<Secret>, saved: Option<Profile>, by: Option<Account>) {
         let mut has_ended = self.join.is_some();
         self.drop_join(NotJoined::Replaced).await;
         self.away_from = None;
@@ -817,7 +1049,7 @@ impl Network<'_> {
         }
         let at = At::Seeking { is_called: false, looking: None, again: None };
         let has_password = password.is_some();
-        self.join = Some(Join { tell, is_by_name, name, security, password, has_password, saved, has_ended, until, at });
+        self.join = Some(Join { tell, is_by_name, name, security, password, has_password, saved, by, has_ended, until, at });
     }
 
     /// To the network that was left, once Wi-Fi was off and on. One try: from
@@ -870,6 +1102,12 @@ impl Network<'_> {
                         let Some(profile) = profile else {
                             return Some(join.joined(join.saved.as_ref().map(|s| s.network.clone()), true));
                         };
+                        // Before it is saved: after a cut in between, a network
+                        // is still nobody's but theirs.
+                        if let (Some(by), Some(new)) = (join.by.take(), self.profile(&profile)) {
+                            let is_there = |n: &str| self.now.iter().flat_map(|now| &now.profiles).any(|p| p.network == n);
+                            self.people.save(new.network.clone(), by, is_there);
+                        }
                         let is_saved = match self.save(&profile).await {
                             Ok(()) => true,
                             Err(Fault::Refused(_)) => false,
@@ -984,7 +1222,8 @@ impl Network<'_> {
                 // Above every one there is of this network.
                 let turns = self.now.iter().flat_map(|n| &n.profiles).filter(|p| p.network == network).map(|p| p.turn);
                 let turn = turns.max().map_or(0, |t| t.saturating_add(1));
-                let new = New { network, name: &join.name, is_hidden, lock, like: saved.as_ref(), turn };
+                let address = saved.as_ref().and_then(|s| s.address.clone()).unwrap_or_else(manager::new_address);
+                let new = New { network, name: &join.name, is_hidden, lock, like: saved.as_ref(), address: &address, turn };
                 self.manager.try_new(radio, &new).await.map(|(profile, joined)| (Some(profile), joined))
             }
         };
@@ -1011,6 +1250,15 @@ impl Network<'_> {
             (What::Switched(_), None) => Some(Reply::End(End::Unavailable(Unavailable::NoDevice))),
             (What::Switched(true), _) if now.is_held_off => Some(Reply::End(End::Unavailable(Unavailable::HeldOff))),
             (What::Switched(on), _) => (now.is_on == *on).then_some(Reply::Done),
+            (What::Changed { network, join_by_itself }, _) => match self.saved.iter().find(|l| l.profile.network == *network) {
+                Some(l) => join_by_itself.is_none_or(|on| on == l.profile.joins_by_itself).then_some(Reply::Changed { revision: l.revision }),
+                // Forgotten meanwhile.
+                None => Some(Reply::End(End::NotKnown)),
+            },
+            (What::Forgotten { network, profiles }, radio) => {
+                let is_joined = radio.iter().flat_map(|r| &r.joins).any(|j| profiles.contains(&j.profile));
+                (!is_joined && now.profiles.iter().all(|p| p.network != *network)).then_some(Reply::Done)
+            }
         };
         // Late: it was taken, and can still happen.
         let late = |w: &Wait| (w.until <= Instant::now()).then_some(Reply::End(End::NotKnown));
@@ -1068,7 +1316,7 @@ impl Network<'_> {
         let look = self.look.again.filter(|_| self.hub.is_looked_at() && !self.is_trying() && self.radio().is_some());
         let check = self.check.iter().filter(|c| c.asking.is_none()).filter_map(|_| self.check_began).map(|began| began + CHECK_AGAIN);
         let until = self.waits.iter().map(|w| w.until).chain(self.looks().map(|(_, until)| until)).chain(check);
-        let all = join.chain(until.map(Some)).chain([look, self.read_again, self.must_read.then(Instant::now)]);
+        let all = join.chain(until.map(Some)).chain([look, self.read_again, self.person_again, self.must_read.then(Instant::now)]);
         // Never at once: whatever is late is tried a little later again.
         all.flatten().min().map(|at| at.max(Instant::now() + Duration::from_millis(20)))
     }

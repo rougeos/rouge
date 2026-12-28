@@ -24,6 +24,18 @@ variables:
 config:
   install-commands:
   - install -Dm644 10-rouge.conf "%{install-root}%{indep-libdir}/NetworkManager/conf.d/10-rouge.conf"
+  # Our file starts NetworkManager by the line of its own unit and one option
+  # more. When that line is another one after an update, look at what has
+  # changed, and then write the new one here.
+  - |
+    unit="%{indep-libdir}/systemd/system/NetworkManager.service"
+    start="$(sed -n 's/^ExecStart=//p' "${unit}")"
+    case "${start}" in
+      "%{bindir}/NetworkManager --no-daemon" | "%{sbindir}/NetworkManager --no-daemon") ;;
+      *) echo "NetworkManager is started by another line now: ${start}" >&2; exit 1 ;;
+    esac
+    sed -i "s|@START@|${start}|" 50-rouge-network.conf
+    grep -qx "ExecStart=${start} --state-file=/.*" 50-rouge-network.conf
   - install -Dm644 50-rouge-network.conf "%{install-root}%{indep-libdir}/systemd/system/NetworkManager.service.d/50-rouge-network.conf"
   - install -Dm644 50-rouge-clock.conf "%{install-root}%{indep-libdir}/systemd/timesyncd.conf.d/50-rouge-clock.conf"
   - install -Dm755 50-rouge-clock "%{install-root}%{indep-libdir}/NetworkManager/dispatcher.d/50-rouge-clock"

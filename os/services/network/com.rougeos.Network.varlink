@@ -16,11 +16,12 @@
 #   ListSaved, Change, Forget: `saved` has reached that revision
 #   CheckInternet: `internet` is that word, or what is so since
 #
-# Every call has an end. A join: within 75 seconds; wait 90. Leave and SetWifi:
-# within 15 seconds; wait 20. When one of these two is not done by then, the end
-# is Unavailable `failed` if it is known that nothing changed, and otherwise
-# NotKnown. The file tells the truth in both cases. CheckInternet: within 15
-# seconds too, and no other call waits for it.
+# Every call has an end. A join: within 75 seconds; wait 90. Leave, SetWifi,
+# ListSaved, Change and Forget: within 15 seconds; wait 20. When one of these is
+# not done by then, the end is Unavailable `failed` if it is known that nothing
+# changed, and otherwise NotKnown. The file tells the truth in both cases.
+# CheckInternet: within 15 seconds too, and no other call waits for it. Forget
+# will take longer once it can ask an administrator (see there).
 #
 # Who may call: the person at the screen, and the setup of a new computer,
 # outside a sandbox; and root. The kernel says who calls.
@@ -118,6 +119,9 @@ type Internet (offline, unknown, sign_in, no_internet, online)
 type Cable (none, unplugged, joining, joined)
 
 type Wifi (
+  # It can change with nobody asking: each account has its own choice, and the
+  # one of the person who comes to the screen counts. An account that never
+  # chose has it on. While nobody is at the screen it stays as it was left.
   on: bool,
   # Present: something else holds the radio off, and SetWifi cannot turn it on.
   held_off_by: ?HeldBy,
@@ -229,10 +233,18 @@ method JoinSaved(network: string, password: ?string) -> (password_saved: bool)
 method Leave() -> ()
 
 # Wi-Fi on or off, for the whole computer. The reply comes when it is so.
+# It is remembered as the choice of the person at the screen.
 method SetWifi(on: bool) -> ()
 
 
-# ---- Saved networks (stage 2) ----
+# ---- Saved networks ----
+
+# Who saved a network first. Never a name.
+#   me: the person who calls
+#   another: another person who has an account here
+#   unknown: the setup of this computer, root, somebody whose account is gone,
+#     or it is not known. Take it for another's.
+type SavedBy (me, another, unknown)
 
 type Saved (
   # Made here, 1 to 64 letters and digits. It stays with the network until it
@@ -249,9 +261,18 @@ type Saved (
   # (JoinSaved). It goes when the network has been joined, and is not remembered
   # over a restart.
   wrong_password: bool,
+  # The hardware address that this network sees: made up, another one for each
+  # network, always the same for this one. To show to somebody who has to enter
+  # it in a router. Absent: it has none yet.
+  address: ?string,
+  # Joining it later, a new password for it or a change by somebody else leaves
+  # this as it is. It ends with the network: saved again, it is a new one, with
+  # another `network`. So for one `network` it can only become `unknown`.
+  saved_by: SavedBy,
   # What the caller may do with it: change, forget, password. A word is there
   # only once it is built, and may be missing for a network that an
-  # organization has set up.
+  # organization has set up. `forget` is there for whoever saved it and for an
+  # administrator.
   may: []string
 )
 
@@ -263,7 +284,17 @@ method ListSaved() -> (networks: []Saved, revision: int)
 # Only what is named changes. More settings of a network come here.
 method Change(network: string, revision: int, join_by_itself: ?bool) -> (revision: int)
 
-# Forgets it with its password, for everybody. Leaves it if joined.
+# Forgets it with its password, for everybody. Leaves it if joined. When its
+# `saved_by` is not `me`, warn before the call: it is another person's.
+#
+# Whoever saved it may, and an administrator. Anybody else at the screen, the
+# setup of a new computer too, is Refused `not_administrator`. That is asked
+# anew at each call, so `forget` in a list's `may` is a hint, and the call
+# decides.
+#
+# To come: instead of that refusal, this same call has the desktop ask for an
+# administrator, waits for the answer, and ends done or Refused `declined`. So
+# ask for no password yourself, and let this call take as long as it takes.
 method Forget(network: string, revision: int) -> ()
 
 
@@ -304,6 +335,8 @@ method CheckInternet() -> (internet: Internet)
 
 # The call was not accepted, and nothing was done.
 #   not_allowed: not the person at the screen, or in a sandbox
+#   not_administrator: only whoever saved it may, or an administrator, and the
+#     caller is neither
 #   changed: this network has changed or is gone: call ListSaved again
 #   value: `field` cannot be like that; it is the parameter's own name
 #   unsupported: this computer cannot join such a network

@@ -129,6 +129,7 @@ TESTS["NW4"] = t_network_service  # the service rouge-network (task T898): its f
 TESTS["NW19"] = t_network_online  # whether a network wants a sign-in page (task T751); records NW19 to NW23, NW25
 TESTS["NW8"] = t_network_life  # the same through restarts, and with special names; records NW8 and NW9
 TESTS["NW24"] = t_network_helper  # the Wi-Fi helper under its own user (task T2201), through restarts, the switch and a sleep
+TESTS["NW26"] = t_network_rules  # whose the saved networks and the switch are, and the address a network sees (task T2344)
 TESTS["NW10"] = t_network_quiet  # the same when nobody looks, without the machine area, and under a flood; records NW10, NW13, NW14 and NW16
 TESTS["NW18"] = t_network_setup  # a network saved by the setup of a new computer, before there is an account
 TESTS["TT1"] = t_tpm_tries  # a power cut is not a failed try on the TPM (task T1548)

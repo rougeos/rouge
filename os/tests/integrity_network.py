@@ -322,6 +322,29 @@ def t_network_helper():
                    "no-radio", "prepare", "helper", "slept")
 
 
+def t_network_rules():
+    """NW26: whose the saved networks and the switch are, and which address a
+    network sees (T2344)."""
+    t0 = time.time()
+    with vm(overlay("NW26"), "NW26") as v:
+        v.login(300)
+        checks, first = network_parts(v, "prepare", "rules", "choices")
+        mark = v.mark()
+        v.send("\nsystemctl reboot\n")
+        second = f"no login after the restart\n{tail(v)}"
+        if relogin(v, mark):
+            more, second = network_parts(v, "after-rules")
+            checks.update(more)
+            v.poweroff()
+    network_record("NW26", "A network is forgotten by whoever saved it, each person finds Wi-Fi as they left it, and each network sees an address of its own",
+                   "Of three people, none an administrator, each forgets the networks they saved first and is refused the others', also after joining "
+                   "them; an administrator forgets any. Once the account of whoever saved one is gone, nobody knows whose it is. A change of a saved "
+                   "network leaves its password and its address. Two networks see two addresses, neither the card's own, and after a restart the same. "
+                   "Wi-Fi that one person turned off is on for the other and off again for the first, over a sign-out and a restart. While it is off "
+                   "the radio is never up: when the service is killed, when NetworkManager starts anew, and at a start with a saved network near",
+                   checks, f"NW26 took {time.time() - t0:.0f} s\n{first}\n[after the restart]\n{second}", "prepare", "rules", "choices", "after-rules")
+
+
 def t_network_quiet():
     """NW10, NW13, NW14, NW16, NW17: rouge-network looks around for an open
     list alone, works without the machine area, cannot be kept from the person
