@@ -3935,8 +3935,8 @@ def t_trial_no_screen():
     finally:
         m.stop()
     record(tid, "A slow start says so; one with no sign-in screen is counted and restarted; a good one clears it",
-           "With the greeter made to fail: the restart comes not before 120 s and within 240 s, with no text login; the "
-           "a word on terminal 1 meanwhile, none in a usual start, and none left behind a screen that came late; the "
+           "With the greeter made to fail: the restart comes not before 120 s and within 240 s, with no text login; a "
+           "word is on terminal 1 meanwhile, none in a usual start, and none is left behind a screen that came late; the "
            "next start is counted as +1-2 (the failed one left +2-1), shows the greeter and is good; what was written "
            "down (C, the version, the greeter's unit) is noted and removed, and no entry keeps a counter",
            "pass" if ok else "fail", "\n".join(ev))
