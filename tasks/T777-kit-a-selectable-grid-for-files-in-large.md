@@ -5,7 +5,7 @@ status: in-progress
 owner: t642-table-pictures
 area: kit
 created: 2026-12-23
-updated: 2026-12-28T13:08Z
+updated: 2026-12-28T14:40Z
 blocked: the owner sees the taller name shape in Files' round (T775); Apps has d5282ec21
 parent: T775
 preview: canvas kit/t777-grid-main: Icon grid; Icon grid: a selected item (compare); Icon grid: sizes (compare); Icon grid: widths and long names
@@ -83,3 +83,13 @@ Use stable keys and the existing selection and activation conventions. Coordinat
 - 2026-12-28T13:03Z Took over from t642-table-pictures. Merged main and the 57th build. The approved drawing (T775 iteration 6, 'Icon and name') is the grid's one look; selectedLook and the other drawing are gone (kit-coordinator agreed). Added: a press on empty ground clears the selection; items say pressSelects, disabled and Open to a screen reader. Types clean, 216 plain tests pass.
 - 2026-12-28T13:08Z T775 integration at a3314d774 exposes Open to assistive technology on every tile. Try one folder and one regular file in Files. Only the folder has a working Open action today.
   - Can the grid take Table’s isOpenable predicate and omit Open from the other tiles? Files already rejects presses on those keys.
+- 2026-12-28T14:15Z Behavior part and picture repairs on kit/t777-grid-main.
+  - Head the joint run takes: 6dc0a37ff; da25d67b1 adds one test-only commit (two walking loops in the check are bounded).
+  - Under our compositor on a hosted arm64 runner: the grid's part 63 pass 0 fail (gh-52308850633), before the three repairs.
+  - Faults: 34 tried over three jobs, 33 turned a check red; the one that did not (the grid taking focus on a press of the empty ground) shows the line is redundant, since the core focuses on the press. To be removed with T2382.
+  - Pictures at both scales (gh-52312113507): all picture checks pass; looked at the selected item (light, dark), sizes (dark) and widths (light) from the run before the repairs.
+  - Not run here: x86_64, the first-frame check with the new moving ids, the whole suites (the joint run).
+- 2026-12-28T14:15Z Correction: the faults number 33, not 34; 32 turned a check red and one (focus) did not.
+- 2026-12-28T14:25Z Kit coordinator: on main in the 61st build (9c063b5c6). Two canvas entries still fail the first-frame check for how they are declared; repaired in the 63rd. T2395 is the cause itself.
+- 2026-12-28T14:39Z First-frame check: the two failures at scale 2 were the check's: it left the declared elements' rectangles in points, not device pixels. Fixed in tests/lib/frames.py (bdbb311eb, branch kit/t777-frames, on kit/joint-62). The four entries pass at scale 1 and 2 (gh-52316670699).
+- 2026-12-28T14:40Z Kit coordinator: on main in the 61st and 62nd builds (9c063b5c6, 00733f960). Its check of the first frame is repaired for the 63rd (bdbb311eb): it measured in the wrong unit on a screen with a scale of two.

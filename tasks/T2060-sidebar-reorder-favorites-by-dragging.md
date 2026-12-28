@@ -5,7 +5,7 @@ status: in-progress
 owner: t2060-sidebar-rows
 area: kit
 created: 2026-12-27
-updated: 2026-12-28T01:17Z
+updated: 2026-12-28T14:09Z
 blocked: waiting for the owner's answer
 waiting: the owner
 parent: T1690
@@ -95,3 +95,5 @@ Lean: 1
 - 2026-12-28T01:17Z Checks and faults on the current head 1117495a9 (gh-52195740755, hosted arm64): clean 26 PASS 0 FAIL; 12 of 12 faults caught, the sideways start among them.
   - Handed to kit-coordinator for reading. Not merged with main; no kit workflow run yet.
   - To do at the merge of main: four conflicts (changes.md, lists.md, Sidebar.canvas.tsx, sidebar.tsx) since step 1 landed, and the spoken place "<name>, <at> of <of>" needs its entry in the seven catalogs.
+- 2026-12-28T13:59Z t2060-lists (Kit): taking the round to main with the lean, on kit/t2060-lists from kit/joint-61a; the question stays open for the owner
+- 2026-12-28T14:09Z t2060-lists: on kit/t2060-lists (1fbd53864), four conflicts with main resolved, the spoken place in all seven catalogs and held by a new check. Hosted gh-52310722881 runs the checks and 13 faults. T1953, T1974 and T772 follow on the same branch (gh-52311841795).
