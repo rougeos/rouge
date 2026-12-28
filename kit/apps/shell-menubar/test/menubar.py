@@ -317,7 +317,7 @@ def plain(text):
 
 def recording_checks(bar, uses, image):
     """The sign that the microphone is in use (T110)."""
-    item, app_id = "menu-bar-recording-item", "org.example.Recorder"
+    item, app_id = "menu-bar-recording", "org.example.Recorder"
     use = lambda word="microphone", state="open", app=app_id, name="": {
         "word": word, "state": state, "name": name, "since": 5, **({} if app is None else {"app": app})}
     entry(image, app_id, "Recorder", "Exec=true\nDBusActivatable=true\n")
@@ -337,7 +337,7 @@ def recording_checks(bar, uses, image):
         return found
 
     def rows():
-        menu, found = find(bar.tree(), "menu-bar-recording"), {}
+        menu, found = find(bar.tree(), "menu-bar-recording-menu"), {}
 
         def walk(node):
             if node.get("role") == "menuitem":
@@ -347,6 +347,20 @@ def recording_checks(bar, uses, image):
 
         if menu is not None:
             walk(menu)
+        return found
+
+    def buttons():
+        """Where each item of the status starts."""
+        found = []
+
+        def walk(node, within):
+            within = within or (node.get("role") == "group" and node.get("label") == "Status")
+            if within and node.get("role") == "button":
+                found.append(node["bounds"][0])
+            for child in node.get("children", []):
+                walk(child, within)
+
+        walk(bar.tree(), False)
         return found
 
     def has_orange():
@@ -375,9 +389,9 @@ def recording_checks(bar, uses, image):
     shown = label_once(bar, item, "Microphone in use")
     dot = find(bar.tree(), "recording-dot") is not None
     first = find(bar.tree(), item)
-    clock = find(bar.tree(), "menu-bar-clock")
-    check("menubar.recording-sign", shown == "Microphone in use" and has_orange() and dot and first["bounds"][0] < clock["bounds"][0],
-          {"item": shown, "dot": dot, "at": first and first["bounds"], "clock": clock and clock["bounds"]})
+    others = buttons()
+    check("menubar.recording-sign", shown == "Microphone in use" and has_orange() and dot and len(others) >= 2 and first["bounds"][0] == min(others),
+          {"item": shown, "dot": dot, "at": first and first["bounds"], "the status items start at": others})
     spoken = said()
     check("menubar.recording-said", spoken == ["Recorder is using the microphone"], {"said": spoken})
 

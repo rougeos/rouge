@@ -68,7 +68,7 @@ export const RecordingStatus: FC<RecordingStatusProps> = props => {
         isInitiallyOpen={isMenuInitiallyOpen}
         testID="menu-bar-recording"
         trigger={
-          <ItemBox label={label} testID="menu-bar-recording-item">
+          <ItemBox label={label}>
             <RecordingSign isKnown={state === "recording"} testID={`menu-bar-recording-${state}`} />
           </ItemBox>
         }
