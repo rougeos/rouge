@@ -4,6 +4,8 @@
 // a general binding to the bus.
 import type { WriteResult } from "./family.ts";
 import { automaticBrightness, displayBrightness } from "./powerService.ts";
+import { observeCopies, ownPlaces, type AppCopies, type StartedRun } from "./appCopies.ts";
+import { current as valueNow, watch } from "./family.ts";
 import { observeRunningApps, type RunningApp } from "./runningApps.ts";
 import { observeStandardFolders, type StandardFolders } from "./standardFolders.ts";
 
@@ -469,7 +471,13 @@ function readAppRuns(json: unknown): AppRuns {
   const rows = (v: unknown) => (Array.isArray(v) ? v : []) as readonly (Record<string, unknown> | null)[];
   const runs = rows(o.runs).flatMap((row): AppRun[] => {
     const state = RUN_STATES.find((s) => s === row?.state);
-    return typeof row?.id === "string" && typeof row.start === "string" && state !== undefined ? [{ id: row.id, start: row.start, state }] : [];
+    if (typeof row?.id !== "string" || typeof row.start !== "string" || state === undefined) return [];
+    // What `apps.copies` reads beside it.
+    const { unit, since, pid } = row;
+    return [{
+      id: row.id, start: row.start, state,
+      ...(typeof unit === "string" && { unit }), ...(typeof since === "number" && { since }), ...(typeof pid === "number" && { pid }),
+    }];
   });
   const ends = rows(o.ends).flatMap((row): AppEnd[] =>
     typeof row?.id === "string" && typeof row.start === "string" && typeof row.status === "number"
@@ -481,10 +489,24 @@ function readAppRuns(json: unknown): AppRuns {
 /** Written to, it ends the start named (`forceQuit`). */
 const runs: WritableSource<AppRuns, string> = { family: "units", name: "apps.runs", read: readAppRuns, write: (start) => ({ end: start }) };
 
+const copies: OwnSource<AppCopies> = {
+  family: "copies", name: "apps.copies",
+  observe: (onValue, onNoService) => observeCopies((onRuns) => {
+    const tell = () => {
+      const read = valueNow(runs);
+      if (read.kind === "noService") onNoService();
+      onRuns(read.kind === "value" ? read.value.runs : undefined);
+    };
+    const stop = watch(runs, tell);
+    tell();
+    return stop;
+  }, ownPlaces(), onValue, onNoService),
+};
+
 /** The names and the icons of the apps installed, and how each start of an app goes and ended, by
  *  helpers; and the apps that run in the person's session, with what each uses, read in the app's
  *  own process. */
-export const apps = { names, running, runs } as const;
+export const apps = { names, running, runs, copies } as const;
 
 /** Why a storage figure is not all there: the account or folder was busy, or it was not read. */
 export type StorageReason = "busy" | "not-read" | "not-known";

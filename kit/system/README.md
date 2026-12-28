@@ -497,7 +497,10 @@ person's session has it (T662). The design is [docs/proposals/app-states.md](../
 Its value is `{"runs":[…],"ends":[…]}`:
 
 - a run, `{"id":"org.example.Photos","start":"<32 digits>","state":"running"}`, for each unit of an app that is not
-  over: `starting`, `running` or `ending`. `start` is the manager's id of that one start (its invocation id);
+  over: `starting`, `running` or `ending`. `start` is the manager's id of that one start (its invocation id).
+  Each also has, where known, `unit` (its name), `since` (when it began, milliseconds since 1970) and `pid` (a
+  service's main process), for `apps.copies`, which is made in the app's own process
+  (packages/system/src/appCopies.ts);
 - an end, `{"id":…,"start":…,"how":"fault","status":11}`, for each start that ended by itself, until the app's
   next start. 64 at most, and 512 runs.
 
