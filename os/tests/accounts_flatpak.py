@@ -1279,7 +1279,7 @@ def part_fp():
            "the computer's language again, nothing is left of it in Flatpak's settings and nothing is fetched (os/docs/apps-service.md, T2089, T172)",
            len(languages) == 4 and all(languages.values()),
            f"{languages}\n" + "\n".join(e for e in s["evidence"].split("\n--- ") if "F28: " in e.split("\n")[0]))
-    bad = [k for k, v in s["checks"].items() if not v]
+    bad, unjudged = ([k for k, v in s["checks"].items() if v is x] for x in (False, None))
     record("F14", "The App Store's service tells a person's own programs about apps, and nobody else",
            f"each of {APPS_CHECKS} checks held: the socket is the person's alone, starts the service, and is left out of a "
            "manager with no person's folder; the service runs hardened, sees Flatpak's folder and the list of open apps and nothing else of the person's, "
@@ -1300,7 +1300,9 @@ def part_fp():
            "installed, and the same look outside a sandbox finds each; an app and its runtime are installed within 15 seconds while another source is silent, by its name and by its "
            "address, and a job that needs that other source says so and can be cancelled (T1309); a language that is added comes for an app and for its runtime with no new build, "
            "and the next round does nothing (T1250); a first install writes the app's settings from a list laid over the image's, as the person, where the app reads them, in a folder with the subfolders and the reserved subvolume of any other app's, and an update, a removal and a new install leave them as the person has them (T2083) (os/docs/apps-service.md, T807)",
-           not bad and len(s["checks"]) == APPS_CHECKS, f"{len(s['checks'])} checks; failed: {bad}\n{s['evidence']}")
+           # Red also where a check was not judged: on a runner that would be a fault of its machine.
+           not bad and not unjudged and len(s["checks"]) == APPS_CHECKS,
+           f"{len(s['checks'])} checks; failed: {bad}" + (f"; not judged, this machine has no default route: {unjudged}" if unjudged else "") + f"\n{s['evidence']}")
     f30_kept(b)
     f23_secrets(b)
     b.crashscan("0")

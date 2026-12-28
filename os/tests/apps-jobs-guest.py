@@ -492,7 +492,7 @@ def changes(s, note, evidence, source, repo, work, port):
     flathub("127.0.0.1 dl.flathub.org dl.flatport.org")
     fg.sh("ip link delete as-nowhere")
     begun, end = time.time(), do("Install", lost)
-    note("it fails when that source does", end["row"].get("error") == "SourceDown" and "waits_for" not in end["row"] and time.time() - begun < 30, end)
+    note("it fails when that source does", end["row"].get("error") == "SourceDown" and "waits_for" not in end["row"] and time.time() - begun < 30, end, needs_route=True)
 
     # A language is added: no new build, and yet something to fetch.
     def spoken():
