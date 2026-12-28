@@ -46,6 +46,9 @@ pub struct Overlay {
     pub margin: f32,
     /// At most as long as the room on the side it goes to (a long menu then scrolls inside).
     pub fit: bool,
+    /// The key of a node that it stays inside, `margin` points in, as it would inside the window
+    /// (Quick Look, between a window's bars): where that node is laid out now, in the same pass.
+    pub within: Option<String>,
     /// Focus moves inside and stays there; what is below cannot be pressed or focused. A press
     /// outside or Escape sends `dismiss`; the client closes it.
     pub modal: bool,
@@ -60,7 +63,7 @@ pub struct Overlay {
 
 impl Default for Overlay {
     fn default() -> Self {
-        Overlay { anchor: None, at: None, side: Side::Bottom, align: Align::Start, gap: 0.0, margin: 8.0, fit: false, modal: false, outside: true, restore: true, passive: false }
+        Overlay { anchor: None, at: None, side: Side::Bottom, align: Align::Start, gap: 0.0, margin: 8.0, fit: false, within: None, modal: false, outside: true, restore: true, passive: false }
     }
 }
 

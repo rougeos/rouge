@@ -5,7 +5,7 @@ status: in-progress
 owner: t1733-answers
 area: os
 created: 2026-12-28
-updated: 2026-12-28T11:19Z
+updated: 2026-12-28T12:47Z
 parent: T1733
 ---
 
@@ -111,3 +111,14 @@ First a trial, since two things are only read and not tried: what well-known app
   - The lab with the played answers: 19 of 19 with the sound server's next version; with today's, only the known row on 'refused'.
 - 2026-12-28T10:54Z Correction to the entry before: without the repair 60 of 142 listings showed the stand-in, not 58.
 - 2026-12-28T11:19Z All of it is written, and the image test passed 17 of its 19 rows on the finished image; both others are repaired, and a run tests them. The outside readings have begun.
+- 2026-12-28T11:22Z Both outside readings are in and judged by the coordinator. I read them now and make the repairs in one go: the rule, its plugin, the two services, the tests and the pages.
+  - Run 52279937034 may finish on the commit before; it is read for what it still says. No push before the coordinator has seen the diff.
+- 2026-12-28T11:42Z The green run 52279937034 is read: G3, G5, G24, G31, G32 and G34 pass on the commit that the outside readers read.
+  - The repairs are being written. In the lab: the rule now also holds the links themselves, all recordings of a program are told as one, and the questions' service passes its 48 unit tests.
+  - Kit's own test needs its few lines for the reasons in the same push: they are written, as a commit of their own.
+- 2026-12-28T12:09Z The apps' service passes its tests with `reasons` inside `About` (142 of 142).
+  - The rule is being tried in the lab: silence for what the computer plays now comes from a second silent source that the sound server never lists.
+- 2026-12-28T12:47Z Stopped for a restart of the session. All 21 review points are written and committed on the work branch, not pushed.
+  - In the lab the rule holds: a recording that asks not to be moved follows a yes and a no, and a link made by hand is refused or taken down.
+  - Open: an app that asks for what the computer plays gets nothing where it should get silence.
+  - Not run yet with the last state: the image test, the plugin's limits, the older sound server, real apps.

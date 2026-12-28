@@ -15,9 +15,15 @@ The [lead coordinator](../agents/coordinators.md#lead-coordinator) has the owner
 
 ## Integration and review
 
+For Files New Window (T1709), verify the focused window’s shortcut, independent navigation, both close orders and restoration of both folders on restart. Keep the preview’s File button out of the toolbar. Check desktop menu invocation with Kit in T2369.
+
+After T1709, review the [choice between a temporary window and Retry](16-files-app.md#window-state) when the window database is full or busy (T2370). Check that a later launch can save again without repeating a file operation.
+
 The owner approved [Task Manager](17-first-party-apps.md#task-manager) iteration 6 (T506). Connect the expandable rows (T1661) and app icons (T2337) to the launches behind each total (T1151). Check that collapsing a selected child clears the action and that a replacement launch stays open if the original exits during confirmation. Verify Quit with unsaved work (T662). Once the app, entry and icon land, check the installed window with OS on a clean image, including a second signed-in account (T853).
 
-For [Software](17-first-party-apps.md#browsing-software), check a new install where FlatPort and Flathub offer the same app. Choose Flathub, refresh the catalog and verify the source before installing and again on update (T1600, T851). Compare the available offers on both architectures and check the recorded test scope against the signed FlatPort catalog.
+The owner approved [Software](17-first-party-apps.md#browsing-software) iteration 7 for v1 (T508). First connect the catalog and icon calls (T516, T2377). Check the signed package on both architectures, including cancellation during import and reopening the last complete catalog (T2069).
+
+When the service can check permissions and install apps, choose Flathub for an app also offered by FlatPort. Refresh the catalog and verify the source before installing and again on update (T1600, T851). Compare the available offers on both architectures and check the recorded test scope against the signed FlatPort catalog.
 
 Try the first click on an installed system and decide what happens after power loss during sleep (T2036). Review the proposal for app and agent requests with OS and Kit (T2332). Use the [eject comparison](files-comparison.md#when-can-i-unplug-a-drive) and the idle drive trial (T2305) to check removal advice. Measure how quickly Files clears “Safe to unplug” when another app opens a drive. Check the status on returning to a session and help the person close the apps still using the drive (T2031, T2032, T111).
 
@@ -46,7 +52,8 @@ Keep the live transfer window, sidebar, stopping a copy, skipped conflicts and c
 - Coordinate Terminal with developer environments (T507, T742, T826). Check interrupted sessions, Control-C with and without selected text and Control-V under both shortcut settings (T1796, T2349).
 - In Settings, check pairing and removing Bluetooth devices and forgetting saved Wi-Fi networks across accounts (T498, T2224, T2344). Coordinate the startup system and delay with OS (T2351). Follow developer mode through creating an environment and linking an app from Settings or Software (T2352, T2353, T2357).
 - Follow the [VPN and location choices](17-first-party-apps.md#vpn-and-location-in-settings) in Settings (T498). Check the selected VPN and what happens when it fails after T2143 and T1114. Coordinate the first-start location offer in T497 with OS and Kit once T2056 has the service details.
-- Coordinate the USB installer with OS (T745) and the agent manager with system actions (T746–T748). Confirm the app ID namespace before release ([D227](../decisions/D227-app-ids-under-com-rougeos.md)).
+- Coordinate the [USB writer for Windows, Linux and macOS](17-first-party-apps.md#bootable-usb) with OS and Kit (T745). Review the destination and erase confirmation before writing to disposable media. This can follow launch.
+- Coordinate the agent manager with system actions (T746–T748). Confirm the app ID namespace before release ([D227](../decisions/D227-app-ids-under-com-rougeos.md)).
 
 ## Evidence
 

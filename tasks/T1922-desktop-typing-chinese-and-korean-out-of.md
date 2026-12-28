@@ -5,9 +5,7 @@ status: in-progress
 owner: t1922-typing-build
 area: kit
 created: 2026-12-27
-updated: 2026-12-28T08:38Z
-blocked: waiting for the owner's answer
-waiting: the owner
+updated: 2026-12-28T12:47Z
 parent: T193
 ---
 
@@ -46,6 +44,10 @@ Whichever you take stays a package of its own, so we can swap it later.
 4. Explain more
 
 Lean: 1
+
+## Answer
+
+- 2026-12-28T10:32Z option 1: Both as you picked
 
 ## Done when
 
@@ -145,3 +147,45 @@ Lean: 1
   - Faults put back: 45 of 47 seen (52254939993, 52254950433, 52254960297, 52254971734, 52254981843). The two that were not: one was written too weakly by me, and one line of the check did not assert what it said. Both are changed (1b 6ff2c1a5b, 1d f9b43da98) and run again now.
   - The whole workflow on aa4ec0648 (52254930102): the compositor's 16 parts passed. The portal's job is red in one line of its own check of the file dialogs; the branch changes nothing there.
   - Running: the clean runs, those faults, the real apps, and the whole workflow on both new heads.
+- 2026-12-28T09:03Z Pieces 1b and 1d are checked on main 4646f0429, and handed to the coordinator (1b 6ff2c1a5b, 1d 896cd1c3c).
+  - Clean runs green on both renderers: 512 and 514 unit tests, clippy both ways, plain-check 14 of 14 (52258456085, 52258464336).
+  - The whole desktop workflow is green on both, 16 of 16 compositor parts each (52259621961, 52259626231).
+  - Faults put back: 48 of 48 seen, the two missed before among them (52258473787, 52258482559).
+  - Real apps: seven right at 40 and 5 ms; wrong only with all keys at once, in GTK 3, GTK 4, Qt 6 and Firefox (52258492494, 52258500352). Firefox's lost Return at 40 ms stands at 1 of 72 tries.
+  - Not verified: a real computer, a pause of the session, fcitx5.
+  - Open: the menu's key (T2200) is merged when it lands, and the check run again.
+- 2026-12-28T09:13Z Firefox's lost Return at a person's pace (40 ms apart): 1 of 72 tries over five runs. Not repaired now, by the coordinator's call; looked at again when the method itself is there.
+  - An idea nobody has tried: after a Return or a shortcut, the next text is held until the app has answered a ping. It would cost a moment after each.
+- 2026-12-28T09:20Z Beside this task, by the coordinator's word: the portal check's red line is handed in as a change of its own (kit/t1922-portal-check, 33f680567). A process that is just being taken away now counts as ended.
+  - Its step is 5 of 5 green, and red with a program that does not end (52263984066). The order that made it red once did not come again in 6000 tries.
+  - Waiting: the menu's key (T2200) on main, and the reading of 1c and 1d.
+- 2026-12-28T10:11Z Both outside readings of 1c, 1d and the lock are received and judged. Next: main (58f22078d) with the menu's key merged in, a measurement of what the toolkits write for a dead key before a letter it does not combine with, and a round of changes.
+- 2026-12-28T10:28Z Main is merged and what the second reading asked for is on the branch. The clean run is green: job gh-52274237532, the four steps on both renderers, the unit tests, and the build for people with 14 of 14.
+  - Now: the faults put back one by one, and a measurement of what GTK 4, GTK 3, Qt 6, Firefox, Chromium and our own field write when a dead key comes to nothing.
+- 2026-12-28T10:32Z answered: option 1 (Both as you picked)
+- 2026-12-28T10:44Z The owner answered (10:32Z): option 1, "Both as you picked".
+  - The list of Chinese words is fcitx5's own; it comes with the piece that brings pinyin, as a package of its own.
+  - The Korean keyboard's own key switches the typing method too; it comes with the piece that brings the switching, beside Control-Space.
+  - Faults put back on the merged head: 17 of 17 seen, each job's clean run green (52275336239, 52275348648, 52275362146).
+  - The measurement is complete: what seven toolkits write when a dead key comes to nothing (52273675785, 52275992088).
+- 2026-12-28T10:49Z The coordinator chose after the measurement: accents that no sequence has are kept, as GTK 4 writes them by itself, and Escape ends an open sequence without reaching the app. It is on the branch (0d03fe32e), not compiled yet.
+  - Running: the clean run, twelve faults, and a comparison with GTK 4 for every dead key there is.
+  - After them: the whole desktop workflow on both architectures, on that head.
+- 2026-12-28T11:04Z The first run of the kept accents: the four steps are green on both renderers, with 517 unit tests and 12 of 12 faults seen (52279313901, 52279328473, 52279342650). Clippy was red for one naming rule, now met.
+  - Beside GTK 4's own accents, 142 of 183 combinations were the same to the byte (52279356115). One difference was a loss: a circumflex and then a tilde on an e, which Vietnamese needs, came as two characters and not one. Two dead keys now count in either order.
+  - Four rare dead keys no longer leave a mark, because GTK 4 leaves none.
+  - Running again: the clean run, fourteen faults, and the comparison with pairs in both orders.
+- 2026-12-28T11:23Z What the second reading asked for and the kept accents are done and checked on kit/t1922-piece1d.
+  - Clean run 52281625222: 517 unit tests, clippy both ways, the steps typing, text_offer, text_input and menu_key with 0 red on both renderers, plain-check 14 of 14. Faults: 14 of 14 seen (52281638889, 52281651875).
+  - Beside GTK 4 by itself, 387 of 407 combinations of dead keys and letters are the same text; no accent is missing in the other 20 (52281664404).
+  - Main (10a3310f1) is merged. Running on that head, fd565df01: the whole desktop workflow on both architectures. After it the head goes to the coordinator.
+- 2026-12-28T11:38Z Pieces 1a to 1d are handed to the coordinator on one head: kit/t1922-piece1d, fd565df01.
+  - The whole desktop workflow is green on it, 8 of 8 compositor parts on arm64 and on x86_64 (52284455034).
+  - Not verified: a real computer, a pause of the session, fcitx5.
+  - Running: the long trial in eight real apps once more, on the same code.
+- 2026-12-28T11:51Z The long trial in eight real apps on the handed-in code is read: everything is right at 40 and 5 ms between keys.
+  - Wrong only with all keys at once: nine lines in GTK 3, GTK 4 and Qt 6 (52287117382, 88 of 97), two in Firefox (52287126730, 126 of 128).
+  - Waiting: the coordinator's reading of fd565df01.
+- 2026-12-28T12:47Z Handed over: pieces 1a to 1d are on kit/t1922-piece1d, fd565df01, pushed. No job is running, and no question is open.
+  - Left: the coordinator's reading, then main merged in (one conflict, two lists of module names in src/main.rs) and the checks once more on that head, then landing.
+  - After it: piece 2, fcitx5 on its line and in its limits.

@@ -28,10 +28,12 @@ use smithay::input::keyboard::{
     xkb::{self, compose, ffi},
 };
 
+use crate::greet::Way;
+
 /// The longest password, in bytes: what the service takes (spec 26, 18.4).
 const TEXT: usize = 1024;
-/// The room before it for the request's line.
-const LINE: usize = 32;
+/// The room before it for the request's line: a sign-in's, with the longest name.
+const LINE: usize = 72;
 
 /// The request: its line, up to `LINE`, and then the text, up to the first zero.
 /// One byte more is for the zero that xkbcommon writes after a text.
@@ -95,6 +97,8 @@ pub enum Did {
     Emptied,
     /// Return, and there is something to ask about.
     Ask,
+    /// Another person, at the sign-in screen (greet.rs).
+    Chooses(Way),
 }
 
 #[derive(Default)]
@@ -181,20 +185,22 @@ impl Password {
     }
 
     /// The request, to the account service in one piece and without waiting; and
-    /// nothing is left of it here, whatever came of that. False: the socket did
-    /// not take the whole at once, and nothing more may be said on it.
-    pub fn send(&mut self, to: &UnixStream) -> bool {
+    /// nothing is left of it here, whatever came of that. `asks`: its line up to
+    /// the text's length, which is added here. False: the line has no room, or the
+    /// socket did not take the whole at once and nothing more may be said on it.
+    pub fn send(&mut self, to: &UnixStream, asks: &str) -> bool {
         let Some(block) = self.block else { return false };
         let end = LINE + self.len();
-        let line = format!("{{\"op\":\"check\",\"length\":{}}}\n", end - LINE);
-        let from = LINE - line.len();
-        for (at, b) in block.0[from..LINE].iter().zip(line.bytes()) {
-            at.store(b, Ordering::Relaxed);
-        }
-        let all = &block.0[from..end];
-        // SAFETY: bytes of the block, which is there until the end.
-        let sent = unsafe { libc::send(to.as_raw_fd(), all.as_ptr().cast(), all.len(), libc::MSG_DONTWAIT | libc::MSG_NOSIGNAL) };
-        let is_whole = usize::try_from(sent) == Ok(all.len());
+        let line = format!("{asks},\"length\":{}}}\n", end - LINE);
+        let is_whole = LINE.checked_sub(line.len()).is_some_and(|from| {
+            for (at, b) in block.0[from..LINE].iter().zip(line.bytes()) {
+                at.store(b, Ordering::Relaxed);
+            }
+            let all = &block.0[from..end];
+            // SAFETY: bytes of the block, which is there until the end.
+            let sent = unsafe { libc::send(to.as_raw_fd(), all.as_ptr().cast(), all.len(), libc::MSG_DONTWAIT | libc::MSG_NOSIGNAL) };
+            usize::try_from(sent) == Ok(all.len())
+        });
         self.wipe();
         is_whole
     }
@@ -346,6 +352,9 @@ mod tests {
         p.block.unwrap().0.iter().all(|b| b.load(Ordering::Relaxed) == 0)
     }
 
+    /// What check.rs asks with.
+    const CHECK: &str = "{\"op\":\"check\"";
+
     use keysyms::*;
 
     #[test]
@@ -451,7 +460,7 @@ mod tests {
         assert_eq!((p.len(), p.dots()), (TEXT, TEXT - 1));
         // The longest is sent whole.
         let (to, mut from) = UnixStream::pair().unwrap();
-        assert!(p.send(&to));
+        assert!(p.send(&to, CHECK));
         assert!(is_zero(&p));
         drop(to);
         let mut got = String::new();
@@ -467,10 +476,28 @@ mod tests {
         while io::Write::write(&mut (&to), &[0; 4096]).is_ok() {}
         let mut p = new();
         press(&mut p, &[KEY_a]);
-        assert!(!p.send(&to));
+        assert!(!p.send(&to, CHECK));
         assert!(is_zero(&p));
-        assert!(!Password::default().send(&to));
+        assert!(!Password::default().send(&to, CHECK));
         assert_eq!(press(&mut Password::default(), &[KEY_a]), Did::Nothing);
+    }
+
+    #[test]
+    fn a_request_whose_line_has_no_room_is_not_sent() {
+        let (to, mut from) = UnixStream::pair().unwrap();
+        assert!(format!("{{\"op\":\"signin\",\"user\":\"{}\",\"length\":{TEXT}}}\n", "a".repeat(31)).len() <= LINE);
+        // What `send` adds to it, for a text of one byte.
+        let room = LINE - ",\"length\":1}\n".len();
+        let mut p = new();
+        for (n, is_sent) in [(room, true), (room + 1, false)] {
+            press(&mut p, &[KEY_a]);
+            assert_eq!(p.send(&to, &"{".repeat(n)), is_sent, "{n}");
+            assert!(is_zero(&p));
+        }
+        drop(to);
+        let mut got = String::new();
+        from.read_to_string(&mut got).unwrap();
+        assert_eq!(got, "{".repeat(room) + ",\"length\":1}\na");
     }
 
     #[test]

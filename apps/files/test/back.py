@@ -1,6 +1,7 @@
 """After a restart Files brings back the window it had (T426): under our compositor, on the shipped
 bundle's own start. The first session opens a folder; the next starts Files with nothing to open, as the
-desktop does at a sign-in, and the window shows that folder again, by the row it had.
+desktop does at a sign-in, and the window shows that folder again, by the row it had. T1709 repeats
+this with two windows, opened with Mod+N and then taken to different folders.
 
 UNJUDGED without our compositor's binary."""
 import json
@@ -10,18 +11,23 @@ import sys
 import tempfile
 
 from check import APP, KIT, MANIFEST, App, rows, check, failures, launch_env
+from kitapp import bar_grab, find
+from reading import walk
 from reopen import opened
 
 sys.path[:0] = [str(KIT / "packages/components/test")]
+from command_key import LOGO, N, Person
 from painter import COMPOSITOR, wait_for
 from restore import Desk
 
 ID = MANIFEST["kit"]["id"]
+UP = 103  # Linux KEY_UP
 
 
 def files(root, desk, *args):
     app = App(bundle=str(APP / "dist/app.mjs"), cwd=APP, size=None, args=args,
-              env={**launch_env(root), "XDG_RUNTIME_DIR": desk.rt, "WAYLAND_DISPLAY": desk.name})
+              env={**launch_env(root), "XDG_RUNTIME_DIR": desk.rt, "WAYLAND_DISPLAY": desk.name,
+                   "XDG_CURRENT_DESKTOP": "Rouge"})
     app.wait_sockets()
     return app
 
@@ -36,7 +42,60 @@ def shows(app, desk, want):
         return False
 
 
-def run(root):
+def places(desk):
+    """Front to back. Both windows have the same title."""
+    return [(w["x"], w["y"], w["width"], w["height"], w["focused"]) for w in desk.mapped()]
+
+
+def contents(app, window, name, selected=None):
+    table = find(app.inspect.call("tree", surface=window), "files-table-list") or {}
+    items = [item for item in walk(table) if item.get("role") == "row"]
+    return ([item["id"] for item in items] == ["files-table-" + name]
+            and (selected is None or ("selected" in items[0].get("states", [])) == selected))
+
+
+def two_windows(root, desk, app):
+    person = Person(app, desk.ctl)
+    first = opened(root)[0][0]
+    # Give the first browser a place other than the one a fresh start would give it.
+    window, = desk.mapped()
+    grip = bar_grab(app.tree(), "files")
+    if grip:
+        x, y = int(window["x"] + grip[0]), int(window["y"] + grip[1])
+        desk.asked(cmd="test_drag", x=x, y=y, to_x=x, to_y=y - 30)
+    moved = grip and wait_for(lambda: desk.mapped()[0]["y"] != window["y"], 5, .02)
+    check("files-restore.move-first", moved, {"grip": grip, "places": places(desk)})
+    person.click("files-table-first")
+    person.key(N, LOGO)
+
+    def together():
+        windows = desk.mapped()
+        if len(windows) != 2 or not windows[0]["focused"] or windows[1]["id"] != window["id"]:
+            return False
+        saved = opened(root)
+        if len(saved) != 2 or saved[0] != (first, "Work", '["first"]') or saved[1][1:] != ("Work", "[]"):
+            return False
+        second = saved[1][0]
+        return (app.inspect.call("window")["windows"] == [first, second]
+                and contents(app, first, "first", True) and contents(app, second, "first", False))
+
+    created = wait_for(together, 10, .05)
+    check("files-restore.new-window", created, {"rows": opened(root), "places": places(desk)})
+    if not created:
+        return False
+    second = opened(root)[1][0]
+    person.key(UP, LOGO)
+
+    def apart():
+        return (opened(root, with_proof=True) == [(first, "Work", '["first"]'), (second, "", '["Work"]')]
+                and contents(app, first, "first", True) and contents(app, second, "Work", True))
+
+    navigated = wait_for(apart, 5, .05)
+    check("files-restore.navigate-second", navigated, opened(root))
+    return navigated
+
+
+def run(root, multiple):
     work = root / "user/Work"
     work.mkdir(parents=True)
     (work / "first").touch()
@@ -44,6 +103,7 @@ def run(root):
     (root / "entries" / (ID + ".desktop")).touch()
     (root / "state").mkdir(mode=0o700)
     record = root / "state/windows.json"
+    tag = "files-restore.two" if multiple else "files-restore"
 
     desk = Desk(str(root), app=ID)
     app = None
@@ -51,11 +111,15 @@ def run(root):
         app = files(root, desk, "--open", str(work))
         app.wait_first_frame()
         app.inspect.idle(5)
-        check("files-restore.opened", shows(app, desk, ["first"]), desk.mapped())
+        shown = shows(app, desk, ["first"])
+        check(f"{tag}.opened", shown, places(desk))
+        if not shown or (multiple and not two_windows(root, desk, app)):
+            return
         was = opened(root)
-        name = "id/" + was[0][0]
-        written = lambda: record.exists() and [e["name"]["name"] for e in json.loads(record.read_text())["entries"]] == [name]
-        check("files-restore.recorded", wait_for(written, 5, .02), was)
+        before = places(desk)
+        names = ["id/" + row[0] for row in reversed(was)]
+        written = lambda: record.exists() and [e["name"]["name"] for e in json.loads(record.read_text())["entries"]] == names
+        check(f"{tag}.recorded", wait_for(written, 5, .02), {"rows": was, "places": before})
         # The compositor goes first: what is open then is what comes back.
         desk.end()
         desk = None
@@ -71,9 +135,26 @@ def run(root):
         app = files(root, desk)
         app.wait_first_frame()
         app.inspect.idle(5)
-        is_shown = shows(app, desk, ["first"])
-        check("files-restore.back", is_shown and opened(root) == was and wait_for(lambda: desk.coming() == [], 5, .02),
-              {"was": was, "rows": opened(root), "coming": desk.coming()})
+        if multiple:
+            first, second = (row[0] for row in was)
+
+            def both():
+                return (places(desk) == before and set(app.inspect.call("window")["windows"]) == {first, second}
+                        and contents(app, first, "first", True) and contents(app, second, "Work", True))
+
+            is_shown = wait_for(both, 10, .05)
+        else:
+            is_shown = shows(app, desk, ["first"])
+        check(f"{tag}.back", is_shown and opened(root) == was and wait_for(lambda: desk.coming() == [], 5, .02),
+              {"was": was, "rows": opened(root), "coming": desk.coming(), "before": before, "now": places(desk)})
+        if multiple and is_shown:
+            desk.asked(cmd="close", id=desk.mapped()[0]["id"])
+
+            def alone():
+                return (len(desk.mapped()) == 1 and opened(root) == was[:1]
+                        and app.inspect.call("window")["windows"] == [first] and contents(app, first, "first", True))
+
+            check(f"{tag}.close-front", wait_for(alone, 5, .05), opened(root))
     finally:
         if app:
             app.stop()
@@ -89,8 +170,10 @@ def main():
             print("UNJUDGED files-restore: SKIPPED, no compositor (KIT_COMPOSITOR)", flush=True)
         return len(failures)
     (KIT / "build").mkdir(exist_ok=True)
-    with tempfile.TemporaryDirectory(prefix="fr-", dir=KIT / "build") as root:
-        run(Path(root).resolve())
+    # Independent sessions. Stopping a desktop just after a restore leaves its crash guard armed.
+    for multiple in (False, True):
+        with tempfile.TemporaryDirectory(prefix="fr-", dir=KIT / "build") as root:
+            run(Path(root).resolve(), multiple)
     return len(failures)
 
 

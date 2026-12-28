@@ -5,7 +5,7 @@ status: queued
 owner: os-coordinator
 area: os
 created: 2026-12-27
-updated: 2026-12-28T10:04Z
+updated: 2026-12-28T12:40Z
 parent: T898
 ---
 
@@ -30,3 +30,4 @@ It goes with the next change of the kernel, because a change of that element reb
 - 2026-12-28T08:00Z The same kernel change also leaves out the network between two computers over a Thunderbolt cable (USB4_NET): nothing of ours offers it. With it the kernel is told not to greet another computer at such a cable (thunderbolt.xdomain=0, a line in kargs.d).
 - 2026-12-28T10:04Z One more line for this change of the kernel (T1901, T2345): on aarch64 the option for several route tables over IPv4 is off (IP_ADVANCED_ROUTER with IP_MULTIPLE_TABLES). The x86_64 image has both.
   - Our own network manager needs it for its first stage on aarch64, and the VPN service (T1114) needs the same one.
+- 2026-12-28T12:40Z One more option for the base's next kernel change: IPV6_ROUTER_PREF, off in both of our kernels. Without it a cable that is put back may not become the first way out again for IPv6, on networks whose router does not name its card's address (seen in T2345's trial). Its test has such a router.

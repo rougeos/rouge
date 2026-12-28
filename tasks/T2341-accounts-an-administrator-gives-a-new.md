@@ -5,7 +5,7 @@ status: in-progress
 owner: os-coordinator
 area: os
 created: 2026-12-28
-updated: 2026-12-28T11:19Z
+updated: 2026-12-28T12:47Z
 parent: T1813
 ---
 
@@ -101,3 +101,7 @@ Lean: 1
 - 2026-12-28T11:11Z Both outside readings and the coordinator's decisions on them are read whole. Six points go back to the coordinator before the page is written anew, among them who makes the computer's key pair where accounts exist already.
   - The page is written after the answer; stage 4 of T1813 goes on meanwhile.
 - 2026-12-28T11:19Z The design is written anew after the coordinator's decisions, and is with the coordinator to read. Nothing is built.
+- 2026-12-28T11:22Z The coordinator has accepted the design. It is built once stage 4 of T1813 is green and what its readers find is repaired; the finished code then goes to both outside readers.
+- 2026-12-28T11:34Z The page is written anew after both outside readings and accepted. Building starts when stage 4 of T1813 is green.
+- 2026-12-28T12:47Z The administrators' pair, its copies and the list of events are written as a first piece on base/account-reset, local, work in progress.
+  - It is not compiled as it stands and none of its tests has run. The session ends here; the next steps are in the handoff.

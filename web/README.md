@@ -18,6 +18,26 @@ npm run build         # regenerate RFDs + production client + Cloudflare Worker 
 npm run preview       # preview the built Worker locally in workerd
 ```
 
+## Task previews on macOS
+
+The Tasks app uses `web/dev/preview-mac --task ID` for both website branches
+and pages. The Electron window keeps the task thread beside the preview. Tasks opens a
+page on claude.ai in the default browser instead, where the person is signed in.
+
+For a page, the task contains only a public name. The launcher reads that task’s
+entry from the main checkout’s untracked `build/preview/targets.json`.
+
+- An HTTPS `url` opens directly. The launcher starts no server.
+- A `devServer` object takes precedence over `url`. Set `cwd` to the absolute
+  directory of a trusted project. The optional `route` defaults to `/`.
+  The project must already have `node_modules/.bin/vite`. The launcher runs
+  that executable on a free loopback port and stops its process group on exit.
+
+Keep the directory and URL out of the task. Setting a new address with
+`tools/task preview --page` replaces the private entry, including any `devServer`.
+Run `node web/dev/test-page-preview.mjs` from the repository root for the
+off-screen lifecycle check with a temporary board and an offline HTTPS fixture.
+
 ## Architecture & Conventions
 
 - **Brand config (`src/brand.ts`):** Centralizes the product name, repository URL, placeholder domain, worker name, and navigation link structure so renaming under Q79 is a single-file change.

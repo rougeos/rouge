@@ -5,8 +5,7 @@ status: in-progress
 owner: t451-window-align
 area: kit
 created: 2026-12-23
-updated: 2026-12-27T02:08Z
-waiting: the owner
+updated: 2026-12-28T09:58Z
 preview: canvas kit/t614-notch-title: Desktop: a new song's title under the notch, three speeds
 ---
 
@@ -61,6 +60,8 @@ Lean: 1
   - I compared its frames with pictures of the real animation, both ways: they match
   - a correction: I told you the now-playing panel beside the notch opens in the same time as 0.3 s. It is written to take 0.3 s, but a fault makes it take 0.15 s, so 0.15 s is what you saw and judged
   - your turn, two answers: which speed for the black (I still recommend 0.3 s, our standard for a change of size)? And should the panel take 0.3 s like the black, or stay as you saw it? I would give both the same time; I can put the panel in this preview at both speeds if you want to see it first
+- 2026-12-28T09:58Z owner: The animation isn't really correct. Just like with the now playing card, the content should come down as it blurs.
+  - And the content inside the pill should also come down with it.
 
 ## Done when
 

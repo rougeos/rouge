@@ -3,6 +3,8 @@
 //! size on standard error. One with a list has a second picture over the first, which sticks out by
 //! 20 points on each side.
 //!
+//! `told` says each input it gets on standard error.
+//!
 //! Two do what a producer may, and an engine in order does not:
 //! - `refused` goes on with pictures that no graphics card takes;
 //! - `late` gives up the keyboard when it has just lost it.
@@ -57,6 +59,16 @@ impl SurfaceClient for Painter {
     }
 
     fn input(&self, input: Input) {
+        if self.has("told") {
+            let said = match &input {
+                Input::Button { button, down, clicks, .. } => format!("{} {button:?} {clicks}", if *down { "down" } else { "up" }),
+                Input::PointerMove { .. } => "move".into(),
+                Input::Wheel { .. } => "wheel".into(),
+                Input::Focus { on } => format!("focus {on}"),
+                _ => "other".into(),
+            };
+            eprintln!("kit: test surface {} got {said}", self.source);
+        }
         if let (true, Input::Focus { on: false }, Some(hold)) = (self.has("late"), input, self.hold.get()) {
             hold.focus_next(true);
         }

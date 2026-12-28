@@ -5,7 +5,7 @@ status: in-progress
 owner: t1940-trial
 area: os
 created: 2026-12-27
-updated: 2026-12-28T11:19Z
+updated: 2026-12-28T12:30Z
 blocked: At work: a change of person, first by the account service alone, then with both people's programs going on (pieces 4a and 4b, which land together after both outside readings). The trial with a desktop that hangs is done: the next person comes forward in 0.14 s.
 parent: T1939
 ---
@@ -75,3 +75,10 @@ What is missing:
 - 2026-12-28T08:15Z The password check's socket is opened to our own sessions alone: the change is read and accepted, its runs are under way (52254468369, 52254468290), and both outside readings have begun.
 - 2026-12-28T10:26Z What lies below /var is mounted nosuid and nodev: pushed on base/var-nosuid, run under way.
 - 2026-12-28T11:19Z blocked: At work: a change of person, first by the account service alone, then with both people's programs going on (pieces 4a and 4b, which land together after both outside readings). The trial with a desktop that hangs is done: the next person comes forward in 0.14 s.
+- 2026-12-28T11:29Z What lies below /var is mounted nosuid and nodev: run green. The change between two signed-in people is next, on base/between-people.
+- 2026-12-28T11:32Z The storage below /var is mounted so that no program in it can gain rights: green on an image. The change between two people's desktops (piece 4b) is being written now.
+- 2026-12-28T12:04Z The account service's half of changing between two signed-in people is written and read by the coordinator. It is off until an image switches it on, and the desktop's half comes from Kit.
+  - Six points go back: a change that was given up must also undo a switch that is still on its way, one time limit for everything before the switch, and smaller ones.
+  - After them it goes to both outside readers.
+- 2026-12-28T12:19Z All six points are repaired and read. The service now watches for a switch that comes late, and brings the one who asked back. Both outside readers have the whole piece: the words between the service and the two screens, the change itself, the check's socket, and how /var is mounted.
+- 2026-12-28T12:30Z Both outside readings are judged. Nine points go back for repair, most of them about what happens when one side ends or answers at an awkward moment in the middle of a change. One suggestion is not taken. The changed parts are read once more, by one reader.

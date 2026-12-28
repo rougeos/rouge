@@ -5,7 +5,7 @@ status: in-progress
 owner: os coordinator (design agent)
 area: os
 created: 2026-12-17
-updated: 2026-12-28T11:09Z
+updated: 2026-12-28T12:50Z
 ---
 
 ## Goal
@@ -53,3 +53,17 @@ The work, in the coordinator's reading:
 - 2026-12-28T11:09Z The virtual machine is free, the trial begins, with sleep first.
   - The interface draft holds the answers of Apps: an offered share expires, a sign-in names its connection, two windows of one share keep their own folder.
   - The trial also checks that Home stays usable while a share does not answer, and that an app gets one film or one chosen folder and nothing above it.
+- 2026-12-28T11:34Z First results of the trial, on our image's kernel in a virtual machine, against a Samba server.
+  - Sleep: with an open file and nothing unwritten, the computer goes to sleep while the server is gone. With written data waiting, it does not: it was still awake after 405 s, and slept as soon as the waiting was ended from outside. The design needs its own way of writing out before sleep.
+  - The server gone for 10 s: no call fails, nothing that a program was told is saved is missing on the server, the longest wait was 13 s.
+  - 60 s and 5 min are running.
+- 2026-12-28T12:28Z Second part of the trial.
+  - An editor in a real Flatpak sandbox gets a folder of a share while it runs, at the same path as outside, at full speed. Another app sees nothing of it. It can be taken back at once, also while the server is gone.
+  - Sleep has an answer without a kernel patch: our service writes out each disk with a limit, freezes the person's apps, then ends the calls that wait for the server.
+  - The kernel's usual way (give up after a while) loses data without a word: 718 of 990 records after 5 minutes. The other way (wait) lost none.
+  - Found: with a connection that comes and goes, the kernel's client can get stuck until it is ended from outside. The page says what that means for the design.
+- 2026-12-28T12:48Z The trial is paused, because the session is restarted. Results, scripts, the draft of the interface and the parts of the page are saved, with a handoff for whoever goes on.
+  - Settled by the trial: the editor's way into the sandbox, sleep without a kernel patch, which looks at a dead share hang, and that file calls on a share need a process of their own. Kit agrees to that.
+  - Open, and it decides the data path: after a server that hangs or comes and goes, the kernel's client can get stuck and writes nothing more until it is ended from outside.
+  - Next: the smallest repeat of that, then the page.
+- 2026-12-28T12:50Z Paused with the trial's results saved. Open first: after a server that hangs, the kernel's client can stop writing to that share for good; the design waits for the smallest case that repeats it.

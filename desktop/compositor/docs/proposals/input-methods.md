@@ -1,6 +1,6 @@
 # Typing Chinese and Korean: the design (T1922)
 
-**Status:** proposed by a kit agent on 2026-12-28 and read by the desktop's coordinator, whose points are worked in. Nothing here is built. It follows [the first page](../../../../kit/docs/proposals/typing-chinese-and-korean.md) and the owner's decision, [D263](../../../../decisions/D263-chinese-and-korean-are-typed-with-fcitx5-in-our-look.md).
+**Status:** proposed by a kit agent on 2026-12-28 and read by the desktop's coordinator, whose points are worked in. Of [the pieces](#13-the-order-of-work) the first is built. It follows [the first page](../../../../kit/docs/proposals/typing-chinese-and-korean.md) and the owner's decision, [D263](../../../../decisions/D263-chinese-and-korean-are-typed-with-fcitx5-in-our-look.md).
 
 How sure each claim is: **[M]** tried by us ([section 15](#15-what-was-tried-and-what-was-not)), **[S]** read at the source, **[R]** reported by others, **[J]** my judgment.
 
@@ -429,6 +429,8 @@ Hosted arm64 machines, Fedora 44's packages, unpacked and not installed. Throwaw
 | [52258500352](https://github.com/rougeos/rouge/actions/runs/52258500352) | The same: Firefox, Chromium, Electron, ours | 125 of 128; the three are Firefox's, only all at once |
 | [52275992088](https://github.com/rougeos/rouge/actions/runs/52275992088) | What a dead key or Compose that comes to nothing gives: GTK 3, GTK 4, Qt 6, Firefox, Chromium, ours | GTK 4 alone keeps the accent on the letter. Ours lost it then, and let Escape through |
 | [52281664404](https://github.com/rougeos/rouge/actions/runs/52281664404) | The same after the change, beside GTK 4 by itself: 37 dead keys before a letter, alone and in pairs | 387 of 407 are the same text. In the other 20 no accent of ours is missing: another order, or another character for a rare key |
+| [52287117382](https://github.com/rougeos/rouge/actions/runs/52287117382) | All of it on the code of piece 1 as handed in: GTK 3, GTK 4, Qt 6, SDL 2 | 88 of 97; the nine only all at once, one of them Qt 6 with no method added |
+| [52287126730](https://github.com/rougeos/rouge/actions/runs/52287126730) | The same: Firefox, Chromium, Electron, ours | 126 of 128; the two are Firefox's Returns, only all at once |
 
 **Not tried:** apps of wxWidgets, and GIMP: they have SDL open without drawing with it, so they are taken for SDL's and get no Korean or Chinese; its limits; fcitx5 with our compositor; any of this on a real computer; x86_64; the private line from the compositor's own language; how long the desktop's program takes to draw a new list; Cangjie and other table methods; a build of fcitx5 without Wayland and X11; the figures on a slow or full computer.
 

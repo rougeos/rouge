@@ -5,7 +5,7 @@ status: in-progress
 owner: t1734-first-dialog
 area: kit
 created: 2026-12-26
-updated: 2026-12-28T08:48Z
+updated: 2026-12-28T12:47Z
 parent: T1733
 preview: canvas kit/t1734-first-dialog: App's first dialog
 ---
@@ -111,3 +111,18 @@ Lean: 1
   - The design is settled. The real card goes to that look on kit/t1734-questions, then checks, workflow run, hand-in.
 - 2026-12-28T08:48Z Look A is on kit/t1734-questions (5dd5bff1a); hosted check with put-back faults running (gh-52259915015).
   - The design branch is at 5cbf445e6 (iteration 3).
+- 2026-12-28T09:06Z Look A on kit/t1734-questions passed the hosted check, gh-52259915015: 16 behavior checks, and nine faults put back each turned its line red. The card and the notice were looked at under our compositor.
+  - The arm64 runs on 58964eede had passed: kit (x86_64 was still running) and desktop 8 of 8.
+  - Main merged; full run on the new head started.
+- 2026-12-28T09:26Z Full run on a250197e9 passed: kit run 52262640203, every job that counts (x86_64 build still running, it does not decide); desktop run 52262640189, arm64 8 of 8 parts, x86_64 not run.
+  - Ready for the coordinator's reading and the two outside readers.
+- 2026-12-28T09:27Z The whole runs of a250197e9 are green (kit on arm64, desktop on arm64). Both outside readings received and judged; the repairs come before it lands.
+- 2026-12-28T09:28Z Both readings received, judged.
+- 2026-12-28T10:04Z Both readings judged; repairs under way on the work branch, hosted runs going.
+- 2026-12-28T11:44Z Repairs in place on the work branch with main merged; the last compositor run is going. Full runs next.
+- 2026-12-28T12:46Z Full kit and desktop runs passed on c12b41ae3, x86_64 and macOS included. Handed to kit-coordinator to read and land.
+- 2026-12-28T12:46Z Branch kit/t1734-questions, head c12b41ae3, pushed; full kit and desktop runs passed on it.
+  - Left: the coordinator reads and lands it.
+- 2026-12-28T12:47Z Handed in: kit/t1734-questions c12b41ae3, kit 52291140997 and desktop 52291145114 green on every type.
+  - It may land: the question stays switched off until the base's half is on
+  - Before it is switched on: an answer given through assistive technology must count. Today only the pointer and the keyboard do

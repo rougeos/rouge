@@ -5,7 +5,8 @@ status: in-progress
 owner: os-coordinator
 area: os
 created: 2026-12-26
-updated: 2026-12-27T20:50Z
+updated: 2026-12-28T11:36Z
+blocked: Left: an administrator's password in place of one's own, for a person who is no administrator. It is the second half of the desktop's question (T878), whose wording is with the desktop now.
 parent: T1115
 ---
 
@@ -110,3 +111,4 @@ The mark lets Files offer changes. It gives nobody a view of another person's fi
 - 2026-12-27T20:50Z checked: The interface is written and agreed with the Apps coordinator: who may read the mark, who may change it, what Files does when it is taken back while a folder is open
 - 2026-12-27T20:50Z checked: Read by both outside harnesses before it is merged, as every change of the account service
 - 2026-12-27T20:50Z On main with the fourteenth joint branch: the base's half and what Settings and Files read of it (T2144, T2154). Left: the desktop's question for a person who is no administrator.
+- 2026-12-28T11:36Z blocked: Left: an administrator's password in place of one's own, for a person who is no administrator. It is the second half of the desktop's question (T878), whose wording is with the desktop now.

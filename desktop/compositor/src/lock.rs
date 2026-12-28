@@ -20,7 +20,8 @@
 //!
 //! - **The password** is typed on the cover, into a field that shows a dot for
 //!   each character and a sign for how it stands (`Sign`). It is kept by
-//!   password.rs, and checked by the account service (check.rs).
+//!   password.rs, and checked by the account service (check.rs; at the sign-in
+//!   screen greet.rs).
 //! - **A person's order needs a check** (`Comp::lock_order`): the screen is not
 //!   locked by hand where nothing could open it again.
 //! - **A sleep** (`Comp::sleep_coming`; login.rs) locks at once. Our line on it
@@ -308,7 +309,7 @@ pub struct Lock {
     /// What the password's field shows.
     field: Field,
     /// The last answer's sign, until something is typed.
-    said: Option<Sign>,
+    pub said: Option<Sign>,
     /// When it takes the next password, if it said so (`since_boot`, in seconds).
     pub until: Option<u64>,
     /// The session is the sign-in screen's (main.rs).
@@ -709,11 +710,10 @@ impl Comp {
         self.password.is_there() && self.check.is_ready()
     }
 
-    /// A sign-in screen that could never take a password shows the padlock
-    /// alone: a field that nothing checks would read as a fault. Once there has
-    /// been a check, it is a lock like any other.
+    /// A sign-in screen where nobody could sign in shows the padlock alone: a field
+    /// that nothing checks would read as a fault.
     fn has_no_field(&self) -> bool {
-        self.lock.is_greeter && !self.check.was_ready()
+        self.lock.is_greeter && !self.check.greet.has_field()
     }
 
     /// A person's order to lock, by the key or the menu. Err: it is refused, as
@@ -797,7 +797,10 @@ impl Comp {
         // What was typed, and a check of it, belong to one stretch of the lock.
         // It ends as the screen opens, and each of these begins another.
         if matches!(event, Event::Sleep | Event::Away) || (was_shut && !self.lock.is_shut()) {
-            self.check_ends(by);
+            // A sign-in that the service has goes on behind the session it brings.
+            if event != Event::Away || !self.check.greet.is_asked() {
+                self.check_ends(by);
+            }
             self.password.wipe();
             self.lock.said = None;
             self.lock_field();
@@ -918,6 +921,11 @@ impl Comp {
         if self.lock_program.key(syms, held) {
             return Did::Nothing;
         }
+        if self.lock.is_greeter
+            && let Some(way) = self.greet_key(syms, held)
+        {
+            return Did::Chooses(way);
+        }
         // With no field nothing typed is kept.
         if self.has_no_field() {
             return Did::Nothing;
@@ -935,12 +943,15 @@ impl Comp {
         if did == Did::Nothing {
             return;
         }
+        if let Did::Chooses(way) = did {
+            return self.greet_choose(way);
+        }
         self.lock.said = None;
         if self.typed_clock() {
             match did {
                 Did::Emptied => self.check_ends("Escape"),
                 Did::Ask => self.check_ask(),
-                Did::Changed | Did::Nothing => {}
+                Did::Changed | Did::Chooses(_) | Did::Nothing => {}
             }
         }
         self.lock_field();
