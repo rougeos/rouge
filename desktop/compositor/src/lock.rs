@@ -502,9 +502,15 @@ impl Lock {
         self.is_in_front
     }
 
-    /// Whether its first frame since is on a screen, or no screen is lit.
+    /// Whether its first frame since is on a screen, or no screen is lit. (On one that is away, none
+    /// may ever be.)
     pub fn has_frame(&self) -> bool {
-        self.is_in_front && (self.has_frame || self.there == 0)
+        self.is_in_front && (self.has_frame || self.there & !self.away == 0)
+    }
+
+    /// Whether the right password was typed, and only waits for the next line on a sleep.
+    pub fn opens_soon(&self) -> bool {
+        self.opens.is_some()
     }
 
     /// The first start's permission is not good any more.
@@ -809,7 +815,7 @@ impl Comp {
                 return;
             }
         }
-        if matches!(event, Event::Sleep | Event::Away)
+        if matches!(event, Event::Sleep | Event::Away | Event::Order)
             && let Some(t) = self.lock.opens.take()
         {
             self.handle.remove(t);
@@ -1519,7 +1525,11 @@ mod tests {
         assert!(!l.has_frame());
         l.on(Event::Front, Instant::now(), SEC);
         assert!(!l.has_frame());
-        // With no screen lit there is none to wait for.
+        // With no screen lit there is none to wait for, nor with one that is away.
+        l.screens_away(ScreenId::FIRST.bit());
+        assert!(l.has_frame());
+        l.screens_away(0);
+        assert!(!l.has_frame());
         l.screen_goes(ScreenId::FIRST);
         assert!(l.has_frame());
     }

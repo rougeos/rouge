@@ -310,7 +310,13 @@ impl Comp {
             Said::Step(step) => self.between_step(step),
             Said::Answer(Answer::Ready { people, others }) => {
                 self.between.line.answers()?;
-                self.between_ready(people, others)
+                self.between_ready(people, others)?;
+                // For somebody who is signed in there is a field only where nobody can bring them.
+                if self.greet_signed_in().is_some() {
+                    self.password.wipe();
+                }
+                self.lock_field();
+                Ok(())
             }
             Said::Answer(answer) => self.between_answered(answer),
         }
@@ -453,7 +459,7 @@ impl Comp {
     /// The person has pressed for another one: for `to`, or, with nobody, for whoever is then picked at
     /// the sign-in screen. What was typed goes, and a check of it.
     pub fn between_asks(&mut self, to: Option<&str>) {
-        let is_locked = self.lock.stage() == Stage::Locked && self.lock.is_in_front() && !self.lock.is_sleep_near;
+        let is_locked = self.lock.stage() == Stage::Locked && !self.lock.opens_soon() && self.lock.is_in_front() && !self.lock.is_sleep_near;
         if !is_locked || !self.between.offers() || self.between.changes() || to.is_some_and(|name| !greet::is_name(name)) {
             return;
         }
@@ -579,6 +585,8 @@ impl Comp {
     fn between_draws(&mut self, change: u64, is_picked: bool, user: Option<String>) {
         self.between_draws_no_more();
         if self.lock.is_greeter {
+            // With what was typed goes a sign-in that waits to be sent.
+            self.greet_ends("somebody was picked on the screen before");
             self.password.wipe();
             self.lock.said = None;
             if let Some(user) = user {
