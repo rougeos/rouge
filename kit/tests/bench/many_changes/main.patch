@@ -1,5 +1,5 @@
 diff --git a/kit/crates/backend-rune/src/at_once.rs b/kit/crates/backend-rune/src/at_once.rs
-index 5c9ba306b..5b29b4dd8 100644
+index bb63322e2..5b29b4dd8 100644
 --- a/kit/crates/backend-rune/src/at_once.rs
 +++ b/kit/crates/backend-rune/src/at_once.rs
 @@ -2,14 +2,8 @@
@@ -19,7 +19,7 @@ index 5c9ba306b..5b29b4dd8 100644
  //!
  //! In a frame where nothing asks for motion the renderer lands everything, and nothing is told here.
  
-@@ -22,73 +16,34 @@ use kit_core::{NodeId, ROOT};
+@@ -22,74 +16,34 @@ use kit_core::{NodeId, ROOT};
  use rune::{Anim, El, Transition};
  
  use crate::host::Host;
@@ -48,10 +48,11 @@ index 5c9ba306b..5b29b4dd8 100644
 -    let state = &h.at_once;
 -    let new = h.tree_mut().take_changes(|tree, id| tree.root_of(id).is_none_or(|root| h.draws(root)));
 -    let mut changes = state.changes.borrow_mut();
--    if !is_again {
--        changes.clear();
+-    if is_again {
+-        changes.extend(new);
+-    } else {
+-        *changes = new;
 -    }
--    changes.extend(new);
 +/// The view of `h` begins. `is_moving`: a batch asked for motion since the last one.
 +pub(crate) fn before_view(h: &Host, is_moving: bool) {
 +    let changes = h.tree_mut().take_changes(|tree, id| tree.root_of(id).is_none_or(|root| h.draws(root)));
@@ -109,7 +110,7 @@ index 5c9ba306b..5b29b4dd8 100644
  }
  
  /// A node, and what it is in.
-@@ -96,22 +51,16 @@ fn above(tree: &Tree, id: NodeId) -> impl Iterator<Item = NodeId> {
+@@ -97,22 +51,16 @@ fn above(tree: &Tree, id: NodeId) -> impl Iterator<Item = NodeId> {
      std::iter::successors(Some(id), move |id| tree.nodes.get(id).map(|n| n.parent)).take_while(|id| *id != ROOT)
  }
  
@@ -138,7 +139,7 @@ index 5c9ba306b..5b29b4dd8 100644
  }
  
  /// Part of what a built subtree is kept by (view.rs).
-@@ -121,18 +70,18 @@ pub(crate) fn version(h: &Host, id: NodeId) -> u64 {
+@@ -122,18 +70,18 @@ pub(crate) fn version(h: &Host, id: NodeId) -> u64 {
  
  /// The curve that what is beside a node follows (`kit_core::motion::flow`), from the one it asks for: none
  /// from one that lands.
@@ -161,7 +162,7 @@ index 5c9ba306b..5b29b4dd8 100644
          plan.enter = None;
          plan.enter_delay = 0.0;
      }
-@@ -141,10 +90,8 @@ pub(crate) fn plan(h: &Host, id: NodeId, mut plan: Plan) -> Plan {
+@@ -142,10 +90,8 @@ pub(crate) fn plan(h: &Host, id: NodeId, mut plan: Plan) -> Plan {
  
  /// `e`, the element of node `id`, told what lands on it, or that it moves in one that something does.
  pub(crate) fn element(h: &Host, id: NodeId, mut e: El) -> El {
@@ -174,7 +175,7 @@ index 5c9ba306b..5b29b4dd8 100644
      if c.lands {
          e = e.instant_changes();
      } else if c.moves {
-@@ -178,7 +125,7 @@ mod tests {
+@@ -179,7 +125,7 @@ mod tests {
          let mut tree = tree();
          apply(&mut tree, ops);
          let changes = tree.take_changes(|_, _| true);
@@ -183,7 +184,7 @@ index 5c9ba306b..5b29b4dd8 100644
          told.sort();
          told
      }
-@@ -190,50 +137,12 @@ mod tests {
+@@ -191,52 +137,12 @@ mod tests {
          // What holds something that lands is not told.
          assert_eq!(told_of(r#"["an",true],["u",1,{"label":"a"}],["an",false],["u",3,{"label":"a"}]"#), [(3, true)]);
          assert_eq!(told_of(r#"["an",true],["u",1,{"label":"a"}],["u",3,{"label":"a"}]"#), []);
@@ -199,6 +200,8 @@ index 5c9ba306b..5b29b4dd8 100644
 -        apply(&mut tree, r#"["u",2,{"overlay":{"anchor":"n1"}}]"#);
 -        tree.take_changes(|_, _| true);
 -        let mut told_of = |ops: &str| {
+-            // As each batch says for itself (host.rs).
+-            tree.animate(false);
 -            apply(&mut tree, ops);
 -            let changes = tree.take_changes(|_, _| true);
 -            let mut told: Vec<_> = told(&tree, &changes).into_iter().collect();
