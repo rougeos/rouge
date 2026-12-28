@@ -166,14 +166,14 @@ const Places: FC = () => (
           <Name>Banners</Name>
           {BANNERS.map(view => <NoticeBanner key={view.id} notice={view} testID={`banner-${view.id}`} onOpen={nothing} onExpire={nothing} onClear={nothing} />)}
         </Place>
-          <Place>
-            <Name>Software</Name>
-            <Store role="none">
-              {APPS.map(name => (
-                <AppTile key={name} app={{ id: idOf(name), name, summary: "An app of this system", category: 0, icon: approvedIcon(name) }} onPress={nothing} />
-              ))}
-            </Store>
-          </Place>
+        <Place>
+          <Name>Software</Name>
+          <Store role="none">
+            {APPS.map(name => (
+              <AppTile key={name} app={{ id: idOf(name), name, summary: "An app of this system", category: 0, icon: approvedIcon(name) }} onPress={nothing} />
+            ))}
+          </Store>
+        </Place>
       </Column>
     </Sheet>
   </Fakes>
