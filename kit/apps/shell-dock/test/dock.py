@@ -163,6 +163,15 @@ class Dock(Desktop):
         surface = self.usable() + OVER
         return x + w / 2, SCREEN[1] - surface + y + h / 2
 
+    def still(self, id):
+        """An item, once the bar has made room for it and nothing in it moves."""
+        def look():
+            was = self.node(f"dock-{id}")
+            time.sleep(0.1)
+            now = self.node(f"dock-{id}")
+            return now if was and now and was["bounds"] == now["bounds"] else None
+        return wait_for(look, 5, 0.02)
+
     def on_mark(self, id):
         """A point of the red mark at a tile's corner, which is drawn and not in the tree, beside its sign."""
         x, y = self.place(id)
@@ -324,7 +333,7 @@ def as_it_ships():
             d.key(125, "press")
             d.key(50)
             d.key(125, "release")
-            return wait_for(lambda: d.node(f"dock-window-{first}"), 5, 0.02)
+            return d.still(f"window-{first}")
 
         item = minimize() or {}
         last = max(d.node(f"dock-{id}")["bounds"][0] for id in d.row())
