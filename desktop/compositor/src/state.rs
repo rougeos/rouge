@@ -234,7 +234,7 @@ pub struct Comp {
     /// What the screen does when nobody uses the machine (unused.rs).
     pub unused: crate::unused::Unused,
     /// Screens that left while dark (held.rs).
-    pub held: crate::held::Held,
+    pub held_screens: crate::held_screens::HeldScreens,
     /// Who started us, as a unit (session.rs).
     pub manager: crate::session::Manager,
     /// What keeps the screen on, and which apps the person stopped (awake.rs).
@@ -573,7 +573,7 @@ impl Comp {
             socket_name,
             dh,
             toolkits: crate::toolkit::Reads::new(&handle),
-            held: Default::default(),
+            held_screens: Default::default(),
             handle,
             loop_signal,
             // Room for nobody until main says the limit.
@@ -584,7 +584,7 @@ impl Comp {
             layouts: Default::default(),
             shortcut_key: Default::default(),
             unused: crate::unused::Unused::new(),
-            held: Default::default(),
+            held_screens: Default::default(),
             manager: Default::default(),
             awake,
             apps: Default::default(),

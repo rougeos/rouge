@@ -22,7 +22,7 @@ use crate::state::Comp;
 const GRACE: u32 = 10;
 
 #[derive(Default)]
-pub struct Held {
+pub struct HeldScreens {
     screens: Vec<ScreenId>,
     /// Runs from the lighting.
     grace: Option<RegistrationToken>,
@@ -31,11 +31,11 @@ pub struct Held {
 impl Comp {
     /// A screen is gone from the bus. True: it is held, and the caller leaves it as it is.
     pub fn held_gone(&mut self, screen: ScreenId) -> bool {
-        if !self.unused.is_off() && self.held.grace.is_none() {
+        if !self.unused.is_off() && self.held_screens.grace.is_none() {
             return false;
         }
-        if !self.held.screens.contains(&screen) {
-            self.held.screens.push(screen);
+        if !self.held_screens.screens.contains(&screen) {
+            self.held_screens.screens.push(screen);
             tracing::info!("the screen {} is gone while dark: it is kept", self.screens[screen].output.name());
         }
         true
@@ -43,18 +43,18 @@ impl Comp {
 
     /// It is there. True: it was held.
     pub fn held_back(&mut self, screen: ScreenId) -> bool {
-        let Some(at) = self.held.screens.iter().position(|s| *s == screen) else { return false };
-        self.held.screens.remove(at);
+        let Some(at) = self.held_screens.screens.iter().position(|s| *s == screen) else { return false };
+        self.held_screens.screens.remove(at);
         tracing::info!("the screen {} is back", self.screens[screen].output.name());
         true
     }
 
     pub fn is_holding(&self) -> bool {
-        !self.held.screens.is_empty()
+        !self.held_screens.screens.is_empty()
     }
 
     fn held_clock_off(&mut self) {
-        if let Some(t) = self.held.grace.take() {
+        if let Some(t) = self.held_screens.grace.take() {
             self.handle.remove(t);
         }
     }
@@ -67,8 +67,8 @@ impl Comp {
     /// The screens are lit: the time to come back runs.
     pub fn held_lit(&mut self) {
         self.held_clock_off();
-        self.held.grace = self.after(self.unused.seconds(GRACE), |state| {
-            state.held.grace = None;
+        self.held_screens.grace = self.after(self.unused.seconds(GRACE), |state| {
+            state.held_screens.grace = None;
             state.held_over();
         });
         if self.is_holding() {
@@ -80,7 +80,7 @@ impl Comp {
     /// What is still gone goes, as unplugged.
     pub fn held_over(&mut self) {
         self.held_clock_off();
-        let gone = std::mem::take(&mut self.held.screens);
+        let gone = std::mem::take(&mut self.held_screens.screens);
         if gone.is_empty() {
             return;
         }
@@ -98,6 +98,6 @@ impl Comp {
     /// The screens are no longer ours to say: nothing is held.
     pub fn held_drop(&mut self) {
         self.held_clock_off();
-        self.held.screens.clear();
+        self.held_screens.screens.clear();
     }
 }
