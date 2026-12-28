@@ -57,7 +57,7 @@ Downloads starts as a removable favorite for the account’s standard Downloads 
 
 **Today** only a confirmed eject qualifies. **Under study in T2305** the system could close idle volumes after writing everything out and confirm safety without an explicit eject. No timer, missing activity or empty list of apps can substitute for that confirmation.
 
-The proposed `taking_out` field covers the whole disk. Only `safe` for the current connection and its latest `since` number can authorize the label. The service advances the number on a change or restart and withdraws safety before any account opens a volume. An open for reading also counts as `not_safe`. An absent or unfamiliar value, `not_known`, or a lost service leaves the status uncertain.
+**Agreed interface, awaiting implementation (T2305).** Kit will expose the service’s `taking_out` field as `takingOut` for the whole disk. Only `now: "safe"` for the current connection and its latest `since` number can authorize the label. The service advances the number on a change or restart and withdraws safety before any account opens a volume. An open for reading also counts as `notSafe`. A missing, unfamiliar or stale value and a lost service all count as `notKnown`.
 
 Clear the label when Files asks to open a volume. Discard stale replies and refresh the state on resuming a session. For an open from another app, measure the delay from the service changing its report to Files redrawing the sidebar. A disk that leaves the list still needs its own matching eject result.
 
