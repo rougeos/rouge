@@ -33,6 +33,7 @@ variant, size and state, in light and dark. Everything is exported from `src/ind
 | Sidebar | `sidebar.tsx` | A source list on the template list: sections, disclosure, the keyboard of an outline view |
 | Table | `table.tsx` | Columns, sortable headers, selection as AppKit's table view keeps it, a cell edited in its row (`edit`), on the template list. With `selected` given, here and in List, an `onSelectionChange` that throws leaves the selection, its cursor and its anchor as they were |
 | List | `list.tsx` | The table's single-column sibling: icon, title, subtitle, accessory; a person's row with initials and a count |
+| WindowFit | `windowFit.tsx` | What a window takes its height from (`<Window size>` with `height: "content"`) |
 | WindowFrame, WindowContent | `windowFrame.tsx`, `windowContent.tsx` | Our window frame and the unified layout (window management is previewed in the canvas) |
 | Shortcut | `shortcut.tsx` | Key caps or text, in the platform's notation (the one notation, `@rouge-kit/commands`) |
 | CommandButton, CommandIconButton | `commandButton.tsx`, `commandIconButton.tsx` | A button that runs a command: its title, its shortcut, disabled while it cannot run ([commands](../../docs/commands.md)) |
