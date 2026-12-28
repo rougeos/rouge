@@ -19,6 +19,9 @@ interface LockBarProps {
   readonly inset: number;
   readonly items: readonly LockBarItem[];
   readonly keys?: LockBarKeys;
+  /** Nobody sees it. A menu that is open goes with its bar then, at once: on its own it would be on its way
+   *  out in the next picture that is seen. */
+  readonly isResting?: boolean;
   /** Beside the bar: the other people's pictures. */
   readonly children?: ReactNode;
 }
@@ -55,14 +58,14 @@ const Bar = tiwi(Row)`
 //
 
 export const LockBar: FC<LockBarProps> = props => {
-  const { label, testID, inset, items, keys, children } = props;
+  const { label, testID, inset, items, keys, isResting, children } = props;
   const isFrosted = useContext(Frost);
 
   // `abs`: start, top, end, bottom.
   return (
     <Corner role="none" style={{ abs: [null, inset, inset, null] }}>
       {children}
-      <Bar $frosted={isFrosted} takesPointer role="toolbar" aria-label={label} testID={testID}>
+      <Bar key={isResting ? "resting" : "seen"} $frosted={isFrosted} takesPointer role="toolbar" aria-label={label} testID={testID}>
         <LockBarItems items={items} keys={keys} />
       </Bar>
     </Corner>
