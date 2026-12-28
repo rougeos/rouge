@@ -162,7 +162,8 @@ def low():
 
 
 def loading():
-    a = started("loading")
+    # The frames record only the nodes named.
+    a = started("loading", KIT_WATCH_DRAWN="mark,es-loading,es-title")
     try:
         a.inspect.call("lists", record=True)
         time.sleep(0.05)

@@ -180,15 +180,16 @@ const Loading: FC = () => {
   return (
     <Stack>
       <Note>Nothing for 0.3 s, then the spinner; never the texts before the answer is known.</Note>
+      {/* Above the window, clear of its shadow. */}
+      <Buttons>
+        <Button testID="esl-quick" onPress={() => start(200)}>Answer in 0.2 s</Button>
+        <Button testID="esl-slow" onPress={() => start(2000)}>Answer in 2 s</Button>
+      </Buttons>
       <WindowFrame title="Notes" layout="unified" width={440} height={300}>
         <WindowContent isAlone>
           <Answer key={run.count} after={run.after} />
         </WindowContent>
       </WindowFrame>
-      <Buttons>
-        <Button testID="esl-quick" onPress={() => start(200)}>Answer in 0.2 s</Button>
-        <Button testID="esl-slow" onPress={() => start(2000)}>Answer in 2 s</Button>
-      </Buttons>
     </Stack>
   );
 };
