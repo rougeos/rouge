@@ -430,13 +430,6 @@ export function shellLock(): number | undefined {
   return typeof given === "number" ? given : undefined;
 }
 
-/** An error that nothing caught ends the program that draws the locked screen, once it is in the log.
- *  Its last picture would stay there else, with a time that grows old: the compositor shows its cover
- *  instead, and starts the program again. No other program ends here. */
-export function endLockAfterError(): void {
-  if (shellLock() !== undefined) loadHost().exitNow?.(1);
-}
-
 /**
  * The descriptor of the display connection the shell handed a piece that draws nothing (the
  * painter, `hasSurfaces: false`), as the launcher took it, once: the caller owns it from here on,

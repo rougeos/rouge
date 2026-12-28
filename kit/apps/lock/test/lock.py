@@ -235,12 +235,12 @@ def run(work):
         six = dots_in(png_rows(picture()))
         check("lock.a-dot-for-each-letter", empty < 6 and 0 < three < six and abs(six - 2 * three) <= 8 and is_seen(), {"dark in the field": [empty, three, six], "program": program()})
 
-        # Alone, lit, on battery.
-        time.sleep(1.5)
+        # Alone, lit, on battery. The minute's turn draws the new time, with its move: between two of them.
+        left = 60 - time.time() % 60
+        time.sleep(1.5 if left > 7 else left + 1.5)
         frames = drawn_frames()
         time.sleep(4)
-        turn = 60 - time.time() % 60  # a minute's turn in these seconds draws the new time, once
-        check("lock.draws-nothing-when-left-alone", drawn_frames() - frames <= (3 if turn > 56 else 0), {"frames": drawn_frames() - frames, "to the next minute": round(turn, 1)})
+        check("lock.draws-nothing-when-left-alone", drawn_frames() == frames, {"frames": drawn_frames() - frames, "into the minute": round(time.time() % 60, 1)})
 
         # The button for Return.
         def click(x, y):
