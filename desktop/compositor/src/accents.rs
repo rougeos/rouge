@@ -73,7 +73,7 @@ mod tests {
         let context = xkb::Context::new(xkb::CONTEXT_NO_DEFAULT_INCLUDES);
         let table = Table::new_from_buffer(&context, "<dead_acute> <e> : \"é\" eacute\n<Multi_key> <o> <o> : \"two\"\n", "C", compose::FORMAT_TEXT_V1, compose::COMPILE_NO_FLAGS).unwrap();
         let mut accents = Accents::new(&table);
-        let mut press = |syms: &[u32]| syms.iter().map(|s| accents.hears(Keysym::new(*s))).last().unwrap();
+        let mut press = |syms: &[u32]| syms.iter().fold(Made::Nothing, |_, s| accents.hears(Keysym::new(*s)));
         assert_eq!(press(&[KEY_e]), Made::Nothing);
         assert_eq!(press(&[KEY_dead_acute]), Made::Part);
         assert_eq!(press(&[KEY_e]), Made::Text("é".into()));

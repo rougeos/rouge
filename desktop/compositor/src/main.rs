@@ -572,7 +572,7 @@ fn run(args: Args, start: Instant, notify: Option<String>, credentials: Option<P
     }
     // Read once: whose screen this is.
     state.lock.is_greeter = std::env::var_os("XDG_SESSION_CLASS").is_some_and(|c| c == "greeter");
-    state.typing.accents = password.sequences().map_or_else(Default::default, |s| accents::Accents::new(&s));
+    state.typing.accents = password.sequences().map(|s| accents::Accents::new(&s)).unwrap_or_default();
     state.password = password;
     // Headless there is nobody to ask, but for the check's own stand-in.
     let service = match args.headless {
