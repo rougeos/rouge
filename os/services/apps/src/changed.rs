@@ -212,7 +212,8 @@ mod tests {
         let (account, state) = (root.join("account"), root.join("state"));
         std::fs::create_dir_all(account.join("repo")).unwrap();
         std::fs::create_dir_all(&state).unwrap();
-        let known: Vec<Source> = (0..8).map(|n| Source { name: format!("s{n}"), title: String::new(), our_url: None }).collect();
+        let one = |n| Source { name: format!("s{n}"), title: String::new(), is_ours: false, is_confirmed: false, is_apps_only: false, kept: None };
+        let known: Vec<Source> = (0..8).map(one).collect();
         let mut config = String::new();
         for k in &known {
             config += &format!("[remote \"{0}\"]\nurl=https://example.org/{0}\n", k.name);
