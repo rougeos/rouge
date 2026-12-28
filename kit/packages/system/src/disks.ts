@@ -17,8 +17,8 @@ import type { OwnSource } from "./sources.ts";
 
 export { canBeTakenOut, DiskText } from "./disksState.ts";
 export type {
-  AskedBy, Closing, Disk, DiskKind, DisksState, EjectedDisk, EjectEnd, FormerDisk, ReadOnly, VanishedDisk, Volume, VolumeLabel,
-  VolumeState, Writing,
+  AskedBy, Closing, Disk, DiskKind, DisksState, EjectedDisk, EjectEnd, FormerDisk, ReadOnly, TakingOut, VanishedDisk, Volume,
+  VolumeLabel, VolumeRest, VolumeState, Writing,
 } from "./disksState.ts";
 export { diskName, volumeName } from "./diskNames.ts";
 
@@ -50,7 +50,27 @@ export interface OpenedVolume {
    *  After an eject that ended `busy` it gives a new one, for the same folder; while one is under way, an
    *  aborted one. */
   readonly untilClosing: () => AbortSignal;
+  /** As `untilClosing`, for who only looks: it is aborted at an eject and also when the volume is
+   *  about to be closed because nobody uses it, or was. Then close `folder`. What a person works with
+   *  is held on `untilClosing`: holding it has the rest given up. One that is opened while a rest is
+   *  being tried is not aborted for that try: its folder is a use. */
+  readonly untilRest: () => AbortSignal;
+  /** Takes the volume up once more after a rest that was given up, without an Open: ask when the
+   *  state shows this `opening` with no `rest`. It looks once, and can be asked after `folder.close()`. */
+  readonly again: () => Promise<TakeUpResult>;
 }
+
+export type TakeUpResult =
+  /** A new one, with a folder of its own. */
+  | OpenedVolume
+  /** The file says `soon`, still or again: ask when `rest` is gone. */
+  | { readonly kind: "resting" }
+  /** It was closed for the rest, or a newer word was seen: `disks.open` at the next use of the person's. */
+  | { readonly kind: "rested" }
+  /** `gone`: not this opening any more. `closing`: an eject began, or has ended since. `inUse`:
+   *  somebody else has the disk open. */
+  | { readonly kind: "refused"; readonly reason: "gone" | "closing" | "inUse" }
+  | { readonly kind: "notOpened" };
 
 export type OpenVolumeResult =
   | OpenedVolume
@@ -73,12 +93,18 @@ export interface DisksCallOptions {
   readonly signal?: AbortSignal;
 }
 
+export interface OpenVolumeOptions extends DisksCallOptions {
+  /** The volume may be closed when nobody uses it: follow `untilRest`. It rests only where every
+   *  `open` of the opening agreed. */
+  readonly canRest?: boolean;
+}
+
 export interface Disks {
   /** `noService`: there is no disk service here. It and `unknown` are not "no disks": say that disks
    *  are not available. */
   readonly state: OwnSource<DisksState>;
   /** Opens a volume, by its `volume`. May take 40 seconds. */
-  readonly open: (volume: string, options?: DisksCallOptions) => Promise<OpenVolumeResult>;
+  readonly open: (volume: string, options?: OpenVolumeOptions) => Promise<OpenVolumeResult>;
   /** Ejects a whole disk, by its `attachment`. It has no limit in time: what is left is written
    *  first. */
   readonly eject: (attachment: string, options?: DisksCallOptions) => Promise<EjectDiskResult>;
@@ -163,18 +189,42 @@ const ejectOf = (state: DisksState, attachment: string) => state.ejected.find((d
 /** The service at `places`: for a test, a stand-in's. An app takes `disks`. */
 export function disksAt({ file, socket, isMountRoot = isRootOfMount }: DisksPlaces): Disks {
   const service = { interface: NAME, socket: { path: socket } };
-  const openCall: ServiceMethod<{ readonly volume: string }, unknown> = { service, method: "Open", timeoutMs: OPEN_MS, read: fieldsOf };
+  const openCall: ServiceMethod<{ readonly volume: string; readonly rests?: boolean }, unknown> =
+    { service, method: "Open", timeoutMs: OPEN_MS, read: fieldsOf };
   const ejectCall: ServiceMethod<{ readonly attachment: string }, number> = {
     service, method: "Eject", timeoutMs: Infinity, read: (answer) => countOf(fieldsOf(answer).eject),
   };
-  const stateFile: StateFile<DisksFile> = { file, maxBytes: DISKS_MAX_FILE, read: readDisksFile };
+  /** The openings of which a newer word was seen at `rest`: nothing takes them up by itself. */
+  const newerRests = new Set<number>();
+  /** Every reading of the file goes through here. */
+  const readFile = (text: string): DisksFile => {
+    const read = readDisksFile(text);
+    for (const { opening, rest } of read.state.disks.flatMap((disk) => disk.volumes)) {
+      if (rest === "other" && opening !== undefined) newerRests.add(opening);
+    }
+    return read;
+  };
+  /** The highest `written` that was told. */
+  let newest = 0;
+  /** The state as it is told. */
+  const tellable = (text: string): DisksState => {
+    const { state, written } = readFile(text);
+    if (written >= newest) {
+      newest = written;
+      return state;
+    }
+    // Not the newest word: nothing in it says that a disk can be taken out.
+    const disks = state.disks.map((disk) => ({ ...disk, takingOut: { now: "notKnown" as const, since: undefined, why: undefined } }));
+    return { ...state, disks, ejected: [] };
+  };
+  const stateFile: StateFile<DisksFile> = { file, maxBytes: DISKS_MAX_FILE, read: readFile };
   /** Every watch of the file, for what has to be read again when a call ends. */
   const following = new Set<FollowedState>();
 
-  const follow = (onState: (state: DisksState) => void, onNoService: () => void, onUnknown: () => void) => {
-    const followed = followStateFile(
-      { file, maxBytes: DISKS_MAX_FILE, read: (text) => readDisksFile(text).state }, onState, onNoService, onUnknown,
-    );
+  const follow = (
+    onState: (state: DisksState) => void, onNoService: () => void, onUnknown: () => void, read = tellable,
+  ) => {
+    const followed = followStateFile({ file, maxBytes: DISKS_MAX_FILE, read }, onState, onNoService, onUnknown);
     following.add(followed);
     return () => {
       following.delete(followed);
@@ -182,44 +232,117 @@ export function disksAt({ file, socket, isMountRoot = isRootOfMount }: DisksPlac
     };
   };
 
-  /** `folder` of `opening`, with its signal, followed until it is closed. */
+  /** `folder` of `opening`, with its signals, followed until it is closed. */
   const opened = (folder: Folder, state: DisksState, volume: string, opening: number): OpenedVolume => {
-    const { disk, volume: { readOnly } } = volumeOf(state, volume)!;
+    const { disk, volume: { readOnly, rest } } = volumeOf(state, volume)!;
     const { attachment } = disk;
-    let letGo = new AbortController();
-    let seen = ejectOf(state, attachment)?.eject ?? 0;
+    const ejectedBefore = ejectOf(state, attachment)?.eject ?? 0;
+    let closing = new AbortController();
+    let resting = new AbortController();
+    let seen = ejectedBefore;
+    let word = rest;
+    let isClosed = false;
+    let stop: (() => void) | undefined;
 
+    const letGo = () => {
+      closing.abort();
+      resting.abort();
+    };
     const look = (state: DisksState) => {
       const found = volumeOf(state, volume);
       const ejected = ejectOf(state, attachment)?.eject ?? 0;
       // An eject that ended and was not seen under way: what was held before it goes too.
       const isMissed = ejected > seen;
       seen = Math.max(seen, ejected);
-      const isHere = found !== undefined && found.volume.opening === opening && found.volume.state === "open" && !found.disk.closing;
-      if (!isHere || isMissed) letGo.abort();
-      if (isHere && letGo.signal.aborted) letGo = new AbortController();
+      const next = found?.volume.rest;
+      // A closed handle is only followed until the rest that was being tried has ended: a newer word in
+      // its place is noted where the file is read.
+      if (isClosed) {
+        if (next !== "soon") stop?.();
+        return;
+      }
+      const isThere = found !== undefined && !found.disk.closing && !isMissed;
+      const isOpen = isThere && found.volume.opening === opening && found.volume.state === "open";
+      // Closed for the rest is no end of what is held: nothing was, or it would not have closed.
+      const isAtRest = isThere && found.volume.state === "closed" && next !== undefined;
+      if (!isOpen && !isAtRest) letGo();
+      if (next !== undefined && next !== word) resting.abort();
+      word = next;
+      if (isOpen && closing.signal.aborted) closing = new AbortController();
+      if (isOpen && next === undefined && resting.signal.aborted) resting = new AbortController();
     };
-    const lost = () => letGo.abort();
+    const lost = () => {
+      letGo();
+      if (isClosed) stop?.();
+    };
     look(state);
-    const stop = follow(look, lost, lost);
+    stop = follow(look, lost, lost);
+
+    /** What the file says against taking the folder up again, if anything. */
+    const against = (state: DisksState): Exclude<TakeUpResult, OpenedVolume> | undefined => {
+      const disk = state.disks.find((d) => d.attachment === attachment);
+      if ((ejectOf(state, attachment)?.eject ?? 0) > ejectedBefore || disk?.closing) return { kind: "refused", reason: "closing" };
+      if (disk?.isUsedByAnother) return { kind: "refused", reason: "inUse" };
+      const now = disk?.volumes.find((v) => v.volume === volume);
+      if (newerRests.has(opening) || (now?.state === "closed" && now.rest !== undefined)) return { kind: "rested" };
+      if (now?.state !== "open" || now.opening !== opening) return { kind: "refused", reason: "gone" };
+      return now.rest === undefined ? undefined : { kind: "resting" };
+    };
+
+    /** The interface's three steps without an Open, the folder being the file's for this opening. */
+    const again = async (): Promise<TakeUpResult> => {
+      const first = await readStateOnce(stateFile);
+      if (first.kind !== "value") return { kind: "notOpened" };
+      const path = first.value.folders.get(volume);
+      const answer = against(first.value.state) ?? await prove(
+        path, (folder, state) => against(state) ?? opened(folder, state, volume, opening),
+      );
+      await reread(following);
+      return answer;
+    };
 
     return {
       kind: "opened",
       opening,
       readOnly,
-      untilClosing: () => letGo.signal,
+      untilClosing: () => closing.signal,
+      untilRest: () => resting.signal,
+      again,
       folder: {
         get fd() {
           return folder.fd;
         },
         use: folder.use,
         close: () => {
-          stop();
-          letGo.abort();
+          isClosed = true;
+          letGo();
+          if (word !== "soon") stop?.();
           return folder.close();
         },
       },
     };
+  };
+
+  /** Steps 2 and 3: the folder at `path` open, where it is a mount's root, and the file read afresh.
+   *  The folder is closed unless the answer is an opened volume, which has it then. */
+  const prove = async <Answer extends { readonly kind: string }>(
+    path: string | undefined, answerOf: (folder: Folder, state: DisksState) => Answer,
+  ): Promise<Answer | { readonly kind: "notOpened" }> => {
+    const folder = path === undefined ? undefined : await folderAt(path);
+    if (!folder) return { kind: "notOpened" };
+    let isKept = false;
+    try {
+      if (!(await isMountRoot(folder))) return { kind: "notOpened" };
+      const after = await readStateOnce(stateFile);
+      if (after.kind !== "value") return { kind: "notOpened" };
+      const answer = answerOf(folder, after.value.state);
+      isKept = answer.kind === "opened";
+      return answer;
+    } catch {
+      return { kind: "notOpened" };
+    } finally {
+      if (!isKept) await folder.close();
+    }
   };
 
   /** The interface's three steps, for a volume that the file has open. */
@@ -228,33 +351,27 @@ export function disksAt({ file, socket, isMountRoot = isRootOfMount }: DisksPlac
     const first = await readStateOnce(stateFile);
     if (first.kind !== "value") return undefined;
     const before = volumeOf(first.value.state, volume)?.volume;
-    const path = first.value.folders.get(volume);
-    if (before?.state !== "open" || before.opening === undefined || path === undefined) return undefined;
-    // Step 2.
-    const folder = await folderAt(path);
-    if (!folder) return undefined;
-    let answer: OpenedVolume | undefined;
-    try {
-      if (!(await isMountRoot(folder))) return undefined;
-      // Step 3.
-      const after = await readStateOnce(stateFile);
-      if (after.kind !== "value") return undefined;
-      const now = volumeOf(after.value.state, volume)?.volume;
-      if (now?.opening !== before.opening || (now.state !== "open" && now.state !== "closing")) return undefined;
-      answer = opened(folder, after.value.state, volume, before.opening);
-      return answer;
-    } catch {
-      return undefined;
-    } finally {
-      if (!answer) await folder.close();
-    }
+    const opening = before?.opening;
+    if (before?.state !== "open" || opening === undefined) return undefined;
+    const answer = await prove<OpenedVolume | { readonly kind: "notOpened" }>(first.value.folders.get(volume), (folder, state) => {
+      const now = volumeOf(state, volume)?.volume;
+      return now?.opening === opening && (now.state === "open" || now.state === "closing")
+        ? opened(folder, state, volume, opening) : { kind: "notOpened" };
+    });
+    return answer.kind === "opened" ? answer : undefined;
   };
 
-  const open: Disks["open"] = async (volume, { signal } = {}) => {
-    const result = await callService(openCall, { volume }, { signal });
+  const open: Disks["open"] = async (volume, { signal, canRest = false } = {}) => {
+    let result = await callService(openCall, canRest ? { volume, rests: true } : { volume }, { signal });
+    // An older service does not take the word, and has done nothing.
+    if (canRest && result.kind === "failed" && result.error === `${NAME}.BadRequest`) {
+      result = await callService(openCall, { volume }, { signal });
+    }
     const refused = notDone(result);
     if (refused) return refused;
     const answer = signal?.aborted ? undefined : await proven(volume);
+    // A use of the person's: what a newer word held back is over.
+    if (answer) newerRests.delete(answer.opening);
     await reread(following);
     if (answer && !signal?.aborted) return answer;
     await answer?.folder.close();
@@ -287,6 +404,8 @@ export function disksAt({ file, socket, isMountRoot = isRootOfMount }: DisksPlac
           if (!isUnderWay || (atLeast !== undefined && newer !== undefined && newer.eject >= atLeast)) finish(newer);
         },
         give, give,
+        // An eject's end is looked for in whatever is read.
+        (text) => readFile(text).state,
       );
       if (isOver) stop();
     });
