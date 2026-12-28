@@ -146,6 +146,9 @@ class OursDesk(Desk):
             raise RuntimeError(f"two windows: {sorted(self.side.windows(self.app))}")
         for name, x in (("b", 560), ("a", 10)):
             before = self.window(name)
+            # In front first: the drag is of whatever is under the pointer, and the windows cover each other in
+            # whichever order they happened to draw.
+            self.request({"cmd": "test_focus", "id": before["id"]})
             self.hand(name).move_to(x, 40)
             wait_for(lambda: self.window(name)["x"] != before["x"], 3, 0.02)
         a, b = self.window("a"), self.window("b")
