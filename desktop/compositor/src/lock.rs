@@ -73,7 +73,7 @@ use crate::{
     letters,
     lock_program::{BACKTAB, SETTLES, TAB, named},
     login::Say,
-    password::Did,
+    password::{Did, For},
     screens::{SCREENS_MAX, ScreenId},
     state::{Comp, KeyFate},
 };
@@ -1085,7 +1085,7 @@ impl Comp {
         if self.check.runs() && syms != [Keysym::new(keysyms::KEY_Escape)] {
             return Did::Nothing;
         }
-        let did = self.password.key(syms, held);
+        let did = self.password.key(For::Lock, syms, held);
         self.lock_program.typed(&did);
         if did != Did::Nothing {
             self.leave_asks_no_more();
@@ -1166,7 +1166,7 @@ impl Comp {
             _ => self.lock.said,
         };
         // While it is checked there is nothing left to count: the dots stay.
-        let dots = if self.check.runs() { self.lock.field.dots } else { self.password.dots().min(DOTS_MAX) };
+        let dots = if self.check.runs() { self.lock.field.dots } else { self.password.dots(For::Lock).min(DOTS_MAX) };
         let now = Field { place, dots, sign };
         let name = self.check.greet.shows();
         let others = self.between_has_sign().then_some(Others { has_keys: self.between.has_keys });

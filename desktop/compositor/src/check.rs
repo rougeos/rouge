@@ -24,11 +24,12 @@
 use std::{fmt::Display, path::PathBuf, time::Duration};
 
 use crate::{
-    accounts_line::{AccountsLine, Holder, TURN},
+    accounts_line::{AccountsLine, Holder},
     administrator,
     between::{Step, Word},
     greet::Greet,
     lock::{Event, Sign, since_boot},
+    password::For,
     state::Comp,
 };
 
@@ -106,9 +107,9 @@ impl Checks {
         self.line.is_ready()
     }
 
-    /// Whether a check runs, or a sign-in.
+    /// Whether a check runs, or a sign-in. (Not a password for a question.)
     pub fn runs(&self) -> bool {
-        self.line.runs() || self.greet.runs()
+        self.line.runs() == Some(For::Lock) || self.greet.runs()
     }
 
     pub fn limit(&self, of: Duration) -> Duration {
@@ -143,8 +144,7 @@ impl Comp {
             Said::Question(word) => return self.asking_word(word),
             Said::Step(step) => return self.between_step(step),
             Said::Answer(Answered { question: None, answer }) => answer,
-            // No password has been sent for one.
-            Said::Answer(Answered { question: Some(_), .. }) => return Err(TURN),
+            Said::Answer(Answered { question: Some(question), answer }) => return self.asking_answered(question, answer),
         };
         if let Answer::Ready { people, others } = answer {
             self.check.line.answers()?;
@@ -159,7 +159,7 @@ impl Comp {
         if self.between.changes() || matches!(answer, Answer::Done { .. } | Answer::Back { .. }) {
             return self.between_answered(answer);
         }
-        let (took, is_in_time) = self.accounts_answered(HOLDER)?;
+        let (took, is_in_time) = self.accounts_answered(HOLDER, None)?;
         tracing::info!("the password check: {answer:?} after {:.1} s", took.as_secs_f64());
         self.lock.until = match answer {
             Answer::Wrong { seconds } | Answer::Early { seconds } => until(seconds),
@@ -191,7 +191,7 @@ impl Comp {
             state.check_ends("there was no answer in time");
             state.lock_says(Sign::Cannot);
         };
-        let is_asked = if self.lock.is_greeter { self.greet_ask() } else { self.accounts_ask(HOLDER, "{\"op\":\"check\"".into(), self.check.limit(LIMIT), late) };
+        let is_asked = if self.lock.is_greeter { self.greet_ask() } else { self.accounts_ask(HOLDER, For::Lock, "{\"op\":\"check\"".into(), self.check.limit(LIMIT), late) };
         if !is_asked {
             self.lock_says(Sign::Cannot);
         }
@@ -204,7 +204,7 @@ impl Comp {
         if self.lock.is_greeter {
             return self.greet_ends(why);
         }
-        if !self.accounts_over(HOLDER) {
+        if self.accounts_over(HOLDER).is_none() {
             return;
         }
         tracing::info!("the password check is given up: {why}");
@@ -219,7 +219,7 @@ impl Comp {
         if self.accounts_lost(HOLDER) {
             tracing::warn!("the password cannot be checked now, and the screen is not locked by hand meanwhile: {why}");
         }
-        let was_asked = self.accounts_over(HOLDER);
+        let was_asked = self.accounts_over(HOLDER) == Some(For::Lock);
         self.between_line_ends();
         self.feed_can_lock();
         // The person sees what came of the try, also once there is another connection.

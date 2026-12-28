@@ -18,7 +18,11 @@
 //!   connection, and the next one hears nothing of it.
 //! - **Its names are other people's text.** None is in the log.
 
-use crate::{accounts_line::TURN, check::Answer, state::Comp};
+use crate::{
+    accounts_line::TURN,
+    check::{Answer, HOLDER},
+    state::Comp,
+};
 
 /// What the service says of a question at any moment.
 #[derive(Debug, PartialEq, Eq, serde::Deserialize)]
@@ -204,11 +208,28 @@ impl Comp {
             Word::Ask(ask) => tracing::info!("the account service: ask, question {}: {:?}", ask.question, ask.what),
             Word::Ended { question, how } => tracing::info!("the account service: ended, question {question}: {how:?}"),
         }
-        let mut does = self.asking.on(Event::Said(word))?;
-        if does == Does::Shows {
-            does = self.asking.on(Event::Goes(Why::Cannot))?;
+        let does = self.asking.on(Event::Said(word))?;
+        self.asking_does(does)
+    }
+
+    /// The answer to a password that was sent for the question of that number.
+    pub fn asking_answered(&mut self, question: u64, answer: Answer) -> Result<(), &'static str> {
+        let (took, is_in_time) = self.accounts_answered(HOLDER, Some(question))?;
+        tracing::info!("the password for question {question}: {answer:?} after {:.1} s", took.as_secs_f64());
+        // (The computer slept meanwhile. A yes from before that is none.)
+        if !is_in_time {
+            return Err("the answer for a question came too late");
         }
+        let does = self.asking.on(Event::Answered(question, answer))?;
+        self.asking_does(does)
+    }
+
+    fn asking_does(&mut self, does: Does) -> Result<(), &'static str> {
         match does {
+            Does::Shows => {
+                let does = self.asking.on(Event::Goes(Why::Cannot))?;
+                self.asking_does(does)
+            }
             Does::Says(line) => (self.between_holder().line)(self).say(&line),
             _ => Ok(()),
         }

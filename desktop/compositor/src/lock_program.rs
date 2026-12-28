@@ -88,7 +88,7 @@ use crate::{
     launcher::{is_configured, tell_size},
     leave::{Leave, Start},
     lock::{Sign, Stage},
-    password::Did,
+    password::{Did, For},
     screens::ScreenId,
     state::{Comp, has_buffer},
 };
@@ -672,7 +672,7 @@ impl Comp {
 
     /// It has a button for Return. A press that began while Return did something else counts for nothing.
     fn lock_program_submits(&mut self) {
-        let has_question = self.password.dots() > 0 || self.greet_signed_in().is_some();
+        let has_question = self.password.dots(For::Lock) > 0 || self.greet_signed_in().is_some();
         let is_same = self.lock_program_may_ask().is_some_and(|p| !p.has_opened && p.did == self.lock_program_returns());
         if is_same && !self.check.runs() && !self.between.changes() && has_question {
             self.lock_typed(Did::Ask);
