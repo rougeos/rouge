@@ -402,6 +402,8 @@ struct Inner {
     /// The last look has left something as it was, for a time. No event tells when
     /// that is over.
     is_held_back: bool,
+    /// A disk has gone of which there was a view.
+    has_left_views: bool,
     files: BTreeMap<u32, File>,
     /// The last time the computer was seen going to sleep or coming from it.
     woke: Option<Instant>,
@@ -564,7 +566,7 @@ impl<B: Base> Disks<B> {
             disks: Vec::new(),
             over: BTreeSet::new(),
             partial: BTreeMap::new(),
-            is_held_back: false,
+            has_left_views: false, is_held_back: false,
             files: BTreeMap::new(),
             woke: None,
             records: remembered.clone().map_or_else(Records::not_known, Records::taken_over),
@@ -589,10 +591,15 @@ impl<B: Base> Disks<B> {
         looks.set_missed_tick_behavior(MissedTickBehavior::Delay);
         faults.set_missed_tick_behavior(MissedTickBehavior::Delay);
         let mut look_at = Some(Instant::now());
+        // What the process before this one could not see to.
+        spawn_local(self.clone().clear());
         loop {
             if look_at.is_some_and(|at| at <= Instant::now()) {
                 self.look().await;
                 look_at = None;
+            }
+            if std::mem::take(&mut self.inner_mut().has_left_views) {
+                spawn_local(self.clone().clear());
             }
             // Whoever looked last.
             if !self.inner().is_known || self.inner().is_held_back {
@@ -881,10 +888,15 @@ impl<B: Base> Disks<B> {
             false if is_written => Writing::No,
             false => Writing::NotKnown,
         };
+        inner.has_left_views |= disk.open.values().any(|o| o.is_view);
         let number = inner.next();
         for file in inner.files.values_mut() {
             file.vanished(&disk.attachment, |d| view::gone(d, number, was_open, was_writing, during_sleep));
         }
+    }
+
+    async fn clear(self: Rc<Self>) {
+        self.base.clear().await;
     }
 
     /// It is not there any more, or switched off. The list can have it for a moment still.
@@ -1005,7 +1017,12 @@ impl<B: Base> Disks<B> {
         if people.is_locked {
             return refused(Refused::Locked);
         }
-        match disk.at.volumes.iter().find(|v| v.place == whose.0).map(|v| v.content) {
+        let volume = disk.at.volumes.iter().find(|v| v.place == whose.0);
+        // Nothing is asked for it. The file says who has it.
+        if volume.is_some_and(|v| !v.can_be_shared() && v.mounts.iter().any(|m| m.person != whose.1)) {
+            return Err(Reply::NotOpened);
+        }
+        match volume.map(|v| v.content) {
             Some(Content::Files) => Ok(Way::Go(disk.attachment.clone(), whose)),
             Some(Content::Encrypted) => refused(Refused::Encrypted),
             Some(Content::Unreadable) => refused(Refused::NotReadable),

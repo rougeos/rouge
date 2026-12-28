@@ -19,6 +19,7 @@ mod messages;
 mod real;
 mod records;
 mod view;
+mod views;
 
 use std::os::fd::AsRawFd;
 use std::os::unix::net::UnixStream;
@@ -110,7 +111,7 @@ fn run() -> Result<(), String> {
     std::thread::Builder::new().name("accept".into()).spawn(accept).map_err(|e| e.to_string())?;
     let runtime = tokio::runtime::Builder::new_current_thread().enable_all().max_blocking_threads(FOR_DISKS).build().map_err(|e| e.to_string())?;
     tokio::task::LocalSet::new().block_on(&runtime, async {
-        Disks::new(Real::new(files).await?, boot).run(orders).await;
+        Disks::new(Real::new(files, boot.clone()).await?, boot).run(orders).await;
         Ok(())
     })
 }

@@ -140,6 +140,17 @@ impl Device {
         self.read(device, "diskseq")?.parse().ok()
     }
 
+    /// Whether there is a disk with this number. None: it cannot be told.
+    pub fn has(&self, seq: u64) -> Option<bool> {
+        let of = |entry: io::Result<fs::DirEntry>| match fs::read_to_string(entry?.path().join("diskseq")) {
+            // It has gone in between.
+            Err(e) if e.kind() == io::ErrorKind::NotFound => Ok(None),
+            text => text?.trim_ascii().parse().map(Some).map_err(|_| io::ErrorKind::InvalidData.into()),
+        };
+        let all: io::Result<Vec<Option<u64>>> = fs::read_dir(self.sys.join("block")).ok()?.map(of).collect();
+        all.ok().map(|all| all.contains(&Some(seq)))
+    }
+
     pub fn is_removable(&self, device: &str) -> bool {
         self.read(device, "removable").as_deref() == Some("1")
     }

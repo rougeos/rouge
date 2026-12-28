@@ -49,6 +49,8 @@ struct World {
     /// To hold a disk takes this long, and this happens right after it.
     holds_slowly: Duration,
     after_hold: Option<fn(&mut World)>,
+    /// How often the views of disks that have gone were asked away.
+    cleared: u32,
     /// These go away in the middle of their closing.
     pulled: BTreeSet<String>,
     /// And the list still has them then.
@@ -254,6 +256,9 @@ impl Base for Rc<Fake> {
         if let Some(folder) = view {
             return self.close_view(volume, folder).await;
         }
+        // In every test. udisks closes by the device if its own mount has gone, and that is a view.
+        let has = |is_view: bool| self.world.borrow().disks.iter().flat_map(|d| &d.volumes).filter(|v| v.path == volume.path).any(|v| v.mounts.iter().any(|m| m.is_view == is_view));
+        assert!(has(false) || !has(true), "udisks is asked for a view");
         self.do_it(format!("close {}", volume.path));
         let kept = self.world.borrow().kept.clone();
         self.world.borrow_mut().kept_at_close = kept;
@@ -294,6 +299,10 @@ impl Base for Rc<Fake> {
         world.errors += if is_last { world.errors_at_close } else { 0 };
         world.done.push(format!("closed {}", volume.path));
         Ok(())
+    }
+
+    async fn clear(&self) {
+        self.world.borrow_mut().cleared += 1;
     }
 
     async fn flush(&self, disk: &base::Disk) -> Result<Rc<()>, NotOut> {
@@ -4158,6 +4167,30 @@ fn a_disk_of_two_people_is_pulled_out() {
         t.change(|w| w.disks.clear()).await;
         assert_eq!((t.pulls(ANN), t.pulls(BOB)), (vec![(true, Writing::NotKnown)], vec![(true, Writing::NotKnown)]));
         assert_eq!((t.file(ANN).disks.len(), t.file(BOB).disks.len()), (0, 0));
+        // The kernel keeps Bob's folder. (Once at the start, for what an earlier process left.)
+        assert_eq!(t.fake.world.borrow().cleared, 2);
+        let t = Trial::together(&["HOLIDAY"], &[ANN]).await;
+        t.change(|w| w.disks.clear()).await;
+        assert_eq!(t.fake.world.borrow().cleared, 1, "there was no view");
+    });
+}
+
+/// Nothing is asked for it, so nothing waits either. Whoever has it is in the file.
+#[test]
+fn what_cannot_be_shared() {
+    trial(|| async {
+        for kind in [Some("iso9660"), Some("udf"), Some("xfs"), Some("f2fs"), None] {
+            let t = Trial::together(&["HOLIDAY"], &[]).await;
+            t.change(|w| w.disks[0].volumes[0].file_system = kind.map(Into::into)).await;
+            opened(t.open(ANN, HOLIDAY).await);
+            t.change(|w| w.people.at_screen = Some(BOB)).await;
+            t.done();
+            assert_eq!(t.open(BOB, HOLIDAY).await, Reply::NotOpened, "{kind:?}");
+            assert_eq!((t.asked(), t.others(BOB), t.states(BOB)), (vec![], names(&["ann"]), vec![VolumeState::Closed]), "{kind:?}");
+            // Ann has it still, and again.
+            t.change(|w| w.people.at_screen = Some(ANN)).await;
+            opened(t.open(ANN, HOLIDAY).await);
+        }
     });
 }
 

@@ -92,6 +92,12 @@ impl Volume {
         }
     }
 
+    /// Whether a second person can have it open. (os/disk-views/src/look.rs has the same list.
+    /// Discs allow no other owner of the files, and the rest has not been tried.)
+    pub fn can_be_shared(&self) -> bool {
+        matches!(self.file_system.as_deref(), Some("vfat" | "exfat" | "ntfs" | "ext2" | "ext3" | "ext4" | "btrfs"))
+    }
+
     /// Whether it can be opened for writing at all.
     pub fn can_be_written(&self) -> bool {
         !matches!(self.read_only(), Some(ReadOnly::Switch | ReadOnly::FileSystem))
@@ -185,6 +191,8 @@ pub trait Base: 'static {
     /// `view`: the folder, if it is not the one that udisks made. With the last of a
     /// volume's, it writes out first, for as long as that takes.
     async fn close(&self, volume: &Volume, view: Option<&str>) -> Result<(), Fault>;
+    /// Has the views of disks that have gone taken away.
+    async fn clear(&self);
     /// Has the disk write out what it holds. While what comes back is kept,
     /// nobody else can use the disk.
     async fn flush(&self, disk: &Disk) -> Result<Self::Held, NotOut>;

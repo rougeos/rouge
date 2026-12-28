@@ -1,0 +1,125 @@
+// SPDX-License-Identifier: MIT
+//! Asks the small program for a second person's folder on a volume that is open, and for its end
+//! (os/disk-views/README.md). It is told numbers, looks for itself whether that can be, and says
+//! no if not. Each call waits for its answer: these are for a thread of their own.
+
+use std::ffi::CString;
+use std::io::{Read, Write};
+use std::net::Shutdown;
+use std::os::unix::net::UnixStream;
+use std::time::Duration;
+
+use crate::base::Fault;
+
+const SOCKET: &str = "/run/rouge-disk-views/views";
+/// It makes one at once. (With the end of one, the volume's last can be written out, for as long
+/// as that takes.)
+const TO_MAKE: Duration = Duration::from_secs(20);
+
+/// What the name of a view's folder says: `/run/media/bob/0123abcd-41-p1-v7`.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct View {
+    pub person: String,
+    pub seq: u64,
+    pub place: u32,
+    pub number: u64,
+}
+
+impl View {
+    /// None: that is no view's.
+    pub fn of(folder: &str) -> Option<View> {
+        let (person, name) = folder.strip_prefix("/run/media/")?.split_once('/')?;
+        let (_, name) = name.split_once('-')?;
+        let (seq, name) = name.split_once("-p")?;
+        let (place, number) = name.split_once("-v")?;
+        Some(View { person: person.to_owned(), seq: seq.parse().ok()?, place: place.parse().ok()?, number: number.parse().ok()? })
+    }
+
+    pub fn make(&self) -> Result<(), Fault> {
+        self.ask("make", SOCKET, Some(TO_MAKE))
+    }
+
+    pub fn take_away(&self) -> Result<(), Fault> {
+        self.ask("take-away", SOCKET, None)
+    }
+
+    fn ask(&self, what: &str, socket: &str, limit: Option<Duration>) -> Result<(), Fault> {
+        let person = number_of(&self.person).ok_or_else(|| Fault::Refused("no such person".into()))?;
+        let line = format!("{what} {} {} {person} {}\n", self.seq, self.place, self.number);
+        // Until all of that is on its way, it does nothing.
+        let mut call = UnixStream::connect(socket).map_err(|e| Fault::Refused(format!("not reached: {e}")))?;
+        call.set_read_timeout(limit).map_err(|e| Fault::Refused(e.to_string()))?;
+        let sent = call.write_all(line.as_bytes()).and_then(|()| call.shutdown(Shutdown::Write));
+        let mut answer = String::new();
+        let end = sent.and_then(|()| call.take(64).read_to_string(&mut answer));
+        match (answer.strip_suffix('\n'), end) {
+            (Some("done"), _) => Ok(()),
+            (Some("busy"), _) => Err(Fault::Busy),
+            (Some(no), _) if no.starts_with("refused ") => Err(Fault::Refused(no.to_owned())),
+            // Then it is not there. At its end nobody knows.
+            (Some("failed"), _) if what == "make" => Err(Fault::Refused("failed".into())),
+            (_, Err(e)) => Err(Fault::Lost(e.to_string())),
+            _ => Err(Fault::Lost("no answer".into())),
+        }
+    }
+}
+
+/// The user's number, from the name of the account.
+fn number_of(name: &str) -> Option<u32> {
+    let name = CString::new(name).ok()?;
+    // SAFETY: a record of plain numbers and pointers, for which zeros are allowed.
+    let mut of: libc::passwd = unsafe { std::mem::zeroed() };
+    let (mut text, mut found) = (vec![0; 16384], std::ptr::null_mut());
+    // SAFETY: each pointer is to something of ours that outlives the call, with its length.
+    let end = unsafe { libc::getpwnam_r(name.as_ptr(), &mut of, text.as_mut_ptr(), text.len(), &mut found) };
+    (end == 0 && !found.is_null()).then_some(of.pw_uid)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::os::unix::net::UnixListener;
+
+    #[test]
+    fn what_a_folder_says() {
+        let of = |folder: &str| View::of(folder).map(|v| (v.person, v.seq, v.place, v.number));
+        assert_eq!(of("/run/media/bob/0123abcd-41-p1-v7"), Some(("bob".into(), 41, 1, 7)));
+        assert_eq!(of("/run/media/ann.lee-x/0123abcd-41-p0-v18446744073709551615"), Some(("ann.lee-x".into(), 41, 0, u64::MAX)));
+        for other in ["/run/media/bob/0123abcd-41-p1-7", "/run/media/bob/0123abcd-41-v7", "/run/media/bob/x-p1-v7", "/run/media/0123abcd-41-p1-v7", "/mnt/bob/0123abcd-41-p1-v7", "/run/media/bob/0123abcd-41-p1-v7/x", "/run/media/bob/0123abcd-41-p1-v"] {
+            assert_eq!(of(other), None, "{other}");
+        }
+    }
+
+    #[test]
+    fn what_is_asked_and_what_the_answer_means() {
+        let socket = std::env::temp_dir().join(format!("rouge-disks-views-{}", std::process::id()));
+        let _ = std::fs::remove_file(&socket);
+        let at = socket.to_str().unwrap();
+        let root = View { person: "root".into(), seq: 41, place: 1, number: 7 };
+        assert!(matches!(root.ask("make", at, None), Err(Fault::Refused(_))), "nobody is there");
+        let listener = UnixListener::bind(&socket).unwrap();
+        let ask = |what: &str, answer: &'static [u8]| {
+            std::thread::scope(|s| {
+                let asked = s.spawn(|| {
+                    let (mut call, mut line) = (listener.accept().unwrap().0, String::new());
+                    call.read_to_string(&mut line).unwrap();
+                    call.write_all(answer).unwrap();
+                    line
+                });
+                let end = root.ask(what, at, Some(Duration::from_secs(5)));
+                assert_eq!(asked.join().unwrap(), format!("{what} 41 1 0 7\n"));
+                end
+            })
+        };
+        assert!(ask("make", b"done\n").is_ok());
+        assert!(matches!(ask("take-away", b"busy\n"), Err(Fault::Busy)));
+        assert!(matches!(ask("make", b"refused behind\n"), Err(Fault::Refused(why)) if why == "refused behind"));
+        assert!(matches!(ask("make", b"failed\n"), Err(Fault::Refused(_))));
+        for (what, answer) in [("take-away", &b"failed\n"[..]), ("make", b""), ("make", b"done"), ("make", b"done\nmore"), ("make", b"yes\n"), ("make", b"\xff\n")] {
+            assert!(matches!(ask(what, answer), Err(Fault::Lost(_))), "{what} {answer:?}");
+        }
+        std::fs::remove_file(&socket).unwrap();
+        let nobody = View { person: "no-such-person".into(), ..root };
+        assert!(matches!(nobody.make(), Err(Fault::Refused(why)) if why == "no such person"));
+    }
+}

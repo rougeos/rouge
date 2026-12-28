@@ -501,9 +501,15 @@ impl Base for Computer {
         if self.world().setting.opening == AtOpen::Lost { Err(Fault::Lost("a test".into())) } else { Ok(folder) }
     }
 
+    async fn clear(&self) {}
+
     async fn close(&self, volume: &Volume, view: Option<&str>) -> Result<(), Fault> {
         self.asks("a closing");
         let how = self.world().setting.closing;
+        let mounts = self.world().mounts[volume.place as usize - 1].clone();
+        if view.is_none() && !mounts.is_empty() && mounts.iter().all(|m| m.is_view) {
+            self.fails("udisks is asked for a view".into());
+        }
         // (Longer than the time between two looks.)
         sleep(MOMENT).await;
         self.reaches(BeforeClose).await;

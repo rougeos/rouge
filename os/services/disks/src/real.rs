@@ -8,7 +8,7 @@ use std::rc::Rc;
 use rouge_peer::log;
 use tokio::sync::Notify;
 use tokio::task::spawn_blocking;
-use tokio::time::Instant;
+use tokio::time::{Duration, Instant, sleep};
 
 use crate::base::{Base, Disk, Fault, NotOut, People, Still, Volume};
 use crate::bus::{self, Bus};
@@ -16,19 +16,30 @@ use crate::device::{self, Device};
 use crate::file::{Files, since_start};
 use crate::messages::State;
 use crate::records::{Count, Records};
+use crate::views::View;
 
 pub struct Real {
     bus: Bus,
     device: Device,
     files: Files,
     changed: Rc<Notify>,
+    /// This start of the computer.
+    boot: String,
 }
 
 impl Real {
-    pub async fn new(files: Files) -> Result<Real, String> {
+    pub async fn new(files: Files, boot: String) -> Result<Real, String> {
         let changed = Rc::new(Notify::new());
-        Ok(Real { bus: Bus::new(changed.clone()).await?, device: Device::real(), files, changed })
+        Ok(Real { bus: Bus::new(changed.clone()).await?, device: Device::real(), files, changed, boot })
     }
+}
+
+/// When the views of a disk that has gone are looked for.
+const CLEARING: [Duration; 5] = [Duration::ZERO, Duration::from_millis(500), Duration::from_secs(2), Duration::from_secs(10), Duration::from_secs(60)];
+
+/// On a thread of its own.
+async fn apart(ask: impl FnOnce() -> Result<(), Fault> + Send + 'static) -> Result<(), Fault> {
+    spawn_blocking(ask).await.unwrap_or_else(|e| Err(Fault::Lost(e.to_string())))
 }
 
 impl Base for Real {
@@ -78,15 +89,36 @@ impl Base for Real {
         self.bus.open(&volume.path, person, is_read_only).await
     }
 
-    /// The program that makes them is still to come.
-    async fn view(&self, _: &Disk, _: &Volume, _: &str, _: u64) -> Result<String, Fault> {
-        Err(Fault::Refused("no views yet".into()))
+    async fn view(&self, disk: &Disk, volume: &Volume, person: &str, number: u64) -> Result<String, Fault> {
+        let view = View { person: person.to_owned(), seq: disk.seq, place: volume.place, number };
+        let folder = format!("/run/media/{person}/{}-{}-p{}-v{number}", self.boot, disk.seq, volume.place);
+        apart(move || view.make()).await.map(|()| folder)
     }
 
     async fn close(&self, volume: &Volume, view: Option<&str>) -> Result<(), Fault> {
         match view {
             None => self.bus.close(&volume.path).await,
-            Some(_) => Err(Fault::Refused("no views yet".into())),
+            // Never udisks: it knows of none, and would close one for want of its own.
+            Some(folder) => match View::of(folder) {
+                Some(view) => apart(move || view.take_away()).await,
+                None => Err(Fault::Refused("that is no view".into())),
+            },
+        }
+    }
+
+    /// Views of disks that are not there any more. The kernel keeps them, and nobody can write
+    /// to them. It can take a moment until everything of such a disk has gone.
+    async fn clear(&self) {
+        for wait in CLEARING {
+            sleep(wait).await;
+            let mounts = self.device.mounts().unwrap_or_default();
+            let left: Vec<View> = mounts.iter().filter_map(|m| View::of(&m.folder)).filter(|v| self.device.has(v.seq) == Some(false)).collect();
+            if left.is_empty() {
+                return;
+            }
+            for view in left {
+                let _ = apart(move || view.take_away()).await;
+            }
         }
     }
 
