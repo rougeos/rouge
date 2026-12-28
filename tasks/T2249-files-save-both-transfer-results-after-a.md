@@ -5,7 +5,7 @@ status: in-progress
 owner: apps-transfer-answer
 area: apps
 created: 2026-12-27
-updated: 2026-12-27T23:58Z
+updated: 2026-12-28T00:36Z
 blocked: Waiting for Kit’s next joint run and landing. Check the arm64 and x86_64 unit jobs and confirm the Files sources on main.
 parent: T856
 ---
@@ -42,3 +42,4 @@ Change only the live queue and focused checks. Keep the design and shutdown poli
   - The native Kit copy case needs Linux. All 30 additional cases passed with no operation repeated over 60 reopens. The combined run needs both Linux unit jobs.
 - 2026-12-27T23:56Z blocked: Waiting for Kit’s next joint run and landing. Check the arm64 and x86_64 unit jobs and confirm the Files sources on main.
 - 2026-12-27T23:58Z Kit reviewed 77ccc47ff and included it in the next joint tree. The run will cover both Linux unit jobs after the remaining Kit changes join it. It has not started.
+- 2026-12-28T00:36Z Read run 52194120225 at 95cc115dd7. All Files sources match 77ccc47ff. The Linux unit jobs passed on x86_64 in 7 min 27 s and arm64 in 8 min 15 s. The separate x86_64 Rust unit job failed. Kit has the notice and the joint run has not landed.
