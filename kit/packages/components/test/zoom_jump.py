@@ -290,10 +290,13 @@ def judge(frames, is_at_rest=True, is_pointed=False):
             # What they stretch during a way is seen as far as the way has come.
             is_on_way = not frame["pinched"] and not before["pinched"] and frame["content"][2] != before["content"][2]
             most = max(max(was_out[i], was_off[i] or 0.0, past) + STRETCH * fingers, STRETCH * went[i] if is_on_way else 0.0)
-            # A zoom by `grown` about a point of the view leaves the edge between these two.
-            grown = frame["content"][2 + i] / before["content"][2 + i]
-            ends = sorted((was_at[i] * grown, was_at[i] * grown + port * (1 - grown)))
-            moved = max(ends[0] - at[i], at[i] - ends[1], 0.0)
+            # A pinch takes a way where it has come by then.
+            starts = [(was_at[i], before["content"][2 + i])]
+            if frame["pinched"] and frame["pinches"] > before["pinches"]:
+                goal = (before["at"][i], before["scale"] * frame["content"][2 + i] / frame["scale"])
+                share = min(WAY_FASTEST * after, 1.0)
+                starts += [tuple(a + share * k / 8 * (b - a) for a, b in zip(starts[0], goal)) for k in range(1, 9)]
+            moved = min(beyond_a_zoom(at[i], frame["content"][2 + i], *start, port) for start in starts)
             on_its_way = min(WAY_FASTEST * after, 1.0) * max((abs(to[i] - was_at[i]) for to in goals), default=0.0)
             explained = 1.05 * fingers + abs(out[i] - was_out[i]) + 2 * glide[i] * after + on_its_way
             if out[i] > most + EPS:
@@ -318,6 +321,13 @@ def judge(frames, is_at_rest=True, is_pointed=False):
         _, out, off, at = was
         if max(out) > EPS or any(o is not None and o > EPS for o in off):
             yield {"why": "at rest", "out": [round(v, 1) for v in out], "off center": [o and round(o, 1) for o in off], "at": [round(v, 1) for v in at]}
+
+
+def beyond_a_zoom(at, size, was_at, was_size, port):
+    """How far the near edge is from where a zoom about some point of the view leaves it."""
+    grown = size / was_size
+    ends = sorted((was_at * grown, was_at * grown + port * (1 - grown)))
+    return max(ends[0] - at, at - ends[1], 0.0)
 
 
 def shape(frame):
