@@ -60,7 +60,7 @@ use smithay::{
 use crate::{
     feed,
     launcher::{is_configured, tell_size},
-    lock::{Sign, Stage, since_boot},
+    lock::{Sign, Stage},
     password::Did,
     screens::ScreenId,
     state::{Comp, has_buffer},
@@ -96,7 +96,8 @@ struct Told {
     layout: String,
     check: &'static str,
     /// When the next password can be tried, in seconds since the machine
-    /// started, its sleeps included: it needs no other line while that comes.
+    /// started, its sleeps included: it needs no other line while that comes,
+    /// nor when it is past.
     until: Option<u64>,
 }
 
@@ -459,8 +460,7 @@ impl Comp {
             Some(Sign::Cannot) => "cannot",
         };
         let is_caps = self.seat.get_keyboard().unwrap().modifier_state().caps_lock;
-        let until = self.lock.until.filter(|at| since_boot().as_secs() < *at);
-        Told { stage, rests: self.lock.rests(), screens, typed, is_caps, layout, check, until }
+        Told { stage, rests: self.lock.rests(), screens, typed, is_caps, layout, check, until: self.lock.until }
     }
 
     fn lock_program_unwatch(&mut self) {
