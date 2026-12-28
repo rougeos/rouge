@@ -17,6 +17,7 @@ import { MenuRowContext, menuRowWalk } from "./menu-row.ts";
 //
 
 export interface MenuRowProps {
+  /** The controls the menus open from, and whatever stands between them. */
   readonly children: ReactNode;
 }
 
