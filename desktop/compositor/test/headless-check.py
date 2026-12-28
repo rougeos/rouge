@@ -19760,8 +19760,8 @@ def focus_after_menu(renderer, target, work):
 
         def stops_answering():
             a("freeze")
-            ask(ctl, {"cmd": "test_key", "code": 30})
-            stuck = wait_for(lambda: not next(w for w in shown() if w["id"] == wa["id"])["answering"], 3)
+            # (An app is asked at most once a second whether it is there.)
+            stuck = wait_for(lambda: not next(w for w in shown() if w["id"] == wa["id"])["answering"] or not ask(ctl, {"cmd": "test_key", "code": 30}), 4, 0.3)
             a("thaw")
             check(stuck, f"{renderer}: A's app stopped answering with its menu open (T441)")
 
@@ -19793,7 +19793,7 @@ def focus_after_menu(renderer, target, work):
             now = [w["id"] for w in shown()]
             its = [i for i in now if i not in (wa["id"], wb["id"])] or [wa["id"]]
             check(focused() == its and len(now) == (3 if "dialog" in what else 2),
-                  f"{renderer}: the layer gone after that, A or its dialog has the keyboard: focused {focused()}, not {its}, of {now} (T441)")
+                  f"{renderer}: the layer gone after that, A or its dialog has the keyboard: focused {focused()}, wanted {its}, of {now} (T441)")
     finally:
         for pr in probes:
             pr.close()
