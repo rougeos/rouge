@@ -696,12 +696,17 @@ test("keepFor: a rest does not take the hold, a word that is newer does", { skip
   assert.equal(holding(folder), 0);
 });
 
-test("keepFor: takes the volume again when the service starts anew, and when its file is back", { skip: noProc }, async (t) => {
-  const { fake, attachment, folder, keep } = await withDocument(t);
+test("keepFor: takes the volume again when the service starts anew", { skip: noProc }, async (t) => {
+  const { fake, folder, keep } = await withDocument(t);
   await keep().held;
   const asked = fake.calls.length;
   fake.restart();
   await until(() => fake.calls.length > asked && holding(folder) > 0, "taken after the restart");
+});
+
+test("keepFor: lets go without a state and takes the volume again when its file is back", { skip: noProc }, async (t) => {
+  const { fake, attachment, folder, keep } = await withDocument(t);
+  await keep().held;
   writeFileSync(join(fake.folder, "state.json"), "not a state");
   await until(() => holding(folder) === 0, "let go without a state");
   fake.setTakingOut(attachment, { now: "not_safe", why: "open" });

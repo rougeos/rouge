@@ -100,8 +100,9 @@ export interface OpenVolumeOptions extends DisksCallOptions {
 }
 
 /** What is held for a document. `notNeeded`: it is on no open volume of an external disk, or there
- *  is no disk service. `notKept`: it is on one, which could not be had now; it is taken when it can
- *  be. Neither is a reason not to open the document. */
+ *  is no disk service. `notKept`: it is on one, which could not be had now; it is tried again after
+ *  an eject that ends `busy`, at a new opening and when the state is back. Neither is a reason not to
+ *  open the document. */
 export type DocumentHold =
   | { readonly kind: "notNeeded" }
   | { readonly kind: "kept" | "notKept"; readonly volume: string };
