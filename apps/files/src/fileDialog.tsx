@@ -36,7 +36,7 @@ export interface FileDialogProps {
   readonly isAppWindow?: boolean;
   readonly isInitiallyBrowsing?: boolean;
   readonly testID: string;
-  readonly onMinimumChange?: (size: WindowSize) => void;
+  readonly onSimpleSizeChange?: (size: WindowSize | undefined) => void;
 }
 
 //
@@ -130,7 +130,7 @@ const Confirm = tiwi.view`
 //
 
 export const FileDialog: FC<FileDialogProps> = props => {
-  const { title, isAppWindow, isInitiallyBrowsing, testID, onMinimumChange } = props;
+  const { title, isAppWindow, isInitiallyBrowsing, testID, onSimpleSizeChange } = props;
   const registry = useCommandRegistry(FILES_KEYMAP, isAppWindow ? FILES_MENUS : undefined);
   const [preview, setPreview] = useState<FilePreview>();
   const view = useFileDialog(preview);
@@ -240,8 +240,8 @@ export const FileDialog: FC<FileDialogProps> = props => {
   const simpleHeight = isReplacing ? 288 : 38 + 5 + 3 * controlHeight + 48 + (notice ? 22 : 0)
     + (showPath ? 48 : hasOptions ? controlHeight + 8 : 0);
   useLayoutEffect(() => {
-    onMinimumChange?.(isSimple ? { width: 440, height: simpleHeight } : { width: 680, height: 360 });
-  }, [isSimple, simpleHeight, onMinimumChange]);
+    onSimpleSizeChange?.(isSimple ? { width: 440, height: simpleHeight } : undefined);
+  }, [isSimple, simpleHeight, onSimpleSizeChange]);
 
   const confirm = async (replace?: "replace") => {
     if (!mayConfirm() || !canConfirm || isReplacing !== !!replace) {

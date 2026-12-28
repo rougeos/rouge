@@ -5,9 +5,7 @@ status: in-progress
 owner: t2224-client
 area: kit
 created: 2026-12-27
-updated: 2026-12-28T06:23Z
-blocked: waiting for the owner's answer
-waiting: the owner
+updated: 2026-12-28T12:47Z
 parent: T193
 preview: canvas kit/t2224-menu: Desktop/Bluetooth/Devices connected; Desktop/Bluetooth/Nothing connected; Desktop/Bluetooth/Connecting; Desktop/Bluetooth/Couldn't connect; Desktop/Bluetooth/A press that was refused; Desktop/Bluetooth/A long name; Desktop/Bluetooth/No paired devices; Desktop/Bluetooth/Off; Desktop/Bluetooth/Off by a switch; Desktop/Bluetooth/On for the keyboard; Desktop/Bluetooth/Switching off the only keyboard; Desktop/Bluetooth/Disconnecting the only keyboard; Desktop/Bluetooth/Switching off two keyboards; Desktop/Bluetooth/Switching off, another keyboard stays; Desktop/Bluetooth/Status not known, no item; Desktop/Bluetooth/No adapter, nothing
 ---
@@ -43,6 +41,10 @@ Open Preview shows it with devices connected, connecting, refused, off, and when
 
 Lean: 1
 
+## Answer
+
+- 2026-12-28T10:09Z wrote: 1. Only in settings. 2. We should remember who paired the device. Admins can remove any device (with a warning if it's another user's), while normal users can only remove their devices, or need an admin password to do it anyway. Let's actually do the same thing for wifi networks.
+
 ## Thread
 
 - 2026-12-28T06:13Z agent, iteration 1: Bluetooth in the bar and the Control Center is drawn, like the network menu.
@@ -51,10 +53,14 @@ Lean: 1
   - 1. Pairing a new device: now, in a small window opened by "Add Device…" in this menu (my pick), or later, only in Settings?
   - 2. May someone who is not an administrator forget a device that others on this computer use too? Yes, and it says so first: "Others who use this computer will lose it too." (my pick). Or: only an administrator may.
   - your turn: the look, yes or what to change, and the two answers
+- 2026-12-28T10:08Z owner: This is now multiple menus that have the multi checkmark pattern (the other being apps that can caffeinate I think). I'm not sure I love that pattern. When there's only one checked, people might thing that it's a mutually exclusive check (since that's how selects behave).
+  - For the bluetooth menu that's good as-is, because this is a design system issue. Create a new task so that I can see multiple options and pick one.
+- 2026-12-28T10:08Z agent: Noted: Bluetooth's menu stays as drawn. The check marks are a design system question, so I've passed your request for a new task with several options to the Kit coordinator.
+  - Still open from iteration 1: where pairing happens (my pick: "Add Device…" in this menu, now), and who may forget a shared device (my pick: anyone, with the warning sentence).
 
 ## Done when
 
-- [ ] A person switches Bluetooth on and off, pairs headphones, a mouse and a keyboard, and connects or forgets them, from the menu bar
+- [ ] A person switches Bluetooth on and off and connects and disconnects what is paired from the menu bar; new devices are added in Settings
 - [ ] Which program asks the computer for a pairing, and what other programs may do with it, is agreed with the base's coordinator and read by both outside readers
 - [ ] A name of a device is in no log
 - [ ] The look is right by the owner's word; checks against the test image's virtual controller, then a real headset on a real machine
@@ -97,3 +103,23 @@ Lean: 1
 - 2026-12-28T06:13Z preview: canvas kit/t2224-menu: Desktop/Bluetooth/Devices connected; Desktop/Bluetooth/Nothing connected; Desktop/Bluetooth/Connecting; Desktop/Bluetooth/Couldn't connect; Desktop/Bluetooth/A press that was refused; Desktop/Bluetooth/A long name; Desktop/Bluetooth/No paired devices; Desktop/Bluetooth/Off; Desktop/Bluetooth/Off by a switch; Desktop/Bluetooth/On for the keyboard; Desktop/Bluetooth/Switching off the only keyboard; Desktop/Bluetooth/Disconnecting the only keyboard; Desktop/Bluetooth/Switching off two keyboards; Desktop/Bluetooth/Switching off, another keyboard stays; Desktop/Bluetooth/Status not known, no item; Desktop/Bluetooth/No adapter, nothing
 - 2026-12-28T06:13Z t2224-client: iteration 1 of the menu is posted for the owner (kit/t2224-menu 17c51abd5), with the two questions. Waiting on the thread; no checks before the owner's word on the look.
 - 2026-12-28T06:23Z asked: Bluetooth's menu is drawn like the network menu you approved, for the bar and for the Control Center. Two small questions come with it. Open Preview shows it with devices connected, connecting, refused, off, and when you are about to switch off the only keyboard: then it says "Your keyboard will stop working." and asks once more. The icon in the bar shows on or off, and has no sign for "connected". (1) Where do you add a new device? - In a small window that opens from "Add Device…" in this menu (my pick). Then Bluetooth is complete before Settings exists. - Only in Settings, later. Until then no new device can be added on the desktop. (2) A paired device belongs to the whole computer. May somebody who is not an administrator forget a device that others use too? - Yes, and it says so first: "Others who use this computer will lose it too." (my pick) - No, only an administrator may. (1: Ship it, both as you picked; 2: Ship it, but only an administrator may forget a device; 3: Ship it, but adding a device waits for Settings; 4: Not yet, see my note)
+- 2026-12-28T08:29Z Our client was tried against the base's real Bluetooth service, in a virtual machine with made-up controllers: 0 failures, also with pairing (the base's coordinator, 2026-12-28).
+  - One try of the pairing found no device and passed with fresh controllers; why is not proven.
+  - The service comes with the eighteenth image. The menu waits for the owner's answer.
+- 2026-12-28T10:04Z priority: high
+- 2026-12-28T10:08Z Owner in the thread, on iteration 1 (2026-12-28): "This is now multiple menus that have the multi checkmark pattern (the other being apps that can caffeinate I think). I'm not sure I love that pattern. When there's only one checked, people might thing that it's a mutually exclusive check (since that's how selects behave).
+  - For the bluetooth menu that's good as-is, because this is a design system issue. Create a new task so that I can see multiple options and pick one."
+  - The Bluetooth menu's look is settled as drawn. The new task is passed to kit-coordinator.
+- 2026-12-28T10:08Z The owner's word in the thread (2026-12-28T10:08Z), sent to kit-coordinator and t2224-client: "For the bluetooth menu that's good as-is, because this is a design system issue. Create a new task so that I can see multiple options and pick one."
+  - It is about the checkmarks of menus where several rows can be checked at once. The new task is kit-coordinator's to create.
+- 2026-12-28T10:09Z answered: 1. Only in settings. 2. We should remember who paired the device. Admins can remove any device (with a warning if it's another user's), while normal users can only remove their devices, or need an admin password to do it anyway. Let's actually do the same thing for wifi networks.
+- 2026-12-28T10:09Z The owner answered the two questions (in the inbox): pairing is only in Settings, so the menu as drawn needs no change.
+  - Forgetting: who paired a device is remembered; an administrator removes any (with a warning if it is another user's), others only their own or with an administrator's password; the same for Wi-Fi networks.
+  - The service's and Wi-Fi's part of that is not this menu's; passed to kit-coordinator.
+- 2026-12-28T10:20Z priority: cleared
+- 2026-12-28T10:43Z reworded item 1 of 'Done when'; it was: A person switches Bluetooth on and off, pairs headphones, a mouse and a keyboard, and connects or forgets them, from the menu bar
+- 2026-12-28T10:55Z t2224-client: the menu's checks passed on a hosted runner (gh-52278361234), each of 6 faults seen red. main merged (600b72e8e); the whole kit run with x86_64 is started.
+- 2026-12-28T11:56Z t2224-client: the menu is ready to land: kit/t2224-menu 3f8638752, whole kit run 52283398088 green on arm64 and x86_64 (behaviour 5327 PASS, 0 FAIL, 8 UNJUDGED on arm64, none of them this work's).
+  - Not tried: with a real Bluetooth service or on an image.
+- 2026-12-28T12:47Z t2224-client: ending. kit/t2224-menu 3f8638752 is pushed and ready to land (run 52283398088 green).
+  - Left: landing, after or with T1897's piece 2.

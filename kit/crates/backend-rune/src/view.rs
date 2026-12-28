@@ -557,7 +557,7 @@ fn build_inner(h: &Host, id: NodeId, inh: &Inherited, env: Env, flow: Option<Cur
     if let Some(r) = told {
         e = e.role(role(r))
     }
-    if cfg!(target_os = "macos") && tree.is_in_mac_row(id) {
+    if p.assistive_hidden || (cfg!(target_os = "macos") && tree.is_in_mac_row(id)) {
         e = e.a11y_hidden()
     }
     if let Some(l) = &p.label {
@@ -921,9 +921,10 @@ fn build_inner(h: &Host, id: NodeId, inh: &Inherited, env: Env, flow: Option<Cur
         e = reports_scroll(multiline_box(e, &n.key, &outer, forced_ring, &plan, p.matched.is_some(), dark), id, p)
     }
     // The press that brings a window forward moves no caret, drops no selection and destroys
-    // nothing (D213); the renderer keeps it from all of those, on this element and inside it.
+    // nothing (D213); the renderer keeps it from all of those, on this element and inside it. What a
+    // surface does with a press is not ours to know, so it gets none (surface.rs).
     let is_text = matches!(n.kind, Kind::Text | Kind::Raw) && st.select == Some(true);
-    if (n.kind == Kind::Input || is_text || p.is_destructive) && !crate::shell::active() {
+    if (matches!(n.kind, Kind::Input | Kind::Surface) || is_text || p.is_destructive) && !crate::shell::active() {
         e = e.waits_on_activating_press(true)
     }
     e
@@ -1010,6 +1011,8 @@ pub fn view(h: &Host, cx: &mut Cx<Host>) -> El {
     let (width, height) = cx.window_size();
     if !crate::shell::active() {
         crate::resized::seen(h.slot, cx, (width, height));
+        crate::app_size::seen(h.slot, cx);
+        crate::min_size::seen(h.slot, (width, height));
     }
     let mut env = Env {
         dark: h.program.dark_override.get().unwrap_or_else(|| cx.system_dark()),

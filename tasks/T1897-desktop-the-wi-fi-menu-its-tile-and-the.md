@@ -5,9 +5,9 @@ status: in-progress
 owner: t1897-network
 area: kit
 created: 2026-12-27
-updated: 2026-12-28T07:14Z
+updated: 2026-12-28T12:47Z
 parent: T193
-preview: canvas kit/t1897-piece2: Desktop/Wi-Fi/Not connected; Desktop/Wi-Fi/Joined; Desktop/Wi-Fi/Joined, weak signal; Desktop/Wi-Fi/Joined, no internet; Desktop/Wi-Fi/Joined, sign in required; Desktop/Wi-Fi/Connecting; Desktop/Wi-Fi/A join that failed; Desktop/Wi-Fi/Off; Desktop/Wi-Fi/Off by a switch; Desktop/Wi-Fi/Connected by cable; Desktop/Wi-Fi/Status not known, no item; Menu bar: on the laptop's screen
+preview: canvas kit/t1897-password-field: Desktop/Wi-Fi/Password, with Show Password; Desktop/Wi-Fi/Password, without Show Password; Desktop/Wi-Fi/Password, wrong; Desktop/Wi-Fi/Password, joining
 ---
 
 ## Goal
@@ -20,6 +20,20 @@ The owner decided the ground for it on 2026-12-27 (T197): NetworkManager for now
 - The menu, the tile and the icon with its bars are drawn already (T193, T430, T203; `kit/design/status-items.md`). They show made-up networks today.
 
 It begins when the base's interface is written down.
+
+## Choice
+
+The Wi-Fi password question: with a Show Password switch, or without?
+
+1. With the switch
+2. Without it
+3. Change something first (I say what in the thread)
+
+Lean: 1
+
+## Answer
+
+- 2026-12-28T10:28Z option 1: With the switch; I added context.
 
 ## Thread
 
@@ -39,6 +53,15 @@ It begins when the base's interface is written down.
 - 2026-12-28T06:01Z owner: (Same for bluetooth of course).
 - 2026-12-28T06:01Z agent, state: Seen: the design is settled. Writing the checks, then it goes to the coordinator to land
 - 2026-12-28T06:01Z agent: Thank you. The switch is a kind of row any menu can have; Bluetooth is its own task, so I have passed your note to the coordinator.
+- 2026-12-28T08:35Z agent, iteration 3: The question for a network's password, drawn at the bar's item. Not wired yet.
+  - One version with a Show Password switch, one without. The switch does not show the text yet: that is built if you pick it.
+  - A wrong password: red border and the reason under the field. It becomes the bubble when that field look (T1900) is in the library.
+  - While it waits, the button says Joining… and Escape or Cancel gives it up. A press elsewhere closes it and what was typed is gone.
+  - You can type in the field: Join lights up.
+  - Your turn: is it right, and with or without the switch?
+- 2026-12-28T10:28Z owner: We now have a standard way to show input errors, we should use that.
+  - But yes, the design works. Let's have the show password switch.
+- 2026-12-28T10:28Z agent, state: Seen: the standard field error and the switch. Working on both.
 
 ## Done when
 
@@ -106,3 +129,30 @@ It begins when the base's interface is written down.
 - 2026-12-28T07:14Z checked: The names and the ends are agreed with the base's and the apps' coordinators before either side builds
 - 2026-12-28T07:14Z checked: The menu bar's Wi-Fi item and the Control Center's tile are real, with every state of the drawings, and are left out where the service is not there
 - 2026-12-28T07:14Z Menu and tile on main (651375f88). Coordinator's test-only list for the password calls and two rules for part 2 received (#15096). Now: the failed-join notification, on kit/t1897-failed-join.
+- 2026-12-28T07:15Z Failed-join notification written on kit/t1897-failed-join (f302277d3): a banner alone, kept in no file since it names a network; while the column is open it waits for the column to close. Node tests 45 pass, both new rules seen red. Do Not Disturb hides it, as it hides any notice that is not critical. Whole arm64 run started.
+- 2026-12-28T07:21Z Password calls, the outside readings' test points (812486211, on kit/t1897-password-calls from main): done; gh-52246356529 clean 10 pass, and each fault seen (an example in the other file, a renamed parameter).
+- 2026-12-28T07:29Z Run 52246272660: typecheck red, the new kind of notice had no glyph; added. Unit's other stages passed; reading the rest of the run before the push.
+- 2026-12-28T07:38Z Run 52246272660 read to its end: only the typecheck was red. Pushed bf92639c2 and started its run.
+- 2026-12-28T07:59Z Run 52249581672 on bf92639c2 passed (arm64, every job). The failed-join notification is ready to land. It has had no look on a running desktop.
+- 2026-12-28T08:00Z Part 2 of piece 3 written on kit/t1897-join-password (80c1b8c40, on top of the password calls): network.joinWithPassword. It never takes the ordinary call, waits 90 s, and says whether the password was kept. 27 network tests pass on the Mac, four faults each seen red. Whole run 52252657065 under way. The field comes next, as a round for the owner.
+- 2026-12-28T08:11Z On main with 4646f0429: a Wi-Fi password can go from its field to the network service without passing through the app's own code. Next the notice of a failed join, then the field itself as a small round.
+- 2026-12-28T08:14Z Run 52252657065: unit red only because main had not yet the password calls' files in the build key (on main since the 53rd build). Merged main; diff to main is network.ts, its test and a change note. New run started.
+- 2026-12-28T08:33Z Run 52254712195 on 1117eee53 passed (arm64). Part 2 is ready to land. Next: the password field, as a small round for the owner.
+- 2026-12-28T08:35Z preview: canvas kit/t1897-password-field: Desktop/Wi-Fi/Password, with Show Password; Desktop/Wi-Fi/Password, without Show Password; Desktop/Wi-Fi/Password, wrong; Desktop/Wi-Fi/Password, joining
+- 2026-12-28T08:35Z asked: The Wi-Fi password question: with a Show Password switch, or without? (1: With the switch; 2: Without it; 3: Change something first (I say what in the thread))
+- 2026-12-28T08:35Z Password popover drawn (kit/t1897-password-field 795decbc1), four states, looked at off screen in light and dark. In the owner's inbox. The snapshot tool ran npm ci in the worktree by itself (the lock file had changed), and memory pressure was at level 2.
+- 2026-12-28T08:35Z blocked: the owner's word on the password popover (iteration 3)
+- 2026-12-28T09:16Z A failed join told in a notification is on main with 934a62375. The call that takes a password is in the next build's trial (kit/joint-55a).
+- 2026-12-28T10:28Z answered: option 1 (With the switch); I added context.
+- 2026-12-28T10:28Z Owner on the password popover (2026-12-28T10:28Z): "We now have a standard way to show input errors, we should use that. But yes, the design works. Let's have the show password switch."
+- 2026-12-28T10:29Z Owner's answer taken: with the switch, standard error look. The look of the error is T1900's, not on main yet; showing the text needs a renderer change of its own. Coordinator asked whether to land the field before the switch. Wiring the field meanwhile.
+- 2026-12-28T10:30Z The password field is wired (kit/t1897-password-field 3ac10562a): a press on a network that needs one opens the popover; wrong password stays asked; Cancel gives up a join under way; drafts in seven languages. Node tests pass (18 and 10), with the controller's own. Show Password is not in it yet, and the error is a plain line until T1900 lands. Not tried against a network service on a running desktop. Run 52276258253 under way.
+- 2026-12-28T10:43Z Coordinator's ruling: the field lands first, without Show Password; the switch is its own piece and stays open on this task until it is in. Now: T1900 merged into the field's branch for the error look.
+- 2026-12-28T10:44Z T1900 merged and the field gives its reason with `error` (local commit, not pushed until run 52276258253 ends). As the library now has it, Join is not dimmed: pressed with nothing typed, the field says "Enter the password."; after a wrong one the field is emptied and says so. 18 node tests pass. Not looked at off screen: memory pressure 2 on the Mac.
+- 2026-12-28T10:50Z Run 52276258253 (the field before T1900) passed. Pushed the field with T1900 and main merged; run with x86_64 started.
+- 2026-12-28T11:30Z Run 52279351754 on 2732cd296 passed on both processor types. The password field is ready to land, without Show Password. Not tried against the network service on a running desktop, and its bubble inside the popover's own surface has not been looked at.
+- 2026-12-28T11:32Z Show Password written on kit/t1897-show-password (72d807791): the renderer's own revealed mode, a `revealed` prop only a password field takes, the switch going back to dots at the join, without the keyboard and at the lock. Checks in the password part (drawn, tree, copy and cut, keys, memory). On a hosted runner: gh-52286160212.
+- 2026-12-28T12:01Z gh-52289246534: the password checks pass clean (43) and both faults are seen; no copy of the typed letters found once the field closed. Whole run with x86_64 and macOS: 52290646775 (990e67b78). Not checked: the blur and lock going back to dots, input methods and spelling while shown (they rest on the renderer's secure field), a reader's text beyond the inspect tree.
+- 2026-12-28T12:21Z Run 52290646775: every arm64 job green but unit-rust, which wanted the new revealed prop in packages/cli/interface/core.json; added (fa4a5578b) with main merged. New whole run started.
+- 2026-12-28T12:41Z Run 52293865077 on fa4a5578b: every job that counts is green; head sent to kit-coordinator for the two readers. x86_64 still running.
+- 2026-12-28T12:47Z Handoff before the coordinator restarts. Ready to land: the field, kit/t1897-password-field 2732cd296. Show Password: kit/t1897-show-password fa4a5578b, arm64 green, x86_64 of run 52293865077 still to read, both outside readers to read it. Then the D465 client types once OS's commit is on main.

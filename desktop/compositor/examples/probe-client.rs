@@ -34,7 +34,7 @@
 //!   cursor RGB                                   a 16x16 cursor of that color, set at each pointer enter
 //!   toplevel ... fullscreen                      set_fullscreen before the first commit
 //!   toplevel ... server                          ask for a server frame before the first commit
-//!   extra N W H RRGGBB [newbind] [child]         N more windows on this connection, mapped (newbind:
+//!   extra N W H RRGGBB [newbind] [child] [app=ID]         N more windows on this connection, mapped (newbind:
 //!                                                on a second xdg_wm_base; child: the window is their
 //!                                                parent); answers "extras N"
 //!   toplevel ... bounds                          its first size within the configure's bounds, if no size
@@ -1192,6 +1192,15 @@ impl Dialogs {
                 }
                 "ok".into()
             }
+            // Drawn at another size of its own, with nothing asked of it.
+            ["size", name, w, h] => {
+                let win = &mut self.windows.get_mut(*name).unwrap().win;
+                (win.w, win.h) = (w.parse().unwrap(), h.parse().unwrap());
+                cx.draw(win);
+                win.surface.commit();
+                cx.roundtrip();
+                "ok".into()
+            }
             // Many small windows with these flags, shown together: over the
             // main one, each over the last (`chain`), or over none (`alone`).
             ["many", n, flags @ ..] => {
@@ -1632,6 +1641,9 @@ fn main() {
                     let xdg = wm.get_xdg_surface(&surface, &cx.qh, ());
                     let toplevel = xdg.get_toplevel(&cx.qh, ());
                     toplevel.set_title("probe extra".into());
+                    if let Some(id) = more.iter().find_map(|o| o.strip_prefix("app=")) {
+                        toplevel.set_app_id(id.into());
+                    }
                     if more.contains(&"child") {
                         toplevel.set_parent(win.as_ref().map(|w| &w.toplevel));
                     }

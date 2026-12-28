@@ -138,6 +138,10 @@ for (const file of readdirSync(dir).filter((f) => f.endsWith(".tree.json"))) {
     const headings = all.filter((m) => m.role === "columnheader").map((c, i) => ({ at: start(c, "text"), inset: i === 0 ? 18 : 8, from: c.bounds[0] }));
     const rows = all.filter((m) => m.role === "row" && cells(m, "gridcell").length);
     const hasIcons = rows.some((row) => start(cells(row, "gridcell")[0], "image") !== undefined);
+    // Where rows open (T1661), the first heading is over the chevrons: the first column starts one
+    // chevron's place (16 pt) after it, and 16 pt more for each level.
+    const isTree = rows.some((row) => (row.states ?? []).some((s) => s === "expanded" || s === "collapsed"));
+    let top = Infinity;
     const off = [];
     let read = 0;
     for (const row of rows) {
@@ -145,12 +149,19 @@ for (const file of readdirSync(dir).filter((f) => f.endsWith(".tree.json"))) {
         const [h, icon, name] = [headings[i], start(cell, "image"), start(cell, "text")];
         if (!h || h.at === undefined || Math.abs(h.at - h.from - h.inset) > 0.1) return;
         read++;
-        const nameAt = h.at + (i === 0 && hasIcons ? 24 : 0);
-        if (icon !== undefined && Math.abs(icon - h.at) > 0.1) off.push(`${row.id}, column ${i + 1}: an icon at ${icon} under a heading at ${h.at}`);
+        let lead = 0;
+        if (i === 0 && isTree) {
+          const past = (icon ?? name - (hasIcons ? 24 : 0)) - h.at;
+          lead = Math.max(1, Math.round(past / 16)) * 16;
+          if (icon !== undefined || name !== undefined) top = Math.min(top, lead);
+        }
+        const nameAt = h.at + lead + (i === 0 && hasIcons ? 24 : 0);
+        if (icon !== undefined && Math.abs(icon - h.at - lead) > 0.1) off.push(`${row.id}, column ${i + 1}: an icon at ${icon} under a heading at ${h.at}`);
         else if (name !== undefined && Math.abs(name - nameAt) > 0.1) off.push(`${row.id}, column ${i + 1}: a name at ${name} under a heading at ${h.at}, wanted ${nameAt}`);
       });
     }
     if (!read) return;
+    if (isTree && top !== 16) off.push(`the top rows start ${top} pt past the heading, wanted 16`);
     tables++;
     check(`table-heading.${n.id}`, !off.length, off.length ? `${off.length} of ${read} cells start elsewhere: ${off[0]}` : `${read} cells, ${hasIcons ? "with" : "without"} icons, start under their headings`);
   })(JSON.parse(readFileSync(join(dir, file), "utf8")));

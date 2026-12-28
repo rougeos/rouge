@@ -7,4 +7,5 @@ export { useDoNotDisturb, type DoNotDisturbController } from "./useDoNotDisturb.
 export { useHasNewNotices } from "./useHasNewNotices.ts";
 export { useBanners, type BannersController } from "./useBanners.ts";
 export { useNoticeList, type NoticeListController } from "./useNoticeList.ts";
+export { tellJoinFailed } from "./start.ts";
 export type { NoticeView } from "./noticeView.ts";

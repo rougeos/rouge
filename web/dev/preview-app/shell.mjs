@@ -1,5 +1,7 @@
 // Renderer controller for the web preview shell.
 
+const btnBack = document.getElementById("btn-back");
+const btnForward = document.getElementById("btn-forward");
 const metaTask = document.getElementById("meta-task");
 const metaBranch = document.getElementById("meta-branch");
 const metaRoute = document.getElementById("meta-route");
@@ -237,7 +239,54 @@ themeGroup.addEventListener("click", async (event) => {
   await window.previewApi.setTheme(source);
 });
 
+function syncRouteFromUrl(url) {
+  if (!url || !currentOrigin) {
+    return;
+  }
+  try {
+    const parsed = new URL(url);
+    if (parsed.origin === currentOrigin) {
+      const route = `${parsed.pathname || "/"}${parsed.search}${parsed.hash}`;
+      metaRoute.textContent = route;
+      metaRoute.title = route;
+    }
+  } catch {
+    // Ignore non-URL navigation events.
+  }
+}
+
+function applyNavState(state) {
+  btnBack.disabled = !state?.canGoBack;
+  btnForward.disabled = !state?.canGoForward;
+  if (state?.url) {
+    syncRouteFromUrl(state.url);
+  }
+}
+
+async function refreshNavState() {
+  try {
+    const state = await window.previewApi.getNavState();
+    applyNavState(state);
+  } catch {
+    // Ignore transient IPC errors while closing.
+  }
+}
+
 // Toolbar actions
+btnBack.addEventListener("click", () => {
+  if (!webviewReady || btnBack.disabled) {
+    return;
+  }
+  void window.previewApi.goBack();
+});
+
+btnForward.addEventListener("click", () => {
+  if (!webviewReady || btnForward.disabled) {
+    return;
+  }
+  void window.previewApi.goForward();
+});
+
 btnReload.addEventListener("click", () => {
   if (webviewReady) {
     webview.reload();
@@ -285,28 +334,23 @@ window.addEventListener("keydown", (event) => {
 webview.addEventListener("dom-ready", () => {
   webviewReady = true;
   showBanner("");
+  void refreshNavState();
 });
 
 webview.addEventListener("did-navigate", (event) => {
-  try {
-    const parsed = new URL(event.url);
-    if (parsed.origin === currentOrigin) {
-      metaRoute.textContent = parsed.pathname || "/";
-    }
-  } catch {
-    // Ignore non-URL navigation events.
-  }
+  syncRouteFromUrl(event.url);
+  void refreshNavState();
 });
 
 webview.addEventListener("did-navigate-in-page", (event) => {
-  try {
-    const parsed = new URL(event.url);
-    if (parsed.origin === currentOrigin) {
-      metaRoute.textContent = parsed.pathname || "/";
-    }
-  } catch {
-    // Ignore non-URL navigation events.
+  if (event.isMainFrame !== false) {
+    syncRouteFromUrl(event.url);
   }
+  void refreshNavState();
+});
+
+webview.addEventListener("did-finish-load", () => {
+  void refreshNavState();
 });
 
 webview.addEventListener("did-fail-load", (event) => {
@@ -323,8 +367,15 @@ async function init() {
   metaBranch.textContent = cfg.branch;
   metaBranch.title = cfg.branch;
   metaRoute.textContent = cfg.route;
+  metaRoute.title = cfg.route;
   document.title = `${cfg.taskId} — ${cfg.title} (${cfg.branch})`;
   setActiveSegment(themeGroup, "data-theme", cfg.theme || "system");
+
+  if (cfg.platform && cfg.platform !== "darwin") {
+    btnBack.title = "Back (Alt+←)";
+    btnForward.title = "Forward (Alt+→)";
+    btnReload.title = "Reload preview (Ctrl+R)";
+  }
 
   try {
     currentOrigin = new URL(cfg.url).origin;
@@ -332,7 +383,12 @@ async function init() {
     currentOrigin = "";
   }
 
-  showBanner("Starting dev server…");
+  applyNavState(cfg.navState);
+  window.previewApi.onNavState((state) => {
+    applyNavState(state);
+  });
+
+  showBanner(cfg.isPage ? "Loading preview…" : "Starting dev server…");
   webview.src = cfg.url;
 
   const initialThread = await window.previewApi.getThread();
@@ -352,7 +408,7 @@ async function init() {
     } else if (status?.state === "error") {
       showBanner(status.message || "Dev server stopped", true);
     } else if (status?.state === "starting") {
-      showBanner("Starting dev server…");
+      showBanner(cfg.isPage ? "Loading preview…" : "Starting dev server…");
     }
   });
 }

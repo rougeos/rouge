@@ -72,9 +72,15 @@ by hand the same way (`--close` closes it).
 A round on a web page (a published page of icons, say) names the page instead:
 `tools/task preview T240 --page "App icons: the first set" --url https://…`. The task file holds the
 name only; the address stays in `build/preview/targets.json` of the main checkout, which is not
-tracked, since the repository is public. The button reads **Open Page** and opens it in the
-browser. For a page, an iteration is "the page is updated: look again"; the coordinator republishes
-the page, agents do not.
+tracked, since the repository is public. The button reads **Open Page**. A page on claude.ai opens in the
+default browser, where the owner is signed in; any other opens in the window a website's preview
+has, with the thread at its right. For a published page, an iteration is "the page
+is updated: look again"; the coordinator republishes the page, agents do not.
+
+A page can also be a project on this machine, outside this repository: its entry in that file has
+`"devServer": {"cwd": "<its absolute folder>", "route": "/"}`, written by hand (`--page` writes only
+an address, and replaces the entry). The preview runs the project's Vite, which has to be installed
+already, and ends it when the window closes.
 
 A branch made before T295 landed has no focused canvas: merge `main` into it first.
 

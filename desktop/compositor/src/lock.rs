@@ -9,6 +9,9 @@
 //!   `covered`), so that nothing of it can be seen through anything.
 //! - **"Locked" is said** once a frame with the cover alone was on the screen
 //!   (`Lock::is_said`), or with no screen of ours to show one on.
+//! - **The login service is told** (`Lock::hint`; login.rs) as it is said, and
+//!   it is taken back as the lock opens, before the first frame of the desktop
+//!   is made. Nothing waits for the bus, so the word may arrive after that frame.
 //! - **Every start is a locked one**, after a crash too, with nothing written
 //!   down about it. The first may open once: the sign-in leaves a permission
 //!   for it (`Permit`).
@@ -17,7 +20,8 @@
 //!
 //! - **The password** is typed on the cover, into a field that shows a dot for
 //!   each character and a sign for how it stands (`Sign`). It is kept by
-//!   password.rs, and checked by the account service (check.rs).
+//!   password.rs, and checked by the account service (check.rs; at the sign-in
+//!   screen greet.rs).
 //! - **A person's order needs a check** (`Comp::lock_order`): the screen is not
 //!   locked by hand where nothing could open it again.
 //! - **A sleep** (`Comp::sleep_coming`; login.rs) locks at once. Our line on it
@@ -61,10 +65,12 @@ use smithay::{
     },
     utils::{Physical, Point, Rectangle, SERIAL_COUNTER, Size, Transform},
 };
+use tokio::sync::mpsc::UnboundedSender;
 use zbus::zvariant::OwnedFd;
 
 use crate::{
     lock_program::SETTLES,
+    login::Say,
     password::Did,
     screens::{SCREENS_MAX, ScreenId},
     state::{Comp, KeyFate},
@@ -291,11 +297,15 @@ pub struct Lock {
     calm: Frames,
     /// Whether the log has it that this lock was seen.
     was_said: bool,
+    /// Whether the login service is to think that we are locked, and who tells
+    /// it. None: nobody is told.
+    is_hinted: bool,
+    tell: Option<UnboundedSender<Say>>,
     cover: Cover,
     /// What the password's field shows.
     field: Field,
     /// The last answer's sign, until something is typed.
-    said: Option<Sign>,
+    pub said: Option<Sign>,
     /// When it takes the next password, if it said so (`since_boot`, in seconds).
     pub until: Option<u64>,
     /// The session is the sign-in screen's (main.rs).
@@ -421,6 +431,8 @@ impl Lock {
             covered: Frames::default(),
             calm: Frames::default(),
             was_said: false,
+            is_hinted: false,
+            tell: None,
             cover: Cover { id: Id::new(), commit: CommitCounter::default(), strength: 0.0, padlocks: Vec::new(), fields: Vec::new() },
             field: Field::default(),
             said: None,
@@ -556,6 +568,9 @@ impl Lock {
         if is != Stage::Locked {
             self.was_said = false;
         }
+        if !self.is_shut() {
+            self.hint(false);
+        }
         (was, is)
     }
 
@@ -648,11 +663,31 @@ impl Lock {
         if !self.is_said() {
             return;
         }
+        self.hint(true);
         if !std::mem::replace(&mut self.was_said, true) {
             tracing::info!("locked: {}", if self.is_seen() { "the cover is on the screen" } else { "the session has no screen now" });
         }
         if self.is_calm() && self.held.take().is_some() {
             tracing::info!("the computer may sleep: nothing of the desktop is on a screen");
+        }
+    }
+
+    /// From now on the login service is told, and first what holds now.
+    pub fn tells(&mut self, login: UnboundedSender<Say>) {
+        // (A session that starts behind is locked, and nothing has happened to it yet.)
+        self.is_hinted |= self.is_said();
+        _ = login.send(Say::Locked(self.is_hinted));
+        self.tell = Some(login);
+    }
+
+    /// What the login service is to think of us. A screen that comes while it is
+    /// locked changes nothing: its first frame is the cover.
+    fn hint(&mut self, is_locked: bool) {
+        if std::mem::replace(&mut self.is_hinted, is_locked) != is_locked
+            && let Some(login) = &self.tell
+        {
+            // (Its thread has ended, and said why in the log.)
+            _ = login.send(Say::Locked(is_locked));
         }
     }
 
@@ -671,11 +706,10 @@ impl Comp {
         self.password.is_there() && self.check.is_ready()
     }
 
-    /// A sign-in screen that could never take a password shows the padlock
-    /// alone: a field that nothing checks would read as a fault. Once there has
-    /// been a check, it is a lock like any other.
+    /// A sign-in screen where nobody could sign in shows the padlock alone: a field
+    /// that nothing checks would read as a fault.
     fn has_no_field(&self) -> bool {
-        self.lock.is_greeter && !self.check.was_ready()
+        self.lock.is_greeter && !self.check.greet.has_field()
     }
 
     /// A person's order to lock, by the key or the menu. Err: it is refused, as
@@ -754,7 +788,10 @@ impl Comp {
         // What was typed, and a check of it, belong to one stretch of the lock.
         // It ends as the screen opens, and each of these begins another.
         if matches!(event, Event::Sleep | Event::Away) || (was_shut && !self.lock.is_shut()) {
-            self.check_ends(by);
+            // A sign-in that the service has goes on behind the session it brings.
+            if event != Event::Away || !self.check.greet.is_asked() {
+                self.check_ends(by);
+            }
             self.password.wipe();
             self.lock.said = None;
             self.lock_field();
@@ -875,6 +912,11 @@ impl Comp {
         if self.lock_program.key(syms, held) {
             return Did::Nothing;
         }
+        if self.lock.is_greeter
+            && let Some(way) = self.greet_key(syms, held)
+        {
+            return Did::Chooses(way);
+        }
         // With no field nothing typed is kept.
         if self.has_no_field() {
             return Did::Nothing;
@@ -892,12 +934,15 @@ impl Comp {
         if did == Did::Nothing {
             return;
         }
+        if let Did::Chooses(way) = did {
+            return self.greet_choose(way);
+        }
         self.lock.said = None;
         if self.typed_clock() {
             match did {
                 Did::Emptied => self.check_ends("Escape"),
                 Did::Ask => self.check_ask(),
-                Did::Changed | Did::Nothing => {}
+                Did::Changed | Did::Chooses(_) | Did::Nothing => {}
             }
         }
         self.lock_field();
@@ -1339,6 +1384,19 @@ mod tests {
         l.queued(first);
         l.on_screen(first);
         assert!(l.is_said());
+    }
+
+    #[test]
+    fn a_session_that_starts_behind_is_said_to_be_locked_from_the_first() {
+        let told = |l: &mut Lock| {
+            let (login, mut heard) = tokio::sync::mpsc::unbounded_channel();
+            l.tells(login);
+            matches!(heard.try_recv(), Ok(Say::Locked(true)))
+        };
+        // (`at` is in front; a new one has not been.)
+        assert!(told(&mut Lock::new(Start::Locked, None)));
+        assert!(!told(&mut at(Stage::Locked, Start::Locked)), "in front, and nothing is shown yet");
+        assert!(!told(&mut Lock::new(Start::Open, None)));
     }
 
     #[test]

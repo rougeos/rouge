@@ -5,7 +5,7 @@ status: in-progress
 owner: t622-window-edge
 area: kit
 created: 2026-12-27
-updated: 2026-12-27T06:09Z
+updated: 2026-12-28T10:21Z
 waiting: the owner
 parent: T780
 preview: canvas kit/t1941-minimize: Dock: minimizing (try)
@@ -43,6 +43,17 @@ It has to hold 120 pictures a second on the desktop, so each idea says what it c
   - I checked all of this in pictures taken off screen, mostly slowed down. I have not seen it move at normal speed, so please judge the timing yourself.
   - Your turn: which way?
 - 2026-12-27T04:46Z agent: A correction on reduced motion, on this page only: In Place fades, Curved and Straight jump, and Pulled In still moves. On the desktop all four would fade, as I said.
+- 2026-12-28T09:51Z owner: Let's go with curved for now. But also: this whole preview is REALLY slow, not sure if it's the blur or something else, but we're going to need all this to be WAY faster on the real OS.
+  - Also, I feel like the curve is always in the same direction. Maybe that should depend on window position or something.
+- 2026-12-28T09:52Z agent, state: Curved it is. I'm measuring what makes the page slow first, then the curve's direction.
+- 2026-12-28T10:21Z agent, iteration 2: The curve now depends on where the window stands, and the page is much lighter to draw.
+  - A window on the left of the screen curves out to the left, and one on the right curves out to the right. The nearer it is to the side, the more it curves; from the middle it goes straight. It comes back on the same side.
+  - To try it: Files is on the left, Messages in the middle, Videos on the right. You can drag them, and the curve follows. Under The curve, As Before is the path you had, to compare.
+  - What made the page slow: it drew every window from scratch for each frame, and made new pictures of the windows while they moved. The blur was only a small part. Now each window is one finished picture, and a frame takes 9 ms instead of 23, measured off screen.
+  - The desktop doesn't have this problem: there an app's window already is a finished picture, and only that picture moves. Its real speed isn't measured yet. Before this lands I measure it on both real machines, and it has to hold 120 frames a second.
+  - The other three ways are gone from the page.
+  - I checked it in pictures taken off screen, mostly slowed down, and have not seen it in a window at normal speed.
+  - Your turn: is By Side the curve you had in mind, and is it strong enough?
 
 ## Done when
 
@@ -67,3 +78,23 @@ It has to hold 120 pictures a second on the desktop, so each idea says what it c
   - The coordinator's reading of the public records on Pulled In: nothing found still in force, one record not read, not a lawyer's word.
   - Not known: the frame time on a graphics card. Not seen by the agent: the page in a window at normal speed.
 - 2026-12-27T06:09Z The coordinator looked at the films of Curved and Pulled In, taken off screen: there and back, with the window's picture landing in its place in the dock. Both are as the round describes them. At normal speed and in a window: not seen.
+- 2026-12-28T09:04Z priority: high
+- 2026-12-28T09:52Z The owner chose (thread, 2026-12-28T09:51Z): "Let's go with curved for now. But also: this whole preview is REALLY slow, not sure if it's the blur or something else, but we're going to need all this to be WAY faster on the real OS."
+  - And: "Also, I feel like the curve is always in the same direction. Maybe that should depend on window position or something."
+  - Next: measure what makes the page slow, make it fast, and draw the curve by where the window stands and where it goes.
+- 2026-12-28T10:04Z priority: cleared
+- 2026-12-28T10:06Z Measured why the page is slow, off screen at scale 2 on a busy Mac. Only the differences say something.
+  - A changed frame of the page takes 23 ms, where an empty one takes 5.5. So it can't reach 60 pictures a second there.
+  - The three windows drawn in full cost about 6 ms of it, their blurs 3 to 5 ms, the wallpaper's bands 2 ms. The dock and the waiting pictures are the rest.
+  - The same wallpaper and windows as finished pictures, without the blurs: 9 ms.
+  - The film redraws all of it 30 times a second, also when nothing else moves.
+  - On top of that the page makes new pictures of the windows while one is moving: 270 to 420 ms of work for one window.
+  - Next: every window on the page is one picture, made once, at rest and on its way.
+  - The desktop has neither cause: an app's window is one finished picture there.
+- 2026-12-28T10:21Z Iteration 2 posted (ac0d059ad, and main's canvas repair on top): the path bends by where the window stands, and the page is drawn from finished pictures.
+  - The rule: the path leaves the straight line at a right angle, outward, by the window's center: nothing in the middle of the screen, most at its sides. For a 480-point window at the edge that is about 80 points.
+  - The strength is 800. At 1200 a window at the right edge went up to 34 points off the screen on its way back; at 800 it is 10 (25 for a window of 300). The left window bends about as much as in the path the owner chose. The times are as they were.
+  - Measured off screen at scale 2 on a busy Mac, medians: a changed frame of the page 8.9 ms (23.4 before), an empty one 4.8 (5.5 before). Files and Messages are smaller on the new page, so part of the gain may be that. Nothing holds the app's thread while a window moves (up to 171 ms at a time before).
+  - Filmed slowed down and looked at: left, middle and right window, light, full size, called back on its way, all three at once. Found and fixed that way: the film in a window started its way at the wrong size.
+  - Not seen: the page in a window at normal speed. Not measured: anything on the desktop.
+  - Open: the check of one-off motions names two files of this round (the moving window's springs, the dock picture's delay). It did so in round 1 too. They go on its list with the numbers in kit/docs/motion.md once the design is settled.

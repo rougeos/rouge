@@ -5,8 +5,7 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-24
-updated: 2026-12-24T01:19Z
-blocked: The revised artwork is in T775 iteration 4. Waiting for design feedback before checking real file types.
+updated: 2026-12-28T13:01Z
 parent: T775
 ---
 
@@ -64,3 +63,7 @@ Draw original scalable artwork for the file types that Folder Views actually sho
   - All six presets drew in both appearances at 1× and 2× on the matching host. The Home grid crops the row with the SVG and the CSV examples lie below it. Drawings in the art worktree under build/t1126/r4-kinds/draw. No registration change.
 - 2026-12-24T01:19Z Reviewed both CSV entries in a descending List and the SVG entry in an ascending List from the same sample. Signed 68dc1861e locally. Only the three sample assignments changed.
 - 2026-12-24T01:19Z blocked: The revised artwork is in T775 iteration 4. Waiting for design feedback before checking real file types.
+- 2026-12-28T12:58Z unblocked: The approved T775 screen uses the Line folder for now. Test real type recognition independently of the richer artwork in T1907.
+- 2026-12-28T12:59Z started: Integrating live file types and thumbnails with the approved sizes using the current Kit icons. Checking the difference between shipping and comparison artwork.
+- 2026-12-28T13:01Z Only the comparison branch has the Line drawing at all three sizes. Current Kit supports the three drawings and the faint fill.
+  - Using real filename suffixes for file types. Directories, symbolic links and other special entries use their actual kind.

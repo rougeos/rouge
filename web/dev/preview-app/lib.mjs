@@ -2,8 +2,9 @@
 // front-matter & thread parsing, local URL checking, and atomic status.json updates.
 // Runs under plain Node and Electron main with zero external dependencies.
 
-import { mkdirSync, readdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
-import { dirname, join } from "node:path";
+import { createHash } from "node:crypto";
+import { accessSync, constants, mkdirSync, readdirSync, readFileSync, renameSync, statSync, writeFileSync } from "node:fs";
+import { dirname, isAbsolute, join, resolve } from "node:path";
 
 const BRANCH_RE = /^[A-Za-z0-9][A-Za-z0-9._/-]*$/;
 const ROUTE_RE = /^\/[A-Za-z0-9._~/-]*$/;
@@ -50,6 +51,57 @@ export function isValidRoute(route) {
     return false;
   }
   return true;
+}
+
+// Use the same private store as tools/task preview. The task can name a page,
+// but only the local store can select a project to run. Never accept a command.
+export function readPageTarget(tasksDir, taskId) {
+  const store = process.env.TASK_PREVIEW_STORE ||
+    join(dirname(resolve(tasksDir)), "build", "preview", "targets.json");
+  let entry;
+  try {
+    entry = JSON.parse(readFileSync(store, "utf8"))[taskId];
+  } catch (error) {
+    if (error.code !== "ENOENT") {
+      throw new Error("Cannot read the private preview targets file.");
+    }
+  }
+
+  let target;
+  if (entry?.devServer !== undefined) {
+    const { cwd, route = "/" } = entry.devServer ?? {};
+    if (typeof cwd !== "string" || !isAbsolute(cwd) || !isValidRoute(route)) {
+      throw new Error("The page needs an absolute project directory and a local route.");
+    }
+    try {
+      const vite = join(cwd, "node_modules", ".bin", "vite");
+      if (!statSync(vite).isFile()) throw new Error();
+      accessSync(vite, constants.X_OK);
+    } catch {
+      throw new Error("The page project needs an installed Vite executable.");
+    }
+    target = { devServer: { cwd, route } };
+  } else {
+    if (!entry?.url) {
+      throw new Error("No local preview target for this page. Set a URL or devServer in build/preview/targets.json.");
+    }
+    try {
+      if (typeof entry.url !== "string" || !/^https:\/\/[^/]/i.test(entry.url) || /[\s\\]/.test(entry.url)) {
+        throw new Error();
+      }
+      const url = new URL(entry.url);
+      if (url.protocol !== "https:" || !url.hostname || url.username || url.password) {
+        throw new Error();
+      }
+      target = { url: url.href };
+    } catch {
+      throw new Error("The page needs an HTTPS address without credentials or spaces.");
+    }
+  }
+
+  // Reuse a window only for the same target. Keep paths and URLs out of status.json.
+  const pageKey = createHash("sha256").update(JSON.stringify(target)).digest("hex");
+  return { ...target, pageKey };
 }
 
 export function parseWebPreviewValue(value) {

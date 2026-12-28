@@ -5,7 +5,7 @@ status: in-progress
 owner: t642-table-pictures
 area: kit
 created: 2026-12-23
-updated: 2026-12-27T03:38Z
+updated: 2026-12-28T13:02Z
 blocked: the owner sees the taller name shape in Files' round (T775); Apps has d5282ec21
 parent: T775
 preview: canvas kit/t777-grid-main: Icon grid; Icon grid: a selected item (compare); Icon grid: sizes (compare); Icon grid: widths and long names
@@ -73,3 +73,10 @@ Use stable keys and the existing selection and activation conventions. Coordinat
 - 2026-12-27T03:33Z blocked: the owner sees the taller name shape in Files' round (T775); Apps has d5282ec21
 - 2026-12-27T03:38Z Apps compared d5282ec21 with Files' own List: the heights match, 24 pt for one line and 40 for two, at three window widths, in light and dark and at both scales. Clearing the selection moves nothing.
   - It is with the owner as iteration 6 of T775.
+- 2026-12-28T12:56Z The owner, 28 December 2026, in T775 iteration 6 using d5282ec21 on the grid
+  - “Ok that's good. Ship it.”
+  - The height and spacing are approved. Apps will check real folders in T775 with the shared grid.
+- 2026-12-28T12:58Z started
+- 2026-12-28T13:02Z The T775 iteration 6 canvas at d12955fde initializes selectedLook to parts (Icon and name), with separate highlights. The owner approved that 24 pt selected name. Preserve parts if the comparison prop goes away.
+- 2026-12-28T13:02Z The one look of a selected item is "parts": a shape behind the icon and one behind the name, which the owner approved in T775's iteration 6.
+  - The other drawing and the prop `selectedLook` go. Apps is told.

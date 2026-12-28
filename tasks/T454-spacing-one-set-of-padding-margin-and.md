@@ -2,11 +2,10 @@
 id: T454
 title: Spacing: one set of padding, margin and gap values and rules for the library and the apps
 status: in-progress
-owner: spacing agent
+owner: t454-build
 area: kit
 created: 2026-12-22
-updated: 2026-12-27T01:29Z
-waiting: the owner
+updated: 2026-12-28T12:47Z
 preview: canvas kit/t454-spacing: Spacing review: buttons and fields; Spacing review: menu; Spacing review: a select and its list; Spacing review: Files' list; Spacing review: toolbars; Spacing review: panels and dialogs; Spacing review: lists; Spacing review: choices; Spacing review: feedback; Spacing: the recipes
 ---
 
@@ -121,6 +120,8 @@ Lean: 1
   - 2. Menu: does 8 after the icon stay? And should the rows' sides go from 10 to 8 as well, so that a menu's row and a select's are the same? I would do both; it is the third drawing.
   - 3. The select's row and Files' list: good as drawn?
   - 4. You did not mention the toolbars page: 8 pt between the items instead of 10. Is that a yes?
+- 2026-12-28T08:51Z owner: Go for proposed option (6pt).
+- 2026-12-28T09:00Z agent: Settled, and being built: everything as drawn in iteration 6, with 6 above and below in a text area. We read your yes as one for the whole drawing. So also: 8 in menus, after the icon and at the sides; a select's row in the select's own shape; Files' list as drawn; 8 between toolbar items. If you meant the text area alone, say so here.
 
 ## Done when
 
@@ -234,3 +235,17 @@ Lean: 1
   - Dialog at 20. What the owner agreed to says Agreed.
   - Checked: types, structure check, 25 entries drawn at scales 1 and 2 in light and dark. Field, text area, segments, sidebar, list, table, toolbar, code view and Files' list are the library's to the pixel. The open select is too at scale 2 (within 2 of 255); at scale 1 its labels fall on other pixels.
   - Not checked: the preview's own window, the switch pressed, Linux. Toolbars had no answer from the owner and still say Proposed.
+- 2026-12-28T09:00Z assigned: t454-build
+- 2026-12-28T09:01Z started
+- 2026-12-28T09:01Z t454-build started on branch kit/t454-build from main f528fc8d2. Reading the review branch and today's controls before the plan.
+- 2026-12-28T09:15Z Land A on kit/t454-build, pushed: 5f3a19bab (names in the theme, kit/docs/spacing.md, the recipes canvas entry, the check with its list of what is not moved) and 46f7c7573 (field text where a button's is, text area 6, segment labels 8 from the edge). The check was seen red on a p-3.5 put in and on a stale list line. Hosted job gh-52264114128 runs types, npm test and before/after pictures.
+- 2026-12-28T09:24Z Land A: job gh-52264114128 green (types; npm test 2905 pass, 0 fail). Before/after sheet sent to kit-coordinator; the whole run waits for their go. Behaviour parts not run yet.
+- 2026-12-28T09:53Z kit-coordinator looked at the sheet of land A (right) and gave go: the whole kit run of 46f7c7573 (arm64, x86_64, macOS) started. T1612 (dialog line height 19, owner 2026-12-28) assigned to me, to land with the dialogs' spacing.
+- 2026-12-28T09:54Z Family 3 (menu and select) built on kit/t454-menu, 11307ff74 (on top of land A). Hosted job gh-52270413586 runs types, npm test, before/after pictures and the menu behaviour parts. Land A's whole run (52270176801) still going.
+- 2026-12-28T10:43Z Land A handed to the coordinator: 46f7c7573, run 52270176801 passed on arm64, x86_64 and macOS; its UNJUDGED and KNOWN lines are not about spaces. It goes with T1900.
+- 2026-12-28T10:45Z Menus: before/after sheets sent to the coordinator; kit/t454-menu 4072a3bd9 (main merged); whole run started. Dialogs next, on kit/t454-dialog, with T1612.
+- 2026-12-28T10:47Z Dialogs family built on kit/t454-dialog 125915711 with T1612's line of 19 (gaps 10, 14, 18 as in its preview; edge 20). Asked the coordinator whether 14 and 18 stay. Hosted job gh-52278865686 running. Menus' whole run going.
+- 2026-12-28T11:24Z Menus handed to the coordinator: kit/t454-menu 4072a3bd9, run 52278618433 passed on arm64, x86_64 and macOS; dark and menus over color looked at. Lands after land A.
+- 2026-12-28T11:28Z Dialogs with T1612 (10, 12, 20; line 19): hosted job gh-52282066497 green, old sources red; sheets sent to the coordinator; whole run of kit/t454-dialog started.
+- 2026-12-28T12:47Z Branches kit/t454-build (46f7c7573), -menu (4072a3bd9), -dialog (7fddfa5bf) passed their whole runs; -toolbar (8be07a7b1) run 52297802409 running.
+  - Left: land in that order, then list, table and sidebar after T1593.
