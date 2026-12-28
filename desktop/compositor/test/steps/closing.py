@@ -44,9 +44,9 @@ def step(hc, renderer, target, work):
 
     def press_a_window():
         """A press that goes to another client than the piece."""
-        f = next(w["frame"] for w in hc.ask(ctl, {"cmd": "windows"})["windows"] if w["focused"])
+        w = next(w for w in hc.ask(ctl, {"cmd": "windows"})["windows"] if w["focused"])
         for state in ("press", "release"):
-            hc.told_to(ctl, {"cmd": "test_button", "x": f["x"] + f["width"] // 2, "y": f["y"] + f["height"] // 2, "state": state})
+            hc.told_to(ctl, {"cmd": "test_button", "x": w["x"] + 40, "y": w["y"] + 40, "state": state})
         time.sleep(0.2)
 
     def closes(p):
