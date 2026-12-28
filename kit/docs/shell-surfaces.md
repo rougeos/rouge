@@ -511,6 +511,15 @@ Between the states the line says how loud or how bright it is after a key for th
 pill for it is the menu bar's own, `OverlayPill` of `@rouge-kit/shell-menubar/overlayPill`. It is an event,
 which is not answered.
 
+The piece never has the keyboard, so it is told the keys that are for its bar (`watchKeys`; T2219): from Tab at the
+password's field on, the arrows, Tab and Return, until a character is typed, which is the password's again and which
+it is not told. `useBarKeys` has the bar's stops in Tab's order; an item that is to be reached by the keys goes in
+that list. A `Menu` on such a surface takes its keys through `keysTo`, and `hasKeys` draws the ring on its trigger.
+
+What is started there, Sleep, Restart and Shut Down and nothing else, it asks the compositor for (`askToStart`), and
+the state says what became of it (`state.leave`). The desktop's program does it (`watchLeave` and `sayLeaves` of
+`@rouge-kit/shell-feed`; `isAtLock` in `apps/shell-menubar/src/sessionEnd.ts`).
+
 `surfacesHanded()` answers when every surface of the program has given the display server the picture
 of all that was rendered before the call, seen or not. `presentedIn` waits for a picture to be on the
 screen, which one under the cover never is, so it would never answer here. `isHanded` is false when a
