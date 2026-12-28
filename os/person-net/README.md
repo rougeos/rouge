@@ -35,13 +35,16 @@ of Podman's pause process leave the network as it is.
 ## The helper
 
 Its unit keeps every socket of it off the loopback interface, which is the way
-to every address of this computer. The unit also keeps multicast and
-`255.255.255.255` from leaving, which would come back to this computer's
-listeners. At each start the program tries both: only "not permitted" will do,
-or that there is no way there at all, and anything else is no network. A
-broadcast to one home network has an address like any other, and no rule stops
-it: it does not leave because `pasta` never asks the kernel to send one, and
-G35 looks that it stays so.
+to every address of this computer. At each start the program tries it: only "not
+permitted" will do, and anything else is no network.
+
+Nothing that an app sends to many leaves its network, not to this computer and
+not to the home's devices. The program makes the interface that `pasta` takes,
+with a filter: `pasta` is handed only what is sent to its own hardware address,
+which multicast is not. The unit refuses multicast and `255.255.255.255` on the
+line besides, and that too is tried at each start. Both are needed. A broadcast
+is handed to `pasta`, which never asks the kernel to send one; G35 looks that it
+stays so, here and at the other end of the line.
 
 While `pasta` opens the network, for a moment, a process of ours is inside it.
 

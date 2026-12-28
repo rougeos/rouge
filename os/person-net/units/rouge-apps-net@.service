@@ -17,9 +17,8 @@ RestartSec=1
 # The program looks that this and the next hold at each start, and else gives
 # no network.
 RestrictNetworkInterfaces=~lo
-# Nor multicast and broadcast, which come back to who listens on this computer
-# by the interface they are sent on. (The broadcast of a home network has an
-# address like any other: pasta never asks the kernel to send one.)
+# Nor do multicast and broadcast leave by the line. The program's filter on the
+# apps' side goes with it: both are needed.
 IPAddressDeny=224.0.0.0/4 255.255.255.255 ff00::/8
 # What one person's traffic may take (os/person-net/README.md).
 MemoryHigh=384M

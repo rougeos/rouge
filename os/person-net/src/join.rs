@@ -132,7 +132,10 @@ fn kept_off(to: SocketAddr) -> Res<()> {
 /// A process of ours in H that holds the network open until pasta has it.
 /// pasta closes what it inherits and opens the network's path after it has
 /// joined H, from where it may look into a process that is in H, not into
-/// this one. It ends once pasta's interface is there.
+/// this one. It makes the interface that pasta takes, and ends once it has.
+///
+/// pasta is handed nothing that is sent to a group. The unit's rule against it
+/// is the other half: both are needed.
 fn keeper(ns: &Namespaces, holder: &UnixStream) -> Res<Child> {
     let mut child = Child::new(|line| {
         sys::setns(&ns.user, libc::CLONE_NEWUSER)?;
@@ -141,17 +144,23 @@ fn keeper(ns: &Namespaces, holder: &UnixStream) -> Res<Child> {
         }
         sys::setns(&ns.net, libc::CLONE_NEWNET)?;
         sys::open_to_look();
+        // Broadcast and the third are how the two addresses of pasta's side
+        // are asked for.
+        sys::tap(INSIDE, &[PASTA, [0xff; 6], [0x33, 0x33, 0xff, 0, 0, 2]])?;
         say(line, b"k")?;
-        while unsafe { libc::if_nametoindex(INSIDE.as_ptr()) } == 0 && sys::poll(&[(line.as_raw_fd(), libc::POLLIN)], 50)?[0] == 0 {}
+        while sys::link_flags(INSIDE, 0)? & libc::IFF_RUNNING == 0 && sys::poll(&[(line.as_raw_fd(), libc::POLLIN)], 50)?[0] == 0 {}
         Ok(())
     })?;
-    hear::<1>(&mut child.line).map_err(|_| "no way into the person's namespace")?;
+    hear::<1>(&mut child.line).map_err(|_| "no way into the person's network, or no interface there")?;
     Ok(child)
 }
 
 /// The network's interface inside, whatever the computer's is called, and
 /// when it has none.
 const INSIDE: &std::ffi::CStr = c"eth0";
+
+/// The hardware address of pasta's side of it, pasta's own default.
+const PASTA: [u8; 6] = [0x9a, 0x55, 0x9a, 0x55, 0x9a, 0x55];
 
 /// The helper: pasta, between the person's network and the computer's. Its
 /// unit keeps every socket of it off the interface that all traffic to this
@@ -184,6 +193,10 @@ pub fn helper() -> Res<()> {
         // (RFC 7335), and a private IPv6.
         .args(["-a", "192.0.0.2", "-n", "29", "-g", "192.0.0.1"])
         .args(["-a", "fd5a:7f2c:9b1e::15", "-g", "fe80::2"])
+        // Its side keeps its hardware address, also when a device at home has
+        // one of these two addresses: else pasta takes over that device's.
+        .args(["-M", &PASTA.map(|b| format!("{b:02x}")).join(":")])
+        .args(["--map-guest-addr", "192.0.0.1", "--map-guest-addr", "fe80::2"])
         .arg("--userns")
         .arg(format!("/proc/{}/fd/{}", std::process::id(), ns.user.as_raw_fd()))
         .arg("--netns")

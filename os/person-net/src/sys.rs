@@ -1,5 +1,6 @@
 //! The few calls of the kernel's that std has no word for.
 
+use std::ffi::CStr;
 use std::fs::File;
 use std::io::{self, Read, Write};
 use std::net::{SocketAddrV4, TcpStream};
@@ -296,4 +297,50 @@ pub fn user_name(uid: u32) -> Res<Option<String>> {
             e => Err(format!("the account {uid}: {}", io::Error::from_raw_os_error(e))),
         }
     }
+}
+
+fn link(name: &CStr) -> libc::ifreq {
+    let mut req: libc::ifreq = unsafe { std::mem::zeroed() };
+    for (to, from) in req.ifr_name.iter_mut().zip(name.to_bytes()) {
+        *to = *from as _;
+    }
+    req
+}
+
+/// The flags of an interface of the network that this process is in, after
+/// ADD is set too.
+pub fn link_flags(name: &CStr, add: libc::c_int) -> Res<libc::c_int> {
+    let s = std::net::UdpSocket::bind("0.0.0.0:0").map_err(|e| format!("socket: {e}"))?;
+    let mut req = link(name);
+    unsafe {
+        ok("SIOCGIFFLAGS", libc::ioctl(s.as_raw_fd(), libc::SIOCGIFFLAGS as _, &mut req) as i64)?;
+        req.ifr_ifru.ifru_flags |= add as libc::c_short;
+        if add != 0 {
+            ok("SIOCSIFFLAGS", libc::ioctl(s.as_raw_fd(), libc::SIOCSIFFLAGS as _, &req) as i64)?;
+        }
+        Ok(req.ifr_ifru.ifru_flags.into())
+    }
+}
+
+/// A new interface NAME, in place of one that was left, for a program that
+/// takes it later: that one is handed only what is sent to the hardware
+/// addresses TO. Group 1 of this user namespace and who has the right over
+/// its network may take it.
+pub fn tap(name: &CStr, to: &[[u8; 6]]) -> Res<()> {
+    let mut only = [0, to.len() as u16].map(u16::to_ne_bytes).concat();
+    only.extend(to.concat());
+    let mut req = link(name);
+    req.ifr_ifru.ifru_flags = (libc::IFF_TAP | libc::IFF_NO_PI) as _;
+    for stays in [0, 1] {
+        let tun = File::options().read(true).write(true).open("/dev/net/tun").map_err(|e| format!("/dev/net/tun: {e}"))?;
+        let fd = tun.as_raw_fd();
+        unsafe {
+            ok("TUNSETIFF", libc::ioctl(fd, libc::TUNSETIFF as _, &mut req) as i64)?;
+            ok("TUNSETTXFILTER", libc::ioctl(fd, libc::TUNSETTXFILTER as _, only.as_ptr()) as i64)?;
+            // Refused where the person has no subordinate numbers.
+            libc::ioctl(fd, libc::TUNSETGROUP as _, 1);
+            ok("TUNSETPERSIST", libc::ioctl(fd, libc::TUNSETPERSIST as _, stays) as i64)?;
+        }
+    }
+    Ok(())
 }

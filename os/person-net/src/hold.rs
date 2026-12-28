@@ -95,7 +95,7 @@ fn in_h(main: &mut UnixStream, uid: u32, gid: u32) -> Res<()> {
     ok("mount", unsafe {
         libc::mount(std::ptr::null(), c"/".as_ptr(), std::ptr::null(), libc::MS_REC | libc::MS_SLAVE, std::ptr::null())
     } as i64)?;
-    loopback_up()?;
+    sys::link_flags(c"lo", libc::IFF_UP)?;
     // A new network lets nobody ping. The person's own group may, as on any
     // computer.
     std::fs::write("/proc/sys/net/ipv4/ping_group_range", "0 0").map_err(|e| format!("ping_group_range: {e}"))?;
@@ -111,20 +111,6 @@ fn in_h(main: &mut UnixStream, uid: u32, gid: u32) -> Res<()> {
     hear::<1>(&mut m.line)?;
     say(main, &m.pid.to_le_bytes())?;
     stay(main)
-}
-
-/// Turns the loopback interface of this network on.
-fn loopback_up() -> Res<()> {
-    let s = UdpSocket::bind("0.0.0.0:0").map_err(|e| format!("socket: {e}"))?;
-    unsafe {
-        let mut req: libc::ifreq = std::mem::zeroed();
-        req.ifr_name[0] = b'l' as _;
-        req.ifr_name[1] = b'o' as _;
-        ok("SIOCGIFFLAGS", libc::ioctl(s.as_raw_fd(), libc::SIOCGIFFLAGS as _, &mut req) as i64)?;
-        req.ifr_ifru.ifru_flags |= libc::IFF_UP as libc::c_short;
-        ok("SIOCSIFFLAGS", libc::ioctl(s.as_raw_fd(), libc::SIOCSIFFLAGS as _, &req) as i64)?;
-    }
-    Ok(())
 }
 
 /// A new network. Both processes end here; what is open stays.

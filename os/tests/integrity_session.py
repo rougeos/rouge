@@ -2271,7 +2271,7 @@ def t_person_net():
     title = "A person's apps and containers have a network of their own"
     crit = ("Two signed-in people each have one. From a sandboxed app with the right to use the network: outside is "
             "reached over IPv4 and IPv6, TCP and UDP, by a datagram larger than a packet too; no address of this computer is, nor the other person's "
-            "listeners, over TCP, UDP (alone or to many) or by an echo; two apps of one person reach each other; names "
+            "listeners, over TCP, UDP (alone or to many) or by an echo, and nothing sent to many leaves by the line; two apps of one person reach each other; names "
             "the computer knows are answered, and by the forwarder over UDP and TCP one that only a resolver outside "
             "knows; one app runs across the network's coming, going and changing, with a long transfer unchanged; neither the "
             "app nor a child it has made by the portal's Spawn can change an address, a route or a rule. A container "

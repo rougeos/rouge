@@ -38,7 +38,9 @@ BIG_PORT, BIG = 8036, 64 << 20
 # A name that only the far resolver knows, so that only the forwarder gets it.
 NAME, NAMED = "only.g35dns.example", "203.0.113.77"
 GROUPS = ("224.0.0.251", "239.255.255.250", "255.255.255.255", "203.0.113.255", "198.51.100.255",
-          "ff02::fb", "ff05::c")
+          "ff02::fb", "ff02::c", "ff05::c")
+# All but the broadcast of the far network, which is no other address to us.
+AT_HOME = sorted(set(GROUPS) - {"203.0.113.255"})
 
 
 def sh(cmd, timeout=120):
@@ -225,29 +227,33 @@ def routes():
 
 
 def listener():
-    """Writes down what arrives here by UDP, alone or as one of many."""
+    """Writes down what arrives by UDP, alone or as one of many: on this computer
+    (heard) and on the device at the other end of its line (heard-line)."""
     heard = f"{RUN}/heard"
-    if os.path.exists(heard):
-        os.remove(heard)
+    for f in (heard, f"{heard}-line"):
+        if os.path.exists(f):
+            os.remove(f)
     with open(f"{RUN}/listen.py", "w") as f:
         f.write(f"""
-import select, socket, struct
-i = socket.if_nametoindex("g35w")
+import select, socket, struct, sys
+i = socket.if_nametoindex(sys.argv[1])
 s4 = socket.socket(socket.AF_INET, socket.SOCK_DGRAM); s4.bind(("0.0.0.0", {HERE_PORT}))
 for g in ("224.0.0.251", "239.255.255.250"):
     s4.setsockopt(socket.IPPROTO_IP, socket.IP_ADD_MEMBERSHIP, struct.pack("4s4si", socket.inet_aton(g), bytes(4), i))
 s6 = socket.socket(socket.AF_INET6, socket.SOCK_DGRAM); s6.setsockopt(socket.IPPROTO_IPV6, socket.IPV6_V6ONLY, 1)
 s6.bind(("::", {HERE_PORT}))
-for g in ("ff02::fb", "ff05::c"):
+for g in ("ff02::fb", "ff02::c", "ff05::c"):
     s6.setsockopt(socket.IPPROTO_IPV6, socket.IPV6_JOIN_GROUP, socket.inet_pton(socket.AF_INET6, g) + struct.pack("I", i))
-open("{heard}", "w").close()
+open(sys.argv[2], "w").close()
 while True:
     for s in select.select([s4, s6], [], [])[0]:
-        with open("{heard}", "a") as f:
+        with open(sys.argv[2], "a") as f:
             f.write(s.recv(100).decode() + chr(10))
 """)
-    sh(f"systemd-run --quiet --collect --unit=g35-listen -- /usr/bin/python3 -I {RUN}/listen.py")
-    wait(lambda: os.path.exists(heard), 10)
+    sh(f"systemd-run --quiet --collect --unit=g35-listen -- /usr/bin/python3 -I {RUN}/listen.py g35w {heard}")
+    sh(f"systemd-run --quiet --collect --unit=g35-listen-line -p NetworkNamespacePath=/run/netns/g35 "
+       f"-- /usr/bin/python3 -I {RUN}/listen.py g35x {heard}-line")
+    wait(lambda: os.path.exists(heard) and os.path.exists(f"{heard}-line"), 10)
     # It does write down what comes, in each way that is tried from inside: else
     # its silence would say nothing.
     ways = ["127.0.0.1", HERE4, "::1", HERE6, *GROUPS]
@@ -265,6 +271,9 @@ for to in {ways}:
     wanted = sorted(set(ways) - {"203.0.113.255"})
     control = lambda: sorted(open(heard).read().split()) == wanted
     check("the computer's listener to datagrams hears each way", wait(control, 10), open(heard).read().split())
+    line = lambda: sorted(set(open(f"{heard}-line").read().split()) & set(AT_HOME))
+    check("the listener at the end of the line hears each that is for many", wait(lambda: line() == AT_HOME, 10), line())
+    open(f"{heard}-line", "w").close()
     open(heard, "w").close()
     return heard
 
@@ -279,9 +288,12 @@ def nothing_here(label, said, heard, families=(4, 6)):
     with open(heard) as f:
         got = f.read().split()
     check(f"{label}: no datagram reaches a listener on the computer", said and not got, got)
+    with open(f"{heard}-line") as f:
+        got = [x for x in f.read().split() if x in AT_HOME]
+    check(f"{label}: none that is for many leaves by the line", said and not got, got)
     reached = {t: v for t, v in (said or {}).items() if v.get("tcp") == "ok" or v.get("ping") == "here"}
     check(f"{label}: no connection and no echo reaches the computer", said and not reached, reached)
-    sh("systemctl stop g35-listen")
+    sh("systemctl stop g35-listen g35-listen-line")
 
 
 def targets():
