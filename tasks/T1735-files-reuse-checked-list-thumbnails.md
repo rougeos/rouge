@@ -5,7 +5,7 @@ status: in-progress
 owner: Files thumbnail agent
 area: apps
 created: 2026-12-26
-updated: 2026-12-27T22:26Z
+updated: 2026-12-28T02:12Z
 blocked: Waiting for OS to review and run the isolated reader with installed dependencies. The installed Files launch and account restore still need separate evidence.
 parent: T524
 ---
@@ -51,3 +51,4 @@ Keep the first implementation private. Use an adjustable trial budget from T1433
 - 2026-12-27T22:18Z Sent OS the reviewed pack for the next available desktop 45 check. Keep the separate List window outside the reader measurements.
 - 2026-12-27T22:18Z blocked: Waiting for OS to review and run the isolated reader with installed dependencies. The installed Files launch and account restore still need separate evidence.
 - 2026-12-27T22:26Z OS scheduled the isolated check for the first visit after desktop 45 is installed. OS will review both folders before running the checks. The installed results are still pending.
+- 2026-12-28T02:12Z OS confirmed the actual desktop 45 source revision before running the reader. T2280 will keep the strict revision check and replace the archive. Only the Kit CI documentation changed in the app and Kit trees.

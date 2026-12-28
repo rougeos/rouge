@@ -5,7 +5,7 @@ status: in-progress
 owner: apps coordinator
 area: apps
 created: 2026-12-22
-updated: 2026-12-28T01:59Z
+updated: 2026-12-28T02:06Z
 blocked: Waiting for Kit to provide the proposed WebPage lifetime and navigation state through the supported sandboxed web view. The summary in T1658 is on main.
 parent: T118
 ---
@@ -98,3 +98,4 @@ Use Kit’s Chromium web view and plan for Linux, macOS and Windows (D69). Confi
 - 2026-12-28T01:49Z OS started T1662 for shared engine delivery. The first extension is for testing only. T2275 tracks how Software describes the need to reopen a browser using the previous build. T2276 prepares the link and Back check for the isolated Mac.
 - 2026-12-28T01:54Z T2276 prepared the two local pages and expected navigation states for Apple silicon. The regular Mac module lacks the web feature. The isolated trial needs the demo, web module and separate engine built together. Kit has the request.
 - 2026-12-28T01:59Z Kit confirmed the isolated Mac and the hosted Mac as options for a trial. Waiting for the T2054 launch procedure. The separate Mac engine is still on a review branch.
+- 2026-12-28T02:06Z Kit started the first hosted Mac demo trial in run 52206981733. Earlier Mac checks used the measuring program without React. This trial uses two local pages, a link click and the demo’s Back button. The result and launch instructions are pending.
