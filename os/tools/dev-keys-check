@@ -13,6 +13,8 @@ set -euo pipefail
 [ $# = 1 ] || { echo "usage: os/tools/dev-keys-check DIR" >&2; exit 2; }
 d=$(realpath "$1")
 here=$(dirname "$(realpath "$0")")
+grep -q '^def certify' "$here/dev-publish" \
+  || { echo "dev-keys-check: this checkout's dev-publish does not sign with a certificate yet (T2294, the move)" >&2; exit 1; }
 judge=${SKOPEO_IMAGE:-ghcr.io/rougeos/rouge-dev:latest}
 registry=docker.io/library/registry:2.8.3@sha256:a3d8aaa63ed8681a604f1dea0aa03f100d5895b6a58ace528858a7b332415373
 w=$d/check

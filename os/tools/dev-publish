@@ -414,7 +414,8 @@ def sign(ref, commit, key, certificate, digests):
         finally:
             if not local(ref):
                 subprocess.run(["skopeo", "logout", host], capture_output=True)
-        for one in [before] + [m["digest"] for m in doc.get("manifests", [])]:
+        # The index last: it is signed once every image it names is.
+        for one in [m["digest"] for m in doc.get("manifests", [])] + [before]:
             certify(ref, one, os.path.join(once, "key.pub"), key, issued, d)
     after = read_back(lambda: Registry(ref).manifest(commit)[0], Registry(ref).manifest(before)[0], f"{ref}:{commit}")
     print(f"signed {ref}:{commit} @ {after}" + ("" if len(digests) == 1 else ", the index and its images"))
@@ -459,7 +460,7 @@ def index_signed(ref, digest, roots, email, folder):
         certificate = os.path.join(folder, "certificate.pem")
         with open(certificate, "w") as f:
             f.write(notes.get(CERTIFICATE, ""))
-        issued = subprocess.run(["openssl", "verify", "-purpose", "any", "-CAfile", roots, certificate], capture_output=True)
+        issued = subprocess.run(["openssl", "verify", "-purpose", "any", "-no-CApath", "-no-CAstore", "-CAfile", roots, certificate], capture_output=True)
         names = subprocess.run(["openssl", "x509", "-in", certificate, "-noout", "-email"], capture_output=True, text=True)
         public = os.path.join(folder, "certificate.pub")
         with open(public, "w") as f:
@@ -512,7 +513,7 @@ def verify(ref, digest, stand_in=None):
                      os.path.join(out, "registries.d"), "copy", "-q", "--retry-times", "3", *tls,
                      f"docker://{ref}@{child}", f"dir:{out}/taken", what=f"{ref}@{child} is refused")
                 print(f"{ref}@{child}: taken with the image's policy")
-                if n == 0 and not one_image:
+                if not one_image:
                     index_signed(ref, digest, roots, pki["subjectEmail"], out)
                     print(f"{ref}@{digest}: the index is signed with a key of the image's roots")
             finally:
