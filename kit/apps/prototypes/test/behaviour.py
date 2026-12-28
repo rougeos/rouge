@@ -747,12 +747,11 @@ def header_checks(a):
     first_top = rows[0]["bounds"][1] - lt if rows else None
     end = knob_at(a, "messages-thread", "end")
     rows = rows_now()
-    # The last row ends 12 pt above the field (the thread's bottom content inset).
-    last_end = rows[-1]["bounds"][1] + rows[-1]["bounds"][3] - lt if rows else None
     check("messages.thread-bar-starts-with-first-row", top is not None and first_top is not None and abs(top[0] - first_top) <= 1,
           {"knob": top, "first_row_top": first_top, "header": hb[3]})
-    check("messages.thread-bar-ends-with-last-row", end is not None and last_end is not None and abs(end[1] - last_end) <= 1.5,
-          {"knob": end, "last_row_end": last_end, "list": lb[3]})
+    # Nothing lies over the thread's bottom content inset (the field stands below it), so the
+    # inset moves the bar's end nowhere (T2336).
+    check("messages.thread-bar-ends-at-the-list", end is not None and abs(end[1] - lb[3]) <= 1.5, {"knob": end, "list": lb[3]})
     # The conversation list is the window's sidebar (List's isInSidebar, T691): its first row 3 pt
     # under its top, as in any List; its last row's bottom on the content card's bottom line, the
     # toolbar inset (8) above the list's own; and its bar 2 pt inside both, as the Sidebar's (T298).
@@ -2302,7 +2301,7 @@ def standard(name):
     """A standard motion's seconds, as its class declares them (packages/style/utilities.css): each
     is a spring with no bounce (D229), which is what `edge_verdict` judges."""
     src = open(os.path.join(KIT, "packages", "style", "utilities.css")).read()
-    seconds, bounce = re.search(r"@utility %s \{ --ui-spring: ([0-9.]+) ([0-9.]+); \}" % re.escape(name), src).groups()
+    seconds, bounce = re.search(r"@utility %s \{ --ui-spring: ([0-9.]+) ([0-9.]+)(?: travel)?; \}" % re.escape(name), src).groups()
     assert float(bounce) == 0, f"{name} has a bounce of {bounce}: this verdict judges a spring with none (T553)"
     return float(seconds)
 

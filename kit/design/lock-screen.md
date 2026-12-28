@@ -166,6 +166,8 @@ Could not find (left as estimates above or open): Apple's published sizes for th
 
 ## 4. Our candidates, in the canvas
 
+The look that was settled (layout D over the gold) is a package, `kit/packages/lock-look`, which the lock program, the first-start setup and the prototypes draw with: the bar, the time and the date, the person, the line under the field, the gold, where they stand, and the move into the desktop and back. It holds no words, no password and nothing of the computer.
+
 Under Prototypes / Desktop, from `kit/apps/prototypes/lock-screen/` (one component a file; the entries in `lockScreen.canvas.tsx`):
 
 | Entry | What it shows |
@@ -223,7 +225,7 @@ Built as a fourth layout, D, and the live entry opens on it; A, B and C are one 
 
 A design round of 32 iterations in the live entry, "Lock screen (compare)", which opens on this design. The owner, 2026-12-23: "Much better. I think we're good for this iteration. Ship it." Where it differs from the trial above, this is what holds. The owner's words for each part are in T310's log.
 
-- **The layout.** One person in the middle, the person and the field centered in the space under the time; "Signed in" under the field, so that no gap is left for a person who is not. The screen's corners are rounded at 16 pt.
+- **The layout.** One person, with the field, at the bottom of the screen: the line under the field ends a tenth of the height above the lower edge, as the time starts a tenth below the upper one (T1618, below). On a display too low for both, the space under the block gives way first, then the time; the controls are never covered. "Signed in" under the field, so that no gap is left for a person who is not. The screen's corners are rounded at 16 pt.
 - **The top right.** The people's pictures are out of the bar, to its left, everyone among them with the chosen one marked; the bar and the pictures are 32 pt tall. The bar holds the battery, then buttons: Wi-Fi with a menu of networks, accessibility, the keyboard layout and power.
 - **The background** is the gold in the person's color, its light in shafts, at medium density. A person can have their own wallpaper instead, sharp or blurred. One background goes into another in 600 ms, both blurred by 12 pt in the middle; a color into another in 0.6 s.
 - **The time over the gold** is drawn by the scene: tint 0.6, shade 0.1, light 0.7, glow 2, contrast 1.5 (`docs/scenes.md`). That is below the 4.5:1 this file asked for before, by the owner's choice: "Time text is still too white, we don't see enough the interaction with the elements." Its digits roll as the minute changes.
@@ -234,7 +236,9 @@ A design round of 32 iterations in the live entry, "Lock screen (compare)", whic
 
 What the two moves cost, off screen on the owner's laptop at 1440 by 900 and scale 2, the machine busy with other work (medians, 2026-12-23, two rounds in turn with the older way, on the renderer's pin of that day): signing in 34 ms a frame, against 47 drawn again at every size; locking 37 against 48. In a window neither was measured. About half of the processor's part that is left goes to the desktop's windows, which are drawn again though nothing in them changes.
 
-Checked by `apps/prototypes/test/lock_screen.py`, without a GPU: the bar, the people, their names and the keyboard's way through them; the clock's digits inside the box the scene draws the time from, frame by frame through a roll; the dots that stay in the field until the answer is there, and the refusal that empties it; signing in and locking again in the live entry, over the gold and over a wallpaper, with the field empty and focused while the flakes glide, also when the lock comes while the sign-in still moves. Not checked, and the owner's judgment: how the moves look, and a digit cut in the middle of its roll in the time the scene draws.
+**The prompt's place (T1618, 2026-12-26).** Until then the person and the field were centered in the space under the time, as the owner had asked at 1440 by 900. Both places were then shown at the sizes of a laptop, a 24, 27 and 32 inch and an ultrawide display (the entry "Login screen: larger displays (compare)"). The owner: "Let's do the bottom option. Downside on large screen is that changing user is far away. But let's go with this for now. We'll tweak when it gets some use." So the other people's pictures stay at the top right, far from the field on a large display, to be looked at again after some use.
+
+Checked by `apps/prototypes/test/lock_screen.py`, without a GPU: the prompt's place, the bar, the people, their names and the keyboard's way through them; the clock's digits inside the box the scene draws the time from, frame by frame through a roll; the dots that stay in the field until the answer is there, and the refusal that empties it; signing in and locking again in the live entry, over the gold and over a wallpaper, with the field empty and focused while the flakes glide, also when the lock comes while the sign-in still moves. Not checked, and the owner's judgment: how the moves look, and a digit cut in the middle of its roll in the time the scene draws.
 
 ## 5. The animated backgrounds
 

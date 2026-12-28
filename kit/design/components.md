@@ -16,7 +16,7 @@ Components are ordered by how much the others depend on them. The proposed build
 
 ### 0.2 Text
 
-Not a component in the reference (it uses plain text nodes), but every component assumes: the 13 / 16 default, translucent primary ink, no selection unless opted in, truncation with an ellipsis on one line, the 0.5 px optical lift for single-line labels in controls.
+Not a component in the reference (it uses plain text nodes), but every component assumes: the 13 / 16 default, translucent primary ink, no selection unless opted in, on one line, a fade at the end of a text that does not fit (T1626; a file name keeps its end with a cut in the middle), the 0.5 px optical lift for single-line labels in controls.
 
 ### 0.3 Icon
 
@@ -35,7 +35,7 @@ Not a component in the reference (it uses plain text nodes), but every component
 
 - **Anatomy:** one pressable box, a row with its content centred.
 - **Look it adds:** the arrow cursor; no outline; a 2 px `focus-ring` on keyboard focus only.
-- **States:** disabled takes no input (and the variants fade it); pressed state exposed for toggle buttons; an "open" state when it triggers a popup that is open.
+- **States:** disabled takes no input (and the variants fade it); pressed state exposed for toggle buttons; an "open" state when it triggers a popup that is open. A click is seen however short: the pressed look stays at least 80 ms from the press, with no fade, and the action is not held back (the owner, 2026-12-26, T1592). A switch, a checkbox, a radio button, a segment and a sidebar row show their click already and hold nothing.
 - **Behaviour:** activates on pointer release inside, Enter and Space; submits a form when typed as submit. When it triggers a popup, the popup's behaviour is merged onto it (open state, the id of what it controls, its handlers): the trigger is any button, not a special component. In the reference this composition is done by cloning the element with extra props; in ours a trigger is a role the core gives an element.
 - **Accessibility:** role button; name from its text or its label; description; pressed (for toggles); key shortcuts (the command's shortcut, announced); expanded and controls (when a trigger).
 - **Leans on:** the headless button (consistent activation including disabled-but-focusable handling) and the browser's focus-visible heuristic.
@@ -129,7 +129,7 @@ Not a component in the reference (it uses plain text nodes), but every component
 **For:** multi-line entry: messages, descriptions.
 
 - **Anatomy:** the field alone, unframed (the caller's container frames it), or framed: `surface-2`, 1 px `line-0` border, radius 10, 8 px by 6 px padding; the frame turns `line-3` while the field inside has focus.
-- **Look:** transparent, borderless, primary text, secondary placeholder (T862); 13 / 16 (`regular`) or 14 / 17 (`large`, default); 8 px right padding for the scroll bar; no resize grip; horizontal overflow hidden.
+- **Look:** transparent, borderless, primary text, secondary placeholder (T862); 13 / 16 (`regular` and `large`, the default); 8 px right padding for the scroll bar; no resize grip; horizontal overflow hidden.
 - **Variants:** `base`, `primary` (accent caret).
 - **Sizing:** grows with its content between a minimum and maximum number of lines (1 and 16 by default), then scrolls; the bounds fall on whole lines.
 - **Behaviour:** submit on Enter with Shift+Enter for a new line, or on Mod+Enter, by a user setting; paste can be intercepted (for pasted files and images); maximum length; autofocus.
@@ -184,7 +184,8 @@ Not a component in the reference (it uses plain text nodes), but every component
   - Hovering highlights; moving off the popup clears the highlight.
   - Escape, an outside press, or Tab closes it.
   - Focus moves into the popup on open and returns on close (see Focus restoration below).
-- **Accessibility:** trigger has a menu pop-up, expanded, controls; popup role menu; items role menu item, disabled; groups role group labelled by their label.
+- **Accessibility:** trigger has a menu pop-up, expanded, controls; popup role menu; items role menu item, disabled; a group's label describes each of its rows (no group element between: VoiceOver's press does not reach a row in one, T1058, T1912).
+- **Switch row (ours, T1897; the owner, 2026-12-28: "Let's have a toggle like macOS to turn on/off"):** a row whose label, heavier, heads what stands below it, with a switch at its end. A press, Space or Return turns it and the menu stays open; the pointer does not light it; for assistive tools it is a switch with its state. Rows right under it without an icon begin where its label does, up to the next separator. It has no icon, shortcut, check or submenu. The system's menu on macOS shows it as a checked item.
 - **Submenus (ours):** open 200 ms after their item is highlighted, their first row on the item, 4 px over the menu's edge (the owner, 2026-12-21, T337, replacing T125's 1 px of space; AppKit overlaps 5 px).
 - **Menu bar (ours, T125):** a row of titles each opening its menu. While one is open, the pointer on another title opens that menu in its place with no press, and Left and Right move to the menu before or after, as on a Mac; a press on the open menu's title closes it; with none open, the pointer over the titles opens nothing.
 - **Not in the reference:** separators, submenus, checkbox and radio items, a context menu (the reference uses the operating system's native context menu). A desktop library needs them (inventory.md).
@@ -209,11 +210,11 @@ Not a component in the reference (it uses plain text nodes), but every component
 - **Parts:** dialog, wide dialog, bare dialog (no chrome, for previews), title, description, body, error, actions, cancel button, OK and cancel buttons.
 - **Scrim:** `scrim` over the window.
 - **Popup:** centred in the window; `surface-1` (dark: `surface-2`) with solid text; 0.5 px `line-2` border; radius 20; `shadow-dialog`; 384 px wide (wide: 512), never wider than the window less 32 px; 16 px sides and bottom, 14 px top.
-- **Title:** 20 / 28 semibold, one line, cut at its end if too long (never wrapped). **Description:** secondary 14 / 20, 8 px below. **Body:** a column 12 px below, 8 px gaps. **Error:** danger 13 px, announced. **Actions:** a right-aligned row 16 px below, 8 px gaps, large buttons: Cancel (`base`) then OK (`primary`, the inverse); labels default to "Cancel" and "OK"; either can be disabled.
+- **Title:** 20 / 28 semibold, one line, cut at its end if too long (never wrapped). **Description:** secondary 13 / 16, 8 px below. **Body:** a column 12 px below, 8 px gaps. **Error:** danger 13 px, announced. **Actions:** a right-aligned row 16 px below, 8 px gaps, large buttons: Cancel (`base`) then OK (`primary`, the inverse); labels default to "Cancel" and "OK"; either can be disabled.
 - **A second choice** (ours, T1664): at the left end of the actions, Cancel and the default together at the right, as in "Don't Save … Cancel, Save". In a row too narrow for the three it has a line of its own above, at the left. Keep its label short, about what fits on one line in German: a longer one is cut at its end, and only its accessible name is whole. Cancel and the default do not stack (a fault of the layout engine), so their two labels together must fit the row. A `base` button, also beside a destructive action, and never the default: it has no key but its place in the Tab order (second choice, Cancel, default), and the focus at the opening stays where it is without it. Held by `test/dialog_choice.py`.
 - **A low window** (ours, T860): the panel is never taller than the window less 16 px above and below. The title and the actions keep their places; the description and the body between them scroll as one, with the overlay scroll bar, and fade at an end where there is more (none at rest at an end, so a dialog that fits has no fade). A control the keyboard reaches, or that asks for the focus at the opening, comes into view. Else the dialog opens at its first line, and if the control that would get the focus is out of view there (below a long text, or the chosen option of many), the scrolling part has the focus, with the shared ring inside its edges after a key: Space scrolls, Tab goes to the control. With the focus on one of the actions, the arrows, Page keys, Home and End scroll that part, and nothing behind the dialog; Space presses the action. Held by `test/dialog_height.py`.
 - **Two guidelines** (the owner, 2026-12-21, T286: "in dialogs (not small popovers), let's use the large controls. Also, let's have the title stay on one line (fixed), and let's have the variable part (e.g. file name) be in the description."):
-  - **Large controls.** Every control in a dialog that is given no size is large (28 pt, 14 pt text): the dialog's own buttons and whatever an app puts in its body (fields, selects, checkboxes, radio groups, segmented controls, switches' rows, sliders, text areas, further buttons). A size written on a control wins. A popover keeps the regular size, a popover opened from inside a dialog too; menus, toolbars and a window's content are unchanged. In code: one context for the size a control takes when given none (`ControlSizeContext`, `scale.ts`), set by the dialog to large, by a toolbar to the window's toolbar size and by a popover back to regular.
+  - **Large controls.** Every control in a dialog that is given no size is large (28 pt, 13 pt text): the dialog's own buttons and whatever an app puts in its body (fields, selects, checkboxes, radio groups, segmented controls, switches' rows, sliders, text areas, further buttons). A size written on a control wins. A popover keeps the regular size, a popover opened from inside a dialog too; menus, toolbars and a window's content are unchanged. In code: one context for the size a control takes when given none (`ControlSizeContext`, `scale.ts`), set by the dialog to large, by a toolbar to the window's toolbar size and by a popover back to regular.
   - **A fixed title, the variable in the description.** The title is a short fixed phrase with no variable in it (no file name, count or person), so that it is the same length in every use and translates as one message; what is acted on goes in the description. The title is one line: an app that passes one too long sees it cut at its end, and the whole title is still the dialog's accessible name. Ours, before and after:
 
     | Before (title) | After (title / description) |
@@ -288,10 +289,12 @@ Shared by menus, selects and dialogs. When a popup closes, focus goes back to th
 
 ## 20. Spinner and loading indicators
 
-- **Spinner:** a circular loader icon turning once a second, in the current colour (14 to 18 px).
+- **Spinner** (`Spinner`, T1609, the owner's choice of four designs): a whole ring at 20% and an arc of 115 degrees with round ends, one turn in 0.96 s at an even speed, the pointer's ring without its disc. 12, 16 (the default), 20 or 32 pt, the line heavier where it is small. In the color of the text around it, or the accent; over a window that does not answer, 32 pt in white on the window dimmed to 65%. It appears 0.3 s after it is asked for, so that something quick shows none. With reduced motion the arc fades in place every 2 s. A design with a soft tail (a comet) was liked for its look and not taken; its drawing is kept on the branch `kit/t1609-spinner`, commit f4269da57.
 - **Shimmer text:** text whose fill is swept by a lighter band (40% of the ink) every 1.4 s; plain text under reduced motion.
 - **Activity dots:** dots that pulse in a wave (opacity 15% to 82%, 650 ms, staggered); still under reduced motion.
 - **Accessibility:** a busy or status label on the container; the animation itself hidden.
+- **A share** (`value`, 0 to 1, T1925): the same ring fills from twelve o'clock, clockwise. It moves to a new share as the progress bar does; a share that goes down is set at once; done closes the ring, and short of done a small gap stays open. With `value` undefined the arc turns, and it goes from one to the other and back as one movement. A screen reader hears a status while the total is not known and a progress bar in whole percents (to the nearest; 100 only when done) while it is, read when asked for and not announced at each percent. `isImmediate` leaves out the 0.3 s wait, only where the ring takes the place of what was just pressed.
+- **Ring or bar.** The ring stands where a control or an icon would: in a row, in the place of the button that started the work, with any words beside it. The bar is for work that has a line of its own, with room to read how far it is: a copy, an installation that fills a dialog. Show one of them for one piece of work, not both. Keep the same spinner mounted through all its phases (preparing, downloading, installing), and change only `value`. On a selected row use the `text` tone: the accent cannot be seen on the accent.
 
 ## 20a. Progress bar
 

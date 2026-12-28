@@ -6,7 +6,7 @@ has turned.
 
 - **answering.stuck**: the app's thread is held and the window pressed. The window is drawn busy and says
   so (`marked`), and after that the compositor finds the app not answering: it draws nothing of its own
-  over the window, and the app is told nothing. Let go, the app answers and the window's word goes.
+  over the window, which stays darkened once and not twice (`is_once`), and the app is told nothing. Let go, the app answers and the window's word goes.
   Stuck again, a press on its close button closes the window while the app is held.
   `.framed`: the same in the compositor's own frame. `.told`, in both: the window's word goes out right
   before a frame, and is taken back so (the app's own requests).
@@ -92,6 +92,10 @@ class Ours:
             raise RuntimeError(f"the window's ground never showed: {self.ground(w)}")
         return got
 
+    def once(self, before):
+        """The ground under the framework's busy layer alone: black at 90 of 255 (busy.rs, `layer`)."""
+        return [round(c * (1 - 90 / 255)) for c in before]
+
     def let_go(self):
         open(self.go, "w").close()
 
@@ -146,7 +150,7 @@ def stuck(ours, work, name, kit):
                 "found": bool(wait_for(lambda: ours.shown()["answering"] is False, 5, 0.02))}
         time.sleep(0.3)
         after = ours.ground(w)
-        seen.update(is_bare=near(after, before), still_says=marked(ours.shown()) is True)
+        seen.update(is_once=near(after, ours.once(before)), still_says=marked(ours.shown()) is True)
         ours.let_go()
         seen["back"] = bool(wait_for(lambda: (lambda w: w["answering"] and marked(w) is False)(ours.shown()), 5, 0.02))
         ours.held_again()
@@ -180,7 +184,7 @@ def two(ours, work):
         seen["found"] = bool(wait_for(lambda: both(True), 5, 0.02))
         time.sleep(0.3)
         after = [ours.ground(w) for w in s.windows().values()]
-        seen["are_bare"] = len(after) == 2 and all(near(x, y) for x, y in zip(before, after))
+        seen["are_once"] = len(after) == 2 and all(near(y, ours.once(x)) for x, y in zip(before, after))
         ours.let_go()
         seen["back"] = bool(wait_for(lambda: both(False), 5, 0.02))
         check("answering.two", all(seen.values()), {**seen, "ground": [before, after], "windows": [[w["title"], w["answering"], marked(w)] for w in s.windows().values()]})
@@ -247,7 +251,7 @@ def ended(ours, work):
         seen["found"] = bool(wait_for(lambda: ours.shown()["answering"] is False, 5, 0.02))
         time.sleep(0.3)
         after = ours.ground(w)
-        seen["is_bare"] = near(after, before)
+        seen["is_once"] = near(after, ours.once(before))
         ours.press_close(ours.shown())
         code = s.ended(5)
         seen["closed"] = code == 1

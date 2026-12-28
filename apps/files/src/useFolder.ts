@@ -1,7 +1,7 @@
 import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useRef, useSyncExternalStore } from "react";
 import { controller } from "@rouge-kit/react";
 import { byteLabel, nameBytes } from "./byteNames.ts";
-import type { FolderCache, FolderSnapshot } from "./folderCache.ts";
+import type { FolderCache, FolderSnapshot, VolumeFolders } from "./folderCache.ts";
 
 export interface FolderController {
   readonly byteTitle?: string;
@@ -9,7 +9,12 @@ export interface FolderController {
   readonly preload: (path: string) => void;
 }
 
-export const FolderCacheContext = createContext<Pick<FolderCache, "get" | "subscribe" | "preload" | "readThumbnail"> | undefined>(undefined);
+export type FolderPictures = Pick<FolderCache, "readThumbnail"> | Pick<VolumeFolders, "volumeOpening">;
+type FolderSource = FolderPictures & Pick<FolderCache,
+  "get" | "subscribe" | "preload" | "observeDetails" | "sortReading" | "subscribeSort"> & {
+  readonly edits?: Pick<FolderCache, "prepareCreateFolder" | "prepareRename">;
+};
+export const FolderCacheContext = createContext<FolderSource | undefined>(undefined);
 
 export const useFolder = controller(function useFolder(path: string, favorites?: readonly string[]): FolderController {
   const cache = useContext(FolderCacheContext);
@@ -19,16 +24,17 @@ export const useFolder = controller(function useFolder(path: string, favorites?:
   const subscribe = useCallback((notify: () => void) => cache.subscribe(path, notify), [cache, path]);
   // A held refresh may leave an existing reader on its last complete rows.
   // Subscribe alone is too early: a new visit must first commit fresh rows.
-  const displayed = useRef<string | undefined>(undefined);
-  const snapshot = useSyncExternalStore(subscribe, () => cache.get(path, displayed.current === path));
+  const displayed = useRef<{ cache: FolderSource; path: string } | undefined>(undefined);
+  const snapshot = useSyncExternalStore(subscribe, () =>
+    cache.get(path, displayed.current?.cache === cache && displayed.current.path === path));
   useLayoutEffect(() => {
-    displayed.current = snapshot === undefined ? undefined : path;
-  }, [path, snapshot]);
+    displayed.current = snapshot === undefined ? undefined : { cache, path };
+  }, [cache, path, snapshot]);
   // A new account mapping gets one round of hints. Redrawing or refreshing
   // Home alone must not restart a scan of folders the cache evicted.
   const hinted = useRef<readonly string[] | undefined>(undefined);
   useEffect(() => {
-    if (path !== "" || !favorites || !snapshot || snapshot.error) {
+    if ("volumeOpening" in cache || path !== "" || !favorites || !snapshot || snapshot.error) {
       return;
     }
     const previous = hinted.current;

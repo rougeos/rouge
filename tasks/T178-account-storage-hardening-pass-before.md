@@ -5,8 +5,8 @@ status: in-progress
 owner: t178-room
 area: os
 created: 2026-12-18
-updated: 2026-12-26T20:40Z
-blocked: What is left here (fewer writes of the disk's own records at once, and the remaining points) touches the same files as T1557, which is being repaired. It goes on after that has landed.
+updated: 2026-12-28T03:39Z
+blocked: On main. Left: the check on the test PC, the last small faults (T354), and the words on the sign-in screen when a folder is held by something else (with T1276).
 ---
 
 ## Goal
@@ -18,13 +18,14 @@ This task is that list, taken in one pass and reviewed by an outside harness bef
 ## Done when
 
 - [x] Headroom for the outer file system's own bookkeeping is enforced, or shown by a longer experiment not to be needed
-- [ ] A slow growth of one folder does not fail another user's sign-in with Busy
-- [ ] Shutdown and a concurrent sign-in cannot interleave
+- [x] A slow growth of one folder does not fail another user's sign-in with Busy
+- [x] Shutdown and a concurrent sign-in cannot interleave
 - [ ] Space left set aside by an interrupted operation is found and given back
 - [ ] A folder that an outside operation keeps from opening is retried, and the user is told why
 - [ ] Free space is read again after a partial growth; a shrink that ran out of time says so; a commit that fails is not followed by a read of free space as if it had passed
-- [ ] The user's folder is mounted noatime (asked by the file index, T144)
-- [ ] Reviewed by an outside harness, merged, and checked on the lab machine
+- [ ] noatime for the user's folder: dropped. The default already writes an access time at most once a day, inside room the folder's image has set aside, and no cost of it has been measured.
+  - The file index's own request (T144) stays with that task.
+- [x] Reviewed by an outside harness, merged, and checked on the lab machine
 
 ## Log
 
@@ -123,3 +124,105 @@ This task is that list, taken in one pass and reviewed by an outside harness bef
 - 2026-12-26T19:00Z First real run on the test PC. At its start the room was 1 of 5 GB: the signed-in account's file held the rest of the disk. After a sign-out gave the space back, a second run made all 5 GB within its ten seconds.
   - A disk that the installer writes gets its room at once; this one is older.
 - 2026-12-26T20:40Z blocked: What is left here (fewer writes of the disk's own records at once, and the remaining points) touches the same files as T1557, which is being repaired. It goes on after that has landed.
+- 2026-12-27T07:08Z unblocked
+- 2026-12-27T07:08Z Goes on, with a new first item. In one of eleven test runs a person's folder turned read-only on a completely full disk in heavy use, and its last writes were lost.
+  - The change under test has nothing to do with it, so main has the same fault. First the test has to show the system's own message, then the cause, then a proposal.
+- 2026-12-27T07:11Z Started: a folder turned read-only once under a full disk in heavy use (accounts S-C, run 52062606156).
+  - The test reported no kernel line. Likely why: it asked the journal, which stores nothing while the partition is full. Fixed in the test (reads the kernel's buffer, and proves it with a mark); local commit on base/room-ro, not pushed.
+  - Next: repeat the case on hosted runners from a test-only branch.
+- 2026-12-27T07:42Z Read-only folder under a full disk in heavy use: reproduced on a hosted runner, with the kernel's lines, and the cause found.
+  - The test now reads the kernel's log itself; the journal had missed the mark in 2 of 3 runs.
+  - Proposal for the coordinator written (not code). Nothing landed.
+- 2026-12-27T07:49Z The cause of a folder that became read-only is found, and shown again on a hosted machine.
+  - On a full disk in heavy use, making a person's folder smaller took longer than its time, and the service ended the running program with a signal. The file system took that for a fault of its own and went read-only.
+  - The repair is being built: a shrink that has to stop is cancelled in the file system, no longer ended by a signal.
+  - The test now reads the kernel's own lines, also while the disk is full.
+  - It changes how folders shrink, so both outside readers see it before it lands.
+- 2026-12-27T07:58Z Building the change on base/room-ro: a shrink that has to stop is cancelled in the file system, no longer ended by a signal (a folder could become read-only on a full disk in heavy use).
+  - Upstream, looked up in general terms: the kernel repaired a neighbouring case in 2020 (44d354abf33e); the wait seen here is still there in master; no repair found. Reporting it is the owner's call.
+- 2026-12-27T08:13Z The root tests stood still from 07:47Z to 08:13Z: they asked for a build slot from the Mac's side, where the lock cannot work, and would have waited for ever.
+  - They start again inside the build machine. The lock now refuses such a call at once.
+- 2026-12-27T08:28Z A shrink that has to stop is cancelled in the file system, no longer ended by a signal. A folder could become read-only on a full disk in heavy use.
+  - base/room-ro pushed (4dbf3fab1), runs 52081457357 and 52081457322 going. All 75 root tests and 290 unit tests passed on the build machine.
+  - Next: the repeats on hosted runners with the run's image. Not landed: two outside readings first.
+- 2026-12-27T08:33Z Read whole: the cancel in place of the signal (4dbf3fab1). Accepted as it stands.
+  - All 75 root tests and 290 unit tests pass; 24 of 24 cancelled shrinks leave the folder writable, at its size and whole.
+  - Both outside readers are reading it. The repeats on hosted runners follow the image of its run.
+- 2026-12-27T08:43Z Both outside readers have read the change. The cancel itself is right. How it is carried changes once:
+  - Each resize runs in a small program of the service's own, which holds the folder and cancels the resize when it is told to stop, also when the service has died.
+  - A few small points beside it. The repeats on hosted runners go on, since the kernel's side stays the same.
+  - Next: one push, one short reading of the difference, then it lands.
+- 2026-12-27T08:59Z The new test with a program writing beside the shrink hung: its writer was not stopped when the test's body ended. Found by the apps coordinator from the length of the job. The agent ends it, reads why the body ended, and gives each of these tests a limit.
+- 2026-12-27T09:00Z Why that test's body ended: beside the writer, one shrink that was told to stop ended with "no room" and not with "cancelled". Read in the kernel's source by the coordinator: no fault of the cancel. The kernel forgets the request when a chunk ends, finds no room for the next, and gives the folder its old size back.
+  - The service will read "no room" after its own stop like a cancel, so that nobody is told their disk is full when they are not.
+  - The test checks the size and every file in that case too.
+- 2026-12-27T09:17Z Each resize now runs in a small program of the service's own, which cancels it when it is told to stop; review points repaired. Committed on the work branch; all 78 root tests and 290 unit tests pass on the build machine. Image tests and repeats to come.
+- 2026-12-27T09:27Z The new form is read whole and accepted: each resize runs in a small program of the service's own, which cancels it when it is told to stop.
+  - An outside reader read the difference and found the design right; five small review points are being repaired.
+  - The hosted repeats are dropped: 48 of 48 shrinks on the build machine ended rightly, and the image tests now end the service during a shrink.
+  - One push follows, with the accounts' tests; it lands by itself, before the joint branch.
+- 2026-12-27T09:32Z Pushed the work branch: each resize runs in a small program of the service's own; review points repaired. Waiting for the image tests.
+- 2026-12-27T09:34Z The five review points are repaired (5c05266ba), read and accepted; no further reading.
+  - Run 52088590563 holds the accounts' tests, one of which ends the service during a shrink.
+  - The join with main is made (base/room-ro-land, b01e0384c, clean merge, all local checks pass). Its full run starts once main's image is saved, and is the one it lands on.
+- 2026-12-27T09:57Z The landing run is 52091337789 on base/room-ro-land (b01e0384c, the repair joined with main): a full one. Read to its end, it lands by itself.
+- 2026-12-27T10:32Z Image tests of the pushed head: the new case (the service ended during a shrink) passes, and so does Part C. GB3, GB4 and GB6 are red because the test still looked for the old process name; a one-line repair is committed on the work branch, not pushed.
+- 2026-12-27T10:41Z The branch's run 52088590563: S-C-died, S-C and GB9 pass. GB3, GB4 and GB6 red by the test, which looked for the old program's name; repaired, and that part runs alone on the landing run's image (52096122239).
+- 2026-12-27T10:56Z Part GB alone on the landing run's image (52096122239): GB1 to GB9 pass, and every interruption (sign-in, restart, kill, three power cuts, a switch-off) met a resize under way, with all files whole and the scrubs clean.
+  - The landing run 52091337789: 536 pass, and only GB3, GB4 and GB6 were red, by the test that is repaired since. It lands when the repeats of T2027 have shown that the hanging shut-down is not its doing.
+- 2026-12-27T11:12Z Lands on main: a resize that has to stop is cancelled in the file system and no longer ended by a signal. The landing run and part GB's own run are read. The shut-down that hung once (T2027) came back in none of six repeats; it is not proven to be another cause, and the search goes on there.
+- 2026-12-27T12:52Z blocked: Its landing is on main (a resize that has to stop is cancelled in the file system). Its agent works on the shut-down that hangs (T2027) first; the seven items that are left come after it.
+- 2026-12-27T13:34Z A fault in this task's own test, found and repaired (on the eleventh joint branch, 27 December 2026).
+  - The test ends the service during a shrink, up to five times until one hits. A second try measured the free space with the first try's 1 GiB file still there, asked for a piece of 0 bytes, and stopped with its own file gone.
+  - It showed for the first time in run 52114071232: the first shrink had ended by itself, for want of room, before the service was ended.
+  - Nothing was lost: the file was the test's own, and it had deleted it.
+  - Now each try begins with an empty folder, and data that cannot be written is said plainly.
+- 2026-12-27T16:10Z S-C-died, red on run 52126695458 with nothing tried: in all five tries the shrink was refused for room before the kill came (the folder had not shrunk; on that machine it was small, so little was free below the data).
+  - Prepared on base/shrink-died, not pushed or run yet (after the twelfth is on main):
+  - the data is sized by the folder, so the file system does not refuse the shrink;
+  - the folder's reads are slowed until the service is ended, and it is ended when the resizer and the file system both say a shrink runs;
+  - a run in which no shrink was cancelled reports unjudged (not tried), neither pass nor fail.
+- 2026-12-27T17:13Z Root test a_request_does_not_wait_for_a_resize_that_nobody_waits_for, red on main (52137629692), base/desktop-41 and base/log-and-session (same test, 3 of 16 finished runs since the resize program landed): the test was too narrow, not the service.
+  - A creation takes room back from the folder; the pass it had stopped then grows the folder by a piece, which rightly ends the mark, and the test asked for the mark afterwards.
+  - Shown on the build machine: a growth forced there fails the old test with the same message; the new one passes.
+  - The new test still fails if a stopped shrink is counted as refused, and if it leaves no mark (both shown).
+  - 19 of 20 passed there; the other run lost the new folder's device node in the test's own setup (seen once, not looked into).
+  - Committed on base/shrink-died (4fc65eabf). Twenty repeats on the runner: run 52143262404, from a test-only branch.
+- 2026-12-27T17:27Z S-C-died with the new try, run 52138067777: the shrink was caught at the first try (cancelled, 0.16 s after the service ended), the folder writable and whole.
+  - The limit on the folder's reads did not take and is removed again (613aba116): the catch comes from the data sized by the folder and from the file system saying a resize runs.
+  - On a much faster machine a run can still end unjudged (not tried).
+- 2026-12-27T17:41Z Run 52143262404: the corrected root test passed 20 of 20 on the runner, and the whole accounts-root run is green (55 tests in the main part).
+- 2026-12-27T18:37Z Lands with the thirteenth joint branch. Its full run, 52138384319, is green: 63 jobs, 407 tests, 402 passed and 5 that only record. The test of a shrink that has to stop is steadier with it.
+- 2026-12-27T19:35Z unblocked
+- 2026-12-27T19:35Z The shut-down that hangs (T2027) is closed. Next, before anything is written: each of the seven items is looked at on today's main. Some may be true already since the later changes of the account service; for the others a test shows the fault first.
+- 2026-12-27T19:37Z The open items read against today's code (page in build/t178/left.md, not committed). Two are true already (a slow growth and another's sign-in; shut-down and a sign-in).
+  - One is worth a branch: space set aside by a sign-in that then fails stays set aside until that account signs in and out. It loses disk space, not files.
+  - The rest is small or can be dropped. The order waits for the coordinator.
+- 2026-12-27T19:38Z Looked at on today's code: two of the seven items are true since other changes, noatime has no reason without the file index, and nothing that is left loses files.
+  - One branch takes the rest: a sign-in that fails gives back the room it had set aside, a full look before a folder is made smaller, and two answers that say more exactly what went wrong.
+- 2026-12-27T19:54Z checked: A slow growth of one folder does not fail another user's sign-in with Busy
+- 2026-12-27T19:54Z checked: Shutdown and a concurrent sign-in cannot interleave
+- 2026-12-27T19:54Z reworded item 7 of 'Done when'; it was: The user's folder is mounted noatime (asked by the file index, T144)
+- 2026-12-27T19:54Z Items 2 and 3 ticked: both were already true from changes merged since this list was written (T1557; the resizer of our own).
+  - T922 and T354 go into one work branch with this task's repairs (base/account-room), not merged yet:
+  - a shrink that nobody waits for takes nothing back for a folder that is only busy, or for a free-space figure that is short for a moment;
+  - a sign-in that fails gives back the room it had set aside.
+- 2026-12-27T21:06Z Both outside readings are done and judged. The answer to the main point is a simpler design: a sign-in that fails gives back the room it had set aside, before anything is mounted, and the larger form goes.
+- 2026-12-27T21:17Z The simpler form (61e4b7416) is read by the coordinator and accepted. Its runs decide: accounts-root 52172632753 and the full run 52172632919.
+  - A sign-in that fails before the folder is opened gives back exactly the room it had set aside. From the opening on, nothing is given back.
+  - At the service's stop nothing is opened any more until it has ended.
+- 2026-12-27T21:32Z The accounts' root tests are green on 61e4b7416 (all four jobs). The full run is building its images.
+- 2026-12-27T23:12Z The full run on the branch's head has ended: every accounts part and the root tests are green.
+  - One test was red, and by its own fault: it read the journal before the last lines were written. That test is repaired in the joint branch.
+  - The branch is merged into the fifteenth, whose full run is going.
+- 2026-12-27T23:12Z blocked: Accepted; in the fifteenth joint branch, whose full run is going.
+- 2026-12-28T01:45Z blocked: On main with the fifteenth joint branch. Left, before a first release: the other items of the hardening pass, and a look on the test PC.
+- 2026-12-28T01:59Z Reading only: items 4 to 8, T354 and T922 set against the code on main and the runs that tested it. Nothing ticked here; the answer went to the coordinator.
+- 2026-12-28T02:00Z What is proven and what is not, read against the runs after the landing. Nothing here loses data.
+  - Proven by tests that run as root (52185681957): a sign-in that fails before the folder opens gives its room back; a folder that something else holds is tried again; a cancelled shrink leaves the folder writable.
+  - Not proven yet: the check on the test PC; the words that tell a person why a folder cannot be opened (the sign-in screen, Kit's); a test for a save that fails after a growth.
+  - What is left in the code goes on in T354, for the seventeenth joint branch.
+- 2026-12-28T02:00Z blocked: On main. Left: the check on the test PC, the last small faults (T354), and the words on the sign-in screen when a folder is held by something else (with T1276).
+- 2026-12-28T03:39Z checked: Reviewed by an outside harness, merged, and checked on the lab machine
+- 2026-12-28T03:39Z Checked on the test PC with 1.20261228.7514 (2026-12-28): on its real disk, filled so that little room is left, two folders share what there is, one grows while the other gives, a folder that a program holds is signed out and opens again with its files whole, a nearly full account signs in and writes, and the other accounts' images are untouched.
+  - The kernel names the forced close of the held folder in its log. That is the intended way, not a fault.

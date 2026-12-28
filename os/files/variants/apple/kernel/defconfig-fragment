@@ -189,6 +189,11 @@ CONFIG_IIO_AOP_SENSOR_LAS=m
 CONFIG_IIO_AOP_SENSOR_MOTION=m
 CONFIG_IIO_AOP_SENSOR_TEMP=m
 
+# Hardware Apple WKdm memory compression (opt-in zram backend, T2274)
+CONFIG_ZRAM=m
+CONFIG_ZRAM_BACKEND_ZSTD=y
+CONFIG_ZRAM_BACKEND_WKDM=y
+
 # Audit-hardening disables (hardware/apple/docs/kernel-audit/7.4.0-aurora-beta.md):
 # keep experimental 4K user-page compat off (T604) and disable debug/import knobs.
 # CONFIG_ARM64_USER4K_EXPERIMENTAL is not set

@@ -17,7 +17,8 @@ folder changes (rouge-computer.path):
   not leave them empty;
 - it points /etc/localtime, in memory, at the zone that is kept;
 - it gives the running system the name that is kept;
-- it writes the list of the questions already answered, with what is kept.
+- it writes the list of the questions already answered, with what is kept, and
+  the language once more for the sign-in screen's unit.
 
 The copy goes one way only: nothing is ever written from /etc to the area.
 
@@ -44,6 +45,9 @@ import time
 
 FOLDER = "/var/lib/rouge/area/shared/computer"
 ANSWERED = "/run/rouge-computer/answered.json"
+# For the sign-in screen's unit (EnvironmentFile=): the checked LANG and nothing
+# else, where locale.conf may have more. Not there without one.
+LANGUAGE = "/run/rouge-computer/language.env"
 # There once this has run since the computer started.
 STARTED = "/run/rouge-computer/started"
 LOCALTIME = "/etc/localtime"
@@ -420,6 +424,14 @@ def write_whole(path, data):
     os.rename(tmp, path)
 
 
+def write_language(language):
+    if language:
+        write_whole(LANGUAGE, f"LANG={language}\n".encode())
+    else:
+        with contextlib.suppress(FileNotFoundError):
+            os.unlink(LANGUAGE)
+
+
 def apply_zone(zone):
     want = f"{ZONES}/{zone}"
     try:
@@ -540,6 +552,7 @@ def run():
             # last look.
             still = folder.look() == before
             if still:
+                write_language(kept.get("language"))
                 # Also with nothing new in it: that it was looked at is news.
                 write_whole(ANSWERED, (json.dumps({"answered": list(kept), "kept": kept, "looked": looked}) + "\n").encode())
                 still = folder.look() == before
@@ -551,8 +564,9 @@ def run():
             if still and (last or not any(entry[0].startswith(".#") for entry in before)):
                 break
     except BaseException:
-        with contextlib.suppress(OSError):
-            os.unlink(ANSWERED)
+        for path in (ANSWERED, LANGUAGE):
+            with contextlib.suppress(OSError):
+                os.unlink(path)
         raise
     log("answered: " + (", ".join(kept) or "nothing yet"))
 

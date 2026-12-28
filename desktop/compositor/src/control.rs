@@ -16,6 +16,8 @@
 //!   {"cmd":"windows"}   title, app id, geometry, focus of each window, and
 //!                       whether its client answers its pings (`answering`),
 //!                       is maximized, and has a frame drawn (`framed`)
+//!   {"cmd":"desktops"}  each screen's row of desktops (desktops.rs), by their
+//!                       numbers, left to right, and the one `in_sight`
 //!   {"cmd":"close","id":N}  the window's polite close (xdg_toplevel.close;
 //!                       test input only)
 //!   {"cmd":"picture"}   the output as PNG: a header line
@@ -61,8 +63,12 @@
 //!                       pass; "off" as at the start; no mode: the readings.
 //!                       "slow": true traces each pass and keeps the slow ones;
 //!                       "calls": true makes a blur's calls with next to no pixels
-//!   {"cmd":"leaving"}   the popups that have gone and are still seen
+//!   {"cmd":"leaving"}   the popups and windows that have gone and are still seen
 //!                       (leaving.rs), and what their pictures cost
+//!   {"cmd":"entering"}  the windows on their way in (entering.rs)
+//!   {"cmd":"hold_entering","ms":53}  each of them held as it is that long
+//!                       after its first frame; null: let run from its start.
+//!                       Only with test input on
 //!   {"cmd":"hold_leaving","ms":53}  each of them held as it is that long
 //!                       after it went; null: let run. Only with test input on
 //!   {"cmd":"set_scrolling","gain":1,"v_half":130,"top":2.5,"v_grow":5000}
@@ -107,7 +113,12 @@
 //!                       or for the check
 //!   {"cmd":"lock_state"}  its `stage` (open, locking, locked, opening), whether
 //!                       that it is locked was `shown`, whether the session is
-//!                       `in_front`, and whether it `may_open` once by itself
+//!                       `in_front`, and whether it `may_open` once by itself.
+//!                       `program`: the program that draws it (lock_program.rs),
+//!                       whether it `runs`, on how many screens it is `shown`,
+//!                       how many `surfaces` it has, the last state it was `told`
+//!                       and has `drawn`, whether it is `late`, put `aside` or
+//!                       put `away` for a sleep, and whether it has a `menu`
 //!   {"cmd":"cursor_debug","on":true}   the cursor debug mark on or off
 //!                       (cursor.rs, docs/cursors.md "Seeing a miss");
 //!                       answers what it is now
@@ -120,6 +131,9 @@
 //! that is not a stop, stops alone or together; T479's toolkit check),
 //! `test_hold` (fingers resting on a touchpad, through scroll.rs),
 //! `test_pinch` (fingers that spread, close or turn, the same way),
+//! `test_desktop_add` (an empty desktop at the end of a screen's row, whose empty ones all stay),
+//! `test_desktop_go` (its screen shows it), `test_row` (a screen's row stands at a place between two
+//! desktops, as it will while it moves, or is at rest again: row.rs),
 //! `test_piece` (a painter's piece shown at a place), `test_radius` (a
 //! window's corner radius, until the shape protocol), `test_focus` (the
 //! keyboard on a window, mapped or not: the feed's check), `test_ping` (its
@@ -145,10 +159,9 @@ use std::{
     io::{Read, Write},
     os::unix::{
         ffi::OsStrExt,
-        fs::MetadataExt,
-        net::{UnixListener, UnixStream},
+        net::UnixStream,
     },
-    path::{Path, PathBuf},
+    path::Path,
     rc::Rc,
     sync::atomic::Ordering,
     time::{Duration, Instant},
@@ -165,7 +178,8 @@ use smithay::{
     wayland::{compositor::with_states, shell::xdg::XdgToplevelSurfaceData},
 };
 
-use crate::screens::ScreenId;
+use crate::screens::{ScreenId, ScreenState};
+use crate::socket_file::{self, ControlFile};
 use crate::state::{Comp, WinData, win_id};
 
 const MAX_REQUEST: usize = 64 * 1024;
@@ -199,11 +213,17 @@ enum Request {
     /// The color the materials' fills are tinted by (fill.rs), in place of the wallpaper's own:
     /// "#rrggbb", or null for none. The check's alone.
     SetTint { color: Option<String> },
-    /// The popups that have gone and are still seen (leaving.rs), and what they cost.
+    /// The popups and windows that have gone and are still seen (leaving.rs), and what they cost.
     Leaving,
     /// Every one drawn as it is `ms` after it went, and held there; null: let run. The check's alone.
     HoldLeaving { ms: Option<u64> },
+    /// The windows on their way in (entering.rs).
+    Entering,
+    /// `HoldLeaving` for those.
+    HoldEntering { ms: Option<u64> },
     Windows,
+    /// Each screen's desktops, and the one it shows (desktops.rs).
+    Desktops,
     /// The output's last frame as a PNG; `rect` (x, y, width, height in pixels): only that part
     /// of it, cut to the output (a check sampling frames quickly).
     Picture { rect: Option<[i32; 4]>, output: Option<String> },
@@ -329,6 +349,17 @@ enum Request {
     /// `time_us` as for `test_scroll`; `device`: which of the check's
     /// touchpads it comes from (default 0).
     TestHold { phase: String, fingers: Option<u32>, cancelled: Option<bool>, time_us: Option<u64>, device: Option<u32> },
+    /// A swipe of three fingers or more, the same way: `phase` begin and end as for `test_hold`, or
+    /// change, with `dx` and `dy`, the fingers' way since the last change in millimeters (swipe.rs).
+    TestSwipe {
+        phase: String,
+        fingers: Option<u32>,
+        cancelled: Option<bool>,
+        dx: Option<f64>,
+        dy: Option<f64>,
+        time_us: Option<u64>,
+        device: Option<u32>,
+    },
     /// A touchpad's pinch, the same way: `phase` begin and end as for
     /// `test_hold`, or change, with `scale` (since the begin), `turn` (degrees
     /// clockwise since the last change) and `dx` and `dy` (the travel of the
@@ -402,13 +433,26 @@ enum Request {
     /// Test only, headless: each pass takes `ms` longer from now on, or, `once`, the next alone
     /// (pace.rs, T1390). Of one screen where `output` names it.
     TestDrawTime { ms: u64, once: Option<bool>, output: Option<String> },
+    /// Test only, headless: the next `n` passes fail (T2204: a locked frame that is not shown),
+    /// of one screen where it is named (T2313).
+    TestFailRenders { n: u32, output: Option<String> },
     /// Another headless screen, right of the last (screens.rs): its size in pixels, its rate
     /// (60 Hz) and its scale (1).
     TestScreenAdd { width: u32, height: u32, refresh: Option<u32>, scale: Option<f64> },
     /// A headless screen goes (screens.rs); the last one leaves none until the next is added.
     TestScreenRemove { output: String },
+    /// A headless screen leaves the bus as a monitor does: held while dark (held_screens.rs), else
+    /// removed. And it is there again, if it was held.
+    TestScreenLeaves { output: String },
+    TestScreenBack { output: String },
     /// A headless screen's size in pixels and its rate, each as it was where not given.
     TestScreenSet { output: String, width: Option<u32>, height: Option<u32>, refresh: Option<u32> },
+    /// An empty desktop more at the end of a screen's row (desktops.rs), and its number.
+    TestDesktopAdd { output: Option<String> },
+    /// The screen that has this desktop shows it.
+    TestDesktopGo { desktop: u32 },
+    /// A screen's row stands at `at`, in desktops from the first, or is at rest with none (row.rs).
+    TestRow { output: Option<String>, at: Option<f64> },
     /// A window's shadow piece as the frame asks it (frames.rs,
     /// `shadow_key`), shown at a place: whether it is painted yet.
     TestShadow { radius: u32, active: bool, dark: Option<bool>, x: i32, y: i32 },
@@ -440,24 +484,6 @@ struct Conn {
 }
 
 type Shared = Rc<RefCell<Conn>>;
-
-/// The socket's file, removed when this is dropped, on every way out of
-/// `run` (an early error or a panic's unwinding included), and only if it
-/// is still the socket we made.
-pub struct ControlFile {
-    path: PathBuf,
-    id: (u64, u64),
-}
-
-impl Drop for ControlFile {
-    fn drop(&mut self) {
-        if let Ok(m) = std::fs::symlink_metadata(&self.path)
-            && (m.dev(), m.ino()) == self.id
-        {
-            let _ = std::fs::remove_file(&self.path);
-        }
-    }
-}
 
 /// The socket's file for the fatal signals' handler: its path and identity.
 /// And the process that made it: a child between its fork and its exec
@@ -538,51 +564,8 @@ extern "C" fn on_fatal(sig: i32, info: *mut libc::siginfo_t, _: *mut libc::c_voi
     }
 }
 
-/// Listen at `path`, which must be inside `runtime` (the user's own 0700
-/// folder). The socket is made with mode 0600 from the start (umask 0177),
-/// so it is never open to others and never changed after.
-/// The control socket's path with its folder resolved, if that folder is
-/// inside `runtime` (XDG_RUNTIME_DIR); an error to refuse it otherwise. Made
-/// first at start, before anything that can take time, and again by
-/// `listen`.
-pub fn inside_runtime(path: &Path, runtime: &Path) -> std::io::Result<std::path::PathBuf> {
-    let dir = path.parent().ok_or_else(|| std::io::Error::other("no folder"))?.canonicalize()?;
-    if !dir.starts_with(runtime.canonicalize()?) {
-        return Err(std::io::Error::other(format!("must be inside {}", runtime.display())));
-    }
-    Ok(dir.join(path.file_name().ok_or_else(|| std::io::Error::other("no file name"))?))
-}
-
-/// The socket at `path`, and its file, which goes with what is returned.
-pub fn bind(path: &Path, runtime: &Path) -> std::io::Result<(UnixListener, ControlFile)> {
-    let path = inside_runtime(path, runtime)?;
-    // A socket left by a compositor that was killed is replaced; anything
-    // else at that path is not touched.
-    if let Ok(m) = std::fs::symlink_metadata(&path) {
-        use std::os::unix::fs::FileTypeExt;
-        if !m.file_type().is_socket() {
-            return Err(std::io::Error::other("something that is not a socket is there"));
-        }
-        if UnixStream::connect(&path).is_ok() {
-            return Err(std::io::Error::other("another compositor listens there"));
-        }
-        std::fs::remove_file(&path)?;
-    }
-    // SAFETY: umask only changes the process's file-creation mask; nothing
-    // else creates files at this point of start-up.
-    let old = unsafe { libc::umask(0o177) };
-    let bound = UnixListener::bind(&path);
-    // SAFETY: as above.
-    unsafe { libc::umask(old) };
-    let listener = bound?;
-    let m = std::fs::symlink_metadata(&path)?;
-    let file = ControlFile { path, id: (m.dev(), m.ino()) };
-    listener.set_nonblocking(true)?;
-    Ok((listener, file))
-}
-
 pub fn listen(path: &Path, runtime: &Path, handle: &LoopHandle<'static, Comp>) -> std::io::Result<ControlFile> {
-    let (listener, file) = bind(path, runtime)?;
+    let (listener, file) = socket_file::bind(path, runtime)?;
     remove_on_fatal(&file);
     let token: Rc<RefCell<Option<RegistrationToken>>> = Rc::default();
     let token2 = token.clone();
@@ -837,6 +820,7 @@ fn handle_request(state: &mut Comp, req: Request) -> (Value, Option<Vec<u8>>) {
                 | Request::TestScroll { .. }
                 | Request::TestHold { .. }
                 | Request::TestPinch { .. }
+                | Request::TestSwipe { .. }
         )
     {
         state.person_input();
@@ -857,6 +841,7 @@ fn handle_request(state: &mut Comp, req: Request) -> (Value, Option<Vec<u8>>) {
                 },
                 "dmabuf": state.dmabuf_global.is_some(),
                 "uptime_ms": state.ms_since_start(),
+                "shortcut_key": format!("{:?}", state.shortcut_key).to_lowercase(),
                 // The core's speed asked for the thread that draws (speed.rs).
                 "speed": {"full": state.speed.is_full, "calls": state.speed.calls, "wakes": state.speed.wakes},
                 "grabs": {
@@ -866,6 +851,14 @@ fn handle_request(state: &mut Comp, req: Request) -> (Value, Option<Vec<u8>>) {
             })
         }
         Request::Windows => json!({"ok": true, "windows": windows(state)}),
+        Request::Desktops => {
+            let row = |s: ScreenId| {
+                let ScreenState { output, row, .. } = &state.screens[s];
+                json!({"output": output.name(), "in_sight": row.in_sight().number(), "desktops": row.desktops().iter().map(|d| d.number()).collect::<Vec<_>>()})
+            };
+            let moving: Vec<String> = state.screens.ids().filter(|s| state.screens[*s].row.goes()).map(|s| state.screens[s].output.name()).collect();
+            json!({"ok": true, "rows": state.screens.ids().map(row).collect::<Vec<_>>(), "moving": moving})
+        }
         Request::Scale => json!({"ok": true, "outputs": state.screens.ids().map(|s| scale_report(state, s)).collect::<Vec<_>>()}),
         Request::DisplayProperties => {
             let mut v = state.backend.display_properties();
@@ -1050,7 +1043,7 @@ fn handle_request(state: &mut Comp, req: Request) -> (Value, Option<Vec<u8>>) {
             json!({"ok": true, "lock": state.lock.report()})
         }
         Request::Unlock => json!({"ok": false, "error": "not here: only a password opens it"}),
-        Request::LockState => json!({"ok": true, "lock": state.lock.report()}),
+        Request::LockState => json!({"ok": true, "lock": state.lock.report(), "program": state.lock_program.report()}),
         Request::Material => json!({
             "ok": true, "drawn": state.material_global.drawn, "stats": state.backend.material_stats(),
             "fill": state.backend.material_fills(), "tint": state.tint.by.map(|[r, g, b]| format!("#{r:02x}{g:02x}{b:02x}")),
@@ -1073,6 +1066,12 @@ fn handle_request(state: &mut Comp, req: Request) -> (Value, Option<Vec<u8>>) {
             }
         }
         Request::Leaving => json!({"ok": true, "leaving": state.leaving.report()}),
+        Request::Entering => json!({"ok": true, "entering": state.entering.report()}),
+        Request::HoldEntering { .. } if !state.test_input => json!({"ok": false, "error": "test input is off"}),
+        Request::HoldEntering { ms } => {
+            state.hold_entering(ms.map(std::time::Duration::from_millis));
+            json!({"ok": true})
+        }
         Request::HoldLeaving { .. } if !state.test_input => json!({"ok": false, "error": "test input is off"}),
         Request::HoldLeaving { ms } => {
             state.hold_leaving(ms.map(std::time::Duration::from_millis));
@@ -1166,7 +1165,8 @@ fn handle_request(state: &mut Comp, req: Request) -> (Value, Option<Vec<u8>>) {
             }
         }
         Request::Frames { output } => match named_screen(state, output.as_deref()) {
-            Ok(screen) => json!({"ok": true, "frames": state.screens[screen].frames, "uptime_ms": state.ms_since_start(), "held": state.held.report()}),
+            // `due`: something changed that no frame shows yet (`picture` reads the last one).
+            Ok(screen) => json!({"ok": true, "frames": state.screens[screen].frames, "due": state.screens[screen].dirty, "uptime_ms": state.ms_since_start(), "held": state.held.report()}),
             Err(e) => json!({"ok": false, "error": e}),
         },
         Request::FrameCost { mode, age, output } => match named_screen(state, output.as_deref()) {
@@ -1178,12 +1178,19 @@ fn handle_request(state: &mut Comp, req: Request) -> (Value, Option<Vec<u8>>) {
             | Request::TestAxis { .. }
             | Request::TestHold { .. }
             | Request::TestPinch { .. }
+            | Request::TestSwipe { .. }
             | Request::TestPieceClear
             | Request::TestMaxTexture { .. }
             | Request::TestDrawTime { .. }
+            | Request::TestFailRenders { .. }
             | Request::TestScreenAdd { .. }
             | Request::TestScreenSet { .. }
             | Request::TestScreenRemove { .. }
+            | Request::TestScreenLeaves { .. }
+            | Request::TestScreenBack { .. }
+            | Request::TestDesktopAdd { .. }
+            | Request::TestDesktopGo { .. }
+            | Request::TestRow { .. }
             | Request::TestShadow { .. }
             | Request::TestLookup { .. }
             | Request::TestQuietOver
@@ -1208,7 +1215,7 @@ fn handle_request(state: &mut Comp, req: Request) -> (Value, Option<Vec<u8>>) {
             use smithay::backend::input::{ButtonState, InputTime};
             const BTN_LEFT: u32 = 0x110;
             let pos = state.in_screens((x, y).into());
-            state.pointer_to(pos, InputTime::now());
+            state.test_pointer_to(pos, InputTime::now());
             state.button_input(BTN_LEFT, ButtonState::Pressed, InputTime::now());
             state.button_input(BTN_LEFT, ButtonState::Released, InputTime::now());
             if let Some(ms) = slow_frame_ms {
@@ -1232,7 +1239,7 @@ fn handle_request(state: &mut Comp, req: Request) -> (Value, Option<Vec<u8>>) {
                 _ => return (json!({"ok": false, "error": "state is press, release or release-press"}), None),
             };
             if still != Some(true) {
-                state.pointer_to(pos, time);
+                state.test_pointer_to(pos, time);
             }
             for st in states {
                 state.button_input(button.unwrap_or(BTN_LEFT), *st, time);
@@ -1243,7 +1250,7 @@ fn handle_request(state: &mut Comp, req: Request) -> (Value, Option<Vec<u8>>) {
             state.away.test_slept += Duration::from_millis(slept_ms.unwrap_or(0));
             let (wakes, asked, awake) = state.idle.report();
             let (keepers, asks, stops) = state.awake.report();
-            json!({"ok": true, "wakes": wakes, "asked": asked, "awake": awake, "keepers": keepers, "asks": asks, "stops": stops})
+            json!({"ok": true, "screen": state.unused.report(), "wakes": wakes, "asked": asked, "awake": awake, "keepers": keepers, "asks": asks, "stops": stops})
         }
         Request::TestPlaces => {
             let mut v = state.sessions.report();
@@ -1287,9 +1294,9 @@ fn handle_request(state: &mut Comp, req: Request) -> (Value, Option<Vec<u8>>) {
         Request::TestDrag { x, y, to_x, to_y } => {
             use smithay::backend::input::{ButtonState, InputTime};
             const BTN_LEFT: u32 = 0x110;
-            state.pointer_to(state.in_screens((x, y).into()), InputTime::now());
+            state.test_pointer_to(state.in_screens((x, y).into()), InputTime::now());
             state.button_input(BTN_LEFT, ButtonState::Pressed, InputTime::now());
-            state.pointer_to(state.in_screens((to_x, to_y).into()), InputTime::now());
+            state.test_pointer_to(state.in_screens((to_x, to_y).into()), InputTime::now());
             state.button_input(BTN_LEFT, ButtonState::Released, InputTime::now());
             json!({"ok": true})
         }
@@ -1306,7 +1313,7 @@ fn handle_request(state: &mut Comp, req: Request) -> (Value, Option<Vec<u8>>) {
             };
             let pos = state.in_screens((x, y).into());
             let time = time_us.map_or_else(smithay::backend::input::InputTime::now, smithay::backend::input::InputTime::from_micros);
-            state.pointer_to(pos, time);
+            state.test_pointer_to(pos, time);
             // What the pointer shows there (our cursor's name, null for a
             // client's own), whether a client has it, and a frame's edges
             // under it (T448: the shape and the press agree).
@@ -1419,6 +1426,19 @@ fn handle_request(state: &mut Comp, req: Request) -> (Value, Option<Vec<u8>>) {
             state.gesture_input(&format!("test:{}", device.unwrap_or(0)), Kind::Pinch, step, time);
             json!({"ok": true})
         }
+        Request::TestSwipe { phase, fingers, cancelled, dx, dy, time_us, device } => {
+            let time = time_us.map_or_else(smithay::backend::input::InputTime::now, smithay::backend::input::InputTime::from_micros);
+            let device = format!("test:{}", device.unwrap_or(0));
+            let by = [dx, dy].map(|v| v.unwrap_or(0.0));
+            let is_way = dx.or(dy).is_some() && by.iter().all(|v| v.is_finite() && v.abs() <= 1e4);
+            match (phase.as_str(), fingers, cancelled) {
+                ("begin", Some(n @ 3..=5), None) if !is_way => state.swipe_begins(&device, n),
+                ("change", None, None) if is_way => state.swipe_moves(&device, by, time),
+                ("end", None, c) if !is_way => state.swipe_lifts(&device, c.unwrap_or(false), time),
+                _ => return (json!({"ok": false, "error": "phase begin with fingers 3 to 5, change with dx or dy, or end with cancelled or not"}), None),
+            }
+            json!({"ok": true})
+        }
         Request::TestPiece { kind, state: st, width, height, text, x, y, dark } => {
             let scale = state.draw_scale(state.main_screen());
             let px = |v: u32| (v as f64 * scale).round() as u32;
@@ -1447,9 +1467,44 @@ fn handle_request(state: &mut Comp, req: Request) -> (Value, Option<Vec<u8>>) {
             Ok(()) => json!({"ok": true}),
             Err(e) => json!({"ok": false, "error": e}),
         },
+        Request::TestScreenLeaves { output } => match named_screen(state, Some(&output)).and_then(|screen| {
+            if state.held_gone(screen) { Ok(true) } else { state.remove_screen(screen).map(|()| false) }
+        }) {
+            Ok(is_held) => json!({"ok": true, "held": is_held}),
+            Err(e) => json!({"ok": false, "error": e}),
+        },
+        Request::TestScreenBack { output } => match named_screen(state, Some(&output)) {
+            Ok(screen) => json!({"ok": true, "held": state.held_back(screen)}),
+            Err(e) => json!({"ok": false, "error": e}),
+        },
+        Request::TestDesktopAdd { output } => match named_screen(state, output.as_deref()) {
+            Ok(screen) => {
+                let row = &mut state.screens[screen].row;
+                row.is_kept = true;
+                json!({"ok": true, "desktop": row.add().number()})
+            }
+            Err(e) => json!({"ok": false, "error": e}),
+        },
+        Request::TestDesktopGo { desktop } => {
+            match state.desktop_numbered(desktop).ok_or("no such desktop").and_then(|to| state.go_to_desktop(to, crate::row::Going::AtOnce)) {
+                Ok(()) => json!({"ok": true}),
+                Err(e) => json!({"ok": false, "error": e}),
+            }
+        }
+        Request::TestRow { output, at } => match named_screen(state, output.as_deref()).and_then(|screen| state.row_stands(screen, at).map_err(String::from)) {
+            Ok(()) => json!({"ok": true}),
+            Err(e) => json!({"ok": false, "error": e}),
+        },
         Request::TestDrawTime { ms, once, output } => match output.map(|name| named_screen(state, Some(&name))).transpose() {
             Ok(screen) => {
                 state.backend.set_draw_time(screen, ms.min(1000), once == Some(true));
+                json!({"ok": true})
+            }
+            Err(e) => json!({"ok": false, "error": e}),
+        },
+        Request::TestFailRenders { n, output } => match output.map(|name| named_screen(state, Some(&name))).transpose() {
+            Ok(screen) => {
+                state.backend.set_fail_renders(screen, n);
                 json!({"ok": true})
             }
             Err(e) => json!({"ok": false, "error": e}),
@@ -1717,13 +1772,20 @@ fn windows(state: &Comp) -> Vec<Value> {
                 "toolkit": crate::toolkit::of(tl.wl_surface()).name(),
                 "title": title,
                 "mapped": mapped,
+                // Its number (desktops.rs); null: it is not shown on any.
+                "desktop": loc.map(|_| state.desktop_of(w).number()),
+                "in_sight": state.space.is_in_sight(w),
                 "x": loc.map(|l| l.x), "y": loc.map(|l| l.y),
                 "width": size.w, "height": size.h,
                 "factor": factor, "own": [own.w, own.h],
                 "focused": focus.as_ref() == Some(tl.wl_surface()),
                 // Drawn as the active one: also while a layer surface has the keyboard.
                 "active": tl.with_pending_state(|s| s.states.contains(smithay::reexports::wayland_protocols::xdg::shell::server::xdg_toplevel::State::Activated)),
+                // Told that nobody sees it (desktops.rs).
+                "suspended": tl.with_pending_state(|s| s.states.contains(smithay::reexports::wayland_protocols::xdg::shell::server::xdg_toplevel::State::Suspended)),
                 "attention": w.user_data().get::<RefCell<WinData>>().is_some_and(|d| d.borrow().attention),
+                // A person has seen it (restore.rs): what a check waits for.
+                "seen": crate::sessions::with(w, |s| s.is_seen) == Some(true),
                 "answering": state.answering(w),
                 "framed": state.frame_draws.contains_key(&win_id(w)),
                 "decorated": crate::decorations::decorated(tl),
@@ -1738,4 +1800,14 @@ fn windows(state: &Comp) -> Vec<Value> {
             })
         })
         .collect()
+}
+
+impl Comp {
+    /// `pointer_to` for the requests that stand in for a device: on a dark screen the pointer
+    /// stays, as a device's does (udev.rs).
+    fn test_pointer_to(&mut self, pos: smithay::utils::Point<f64, smithay::utils::Logical>, time: smithay::backend::input::InputTime) {
+        if !self.unused.only_lights {
+            self.pointer_to(pos, time);
+        }
+    }
 }

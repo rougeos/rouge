@@ -1,0 +1,17 @@
+{
+  "files.watcherExclude": {
+    "**/.git/objects/**": true,
+    "**/.git/subtree-cache/**": true,
+    "**/.git/worktrees/**": true,
+    "**/node_modules/**": true,
+    "**/target/**": true,
+    "build/**": true,
+    ".claude/**": true
+  },
+  "search.exclude": {
+    "**/node_modules/**": true,
+    "**/target/**": true,
+    "build/**": true,
+    ".claude/**": true
+  }
+}

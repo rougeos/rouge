@@ -1,0 +1,36 @@
+---
+id: T1987
+title: Apps: an install does not wait for a source that it does not need
+status: in-progress
+owner: t1138-app-names
+area: os
+created: 2026-12-27
+updated: 2026-12-27T07:50Z
+blocked: Waits for a third app source (T1600): with two, there is no other source that could be silent before the good one.
+parent: T516
+---
+
+## Goal
+
+An app from a source that answers should install at once, also when another source is silent.
+
+Seen in a test on 2026-12-27: the apps' common runtime was not there yet, so the package tool asked every source that was on for it. One of them did not answer, and the installation stood still for four minutes. Nobody would know why.
+
+First it is tried with the apps service itself, which people's installs go through: one source that answers, one that is silent, and the runtime missing.
+
+## Done when
+
+- [x] Tried through the apps service with one silent source, with the time it takes
+- [ ] An install whose app and runtime come from sources that answer does not wait for the silent one
+- [ ] Where a source that is needed is silent, the person is told so within the service's own limit
+- [ ] A test holds it
+
+## Log
+
+- 2026-12-27T07:17Z assigned: t1138-app-names
+- 2026-12-27T07:17Z started
+- 2026-12-27T07:44Z Tried through the apps service (unit fixtures, one silent source sorted before the one that has the runtime, nothing cached): Look ends at 28 s with an error, every time, and the first half waits 360 s, past the job's 300 s. With the runtime in the app's own source there is no wait (T1309). Design sent to the coordinator; nothing built yet.
+- 2026-12-27T07:44Z checked: Tried through the apps service with one silent source, with the time it takes
+- 2026-12-27T07:50Z Waits: the fault needs a second source beside the app's own that is silent and a third that has the runtime; the images have two sources at most, so no computer can be in it yet.
+  - Design, numbers and a simpler way to try first are in build/t1987/design.md.
+- 2026-12-27T07:50Z blocked: Waits for a third app source (T1600): with two, there is no other source that could be silent before the good one.

@@ -17,7 +17,8 @@
 # not on the image (kit's own checkout has them).
 #
 # An app with a file app-id in its folder also gets folders of its own,
-# ~/apps/<id>/data, cache and tmp (T756; "The app's own folders" below).
+# ~/apps/<id>/data, cache, tmp and reserved (T756, T2062; "The app's own
+# folders" below).
 set -euo pipefail
 
 KIT=/usr/lib/rouge/kit
@@ -41,7 +42,7 @@ if [ "${1:-}" = did-not-start ]; then
   [ $# -eq 2 ] || die "did-not-start takes the app's id"
   [ "${SERVICE_RESULT:-}:${EXIT_CODE:-}:${EXIT_STATUS:-}" != success:exited:0 ] || exit 0
   export KIT_ADDON="$KIT/kit_node_host.node"
-  exec /usr/bin/node "$KIT/kit-react.mjs" did-not-start "$2"
+  exec /usr/bin/node --disable-sigusr1 "$KIT/kit-react.mjs" did-not-start "$2"
 fi
 
 [ "${1:-}" = start ] || die "only 'start --app $APPS/NAME' runs on the image (got '${1:-}')"
@@ -95,10 +96,22 @@ export KIT_FONT_SCRIPTS="Thai=$KIT/fonts/RougeSystemThai.ttf:Hang=$KIT/fonts/Rou
 # app, which then has the session's variable, as before; the start goes on,
 # and the journal says it. No link is followed, and what is in data is never
 # touched.
+#
+# reserved is such a subvolume too, marked no-copy-on-write, so that room the
+# app sets aside in a file there stays the file's own (D554). The mark is set
+# while it is empty and before it has its name. No plain folder stands in for
+# it: ROUGE_RESERVED_DIR names it, or is not set.
+
+# Whether a folder has the no-copy-on-write mark.
+marked() {
+  local flags
+  read -r flags _ < <(/usr/bin/lsattr -d -- "$1" 2>/dev/null) && [[ $flags == *C* ]]
+}
 
 # Which of the folders are there, each a real folder of the person's: $ok.
 # cache and tmp must be subvolumes ($1 empty), whose own folder has the inode
-# number 256, or may be plain folders ($1 set).
+# number 256, or may be plain folders ($1 set). reserved must be a subvolume
+# with the mark in either case.
 look() {
   local mode uid inode name above=0
   ok=" "
@@ -107,9 +120,10 @@ look() {
     case "$name" in
       "$apps"|"$dir") above=$((above + 1)) ;;
       "$dir/data") ok+="data " ;;
+      "$dir/reserved") if [ "$inode" = 256 ] && marked "$name"; then ok+="reserved "; fi ;;
       *) if [ "$inode" = 256 ] || [ -n "$1" ]; then ok+="${name##*/} "; fi ;;
     esac
-  done < <(/usr/bin/stat -c '%f %u %i %n' -- "$apps" "$dir" "$dir/data" "$dir/cache" "$dir/tmp" 2>/dev/null)
+  done < <(/usr/bin/stat -c '%f %u %i %n' -- "$apps" "$dir" "$dir/data" "$dir/cache" "$dir/tmp" "$dir/reserved" 2>/dev/null)
   [ "$above" = 2 ] || ok=" "
 }
 
@@ -123,18 +137,25 @@ make_folders() (
   [ -e "$dir" ] || [ -L "$dir" ] || mkdir -p "$dir"
   [ -d "$dir" ] && [ ! -L "$dir" ] && exec 9< "$dir" && flock -w 10 9 || exit
   [ -e "$dir/data" ] || [ -L "$dir/data" ] || mkdir "$dir/data"
-  for at in "$dir/cache" "$dir/tmp"; do
+  for at in "$dir/cache" "$dir/tmp" "$dir/reserved"; do
     new=$dir/.${at##*/}.new
     rm -rf "$new" # of a start that was cut off
     # A link or a file there is the person's to look at.
     [ -L "$at" ] && continue
     [ -e "$at" ] && [ ! -d "$at" ] && continue
+    is_no_cow=""
+    [ "$at" != "$dir/reserved" ] || is_no_cow=yes
     if [ -n "$1" ]; then
-      [ -d "$at" ] || mkdir "$at"
+      [ -n "$is_no_cow" ] || [ -d "$at" ] || mkdir "$at"
       continue
     fi
-    [ "$(stat -c %i "$at" 2>/dev/null)" = 256 ] && continue
+    [ "$(stat -c %i "$at" 2>/dev/null)" = 256 ] && { [ -z "$is_no_cow" ] || marked "$at"; } && continue
     btrfs subvolume create "$new" > /dev/null || continue
+    if [ -n "$is_no_cow" ]; then
+      chattr +C "$new" || { rm -rf "$new"; continue; }
+      # A copy of the account, or one restored from a snapshot.
+      [ ! -d "$at" ] || echo "kit-react: $at was without the no-copy-on-write mark: made anew, and what it held is deleted" >&2
+    fi
     # An empty folder goes: in a restored snapshot it stands for the subvolume
     # and takes no files. A plain folder is replaced, and what it held deleted:
     # the app can make it again.
@@ -151,12 +172,12 @@ own_folders() {
   export HOST_XDG_DATA_HOME=${HOST_XDG_DATA_HOME-${XDG_DATA_HOME-}}
   export HOST_XDG_CACHE_HOME=${HOST_XDG_CACHE_HOME-${XDG_CACHE_HOME-}}
   look ""
-  if [ "$ok" != " data cache tmp " ] || [ -e "$dir/.cache.new" ] || [ -e "$dir/.tmp.new" ]; then
+  if [ "$ok" != " data cache tmp reserved " ] || [ -e "$dir/.cache.new" ] || [ -e "$dir/.tmp.new" ] || [ -e "$dir/.reserved.new" ]; then
     # Off btrfs there is no snapshot to leave a folder out of.
     [ "$(/usr/bin/stat -f -c %T -- "$apps" 2>/dev/null)" = btrfs ] || plain=yes
     make_folders "$plain" || :
     look "$plain"
-    for name in data cache tmp; do
+    for name in data cache tmp reserved; do
       [[ $ok == *" $name "* ]] || echo "kit-react: $dir/$name is not a folder this app can have as its own: it starts without" >&2 || :
     done
   fi
@@ -166,6 +187,7 @@ own_folders() {
   [ -n "$XDG_CACHE_HOME" ] || unset XDG_CACHE_HOME
   [[ $ok != *" cache "* ]] || export XDG_CACHE_HOME=$dir/cache
   [[ $ok != *" tmp "* ]] || export TMPDIR=$dir/tmp
+  [[ $ok != *" reserved "* ]] || export ROUGE_RESERVED_DIR=$dir/reserved
   [[ $ok == *" data "* ]] || return 0
   export XDG_DATA_HOME=$dir/data
   # What the person added to the session's folder is still found: apps and what
@@ -175,6 +197,8 @@ own_folders() {
   export XDG_DATA_DIRS=$dirs
 }
 
+# Never another app's: an app of ours that starts one hands on its own.
+unset ROUGE_RESERVED_DIR
 id=""
 [ ! -e "$real/app-id" ] || read -r id < "$real/app-id" || :
 [ -z "$id" ] || own_folders "$id"
@@ -185,4 +209,6 @@ id=""
 # environment, so that no program the app starts has it. A value someone has set stays.
 [ -n "${MALLOC_ARENA_MAX+set}" ] || export MALLOC_ARENA_MAX=2
 
-exec /usr/bin/node "$KIT/kit-react.mjs" "$@"
+# Without the debugger's signal: who wants the debugger starts the app with
+# --inspect, from a checkout.
+exec /usr/bin/node --disable-sigusr1 "$KIT/kit-react.mjs" "$@"

@@ -136,8 +136,17 @@ const output: WritableSource<SoundOutput, SoundOutputWrite> = {
   write: (value) => ("volume" in value ? { volume: value.volume } : { isMuted: value.isMuted }),
 };
 
-/** The sound family: the default output. */
-export const sound = { output } as const;
+function readLevels(json: unknown): readonly number[] {
+  const bands: unknown = (typeof json === "object" && json !== null ? (json as Record<string, unknown>) : {}).bands;
+  return Array.isArray(bands) ? bands.map((band) => numberOf(band) ?? 0) : [];
+}
+
+// Served only while watched: the helper records what the output plays for as long as it is.
+const levels: HelperSource<readonly number[]> = { family: "sound", name: "sound.levels.4", read: readLevels, isOnDemand: true };
+
+/** The sound family: the default output, and `levels`, what it plays now as four numbers from 0 to
+ *  1, low frequencies to high, some twenty times a second. */
+export const sound = { output, levels } as const;
 
 /** The file of an app's icon, an SVG or a PNG by its name. It comes from an app, so it is opened with
  *  `openRegularFile` and decoded with `readPicture`, never otherwise. */
@@ -167,6 +176,9 @@ export interface AppNames {
   readonly names: ReadonlyMap<string, string>;
   /** Each app's icon by the same ids, of the apps that have one. */
   readonly icons: ReadonlyMap<string, AppIconFile>;
+  /** Every place apps are installed in was read. While it is false, as in the first value, an app that is
+   *  not there may be installed all the same. */
+  readonly isWhole: boolean;
 }
 
 function readAppNames(json: unknown): AppNames {
@@ -190,7 +202,7 @@ function readAppNames(json: unknown): AppNames {
       icons.set(id, { folder, file, stamp });
     }
   }
-  return { apps: installed, names, icons };
+  return { apps: installed, names, icons, isWhole: o.isWhole === true };
 }
 
 const names: HelperSource<AppNames> = { family: "apps", name: "apps.names", read: readAppNames };
@@ -377,6 +389,40 @@ export interface AppRuns {
   readonly ends: readonly AppEnd[];
 }
 
+/** Apps of this person that have work under way, which a sign-out, a restart or a shutdown would
+ *  cut short (`setUnfinishedWork`). */
+export interface SessionWork {
+  /** Each app once. Its id is found from its process, by the name of its unit: to be shown, never
+   *  trusted. Each summary is what the app says it is doing, one line, plain text; none where it says
+   *  nothing. */
+  readonly apps: readonly { readonly app: string; readonly summaries: readonly string[] }[];
+  /** A program that is no app has a line too. What it says is not passed on. */
+  readonly hasOthers: boolean;
+}
+
+function readSessionWork(json: unknown): SessionWork {
+  const o = (typeof json === "object" && json !== null ? json : {}) as Record<string, unknown>;
+  const rows = (Array.isArray(o.apps) ? o.apps : []) as readonly (Record<string, unknown> | null)[];
+  const apps = rows.flatMap((row) =>
+    typeof row?.app === "string" && Array.isArray(row.summaries)
+      ? [{ app: row.app, summaries: row.summaries.filter((s): s is string => typeof s === "string") }]
+      : []);
+  return { apps, hasOthers: o.hasOthers === true };
+}
+
+const unfinishedWork: HelperSource<SessionWork> = {
+  family: "session", name: "session.unfinishedWork", read: readSessionWork, isOnDemand: true, isAbsentWithoutHelper: true,
+};
+
+// Its value is what holds the computer awake, said before the answer of a sleep that was refused
+// (`suspendComputer`).
+const sleep: WritableSource<SessionWork, true> = {
+  family: "session", name: "session.sleep", read: readSessionWork, write: (value) => value,
+};
+
+/** The session family: the work under way, and sleep. */
+export const loginSession = { unfinishedWork, sleep } as const;
+
 const RUN_STATES: readonly AppRun["state"][] = ["starting", "running", "ending"];
 
 function readAppRuns(json: unknown): AppRuns {
@@ -518,6 +564,86 @@ const settings: WritableSource<AppearanceSettings, AppearanceWrite> = {
 /** The appearance family: Dark Mode, the accent, contrast and motion. A change reaches every app by
  *  the settings portal. `noService` where there is no helper: in a sandbox, and on a Mac. */
 export const appearance = { settings } as const;
+
+/** The key the person has chosen for shortcuts (D257). Undefined is not set: the default, Command. */
+export interface KeyboardSettings {
+  readonly shortcutKey: "command" | "control" | undefined;
+}
+
+/** Undefined puts it back to the default. */
+export interface KeyboardWrite {
+  readonly shortcutKey: KeyboardSettings["shortcutKey"];
+}
+
+function readShortcutKey(json: unknown): KeyboardSettings {
+  const o = (typeof json === "object" && json !== null ? json : {}) as Record<string, unknown>;
+  return { shortcutKey: o.shortcutKey === "command" || o.shortcutKey === "control" ? o.shortcutKey : undefined };
+}
+
+const keyboardSettings: WritableSource<KeyboardSettings, KeyboardWrite> = {
+  family: "keyboard",
+  name: "keyboard.settings",
+  read: readShortcutKey,
+  write: (value) => ({ shortcutKey: value.shortcutKey ?? null }),
+  isAbsentWithoutHelper: true,
+};
+
+/** The keyboard family: which key is for shortcuts. `noService` where there is no helper: in a
+ *  sandbox, and on a Mac. */
+export const keyboard = { settings: keyboardSettings } as const;
+
+/** How long with no input until the screen locks, in seconds, or never. Undefined is not set: ten
+ *  minutes. */
+export interface ScreenSettings {
+  readonly lockAfter: number | "never" | undefined;
+}
+
+/** Undefined puts it back to the default. */
+export interface ScreenWrite {
+  readonly lockAfter: ScreenSettings["lockAfter"];
+}
+
+function readScreenSettings(json: unknown): ScreenSettings {
+  const o = (typeof json === "object" && json !== null ? json : {}) as Record<string, unknown>;
+  return { lockAfter: o.lockAfter === "never" || typeof o.lockAfter === "number" ? o.lockAfter : undefined };
+}
+
+const screenFile: WritableSource<ScreenSettings, ScreenWrite> = {
+  family: "screen",
+  name: "screen.settings",
+  read: readScreenSettings,
+  write: (value) => ({ lockAfter: value.lockAfter ?? null }),
+  isAbsentWithoutHelper: true,
+};
+
+/** The screen family: when it locks by itself. `noService` where there is no helper: in a sandbox,
+ *  and on a Mac. */
+export const screenLock = { settings: screenFile } as const;
+
+/** Whether the desktop looks for a sign-in page after joining a network. */
+export interface NetworkSettings {
+  readonly isSignInCheckOn: boolean;
+}
+
+export type NetworkSettingsWrite = NetworkSettings;
+
+// With no choice made it is on. A choice that cannot be read is not a value at all: the helper says
+// `unknown`.
+function readNetworkSettings(json: unknown): NetworkSettings {
+  const o = (typeof json === "object" && json !== null ? json : {}) as Record<string, unknown>;
+  return { isSignInCheckOn: o.isSignInCheckOn !== false };
+}
+
+/** The person's choice about sign-in pages: what a network itself says is `network`. Ask a network
+ *  only on a `value` that is on; `unknown` also means that the choice cannot be read. `noService`
+ *  where there is no helper: in a sandbox, and on a Mac. */
+export const networkSettings: WritableSource<NetworkSettings, NetworkSettingsWrite> = {
+  family: "network",
+  name: "network.settings",
+  read: readNetworkSettings,
+  write: (value) => ({ isSignInCheckOn: value.isSignInCheckOn }),
+  isAbsentWithoutHelper: true,
+};
 
 /** What is kept on the disk of one question. `unknown`: there is no list to read, so wait.
  *  `unanswered`: the list has no such question yet, so ask it. `answered` with no `value`: it was

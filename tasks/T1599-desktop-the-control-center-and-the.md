@@ -5,9 +5,7 @@ status: in-progress
 owner: kit-coordinator
 area: kit
 created: 2026-12-26
-updated: 2026-12-26T20:41Z
-blocked: waiting for the owner's answer
-waiting: the owner
+updated: 2026-12-27T13:32Z
 parent: T203
 ---
 
@@ -45,6 +43,10 @@ The plan for the real notifications and the Control Center is written: kit/docs/
 
 Lean: 1
 
+## Answer
+
+- 2026-12-27T13:27Z option 1: A week, then it goes by itself; Let's make sure that apps have ways to clear notifications. When I open a conversation in Slack, it should clear the notifications for that conversation since they're not relevant anymore. Also, we should keep an archive of dismissed notifications, like on Android, so they can still be found for a little longer (unless removed by the app of course).
+
 ## Done when
 
 - [ ] The page: tiles and their services, who receives notifications and with which bounds, what is kept, the crop, the steps; what the base must give is with the OS coordinator
@@ -71,3 +73,5 @@ Lean: 1
   - The first step is handed out now: the column that the clock opens, with volume, brightness, the battery, Dark Mode, contrast and motion.
   - The notice after a power cut stays until it is closed: it is the fourth on the list of those that do.
 - 2026-12-26T20:41Z The second step has begun: the desktop's own notices, banners and Do Not Disturb (T1781). Until the owner has said how long a notice is kept, it is a week, one value in the code.
+- 2026-12-27T13:27Z answered: option 1 (A week, then it goes by itself); Let's make sure that apps have ways to clear notifications. When I open a conversation in Slack, it should clear the notifications for that conversation since they're not relevant anymore. Also, we should keep an archive of dismissed notifications, like on Android, so they can still be found for a little longer (unless removed by the app of course).
+- 2026-12-27T13:32Z The owner's answer is recorded as D256: a week, then it goes by itself, which is what is built. Apps take their own back when they no longer matter: the receiver follows the standard call for it (T1832), and real apps are tried on an image, a chat program among them. Finding a cleared one again is a design of its own, with a preview for the owner (T2072).

@@ -22,6 +22,7 @@ use std::time::Duration;
 use tokio::signal::unix::{SignalKind, signal};
 use tokio::sync::{mpsc, oneshot, watch};
 
+use rouge_peer::log;
 use rouge_power::engine::{HardwareCapabilities, PowerEngine};
 use rouge_power::logind::{DesiredHardwareTargets, LogindEvent, spawn_logind_writer_task};
 use rouge_power::policy::{self, Preferences};
@@ -53,14 +54,14 @@ async fn run() -> ExitCode {
     let mut sigterm = match signal(SignalKind::terminate()) {
         Ok(s) => s,
         Err(e) => {
-            eprintln!("rouge-power: failed to install SIGTERM handler: {e}");
+            log!("rouge-power: failed to install SIGTERM handler: {e}");
             return ExitCode::FAILURE;
         }
     };
     let mut sigint = match signal(SignalKind::interrupt()) {
         Ok(s) => s,
         Err(e) => {
-            eprintln!("rouge-power: failed to install SIGINT handler: {e}");
+            log!("rouge-power: failed to install SIGINT handler: {e}");
             return ExitCode::FAILURE;
         }
     };
@@ -69,14 +70,14 @@ async fn run() -> ExitCode {
     let socket_path = match resolve_socket_path() {
         Ok(p) => p,
         Err(e) => {
-            eprintln!("rouge-power: runtime socket path error: {e}");
+            log!("rouge-power: runtime socket path error: {e}");
             return ExitCode::FAILURE;
         }
     };
     let instance_lock = match acquire_instance_lock(&socket_path, INSTANCE_LOCK_WAIT) {
         Ok(lock) => lock,
         Err(e) => {
-            eprintln!("rouge-power: {e}; exiting");
+            log!("rouge-power: {e}; exiting");
             return ExitCode::FAILURE;
         }
     };
@@ -89,7 +90,7 @@ async fn run() -> ExitCode {
     let state_dir = match resolve_state_dir() {
         Ok(d) => d,
         Err(e) => {
-            eprintln!("rouge-power: state directory error: {e}");
+            log!("rouge-power: state directory error: {e}");
             return ExitCode::FAILURE;
         }
     };
@@ -104,7 +105,7 @@ async fn run() -> ExitCode {
     let store = match StateStore::load_or_init(state_dir, default_state) {
         Ok(s) => s,
         Err(e) => {
-            eprintln!("rouge-power: failed to initialize state store: {e}");
+            log!("rouge-power: failed to initialize state store: {e}");
             return ExitCode::FAILURE;
         }
     };
@@ -114,7 +115,7 @@ async fn run() -> ExitCode {
     let listener = match bind_socket(&socket_path) {
         Ok(l) => l,
         Err(e) => {
-            eprintln!(
+            log!(
                 "rouge-power: failed to bind Varlink socket {}: {e}",
                 socket_path.display()
             );
@@ -125,7 +126,7 @@ async fn run() -> ExitCode {
     let engine = match PowerEngine::new(profile, initial_persisted, caps, true, false, 0) {
         Ok(e) => e,
         Err(e) => {
-            eprintln!("rouge-power: engine initialization failed: {e}");
+            log!("rouge-power: engine initialization failed: {e}");
             remove_socket(&socket_path);
             return ExitCode::FAILURE;
         }
@@ -162,16 +163,16 @@ async fn run() -> ExitCode {
     tokio::spawn(async move {
         tokio::select! {
             _ = sigterm.recv() => {
-                eprintln!("rouge-power: received SIGTERM; shutting down cleanly");
+                log!("rouge-power: received SIGTERM; shutting down cleanly");
             }
             _ = sigint.recv() => {
-                eprintln!("rouge-power: received SIGINT; shutting down cleanly");
+                log!("rouge-power: received SIGINT; shutting down cleanly");
             }
         }
         let _ = stop_tx.send(());
     });
 
-    eprintln!(
+    log!(
         "rouge-power: ready on {} (display={}, keyboard={})",
         socket_path.display(),
         engine.snapshot().display.available,
@@ -226,14 +227,15 @@ fn load_profile_and_hardware() -> (HardwareProfile, HardwareCapabilities) {
 
     let mut profile = match matched {
         Some(p) => {
-            eprintln!(
+            log!(
                 "rouge-power: matched hardware profile '{}' ({})",
-                p.id, p.model_name
+                p.id,
+                p.model_name
             );
             p
         }
         None => {
-            eprintln!("rouge-power: using generic linear fallback profile");
+            log!("rouge-power: using generic linear fallback profile");
             HardwareProfile::generic_fallback(
                 discovered.keyboard.as_ref().map(|d| d.name.clone()),
                 discovered.panel.as_ref().map(|d| d.name.clone()),

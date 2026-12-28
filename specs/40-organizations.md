@@ -1,12 +1,20 @@
 # 40. Computers of a company or a school
 
-**Status: research and a proposal (T1898). The goal is decided ([D433](../decisions/D433-organizations-set-up-and-manage-computers-easily.md)). Nothing else is decided. Nothing is built.**
+**Status: the goal ([D433](../decisions/D433-organizations-set-up-and-manage-computers-easily.md)), the four aims of section 4 and the choices of section 7 are decided ([D458](../decisions/D458-organizations-what-comes-first.md), 2026-12-28). The rest is research and a proposal (T1898). Nothing is built.**
+
+It is about computers that belong to the organization and are managed whole. A person's own computer with a part of it for work is not planned for now (the owner, 2026-12-28).
 
 ## 1. The goal
 
 The owner, 2026-12-27:
 
 > "Part of the vision: super easy enterprise/school provisioning and management. Things like creating USB keys for install that are pre-linked to an org. Locking down some features. Preconfiguring SSO/passkeys at the system level so that the user is already authenticated in all websites, etc. Let's do some research on what people find lacking in Microsoft/Apple solutions today, and zero in on that."
+
+The same day, on who it is for first (T1665, about the pages of the public site):
+
+> "I actually think for organizations, and particularly schools or orgs with less technical people: with an almost 0 phishing risk (thanks to making it impossible to run malware, and system-level passkey provisioning), it could be a big draw. Anything that would be a good fit for ChromeOS too, but here with actual native apps, great offline experience, gaming support."
+
+Two parts of that are not there yet. That only the system's own programs run outside the sandbox is decided and not enforced ([D438](../decisions/D438-a-kernel-rule-of-ours-keeps-downloaded-programs-from-running.md)), and there is no passkey store.
 
 ## 2. What people lack today
 
@@ -101,7 +109,7 @@ Open standards: OpenID Connect, SAML, WebAuthn (passkeys), SCIM (a provider crea
 
 For our browser: others' Chromium builds [cannot use Google's account sync](https://chromium.googlesource.com/chromium/src/+/HEAD/docs/api_keys.md).
 
-## 4. Four gaps to aim at (proposed)
+## 4. Four gaps to aim at (decided, D458; the details are proposals)
 
 ### 4.1 Ready in minutes, from a stick with no secret
 
@@ -117,7 +125,7 @@ For our browser: others' Chromium builds [cannot use Google's account sync](http
 
 ### 4.3 Management the person can see
 
-- **Administrator:** marks a computer as the company's or the person's own. On the second, rules apply to the work account only.
+- **Administrator:** needs to mark nothing: every computer that joined is the organization's, and the rules apply to all of it.
 - **Person:** a page "What your organization can see and do", made from the rules, a log, and a personal account it cannot read.
 - **First version:** the page and the log, and no way at all to read files or browsing.
 
@@ -141,15 +149,17 @@ Already helping: the signed image, whole-system updates that fall back if they f
 
 Match Group Policy setting for setting; manage Windows, Macs or phones; promise Entra compliance through reverse-engineered protocols; sync passwords with the cloud; watch screens or read files remotely; build a many-customer console for service providers; or lock hardware so that a used computer stays stuck.
 
-## 7. Open questions
+## 7. The five choices
 
-These are the owner's. **None is decided.**
+Decided by the owner on 2026-12-28, each as recommended here (D458).
 
 1. **Our own management service, existing ones, or both, and in which order?** Recommendation: both, ours first: small, open, self-hostable, with a published format. Add an existing open-source tool such as Fleet after the first customers ask. Do not imitate Microsoft's or Apple's protocols.
 2. **Who is the first organization we build for?** Recommendation: small companies that sign in with Google, Entra or Okta and do not require "compliant devices". Schools later.
 3. **May other companies' required programs (identity agents, security software) run as part of our system?** Today they cannot (D413). Recommendation: not in the first version; later case by case, inside our signed image, by agreement with the maker.
 4. **Can an organization get into a person's encrypted folder?** Recommendation: for work accounts only, with a recovery key the organization holds, and the screen says so. Never for personal accounts.
 5. **May an organization's computer contact it before anyone signs in?** This changes [D113](../decisions/D113-before-sign-in.md). Recommendation: yes, only on enrolled computers, for a short fixed list.
+
+**Open since then:** folders that are synced with a cloud service, which the owner imagines for some organizations. Files synced to a service of the organization can be read there, so the page of 4.3 has to say so when it is on. And whether such a computer has room for a personal account, as a rule the organization sets. And which sources of apps it knows: the owner says it might be Rouge's own alone, or that and FlatPort ([D459](../decisions/D459-three-sources-of-apps-in-one-order.md)).
 
 ## 8. Limits of the research
 

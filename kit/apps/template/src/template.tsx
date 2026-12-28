@@ -85,6 +85,7 @@ export const Template: FC<TemplateProps> = props => {
         />
         <Footer>
           <Button
+            isDestructive
             isDisabled={selectedId === undefined}
             testID={`${testID}-remove`}
             onPress={() => {

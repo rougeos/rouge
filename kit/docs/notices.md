@@ -66,6 +66,10 @@ and no line of its version, for a line about the renderer at another commit than
 for a named file that is gone. A text is what the crate or its source says: no copyright line is made up. Its format is at
 the top of the index. The check below reads the index too.
 
+The lines for a program that the base system builds apart from the repository's commit are in
+`os/files/license-texts/index.d/<element>/index`, in the same form: the element takes that file in
+place of the index, so a new line builds that program alone again.
+
 The check also looks into the renderer's crates for a `THIRD_PARTY` file or a head of a source that
 says its code is from elsewhere, and fails until a line of the list names the crate (`crates`).
 

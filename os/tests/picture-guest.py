@@ -4,7 +4,9 @@ the booted TEST image, standard library only, with a user signed in.
 
     picture-guest.py USER
 
-What it does: small pictures of its own through the helper as the user; a probe put in the
+What it does: small pictures of its own through the helper as the user; a PDF found by the decoder
+under its one name, or as a stream; the sizes of all pages; a PDF of 500 MB against one of 10 MB,
+canceled and cut short while it is read; a probe put in the
 place of each program that reads the file (by a mount over it, for the time of the check), which
 tries to reach the user's files, buses, the network and other processes, and the same probe run
 plainly by the user, which must reach them; what a decoder is told about the machine's processors,
@@ -15,6 +17,7 @@ limit, by its reader's going and by its caller's death.
 Prints one JSON object on its last line: {"checks": {name: true or false}, "seen": {...}}.
 """
 import base64
+import fcntl
 import json
 import os
 import pwd
@@ -168,9 +171,9 @@ def quarters(pixels, w, h, colors):
     return all(close(pixels, w, (w * (1 + 2 * (i % 2)) // 4, h * (1 + 2 * (i // 2)) // 4), c) for i, c in enumerate(colors))
 
 
-def picture(name, path, args, kind, original, size, colors=None, pages=1, page=1, before=()):
+def picture(name, path, args, kind, original, size, colors=None, pages=1, page=1, before=(), stdin=None):
     """One check: the helper's whole answer."""
-    rc, said, pixels, s = ask(path, args, before)
+    rc, said, pixels, s = ask(path, args, before, stdin)
     SEEN[name] = [rc, said, len(pixels), s]
     w, h = size
     want = {"protocol": 1, "kind": kind, "pages": pages, "page": page, "width": w, "height": h, "color": "srgb",
@@ -185,6 +188,23 @@ def error(name, word, path, args, before=(), stdin=None, **more):
     CHECKS[name] = (rc == 1 and not pixels and said.get("protocol") == 1 and said.get("error") == word
                     and all(said.get(k) == v for k, v in more.items()))
     return said.get("detail", "")
+
+
+def pdf_bytes(objects):
+    """A PDF of these objects, numbered from 1; the first is the catalog."""
+    pdf, places = b"%PDF-1.4\n", []
+    for i, o in enumerate(objects):
+        places.append(len(pdf))
+        pdf += b"%d 0 obj%s endobj\n" % (i + 1, o)
+    table = b"".join(b"%010d 00000 n \n" % p for p in places)
+    return pdf + (b"xref\n0 %d\n0000000000 65535 f \n%strailer<</Size %d/Root 1 0 R>>\nstartxref\n%d\n%%%%EOF\n"
+                  % (len(places) + 1, table, len(places) + 1, len(pdf)))
+
+
+def empty_pages(count, box):
+    kids = b" ".join(b"%d 0 R" % (i + 3) for i in range(count))
+    page = b"<</Type/Page/Parent 2 0 R/MediaBox[0 0 %d %d]>>" % box
+    return pdf_bytes([b"<</Type/Catalog/Pages 2 0 R>>", b"<</Type/Pages/Count %d/Kids[%s]>>" % (count, kids), *[page] * count])
 
 
 def make_files():
@@ -205,12 +225,7 @@ def make_files():
                b"<</Type/Page/Parent 2 0 R/MediaBox[0 0 200 100]/Contents 5 0 R>>",
                b"<</Type/Page/Parent 2 0 R/MediaBox[-50 -50 300 300]/CropBox[0 0 200 100]/Rotate 90/Contents 5 0 R>>",
                b"<</Length %d>>stream\n%s\nendstream" % (len(boxes), boxes)]
-    pdf, places = b"%PDF-1.4\n", []
-    for i, o in enumerate(objects):
-        places.append(len(pdf))
-        pdf += b"%d 0 obj%s endobj\n" % (i + 1, o)
-    table = b"".join(b"%010d 00000 n \n" % p for p in places)
-    pdf += b"xref\n0 6\n0000000000 65535 f \n%strailer<</Size 6/Root 1 0 R>>\nstartxref\n%d\n%%%%EOF\n" % (table, len(pdf))
+    pdf = pdf_bytes(objects)
     svg = ("<?xml version='1.0'?><!-- %s --><svg xmlns='http://www.w3.org/2000/svg' width='60' height='40'>" % ("long " * 100)
            + "".join("<rect x='%d' y='%d' width='30' height='20' fill='rgb%s'/>" % (i % 2 * 30, i // 2 * 20, c)
                      for i, c in enumerate(QUARTERS)) + "</svg>").encode()
@@ -267,6 +282,261 @@ def kinds():
         error(f"{name[4:]} cut short", "damaged", f(name), "--fit 100x100")
     error("a pipe", "badRequest", None, "--fit 100x100", stdin=os.fdopen(os.pipe()[0], "rb"))
     error("a file open for writing", "badRequest", None, "--fit 100x100", stdin=open(f("a.png"), "r+b"))
+
+
+# In pdftoppm's place: what it is given to read, and what else it can see of the file. Short, for
+# the 400 bytes of `detail`.
+LOOK = r"""#!/usr/bin/python3 -IS
+import os, sys
+def can(what):
+    try:
+        what(); return 1
+    except BaseException:
+        return 0
+name = sys.argv[-1]
+size = os.fstat(0).st_size if name == "-" else os.stat(name).st_size
+there = sum(os.path.exists(p) for p in ("/proc/self", "@FOLDER@", "@FILE@"))
+told = int("private" in " ".join(sys.argv) + " ".join(os.environ.values()))
+write = 0 if name == "-" else can(lambda: open(name, "ab")) + can(lambda: os.chmod(name, 0o666))
+fds = [f for f in range(3, 12) if can(lambda: os.fstat(f))]
+sys.stderr.write("SEE name=%s size=%d write=%d there=%d told=%d fds=%d root=%s END\n" % (
+    name, size, write, there, told, len(fds), ",".join(sorted(os.listdir("/")))))
+os._exit(1)
+"""
+
+
+def sealed(data):
+    """A memory file sealed against writing, growing and shrinking, as a caller may pass one."""
+    fd = os.memfd_create("picture", os.MFD_ALLOW_SEALING)
+    with os.fdopen(os.dup(fd), "wb") as f:
+        f.write(data)
+    fcntl.fcntl(fd, fcntl.F_ADD_SEALS, fcntl.F_SEAL_WRITE | fcntl.F_SEAL_GROW | fcntl.F_SEAL_SHRINK)
+    return os.fdopen(fd, "rb")
+
+
+def by_name():
+    """How the decoder of a PDF finds the file: under one name where it can be mounted, else as
+    standard input."""
+    folder = f"{WORK}/private-folder"
+    os.makedirs(folder, mode=0o755, exist_ok=True)
+    with open(f"{WORK}/a.pdf", "rb") as f:
+        data = f.read()
+
+    def copy(path):
+        with open(path, "wb") as f:
+            f.write(data)
+        os.chmod(path, 0o644)
+        return path
+
+    path = copy(f"{folder}/private-file.pdf")
+    # Readable as it is, in a folder the user cannot enter: it cannot be mounted by the user.
+    os.makedirs(f"{WORK}/closed", mode=0o700, exist_ok=True)
+
+    def unnamed():
+        f = open(copy(f"{folder}/private-gone.pdf"), "rb")
+        os.unlink(f.name)
+        return f
+
+    ways = {"a file": (lambda: open(path, "rb"), "/document"),
+            "a sealed memory file": (lambda: sealed(data), "-"),
+            "a file with no name left": (unnamed, "-"),
+            "a file that cannot be mounted": (lambda: open(copy(f"{WORK}/closed/private-file.pdf"), "rb"), "-")}
+    for way, (opened, name) in ways.items():
+        picture(f"a page of a PDF, {way}", None, "--fit 60x60", "pdf", (200, 100), (60, 30), QUARTERS, pages=2, stdin=opened())
+        with Instead("/usr/bin/pdftoppm", LOOK.replace("@FOLDER@", folder).replace("@FILE@", path)):
+            detail = error(f"what a PDF's decoder is given, {way}: an error", "damaged", None, "--fit 60x60", stdin=opened())
+        found = re.search(r"SEE (.*?) END", detail)
+        see = dict(w.split("=", 1) for w in found[1].split()) if found else {}
+        SEEN[f"what a PDF's decoder is given, {way}"] = see
+        root = see.pop("root", "").split(",")
+        CHECKS[f"what a PDF's decoder is given, {way}"] = see == {
+            "name": name, "size": str(len(data)), "write": "0", "there": "0", "told": "0", "fds": "0"
+        } and ("document" in root) == (name == "/document") and "usr" in root and not {"proc", "run", "var", "home"} & set(root)
+    # The file at the path is changed for another one: the one the caller holds is read.
+    f = open(path, "rb")
+    os.rename(path, f"{path}.moved")
+    with open(path, "wb") as other:
+        other.write(empty_pages(1, (300, 300)))
+    os.chmod(path, 0o644)
+    picture("a file changed for another after it was opened", None, "--fit 60x60", "pdf", (200, 100), (60, 30), QUARTERS,
+            pages=2, stdin=f)
+
+
+def sizes_of(name, opened, pages, want, args="--sizes"):
+    """One check: the whole answer of `--sizes`; `want`: width and height of each page it gives."""
+    rc, said, data, s = ask(None, args, stdin=opened)
+    SEEN[name] = [rc, said, len(data), s]
+    CHECKS[name] = (rc == 0 and said == {"protocol": 1, "kind": "pdf", "pages": pages, "sizes": len(want), "unit": "points"}
+                    and data == b"".join(struct.pack("<ff", *size) for size in want))
+
+
+def sizes():
+    f = lambda name: open(f"{WORK}/{name}", "rb")
+    two = [(200, 100), (100, 200)]
+    sizes_of("the sizes of two pages, one turned", f("a.pdf"), 2, two)
+    with f("a.pdf") as source:
+        sizes_of("the sizes from a sealed memory file", sealed(source.read()), 2, two)
+    sizes_of("the sizes of a PDF with a very long title", f("wordy.pdf"), 2, two)
+    with open(f"{WORK}/many.pdf", "wb") as out:
+        out.write(empty_pages(12_000, (200, 100)))
+    os.chmod(f"{WORK}/many.pdf", 0o644)
+    sizes_of("the sizes of more pages than an answer holds", f("many.pdf"), 12_000, [(200, 100)] * 10_000)
+    with open(f"{WORK}/order.pdf", "wb") as out:
+        boxes = [(10, 20), (300, 40), (50, 600)]
+        out.write(pdf_bytes([b"<</Type/Catalog/Pages 2 0 R>>", b"<</Type/Pages/Count 3/Kids[3 0 R 4 0 R 5 0 R]>>",
+                             *[b"<</Type/Page/Parent 2 0 R/MediaBox[0 0 %d %d]>>" % box for box in boxes]]))
+    os.chmod(f"{WORK}/order.pdf", 0o644)
+    sizes_of("the sizes are in page order, from page 1", f("order.pdf"), 3, boxes)
+    # `pdfinfo` says the first pages of many and never ends: no list, not even a short one.
+    partial = ("#!/usr/bin/python3 -IS\nimport sys\nprint('Pages: 3')\nprint('Page    1 size:  5 x 5 pts')\n"
+               "sys.stdout.flush()\nwhile True: pass\n")
+    with Instead("/usr/bin/pdfinfo", partial):
+        error("sizes stopped by the time limit", "outOfTime", f"{WORK}/a.pdf", "--sizes --max-seconds 1")
+    error("sizes of a PDF with a password", "locked", f"{WORK}/locked.pdf", "--sizes")
+    error("sizes of a PDF cut short", "damaged", f"{WORK}/cut.pdf", "--sizes")
+    error("sizes of a picture", "unsupported", f"{WORK}/a.png", "--sizes")
+    error("sizes and a page", "badRequest", f"{WORK}/a.pdf", "--sizes --page 2")
+    ok = 0
+    for name, record, written, word in (
+            ("honest", (ok, 2, 0, 2, 0, 0), (5, 6, 0, 0), None),
+            ("fewer than the pages", (ok, 1, 0, 2, 0, 0), (5, 6, 0, 0), "failed"),
+            ("more than the pages", (ok, 3, 0, 2, 0, 0), (5, 6, 0, 0), "failed"),
+            ("a size that cannot be", (ok, 2, 0, 2, 0, 0), (5, 6, -5, 6), "failed"),
+            ("no page", (ok, 0, 0, 0, 0, 0), (5, 6, 0, 0), "failed")):
+        octal = lambda data: "".join(f"\\x{b:02x}" for b in data)
+        script = (f"#!/usr/bin/bash\nprintf '{octal(struct.pack('<4f', *written))}' >&3\n"
+                  f"printf '{octal(b'C' + struct.pack('<IIIIdd', *record))}' >&4\n")
+        with Instead(f"{DECODERS}/page", script):
+            if word:
+                error(f"a decoder of sizes that lies: {name}", word, f"{WORK}/a.pdf", "--sizes")
+            else:
+                sizes_of(f"a decoder of sizes: {name}", f("a.pdf"), 2, [(5, 6), (0, 0)])
+
+
+def noise_pdf(path, pages, jpeg, width, height):
+    """A PDF of `pages` pages, each with its own copy of the picture, as a scan has."""
+    places = []
+    with open(path, "wb") as out:
+        def put(body):
+            places.append(out.tell())
+            out.write(b"%d 0 obj" % len(places))
+            out.write(body)
+            out.write(b" endobj\n")
+
+        out.write(b"%PDF-1.4\n")
+        put(b"<</Type/Catalog/Pages 2 0 R>>")
+        put(b"<</Type/Pages/Count %d/Kids[%s]>>" % (pages, b" ".join(b"%d 0 R" % (3 + i * 3) for i in range(pages))))
+        draw = b"q 600 0 0 450 0 0 cm /I Do Q"
+        for i in range(pages):
+            put(b"<</Type/Page/Parent 2 0 R/MediaBox[0 0 600 450]/Contents %d 0 R/Resources<</XObject<</I %d 0 R>>>>>>"
+                % (4 + i * 3, 5 + i * 3))
+            put(b"<</Length %d>>stream\n%s\nendstream" % (len(draw), draw))
+            put(b"<</Type/XObject/Subtype/Image/Width %d/Height %d/ColorSpace/DeviceRGB/BitsPerComponent 8/Filter/DCTDecode"
+                b"/Length %d>>stream\n%s\nendstream" % (width, height, len(jpeg), jpeg))
+        table = out.tell()
+        out.write(b"xref\n0 %d\n0000000000 65535 f \n" % (len(places) + 1))
+        out.write(b"".join(b"%010d 00000 n \n" % p for p in places))
+        out.write(b"trailer<</Size %d/Root 1 0 R>>\nstartxref\n%d\n%%%%EOF\n" % (len(places) + 1, table))
+    os.chmod(path, 0o644)
+
+
+def measured(path, args, times=3):
+    """The helper on a file, in a control group of its own: the middle time of `times` runs, and
+    the most memory the group held, in MiB. The file is in the page cache already, so it is not
+    counted."""
+    seconds, memory = [], []
+    for i in range(times):
+        group = f"/sys/fs/cgroup/picture-measure-{i}"
+        os.mkdir(group)
+        try:
+            with open(path, "rb") as f:
+                start = time.monotonic()
+                p = subprocess.run(["bash", "-c", f'echo $$ > {group}/cgroup.procs; exec "$@"', "-", *AS_USER, HELPER, *args.split()],
+                                   stdin=f, capture_output=True, timeout=60)
+                seconds.append(time.monotonic() - start)
+            if p.returncode != 0:
+                return {"failed": p.stdout[:300].decode("utf-8", "replace") + p.stderr[-300:].decode("utf-8", "replace")}
+            gone(5)
+            with open(f"{group}/memory.peak") as f:
+                memory.append(int(f.read()) / (1 << 20))
+        finally:
+            gone(5)
+            os.rmdir(group)
+    return {"seconds": round(sorted(seconds)[times // 2], 3), "MiB": round(max(memory), 1)}
+
+
+def reading(least="/usr/bin/pdf", within=10.0, process=None):
+    """Whether one of Poppler's commands (or what `least` names) is seen before the request ends."""
+    end = time.monotonic() + within
+    while time.monotonic() < end:
+        if any(least in line for line in ours().values()):
+            return True
+        if process and process.poll() is not None:
+            return False
+        time.sleep(0.001)
+    return False
+
+
+def large():
+    """A page of a PDF of 500 MB against one of a 10 MB one; then a reading canceled, and files
+    that get shorter while they are read."""
+    folder = f"{USER.pw_dir}/user"
+    folder = f"{folder if os.path.isdir(folder) else USER.pw_dir}/picture-large"
+    shutil.rmtree(folder, ignore_errors=True)
+    os.makedirs(folder, mode=0o755)
+    os.makedirs(f"{folder}/closed", mode=0o700)
+    try:
+        width, height = 2400, 1800
+        jpeg = subprocess.run(["cjpeg", "-quality", "92", "-sample", "1x1"], capture_output=True, check=True,
+                              input=b"P6 %d %d 255\n" % (width, height) + os.urandom(width * height * 3)).stdout
+        pages = 505_000_000 // len(jpeg)
+        small, big = f"{folder}/small.pdf", f"{folder}/big.pdf"
+        noise_pdf(small, 1, jpeg, width, height)
+        noise_pdf(big, pages, jpeg, width, height)
+        # The same file by a second path, in a folder the user cannot enter: it cannot be mounted,
+        # so it is read as a stream, as every file was before.
+        os.link(big, f"{folder}/closed/big.pdf")
+        SEEN["the large files"] = {"pages": pages, "bytes": [os.path.getsize(small), os.path.getsize(big)]}
+        CHECKS["the large file is about 500 MB, under the helper's limit"] = 450e6 < os.path.getsize(big) < 512 << 20
+        page = f"--fit 1040x650 --page {pages}"
+        figures = {"10 MB": measured(small, "--fit 1040x650"), "500 MB": measured(big, page),
+                   "500 MB as a stream": measured(f"{folder}/closed/big.pdf", page),
+                   "500 MB, the sizes": measured(big, "--sizes")}
+        SEEN["a page, seconds and most memory"] = figures
+        ten, five = figures["10 MB"], figures["500 MB"]
+        CHECKS["a page of 500 MB takes about the time of one of 10 MB"] = five.get("seconds", 99) <= ten.get("seconds", 0) + 0.35
+        CHECKS["a page of 500 MB takes about the memory of one of 10 MB"] = five.get("MiB", 1e9) <= ten.get("MiB", 0) + 64
+
+        with open(big, "rb") as f:
+            p = subprocess.Popen([*AS_USER, HELPER, "--fill", "4000x4000", "--page", str(pages)], stdin=f, stdout=subprocess.PIPE)
+        CHECKS["a large page is being read"] = reading(process=p)
+        p.send_signal(signal.SIGKILL)
+        p.wait()
+        SEEN["canceled while a large page is read, seconds"] = gone()
+        p.stdout.close()
+        CHECKS["a canceled reading of a large page leaves no process"] = SEEN["canceled while a large page is read, seconds"] is not None
+
+        shorter = []
+        for when in ("bwrap", "/usr/bin/pdf", "/usr/bin/pdftoppm"):
+            cut = f"{folder}/cut.pdf"
+            noise_pdf(cut, 5, jpeg, width, height)
+            with open(cut, "rb") as f:
+                p = subprocess.Popen([*AS_USER, HELPER, "--fill", "4000x4000", "--page", "5"], stdin=f,
+                                     stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+            seen = reading(when, process=p)
+            os.truncate(cut, 1000)
+            out = p.communicate(timeout=60)[0]
+            line, _, pixels = out.partition(b"\n")
+            said = json.loads(line) if line else {}
+            whole = p.returncode == 0 and len(pixels) == 4000 * 4000 * 4
+            refused = p.returncode == 1 and not pixels and said.get("error") in ("damaged", "failed")
+            shorter.append([when, seen, p.returncode, said.get("error"), whole or refused, gone() is not None])
+        SEEN["cut short while read"] = shorter
+        CHECKS["a file cut short while it is read ends in a picture or an error, never the helper's death"] = all(
+            x[4] and x[5] for x in shorter)
+        CHECKS["at least one of the cuts came before the reading was over"] = any(x[2] == 1 for x in shorter)
+    finally:
+        shutil.rmtree(folder, ignore_errors=True)
 
 
 class Instead:
@@ -406,7 +676,8 @@ def ours():
                 line = f.read().replace(b"\0", b" ").decode("utf-8", "replace")
         except OSError:
             continue
-        if HELPER in line.split()[:1] or DECODERS in line:
+        # Poppler's commands name neither.
+        if HELPER in line.split()[:1] or DECODERS in line or line.startswith("/usr/bin/pdf"):
             found[p] = line[:120]
     return found
 
@@ -484,7 +755,7 @@ def installed():
 def main():
     shutil.rmtree(WORK, ignore_errors=True)
     os.makedirs(WORK, mode=0o755)
-    parts = [installed, make_files, kinds, probes, filter_of_jpeg, liars, in_flatpak, ends] + ([units] if os.path.exists(f"{RUNTIME}/systemd/private") else [])
+    parts = [installed, make_files, kinds, by_name, sizes, large, probes, filter_of_jpeg, liars, in_flatpak, ends] + ([units] if os.path.exists(f"{RUNTIME}/systemd/private") else [])
     for part in parts:
         start = time.monotonic()
         try:

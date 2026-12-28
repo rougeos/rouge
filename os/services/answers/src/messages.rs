@@ -61,6 +61,7 @@ struct SaveParameters {
     #[serde(deserialize_with = "objects")]
     answers: Vec<Answer>,
     revision: Option<u64>,
+    asked: Option<Object<Asked>>,
 }
 
 #[derive(Deserialize)]
@@ -89,10 +90,28 @@ pub struct Answer {
     pub yes: bool,
 }
 
+/// An install of an app, and the build of it.
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(deny_unknown_fields)]
+pub struct Asked {
+    pub installation: String,
+    pub commit: String,
+}
+
+impl Asked {
+    /// The one as Flatpak writes it (`none` where a file system keeps no
+    /// births), the other a SHA-256.
+    pub fn is_one(&self) -> bool {
+        let is_hex = |s: &str| s.bytes().all(|c| matches!(c, b'0'..=b'9' | b'a'..=b'f'));
+        let halves = self.installation.split_once('-').is_some_and(|(a, b)| [a, b].iter().all(|h| (1..=16).contains(&h.len()) && is_hex(h)));
+        (halves || self.installation == "none") && self.commit.len() == 64 && is_hex(&self.commit)
+    }
+}
+
 #[derive(Debug, PartialEq, Eq)]
 pub enum Call {
     Read { app: Option<String> },
-    Save { app: String, origin: Origin, answers: Vec<Answer>, revision: Option<u64> },
+    Save { app: String, origin: Origin, answers: Vec<Answer>, revision: Option<u64>, asked: Option<Asked> },
     Forget { app: String },
 }
 
@@ -147,10 +166,12 @@ pub fn parse(message: &[u8]) -> Result<Call, Error> {
             let Object(p) = serde_json::from_str::<Object<SaveParameters>>(parameters).map_err(bad)?;
             let twice = (1..p.answers.len()).any(|i| p.answers[..i].iter().any(|a| a.word == p.answers[i].word));
             let is_blind = p.origin == Origin::Settings && p.revision.is_none();
-            if p.answers.is_empty() || p.answers.len() > WORDS_MAX || twice || is_blind || p.revision > Some(REVISION_MAX) {
+            let asked = p.asked.map(|o| o.0);
+            let is_about = asked.as_ref().map_or(!p.answers.is_empty(), |a| p.origin == Origin::First && a.is_one());
+            if !is_about || p.answers.len() > WORDS_MAX || twice || is_blind || p.revision > Some(REVISION_MAX) {
                 return Err(Error::BadRequest);
             }
-            Ok(Call::Save { app: id(p.app)?, origin: p.origin, answers: p.answers, revision: p.revision })
+            Ok(Call::Save { app: id(p.app)?, origin: p.origin, answers: p.answers, revision: p.revision, asked })
         }
         Some("Forget") => {
             let Object(p) = serde_json::from_str::<Object<ForgetParameters>>(parameters).map_err(bad)?;
@@ -182,6 +203,8 @@ pub struct Kept {
 pub struct App {
     pub id: String,
     pub words: Vec<Kept>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub asked: Option<Asked>,
 }
 
 #[derive(Serialize)]
@@ -238,11 +261,12 @@ mod tests {
             "interface com.rougeos.Answers type",
             "type State (yes, no, unanswered)",
             "type Kept ( word: string, state: State, may_ask: bool )",
-            "type App ( id: string, words: []Kept )",
+            "type Asked ( installation: string, commit: string )",
+            "type App ( id: string, words: []Kept, asked: ?Asked )",
             "type Origin (first, alone, settings)",
             "type Answer ( word: string, yes: bool )",
             "method Read(app: ?string) -> (apps: []App, revision: int)",
-            "method Save(app: string, origin: Origin, answers: []Answer, revision: ?int) -> (app: App, revision: int)",
+            "method Save(app: string, origin: Origin, answers: []Answer, revision: ?int, asked: ?Asked) -> (app: App, revision: int)",
             "method Forget(app: string) -> ()",
         ] {
             assert!(i.contains(part), "{part}");
@@ -251,10 +275,10 @@ mod tests {
         let ours = [NotAllowed, BadRequest, UnknownWord, AlreadyAsked, Changed, Full, Failed];
         let named: Vec<String> = ours.iter().map(|e| format!("error {e:?} ()")).collect();
         assert_eq!(&i[i.find("error ").unwrap()..], named.join(" "));
-        assert_eq!((i.matches("type ").count(), i.matches("method ").count()), (5, 3));
+        assert_eq!((i.matches("type ").count(), i.matches("method ").count()), (6, 3));
         assert_eq!(Full.reply(), r#"{"error":"com.rougeos.Answers.Full","parameters":{}}"#);
         assert_eq!(MethodNotFound.reply(), r#"{"error":"org.varlink.service.MethodNotFound","parameters":{}}"#);
-        let app = |state| App { id: "a.b".into(), words: vec![Kept { word: "w".into(), state, may_ask: true }] };
+        let app = |state| App { id: "a.b".into(), words: vec![Kept { word: "w".into(), state, may_ask: true }], asked: None };
         assert_eq!(
             read_reply(vec![app(State::Unanswered)], 3),
             r#"{"parameters":{"apps":[{"id":"a.b","words":[{"word":"w","state":"unanswered","may_ask":true}]}],"revision":3}}"#
@@ -263,6 +287,8 @@ mod tests {
             save_reply(app(State::Yes), REVISION_MAX),
             r#"{"parameters":{"app":{"id":"a.b","words":[{"word":"w","state":"yes","may_ask":true}]},"revision":9007199254740991}}"#
         );
+        let asked = App { asked: Some(Asked { installation: "1f-2e".into(), commit: "ab".into() }), words: vec![], ..app(State::No) };
+        assert_eq!(read_reply(vec![asked], 0), r#"{"parameters":{"apps":[{"id":"a.b","words":[],"asked":{"installation":"1f-2e","commit":"ab"}}],"revision":0}}"#);
         assert_eq!(forget_reply(), r#"{"parameters":{}}"#);
     }
 
@@ -276,12 +302,19 @@ mod tests {
         let answers = vec![Answer { word: "w".into(), yes: true }, Answer { word: "v".into(), yes: false }];
         assert_eq!(
             call("Save", r#"{"app":"a.b","origin":"alone","answers":[{"word":"w","yes":true},{"yes":false,"word":"v"}]}"#),
-            Ok(Call::Save { app: "a.b".into(), origin: Origin::Alone, answers: answers.clone(), revision: None })
+            Ok(Call::Save { app: "a.b".into(), origin: Origin::Alone, answers: answers.clone(), revision: None, asked: None })
         );
         assert_eq!(
             call("Save", r#"{"app":"a.b","origin":"settings","revision":0,"answers":[{"word":"w","yes":true},{"word":"v","yes":false}]}"#),
-            Ok(Call::Save { app: "a.b".into(), origin: Origin::Settings, answers, revision: Some(0) })
+            Ok(Call::Save { app: "a.b".into(), origin: Origin::Settings, answers, revision: Some(0), asked: None })
         );
+        for installation in ["1f-2e", "none", "ffffffffffffffff-ffffffffffffffff"] {
+            let asked = Asked { installation: installation.into(), commit: "0f".repeat(32) };
+            assert_eq!(
+                call("Save", &format!(r#"{{"app":"a.b","origin":"first","answers":[],"asked":{{"installation":"{installation}","commit":"{}"}}}}"#, asked.commit)),
+                Ok(Call::Save { app: "a.b".into(), origin: Origin::First, answers: vec![], revision: None, asked: Some(asked) })
+            );
+        }
     }
 
     #[test]
@@ -297,6 +330,8 @@ mod tests {
         let save = |rest: &str| format!(r#"{{"app":"a.b","origin":"alone",{rest}}}"#);
         let word = |n: usize| (0..n).map(|i| format!(r#"{{"word":"{i}","yes":true}}"#)).collect::<Vec<_>>().join(",");
         assert!(call("Save", &save(&format!(r#""answers":[{}]"#, word(16)))).is_ok());
+        let first = |installation: &str, digits: usize| format!(r#"{{"asked":{{"installation":"{installation}","commit":"{}"}},"app":"a.b","origin":"first","answers":[]}}"#, "0".repeat(digits));
+        assert!(call("Save", &first("1-2", 64)).is_ok());
         for (m, p) in [
             ("Read", "[]".to_string()),
             ("Read", r#"["a.b"]"#.into()),
@@ -318,6 +353,17 @@ mod tests {
             ("Save", save(r#""answers":[{"word":"w","yes":true}],"revision":1.5"#)),
             ("Save", save(r#""answers":[{"word":"w","yes":true}]"#).replace("alone", "settings")),
             ("Save", save(r#""revision":null,"answers":[{"word":"w","yes":true}]"#).replace("alone", "settings")),
+            ("Save", save(&format!(r#""answers":[],"asked":{{"installation":"1-2","commit":"{}"}}"#, "0".repeat(64)))),
+            ("Save", first("1-2", 63)),
+            ("Save", first("1-2", 64).replace("0\"", "G\"")),
+            ("Save", first("1", 64)),
+            ("Save", first("1-", 64)),
+            ("Save", first("1-2-3", 64)),
+            ("Save", first("1-00000000000000000", 64)),
+            ("Save", first("../1-2", 64)),
+            ("Save", first("1-2", 64).replace("},", r#","more":1},"#)),
+            ("Save", r#"{"app":"a.b","origin":"first","answers":[],"asked":["1-2","00"]}"#.into()),
+            ("Save", r#"{"app":"a.b","origin":"first","answers":[],"asked":null}"#.into()),
             ("Save", r#"{"app":"a.b","origin":"system","answers":[{"word":"w","yes":true}]}"#.into()),
             ("Save", r#"{"app":"a.b","answers":[{"word":"w","yes":true}]}"#.into()),
         ] {

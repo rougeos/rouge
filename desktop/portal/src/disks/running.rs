@@ -1,0 +1,174 @@
+//! Which apps of Flatpak's run, with a window or without, and when one has ended (T2325).
+//!
+//! Flatpak puts each instance in a scope `app-flatpak-ID-N.scope` under the person's `app.slice`, and
+//! also writes a folder `$XDG_RUNTIME_DIR/.flatpak/INSTANCE` with the app's id and a process id. It goes
+//! on without the scope when it cannot make one, so both are read. A wrong yes keeps a drive open a
+//! while longer; a wrong no can lose what an app saves.
+use std::collections::{BTreeMap, HashMap, HashSet};
+use std::fs;
+use std::mem::MaybeUninit;
+use std::os::fd::{AsFd, OwnedFd};
+use std::path::{Path, PathBuf};
+use std::sync::Arc;
+
+use rouge_portal::app::is_app_id;
+use rustix::event::{PollFd, PollFlags, Timespec, poll};
+use rustix::fs::inotify;
+use rustix::process::{Pid, PidfdFlags, pidfd_open};
+use tokio::io::unix::AsyncFd;
+use tokio::sync::mpsc;
+use tokio::task::JoinHandle;
+
+use super::Event;
+
+/// How deep under `app.slice` a scope is looked for: in it, or in a slice of an app's own.
+const DEPTH: u8 = 3;
+
+pub struct Places {
+    /// The person's `app.slice`.
+    pub slice: PathBuf,
+    /// Flatpak's folder of its instances.
+    pub instances: PathBuf,
+}
+
+/// What shows that an app runs, to be waited for.
+#[derive(Default)]
+pub struct Signs {
+    /// `cgroup.events` of its scopes that have processes.
+    events: Vec<PathBuf>,
+    pids: Vec<Pid>,
+}
+
+/// None where the person's `app.slice` cannot be read: which apps run is then not known, which is
+/// not that none does.
+pub fn running(places: &Places) -> Option<BTreeMap<String, Signs>> {
+    let mut apps = BTreeMap::new();
+    fs::read_dir(&places.slice).ok()?;
+    scopes(&places.slice, DEPTH, &mut apps);
+    for instance in fs::read_dir(&places.instances).into_iter().flatten().flatten() {
+        let Some((app, pid)) = instance_of(&instance.path()) else { continue };
+        if is_alive(pid) {
+            apps.entry(app).or_insert_with(Signs::default).pids.push(pid);
+        }
+    }
+    Some(apps)
+}
+
+/// Not one that has ended and that nobody has waited for yet, whose end would be told no more.
+fn is_alive(pid: Pid) -> bool {
+    let Ok(process) = pidfd_open(pid, PidfdFlags::empty()) else { return false };
+    // A process's handle can be read once it has ended.
+    let mut handles = [PollFd::new(&process, PollFlags::IN)];
+    matches!(poll(&mut handles, Some(&Timespec { tv_sec: 0, tv_nsec: 0 })), Ok(0))
+}
+
+fn scopes(folder: &Path, depth: u8, apps: &mut BTreeMap<String, Signs>) {
+    let Some(depth) = depth.checked_sub(1) else { return };
+    for entry in fs::read_dir(folder).into_iter().flatten().flatten() {
+        let name = entry.file_name();
+        let Some(name) = name.to_str() else { continue };
+        if name.ends_with(".slice") {
+            scopes(&entry.path(), depth, apps);
+        } else if let Some(app) = app_of(name) {
+            let events = entry.path().join("cgroup.events");
+            if fs::read_to_string(&events).is_ok_and(|text| text.lines().any(|line| line == "populated 1")) {
+                apps.entry(app).or_default().events.push(events);
+            }
+        }
+    }
+}
+
+/// The app of `app-flatpak-ID-N.scope`. A `-` in an id is written `\x2d`.
+fn app_of(unit: &str) -> Option<String> {
+    let (id, _) = unit.strip_prefix("app-flatpak-")?.strip_suffix(".scope")?.rsplit_once('-')?;
+    let id = id.replace("\\x2d", "-");
+    is_app_id(&id).then_some(id)
+}
+
+/// The app and the process of one instance. None for a runtime's, which is no app.
+fn instance_of(folder: &Path) -> Option<(String, Pid)> {
+    let info = fs::read_to_string(folder.join("info")).ok()?;
+    let mut lines = info.lines().skip_while(|line| *line != "[Application]").skip(1).take_while(|line| !line.starts_with('['));
+    let app = lines.find_map(|line| line.strip_prefix("name="))?;
+    let pid = fs::read_to_string(folder.join("pid")).ok()?.trim().parse().ok().and_then(Pid::from_raw)?;
+    is_app_id(app).then(|| (app.to_owned(), pid))
+}
+
+/// tokio's `AsyncFd::new` is deprecated for types that may give out another descriptor later. An
+/// `OwnedFd` keeps its own, and the other way in, `register`, is `unsafe`, which is forbidden here.
+#[allow(deprecated)]
+fn waited_on(fd: OwnedFd) -> Option<AsyncFd<OwnedFd>> {
+    AsyncFd::new(fd).ok()
+}
+
+/// Sends `Event::Ran` when something that was watched has changed.
+pub struct Wakes {
+    scopes: Option<Arc<AsyncFd<OwnedFd>>>,
+    watched: HashSet<i32>,
+    pids: HashMap<i32, JoinHandle<()>>,
+    tell: mpsc::Sender<Event>,
+}
+
+impl Wakes {
+    pub fn new(tell: mpsc::Sender<Event>) -> Self {
+        let queue = inotify::init(inotify::CreateFlags::CLOEXEC | inotify::CreateFlags::NONBLOCK);
+        let scopes = queue.ok().and_then(waited_on).map(Arc::new);
+        if let Some(queue) = scopes.clone() {
+            let tell = tell.clone();
+            tokio::spawn(async move {
+                let mut buffer = [MaybeUninit::uninit(); 1024];
+                loop {
+                    let Ok(mut ready) = queue.readable().await else { return };
+                    let mut events = inotify::Reader::new(queue.get_ref().as_fd(), &mut buffer);
+                    while events.next().is_ok() {}
+                    ready.clear_ready();
+                    if tell.send(Event::Ran).await.is_err() {
+                        return;
+                    }
+                }
+            });
+        }
+        Self { scopes, watched: HashSet::new(), pids: HashMap::new(), tell }
+    }
+
+    /// Whether any of it was not watched before: what it says is then to be read once more, for what
+    /// changed before the watch was there.
+    pub fn watch(&mut self, signs: &Signs) -> bool {
+        let mut is_new = false;
+        for events in &signs.events {
+            let flags = inotify::WatchFlags::MODIFY | inotify::WatchFlags::DELETE_SELF;
+            if let Some(Ok(watch)) = self.scopes.as_ref().map(|queue| inotify::add_watch(queue.get_ref(), events, flags)) {
+                is_new |= self.watched.insert(watch);
+            }
+        }
+        for &pid in &signs.pids {
+            let number = pid.as_raw_nonzero().get();
+            if self.pids.get(&number).is_some_and(|waiting| !waiting.is_finished()) {
+                continue;
+            }
+            let Some(process) = pidfd_open(pid, PidfdFlags::empty()).ok().and_then(waited_on) else { continue };
+            let tell = self.tell.clone();
+            self.pids.insert(number, tokio::spawn(async move {
+                if process.readable().await.is_ok() {
+                    let _ = tell.send(Event::Ran).await;
+                }
+            }));
+            is_new = true;
+        }
+        is_new
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_app_of_a_scope() {
+        assert_eq!(app_of("app-flatpak-org.example.App-5678.scope").as_deref(), Some("org.example.App"));
+        assert_eq!(app_of(r"app-flatpak-org.example.A\x2dpp-1.scope").as_deref(), Some("org.example.A-pp"));
+        for unit in ["app-org.example.App-1.scope", "app-flatpak-org.example.App.service", "app-flatpak-1.scope", "session.slice"] {
+            assert_eq!(app_of(unit), None, "{unit}");
+        }
+    }
+}

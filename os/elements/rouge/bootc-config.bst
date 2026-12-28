@@ -43,6 +43,11 @@ config:
     m="%{install-root}%{indep-libdir}/dracut/modules.d/90rouge-machine-id"
     install -Dm755 -t "$m" dracut/90rouge-machine-id/module-setup.sh dracut/90rouge-machine-id/rouge-machine-id.sh
     install -Dm644 -t "$m" dracut/90rouge-machine-id/rouge-machine-id.service
+  - |
+    m="%{install-root}%{indep-libdir}/dracut/modules.d/90rouge-boot-failed"
+    install -Dm755 -t "$m" dracut/90rouge-boot-failed/module-setup.sh dracut/90rouge-boot-failed/rouge-boot-failed.sh
+    # The same program counts in the running system (rouge/update.bst).
+    install -Dm755 dracut/90rouge-boot-failed/rouge-boot-failed.sh "%{install-root}%{libexecdir}/rouge/count-failed"
   - install -Dm755 -t "%{install-root}%{indep-libdir}/dracut/modules.d/90rouge-tpm2-hwdb" dracut/90rouge-tpm2-hwdb/module-setup.sh
   - install -Dm644 -t "%{install-root}%{indep-libdir}/dracut/modules.d/90rouge-tpm2-hwdb" dracut/90rouge-tpm2-hwdb/60-tpm2.hwdb
   (?):

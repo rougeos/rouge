@@ -249,6 +249,8 @@ type Permissions (
 #   rules-not-readable: this computer's own rules are missing or broken, a
 #     fault of the computer and not of the app. An app then gets nothing, or
 #     does not start
+#   answers-not-readable: what the person allowed the app cannot be read, only
+#     for an installed app. It starts without any of it until that can be read
 
 # Reads the machine only.
 method List() -> (
@@ -313,8 +315,8 @@ method Look(id: string, source: string) -> (
   permissions_missing: ?string
 )
 
-# What an installed app gets now, with what was granted to it. Reads the
-# machine only.
+# What an installed app gets now, with what was granted to it and what the
+# person allowed. Reads the machine only.
 method Access(id: string) -> (
   id: string,
   place: Place,
@@ -323,8 +325,52 @@ method Access(id: string) -> (
   branch: string,
   commit: string,
   access: ?Permissions,
-  # not-readable, too-many, rules-not-readable
-  access_missing: ?string
+  # not-readable, too-many, rules-not-readable, answers-not-readable
+  access_missing: ?string,
+  # true: the person was not asked about this install of the app yet. When it is
+  # opened next, it asks for every word that the app declares, whatever was
+  # said before: show that in place of switches. Also for an app that was
+  # removed and installed again, with its old data or without.
+  # false: they were, or there was nothing to ask at its first start; and always
+  # on an image that asks about nothing.
+  # It does not say whether the app declares any of the words: `asks` does. One
+  # that declares none has no switches to replace.
+  first_start: ?bool,
+  # answers-not-readable
+  first_start_missing: ?string,
+  # The words of the image's list that the app declares, in the list's order:
+  # what its first question is about, and what has a switch. Present and empty:
+  # there is nothing to ask. Not what it gets: that is `access`.
+  asks: ?[]string,
+  # not-readable
+  asks_missing: ?string
+)
+
+# Who an installed app is from: what the question at its first start says of it.
+# Reads the machine only, the source's whole catalogue for one that is not ours:
+# up to 20 seconds.
+method About(id: string) -> (
+  id: string,
+  name: ?string,
+  # not-given
+  name_missing: ?string,
+  # source: the name in the source's signed catalogue. app: the app says so
+  # itself. There exactly when `name` is.
+  name_from: ?(source, app),
+  # The source's name, and its title: "Flathub".
+  source: string,
+  title: ?string,
+  # unknown-source: not one of the image's
+  title_missing: ?string,
+  # ours: from our own source. confirmed: its source checked who publishes it, or
+  # the image itself says so (a TEST image, of the tests' apps).
+  # not_confirmed: nobody has, or it is not known
+  maker: (ours, confirmed, not_confirmed),
+  # What they were confirmed by, a website or an account, as an address:
+  # jan.ai, github.com/name. Only with confirmed, and only if the source says it.
+  publisher: ?string,
+  # false also when it is not known.
+  running: bool
 )
 
 # Fetches the source's catalogue. With `more`, an answer for each step, at

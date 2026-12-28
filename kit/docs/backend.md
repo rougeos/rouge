@@ -88,6 +88,7 @@ What the proof's host asked of Rune, and so what a second backend would have to 
 | Paint | Fills, linear gradients, borders, corner radii (each corner), one shadow, a focus ring, opacity, scale, rotation, blur, translation. A border takes room in layout, as a CSS border does: padding and content lie inside it. A clip is of the content: a box that clips keeps its own shadow. | Rune's builders; `border_layout` for borders (Rune's border alone draws over the padding); a box that clips and casts a shadow drawn as two (`clip_box.rs`; Rune's rounded clip cuts the box's own shadow as well). |
 | Text | Shaping with size, weight, line height, tracking, monospace, italic, alignment, colour, truncation, line clamp, wrapping; a default font stack. | Rune's text (Parley). |
 | Text editing | Editable single- and multi-line fields with a caret, selection, IME composition, secure entry and a placeholder; text changed from outside without disturbing an edit in progress. | Rune's `TextEdit`, created and replaced from the core's `Effect`s; `on_input_change`, `on_submit`. |
+| Passwords | A field whose text stays in the editor: told to the core as empty or not, wiped when it is dropped, and sent only in a call of `kit_core::password_calls`, from the thread that draws (`Backend::call_with_passwords`). | `password.rs`; Rune's secure field, which wipes its text. |
 | Scrolling and virtualisation | Scroll views on either axis with momentum; scroll to an offset; a list of N rows of estimated height that asks for the visible rows by index. | `.scroll()`, `.scroll_x()`, `Tx::scroll_to`, `on_scroll_offset`, `virtual_rows`. |
 | Interaction states | Hover, press and focus styles painted without a rebuild; hover groups; press, double press, held press, hover and focus callbacks; drag with a spring back. | Rune's paint states (`hover`, `pressed`, `focused`), `hover_group`, `on_press`, `on_double_press`, `on_long_press`, `on_hover_change`, `on_focus_change`, `on_drag`. |
 | Animation | Springs on layout and paint changes; enter and exit transitions; shared-element morphs; looping motion; values evaluated every frame from a scroll or drag offset without a rebuild. | `.motion(Spring)`, `.transition`, `.matched`, loop specs, `Live` values with `live_opacity`, `live_scale`, `live_rotation`, `live_blur`, `live_offset` and `Tx::live_only`. |
@@ -496,9 +497,9 @@ and `why`, the reason there is none. The app's log says the same in one line eac
 
 On Linux a window opens on the processor's painter, and the card takes it over once the card is
 ready. A machine with no card is known by its device files, before any driver is loaded (T420): there
-is no render node in `/dev/dri`, or only a virtual machine's without 3D. The app then loads neither
-Vulkan nor Mesa's software GPU, and stays on the painter. Whatever cannot be read counts as a card,
-and Vulkan is asked.
+is no render node in `/dev/dri`, or only a virtual machine's without 3D. The app then loads no
+driver, Mesa's software GPU included, and stays on the painter. (Vulkan's loader, a small library, is
+in every app from its start: T1887.) Whatever cannot be read counts as a card, and Vulkan is asked.
 
 What that saves, in the demo on a machine with no card (arm64, five starts each, two pools): 148 MB
 to 117 with its share of what is shared. Most of it is the drivers' files, which all apps share, so

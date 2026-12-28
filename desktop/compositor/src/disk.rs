@@ -380,7 +380,7 @@ mod tests {
     fn window(app: &str) -> Entry {
         let place = Place { rect: Some([1, 2, 300, 200]), room: [0, 30, 1280, 770], is_maximized: false, is_fullscreen: false, screen: Screen::default() };
         let name = Some(Name { session: "s".into(), name: app.into() });
-        Entry { app: app.into(), name, place, had_keyboard: app == "a", aside: None, is_taken: false }
+        Entry { app: app.into(), name, place, desktop: 0, had_keyboard: app == "a", aside: None, is_taken: false }
     }
 
     fn kept(entries: Vec<Entry>) -> Kept {

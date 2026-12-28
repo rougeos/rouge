@@ -6,6 +6,7 @@
 //! slot before anything of it is read. Only the person's own programs outside
 //! a sandbox get further than that.
 
+mod changed;
 mod folder;
 mod messages;
 mod store;
@@ -31,8 +32,8 @@ const TOTAL: usize = 32;
 fn answer(store: &Store, uid: u32, message: &[u8], is_there: &dyn Fn() -> bool) -> Result<String, Error> {
     match messages::parse(message)? {
         Call::Read { app } => store.read(uid, app.as_deref()).map(|(apps, revision)| messages::read_reply(apps, revision)),
-        Call::Save { app, origin, answers, revision } => {
-            store.save(uid, &app, origin, &answers, revision, is_there).map(|(app, revision)| messages::save_reply(app, revision))
+        Call::Save { app, origin, answers, revision, asked } => {
+            store.save(uid, &app, origin, &answers, revision, asked, is_there).map(|(app, revision)| messages::save_reply(app, revision))
         }
         Call::Forget { app } => store.forget(uid, &app, is_there).map(|()| messages::forget_reply()),
     }
@@ -52,7 +53,7 @@ fn handle(store: &Store, mut s: UnixStream, c: Caller) {
         static N: AtomicU64 = AtomicU64::new(0);
         let n = N.fetch_add(1, Ordering::Relaxed);
         if n % 1000 == 0 {
-            eprintln!("rouge-answers: uid {} ({}): not allowed ({} so far)", c.uid(), c.class(), n + 1);
+            rouge_peer::log!("rouge-answers: uid {} ({}): not allowed ({} so far)", c.uid(), c.class(), n + 1);
         }
         Error::NotAllowed.reply()
     };
@@ -71,7 +72,8 @@ fn has_left(s: &UnixStream) -> bool {
 
 fn start() -> std::io::Result<std::io::Error> {
     let listener = rouge_peer::listen_activated()?;
-    let store = Store::new(state::state_dir()?, words::of_the_image(), folder::Folders::default());
+    let changed = changed::Files::new(changed::DIR.into(), changed::open_to);
+    let store = Store::new(state::state_dir()?, words::of_the_image(), folder::Folders::default(), changed);
     store.clean()?;
     let slots = Slots::new(PER_UID, TOTAL);
     Ok(rouge_peer::serve(&listener, &slots, Error::NotAllowed.reply().into_bytes(), move |s, c| handle(&store, s, c)))
@@ -79,7 +81,7 @@ fn start() -> std::io::Result<std::io::Error> {
 
 fn main() {
     let e = start().unwrap_or_else(|e| e);
-    eprintln!("rouge-answers: {e}");
+    rouge_peer::log!("rouge-answers: {e}");
     std::process::exit(1);
 }
 

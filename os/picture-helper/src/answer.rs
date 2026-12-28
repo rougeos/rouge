@@ -74,6 +74,24 @@ impl Record {
     }
 }
 
+/// The most pages whose sizes one answer gives.
+pub const MAX_SIZES: u32 = 10_000;
+
+/// The line of `--sizes`, which the sizes follow.
+pub fn sizes_line(pages: u32, sizes: u32) -> String {
+    format!(r#"{{"protocol":1,"kind":"pdf","pages":{pages},"sizes":{sizes},"unit":"points"}}"#) + "\n"
+}
+
+/// Whether what a decoder wrote can be page sizes: pairs of 32-bit floats, each pair two sides
+/// from 1 to 1e9, or 0 by 0.
+pub fn are_sizes(bytes: &[u8]) -> bool {
+    let side = |b: &[u8]| f32::from_le_bytes(b.try_into().unwrap());
+    let fine = |v: f32| (1.0..=1e9).contains(&v);
+    let pair = |p: &[u8]| (side(&p[..4]), side(&p[4..]));
+    let (pairs, rest) = bytes.as_chunks::<8>();
+    rest.is_empty() && pairs.iter().all(|p| matches!(pair(p), (w, h) if fine(w) && fine(h) || w == 0.0 && h == 0.0))
+}
+
 /// The line of a picture, or of `--facts` when `record` has no size.
 pub fn picture_line(kind: Kind, page: u32, record: &Record) -> String {
     let (w, h) = record.original;
@@ -120,6 +138,17 @@ mod tests {
         for (i, w) in WORDS.iter().enumerate() {
             assert_eq!(w.0 as usize, i);
         }
+    }
+
+    #[test]
+    fn sizes_a_decoder_wrote_are_checked() {
+        let bytes = |v: &[f32]| v.iter().flat_map(|v| v.to_le_bytes()).collect::<Vec<u8>>();
+        assert!(are_sizes(&bytes(&[595.32, 841.92, 0.0, 0.0, 1.0, 1e9])));
+        for odd in [[-5.0, 5.0], [0.0, 5.0], [5.0, 0.5], [5.0, 2e9], [f32::NAN, 5.0], [f32::INFINITY, 5.0]] {
+            assert!(!are_sizes(&bytes(&odd)), "{odd:?}");
+        }
+        assert!(!are_sizes(&[0; 7]));
+        assert_eq!(sizes_line(12, 12), "{\"protocol\":1,\"kind\":\"pdf\",\"pages\":12,\"sizes\":12,\"unit\":\"points\"}\n");
     }
 
     #[test]

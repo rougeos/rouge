@@ -1,5 +1,6 @@
 # Where the elements of the service rouge-answers may install files, checked
-# by os/tools/service-check within its own outer bound.
+# by os/tools/service-check within its own outer bound. Its folder in /run is
+# the base's (os/elements/rouge/answers-rights.bst).
 usr/libexec/rouge-answers/rouge-answers
 usr/lib/systemd/system/rouge-answers.service
 usr/lib/systemd/system/rouge-answers.socket

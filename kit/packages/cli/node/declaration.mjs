@@ -15,6 +15,9 @@
 //   to the shell's pieces (the focused window, docs/shell-surfaces.md, "The compositor's feed");
 //   `kit-react shell-piece` then writes `feed = yes` in its piece file, and the compositor hands
 //   it the feed. Default false: the development strip, the background and the painter never have it.
+// - `endsWhenHung`: with `hasWindow: false`, true for a piece that ends itself when one of its
+//   threads stops answering, so that the compositor starts it again (T2211; docs/proposals/
+//   desktop-program.md, "A program that does not answer"). The desktop's one program.
 // - `takesSystemKeys`: with `readsShellFeed`, true for the one piece that is told on its feed of
 //   the system keys (volume, the lights, the media keys) and of Caps Lock, which no app then gets
 //   (T555; docs/shell-surfaces.md, "The compositor's feed"): `kit-react shell-piece` writes
@@ -22,6 +25,9 @@
 // - `locksScreen`: with `readsShellFeed`, true for the one piece whose menu locks the screen
 //   (T1516; docs/shell-surfaces.md, "The compositor's feed"): `kit-react shell-piece` writes
 //   `may_lock = yes`. Only the menu bar.
+// - `drawsLock`: with `hasWindow: false`, true for the one piece that draws the locked screen
+//   (T2218; docs/shell-surfaces.md, "The locked screen"): `kit-react shell-piece` writes
+//   `lock = yes`, and the compositor hands it a line of its own. It has no feed.
 // - `launcherSurface`: with `readsShellFeed`, the name of the piece's shell surface that is the
 //   launcher's panel, which the compositor itself shows at the launcher's key (T972;
 //   docs/shell-surfaces.md, "The launcher's panel"): `kit-react shell-piece` writes
@@ -32,6 +38,10 @@
 // - `restoresApps`: with `readsShellFeed`, true for the one piece that starts the apps of the last
 //   session again (T426; docs/proposals/restoring-apps.md): `kit-react shell-piece` writes
 //   `restores = yes`. One piece only.
+// - `showsAwakeApps`: with `readsShellFeed`, true for the one piece that shows which apps keep the
+//   screen on and stops one (T868; desktop/compositor/README.md, "Keeping the screen on"):
+//   `kit-react shell-piece` writes `awake = yes`. One piece only; while none says it, no app can
+//   keep the screen on.
 // - `minSize`: `[width, height]` in points, the smallest the app's window may be made; none: kit's
 //   default (420 by 400), lowered to the window's size. Only for an app with a window.
 // - `size`: `[width, height]` in points, the window's first size, at least `minSize` on each side;
@@ -69,6 +79,15 @@
 //   docs/app-structure.md, "Links"): `["rouge-settings"]`. Only a scheme of LINK_SCHEMES, by the app
 //   it belongs to: today Settings, for the links to its pages. An open with such a link reaches the
 //   app as a launch of its own kind, and the desktop entry lists the scheme. Default none.
+// - `languages`: the languages the app ships in, as BCP 47 writes them: `["en", "de", "ko"]`
+//   (docs/making-an-app.md, "Languages"). A person's own language is shown only when it is one of
+//   these, and the build fails while one of them has a text missing or out of date. Default none:
+//   English, whatever files there are.
+// - `helper`: the one compiled program the app's package carries (T2067, docs/app-helper.md):
+//   `{ "name": "catalog-reader", "purpose": "Reads the catalog of apps" }`. Its source is the
+//   folder of that name in the app's folder; the app finds the program with `appHelper()` of
+//   @rouge-kit/system. `purpose` is one line for whoever reviews the app; nobody else is shown it.
+//   Only for an app with a window. Default none.
 // - `isListedInCanvas`: false for a package whose canvas entries stay out of the canvas's own list
 //   (apps/canvas/README.md): they are shown when its folder is named. Default true. No app reads it.
 // - `summary`: one line that says what the app does, in English: its desktop entry's comment and
@@ -77,6 +96,12 @@
 // - `icon`: the app's icon, one SVG drawing, its path from the app's folder ("icon.svg"). A
 //   package needs `summary`, `description` and `icon`. An app's files in the image have its icon too
 //   (service-files.mjs, T869); nothing else reads them yet.
+// - `permissions`: why the app wants a thing, shown where the person is asked (D204, D450; T2304):
+//   `{ "microphone": { "reason": "To record voice messages" } }`. The words are those of
+//   PERMISSIONS; `microphone` and `camera` also say that the app records or films. A reason is one
+//   line in English, at most 120 characters, translated as the app's other texts are. It grants
+//   nothing. `kit-react package` writes it into the package; an app in the image writes it nowhere.
+//   Default none.
 import { readFileSync, existsSync } from "node:fs";
 import { join, resolve } from "node:path";
 
@@ -85,7 +110,31 @@ export const APP_ID_NAMESPACE = "com.rougeos";
 
 /** Every field of the declaration. A package and an app's files in the image refuse any other
  *  (refuseUnknownFields): a new field is added here and in readDeclaration. */
-export const DECLARED_FIELDS = ["id", "name", "summary", "description", "icon", "hasWindow", "hasSurfaces", "readsShellFeed", "takesSystemKeys", "locksScreen", "restoresApps", "launcherSurface", "areaSurface", "minSize", "size", "titleBar", "isListedInCanvas", "runsWithoutWindow", "actions", "opens", "opensWithin", "links", "opensReadOnly"];
+export const DECLARED_FIELDS = ["id", "name", "summary", "description", "icon", "hasWindow", "hasSurfaces", "readsShellFeed", "takesSystemKeys", "locksScreen", "drawsLock", "restoresApps", "showsAwakeApps", "launcherSurface", "areaSurface", "menuSurface", "minSize", "size", "titleBar", "isListedInCanvas", "languages", "runsWithoutWindow", "endsWhenHung", "actions", "opens", "opensWithin", "links", "opensReadOnly", "helper", "permissions"];
+
+/** The words of kit.permissions (D450), in the order a package writes them. */
+export const PERMISSIONS = ["microphone", "camera", "files", "notifications", "location"];
+
+/** The longest a reason may be, in characters (not bytes), in every language. The system passes
+ *  over a longer one. */
+export const MAX_REASON = 120;
+
+/** The id of a reason's message in the app's catalogs: written, not made from the English, so that
+ *  a changed English leaves the translation as stale. */
+export const reasonId = (word) => `kit.permissions.${word}.reason`;
+
+/** Why `text` is not a reason the system shows, or undefined: what it passes over. */
+export function reasonProblem(text) {
+  if (!text.trim()) return "it is empty";
+  if (/[\p{Cc}\u2028\u2029]/u.test(text)) return "it holds a line break or another control character";
+  if (/[\u202A-\u202E\u2066-\u2069]/.test(text)) return "it holds a character that overrides the direction of text";
+  const length = [...text].length;
+  if (length > MAX_REASON) return `it is ${length} characters, over ${MAX_REASON}`;
+  return undefined;
+}
+
+/** Where the helper `name` lies in the folder of an installed app. */
+export const helperPath = (name) => `bin/${name}`;
 
 /** The most kinds an app may declare in kit.opens: the native side's bound
  *  (crates/core/src/opens.rs, MAX_DECLARED), which refuses more and opens nothing. A test on each
@@ -198,12 +247,19 @@ export function readDeclaration(dir = process.cwd()) {
   if (kit.hasSurfaces === false && kit.hasWindow !== false) throw new Error(`${file}: kit.hasSurfaces is false only for an app without a window (kit.hasWindow false)`);
   if (kit.readsShellFeed !== undefined && typeof kit.readsShellFeed !== "boolean") throw new Error(`${file}: kit.readsShellFeed must be true or false`);
   if (kit.readsShellFeed === true && kit.hasWindow !== false) throw new Error(`${file}: kit.readsShellFeed is only for a piece of the desktop (kit.hasWindow false)`);
+  if (kit.endsWhenHung !== undefined && typeof kit.endsWhenHung !== "boolean") throw new Error(`${file}: kit.endsWhenHung must be true or false`);
+  if (kit.endsWhenHung === true && kit.hasWindow !== false) throw new Error(`${file}: kit.endsWhenHung is only for a piece of the desktop (kit.hasWindow false); an app that hangs is the person's to end`);
   if (kit.takesSystemKeys !== undefined && typeof kit.takesSystemKeys !== "boolean") throw new Error(`${file}: kit.takesSystemKeys must be true or false`);
   if (kit.takesSystemKeys === true && kit.readsShellFeed !== true) throw new Error(`${file}: kit.takesSystemKeys comes on the compositor's feed, so it needs kit.readsShellFeed`);
   if (kit.locksScreen !== undefined && typeof kit.locksScreen !== "boolean") throw new Error(`${file}: kit.locksScreen must be true or false`);
   if (kit.locksScreen === true && kit.readsShellFeed !== true) throw new Error(`${file}: kit.locksScreen is asked for on the compositor's feed, so it needs kit.readsShellFeed`);
+  if (kit.drawsLock !== undefined && typeof kit.drawsLock !== "boolean") throw new Error(`${file}: kit.drawsLock must be true or false`);
+  if (kit.drawsLock === true && kit.hasWindow !== false) throw new Error(`${file}: kit.drawsLock is only for a piece of the desktop (kit.hasWindow false)`);
+  if (kit.drawsLock === true && kit.readsShellFeed === true) throw new Error(`${file}: kit.drawsLock: the piece that draws the locked screen is told nothing else, so it has no kit.readsShellFeed`);
   if (kit.restoresApps !== undefined && typeof kit.restoresApps !== "boolean") throw new Error(`${file}: kit.restoresApps must be true or false`);
   if (kit.restoresApps === true && kit.readsShellFeed !== true) throw new Error(`${file}: kit.restoresApps is told on the compositor's feed which apps to start, so it needs kit.readsShellFeed`);
+  if (kit.showsAwakeApps !== undefined && typeof kit.showsAwakeApps !== "boolean") throw new Error(`${file}: kit.showsAwakeApps must be true or false`);
+  if (kit.showsAwakeApps === true && kit.readsShellFeed !== true) throw new Error(`${file}: kit.showsAwakeApps is told on the compositor's feed what keeps the screen on, so it needs kit.readsShellFeed`);
   if (kit.launcherSurface !== undefined) {
     if (typeof kit.launcherSurface !== "string" || !/^[A-Za-z0-9-]{1,64}$/.test(kit.launcherSurface)) throw new Error(`${file}: kit.launcherSurface must be a shell surface's name (letters, digits and -, at most 64)`);
     if (kit.readsShellFeed !== true) throw new Error(`${file}: kit.launcherSurface is told on the compositor's feed what became of it, so it needs kit.readsShellFeed`);
@@ -213,6 +269,11 @@ export function readDeclaration(dir = process.cwd()) {
     if (typeof kit.areaSurface !== "string" || !/^[A-Za-z0-9-]{1,64}$/.test(kit.areaSurface)) throw new Error(`${file}: kit.areaSurface must be a shell surface's name (letters, digits and -, at most 64)`);
     if (kit.readsShellFeed !== true) throw new Error(`${file}: kit.areaSurface is asked for on the compositor's feed, so it needs kit.readsShellFeed`);
     if (kit.id === undefined) throw new Error(`${file}: kit.areaSurface is known to the compositor by the app's id and its name, so it needs kit.id`);
+  }
+  if (kit.menuSurface !== undefined) {
+    if (typeof kit.menuSurface !== "string" || !/^[A-Za-z0-9-]{1,64}$/.test(kit.menuSurface)) throw new Error(`${file}: kit.menuSurface must be a shell surface's name (letters, digits and -, at most 64)`);
+    if (kit.hasWindow !== false) throw new Error(`${file}: kit.menuSurface is only for a piece of the desktop (kit.hasWindow false)`);
+    if (kit.id === undefined) throw new Error(`${file}: kit.menuSurface is known to the compositor by the app's id and its name, so it needs kit.id`);
   }
   if (kit.isListedInCanvas !== undefined && typeof kit.isListedInCanvas !== "boolean") throw new Error(`${file}: kit.isListedInCanvas must be true or false`);
   if (kit.runsWithoutWindow !== undefined && typeof kit.runsWithoutWindow !== "boolean") throw new Error(`${file}: kit.runsWithoutWindow must be true or false`);
@@ -248,6 +309,10 @@ export function readDeclaration(dir = process.cwd()) {
     if (!PLACES.includes(kit.opensWithin)) throw new Error(`${file}: kit.opensWithin must be ${PLACES.map((p) => JSON.stringify(p)).join(" or ")}, not ${JSON.stringify(kit.opensWithin)}`);
     if (!kit.opens?.length) throw new Error(`${file}: kit.opensWithin is for an app that opens files or folders (kit.opens names none)`);
   }
+  if (kit.languages !== undefined) {
+    const isTag = (l) => { try { return Intl.getCanonicalLocales(l)[0] === l; } catch { return false; } };
+    if (!Array.isArray(kit.languages) || !kit.languages.every((l) => typeof l === "string" && isTag(l))) throw new Error(`${file}: kit.languages must be a list of languages as BCP 47 writes them (["en", "de", "pt-BR"])`);
+  }
   if (kit.opensReadOnly !== undefined && typeof kit.opensReadOnly !== "boolean") throw new Error(`${file}: kit.opensReadOnly must be true or false`);
   if (kit.opensReadOnly === true && kit.hasWindow === false) throw new Error(`${file}: kit.opensReadOnly is for an app with a window (kit.hasWindow is false)`);
   if (kit.links !== undefined) {
@@ -259,6 +324,25 @@ export function readDeclaration(dir = process.cwd()) {
       if (!owner) throw new Error(`${file}: kit.links: ${JSON.stringify(scheme)} is not a scheme an app may take: ${Object.keys(LINK_SCHEMES).join(", ")}`);
       if (kit.id !== owner) throw new Error(`${file}: kit.links: ${scheme} belongs to ${owner}`);
       if (kit.links.indexOf(scheme) !== i) throw new Error(`${file}: kit.links: ${scheme} is named twice`);
+    }
+  }
+  if (kit.helper !== undefined) {
+    const { name, purpose, ...more } = kit.helper ?? {};
+    if (typeof name !== "string" || !/^[a-z][a-z0-9]*(-[a-z0-9]+)*$/.test(name) || name.length > 32) throw new Error(`${file}: kit.helper.name must be small letters, digits and single hyphens, at most 32 ("catalog-reader")`);
+    if (typeof purpose !== "string" || !purpose.trim() || /[\r\n]/.test(purpose)) throw new Error(`${file}: kit.helper.purpose must be one line that says what ${name} is for`);
+    if (Object.keys(more).length) throw new Error(`${file}: kit.helper has a field other than name and purpose: ${Object.keys(more).join(", ")}`);
+    if (kit.hasWindow === false) throw new Error(`${file}: kit.helper is for an app with a window (kit.hasWindow is false)`);
+  }
+  if (kit.permissions !== undefined) {
+    const isObject = (v) => typeof v === "object" && v !== null && !Array.isArray(v);
+    if (!isObject(kit.permissions)) throw new Error(`${file}: kit.permissions must be an object, such as { "microphone": { "reason": "To record voice messages" } }`);
+    for (const [word, said] of Object.entries(kit.permissions)) {
+      if (!PERMISSIONS.includes(word)) throw new Error(`${file}: kit.permissions.${word}: no permission has this name; the names are ${PERMISSIONS.join(", ")}`);
+      if (!isObject(said) || typeof said.reason !== "string") throw new Error(`${file}: kit.permissions.${word} must be { "reason": "why the app wants it" }`);
+      const more = Object.keys(said).filter((k) => k !== "reason");
+      if (more.length) throw new Error(`${file}: kit.permissions.${word} has a field other than reason: ${more.join(", ")}`);
+      const problem = reasonProblem(said.reason);
+      if (problem) throw new Error(`${file}: kit.permissions.${word}.reason: ${problem}`);
     }
   }
   for (const field of ["minSize", "size"]) {
@@ -279,10 +363,14 @@ export function readDeclaration(dir = process.cwd()) {
   return {
     id: kit.id, name: kit.name, hasWindow: kit.hasWindow ?? true, hasSurfaces: kit.hasSurfaces ?? true,
     readsShellFeed: kit.readsShellFeed ?? false, takesSystemKeys: kit.takesSystemKeys ?? false, runsWithoutWindow: kit.runsWithoutWindow ?? false,
+    ...(kit.endsWhenHung ? { endsWhenHung: true } : {}),
     ...(kit.locksScreen ? { locksScreen: true } : {}),
+    ...(kit.drawsLock ? { drawsLock: true } : {}),
     ...(kit.restoresApps ? { restoresApps: true } : {}),
+    ...(kit.showsAwakeApps ? { showsAwakeApps: true } : {}),
     ...(kit.launcherSurface ? { launcherSurface: kit.launcherSurface } : {}),
     ...(kit.areaSurface ? { areaSurface: kit.areaSurface } : {}),
+    ...(kit.menuSurface ? { menuSurface: kit.menuSurface } : {}),
     ...(kit.summary ? { summary: kit.summary } : {}),
     ...(kit.description ? { description: kit.description } : {}),
     ...(kit.icon ? { icon: kit.icon } : {}),
@@ -292,7 +380,10 @@ export function readDeclaration(dir = process.cwd()) {
     ...(kit.opens?.length ? { opens: [...kit.opens] } : {}),
     ...(kit.opensWithin ? { opensWithin: kit.opensWithin } : {}),
     ...(kit.opensReadOnly ? { opensReadOnly: true } : {}),
+    ...(kit.languages ? { languages: [...kit.languages] } : {}),
     ...(kit.links ? { links: [...kit.links] } : {}),
+    ...(kit.permissions ? { permissions: Object.fromEntries(PERMISSIONS.filter((word) => Object.hasOwn(kit.permissions, word)).map((word) => [word, { reason: kit.permissions[word].reason }])) } : {}),
+    ...(kit.helper ? { helper: { name: kit.helper.name, purpose: kit.helper.purpose } } : {}),
     ...(kit.actions?.length ? { actions: kit.actions.map((a) => ({ name: a.name, ...(a.input ? { input: a.input } : {}) })) } : {}),
   };
 }
@@ -326,14 +417,16 @@ export function windowOf(decl, { size, titleBar } = {}, envTitleBar = undefined)
 
 /**
  * Sets what the native module reads from the declaration (kit_core::backend::WindowSpec):
- * KIT_APP_ID (with `.Devel` in dev mode), KIT_SHELL for an app without a window, KIT_TITLE
- * from the name when none is set, KIT_MIN_SIZE from the minimum size, KIT_RUNS_WITHOUT_WINDOW
- * for an app that runs without one, KIT_OPENS, the kinds it opens, separated by commas, and
- * KIT_OPENS_WITHIN, the place it opens them in, and KIT_LINKS, the schemes of the links it takes
- * (the launcher's own channel to the native module: the declaration is the only place an app states
- * them).
+ * KIT_APP_ID (with `.Devel` in dev mode), KIT_SHELL for an app without a window, KIT_TITLE from the
+ * name when none is set, KIT_ENDS_WHEN_HUNG for a piece that ends itself when it hangs,
+ * KIT_MIN_SIZE from the minimum size, KIT_RUNS_WITHOUT_WINDOW for an app that runs without one,
+ * KIT_OPENS, the kinds it opens, separated by commas, and KIT_OPENS_WITHIN, the place it opens them
+ * in, and KIT_LINKS, the schemes of the links it takes (the launcher's own channel to the native
+ * module: the declaration is the only place an app states them). KIT_APP_HELPER is the path of the
+ * app's helper, for `appHelper()`: the program in the app's folder `dir`, as a package holds it, or
+ * in a checkout what cargo built of it. Where neither is there it is not set.
  */
-export function applyDeclaration(decl, { dev = false } = {}) {
+export function applyDeclaration(decl, { dev = false, dir = process.cwd() } = {}) {
   if (decl.id) process.env.KIT_APP_ID = dev ? `${decl.id}.Devel` : decl.id;
   if (decl.hasWindow === false) process.env.KIT_SHELL = "1";
   if (decl.name && process.env.KIT_TITLE === undefined) process.env.KIT_TITLE = decl.name;
@@ -341,10 +434,16 @@ export function applyDeclaration(decl, { dev = false } = {}) {
   else delete process.env.KIT_MIN_SIZE;
   if (decl.runsWithoutWindow) process.env.KIT_RUNS_WITHOUT_WINDOW = "1";
   else delete process.env.KIT_RUNS_WITHOUT_WINDOW;
+  if (decl.endsWhenHung) process.env.KIT_ENDS_WHEN_HUNG = "1";
+  else delete process.env.KIT_ENDS_WHEN_HUNG;
   if (decl.opens) process.env.KIT_OPENS = decl.opens.join(",");
   else delete process.env.KIT_OPENS;
   if (decl.opensWithin) process.env.KIT_OPENS_WITHIN = decl.opensWithin;
   else delete process.env.KIT_OPENS_WITHIN;
   if (decl.links?.length) process.env.KIT_LINKS = decl.links.join(",");
   else delete process.env.KIT_LINKS;
+  const { name } = decl.helper ?? {};
+  const helper = name && [helperPath(name), `${name}/target/release/${name}`].map((path) => resolve(dir, path)).find((path) => existsSync(path));
+  if (helper) process.env.KIT_APP_HELPER = helper;
+  else delete process.env.KIT_APP_HELPER;
 }

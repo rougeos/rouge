@@ -190,20 +190,24 @@ fn row4_a_message_over_the_bound_is_refused_without_reading_on() {
 // A caller sending a byte at a time: a time per read would never expire.
 #[test]
 fn row4_a_slow_message_times_out_as_a_whole() {
-    let (mut a, mut b) = UnixStream::pair().unwrap();
-    let w = std::thread::spawn(move || {
-        for _ in 0..40 {
-            if a.write_all(b"x").is_err() {
-                break;
+    let times_out = |read: &dyn Fn(&mut UnixStream) -> Option<ReadError>| {
+        let (mut a, mut b) = UnixStream::pair().unwrap();
+        let w = std::thread::spawn(move || {
+            for _ in 0..40 {
+                if a.write_all(b"x").is_err() {
+                    break;
+                }
+                std::thread::sleep(Duration::from_millis(50));
             }
-            std::thread::sleep(Duration::from_millis(50));
-        }
-    });
-    let t = Instant::now();
-    assert_eq!(read_message(&mut b, 64 << 10, Duration::from_millis(300)), Err(ReadError::Timeout));
-    assert!(t.elapsed() < Duration::from_millis(1000), "{:?}", t.elapsed());
-    drop(b);
-    w.join().unwrap();
+        });
+        let t = Instant::now();
+        assert_eq!(read(&mut b), Some(ReadError::Timeout));
+        assert!(t.elapsed() < Duration::from_millis(1000), "{:?}", t.elapsed());
+        drop(b);
+        w.join().unwrap();
+    };
+    times_out(&|b| read_message(b, 64 << 10, Duration::from_millis(300)).err());
+    times_out(&|b| read_secret(b, 64 << 10, Duration::from_millis(300)).err());
 }
 
 #[test]
@@ -604,6 +608,43 @@ mod accept {
         let _ = std::fs::remove_file(&p);
     }
 
+    /// The macro takes nothing by a name that means something else where it is used.
+    mod with_names_of_its_own {
+        mod std {}
+        #[test]
+        fn a_line_is_written_all_the_same() {
+            crate::log!("a line of {}", "the tests");
+        }
+    }
+
+    // T1988: whoever reads the log can be gone. The line for a refused caller is
+    // written on the accepting thread, which serves the next one all the same.
+    // In a process of its own, whose log nobody reads.
+    #[test]
+    fn a_log_that_nobody_reads_does_not_end_the_loop() {
+        const CHILD: &str = "ROUGE_PEER_TEST_LOG";
+        if std::env::var_os(CHILD).is_none() {
+            let (reader, writer) = std::io::pipe().unwrap();
+            drop(reader);
+            let ended = std::process::Command::new(std::env::current_exe().unwrap())
+                .args(["--exact", "--nocapture", "tests::accept::a_log_that_nobody_reads_does_not_end_the_loop"])
+                .env(CHILD, "1")
+                .stderr(writer)
+                .output()
+                .unwrap();
+            assert!(ended.status.success(), "{}", String::from_utf8_lossy(&ended.stdout));
+            return;
+        }
+        let (tx, rx) = mpsc::channel();
+        let tx = Mutex::new(tx);
+        let (p, _, _) = run(vec![None, Some(1000)], Slots::new(4, 32), b"no".to_vec(), move |_, _| tx.lock().unwrap().send(()).unwrap());
+        let _refused = UnixStream::connect(&p).unwrap();
+        let _next = UnixStream::connect(&p).unwrap();
+        let served = rx.recv_timeout(Duration::from_secs(5));
+        let _ = std::fs::remove_file(&p);
+        served.expect("the next caller was not served");
+    }
+
     // A refusal is sent without waiting: a refused caller that never reads
     // does not hold the loop.
     #[test]
@@ -960,5 +1001,298 @@ mod second_sign {
         let (a, _b) = UnixStream::pair().unwrap();
         let me = caller_of(unsafe { libc::geteuid() });
         assert_eq!(confirm(&sys::Real, sys::peer_pidfd(a.as_fd()), &me), Ok(()));
+    }
+}
+
+pub(crate) mod secret {
+    use super::*;
+    use std::cell::Cell;
+    use std::os::unix::fs::FileExt;
+
+    const SOON: Duration = Duration::from_millis(50);
+
+    /// A connection on which `parts` were sent; closed after them, or not.
+    fn sent(parts: &[&[u8]], closed: bool) -> (Option<UnixStream>, UnixStream) {
+        let (mut a, b) = UnixStream::pair().unwrap();
+        parts.iter().for_each(|p| a.write_all(p).unwrap());
+        (Some(a).filter(|_| !closed), b)
+    }
+
+    #[test]
+    fn it_is_read_as_any_other_message() {
+        for (parts, closed) in [
+            (&[&b"\0"[..]][..], false),
+            (&[b"abcd\0"], false),
+            (&[b"ab", b"cd\0"], false),
+            (&[b"ab\0cd\0"], true),
+            (&[b"abcde\0"], false),
+            (&[b"abcdefgh"], false),
+            (&[b"abcd"], true),
+            (&[b"abc"], false),
+            (&[], true),
+        ] {
+            let of = |r: &dyn Fn(&mut UnixStream) -> Result<Vec<u8>, ReadError>| {
+                let (_open, mut b) = sent(parts, closed);
+                r(&mut b)
+            };
+            let plain = of(&|b| read_message(b, 4, SOON));
+            assert_eq!(of(&|b| read_secret(b, 4, SOON).map(|s| s.to_vec())), plain, "{parts:?}, closed: {closed}");
+        }
+        let (_open, mut b) = sent(&[b"ab\0"], false);
+        assert!(matches!(read_secret(&mut b, usize::MAX, SOON), Err(ReadError::NoMemory(_))));
+        assert_eq!(read_message(&mut b, 4, SOON).unwrap(), b"ab", "nothing was read");
+    }
+
+    /// Eight bytes that a secret here repeats, never held in one piece but where
+    /// they are sent.
+    fn eight(mask: u8) -> [u8; 8] {
+        std::array::from_fn(|i| (0xa1 + 11 * i as u8) ^ mask)
+    }
+
+    /// Whether 24 bytes or more of it are anywhere in this process's memory.
+    fn is_in_memory() -> bool {
+        const MASK: u8 = 0x5c;
+        let masked = eight(MASK);
+        let mem = std::fs::File::open("/proc/self/mem").unwrap();
+        // Which leaves nothing of what it finds.
+        let mut some = SecretMemory::new(1 << 16).unwrap();
+        for line in std::fs::read_to_string("/proc/self/maps").unwrap().lines().filter(|l| l.contains(" rw")) {
+            let (from, to) = line.split(' ').next().unwrap().split_once('-').unwrap();
+            let (from, to) = (u64::from_str_radix(from, 16).unwrap(), u64::from_str_radix(to, 16).unwrap());
+            for at in (from..to).step_by(some.len()) {
+                let size = some.len().min((to - at) as usize);
+                // A part of it may be gone by now, another test's: what is there still
+                // is looked at.
+                if mem.read_exact_at(&mut some[..size], at).is_err() {
+                    some.wipe();
+                    for (page, at) in some[..size].chunks_mut(4096).zip((at..).step_by(4096)) {
+                        let _ = mem.read_exact_at(page, at);
+                    }
+                }
+                // Nothing but one byte, as in a stack that was never used: a build
+                // that is not optimized took minutes for those of the other tests.
+                if some[1..size] == some[..size - 1] {
+                    continue;
+                }
+                let is_it = |w: &[u8]| (0..8).any(|turn| (0..8).all(|i| w[i] ^ MASK == masked[(i + turn) % 8]));
+                if (0..size - 8).step_by(8).any(|i| some[i..i + 8] == some[i + 8..i + 16] && is_it(&some[i..i + 8])) {
+                    return true;
+                }
+            }
+        }
+        false
+    }
+
+    thread_local! {
+        /// Bytes that were not zero when their memory was given back.
+        static LEFT: Cell<usize> = const { Cell::new(0) };
+    }
+
+    pub(crate) fn given_back(memory: &[u8]) {
+        LEFT.set(LEFT.get() + memory.iter().filter(|b| **b != 0).count());
+    }
+
+    #[test]
+    fn nothing_of_it_is_left() {
+        let send = |a: &mut UnixStream, times: usize| (0..times).for_each(|_| a.write_all(&eight(0)).unwrap());
+        // A message, with more after its end; one too long; one cut off; one
+        // that does not end in time.
+        for (first, end, then, closed) in [(100, "\0", 50, false), (200, "", 0, false), (100, "", 0, true), (100, "", 0, false)] {
+            let (mut a, mut b) = UnixStream::pair().unwrap();
+            send(&mut a, first);
+            a.write_all(end.as_bytes()).unwrap();
+            send(&mut a, then);
+            let _open = Some(a).filter(|_| !closed);
+            let r = read_secret(&mut b, 1000, SOON);
+            let what = r.as_ref().map(|s| s.len()).map_err(|e| format!("{e:?}"));
+            assert_eq!(r.is_ok(), is_in_memory(), "while it is held: {what:?}");
+            drop(r);
+            assert!(!is_in_memory(), "{what:?}");
+            assert_eq!(LEFT.get(), 0, "{what:?}");
+        }
+    }
+
+    #[test]
+    fn its_memory_is_locked_in_no_dump_and_empty_in_a_child() {
+        let memory = SecretMemory::new(5000).unwrap();
+        let at = memory.as_ptr() as usize;
+        // The mapping it lies in: the kernel joins two side by side into one, and
+        // another test may have its own beside this.
+        let holds = |line: &str| {
+            let (from, to) = line.split(' ').next()?.split_once('-')?;
+            Some((usize::from_str_radix(from, 16).ok()?..usize::from_str_radix(to, 16).ok()?).contains(&at))
+        };
+        let maps = std::fs::read_to_string("/proc/self/smaps").unwrap();
+        let flags = maps.lines().skip_while(|l| holds(l) != Some(true)).find(|l| l.starts_with("VmFlags:")).unwrap();
+        let flags: Vec<_> = flags.split_whitespace().collect();
+        for f in ["lo", "dd", "wf"] {
+            assert!(flags.contains(&f), "{f} in {flags:?}");
+        }
+    }
+
+    // In a child, since the limit is the whole process's. It makes system calls
+    // alone: another thread may hold any lock at the fork.
+    #[test]
+    fn memory_that_cannot_be_locked_is_an_error() {
+        let (_open, mut b) = sent(&[b"ab\0"], false);
+        // SAFETY: the child ends in _exit, and calls nothing that allocates.
+        let pid = unsafe { libc::fork() };
+        assert!(pid >= 0);
+        if pid == 0 {
+            // SAFETY: as above.
+            unsafe {
+                // Root is not held by the limit.
+                libc::setresuid(65534, 65534, 65534);
+                let mut l: libc::rlimit = std::mem::zeroed();
+                libc::getrlimit(libc::RLIMIT_MEMLOCK, &mut l);
+                let mut refused = 0;
+                // Some is allowed, but not so much; none is.
+                for most in [4096, 0] {
+                    l.rlim_cur = most;
+                    libc::setrlimit(libc::RLIMIT_MEMLOCK, &l);
+                    refused += i32::from(matches!(read_secret(&mut b, 100_000, SOON), Err(ReadError::NoMemory(_))));
+                }
+                libc::_exit(refused);
+            }
+        }
+        let mut status = 0;
+        // SAFETY: our own child.
+        assert_eq!(unsafe { libc::waitpid(pid, &mut status, 0) }, pid);
+        assert!(libc::WIFEXITED(status) && libc::WEXITSTATUS(status) == 2, "{status:#x}");
+    }
+}
+
+/// Who is an administrator is asked of the computer as it is, each time.
+mod administrators {
+    use super::*;
+    use crate::administrator::{account_in, is_member, Questions, MOST};
+    use std::collections::BTreeMap;
+    use std::sync::{mpsc, Arc, Mutex};
+    use std::time::{Duration, Instant};
+
+    const LONG: Duration = Duration::from_secs(60);
+
+    #[test]
+    fn it_is_the_right_of_the_moment_and_no_wherever_it_is_not_known() {
+        static QUESTIONS: Questions = Questions::new();
+        let accounts = Arc::new(Mutex::new(BTreeMap::from([(0, true), (850, true), (1000, true), (1001, false), (1002, true)])));
+        let is = |c: &Caller| {
+            let accounts = accounts.clone();
+            c.is_administrator_by(&QUESTIONS, LONG, move |uid| accounts.lock().unwrap().get(&uid).copied().ok_or("no such account".into()))
+        };
+        let set = |uid, to: Option<bool>| match to {
+            Some(on) => accounts.lock().unwrap().insert(uid, on),
+            None => accounts.lock().unwrap().remove(&uid),
+        };
+        let [ann, ben, cat] = [1000, 1001, 1002].map(caller_of);
+        assert_eq!([is(&ann), is(&ben), is(&cat)], [true, false, true]);
+        // Given, taken and gone since they connected.
+        set(1001, Some(true));
+        set(1000, Some(false));
+        set(1002, None);
+        assert_eq!([is(&ann), is(&ben), is(&cat)], [false, true, false]);
+        assert!(!is(&caller_of(1003)), "never had an account");
+        // Not a person's program, or in a sandbox: whatever the accounts say.
+        set(1000, Some(true));
+        let sandboxed = Kind::User { sandbox: Sandbox::Flatpak { app_id: "org.example.Editor".into() } };
+        assert!(!is(&caller_of(0)) && !is(&Caller { uid: 850, kind: Kind::System { unit: "x.service".into() } }));
+        assert!(!is(&Caller { uid: 1000, kind: Kind::System { unit: "x.service".into() } }) && !is(&Caller { uid: 1000, kind: sandboxed }));
+    }
+
+    /// Nobody answers for one person: their questions are no after the time, and
+    /// everybody else's are answered meanwhile.
+    #[test]
+    fn a_question_that_nobody_answers_ends_and_holds_nobody_else() {
+        static QUESTIONS: Questions = Questions::new();
+        let short = Duration::from_millis(200);
+        let (go, wait) = mpsc::channel::<()>();
+        let t = Instant::now();
+        let first = caller_of(1000).is_administrator_by(&QUESTIONS, short, move |_| {
+            let _ = wait.recv();
+            Ok(true)
+        });
+        assert!(!first && t.elapsed() >= short);
+        // Not a second thread for the same person while the first one waits.
+        let t = Instant::now();
+        assert!(!caller_of(1000).is_administrator_by(&QUESTIONS, short, |_| panic!("asked beside the first")));
+        assert!(t.elapsed() >= short);
+        assert!(caller_of(1001).is_administrator_by(&QUESTIONS, LONG, |_| Ok(true)));
+        // It ends at last, and its late answer is nobody's.
+        go.send(()).unwrap();
+        assert!(!caller_of(1000).is_administrator_by(&QUESTIONS, LONG, |_| Ok(false)));
+        assert!(caller_of(1000).is_administrator_by(&QUESTIONS, LONG, |_| Ok(true)));
+    }
+
+    /// Where nobody answers for many people, one more is no at once, and is asked
+    /// again once one of them has ended.
+    #[test]
+    fn there_are_only_so_many_questions_at_once() {
+        static QUESTIONS: Questions = Questions::new();
+        let (short, uids) = (Duration::from_millis(200), 1000..1000 + MOST as u32);
+        let go = Arc::new(Mutex::new(()));
+        let held = go.lock().unwrap();
+        std::thread::scope(|s| {
+            for uid in uids.clone() {
+                let go = go.clone();
+                s.spawn(move || {
+                    let is = caller_of(uid).is_administrator_by(&QUESTIONS, short, move |_| {
+                        drop(go.lock());
+                        Ok(true)
+                    });
+                    assert!(!is, "{uid}");
+                });
+            }
+        });
+        // Each caller has its answer, and each question is under way still.
+        let t = Instant::now();
+        assert!(!caller_of(uids.end).is_administrator_by(&QUESTIONS, LONG, |_| Ok(true)), "asked beside so many");
+        assert!(t.elapsed() < LONG / 2);
+        drop(held);
+        let end = Instant::now() + LONG;
+        while !caller_of(uids.end).is_administrator_by(&QUESTIONS, LONG, |_| Ok(true)) {
+            assert!(Instant::now() < end);
+            std::thread::sleep(Duration::from_millis(5));
+        }
+    }
+
+    #[test]
+    fn an_account_with_no_name_or_another_users_is_no_answer() {
+        // SAFETY: all of it may be zero.
+        let mut p: libc::passwd = unsafe { std::mem::zeroed() };
+        (p.pw_uid, p.pw_gid) = (1000, 1001);
+        // SAFETY: the name is null, and then a text of the C library's kind.
+        let of = |p: &libc::passwd, uid| unsafe { account_in(p, uid) };
+        assert!(of(&p, 1000).is_err());
+        p.pw_name = c"ann".as_ptr().cast_mut();
+        assert_eq!(of(&p, 1000), Ok((c"ann".to_owned(), 1001)));
+        assert!(of(&p, 0).is_err());
+    }
+
+    /// The C library's own answers, for each account that the computer's own files
+    /// have. The sandbox that an image is built in has no root in them.
+    #[test]
+    fn a_member_is_told_from_the_computers_accounts() {
+        let lines = |file| std::fs::read_to_string(file).unwrap_or_default().lines().map(|l| l.split(':').map(String::from).collect()).collect::<Vec<Vec<String>>>();
+        let (people, groups) = (lines("/etc/passwd"), lines("/etc/group"));
+        for p in people.iter().filter(|p| p.len() == 7) {
+            let uid = p[2].parse().unwrap();
+            // Two of one user ID: the first is the one that is found.
+            if people.iter().find(|o| o.get(2) == p.get(2)) != Some(p) {
+                continue;
+            }
+            assert!(is_member(uid, c"rouge-no-such-group").unwrap_err().contains("group"), "{p:?}");
+            if let Some(own) = groups.iter().find(|g| g.get(2) == p.get(3)) {
+                let own = std::ffi::CString::new(own[0].as_str()).unwrap();
+                assert_eq!(is_member(uid, &own), Ok(true), "{p:?} {own:?}");
+            }
+            // One that names it, and one that does not and is not its own.
+            for g in groups.iter().filter(|g| g.len() == 4 && g.get(2) != p.get(3)) {
+                let named = groups.iter().any(|o| o.get(2) == g.get(2) && o.len() == 4 && o[3].split(',').any(|n| n == p[0]));
+                let group = std::ffi::CString::new(g[0].as_str()).unwrap();
+                assert_eq!(is_member(uid, &group), Ok(named), "{p:?} {g:?}");
+            }
+        }
+        assert!(is_member(3_999_999_999, c"root").is_err());
+        assert!(!caller_of(3_999_999_999).is_administrator());
     }
 }

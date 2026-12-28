@@ -1,0 +1,9 @@
+// Nobody turns lingering on for themselves (T2157; spec 32 section 3.2):
+// lingering keeps a person's services running with no sign-in, and logind's
+// own rule lets everybody ask for it without a password. Root and an
+// administrator's right over another account (set-user-linger) are as before.
+polkit.addRule(function(action, subject) {
+    if (action.id == "org.freedesktop.login1.set-self-linger")
+        return polkit.Result.NO;
+    return polkit.Result.NOT_HANDLED;
+});

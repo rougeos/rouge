@@ -4,8 +4,8 @@
 // KIT_TEST_SERVING_ENDS, KIT_TEST_LATE_CALL, KIT_TEST_OWN_USERNS, KIT_TEST_IMAGE_UNITS,
 // KIT_TEST_OWN_UNIT, KIT_TEST_LOADED_WITHIN_MS, KIT_TEST_ROOT, KIT_TEST_HOLD_BEFORE_SEND_MS,
 // KIT_TEST_ANSWERS_HELD, KIT_TEST_OWNER_UNCHECKED, KIT_TEST_UNIT_WITHIN_MS, KIT_TEST_PRESS_TOKEN,
-// KIT_TEST_LATE_ANSWER, KIT_TEST_SHAPE_FAILS, KIT_TEST_SHAPE_VERSION, KIT_TEST_HOLD_CLOSING, and the
-// native call testSurface) are built into the checks' native module only, never into the image's (T558).
+// KIT_TEST_LATE_ANSWER, KIT_TEST_SHAPE_FAILS, KIT_TEST_SHAPE_VERSION, KIT_TEST_HOLD_CLOSING,
+// KIT_TEST_PASSWORD_SOCKET, KIT_TEST_HOLD_SHARES, KIT_TEST_HANG, KIT_TEST_HANG_TICK_MS, and the native call testSurface) are built into the checks' native module only, never into the image's (T558).
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
@@ -18,6 +18,15 @@ test("the image's build of the native module does not name the checks' hooks", (
   assert.equal(builds.length, 1, "one cargo build line of kit-node-host in os/elements/kit/node-host.bst");
   assert.match(builds[0], /--no-default-features/);
   assert.doesNotMatch(element, /test-hooks/);
+});
+
+// Without it a menu that leaves its window does not open on the image at all (T2213).
+test("the image's build of the native module names the menus' surfaces and the spelling", () => {
+  const element = read("../../../../os/elements/kit/node-host.bst");
+  const build = element.split("\n").find((l) => /cargo build\b.*-p kit-node-host/.test(l));
+  const features = build.match(/--features[= ]["']?([a-z,-]+)/)?.[1].split(",") ?? [];
+  assert.ok(features.includes("overlay-surfaces"), `overlay-surfaces in ${features}`);
+  assert.ok(features.includes("hunspell"), `hunspell in ${features}`);
 });
 
 test("no crate turns the hooks on by default", () => {

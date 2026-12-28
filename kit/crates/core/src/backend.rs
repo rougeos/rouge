@@ -3,6 +3,7 @@
 //! calls. One backend exists, so the trait marks the line rather than generalising over many.
 
 use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 
 use crate::protocol::{Batch, Event, Request};
@@ -10,6 +11,19 @@ use crate::surface::{PostUi, SurfaceHost};
 
 /// Where a backend sends events. Called on the backend's drawing thread; must not block.
 pub type EventSink = Arc<dyn Fn(Event) + Send + Sync>;
+
+/// The person chose Control as the key for shortcuts (D257), as the desktop's settings said last.
+static IS_CONTROL_CHOSEN: AtomicBool = AtomicBool::new(false);
+
+/// The desktop's word on the key for shortcuts, where the logo key is Command.
+pub fn choose_shortcut_key(is_control: bool) {
+    IS_CONTROL_CHOSEN.store(is_control, Ordering::Relaxed);
+}
+
+/// Whether the person chose Control. False until the desktop has said it.
+pub fn is_control_chosen() -> bool {
+    IS_CONTROL_CHOSEN.load(Ordering::Relaxed)
+}
 
 /// Whether the desktop named by `XDG_CURRENT_DESKTOP` (a list with colons between) is ours, where
 /// the logo key is Command (D63; docs/commands.md, "The platforms").
@@ -57,6 +71,10 @@ pub struct WindowSpec {
     /// With `runs_without_window`, the process starts with no window (`kit-react start
     /// --windowless`): the app opens one when it wants it.
     pub starts_windowless: bool,
+    /// A piece of the desktop that asked to be ended when it hangs (`kit.endsWhenHung`), in a
+    /// process that the compositor handed its connection, and so starts again (backend-rune's
+    /// hung.rs).
+    pub ends_when_hung: bool,
     /// For our checks only (`KIT_TEST_SHOW_BEFORE_CONTENT`, docs/environment.md): no window's
     /// first present is held until its content (docs/proposals/first-content.md), so that the
     /// checks of a window shown before its content (T569's early close) still run, as on a
@@ -440,6 +458,13 @@ pub trait Backend: Sync {
     /// to be open.
     fn render_picture(&self, _spec: crate::picture::Spec, _batch: Batch, done: crate::picture::Done) {
         done(Err(crate::picture::Failure::new(crate::picture::FailKind::Failed, "this backend cannot render pictures")))
+    }
+
+    /// Any thread: sends a call that takes passwords ([`crate::password_calls`]), each the text that its
+    /// field holds then. `done` is told once, whatever becomes of the fields: with no such field, that
+    /// there is no password. A key that waits for the app's answer waits for this too.
+    fn call_with_passwords(&self, _call: crate::password_calls::PasswordCall, done: crate::password_calls::Done) {
+        done(Err(crate::password_calls::Unsent::NoPassword));
     }
 
     /// Serves as the desktop's painter (`crate::painter`, `docs/painter.md`) under the set

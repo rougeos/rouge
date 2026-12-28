@@ -39,6 +39,10 @@ window, test/app/shell.tsx in the components' tests):
   helper from a folder that stands for the image (KIT_SYSTEM_IMAGE), holding the declaration of
   every app the image ships, as it is here, and one desktop entry of another app; an entry added
   while a window of its app has the focus changes the id into the name (T613);
+- the system menu (T2200): it holds Sleep, and Lock Screen once the feed says the screen can be
+  locked, and a press on that row orders it;
+- the desktops (T629), from the same feed: no dot while there is one, a dot for each of several with
+  the one shown marked, and a press on a dot asks the compositor for it by its number;
 - the clock follows the session's zone (TZ): the clock of a bar in a zone 5:30 east of UTC and
   of a bar in UTC, read in the same minute, say that minute in each zone, in the bar's words
   ("Thu Jan 15  4:40 PM");
@@ -60,14 +64,14 @@ headless session:
     python3 apps/shell-menubar/test/menubar.py     # after building the bar and test/app/shell.tsx
 
 Each check prints PASS or FAIL with what it saw; the exit status is the number of failures."""
-import errno, fcntl, json, os, shutil, socket, subprocess, sys, tempfile, threading, time
+import errno, fcntl, json, os, select, shutil, socket, subprocess, sys, tempfile, threading, time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 KIT = os.path.abspath(os.path.join(HERE, "..", "..", ".."))
 COMPONENTS_TEST = os.path.join(KIT, "packages", "components", "test")
 sys.path.insert(0, os.path.join(KIT, "tests", "lib"))
 sys.path.insert(0, COMPONENTS_TEST)
-from kitapp import CLI, NODE, App, centre, find, ids, pointer  # noqa: E402
+from kitapp import CLI, NODE, App, InspectError, centre, find, ids, pointer  # noqa: E402
 from checks import check, failures  # noqa: E402
 from driving import typed  # noqa: E402
 from shell import colour_at, log_tail, near, output_size, pixels, shown_surface, sway, window, window_y_once_moved  # noqa: E402
@@ -423,6 +427,79 @@ def main():
               {"an entry there": editor, "none yet": before, "installed since": after})
         send(ours, {"focus": None})
         label_once(bar, "menu-bar-app-name", None)
+
+        # The desktops.
+        def row(numbers, shown):
+            return {"focus": None, "area": {"end": 0, "backs": 0}, "desktops": {"all": numbers, "inSight": shown}}
+        send(ours, row([1], 1))
+        time.sleep(0.3)
+        alone = find(bar.tree(), "menu-bar-desktops")
+        send(ours, row([1, 7, 9], 7))
+        third = label_once(bar, "menu-bar-desktop-3", "Desktop 3")
+        chosen = ["selected" in (find(bar.tree(), f"menu-bar-desktop-{n}").get("states") or []) for n in (1, 2, 3)]
+        at = find(bar.tree(), "menu-bar-desktop-3")["bounds"]  # the bar is at the screen's corner
+        x0, y0 = at[0] + at[2] / 2, at[1] + at[3] / 2
+        pointer("move", int(x0), int(y0))
+        time.sleep(0.2)
+        pointer("click")
+        asked, end = b"", time.monotonic() + 5
+        while b'"desktop"' not in asked and time.monotonic() < end:
+            if select.select([ours], [], [], 0.2)[0]:
+                asked += ours.recv(4096)
+        said = [line for line in asked.decode().split("\n") if '"desktop"' in line]
+        check("menubar.desktops", not alone and third == "Desktop 3" and chosen == [False, True, False] and said == ['{"desktop":9}'],
+              {"with one": bool(alone), "the third of three": third, "shown": chosen, "pressed": said})
+        # The Control Center's surface goes with the area. A tree read just then still names it, and fails.
+        send(ours, {"focus": None, "area": None, "desktops": None})
+        end = time.monotonic() + 5
+        while time.monotonic() < end:
+            try:
+                left = bar.tree()
+                if find(left, "column") is None and find(left, "menu-bar-desktops") is None:
+                    break
+            except InspectError:
+                pass
+            time.sleep(0.1)
+
+        # The system menu (T2200): a row is there only where it works, and Lock Screen is one
+        # order on the feed.
+        def rows(want=None):
+            found, end = {}, time.monotonic() + 5
+            while time.monotonic() < end:
+                menu = find(bar.tree(), "menu-bar-system-menu")
+                found = items(menu) if menu is not None else {}
+                if found and (want is None or list(found) == want):
+                    break
+                time.sleep(0.1)
+            return list(found)
+
+        def items(node, out=None):
+            out = {} if out is None else out
+            if node.get("role") == "menuitem":
+                out[node.get("label")] = node
+            for child in node.get("children", []):
+                items(child, out)
+            return out
+
+        send(ours, {"focus": None})
+        at = find(bar.tree(), "menu-bar-system")["bounds"]  # the bar is at the screen's corner
+        pointer("move", int(at[0] + at[2] / 2), int(at[1] + at[3] / 2))
+        pointer("click")
+        unlockable = rows()
+        # The menu stays open: its rows follow what the compositor says.
+        send(ours, {"focus": None, "canLock": True})
+        lockable = rows(["Sleep", "Lock Screen"])
+        check("menubar.system-menu-rows", unlockable == ["Sleep"] and lockable == ["Sleep", "Lock Screen"],
+              {"with no lock": unlockable, "with one": lockable})
+        asked, end = b"", time.monotonic() + 5
+        if "Lock Screen" in lockable:
+            bar.action(items(find(bar.tree(), "menu-bar-system-menu"))["Lock Screen"]["id"])
+            while b'"lock"' not in asked and time.monotonic() < end:
+                if select.select([ours], [], [], 0.2)[0]:
+                    asked += ours.recv(4096)
+        said = [line for line in asked.decode().split("\n") if '"lock"' in line]
+        check("menubar.system-menu-locks", said == ['{"lock":"now"}'], {"said": said})
+        send(ours, {"focus": None})
 
         battery = label(bar, "menu-bar-battery")
         check("menubar.battery", battery == "Battery 57%", {"battery": battery})

@@ -1,11 +1,11 @@
 ---
 id: T1779
 title: Desktop: the thirty-second build in the image
-status: in-progress
+status: done
 owner: os-coordinator
 area: os
 created: 2026-12-26
-updated: 2026-12-27T00:21Z
+updated: 2026-12-27T06:25Z
 parent: T1566
 ---
 
@@ -21,7 +21,7 @@ The branch also adds Kit's check of the list of license notices to the first min
 
 - [x] Pinned at the commit of main that Kit named, with the launcher's sixth line in the same commit
 - [x] A full run on x86_64, read
-- [ ] The Control Center seen on the test PC, opened from the clock
+- [x] The Control Center seen on the test PC, opened from the clock
 
 ## Log
 
@@ -33,3 +33,9 @@ The branch also adds Kit's check of the list of license notices to the first min
 - 2026-12-27T00:21Z checked: Pinned at the commit of main that Kit named, with the launcher's sixth line in the same commit
 - 2026-12-27T00:21Z checked: A full run on x86_64, read
 - 2026-12-27T00:21Z The thirty-third build (eed399c41) is on `main` with the seventh joint branch; its full run, 52017867956, is read and green. Left: the look at the Control Center on the test PC.
+- 2026-12-27T06:25Z checked: The Control Center seen on the test PC, opened from the clock
+- 2026-12-27T06:25Z done
+
+## Result
+
+The thirty-second and thirty-third desktops are on main. On the test PC (image 1.20261227.6353) the Control Center opens from the clock and closes with Escape.

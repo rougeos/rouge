@@ -18,6 +18,12 @@ Every headline, paragraph, User Guide chapter, landing page, and public RFD in `
    - Keep the wit dry and sharp — never forced puns, exclamation-point cheese, or dad jokes.
    - Examples of the right register (illustration only): *"Sleep on it."* (laptop power), *"Nothing up its sleeve."* (no hidden background apps), *"Apps know their place."* (sandboxing), *"Pull the plug. Nothing breaks."* (power-cut-safe updates), *"Three folders. Zero archaeology."* (home layout).
    - Keep `/guide` and `/rfds` clear and direct; a light dry touch is fine, but clarity always wins in documentation.
+7. **Tell stories about value to the person — never feature checklists or jargon (owner, 2026-12-27, `T1657`).**
+   - Lead with the human moment and value proposition, not the technical machinery behind it. Keep BuildStream, btrfs, bootc, layerkeep, Wayland, and MCP details inside `/rfds` and `/for/developers`.
+   - Within every marketing section, walk the reader through a real moment in their day instead of stacking a dry list of capabilities.
+8. **Allude rather than name `macOS`, and never call another company's product bad (owner, 2026-12-27, `T1657`, and OS `#12454`).**
+   - In marketing prose, allude to classic desktop ergonomics (a global menu bar, a calm dock, instant controls, familiar shortcuts) instead of naming `macOS` directly (factual download tabs for cross-platform apps like Cosmos are the only exception).
+   - Sell Rouge positively on its own clarity and craft; never trash-talk another company's OS or product.
 
 ## Banned AI writing tics (fail review on sight)
 

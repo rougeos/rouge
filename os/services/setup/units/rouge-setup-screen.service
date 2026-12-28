@@ -8,6 +8,7 @@ ConditionKernelCommandLine=rouge.installer=1
 Type=oneshot
 RemainAfterExit=yes
 User=rouge-setup
+Environment=ROUGE_SETUP=stick
 TTYPath=/dev/tty1
 StandardInput=null
 StandardOutput=tty

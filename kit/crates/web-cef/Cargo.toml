@@ -13,8 +13,16 @@ kit-core.workspace = true
 kit-web.workspace = true
 cef = { version = "=158.1.1", default-features = false }
 
+[target.'cfg(target_os = "linux")'.dependencies]
+libc = "0.2"
+
 [target.'cfg(target_os = "macos")'.dependencies]
 objc2 = "0.6"
+
+# The engine as a program of its own (src/program.rs).
+[[bin]]
+name = "kit-web-engine"
+path = "src/bin/engine.rs"
 
 [[bin]]
 name = "kit-web-helper"

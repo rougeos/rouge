@@ -21,6 +21,7 @@ use crate::tries::{self, Refused, Said};
 use serde_json::{json, Value};
 use std::io::{self, Read, Write};
 use rouge_peer::session::{self, Peer, Real, Session};
+use rouge_peer::SecretMemory;
 use std::os::fd::{AsRawFd, OwnedFd, RawFd};
 use std::os::unix::fs::PermissionsExt;
 use std::os::unix::net::{UnixListener, UnixStream};
@@ -122,56 +123,22 @@ impl Drop for Place {
 
 // --- the password -----------------------------------------------------------------
 
-/// One block, locked in memory: the bytes as they came, then their one form.
-/// Zeroed when dropped, and by `wipe` after every request.
-pub struct Block {
-    at: *mut u8,
-}
-
-const BLOCK: usize = form::MAX + form::grown(form::MAX);
+/// One block of memory for a secret: the bytes as they came, then their one
+/// form. Zeroed when dropped, and by `wipe` after every request.
+pub struct Block(SecretMemory);
 
 impl Block {
     pub fn new() -> io::Result<Block> {
-        // SAFETY: a new private mapping of our own.
-        let at = unsafe { libc::mmap(std::ptr::null_mut(), BLOCK, libc::PROT_READ | libc::PROT_WRITE, libc::MAP_PRIVATE | libc::MAP_ANONYMOUS, -1, 0) };
-        if at == libc::MAP_FAILED {
-            return Err(io::Error::last_os_error());
-        }
-        let b = Block { at: at.cast() };
-        // SAFETY: the mapping just made.
-        if unsafe { libc::mlock(at, BLOCK) } != 0 {
-            return Err(io::Error::last_os_error());
-        }
-        // In no core dump, and empty in a child.
-        for advice in [libc::MADV_DONTDUMP, libc::MADV_WIPEONFORK] {
-            // SAFETY: the mapping just made.
-            if unsafe { libc::madvise(at, BLOCK, advice) } != 0 {
-                return Err(io::Error::last_os_error());
-            }
-        }
-        Ok(b)
-    }
-
-    fn all(&mut self) -> &mut [u8] {
-        // SAFETY: BLOCK bytes, mapped as long as self, reached only through it.
-        unsafe { std::slice::from_raw_parts_mut(self.at, BLOCK) }
+        SecretMemory::new(form::MAX + form::grown(form::MAX)).map(Block)
     }
 
     /// Where the password goes, and where its form is made.
     pub(crate) fn parts(&mut self) -> (&mut [u8], &mut [u8]) {
-        self.all().split_at_mut(form::MAX)
+        self.0.split_at_mut(form::MAX)
     }
 
     fn wipe(&mut self) {
-        crate::util::zero_bytes(self.all());
-    }
-}
-
-impl Drop for Block {
-    fn drop(&mut self) {
-        self.wipe();
-        // SAFETY: the mapping of `new`, not used after this.
-        unsafe { libc::munmap(self.at.cast(), BLOCK) };
+        self.0.wipe();
     }
 }
 
@@ -286,7 +253,11 @@ pub fn serve(mut s: UnixStream, leader: RawFd, block: &mut Block, arrive: Durati
             Err(None) => return,
         };
         let (raw, out) = block.parts();
+        let mut answering = None;
         let answer = read_by(&mut s, &mut raw[..length], end).map(|()| {
+            // A stop of the service waits for this answer (own.rs, `Requests`),
+            // from when its bytes are here: not for a caller that sends none.
+            answering = Some(crate::own::under_way());
             match std::str::from_utf8(&raw[..length]).ok().and_then(|t| form::write(t, out)) {
                 Some(n) => check(&s, &out[..n]),
                 None => Answer::Unavailable("request"),
@@ -298,6 +269,7 @@ pub fn serve(mut s: UnixStream, leader: RawFd, block: &mut Block, arrive: Durati
         if ended(leader) || s.write_all(answer.line().as_bytes()).is_err() {
             return;
         }
+        drop(answering);
     }
 }
 
@@ -328,8 +300,10 @@ pub fn start(account: impl Fn(u32) -> Option<String> + Send + 'static,
         let admit = |peer: &Real| caller(peer, &account);
         accept(&listener, "password check", 1, &admit, Arc::new(move |name: String, stream, leader: OwnedFd| {
             match Block::new() {
-                Ok(mut block) => serve(stream, leader.as_raw_fd(), &mut block, ARRIVE, &|s, pw| counted(tries::shared(), &name, s, pw, check)),
-                Err(e) => eprintln!("password check: no locked memory: {e}"),
+                Ok(mut block) => serve(stream, leader.as_raw_fd(), &mut block, ARRIVE, &|s, pw| {
+                    counted(tries::shared(), &name, s, pw, Instant::now() + tries::WAIT, check)
+                }),
+                Err(e) => rouge_peer::log!("password check: no locked memory: {e}"),
             }
         }));
     })?;
@@ -337,10 +311,11 @@ pub fn start(account: impl Fn(u32) -> Option<String> + Send + 'static,
 }
 
 /// `check`, made only where the account's count of wrong tries lets it be, and
-/// counted before it is answered.
-fn counted(tries: &tries::Tries, name: &str, caller: &UnixStream, secret: &[u8],
+/// counted before it is answered. `end`: how long another's check of the account
+/// is waited for.
+pub(crate) fn counted(tries: &tries::Tries, name: &str, caller: &UnixStream, secret: &[u8], end: Instant,
            check: impl Fn(&str, &UnixStream, &[u8]) -> Answer) -> Answer {
-    let ticket = match tries.enter(name, secret, &|| crate::turns::hung_up(caller.as_raw_fd())) {
+    let ticket = match tries.enter(name, secret, end, &|| crate::turns::hung_up(caller.as_raw_fd())) {
         Ok(t) => t,
         Err(Refused::Early(s)) => return Answer::Early(s),
         Err(Refused::Busy) => return Answer::Busy,
@@ -376,7 +351,7 @@ pub(crate) fn accept<T: Send + 'static>(listener: &UnixListener, what: &str, mos
             // One line a minute at most, so that no one fills the log.
             refused += 1;
             if said.is_none_or(|at| at.elapsed() >= Duration::from_secs(60)) {
-                eprintln!("{what}: a connection was refused ({refused} so far)");
+                rouge_peer::log!("{what}: a connection was refused ({refused} so far)");
                 said = Some(Instant::now());
             }
             continue;
@@ -494,18 +469,6 @@ mod tests {
     }
 
     #[test]
-    fn the_block_is_locked_in_no_dump_and_empty_in_a_child() {
-        let mut block = Block::new().unwrap();
-        let at = format!("{:x}-", block.all().as_ptr() as usize);
-        let maps = std::fs::read_to_string("/proc/self/smaps").unwrap();
-        let flags = maps.lines().skip_while(|l| !l.starts_with(&at)).find(|l| l.starts_with("VmFlags:")).unwrap();
-        let flags: Vec<_> = flags.split_whitespace().collect();
-        for f in ["lo", "dd", "wf"] {
-            assert!(flags.contains(&f), "{f} in {flags:?}");
-        }
-    }
-
-    #[test]
     fn the_socket_is_in_place_with_its_mode() {
         let path = std::env::temp_dir().join(format!("check-{}", std::process::id()));
         let path = path.to_str().unwrap();
@@ -592,7 +555,7 @@ mod tests {
                 got.send(pw.to_vec()).unwrap();
                 if pw == b"right" { Answer::Right } else { Answer::Wrong(0) }
             });
-            block.all().to_vec()
+            block.0.to_vec()
         });
         near.set_read_timeout(Some(Duration::from_secs(5))).unwrap();
         told_ready(&near);
@@ -733,23 +696,24 @@ mod tests {
         let dir = crate::store::temp_dir("counted");
         let t = tries::Tries::new(&dir.join("tries"), Box::new(|| ("boot".into(), 0)));
         let (caller, _other) = UnixStream::pair().unwrap();
+        let end = Instant::now() + tries::WAIT;
         let made = std::cell::Cell::new(0);
         let check = |_: &str, _: &UnixStream, _: &[u8]| {
             made.set(made.get() + 1);
             Answer::Wrong(0)
         };
-        let got: Vec<String> = (0..5).map(|_| counted(&t, "u", &caller, b"pw", check).line()).collect();
+        let got: Vec<String> = (0..5).map(|_| counted(&t, "u", &caller, b"pw", end, check).line()).collect();
         assert_eq!(made.get(), 3);
         let want = [Answer::Wrong(0), Answer::Wrong(0), Answer::Wrong(60), Answer::Early(60), Answer::Early(60)];
         assert_eq!(got, want.map(|a| a.line()));
         // An answer that says nothing of the password leaves the count.
         let wrong = |_: &str, _: &UnixStream, _: &[u8]| Answer::Wrong(0);
         for _ in 0..2 {
-            counted(&t, "v", &caller, b"pw", wrong);
+            counted(&t, "v", &caller, b"pw", end, wrong);
         }
         for said in [|| Answer::Busy, || Answer::Unavailable("memory")] {
-            assert_eq!(counted(&t, "v", &caller, b"pw", |_, _, _| said()), said());
+            assert_eq!(counted(&t, "v", &caller, b"pw", end, |_, _, _| said()), said());
         }
-        assert_eq!(counted(&t, "v", &caller, b"pw", wrong), Answer::Wrong(60));
+        assert_eq!(counted(&t, "v", &caller, b"pw", end, wrong), Answer::Wrong(60));
     }
 }

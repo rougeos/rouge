@@ -50,6 +50,16 @@ const noWriting = () => Promise.reject(new Error(t.string`The canvas does not wr
 const noCreating = () => Promise.reject(new Error(t.string`The canvas does not write files: open the app with dev/open to create a task.`));
 const noReplying = () => Promise.reject(new Error(t.string`The canvas does not write files: open the app with dev/open-mac to write.`));
 
+// The fixture with two of its tasks on the critical path: one in progress, and the newest question
+// waiting on the owner, which the Inbox would otherwise list last.
+const PRIORITY = ["T004-scroll-bar-that-stays-inside-the-edge.md", "T010-choose-the-default-text-size.md"];
+const priorityFixture = (db: LiveDb) => {
+  loadFiles(db, FIXTURE, {
+    ...FIXTURE_FILES,
+    ...Object.fromEntries(PRIORITY.map((file) => [file, FIXTURE_FILES[file]!.replace("\n---\n", "\npriority: high\n---\n")])),
+  });
+};
+
 const SIZE = { group: GROUP, padding: 24, background: "sunken", db: fixture, now: NOW } as const;
 
 const PANELS: { value: Panels; label: string }[] = [{ value: "two", label: "Two panels" }, { value: "one", label: "One panel" }];
@@ -270,6 +280,14 @@ export const All = entry("Tasks: all tasks", () => (
     <Note>{`All Tasks: files that cannot be read first, then in progress, queued and done, newest first (done: most recently finished). A task waiting on the owner stays in its status group with a question mark; a task blocked for another reason has the pause mark. "Part of" in a task that belongs to another selects it. ${FAKE}`}</Note>
   </Page>
 ), { ...SIZE, size: [1148, 760] });
+
+export const Priority = entry("Tasks: priority tasks", () => (
+  <Page>
+    <Window folder={FIXTURE} initialView="all" start="T004-scroll-bar-that-stays-inside-the-edge.md" height={640} testID="tasks-priority" />
+    <Window folder={FIXTURE} initialView="inbox" start="T010-choose-the-default-text-size.md" height={440} testID="tasks-priority-inbox" />
+    <Note>{`Two tasks the lead coordinator marked as priority (tools/task priority): each stands first in its group, above, and in the Inbox, below, with a flag before its title and in its details. ${FAKE}`}</Note>
+  </Page>
+), { ...SIZE, db: priorityFixture, size: [1148, 1200] });
 
 export const Empty = entry("Tasks: empty folder, no matches", () => (
   <Stacked>

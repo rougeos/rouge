@@ -28,7 +28,7 @@ import { listTime, threadRecords, type ThreadMessage, type ThreadRecord } from "
 import { strings } from "./strings.ts";
 import type { HeaderSpacing } from "../header-navigation/headerSpacing.ts";
 import { ToolbarHeader, type HeaderAction } from "../header-navigation/toolbarHeader.tsx";
-import { Frost } from "../frost.ts";
+import { Frost } from "@rouge-kit/lock-look";
 
 //
 // Types.

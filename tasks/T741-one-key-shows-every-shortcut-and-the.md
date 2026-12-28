@@ -5,7 +5,8 @@ status: in-progress
 owner: t741-commands
 area: kit
 created: 2026-12-23
-updated: 2026-12-27T02:53Z
+updated: 2026-12-27T03:18Z
+blocked: waiting for the owner's answer
 waiting: the owner
 preview: canvas kit/t741-round-2: Launcher: an app's commands
 ---
@@ -23,18 +24,13 @@ What to settle in the design: how an app hands its commands to the desktop (ours
 
 ## Choice
 
-If the look is right, one question: may our apps and our desktop use a small protocol of our own to hand an app's commands to the launcher?
+May our apps use our own small protocol for their menus, instead of the proposed standard (D151)?
 
-For a launcher to list an app's commands, the app has to tell the desktop what they are. You had decided our apps would use the protocol proposed for all Linux desktops. It is still not agreed, and with it any program you run could run an app's commands.
-
-1. Yes: only our desktop can ask. We maintain it ourselves, and the menus of other makers' apps would be read separately, later.
-2. No: we follow the proposed standard, which may still change under us, and any program of yours could run an app's commands.
+1. Yes, ours for our apps, and read the menus other apps publish (the file in our registry comes last)
+2. The proposed standard for everything
+3. Explain more
 
 Lean: 1
-
-## Answer
-
-- 2026-12-27T02:52Z wrote: To be clear: we would be using the same protocol for this and for the top menus? Two things: - Give me context on the shape of the proposed standard. - Give me a plan for what we could do to support this in 3rd party apps in the beginning. What about maybe a new section of the flatpak appstream that describes the menus (with localization), and the corresponding shortcuts. In that "compatibility mode" the OS would send the shortcut keys to the app so that it would be seen by the app in the same way as the user doing it on the keyboard. We could use agents to fill the appstream in our own registry where many 3rd party apps will be hosted.
 
 ## Thread
 
@@ -70,6 +66,27 @@ Lean: 1
   - Tried with the real keys on Linux, not with the Mac's keyboard in your window.
   - Your answer about the protocol is received. I come back to you here on your two points.
 - 2026-12-27T02:53Z agent, state: Your two points: reading the proposed standard and working out the plan for other makers' apps. About half an hour.
+- 2026-12-27T02:58Z agent: Your two points, short. The detail is in the proposal page.
+  - Same protocol for this and the top menus? Yes. One question to the app serves all three; the top bar also asks to be told of changes.
+  - The proposed standard: the app puts its whole menu on the system's message bus. The desktop reads it there and tells the app "item 12 was chosen". Any program of yours can do both.
+  - Ours: the app hands its commands to the desktop over the connection its window already has. Only the desktop can ask. We keep it up ourselves.
+  - Choosing ours costs this: other makers' apps would have to do something for us, which they will not. So for them we read what they already publish. It is both, not one against the other.
+  - The proposed standard was not agreed as of late November (a MATE desktop change of November 30 was still waiting for it), and I found nothing that ships it. I could not read its own text: its site refuses automated readers.
+  - Your idea for other makers' apps works, as a file of ours in our registry (AppStream has no field for it), with the desktop pressing the shortcut. What that way cannot do:
+  - An item with no shortcut: it is not listed.
+  - A gray or ticked item: it shows as any other, and picking a gray one usually does nothing.
+  - A shortcut you changed in the app: another command may run, or nothing happens.
+  - A new version of the app: nothing is listed until the file is updated.
+  - Another language: rows may not read like the app's menus, and a translated shortcut may run another command.
+  - A dialog in front: the dialog gets the key.
+  - So: nothing that deletes, sends or quits; nothing without a modifier key while you are in a text field; and each file checked against the real app.
+  - I am now looking at what three other apps publish today, to see how much the file is needed.
+- 2026-12-27T03:18Z agent: What three apps publish today:
+  - Qt 6: its whole menu, with shortcuts and what is gray, as soon as the desktop says it takes menus. The app needs nothing. So Qt apps need no file from us.
+  - GTK 4: no menu at all, only a few internal action names with no titles.
+  - Electron: nothing.
+  - So for apps like the last two the file is the way, if we want them.
+  - One thing to know, from Qt's documentation: a Qt app that hands its menu to the desktop stops showing it in its window, so we ask for menus only once our top bar shows them.
 
 ## Done when
 
@@ -112,3 +129,8 @@ Lean: 1
 - 2026-12-27T02:52Z answered: To be clear: we would be using the same protocol for this and for the top menus? Two things: - Give me context on the shape of the proposed standard. - Give me a plan for what we could do to support this in 3rd party apps in the beginning. What about maybe a new section of the flatpak appstream that describes the menus (with localization), and the corresponding shortcuts. In that "compatibility mode" the OS would send the shortcut keys to the app so that it would be seen by the app in the same way as the user doing it on the keyboard. We could use agents to fill the appstream in our own registry where many 3rd party apps will be hosted.
 - 2026-12-27T02:52Z Owner, answering the protocol question: "To be clear: we would be using the same protocol for this and for the top menus? Two things: - Give me context on the shape of the proposed standard. - Give me a plan for what we could do to support this in 3rd party apps in the beginning. What about maybe a new section of the flatpak appstream that describes the menus (with localization), and the corresponding shortcuts. In that \"compatibility mode\" the OS would send the shortcut keys to the app so that it would be seen by the app in the same way as the user doing it on the keyboard. We could use agents to fill the appstream in our own registry where many 3rd party apps will be hosted."
 - 2026-12-27T02:52Z Both keys work from the other panel (d73843eef; hosted gh-52046815372: 5 checks, 0 failed, Linux keys; Control-Space stands for Command-Space in the canvas, not tried on a Mac). Posted to the owner
+- 2026-12-27T02:57Z The owner's two points drafted: the proposal page's new part (427a28d94 on kit/t741-round-2) and a short answer, with kit-coordinator to read before it is posted. The proposed standard's own file could not be read (its site refuses automated readers); no other maker's app was tried
+- 2026-12-27T02:58Z asked: May our apps use our own small protocol for their menus, instead of the proposed standard (D151)? (1: Yes, ours for our apps, and read the menus other apps publish (the file in our registry comes last); 2: The proposed standard for everything; 3: Explain more)
+- 2026-12-27T02:58Z Posted the answer to the owner's two points in the thread and asked the protocol question again, with three options. Next: what three other apps publish (GTK 4, Qt 6, Electron), on a hosted runner
+- 2026-12-27T03:12Z Tried what three apps publish (hosted gh-52048607053): Qt 6 its whole menu once a desktop takes the registrar's name; GTK 4 Text Editor only action names; Electron nothing. On the page; follow-up for the thread with kit-coordinator
+- 2026-12-27T03:18Z Posted the three apps' result in the thread as a note. Waiting for the owner's answer on the protocol

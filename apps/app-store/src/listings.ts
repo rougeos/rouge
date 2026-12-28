@@ -26,6 +26,8 @@ interface Icon {
 }
 
 export interface Listing extends Omit<CatalogEntry, "artwork"> {
+  /** The catalog and bundle primary key when read from the search index. */
+  readonly indexKey?: string;
   /** Uncontested scale-one leaves in the source's icon folders. The files may be missing. */
   readonly artwork: readonly Icon[];
   readonly source: string;

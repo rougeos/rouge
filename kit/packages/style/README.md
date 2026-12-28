@@ -99,12 +99,12 @@ Among the cases:
   horizontal bar's start and end, `scroll-bar-inset-y-*` and `-x-*` at both ends of one bar,
   `scroll-bar-inset-*` at all four; `scroll-bar-edge-*` moves the bars further in from the edges
   they run along. Spacing values or `[7.5px]`. The room is measured from the element's edge
-  (T176): without rounded corners of its own, a content inset or a written inset at an end, the
-  thumb reaches that end. The thumb runs, is sized and shrinks past an end between the insets, and a click on the track
-  still pages by the list's height. A scrolling element with rounded corners clears them
-  without being told (at an end, the larger of its inset and the corner's clearance,
-  `kit/docs/scrolling.md`); `scroll-bar-corners-none` turns that off, so only the insets
-  written count. Corners drawn by a frame around it are not its own: set the inset for those.
+  (T176). It is rarely needed: a scrolling element keeps its bar clear of its own rounded corners,
+  of those of any box around it and of the window's, and follows its padding where something lies
+  over that, with nothing written (T2336; `kit/docs/scrolling.md`, "Insets"). The thumb runs, is
+  sized and shrinks past an end between the insets, and a click on the track still pages by the
+  list's height. A written inset is never less than a corner's clearance;
+  `scroll-bar-corners-none` turns the corners off, so only the insets written count.
 - `bounce-always-y`, `bounce-always-x` and `bounce-always` (ours): a scrolling element whose
   content fits still stretches under a trackpad or touch drag and springs back, with the curve of
   an end, on that axis (UIKit's `alwaysBounceVertical`). A wheel notch does not bounce, no
@@ -187,7 +187,7 @@ Among the cases:
   every change (with `duration-*` and `ease-*`), `spring-*` and `motion-*` set a spring, `enter-*` and
   `exit-*` play an entrance and an exit, `exit-children-*` says how the children a change
   removes leave (a counter's roll), `blur-fade-*` blurs whatever of these fades, `loop-*`
-  repeats (all but the first two are ours, `utilities.css`). Property-scoped transitions are errors.
+  repeats (all but the first two are ours, `utilities.css`). `loop-turn` turns once every 0.96 s, and fades in place where motion is reduced (the spinner's). Property-scoped transitions are errors.
 - A spring wins over a `transition` beside it, whatever the order, at rest or under a variant
   (T614): nobody writes a spring to have it ignored. A `duration-*` or an `ease-*` beside a spring
   is an error, as it would do nothing; but on an element with `enter-*` or `exit-*`, a curve no

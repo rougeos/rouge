@@ -4,7 +4,8 @@ the locks that their unit files ask for. What `systemctl show` says a unit
 asks for is compared with what its main process has (/proc/PID/mountinfo,
 status and ns/, and paths followed through /proc/PID/root). System services,
 and one signed-in person's user services; ours are the units named `rouge-*`.
-It reads and changes nothing.
+The two that hold the saved networks' passwords (T897) are looked at with
+them. It reads and changes nothing.
 
     unit-locks-guest.py [--user NAME] [--all] [--unit UNIT]...
 
@@ -45,6 +46,8 @@ NOT_COMPARED = (
 )
 
 OURS = "rouge-"
+# Not ours, but on the network, and given the saved networks' passwords.
+TOO = ("NetworkManager.service", "wpa_supplicant.service")
 DETAIL_FILE = "/run/unit-locks-detail"
 # Capabilities with which a process may get past what a folder's mode says.
 PAST_MODES = ("cap_chown cap_dac_override cap_dac_read_search cap_fowner cap_setgid cap_setuid cap_sys_admin")
@@ -452,10 +455,10 @@ def services_with_processes(top):
 
 
 def chosen(names, only, every):
-    """The services to look at: those named, or ours, or every one."""
+    """The services to look at: those named, or ours and TOO, or every one."""
     if only:
         return [n for n in names if n in only]
-    return [n for n in names if every or n.startswith(OURS)]
+    return [n for n in names if every or n.startswith(OURS) or n in TOO]
 
 
 def judge(found, looked, not_yet):
