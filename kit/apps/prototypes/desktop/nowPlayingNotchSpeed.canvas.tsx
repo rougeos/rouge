@@ -1,6 +1,7 @@
-// How fast the black under the notch grows around a new song's title (T614): the three speeds to
-// choose from, one above the other, the same change of song on all three at once. The owner,
-// 2026-12-26: "Show me what you're talking about in a preview." The slider holds all three at the
+// A new song's title coming down out of the notch (T614), at the three speeds to choose from, one
+// above the other, the same change of song on all three at once. The owner, 2026-12-26: "Show me
+// what you're talking about in a preview.", and of the motion, 2026-12-28: "Just like with the now
+// playing card, the content should come down as it blurs." The slider holds all three at the
 // same moment (the owner, 2026-12-27: "Can you add a slider so that I can see a specific frame of
 // the animation?"), drawn from the numbers they move on (notch-title-moment.ts). The songs are
 // made up.
@@ -32,7 +33,7 @@ const FIRST_SHOWN = 12;
 const EVERY_MS = 5000;
 
 const PACES: { pace: NotchTitlePace; name: string; note: string }[] = [
-  { pace: "quick", name: "0.15 s", note: "as it is today" },
+  { pace: "quick", name: "0.15 s", note: "the black's speed today" },
   { pace: "standard", name: "0.3 s", note: "our standard for a change of size; recommended" },
   { pace: "slow", name: "0.5 s", note: "as it was first written" },
 ];
@@ -146,7 +147,7 @@ const NotchSpeed: FC = () => {
 
   return (
     <Layout>
-      <Intro>When the song changes, the black under a laptop's notch grows to show the new title, then goes back up. How fast should it grow? The thin outline only shows where the notch is.</Intro>
+      <Intro>When the song changes, the new title comes down out of a laptop's notch with the black, its blur clearing on the way, then goes back up the same way. The artwork and the level come down with it. The thin outline shows where the notch is: nothing behind it is seen, as on the real one.</Intro>
       <Controls role="none">
         <SegmentedControl label="The song changes" options={PLAYS} value={k.plays} size="small" testID="notch-speed-plays" onChange={v => setKnobs({ plays: v })} />
         <Button size="small" testID="notch-speed-next" onPress={next}>Next Song</Button>
