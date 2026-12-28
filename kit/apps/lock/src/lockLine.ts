@@ -1,7 +1,7 @@
 // The compositor's line to this program (T2218; desktop/compositor/src/lock_program.rs says all of it).
 // It tells the lock's whole state at each change, how many characters are typed and never which. This
-// program says that it has drawn a state, and that its button for Return was pressed. There is no word
-// that opens the screen, here or there.
+// program says that it has drawn a state, that its button for Return was pressed, and at the sign-in screen
+// which person was. There is no word that opens the screen, here or there.
 //
 // A line that is not understood is left out, and nothing is drawn for it: the compositor then has no
 // answer, and shows its cover. What the line says is never written to a log.
@@ -22,6 +22,34 @@ export type LockStage = (typeof STAGES)[number];
  *  the service is busy with another check; `cannot`: not now, by nothing the person did. */
 export type LockCheck = (typeof CHECKS)[number];
 
+/** One of those who have an account. */
+export interface SignInPerson {
+  /** The sign-in name. */
+  readonly user: string;
+  /** The full name, or the sign-in name where the service has none. */
+  readonly name: string;
+  readonly isSignedIn: boolean;
+  /** Their last session is still being ended. */
+  readonly isSigningOut: boolean;
+  /** Their last sign-out could not save everything. */
+  readonly hasUnsaved: boolean;
+}
+
+/** What the sign-in screen has beside the lock's state (T2326). */
+export interface SignIn {
+  /** In the service's order. */
+  readonly people: readonly SignInPerson[];
+  /** By the sign-in name; undefined: nobody. */
+  readonly chosen: string | undefined;
+  /** Somebody can sign in, so there is a field. */
+  readonly hasField: boolean;
+  /** The password was right, and the desktop starts. */
+  readonly isStarting: boolean;
+  /** The service's word for why the last try came to nothing, beside `cannot` and `wait`; `desktop`: it did
+   *  not start. Any other word may come, and undefined where no reason was given. */
+  readonly why: string | undefined;
+}
+
 export interface LockState {
   /** The state's number, for `sayDrawn`. */
   readonly number: number;
@@ -39,6 +67,8 @@ export interface LockState {
   /** When the next password can be tried, in seconds since the computer started, its sleeps included. One
    *  that is past is a wait that is over: no line comes for that. */
   readonly until: number | undefined;
+  /** Undefined: this is a person's own locked screen. */
+  readonly signIn: SignIn | undefined;
 }
 
 //
@@ -57,14 +87,41 @@ let isOpened = false;
 
 const isCount = (v: unknown): v is number => typeof v === "number" && Number.isSafeInteger(v) && v >= 0;
 
+const isTextOrNull = (v: unknown): v is string | null => v === null || typeof v === "string";
+
+function personOf(v: unknown): SignInPerson | undefined {
+  const { user, name, state: session, unsaved } = (v ?? {}) as Record<string, unknown>;
+  return typeof user === "string" && isTextOrNull(name) && typeof session === "string" && typeof unsaved === "boolean"
+    ? { user, name: name ?? user, isSignedIn: session === "active", isSigningOut: session === "closing", hasUnsaved: unsaved }
+    : undefined;
+}
+
+/** What a line tells of the sign-in screen; undefined where it does not tell it whole. */
+function signInOf({ people: all, chosen, step, why, check, field }: Record<string, unknown>): SignIn | undefined {
+  const people = Array.isArray(all) ? all.map(personOf) : [undefined];
+  if (!people.every(p => p !== undefined) || !isTextOrNull(chosen) || !isTextOrNull(step) || !isTextOrNull(why)) {
+    return undefined;
+  }
+  return {
+    people,
+    chosen: chosen ?? undefined,
+    // As the compositor counts it for its own field (greet.rs, `has_field`), which a `field` of false takes away.
+    hasField: field !== false && (check === "checking" || (chosen !== null && people.some(p => !p.isSigningOut))),
+    isStarting: step === "starting" || step === "showing",
+    why: why ?? undefined,
+  };
+}
+
 /** The state that a line tells; undefined for one that tells none. */
 function stateOf(line: Record<string, unknown>): LockState | undefined {
   const { n, stage, rests, screens, typed, caps, layout, check, until } = line;
   const isStage = STAGES.find(s => s === stage);
+  const signIn = "people" in line ? signInOf(line) : undefined;
   const isCheck = CHECKS.find(c => c === check);
   const isWhole = isCount(n) && isStage !== undefined && isCheck !== undefined && typeof rests === "boolean" && typeof caps === "boolean" && typeof layout === "string"
-    && isCount(typed) && (until === null || isCount(until)) && Array.isArray(screens) && screens.length > 0 && screens.every(s => typeof s === "string");
-  return isWhole ? { number: n, stage: isStage, isResting: rests, screens, typed, isCapsLockOn: caps, layout, check: isCheck, until: until ?? undefined } : undefined;
+    && isCount(typed) && (until === null || isCount(until)) && Array.isArray(screens) && screens.length > 0 && screens.every(s => typeof s === "string")
+    && "people" in line === (signIn !== undefined);
+  return isWhole ? { number: n, stage: isStage, isResting: rests, screens, typed, isCapsLockOn: caps, layout, check: isCheck, until: until ?? undefined, signIn } : undefined;
 }
 
 function openLine(): void {
@@ -132,3 +189,7 @@ export const sayDrawn = (number: number): void => say({ drawn: number });
 
 /** Return, by the pointer: it counts once for a press on this program that the compositor saw. */
 export const askForCheck = (): void => say({ submit: "now" });
+
+/** At the sign-in screen: this person, by the sign-in name. It counts once for a press on this program that
+ *  the compositor saw, and the compositor decides. */
+export const askForPerson = (user: string): void => say({ choose: user });

@@ -7,12 +7,15 @@ import { fileURLToPath } from "node:url";
 
 if (process.argv[2] === "program") {
   globalThis.__kitShellLock = 3;
-  const { askForCheck, sayDrawn, watchLock } = await import("../src/lockLine.ts");
+  const { askForCheck, askForPerson, sayDrawn, watchLock } = await import("../src/lockLine.ts");
   const heard = state => {
     process.stdout.write(`SAW ${JSON.stringify(state)}\n`);
     sayDrawn(state.number);
     if (state.typed === 2) {
       askForCheck();
+    }
+    if (state.typed === 3) {
+      askForPerson("tom");
     }
   };
   process.stdout.write(`NOW ${JSON.stringify(watchLock(heard).now ?? null)}\n`);
@@ -65,5 +68,45 @@ if (process.argv[2] === "program") {
     assert.deepEqual([saw, said], [[], ""]);
     assert.equal(log.length, 1);
     assert.match(log[0], /another version/);
+  });
+
+  const ANN = { user: "ann", name: "Ann Example", state: "inactive", unsaved: false };
+  const TOM = { user: "tom", name: null, state: "active", unsaved: true };
+  const GREETER = { ...STATE, people: [ANN, TOM], chosen: "ann", step: null, why: null };
+
+  test("the sign-in screen's people, who is chosen and the step are told, and a person can be asked for", async () => {
+    const closing = [ANN, TOM].map(p => ({ ...p, state: "closing" }));
+    const { saw, said } = await run([line({ lock: 1 }) + [
+      GREETER,
+      { ...GREETER, n: 2, typed: 3, chosen: null },
+      { ...GREETER, n: 3, check: "checking", step: "checking", people: closing },
+      { ...GREETER, n: 4, check: "checking", step: "starting" },
+      { ...GREETER, n: 5, check: "cannot", why: "space" },
+      { ...GREETER, n: 6, people: closing },
+      { ...GREETER, n: 7, field: false },
+      { ...STATE, n: 8 },
+    ].map(line).join("")]);
+    assert.deepEqual(saw[0].signIn, {
+      people: [
+        { user: "ann", name: "Ann Example", isSignedIn: false, isSigningOut: false, hasUnsaved: false },
+        { user: "tom", name: "tom", isSignedIn: true, isSigningOut: false, hasUnsaved: true },
+      ],
+      chosen: "ann", hasField: true, isStarting: false,
+    });
+    assert.deepEqual(saw.map(({ signIn: s }) => s && [s.chosen, s.hasField, s.isStarting, s.why]), [
+      ["ann", true, false, undefined], [undefined, false, false, undefined], ["ann", true, false, undefined], ["ann", true, true, undefined],
+      ["ann", true, false, "space"], ["ann", false, false, undefined], ["ann", false, false, undefined], undefined,
+    ]);
+    assert.equal(said, '{"drawn":1}\n{"drawn":2}\n{"choose":"tom"}\n' + [3, 4, 5, 6, 7, 8].map(n => `{"drawn":${n}}\n`).join(""));
+  });
+
+  test("a sign-in screen that is not told whole is left out, and is not answered", async () => {
+    const bad = [
+      { people: undefined }, { people: "ann" }, { people: [ANN, null] }, { people: [{ ...ANN, user: undefined }] }, { people: [{ ...ANN, name: 7 }] },
+      { people: [{ ...ANN, unsaved: "no" }] }, { chosen: 0 }, { chosen: undefined }, { step: 1 }, { why: {} },
+    ].map(change => line({ ...GREETER, ...change }).replace('{"n"', change.people === undefined && "people" in change ? '{"people":7,"n"' : '{"n"'));
+    const { saw, said } = await run([line({ lock: 1 }) + bad.join(""), line({ ...GREETER, n: 9 })]);
+    assert.deepEqual(saw.map(s => s.number), [9]);
+    assert.equal(said, '{"drawn":9}\n');
   });
 }

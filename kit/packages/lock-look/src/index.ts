@@ -11,6 +11,7 @@ export { LockBarItems, type LockBarItem } from "./lockBarItems.tsx";
 export { LockClock } from "./lockClock.tsx";
 export { dayTop, LockDay } from "./lockDay.tsx";
 export { LockField } from "./lockField.tsx";
+export { LockPeople, type LockPeopleEntry } from "./lockPeople.tsx";
 export { LockPerson } from "./lockPerson.tsx";
 export { LockPrompt } from "./lockPrompt.tsx";
 export { personColor } from "./personColor.ts";

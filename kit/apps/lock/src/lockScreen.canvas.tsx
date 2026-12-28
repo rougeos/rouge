@@ -25,12 +25,13 @@ const H = 900;
 
 const LOCKED: LockState = {
   number: 1, stage: "locked", isResting: false, screens: ["eDP-1"], typed: 0, isCapsLockOn: false, layout: "English (US)", check: "ready", until: undefined,
+  signIn: undefined,
 };
 
 const noop = () => undefined;
 
 const fakes = [
-  fake(usePerson, () => ({ name: "Ada Brennan", color: "#3b82c4" })),
+  fake(usePerson, () => ({ person: { user: "ada", name: "Ada Brennan", color: "#3b82c4", isSignedIn: true, isSigningOut: false, hasUnsaved: false } })),
   fake(useBattery, () => ({ battery: { level: 82, state: "discharging" as const } })),
   fake(useNetwork, () => ({ connection: { kind: "wifi" as const, bars: 3 as const } })),
   fake(useLockTime, (isShown: boolean) => (isShown ? lockTimeAt(new Date(2026, 2, 3, 10, 24)) : undefined)),
@@ -57,7 +58,7 @@ const Screen: FC<ScreenProps> = props => {
 
   return (
     <Fakes fakes={fakes}>
-      <LockScreen w={W} h={H} state={{ ...LOCKED, ...state }} isMain={!isOther} onSubmit={noop} />
+      <LockScreen w={W} h={H} state={{ ...LOCKED, ...state }} isMain={!isOther} onSubmit={noop} onChoose={noop} />
     </Fakes>
   );
 };
