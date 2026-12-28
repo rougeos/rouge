@@ -25969,7 +25969,9 @@ class LockDrawer:
         return t
 
     def up(self, name="one", screen=0, rgb="2040a0"):
-        return self.p(f"layer {name} overlay 0 0 {rgb} anchor=tlbr screen={screen}")
+        # (`argb`: the software renderer puts a picture with no alpha channel in place of what is under
+        # it, however weak it is drawn.)
+        return self.p(f"layer {name} overlay 0 0 {rgb} anchor=tlbr screen={screen} argb")
 
 
 @contextlib.contextmanager
@@ -26099,6 +26101,8 @@ def lock_line(renderer, target, work):
         say({"zwlr_layer_shell_v1", "wl_seat"} <= has <= MAY_HAVE, f"it is offered what it draws with and nothing else: {sorted(has - MAY_HAVE)}")
         got = d.up()
         time.sleep(0.2)
+        # (With edges to resize it by, for later.)
+        c.win("shape radius 10"), c.win("shape commit")
         w = window(c.ctl)
         mid = (w["x"] + w["width"] // 2, w["y"] + w["height"] // 2)
         # (The pointer may be at the middle.)
@@ -26116,7 +26120,6 @@ def lock_line(renderer, target, work):
         n = passes(c)
         done = frames_of(d, 2500)
         say(done <= 4 and passes(c) - n <= 4, f"open, its frames are a hidden window's: {done} in 2.5 s, and {passes(c) - n} passes")
-        # Where a window's edge is, for later.
         at = ((w["x"] - k, mid[1]) for k in range(1, 12))
         edge = next((p for p in at if told_to(c.ctl, {"cmd": "test_motion", "x": p[0], "y": p[1]})["edges"]), None)
 

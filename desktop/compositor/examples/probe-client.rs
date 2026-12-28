@@ -190,8 +190,9 @@
 //!   configures                                   "configures N": the toplevel's configures seen in all
 //!   serial                                       "serial N": the last button or key event's serial
 //!                                                (`popup ... grab last` uses it)
-//!   layer NAME LAYER W H RRGGBB (NAME is the namespace) [anchor=tblr] [exclusive=N] [margin=N|T,R,B,L] [keyboard=none|ondemand|exclusive] [first] [zone-later=MS] [screen=N]
+//!   layer NAME LAYER W H RRGGBB (NAME is the namespace) [anchor=tblr] [exclusive=N] [margin=N|T,R,B,L] [keyboard=none|ondemand|exclusive] [first] [zone-later=MS] [screen=N] [argb]
 //!                                                (zone-later: the first commit without the zone, which comes MS after the configure with the buffer, as kit's does)
+//!                                                (argb: its picture has an alpha channel, all opaque)
 //!                                                a layer surface (background, bottom, top, overlay);
 //!                                                answers "configured W H"; first: its first buffer's
 //!                                                commit asks a frame callback and presentation feedback
@@ -3772,7 +3773,11 @@ fn main() {
                         ls.set_exclusive_zone(zone.unwrap_or(0));
                     }
                     let (bw, bh) = (if cw > 0 { cw } else { w } as i32, if ch > 0 { ch } else { h } as i32);
-                    let buf = cx.buffer(bw, bh, rgb);
+                    let buf = if opts.contains(&"argb") {
+                        cx.buffer_of(bw, bh, &(rgb | 0xff000000).to_le_bytes().repeat((bw * bh) as usize))
+                    } else {
+                        cx.buffer(bw, bh, rgb)
+                    };
                     surface.attach(Some(&buf), 0, 0);
                     surface.damage_buffer(0, 0, bw, bh);
                     cx.state.layer_commit_at = Some(Instant::now());
