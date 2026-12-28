@@ -1387,6 +1387,32 @@ def t_bluetooth_sound():
     record("BT4", title, crit, all(checks.values()), "\n".join(ev))
 
 
+def t_bluetooth_questions():
+    """BS5: which questions of a pairing the virtual controllers can ask (task
+    T2252). The guest's part is in bluetooth-pair-guest.py."""
+    title = "Each question of a pairing can be asked between two virtual controllers"
+    crit = ("The first controller, with an agent as the service's (KeyboardDisplay), pairs with another that has an agent "
+            "of the test's: a number to compare, one to type on the device, one to type here and an old device's code each "
+            "come as that question and end paired; no, or no answer, pairs nothing")
+    with vm(overlay("BS5"), "BS5") as v:
+        v.login(300)
+        v.run("mkdir -p /run/bs5")
+        push_file(v, os.path.join(os.path.dirname(os.path.abspath(__file__)), "bluetooth-pair-guest.py"), "/run/bs5/guest.py")
+        _, up = v.run(BT_START, timeout=120)
+        _, out = v.run("python3 -I /run/bs5/guest.py 2>&1", timeout=1500)
+        v.poweroff()
+    try:
+        cases = json.loads(out.strip().splitlines()[-1])["cases"]
+    except (ValueError, IndexError, KeyError):
+        cases = {}
+    kinds = {"compare": "compare", "type-on-device": "shows-number", "type-here": "wants-number", "old-code": "wants-code"}
+    ok = all(cases.get(n, {}).get("end") == "paired"
+             and any(a[:2] == ["computer", k] for a in cases[n].get("asked", [])) for n, k in kinds.items())
+    ok = ok and all(cases.get(n, {}).get("end") not in ("paired", None)
+                    for n in ("refused", "compare-unanswered", "type-on-device-unanswered"))
+    record("BS5", title, crit, ok, f"{up}\n{out}")
+
+
 # --- Networks: a cable by itself, and Wi-Fi that belongs to the computer (T897) ---
 
 NET_KEPT = "/var/lib/rouge/area/shared/networkmanager"
@@ -10759,6 +10785,7 @@ TESTS["F1"] = t_fonts  # the image's font preferences and font caches (task T373
 TESTS["DL1"] = t_delivery  # an app of ours on the shared framework, from a signed repository (task T245); records DL1 to DL5
 TESTS["BT1"] = t_bluetooth  # paired Bluetooth devices are kept (task T896); records BT1, BT2 and BT3
 TESTS["BT4"] = t_bluetooth_sound  # what a person's programs may ask of BlueZ (task T2246)
+TESTS["BS5"] = t_bluetooth_questions  # which pairing questions the virtual controllers ask (task T2252)
 TESTS["CA1"] = t_computer  # the computer's language, keyboard, time zone and name (task T863); records CA1 to CA4
 TESTS["NW1"] = t_network  # the network (task T897): the cable, Wi-Fi over a restart, and no machine area; records NW1, NW2 and NW3
 TESTS["S2"] = t_esp_check  # a check of the ESP that hangs, fails or finds it dirty (task T308); records S2, S3 and S4
