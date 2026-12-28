@@ -66,11 +66,11 @@ One source, `keyboard.settings`, of `~/config/desktop/keyboard.json`:
   `[{"typing": "korean"}, {"layout": "ch", "variant": "fr"}]`, 16 at most, each once. Not set is none.
   The account's own layout is always there, before them, and is not named here: nobody can take away the
   way that their password is typed. One that the compositor does not know is kept, and passed over there.
-
 - **`isForgettingWords`**, only ever `true`: what the typing methods learned from the person is to be
   forgotten (Settings, "Forget Learned Words"). The compositor ends the methods' program, removes the
   program's own folder of words, starts it again and takes this out of the file, so that it is absent once
-  it is done. No path is in it.
+  it is done. No path is in it. Where the folder can't be removed it stays `true`, with a line in the
+  session's log: who shows it stops waiting after some seconds and says that it did not work.
 
 The compositor reads all three. The value, the writes and what becomes of a file that cannot be taken are as in
 `appearance` below.

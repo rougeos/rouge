@@ -491,7 +491,7 @@ impl Comp {
     /// What fcitx5 has learned is forgotten, as the person asks in Settings (shortcut_key.rs): it ends, what it
     /// wrote is removed, and it starts anew with the same method. `done`, on a thread of its own: once nothing is left.
     pub fn typing_unlearns(&mut self, done: impl FnOnce() + Send + 'static) {
-        // (The person's file asks until it is done.)
+        // (The person's file asks until it is done, and what is asked meanwhile is one with it.)
         if self.typing.is_unlearning {
             return;
         }
