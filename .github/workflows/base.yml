@@ -730,8 +730,12 @@ jobs:
         path: fdsdk-cache
         key: ${{ env.FDSDK_KEY }}-run-${{ github.run_id }}-${{ github.run_attempt }}
     # Whether to save the entry of every freedesktop-sdk artifact used:
-    # "first" when nothing for this freedesktop-sdk key was restored (on
-    # any ref, as before); "resave" on main only, when the build pulled at
+    # "first" when nothing was restored, or when what was restored is
+    # another freedesktop-sdk key's and lacks at least FDSDK_ALL_RESAVE_MIN
+    # of the elements used (on any ref). The key alone says nothing: it moves
+    # with any line of project.conf, and on 2026-12-28 six branches each
+    # saved 6 GB that main's entry held under the older name, which pushed
+    # main's aarch64 entries out (T1503). "resave" on main only, when the build pulled at
     # least FDSDK_ALL_RESAVE_MIN elements from the public cache that the
     # restored entries lacked (a change started to use more of
     # freedesktop-sdk); otherwise "none". A branch never saves a second
@@ -754,11 +758,13 @@ jobs:
         n=$(wc -l < /tmp/fdsdk-pulled)
         case "$MATCHED" in
           "$FDSDK_ALL_KEY"|"$FDSDK_ALL_KEY"-run-*) held=yes ;;
-          *) held=no ;;
+          "") held=no ;;
+          *) held=other ;;
         esac
         if [ "$FDSDK_ALL_SAVE" != true ]; then mode=none
         elif [ "$held" = no ]; then mode=first
         elif [ "$n" -lt "$FDSDK_ALL_RESAVE_MIN" ]; then mode=none
+        elif [ "$held" = other ]; then mode=first
         elif [ "$GITHUB_REF" = refs/heads/main ]; then mode=resave
         else
           mode=none
