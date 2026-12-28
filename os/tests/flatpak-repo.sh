@@ -9,9 +9,9 @@
 #   flatpak-repo.sh DIR [wayland]
 #
 # With "wayland" (the session test, integrity G3; spec 34), there is also
-# com.rougeos.test.Sound (G24), and the runtime also
+# org.rouge.Test.Sound (G24), and the runtime also
 # holds our Wayland test client (rouge-gfx-client, TEST image), the
-# libraries it links and libwayland-client, which it loads, and an app com.rougeos.test.Wayland runs it with the
+# libraries it links and libwayland-client, which it loads, and an app org.rouge.Test.Wayland runs it with the
 # Wayland socket and nothing else.
 #
 # Leaves DIR/repo (the repository, world-readable), DIR/key.gpg (the public
@@ -43,7 +43,7 @@ mkdir -p "$rt/usr/bin"
 for loader in /lib64/ld-linux-x86-64.so.2 /lib/ld-linux-aarch64.so.1; do
   [ -e "$loader" ] && break
 done
-# With "wayland" also the sound tools of com.rougeos.test.Sound (G24).
+# With "wayland" also the sound tools of org.rouge.Test.Sound (G24).
 for bin in /usr/bin/bash /usr/bin/gdbus /usr/bin/busctl /usr/bin/fc-match /usr/bin/genl /usr/bin/od \
     ${with_wayland:+/usr/bin/pactl /usr/bin/pacat /usr/bin/head /usr/bin/wc}; do
   [ -e "$bin" ] || continue
@@ -222,23 +222,23 @@ ceil Wild '[Context]\nshared=network;\n\n[Session Bus Policy]\norg.freedesktop.*
 if [ "$with_wayland" = wayland ]; then
   wl="$dir/wayland"
   mkdir -p "$wl/files" "$wl/export"
-  printf '[Application]\nname=com.rougeos.test.Wayland\nruntime=org.rouge.Test.Platform/%s/1\nsdk=org.rouge.Test.Platform/%s/1\ncommand=rouge-gfx-client\n\n[Context]\nsockets=wayland;\n' \
+  printf '[Application]\nname=org.rouge.Test.Wayland\nruntime=org.rouge.Test.Platform/%s/1\nsdk=org.rouge.Test.Platform/%s/1\ncommand=rouge-gfx-client\n\n[Context]\nsockets=wayland;\n' \
     "$arch" "$arch" > "$wl/metadata"
   # Listed by the launcher, and opened from there (integrity G7, T1284).
   mkdir -p "$wl/export/share/applications"
   printf '[Desktop Entry]\nType=Application\nName=Zebra\nExec=rouge-gfx-client shm --size 480x300 --seconds 60\n' \
-    > "$wl/export/share/applications/com.rougeos.test.Wayland.desktop"
+    > "$wl/export/share/applications/org.rouge.Test.Wayland.desktop"
   # The same client as an app that does nothing with its activation token (T1397).
   # The entry's name is not the app's id, so the compositor gives its window
   # nothing by the name either (T1396).
   printf '[Desktop Entry]\nType=Application\nName=Quagga\nExec=rouge-gfx-client shm --size 480x300 --seconds 60 --activation no\n' \
-    > "$wl/export/share/applications/com.rougeos.test.Wayland.Deaf.desktop"
+    > "$wl/export/share/applications/org.rouge.Test.Wayland.Deaf.desktop"
   flatpak build-export --gpg-sign="$fpr" --gpg-homedir="$GNUPGHOME" "$dir/repo" "$wl" stable >/dev/null
   rm -rf "$wl"
   # An app with the sound permission and nothing else (integrity G24).
   snd="$dir/sound"
   mkdir -p "$snd/files" "$snd/export"
-  printf '[Application]\nname=com.rougeos.test.Sound\nruntime=org.rouge.Test.Platform/%s/1\nsdk=org.rouge.Test.Platform/%s/1\ncommand=bash\n\n[Context]\nsockets=pulseaudio;\n' \
+  printf '[Application]\nname=org.rouge.Test.Sound\nruntime=org.rouge.Test.Platform/%s/1\nsdk=org.rouge.Test.Platform/%s/1\ncommand=bash\n\n[Context]\nsockets=pulseaudio;\n' \
     "$arch" "$arch" > "$snd/metadata"
   flatpak build-export --gpg-sign="$fpr" --gpg-homedir="$GNUPGHOME" "$dir/repo" "$snd" stable >/dev/null
   rm -rf "$snd"

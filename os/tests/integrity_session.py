@@ -849,7 +849,7 @@ except (ValueError, KeyError, TypeError):
               "their no takes it back. Then the sound servers run as the image has them")
     ev32, checks32 = [], {}
     title24 = "An app gets from the sound server what it needs to play and to record"
-    crit24 = ("From inside a Flatpak app with the sound permission alone (com.rougeos.test.Sound): the server answers; "
+    crit24 = ("From inside a Flatpak app with the sound permission alone (org.rouge.Test.Sound): the server answers; "
               "a silent stream plays; a recording from a null source that the test makes gets its bytes; there is no "
               "/dev/snd, which the machine itself has; loading a module is refused, to the app and to a program of the "
               "person's outside it. The machine's beeper is not a sound card, though the kernel has the driver for it.")
@@ -969,7 +969,7 @@ except (ValueError, KeyError, TypeError):
         rc0, out = rcrun("bash /run/g3/flatpak-repo.sh /run/g3/repo-dir wayland", lines=5)
         rc, out2 = rcrun(f"{U} sh -c 'flatpak remote-add --user --gpg-import=/run/g3/repo-dir/key.gpg rouge-test "
                          f"file:///run/g3/repo-dir/repo && flatpak install --user -y --noninteractive rouge-test "
-                         f"com.rougeos.test.Wayland'", timeout=900, lines=5)
+                         f"org.rouge.Test.Wayland'", timeout=900, lines=5)
         checks["Flatpak app installed"] = rc0 == 0 and rc == 0
         ev.append(f"--- test repository and install (rc {rc})\n{out}\n{out2}")
         _, before = v.run(f"ls /run/user/{uid} | grep -c '^wayland-'; {mgr} systemctl --user show-environment | grep -c WAYLAND_DISPLAY")
@@ -1122,7 +1122,7 @@ except (ValueError, KeyError, TypeError):
         ev.append(f"--- restarts in a row: {rounds}")
         # G24: what an app gets from the sound server. The device folder is made
         # by the sequencer's module, so the machine needs no sound card.
-        rc, o = rcrun(f"{U} sh -c 'flatpak install --user -y --noninteractive rouge-test com.rougeos.test.Sound'",
+        rc, o = rcrun(f"{U} sh -c 'flatpak install --user -y --noninteractive rouge-test org.rouge.Test.Sound'",
                       timeout=600, lines=3)
         checks24["the test app installed"] = rc == 0
         ev24.append(f"--- install (rc {rc})\n{o}")
@@ -1142,7 +1142,7 @@ except (ValueError, KeyError, TypeError):
             "/sys/devices/platform/pcspkr\n1\n" in o.replace("\r", "") and "\n/sys/module/snd_pcsp" not in o.replace("\r", ""))
         ev24.append(f"--- the beeper\n{o}")
         push_file(v, os.path.join(os.path.dirname(os.path.abspath(__file__)), "sound-guest.sh"), "/run/g3/sound-guest.sh")
-        rc, o = rcrun(f"timeout 60 {U} sh -c 'flatpak run --command=bash com.rougeos.test.Sound -s "
+        rc, o = rcrun(f"timeout 60 {U} sh -c 'flatpak run --command=bash org.rouge.Test.Sound -s "
                       "< /run/g3/sound-guest.sh'", timeout=90, lines=12)
         got = dict(l.split("=", 1) for l in o.splitlines() if "=" in l and not l.startswith("rc="))
         ev24.append(f"--- inside the app (rc {rc})\n{o}")
@@ -1233,10 +1233,10 @@ except (ValueError, KeyError, TypeError):
             _, _, px = screendump(qsock, "G3-session")
             draw("client", f"{U} /usr/libexec/rouge-test/graphics/rouge-gfx-client shm --color {colours['client']} "
                            f"--size {size[0]}x{size[1]} --seconds 8")
-            _, inside = v.run(f"{U} flatpak run --command=bash com.rougeos.test.Wayland -c "
+            _, inside = v.run(f"{U} flatpak run --command=bash org.rouge.Test.Wayland -c "
                               f"'echo WAYLAND_DISPLAY=$WAYLAND_DISPLAY; echo $XDG_RUNTIME_DIR/*' 2>&1 | head -12", timeout=180)
             ev.append(f"--- inside the sandbox\n{inside}")
-            draw("flatpak", f"{U} flatpak run com.rougeos.test.Wayland shm --color {colours['flatpak']} "
+            draw("flatpak", f"{U} flatpak run org.rouge.Test.Wayland shm --color {colours['flatpak']} "
                             f"--size {size[0]}x{size[1]} --seconds 8")
             # The desktop's portal service (T341) in a real session, with
             # nothing set by hand: started with it, and asked by the app.
@@ -1245,7 +1245,7 @@ except (ValueError, KeyError, TypeError):
                   "mv ~/config/desktop/.new ~/config/desktop/appearance.json'")
             time.sleep(0.5)
             _, state = v.run(f"{mgr} systemctl --user show -P ActiveState -P SubState rouge-portal.service")
-            rcp, said = rcrun(f"{U} flatpak run --command=bash com.rougeos.test.Wayland -c 'gdbus call --session --timeout 20 "
+            rcp, said = rcrun(f"{U} flatpak run --command=bash org.rouge.Test.Wayland -c 'gdbus call --session --timeout 20 "
                               "--dest org.freedesktop.portal.Desktop --object-path /org/freedesktop/portal/desktop "
                               "--method org.freedesktop.portal.Settings.ReadOne org.freedesktop.appearance color-scheme'", timeout=60, lines=3)
             checks["a Flatpak app reads the person's dark through the portal service, started with the session"] = (
