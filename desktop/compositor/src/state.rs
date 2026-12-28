@@ -2050,6 +2050,8 @@ impl Comp {
             self.take_out();
         }
         if let (Some(field), Some(key)) = (field, asked) {
+            // (Its repeat first: where the method can't be asked, what waited is done inside the second call,
+            // and this key's release may be in it.)
             self.key_repeat_start(code, Repeats::Typed(key));
             self.typing_key(field, key);
         }

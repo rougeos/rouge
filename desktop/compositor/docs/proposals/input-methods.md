@@ -300,7 +300,7 @@ As [status-items 4.6](../../../../kit/design/status-items.md) has it, and only w
 | The keys that waited, and the next ones | Go straight to the app, in order, as plain letters |
 | The item | Is dimmed |
 | fcitx5 | A late answer is dropped, and it forgets the word before the next key. With no answer for 2 s it is ended |
-| It is late three times in a row, or sends what can't be used | Ended, as if it had not answered. The key goes to the app. An answer that came in good time counts as such, also when another window had the keyboard by then |
+| It is late three times in a row, or sends what can't be used | Ended, as if it had not answered. The key goes to the app. An answer that came in good time counts as such, also when another window had the keyboard by then. So does one that is there when we look, if it was we who stood still |
 | Its next start | At once. It was ready again after 51 or 52 ms, in 6 of 6 tries [M]. The next word is typed in the method again |
 | If it ends three times in a minute | It is not started again by itself. The menu says "Korean stopped working", with Try Again |
 
