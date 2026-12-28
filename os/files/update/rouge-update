@@ -1045,8 +1045,10 @@ def boot_good(efivars=None, esp=None, sync=None):
     bad = os.path.join(folder, f"{m['stem']}+0-{m['done'] or 0}{m['suffix']}")
     # Before the counter goes: a name left on a good version would keep Windows,
     # where it was chosen, from starting. After a cut here Windows starts, and
-    # this version is still on trial.
-    prefer(None)
+    # this version is still on trial. A name that cannot be removed goes with
+    # the version's tries, so then the counter stays.
+    if not prefer(None):
+        still_first(os.path.basename(good))
     # Opened before the rename: syncfs tells an error from then on.
     fd = os.open(folder, os.O_RDONLY | os.O_DIRECTORY | os.O_CLOEXEC)
     try:
@@ -1211,41 +1213,67 @@ def mark(name, entry):
         raise OSError(f"bootctl {verb}: {r}")
 
 
-def windows_first():
+def windows_first(folder=None):
     """Whether a person chose that Windows starts by itself. The key d of the
-    loader's list writes that as Preferred: moved to Default, first there."""
-    if (efivar(PREFERRED) or "").lower() == WINDOWS:
+    loader's list writes that as Preferred: moved to Default, first there. The
+    same key on a version of ours takes that choice back: what we name there
+    is on trial, so one without a counter was named by a person."""
+    first = (efivar(PREFERRED) or "").lower()
+    if first == WINDOWS:
         mark(DEFAULT, WINDOWS)
         mark(PREFERRED, "")
         return True
-    return (efivar(DEFAULT) or "").lower() == WINDOWS
+    if (efivar(DEFAULT) or "").lower() != WINDOWS:
+        return False
+    if first and any(e["left"] is None and e["name"].lower() == first for e in boot_entries(folder or ENTRIES)):
+        mark(DEFAULT, "")
+        return False
+    return True
 
 
-def prefer(entry):
+def prefer(entry, folder=None):
     """Where Windows starts by itself: `entry` goes before it while it has
-    tries, or nothing does (None). Else nothing is changed. A failure is said:
-    then Windows starts, and the version keeps its tries."""
+    tries, or nothing does (None). Else nothing is changed. Whether that stands
+    now; a failure is said."""
     try:
-        if windows_first() and (efivar(PREFERRED) or "").lower() != (entry or "").lower():
+        if windows_first(folder) and (efivar(PREFERRED) or "").lower() != (entry or "").lower():
             mark(PREFERRED, entry or "")
+        return True
     except OSError as e:
         say(4, f"what starts next cannot be set ({str(e)[:TEXT_MAX]})")
+        return False
+
+
+def still_first(entry):
+    """The loader's preferred entry could not be removed: where it is `entry`,
+    a version that is good now, the variable's file goes. Stop where it stays."""
+    try:
+        if (efivar(PREFERRED) or "").lower() != entry.lower():
+            return
+        path = os.path.join(EFIVARS, f"{PREFERRED}-{LOADER_GUID}")
+        make_writable(path)
+        os.unlink(path)
+    except OSError as e:
+        raise Stop(1, f"rouge-update: this start is not marked good: its version would start before Windows from now on, "
+                      f"and that cannot be changed ({str(e)[:TEXT_MAX]})") from e
 
 
 def boot_start(folder=None):
     """`boot start`, early in every start where one of the two is there: in a
     counted one, the next try comes to this version too, however this one
-    ends. Only where this try is written down on the partition: what is
-    preferred has to use its tries up. In any other nothing is on trial."""
+    ends. Only where this try is written down on the partition and one is left:
+    what is preferred has to use its tries up. In any other nothing is on
+    trial. Where that cannot be read, what is there stays."""
     entry = None
     try:
         if efivar("LoaderBootCountPath") is not None:
             this = (efivar(SELECTED) or "").lower()
             entry = next((e["base"] + ".conf" for e in boot_entries(folder or ENTRIES)
-                          if e["base"].lower() + ".conf" == this and e["left"] is not None and f"+{e['left']}-" in e["name"]), None)
+                          if e["base"].lower() + ".conf" == this and e["left"] and f"+{e['left']}-" in e["name"]), None)
     except OSError as e:
         say(4, f"whether this version is on trial cannot be told ({str(e)[:TEXT_MAX]})")
-    prefer(entry)
+        return
+    prefer(entry, folder)
 
 
 def restarting():
@@ -1255,23 +1283,32 @@ def restarting():
     return r.stdout.strip() not in (b"", b"0")
 
 
-def boot_restart(folder=None, again=restarting):
+def running_files():
+    """The files of the version that runs, by the kernel's command line."""
+    with open("/proc/cmdline", "rb") as f:
+        return rouge_signer.named_by(f.read())
+
+
+def boot_restart(folder=None, again=restarting, running=running_files):
     """`boot restart`, the last step of a system that ends, after bootc has put
     a new version's entry in its place. Where Windows starts by itself, the
     version that the loader has first of ours goes before it: while it has
     tries if it is on trial, and once if `back` goes to it. Not where the
-    computer is switched off, nor where something else is asked for once."""
+    computer is switched off, nor where something else is asked for once, nor
+    the version that runs if the loader did not count this start: it would not
+    count the next one either, and Windows would never start."""
     entry = None
     try:
         if again() and efivar(ONESHOT) is None:
             first = min(boot_entries(folder or ENTRIES), key=lambda e: (e["left"] == 0, e["key"]), default=None)
             if first and first["left"]:
-                entry = first["base"] + ".conf"
-            elif first and first["files"] == going_back() and windows_first():
+                if efivar("LoaderBootCountPath") is not None or first["files"] != running():
+                    entry = first["base"] + ".conf"
+            elif first and first["files"] == going_back() and windows_first(folder):
                 mark(ONESHOT, first["base"] + ".conf")
     except (OSError, subprocess.TimeoutExpired) as e:
         say(4, f"which version starts next cannot be told ({str(e)[:TEXT_MAX]})")
-    prefer(entry)
+    prefer(entry, folder)
 
 
 def going_back():
@@ -4302,7 +4339,7 @@ def self_test_keep_screen(check):
                 os.chmod(folder, 0o555 if how == "ro" else 0o755)
 
         def shared(files, *args, by=None, image_has=new, mounted=True, state="ro", fails="none", more=(), tells=None, does_cp=None,
-                   unit="not-found", looks=0):
+                   does_mv=None, compares=None, unit="not-found", looks=0):
             """(status, what was asked for, the partition's files after it)."""
             told = tells or f'echo "autofs rw,fd=1"; echo "vfat $(cat "{d}/state"),fmask=0177"'
             for name, does in (("mount", f'o=${{2#remount,}}; how=${{o%%,*}}; [ "$1 $3" = "-o {efi}" ] && [ "$o" != "$2" ] || exit 9; '
@@ -4311,14 +4348,17 @@ def self_test_keep_screen(check):
                                ("findmnt", f'[ "$*" = "-nro FSTYPE,FS-OPTIONS -M {efi}" ] || exit 9; {told}'),
                                ("bootctl", 'echo "bootctl $*" >>"$asked"'),
                                ("cp", does_cp or 'exec /bin/cp "$@"'),
-                               # What it is asked, what our folder holds then, and whether the one before is held open.
-                               ("sync", f'[ ! -e /dev/fd/8 ] && h= || h=" held"; echo "$*:" $(ls "{efi}/EFI/ROUGE")"$h" >>"{synced}"'),
+                               # What it is asked, and what our folder holds then: + is the image's loader.
+                               ("sync", f'cd "{efi}/EFI/ROUGE" && echo "$*:" $(for f in *; do cmp -s "$f" "{image}/systemd-bootx64.efi.signed" '
+                                        f'&& echo "$f+" || echo "$f"; done) >>"{synced}"; [ {fails} != sync ]'),
+                               ("mv", does_mv or f'[ "$1" = --exchange ] || exec /bin/mv "$@"; /bin/mv "$2" "{d}/x" && /bin/mv "$3" "$2" '
+                                                 f'&& /bin/mv "{d}/x" "$3"'),
                                # Where there is none (a Mac), the lock is not what is tested.
                                *(() if shutil.which("flock") else (("flock", '[ "$*" = "-w 60 9" ]'),)),
                                ("mountpoint", f"exit {int(not mounted)}"),
                                ("systemctl", f'[ "$*" = "show -P LoadState efi.mount" ] || exit 9; echo {unit}'),
-                               ("ls", f'[ "$1" != "{efi}" ] || exit {looks}; exec /bin/ls "$@"'),
-                               ("systemd-analyze", '[ "$1 $3" = "compare-versions gt" ] && [ "$2" != "$4" ] && '
+                               ("find", f'[ "$1 $2" != "{efi} -mindepth" ] || [ {looks} = 0 ] || exit {looks}; exec /usr/bin/find "$@"'),
+                               ("systemd-analyze", compares or '[ "$1 $3" = "compare-versions gt" ] && [ "$2" != "$4" ] && '
                                                    '[ "$(printf "%s\\n" "$2" "$4" | sort -V | tail -n 1)" = "$2" ]')):
                 with open(os.path.join(tools, name), "w") as f:
                     f.write(f'#!/bin/sh\nasked="{asked}"\n{does}\n')
@@ -4362,6 +4402,15 @@ def self_test_keep_screen(check):
         check("  another system's loader like ours is not touched", lambda: start(
             None, asks=(), besides={"EFI/systemd/systemd-bootx64.efi": old, "EFI/systemd/systemd-bootx64.efi.new": b"theirs"}))
         check("  one that says no version: said, not opened", lambda: start(b"MZ no word", shut=1, asks=()))
+        check("  one that says something else there: the same", lambda: all(
+            start(boot_loader(x), shut=1, asks=()) for x in ("--version", "bad version", "", "v1")))
+        check("  one that says it too late to be ours: the same", lambda: start(b"MZ" + bytes(16 << 20) + old, shut=1, asks=()))
+        check("  the two cannot be compared: the same", lambda: all(
+            start(old, shut=1, asks=(), compares=f"exit {x}") for x in (2, 127)) and start(old, asks=(), compares="exit 1"))
+        for what, there in (("folder", {"EFI/ROUGE": b"theirs"}), ("loader", {f"{ours}/x": b"theirs"}), ("file that a cut leaves", {
+                f"{half}/x": b"theirs"})):
+            check(f"  something else where our {what} goes: said, not opened", lambda there=there: all(
+                start(None, shut=1, asks=(), besides=there, does=x) for x in (None, "replace")))
         check("  another product's: the same", lambda: start(boot_loader("1", product="other-boot"), shut=1, asks=()))
         check("  the image's says no version: the same", lambda: start(boot_loader("1"), shut=1, asks=(), image_has=b"MZ no word"))
         check("  our folder without it: put back", lambda: start(None, left=anew, besides={"EFI/ROUGE/other": b"x"}))
@@ -4384,10 +4433,21 @@ def self_test_keep_screen(check):
             """The whole file system, then our folder: FAT writes a renamed
             file's entry with the file, not with the folder."""
             return [f"--file-system all: {holds}", f"EFI/ROUGE: {holds}"]
-        check("  replaced: whole before it has the name, and the one before freed only after that", lambda: syncs({ours: old}) == [
-            *settled("BOOTX64.EFI BOOTX64.NEW held"), *settled("BOOTX64.EFI held"), *settled("BOOTX64.EFI")])
-        check("  removed: on the disk the same way", lambda: syncs({ours: new, half: b"MZ"}) == settled("BOOTX64.EFI")
-              and syncs({ours: old}, does_cp='echo MZ >"$2"; exit 1') == settled("BOOTX64.EFI held"))
+        check("  replaced: whole before it has the name, and the one before removed only after that", lambda: syncs({ours: old}) == [
+            *settled("BOOTX64.EFI BOOTX64.NEW+"), *settled("BOOTX64.EFI+ BOOTX64.NEW"), *settled("BOOTX64.EFI+")])
+        check("  put back: whole before it has the name", lambda: syncs({"EFI/ROUGE/A": b"x"}) == [
+            *settled("A BOOTX64.NEW+"), *settled("A BOOTX64.EFI+")])
+        check("  removed: on the disk the same way", lambda: syncs({ours: new, half: b"MZ"}) == settled("BOOTX64.EFI+")
+              and syncs({ours: old}, does_cp='echo MZ >"$2"; exit 1') == settled("BOOTX64.EFI"))
+        check("  the names cannot be exchanged: said, shut, both whole", lambda: start(
+            old, shut=1, left={half: new}, does_mv="exit 1"))
+        # The second time that anything is put on the disk is after the exchange.
+        check("  exchanged, and that does not reach the disk: said, shut, the one before stays", lambda: start(
+            old, shut=1, left={ours: new, half: old}, does_mv=f'/bin/mv "$2" "{d}/x"; /bin/mv "$3" "$2"; /bin/mv "{d}/x" "$3"; '
+            f'printf "#!/bin/sh\\nexit 1\\n" >"{tools}/sync"'))
+        check("  stopped right after the exchange: the same", lambda: start(
+            old, shut=1, left={ours: new, half: old}, does_mv=f'/bin/mv "$2" "{d}/x"; /bin/mv "$3" "$2"; /bin/mv "{d}/x" "$3"; '
+            'kill -TERM $PPID; sleep 1'))
         check("  nothing to do: nothing is synced", lambda: syncs({ours: new}) == [])
         for name in ("HUP", "INT", "TERM"):
             check(f"  stopped while it copies (SIG{name}): shut", lambda name=name: (lambda r: (
@@ -4396,6 +4456,9 @@ def self_test_keep_screen(check):
         check("  an image with two loaders: neither", lambda: start(old, shut=1, asks=(), more={"systemd-bootia32.efi.signed": new}.items()))
         signed_anew = boot_loader("261.5", b"signed anew")
         check("  replace: whatever is there", lambda: all(start(x, left=anew, does="replace") for x in (signed_anew, b"MZ no word", None)))
+        check("  replace: nothing where it is the same", lambda: start(new, asks=(), does="replace"))
+        check("  a cut left both names on one content: said, not opened", lambda: all(start(
+            x, shut=1, asks=(), besides={half: x}, does=y) for x in (old, new, signed_anew) for y in (None, "replace")))
         check("  replace: said where no partition is in use", lambda: shared(anew, "replace", mounted=False)[:2] == (1, []))
         check("  close: shut where it is open", lambda: shared(anew, "close", state="rw")[:2] == (
             0, ["remount,ro,nosuid,nodev,noexec,noatime,nosymfollow"]))
@@ -4619,7 +4682,7 @@ def self_test_default_entry(check):
         ours, before = f"{new}.conf", f"{old}.conf"
         short = {"P": PREFERRED, "D": DEFAULT, "O": ONESHOT, "S": SELECTED, "C": "LoaderBootCountPath"}
 
-        def after(step, marks, there=(), fails="none", back=None):
+        def after(step, marks, there=(), fails="none", back=None, stuck=False):
             """(what is set after step(), what bootctl was asked, how many
             warnings), with these variables and boot entries."""
             for n, name in short.items():
@@ -4647,7 +4710,7 @@ def self_test_default_entry(check):
 import os, sys
 verb, entry = sys.argv[1:]
 open({asked!r}, "a").write(f"{{verb}}={{entry}}\\n")
-if verb == {fails!r}:
+if verb in {fails!r}.split():
     sys.exit(1)
 path = os.path.join({d!r}, {{"set-oneshot": {ONESHOT!r}, "set-preferred": {PREFERRED!r}, "set-default": {DEFAULT!r}}}[verb] + "-{LOADER_GUID}")
 if entry:
@@ -4656,16 +4719,21 @@ else:
     os.unlink(path)
 """)
             os.chmod(tool, 0o755)
-            was, path, note, real = globals()["EFIVARS"], os.environ["PATH"], globals()["GOING_BACK"], globals()["say"]
+            was, path = {n: globals()[n] for n in ("EFIVARS", "GOING_BACK", "say", "ENTRIES", "make_writable")}, os.environ["PATH"]
             told = []
-            globals().update(EFIVARS=d, GOING_BACK=os.path.join(d, "back"), say=lambda level, text: told.append(text))
+
+            def writable(path):
+                if stuck:
+                    raise OSError("it stays")
+            globals().update(EFIVARS=d, GOING_BACK=os.path.join(d, "back"), say=lambda level, text: told.append(text),
+                             ENTRIES=entries, make_writable=writable)
             os.environ["PATH"] = f"{d}:{path}"
             try:
                 with contextlib.redirect_stdout(io.StringIO()) as said:
                     step()
                 now = {n: x for n in ("O", "P", "D") if (x := efivar(short[n])) is not None}
             finally:
-                globals().update(EFIVARS=was, GOING_BACK=note, say=real)
+                globals().update(was)
                 os.environ["PATH"] = path
             with open(asked) as f:
                 return now, f.read().split(), said.getvalue().count("warning") + len(told)
@@ -4696,21 +4764,54 @@ else:
         check("  Windows chosen with d", lambda: started([f"{new}+2-1.conf"], P=WINDOWS)[0] == {"P": ours, "D": WINDOWS})
         check("  the loader did not write this try down: Windows",
               lambda: started([f"{new}+3.conf", before], D=WINDOWS, P=ours)[0] == {"D": WINDOWS}
-              and started([ours, before], D=WINDOWS, P=ours)[0] == {"D": WINDOWS}
               and started([f"{old}+2-1.conf"], D=WINDOWS, P=ours)[0] == {"D": WINDOWS})
-        check("  not on trial: Windows", lambda: started([ours, before], counted=False, D=WINDOWS, P=ours)[0] == {"D": WINDOWS})
+        check("  not on trial: Windows", lambda: started([ours, before], counted=False, D=WINDOWS) == ({"D": WINDOWS}, [], 0)
+              and started([f"{new}+0-3.conf", before], counted=False, D=WINDOWS, P=ours)[0] == {"D": WINDOWS})
         check("  Windows is not chosen: nothing asked", lambda: started([f"{new}+2-1.conf"]) == ({}, [], 0)
               and started([f"{new}+2-1.conf"], P=before, D=ours) == ({"P": before, "D": ours}, [], 0))
         check("  it cannot be written: said", lambda: started([f"{new}+2-1.conf"], fails="set-preferred", D=WINDOWS) == (
             {"D": WINDOWS}, [f"set-preferred={ours}"], 1))
+        check("  the last try: Windows", lambda: started([f"{new}+0-3.conf", before], D=WINDOWS, P=ours)[0] == {"D": WINDOWS})
+        check("  the partition cannot be read: said, and what is there stays", lambda: after(
+            lambda: boot_start(os.path.join(d, "none")), {"S": ours, "C": "x", "D": WINDOWS, "P": ours}) == ({"P": ours, "D": WINDOWS}, [], 1))
+        check("  a version of ours chosen with d since: that is the choice, not Windows",
+              lambda: started([ours, before], counted=False, D=WINDOWS, P=before) == ({"P": before}, ["set-default="], 0)
+              and started([ours, before], counted=False, D=WINDOWS, P=ours)[0] == {"P": ours})
+        check("  that cannot be written: said, nothing changed", lambda: started(
+            [ours, before], fails="set-default", counted=False, D=WINDOWS, P=before) == ({"P": before, "D": WINDOWS}, ["set-default="], 1))
+        check("  the next update goes first all the same", lambda: after(remove_default, {"D": WINDOWS, "P": before}, [ours, before])[0] == {})
 
-        def ended(there, again=True, back=None, **marks):
-            return after(lambda: boot_restart(entries, lambda: again), marks, there, back=back)[:2]
+        def good(fails="none", stuck=False, **marks):
+            """The same after a start that is marked good, and the entries then."""
+            def step():
+                was = globals()["boot_path"]
+                globals()["boot_path"] = lambda: d
+                try:
+                    boot_good(sync=lambda fd: None)
+                except Stop:
+                    print("warning: stopped")
+                finally:
+                    globals()["boot_path"] = was
+            return (*after(step, {"C": f"\\entries\\{new}+2-1.conf", **marks}, [f"{new}+2-1.conf"], fails, stuck=stuck), os.listdir(entries))
+        check("good: the name goes, then the counter", lambda: good(D=WINDOWS, P=ours) == ({"D": WINDOWS}, ["set-preferred="], 0, [ours]))
+        check("  bootctl cannot remove it: its file goes", lambda: good("set-preferred", D=WINDOWS, P=ours) == (
+            {"D": WINDOWS}, ["set-preferred="], 1, [ours]))
+        check("  nor that: said, and the version stays on trial", lambda: good("set-preferred", True, D=WINDOWS, P=ours) == (
+            {"P": ours, "D": WINDOWS}, ["set-preferred="], 2, [f"{new}+2-1.conf"]))
+        check("  Windows chosen with d, and that cannot be moved: it stays, and the version is good", lambda: good(
+            "set-default", True, P=WINDOWS) == ({"P": WINDOWS}, ["set-default=auto-windows"], 1, [ours]))
+
+        def ended(there, again=True, back=None, runs="1", **marks):
+            return after(lambda: boot_restart(entries, lambda: again, lambda: runs * 8), marks, there, back=back)[:2]
         waits = [f"{new}+3.conf", before]
         check("restart: for an update, where Windows starts by itself: the new version first",
               lambda: ended(waits, D=WINDOWS) == ({"P": ours, "D": WINDOWS}, [f"set-preferred={ours}"]))
         check("  switched off: Windows, also after an earlier try", lambda: ended(waits, again=False, D=WINDOWS) == ({"D": WINDOWS}, [])
               and ended([f"{new}+2-1.conf", before], again=False, D=WINDOWS, P=ours)[0] == {"D": WINDOWS})
+        check("  one that runs and was not good yet: again", lambda: ended(
+            [f"{new}+2-1.conf", before], runs="2", C="x", D=WINDOWS)[0] == {"P": ours, "D": WINDOWS})
+        check("  the same, and the loader did not count this start: Windows", lambda: ended(
+            [f"{new}+3.conf", before], runs="2", D=WINDOWS, P=ours)[0] == {"D": WINDOWS})
         check("  nothing waits: Windows", lambda: ended([ours, before], D=WINDOWS) == ({"D": WINDOWS}, []))
         check("  given up after three tries: Windows", lambda: ended([f"{new}+0-3.conf", before], D=WINDOWS) == ({"D": WINDOWS}, []))
         check("  something asked for once stands", lambda: ended(waits, D=WINDOWS, O=WINDOWS)[0] == {"D": WINDOWS, "O": WINDOWS})

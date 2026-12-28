@@ -213,12 +213,15 @@ Only those two names are ever replaced or removed there, and only as files that 
 
 **On the installed computer** the boot partition is at `/boot` and the start-up partition at `/efi` (systemd's own rule). `/efi` is mounted read-only, so that a start of ours changes no bit of it, not even FAT's mark that it is in use. One program opens it, for our loader alone (`/usr/libexec/rouge/shared-efi`), one at a time:
 
-- where our loader there is of an older version than this system's, or is missing in our folder. `systemd-boot-update.service` runs it instead of `bootctl`. The same version built or signed anew opens nothing. One whose version cannot be read is left, and the service fails.
+- where our loader there is of an older version than this system's, or is missing in our folder. `systemd-boot-update.service` runs it instead of `bootctl`. The same version built or signed anew opens nothing. One whose version cannot be read is left, and the service fails. So it does where a folder there cannot be read, or where one of our names is not a file.
 - where our loader's signing key was withdrawn (`rouge-update keys`): the running system's loader then goes there, whatever its version.
 
 A computer that has such a partition and could not mount it is told so: `bootctl` never runs in its place.
 
-The new one is whole on the disk under its second name, and the one before is not freed until the new one has its name there: a power cut in between leaves one of the two whole. Not covered: a cut in the middle of a write where somebody else has put a dozen files or more into our folder. The two names can then lie in different sectors, and both can end up on the same clusters.
+The new one is whole on the disk under its second name first. Then the two exchange their names, and only when that is on the disk is the one before removed. So wherever the program is stopped, and at any cut, our loader is there whole, the older or the newer.
+
+- A cut can leave the unfinished copy damaged. The next start writes it anew; where the kernel stops writing there because of it, each start says so and the older loader stays, until the other system has checked the drive.
+- Where somebody else has put a dozen files or more into our folder, the two names can lie in different sectors, and a cut can leave both on the same content. That is seen, said, and nothing is written until the drive is checked: to remove one would free what the other holds.
 
 It shuts the partition again at once, also when it is stopped. If that fails it is said. If it is killed, its unit shuts the partition (`ExecStopPost=`). Before a key is withdrawn the partition is seen to be read-only, whoever had opened it. No random seed for the loader is kept there. Open: as on any computer, systemd's own check (`fsck.vfat -a`) looks at the partition at a start of ours, before it is mounted, and repairs what it finds. On a partition that stays another system's it should not; that is not changed yet.
 
@@ -380,18 +383,19 @@ While the version that runs is on trial, nothing is installed: `rouge-update` ty
 
 `rouge-update` removes a default boot entry when it installs a version: one chosen by name would override the trial. That is `LoaderEntryDefault`, and `LoaderEntryPreferred`, which the key `d` of the boot loader's list writes.
 
-**Where Windows starts by itself** (task T2351) a person has chosen it: `LoaderEntryDefault` is `auto-windows`. That choice stays. Chosen with the key `d`, it is moved there. A version that waits for a restart still gets its tries:
+**Where Windows starts by itself** (task T2351) a person has chosen it: `LoaderEntryDefault` is `auto-windows`. That choice stays. Chosen with the key `d`, it is moved there. The same key on a version of ours takes the choice back: that version starts by itself then, until the next update. A version that waits for a restart still gets its tries:
 
 | What happens | What starts |
 | --- | --- |
 | A restart for an update | the new version, up to three times: `LoaderEntryPreferred` names it, and the loader passes over a version without tries |
-| That version is good | Windows from then on: the name goes first, then the counter |
+| That version is good | Windows from then on: the name goes first, then the counter. Where the name cannot be removed the version is not marked good: it uses up its tries, and then Windows starts |
 | It fails three times | Windows. The version before sets it aside once somebody chooses it in the list |
 | A restart after `rouge-update back` | the version gone back to, once (`LoaderEntryOneShot`) |
 | The computer is switched off instead | Windows. The update gets its tries when somebody chooses our system |
+| A restart from a version whose start the loader could not count | Windows: it could not count the next one either |
 | Any other restart | Windows |
 
-`rouge-boot-restart.service` writes this at the end of a system that restarts, after `bootc` has put the new entry in its place. `rouge-boot-start.service` (early in a start) and the program that counts a failed start write it again for the next try, where this one is written down on the partition. Without a choice of Windows neither runs, and nothing is written.
+`rouge-boot-restart.service` writes this at the end of a system that restarts, after `bootc` has put the new entry in its place. `rouge-boot-start.service` (early in a start) and the program that counts a failed start write it again for the next try, where this one is written down on the partition and one is left. The two units run where the loader has either variable, and write nothing where Windows is not chosen. Where the partition cannot be read, an early start changes nothing.
 
 Both look for the choice when the system starts. Made in a running system (`bootctl set-default auto-windows`, as root), it holds at the end of that run only after `systemctl start rouge-boot-restart.service`. Without that, an update that waits gets its tries once somebody chooses our system in the list.
 
