@@ -7,14 +7,16 @@ import test from "node:test";
 import { setTimeout as sleep } from "node:timers/promises";
 import { followFolder, MOST_ITEMS } from "../src/folderItems.ts";
 
+const inHome = "Work/2026/Photos";
+
 /** A folder of its own, followed: `last()` is what was told last. */
-async function followed(t, fill = () => {}) {
+async function followed(t, fill = () => {}, { below } = {}) {
   const root = mkdtempSync(join(tmpdir(), "kit-dock-folder-"));
-  const path = join(root, "Downloads");
-  mkdirSync(path);
+  const path = below ? join(root, below) : join(root, "Downloads");
+  mkdirSync(path, { recursive: true });
   await fill(path);
   const told = [];
-  const folder = followFolder(path, reading => told.push(reading));
+  const folder = followFolder(path, reading => told.push(reading), below && root);
   t.after(() => {
     folder.end();
     rmSync(root, { recursive: true, force: true });
@@ -103,6 +105,41 @@ test("a folder that goes is missing, and another one in its place is followed", 
   await until(({ count }) => count === 2);
   rmSync(path, { recursive: true });
   await until(({ kind }) => kind === "missing");
+});
+
+test("a folder that is moved away, by itself or with one over it, is missing until it is back", async t => {
+  const { root, path, until } = await followed(t, path => writeFileSync(join(path, "one"), ""), { below: inHome });
+  await until(holds("one"));
+  for (const [there, away] of [[path, `${path}-old`], [join(root, "Work"), join(root, "Later")], [join(root, "Work", "2026"), join(root, "2026")]]) {
+    renameSync(there, away);
+    await until(({ kind }) => kind === "missing");
+    renameSync(away, there);
+    await until(holds("one"));
+  }
+  // It is still followed itself.
+  writeFileSync(join(path, "two"), "");
+  await until(({ count }) => count === 2);
+  // All of it is made anew, from the top on.
+  rmSync(join(root, "Work"), { recursive: true });
+  await until(({ kind }) => kind === "missing");
+  mkdirSync(join(root, "Work"));
+  await sleep(700);
+  mkdirSync(path, { recursive: true });
+  writeFileSync(join(path, "three"), "");
+  await until(holds("three"));
+});
+
+test("a link in its place, or over it, is no folder", async t => {
+  const { root, path, until } = await followed(t, () => {}, { below: inHome });
+  await until(holds());
+  for (const folder of [path, join(root, "Work")]) {
+    renameSync(folder, join(root, "real"));
+    symlinkSync(join(root, "real"), folder);
+    await until(({ kind }) => kind === "missing");
+    unlinkSync(folder);
+    renameSync(join(root, "real"), folder);
+    await until(holds());
+  }
 });
 
 test("a folder that may not be read says so", { skip: process.getuid() === 0 && "root reads everything" }, async t => {

@@ -39,8 +39,8 @@ export interface FollowedFolder {
 interface Answer {
   readonly turn: number;
   readonly reading: FolderReading;
-  /** Which folder has the path now; undefined for none. */
-  readonly folder: string | undefined;
+  /** Which folders have the path's names now, from `top` on, as far as there are any. */
+  readonly way: readonly string[];
 }
 
 //
@@ -73,7 +73,7 @@ function endThread(): void {
 }
 
 /** Undefined where no answer comes: the thread broke. */
-function ask(path: string | Uint8Array): Promise<Answer | undefined> {
+function ask(folders: readonly Buffer[]): Promise<Answer | undefined> {
   clearTimeout(idle);
   if (!thread) {
     const { Worker } = process.getBuiltinModule("node:worker_threads");
@@ -91,7 +91,7 @@ function ask(path: string | Uint8Array): Promise<Answer | undefined> {
     thread = started;
   }
   const turn = ++lastTurn;
-  thread.postMessage({ turn, path });
+  thread.postMessage({ turn, folders });
   return new Promise(resolve => asked.set(turn, resolve));
 }
 
@@ -120,20 +120,23 @@ function serve(port: MessagePort, most: number): void {
     }
   };
 
-  const look = (path: string | Uint8Array): Omit<Answer, "turn"> => {
-    const at = typeof path === "string" ? Buffer.from(path) : Buffer.from(path);
-    let folder: string | undefined;
+  const look = (folders: readonly Uint8Array[]): Omit<Answer, "turn"> => {
+    const at = Buffer.from(folders.at(-1)!);
+    const way: string[] = [];
     let names: Buffer[];
     try {
-      const facts = statSync(at);
-      if (!facts.isDirectory()) {
-        return { reading: { kind: "missing" }, folder };
+      for (const [i, folder] of folders.entries()) {
+        // Below the first, a link is no folder: it may lead anywhere.
+        const facts = i === 0 ? statSync(Buffer.from(folder)) : lstatSync(Buffer.from(folder));
+        if (!facts.isDirectory()) {
+          return { reading: { kind: "missing" }, way };
+        }
+        way.push(`${facts.dev}:${facts.ino}`);
       }
-      folder = `${facts.dev}:${facts.ino}`;
       names = readdirSync(at, { encoding: "buffer" });
     } catch (error) {
       const { code } = error as NodeJS.ErrnoException;
-      return { reading: { kind: code === "ENOENT" || code === "ENOTDIR" ? "missing" : "unreadable" }, folder };
+      return { reading: { kind: code === "ENOENT" || code === "ENOTDIR" ? "missing" : "unreadable" }, way };
     }
     const found: { name: Buffer; path: Buffer; ino: number; isFolder: boolean; isLink: boolean; bornMs: number; changedMs: number }[] = [];
     for (const name of names) {
@@ -163,21 +166,24 @@ function serve(port: MessagePort, most: number): void {
         changedMs,
       };
     });
-    return { reading: { kind: "read", count: found.length, items }, folder };
+    return { reading: { kind: "read", count: found.length, items }, way };
   };
 
-  port.on("message", ({ turn, path }: { turn: number; path: string | Uint8Array }) => port.postMessage({ turn, ...look(path) }));
+  port.on("message", ({ turn, folders }: { turn: number; folders: readonly Uint8Array[] }) => port.postMessage({ turn, ...look(folders) }));
 }
 
 //
 // Following.
 //
 
-/** Tells what is in the folder at `path`, now and after each change, until `end`. The path is whole. */
-export function followFolder(path: string | Uint8Array, onReading: (reading: FolderReading) => void): FollowedFolder {
+/** Tells what is in the folder at `path`, now and after each change, until `end`. The path is whole. One that
+ *  is moved away, or not there yet, is told as it comes, where that happens at `top` or below it: `top` is
+ *  a folder over it, and the folder itself where nothing is said. */
+export function followFolder(path: string | Uint8Array, onReading: (reading: FolderReading) => void, top = path): FollowedFolder {
   const { watch } = process.getBuiltinModule("node:fs");
-  let watcher: FSWatcher | undefined;
-  /** The folder that is watched: another one can take its place. */
+  const folders = foldersTo(Buffer.from(path), Buffer.from(top));
+  let watchers: FSWatcher[] = [];
+  /** The folders that are watched, as they were last seen: others can take their place. */
   let watched: string | undefined;
   let isOver = false, isReading = false, hasChanged = false, lastAt = -Infinity;
   let timer: ReturnType<typeof setTimeout> | undefined;
@@ -189,12 +195,21 @@ export function followFolder(path: string | Uint8Array, onReading: (reading: Fol
     }
   };
 
-  const startWatch = () => {
-    watcher?.close();
-    watcher = undefined;
+  /** Each folder on the way, for the one name taken from it, and the last for all that is in it. */
+  const startWatches = () => {
+    watchers.forEach(watcher => watcher.close());
+    watchers = [];
     try {
-      watcher = watch(typeof path === "string" ? path : Buffer.from(path), { persistent: false }, changed);
-      watcher.on("error", changed);
+      for (const [i, folder] of folders.entries()) {
+        const next = folders[i + 1], name = next?.subarray(folder.length + 1);
+        const watcher = watch(folder, { persistent: false, encoding: "buffer" }, (_, changedName) => {
+          if (!name || !changedName || name.equals(changedName)) {
+            changed();
+          }
+        });
+        watcher.on("error", changed);
+        watchers.push(watcher);
+      }
     } catch {
       // Not there, or no watch left to give: it is read as it is at this moment.
     }
@@ -205,18 +220,19 @@ export function followFolder(path: string | Uint8Array, onReading: (reading: Fol
     isReading = true;
     hasChanged = false;
     lastAt = performance.now();
-    const answer = await ask(path);
+    const answer = await ask(folders);
     isReading = false;
     if (isOver) {
       return;
     }
-    if (answer && answer.folder !== watched) {
-      // The first reading came after its watch. Another folder in its place is watched, and read again.
-      const isWatched = watched === undefined && watcher !== undefined;
-      watched = answer.folder;
-      if (!isWatched) {
-        startWatch();
-        hasChanged ||= watched !== undefined;
+    const way = answer?.way.join(" ");
+    if (answer && way !== watched) {
+      // The first reading came after its watches. Others in their place are watched, and read again.
+      const areWatched = watched === undefined && watchers.length === answer.way.length;
+      watched = way;
+      if (!areWatched) {
+        startWatches();
+        hasChanged = true;
       }
     }
     onReading(answer?.reading ?? { kind: "unreadable" });
@@ -225,13 +241,22 @@ export function followFolder(path: string | Uint8Array, onReading: (reading: Fol
     }
   };
 
-  startWatch();
+  startWatches();
   void read();
   return {
     end: () => {
       isOver = true;
       clearTimeout(timer);
-      watcher?.close();
+      watchers.forEach(watcher => watcher.close());
     },
   };
+}
+
+/** The folders from `top` to `path`, both included. */
+function foldersTo(path: Buffer, top: Buffer): readonly Buffer[] {
+  const found = [path];
+  while (found[0]!.length > top.length) {
+    found.unshift(found[0]!.subarray(0, found[0]!.lastIndexOf("/")));
+  }
+  return found;
 }

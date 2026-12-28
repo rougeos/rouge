@@ -84,7 +84,7 @@ export const DockBar: FC<DockBarProps> = props => {
   const room = useRef<HostNode>(null);
   const width = useViewSize(room)?.width;
 
-  const folderKeys = (folders ?? []).map(({ word }) => `folder-${word}`);
+  const folderKeys = (folders ?? []).map(({ id }) => `folder-${id}`);
   const appKeys = (apps ?? []).map(({ id }) => id);
   // With no app between them, one line is enough.
   const folderLine = folderKeys.length > 0 && appKeys.length > 0 ? [FOLDER_SEPARATOR] : [];

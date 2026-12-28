@@ -2,7 +2,7 @@
 // one in memory, with the words of the desktop's (@rouge-kit/shell-db, store.ts).
 import assert from "node:assert/strict";
 import test from "node:test";
-import { FIRST_KEPT, foldersOf, keptOf, removeFolder, setFolderView, setKept, sizeOf } from "../src/tables.ts";
+import { FIRST_KEPT, foldersOf, keptOf, MAX_FOLDERS, setFolderKept, setFolderView, setKept, sizeOf } from "../src/tables.ts";
 
 function plainStore() {
   const tables = { dockApps: new Map(), dockFolders: new Map(), dockSettings: new Map() };
@@ -19,6 +19,9 @@ function plainStore() {
   };
 }
 const folders = store => foldersOf(store.all("dockFolders"), store.all("dockSettings"));
+/** How each is named there: a word, or a path. */
+const named = store => folders(store).map(folder => folder.word ?? Buffer.from(folder.path).toString());
+const STANDARD = { documents: "Papers", downloads: "Downloads", projects: undefined };
 const kept = store => keptOf(store.all("dockApps"), store.all("dockSettings"));
 
 test("until the person changes them, the kept apps are the first ones, and no row says so", () => {
@@ -60,13 +63,13 @@ test("the size is the regular one but for the word small", () => {
 
 test("Downloads is in the dock until the person takes it away, and no row says so", () => {
   const store = plainStore();
-  assert.deepEqual(folders(store), [{ word: "downloads", view: "grid" }]);
+  assert.deepEqual(folders(store), [{ id: "downloads", word: "downloads", view: "grid" }]);
   assert.equal(store.written.length, 0);
 });
 
 test("a folder taken away stays away, and the apps are as they were", () => {
   const store = plainStore();
-  removeFolder(store, "downloads");
+  assert.equal(setFolderKept(store, STANDARD, "Downloads", false), "letGo");
   assert.deepEqual(folders(store), []);
   setFolderView(store, "downloads", "list");
   assert.deepEqual(folders(store), [], "a view does not bring it back");
@@ -77,10 +80,70 @@ test("a folder taken away stays away, and the apps are as they were", () => {
 test("how a folder opens is kept, and a word that this program does not know is the grid", () => {
   const store = plainStore();
   setFolderView(store, "downloads", "list");
-  assert.deepEqual(folders(store), [{ word: "downloads", view: "list" }]);
+  assert.deepEqual(folders(store), [{ id: "downloads", word: "downloads", view: "list" }]);
   setFolderView(store, "downloads", "grid");
-  assert.deepEqual(folders(store), [{ word: "downloads", view: "grid" }]);
+  assert.deepEqual(folders(store), [{ id: "downloads", word: "downloads", view: "grid" }]);
   store.put("dockFolders", { id: "downloads", position: 0, view: "fan" });
   store.put("dockFolders", { id: "later", position: 1, view: "grid" });
-  assert.deepEqual(folders(store), [{ word: "downloads", view: "grid" }]);
+  assert.deepEqual(folders(store), [{ id: "downloads", word: "downloads", view: "grid" }]);
+});
+
+test("any folder is kept after the others, once, and comes back as it is on the disk", () => {
+  const store = plainStore();
+  const bytes = Uint8Array.from([0x41, 0xff, 0x2f, 0x42]);
+  for (const path of ["Projects/Été", bytes, "Papers", "Projects/Été", bytes, "Papers", "Downloads"]) {
+    assert.equal(setFolderKept(store, STANDARD, path, true), "kept");
+  }
+  assert.deepEqual(folders(store), [
+    { id: "downloads", word: "downloads", view: "grid" },
+    { id: "path:Projects/Ã\x89tÃ©", path: Buffer.from("Projects/Été"), view: "grid" },
+    { id: "path:A\xff/B", path: Buffer.from(bytes), view: "grid" },
+    { id: "documents", word: "documents", view: "grid" },
+  ]);
+  setFolderView(store, "path:A\xff/B", "list");
+  assert.equal(folders(store)[2].view, "list");
+  assert.ok(store.written.every(([depth]) => depth === 1), JSON.stringify(store.written));
+});
+
+test("a folder that is there already, or not there, writes nothing", () => {
+  const store = plainStore();
+  assert.equal(setFolderKept(store, STANDARD, "Downloads", true), "kept");
+  assert.equal(setFolderKept(store, STANDARD, "Projects", false), "letGo");
+  assert.equal(store.written.length, 0);
+});
+
+test("a folder that has two names in the dock goes with both", () => {
+  const store = plainStore();
+  setFolderKept(store, STANDARD, "Stuff", true);
+  assert.deepEqual(named(store), ["downloads", "Stuff"]);
+  // Downloads is set to it.
+  const now = { ...STANDARD, downloads: "Stuff" };
+  assert.equal(setFolderKept(store, now, "Stuff", true), "kept");
+  assert.deepEqual(named(store), ["downloads", "Stuff"]);
+  setFolderKept(store, now, "Stuff", false);
+  assert.deepEqual(named(store), []);
+});
+
+test("of two standard folders at one path one is kept, and it goes with either", () => {
+  const store = plainStore();
+  const both = { documents: "Stuff", downloads: undefined, projects: "Stuff" };
+  setFolderKept(store, both, "Stuff", true);
+  setFolderKept(store, both, "Stuff", true);
+  assert.deepEqual(named(store), ["downloads", "documents"], "Downloads stays, though it is nowhere now");
+  setFolderKept(store, both, "Stuff", false);
+  assert.deepEqual(named(store), ["downloads"]);
+});
+
+test("the dock holds so many folders, and one of a kind that is not known counts", () => {
+  const store = plainStore();
+  setFolderKept(store, STANDARD, "Papers", true);
+  store.put("dockFolders", { id: "later:x", position: 2, view: "grid" });
+  for (let i = 3; i < MAX_FOLDERS; i++) assert.equal(setFolderKept(store, STANDARD, `${i}`, true), "kept");
+  const before = named(store);
+  assert.equal(setFolderKept(store, STANDARD, "one more", true), "full");
+  assert.equal(setFolderKept(store, STANDARD, "3", true), "kept", "one that is there is no more");
+  assert.deepEqual(named(store), before);
+  setFolderKept(store, STANDARD, "3", false);
+  assert.equal(setFolderKept(store, STANDARD, "one more", true), "kept");
+  assert.equal(named(store).at(-1), "one more");
 });

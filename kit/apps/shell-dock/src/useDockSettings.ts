@@ -3,10 +3,11 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { useLiveQuery } from "@rouge-kit/live-query";
 import { controller } from "@rouge-kit/react";
 import { giveTables, type Store } from "@rouge-kit/shell-db";
+import type { FolderPath, StandardFolders } from "@rouge-kit/system";
 import type { DockSize } from "./dockGeometry.ts";
 import {
-  DOCK_TABLES, foldersOf, keptOf, removeFolder, setFolderView, setKept, sizeOf,
-  type FolderRow, type FolderView, type KeptFolder, type KeptRow, type SettingRow,
+  DOCK_TABLES, foldersOf, keptOf, setFolderKept, setFolderView, setKept, sizeOf,
+  type FolderRow, type FolderView, type KeepOutcome, type KeptFolder, type KeptRow, type SettingRow,
 } from "./tables.ts";
 
 //
@@ -21,8 +22,9 @@ export interface DockSettingsController {
   readonly kept: readonly string[];
   readonly folders: readonly KeptFolder[];
   readonly onKeep: (id: string, isKept: boolean) => void;
-  readonly onFolderView: (word: KeptFolder["word"], view: FolderView) => void;
-  readonly onFolderRemove: (word: KeptFolder["word"]) => void;
+  readonly onFolderView: (id: string, view: FolderView) => void;
+  /** Of the folder at a path from Home, with where the standard ones are. */
+  readonly onFolderKeep: (standard: StandardFolders | undefined, path: FolderPath, isKept: boolean) => Promise<KeepOutcome>;
 }
 
 //
@@ -64,7 +66,9 @@ export const useDockSettings = controller(function useDockSettings(): DockSettin
   const kept = useMemo(() => keptOf(apps, settings), [apps, settings]);
   const folders = useMemo(() => foldersOf(rows, settings), [rows, settings]);
   const onKeep = useCallback((id: string, isKept: boolean) => void dockStore().then(store => setKept(store, id, isKept)), []);
-  const onFolderView = useCallback((word: KeptFolder["word"], view: FolderView) => void dockStore().then(store => setFolderView(store, word, view)), []);
-  const onFolderRemove = useCallback((word: KeptFolder["word"]) => void dockStore().then(store => removeFolder(store, word)), []);
-  return { size: isRead ? sizeOf(settings) : undefined, kept, folders, onKeep, onFolderView, onFolderRemove };
+  const onFolderView = useCallback((id: string, view: FolderView) => void dockStore().then(store => setFolderView(store, id, view)), []);
+  const onFolderKeep = useCallback(
+    (standard: StandardFolders | undefined, path: FolderPath, isKept: boolean) => dockStore().then(store => setFolderKept(store, standard, path, isKept)), [],
+  );
+  return { size: isRead ? sizeOf(settings) : undefined, kept, folders, onKeep, onFolderView, onFolderKeep };
 });

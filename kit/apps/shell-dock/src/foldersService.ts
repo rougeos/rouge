@@ -19,16 +19,15 @@
 // No path goes to the log: it is the person's.
 import type { Socket } from "node:net";
 import type { MessagePort, Worker } from "node:worker_threads";
+import type { FolderPath } from "@rouge-kit/system";
+import type { KeepOutcome } from "./tables.ts";
 
 //
 // Types.
 //
 
-/** A folder in the list that is told: a standard folder's word, or a path from Home as bytes. */
-export type ToldFolder = { readonly word: string } | { readonly path: Uint8Array };
-
-/** What came of a change. `full`: the dock holds as many as it may. */
-export type KeepOutcome = "kept" | "letGo" | "full";
+/** A folder in the list that is told: a standard folder's word, or a path from Home. */
+export type ToldFolder = { readonly word: string } | { readonly path: FolderPath };
 
 export interface FoldersServiceOptions {
   /** Where the socket is. */
@@ -128,7 +127,7 @@ export function serveFolders({ socket, home, onKeep, onEnded }: FoldersServiceOp
   thread.on("error", (error: NodeJS.ErrnoException) => ended(error.code ?? error.name));
 
   return {
-    tell: folders => order({ kind: "list", folders: folders.map(folder => ("word" in folder ? folder : { path: Buffer.from(folder.path).toString("base64") })) }),
+    tell: folders => order({ kind: "list", folders: folders.map(folder => ("word" in folder ? { word: folder.word } : { path: Buffer.from(folder.path).toString("base64") })) }),
     end: () => {
       if (!isOver) {
         isOver = true;
