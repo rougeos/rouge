@@ -33576,7 +33576,7 @@ STEP_SECONDS = {
     "scale_review": (20, 22), "shadow_reach": (20, 21), "bar_menus": (20, 20), "callback_times": (20, 20),
     "popup_keyboard": (20, 20), "server_frames": (19, 19), "wallpaper": (19, 19), "shape_review": (17, 18),
     "launcher": (17, 17), "menu_drag": (17, 17), "nobody_there": (17, 17), "behind": (17, 16),
-    "corner_grips": (16, 17), "keyboard_layout": (33, 0), "machine_sleeps": (32, 0), "toolkits": (16, 16),
+    "corner_grips": (16, 17), "keyboard_layout": (40, 0), "machine_sleeps": (32, 0), "toolkits": (16, 16),
     "windows_return": (15, 16), "scale_after": (14, 16), "screens_pace": (15, 15), "system_keys": (15, 15),
     "session_ready": (17, 17), "lock_cover": (13, 13), "desktop_corners": (18, 18), "lock_input": (24, 0),
     "scale_cost": (13, 11), "shapes": (12, 12), "corners_any": (10, 13), "painter_front": (11, 12),

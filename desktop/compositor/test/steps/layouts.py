@@ -9,7 +9,7 @@ import os
 import socket
 import time
 
-SECONDS = (6, 0)  # pixman and gles
+SECONDS = (7, 0)  # pixman and gles
 
 SPACE, CTRL, CAPS = 57, 29, 58
 
