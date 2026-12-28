@@ -220,9 +220,10 @@ def judge_own_home(o):
         return kv_lines(out(k))
 
     def is_as_before(k, more=()):
-        """Of the person's Home, only what an app is always shown."""
+        """Of the person's Home, only what an app is always shown. A file
+        user-dirs.dirs that is empty is left of a start that was told."""
         s = seen(k)
-        return (s.get("ran") == ["yes"] and not s.get("marker") and s.get("told") == ["absent"]
+        return (s.get("ran") == ["yes"] and not s.get("marker") and s.get("told") in (["absent"], [""])
                 and set(s.get("entry", [])) == {"apps", "config", "user", ".fg-kept", *more}
                 and set(s.get("in_apps", [])) == {"org.rouge.Test.Ask.None"} and set(s.get("in_config", [])) <= {"flatpak", "xdg"}
                 and set(s.get("own_folder", [])) == {"data", "cache", "tmp", "config", ".local", "sandbox", "reserved"}
@@ -245,7 +246,7 @@ def judge_own_home(o):
         "sees no more": is_as_before("first") and is_as_before("second", mine) and is_as_before("without_again", mine),
         "declared before the update": first.get("kept") == ["old"] and first.get("old_data") == ["old"] and second.get("kept_new") == ["new"],
         "the person's folder": "fg-own-home" in person.get("in_user", []) and person.get("saved") == ["saved"]
-                               and person.get("told") not in (None, ["absent"]) and out("person_files").split() == ["theirs", "1"],
+                               and person.get("told") not in (None, ["absent"], [""]) and out("person_files").split() == ["theirs", "1"],
         "a copy by the portal": "spawned=saved=saved" in out("sub") and "spawned=saved=absent" in out("sub_sandbox"),
         "two at once": out("at_once_seen").split() == ["second=two"],
         "a link or a file in the way": out("in_place").split() == ["in", "in", "mine", "two", "/home/u1/user/fg-target", "deep"]
