@@ -31,7 +31,7 @@ interface Option<V extends string> {
 // Constants.
 //
 
-export const FIRST_CHOICES: DockChoices = { size: "regular", presence: "shown", folder: "grid", cardEdge: "12", wallpaper: "warm" };
+export const FIRST_CHOICES: DockChoices = { size: "regular", presence: "shown", folder: "grid", cardEdge: "10", wallpaper: "warm" };
 
 export const SIZES: Option<DockSize>[] = [{ value: "regular", label: t`48 pt` }, { value: "small", label: t`40 pt` }];
 export const PRESENCES: Option<DockPresence>[] = [{ value: "shown", label: t`Always There` }, { value: "hides", label: t`Hides Automatically` }];

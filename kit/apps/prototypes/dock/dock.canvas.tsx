@@ -8,7 +8,7 @@ import { FIXTURE as FILES, NOW } from "../files/fixture.ts";
 import { FIXTURE as MESSAGES } from "../messages/fixture.ts";
 import { SCREEN_H, SCREEN_W } from "./dock-geometry.ts";
 import { DockChoose } from "./dockChoose.tsx";
-import { CARDS_SIZE, DockFolderCards } from "./dockFolderCards.tsx";
+import { cardsSize, DockFolderCards, ENDS, EVERYDAY } from "./dockFolderCards.tsx";
 import { DockStates } from "./dockStates.tsx";
 import { DockWallpapers, WALLPAPERS_SIZE } from "./dockWallpapers.tsx";
 
@@ -27,7 +27,9 @@ export const DockChooseEntry = entry("Dock: choose", () => <DockChoose />, SCREE
 
 export const DockStatesEntry = entry("Dock: what an icon can say", () => <DockStates />, { group: GROUP, size: [1168, 500], padding: 24 });
 
-export const DockFolderCardsEntry = entry("Dock: the folder card", () => <DockFolderCards />, { group: GROUP, size: CARDS_SIZE, padding: 24 });
+export const DockFolderCardsEntry = entry("Dock: the folder card", () => <DockFolderCards states={EVERYDAY} />, { group: GROUP, size: cardsSize(EVERYDAY), padding: 24 });
+
+export const DockFolderEndsEntry = entry("Dock: the folder card, scrolled down and empty", () => <DockFolderCards states={ENDS} />, { group: GROUP, size: cardsSize(ENDS), padding: 24 });
 
 export const DockWallpapersEntry = entry("Dock: over every wallpaper", () => <DockWallpapers />, { group: GROUP, size: WALLPAPERS_SIZE, padding: 24 });
 

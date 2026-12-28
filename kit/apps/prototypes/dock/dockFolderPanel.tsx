@@ -10,7 +10,8 @@
 // Under it one measure, 16: from the edge to the names, between two names, and from a name to the
 // picture under it. Half of it is the card's and half a tile's own, so that a pressed tile's fill
 // stands 8 inside the edge and its corners share their center with the card's, as a window's content
-// card does. More than three lines scroll, and the fourth shows half, so that it is seen.
+// card does. More than three lines scroll: the pictures of the fourth show, fading, so that it is seen
+// that there is more. What is scrolled away ends 8 under the first line, not at it.
 //
 // The library's popover is opaque, so the surface is here, with the popover's measures.
 import type { FC } from "react";
@@ -68,25 +69,26 @@ const Surface = tiwi.view`
 `;
 
 // As wide as four tiles and the card's own 8 on each side. As high as the button and the room above
-// it: the title is 1 higher and 1 lower, as in a window's bar.
+// it, and 8 under it: the title is 1 higher and 1 lower than the button, as in a window's bar.
 const Header = tiwi(Row)`
   shrink-0
   w-[464px]
+  pb-2
 
   ${{
     edge: {
       "10": `
-        h-[38px]
+        h-[46px]
         px-2.5
         pt-2.5
       `,
       "12": `
-        h-10
+        h-12
         px-3
         pt-3
       `,
       "14": `
-        h-[42px]
+        h-[50px]
         px-3.5
         pt-3.5
       `,
@@ -95,12 +97,13 @@ const Header = tiwi(Row)`
 `;
 
 const Scroller = tiwi.scroll`
-  max-h-[372px]
+  max-h-[400px]
   scroll-fade
 `;
 
 const Lines = tiwi(Column)`
-  p-2
+  px-2
+  pb-2
 `;
 
 // As high as its longest name: the last line ends 16 from the edge too.

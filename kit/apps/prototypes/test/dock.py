@@ -166,11 +166,11 @@ def main():
         # At rest. The hairline is a point wide on each side at 1x, and the first line starts inside it.
         time.sleep(1)
         x, y, w, h = node(a, "dock-panel-downloads").get("bounds")
-        check("dock.folder", opened and [round(w), round(h)] == [466, 414], [w, h])
+        check("dock.folder", opened and [round(w), round(h)] == [466, 448], [w, h])
         bx, by, bw, bh = node(a, "dock-panel-downloads-files").get("bounds")
         tx, ty, _, th = node(a, "dock-panel-downloads-title").get("bounds")
         edges = {"title from the side": tx - x - 1, "button from the side": x + w - 1 - bx - bw, "button from the top": by - y - 1}
-        check("dock.folder-first-line", all(round(v, 1) == 12 for v in edges.values()) and round(ty + th / 2 - by - bh / 2, 1) == 0, {**edges, "button": [bw, bh], "title's height": th})
+        check("dock.folder-first-line", all(round(v, 1) == 10 for v in edges.values()) and round(ty + th / 2 - by - bh / 2, 1) == 0, {**edges, "button": [bw, bh], "title's height": th})
         shot(a, "09-downloads")
         px, py = centre(a, "dock-panel-downloads-d6")
         pointer("move", int(px), int(py))

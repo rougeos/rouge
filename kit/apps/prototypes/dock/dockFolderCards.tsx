@@ -1,4 +1,4 @@
-// The folder card in every state (T780), over the brightest and the darkest wallpaper, with a switch
+// The folder card in its states (T780), over the brightest and the darkest wallpaper, with a switch
 // for how far its title and its button stand from the edge: drawn in the page, so that the switch
 // changes them all at once and closes none.
 import { useState, type FC } from "react";
@@ -16,12 +16,12 @@ import { DockFolderPanel } from "./dockFolderPanel.tsx";
 //
 
 const FIELD_W = 530;
-const LOW = 216, HIGH = 480;
+const LOW = 200, HIGH = 480;
 const FIELDS: WallpaperId[] = ["bright", "night"];
 
 const [DOWNLOADS, INVOICES] = FOLDERS as [PinnedFolder, PinnedFolder];
 
-interface CardState {
+export interface CardState {
   readonly id: string;
   readonly title: Text;
   readonly folder: PinnedFolder;
@@ -29,16 +29,30 @@ interface CardState {
   readonly isAtEnd?: boolean;
 }
 
-const STATES: CardState[] = [
+/** What a folder looks like most days. */
+export const EVERYDAY: CardState[] = [
   { id: "many", title: t`Many items, a download first`, folder: DOWNLOADS, height: HIGH },
-  { id: "end", title: t`Many items, scrolled to the end`, folder: DOWNLOADS, height: HIGH, isAtEnd: true },
   { id: "row", title: t`One line, a download first`, folder: { ...DOWNLOADS, items: DOWNLOADS.items.slice(0, 2) }, height: LOW },
   { id: "long", title: t`A long name`, folder: { ...INVOICES, name: t`Rental agreements, inspections and correspondence, 2019 to 2026`, items: INVOICES.items.slice(0, 4) }, height: LOW },
+];
+
+/** Its two ends: all the way down, and nothing at all. */
+export const ENDS: CardState[] = [
+  { id: "end", title: t`Many items, scrolled to the end`, folder: DOWNLOADS, height: HIGH, isAtEnd: true },
   { id: "empty", title: t`Nothing in it`, folder: { ...INVOICES, items: [] }, height: LOW },
 ];
 
-/** The entry's size, with its padding. */
-export const CARDS_SIZE: [number, number] = [2 * FIELD_W + 24 + 48, 48 + 44 + STATES.reduce((h, s) => h + s.height + 20 + 24, 0)];
+/** An entry's size for its states, with its padding. */
+export const cardsSize = (states: readonly CardState[]): [number, number] =>
+  [2 * FIELD_W + 24 + 48, 48 + 24 + states.reduce((h, s) => h + 24 + 20 + s.height, 0)];
+
+//
+// Props.
+//
+
+interface DockFolderCardsProps {
+  readonly states: readonly CardState[];
+}
 
 //
 // Style.
@@ -87,7 +101,8 @@ const Under = tiwi.view`
 // Component.
 //
 
-export const DockFolderCards: FC = () => {
+export const DockFolderCards: FC<DockFolderCardsProps> = props => {
+  const { states } = props;
   const [edge, setEdge] = useState<CardEdge>(FIRST_CHOICES.cardEdge);
   return (
     <Page style={{ w: 2 * FIELD_W + 24 }}>
@@ -95,7 +110,7 @@ export const DockFolderCards: FC = () => {
         <Label><Tr>Title and button, from the edge</Tr></Label>
         <SegmentedControl label={t`Title and button, from the edge`} options={CARD_EDGES} value={edge} size="small" testID="card-edge" onChange={setEdge} />
       </Choice>
-      {STATES.map(({ id, title, folder, height, isAtEnd }) => (
+      {states.map(({ id, title, folder, height, isAtEnd }) => (
         <Cell key={id}>
           <Label>{title}</Label>
           <Fields>
