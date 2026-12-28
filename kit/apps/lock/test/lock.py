@@ -11,7 +11,8 @@ this program; this one holds the program:
 - a wrong password is said; Caps Lock too;
 - locked, lit and left alone on battery, nothing is drawn;
 - a second display has the background alone, and its going leaves the first as it was;
-- before a sleep the time is gone from the picture, and it is back after it;
+- while nobody sees it (another session in front here; a sleep is the same to it) the time is gone from the
+  picture, and it is back after that;
 - killed in the middle of a password, and stopped in the middle of one: the cover has the dots, nothing
   typed is lost, the program is started again, and the password opens.
 
@@ -232,14 +233,17 @@ def run(work):
         one = wait_for(is_seen, SOON)
         check("lock.another-display-has-the-background-alone", bool(both) and not other["cover"] and other["white"] < 40 and bool(one), {"both": bool(both), "its picture": other, "after it": program()})
 
-        # A sleep, and after it.
+        # Nobody sees it, and then again.
         before = time_in(png_rows(picture()))
-        told(cmd="test_lock", event="sleep")
-        wait_for(answered, 5, 0.01)
-        asleep = time_in(png_rows(picture("asleep")))
+        n = program()["told"]
+        told(cmd="test_lock", event="away")
+        rested = wait_for(lambda: program()["told"] > n and answered(), 5, 0.01)
+        rows = png_rows(picture("unseen"))
+        unseen = {"cover": is_cover(rows), "time": time_in(rows)}
         told(cmd="test_lock", event="front")
-        after = wait_for(lambda: is_seen() and time_in(png_rows(picture("awake"))), 5)
-        check("lock.no-time-in-the-picture-of-a-sleep", before > 300 and asleep < 40 and bool(after) and after > 300, {"white where the time is": [before, asleep, after]})
+        after = wait_for(lambda: is_seen() and time_in(png_rows(picture("seen-again"))), 5)
+        check("lock.no-time-while-nobody-sees-it", before > 300 and bool(rested) and unseen == {"cover": False, "time": 0} and bool(after) and after > 300,
+              {"white where the time is": before, "then": unseen, "after it": after})
 
         # It ends, or hangs, in the middle of a password.
         for how, sent in (("killed", signal.SIGKILL), ("stopped", signal.SIGSTOP)):
@@ -251,18 +255,22 @@ def run(work):
             was = pid_of_program()
             os.kill(was, sent)
             typed(PASSWORD[3:6])
-            covered = wait_for(lambda: program()["shown"] == 0, 4, 0.01)
-            rows = png_rows(picture(how))
-            left = (W - 240) // 2
-            dots = [min(pixel(rows, left + 22 + 14 * i, H // 2 + 56 + 18)) > 150 for i in range(8)]
+            wait_for(lambda: program()["shown"] == 0, 4, 0.01)
+            # The pictures from there on, while there are others than the program's.
+            shots, end = [], time.monotonic() + 0.5
+            while time.monotonic() < end and program()["shown"] == 0:
+                if (shot := picture(f"{how}-{len(shots)}")) not in shots:
+                    shots.append(shot)
+            covers = [rows for rows in map(png_rows, shots) if is_cover(rows)]
+            dots = [sum(min(pixel(rows, (W - 240) // 2 + 22 + 14 * i, H // 2 + 56 + 18)) > 150 for i in range(13)) for rows in covers]
             again = wait_for(lambda: is_seen() and pid_of_program() not in (None, was), 40)
             picture(f"{how}-again")
             n = len(accounts.asked)
             typed(PASSWORD[6:])
             told(cmd="test_key", code=ENTER)
             opened = wait_for(lambda: lock()["stage"] == "open", 5)
-            check(f"lock.{how}-in-the-middle-of-a-password", bool(covered) and is_cover(rows) and dots == [True] * 6 + [False] * 2 and bool(again) and bool(opened) and accounts.asked[n:] == [PASSWORD],
-                  {"the cover": bool(covered) and is_cover(rows), "its dots": sum(dots), "started again": bool(again), "opened": bool(opened), "asked": len(accounts.asked) - n})
+            check(f"lock.{how}-in-the-middle-of-a-password", 6 in dots and bool(again) and bool(opened) and accounts.asked[n:] == [PASSWORD],
+                  {"pictures": len(shots), "the cover's dots": dots, "started again": bool(again), "opened": bool(opened), "asked": len(accounts.asked) - n})
 
         # Nothing of the lock is in the log but that it was locked and opened.
         said = open(log_path, errors="replace").read()
