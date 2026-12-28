@@ -5,8 +5,10 @@ status: in-progress
 owner: t2222-sound-menu
 area: kit
 created: 2026-12-27
-updated: 2026-12-28T14:38Z
+updated: 2026-12-28T15:59Z
+waiting: the owner
 parent: T193
+preview: canvas kit/t2222-sound-menu: Two outputs, two microphones
 ---
 
 ## Goal
@@ -14,6 +16,15 @@ parent: T193
 Today a person can change the volume and nothing else. There is no way to say that sound should go to the headphones or the display.
 
 D210 gives sound a menu of its own in the bar, beside its place in the Control Center: the volume, the outputs with a check on the one in use, the inputs with theirs. The page is `kit/design/status-items.md`, section 4.2. The image has PipeWire and its session manager, which is all this needs.
+
+## Thread
+
+- 2026-12-28T15:30Z agent: The sound menu is built, in the bar and under a Sound tile in the Control Center. Open Preview shows it with two outputs and two microphones; the other states are under Desktop/Sound on that canvas. A thread holds no pictures, so the preview stands for them.
+  - What may still change, when you have looked:
+  - The volume is a new slider row in our menu; devices have no icons; a press on the tile mutes and its arrow opens the menu; the heading over the slider says Sound.
+  - A long device name makes the menu very wide.
+  - The Control Center has one more row of tiles.
+  - After a press on the slider, an arrow key lights its row again before Left and Right step it.
 
 ## Done when
 
@@ -29,3 +40,18 @@ D210 gives sound a menu of its own in the bar, beside its place in the Control C
   - The choice is the session manager's to keep: WirePlumber saves it under XDG_STATE_HOME (the person's config/xdg/state, os/files/sound). sound-real.py now chooses through the helper, restarts the server and reads it back.
   - Not covered: a choice between sockets of one sound card that the server does not offer as devices of their own (a card profile or route, such as HDMI on some PCs).
   - Hosted job gh-52317035885 running (unit, stand-in, real server, 7 faults).
+- 2026-12-28T14:44Z Piece 2 written and pushed (97bfcc89d on kit/t2222-sound-menu): the menu under a sound item in the bar and under a Sound tile in the Control Center; node tests and types pass locally (4 faults seen caught). Linux behaviour check, pictures and 12 faults are in hosted job gh-52318221423, not yet read.
+  - For the owner to look at later:
+  - the volume is a new slider row in our menu (the menus had no such row);
+  - devices have no icons;
+  - a press on the tile mutes, its arrow opens the menu;
+  - the heading over the slider says Sound.
+- 2026-12-28T15:22Z Menu checked on Linux (gh-52321713471 at 7a01e0398): 12 behaviour checks pass, 11 of 12 faults caught. The missed one was a weak fault, not a missing check for appearing inputs; a sharper one runs with the merged head (156b02e97, on kit/joint-63) in gh-52324989729.
+  - Also for the owner to look at later:
+  - a long device name makes the menu very wide;
+  - the Control Center has one more tile row;
+  - after a press on the slider, an arrow key lights the row again before Left and Right step it.
+  - Not proven: column.py under our compositor (no compositor in a hosted job for these sources); 'Sound Settings…' bringing Settings to the front.
+- 2026-12-28T15:30Z preview: canvas kit/t2222-sound-menu: Two outputs, two microphones
+- 2026-12-28T15:33Z Merged head 156b02e97 checked (gh-52324989729): types, node tests, 86 behaviour checks pass, the last fault caught, so each of the 12 behaviour checks has been seen to fail. kit-coordinator has the head, 724fa8d9b.
+- 2026-12-28T15:59Z Kit coordinator: on main with the 63rd build (0076a2596). Whole runs of kit and of the compositor green on arm64 but for one known line of a check (T2396); x86_64 runs on main now.

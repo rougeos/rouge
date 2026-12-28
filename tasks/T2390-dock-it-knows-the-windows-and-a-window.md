@@ -5,7 +5,7 @@ status: in-progress
 owner: t2390-dock-windows
 area: kit
 created: 2026-12-28
-updated: 2026-12-28T14:38Z
+updated: 2026-12-28T15:59Z
 parent: T780
 ---
 
@@ -35,3 +35,12 @@ The animation of minimizing is a design of its own, with the owner (T1941), and 
   - A unit test of the feed did not compile with the new field: repaired in ab766cddd, its run is under way.
   - Piece 5 (minimizing) is written, c01a216eb, and has not been compiled yet.
 - 2026-12-28T14:38Z Piece 3: both outside readings received and judged. Repaired on kit/t2390-dock-windows-3 (8b7715d2a): one rule for how often the dock is told of the windows, and the switcher's guards for one that is brought. Its step has a line for each; the run is under way, nothing of it proven yet.
+- 2026-12-28T15:20Z Piece 3 is ready to join (0f5bfe598 on kit/t2390-dock-windows-63, on the 63rd's ground).
+  - Its step 58 of 58 on both painters, 560 unit tests, clippy, and the real dock's part 39 of 39 (gh-52321149900, gh-52323496711).
+  - Faults: 33 of 35 seen red. Two did not reach their line; the step is made sharper for them and runs again.
+- 2026-12-28T15:28Z Piece 3 is in the 63rd joint build. Its last two faults are seen red too (gh-52324635309 on 7699ba0de), so each fault put back was caught; that sharper step comes with piece 5.
+  - Piece 5, minimizing: its step runs to about a third. One line expected what no button of a frame does (a press brings the window forward first), and is put right. The next one is being looked into.
+- 2026-12-28T15:59Z Piece 3 is on main (0076a2596).
+  - Piece 5, minimizing, stands on the 63rd's ground: kit/t2390-minimize. The real dock's part passes with it, 42 of 42, and its 8 faults are caught (gh-52327367384).
+  - Its own step is running with 30 faults put back in turn, and the pictures of a window on its way are being taken.
+- 2026-12-28T15:59Z Kit coordinator: on main with the 63rd build (0076a2596). Whole runs of kit and of the compositor green on arm64 but for one known line of a check (T2396); x86_64 runs on main now.

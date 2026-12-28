@@ -5,7 +5,8 @@ status: in-progress
 owner: t2336-bar-corners
 area: kit
 created: 2026-12-28
-updated: 2026-12-28T13:44Z
+updated: 2026-12-28T15:24Z
+blocked: Two things are left: a popup's own frame is not found yet (Kit's, a small piece after the 64th build), and Preview still writes its number by hand (Apps'). The rest is on main.
 parent: T780
 ---
 
@@ -46,3 +47,4 @@ The way to try first: while a frame that crops what is in it is laid out, it say
 - 2026-12-28T12:46Z Handoff: kit/t2336-bar-corners 3a3c3776a, pushed, passed, waiting to be landed. After landing: tell t061-frost (keep the card's rounded-b-window), remove the worktree.
 - 2026-12-28T13:19Z In the 59th build (kit/joint-59a); both whole runs started.
 - 2026-12-28T13:44Z On main with the 59th build (dee5decaf).
+- 2026-12-28T15:24Z blocked: Two things are left: a popup's own frame is not found yet (Kit's, a small piece after the 64th build), and Preview still writes its number by hand (Apps'). The rest is on main.

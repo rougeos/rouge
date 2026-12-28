@@ -2,10 +2,10 @@
 id: T1984
 title: Settings: a new recovery key, shown once and confirmed
 status: queued
-owner: kit-coordinator
+owner: t2424-accounts-reset
 area: kit
 created: 2026-12-27
-updated: 2026-12-27T06:44Z
+updated: 2026-12-28T15:45Z
 parent: T1830
 ---
 
@@ -22,3 +22,8 @@ It begins when the base has stage 4, and after the owner has said who sees a new
 - [ ] The key is drawn by the native part from the service's answer, and is in no state, log or inspect output of the app
 - [ ] The confirmation goes out by its own call, and an end that is not known is said as such
 - [ ] Tried against the real service on an image
+
+## Log
+
+- 2026-12-28T15:45Z assigned: t2424-accounts-reset
+- 2026-12-28T15:45Z Next for the agent of T2424, right after it. Until this is on main, Settings has no button that ends in a new key.

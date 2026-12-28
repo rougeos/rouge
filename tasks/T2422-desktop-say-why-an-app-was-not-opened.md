@@ -1,0 +1,61 @@
+---
+id: T2422
+title: Desktop: say why an app was not opened when its first question could not be asked, and ask only after a press
+status: in-progress
+owner: t2414-reader-press
+area: kit
+created: 2026-12-28
+updated: 2026-12-28T16:01Z
+parent: T1733
+---
+
+## Goal
+
+At its first start an app from a store asks what it may do (T1733). Three ends of that start are not told to the person today: the app just does not open.
+
+`flatpak run` says which it was by its exit status, and only before the app's first window. After that the status is the app's own.
+
+- 193: the person closed the question. They know, so nothing is shown.
+- 194: nobody could be asked. No question came on the screen within 10 seconds, or the desktop's program ended meanwhile.
+- 195: the app was removed, updated or installed anew while its question stood.
+
+Proposed words, for Kit's design to settle:
+
+- 194: "NAME could not ask what it may do, so it was not opened. Open it again.", with an Open Again button. Nothing for a start without a press.
+- 195: "NAME changed while you were asked about it, so it was not opened. Open it again."
+
+A start without a press needs nothing here. The desktop starts every Flatpak app by its `flatpak run` line and never over the message bus, and that line already says not to ask.
+
+The base's side is on its way (test G38). Nothing here holds the switch for the development image.
+
+## Done when
+
+- [ ] After the desktop's program ends while an app's question stands, the person is told that the app was not opened and can open it again
+- [ ] An app that changed while its question stood says so
+- [ ] Closing the question shows nothing more
+- [ ] An app that comes back at a session's return shows no question by itself (the base's test G38 shows it on an image)
+
+## Log
+
+- 2026-12-28T15:38Z Taken by Kit. The second half (no question without a press) is written by the agent of T1733 and read here; the first (what the person is told) goes with T2414, once the 63rd build is on main.
+- 2026-12-28T15:40Z assigned: t2414-reader-press
+- 2026-12-28T15:41Z started
+- 2026-12-28T15:43Z Read how a failed start is told today (the dock's mark and its menu). Where the two sentences are read is proposed to the coordinator; nothing is built yet.
+- 2026-12-28T15:44Z reworded the goal; it was:
+  - At its first start an app from a store asks what it may do (T1733). Three ends of that start are not told to the person today: the app just does not open.
+  - `flatpak run` says which it was by its exit status, and only before the app's first window. After that the status is the app's own.
+  - 193: the person closed the question. They know, so nothing is shown.
+  - 194: nobody could be asked. No question came on the screen within 10 seconds, or the desktop's program ended meanwhile.
+  - 195: the app was removed, updated or installed anew while its question stood.
+  - Proposed words, for Kit's design to settle:
+  - 194: "NAME could not ask what it may do, so it was not opened. Open it again.", with an Open Again button. Nothing for a start without a press.
+  - 195: "NAME changed while you were asked about it, so it was not opened. Open it again."
+  - The second part is a start without a press. When a session comes back, its apps are told not to ask. An app that is started by the message bus gets no such word, so its question can come up by itself.
+  - The smallest repair found is in `kit/crates/core/src/apps.rs`, in `reach`: a start without a press, of an app that is not running and whose line is `flatpak run`, goes by that line and not by the bus.
+  - The base's side is on its way (test G38). Nothing here holds the switch for the development image.
+- 2026-12-28T15:44Z reworded item 4 of 'Done when'; it was: An app that comes back at a session's return shows no question by itself, also when the bus could start it
+- 2026-12-28T15:45Z The second half needs no code: the desktop has never started a Flatpak app over the message bus since 1ce391b4a, so a start without a press goes by the line that says not to ask. The base's test on an image (G38) checks it.
+- 2026-12-28T15:48Z Built on kit/t2414-reader-press (acfae587f): the dock says why an app was not opened when nobody could be asked (194) or the app was changed meanwhile (195), and nothing where the person closed the question (193).
+  - Node tests pass, and four faults put back each turned their test red. A hosted job (gh-52329603705) runs the dock's check with four faults.
+  - Where the desktop's program ends while a question stands, the start goes on waiting and the question is drawn again, so nothing has to be told then (agreed with the coordinator).
+- 2026-12-28T16:01Z Job gh-52329603705: types, node tests, catalogs and both builds pass, and 42 checks of the dock; one new check was red, dock.nobody-could-be-asked. The check's own fault: it used the press of the check before it, whose launch is over 1.2 s after it there. Each case now has a press of its own (c50d9f1ac); the same job runs again with its four faults, gh-52331945418.

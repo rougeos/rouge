@@ -1,12 +1,11 @@
 ---
 id: T777
 title: Kit — A selectable grid for Files in large icon view
-status: in-progress
+status: done
 owner: t642-table-pictures
 area: kit
 created: 2026-12-23
-updated: 2026-12-28T14:40Z
-blocked: the owner sees the taller name shape in Files' round (T775); Apps has d5282ec21
+updated: 2026-12-28T15:15Z
 parent: T775
 preview: canvas kit/t777-grid-main: Icon grid; Icon grid: a selected item (compare); Icon grid: sizes (compare); Icon grid: widths and long names
 ---
@@ -19,8 +18,8 @@ Use stable keys and the existing selection and activation conventions. Coordinat
 
 ## Done when
 
-- [ ] Give Apps an interface for a keyboard-accessible grid with pointer selection, double-click activation, visible keys for thumbnails and focus that follows a selected item through resize.
-- [ ] Check long labels, missing images, resize, scrolling and large folders without building every element upfront. Verify the shared control with Files after design review.
+- [x] Give Apps an interface for a keyboard-accessible grid with pointer selection, double-click activation, visible keys for thumbnails and focus that follows a selected item through resize.
+- [x] Check long labels, missing images, resize, scrolling and large folders without building every element upfront. Verify the shared control with Files after design review.
 
 ## Log
 
@@ -93,3 +92,17 @@ Use stable keys and the existing selection and activation conventions. Coordinat
 - 2026-12-28T14:25Z Kit coordinator: on main in the 61st build (9c063b5c6). Two canvas entries still fail the first-frame check for how they are declared; repaired in the 63rd. T2395 is the cause itself.
 - 2026-12-28T14:39Z First-frame check: the two failures at scale 2 were the check's: it left the declared elements' rectangles in points, not device pixels. Fixed in tests/lib/frames.py (bdbb311eb, branch kit/t777-frames, on kit/joint-62). The four entries pass at scale 1 and 2 (gh-52316670699).
 - 2026-12-28T14:40Z Kit coordinator: on main in the 61st and 62nd builds (9c063b5c6, 00733f960). Its check of the first frame is repaired for the 63rd (bdbb311eb): it measured in the wrong unit on a screen with a scale of two.
+- 2026-12-28T15:15Z unblocked
+- 2026-12-28T15:15Z checked: Give Apps an interface for a keyboard-accessible grid with pointer selection, double-click activation, visible keys for thumbnails and focus that follows a selected item through resize.
+- 2026-12-28T15:15Z checked: Check long labels, missing images, resize, scrolling and large folders without building every element upfront. Verify the shared control with Files after design review.
+- 2026-12-28T15:15Z done
+
+## Result
+
+The library has a grid of icons, and Files uses it for its icon view. It is on main since the 61st build (9c063b5c6).
+
+The owner approved the taller selected name in T775 on 2026-12-28 at 11:00Z: "Ok that's good. Ship it."
+
+Files' own checks with it passed on both processors on main at the 62nd build: 100 lines, with the change of views, live changes and what is restored.
+
+The first frame of a grid that opens at a place further down is T2395. The icons drawn in color come with T2386.

@@ -5,7 +5,7 @@ status: done
 owner: t2315-between-people
 area: kit
 created: 2026-12-28
-updated: 2026-12-28T14:25Z
+updated: 2026-12-28T15:16Z
 parent: T1939
 ---
 
@@ -103,6 +103,9 @@ Piece 5 of [several-people.md](desktop/compositor/docs/proposals/several-people.
   - Compared by content with a merge of c2564c917: nothing is lost. One place in main.rs met a change of the 60th build, and both sides are kept there. Read only; the check is that branch's whole run, 52308639815.
 - 2026-12-28T14:01Z checked: Both outside readers have read it before it lands, with the base's pieces if they are ready together
 - 2026-12-28T14:25Z done
+- 2026-12-28T15:16Z The page between-people-line.md has the base's changes, marked (B): af5465d13 on kit/t2315-between-people, that one file. Read against the code of both halves; nothing was run with both.
+  - All of them fit what the compositor does but one: a `back` that is heard behind keeps its sign until that session is next in front. To be repaired here.
+  - What each half still lacks before both are switched on is with the two coordinators. On this side: the locked screen's program does not read the words of a change yet (T2316), and both real halves have not met on an image.
 
 ## Result
 

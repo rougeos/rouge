@@ -5,7 +5,7 @@ status: in-progress
 owner: t2330-app-icon
 area: kit
 created: 2026-12-28
-updated: 2026-12-28T14:32Z
+updated: 2026-12-28T16:00Z
 blocked: waiting for the owner's answer
 waiting: the owner
 parent: T2330
@@ -48,9 +48,9 @@ Lean: 1
 
 ## Done when
 
-- [ ] Every place that shows an app's icon shows it in our rounded square, whoever made the app
-- [ ] An icon that is not a full square, or has see-through parts, is shown whole on a plain tile, and nothing of it is cut off
-- [ ] Our own icons and those of the store's catalog look as they were drawn: no fringe, no second edge, one shadow
+- [x] Every place that shows an app's icon shows it in our rounded square, whoever made the app
+- [x] An icon that is not a full square, or has see-through parts, is shown whole on a plain tile, and nothing of it is cut off
+- [x] Our own icons and those of the store's catalog look as they were drawn: no fringe, no second edge, one shadow
 - [ ] The owner has said which it is to be, and kit/design/app-icons.md and a decision record hold it
 
 ## Log
@@ -62,3 +62,13 @@ Lean: 1
   - No code change yet. The sheet's job script is build/t2392/sheet-job.sh in that worktree. Next: the coordinator's yes, then a branch from kit/joint-61a.
 - 2026-12-28T14:16Z started
 - 2026-12-28T14:16Z The coordinator's yes (14:13Z): plate #ebecef / #3a3b40, picture at 80% of the tile, a picture opaque over our whole shape is cut to it. Implemented on kit/t2392-icon-shape from kit/joint-61a at b791f3d1e. The veil is now always the tile (useAppIconVeil removed). Hosted job with types, tests, faults and the launcher's check started.
+- 2026-12-28T14:46Z gh-52316030846 on kit/joint-62-main judged little: no kit run had built those sources, so no native module (types ok, the control's seven faults caught; the rest not judged). Same two commits rerun on eb12d5516, whose kit and desktop are the same: gh-52318439893.
+- 2026-12-28T14:58Z Head for the 63rd: f79402fc4 on kit/t2392-icon-shape-62 (on kit/joint-62-main).
+  - gh-52318439893 (the same two commits on eb12d5516): types ok; npm test 3170 pass, 0 fail, 7 skipped; seven faults put back, all caught; behavior parts launcher, notices, switcher, dock, column, questions 184 PASS, 1 FAIL.
+  - The one red is launcher.right-at-another-scale, with the same values in the whole run of kit/joint-62 (52313311149, behaviour-7), which has none of this.
+  - Not proven: x86_64, macOS, the other behavior parts, what the added shadow costs a first frame.
+- 2026-12-28T14:59Z Kit coordinator: in the 63rd joint build. I looked at the picture: every app has the same shape, in light and dark. The owner's answer to the question may still change it.
+- 2026-12-28T15:59Z Kit coordinator: on main with the 63rd build (0076a2596). Whole runs of kit and of the compositor green on arm64 but for one known line of a check (T2396); x86_64 runs on main now.
+- 2026-12-28T16:00Z checked: Every place that shows an app's icon shows it in our rounded square, whoever made the app
+- 2026-12-28T16:00Z checked: An icon that is not a full square, or has see-through parts, is shown whole on a plain tile, and nothing of it is cut off
+- 2026-12-28T16:00Z checked: Our own icons and those of the store's catalog look as they were drawn: no fringe, no second edge, one shadow
