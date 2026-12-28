@@ -27,7 +27,7 @@ The desktop is the launcher's check's (apps/shell-launcher/test/launcher.py).
     python3 apps/shell-questions/test/questions.py
 
 Each check prints PASS or FAIL with what it saw; the exit status is the number of failures."""
-import json, os, re, signal, socket, subprocess, sys, threading, time
+import json, os, re, signal, socket, struct, subprocess, sys, threading, time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 KIT = os.path.abspath(os.path.join(HERE, "..", "..", ".."))
@@ -108,6 +108,10 @@ class Service:
             self.question = question
             if self.watcher:
                 self.tell()
+
+    def watched_by(self):
+        """The process that has the watch."""
+        return struct.unpack("3i", self.watcher.getsockopt(socket.SOL_SOCKET, socket.SO_PEERCRED, 12))[0]
 
     def of(self, method, number):
         return [(p, at) for m, p, at in self.calls if m == method and p.get("number") == number]
@@ -407,13 +411,14 @@ def switched_on():
         # The desktop's program ends while a question stands: the start goes on waiting, and the next
         # program draws the question and takes the answer (T2422).
         q.service.ask(question("11", q.token()))
-        came, shown, first = q.comes(), q.shown("11"), q.d.pid()
+        came, shown, first = q.comes(), q.shown("11"), q.service.watched_by()
         os.kill(first, signal.SIGKILL)
         ended = time.monotonic()
-        again = bool(wait_for(lambda: len(q.service.of("Shown", "11")) == 2, 30))
-        stands = q.comes() and q.d.pid() != first
+        again = bool(wait_for(lambda: len(q.service.of("Shown", "11")) == 2, 20))
+        stands = again and q.service.watched_by() != first and q.comes()
         time.sleep(0.8)
-        q.press("question-answer")
+        if stands:
+            q.press("question-answer")
         answered = bool(wait_for(lambda: len(q.service.of("Answer", "11")) == 1, 5))
         check("questions.stands-again-with-the-next-program", came and shown and again and stands and answered,
               {"came": came, "shown": shown, "shown again after s": round(q.service.of("Shown", "11")[-1][1] - ended, 1) if again else None, "stands": stands, "answered": answered})
