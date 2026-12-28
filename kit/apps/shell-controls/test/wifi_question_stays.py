@@ -1,0 +1,164 @@
+#!/usr/bin/env python3
+"""The question for a network's password (T2389), opened from the Wi-Fi menu of the bar and of the column,
+in the desktop's own shell surfaces under our compositor. The network is chosen by a press on its row and
+by the keys; the question then stays, a letter typed and Return answer it, and Escape and a press elsewhere
+close it, with the keyboard back where it was. Without a window too, as after the first sign in. The Wi-Fi
+is made up (apps/shell/test/app/wifiQuestionStays.tsx): it joins with whatever was typed, and with nothing
+typed the question stands. The compositor's binary as for the column's check. Linux:
+
+    python3 apps/shell-controls/test/wifi_question_stays.py
+
+Each check prints PASS or FAIL with what it saw; the exit status is the number of failures."""
+import os, sys
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, HERE)
+import column  # noqa: E402 (it sets the paths to the rest)
+from column import BAR_HEIGHT, DOWN, ENTER, ESC, SCREEN_WIDTH, WIDTH, Column, ask, ask_ok, check, failures, find_words, wait_for  # noqa: E402
+
+LETTER = 30
+
+
+class Traced(column.Desktop):
+    """The desktop with its overlays' trace, and the compositor's judgement of each menu's grab, in its log."""
+
+    def __init__(self, bundle, env=None, compositor_env=None, **more):
+        super().__init__(bundle, {**(env or {}), "KIT_OVERLAY_TRACE": "1", **EXTRA},
+                         compositor_env={**(compositor_env or {}), "ROUGE_COMPOSITOR_LOG": "info,rouge_compositor::popup_grab=debug"}, **more)
+
+
+EXTRA = dict(pair.split("=", 1) for pair in os.environ.get("WIFI_QUESTION_ENV", "").split() if pair)
+column.Desktop = Traced
+column.BUNDLE = os.path.join(column.KIT, "apps", "shell", "dist", "wifiQuestionStays.mjs")
+
+
+class Question:
+    """The menu and the question of one place: "bar" or "column"."""
+
+    def __init__(self, c, place):
+        self.c, self.d, self.place = c, c.d, place
+        self.anchor = "menu-bar-wifi" if place == "bar" else "control-center-wifi"
+        self.opener = "menu-bar-wifi" if place == "bar" else "control-center-wifi-detail"
+        # The bar's surface is at the screen's corner; the column's at its end, under the bar.
+        self.origin = (0, 0) if place == "bar" else (SCREEN_WIDTH - WIDTH, BAR_HEIGHT)
+
+    def press(self, node):
+        x, y, w, h = node["bounds"]
+        ask_ok(self.d.ctl, {"cmd": "test_click", "x": round(self.origin[0] + x + w / 2), "y": round(self.origin[1] + y + h / 2)})
+
+    def key(self, code):
+        ask_ok(self.d.ctl, {"cmd": "test_key", "code": code})
+
+    def node(self):
+        return self.d.node(f"{self.anchor}-password")
+
+    def field_focused(self):
+        return "focused" in ((self.d.node(f"{self.anchor}-password-field") or {}).get("states") or [])
+
+    def row(self):
+        return find_words(self.d.node(f"{self.opener}-menu") or {}, "Studio")
+
+    def choose(self, by):
+        """The network chosen in the menu, by a "press" or by the "keys". What went wrong, or None."""
+        opener = wait_for(lambda: self.d.node(self.opener), 5)
+        if not opener:
+            return "no opener"
+        self.press(opener)
+        row = wait_for(self.row, 5)
+        if not row:
+            return "no menu"
+        if by == "press":
+            self.press(row)
+        else:
+            # Under Wi-Fi's own switch.
+            for code in (DOWN, DOWN, ENTER):
+                self.key(code)
+        return None
+
+    def is_open(self):
+        return bool(wait_for(lambda: self.node() and self.field_focused(), 5, 0.02))
+
+    def is_gone(self):
+        return bool(wait_for(lambda: self.node() is None, 5, 0.02))
+
+    def is_joined(self):
+        """What the item or the tile says once the network is joined."""
+        words = "Wi-Fi Studio" if self.place == "bar" else "Wi-Fi, Studio"
+        return bool(wait_for(lambda: find_words(self.d.tree(), words), 3, 0.05))
+
+    def seen(self):
+        """What a failure is read from."""
+        focused = []
+
+        def walk(node):
+            if "focused" in (node.get("states") or []):
+                focused.append(node.get("id") or node.get("role"))
+            for child in node.get("children") or []:
+                walk(child)
+        walk(self.d.tree())
+        lines = [l for l in self.d.text().splitlines() if "overlay-" in l or "popup grab" in l]
+        return {"focused": focused, "windows": self.d.focused(), "question": self.node(), "log": [l[28:][-420:] for l in lines[-14:]]}
+
+
+def judge(name, ok, q, more=None):
+    check(name, bool(ok), {**(more or {}), **({} if ok else q.seen())})
+    return ok
+
+
+def run(place, with_window):
+    c = Column(services=False)
+    q = Question(c, place)
+    at = f"wifi-question-stays.{place}{'' if with_window else '.no-window'}"
+    try:
+        ready = bool(wait_for(lambda: c.d.node("menu-bar-clock"), 30)) and (not with_window or c.maximized())
+        window = c.windows()[0]["id"] if ready and with_window else None
+        if ready and place == "column":
+            c.press_clock()
+            ready = c.is_in()
+        check(f"{at}.set-up", ready, {"windows": c.windows()})
+        if not ready:
+            return
+        back = [window] if window is not None and place == "bar" else []
+        for by in ("press", "keys"):
+            wrong = q.choose(by)
+            if not judge(f"{at}.by-{by}.opens-with-its-field-focused", not wrong and q.is_open(), q, {"wrong": wrong}):
+                continue
+            # Nothing typed: Return leaves it standing, and says what is missing. So Return arrives, and it stays.
+            q.key(ENTER)
+            asks = wait_for(lambda: find_words(q.node() or {}, "Enter the password."), 3, 0.05)
+            judge(f"{at}.by-{by}.stays-and-has-the-keys", asks, q)
+            q.key(LETTER)
+            q.key(ENTER)
+            judge(f"{at}.by-{by}.a-letter-and-return-answer-it", q.is_joined() and q.is_gone(), q)
+            judge(f"{at}.by-{by}.the-keyboard-is-back", wait_for(lambda: c.d.focused() == back, 3), q, {"windows": c.d.focused()})
+
+        wrong = q.choose("press")
+        if judge(f"{at}.escape.opens", not wrong and q.is_open(), q, {"wrong": wrong}):
+            q.key(ESC)
+            judge(f"{at}.escape.closes-it", q.is_gone() and not (place == "column" and c.d.node("control-center") is None), q)
+            judge(f"{at}.escape.the-keyboard-is-back", wait_for(lambda: c.d.focused() == back, 3), q, {"windows": c.d.focused()})
+        wrong = q.choose("press")
+        if judge(f"{at}.elsewhere.opens", not wrong and q.is_open(), q, {"wrong": wrong}):
+            ask_ok(c.d.ctl, {"cmd": "test_click", "x": 200, "y": 500})
+            judge(f"{at}.elsewhere.closes-it", q.is_gone(), q)
+    finally:
+        c.stop(f"wifi-question-stays-{place}{'' if with_window else '-no-window'}")
+
+
+def main():
+    if not os.access(column.COMPOSITOR, os.X_OK):
+        if os.path.exists(os.path.join(column.KIT, "target", "compositor", "required")):
+            check("wifi-question-stays.compositor", False, "no compositor, and this run must have one (arm64 in the workflow)")
+        else:
+            print("UNJUDGED wifi-question-stays: SKIPPED, no compositor (KIT_COMPOSITOR)", flush=True)
+        return len(failures)
+    for place, with_window in (("bar", True), ("bar", False), ("column", True)):
+        try:
+            run(place, with_window)
+        except Exception as e:  # noqa: BLE001: a step that got stuck is a failure of its own
+            check(f"wifi-question-stays.{place}.ran-to-its-end", False, repr(e))
+    return len(failures)
+
+
+if __name__ == "__main__":
+    sys.exit(main())
