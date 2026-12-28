@@ -9,6 +9,7 @@
 
 use std::collections::{HashMap, VecDeque};
 use std::io;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::thread::{Builder, sleep};
 
@@ -33,6 +34,7 @@ pub struct Served {
     pub line: Line<ToApp, ToEngine>,
     heard: Mutex<VecDeque<ToEngine>>,
     pages: Mutex<Pages>,
+    software: AtomicBool,
 }
 
 #[derive(Default)]
@@ -61,11 +63,12 @@ struct Unheard {
 pub fn serve(wake: impl Fn() + Send + 'static) -> io::Result<(Arc<Served>, Folder)> {
     let served = Arc::new(Served::new(Line::new(Way::greet()?)));
     // The app says its own hello before anything else, and before this program was started.
-    let Ok((ToEngine::Hello { number: NUMBER, folder, is_new, .. }, _)) = served.line.next(&mut Vec::new()) else {
+    let Ok((ToEngine::Hello { number: NUMBER, folder, is_new, software, .. }, _)) = served.line.next(&mut Vec::new()) else {
         // An app of another number is told which one this is.
         served.hello(vec![]);
         return Err(io::Error::other("no app of this number at the other end"));
     };
+    served.software.store(software, Ordering::Relaxed);
     let folder = Folder { path: folder, is_new };
     let (me, again) = (served.clone(), Folder { path: folder.path.clone(), is_new });
     Builder::new().name("line".into()).spawn(move || {
@@ -91,7 +94,12 @@ fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
 
 impl Served {
     pub(crate) fn new(line: Line<ToApp, ToEngine>) -> Served {
-        Served { line, heard: Mutex::default(), pages: Mutex::default() }
+        Served { line, heard: Mutex::default(), pages: Mutex::default(), software: AtomicBool::new(false) }
+    }
+
+    /// The computer draws in software, as the app said in its hello.
+    pub fn is_software(&self) -> bool {
+        self.software.load(Ordering::Relaxed)
     }
 
     /// Says that the engine has started, and what it can. Until then it has the time that a start may take, and

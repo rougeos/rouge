@@ -38,7 +38,15 @@ pub enum ToEngine {
     /// The first message, once. `can`: what this side takes beyond the number's own messages.
     /// `folder`: where the engine keeps its files. `is_new`: made for this run of it, which removes it at
     /// its end.
-    Hello { number: u32, can: Vec<String>, folder: String, is_new: bool },
+    Hello {
+        number: u32,
+        can: Vec<String>,
+        folder: String,
+        is_new: bool,
+        /// The computer draws in software: a page's pictures come without shared textures.
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        software: bool,
+    },
     /// `rate`: the pictures a second at most, 0 for the engine's own.
     NewPage { page: u32, address: String, transparent: bool, rate: u32, size: SurfaceSize },
     /// Takes a page that was offered. What it did meanwhile is told after this, in order.

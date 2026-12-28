@@ -898,3 +898,28 @@ fn an_engine_fills_no_journal() {
     assert_eq!((says(2), says(59)), (None, None));
     assert!(says(60).unwrap().ends_with("crashed, code 11"), "a new minute");
 }
+
+#[test]
+fn pages_have_shared_textures_on_a_card_and_none_in_software() {
+    let second = Duration::from_secs(1);
+    let ask = |says: Painter| drawn_in_software(move || says, || true, second);
+    assert!(!ask(Painter::Card), "a computer with a card is as before");
+    assert!(ask(Painter::Software));
+    // No backend says, so nothing changes and nothing waits.
+    assert!(!ask(Painter::Unsaid));
+    // The word comes a moment later.
+    let asked = std::cell::Cell::new(0);
+    let later = || {
+        asked.set(asked.get() + 1);
+        if asked.get() < 3 { Painter::NotYet } else { Painter::Card }
+    };
+    assert!(!drawn_in_software(later, || true, second));
+    // It never comes.
+    let from = Instant::now();
+    assert!(drawn_in_software(|| Painter::NotYet, || true, Duration::from_millis(50)));
+    assert!(from.elapsed() >= Duration::from_millis(50));
+    // Nobody waits for the engine any more.
+    let from = Instant::now();
+    drawn_in_software(|| Painter::NotYet, || false, second);
+    assert!(from.elapsed() < second);
+}

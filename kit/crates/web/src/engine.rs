@@ -26,7 +26,7 @@ use std::time::{Duration, Instant};
 
 #[cfg(target_os = "linux")]
 use kit_core::surface::DmabufPlane;
-use kit_core::surface::{Alpha, Caret, Cursor, Frame, FrameHandle, Input, Layer, SurfaceClient, SurfaceHold, SurfaceHost, SurfaceSize};
+use kit_core::surface::{Alpha, Caret, Cursor, Frame, FrameHandle, Input, Layer, Painter, SurfaceClient, SurfaceHold, SurfaceHost, SurfaceSize, painter};
 
 use crate::ViewOptions;
 use crate::folder::{self, Folder};
@@ -68,6 +68,8 @@ const PASSED_ON: [&str; 12] = [
 const ERRORS: &str = "KIT_WEB_ENGINE_ERRORS";
 /// How far a picture may go past its view, in pixels a side: a graphics card rounds sizes up.
 const SPARE: u32 = 64;
+/// How long the engine's start waits for the app's first window to say what draws it.
+const PAINTER: Duration = Duration::from_secs(3);
 /// Most lines a minute on pages' processes that ended, before one that says there were more.
 const ENDED_LINES: u32 = 20;
 /// The longest side of a page's own list, which may be larger than its view.
@@ -265,6 +267,16 @@ fn engine_ended(status: Option<i32>, ran: Duration) -> String {
         None => "not over yet".into(),
     };
     format!("the web engine ended by itself: {how}, after {:.1} s", ran.as_secs_f32())
+}
+
+/// Whether the engine is to draw its pages without shared textures. An app that has not said by `limit` is
+/// taken to draw in software: a picture copied where it need not be costs little.
+fn drawn_in_software(painter: impl Fn() -> Painter, is_wanted: impl Fn() -> bool, limit: Duration) -> bool {
+    let from = Instant::now();
+    while painter() == Painter::NotYet && from.elapsed() < limit && is_wanted() {
+        std::thread::sleep(Duration::from_millis(10));
+    }
+    matches!(painter(), Painter::Software | Painter::NotYet)
 }
 
 /// The journal's lines on pages' processes that ended. An engine says when they do, so there is a most.
@@ -873,7 +885,8 @@ impl Shared {
                 return;
             }
         };
-        line.begin(ToEngine::Hello { number: NUMBER, can: vec![], folder: folder.path.clone(), is_new: folder.is_new });
+        let software = cfg!(target_os = "linux") && drawn_in_software(painter, is_at_work, PAINTER);
+        line.begin(ToEngine::Hello { number: NUMBER, can: vec![], folder: folder.path.clone(), is_new: folder.is_new, software });
         let how = How { program: &self.program, variables: &self.variables, shows_errors: self.shows_errors };
         // The program's end is held until the reason is told: the thread that reads takes its closing for the end.
         let Ok(program) = Program::start(&how, &line.way, &theirs, Instant::now() + START) else {

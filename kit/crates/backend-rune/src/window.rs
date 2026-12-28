@@ -248,6 +248,11 @@ fn read_drawn_on(w: &Controls, cx: &Cx<Host>) {
     // macOS draws nothing on the CPU first, and off screen never says that it has settled.
     let is_first_on_gpu = cfg!(target_os = "macos") && on == "pending" && now.gpu.is_some();
     ON_GPU.store(is_first_on_gpu || matches!(on, "gpu" | "gpu-software"), Ordering::Relaxed);
+    match on {
+        "gpu" => kit_core::surface::set_painter(kit_core::surface::Painter::Card),
+        "gpu-software" | "cpu" => kit_core::surface::set_painter(kit_core::surface::Painter::Software),
+        _ => {}
+    }
     let mut last = w.drawn_on.borrow_mut();
     if last.as_ref() != Some(&now) {
         let gpu = now.gpu.map(|g| format!(" (GPU: {g})")).unwrap_or_default();

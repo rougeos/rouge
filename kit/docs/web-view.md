@@ -43,6 +43,11 @@ for the call:
   (the software path);
 - `Alpha::Premultiplied` or `Straight`: Chromium's output is premultiplied BGRA in sRGB.
 
+Where the computer draws the app's windows in software, the web engine hands over bytes and no shared
+texture. The app says so in its hello, as its first window has found it (it waits 3 s at most for that,
+and takes a computer that has not said as one that draws in software). On a computer with a graphics
+card nothing changes.
+
 Two layers: `Main`, the page, and `Popup`, which the engine draws for a `<select>` list or a
 date picker; the popup is placed where the engine says (`popup(rect)`) and drawn as a child of
 the surface element, so it is transformed with the page. It is cut off at the element's own edges,
