@@ -2999,6 +2999,9 @@ fn cut_gles(r: &mut GlesRenderer, job: &CutJob<'_, GlesRenderer>, old: Option<Gl
     };
     let mut target = r.bind(&mut out).map_err(|e| format!("{e:?}"))?;
     let mut frame = r.render(&mut target, size, Transform::Normal).map_err(|e| format!("{e:?}"))?;
+    let covers = shift(job.covers, back);
+    let is_level_one = job.blurred.size().w < covers.size.w;
+    let (program, inputs) = cutting(&mut frame, &parts, None, [1.0; 4], if is_level_one { SATURATION } else { 1.0 }).ok_or("no pixels")?;
     let drawn = frame.clear(Color32F::TRANSPARENT, &[whole]).and_then(|()| {
         let place = job.of.surface;
         let seen = clip(whole, place).map(|v| shift(v, Point::from((place.loc.x.saturating_neg(), place.loc.y.saturating_neg()))));
@@ -3006,9 +3009,19 @@ fn cut_gles(r: &mut GlesRenderer, job: &CutJob<'_, GlesRenderer>, old: Option<Gl
         let drawn = RenderElement::<GlesRenderer>::draw(job.surface, &mut frame, job.surface.src(), place, seen.as_slice(), &[], None);
         frame.clear_tex_program_override();
         drawn?;
+        // As `draw_material` draws it, but for the blending, which is set last: a change of the
+        // renderer's filter puts the library's back.
+        let src = Rectangle::from_size((job.blurred.size().w as f64, job.blurred.size().h as f64).into());
+        let inside = shift(whole, Point::from((covers.loc.x.saturating_neg(), covers.loc.y.saturating_neg())));
+        if is_level_one {
+            GlesRenderer::enlarge_smoothly(&mut frame, true)?;
+        }
         blend(&mut frame, ffi::DST_ALPHA, ffi::ZERO)?;
-        let drawn = GlesRenderer::draw_material(&mut frame, job.blurred, shift(job.covers, back), &[whole], &[], &[whole], &parts, None);
+        let drawn = frame.render_texture_from_to(job.blurred, src, covers, &[inside], &[], Transform::Normal, 1.0, Some(&program), &inputs);
         blend(&mut frame, ffi::ONE, ffi::ONE_MINUS_SRC_ALPHA)?;
+        if is_level_one {
+            GlesRenderer::enlarge_smoothly(&mut frame, false)?;
+        }
         drawn
     });
     let finished = frame.finish().map_err(|e| format!("{e:?}"));
@@ -4151,6 +4164,7 @@ mod tests {
             skip: 0,
             grabbed: false,
             rank: 2,
+            follows: None,
         };
         let pieces: Vec<Rect> = (0..=PIECES_MAX as i32).map(|k| Rectangle::new(((k % 14) * 14, (k / 14) * 14).into(), (5, 5).into())).collect();
         assert!(pieces.len() > PIECES_MAX);
