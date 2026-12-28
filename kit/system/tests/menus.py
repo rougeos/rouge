@@ -341,12 +341,13 @@ try:
     # A program that registers without end keeps nobody out, and the shell hears of it now and then.
     desk.rest()
     start = time.monotonic()
+    b.tell({"registers": 1000, "isPaced": True})
     b.tell({"registers": 3000})
     boxed.tell({"unregister": 4})
     told = desk.rest()
     took = time.monotonic() - start
     names = {(e["name"], e["window"]) for e in told[-1]["registered"]} if told else set()
-    report(names == {(a.name, 1), (b.name, 1), (boxed.name, 1)} and len(told) <= 20 * took + 2, "a-flood-of-registrations", f"{len(told)} lines in {took:.2f} s, at the end {names}")
+    report(names == {(a.name, 1), (b.name, 1), (boxed.name, 1)} and len(told) <= 20 * took + 2 and took < 5, "a-flood-of-registrations", f"{len(told)} lines in {took:.2f} s, at the end {names}")
     boxed.tell({"register": [4, "/menu/2"]})
     b.tell({"unregister": 1})
     # An app's connection goes, and its window is still there.

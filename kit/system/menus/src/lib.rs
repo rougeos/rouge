@@ -29,7 +29,7 @@ mod reader;
 mod registrar;
 mod whose;
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 use std::process::ExitCode;
 use std::time::Duration;
 
@@ -37,14 +37,14 @@ use futures_lite::StreamExt;
 use kit_artwork::process::Process;
 use kit_system::{input, lines};
 use serde_json::{Value as Json, json};
-use tokio::sync::mpsc::{Sender, channel};
+use tokio::sync::mpsc::{UnboundedSender, unbounded_channel};
 use tokio::time::{Instant, timeout, timeout_at};
 use zbus::fdo::{RequestNameFlags, RequestNameReply};
 use zbus::message::Type;
 use zbus::{Connection, MatchRule, MessageStream};
 
 use reader::{Address, Ask, Menu};
-use registrar::{Call, Entries, Registrar};
+use registrar::{Entries, Registrar, Said, Waiting};
 use whose::Client;
 
 /// The lines' form.
@@ -59,10 +59,12 @@ const BUS: &str = "org.freedesktop.DBus";
 
 type GroupOf = fn(i32) -> Option<String>;
 
-/// What the program waits for.
+/// What the program waits for. (Nothing that hears the bus ever waits for this queue to be read: the
+/// library reads nothing more from the bus meanwhile, the answers to us included.)
 enum Heard {
     Line(Json),
-    Call(Call),
+    /// Some program called the registrar.
+    Called,
     /// A connection has gone from the bus.
     Gone(String),
     BusEnded,
@@ -80,15 +82,16 @@ pub fn run(group_of: GroupOf) -> ExitCode {
 }
 
 async fn serve(group_of: GroupOf) -> ExitCode {
-    let (tx, mut heard) = channel(registrar::WAITING);
-    let conn = match timeout(ANSWER * 3, connect(tx.clone())).await {
+    let (tx, mut heard) = unbounded_channel();
+    let waiting = Waiting::default();
+    let conn = match timeout(ANSWER * 3, connect(tx.clone(), waiting.clone())).await {
         Ok(Ok(conn)) => conn,
         Ok(Err(why)) => return failed(&why.to_string()),
         Err(_) => return failed("it does not answer"),
     };
     lines::send(&json!({ "protocol": PROTOCOL }));
     input::spawn(
-        move |line| serde_json::from_slice(&line).map_or(true, |line| tx.blocking_send(Heard::Line(line)).is_ok()),
+        move |line| serde_json::from_slice(&line).map_or(true, |line| tx.send(Heard::Line(line)).is_ok()),
         || std::process::exit(0),
     );
     let mut desk = Desk { conn, group_of, entries: Entries::default(), front: None, due: None, reasons: BTreeSet::new() };
@@ -104,9 +107,9 @@ async fn serve(group_of: GroupOf) -> ExitCode {
         let Some(next) = next else { return ExitCode::FAILURE };
         match next {
             Heard::Line(line) => desk.line(&line).await,
-            Heard::Call(call) => {
-                if desk.call(call).await {
-                    desk.changed();
+            Heard::Called => {
+                for (name, said) in waiting.take() {
+                    desk.said(&name, said).await;
                 }
             }
             Heard::Gone(name) => {
@@ -129,8 +132,9 @@ fn failed(why: &str) -> ExitCode {
 }
 
 /// The one connection, which serves the registrar and has no name yet.
-async fn connect(tx: Sender<Heard>) -> zbus::Result<Connection> {
-    let conn = zbus::connection::Builder::session()?.serve_at(registrar::PATH, Registrar(tx.clone()))?.build().await?;
+async fn connect(tx: UnboundedSender<Heard>, waiting: Waiting) -> zbus::Result<Connection> {
+    let registrar = Registrar { waiting, tx: tx.clone() };
+    let conn = zbus::connection::Builder::session()?.serve_at(registrar::PATH, registrar)?.build().await?;
     let gone = MatchRule::builder().msg_type(Type::Signal).sender(BUS)?.interface(BUS)?.member("NameOwnerChanged")?.arg(2, "")?;
     let mut gone = MessageStream::for_match_rule(gone.build(), &conn, None).await?;
     tokio::spawn(async move {
@@ -138,10 +142,10 @@ async fn connect(tx: Sender<Heard>) -> zbus::Result<Connection> {
             if let Ok((name, _, _)) = signal.body().deserialize::<(String, String, String)>()
                 && name.starts_with(':')
             {
-                let _ = tx.send(Heard::Gone(name)).await;
+                let _ = tx.send(Heard::Gone(name));
             }
         }
-        let _ = tx.send(Heard::BusEnded).await;
+        let _ = tx.send(Heard::BusEnded);
     });
     Ok(conn)
 }
@@ -212,13 +216,17 @@ impl Desk {
 
     /// Takes the registrar's name for as long as this runs: nobody can take it over.
     async fn own(&mut self, registered: &Json) {
+        let mut kept: BTreeMap<&str, Said> = BTreeMap::new();
         for entry in registered.as_array().into_iter().flatten() {
             let window = entry["window"].as_u64().and_then(|n| u32::try_from(n).ok());
             if let (Some(name), Some(window), Some(path)) = (entry["name"].as_str(), window, entry["path"].as_str())
                 && registrar::is_path(path)
             {
-                self.call(Call::Register(name.to_string(), window, path.to_string())).await;
+                kept.entry(name).or_default().insert(window, Some(path.to_string()));
             }
+        }
+        for (name, said) in kept {
+            self.said(name, said).await;
         }
         let got = timeout(ANSWER, self.conn.request_name_with_flags(registrar::NAME, RequestNameFlags::DoNotQueue.into())).await;
         let is_owned = matches!(got, Ok(Ok(RequestNameReply::PrimaryOwner | RequestNameReply::AlreadyOwner)));
@@ -229,24 +237,25 @@ impl Desk {
         self.registered().await;
     }
 
-    /// Whether what is registered changed.
-    async fn call(&mut self, call: Call) -> bool {
-        match call {
-            Call::Register(name, window, path) => {
-                if !self.entries.has(&name) {
-                    // (Gone already: nothing is kept. If it goes after this answer, `Gone` comes after it.)
-                    let Ok(Ok(process)) = timeout(ANSWER, Process::behind(&self.conn, &name)).await else { return false };
-                    if !self.entries.has_room(&process) {
-                        return false;
-                    }
-                    self.entries.add(&name, process);
-                }
-                self.entries.register(&name, window, &path)
+    /// A connection's words of its windows.
+    async fn said(&mut self, name: &str, said: Said) {
+        if !self.entries.has(name) {
+            if said.values().all(Option::is_none) {
+                return;
             }
-            Call::Unregister(name, window) => self.entries.unregister(&name, window),
+            // (Gone already: nothing is kept. If it goes after this answer, `Gone` comes after it.)
+            let Ok(Ok(process)) = timeout(ANSWER, Process::behind(&self.conn, name)).await else { return };
+            if !self.entries.has_room(&process) {
+                return;
+            }
+            self.entries.add(name, process);
+        }
+        if self.entries.said(name, said) {
+            self.changed();
         }
     }
 
+    /// What is registered changed, and is told soon.
     fn changed(&mut self) {
         self.due.get_or_insert_with(|| Instant::now() + GATHER);
     }
