@@ -956,6 +956,9 @@ shares no build with the renderer.
     - `questions` (optional, needs `feed = yes`): the namespace of the layer surface of the piece's that
       shows the system's questions, on its feed (`src/questions.rs`, T1734); written as `launcher`, and a
       name of its own. One piece has it, as with the launcher.
+    - `memory` (optional, needs `feed = yes`): the namespace of the layer surface of the piece's that
+      asks the person about the apps that are paused when memory runs out (`src/paused.rs`, T1485);
+      written as `launcher`, and a name of its own. One piece has it, as with the launcher.
     - `ends` (optional, `yes` or `no`, default `no`; needs `feed = yes`): the piece may order on its
       feed, with a press on it, that the other windows be asked to close before a session ends
       (`{"end":"begins"}`, `{"end":"back"}`; `src/closing.rs`). `{"end":"later"}` takes the press
@@ -2186,6 +2189,9 @@ What a client can and cannot do today:
     one is up, with its app and the start's activation token, and says the person's answer, which
     counts only after their press on that surface and then makes that token good again. So what it
     can do to the person is to bring one waiting app forward after such a press (`src/questions.rs`).
+  - The piece with `memory` (one alone; T1485) is told which of the person's apps are paused as memory
+    runs out, and may order that some end or all go on, once for each press on that surface
+    (`docs/memory-line.md`). Nothing of it is told behind the lock.
   - Its limit: a piece runs as the person's user, so another process of the same user that can
     inspect it (ptrace, its descriptors under `/proc`) could read the feed through it, as it could
     the piece's display connection. What it tells, the app and title in front, is what a window's
@@ -2715,7 +2721,26 @@ What a client can and cannot do today:
     meanwhile.
   - What it asked for and has not read that is a descriptor of ours (a keymap, a format table)
     counts with what its process or app holds (`src/clients.rs`, `relieve`).
-- Floods. A client that never reads is disconnected when its store is full. What is kept for it:
+- Paused apps (`src/paused.rs`, T1485; step `paused`): when memory runs out the base's guard
+  (`os/memory-guard`) freezes the person's apps, and they read nothing until they go on. The guard
+  tells the compositor which units those are.
+  - While its unit is on that list an app is sent nothing that it did not ask for, so it is not
+    disconnected however long it stands. It has neither the pointer nor the keyboard; a window's
+    size, a word to close and its scale wait, and each goes once, as it is by then, as the app goes
+    on. In the check, after some 600 acts of the person's, that is 11 events. It is not called hung.
+  - Its last picture stays, and its windows are moved, put away and laid out as any.
+  - It is told of a release where a button was down, and of what the library sends every client
+    by itself: that a screen changed, came or went, or that a window is on another screen. Some
+    430 screens that come and go would fill its store.
+  - What it copied is an empty answer for the others until it goes on. The compositor keeps no
+    copy of its own.
+  - The guard's line is bounded: a message of 1 MiB, of it 512 units with names of 255 bytes. Its
+    end means that nothing is paused. It is opened again after 1 s, then more slowly, or as the
+    socket is made; a system with no such socket has no guard.
+  - The question to the person is one piece's of the shell. While it is seen, all else is under a
+    plain color and takes no press.
+- Floods. A client that never reads is disconnected when its store is full, and its windows go in
+  the same turn of the loop. What is kept for it:
   the store, 32 KiB at most, and the kernel's buffer (about 210 KiB as the kernel counts it); for
   an app's 512 connections, 16 MiB of store. Commits to surfaces that are not shown draw
   nothing, and a frame with nothing to draw is paced at the output's rate. What is not bounded:

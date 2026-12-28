@@ -243,16 +243,18 @@ fn app_of_unit(unit: &str) -> Option<String> {
     is_app_id(&id).then_some(id)
 }
 
-/// The app that the unit of who connected is named after, read when it connects;
-/// None too if the image has no such app. The process is held by a descriptor of
-/// the kernel's meanwhile: if it still runs after its number was used, the
-/// number was its own.
-pub fn app_by_unit(stream: &UnixStream, pid: libc::pid_t, places: &Places) -> Option<String> {
-    let group = places.group.clone().or_else(|| group_of(stream, pid))?;
-    app_of_group(&group).filter(|id| places.entries.join(format!("{id}.desktop")).is_file())
+/// The app that the unit of a control group is named after; None too if the image has no such app.
+pub fn app_by_unit(group: &str, places: &Places) -> Option<String> {
+    app_of_group(group).filter(|id| places.entries.join(format!("{id}.desktop")).is_file())
 }
 
-/// The control group of who connected, whose number is `pid`.
+/// The control group of who connects, whose number is `pid`, read when it does. The process is held
+/// by a descriptor of the kernel's meanwhile: if it still runs after its number was used, the number
+/// was its own.
+pub fn group_as_it_comes(stream: &UnixStream, pid: libc::pid_t, places: &Places) -> Option<String> {
+    places.group.clone().or_else(|| group_of(stream, pid))
+}
+
 fn group_of(stream: &UnixStream, pid: libc::pid_t) -> Option<String> {
     let process = process_of(stream)?;
     let mut text = String::new();
@@ -476,7 +478,8 @@ impl Comp {
         // On any of the screens.
         let is_seen = |s: &WlSurface, states: &SurfaceData| surface_primary_scanout_output(s, states).is_some_and(|on| self.space.outputs().any(|o| *o == on));
         let mut look = |s: &WlSurface, states: &SurfaceData| match self.awake.keepers.get(&s.id()) {
-            Some(who) if is_seen(s, states) => match who {
+            // (An app that is paused shows nothing new.)
+            Some(who) if is_seen(s, states) && !crate::paused::is_paused(s) => match who {
                 Who::Desktop => desktop = true,
                 Who::App(id) => apps.push(id.clone()),
             },
@@ -493,7 +496,8 @@ impl Comp {
         let asks: HashSet<&str> = self.awake.asks.values().map(|(_, app)| app.as_str()).collect();
         for w in self.windows_in_sight().filter(|_| !asks.is_empty()) {
             let Some(client) = w.toplevel().and_then(|t| t.wl_surface().client()) else { continue };
-            let Some(id) = client.get_data::<ClientState>().and_then(id_of).filter(|id| asks.contains(id)) else { continue };
+            let data = client.get_data::<ClientState>().filter(|d| !d.paused.load(Ordering::Relaxed));
+            let Some(id) = data.and_then(id_of).filter(|id| asks.contains(id)) else { continue };
             let mut seen = false;
             w.with_surfaces(|s, states| seen |= is_seen(s, states));
             if seen {

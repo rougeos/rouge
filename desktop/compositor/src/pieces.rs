@@ -137,6 +137,10 @@ pub struct Decl {
     /// is the namespace of the layer surface of its that shows them (questions.rs; T1734). Needs
     /// `feed = yes`.
     pub questions: Option<String>,
+    /// `memory = com.example.Shell.memory`: the piece asks the person about the apps that are paused as
+    /// memory runs out, and this is the namespace of the layer surface of its that does (paused.rs;
+    /// T1485). Needs `feed = yes`.
+    pub memory: Option<String>,
     /// `ends = yes`: the piece may order on its feed that the other windows be
     /// asked to close before a session ends (closing.rs).
     pub ends: bool,
@@ -164,8 +168,8 @@ pub fn parse_text(text: &str) -> Result<Option<Decl>, String> {
     if text.chars().all(|c| is_blank(c) || c == '\n') {
         return Ok(None);
     }
-    let (mut command, mut order, mut reserves, mut shows, mut feed, mut keys, mut awake, mut apps, mut restores, mut app_menus, mut may_lock, mut launcher, mut switcher, mut words, mut area, mut questions, mut menu, mut lock, mut ends, mut zones, mut dock) =
-        (None, None, None, None, None, None, None, None, None, None, None, None, None, None, None, None, None, None, None, None, None);
+    let (mut command, mut order, mut reserves, mut shows, mut feed, mut keys, mut awake, mut apps, mut restores, mut app_menus, mut may_lock, mut launcher, mut switcher, mut words, mut area, mut questions, mut menu, mut lock, mut ends, mut zones, mut dock, mut memory) =
+        (None, None, None, None, None, None, None, None, None, None, None, None, None, None, None, None, None, None, None, None, None, None);
     for (n, line) in text.split('\n').enumerate() {
         let line = line.trim_matches(is_blank);
         if line.is_empty() || line.starts_with('#') {
@@ -194,6 +198,7 @@ pub fn parse_text(text: &str) -> Result<Option<Decl>, String> {
             "dock" => &mut dock,
             "area" => &mut area,
             "questions" => &mut questions,
+            "memory" => &mut memory,
             "menu" => &mut menu,
             "ends" => &mut ends,
             "lock" => &mut lock,
@@ -351,6 +356,15 @@ pub fn parse_text(text: &str) -> Result<Option<Decl>, String> {
             return Err("`words` is a surface of its own, so it needs its own name".into());
         }
     }
+    if let Some(m) = &memory {
+        check_namespace("memory", m)?;
+        if !feed || !shows {
+            return Err("`memory` names a surface of the piece's and is told on the feed, so it needs `feed = yes` and not `shows = no`".into());
+        }
+        if [&launcher, &switcher, &area, &questions, &menu, &dock, &words].into_iter().any(|other| other.as_ref() == Some(m)) {
+            return Err("`memory` is a surface of its own, so it needs its own name".into());
+        }
+    }
     let lock = match lock.as_deref() {
         None | Some("no") => false,
         Some("yes") => true,
@@ -377,7 +391,7 @@ pub fn parse_text(text: &str) -> Result<Option<Decl>, String> {
             return Err("`menu`, `launcher`, `switcher` and `area` are different surfaces, so they need different names".into());
         }
     }
-    Ok(Some(Decl { order, argv, reserves, zones, shows, feed, keys, awake, apps, restores, app_menus, may_lock, launcher, switcher, words, dock, area, questions, menu, lock, ends }))
+    Ok(Some(Decl { order, argv, reserves, zones, shows, feed, keys, awake, apps, restores, app_menus, may_lock, launcher, switcher, words, dock, area, questions, memory, menu, lock, ends }))
 }
 
 /// The program, resolved and checked; the resolved path is what runs.
@@ -611,6 +625,9 @@ pub fn read(folders: &[PathBuf], strict: bool) -> Vec<ShellProc> {
     for name in one_with(|d| &mut d.questions, &mut list) {
         tracing::warn!("shell piece `{name}`: `questions` refused, an earlier piece has it; it starts without");
     }
+    for name in one_with(|d| &mut d.memory, &mut list) {
+        tracing::warn!("shell piece `{name}`: `memory` refused, an earlier piece has it; it starts without");
+    }
     // Without the lock it would lay its locked screen over the desktop.
     for refused in one_with(|d| &mut d.lock, &mut list) {
         tracing::warn!("shell piece `{refused}`: `lock = yes` refused, an earlier piece has it; it is not started");
@@ -650,7 +667,7 @@ mod tests {
     }
 
     fn decl(order: u32, argv: &[&str]) -> Option<Decl> {
-        Some(Decl { order, argv: argv.iter().map(|a| a.to_string()).collect(), reserves: false, zones: Vec::new(), shows: true, feed: false, keys: false, awake: false, apps: false, restores: false, app_menus: false, may_lock: false, launcher: None, switcher: None, words: None, dock: None, area: None, questions: None, menu: None, lock: false, ends: false })
+        Some(Decl { order, argv: argv.iter().map(|a| a.to_string()).collect(), reserves: false, zones: Vec::new(), shows: true, feed: false, keys: false, awake: false, apps: false, restores: false, app_menus: false, may_lock: false, launcher: None, switcher: None, words: None, dock: None, area: None, questions: None, memory: None, menu: None, lock: false, ends: false })
     }
 
     #[test]
@@ -807,6 +824,19 @@ mod tests {
     }
 
     #[test]
+    fn memory_is_a_namespace_of_its_own_and_needs_the_feed() {
+        // T1485.
+        let d = parse_text("command = /a\nfeed = yes\nmemory = com.example.Shell.memory\n").unwrap().unwrap();
+        assert_eq!(d.memory.as_deref(), Some("com.example.Shell.memory"));
+        let needs = "`memory` names a surface of the piece's and is told on the feed, so it needs `feed = yes` and not `shows = no`";
+        assert_eq!(parse_text("command = /a\nmemory = a\n").unwrap_err(), needs);
+        assert_eq!(parse_text("command = /a\nfeed = yes\nshows = no\nmemory = a\n").unwrap_err(), needs);
+        for other in ["launcher", "switcher", "area", "questions", "menu", "dock", "words"] {
+            assert_eq!(parse_text(&format!("command = /a\nfeed = yes\nmemory = a\n{other} = a\n")).unwrap_err(), "`memory` is a surface of its own, so it needs its own name", "{other}");
+        }
+    }
+
+    #[test]
     fn the_piece_of_the_locked_screen_is_told_of_nothing_else() {
         // T2218.
         assert!(parse_text("command = /a\nlock = yes\n").unwrap().unwrap().lock);
@@ -823,7 +853,7 @@ mod tests {
 
     #[test]
     fn only_the_first_piece_that_asks_has_the_keys() {
-        let keyed = |order| Decl { order, argv: vec!["/a".into()], reserves: false, zones: Vec::new(), shows: true, feed: true, keys: true, awake: order != 10, apps: order != 20, restores: order != 10, app_menus: order != 20, may_lock: order > 20, launcher: (order > 20).then(|| "a.b".into()), switcher: None, words: None, dock: (order != 10).then(|| "a.d".into()), area: (order != 10).then(|| "a.c".into()), questions: None, menu: None, lock: order > 10, ends: false };
+        let keyed = |order| Decl { order, argv: vec!["/a".into()], reserves: false, zones: Vec::new(), shows: true, feed: true, keys: true, awake: order != 10, apps: order != 20, restores: order != 10, app_menus: order != 20, may_lock: order > 20, launcher: (order > 20).then(|| "a.b".into()), switcher: None, words: None, dock: (order != 10).then(|| "a.d".into()), area: (order != 10).then(|| "a.c".into()), questions: None, memory: None, menu: None, lock: order > 10, ends: false };
         let mut list = vec![(10, "bar".to_string(), keyed(10)), (20, "plain".to_string(), Decl { keys: false, ..keyed(20) }), (30, "late".to_string(), keyed(30)), (40, "later".to_string(), keyed(40))];
         assert_eq!(one_with(|d| &mut d.keys, &mut list), ["late", "later"]);
         assert_eq!(list.iter().map(|(_, _, d)| d.keys).collect::<Vec<_>>(), [true, false, false, false]);
