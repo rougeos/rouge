@@ -7,6 +7,7 @@ import { Column, CrossFade } from "@rouge-kit/components";
 import { tiwi } from "@rouge-kit/style";
 import type { LockState } from "./lockLine.ts";
 import type { LockedPerson } from "./usePerson.ts";
+import { PERSON_FADE_MS, usePersonFade } from "./usePersonFade.ts";
 import { useSlowCheck } from "./useSlowCheck.ts";
 import { useWait } from "./useWait.ts";
 
@@ -86,6 +87,7 @@ export const LockPassword: FC<LockPasswordProps> = props => {
   const isChecking = check === "checking";
   const { left } = useWait(until, !isResting);
   const { isSlow } = useSlowCheck(isChecking && !isResting);
+  const { restKey, fadeKey } = usePersonFade(user, typed);
   const isCapsLock = check === "ready" && isCapsLockOn;
   // While a wait runs its time is said, also while something is typed: the recovery key is taken then too.
   const message = signIn?.isStarting ? t`Signing in…`
@@ -102,7 +104,7 @@ export const LockPassword: FC<LockPasswordProps> = props => {
   return (
     <>
       <Across role="none" style={{ abs: [0, top, 0, null] }}>
-        <CrossFade contentKey={user} duration={300} testID="lock-person">
+        <CrossFade key={restKey} contentKey={fadeKey} duration={PERSON_FADE_MS} testID="lock-person">
           <LockPerson name={name} color={color} size={AVATAR} />
         </CrossFade>
       </Across>

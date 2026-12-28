@@ -13,6 +13,7 @@ account service and that a choice of the program's counts only after a press; th
 - while everybody is being signed out there is no field;
 - the longest name there can be, of characters that take two units of a text, stays on its line;
 - the arrows and a press on a picture choose; a press beside one, or on the number of the others, does not;
+- another choice while the large name crosses takes the arriving one's place, and a letter ends the crossing;
 - a thousand people are drawn, also while somebody types; the longest list that the service can make is more
   than the program's socket takes, and has the cover (lock-line.md): signing in works there too;
 - it needs no session bus and nothing in the home folder; it leaves nothing there but the caches of what draws,
@@ -24,7 +25,7 @@ the locked screen's check (lock.py). Linux:
     python3 apps/lock/test/signIn.py
 
 Each check prints PASS or FAIL with what it saw; the exit status is the number of failures."""
-import contextlib, json, os, shutil, signal, socket, sys, tempfile, threading, time
+import contextlib, json, os, re, shutil, signal, socket, sys, tempfile, threading, time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 KIT = os.path.abspath(os.path.join(HERE, "..", "..", ".."))
@@ -215,6 +216,32 @@ def run(work):
                 return all(k in last and last[k] == v for k, v in want.items())
         return bool(wait_for(look_again, within, 0.03)), last
 
+    def crossings():
+        """How often the large person has crossed to another since they were last drawn at rest (crossFade.tsx numbers its layers)."""
+        return int(re.search(r'"lock-person-([0-9]+)"', json.dumps(inspect.call("nodes")))[1])
+
+    def leaving():
+        """Whether one who is not chosen any more is still drawn large."""
+        return any(e.get("exiting") and str(e["id"]).startswith("lock-person-") for e in inspect.call("unsettled"))
+
+    def while_it_crosses(code, back):
+        """An arrow, and once that is drawn the key `code`: how many crossings there were before and in the end, and whether
+        somebody was leaving after each of the two. Only a try that was shorter than the fade says anything; `back` undoes one."""
+        took = []
+        for _ in range(10):
+            time.sleep(0.4)
+            was, seen, t0 = crossings(), [], time.monotonic()
+            for key in (RIGHT, code):
+                keys(key)
+                wait_for(is_seen, 5, 0.002)
+                seen.append(leaving())
+            took.append(round(time.monotonic() - t0, 3))
+            if took[-1] < 0.3:
+                time.sleep(0.4)
+                return {"crossings": [was, crossings()], "leaving": seen, "took": took}
+            keys(*back)
+        return {"took": took}
+
     def box(id):
         x, y, w, h = (find(inspect.tree(), id) or {"bounds": (0, 0, 0, 0)})["bounds"]
         assert w >= 8 and h >= 8 and x >= 0 and y >= 0 and x + w <= W and y + h <= H, f"{id} is not on the screen: {x, y, w, h}"
@@ -313,6 +340,19 @@ def run(work):
         check("sign-in.the-arrows-choose", mei[0] and tom[0] and ann[0], {"right": mei[1], "right again": tom[1], "back": ann[1]})
         check("sign-in.says-that-not-everything-was-saved", *unsaved)
 
+        # Two choices in one fade (usePersonFade.ts), and a letter in one.
+        two = while_it_crosses(RIGHT, (LEFT, LEFT))
+        ok, saw = says(chosen=[TOM], person=[TOM[0].upper(), TOM])
+        keys(LEFT, LEFT)
+        letter = while_it_crosses(KEYS["a"], (ESCAPE, LEFT))
+        if "crossings" in two and "crossings" in letter:
+            check("sign-in.a-choice-and-a-letter-while-the-name-crosses", ok and two["crossings"][1] == two["crossings"][0] + 1 and letter["crossings"][1] == 0 and letter["leaving"] == [True, False],
+                  {"two choices": two, "a letter": letter, "says": saw})
+        else:
+            print(f"UNJUDGED sign-in.a-choice-and-a-letter-while-the-name-crosses: no try was shorter than the fade: {two, letter}", flush=True)
+        keys(ESCAPE, LEFT)
+        says(chosen=[ANN], line="")
+
         # A press on a person, with something typed; and presses that are on nobody.
         typed("ab")
         press(f"lock-other-{TOM}")
@@ -384,7 +424,6 @@ def run(work):
         accounts.people = [*EVERYONE, *(someone(f"person{c}") for c in "abcd")]
         says(more="3 more people")
         keys(*[RIGHT] * 5)
-        # (The person crosses to the last one chosen once the fade that runs is over: crossFade.tsx.)
         ok, saw = says(chosen=["personc"], more="3 more people", row=[*row, "Personc Ordinary"], person=["PO", "Personc Ordinary"], field="Password for Personc Ordinary")
         picture("many")
         press("lock-others-more")
