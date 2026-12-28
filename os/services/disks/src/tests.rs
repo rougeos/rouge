@@ -69,6 +69,8 @@ struct Fake {
     world: RefCell<World>,
     changed: Notify,
     began: Instant,
+    /// How often the disks were asked for.
+    looks: std::cell::Cell<u32>,
 }
 
 impl Fake {
@@ -98,6 +100,7 @@ impl Base for Rc<Fake> {
 
     async fn disks(&self) -> Result<Vec<base::Disk>, Fault> {
         let world = self.world.borrow();
+        self.looks.set(self.looks.get() + 1);
         if world.is_lost { Err(Fault::Lost("a test".into())) } else { Ok(world.disks.clone()) }
     }
 
@@ -284,6 +287,7 @@ fn stick(seq: u64, device: &str, labels: &[&str]) -> base::Disk {
         switch: Some(device.into()),
         tray: None,
         is_machines: false,
+        is_whole: true,
         volumes: labels.iter().enumerate().map(volume).collect(),
     }
 }
@@ -299,7 +303,7 @@ impl Trial {
         let person = |uid, name: &str| Person { uid, name: name.into() };
         let people = People { signed_in: vec![person(ANN, "ann"), person(BOB, "bob")], at_screen: Some(ANN), ..People::default() };
         let world = World { disks, people, event: 1, kept: Some(Records::default()), ..World::default() };
-        Trial::start(Rc::new(Fake { world: RefCell::new(world), changed: Notify::new(), began: Instant::now() }))
+        Trial::start(Rc::new(Fake { world: RefCell::new(world), changed: Notify::new(), began: Instant::now(), looks: Default::default() }))
     }
 
     /// The service starts, on a computer that is as it is.
@@ -822,6 +826,74 @@ fn a_sign_out_that_cannot_close() {
         sleep(Duration::from_secs(60)).await;
         assert_eq!(t.done(), Vec::<String>::new());
         assert_eq!(t.states(ANN), [VolumeState::Open]);
+    });
+}
+
+/// A disk is there a moment before its partitions are.
+#[test]
+fn a_disk_whose_partitions_are_still_to_come() {
+    // The same disk before any of them: as if nothing on it could be read.
+    let early = |disk: &base::Disk| {
+        let whole = Volume { place: 0, path: disk.device.clone(), name: None, file_system: None, content: Content::Unreadable, ..disk.volumes[0].clone() };
+        base::Disk { is_whole: false, volumes: vec![whole], ..disk.clone() }
+    };
+    let is = |t: &Trial| t.file(ANN).disks.iter().map(|d| (d.attachment.clone(), d.volumes.iter().map(|v| v.state).collect::<Vec<_>>())).collect::<Vec<_>>();
+    let said = |t: &Trial, seq: u64, state| assert_eq!(is(t), [(format!("boot-{seq}"), vec![state])], "{seq}");
+    let disk = stick(41, "sda", &["HOLIDAY"]);
+    trial(|| async {
+        // It is not there before all of it is known.
+        let t = Trial::new(vec![early(&disk)]);
+        t.change(|_| {}).await;
+        assert_eq!(is(&t), []);
+        assert_eq!((t.open(ANN, "boot-41-p1").await, t.eject(ANN, "boot-41").await), (refused(Refused::Gone), refused(Refused::Gone)));
+        t.change(|w| w.disks = vec![disk.clone()]).await;
+        said(&t, 41, VolumeState::Closed);
+
+        // Looked for once more: it stays as it was, and so does its number.
+        let before = t.file(ANN);
+        t.change(|w| w.disks = vec![early(&disk)]).await;
+        assert_eq!(t.file(ANN), before);
+        t.change(|w| w.disks = vec![disk.clone()]).await;
+        assert_eq!(t.file(ANN), before);
+
+        // Taken out in that moment: nobody has seen it.
+        t.change(|w| w.disks = vec![early(&stick(42, "sda", &["MORE"]))]).await;
+        let vanished = t.file(ANN).vanished.len();
+        t.change(|w| w.disks.clear()).await;
+        assert_eq!((is(&t), t.file(ANN).vanished.len()), (vec![], vanished));
+
+        // They do not come, and nothing tells that: it is said all the same.
+        t.change(|w| w.disks = vec![early(&stick(43, "sda", &["MORE"]))]).await;
+        sleep(PARTS - Duration::from_millis(500)).await;
+        assert_eq!(is(&t), []);
+        sleep(READ_AGAIN + Duration::from_millis(500)).await;
+        said(&t, 43, VolumeState::NotReadable);
+        // And not taken back.
+        t.change(|_| {}).await;
+        said(&t, 43, VolumeState::NotReadable);
+        let looks = t.fake.looks.get();
+        sleep(PARTS * 4).await;
+        assert_eq!(t.fake.looks.get(), looks, "nor asked for ever");
+
+        // With nothing on it that anybody can read, there is nothing to wait for.
+        t.change(|w| w.disks = vec![base::Disk { is_whole: true, ..early(&stick(44, "sda", &["MORE"])) }]).await;
+        said(&t, 44, VolumeState::NotReadable);
+    });
+    trial(|| async {
+        // In use, it is shown as it is: found open by a new process, and later.
+        let t = Trial::new(vec![disk.clone()]);
+        opened(t.open(ANN, "boot-41-p1").await);
+        t.change(|w| w.disks[0].is_whole = false).await;
+        let t = Trial::start(t.fake.clone());
+        t.change(|_| {}).await;
+        said(&t, 41, VolumeState::Open);
+        t.fake.volume("sda1", |v| v.mount.as_mut().unwrap().is_read_only = true);
+        t.change(|_| {}).await;
+        assert_eq!(t.file(ANN).disks[0].volumes[0].read_only, Some(ReadOnly::Fault));
+        // Closed by somebody else meanwhile.
+        t.fake.volume("sda1", |v| v.mount = None);
+        t.change(|_| {}).await;
+        said(&t, 41, VolumeState::Closed);
     });
 }
 

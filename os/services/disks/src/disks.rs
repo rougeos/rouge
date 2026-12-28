@@ -37,6 +37,9 @@ const LEFT_AGAIN: Duration = Duration::from_secs(3);
 /// something under way tries.
 const READ_AGAIN: Duration = Duration::from_secs(1);
 const READS: usize = 20;
+/// How long a disk's partitions are waited for, before the disk is shown as it
+/// is known.
+const PARTS: Duration = Duration::from_secs(5);
 /// How often a closing says that it moves.
 const MOVES: Duration = Duration::from_secs(1);
 /// How often an open volume is asked whether it can still be written to: no
@@ -157,6 +160,8 @@ struct Inner {
     disks: Vec<Disk>,
     /// Switched off, and not gone from the list yet.
     over: BTreeSet<u64>,
+    /// Those of which not every partition is known, and since when.
+    partial: BTreeMap<u64, Instant>,
     files: BTreeMap<u32, File>,
     /// The last time the computer was seen going to sleep or coming from it.
     woke: Option<Instant>,
@@ -184,6 +189,12 @@ impl Inner {
     /// Of all volumes.
     fn find(&self, volume: &str) -> Option<(&Disk, u32)> {
         self.disks.iter().find_map(|d| Some((d, d.place(volume)?)))
+    }
+
+    /// Its partitions are still to come, and nothing of it is in use. What could be
+    /// said of it now, such as that nothing on it can be read, may not be so.
+    fn is_early(&self, at: &base::Disk) -> bool {
+        self.partial.get(&at.seq).is_some_and(|since| since.elapsed() < PARTS) && at.volumes.iter().all(|v| v.mount.is_none())
     }
 
     /// Its person has signed out, with something open.
@@ -243,6 +254,7 @@ impl<B: Base> Disks<B> {
             people: People::default(),
             disks: Vec::new(),
             over: BTreeSet::new(),
+            partial: BTreeMap::new(),
             files: BTreeMap::new(),
             woke: None,
             records: remembered.clone().unwrap_or_else(Records::not_known),
@@ -269,8 +281,8 @@ impl<B: Base> Disks<B> {
                 self.look().await;
                 look_at = None;
             }
-            // Whoever looked last.
-            if !self.inner().is_known {
+            // Whoever looked last. No event tells that a partition will not come.
+            if !self.inner().is_known || self.inner().partial.values().any(|since| since.elapsed() < PARTS) {
                 look_at.get_or_insert(Instant::now() + READ_AGAIN);
             }
             let is_closing = self.inner().disks.iter().any(|d| d.under.is_some() || d.leaving.is_some());
@@ -368,9 +380,20 @@ impl<B: Base> Disks<B> {
                 self.vanish(inner, &disk);
             }
         }
+        inner.partial.retain(|seq, _| seen.iter().any(|d| d.seq == *seq && !d.is_whole));
         for at in seen {
+            if !at.is_whole {
+                inner.partial.entry(at.seq).or_insert_with(Instant::now);
+            }
+            let is_early = inner.is_early(&at);
             if let Some(disk) = inner.disks.iter_mut().find(|d| d.at.seq == at.seq) {
-                disk.at = at;
+                // It stays as it was.
+                if !is_early || !disk.open.is_empty() {
+                    disk.at = at;
+                }
+                continue;
+            }
+            if is_early {
                 continue;
             }
             // The process before this one may have opened it for writing, and it has

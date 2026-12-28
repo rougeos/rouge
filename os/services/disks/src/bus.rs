@@ -156,6 +156,8 @@ pub fn disks(objects: &Objects, of: &Device, mounts: &[Mounted]) -> Vec<Disk> {
             volumes.extend(volume(path, object, block, 0));
         }
 
+        let is_known = |part: &String| all(PARTITION).any(|(_, o, _)| o.get(BLOCK).and_then(device).as_ref() == Some(part));
+        let is_whole = of.partitions(&name).iter().all(is_known);
         let kind = kind(&name, drive_of, of.is_removable(&name));
         // A disk is switched off only if no other one would go with it, such as
         // another card in the same reader.
@@ -173,6 +175,7 @@ pub fn disks(objects: &Objects, of: &Device, mounts: &[Mounted]) -> Vec<Disk> {
             switch: drive_path.clone().filter(|d| matches!(kind, Kind::Stick | Kind::Disk) && can("CanPowerOff") && is_alone(d)),
             tray: drive_path.filter(|_| kind == Kind::Optical && can("Ejectable")),
             is_machines,
+            is_whole,
             volumes,
         });
     }
@@ -514,6 +517,28 @@ mod tests {
         assert_eq!(is(&all[0]), (Some("SanDisk Ultra".into()), Kind::Stick, vec![(0, Content::Files)], true));
         assert_eq!(is(&all[1]), (Some("SanDisk Card".into()), Kind::Card, vec![(0, Content::Unreadable)], false));
         assert_eq!(is(&all[2]), (None, Kind::Stick, vec![(0, Content::Unreadable)], false));
+    }
+
+    /// The kernel has its partitions at once, and udisks one after the other.
+    #[test]
+    fn a_disk_whose_parts_are_still_to_come() {
+        let mut list = List::new("parts");
+        list.drive("a", "Cruzer Blade", "", &[]);
+        list.block("sda", 0, "a", "", "");
+        list.seq("sda", 0, 41, true);
+        for part in ["sda1", "sda2"] {
+            let folder = list.device.sys.join("class/block/sda").join(part);
+            fs::create_dir_all(&folder).unwrap();
+            fs::write(folder.join("partition"), "1").unwrap();
+        }
+        let is = |list: &List| list.read(&[]).iter().map(|d| (d.is_whole, d.volumes.iter().map(|v| v.place).collect::<Vec<_>>())).collect::<Vec<_>>();
+        assert_eq!(is(&list), [(false, vec![0])]);
+        list.block("sda1", 1, "a", "filesystem", "efi");
+        list.part("sda1", "sda", 1);
+        assert_eq!(is(&list), [(false, vec![0])], "one that is not shown is known too");
+        list.block("sda2", 2, "a", "filesystem", "exfat");
+        list.part("sda2", "sda", 2);
+        assert_eq!(is(&list), [(true, vec![2])]);
     }
 
     #[test]
