@@ -37,6 +37,10 @@ The owner told Apps on 2026-12-22 (T118) to keep advancing whatever is independe
 
 The owner reiterated this for Apps on 2026-12-23 (T118). Before an assignment finishes, identify the next piece in the Apps plan that can proceed. When a review or dependency holds a change, move on to that work. If the queue really is empty, ask the owner for more work in Tasks.
 
+The lead coordinator clarified this on 2026-12-27 (T2286). Prioritize workflows on the installed system. Keep a related fix, its checks on both architectures and the handoff in the same task. Group related Apps changes on one branch per Kit landing cycle. When a real dependency blocks the work, record it and wait for the event that unblocks it. Do not create simulated trials to keep agents busy.
+
+When an Apps assignment ends, unregister its temporary mailbox with `agentcom unregister` and use `tools/folders remove` for its finished worktree. Preserve work in progress, unmerged changes and previews still in use.
+
 For Apps, put major architecture choices in the owner’s Tasks inbox before committing to a design. The owner specifically named thumbnail storage (T636) and folder view settings (T637) in T118 on 2026-12-23. Ask with `tools/task ask` and keep the independent work moving.
 
 ### Checking that a listener wakes its session
@@ -55,7 +59,7 @@ In T580 two messages arrived 15 seconds apart. The coordinator read both in hist
 
 The Apps backup also reads the coordinator’s mailbox history every five seconds. A listener can finish and restart between those checks. The backup sends the coordinator the new incoming IDs together, even when the listener is already back. It skips outgoing messages to other agents. During a continuing outage it repeats the alert after 15 seconds and again a minute later. New deliveries and task replies still wake the coordinator independently.
 
-For T118 the backup also checks `tools/task status --area apps --json` every two and a half minutes. If no implementation work has been active for five minutes, it wakes the coordinator once to pick up the next assignment. A blocked task, an owner review, a fully checked task or a coordinator’s planning task does not count as active implementation. The check rearms when work resumes. A failed status read tells us nothing about the queue.
+The Apps backup watches the board, design replies and mailbox, including missing subscriptions. The lead coordinator retired the five-minute idle reminder on 2026-12-27 (T2286). Idle implementation alone does not wake the coordinator.
 
 Test with an isolated board and separate listener state. Check that a reply starts a turn on an idle recipient, that the recipient reads the reply and records its action, and that a second reply also gets through. Include two replies close together and a reply while the primary listener is down. Never write simulated owner replies to the project board.
 

@@ -4,6 +4,8 @@ Start with the parts that other apps need to work. A risk of losing a document t
 
 Follow the [lead coordinator’s authority](../agents/coordinators.md#lead-coordinator) for priorities and approvals (T2284). Apps handles the review, verification and landing of its changes.
 
+T2286 refocuses the plan on installed workflows. Group related changes for Kit, review completed assignments and retain the board and mailbox watches for real events.
+
 T1453 checked both image recipes and the current source. Files opens the read-only Home browser. The other apps below are still in development. A controller working with an installed service is one step toward a running window.
 
 ## 26 December review (T1625)

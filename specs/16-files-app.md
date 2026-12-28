@@ -53,7 +53,9 @@ OS assigns each disk and volume a number. When names match, the design shows bot
 
 On `closing`, stop new work and release idle handles across windows and dialogs immediately. The service allows about a second before checking what still holds the disk. Leave active writes alone. A slow lookup may still be finishing after its reader has been retired. Closing a local cache cannot establish that eject succeeded.
 
-Check the current system state after a reply or lost connection. Only `done` for that eject confirms that the disk can be removed, including a reader that remains powered. If the result is `busy`, some volumes may already be closed. Read the remaining volumes and their access rights again.
+Check the current system state after a reply or lost connection. A successful eject can leave a reader powered and ready to open again. Before drawing a removal notice and on each new reading, require `canBeTakenOut(state, attachment)` to return the notice’s exact eject number. Withdraw the notice in every window when Files asks to open that disk or eject it again, or when the reading becomes unavailable. Announce each eligible result once across the windows (T2282).
+
+If the result is `busy`, some volumes may already be closed. Read the remaining volumes and their access rights again. For each new selection, get a fresh signal from `opened.untilClosing()` before awaiting `holdEntries`. The previous signal stays aborted even when the opening number survives. Release the selection and close any folder owned by that request on every exit, including a refusal while acquiring the selection (T2283).
 
 **Proposed service update (T2034, T2203, T2238).** Before Eject, remember the current eject number for that attachment. Once `closing` appears, eject continues even if the connection closes. The connection limit and the limit on outstanding requests are separate. Two windows and a chooser can encounter three different outcomes.
 
@@ -63,7 +65,7 @@ Check the current system state after a reply or lost connection. Only `done` for
 | `NotEjected` with reason `busy` and an eject number | The system tried to eject the disk. Some volumes were still held. Check the current list before identifying them because other volumes may have closed. |
 | `NotKnown` or no reply | The outcome is uncertain. A connection may close before a request starts or while an eject continues. Read the current list before offering another action. |
 
-For a lost Open reply, check the volume and its opening. For a lost Eject reply, look for a pending eject or a newer result for the same attachment. A newer number describes the disk and cannot identify which window asked. An earlier success cannot confirm this eject. The service clears `ejected` and `vanished` when it restarts. If the evidence is missing, keep the outcome unknown.
+For a lost Open reply, check the volume and its opening. For a lost Eject reply, look for a pending eject or a newer result for the same attachment. Even when a reply arrives, Kit can return a later result for that attachment. Its number describes the disk and cannot identify which window asked. An earlier success cannot confirm this eject. The service clears `ejected` and `vanished` when it restarts. If the evidence is missing, keep the outcome unknown.
 
 A refusal with reason `closing` can mean the system is shutting down or restarting. For Open it can also mean the disk is being ejected. An Open request still in the queue when it expires or its caller disappears will never start. Check the current state for an opening already in progress.
 
@@ -77,6 +79,7 @@ The proposed system interface marks a removal during sleep with `during_sleep`. 
 
 **Trials with simulated disks.** Check these cases again on disposable media before enabling disk operations.
 
+- In T2282 both windows withdrew the old removal notice when a powered reader reopened. In another case both saw a failure. The person reopened the volume and ejected it successfully before Kit received the earlier reply. Both calls returned the newer success number. A window started after the retry could no longer see the failure. Keep a copy’s own result separate from current advice about the disk.
 - In T2272 two windows shared the same warning in either event order. A window that saw the failure could keep it even if only the disappearance remained in the history. A new reader with only the older `no` could infer neither failure nor success. A replacement with the same name inherited no warning.
 - In T2269 Files missed an eject and a reopening. Reopening A in one example and B in the other left identical final reports after B ejected successfully and A failed after sleep. Only one failure closed the opening used for the original copy to A. The disk warning belongs to A in both cases. Even knowing which opening closed cannot establish that a particular file was lost.
 - In T2237 two disks had the same name and the same destination path. After two restarts Files still had both copy results and repeated neither copy. The saved requests could not tell which disk had unconfirmed writes after sleep. In the trial, linking the request and attempt to the attachment, volume and opening, then to the eject observed as that opening closed, identified one affected copy. The final disk report omits the opening. If that link is missing, report the disk outcome separately. A later successful eject can allow removal without verifying the earlier copy. Whether to save such a link, and for how long, remains open.
