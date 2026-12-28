@@ -14,7 +14,7 @@ use std::{
         Arc,
         atomic::{AtomicBool, Ordering},
     },
-    time::Instant,
+    time::{Duration, Instant},
 };
 
 use smithay::reexports::wayland_server::backend::ObjectId;
@@ -365,6 +365,8 @@ pub struct Comp {
     /// (xdg_popup.grab). A client's entries go when the keyboard focus moves
     /// to another client.
     pub recent_input: VecDeque<(Serial, ClientId)>,
+    /// The bar whose menu was closed by its app last, and when (`menu_followed`).
+    pub menu_left: Option<(WlSurface, Instant)>,
     /// The serial each key's press was sent with, by its code, until it is
     /// let go; and of the last releases, (the release's serial, its
     /// press's). For a popup grab alone (`popup_grab_allowed`): GTK names a
@@ -670,6 +672,7 @@ impl Comp {
             away_timer: None,
             last_press: None,
             recent_input: VecDeque::new(),
+            menu_left: None,
             key_presses: HashMap::new(),
             key_releases: VecDeque::new(),
             activation,
@@ -1468,7 +1471,8 @@ impl Comp {
     /// layer surface), the serial is that of a key or button press this
     /// client was sent since it last got the keyboard, or of the release of
     /// such a key (`pressed_as`), and the client has the
-    /// keyboard or the pointer now; or the client already holds the popup
+    /// keyboard or the pointer now, or what it opens follows a bar's menu
+    /// (`menu_followed`); or the client already holds the popup
     /// grab (a nested menu). Neither the pointer nor the keyboard may be
     /// grabbed by anything else: a client can have the focus of a keyboard
     /// that something else holds, and that gives it no menu (T890). While the
@@ -1499,8 +1503,7 @@ impl Comp {
             return Err("the serial is not of an input event sent to this client");
         }
         // And the client has the input now, not only a moment ago.
-        let has = |f: Option<WlSurface>| f.and_then(|f| f.client()).is_some_and(|c| c.id() == client);
-        if !(holds_grab || has(keyboard.current_focus()) || has(pointer.current_focus().map(|f| f.0))) {
+        if !(holds_grab || self.has_input(&client) || self.menu_followed(&root, &client)) {
             return Err("the client has neither the keyboard nor the pointer");
         }
         if keyboard.is_grabbed() && !(holds_grab || keyboard.has_grab(serial)) {
@@ -1510,6 +1513,40 @@ impl Comp {
             return Err("the pointer is grabbed");
         }
         Ok(())
+    }
+
+    /// Whether the keyboard or the pointer is on a surface of `client`'s.
+    fn has_input(&self, client: &ClientId) -> bool {
+        let keyboard = self.seat.get_keyboard().unwrap().current_focus();
+        let pointer = self.seat.get_pointer().unwrap().current_focus().map(|f| f.0);
+        [keyboard, pointer].into_iter().flatten().any(|f| f.client().is_some_and(|c| c.id() == *client))
+    }
+
+    /// Whether a popup of `root`'s follows a menu of that bar: what the person chose in the menu asks
+    /// them something (a network's password). A bar never takes the keyboard, so with its menu closed
+    /// its client has nothing, unless the pointer happens to be on it (T2389). Only while the press
+    /// that chose is the person's last one and gave nothing else, for `MENU_FOLLOWED` after the menu
+    /// closed, and never past a surface that holds the keyboard.
+    fn menu_followed(&self, root: &WlSurface, client: &ClientId) -> bool {
+        self.menu_left.as_ref().is_some_and(|(bar, at)| bar == root && at.elapsed() < MENU_FOLLOWED)
+            && self.activation.presses.is_unused_on(client)
+            && self.exclusive_layer().is_none()
+    }
+
+    /// Runs `end`, in which a menu that its app closes gives the keyboard back, with what is kept for a
+    /// bar's (`root`, if it is one). A bar's press opens its next title's menu too (the pointer slides
+    /// from one to the next), though the keyboard goes back to the window between the two, which drops
+    /// the serials of the clients it left (`focus_changed`). Only the shell has layer surfaces.
+    pub(crate) fn menu_closes(&mut self, root: Option<&WlSurface>, end: impl FnOnce(&mut Self)) {
+        let bar = root.filter(|r| r.alive() && self.layer_of(r).is_some()).cloned();
+        let client = bar.as_ref().and_then(|r| r.client()).map(|c| c.id());
+        let presses: Vec<_> = self.recent_input.iter().filter(|(_, c)| Some(c) == client.as_ref()).cloned().collect();
+        end(self);
+        if !presses.is_empty() {
+            self.recent_input.retain(|(_, c)| Some(c) != client.as_ref());
+            self.recent_input.extend(presses);
+        }
+        self.menu_left = bar.map(|bar| (bar, Instant::now()));
     }
 
     /// Whether a popup that has a parent is in no tree: dismissed, or never tracked.
@@ -2865,6 +2902,9 @@ pub struct ClientGrab {
     pub had: Option<WlSurface>,
 }
 
+/// How long after its app closed a bar's menu a popup may follow it (`Comp::menu_followed`).
+const MENU_FOLLOWED: Duration = Duration::from_secs(1);
+
 /// How far in from the place area's edges a new window too big for it is
 /// put and fitted (T299), in points.
 pub const FIT_MARGIN: i32 = 8;
@@ -3487,18 +3527,7 @@ impl Comp {
         if holds_keyboard {
             if ended {
                 keyboard.unset_grab(self);
-                // A bar's press opens its next title's menu too (the pointer
-                // slides from one to the next), though the keyboard goes back
-                // to the window between the two, which drops the serials of
-                // the clients it left (`focus_changed`). Only the shell has
-                // layer surfaces.
-                let bar = to.as_ref().filter(|r| r.alive() && self.layer_of(r).is_some()).and_then(|r| r.client()).map(|c| c.id());
-                let presses: Vec<_> = self.recent_input.iter().filter(|(_, c)| Some(c) == bar.as_ref()).cloned().collect();
-                self.keyboard_after_menu(to, had);
-                if !presses.is_empty() {
-                    self.recent_input.retain(|(_, c)| Some(c) != bar.as_ref());
-                    self.recent_input.extend(presses);
-                }
+                self.menu_closes(to.clone().as_ref(), |state| state.keyboard_after_menu(to, had));
             } else if keyboard.current_focus() != to {
                 // The grab takes the focus it holds itself.
                 self.give_keyboard(to, smithay::utils::SERIAL_COUNTER.next_serial());
@@ -4024,6 +4053,10 @@ impl XdgShellHandler for Comp {
             tracing::info!("popup grab refused: {why}");
             surface.send_popup_done();
             return;
+        }
+        // The press that let it follow a bar's menu has given that, and gives no other.
+        if let Some(client) = surface.wl_surface().client().map(|c| c.id()).filter(|c| !self.has_input(c)) {
+            self.activation.presses.take(&client);
         }
         let Some(seat) = Seat::<Self>::from_resource(&seat) else { return };
         // A menu opened by the first click: its window comes forward first.

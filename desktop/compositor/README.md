@@ -2212,7 +2212,8 @@ What a client can and cannot do today:
 - A popup's grab (the keyboard and pointer for a menu) needs recent input: the serial of a key or
   button event that this client was sent, among the last 16 and since the keyboard last came to
   it (a client's serials are forgotten when the keyboard focus moves to another client), and the
-  client must have the keyboard or the pointer at that moment. The popup's root must be shown,
+  client must have the keyboard or the pointer at that moment (one exception, for a bar: "What follows
+  it", below). The popup's root must be shown,
   and neither the keyboard nor the pointer grabbed by anything else (a nested menu of the client
   holding the grab is allowed). A refused grab dismisses the popup. When a grabbing popup goes
   (its app closed it, Escape in a menu, or the app went), the keyboard goes in the same turn to
@@ -2241,6 +2242,13 @@ What a client can and cannot do today:
   never to the bar (`keyboard_after_menu`). If no window was active as it opened, none becomes so. The press that
   opened one title's menu opens the next title's too, though the keyboard was the window's between
   the two: a bar's presses are kept over that, which only the shell's clients can use.
+  - **What follows it** (T2389; `menu_followed`, the step `menu_followed`): what was chosen may ask the
+    person something, as a Wi-Fi network asks for its password. The bar has then neither the keyboard nor
+    the pointer, and still one popup of the same layer surface is given its grab: within 1 s after its app
+    closed the menu, while the press or the key that chose is the person's last one and gave nothing
+    else. The popup uses that press up, so none follows a second time. It is refused after a press or a
+    key anywhere else, after a menu that a press outside closed, while a surface holds the keyboard
+    exclusively, and to any window: only the shell has layer surfaces.
 - The keyboard goes to the focused window only, and the pointer to the surface under it. A click
   focuses the window the hit surface belongs to. A client learns of another's content only through
   what the data device carries: what is copied, when the person pastes (below), and what is dragged
