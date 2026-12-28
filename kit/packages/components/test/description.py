@@ -25,6 +25,8 @@ system's accessibility interface on macOS (macax.swift). The app is app/descript
 - `description.refused`: Linux. Of two buttons alike, the one inside an element that refuses assistive
   technology (`assistiveRefusal`, T2414) offers no named action, and a press asked for from outside does
   nothing; the other's press and named action work.
+- `description.window-opens`: Linux. A window that opens with a status in it announces nothing: it is
+  read as it opens (T2431).
 - `description.window-name`: the window has the name that the app declares (`kit.name`), in the
   inspect tree and as it is read from outside. For two apps: this one, and the same code under
   another declaration. On Linux so does the application that holds the window (T981). On macOS that
@@ -296,6 +298,22 @@ def run(a):
         refused(a)
 
 
+def window_opens(work):
+    """The app started while a client is there, and what was announced until its status could be read."""
+    from atspi import Announced, Client
+    with Announced() as heard:
+        a = App(bundle=os.path.join(HERE, "app", "dist", "description.mjs"), size="640x480", n=8, cwd=declared(work, "Opens"), painter="cpu")
+        try:
+            a.wait_first_frame()
+            a.wait_sockets()
+            a.inspect.idle(5)
+            is_read = until(lambda: Client(a.p.pid).find("Asked: nothing"), bool) is not None
+            time.sleep(1.0)
+        finally:
+            a.stop()
+    check("description.window-opens", is_read and heard.count == 0, {"read": is_read, "announced": heard.count})
+
+
 def main():
     if not IS_MAC:
         subprocess.run([os.path.join(KIT, "tests", "lib", "session.sh"), "assistive", "on"], check=True, capture_output=True, timeout=10)
@@ -320,6 +338,8 @@ def main():
                         system_menu(a)
                 finally:
                     a.stop()
+            if not IS_MAC:
+                window_opens(os.path.join(work, "opens"))
         check("description.window-name", all(got[:2] == (name, [name]) and (IS_MAC or got[2] == [name]) for name, got in names.items()), names)
         want = ["Documents", "Pictures", "Titles"]
         check("description.window-title", all(got[:2] == (name, [name]) and (IS_MAC or got[2] == ["Titles"]) for name, got in zip(want, titles))
