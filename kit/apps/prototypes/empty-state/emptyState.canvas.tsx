@@ -48,15 +48,17 @@ const EMPTY: Example = { id: "empty", window: "Receipts", icon: folderOpen, titl
 
 const SEARCH: Example = { id: "search", window: "Documents", icon: searchX, title: "No Matching Items", description: undefined, balancedWidth: undefined, actions: ["Clear Search"], isInTable: true };
 
-// Three steps to a row, read from left to right.
+// Two steps to a row, read from left to right.
 const SCALE: readonly (readonly { readonly strength: EmptyStateStrength; readonly caption: string }[])[] = [
   [
     { strength: "1", caption: "Icon 42%, text 58% (iteration 4)" },
     { strength: "2", caption: "Icon 54%, text 66%" },
-    { strength: "3", caption: "Icon 65%, text 75%" },
   ],
   [
+    { strength: "3", caption: "Icon 65%, text 75%" },
     { strength: "4", caption: "Icon 77%, text 83%" },
+  ],
+  [
     { strength: "5", caption: "Icon 88%, text 92%" },
     { strength: "6", caption: "Icon 100%, text 100%" },
   ],
@@ -81,6 +83,8 @@ const NO_ITEMS: readonly Item[] = [];
 
 const WIDE = { w: 440, h: 300 };
 const NARROW = { w: 220, h: 340 };
+// The scale's panes are smaller than the others, so that all six steps are in one view.
+const STEP = { w: 330, h: 270 };
 
 //
 // Props.
@@ -109,6 +113,12 @@ const Page = tiwi(Column)`
 const Pair = tiwi(Row)`
   items-start
   gap-6
+`;
+
+// Two steps side by side stand further apart than the two panes of one step.
+const Steps = tiwi(Row)`
+  items-start
+  gap-10
 `;
 
 // The panes stand clear of each other's shadows.
@@ -186,16 +196,16 @@ const Apps: FC = () => (
 const Scale: FC = () => (
   <Page>
     {SCALE.map((steps) => (
-      <Pair key={steps[0]?.strength}>
+      <Steps key={steps[0]?.strength}>
         {steps.map(({ strength, caption }) => (
           <Stack key={strength}>
             <Caption>{caption}</Caption>
-            <Panes>
-              {[NOTES, DENIED].map((example) => <Pane key={example.id} strength={strength} example={example} size={WIDE} testID={`ess-${strength}-${example.id}`} />)}
-            </Panes>
+            <Pair>
+              {[NOTES, DENIED].map((example) => <Pane key={example.id} strength={strength} example={example} size={STEP} testID={`ess-${strength}-${example.id}`} />)}
+            </Pair>
           </Stack>
         ))}
-      </Pair>
+      </Steps>
     ))}
   </Page>
 );
@@ -253,7 +263,7 @@ const Loading: FC = () => {
   );
 };
 
-export const EmptyStatesScale = entry("Empty state: the scale", () => <Scale />, { group: GROUP, size: [1416, 1400], padding: 24 });
+export const EmptyStatesScale = entry("Empty state: the scale", () => <Scale />, { group: GROUP, size: [1456, 1024], padding: 24 });
 export const EmptyStates = entry("Empty state", () => <Apps />, { group: GROUP, size: [952, 1064], padding: 24 });
 export const EmptyStatesNarrow = entry("Empty state: narrow, long words", () => <Narrow />, { group: GROUP, size: [756, 440] });
 export const EmptyStatesLoading = entry("Empty state: while loading", () => <Loading />, { group: GROUP, size: [936, 460], padding: 24, moving: true });
