@@ -42,7 +42,7 @@ use smithay::{
             RegistrationToken,
             timer::{TimeoutAction, Timer},
         },
-        wayland_server::backend::ClientId,
+        wayland_server::{Resource, backend::ClientId},
     },
     utils::{Logical, Point},
 };

@@ -366,7 +366,7 @@ async fn in_time<T>(work: impl Future<Output = T>) -> zbus::Result<T> {
     tokio::time::timeout(LIMIT, work).await.map_err(|e| io::Error::from(e).into())
 }
 
-async fn follow(tell: &Sender<Option<String>>) -> zbus::Result<()> {
+async fn follow(tell: &Sender<Option<Keymap>>) -> zbus::Result<()> {
     let (bus, mut heard) = in_time(async {
         let bus = Connection::system().await?;
         // Both heard before the first question, so that no change is missed.
