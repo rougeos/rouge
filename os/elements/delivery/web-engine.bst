@@ -34,6 +34,15 @@ sources:
 - kind: local
   path: files/web-engine
   directory: os-web
+- kind: local
+  path: files/license-texts/collect
+  directory: license-texts
+- kind: local
+  path: files/license-texts/texts
+  directory: license-texts/texts
+- kind: local
+  path: files/license-texts/index.d/web-engine
+  directory: license-texts
 
 build-depends:
 # Every library of the stock Platform, against which the engine is linked.
@@ -146,7 +155,7 @@ config:
       n=$((n + 1))
     done < compiled.txt
     [ "$n" -gt 0 ] || { echo "licences: no compiled crate was listed"; exit 1; }
-    bash os/files/license-texts/collect . compiled.raw kit/Cargo.lock "$v" "$out"
+    bash license-texts/collect . compiled.raw kit/Cargo.lock "$v" "$out"
   - |
     set -eu
     line=$(cat kit/crates/web/src/line.rs)
