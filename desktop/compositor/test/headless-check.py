@@ -25764,20 +25764,21 @@ class Accounts:
     try goes on, whoever has gone. `repeats`: a step that it says again and again.
 
     With `knows` it has the words of a change between people too
-    (docs/proposals/between-people-line.md), of that version, and says so. `words` has
-    what the compositor said of them, each with its connection; `say` says one, on the
-    connection that said `people` last. `greets` is said right after each `people`."""
+    (docs/proposals/between-people-line.md), of that version, and says so; with `others`
+    that it can bring another person forward. `words` has what the compositor said of
+    them, each with its connection; `say` says one, on the connection that said `people`
+    last. `greets` is said right after each `people`."""
 
     ARRIVE, TURN = 10, 10  # check.rs, turns.rs
     READY = b'{"answer":"ready"}\n'
-    WORDS = ("people", "drawn", "will_open", "locked", "setting_up", "shown", "no")
+    WORDS = ("people", "change", "drawn", "will_open", "locked", "setting_up", "shown", "no")
     GONE = "given up"
 
     def __init__(self, path, right, people=None):
         self.path, self.right, self.people = path, right, people
         self.last, self.tries, self.starts, self.brings, self.repeats = None, [], 0.0, 0.0, None
         self.most, self.longest = (1, 64) if people is None else (4, 256)
-        self.knows, self.words, self.speaker, self.greets = 0, [], None, None
+        self.knows, self.others, self.words, self.speaker, self.greets = 0, False, [], None, None
         self.admits, self.takes, self.says, self.first = True, 0.0, "its answer", self.READY
         self.ready, self.turn = threading.Event(), threading.Lock()
         self.ready.set()
@@ -25822,7 +25823,7 @@ class Accounts:
                     raise ConnectionError
             first, self.first = self.first, self.READY
             if self.knows and first == self.READY:
-                first = b'{"answer":"ready","people":%d}\n' % self.knows
+                first = json.dumps({"answer": "ready", "people": self.knows, **({"others": True} if self.others else {})}).encode() + b"\n"
             s.sendall(first)
             while self.request(s):
                 pass

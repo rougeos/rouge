@@ -2,14 +2,15 @@
 another's (T2315; between.rs, docs/proposals/between-people-line.md). The service is the check's own.
 There is one compositor here, and `test_lock` sends it behind another session and brings it back.
 
-First a person's session, then the same with a program that draws its locked screen, then the sign-in
-screen."""
+First a person's session, then the same with a program that draws its locked screen, then what that
+program asks for, then the sign-in screen."""
 import contextlib
 import os
 import time
 
 SECONDS = (45, 0)
 LIMIT_S = 1.5  # in the place of every limit
+RIGHT = 106
 
 
 def step(hc, renderer, target, work):
@@ -21,6 +22,7 @@ def step(hc, renderer, target, work):
     say = lambda ok, what: hc.check(bool(ok), f"{renderer}: {what} (T2315)")
     person(hc, renderer, target, rt, say)
     program(hc, renderer, target, rt, say)
+    request(hc, renderer, target, rt, say)
     greeter(hc, renderer, target, rt, say)
 
 
@@ -259,9 +261,178 @@ def program(hc, renderer, target, rt, say):
         say(ok and until(lambda t: t["rests"]), f"the change is given up: it rests again: {d.told()}")
 
 
+def request(hc, renderer, target, rt, say):
+    """The person asks for somebody else, on the program that draws the locked screen."""
+    right, tom = "vexqjypzwkbm", "tomasz"
+    env = {"ROUGE_COMPOSITOR_TEST_CHECK_MS": str(int(LIMIT_S * 1000)), "ROUGE_COMPOSITOR_LOG": "trace"}
+    with hc.lock_draws(renderer, target, rt, "wayland-between-asks", right, env) as (c, born):
+        d, a = born(), c.accounts
+        l = Line(hc, c.ctl, a)
+        away, front, sleep = (l.event(e) for e in ("away", "front", "sleep"))
+        until = lambda pred, within=3: bool(hc.wait_for(lambda: pred(d.answers()), within, 0.02))
+        users = lambda since: [asks.get("user") for _, asks in a.words[since:] if asks["op"] == "change"]
+        assert until(lambda t: t.get("stage") == "open"), f"its first state: {d.told()}"
+        assert d.up() == "configured %d %d" % hc.SIZE, "its surface"
+        assert hc.wait_for(c.can_lock, 5), "the service is not found"
+        hc.press(c.ctl, hc.KEYS["q"], held=(hc.CONTROL, hc.SUPER))
+        assert until(lambda t: t.get("stage") == "locked"), f"it is not locked: {d.told()}"
+
+        def click():
+            assert hc.wait_for(lambda: d.answers() and c.program()["shown"] == 1, 3), f"it is not seen: {c.program()}"
+            n = int(d.p("pointer").split()[3])
+            for state in ("press", "release"):
+                hc.told_to(c.ctl, {"cmd": "test_button", "x": 40, "y": 300, "state": state})
+            assert hc.wait_for(lambda: int(d.p("pointer").split()[3]) == n + 2, 2), "a click on it"
+
+        def asks(user=tom):
+            """After a press on it. Whether the service has heard just that."""
+            click()
+            n = len(a.words)
+            d.says({"choose": user})
+            hc.wait_for(lambda: users(n), 3, 0.01)
+            return users(n) == [user]
+
+        def none_after(do):
+            n = len(a.words)
+            do()
+            time.sleep(0.3)
+            return not users(n)
+
+        def restarts(**how):
+            a.stop()
+            for of, is_so in how.items():
+                setattr(a, of, is_so)
+            known = l.is_known()
+            a.start()
+            assert known(), "the service does not hear of it"
+
+        def pressed():
+            click()
+            d.says({"choose": tom})
+
+        # Offered only where the service can do it, and only after a press.
+        restarts(knows=1)
+        ok = until(lambda t: t.get("others") is False)
+        say(ok and none_after(pressed), f"the service does not say that it brings others forward: nothing is offered, nor asked for: {d.told()}, {l.words()}")
+        restarts(others=True)
+        ok = until(lambda t: t.get("others") is True)
+        # (A press is good for a second, and until the next key.)
+        time.sleep(1.2)
+        say(ok and none_after(lambda: d.says({"choose": tom})), f"it does: it is offered, and with no press nothing is asked for: {d.told()}, {l.words()}")
+
+        # Not begun.
+        c.type("ve")
+        assert until(lambda t: t["typed"] == 2), f"typed: {d.told()}"
+        ok = asks()
+        waits = until(lambda t: t["change"] and not t["field"] and t["typed"] == 0 and t["check"] == "wait")
+        c.type("ve")
+        time.sleep(0.2)
+        t = d.answers()
+        say(ok and waits and t["typed"] == 0, f"after a press the service is asked, once, by the sign-in name; what was typed goes, and no key counts: {l.words()}, {t}")
+        say(none_after(pressed), f"and not a second time meanwhile: {l.words()}")
+        a.say(answer="busy")
+        say(until(lambda t: not t["change"] and t["field"] and t["check"] == "wait" and t["why"] is None), f"another change runs: the field is back, with the sign to wait: {d.told()}")
+        ok = asks()
+        a.say(answer="unavailable", reason="memory")
+        say(ok and until(lambda t: not t["change"] and t["field"] and (t["check"], t["why"]) == ("cannot", "memory")), f"it cannot be done, and why: {d.told()}")
+        c.type("ve")
+        say(until(lambda t: t["typed"] == 2 and (t["check"], t["why"]) == ("ready", None)), f"the next key is typed, and takes the sign with it: {d.told()}")
+        n = len(a.words)
+        click()
+        d.says({"choose": None})
+        hc.wait_for(lambda: users(n), 3, 0.01)
+        say(a.words[n:] and a.words[-1][1] == {"op": "change"}, f"somebody else with no name: the sign-in screen: {a.words[n:]}")
+        a.say(answer="busy")
+        assert until(lambda t: not t["change"]), "it is not over"
+
+        # During a check of the right password.
+        a.takes = 1.0
+        hc.press(c.ctl, hc.ESCAPE)
+        c.type(right)
+        n, came = len(a.asked), a.came
+        hc.press(c.ctl, hc.ENTER)
+        assert hc.wait_for(lambda: len(a.asked) > n, 3), "no check"
+        m = len(a.words)
+        ok = asks()
+        time.sleep(1.2)
+        a.takes = 0
+        say(ok and a.came == came + 1 and [w[0] for w in l.words(m)] == ["people", "change"] and c.stage() == "locked",
+            f"during a check of the right password: that is over and opens nothing, and the next connection asks for the change: {l.words(m)}, {c.stage()}")
+        a.say(answer="busy")
+        assert until(lambda t: not t["change"]), "it is not over"
+
+        # Taken, and given up.
+        came = a.came
+        ok = asks()
+        a.say(step="changing", change=20)
+        time.sleep(0.1)
+        hc.press(c.ctl, hc.ESCAPE)
+        over = until(lambda t: not t["change"] and t["field"] and t["check"] == "ready")
+        say(ok and over and hc.wait_for(lambda: a.came == came + 1, 3), f"Escape: the connection ends, and the field is empty: {d.told()}, {a.came - came}")
+        assert hc.wait_for(lambda: len(a.conns) == 1 and l.words()[-1][0] == "people", 3), "no other connection"
+        came, since = a.came, time.monotonic()
+        ok = asks()
+        over = until(lambda t: not t["change"] and (t["check"], t["why"]) == ("cannot", "error"), LIMIT_S + 2)
+        say(ok and over and time.monotonic() - since > LIMIT_S - 0.2 and hc.wait_for(lambda: a.came == came + 1, 3), f"no answer in its time: the same, with a sign: {d.told()}, {a.came - came}")
+        assert hc.wait_for(lambda: len(a.conns) == 1 and l.words()[-1][0] == "people", 3), "no other connection"
+        came = a.came
+        ok = asks()
+        a.say(step="changing", change=21)
+        time.sleep(0.1)
+        sleep()
+        over = until(lambda t: not t["change"] and t["check"] == "ready")
+        say(ok and over and hc.wait_for(lambda: a.came == came + 1, 3) and c.stage() == "locked", f"a sleep: the same, with an empty field: {d.told()}, {a.came - came}")
+        assert hc.wait_for(lambda: len(a.conns) == 1 and l.words()[-1][0] == "people", 3), "no other connection"
+        came = a.came
+        ok = asks()
+        a.say(step="changing", change=22)
+        a.say(answer="done", change=21)
+        over = until(lambda t: not t["change"] and (t["check"], t["why"]) == ("cannot", "error"))
+        say(ok and over and hc.wait_for(lambda: a.came == came + 1, 5), f"another change's end is no answer: the connection ends, and the change with it: {d.told()}, {a.came - came}")
+        assert hc.wait_for(lambda: len(a.conns) == 1 and l.words()[-1][0] == "people", 5), "no other connection"
+
+        # The other one comes forward.
+        came = a.came
+        ok = asks()
+        a.say(step="changing", change=23)
+        time.sleep(0.1)
+        away()
+        time.sleep(LIMIT_S + 0.3)
+        still = d.told()["change"]
+        a.say(answer="done", change=23)
+        over = until(lambda t: not t["change"])
+        ok = ok and still and over and a.came == came
+        ok = l.says([("setting_up", 23), ("shown", 23)], front) and ok
+        say(ok and until(lambda t: not t["field"] and t["check"] == "ready"), f"it goes on behind, without a limit, until the other's screen is there; back in front, nobody picked it: {l.got}, {d.told()}")
+        ok = asks()
+        a.say(step="changing", change=24)
+        time.sleep(0.1)
+        away()
+        front()
+        still = until(lambda t: t["change"] and not t["rests"])
+        a.say(answer="back", change=24, reason="silent")
+        over = until(lambda t: not t["change"] and not t["field"] and (t["check"], t["why"]) == ("cannot", "silent"))
+        say(ok and still and over, f"brought back, as the other's desktop does not answer: it says why, and takes no key yet: {still}, {d.told()}")
+        click()
+        say(until(lambda t: t["field"] and t["check"] == "cannot"), f"until a press: {d.told()}")
+
+        hc.press(c.ctl, hc.ESCAPE)
+        c.type(right)
+        hc.press(c.ctl, hc.ENTER)
+        assert hc.stage_is(c.ctl, "open"), f"the password does not open it: {c.stage()}"
+        say(tom not in c.logged(), "with the log at its loudest the name is not in it")
+
+
 def greeter(hc, renderer, target, rt, say):
     ann, mei, tom = "annwyl", "meifang", "tomasz"
     everyone = [{"user": u, "name": u.title(), "state": "inactive", "unsaved": False} for u in (ann, mei, tom)]
+
+    def alone(rows):
+        """The sign where there is no field: in its middle, and nothing around it."""
+        (w, h), left, top = hc.FIELD, (len(rows[0]) // 4 - hc.FIELD[0]) // 2, len(rows) // 2 + hc.FIELD_DOWN
+        light = lambda x, y: min(hc.pixel(rows, left + int(x), top + int(y))) > 150
+        found = [name for name, (x, y) in hc.SIGNS.items() if light(x - (w - h) / 2, y)]
+        return "+".join(found) or None if hc.field_seen(rows) is None else "a field"
 
     @contextlib.contextmanager
     def screen(name, **how):
@@ -321,3 +492,31 @@ def greeter(hc, renderer, target, rt, say):
         say(ok and l.shows(None), f"it is told after all, and nobody picked it: the field goes, and what was typed: {l.got}, {l.seen()}")
         hc.press(l.ctl, hc.ESCAPE)
         say(l.shows((0, None)), f"until Escape: {l.seen()}")
+
+    signed_in = [{**p, "state": "active"} if p["user"] == mei else p for p in everyone]
+    with screen("wayland-greeter-signed-in", people=signed_in, last=mei) as (a, l):
+        ok = l.shows((0, None), LIMIT_S + 5)
+        say(ok, f"somebody who is signed in, and a service that brings nobody forward: there is a field, as before: {l.seen()}")
+        a.stop()
+        a.others = True
+        known = l.is_known()
+        a.start()
+        ok = known() and l.shows(None)
+        n = len(a.words)
+        l.types("ve", hc.ENTER)
+        hc.wait_for(lambda: len(a.words) > n, 3, 0.01)
+        asked = [asks for _, asks in a.words[n:]]
+        waits = hc.wait_for(lambda: alone(l.picture()) == "wait", 2, 0.03)
+        say(ok and asked == [{"op": "change", "user": mei}] and waits and not a.tries, f"it does: no field for them, and Return asks for their own locked screen: {asked}, {alone(l.picture())}, {len(a.tries)}")
+        a.say(step="changing", change=1)
+        hc.press(l.ctl, RIGHT)
+        l.types("ve")
+        time.sleep(0.2)
+        still = alone(l.picture())
+        a.say(answer="back", change=1, reason="silent")
+        cannot = hc.wait_for(lambda: alone(l.picture()) == "cannot", 2, 0.03)
+        say(still == "wait" and cannot, f"no key counts meanwhile, and what came of it is seen, with no field: {still}, {alone(l.picture())}")
+        hc.press(l.ctl, RIGHT)
+        ok = l.shows((0, None))
+        who = signs_in(a, l)
+        say(ok and who == tom, f"and the next person has a field: {l.seen()}, {who}")

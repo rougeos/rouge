@@ -108,11 +108,23 @@ struct Told {
     /// started, its sleeps included: it needs no other line while that comes,
     /// nor when it is past.
     until: Option<u64>,
-    /// Whether there is a field, and what is typed counts, where that can be otherwise while a password
-    /// can be checked (between.rs).
-    has_field: Option<bool>,
+    /// Where the account service knows of a change between people (between.rs).
+    way: Option<Way>,
     /// At the sign-in screen.
     who: Option<Who>,
+}
+
+/// The way to another person.
+#[derive(Debug, Clone, PartialEq)]
+struct Way {
+    /// There is a field, and what is typed counts.
+    has_field: bool,
+    /// Somebody else can be asked for.
+    has_others: bool,
+    /// Somebody is asked for, and is not there yet.
+    is_asked: bool,
+    /// Why the last change came to nothing, while its sign stands: the service's reason.
+    why: Option<String>,
 }
 
 impl Told {
@@ -121,8 +133,8 @@ impl Told {
             "n": n, "stage": self.stage.name(), "rests": self.rests, "screens": self.screens,
             "typed": self.typed, "caps": self.is_caps, "layout": self.layout, "check": self.check, "until": self.until,
         });
-        if let Some(has_field) = self.has_field {
-            line["field"] = json!(has_field);
+        if let Some(way) = &self.way {
+            (line["field"], line["others"], line["change"], line["why"]) = (json!(way.has_field), json!(way.has_others), json!(way.is_asked), json!(way.why));
         }
         if let Some(who) = &self.who {
             who.add_to(&mut line);
@@ -137,7 +149,8 @@ impl Told {
 enum Say {
     Drawn(u64),
     Submit(Now),
-    Choose(String),
+    /// None: somebody else, who is picked at the sign-in screen.
+    Choose(Option<String>),
     Menu(Menu),
 }
 
@@ -426,8 +439,12 @@ impl Comp {
                 },
                 Say::Submit(Now::Now) => self.lock_program_submits(),
                 Say::Choose(user) => {
-                    if self.lock_program_may_ask() && self.lock.is_greeter {
-                        self.greet_pick(&user);
+                    let may_ask = self.lock_program_may_ask() && !self.between.changes();
+                    match user {
+                        _ if !may_ask => {}
+                        user if !self.lock.is_greeter => self.between_asks(user.as_deref()),
+                        Some(user) => self.greet_pick(&user),
+                        None => {}
                     }
                 }
                 Say::Menu(Menu::Closed) => self.lock_program.has_menu = false,
@@ -449,7 +466,8 @@ impl Comp {
 
     /// It has a button for Return.
     fn lock_program_submits(&mut self) {
-        if self.lock_program_may_ask() && !self.check.runs() && self.password.dots() > 0 {
+        let has_question = self.password.dots() > 0 || self.greet_signed_in().is_some();
+        if self.lock_program_may_ask() && !self.check.runs() && has_question {
             self.lock_typed(Did::Ask);
         }
     }
@@ -537,7 +555,7 @@ impl Comp {
         let screens = std::iter::once(main).chain(others).map(|s| self.screens[s].output.name()).collect();
         let layout = self.layouts.name.clone();
         if stage == Stage::Open {
-            return Told { stage, rests: true, screens, typed: 0, is_caps: false, layout, check: "ready", until: None, has_field: None, who: None };
+            return Told { stage, rests: true, screens, typed: 0, is_caps: false, layout, check: "ready", until: None, way: None, who: None };
         }
         let (typed, sign) = self.lock.typed();
         let check = match sign {
@@ -555,8 +573,13 @@ impl Comp {
             None => (false, layout),
         };
         let rests = self.lock.rests() || self.unused.rests();
-        let has_field = self.between.speaks().then(|| !self.has_no_field());
-        Told { stage, rests, screens, typed, is_caps, layout, check, until: self.lock.until, has_field, who: self.greet_who() }
+        let way = self.between.speaks().then(|| Way {
+            has_field: !self.has_no_field(),
+            has_others: self.between.offers(),
+            is_asked: self.between.changes(),
+            why: self.check.greet.why.clone().filter(|_| self.lock.said.is_some()),
+        });
+        Told { stage, rests, screens, typed, is_caps, layout, check, until: self.lock.until, way, who: self.greet_who() }
     }
 
     fn lock_program_unwatch(&mut self) {
@@ -795,17 +818,18 @@ mod tests {
     fn it_has_no_word_but_these() {
         assert_eq!(heard(r#"{"drawn":7}"#), Some(vec![Say::Drawn(7)]));
         assert_eq!(heard(r#"{"submit":"now"}"#), Some(vec![Say::Submit(Now::Now)]));
-        assert_eq!(heard(r#"{"choose":"tom"}"#), Some(vec![Say::Choose("tom".into())]));
+        assert_eq!(heard(r#"{"choose":"tom"}"#), Some(vec![Say::Choose(Some("tom".into()))]));
+        assert_eq!(heard(r#"{"choose":null}"#), Some(vec![Say::Choose(None)]));
         assert_eq!(heard(r#"{"menu":"open"}"#), Some(vec![Say::Menu(Menu::Open)]));
         assert_eq!(heard(r#"{"menu":"closed"}"#), Some(vec![Say::Menu(Menu::Closed)]));
-        for bad in [r#"{"drawn":-1}"#, r#"{"drawn":"7"}"#, r#"{"submit":"open"}"#, r#""submit""#, r#"{"choose":7}"#, r#"{"choose":null}"#, r#"{"unlock":"now"}"#, r#"{"stage":"open"}"#, r#"{"drawn":7,"unlock":"now"}"#, "{}", "", "7"] {
+        for bad in [r#"{"drawn":-1}"#, r#"{"drawn":"7"}"#, r#"{"submit":"open"}"#, r#""submit""#, r#"{"choose":7}"#, r#"{"unlock":"now"}"#, r#"{"stage":"open"}"#, r#"{"drawn":7,"unlock":"now"}"#, "{}", "", "7"] {
             assert_eq!(heard(bad), None, "{bad}");
         }
     }
 
     #[test]
     fn a_state_says_how_many_and_never_what() {
-        let told = Told { stage: Stage::Locked, rests: false, screens: vec!["eDP-1".into(), "DP-2".into()], typed: 4, is_caps: true, layout: "German".into(), check: "wrong", until: Some(90), has_field: None, who: None };
+        let told = Told { stage: Stage::Locked, rests: false, screens: vec!["eDP-1".into(), "DP-2".into()], typed: 4, is_caps: true, layout: "German".into(), check: "wrong", until: Some(90), way: None, who: None };
         let is = json!({"n": 3, "stage": "locked", "rests": false, "screens": ["eDP-1", "DP-2"], "typed": 4, "caps": true, "layout": "German", "check": "wrong", "until": 90});
         assert_eq!(told.line(3), is);
     }
@@ -920,7 +944,7 @@ mod tests {
         let (mut p, _theirs) = program();
         let l = p.line.as_mut().unwrap();
         assert!(!l.is_at_rest(), "told nothing");
-        let of = |rests| Told { stage: Stage::Locked, rests, screens: Vec::new(), typed: 0, is_caps: false, layout: String::new(), check: "ready", until: None, has_field: None, who: None };
+        let of = |rests| Told { stage: Stage::Locked, rests, screens: Vec::new(), typed: 0, is_caps: false, layout: String::new(), check: "ready", until: None, way: None, who: None };
         (l.told, l.n, l.rest, l.drawn) = (Some(of(true)), 7, 6, 5);
         assert!(!l.is_at_rest(), "it has drawn what was before it");
         l.drawn = 6;

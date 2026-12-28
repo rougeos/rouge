@@ -22,6 +22,12 @@
 //!   one for this alone, beside its list's. `people` is the first thing said on each, to a
 //!   service that has said that it knows these words. To any other nothing of this is said,
 //!   and all is as it was before.
+//! - **The person asks for somebody else** (`between_asks`) on their own locked screen,
+//!   or at the sign-in screen for one who is signed in, by a press or Return and never by a
+//!   program's word alone. That ends a check, and what was typed goes. One change is asked for
+//!   at a time. Until the other's screen is there no key counts but Escape, which gives it
+//!   up, as do a sleep and a limit: the connection ends, so that nothing the service still
+//!   says of it has a way in. It is offered only where the service says that it can.
 //! - **A screen that comes back without being picked takes no key** (`Keys`) until a press
 //!   on it, or Escape: the rest of somebody's password never lands in another's field.
 //! - **The log** has the words and their numbers, and nobody's name.
@@ -39,7 +45,8 @@ use smithay::reexports::calloop::{
 use crate::{
     accounts_line::{AccountsLine, Holder, TURN},
     check::{self, Answer, Said},
-    lock::Event,
+    greet,
+    lock::{Event, Sign, Stage},
     state::Comp,
 };
 
@@ -51,6 +58,11 @@ const DRAWS: Duration = Duration::from_millis(1500);
 /// or from its list where the service says nothing on the other connection. After it nobody
 /// else's screen can be meant.
 const TOLD: Duration = Duration::from_secs(2);
+/// From the press to the service's first word of the change, with a new connection if one is
+/// needed; and then for the change, as long as this session is in front. (The service gives
+/// one up before that.)
+const TAKEN: Duration = Duration::from_secs(1);
+const CHANGES: Duration = Duration::from_secs(15);
 /// Between two frames of the program that draws behind another session, where no screen
 /// has a refresh.
 const FRAME: Duration = Duration::from_millis(16);
@@ -78,6 +90,14 @@ pub enum Word {
     Lock {
         change: u64,
     },
+}
+
+/// What it says of a change that was asked for, before the end.
+#[derive(Debug, PartialEq, Eq, serde::Deserialize)]
+#[serde(tag = "step", rename_all = "snake_case")]
+pub enum Step {
+    /// It is taken, and has this number.
+    Changing { change: u64 },
 }
 
 /// What a compositor is, for the table.
@@ -154,6 +174,30 @@ struct Draws {
     clock: Option<RegistrationToken>,
 }
 
+/// The change that the person has asked for.
+struct Change {
+    /// Its line, until that is said.
+    asks: Option<String>,
+    /// Once the service has taken it.
+    number: Option<u64>,
+    clock: Option<RegistrationToken>,
+}
+
+impl Change {
+    /// What comes of it at the service's answer: the sign, and the reason. None: that is
+    /// no answer to it.
+    fn ends(&self, answer: Answer) -> Option<(Option<Sign>, Option<String>)> {
+        match (answer, self.number) {
+            _ if self.asks.is_some() => None,
+            (Answer::Done { change }, Some(n)) if change == n => Some((None, None)),
+            (Answer::Back { change, reason }, Some(n)) if change == n => Some((Some(Sign::Cannot), Some(reason))),
+            (Answer::Busy, None) => Some((Some(Sign::Wait), None)),
+            (Answer::Unavailable { reason }, None) => Some((Some(Sign::Cannot), Some(reason))),
+            _ => None,
+        }
+    }
+}
+
 #[derive(Default)]
 pub struct Between {
     /// The sign-in screen's (`WORDS`).
@@ -162,6 +206,9 @@ pub struct Between {
     is_open: bool,
     /// The service has said once that it knows these words.
     speaks: bool,
+    /// And that it can bring another person forward.
+    has_others: bool,
+    change: Option<Change>,
     /// The highest number heard.
     heard: Option<u64>,
     /// The change whose `open` counts no more: it was taken, or is over.
@@ -191,6 +238,16 @@ impl Between {
     /// Whether the service knows these words.
     pub fn speaks(&self) -> bool {
         self.speaks
+    }
+
+    /// Whether somebody else can be asked for.
+    pub fn offers(&self) -> bool {
+        self.has_others
+    }
+
+    /// Whether somebody else is asked for, and not there yet.
+    pub fn changes(&self) -> bool {
+        self.change.is_some()
     }
 
     /// A word with that number comes. None: a higher one was heard, and it is dropped.
@@ -223,7 +280,7 @@ impl Between {
             Keys::Never => "never",
             Keys::Waits => "wait",
         };
-        serde_json::json!({ "speaks": self.speaks, "change": self.heard, "keys": keys })
+        serde_json::json!({ "speaks": self.speaks, "others": self.has_others, "change": self.heard, "asks": self.changes(), "keys": keys })
     }
 }
 
@@ -250,11 +307,12 @@ impl Comp {
     fn between_said(&mut self, line: &[u8]) -> Result<(), &'static str> {
         match serde_json::from_slice(line).map_err(|_| check::ELSE)? {
             Said::Word(word) => self.between_word(word),
-            Said::Answer(Answer::Ready { people }) => {
+            Said::Step(step) => self.between_step(step),
+            Said::Answer(Answer::Ready { people, others }) => {
                 self.between.line.answers()?;
-                self.between_ready(people)
+                self.between_ready(people, others)
             }
-            Said::Answer(_) => Err(TURN),
+            Said::Answer(answer) => self.between_answered(answer),
         }
     }
 
@@ -266,10 +324,16 @@ impl Comp {
     }
 
     /// The service answers on the connection. `version`: of these words, 0 where it knows
-    /// none. Err: the connection is to end, and why.
-    pub fn between_ready(&mut self, version: u32) -> Result<(), &'static str> {
+    /// none. `has_others`: it can bring another person forward. Err: the connection is to end,
+    /// and why.
+    pub fn between_ready(&mut self, version: u32, has_others: bool) -> Result<(), &'static str> {
         // (One that started open is not locked as it leaves the front, so it has no part in this.)
-        if version == 0 || self.lock.opens_by_tool() {
+        let is_known = version > 0 && !self.lock.opens_by_tool();
+        self.between.has_others = is_known && has_others;
+        if !self.between.has_others {
+            self.between_fails("the service brings nobody else forward");
+        }
+        if !is_known {
             // (The sign-in screen has asked nothing on this one, and is let go for that after a while.)
             self.between.line.close();
             if self.between.keys == Keys::Waits {
@@ -285,6 +349,7 @@ impl Comp {
             line(self).say(&said_line(word, change))?;
             self.between.unsaid.remove(0);
         }
+        self.between_change_said()?;
         self.between_told_stops();
         self.between_waits();
         Ok(())
@@ -322,6 +387,15 @@ impl Comp {
         self.between.locks = locks;
         if let Some(change) = owed {
             self.between_says("drawn", change);
+        }
+        // Of a change that it was asked for nobody hears any more. (One that is not said yet goes over
+        // the next.)
+        if self.between.change.as_ref().is_some_and(|c| c.asks.is_none()) {
+            self.between_change_over();
+            tracing::warn!("the change to another person has no answer: the connection is lost");
+            if self.lock.is_in_front() {
+                self.between_cannot();
+            }
         }
     }
 
@@ -374,6 +448,123 @@ impl Comp {
             _ => self.between_says("no", change),
         }
         Ok(())
+    }
+
+    /// The person has pressed for another one: for `to`, or, with nobody, for whoever is then picked at
+    /// the sign-in screen. What was typed goes, and a check of it.
+    pub fn between_asks(&mut self, to: Option<&str>) {
+        let is_locked = self.lock.stage() == Stage::Locked && self.lock.is_in_front() && !self.lock.is_sleep_near;
+        if !is_locked || !self.between.offers() || self.between.changes() || to.is_some_and(|name| !greet::is_name(name)) {
+            return;
+        }
+        tracing::info!("another person is asked for");
+        self.check_ends("another person is asked for");
+        self.password.wipe();
+        (self.lock.said, self.lock.until, self.check.greet.why) = (None, None, None);
+        let mut asks = serde_json::json!({ "op": "change" });
+        if let Some(name) = to {
+            asks["user"] = name.into();
+        }
+        self.between.change = Some(Change { asks: Some(format!("{asks}\n")), number: None, clock: None });
+        if !self.between_change_has(TAKEN) {
+            // (Without a limit it could last for ever.)
+            self.between_fails("no limit to its time");
+            return;
+        }
+        let holder = self.between_holder();
+        self.accounts_open(holder);
+        if let Err(why) = self.between_change_said() {
+            (holder.lost)(self, &why);
+        }
+        self.lock_field();
+    }
+
+    /// The change that waits is asked for, if the service hears it now. Err: as `AccountsLine::say`.
+    fn between_change_said(&mut self) -> Result<(), &'static str> {
+        if !self.between.is_open {
+            return Ok(());
+        }
+        let Some(asks) = self.between.change.as_mut().and_then(|c| c.asks.take()) else { return Ok(()) };
+        (self.between_holder().line)(self).say(&asks)
+    }
+
+    /// The change has `limit` from now, in the place of the limit before. Whether it has one: where
+    /// there is no timer that is the one before, if any.
+    fn between_change_has(&mut self, limit: Duration) -> bool {
+        let clock = self.after(self.check.limit(limit), |state| {
+            if let Some(change) = &mut state.between.change {
+                change.clock = None;
+            }
+            state.between_fails("there was no answer in time");
+        });
+        let Some(change) = &mut self.between.change else { return false };
+        let was = if clock.is_some() { std::mem::replace(&mut change.clock, clock) } else { None };
+        let has_one = change.clock.is_some();
+        if let Some(t) = was {
+            self.handle.remove(t);
+        }
+        has_one
+    }
+
+    /// The service has taken the change. Err: there is none that it could have.
+    pub fn between_step(&mut self, step: Step) -> Result<(), &'static str> {
+        let Step::Changing { change: n } = step;
+        let change = self.between.change.as_mut().filter(|c| c.asks.is_none() && c.number.is_none()).ok_or(TURN)?;
+        change.number = Some(n);
+        tracing::info!("change {n} to another person begins");
+        if self.between.hears(n) == Some(true) {
+            self.between_over();
+            self.between.unsaid.clear();
+        }
+        if self.lock.is_in_front() {
+            self.between_change_has(CHANGES);
+        }
+        Ok(())
+    }
+
+    /// And what came of it.
+    pub fn between_answered(&mut self, answer: Answer) -> Result<(), &'static str> {
+        tracing::info!("the change to another person: {answer:?}");
+        let (sign, why) = self.between.change.as_ref().and_then(|c| c.ends(answer)).ok_or(TURN)?;
+        self.between_change_over();
+        (self.lock.said, self.check.greet.why) = (sign, why);
+        self.lock_field();
+        Ok(())
+    }
+
+    /// The change is given up, if one is asked for: where the service has heard of it the connection
+    /// ends, and the next is opened.
+    pub fn between_gives_up(&mut self, why: &str) -> bool {
+        let Some(change) = self.between_change_over() else { return false };
+        tracing::info!("the change to another person is given up: {why}");
+        if change.asks.is_none() {
+            let holder = self.between_holder();
+            (holder.line)(self).close();
+            self.between_line_ends();
+            self.accounts_open(holder);
+            self.feed_can_lock();
+        }
+        self.lock_field();
+        true
+    }
+
+    fn between_fails(&mut self, why: &str) {
+        if self.between_gives_up(why) {
+            self.between_cannot();
+        }
+    }
+
+    fn between_cannot(&mut self) {
+        self.check.greet.why = Some("error".into());
+        self.lock_says(Sign::Cannot);
+    }
+
+    fn between_change_over(&mut self) -> Option<Change> {
+        let mut change = self.between.change.take()?;
+        if let Some(t) = change.clock.take() {
+            self.handle.remove(t);
+        }
+        Some(change)
     }
 
     /// What the last word gave is gone, and what was being done for it.
@@ -488,19 +679,28 @@ impl Comp {
     pub fn between_comes(&mut self) {
         self.between_sets_up();
         self.between_draws_no_more();
+        if self.between.changes() {
+            self.between_change_has(CHANGES);
+        }
         self.between.comes();
         self.between_waits();
         self.lock_field();
     }
 
-    /// Another session comes to the front.
+    /// Another session comes to the front. A change that the service has goes on: it may be that one.
     pub fn between_goes(&mut self) {
         (self.between.was_behind, self.between.shows) = (true, false);
+        if self.between.change.as_ref().is_some_and(|c| c.asks.is_some()) {
+            self.between_gives_up("another session is in front");
+        } else if let Some(t) = self.between.change.as_mut().and_then(|c| c.clock.take()) {
+            self.handle.remove(t);
+        }
     }
 
     /// The computer goes to sleep: that ends a change for everyone. The next one has another
     /// number.
     pub fn between_sleeps(&mut self) {
+        self.between_gives_up("the computer is about to sleep");
         self.between_over();
         self.between.over = self.between.heard;
     }
@@ -514,6 +714,7 @@ impl Comp {
 
     /// The lock has opened: the next one is this person's own.
     pub fn between_opened(&mut self) {
+        self.between_gives_up("the screen is open");
         self.between.keys = Keys::Take;
     }
 
@@ -570,6 +771,29 @@ mod tests {
         ] {
             let now = Now { is_sleep_near, is_greeter, is_in_front };
             assert_eq!(words().map(|w| w.does(&now)), want, "a sleep {is_sleep_near}, the sign-in screen {is_greeter}, in front {is_in_front}");
+        }
+    }
+
+    #[test]
+    fn what_ends_a_change() {
+        let change = |is_said: bool, number| Change { asks: (!is_said).then(String::new), number, clock: None };
+        let back = |change| Answer::Back { change, reason: "silent".into() };
+        let no = || Answer::Unavailable { reason: "memory".into() };
+        // Asked for, and not said yet: nothing is an answer to it.
+        for answer in [Answer::Busy, no(), back(41), Answer::Done { change: 41 }] {
+            assert_eq!(change(false, None).ends(answer), None);
+        }
+        // Said, and not taken.
+        assert_eq!(change(true, None).ends(Answer::Busy), Some((Some(Sign::Wait), None)));
+        assert_eq!(change(true, None).ends(no()), Some((Some(Sign::Cannot), Some("memory".into()))));
+        for answer in [back(41), Answer::Done { change: 41 }, Answer::Right, Answer::Wrong { seconds: 0 }] {
+            assert_eq!(change(true, None).ends(answer), None);
+        }
+        // Taken.
+        assert_eq!(change(true, Some(41)).ends(Answer::Done { change: 41 }), Some((None, None)));
+        assert_eq!(change(true, Some(41)).ends(back(41)), Some((Some(Sign::Cannot), Some("silent".into()))));
+        for answer in [back(40), Answer::Done { change: 42 }, Answer::Busy, no(), Answer::Right] {
+            assert_eq!(change(true, Some(41)).ends(answer), None);
         }
     }
 

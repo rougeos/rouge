@@ -24,7 +24,7 @@ use std::{fmt::Display, path::PathBuf, time::Duration};
 
 use crate::{
     accounts_line::{AccountsLine, Holder},
-    between::Word,
+    between::{Step, Word},
     greet::Greet,
     lock::{Event, Sign, since_boot},
     state::Comp,
@@ -47,6 +47,7 @@ pub const ELSE: &str = "the service said something else";
 #[serde(untagged)]
 pub enum Said {
     Word(Word),
+    Step(Step),
     Answer(Answer),
 }
 
@@ -54,10 +55,12 @@ pub enum Said {
 #[serde(tag = "answer", rename_all = "lowercase")]
 pub enum Answer {
     /// It answers this connection. `people`: the version of between.rs's words that it
-    /// knows, 0 for none.
+    /// knows, 0 for none; and `others`: it can bring another person forward.
     Ready {
         #[serde(default)]
         people: u32,
+        #[serde(default)]
+        others: bool,
     },
     Right,
     /// `seconds`: until the next try.
@@ -67,6 +70,10 @@ pub enum Answer {
     /// It is checking others, or still the one that was given up.
     Busy,
     Unavailable { reason: String },
+    /// Of a change to another person, by its number: they are there, or this one is
+    /// again (between.rs).
+    Done { change: u64 },
+    Back { change: u64, reason: String },
 }
 
 #[derive(Default)]
@@ -118,16 +125,21 @@ impl Comp {
     fn check_said(&mut self, line: &[u8]) -> Result<(), &'static str> {
         let answer = match serde_json::from_slice(line).map_err(|_| ELSE)? {
             Said::Word(word) => return self.between_word(word),
+            Said::Step(step) => return self.between_step(step),
             Said::Answer(answer) => answer,
         };
-        if let Answer::Ready { people } = answer {
+        if let Answer::Ready { people, others } = answer {
             self.check.line.answers()?;
             tracing::info!("the password can be checked");
-            self.between_ready(people)?;
+            self.between_ready(people, others)?;
             self.accounts_send(HOLDER);
             self.feed_can_lock();
             self.lock_field();
             return Ok(());
+        }
+        // One thing is asked at a time, a check or a change.
+        if self.between.changes() || matches!(answer, Answer::Done { .. } | Answer::Back { .. }) {
+            return self.between_answered(answer);
         }
         let (took, is_in_time) = self.accounts_answered(HOLDER)?;
         tracing::info!("the password check: {answer:?} after {:.1} s", took.as_secs_f64());
@@ -143,7 +155,7 @@ impl Comp {
             }
             Answer::Wrong { .. } => Sign::Wrong,
             Answer::Early { .. } | Answer::Busy => Sign::Wait,
-            Answer::Ready { .. } | Answer::Unavailable { .. } => Sign::Cannot,
+            Answer::Ready { .. } | Answer::Unavailable { .. } | Answer::Done { .. } | Answer::Back { .. } => Sign::Cannot,
         };
         self.lock_says(sign);
         Ok(())
@@ -152,6 +164,11 @@ impl Comp {
     /// Return was pressed: what was typed is checked. It is sent now, or as soon
     /// as there is a connection.
     pub fn check_ask(&mut self) {
+        // At the sign-in screen, for somebody who is signed in: their own locked screen asks.
+        if let Some(user) = self.greet_signed_in() {
+            return self.between_asks(Some(&user));
+        }
+        self.check.greet.why = None;
         let late = |state: &mut Comp| {
             state.check_ends("there was no answer in time");
             state.lock_says(Sign::Cannot);
@@ -204,8 +221,11 @@ mod tests {
     fn the_words_of_the_contract() {
         let read = |line: &str| serde_json::from_str::<Answer>(line);
         // As os/accounts/src/check.rs writes them.
-        assert_eq!(read("{\"answer\":\"ready\"}\n").unwrap(), Answer::Ready { people: 0 });
-        assert_eq!(read("{\"answer\":\"ready\",\"people\":1,\"later\":true}\n").unwrap(), Answer::Ready { people: 1 });
+        assert_eq!(read("{\"answer\":\"ready\"}\n").unwrap(), Answer::Ready { people: 0, others: false });
+        assert_eq!(read("{\"answer\":\"ready\",\"people\":1,\"later\":true}\n").unwrap(), Answer::Ready { people: 1, others: false });
+        assert_eq!(read("{\"answer\":\"ready\",\"people\":1,\"others\":true}\n").unwrap(), Answer::Ready { people: 1, others: true });
+        assert_eq!(read("{\"answer\":\"done\",\"change\":41}\n").unwrap(), Answer::Done { change: 41 });
+        assert_eq!(read("{\"answer\":\"back\",\"change\":41,\"reason\":\"silent\"}\n").unwrap(), Answer::Back { change: 41, reason: "silent".into() });
         assert_eq!(read("{\"answer\":\"right\"}\n").unwrap(), Answer::Right);
         assert_eq!(read("{\"answer\":\"wrong\",\"seconds\":0}\n").unwrap(), Answer::Wrong { seconds: 0 });
         assert_eq!(read("{\"answer\":\"early\",\"seconds\":30}\n").unwrap(), Answer::Early { seconds: 30 });

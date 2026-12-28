@@ -16,7 +16,8 @@
 //!   was meant for one comes into the field of another.
 //! - **There is a field** once somebody could sign in (`Greet::has_field`), and then
 //!   also while the service is gone, with its sign, as at any lock. And not before it is
-//!   known who was picked on the screen before this one (between.rs).
+//!   known who was picked on the screen before this one (between.rs), nor for somebody who
+//!   is signed in, where the service can bring their own locked screen: Return does that.
 //! - **A sign-in** has a connection of its own, made at Return: the service gives a
 //!   request 10 s, and answers one on each. It says the steps before its answer,
 //!   each once and in their order, and each has its limit. So every try has an end.
@@ -169,8 +170,9 @@ pub struct Greet {
     is_left: bool,
     /// What the service said last of the sign-in that runs.
     step: Option<Step>,
-    /// Why the last one came to nothing (`Who::why`), whether its sign still stands or not.
-    why: Option<String>,
+    /// Why the last one came to nothing (`Who::why`), whether its sign still stands or not; and on
+    /// every screen, why the last change to another person did (between.rs).
+    pub why: Option<String>,
 }
 
 impl Greet {
@@ -184,6 +186,11 @@ impl Greet {
     /// Whether the chosen person is just being signed out.
     fn is_closing(&self) -> bool {
         self.people.iter().any(|p| Some(&p.user) == self.chosen.as_ref() && p.state == "closing")
+    }
+
+    /// Whether the chosen person is signed in. (Not while this screen signs them in.)
+    fn is_in(&self) -> bool {
+        !self.runs() && self.people.iter().any(|p| Some(&p.user) == self.chosen.as_ref() && p.state == "active")
     }
 
     /// `has_sign`: the last try still has one.
@@ -276,7 +283,7 @@ pub enum Way {
 
 /// Whether the service could have an account of this name (os/accounts/src/util.rs,
 /// `valid_name`). It goes into the request as it is.
-fn is_name(name: &str) -> bool {
+pub fn is_name(name: &str) -> bool {
     let is_part = |b: u8| b.is_ascii_lowercase() || b.is_ascii_digit() || matches!(b, b'_' | b'-');
     name.len() <= 31 && name.starts_with(|c: char| c.is_ascii_lowercase() || c == '_') && name.bytes().all(is_part)
 }
@@ -319,6 +326,9 @@ impl Comp {
             // The sign to wait was for that.
             greet.why = None;
             self.lock.said = self.lock.said.filter(|s| *s != Sign::Wait);
+        }
+        if self.greet_signed_in().is_some() {
+            self.password.wipe();
         }
         self.between_waits();
         self.lock_field();
@@ -370,6 +380,13 @@ impl Comp {
         }
         self.greet_pick(&user);
         self.check.greet.began = self.check.greet.chosen.clone();
+    }
+
+    /// Whom Return brings forward, with no password here: the chosen person is signed in, and the
+    /// service can change to them (between.rs).
+    pub fn greet_signed_in(&self) -> Option<String> {
+        let greet = &self.check.greet;
+        greet.chosen.clone().filter(|_| self.lock.is_greeter && self.between.offers() && greet.is_in())
     }
 
     /// Whether the service has said who there is.
@@ -571,6 +588,17 @@ mod tests {
         g.choose(Way::After);
         g.list_is(list(&["ann", "mei"], None));
         assert!(!g.can_go_back() && chosen(&g).is_none());
+    }
+
+    #[test]
+    fn whether_the_chosen_person_is_signed_in() {
+        let mut g = Greet::default();
+        assert!(!g.is_in());
+        let mut l = list(&["ann", "mei"], Some("mei"));
+        l.accounts[0].state = "active".into();
+        g.list_is(l);
+        assert!(!g.is_in());
+        assert!(g.choose(Way::Before) && g.is_in());
     }
 
     #[test]

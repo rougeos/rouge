@@ -371,13 +371,22 @@ impl Frames {
     }
 }
 
-/// What the password's field shows: so many characters, and the sign; or that
-/// there is no field.
+/// What the password's field shows: so many characters, and the sign.
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
 struct Field {
-    is_absent: bool,
+    place: Place,
     dots: usize,
     sign: Option<Sign>,
+}
+
+/// What stands in the field's place.
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
+enum Place {
+    #[default]
+    Field,
+    /// The sign alone, in the middle: of a change to another person (between.rs).
+    Sign,
+    Nothing,
 }
 
 /// The cover as the next frame has it.
@@ -638,7 +647,7 @@ impl Lock {
             c.padlocks.push((scale, padlock(scale)));
         }
         let shows = (scale, self.field);
-        if strength > 0.0 && !self.field.is_absent && !c.fields.iter().any(|(of, _)| *of == shows) {
+        if strength > 0.0 && self.field.place != Place::Nothing && !c.fields.iter().any(|(of, _)| *of == shows) {
             // What it showed before goes, at every scale: also at that of a screen that has gone.
             c.fields.retain(|((_, was), _)| *was == self.field);
             if c.fields.len() >= SCREENS_MAX {
@@ -665,7 +674,7 @@ impl Lock {
             commit: c.commit,
             strength: c.strength,
             padlock: c.padlocks.iter().find(|(at, _)| *at == scale),
-            field: c.fields.iter().find(|((at, _), _)| *at == scale && !self.field.is_absent),
+            field: c.fields.iter().find(|((at, _), _)| *at == scale && self.field.place != Place::Nothing),
             name: c.names.iter().find(|((at, of), _)| *at == scale && Some(of) == self.name.as_ref()),
         })
     }
@@ -752,9 +761,11 @@ impl Comp {
 
     /// A sign-in screen where nobody could sign in shows the padlock alone: a field
     /// that nothing checks would read as a fault. And so does a screen that came to the
-    /// front without being picked (between.rs).
+    /// front without being picked, one that waits for another person's (between.rs), and
+    /// the sign-in screen for somebody who is signed in.
     pub fn has_no_field(&self) -> bool {
-        self.lock.is_greeter && !self.check.greet.has_field() || !self.between.takes_keys()
+        let is_nobodys = self.lock.is_greeter && (!self.check.greet.has_field() || self.greet_signed_in().is_some());
+        is_nobodys || self.between.changes() || !self.between.takes_keys()
     }
 
     /// A person's order to lock, by the key or the menu. Err: it is refused, as
@@ -970,9 +981,13 @@ impl Comp {
         if self.lock_program.key(syms, held) {
             return Did::Nothing;
         }
+        let is = |key: u32| syms == [Keysym::new(key)] && !(held.ctrl || held.alt || held.logo);
+        if self.between.changes() {
+            return if is(keysyms::KEY_Escape) { Did::Emptied } else { Did::Nothing };
+        }
         // Where only Escape makes a field, it does nothing else.
         if !self.between.takes_keys() {
-            if syms == [Keysym::new(keysyms::KEY_Escape)] && !(held.ctrl || held.alt || held.logo) {
+            if is(keysyms::KEY_Escape) {
                 self.between_wakes();
             }
             return Did::Nothing;
@@ -981,6 +996,9 @@ impl Comp {
             && let Some(way) = self.greet_key(syms, held)
         {
             return Did::Chooses(way);
+        }
+        if self.greet_signed_in().is_some() && (is(keysyms::KEY_Return) || is(keysyms::KEY_KP_Enter)) {
+            return Did::Ask;
         }
         // With no field nothing typed is kept.
         if self.has_no_field() {
@@ -1005,6 +1023,7 @@ impl Comp {
         self.lock.said = None;
         if self.typed_clock() {
             match did {
+                Did::Emptied if self.between_gives_up("Escape") => {}
                 Did::Emptied => self.check_ends("Escape"),
                 Did::Ask => self.check_ask(),
                 Did::Changed | Did::Chooses(_) | Did::Nothing => {}
@@ -1046,14 +1065,19 @@ impl Comp {
 
     /// The field shows how the password stands now.
     pub fn lock_field(&mut self) {
+        let place = match self.has_no_field() {
+            false => Place::Field,
+            true if self.between.changes() || self.lock.said.is_some() => Place::Sign,
+            true => Place::Nothing,
+        };
         let sign = match () {
-            _ if self.check.runs() => Some(Sign::Wait),
+            _ if self.check.runs() || self.between.changes() => Some(Sign::Wait),
             _ if self.check.is_lost() || !self.password.is_there() => Some(Sign::Cannot),
             _ => self.lock.said,
         };
         // While it is checked there is nothing left to count: the dots stay.
         let dots = if self.check.runs() { self.lock.field.dots } else { self.password.dots().min(DOTS_MAX) };
-        let now = Field { is_absent: self.has_no_field(), dots, sign };
+        let now = Field { place, dots, sign };
         let name = self.check.greet.shows();
         let is_other = self.lock.field != now || self.lock.name != name;
         (self.lock.field, self.lock.name) = (now, name);
@@ -1212,7 +1236,7 @@ fn field(scale: f64, shows: Field) -> MemoryRenderBuffer {
     let on = |away: f64| (0.5 - away * scale).clamp(0.0, 1.0);
     picture(FIELD, scale, |x, y| {
         let r = FIELD.1 / 2.0;
-        let ground = on(stroke((x, y), (r, r), (FIELD.0 - r, r), r)) * GROUND;
+        let ground = if shows.place == Place::Field { on(stroke((x, y), (r, r), (FIELD.0 - r, r), r)) * GROUND } else { 0.0 };
         let mark = on(marks(x, y, shows)) * MARK;
         mark + ground * (1.0 - mark)
     })
@@ -1226,8 +1250,8 @@ fn marks(x: f64, y: f64, shows: Field) -> f64 {
         let at = (DOTS_IN + i as f64 * DOTS_APART, middle);
         stroke((x, y), at, at, DOT)
     });
-    // The sign has its middle in the round end at the right.
-    let at = (x - (FIELD.0 - middle), y - middle);
+    // The sign has its middle in the round end at the right, or where there is no field, in the middle.
+    let at = (x - if shows.place == Place::Field { FIELD.0 - middle } else { FIELD.0 / 2.0 }, y - middle);
     let line = |a, b| stroke(at, a, b, 1.0);
     let sign = match shows.sign {
         None => f64::INFINITY,
@@ -1596,6 +1620,11 @@ mod tests {
             }
         }
         assert!(places.iter().all(|(_, (x, y))| !is_on(*x, *y, shows(DOTS_MAX, None))));
+        // With no field it stands in the middle.
+        for (sign, (x, y)) in places {
+            let alone = Field { place: Place::Sign, dots: 0, sign: Some(sign) };
+            assert!(is_on(x - 102.0, y, alone) && !is_on(x, y, alone), "{sign:?}");
+        }
     }
 
     #[test]

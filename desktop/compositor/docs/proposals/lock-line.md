@@ -37,8 +37,17 @@ First `{"lock":1}`, the version. Then the whole state each time it changes, with
 | `caps` | Caps Lock. Both this and the layout stay as they were while the screen opens: the keys are the apps' then |
 | `layout` | What the keyboard types with now, by its name in the keyboard's data |
 | `check` | `ready`, `checking`, `wrong`, `wait`, `cannot`. `wait` with no `until`: the service is still busy with another check |
-| `field` | Only where the account service knows the words of a change between people (T2315). False: there is no field, and what is typed counts only after a press on the screen, or Escape |
 | `until` | When the next password can be tried, in seconds since the machine started, sleeps included. It needs no line for each second, nor for its end: a time that is past is a wait that is over |
+
+Where the account service knows of a change between people, a locked state has four more (T2315;
+[between-people-line.md](between-people-line.md)):
+
+| Word | Meaning |
+| --- | --- |
+| `field` | False: there is no field, and no key counts. Nobody picked this screen, and a press on it or Escape brings the field; or another person is asked for; or, at the sign-in screen, the chosen one is signed in, and Return brings their own locked screen |
+| `others` | Somebody else can be asked for, with `choose`. Where it is false nothing of that is shown |
+| `change` | Somebody is asked for, and their screen is not there yet. `check` is `wait` meanwhile. After 1.5 s: "One moment…" |
+| `why` | Beside `cannot`, of a change that came to nothing: `silent` ("Tom's desktop does not answer"), `memory`, `closing`, and else "Cannot change now". Null for a password. Beside `wait` it is null: another change runs, "One moment…" |
 
 At the sign-in screen, and only there, a state has four more (T2326):
 
@@ -47,7 +56,7 @@ At the sign-in screen, and only there, a state has four more (T2326):
 | `people` | Everyone with an account, in the list's order: `user` (the sign-in name), `name` (the full name, or null), `state` as the account service says it (`active`: signed in; `closing`: just being signed out), `unsaved` (the last sign-out could not save everything) |
 | `chosen` | The `user` whose password the field takes. Null: nobody, and then there is no field. There is none either while everyone is `closing` |
 | `step` | Of a sign-in that runs, once the service has said it: `checking`, `starting` (the password was right, the desktop starts), `showing`. Else null |
-| `why` | Beside `cannot` and `wait`, where there is a reason: the service's (`memory`, `space`, `closing`, `image`, `repair`, `account`, `error`, `request`), or `desktop` for one that did not start. Else null |
+| `why` | Of a sign-in too. Beside `cannot` and `wait`, where there is a reason: the service's (`memory`, `space`, `closing`, `image`, `repair`, `account`, `error`, `request`), or `desktop` for one that did not start. Else null |
 
 `check` keeps its five words there.
 
@@ -68,8 +77,8 @@ needs a second one, and at worst one Return is lost to a menu that nobody sees.
 | Line | Counts |
 | --- | --- |
 | `{"drawn":7}` | Its pictures of state 7 are committed, on every output |
-| `{"submit":"now"}` | Return. After a press on it, once for each press, and not with an empty field |
-| `{"choose":"tom"}` | This person is chosen, by the sign-in name. After a press on it, once for each press, and only one of `people`. It empties the field and gives up a sign-in that runs |
+| `{"submit":"now"}` | Return. After a press on it, once for each press, and not with an empty field, but for somebody who is signed in |
+| `{"choose":"tom"}` | At the sign-in screen: this person is chosen, by the sign-in name. After a press on it, once for each press, and only one of `people`. It empties the field and gives up a sign-in that runs. **On a person's own locked screen**, with `others`: the service is asked to bring that person forward. It empties the field and ends a check. Null is somebody else, who is then picked at the sign-in screen. While `change` is true it counts nowhere |
 | `{"menu":"open"}`, `{"menu":"closed"}` | `open` after a press on it, once for each press; else it is answered with `closed` |
 
 A press is good for 1 s, counted again from its release, and until the next key. None of these words counts

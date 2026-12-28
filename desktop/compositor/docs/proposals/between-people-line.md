@@ -37,8 +37,8 @@ Neither side says a new line before the other has said `people`. `1` is the vers
 
 | The service says | When, and what the compositor does |
 | --- | --- |
-| `{"answer":"ready","people":1}` | Today's first line, with one more field |
-| `{"step":"changing","change":41}` | The `change` is taken. The field is gone, keys are dropped, and after 1.5 s it says "One moment…" |
+| `{"answer":"ready","people":1,"others":true}` | Today's first line, with two more fields. `others`: the service makes the changes. Without it nobody else is offered or asked for |
+| `{"step":"changing","change":41}` | The `change` is taken. The field is gone, keys are dropped but Escape, and after 1.5 s it says "One moment…" |
 | `{"answer":"done","change":41}` | The other's first frame was shown |
 | `{"answer":"back","change":41,"reason":"silent"}` | Given up after `changing`; Mei is in front, still or again. `silent`: "Tom's desktop does not answer". `start` (the greeter was not ready), `sleep`, `error`, and a connection that is lost: "Cannot change now" |
 | `{"answer":"busy"}` | Another change runs: "One moment…", and the field is back |
@@ -60,7 +60,8 @@ Neither side says a new line before the other has said `people`. `1` is the vers
 
 - **A field that one does not know is passed over, a line that one does not know ends the connection,** on both sides,
   as today (R). So a new line needs a higher version, and each side keeps to the lower of the two.
-- **An unknown reason** is "Cannot change now". The cover shows a clock for `changing` and `busy`, `!` for the rest.
+- **An unknown reason** is "Cannot change now". The cover shows a clock for `changing` and `busy`, `!` for the rest. Where
+  there is no field the sign stands alone in its place.
 - Every line fits today's limits (R): 64 bytes to the service, its end included, and 256 to the compositor. `change`
   leaves 38 for the name, and an account's has 31 at most (R, `valid_name`). A longer one is nobody's: the service
   answers `unavailable`, `account`. No name goes into a log.
