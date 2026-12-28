@@ -123,6 +123,8 @@ pub enum Event {
     Order,
     /// The machine is about to sleep.
     Sleep,
+    /// Nobody used it for the person's time (unused.rs).
+    Unused,
     /// Another session comes to the front.
     Away,
     /// Ours comes to the front, at its start or again: the next frame is the
@@ -143,7 +145,7 @@ impl Stage {
             // No move back: the cover is there at once.
             (Opening, Order) => Locked,
             (Locking | Locked, Order) => self,
-            (_, Sleep | Away) => Locked,
+            (_, Sleep | Away | Unused) => Locked,
             // The screen's first frame is the cover.
             (Locking, Front) => Locked,
             (Open | Locked | Opening, Front) => self,
@@ -302,10 +304,13 @@ pub struct Lock {
     /// A sleep was told, and neither that the machine is awake nor anything of
     /// the person's since.
     is_sleeping: bool,
+    /// From the word of a sleep to the word that it is over, whatever the person does between.
+    pub is_sleep_near: bool,
     /// Our line on that sleep, and the end of the time it is held.
     held: Option<OwnedFd>,
     held_clock: Option<RegistrationToken>,
-    /// Until then the program that draws the screen has to be at rest.
+    /// Until then the program that draws the screen has to be at rest, for that
+    /// sleep or for the dark (unused.rs).
     settle_clock: Option<RegistrationToken>,
     /// A sleep was told and no line for the next one is held yet; and the right
     /// password that waits for that.
@@ -421,6 +426,7 @@ impl Lock {
             typed_life: TYPED_LIFE,
             typed_clock: None,
             is_sleeping: false,
+            is_sleep_near: false,
             held: None,
             held_clock: None,
             settle_clock: None,
@@ -442,7 +448,12 @@ impl Lock {
     /// Whether nobody sees it, or nothing on it may move or grow old: open, a
     /// sleep that comes, another session in front, or no screen.
     pub fn rests(&self) -> bool {
-        self.stage == Stage::Open || self.is_sleeping || !self.is_in_front || self.there == 0
+        self.stage == Stage::Open || self.is_sleep_near || !self.is_in_front || self.there == 0
+    }
+
+    /// Whether the screens are this session's now.
+    pub fn is_in_front(&self) -> bool {
+        self.is_in_front
     }
 
     /// How many characters the field shows, and its sign.
@@ -507,7 +518,7 @@ impl Lock {
         };
         let mut may_open = false;
         match event {
-            Event::Order | Event::Sleep => self.permit = None,
+            Event::Order | Event::Sleep | Event::Unused => self.permit = None,
             Event::Front => {
                 may_open = !self.was_in_front && self.permit.take().is_some_and(|p| p.is_good(boot));
                 (self.was_in_front, self.is_in_front) = (true, true);
@@ -736,6 +747,9 @@ impl Comp {
             self.lock_field();
         }
         self.lock.say();
+        if was_shut != self.lock.is_shut() {
+            self.unused_lock_moved();
+        }
         if was != is || self.lock.moves() {
             self.schedule_redraw();
         }
@@ -760,7 +774,7 @@ impl Comp {
     /// The machine is about to sleep, and `line` holds it up.
     pub fn sleep_coming(&mut self, line: Option<OwnedFd>) {
         self.sleep_clocks_stop();
-        (self.lock.is_sleeping, self.lock.is_unheld, self.lock.held) = (true, true, line);
+        (self.lock.is_sleeping, self.lock.is_sleep_near, self.lock.is_unheld, self.lock.held) = (true, true, true, line);
         self.lock_on(Event::Sleep, "the computer is about to sleep");
         // Where it stays open there is nothing to wait for.
         if !self.lock.is_shut() {
@@ -776,14 +790,22 @@ impl Comp {
             if self.lock.held_clock.is_none() {
                 self.lock.held = None;
             }
-            // (With no timer the line is held until that one.)
-            self.lock.settle_clock = self.after(SETTLES, |state| {
-                state.lock.settle_clock = None;
-                if state.lock.held.is_some() {
-                    state.lock_program_settles();
-                }
-            });
+            self.lock_settles_soon();
         }
+    }
+
+    /// The program that draws the screen has `SETTLES` to come to rest. (With no
+    /// timer the sleep, or the dark, waits as long as it does for the cover.)
+    pub fn lock_settles_soon(&mut self) {
+        if let Some(t) = self.lock.settle_clock.take() {
+            self.handle.remove(t);
+        }
+        self.lock.settle_clock = self.after(SETTLES, |state| {
+            state.lock.settle_clock = None;
+            if state.lock.held.is_some() || state.unused.is_due() {
+                state.lock_program_settles();
+            }
+        });
     }
 
     /// The machine is awake again, or its sleep was called off.
@@ -793,9 +815,10 @@ impl Comp {
         self.lock.held = None;
         // Also where the person's input ended the quiet before: what was drawn
         // then may be gone from the card after the sleep.
-        self.lock.is_sleeping = false;
+        (self.lock.is_sleeping, self.lock.is_sleep_near) = (false, false);
         self.backend.redraw_all();
         self.schedule_redraw();
+        self.unused_wake();
         self.away_woke();
     }
 
@@ -965,9 +988,11 @@ impl Comp {
         self.feed_sync();
         // (The column's piece is told of the lock itself.)
         self.feed_area();
-        self.refresh_pointer_focus();
+        self.pointer_to_nobody();
         self.held_ends();
         self.cursor_status = CursorImageStatus::default_named();
+        // (The program that draws the locked screen may have it at once.)
+        self.refresh_pointer_focus();
     }
 
     /// What is held down as the screen is locked is let go now, for nobody,

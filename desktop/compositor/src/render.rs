@@ -247,6 +247,8 @@ pub struct SceneInput<'a> {
     /// The surface of the program that draws the locked screen, over the cover
     /// (lock_program.rs).
     pub lock: Option<&'a LayerSurface>,
+    /// The black over it all while the screen is about to go dark (unused.rs).
+    pub dim: Option<crate::unused::Dim>,
     /// Looking at what this frame is made of (cost.rs): none, mostly.
     pub cost: Option<&'a std::cell::RefCell<crate::cost::Cost>>,
 }
@@ -298,6 +300,7 @@ macro_rules! scene_input {
         $c.screens[screen].redrawn.clear();
         let is_calm = $c.lock_program.is_calm(&$c.screens[screen].output, $c.lock.stage());
         $c.lock.prepare($c.screens[screen].output.current_scale().fractional_scale(), is_calm);
+        $c.unused.prepare($c.reduced_motion);
         $crate::render::SceneInput {
             space: &$c.space,
             away: None,
@@ -334,6 +337,7 @@ macro_rules! scene_input {
             front_full: $c.mode_front_fullscreen(screen),
             cover: $c.lock.cover($c.screens[screen].output.current_scale().fractional_scale()),
             lock: $c.lock_program.shown(&$c.screens[screen].output, $c.lock.stage()),
+            dim: $c.unused.dim().cloned(),
             cost: $c.cost.as_ref().filter(|_| $c.cost_screen == screen),
         }
     }};
@@ -1723,6 +1727,11 @@ where
     R::TextureId: Clone + Texture + Send + 'static,
 {
     let mut out = Vec::new();
+    // Over everything, the pointer too (unused.rs; never with a cover up).
+    if let (Some(d), Some(px)) = (&s.dim, pass_px(s)) {
+        let color = smithay::backend::renderer::Color32F::from([0.0, 0.0, 0.0, 1.0]) * d.strength;
+        out.push(OutElems::Solid(SolidColorRenderElement::new(d.id.clone(), Rectangle::from_size(px), d.commit, color, Kind::Unspecified)));
+    }
     let (Some(c), Some(px)) = (&s.cover, pass_px(s)) else { return out };
     let scale = s.output.current_scale().fractional_scale();
     if let Some(l) = s.lock {
@@ -3043,7 +3052,7 @@ impl Comp {
         if self.screens[screen].is_dark {
             return;
         }
-        if self.lock.is_quiet() {
+        if self.lock.is_quiet() || self.unused.is_off() {
             return self.answer_asleep(screen);
         }
         // Passes that draw nothing (commits without damage) at most one a
@@ -3103,7 +3112,7 @@ impl Comp {
         }
     }
 
-    /// Nothing is drawn as the machine goes to sleep: who asked for a frame
+    /// Nothing is drawn as the machine goes to sleep, or on dark screens: who asked for a frame
     /// hears, at the pace of a window nobody sees, that it may draw.
     fn answer_asleep(&mut self, screen: ScreenId) {
         if self.screens[screen].asleep_timer {
@@ -3114,7 +3123,7 @@ impl Comp {
             .insert_source(Timer::from_duration(FRAME_THROTTLE), move |_, _, state| {
                 if state.screens.has(screen) {
                     state.screens[screen].asleep_timer = false;
-                    if state.lock.is_quiet() {
+                    if state.lock.is_quiet() || state.unused.is_off() {
                         state.answer_frames(screen);
                     }
                 }
@@ -3364,6 +3373,7 @@ impl Comp {
         if !drawn {
             self.screens[screen].pace.drew_nothing();
             self.lock.unchanged(screen);
+            self.unused_shown();
         } else {
             self.hold_speed();
         }
@@ -3378,7 +3388,7 @@ impl Comp {
         if self.edge.moves() && screen == self.main_screen() || self.screens[screen].row.goes() {
             self.schedule_redraw_on(screen.bit());
         }
-        if self.lock.moves() {
+        if self.lock.moves() || self.unused.moves() {
             self.schedule_redraw();
         } else if self.leaves_on(screen) || self.enters_on(screen) {
             self.schedule_redraw_on(screen.bit());
@@ -3456,7 +3466,8 @@ impl Comp {
             l.send_frame(&output, time, None, told);
         }
         // At every pass, also where the cover is seen instead: it is drawing what is to be seen.
-        for l in self.lock_program.on(&output) {
+        let is_lock_hidden = self.lock_program.is_hidden(self.lock.stage());
+        for l in self.lock_program.on(&output).filter(|_| !is_lock_hidden) {
             l.send_frame(&output, time, None, |_, _| Some(output.clone()));
         }
         if let CursorImageStatus::Surface(s) = &self.cursor_status {
@@ -3490,6 +3501,24 @@ impl Comp {
         }
         for l in layer_map_for_output(&output).layers() {
             l.with_surfaces(&mut covered);
+        }
+        let _ = self.dh.flush_clients();
+        if let Some(at) = next {
+            self.arm_overdue(screen, at);
+        }
+        if is_lock_hidden {
+            self.answer_lock_hidden(screen);
+        }
+    }
+
+    /// The same for the program that draws the locked screen, where nothing it draws now is to be
+    /// seen (lock_program.rs): once a second, asked with each commit of its and by the wake-up. No
+    /// pass is asked for.
+    pub fn answer_lock_hidden(&mut self, screen: ScreenId) {
+        let time = self.start.elapsed();
+        let mut next = None;
+        for l in self.lock_program.on(&self.screens[screen].output) {
+            l.with_surfaces(|_, states| next = earlier(next, answer_unseen(states, time)));
         }
         let _ = self.dh.flush_clients();
         if let Some(at) = next {

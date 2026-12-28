@@ -561,9 +561,11 @@ shares no build with the renderer.
     cover, and the lock needs nothing of it: where it is missing, dead, late (1 s) or put aside (Escape three times), the
     cover is seen from the next frame on, and the password is typed on.
     - It is told the lock's state and how many characters are typed, 13 at most, and never which. It has no keyboard and
-      no word that opens the screen. Return and a menu's keys it gets only after a press on it, once for each.
+      no word that opens the screen. Return and a menu's keys it gets only after a press on it, once for each, and
+      while it is what is seen. A Return ends its menu, so at worst one is lost to it: the next is the password's.
     - What it may not say ends it, as a window of its does, and 5 s without an answer. It is started again as any piece.
-    - Before a sleep its picture without the time has to be on the screen, or the cover, which it is after 0.3 s.
+    - Before a sleep, and before the screens go dark, its picture without the time has to be on the screen, or the
+      cover, which it is after 0.3 s.
     - It is offered fewer globals than any other piece (`OF_LOCK` in `src/globals.rs`).
   - **Several people signed in at once** (T1939, D252): designed, nothing of it built.
     [docs/proposals/several-people.md](docs/proposals/several-people.md) has the change from one to another, what a
@@ -597,6 +599,24 @@ shares no build with the renderer.
   - **An answer counts for the check that runs, and for no other.** Escape, a sleep, another session in front, and
     45 s without an answer end a check: its connection is closed and the next one is opened, so what the service still
     says of it goes nowhere.
+- **Nobody at the screen** (T2205; `src/unused.rs`). The person's time is `lockAfter` in
+  `~/config/desktop/screen.json` (30 to 86400 seconds, or `"never"`; not there, and anything else, is
+  600), followed while the compositor runs.
+  - 15 s before it the screens dim to half, in 1 s (at once with reduced motion). The first touch takes
+    the dim away and goes where it was meant.
+  - At the time the screen locks and goes dark. Where the password cannot be checked it goes dark and
+    stays open. An app that keeps the screen on (below) holds the dim and the lock.
+  - A locked screen, however it was locked, goes dark one minute after the last input.
+  - **Dark** is each screen's CRTC inactive, with its mode, connector and picture kept, once the cover
+    is what is on it, or the lock program's picture without the time. Nothing is drawn meanwhile. Making a CRTC inactive and active again was tried
+    on one card with one HDMI screen (T2205).
+  - **The first input on a dark screen only lights it**: a button or a touchpad's scroll or gesture
+    reaches nobody, the pointer stays. A key reaches no app either; on a locked screen it is typed
+    into the password's field. A lid, a new screen, a wake and the session's return light it too.
+  - **Lit again** with a picture drawn then, in the commit that makes the CRTC active, so that none
+    from before the dark is shown. All CRTCs go dark in one commit.
+  - **A monitor that leaves the bus when dark** (DisplayPort) reads as a pulled cable: with more than
+    one screen, today's code moves its windows to the main one. Not handled yet.
 - **The shell's processes.** The desktop's own pieces (background, menu bar, dock, overlays,
   notifications, the launcher) are separate processes drawing layer-shell surfaces, so that none
   of them can take the compositor down. The compositor starts each one itself: `--shell
@@ -623,7 +643,8 @@ shares no build with the renderer.
     Each end is one log line, with how it ended, its last line of standard error and the wait.
     Exit status 69 (`EX_UNAVAILABLE`, as ours for "the seat cannot be taken") means "do not start
     me again" (a kit app that asked for a shell surface where none can be had): it is left stopped
-    at once. Its standard error goes to the compositor's log a line at a time. The windows and the
+    at once. Its standard error goes to the compositor's log a line at a time, at most 200 a
+    second, and it is read a part a turn: one that writes without end holds nothing up. The windows and the
     other shell processes are not touched at any step.
   - While a shell process is away, the exclusive zones of its layer surfaces are held: windows
     keep out of where its bar was, a window maximized in the gap fills only what is left, and
@@ -2020,6 +2041,9 @@ What a client can and cannot do today:
     One that came back by itself and was not seen since counts too, while it is that large. A window that its app
     closes and opens again under the same name is a new one, and counts once it is seen. Whether a picture has anything
     in it is not asked (that would mean reading its pixels), so a fully see-through window counts.
+  - **Who tells an end:** the login service (a shutdown or a restart) and the account service (a sign-out). The
+    record is frozen at their word, so the apps may end while the compositor is still there. A bare stop of the
+    session's unit is told by neither and may lose windows: only those that went in its last 5 s still count.
   - **The order:** first the app that had the keyboard, alone, then the others from the front to the back, two at a
     time. The next one is started as a window of the one before shows, as that one is over, or 3 s after its
     start. A window that has not shown 60 s after its app's start is given up. An app that nobody has started
@@ -2971,8 +2995,9 @@ And the lock (task T1360), in four steps, each started as on a screen, with a pe
   before the lock or during it is in no keyboard enter after it. A window and a layer surface that come under the
   lock wait. A token from before it opens nothing, nor does a press on the bar. An order while an app opens.
 - `lock_line`, on both renderers for the first part: the check itself is the program that draws the locked screen. What
-  it is told and offered, the first locked frame, a password, the presses, a menu; then it dies, stands still, is put
-  aside, says what it may not, has a second screen, and a sleep with it and without its answer.
+  it is told and offered, the first locked frame, a password, the presses, a menu, the cover in its place; then it dies,
+  stands still, falls behind, is put aside, says what it may not, leaves a client behind, has a second screen, and a
+  sleep with it, without its answer, and with a key between the two.
 - `lock_cover`, on both renderers: over a red window that draws all the time, then over one that has stopped
   answering, the cover is whole within its time, and from then on no pixel is anything but the cover's. No frame
   is drawn under it, and no material is blurred. The pointer goes with the order. The desktop is the same after

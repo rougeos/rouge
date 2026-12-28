@@ -231,6 +231,8 @@ pub struct Comp {
     pub away: crate::away::Away,
     pub layouts: crate::layout::Layouts,
     pub shortcut_key: crate::shortcut_key::ShortcutKey,
+    /// What the screen does when nobody uses the machine (unused.rs).
+    pub unused: crate::unused::Unused,
     /// Who started us, as a unit (session.rs).
     pub manager: crate::session::Manager,
     /// What keeps the screen on, and which apps the person stopped (awake.rs).
@@ -581,6 +583,7 @@ impl Comp {
             away: crate::away::Away::new(),
             layouts: Default::default(),
             shortcut_key: Default::default(),
+            unused: crate::unused::Unused::new(),
             manager: Default::default(),
             awake,
             apps: Default::default(),
@@ -1288,10 +1291,13 @@ impl Comp {
     /// new popup only once its last is gone, with none open from it.
     ///
     /// One that does not pass ends its client: true, and it is left with no
-    /// parent and in no tree.
+    /// parent and in no tree. The program that draws the locked screen has
+    /// none, whatever it is of (lock_program.rs): that one is told to go.
     fn popup_refused(&mut self, popup: &PopupSurface, new: bool) -> bool {
         let surface = popup.wl_surface();
+        let is_locks = surface.client().is_some_and(|c| crate::shell::draws_lock(&c));
         let why = match popup_parents(surface) {
+            _ if is_locks => "",
             Err(why) => why,
             Ok(()) if !new || with_states(surface, |s| s.data_map.insert_if_missing_threadsafe(|| HadPopup)) => return false,
             // A surface whose popups come and go (a menu hidden and shown).
@@ -1310,6 +1316,13 @@ impl Comp {
                 d.lock().unwrap().parent = None;
             }
         });
+        if is_locks {
+            // (One of a layer surface comes here twice.)
+            if new {
+                popup.send_popup_done();
+            }
+            return true;
+        }
         tracing::warn!("popup: protocol error invalid_popup_parent: {why}");
         popup.xdg_popup().post_error(xdg_wm_base::Error::InvalidPopupParent, why);
         true
@@ -1786,7 +1799,11 @@ impl Comp {
             // symbol: no modifier changes it (Shift+Play is XF86AudioPause on
             // the standard layouts, and still the bar's).
             let first = keysym.raw_syms().first().map(|s| s.raw());
-            let fate = if (keysyms::KEY_XF86Switch_VT_1..=keysyms::KEY_XF86Switch_VT_12).contains(&sym) {
+            // A press on a dark screen only lights it (unused.rs), and runs no command. At the
+            // lock it is the password's first letter too.
+            let fate = if data.unused.only_lights && !is_locked {
+                KeyFate::Dropped
+            } else if (keysyms::KEY_XF86Switch_VT_1..=keysyms::KEY_XF86Switch_VT_12).contains(&sym) {
                 KeyFate::Vt
             } else if !is_locked && crate::launcher::is_key(first, held) && data.launcher_key_kept() {
                 is_launcher = true;
@@ -2002,20 +2019,26 @@ impl Comp {
         if !is_down {
             self.activation.presses.went_up(button, std::time::Instant::now());
         }
+        // A press on a dark screen only lights it (unused.rs).
+        let only_lights = is_down && self.unused.only_lights;
+        if only_lights && !self.lock.is_shut() {
+            self.button_is_down(button);
+            return self.press_kept(button);
+        }
         // Locked: known to be held, and nobody's but the locked screen's
         // (lock_program.rs). The release of one pressed before is nobody's either
         // (lock.rs), and one pressed now is let go after the lock without a word
         // to anybody.
         if self.lock.is_shut() {
-            let was_kept = self.kept_presses.contains(&button);
+            let is_its = self.buttons_down.contains(&button) && !self.kept_presses.contains(&button);
             self.buttons_down.retain(|b| *b != button);
             self.kept_presses.retain(|b| *b != button);
             if is_down {
                 self.button_is_down(button);
-                if !self.lock_program_press(button, time) {
+                if only_lights || !self.lock_program_press(button, time) {
                     self.press_kept(button);
                 }
-            } else if !was_kept {
+            } else if is_its {
                 self.lock_program_release(button, time);
             }
             return;
@@ -3413,6 +3436,13 @@ impl Comp {
         self.pointer_motion(&pointer, pos, under, smithay::backend::input::InputTime::now());
     }
 
+    /// The pointer is over nothing, where it stands.
+    pub(crate) fn pointer_to_nobody(&mut self) {
+        let pointer = self.seat.get_pointer().unwrap();
+        self.glide_over(None);
+        self.pointer_motion(&pointer, pointer.current_location(), None, smithay::backend::input::InputTime::now());
+    }
+
     /// The pointer's motion to `pos`, where `under` is, for every focus the
     /// compositor itself finds. While a button that was down as a popup grab
     /// began is still down (`held_press`), and nothing of its client is under
@@ -3476,10 +3506,12 @@ impl Comp {
             return self.screens.ids().filter(|s| self.cards(*s).iter().any(|c| c.away == Some(desktop))).fold(0, |on, s| on | s.bit());
         }
         let screen = self.surface_screen(root);
-        // (The locked screen's also while it is not seen: it is told with the
-        // passes that it may go on drawing.)
-        if self.lock_program.output_of(root).is_some()
-            || layer_map_for_output(&self.screens[screen].output).layer_for_surface(root, WindowSurfaceType::TOPLEVEL).is_some()
+        // (The locked screen's also where the cover is seen instead: it is told
+        // with the passes that it may go on drawing.)
+        if self.lock_program.output_of(root).is_some() {
+            return if self.lock_program.is_hidden(self.lock.stage()) { 0 } else { screen.bit() };
+        }
+        if layer_map_for_output(&self.screens[screen].output).layer_for_surface(root, WindowSurfaceType::TOPLEVEL).is_some()
         {
             return screen.bit();
         }
@@ -3640,8 +3672,11 @@ impl XdgShellHandler for Comp {
     }
 
     fn new_toplevel(&mut self, surface: ToplevelSurface) {
-        if surface.wl_surface().client().is_some_and(|c| crate::shell::draws_lock(&c)) {
-            self.lock_program_opens_window();
+        if let Some(c) = surface.wl_surface().client().filter(crate::shell::draws_lock) {
+            // (What an earlier start of it left behind is not this one's.)
+            if crate::shell::running(self, &c).is_some() {
+                self.lock_program_opens_window();
+            }
             return;
         }
         // Its client's factor at the scale drawn at now: the scale may have
@@ -3973,8 +4008,8 @@ impl WlrLayerShellHandler for Comp {
         if self.popup_refused(&popup, false) {
             return;
         }
-        // Nobody would see it (launcher.rs, edge.rs, lock_program.rs).
-        if self.launcher.is_kept(&parent) || self.edge.is_kept(&parent) || self.lock_program.surfaces().any(|(_, l)| *l.layer_surface() == parent) {
+        // Nobody would see it (launcher.rs, edge.rs).
+        if self.launcher.is_kept(&parent) || self.edge.is_kept(&parent) {
             popup.send_popup_done();
             return;
         }

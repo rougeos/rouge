@@ -187,6 +187,14 @@ impl Backend {
         }
     }
 
+    /// Every screen off with its place on the card kept, or on again (unused.rs). Headless
+    /// screens have nothing to switch: nothing is drawn on them either way (render.rs).
+    pub fn set_screens_on(&mut self, on: bool) {
+        if let Backend::Udev(u) = self {
+            u.set_screens_on(on);
+        }
+    }
+
     /// The next frame drawn in full (a change of scale).
     pub fn redraw_all(&mut self) {
         match self {
@@ -701,6 +709,7 @@ impl Comp {
         (state.desktop_corners.radius, state.desktop_corners.top_only) = (corners.radius, corners.top_only);
         self.screens.add(id, state);
         self.lock.screen_comes(id);
+        self.unused_wake();
         self.layers_changed();
         self.pointer_moved = true;
         self.schedule_redraw();
@@ -863,6 +872,7 @@ impl Comp {
         }
         self.screens[screen].is_dark = false;
         self.lock.screen_comes(screen);
+        self.unused_wake();
         self.screens[screen].output.set_preferred(mode);
         self.change_screen(screen, scale, None, Some(mode))?;
         self.backend.redraw_all();
@@ -1060,6 +1070,7 @@ impl Comp {
                             fb.presented(self.screens[screen].pass_began, Refresh::fixed(frame), seq, wp_presentation_feedback::Kind::empty());
                             self.launcher.on_screen(std::time::Duration::from(self.screens[screen].pass_began) + frame.mul_f64(refreshes));
                             self.lock.on_screen(screen);
+                            self.unused_shown();
                         }
                     }
                 } else {
@@ -1102,6 +1113,7 @@ impl Comp {
         fb.presented(time, Refresh::fixed(self.frame_duration(screen)), seq, flags);
         self.launcher.on_screen(time.into());
         self.lock.on_screen(screen);
+        self.unused_shown();
         self.refreshed(screen, at, true);
     }
 

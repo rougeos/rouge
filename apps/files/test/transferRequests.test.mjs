@@ -254,7 +254,7 @@ test("Stop during claim prevents dispatch, and a waiting cancellation survives t
   assert.equal(work.at(-1), undefined);
 });
 
-async function blockedConflict(t) {
+async function blockedAnswer(t, result = { kind: "exists" }) {
   const quit = t.mock.fn();
   const { db, observer, store, queue, work, calls } = await session(t, quit);
   queue.enqueue(request, binding);
@@ -264,7 +264,7 @@ async function blockedConflict(t) {
   t.mock.method(globalThis, "setTimeout", fn => { pending.add(fn); return fn; });
   t.mock.method(globalThis, "clearTimeout", fn => pending.delete(fn));
   const writes = t.mock.method(store, "answer");
-  calls[0].finish({ kind: "exists" });
+  calls[0].finish(result);
   await turn();
   assert.equal(store.read()[0].state, "claimed");
   assert.equal(writes.mock.callCount(), 1);
@@ -278,7 +278,7 @@ async function blockedConflict(t) {
 
 for (const action of ["Stop", "close"]) {
   test(action + " cancels the original claim and retires its pending conflict save", async t => {
-    const f = await blockedConflict(t);
+    const f = await blockedAnswer(t);
     f.unlock();
     if (action === "Stop") {
       f.work.at(-1).onQuitRequest();
@@ -295,20 +295,35 @@ for (const action of ["Stop", "close"]) {
   });
 }
 
-test("a second busy conflict save stays uncertain and stops retrying", async t => {
-  const f = await blockedConflict(t);
-  f.fire();
+for (const result of [{ kind: "exists" }, { kind: "copied", completedBytes: 5, isShared: false }]) {
+  const answer = result.kind === "exists" ? "conflict" : "copy";
+  test("a second busy " + answer + " save stays uncertain and stops retrying", async t => {
+    const f = await blockedAnswer(t, result);
+    f.fire();
+    f.unlock();
+    f.fire(); // A duplicate delivery cannot turn two refusals into a third write.
+    assert.deepEqual(f.writes.mock.calls.map(call => call.result), ["busy", "busy"]);
+    assert.equal(f.pending.size, 0);
+    assert.equal(f.store.read()[0].state, "claimed");
+    assert.equal(f.calls.length, 1);
+    assert.equal(!!f.work.at(-1), result.kind === "exists");
+  });
+}
+
+test("closing retires a delayed failure without canceling or repeating the transfer", async t => {
+  const f = await blockedAnswer(t, { kind: "failed", code: "EIO" });
   f.unlock();
-  assert.equal(f.writes.mock.callCount(), 2);
+  f.queue.end();
   assert.equal(f.pending.size, 0);
+  f.fire();
+  assert.equal(f.writes.mock.callCount(), 1);
   assert.equal(f.store.read()[0].state, "claimed");
   assert.equal(f.calls.length, 1);
-  assert.ok(f.work.at(-1));
 });
 
 for (const change of ["batch", "attempt", "answer"]) {
   test("a delayed conflict save cannot replace another " + change, async t => {
-    const f = await blockedConflict(t);
+    const f = await blockedAnswer(t);
     f.unlock();
     if (change === "batch") {
       f.db.raw.exec("UPDATE transfer_requests SET batch = 'other'");
@@ -345,7 +360,7 @@ test("a refused conflict save leaves the claim available for cancellation withou
 });
 
 test("a reader can cancel an exact conflict during the deferred save notification", async t => {
-  const f = await blockedConflict(t);
+  const f = await blockedAnswer(t);
   f.unlock();
   const stop = f.store.subscribe(() => {
     if (f.store.read()[0].result?.kind === "exists") f.queue.cancel(f.queue.snapshot().transfers[0]);

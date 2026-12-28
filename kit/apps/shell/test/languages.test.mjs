@@ -1,8 +1,9 @@
 // Every text the desktop's program can show, and the locked screen's, has a current translation in each
-// language it declares (T2209): its parts' packages and the framework's, which the program draws. `intl check --all`
-// lets a missing text pass; a build of the program refuses one, and this says so before any build.
+// language it declares (T2209): its parts' packages and every package of the framework, the ones it does not draw too, so
+// that a new one cannot be forgotten (an app that declares a language needs all it bundles to have
+// it). `intl check --all` lets a missing text pass; a build refuses one, and this says so earlier.
 import { test } from "node:test";
-import { readFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { compileCatalogs } from "../../../packages/cli/node/catalogs.mjs";
@@ -21,8 +22,13 @@ function packagesOfProgram(dir, found = new Set()) {
   return found;
 }
 
+const framework = readdirSync(join(KIT, "packages"))
+  .map((name) => join(KIT, "packages", name))
+  .filter((dir) => existsSync(join(dir, "package.json")));
+
 for (const program of ["apps/shell", "apps/lock"]) {
-  test(`no text of ${program} is missing or out of date in a language it declares`, () => {
-    compileCatalogs({ app: join(KIT, program), packages: [...packagesOfProgram(join(KIT, program))] });
+  test(`no text of ${program} or the framework is missing or out of date in a language it declares`, () => {
+    const app = join(KIT, program);
+    compileCatalogs({ app, packages: [...new Set([...packagesOfProgram(app), ...framework])] });
   });
 }

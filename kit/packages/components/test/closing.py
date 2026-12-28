@@ -21,6 +21,10 @@ held write 30 ms after the event and writes why to a file, one throws. Checked:
 - **ignored**: an app started with SIGHUP ignored (as under `nohup`) still ends at a hang-up,
   with the event and its write: the runtime sets the inherited disposition back to its default
   before the framework's code runs.
+- **write** (T2231): a transaction of the app's database that is under way or waits for another's
+  lock as the app is told to end, by a signal or its window's close, is committed, and the process
+  ends as it is over; one that fails lets it end at once; one that takes longer than 4 s is cut
+  off there, whole.
 - **interface**: the closed window and SIGTERM again with the app on the drawing thread
   (KIT_THREAD=interface, docs/threads.md), where Node's loop is pumped from the renderer's.
 
@@ -31,7 +35,7 @@ the workflow, where a missing one is a FAIL. Linux, in the shard's sway session:
     python3 packages/components/test/closing.py
 
 Each check prints PASS or FAIL with what it saw; the exit status is the number of failures."""
-import json, os, shutil, signal, subprocess, sys, tempfile, time
+import json, os, re, shutil, signal, sqlite3, subprocess, sys, tempfile, time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 KIT = os.path.abspath(os.path.join(HERE, "..", "..", ".."))
@@ -49,6 +53,8 @@ BOUND_LATE_MS = 250
 QUICK_MS = BOUND_MS
 HELD_MARGIN_MS = 300  # closing.rs, HELD_MARGIN
 LATE_LINE = "did not finish closing within"
+LOST_LINE = "a write of the app's database had not ended"
+WRITES_WITHIN_MS = 4000  # closing.rs, WRITES_WITHIN
 FAILED_LINE = "an onClosing handler failed"
 
 
@@ -116,6 +122,7 @@ def on_sway(work):
             os.kill(a.p.pid, sig)
             code, ms = ended(a, t)
             w = written(out)
+            print(f"T2231 at rest, {name}: ended after {ms} ms", flush=True)
             check(f"closing.sway.ended.{name}", code == 0 and ms is not None and ms <= QUICK_MS and w is not None and w.get("reason") == "ended",
                   {"status": code, "ms": ms, "written": w})
         finally:
@@ -185,6 +192,68 @@ def on_sway(work):
         a.stop()
 
 
+def writes(work, label, end, hold=0, busy=5000, locked=None, env=None):
+    """The app is ended by `end(a)` as a write of its own is under way: with `locked`, one that waits
+    for our lock, which is let go after that many seconds (never, while the app lives, for 0).
+    The rows, the status, the time from `end` and the app."""
+    db, go = os.path.join(work, f"{label}.db"), os.path.join(work, f"{label}.go")
+    other = sqlite3.connect(db, isolation_level=None)
+    other.execute("PRAGMA journal_mode = WAL")
+    other.execute("CREATE TABLE rows(n INTEGER)")
+    a, out = start(work, label, env={"CLOSING_DB": db, "CLOSING_GO": go, "CLOSING_HOLD": str(hold),
+                                     "CLOSING_BUSY": str(busy), **(env or {})})
+    try:
+        if locked is not None:
+            other.execute("BEGIN IMMEDIATE")
+        open(go, "w").close()
+        if not wait_for(lambda: os.path.exists(go + ".begun"), 5):
+            raise RuntimeError(f"{label}: the write did not begin")
+        time.sleep(0.05)
+        t = time.monotonic()
+        end(a)
+        is_shown = None
+        if hold >= 1500:
+            # The window goes at once, so that nobody sees the wait.
+            time.sleep(0.5)
+            tree = subprocess.run(["swaymsg", "-t", "get_tree", "-r"], capture_output=True, text=True, timeout=10, check=True).stdout
+            is_shown = a.p.poll() is None and re.search(rf'"pid": ?{a.p.pid}\b', tree) is not None
+        if locked:
+            time.sleep(locked)
+            other.execute("ROLLBACK")
+        try:
+            code = a.p.wait(8)
+        except subprocess.TimeoutExpired:
+            code = None
+            a.p.kill()
+            a.p.wait()
+        ms = round((time.monotonic() - t) * 1000)
+        if other.in_transaction:
+            other.execute("ROLLBACK")
+        rows = [r[0] for r in other.execute("SELECT n FROM rows ORDER BY n")]
+        return {"status": code, "ms": ms, "rows": rows, "shown": is_shown, "written": written(out), "log": log_lines(a, LOST_LINE)[:1]}
+    finally:
+        a.stop()
+        other.close()
+
+
+def on_writes(work):
+    term = lambda a: os.kill(a.p.pid, signal.SIGTERM)
+
+    def kept(name, r, reason, least, most):
+        check(f"closing.write.{name}", r["status"] == 0 and r["rows"] == [1, 2] and least <= r["ms"] <= most
+              and (r["written"] or {}).get("reason") == reason and not r["log"] and (not r["shown"] or name == "interface"), r)
+
+    kept("long", writes(work, "long", term, hold=1500), "ended", 1300, 1500 + QUICK_MS + BOUND_LATE_MS)
+    kept("locked", writes(work, "locked", term, locked=0.8), "ended", 800, 800 + QUICK_MS + BOUND_LATE_MS)
+    kept("closed", writes(work, "closed", sway_close, hold=600), "closed", 400, 600 + QUICK_MS + BOUND_LATE_MS)
+    kept("interface", writes(work, "interface-long", term, hold=1500, env={"KIT_THREAD": "interface"}), "ended", 1300, 1500 + QUICK_MS + BOUND_LATE_MS)
+    r = writes(work, "fails", term, busy=800, locked=0)
+    check("closing.write.fails", r["status"] == 0 and r["rows"] == [] and r["ms"] <= 800 + QUICK_MS + BOUND_LATE_MS and not r["log"], r)
+    r = writes(work, "too-long", term, hold=7000)
+    check("closing.write.too-long", r["status"] == 0 and r["rows"] == [] and WRITES_WITHIN_MS <= r["ms"] <= WRITES_WITHIN_MS + HELD_MARGIN_MS + BOUND_LATE_MS
+          and bool(r["log"]) and not r["shown"], r)
+
+
 def on_ours(work):
     name = "closing"
     rt = os.path.join(work, name)
@@ -229,6 +298,7 @@ def main():
     work = tempfile.mkdtemp(prefix="kit-closing-", dir="/tmp")
     try:
         on_sway(work)
+        on_writes(work)
         if os.access(COMPOSITOR, os.X_OK):
             on_ours(work)
         elif os.path.exists(os.path.join(KIT, "target", "compositor", "required")):

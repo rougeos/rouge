@@ -5,7 +5,7 @@ status: in-progress
 owner: t2209-desktop-languages
 area: kit
 created: 2026-12-27
-updated: 2026-12-27T22:50Z
+updated: 2026-12-28T00:23Z
 parent: T165
 ---
 
@@ -44,3 +44,7 @@ This is stage 4 of `kit/docs/proposals/localization.md` for the desktop's own pi
 - 2026-12-27T22:44Z checked: Drafts for the seven languages beside English, each marked as a draft until a person who speaks it has read it
 - 2026-12-27T22:44Z checked: A check fails when a text of the desktop has no entry in a catalog
 - 2026-12-27T22:50Z Read and looked at by the coordinator (German, French, Korean) and accepted for the next landing. Before it: the web view's five missing languages. The Korean line break is T2236.
+- 2026-12-28T00:23Z Hand-in for the forty-seventh: kit/t2209-desktop-languages, head 52afe3d65. Not landed.
+  - The forty-sixth merged; the web view's texts have the five missing languages; the missing-text check covers every framework package, and was seen to fail on those texts first.
+  - Hosted job gh-52193321902 passed: 2763 tests, 0 failed, types, dark pictures in German and Simplified Chinese; the ones looked at show nothing cut by the product.
+  - An earlier try, gh-52188057631, was stopped at the 45-minute limit with no output from any step after the build; cause not known.
