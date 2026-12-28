@@ -35,6 +35,21 @@ Each entry says what changed, and one of:
 - **Note**: a `TextArea` cuts a word wider than itself where its line ends, as a browser does, and as a
   wrapping `Text` does. Until now such a word (a long address) ran past the edge.
 
+## 2026-12-28: the click that brings a window forward leaves text and destructive buttons alone (T2210)
+
+**Act**: mark what destroys something. `Button`, `IconButton`, `Pressable` and `CommandButton` take
+`isDestructive`; a `Dialog` with `isDestructive` marks its confirm button itself.
+
+- The click that brings a window forward still acts, as on a Mac, on buttons, rows, links and menus. It no
+  longer moves a caret, drops a selection or gives a text field the focus: the next click does. A quick
+  double click into a field still selects the word.
+- On a destructive button that first click does nothing. A menu's destructive item needs no mark of its own:
+  the menu is already open in front.
+- No app writes a rule for this. One that must know which press it was reads `isActivating` on `onPress`,
+  `onLongPress`, `onTrack` or a row's action. It is `false` for a key, a touch, assistive technology and a
+  shell surface.
+- A test that presses into a window behind, to type, now presses twice.
+
 ## 2026-12-28: when the screen locks by itself is the person's choice (T2205)
 
 **New.** `screenLock.settings` in `@rouge-kit/system`: `lockAfter`, seconds (30 to 86400) or `"never"`, not

@@ -557,7 +557,8 @@ pub fn encode_batch(b: &Batch) -> String {
 /// only when held. `cmd` is the platform's shortcut modifier (Command on macOS, Control
 /// elsewhere). `count` is the press's place in a run of quick presses by the pointer (2 for the
 /// second press of a double press, 3 for a triple), sent only when above 1, counted against the
-/// platform's double-press interval. `early`: [`Event::DoublePress`]'s.
+/// platform's double-press interval. `early`: [`Event::DoublePress`]'s. `activating`: the press
+/// is the one that brought its window forward (D213); sent only then.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize)]
 pub struct PressMods {
     #[serde(skip_serializing_if = "std::ops::Not::not")]
@@ -570,6 +571,8 @@ pub struct PressMods {
     pub count: u32,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub early: Option<&'static str>,
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub activating: bool,
 }
 
 fn single(n: &u32) -> bool {
@@ -940,6 +943,9 @@ pub enum Event {
         input: u64,
         #[serde(skip_serializing_if = "Option::is_none")]
         early: Option<&'static str>,
+        /// [`PressMods::activating`], of the press that is followed: on `down` and `up`.
+        #[serde(skip_serializing_if = "std::ops::Not::not")]
+        activating: bool,
     },
     /// The user drags a `draggable` node, by itself or by its handle ([`crate::drag`]): `phase` is
     /// `down`, `move` or `up`; `placed` is the place its constraints gave, its start edge and top
