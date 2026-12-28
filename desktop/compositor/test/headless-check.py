@@ -24357,17 +24357,19 @@ def menu_key(renderer, target, work):
         check(choosing == [] and ended == window_had and count(desk) == bar_keys,
               f"{renderer}: Control-Escape while an app is chosen ends the choice and opens nothing: {choosing} -> {ended}, the bar got {count(desk) - bar_keys} (T2200)")
 
-        # The screen is locked: the key is nobody's, at once and once the lock stands.
+        # The screen is locked: the key is nobody's, at once and once the lock stands, and the bar is
+        # not given the keyboard for it either.
         bar_keys, window_keys = count(desk), count(o)
+        desk("kevents")
         ask(ctl, {"cmd": "lock"})
         chord()
         locked = stage_is(ctl, "locked")
         chord()
-        had = focused()
+        had = focused(), desk("kevents")
         got = count(desk) - bar_keys, count(o) - window_keys
         ask(ctl, {"cmd": "unlock"})
         opened = stage_is(ctl, "open")
-        check(locked and opened and had == [] and got == (0, 0),
+        check(locked and opened and had == ([], "kevents -") and got == (0, 0),
               f"{renderer}: Control-Escape on the locked screen goes to nobody: locked {locked}, open again {opened}, the keyboard {had}, the bar and the window got {got} (T1790)")
         before = count(o)
         key(KEY_A)
