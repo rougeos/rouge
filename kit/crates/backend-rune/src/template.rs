@@ -455,18 +455,30 @@ mod grid_tests {
     fn a_view_of_many_items_builds_none_of_them_again() {
         rune::credentials::scoped_headless(|| {
             let mut rt = window_of(7006, 10_000, (3840.0, 2900.0));
-            let built = || super::SCRATCH.with(|s| s.borrow()[&7006].rows.iter().map(|(k, row)| (k.clone(), row.0)).collect::<std::collections::HashMap<_, _>>());
+            // The items the renderer has around the view, each with the node it was built as.
+            let built = |rt: &Runtime<Host>| -> Vec<(String, Option<NodeId>)> {
+                let start = super::row_key(7006, "");
+                super::SCRATCH.with(|s| {
+                    let rows = &s.borrow()[&7006].rows;
+                    rt.elements().into_iter().filter_map(|e| Some(e.key.as_deref()?.strip_prefix(&start)?.to_string())).map(|k| (k.clone(), rows.get(&k).map(|r| r.0))).collect()
+                })
+            };
             rt.frame(0.0);
-            rt.frame(1.0 / 60.0);
-            let first = built();
+            // Away from both ends, where items are built above the view and below it, over several frames.
+            rt.update(|_, tx| tx.scroll_to_y("grid", 150.0 * LINE));
+            for _ in 0..60 {
+                rt.frame(1.0 / 60.0);
+            }
+            let first = built(&rt);
             assert!(first.len() > super::KEEP_ROWS, "{} built: a smaller view than this is about", first.len());
             for _ in 0..3 {
                 // The view runs again, as with any change in the window.
                 rt.update(|_, _| {});
                 rt.frame(1.0 / 60.0);
             }
-            let now = built();
-            assert_eq!(first.iter().filter(|(k, node)| now.get(*k) != Some(node)).count(), 0, "of {} built, these were built again or let go", first.len());
+            let now = built(&rt);
+            let again = first.iter().zip(&now).filter(|(was, is)| was.1.is_none() || was != is).count();
+            assert_eq!((now.len(), again), (first.len(), 0), "of {} built, {again} were let go or built again", first.len());
         });
     }
 
