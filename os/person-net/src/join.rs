@@ -151,6 +151,9 @@ pub fn helper() -> Res<()> {
     };
     let mut pasta = Command::new("/usr/bin/pasta")
         .args(["--config-net", "-q", "-f"])
+        // The name inside, whatever the computer's interface is called, and
+        // when it has none.
+        .args(["-I", "eth0"])
         // Left out, pasta offers this computer's ports inside and the apps'
         // ports outside.
         .args(["-t", "none", "-u", "none", "-T", "none", "-U", "none", "--no-map-gw"])
