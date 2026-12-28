@@ -1498,7 +1498,7 @@ def t_play():
     checks22, ev22 = {}, []
     title34 = "The image's apps are there, sandboxed, and stored once"
     crit34 = ("In the signed-in user's session: `flatpak list` names com.rougeos.TestSample in the installation \"rouge\", the "
-              "image's own (task T515); the user cannot remove it; the Platform's C library there and /usr's are one file "
+              "image's own (task T515); `flatpak info` finds it there and says its permissions; the user cannot remove it; the Platform's C library there and /usr's are one file "
               "(one inode), and every file of the installation reads, so composefs accepts it; `flatpak run` opens the "
               "app's window; inside it no font cache was built. Recorded: how many of the installation's files and bytes "
               "are hard links.")
@@ -3379,6 +3379,13 @@ def t_play():
         rc_a, o_a = rcrun(f"{mgr} flatpak list --app --columns=application,installation", timeout=60)
         checks34["flatpak list names the sample app in the image's installation"] = (
             rc_a == 0 and re.search(rf"^{re.escape(sample)}\s+.*rouge", o_a, re.M) is not None)
+        # As the desktop's portal asks, which reads an app's right to save from it (T2404): with no
+        # installation named, Flatpak has to find the image's by itself.
+        rc_n, o_n = rcrun(f"{mgr} flatpak info {sample}", timeout=60, lines=20)
+        rc_p, o_p = rcrun(f"{mgr} flatpak info --show-permissions {sample}", timeout=60, lines=20)
+        checks34["flatpak info finds it in the image's installation"] = (
+            rc_n == 0 and re.search(r"Installation:.*rouge", o_n) is not None)
+        checks34["flatpak info says what it may do"] = rc_p == 0 and "[Context]" in o_p and "wayland" in o_p
         rc_u, o_u = rcrun(f"{mgr} flatpak uninstall --installation=rouge -y --noninteractive {sample}", timeout=90)
         checks34["a person cannot remove it"] = rc_u != 0 and v.run(f"test -d {core}/app/{sample}/current/active/files")[0] == 0
         _, o_i = v.run(f"stat -c '%i %h' /usr/lib/*-linux-gnu/libc.so.6 {core}/runtime/org.freedesktop.Platform/*/26.08/active/files/lib/*-linux-gnu/libc.so.6")
@@ -3402,7 +3409,7 @@ def t_play():
                           timeout=90, lines=3)
         checks34["its first start built no font cache"] = rc_f == 0 and re.search(r"^0$", o_f, re.M) is not None
         rcrun(f"{mgr} flatpak kill {sample}", timeout=60, lines=3)
-        ev34.append(f"--- list (rc {rc_a})\n{o_a}\n--- uninstall (rc {rc_u})\n{o_u}\n--- inodes\n{o_i}\n--- the installation\n{o_c}\n--- its ten largest files that are no links\n{o_big}\n"
+        ev34.append(f"--- list (rc {rc_a})\n{o_a}\n--- info (rc {rc_n})\n{o_n}\n--- its permissions (rc {rc_p})\n{o_p}\n--- uninstall (rc {rc_u})\n{o_u}\n--- inodes\n{o_i}\n--- the installation\n{o_c}\n--- its ten largest files that are no links\n{o_big}\n"
                     f"--- start (rc {rc_r}) {o_r}; windows: {json.dumps(ws)[:2000]}\n--- its caches (rc {rc_f})\n{o_f}\n"
                     f"--- took {round(time.time() - t34)} s")
 
