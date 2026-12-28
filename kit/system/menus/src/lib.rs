@@ -29,6 +29,7 @@ mod reader;
 mod registrar;
 mod whose;
 
+use std::collections::BTreeSet;
 use std::process::ExitCode;
 use std::time::Duration;
 
@@ -50,6 +51,8 @@ use whose::Client;
 const PROTOCOL: u32 = 1;
 /// Changes of what is registered that come together are told once.
 const GATHER: Duration = Duration::from_millis(50);
+/// The different lines of the log: an app can change what is wrong as often as it likes.
+const REASONS: usize = 100;
 /// How long an app has to answer, and the bus.
 const ANSWER: Duration = Duration::from_secs(1);
 const BUS: &str = "org.freedesktop.DBus";
@@ -88,7 +91,7 @@ async fn serve(group_of: GroupOf) -> ExitCode {
         move |line| serde_json::from_slice(&line).map_or(true, |line| tx.blocking_send(Heard::Line(line)).is_ok()),
         || std::process::exit(0),
     );
-    let mut desk = Desk { conn, group_of, entries: Entries::default(), front: None, due: None, last_reason: String::new() };
+    let mut desk = Desk { conn, group_of, entries: Entries::default(), front: None, due: None, reasons: BTreeSet::new() };
     loop {
         if desk.due.is_some_and(|due| due <= Instant::now()) {
             desk.registered().await;
@@ -172,7 +175,8 @@ struct Desk {
     front: Option<Front>,
     /// What is registered changed, and is told then.
     due: Option<Instant>,
-    last_reason: String,
+    /// Said in the log, each once.
+    reasons: BTreeSet<String>,
 }
 
 impl Desk {
@@ -276,9 +280,9 @@ impl Desk {
                 }
                 let Some(why) = why else { return };
                 let reason = format!("{who}: {why}: no menu");
-                if reason != self.last_reason {
+                if self.reasons.len() < REASONS && !self.reasons.contains(&reason) {
                     eprintln!("rouge-menus: {reason}");
-                    self.last_reason = reason;
+                    self.reasons.insert(reason);
                 }
             }
         }

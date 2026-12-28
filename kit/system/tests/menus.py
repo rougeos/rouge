@@ -388,6 +388,16 @@ try:
     woke = switches() - before
     report(line is None and woke == 0, "at-rest", f"{woke} wakeups in 5 s, {line}")
 
+    # An app that is wrong in one way and the other, without end, has a line in the log for each.
+    with open(log) as f:
+        before = len(f.read().splitlines())
+    for i in range(200):
+        desk.say({"front": {"window": 81, "client": is_process(a), "menus": {"service": [boxed.name, ":1.9999"][i % 2], "path": "/menu/1"}}})
+    desk.rest()
+    with open(log) as f:
+        more = len(f.read().splitlines()) - before
+    report(more <= 2, "a-line-for-each-reason", f"{more} lines for 200 changes")
+
     # The window goes, and the program with its input.
     desk.say({"front": None})
     a.calls()
