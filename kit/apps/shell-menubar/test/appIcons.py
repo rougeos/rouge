@@ -164,7 +164,7 @@ class Bar:
         row = f"{self.item(name)['id']}-menu-{value}"
         if self.d.node(row) is None:
             return False
-        self.d.app.act(row)
+        self.d.app.act(row, surface="menu-bar")
         return True
 
     def manage(self, step):
@@ -214,7 +214,8 @@ def icons():
     b = Bar()
     try:
         clock = lambda: (b.d.node("menu-bar-clock") or {}).get("bounds")
-        there = wait_for(clock, 40, 0.05)
+        # (It is a button once the Control Center has room, and its box is larger then.)
+        there = wait_for(lambda: (b.d.node("menu-bar-clock") or {}).get("label") == "Controls and Notifications" and clock(), 40, 0.05)
         chat = b.app(CHAT)
         check("app-icons.none-of-an-app-with-none", bool(there) and b.items() == [], {"clock": there, "items": b.items()})
 
