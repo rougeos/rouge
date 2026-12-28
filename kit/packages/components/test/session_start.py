@@ -116,22 +116,27 @@ def pieces(work, strip, name, wanted=PIECES):
     return folder
 
 
+def path_with_systemctl(rt):
+    """PATH with a `systemctl` that says yes: with none, the compositor ends before READY=1."""
+    bindir = os.path.join(rt, "bin")
+    os.mkdir(bindir)
+    with open(os.path.join(bindir, "systemctl"), "w") as f:
+        f.write("#!/bin/sh\nexit 0\n")
+    os.chmod(os.path.join(bindir, "systemctl"), 0o755)
+    return bindir + ":" + os.environ.get("PATH", "")
+
+
 def run(renderer, work):
     tag = f"session-start.{renderer}"
     rt = os.path.join(work, renderer)
     os.mkdir(rt, 0o700)
     strip = inspect_path(os.path.join(rt, "strip"))
     folder = pieces(os.path.join(rt, "p"), strip, UNASKED_NAME.get(renderer))
-    bindir = os.path.join(rt, "bin")
-    os.mkdir(bindir)
-    with open(os.path.join(bindir, "systemctl"), "w") as f:
-        f.write("#!/bin/sh\nexit 0\n")
-    os.chmod(os.path.join(bindir, "systemctl"), 0o755)
     ns = os.path.join(rt, "notify")
     note = socket.socket(socket.AF_UNIX, socket.SOCK_DGRAM)
     note.bind(ns)
     name = "kit-session"
-    env = dict(os.environ, XDG_RUNTIME_DIR=rt, NOTIFY_SOCKET=ns, PATH=bindir + ":" + os.environ.get("PATH", ""),
+    env = dict(os.environ, XDG_RUNTIME_DIR=rt, NOTIFY_SOCKET=ns, PATH=path_with_systemctl(rt),
                XDG_STATE_HOME=os.path.join(rt, "state"), ROUGE_COMPOSITOR_LOG="info", ROUGE_COMPOSITOR_TEST_INPUT="1")
     for k in ("WAYLAND_DISPLAY", "SWAYSOCK"):
         env.pop(k, None)
@@ -261,7 +266,7 @@ def desktop(work):
     # Nobody reads what is said of the session: the log says when READY=1 was sent, and why.
     with socket.socket(socket.AF_UNIX, socket.SOCK_DGRAM) as note, open(log_path, "w") as log:
         note.bind(os.path.join(rt, "notify"))
-        env = dict(os.environ, XDG_RUNTIME_DIR=rt, NOTIFY_SOCKET=os.path.join(rt, "notify"), XDG_STATE_HOME=os.path.join(rt, "state"), ROUGE_COMPOSITOR_LOG="info")
+        env = dict(os.environ, XDG_RUNTIME_DIR=rt, NOTIFY_SOCKET=os.path.join(rt, "notify"), PATH=path_with_systemctl(rt), XDG_STATE_HOME=os.path.join(rt, "state"), ROUGE_COMPOSITOR_LOG="info")
         env.pop("WAYLAND_DISPLAY", None)
         comp = subprocess.Popen([COMPOSITOR, "--headless", "--size", f"{SIZE[0]}x{SIZE[1]}", "--scale", "1", "--renderer", "pixman", "--socket", "kit-desktop", "--shell-folders", folder],
                                 cwd=KIT, env=env, stdout=log, stderr=subprocess.STDOUT)
@@ -277,7 +282,8 @@ def desktop(work):
     before = text()[:text().index(sent[0])] if sent else []
     held = [z for z in zones if any(re.search(r"exclusive zone Some\(Exclusive\([1-9]\d*\)\).*`" + re.escape(z) + "`", l) for l in before)]
     check("session-start.desktop", zones and held == zones and "every shell process is in" in sent[0],
-          {"zones": zones, "held before READY=1": held, "READY=1": sent and sent[0][sent[0].find("READY"):], "not waited for": [l[l.find("not waited"):] for l in text() if "not waited for" in l]})
+          {"zones": zones, "held before READY=1": held, "READY=1": sent and sent[0][sent[0].find("READY"):], "not waited for": [l[l.find("not waited"):] for l in text() if "not waited for" in l],
+           "the log's end": [] if sent else text()[-5:]})
 
 
 def main():
