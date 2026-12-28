@@ -13,7 +13,7 @@ import { pictureOnBlack } from "./pictureOnBlack.ts";
 import { AppStatusItem } from "./appStatusItem.tsx";
 import type { AppMenuRows } from "./appStatusMenu.ts";
 import { useAppStatusIcons, type AppStatusIcon } from "./useAppStatusIcons.ts";
-import { useAppStatusMenu } from "./useAppStatusMenu.ts";
+import { useAppStatusMenu, type AppStatusMenuController } from "./useAppStatusMenu.ts";
 
 //
 // Constants.
@@ -71,6 +71,9 @@ const ROWS: AppMenuRows = {
   ],
 };
 
+const menuFixture = (app: AppMenuRows, hasWindow = false, hasQuitFailed = false): AppStatusMenuController =>
+  ({ app, hasWindow, hasQuitFailed, onMenuOpenChange: () => undefined, open: () => undefined, quit: () => undefined, quitByForce: () => undefined });
+
 const many = () => Array.from({ length: 11 }, (_, i) => icon(20 - i, `App ${20 - i}`, drawn("disc", i % 2 ? GREEN : BLUE)));
 
 //
@@ -83,6 +86,7 @@ interface CaseProps {
 
 interface MenuCaseProps {
   readonly app: AppMenuRows;
+  readonly hasWindow?: boolean;
   readonly hasQuitFailed?: boolean;
 }
 
@@ -111,7 +115,7 @@ const Case: FC<CaseProps> = props => {
   const [icons] = useState(make);
   return (
     <Preview>
-      <Fakes fakes={[fake(useAppStatusIcons, () => ({ icons })), fake(useAppStatusMenu, () => ({ app: ROWS, hasQuitFailed: false, open: () => undefined, quit: () => undefined })), fake(useBluetooth, () => bluetoothFixture([fixtureHeadphones]))]}>
+      <Fakes fakes={[fake(useAppStatusIcons, () => ({ icons })), fake(useAppStatusMenu, () => menuFixture(ROWS)), fake(useBluetooth, () => bluetoothFixture([fixtureHeadphones]))]}>
         <Bar role="none" appearance="dark">
           <AppStatusItems />
           <BluetoothStatus />
@@ -122,11 +126,11 @@ const Case: FC<CaseProps> = props => {
 };
 
 const MenuCase: FC<MenuCaseProps> = props => {
-  const { app, hasQuitFailed } = props;
+  const { app, hasWindow, hasQuitFailed } = props;
   const [chat] = useState(() => every()[0]!);
   return (
     <Preview>
-      <Fakes fakes={[fake(useAppStatusMenu, () => ({ app, hasQuitFailed: !!hasQuitFailed, open: () => undefined, quit: () => undefined }))]}>
+      <Fakes fakes={[fake(useAppStatusMenu, () => menuFixture(app, hasWindow, hasQuitFailed))]}>
         <Bar role="none" appearance="dark">
           <AppStatusItem icon={chat} isMenuInitiallyOpen testID="menu-bar-app" />
         </Bar>
@@ -156,5 +160,7 @@ export const OwnRows = entry("Menu: the app's rows and ours", () => <MenuCase ap
 export const NoRows = entry("Menu: an app with none", () => <MenuCase app={{ kind: "none" }} />, MENU);
 
 export const Silent = entry("Menu: an app that is not answering", () => <MenuCase app={{ kind: "silent" }} />, MENU);
+
+export const WithWindow = entry("Menu: an app with a window", () => <MenuCase app={{ kind: "none" }} hasWindow />, MENU);
 
 export const QuitFailed = entry("Menu: an app that goes on", () => <MenuCase app={{ kind: "none" }} hasQuitFailed />, MENU);

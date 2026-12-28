@@ -62,7 +62,8 @@ const Dot = tiwi.view`
 export const AppStatusItem: FC<AppStatusItemProps> = props => {
   const { icon, isMenuInitiallyOpen, testID } = props;
   const { appId, name, appIcon, picture, title, wantsAttention } = icon;
-  const { app, hasQuitFailed, open, quit } = useAppStatusMenu(appId);
+  const controller = useAppStatusMenu(appId);
+  const { onMenuOpenChange, open, quit, quitByForce } = controller;
   const description = !wantsAttention ? title : title ? t`${title}, wants attention` : t`Wants attention`;
 
   const onAction = (value: string) => {
@@ -71,13 +72,15 @@ export const AppStatusItem: FC<AppStatusItemProps> = props => {
         return open();
       case "quit":
         return quit();
+      case "quitByForce":
+        return quitByForce();
     }
   };
 
   return (
     <Menu
       label={name}
-      entries={appStatusMenu(name, app, hasQuitFailed)}
+      entries={appStatusMenu(name, controller)}
       align="end"
       isInitiallyOpen={isMenuInitiallyOpen}
       testID={testID}
@@ -88,6 +91,7 @@ export const AppStatusItem: FC<AppStatusItemProps> = props => {
         </ItemBox>
       }
       onAction={onAction}
+      onOpenChange={onMenuOpenChange}
     />
   );
 };

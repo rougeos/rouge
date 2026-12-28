@@ -2,6 +2,7 @@
 // the bar's, with the app's name over it and a Quit that needs nothing of the app.
 import type { MenuEntry } from "@rouge-kit/components";
 import { t } from "@rouge-kit/intl";
+import type { AppStatusMenuController } from "./useAppStatusMenu.ts";
 
 //
 // Types.
@@ -33,17 +34,18 @@ const MOST = 60;
 // Menu.
 //
 
-/** Its values are `open`, `quit`, and `row:` and its number for a row of the app's. */
-export function appStatusMenu(name: string, app: AppMenuRows, hasQuitFailed: boolean): MenuEntry[] {
+/** Its values are `open`, `quit` or `quitByForce`, and `row:` and its number for a row of the app's. */
+export function appStatusMenu(name: string, menu: Pick<AppStatusMenuController, "app" | "hasWindow" | "hasQuitFailed">): MenuEntry[] {
+  const { app, hasWindow, hasQuitFailed } = menu;
   const rows = app.kind === "rows" ? entriesOf(app.rows) : app.kind === "silent" ? [{ value: "silent", label: t`${name} is not answering`, isDisabled: true }] : [];
   return [
     ...rows,
     ...(rows.length > 0 ? [{ separator: true as const }] : []),
     // (No row of an app's is a heading, so none can be taken for this one.)
-    { group: name },
-    ...(hasQuitFailed ? [{ value: "failed", label: t`Couldn't quit`, isDisabled: true, isWarning: true }] : []),
+    { group: hasQuitFailed ? t.string`${name} could not quit` : name },
     { value: "open", label: t`Open` },
-    { value: "quit", label: t`Quit` },
+    // (What a window has that is not saved is lost: the dock's words for it.)
+    hasWindow ? { value: "quitByForce", label: t`Force Quit`, isDestructive: true } : { value: "quit", label: t`Quit` },
   ];
 }
 

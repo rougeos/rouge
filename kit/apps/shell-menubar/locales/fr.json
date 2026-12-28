@@ -4,7 +4,7 @@
     "BkLXeJvV": {
       "source": "{$title}, wants attention",
       "where": [
-        "src/appStatusItem.tsx:66"
+        "src/appStatusItem.tsx:67"
       ],
       "state": "draft",
       "translation": "{$title}, demande votre attention"
@@ -12,7 +12,7 @@
     "iFPxU4ve": {
       "source": "Wants attention",
       "where": [
-        "src/appStatusItem.tsx:66"
+        "src/appStatusItem.tsx:67"
       ],
       "state": "draft",
       "translation": "Demande votre attention"
@@ -20,31 +20,39 @@
     "wX_R2MIS": {
       "source": "{$name} is not answering",
       "where": [
-        "src/appStatusMenu.ts:38"
+        "src/appStatusMenu.ts:40"
       ],
       "state": "draft",
       "translation": "{$name} ne répond pas"
     },
-    "7ZdLTzju": {
-      "source": "Couldn't quit",
-      "where": [
-        "src/appStatusMenu.ts:44"
-      ],
-      "state": "draft",
-      "translation": "Impossible de quitter"
-    },
-    "1TNIigcr": {
-      "source": "Open",
+    "cX-m1jvh": {
+      "source": "{$name} could not quit",
       "where": [
         "src/appStatusMenu.ts:45"
       ],
       "state": "draft",
+      "translation": "Impossible de quitter {$name}"
+    },
+    "1TNIigcr": {
+      "source": "Open",
+      "where": [
+        "src/appStatusMenu.ts:46"
+      ],
+      "state": "draft",
       "translation": "Ouvrir"
+    },
+    "h3wZdcxK": {
+      "source": "Force Quit",
+      "where": [
+        "src/appStatusMenu.ts:48"
+      ],
+      "state": "draft",
+      "translation": "Forcer à quitter"
     },
     "sQoLn0Hf": {
       "source": "Quit",
       "where": [
-        "src/appStatusMenu.ts:46"
+        "src/appStatusMenu.ts:48"
       ],
       "state": "draft",
       "translation": "Quitter"

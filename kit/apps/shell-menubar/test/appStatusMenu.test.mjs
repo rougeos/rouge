@@ -4,19 +4,25 @@ import { test } from "node:test";
 import { appRowOf, appStatusMenu } from "../src/appStatusMenu.ts";
 
 const line = { id: 0, isSeparator: true };
-const menuOf = (...rows) => appStatusMenu("Harbor Chat", { kind: "rows", rows }, false);
+const menu = (app, more) => appStatusMenu("Harbor Chat", { app, hasWindow: false, hasQuitFailed: false, ...more });
+const menuOf = (...rows) => menu({ kind: "rows", rows });
 const short = (entries) => entries.map((entry) => ("separator" in entry ? "-" : "group" in entry ? `# ${entry.group}` : entry.value));
 const OWN = ["# Harbor Chat", "open", "quit"];
 
 test("the bar's own section is there whatever the app says", () => {
-  assert.deepEqual(short(appStatusMenu("Harbor Chat", { kind: "none" }, false)), OWN);
+  assert.deepEqual(short(menu({ kind: "none" })), OWN);
   assert.deepEqual(short(menuOf()), OWN);
   assert.deepEqual(short(menuOf(line, line)), OWN);
-  assert.deepEqual(short(appStatusMenu("Harbor Chat", { kind: "silent" }, false)), ["silent", "-", ...OWN]);
-  assert.deepEqual(short(appStatusMenu("Harbor Chat", { kind: "none" }, true)), ["# Harbor Chat", "failed", "open", "quit"]);
+  assert.deepEqual(short(menu({ kind: "silent" })), ["silent", "-", ...OWN]);
   const many = menuOf(...Array.from({ length: 2000 }, (_, id) => ({ id, title: `${id}` })));
   assert.deepEqual(short(many).slice(-3), OWN);
   assert.equal(many.length, 60 + 1 + 3);
+});
+
+test("one with a window is quit by force, and the heading says that one goes on", () => {
+  const forced = menu({ kind: "none" }, { hasWindow: true });
+  assert.deepEqual([short(forced), forced.at(-1).isDestructive], [["# Harbor Chat", "open", "quitByForce"], true]);
+  assert.deepEqual(short(menu({ kind: "none" }, { hasQuitFailed: true })), ["# Harbor Chat could not quit", "open", "quit"]);
 });
 
 test("an app's rows are no headings and cannot be taken for the bar's own", () => {

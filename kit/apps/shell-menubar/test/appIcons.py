@@ -1,0 +1,323 @@
+"""The icons of apps in the menu bar (T2301), in the desktop's one program under our compositor
+(desktop/compositor), with stand-ins for what is around it: a private bus, apps with status icons
+(kit/system/fake-status-app) that are each in a sandbox of its own as Flatpak writes its facts, and the
+service manager (kit/system/fake-units).
+
+- `app-icons.none-of-an-app-with-none`: no item in the bar, with an app from the store running;
+- `app-icons.shown`: an app that registers an icon has one item, left of the system's own, which
+  stay where they were; its picture is on the screen in the picture's color;
+- `app-icons.named-by-its-sandbox`: an app that says it is "Files" is called by its own name;
+- `app-icons.none-outside-a-sandbox` and `app-icons.passive-is-not-drawn`;
+- `app-icons.menu`: a press opens a menu that is the app's name, Open and Quit;
+- `app-icons.open-starts-the-app`: Open runs the app's own command, with a token to come in front;
+- `app-icons.says-that-it-could-not-quit`: with a manager that refuses, the menu's heading says so;
+- `app-icons.quit-ends-nothing-once-a-window-came`: a window opened between the menu and the press on
+  Quit; the manager is told nothing;
+- `app-icons.force-quit-with-a-window`: and the menu opened again has Force Quit in its place, which
+  ends the app;
+- `app-icons.quit-ends-every-start-of-that-app-alone`: of two starts of an app both are over, and its
+  icon is gone; another's stays;
+- `app-icons.one-that-ignores-the-stop-is-killed`: it is told to stop, killed after that, and gone;
+- `app-icons.eight-at-most`.
+
+The service manager's stand-in only says what it is told. What the real one does then (the process ends,
+the unit goes) the check does. Which app a window is of is said to the compositor (`test_units`).
+
+The compositor's binary is KIT_COMPOSITOR, or target/compositor/rouge-compositor; without one the
+part is UNJUDGED, or a FAIL where the workflow leaves `required` beside it. The stand-ins are the build
+job's (target/addon) or a checkout's own (system/target/release).
+
+    python3 apps/shell-menubar/test/appIcons.py     # after building apps/shell
+
+Each check prints PASS or FAIL with what it saw; the exit status is the number of failures."""
+import json, os, re, signal, subprocess, sys, tempfile, time
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+KIT = os.path.abspath(os.path.join(HERE, "..", "..", ".."))
+for folder in (("tests", "lib"), ("packages", "components", "test"), ("apps", "shell-launcher", "test"), ("apps", "shell-switcher", "test")):
+    sys.path.insert(0, os.path.join(KIT, *folder))
+from checks import check, failures  # noqa: E402
+from painter import COMPOSITOR, ask, near, pixel, wait_for  # noqa: E402
+from launcher import BUNDLE, Desktop, ask_ok  # noqa: E402
+from switcher import Window  # noqa: E402
+
+FAKES = next((folder for folder in (os.path.join(KIT, "target", "addon"), os.path.join(KIT, "system", "target", "release"))
+              if os.access(os.path.join(folder, "kit-system-fake-status-app"), os.X_OK)), None)
+CHAT, SYNC = "org.example.Chat", "org.example.Sync"
+SLICE = f"/user.slice/user-{os.getuid()}.slice/user@{os.getuid()}.service/app.slice"
+GREEN, ESC = (40, 200, 80), 1
+
+
+def walk(node):
+    yield node
+    for child in node.get("children") or []:
+        yield from walk(child)
+
+
+class Lines:
+    """A stand-in, told a line of JSON at a time."""
+
+    def __init__(self, program, address, before=None):
+        self.p = subprocess.Popen([os.path.join(FAKES, program)], stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True,
+                                  env=dict(os.environ, DBUS_SESSION_BUS_ADDRESS=address), preexec_fn=before)
+        self.first = self.p.stdout.readline().strip()
+
+    def tell(self, line, answer):
+        """What it prints until it has done that."""
+        self.p.stdin.write(json.dumps(line) + "\n")
+        self.p.stdin.flush()
+        said = []
+        while (got := self.p.stdout.readline().strip()) != answer:
+            assert got, f"a stand-in ended at {line}"
+            said.append(got)
+        return said
+
+    def end(self):
+        self.p.kill()
+        self.p.wait()
+
+
+class Bar:
+    def __init__(self):
+        self.stand = tempfile.mkdtemp(prefix="t2301-", dir="/tmp")
+        self.groups = os.path.join(self.stand, "groups")
+        open(self.groups, "w").close()
+        self.address = f"unix:path={self.stand}/bus"
+        self.bus = int(subprocess.run(["dbus-daemon", "--session", "--fork", "--print-pid=1", f"--address={self.address}"],
+                                      capture_output=True, text=True, check=True).stdout.split()[0])
+        self.manager = Lines("kit-system-fake-units", self.address)
+        self.apps, self.instances, self.windows = [], 100, []
+        # What the manager was told, and how much of it is done.
+        self.words, self.done = [], 0
+
+        def prepare(desktop):
+            command, self.started = desktop.marks(CHAT)
+            desktop.install_flatpak("persons", CHAT, "Chat", command)
+            desktop.install_flatpak("persons", SYNC, "Sync", "/bin/true")
+        self.d = Desktop(BUNDLE, {
+            "DBUS_SESSION_BUS_ADDRESS": self.address, "KIT_SYSTEM_HELPER": os.path.join(FAKES, "kit-system-fake-helper"),
+            "KIT_FAKE_UNITS": self.stand, "KIT_FAKE_GROUPS": self.groups,
+        }, prepare=prepare)
+
+    def app(self, id, sandboxed=True):
+        """An app of the store that runs: its process, its sandbox's facts and its unit. With no sandbox,
+        a program that is in none."""
+        self.instances += 1
+        number, start = str(self.instances), f"{self.instances:032x}"
+        unit = f"app-flatpak-{id}-{number}.scope" if sandboxed else f"app-{id}@{number}.service"
+        facts = self.d.at(".flatpak", number)
+        if sandboxed:
+            os.makedirs(facts)
+            with open(os.path.join(facts, "info"), "w") as f:
+                f.write(f"[Application]\nname={id}\nruntime=runtime/org.example.Platform/x86_64/1\n")
+
+        def join():
+            with open(self.groups, "a") as f:
+                f.write(f"{os.getpid()} {SLICE}/{unit}\n")
+            if sandboxed:
+                with open(os.path.join(facts, "pid"), "w") as f:
+                    f.write(str(os.getpid()))
+        app = Lines("kit-system-fake-status-app", self.address, join)
+        app.start, app.unit, app.ignores_stop = start, unit, False
+        self.manage({"unit": unit, "active": "active", "sub": "running", "start": start, "job": 0,
+                           "result": "success", "code": 0, "status": 0})
+        self.apps.append(app)
+        return app
+
+    def icon(self, app, path="/a", color=GREEN, **says):
+        """Has the app show an icon; what the watcher answered."""
+        app.tell({"icon": path, "says": {"Title": "", "Status": "Active", "IconPixmap": {"pictures": [[32, 32, [255, *color]]]}, **says}}, "set")
+        return app.tell({"register": path}, "set")
+
+    def items(self):
+        """The bar's items of apps, in the tree's order."""
+        return [n for n in walk(self.d.tree()) if re.fullmatch(r"menu-bar-app-\d+", str(n.get("id") or ""))]
+
+    def shows(self, *names, timeout=8):
+        """Whether exactly these come to be there, by their labels in any order."""
+        return bool(wait_for(lambda: sorted(i.get("label") for i in self.items()) == sorted(names), timeout, 0.05))
+
+    def item(self, name):
+        return next((i for i in self.items() if i.get("label") == name), None)
+
+    def press(self, node):
+        x, y, w, h = node["bounds"]
+        ask_ok(self.d.ctl, {"cmd": "test_click", "x": round(x + w / 2), "y": round(y + h / 2)})
+
+    def menu(self, name):
+        """Opens the item's menu; its rows, and all it says."""
+        self.press(self.item(name))
+        rows = wait_for(lambda: self.rows(name), 5, 0.05) or {}
+        return rows, json.dumps(self.d.node(f"{self.item(name)['id']}-menu"), ensure_ascii=False)
+
+    def rows(self, name):
+        """The rows of its menu, if that is open, by their values."""
+        start = f"{self.item(name)['id']}-menu"
+        return {n["id"][len(start) + 1:]: n for n in walk(self.d.node(start) or {}) if re.fullmatch(re.escape(start) + r"-[A-Za-z]+", str(n.get("id") or ""))}
+
+    def close_menu(self, name):
+        self.d.key(ESC)
+        wait_for(lambda: self.d.node(f"{self.item(name)['id']}-menu") is None, 5, 0.05)
+
+    def pick(self, name, value):
+        """Presses a row of the menu that is open; whether it was there."""
+        row = f"{self.item(name)['id']}-menu-{value}"
+        if self.d.node(row) is None:
+            return False
+        self.d.app.act(row)
+        return True
+
+    def manage(self, step):
+        self.words += [json.loads(line) for line in self.manager.tell(step, "fake-units: set") if line.startswith("{")]
+
+    def serve(self, seconds, until=lambda: False):
+        """What the service manager would do with each word it is told, for so long at most. The words told
+        meanwhile, as (word, start)."""
+        first, end = self.done, time.monotonic() + seconds
+        while time.monotonic() < end:
+            self.manage({"quietly": []})
+            for word in self.words[self.done:]:
+                self.done += 1
+                app = next(app for app in self.apps if app.start == word["start"])
+                if word["called"] == "Kill" or not app.ignores_stop:
+                    app.end()
+                    self.manage({"removed": app.unit})
+            if until():
+                break
+            time.sleep(0.05)
+        return [(word["called"], word["start"]) for word in self.words[first:self.done]]
+
+    def window(self, id):
+        """A window of that app, once the desktop has heard of it (the dock shows it)."""
+        ask_ok(self.d.ctl, {"cmd": "test_units", "entries": os.path.join(self.d.flatpaks["persons"], "exports", "share", "applications"),
+                            "group": f"{SLICE}/app-{id}-1.scope"})
+        window = Window(self.d, id)
+        self.windows.append(window)
+        return window, bool(wait_for(lambda: (self.d.node(f"dock-{id}") or {}).get("description") == "Running", 8, 0.05))
+
+    def keep(self, name):
+        folder = os.environ.get("KIT_JOB_FILES") or os.path.join(KIT, "tests", "results", "app-icons")
+        os.makedirs(folder, exist_ok=True)
+        with open(os.path.join(folder, f"{name}.png"), "wb") as f:
+            f.write(ask(self.d.ctl, {"cmd": "picture"})["png"])
+
+    def stop(self):
+        for window in self.windows:
+            window.close()
+        self.d.stop("app-icons")
+        for process in (*self.apps, self.manager):
+            process.end()
+        os.kill(self.bus, signal.SIGTERM)
+
+
+def icons():
+    b = Bar()
+    try:
+        clock = lambda: (b.d.node("menu-bar-clock") or {}).get("bounds")
+        there = wait_for(clock, 40, 0.05)
+        chat = b.app(CHAT)
+        check("app-icons.none-of-an-app-with-none", bool(there) and b.items() == [], {"clock": there, "items": b.items()})
+
+        b.icon(chat)
+        shown = b.shows("Chat")
+        item = b.item("Chat") or {"bounds": [0, 0, 0, 0]}
+        x, y, w, h = item["bounds"]
+        middle = lambda: pixel(b.d.picture(), round(x + w / 2), round(y + h / 2))
+        is_drawn = bool(wait_for(lambda: near(middle(), GREEN, 12), 5, 0.1))
+        check("app-icons.shown", shown and is_drawn and clock() == there and x + w <= there[0],
+              {"item": item, "its_middle": middle(), "clock_before": there, "clock": clock()})
+        b.keep("one")
+
+        sync = b.app(SYNC)
+        b.icon(sync, Title="Files")
+        check("app-icons.named-by-its-sandbox", b.shows("Chat", "Sync"), {"items": [i.get("label") for i in b.items()]})
+
+        # The icon registered after each is there last: by then the bar has heard of those before it.
+        outside = b.icon(b.app("org.example.Outside", sandboxed=False))
+        b.icon(sync, path="/quiet", Status="Passive")
+        b.icon(sync, path="/last")
+        check("app-icons.none-outside-a-sandbox", b.shows("Chat", "Sync", "Sync") and any("refused" in line for line in outside),
+              {"answered": outside, "items": [i.get("label") for i in b.items()]})
+        b.icon(sync, path="/quiet", Status="Active")
+        came = b.shows("Chat", "Sync", "Sync", "Sync")
+        check("app-icons.passive-is-not-drawn", came, {"items_once_it_is_active": [i.get("label") for i in b.items()]})
+
+        rows, said = b.menu("Chat")
+        b.keep("menu")
+        check("app-icons.menu", list(rows) == ["open", "quit"] and '"Chat"' in said, {"rows": list(rows), "menu": said[:600]})
+        picked = b.pick("Chat", "open")
+        token = wait_for(lambda: os.path.exists(b.started) and open(b.started).read(), 8, 0.05)
+        check("app-icons.open-starts-the-app", picked and bool(token) and token.strip() != "token=", {"picked": picked, "told": token})
+
+        b.manage({"refuses": "Stop"})
+        b.menu("Chat")
+        picked, said = b.pick("Chat", "quit"), ""
+        end = time.monotonic() + 8
+        while "could not quit" not in said and time.monotonic() < end:
+            rows, said = b.menu("Chat")
+            b.keep("could-not-quit")
+            b.close_menu("Chat")
+        check("app-icons.says-that-it-could-not-quit", picked and "Chat could not quit" in said and list(rows) == ["open", "quit"],
+              {"rows": list(rows), "menu": said[:600]})
+        b.manage({"refuses": None})
+
+        # Between the menu and the press a window comes. (Two seconds: a word would be told at once.)
+        rows, _ = b.menu("Chat")
+        window, is_heard = b.window(CHAT)
+        still = list(rows), list(b.rows("Chat"))
+        picked, words = b.pick("Chat", "quit"), b.serve(2)
+        check("app-icons.quit-ends-nothing-once-a-window-came", is_heard and picked and words == [] and still[0] == still[1] == ["open", "quit"],
+              {"is_heard": is_heard, "picked": picked, "told": words, "rows_before_and_after": still})
+        rows, _ = b.menu("Chat")
+        b.keep("force-quit")
+        named = {value: row.get("label") for value, row in rows.items()}
+        picked, words = b.pick("Chat", "quitByForce"), b.serve(8, lambda: b.item("Chat") is None)
+        check("app-icons.force-quit-with-a-window", named == {"open": "Open", "quitByForce": "Force Quit"} and picked
+              and words == [("Stop", chat.start)] and b.shows("Sync", "Sync", "Sync"),
+              {"rows": named, "told": words, "items": [i.get("label") for i in b.items()]})
+        window.close()
+        b.windows.remove(window)
+
+        # Two starts of the app, one with no icon.
+        first, second = b.app(CHAT), b.app(CHAT)
+        b.icon(first)
+        b.shows("Chat", "Sync", "Sync", "Sync")
+        wait_for(lambda: list(b.menu("Chat")[0]) == ["open", "quit"] or b.close_menu("Chat"), 8, 0.05)
+        picked, words = b.pick("Chat", "quit"), b.serve(8, lambda: b.item("Chat") is None and second.p.poll() is not None)
+        check("app-icons.quit-ends-every-start-of-that-app-alone", picked and sorted(words) == sorted([("Stop", first.start), ("Stop", second.start)])
+              and b.shows("Sync", "Sync", "Sync") and sync.p.poll() is None,
+              {"told": words, "starts": [first.start, second.start], "items": [i.get("label") for i in b.items()]})
+
+        stubborn = b.app(CHAT)
+        stubborn.ignores_stop = True
+        b.icon(stubborn)
+        b.shows("Chat", "Sync", "Sync", "Sync")
+        b.menu("Chat")
+        picked, words = b.pick("Chat", "quit"), b.serve(8, lambda: b.item("Chat") is None)
+        check("app-icons.one-that-ignores-the-stop-is-killed", picked and words == [("Stop", stubborn.start), ("Kill", stubborn.start)]
+              and b.shows("Sync", "Sync", "Sync"), {"told": words, "items": [i.get("label") for i in b.items()]})
+
+        for app in (b.app(CHAT), b.app(CHAT)):
+            for path in ("/a", "/b", "/c", "/d"):
+                b.icon(app, path=path)
+        many = wait_for(lambda: len(b.items()) >= 8, 8, 0.05) and not wait_for(lambda: len(b.items()) > 8, 1, 0.05)
+        check("app-icons.eight-at-most", bool(many), {"items": len(b.items())})
+        b.keep("eight")
+    finally:
+        b.stop()
+
+
+def main():
+    if not os.access(COMPOSITOR, os.X_OK):
+        required = os.path.exists(os.path.join(KIT, "target", "compositor", "required"))
+        print(f"{'FAIL' if required else 'UNJUDGED'} app-icons: no compositor at {COMPOSITOR}", flush=True)
+        return int(required)
+    if FAKES is None:
+        check("app-icons.stand-ins", False, "no kit-system-fake-status-app in target/addon or system/target/release")
+        return len(failures)
+    icons()
+    return len(failures)
+
+
+if __name__ == "__main__":
+    sys.exit(main())
