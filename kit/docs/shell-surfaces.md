@@ -397,6 +397,11 @@ to the person what an app may do, at the app's first start (T1734): `apps/shell-
   now (`alone`) is a notice in the corner, which never takes the keyboard by itself.
 - "See and change files in your folders" is the person's own folder. It leaves out what other apps keep,
   the system's settings and external drives; the dialog does not say so, to keep the row one line.
+- A piece's press that must not be one from before what it shows asks `inputBegan()` of
+  `@rouge-kit/react/platform` (not among what an app imports): when the pointer or the key went down,
+  and whether it is a held key that came again. The time is when the program read it, as Linux's
+  window events carry none here; the compositor, which gets `answered`, refuses by its own clock a press
+  that began less than half a second after the question's surface was put up or uncovered.
 - In an image whose Flatpak ceiling has no `ask` line nothing is connected and there is no surface.
 - The compositor takes no touch input yet. When it does, a touch on the question's surface has to be told
   where a press is (`question_pressed`, desktop/compositor/src/questions.rs), or a yes by touch is refused.

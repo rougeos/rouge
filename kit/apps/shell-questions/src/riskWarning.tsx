@@ -64,23 +64,23 @@ export const RiskWarning: FC<RiskWarningProps> = props => {
   const hasOther = risks.some((risk) => risk !== "maker-not-confirmed" && risk !== "unknown-source");
 
   return risks.length ? (
-    <Layout role="none" $inset={isInset} testID="question-warning">
+    <Layout role="none" $inset={isInset}>
       {isMakerUnsure ? (
         <Line role="none">
           <Mark role="none"><Icon icon={triangleAlert} size={14} /></Mark>
-          <Words><Tr>The publisher of this app isn’t confirmed.</Tr></Words>
+          <Words testID="question-warning-maker"><Tr>The publisher of this app isn’t confirmed.</Tr></Words>
         </Line>
       ) : undefined}
       {isSourceUnsure ? (
         <Line role="none">
           <Mark role="none"><Icon icon={triangleAlert} size={14} /></Mark>
-          <Words><Tr>Where this app comes from isn’t known.</Tr></Words>
+          <Words testID="question-warning-source"><Tr>Where this app comes from isn’t known.</Tr></Words>
         </Line>
       ) : undefined}
       {hasOther ? (
         <Line role="none">
           <Mark role="none"><Icon icon={triangleAlert} size={14} /></Mark>
-          <Words>{isAlone ? <Tr>Allow this only if you trust the app.</Tr> : <Tr>Open this app only if you trust it.</Tr>}</Words>
+          <Words testID="question-warning-other">{isAlone ? <Tr>Allow this only if you trust the app.</Tr> : <Tr>Open this app only if you trust it.</Tr>}</Words>
         </Line>
       ) : undefined}
     </Layout>

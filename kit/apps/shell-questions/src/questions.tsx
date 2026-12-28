@@ -5,6 +5,7 @@
 import { useEffect, type FC } from "react";
 import { Column } from "@rouge-kit/components";
 import { ShellSurface, surfacesHanded } from "@rouge-kit/react";
+import { inputBegan } from "@rouge-kit/react/platform";
 import { tiwi } from "@rouge-kit/style";
 import { QuestionCard } from "./questionCard.tsx";
 import { QuestionNotice } from "./questionNotice.tsx";
@@ -61,11 +62,12 @@ export const Questions: FC = () => {
     <ShellSurface name="question" level="aboveAll" keyboard={view.isAsked ? "whileShown" : "onPress"} pointer="regions" testID="question-surface">
       {view.question.kind === "alone" ? (
         <Corner role="none">
-          <QuestionNotice key={view.question.number} view={view} onAnswer={answer} onRefuse={refuse} onClose={close} />
+          <QuestionNotice key={view.question.number} view={view} onAnswer={() => answer(inputBegan())} onRefuse={() => refuse(inputBegan())} onClose={() => close(inputBegan())} />
         </Corner>
       ) : (
         <Middle role="none">
-          <QuestionCard key={view.question.number} view={view} onChange={change} onAnswer={answer} onRefuse={refuse} onClose={close} />
+          <QuestionCard key={view.question.number} view={view} onChange={(word, isAllowed) => change(word, isAllowed, inputBegan())} onAnswer={() => answer(inputBegan())} onRefuse={() => refuse(inputBegan())}
+            onClose={() => close(inputBegan())} />
         </Middle>
       )}
     </ShellSurface>

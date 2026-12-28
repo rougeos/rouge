@@ -34,7 +34,7 @@ import launcher  # noqa: E402
 from launcher import BUNDLE, Desktop, ask_ok  # noqa: E402
 
 WIDTH, HEIGHT = 1200, 800
-ENTER, ESC, TAB = 28, 1, 15
+ENTER, ESC, TAB, SPACE = 28, 1, 15, 57
 MAIL = "org.example.Mail"
 NAME = "com.rougeos.Permissions"
 
@@ -272,6 +272,41 @@ def switched_on():
         check("questions.escape-closes", q.goes() and len(q.service.of("Close", "3")) == 1 and not q.service.of("Answer", "3"), {"calls": [c[:2] for c in q.service.calls]})
 
         # Nothing to warn of: Return answers.
+        # Held from before the half second, a button and then Return (which the keyboard repeats), answer nothing.
+        def key(state):
+            ask_ok(q.d.ctl, {"cmd": "test_key", "code": ENTER, "state": state})
+
+        q.service.ask(question("8", q.token()))
+        came, shown = q.comes(), q.shown("8")
+        x, y, w, h = q.d.node("question-answer")["bounds"]
+        at = {"cmd": "test_button", "x": round(x + w / 2), "y": round(y + h / 2)}
+        ask_ok(q.d.ctl, {**at, "state": "press"})
+        time.sleep(1.0)
+        ask_ok(q.d.ctl, {**at, "state": "release"})
+        time.sleep(0.3)
+        check("questions.a-button-held-from-before-answers-nothing", came and shown and not q.service.of("Answer", "8"), {"came": came, "shown": shown, "answers": len(q.service.of("Answer", "8"))})
+        q.service.ask(None)
+        q.goes()
+        q.service.ask(question("9", q.token()))
+        came, shown = q.comes(), q.shown("9")
+        key("press")
+        time.sleep(1.5)
+        key("release")
+        time.sleep(0.3)
+        check("questions.return-held-from-before-answers-nothing", came and shown and not q.service.of("Answer", "9"), {"came": came, "shown": shown, "answers": len(q.service.of("Answer", "9"))})
+        # Space, with when its press is told: as it goes down or as it is let go.
+        for _ in range(6):
+            if "focused" in q.states("question-answer"):
+                break
+            q.d.key(TAB)
+            time.sleep(0.1)
+        ask_ok(q.d.ctl, {"cmd": "test_key", "code": SPACE, "state": "press"})
+        time.sleep(0.3)
+        while_down = len(q.service.of("Answer", "9"))
+        ask_ok(q.d.ctl, {"cmd": "test_key", "code": SPACE, "state": "release"})
+        answered = bool(wait_for(lambda: len(q.service.of("Answer", "9")) == 1, 5))
+        check("questions.space-answers", answered, {"answered_while_held": while_down})
+
         q.service.ask(question("4", q.token()))
         came, shown = q.comes(), q.shown("4")
         time.sleep(0.8)
@@ -348,7 +383,7 @@ def long_texts():
         for number, extra, parts in (("1", {"permissions": permissions}, ()), ("2", {"kind": "alone", "permissions": [{"word": "microphone", "on": False, "reason": long[:120]}]}, ())):
             q.service.ask(question(number, name=long, source=long, maker="not_confirmed", publisher=None, risks=risks, name_from="app", **extra))
             came, shown = q.comes(), q.shown(number)
-            seen = {id: (q.d.node(id) or {}).get("bounds") for id in ("question-card", "question-warning", "question-close", "question-answer")}
+            seen = {id: (q.d.node(id) or {}).get("bounds") for id in ("question-card", "question-warning-maker", "question-warning-source", "question-warning-other", "question-close", "question-answer")}
             inside = all(b and b[0] >= 0 and b[1] >= 0 and b[0] + b[2] <= 360 and b[1] + b[3] <= 480 for b in seen.values())
             check("questions.long-texts-leave-the-warnings-and-buttons-in-sight-" + number, up and came and shown and inside, seen)
             q.service.ask(None)

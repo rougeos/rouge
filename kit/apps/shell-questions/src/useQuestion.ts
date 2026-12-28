@@ -3,6 +3,7 @@
 import { readFileSync } from "node:fs";
 import { useSyncExternalStore } from "react";
 import { controller, log } from "@rouge-kit/react";
+import type { InputBegan } from "@rouge-kit/react/platform";
 import { sayOfQuestion, watchQuestionFeed } from "@rouge-kit/shell-feed";
 import { permissionQuestions } from "@rouge-kit/system";
 import { isAsking, questionFlow, type QuestionFlow, type QuestionView } from "./questionFlow.ts";
@@ -14,10 +15,10 @@ import { isAsking, questionFlow, type QuestionFlow, type QuestionView } from "./
 export interface QuestionController {
   readonly view: QuestionView | undefined;
   readonly drawn: (drawing: number) => void;
-  readonly change: (word: string, isAllowed: boolean) => void;
-  readonly answer: () => void;
-  readonly refuse: () => void;
-  readonly close: () => void;
+  readonly change: (word: string, isAllowed: boolean, input: InputBegan | undefined) => void;
+  readonly answer: (input: InputBegan | undefined) => void;
+  readonly refuse: (input: InputBegan | undefined) => void;
+  readonly close: (input: InputBegan | undefined) => void;
 }
 
 //
@@ -45,6 +46,7 @@ function theFlow(): QuestionFlow {
           const timer = setTimeout(then, ms);
           return () => clearTimeout(timer);
         },
+        now: Date.now,
         log,
       })
     : NOTHING);

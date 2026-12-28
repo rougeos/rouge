@@ -15,14 +15,14 @@ const question = (partial = {}) => ({
 /** The program's surroundings: what it asked of the service and said on the feed, and a clock. */
 function desktop() {
   // As the compositor starts: none is up.
-  const d = { calls: [], said: [], logged: [], timers: new Set(), feed: { mayShow: true, hidden: 0, up: undefined, isAsked: true }, isDeaf: false };
+  const d = { calls: [], said: [], logged: [], timers: new Set(), clock: 1000, feed: { mayShow: true, hidden: 0, up: undefined, isAsked: true }, isDeaf: false };
   let watched, heard;
   const ends = [];
   const call = (...what) => {
     d.calls.push(what);
     return new Promise((resolve) => ends.push(resolve));
   };
-  d.flow = questionFlow({
+  d.raw = questionFlow({
     service: {
       watch: (on) => ((watched = on), () => {}),
       shown: (number) => call("shown", number),
@@ -44,8 +44,18 @@ function desktop() {
       d.timers.add(timer);
       return () => d.timers.delete(timer);
     },
+    now: () => d.clock,
     log: (text) => d.logged.push(text),
   });
+  // Each press goes down as it is made, unless the test says when.
+  const pressed = () => ({ at: d.clock, isRepeat: false });
+  d.flow = {
+    ...d.raw,
+    change: (word, isAllowed, input = pressed()) => d.raw.change(word, isAllowed, input),
+    answer: (input = pressed()) => d.raw.answer(input),
+    refuse: (input = pressed()) => d.raw.refuse(input),
+    close: (input = pressed()) => d.raw.close(input),
+  };
   d.asks = (next) => watched(next);
   d.hears = (part) => {
     d.feed = part === undefined ? undefined : { ...d.feed, ...part };
@@ -56,10 +66,13 @@ function desktop() {
     await new Promise(setImmediate);
   };
   d.draw = () => d.flow.drawn(d.flow.view().drawing);
-  d.later = (ms = IN_SIGHT) => [...d.timers].filter((timer) => timer.ms === ms).forEach((timer) => {
-    d.timers.delete(timer);
-    timer.then();
-  });
+  d.later = (ms = IN_SIGHT) => {
+    d.clock += ms;
+    [...d.timers].filter((timer) => timer.ms === ms).forEach((timer) => {
+      d.timers.delete(timer);
+      timer.then();
+    });
+  };
   /** Asked, drawn, told Shown and half a second on. */
   d.ready = async (partial) => {
     d.asks(question(partial));
@@ -369,4 +382,24 @@ test("an image whose ceiling asks nothing has no question", () => {
   assert.equal(isAsking(undefined), false);
   assert.equal(isAsking("rouge-flatpak-ceiling 1\nshared network\n# ask files\n#ask files\nshared ask\n"), false);
   assert.equal(isAsking("rouge-flatpak-ceiling 1\nask files\n"), true);
+});
+
+test("a press counts by when it went down: not one from before the half second, a held key that comes again, or one with no time", async () => {
+  const d = desktop();
+  d.asks(question());
+  d.draw();
+  await d.end();
+  const held = { at: d.clock + IN_SIGHT - 1, isRepeat: false };
+  d.later();
+  const before = [...d.flow.view().allowed];
+  for (const input of [held, { at: d.clock + 1000, isRepeat: true }, undefined]) {
+    d.raw.change("files", false, input);
+    d.raw.answer(input);
+    d.raw.refuse(input);
+    d.raw.close(input);
+  }
+  assert.deepEqual([...d.flow.view().allowed], before);
+  assert.deepEqual(d.calls.map(([what]) => what), ["shown"]);
+  d.flow.answer({ at: d.clock, isRepeat: false });
+  assert.equal(of(d, "answer").length, 1);
 });

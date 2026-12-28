@@ -4,6 +4,7 @@ makes the waiting start's token good again."""
 import json
 import os
 import socket
+import time
 
 SECONDS = (1, 6)
 
@@ -66,7 +67,9 @@ def step(hc, renderer, target, work):
     def press_on_bar():
         click(10, 10)
 
-    def press_on_question():
+    def press_on_question(after=0.6):
+        """Half a second after what was last put there, or `after` seconds."""
+        time.sleep(after)
         click(400, 300)
 
     def start_token(app=APP):
@@ -243,6 +246,31 @@ def step(hc, renderer, target, work):
         chosen = becomes({"mayShow": True, "up": "9", "asked": False}, question)
         hc.check(asked.get("asked") is True and choosing == {"mayShow": False, "up": "9", "asked": False} and chosen == {"mayShow": True, "up": "9", "asked": False} and hidden() == count + 1,
                  f"{renderer}: none may be shown over a choice in the switcher: {asked} {choosing} {chosen} {count} {hidden()} (T1734)")
+
+        # A press counts half a second after the question was put where the person sees it.
+        def too_soon(times):
+            press_on_question(after=0)
+            say(question="answered", number="11")
+            return logged("began too soon", times) and (question() or {}).get("up") == "11"
+
+        say(question="up", number="11", app=APP)
+        becomes({"mayShow": True, "up": "11", "asked": False}, question)
+        hc.check(too_soon(1), f"{renderer}: a press at once after up is no yes: {question()} (T1734)")
+        time.sleep(0.6)
+        desk("layer question overlay 200 100 993366")
+        hc.check(too_soon(2), f"{renderer}: a press at once after a new surface of the question is drawn is no yes: {question()} (T1734)")
+        time.sleep(0.6)
+        hc.ask(ctl, {"cmd": "lock"})
+        becomes({"mayShow": False, "up": "11", "asked": False}, question)
+        hc.ask(ctl, {"cmd": "unlock"})
+        becomes({"mayShow": True, "up": "11", "asked": False}, question)
+        hc.check(too_soon(3), f"{renderer}: a press at once after the lock opens is no yes: {question()} (T1734)")
+        time.sleep(0.6)
+        say(question="up", number="11", app=APP)
+        hc.check(too_soon(4), f"{renderer}: a press at once after the same question is said again is no yes: {question()} (T1734)")
+        press_on_question()
+        say(question="answered", number="11")
+        hc.check(becomes({"mayShow": True}, question) == {"mayShow": True}, f"{renderer}: a press half a second on is: {question()} (T1734)")
 
         # Answered while none may be shown: it is over, and nothing is made good again.
         say(question="up", number="10", app=APP, token=start_token())

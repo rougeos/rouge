@@ -7,12 +7,15 @@
 //   compositor says it may be seen and has it as the one that is up.
 // - The service is told Shown once the card is drawn, and nothing is answered before it says done.
 //   Any other end leaves the question to the watch: a line that still has it draws it again.
-// - A press counts half a second after the card is drawn. The half second starts again when what the
-//   card asks changes and after it could not be seen. An early press is dropped, never kept.
+// - A press counts if it went down half a second or more after the card was drawn, and a held key
+//   that comes again never does: a button or a key held from before answers nothing. The half second
+//   starts again when what the card asks changes and after it could not be seen. An early press is
+//   dropped, never kept.
 // - What the watch says counts at once for what is seen. The compositor is told `answered` only after
 //   the service has the person's yes: that line alone waits for the reply, two seconds at most once
 //   the watch has moved on, and the next question is said no sooner. `down` is for every end.
 import type { PermissionEnd, PermissionQuestion, PermissionQuestions } from "@rouge-kit/system";
+import type { InputBegan } from "@rouge-kit/react/platform";
 import type { QuestionFeed, QuestionLine } from "@rouge-kit/shell-feed";
 
 //
@@ -38,13 +41,13 @@ export interface QuestionFlow {
   readonly subscribe: (listener: () => void) => () => void;
   /** The card of this `drawing` is with the display server. */
   readonly drawn: (drawing: number) => void;
-  readonly change: (word: string, isAllowed: boolean) => void;
+  readonly change: (word: string, isAllowed: boolean, input: InputBegan | undefined) => void;
   /** Open, or Done: what the switches say. */
-  readonly answer: () => void;
+  readonly answer: (input: InputBegan | undefined) => void;
   /** The other button: Don't Allow for an `alone` question, else as `close`. */
-  readonly refuse: () => void;
+  readonly refuse: (input: InputBegan | undefined) => void;
   /** Escape: nothing is kept, but for an `alone` question, where the service keeps a no. */
-  readonly close: () => void;
+  readonly close: (input: InputBegan | undefined) => void;
 }
 
 export interface QuestionSurroundings {
@@ -53,6 +56,8 @@ export interface QuestionSurroundings {
   /** False: it was not written. */
   readonly say: (line: QuestionLine) => boolean;
   readonly after: (ms: number, then: () => void) => () => void;
+  /** `Date.now`. */
+  readonly now: () => number;
   readonly log: (text: string) => void;
 }
 
@@ -87,7 +92,7 @@ export function isAsking(ceiling: string | undefined): boolean {
 //
 
 export function questionFlow(around: QuestionSurroundings): QuestionFlow {
-  const { service, watchFeed, say, after, log } = around;
+  const { service, watchFeed, say, after, now, log } = around;
   const listeners = new Set<() => void>();
   /** The numbers that this program ended: none of them is drawn again. */
   const over = new Set<string>();
@@ -103,6 +108,8 @@ export function questionFlow(around: QuestionSurroundings): QuestionFlow {
   let drawing = 0;
   let isDrawn = false;
   let isWaited = false;
+  /** When the half second was over. */
+  let armedAt = 0;
   let stopWaiting = () => {};
   /** The yes or the close that is under way. `isUpSaid`: of its question, for when the watch moved on. */
   let sending: { readonly number: string; readonly isYes: boolean; isUpSaid: boolean; stop?: () => void } | undefined;
@@ -241,7 +248,8 @@ export function questionFlow(around: QuestionSurroundings): QuestionFlow {
     publish();
   };
 
-  const isArmed = () => isSeen() && isDrawn && isWaited && shown === "done" && !sending;
+  const isArmed = (input: InputBegan | undefined) =>
+    isSeen() && isDrawn && isWaited && shown === "done" && !sending && input !== undefined && !input.isRepeat && input.at >= armedAt;
 
   const ended = (of: object, end: PermissionEnd) => {
     if (sending !== of) {
@@ -266,8 +274,8 @@ export function questionFlow(around: QuestionSurroundings): QuestionFlow {
     publish();
   };
 
-  const send = (isYes: boolean, isKept: boolean) => {
-    if (!isArmed()) {
+  const send = (input: InputBegan | undefined, isYes: boolean, isKept: boolean) => {
+    if (!isArmed(input)) {
       return;
     }
     const { number, permissions } = question!;
@@ -298,6 +306,7 @@ export function questionFlow(around: QuestionSurroundings): QuestionFlow {
       isDrawn = true;
       stopWaiting = after(IN_SIGHT, () => {
         isWaited = true;
+          armedAt = now();
       });
       if (shown !== "no") {
         return;
@@ -320,16 +329,16 @@ export function questionFlow(around: QuestionSurroundings): QuestionFlow {
         }
       });
     },
-    change: (word, isAllowed) => {
-      if (isArmed()) {
+    change: (word, isAllowed, input) => {
+      if (isArmed(input)) {
         allowed = new Set(isAllowed ? [...allowed, word] : [...allowed].filter((w) => w !== word));
         publish();
       }
     },
-    answer: () => send(true, true),
+    answer: (input) => send(input, true, true),
     // Don't Allow is a no that is kept; Don't Open and Not Now keep nothing.
-    refuse: () => send(false, question?.kind === "alone"),
-    close: () => send(false, false),
+    refuse: (input) => send(input, false, question?.kind === "alone"),
+    close: (input) => send(input, false, false),
   };
 }
 
