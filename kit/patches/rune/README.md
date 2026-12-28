@@ -5,7 +5,7 @@ source is never committed here. `kit/Cargo.toml` pins it by commit from our own 
 `rougeos/rune`, branch `patched`: upstream at a chosen commit, plus one commit per patch below.
 We make no requests to Rune's maintainers for now (D67).
 
-This folder is the record of what each patch is for: one note per patch, and the file of a patch when it has one. `proposed/` holds patches that are written but not carried on the fork (how to build with one: "Building with a proposed patch" below): a Vulkan fix for the Linux VM (`wgpu-hal-vulkan-no-robust-buffer-access.patch`; spec 13, section 8.1), the fallback fonts' change as the port to a newer upstream needs it (`fallback-fonts-before-drawing-port.patch`; its note is below), and two for emoji, meant for one pin: their size by their text's (`emoji-by-text-size.patch`) and a sharper filter (`emoji-sharper-downscale.patch`), both against `918b033e`, their notes at the end.
+This folder is the record of what each patch is for: one note per patch, and the file of a patch when it has one. `proposed/` holds patches that are written but not carried on the fork (how to build with one: "Building with a proposed patch" below): a Vulkan fix for the Linux VM (`wgpu-hal-vulkan-no-robust-buffer-access.patch`; spec 13, section 8.1), the fallback fonts' change as the port to a newer upstream needs it (`fallback-fonts-before-drawing-port.patch`; its note is below), and two for emoji, meant for one pin: their size by their text's (`emoji-by-text-size.patch`) and a sharper filter (`emoji-sharper-downscale.patch`), both against `918b033e`, their notes at the end; and `clipboard-on-surfaces.patch` (T2429), against `f110fd92`, its note at the end.
 
 ## Building with a proposed patch
 
@@ -3452,3 +3452,12 @@ size.
 - **Tests**: none in the renderer. `packages/components/test/edit_menu.py`, `pointer-leaves`.
 - **Upstream**: not reported.
 - **In the pin** since 2026-12-28: `d4f2f2dd` (tag `pin-2026-12-28c`).
+
+### A layer surface pastes (T2429, proposed)
+
+- **What**: `proposed/clipboard-on-surfaces.patch`. Where the compositor has no data-control, each shown overlay holds the display's `wl_data_device` for the clipboard, as a window does, and lets go of it as it ends.
+- **Why**: a read reaches the data device only through the channel such a hold links, and only a winit window took one. A program of layer surfaces only, as the desktop's own, was offered what was copied and never asked for it: nothing could be pasted into the launcher or a Wi-Fi password.
+- **Bounds**: as a window's read: on a thread of the clipboard's own, and ended after 1.5 s where the source sends nothing.
+- **Tests**: behaviour `paste-surfaces`, `launcher` (`launcher.paste.*`) and `wifi-question` (`*.paste.*`), red without it.
+- **Upstream**: not reported.
+- **Status**: proposed, not in the pin.

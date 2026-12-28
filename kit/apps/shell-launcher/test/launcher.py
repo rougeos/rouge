@@ -23,6 +23,7 @@ is its own check's (desktop/compositor/test/headless-check.py, `launcher`); here
   every icon, also of apps that no page has shown. A first letter and a Backspace then cost two frames on
   the screen: the field's and the list's (T1506). The base's picture helper cannot run in a container,
   so a program that takes 100 ms for a picture is in its place in the bundle (tests/bench/launcher_lab.py measures with the real one);
+- a paste puts into the panel's field what an app copied, and what was copied in the field (T2429);
 - with a launcher that throws each time (test/app/faults.tsx of apps/shell), the key has it tried
   again; the program is ended once for it, not again, and the menu bar stays.
 
@@ -68,6 +69,7 @@ HELPERS = [h for h in (os.environ.get("KIT_SYSTEM_HELPER"), os.path.join(KIT, "t
 HELPER = next((h for h in HELPERS if os.access(h, os.X_OK)), None)
 SCREEN, PLATE = (1200, 800), (560, 488)
 LOGO, SPACE, ESC, ENTER, DOWN, BACKSPACE, PAGE_DOWN = 125, 57, 1, 28, 108, 14, 109
+CTRL, TAB, RIGHT, A, C, V = 29, 15, 106, 30, 46, 47
 CODES = dict(zip("qwertyuiop", range(16, 26))) | dict(zip("asdfghjkl", range(30, 39))) | dict(zip("zxcvbnm", range(44, 51)))
 # The menu bar's black, between its mark and its middle.
 BAR = (200, 14)
@@ -154,6 +156,11 @@ class Desktop:
 
     def key(self, code, state=None):
         ask(self.ctl, {"cmd": "test_key", "code": code, **({"state": state} if state else {})})
+
+    def hold(self, held, code):
+        self.key(held, "press")
+        self.key(code)
+        self.key(held, "release")
 
     def chord(self):
         self.key(LOGO, "press")
@@ -706,6 +713,48 @@ def icons_are_there():
         shutil.rmtree(work, ignore_errors=True)
 
 
+def pasting():
+    """A paste into the panel's field (T2429): what an app copied, and what was copied in the field
+    itself; with Control, and with the logo key on our desktop. The app beside it pastes as before."""
+    for desktop, held, name in (("GNOME", CTRL, "control"), ("Rouge", LOGO, "command")):
+        d = Desktop(BUNDLE, compositor_env={"XDG_CURRENT_DESKTOP": desktop})
+        other = None
+        try:
+            d.is_ready()
+            other = window({**d.ours, "XDG_CURRENT_DESKTOP": desktop})
+            its = lambda: (find(other.tree(), "sh-field") or {}).get("value") or ""
+            wait_for(d.focused, 10)
+            d.key(TAB)
+            time.sleep(0.3)
+            d.type("from")
+            typed = wait_for(lambda: its() == "from", 5, 0.05)
+            d.hold(held, A)
+            d.hold(held, C)
+            d.chord()
+            opened = wait_for(lambda: d.now()["open"] and d.field() == "", 5, 0.05)
+            d.hold(held, V)
+            got = wait_for(lambda: d.field() == "from", 5, 0.05)
+            check(f"launcher.paste.{name}.what-an-app-copied", bool(typed and opened and got), {"typed": its(), "field": d.field()})
+            d.type("x")
+            d.hold(held, A)
+            d.hold(held, C)
+            d.key(BACKSPACE)
+            emptied = wait_for(lambda: d.field() == "", 3, 0.05)
+            d.hold(held, V)
+            got = wait_for(lambda: d.field() == "fromx", 5, 0.05)
+            check(f"launcher.paste.{name}.what-was-copied-in-the-field", bool(emptied and got), {"emptied": bool(emptied), "field": d.field()})
+            d.chord()
+            d.is_closed()
+            d.key(RIGHT)
+            d.hold(held, V)
+            got = wait_for(lambda: its() == "fromfromx", 5, 0.05)
+            check(f"launcher.paste.{name}.an-apps-window-pastes-it", bool(got), {"its_field": its()})
+        finally:
+            if other is not None:
+                other.stop()
+            d.stop(f"pasting-{name}")
+
+
 def broken_for_good():
     state = os.path.join(tempfile.mkdtemp(prefix="kit-launcher-state-", dir="/tmp"), "state.json")
     with open(state, "w") as f:
@@ -761,6 +810,7 @@ def main():
     as_it_ships()
     pointer_and_closing()
     icons_are_there()
+    pasting()
     broken_for_good()
     print(f"{len(failures)} failures", flush=True)
     return len(failures)
