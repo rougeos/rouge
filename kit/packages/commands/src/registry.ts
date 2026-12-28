@@ -27,9 +27,10 @@
 //   A button is not a menu: a press on it takes the focus, so the field has it no more.
 // - Quit and Close Window have the platform's own action where the app has no handler at all: from a
 //   control, and from outside where the window's menu bar has the role.
+import type { Text } from "@rouge-kit/intl";
 import type { FieldEdit, FocusedField, KeyPress, NavigateTo, WindowActions } from "@rouge-kit/react";
 import { titleOf, type Command, type InputOf } from "./command.ts";
-import { itemAt, ROLE_COMMANDS, valueOf, type MenuBarMenu, type MenuItem, type ResolvedMenuItem } from "./menu.ts";
+import { itemAt, itemNamer, ROLE_COMMANDS, type MenuBarMenu, type MenuItem, type ResolvedMenuItem } from "./menu.ts";
 import type { Keymap } from "./shortcuts.ts";
 import { Back, CloseWindow, Copy, Cut, Forward, Paste, Quit, Redo, SelectAll, Undo } from "./standard.ts";
 import { currentPlatform, strokeText, type Platform } from "./notation.ts";
@@ -628,14 +629,14 @@ export class CommandRegistry {
 
   /** A menu's items as drawn now: from a control's scope (a context menu, a menu button), or
    *  from outside (the menu bar). */
-  resolveMenu(items: readonly MenuItem[], from?: CommandScopeNode): ResolvedMenuItem[] {
+  resolveMenu(items: readonly MenuItem[], from?: CommandScopeNode, nameOf = itemNamer()): ResolvedMenuItem[] {
     return items.map((it): ResolvedMenuItem => {
-      const value = valueOf(it);
       if (it.kind === "separator") {
         return it;
       }
+      const value = nameOf(it);
       if (it.kind === "submenu") {
-        return { kind: "submenu", value, title: it.title, items: this.resolveMenu(it.items, from) };
+        return { kind: "submenu", value, title: it.title, items: this.resolveMenu(it.items, from, nameOf) };
       }
       const c = it.kind === "role" ? ROLE_COMMANDS[it.role] : it.command;
       const st = this.stateOf(c, from, true);
@@ -651,6 +652,12 @@ export class CommandRegistry {
         ...(it.kind === "command" && it.isDestructive ? { isDestructive: true } : {}),
       };
     });
+  }
+
+  /** The menu bar's menus as drawn now, their items told apart over all of them. */
+  resolveMenuBar(): { readonly title: Text; readonly items: readonly ResolvedMenuItem[] }[] {
+    const nameOf = itemNamer();
+    return this.menus.map((m) => ({ title: m.title, items: this.resolveMenu(m.items, undefined, nameOf) }));
   }
 
   /** Runs the item at `value` (from `resolveMenu`). An edit is done in the text field with the focus.
@@ -702,7 +709,7 @@ export class CommandRegistry {
       platform: this.platform,
       focus: this.focusPath(),
       commands,
-      menus: this.menus.map((m) => ({ title: String(m.title), items: written(this.resolveMenu(m.items)) })),
+      menus: this.resolveMenuBar().map((m) => ({ title: String(m.title), items: written(m.items) })),
       errors: [...this.errors],
     };
   }
