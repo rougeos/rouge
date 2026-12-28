@@ -501,6 +501,8 @@ pub struct LookAnswer {
     pub brings: Vec<Brought>,
     pub can: Or<Can>,
     pub permissions: Or<Permissions>,
+    /// The words that its first start would ask about on this image.
+    pub asks: Or<Vec<String>>,
 }
 
 impl Serialize for LookAnswer {
@@ -515,7 +517,7 @@ impl Serialize for LookAnswer {
         m.serialize_entry("download", &self.download)?;
         m.serialize_entry("disk", &self.disk)?;
         m.serialize_entry("brings", &self.brings)?;
-        or_missing!(m, "can" => self.can, "permissions" => self.permissions);
+        or_missing!(m, "can" => self.can, "permissions" => self.permissions, "asks" => self.asks);
         m.end()
     }
 }
@@ -941,13 +943,14 @@ mod tests {
             brings: vec![Brought { id: "org.example.Platform".into(), branch: "1".into(), download: 3, disk: 4, partial: false }],
             can: Ok(Can::Yes),
             permissions: Err("rules-not-readable"),
+            asks: Ok(vec!["files".into()]),
         };
         assert_eq!(
             text(answer(&look, false).unwrap()),
             concat!(
                 r#"{"parameters":{"id":"org.example.Editor","source":"flathub","branch":"stable","name_missing":"no-catalogue","developer_missing":"no-catalogue","#,
                 r#""version_missing":"no-catalogue","commit":"c","download":1,"disk":2,"brings":[{"id":"org.example.Platform","branch":"1","download":3,"disk":4}],"#,
-                r#""can":"yes","permissions_missing":"rules-not-readable"}}"#
+                r#""can":"yes","permissions_missing":"rules-not-readable","asks":["files"]}}"#
             )
         );
         let what = |name: &str| Permission { kind: PermissionKind::Device, name: name.into(), level: None, only_if: vec![] };
@@ -1143,6 +1146,7 @@ mod tests {
             brings: vec![],
             can: if is_given { Ok(Can::Yes) } else { Err("not-known") },
             permissions: if is_given { Ok(permissions()) } else { Err("not-given") },
+            asks: if is_given { Ok(vec!["files".into()]) } else { Err("not-given") },
         };
         let access = |is_given: bool| AccessAnswer {
             id: "a".into(),

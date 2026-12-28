@@ -12,7 +12,8 @@
       "disk": 105984,
       "brings": [],
       "can": "yes",
-      "permissions_missing": "too-many"
+      "permissions_missing": "too-many",
+      "asks": []
     }
   }
 ]

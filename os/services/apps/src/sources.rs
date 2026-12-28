@@ -26,10 +26,16 @@ impl Folders {
     }
 
     /// Whether the person is asked about anything on this image. Else their
-    /// answers count for nothing, as at a start. One that cannot be read asks
-    /// nothing and gives nothing.
+    /// answers count for nothing, as at a start.
     pub fn asks(&self) -> bool {
-        std::fs::read_to_string(&self.ceiling).is_ok_and(|text| text.lines().any(|line| line.starts_with("ask ")))
+        !self.asked().is_empty()
+    }
+
+    /// The words that the person is asked about on this image. A ceiling that
+    /// cannot be read asks nothing and gives nothing.
+    pub fn asked(&self) -> Vec<String> {
+        let text = std::fs::read_to_string(&self.ceiling).unwrap_or_default();
+        text.lines().filter_map(|line| line.strip_prefix("ask ")).map(|word| word.trim().into()).collect()
     }
 }
 

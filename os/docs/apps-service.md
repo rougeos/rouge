@@ -253,7 +253,8 @@ It asks the source, so that what it says is what an install would bring now.
     {"id": "org.gnome.Platform.Locale", "branch": "49", "download": 356515840, "disk": 1181116006, "partial": true}
   ],
   "can": "yes",
-  "permissions": {"gets": [ … ], "refused": [ … ]}
+  "permissions": {"gets": [ … ], "refused": [ … ]},
+  "asks": ["files"]
 }}
 ```
 
@@ -268,6 +269,7 @@ It asks the source, so that what it says is what an install would bring now.
 | `brings` | what else comes with it because the machine lacks it: the runtime, translations, graphics drivers. The same two sizes for each. `partial` means that only the person's languages are fetched, so far less than the sizes say: leave it out of a sum. Empty when nothing comes |
 | `can` | `yes`, or why an install would be refused. Missing: `not-known`, while the system's own apps cannot be read (`image_apps` in `List`) and the account does not have the app. Offer no install then |
 | `permissions` | what the app would get here, and what it asks for and is refused: see [Permissions](#permissions). Something granted earlier to the same id counts |
+| `asks` | what the person will be asked when they open the app for the first time: the words that this build declares, of those that this image asks about, in the order of [the image's list](../services/answers/words). Empty: none, and always on an image that asks about nothing. `asks` in [Access](#accessid) has them there too, beside a `first_start` that is false. Missing: `not-given` or `not-readable`. A service from before this field has neither of the two |
 
 The person's languages are what `LANG` says in their service manager: their own language, else the computer's, else the image's `en_US.UTF-8` ([computer-answers.md](computer-answers.md), "A person's own"). It holds from the next sign-in.
 
@@ -390,6 +392,7 @@ An app that is not installed gives `UnknownApp`.
 - **`from`** says why it has it: `app` (it asks for it), `image` (the system gives it to every app) or `account` (a setting of this account).
 - **`asked`** is false for something the app did not ask for. The app asks for nothing at all when `refused` is empty and nothing in `gets` is asked.
 - **`refused`** is each thing as the app asks for it. `part` is what it gets of it all the same, also in `gets`. An empty `part` is "nothing of it".
+  - It is what the app has now. While its first start is still to come, what belongs to a word in `asks` is in here too: for `files` that is `home`, `host`, `~/user` and the person's other folders. Do not show that as refused, but as what the person will be asked.
 - `what` has a `kind`, a `name`, for some kinds a `level`, and sometimes `only_if`. The interface file lists them. Names are Flatpak's: show one you do not know as it is.
 
 Whole examples, for tests: the `.json` files in [`os/tests/flatpak-would-get/`](../tests/flatpak-would-get/README.md). The image test holds the service to them. Whole answers of every call, its errors too, are in [`os/tests/apps-service-answers/`](../tests/apps-service-answers/README.md); the image test compares the names and types of their fields.
