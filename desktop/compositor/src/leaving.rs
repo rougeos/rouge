@@ -50,7 +50,9 @@
 //!   enter.
 //! - **While it still enters** (entering.rs) it goes from how it is, at the speed it has (`Start`).
 //! - **On pixman** a large one is made at its size of the moment first, and then faded
-//!   (`prepass_pixman`): scaling and fading in one takes it more than twice as long.
+//!   (`prepass_pixman`): scaling and fading in one takes it more than twice as long. And one of
+//!   more than `MOVING_MAX` is kept at half its size (`halved`; T2439), which is hardly seen while it moves:
+//!   it holds a quarter of the pixels. One at a time, since a frame still draws it as large as it is.
 
 use std::{
     collections::HashSet,
@@ -137,9 +139,11 @@ const PICTURES_FRONT: usize = 12;
 const PICTURES_BEHIND: usize = 4;
 /// The same, of windows.
 const WINDOWS_MAX: usize = 4;
-/// On pixman, the most pixels of windows that come or go at a time: what it can scale and fade in a
-/// frame.
+/// On pixman, the most pixels that the pictures of windows that come or go hold at a time: what it can
+/// scale and fade in a frame.
 pub(crate) const MOVING_MAX: u64 = 4_000_000;
+/// The pixels of a halved picture that are drawn at a time.
+const BAND: i32 = 1 << 20;
 /// The pictures' pixels on pixman: the screen's own order (udev.rs, its first choice), and the only
 /// one that pixman has a fast way to scale smoothly.
 pub(crate) const PIXMAN_ORDER: Fourcc = Fourcc::Argb8888;
@@ -210,6 +214,17 @@ pub enum Picture {
     Pixman(PixmanTexture),
 }
 
+impl Picture {
+    /// The pixels it holds.
+    fn pixels(&self) -> u64 {
+        let (w, h) = match self {
+            Picture::Gles(t) => (t.width(), t.height()),
+            Picture::Pixman(t) => (t.width(), t.height()),
+        };
+        u64::from(w) * u64::from(h)
+    }
+}
+
 /// What goes.
 #[derive(Clone, Copy)]
 pub enum What<'a> {
@@ -244,6 +259,8 @@ pub struct Last<'a> {
     /// The most pixels its picture may have, and the largest side.
     pub room: u64,
     pub max_side: i32,
+    /// Whether one of more than `MOVING_MAX` may be kept at half its size.
+    pub may_halve: bool,
 }
 
 /// A popup that has gone and is still seen.
@@ -304,8 +321,12 @@ impl Kept {
         look.strength >= ENDED
     }
 
+    fn is_halved(&self) -> bool {
+        self.picture.pixels() < pixels(self.at)
+    }
+
     fn report(&self) -> serde_json::Value {
-        serde_json::json!({ "strength": self.look.strength, "size": self.look.size })
+        serde_json::json!({ "strength": self.look.strength, "size": self.look.size, "halved": self.is_halved() })
     }
 }
 
@@ -513,9 +534,14 @@ impl Leaving {
         !(self.gone.is_empty() && self.windows.is_empty()) && self.held.is_none()
     }
 
-    /// The pixels of the windows leaving.
+    /// The pixels that the pictures of the windows leaving hold.
     pub fn windows_pixels(&self) -> u64 {
-        self.windows.iter().map(|g| pixels(g.kept.at)).sum()
+        self.windows.iter().map(|g| g.kept.picture.pixels()).sum()
+    }
+
+    /// Whether one of them is at half its size.
+    pub fn has_halved(&self) -> bool {
+        self.windows.iter().any(|g| g.kept.is_halved())
     }
 
     /// Whether a window is leaving on `screen`.
@@ -733,7 +759,7 @@ impl Comp {
             return Err(format!("its picture of {w} by {h} pixels, its material of {behind}, is past the bounds"));
         }
         let material = self.material_global.drawn || self.material_global.off_for_failure;
-        let last = Last { what: What::Popup { surface, at, parts: &parts, fill }, scale, out, tint: self.tint, material, room, max_side: self.max_texture };
+        let last = Last { what: What::Popup { surface, at, parts: &parts, fill }, scale, out, tint: self.tint, material, room, max_side: self.max_texture, may_halve: false };
         let (picture, place) = self.backend.keep(screen, &last)?;
         let cost = pixels(place).max(behind);
         self.leaving.spent.cost(is_front, cost);
@@ -809,9 +835,10 @@ impl Comp {
         let at = Placed::new(loc + frame.offset, crate::shape::sane_rect(w.geometry()).loc, area.loc, scale, crate::app_scale::of_window(w));
         let what = What::Window { window: w, frame, at, gone: &self.leaving.gone, within };
         let material = self.material_global.drawn || self.material_global.off_for_failure;
-        let last = Last { what, scale, out, tint: self.tint, material, room, max_side: self.max_texture };
+        let may_halve = self.backend.is_pixman() && !self.entering.has_halved() && !self.leaving.has_halved();
+        let last = Last { what, scale, out, tint: self.tint, material, room, max_side: self.max_texture, may_halve };
         let (picture, place) = self.backend.keep(screen, &last)?;
-        let cost = pixels(place);
+        let cost = picture.pixels();
         self.leaving.windows_spent.cost(cost);
         self.leaving.window_stats.last_cost = cost;
         let exit = if self.reduced_motion { Exit::Fade } else { Exit::Standard };
@@ -918,6 +945,13 @@ impl<T: Texture + Clone> LeavingElement<T> {
     }
 }
 
+impl<T: Texture> LeavingElement<T> {
+    /// Whether its picture is at half its size (`halved`), and so to be enlarged.
+    fn is_halved(&self) -> bool {
+        2 * u64::from(self.tex.width()) * u64::from(self.tex.height()) < pixels(self.geo)
+    }
+}
+
 fn at_strength<T: Texture>(id: Id, context: ContextId<T>, tex: T, strength: f32) -> TextureRenderElement<T> {
     TextureRenderElement::from_static_texture(id, context, (0.0, 0.0), tex, 1, Transform::Normal, Some(strength), None, None, None, Kind::Unspecified)
 }
@@ -937,10 +971,17 @@ pub fn prepass_pixman(r: &mut PixmanRenderer, elems: &mut [OutElem<PixmanRendere
 }
 
 impl LeavingElement<PixmanTexture> {
+    /// At its size of the moment, so that the pass has only to fade it; or, one at half its size, faded on
+    /// its own few pixels, so that the pass has only to enlarge it.
     fn step(&mut self, r: &mut PixmanRenderer) -> Result<(), String> {
-        let (src, size) = (self.inner.src(), self.geo.size);
+        let (src, mut size) = (self.inner.src(), self.geo.size);
         if src.size == (f64::from(size.w), f64::from(size.h)).into() {
             return Ok(());
+        }
+        let (mut now, mut after) = (1.0, self.inner.alpha());
+        if self.is_halved() {
+            size = (self.tex.width() as i32, self.tex.height() as i32).into();
+            (now, after) = (after, now);
         }
         r.upscale_filter(TextureFilter::Linear).map_err(|e| format!("{e:?}"))?;
         let mut image = Offscreen::<pixman::Image<'static, 'static>>::create_buffer(r, PIXMAN_ORDER, (size.w, size.h).into()).map_err(|e| format!("{e:?}"))?;
@@ -948,11 +989,11 @@ impl LeavingElement<PixmanTexture> {
             let mut target = r.bind(&mut image).map_err(|e| format!("{e:?}"))?;
             let mut frame = r.render(&mut target, size, Transform::Normal).map_err(|e| format!("{e:?}"))?;
             let whole = Rectangle::from_size(size);
-            frame.render_texture_from_to(&self.tex, src, whole, &[whole], &[], Transform::Normal, 1.0).map_err(|e| format!("{e:?}"))?;
+            frame.render_texture_from_to(&self.tex, src, whole, &[whole], &[], Transform::Normal, now).map_err(|e| format!("{e:?}"))?;
             let _ = frame.finish().map_err(|e| format!("{e:?}"))?;
         }
         self.tex = PixmanTexture::from(image);
-        self.inner = at_strength(self.inner.id().clone(), r.context_id(), self.tex.clone(), self.inner.alpha());
+        self.inner = at_strength(self.inner.id().clone(), r.context_id(), self.tex.clone(), after);
         Ok(())
     }
 }
@@ -989,7 +1030,7 @@ impl<T: Texture> Element for LeavingElement<T> {
 
 impl<R, T> RenderElement<R> for LeavingElement<T>
 where
-    R: Renderer<TextureId = T>,
+    R: Renderer<TextureId = T> + MaterialDraw,
     T: Texture,
 {
     fn draw(
@@ -1001,13 +1042,21 @@ where
         opaque_regions: &[Rect],
         cache: Option<&smithay::utils::user_data::UserDataMap>,
     ) -> Result<(), R::Error> {
-        RenderElement::<R>::draw(&self.inner, frame, src, dst, damage, opaque_regions, cache)
+        let is_halved = self.is_halved();
+        if is_halved {
+            R::enlarge_smoothly(frame, true)?;
+        }
+        let drawn = RenderElement::<R>::draw(&self.inner, frame, src, dst, damage, opaque_regions, cache);
+        if is_halved {
+            R::enlarge_smoothly(frame, false)?;
+        }
+        drawn
     }
 }
 
-/// What the last frame drew of it, front to back, each material with the blur it had, and the box of
-/// it.
-fn parts<R>(r: &mut R, last: &Last<'_>, blur: &Cache<R::TextureId>) -> Result<(Vec<OutElem<R>>, Rect), String>
+/// What the last frame drew of it, front to back, each material with the blur it had, the box of it, and
+/// whether its picture is to be `halved`.
+fn parts<R>(r: &mut R, last: &Last<'_>, blur: &Cache<R::TextureId>) -> Result<(Vec<OutElem<R>>, Rect, bool), String>
 where
     R: Renderer + ImportAll + ImportMem + RoundDraw + MaterialDraw,
     R::TextureId: Clone + Texture + Send + 'static,
@@ -1031,8 +1080,12 @@ where
         Some(w) => boxes.filter_map(|b| b.intersection(w)).reduce(merge),
         None => boxes.reduce(merge),
     };
-    let region = region.filter(|r| !r.is_empty()).ok_or("it has no picture")?;
-    if region.size.w > last.max_side || region.size.h > last.max_side || pixels(region) > last.room {
+    let mut region = region.filter(|r| !r.is_empty()).ok_or("it has no picture")?;
+    let is_halved = last.may_halve && pixels(region) > MOVING_MAX;
+    if is_halved {
+        region = even(region);
+    }
+    if region.size.w > last.max_side || region.size.h > last.max_side || pixels(region) / if is_halved { 4 } else { 1 } > last.room {
         return Err(format!("its picture of {} by {} pixels is past the bounds", region.size.w, region.size.h));
     }
     if let What::Popup { surface, parts, fill, .. } = last.what {
@@ -1042,7 +1095,40 @@ where
         }
     }
     out.retain_mut(|e| if let OutElems::Material(m) = e { blur.as_drawn(m, last.scale, last.out) } else { true });
-    Ok((out, region))
+    Ok((out, region, is_halved))
+}
+
+/// `region` with sides that have a half.
+pub(crate) fn even(region: Rect) -> Rect {
+    Rectangle::new(region.loc, (region.size.w + region.size.w % 2, region.size.h + region.size.h % 2).into())
+}
+
+/// A picture of `region` (`even`) at half its size, each of its pixels the middle of four. `draw` draws a
+/// part of the region, over nothing: it is asked for a band after the other, so that the whole is never
+/// held at its full size.
+pub(crate) fn halved(
+    r: &mut PixmanRenderer,
+    region: Rect,
+    mut draw: impl FnMut(&mut PixmanRenderer, &mut pixman::Image<'static, 'static>, Rect) -> Result<(), String>,
+) -> Result<PixmanTexture, String> {
+    let (w, h) = (region.size.w, region.size.h);
+    let mut image = image_of(r, (w / 2, h / 2).into())?;
+    let most = (BAND / w / 2 * 2).max(2);
+    for y in (0..h).step_by(most as usize) {
+        let band = Rectangle::new((region.loc.x, region.loc.y.saturating_add(y)).into(), (w, most.min(h - y)).into());
+        let mut full = image_of(r, band.size)?;
+        draw(r, &mut full, band)?;
+        // Not by the renderer: it has one filter, and the next band is to be drawn with the pass's.
+        full.set_transform(pixman::Transform::new([[2, 0, 0], [0, 2, 0], [0, 0, 1]])).map_err(|e| format!("{e:?}"))?;
+        full.set_filter(pixman::Filter::Bilinear, &[]).map_err(|e| format!("{e:?}"))?;
+        image.composite32(pixman::Operation::Src, &full, None, (0, 0), (0, 0), (0, y / 2), (w / 2, band.size.h / 2));
+    }
+    Ok(PixmanTexture::from(image))
+}
+
+/// A picture of `size` with nothing in it yet.
+fn image_of(r: &mut PixmanRenderer, size: Size<i32, Physical>) -> Result<pixman::Image<'static, 'static>, String> {
+    Offscreen::<pixman::Image<'static, 'static>>::create_buffer(r, PIXMAN_ORDER, (size.w, size.h).into()).map_err(|e| format!("{e:?}"))
 }
 
 /// Nothing: what a picture has where nothing of it is drawn.
@@ -1050,7 +1136,7 @@ pub(crate) const CLEAR: [f32; 4] = [0.0; 4];
 
 /// The picture of what goes as the last frame drew it, and its place in the pass's pixels.
 pub fn keep_gles(r: &mut GlesRenderer, last: &Last<'_>, blur: &Cache<GlesTexture>) -> Result<(Picture, Rect), String> {
-    let (mut elems, region) = parts(r, last, blur)?;
+    let (mut elems, region, _) = parts(r, last, blur)?;
     let cuts = crate::blur::programs(r);
     let mut fills = crate::fill::Cache::as_drawn(&elems);
     crate::fill::prepass_gles(r, &mut elems, last.scale, last.out, &mut fills, cuts);
@@ -1065,17 +1151,22 @@ pub fn keep_gles(r: &mut GlesRenderer, last: &Last<'_>, blur: &Cache<GlesTexture
 
 /// `keep_gles` for pixman.
 pub fn keep_pixman(r: &mut PixmanRenderer, last: &Last<'_>, blur: &Cache<PixmanTexture>) -> Result<(Picture, Rect), String> {
-    let (mut elems, region) = parts(r, last, blur)?;
+    let (mut elems, region, is_halved) = parts(r, last, blur)?;
     let mut fills = crate::fill::Cache::as_drawn(&elems);
     crate::fill::prepass_pixman(r, &mut elems, last.scale, last.out, &mut fills);
     share(&mut elems, last.scale);
-    let size: Size<i32, BufferCoords> = (region.size.w, region.size.h).into();
-    let mut image = Offscreen::<pixman::Image<'static, 'static>>::create_buffer(r, PIXMAN_ORDER, size).map_err(|e| format!("{e:?}"))?;
-    {
-        let mut target = r.bind(&mut image).map_err(|e| format!("{e:?}"))?;
-        draw_onto::<PixmanRenderer>(r, &mut target, &elems, region, last.scale, CLEAR)?;
-    }
-    Ok((Picture::Pixman(PixmanTexture::from(image)), region))
+    let draw = |r: &mut PixmanRenderer, image: &mut pixman::Image<'static, 'static>, region: Rect| {
+        let mut target = r.bind(image).map_err(|e| format!("{e:?}"))?;
+        draw_onto::<PixmanRenderer>(r, &mut target, &elems, region, last.scale, CLEAR).map(|_| ())
+    };
+    let tex = if is_halved {
+        halved(r, region, draw)?
+    } else {
+        let mut image = image_of(r, region.size)?;
+        draw(r, &mut image, region)?;
+        PixmanTexture::from(image)
+    };
+    Ok((Picture::Pixman(tex), region))
 }
 
 pub struct ExitGlobal;
@@ -1224,5 +1315,38 @@ mod tests {
         assert_eq!(placed(at, middle, 1.0, 2.0, (600, 400).into()), Rect::new((552, 352).into(), (496, 296).into()));
         // Far from anything: no overflow.
         placed(Rect::new((i32::MIN, i32::MAX).into(), (i32::MAX, i32::MAX).into()), (0.0, 0.0), 1.0, 1e9, (i32::MAX, i32::MIN).into());
+    }
+
+    /// Each band is drawn with the filter that the pass has, the second as the first.
+    #[test]
+    fn a_picture_at_half_its_size_is_the_same_in_each_band() {
+        use smithay::backend::renderer::ExportMem;
+        let mut r = PixmanRenderer::new().unwrap();
+        r.upscale_filter(TextureFilter::Nearest).unwrap();
+        // Two pixels by two, each made four by four: two by two in the picture.
+        let (o, w) = ([0u8, 0, 0, 255], [255u8; 4]);
+        let four = r.import_memory(&[o, w, w, o].concat(), Fourcc::Abgr8888, (2, 2).into(), false).unwrap();
+        let region = Rect::new((-7, 5).into(), (1024, 2048).into());
+        let mut bands = Vec::new();
+        let tex = halved(&mut r, region, |r, image, band| {
+            bands.push(band.loc.y - region.loc.y);
+            let mut target = r.bind(image).unwrap();
+            let mut frame = r.render(&mut target, band.size, Transform::Normal).unwrap();
+            let to = Rect::from_size((8, 8).into());
+            frame.render_texture_from_to(&four, Rectangle::from_size((2.0, 2.0).into()), to, &[to], &[], Transform::Normal, 1.0).unwrap();
+            let _ = frame.finish().unwrap();
+            Ok(())
+        });
+        let tex = tex.unwrap();
+        assert_eq!((tex.width(), tex.height()), (512, 1024));
+        assert_eq!(bands, [0, 1024]);
+        let map = r.copy_texture(&tex, Rectangle::from_size((512, 1024).into()), Fourcc::Abgr8888).unwrap();
+        let px = r.map_texture(&map).unwrap();
+        for band in bands {
+            for (x, y) in (0..4).flat_map(|y| (0..4).map(move |x| (x, y))) {
+                let at = (((band / 2 + y) * 512 + x) * 4) as usize;
+                assert_eq!(px[at..at + 4], if x / 2 == y / 2 { o } else { w }, "at {x},{y} of the band at {band}");
+            }
+        }
     }
 }
