@@ -4444,6 +4444,15 @@ def account_state(user):
             "mapped": mapped(user), "loops": sh(["losetup", "-j", image])[1].strip()}
 
 
+def events_of(user):
+    """How often each thing happened to the keys of `user`, as their row says it."""
+    try:
+        with open(f"{AREA}/events/{user}.json") as f:
+            return {what: c["count"] for what, c in json.load(f)["counts"].items()}
+    except FileNotFoundError:
+        return {}
+
+
 def answered(r, want, most=5, **more):
     """Whether `r` is the answer `want`, within the limit of a check."""
     return r.get("answer") == want and all(r.get(k) == v for k, v in more.items()) and r.get("took", 0) <= most
@@ -4505,12 +4514,16 @@ def lk1(say):
     lead = Leader("lk1")
 
     def answers(what, signed_in):
-        before = account_state("lk1")
+        before, happened_before = account_state("lk1"), events_of("lk1")
         got = {"right": lead.do("check", pw), "wrong": lead.do("check", pw + "x"), "recovery": lead.do("check", rk),
                "right_again": lead.do("check", pw)}
         say(f"{what}: answers", got, answered(got["right"], "right") and answered(got["wrong"], "wrong")
             and answered(got["recovery"], "right") and answered(got["right_again"], "right"))
-        after = account_state("lk1")
+        after, happened_after = account_state("lk1"), events_of("lk1")
+        for state in (before, after):
+            state["area"].pop(f"{AREA}/events/lk1.json", None)
+        say(f"{what}: the one use of the recovery key is written down, and nothing else", [happened_before, happened_after],
+            happened_after == {**happened_before, "recovery_key_used": happened_before.get("recovery_key_used", 0) + 1})
         if signed_in:
             # The open folder writes to its image by itself.
             del before["image_mtime"], after["image_mtime"]
@@ -7207,12 +7220,21 @@ def ac17(say):
             and row.get("advanced_protection") is not done and row.get("revision") == revision + done and len(slots_of(ACD)) == 2 + done)
     same = asks(ACD, call("Unprotect"))
     say("off already: nothing changes", same["reply"], same["reply"] == {"parameters": {"revision": list_generation(ACD)}})
+    # Neither held nor killed.
+    revision, (last, then) = list_generation(ACD), key_waits(ACD, call("Protect"))
+    on, row = then(), own_row(ACD)
+    off = asks(ACD, call("Unprotect"))
+    say("on and off again, each to its reply", [on["reply"], row, off["reply"], slots_of(ACD)],
+        on["reply"] == {"parameters": {"account": row.get("account"), "revision": revision + 1}}
+        and row.get("advanced_protection") is True and off["reply"] == {"parameters": {"revision": revision + 2}}
+        and own_row(ACD).get("advanced_protection") is False and len(slots_of(ACD)) == 3)
+    S["users"][ACD]["rk"] = last
     list_until(ACA, lambda r: ACD in r["rows"])
     new = new_password(ACD)
     got = asks(ACA, reset(ACA, new))
-    say("and an administrator can again", [got["reply"], happened(ACD)], "error" not in got["reply"] and key_opens(ACD, own, new, key) == [False, True, True])
+    say("and an administrator can again", [got["reply"], happened(ACD)], "error" not in got["reply"] and key_opens(ACD, own, new, key, last) == [False, True, False, True])
     S["users"][ACD]["pw"] = new
-    say("no key that was shown is in a log", None, in_a_log(key, theirs, own, new) == [])
+    say("no key that was shown is in a log", None, in_a_log(key, last, theirs, own, new) == [])
 
 
 def ac18(say):
@@ -7260,16 +7282,19 @@ def ac18(say):
         row.get("reset_waits_for") == "own_keys" and "advanced_protection" not in row and len(slots_of(ACD)) == 2
         and "administrator" not in theirs["may"] and refused == [refusal("own_keys")] * 2)
 
-    # A folder taken back in, whose lock went with the record.
+    # A folder taken back in, whose lock went with the record. The service's start does
+    # both: the record from the folder, then the end of the key that nobody can use.
     added(ACA)
     signout(ACD)
     os.unlink(f"{AREA}/users/{ACD}.json")
-    ok, reply, _ = fe("reconcile")
+    rc, out = sh(["systemctl", "restart", "rouge-accounts.service"], timeout=300)
     list_until(ACA, lambda r: ACD in r["rows"] and "display_name" not in r["rows"][ACD])
-    account_in(ACD)
+    for user in (ACA, ACB, ACD):
+        account_in(user)
     row = own_row(ACD)
-    say("a folder taken back in: nobody has a way in, and there is no slot that says otherwise", [reply, slots_of(ACD), row], ok
-        and len(slots_of(ACD)) == 2 and row.get("advanced_protection") is True and row.get("known_to_administrator") == ["unknown"])
+    say("a folder taken back in: nobody has a way in, and there is no slot that says otherwise", [rc, out, slots_of(ACD), row], rc == 0
+        and len(slots_of(ACD)) == 2 and row.get("advanced_protection") is True and row.get("known_to_administrator") == ["unknown"]
+        and happened(ACD) == ([["protection_by_repair", True, None]], {"protection_by_repair": 1}))
 
     # The only copy damaged: it is none from the next use of its password on, and the
     # next start makes a new pair.
