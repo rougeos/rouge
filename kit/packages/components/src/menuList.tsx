@@ -321,7 +321,17 @@ export const MenuList: FC<MenuListProps> = props => {
   const slotStyle = { w: m.icon, h: m.icon };
   const items = entries.filter(isMenuItem);
   const enabled = items.filter((i) => !i.isDisabled);
+  const isSwitch = (e: MenuItem | undefined) => e?.isSwitchedOn !== undefined;
   const headings = headingsOf(entries);
+  // What stands under a switch, up to the next separator, speaks for it: without an icon of its own
+  // it begins at the switch's label, not at the column of the other rows'.
+  const notes = new Set<string>();
+  let isUnderSwitch = false;
+  for (const e of entries) {
+    if (!isMenuItem(e)) isUnderSwitch = false;
+    else if (isSwitch(e)) isUnderSwitch = true;
+    else if (isUnderSwitch && !e.icon) notes.add(e.value);
+  }
   const own = useRef<any>(null);
   const [hi, setHi] = useState<string | null>(initial ?? openSubmenu ?? null);
   const [sub, setSub] = useState<{ value: string; hasKeys: boolean } | null>(openSubmenu ? { value: openSubmenu, hasKeys: false } : null);
@@ -383,7 +393,6 @@ export const MenuList: FC<MenuListProps> = props => {
     native.afterDrawn(own.current, () => answer.current.onPick(v));
   };
 
-  const isSwitch = (e: MenuItem | undefined) => e?.isSwitchedOn !== undefined;
   const turn = (v: string) => { if (!chosenNow.current) onSwitch?.(v); };
 
   const itemOf = (v: string | null) => (v == null ? undefined : items.find((i) => i.value === v));
@@ -628,7 +637,7 @@ export const MenuList: FC<MenuListProps> = props => {
                 style={{ ...text, h: m.height }}
               >
                 {chosen === e.value ? <Blink role="none" testID={`${lk}-${e.value}-blink`} /> : undefined}
-                {hasIcons && !isSwitch(e) ? <Slot $at="lead" style={slotStyle}>{e.icon ? <Icon icon={e.icon} /> : undefined}</Slot> : undefined}
+                {hasIcons && !isSwitch(e) && !notes.has(e.value) ? <Slot $at="lead" style={slotStyle}>{e.icon ? <Icon icon={e.icon} /> : undefined}</Slot> : undefined}
                 <Label $heading={isSwitch(e)} style={labelStyle(m)}>{e.label}</Label>
                 <Spacer />
                 {e.shortcut && !isCheckable ? <Shortcut>{formatShortcut(e.shortcut)}</Shortcut> : undefined}
