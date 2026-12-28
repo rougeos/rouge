@@ -10,6 +10,7 @@ account service and that a choice of the program's counts only after a press; th
 - each step of a sign-in and each reason for one that came to nothing has its sentence, also a reason that
   is not known here;
 - while everybody is being signed out there is no field;
+- the longest name there can be, of characters that take two units of a text, stays on its line;
 - the arrows and a press on a picture choose; a press beside one, or on the number of the others, does not;
 - a list as long as the service can make it is drawn, and does not end the program;
 - it needs no session bus and nothing in the home folder, leaves nothing there, and no name and nothing typed
@@ -265,6 +266,15 @@ def run(work):
         six = bool(wait_for(is_seen, 5, 0.01)) and dots()
         check("sign-in.a-dot-for-each-letter", empty < 6 and three > 18 and abs(six - 2 * three) <= 8, {"dark in the field": [empty, three, six]})
         keys(ESCAPE)
+
+        # The longest name (greeter.py), and of characters that are two units of a JavaScript text each.
+        tall = lambda: inspect.drawn("lock-chosen")["bounds"]
+        usual = tall()
+        accounts.people = [dict(someone(ANN), name="\U0001F600" * 256)]
+        ok, saw = says(person=["\U0001F600", "\U0001F600" * 256], field="Password for " + "\U0001F600" * 256)
+        picture("the-longest-name")
+        long = tall()
+        check("sign-in.the-longest-name-stays-on-its-line", ok and long[3] == usual[3] and long[2] < W / 2, {"it says it": ok, "initials": saw.get("person", [None])[0], "usual": usual, "long": long})
 
         # Several, in light and in dark.
         accounts.people = EVERYONE
