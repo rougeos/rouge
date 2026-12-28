@@ -3,6 +3,7 @@
 // bar at the top right". Every value is made up.
 import { useEffect, useRef, useState, type FC } from "react";
 import { entry, isSnapshot } from "@rouge-kit/canvas";
+import { Preview } from "@rouge-kit/components";
 import { fake, Fakes } from "@rouge-kit/react";
 import type { WifiRow } from "@rouge-kit/shell-controls/wifiModel";
 import type { SystemChange } from "@rouge-kit/shell-menubar/overlay";
@@ -86,7 +87,9 @@ const Screen: FC<ScreenProps> = props => {
 
   return (
     <Fakes fakes={[...fakes, fake(useLevel, () => ({ change, isShown: change !== undefined })), ...opened]}>
-      <LockScreen w={W} h={H} state={{ ...LOCKED, ...state, between: between && { ...BETWEEN, ...between } }} isMain={!isOther} onSubmit={noop} onChoose={noop} />
+      <Preview>
+        <LockScreen w={W} h={H} state={{ ...LOCKED, ...state, between: between && { ...BETWEEN, ...between } }} isMain={!isOther} onSubmit={noop} onChoose={noop} />
+      </Preview>
     </Fakes>
   );
 };
