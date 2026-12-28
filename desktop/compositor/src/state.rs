@@ -4491,6 +4491,7 @@ impl SeatHandler for Comp {
         }
         self.feed_attention();
         self.feed_focus(focused);
+        self.app_menu_keyboard(focused);
         // (Which one had it is written too: restore.rs.)
         self.sessions.changed();
     }

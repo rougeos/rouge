@@ -167,7 +167,10 @@
 //!   for an app in a sandbox
 //!   `"client":{"sandbox":{"engine":"org.flatpak","app":"…","instance":"…"}}`.
 //!   The address is the app's claim: whoever reads it asks the bus whether that
-//!   connection is this client's. `"window":12` is the window's number.
+//!   connection is this client's. `"window":12` is the window's number, and
+//!   `"isOnly"` whether it is its program's only one but for those above it
+//!   (dialogs, palettes): a menu that a program gives for itself, and for no window,
+//!   is this window's only then.
 //!   It says, by the rules above, `{"app_menu":"press","window":12,"n":5}` when the
 //!   person has chosen an item of that window's menus, `n` being its own number for
 //!   that, and is answered with a line of its own: `{"app_menu":"now","n":5}` once the
@@ -1187,7 +1190,7 @@ impl Comp {
     /// How an app is may have changed (apps.rs), or which windows there are (dock.rs).
     pub fn feed_apps(&mut self) {
         self.dock_changed();
-        if self.feed.conns.values().any(|c| c.apps) {
+        if self.feed.conns.values().any(|c| c.apps || c.app_menus) {
             self.feed_update();
         }
     }
@@ -1327,6 +1330,7 @@ impl Comp {
     /// A window was unmapped or went: if it had the focus, none has it now
     /// (until the keyboard goes elsewhere).
     pub fn feed_gone(&mut self, surface: &WlSurface) {
+        self.app_menu_window_gone(surface);
         if self.feed.focus.as_ref() == Some(surface) {
             self.feed.focus = None;
             self.feed_update();
@@ -1374,6 +1378,15 @@ impl Comp {
         } else if surface.client().is_some_and(|c| crate::clients::app_of(&c).is_none()) {
             self.feed_apps();
         }
+    }
+
+    /// Whether it is the one window of its program that is above no other: the main one, whatever
+    /// dialogs and palettes it has. `client`: the program, as the piece is told of it, so an app's
+    /// running instance with all its processes, or a process with all its connections.
+    fn is_only_main(&self, window: &Window, client: &serde_json::Value) -> bool {
+        let is_its = |w: &&Window| w.toplevel().is_some_and(|t| crate::app_menus::client_told(t.wl_surface()) == *client);
+        let mut main = self.windows().filter(|w| crate::dialogs::parent_of(w).is_none()).filter(is_its);
+        main.next() == Some(window) && main.next().is_none()
     }
 
     /// Where the menus of this window are is another place, or none (app_menus.rs).
@@ -1488,8 +1501,10 @@ impl Comp {
             }
         }
         if app_menus && let Some(s) = self.feed_focused() {
-            v["focus"]["window"] = self.window_for_surface(s).map(|w| win_id(&w)).into();
-            v["focus"]["client"] = crate::app_menus::client_told(s);
+            let (window, client) = (self.window_for_surface(s), crate::app_menus::client_told(s));
+            v["focus"]["window"] = window.as_ref().map(win_id).into();
+            v["focus"]["isOnly"] = window.is_some_and(|w| self.is_only_main(&w, &client)).into();
+            v["focus"]["client"] = client;
             if let Some(menus) = crate::app_menus::menus_of(s) {
                 v["focus"]["menus"] = serde_json::json!({"service": menus.service, "path": menus.path});
             }
