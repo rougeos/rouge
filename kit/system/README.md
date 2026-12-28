@@ -702,6 +702,8 @@ lines, in and out, are at the top of `menus/src/lib.rs`.
   A caller touches only its own entries, and nobody can read any. It is one task that takes one message at a time, in the
   bus's order: it finds out whose connection it is, does what is asked, and answers, before it reads the next. Nothing of a message is
   kept, and no call is refused for another program's.
+  If the bus does not say in time whose a connection is, what it registered is kept all the same, and so is what the shell kept
+  of it: told to the shell, taken back and forgotten like any other, and shown for no window. The bus is asked again after 1, 2, 4 and 8 s.
 - **What is trusted:** the bus itself, and the person's own programs. A program outside a sandbox can take either name before this one does,
   as with every name on this bus. Then the log says so: without the first there are no menus of our own apps, and without the
   second none of Qt 5's and Electron's. Once taken, nobody can take one over.

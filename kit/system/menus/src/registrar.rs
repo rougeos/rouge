@@ -17,6 +17,10 @@
 //! **What a program can take up** is counted by the program, whatever its connections: the app for one
 //! in a sandbox, else the process. One that finds no room gets an error, and can try again when its program has
 //! given up a place.
+//!
+//! **One of which the bus has not said whose it is** has a place all the same: what the shell kept, and a call whose
+//! lookup failed. It is told to the shell, taken back and forgotten like any other, and shown for no window. The bus is
+//! asked again now and then. Of those that call, all together count as one program.
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
@@ -25,13 +29,13 @@ use futures_lite::StreamExt;
 use serde_json::{Value as Json, json};
 use tokio::sync::Notify;
 use tokio::sync::mpsc::Sender;
-use tokio::time::{sleep, timeout};
+use tokio::time::{Instant, timeout, timeout_at};
 use zbus::message::{Flags, Message, Type};
 use zbus::zvariant::{ObjectPath, Value};
 use zbus::{Connection, DBusError, MatchRule, MessageStream, fdo::Error};
 
 use crate::whose::{GroupOf, Who};
-use crate::{ANSWER, BUS, BUS_PATH, Heard, PAUSES, own};
+use crate::{ANSWER, BUS, BUS_PATH, Heard, PAUSES, take};
 
 const NAME: &str = "com.canonical.AppMenu.Registrar";
 const PATH: &str = "/com/canonical/AppMenu/Registrar";
@@ -101,11 +105,14 @@ pub struct Registrar {
     group_of: GroupOf,
     /// The connections that have registered something, or tried to, until they go.
     known: BTreeMap<String, Who>,
+    /// When the bus is asked again whose the places are of which it has not said it, and after which pauses then.
+    again: Option<Instant>,
+    pauses: std::slice::Iter<'static, Duration>,
 }
 
 impl Registrar {
     pub fn new(registered: Arc<Registered>, asks: Connection, group_of: GroupOf) -> Registrar {
-        Registrar { registered, asks, group_of, known: BTreeMap::new() }
+        Registrar { registered, asks, group_of, known: BTreeMap::new(), again: None, pauses: PAUSES.iter() }
     }
 
     /// Until the bus ends. What the shell kept is in before the first call is read.
@@ -115,39 +122,30 @@ impl Registrar {
             let _ = tx.send(Heard::BusEnded).await;
             return;
         };
-        self.restore(kept).await;
+        for kept in kept {
+            self.registered.entries().keep(kept);
+        }
+        self.look().await;
+        self.registered.tell(true);
         // (Beside what follows, which reads the answer.)
         let (ours, asks, told) = (conn.clone(), self.asks.clone(), tx.clone());
-        tokio::spawn(async move { told.send(Heard::Owned(own(&ours, &asks, NAME).await)).await });
+        tokio::spawn(async move { told.send(Heard::Owned(take(&ours, &asks, NAME).await)).await });
         self.serve(&conn, messages).await;
         let _ = tx.send(Heard::BusEnded).await;
     }
 
-    /// Only the bus's word that a connection has gone deletes what the shell kept of it. One of which the bus
-    /// said nothing is asked for again, and in the end left with the shell.
-    async fn restore(&mut self, mut kept: Vec<Kept>) {
-        for pause in std::iter::once(Duration::ZERO).chain(PAUSES) {
-            if kept.is_empty() {
-                break;
-            }
-            sleep(pause).await;
-            for of in std::mem::take(&mut kept) {
-                match self.behind(&of.name).await {
-                    Behind::Who(who) => {
-                        for (window, path) in of.menus {
-                            let _ = self.registered.entries().put(&of.name, &who, window, path);
-                        }
-                    }
-                    Behind::Gone => _ = self.registered.entries().changed.insert(of.name),
-                    Behind::NotKnown => kept.push(of),
-                }
-            }
-            self.registered.tell(true);
-        }
-    }
-
     async fn serve(&mut self, conn: &Connection, mut messages: MessageStream) {
-        while let Some(Ok(message)) = messages.next().await {
+        loop {
+            if self.again.is_some_and(|at| at <= Instant::now()) {
+                self.look().await;
+            }
+            let next = match self.again {
+                Some(at) => timeout_at(at, messages.next()).await,
+                None => Ok(messages.next().await),
+            };
+            let Ok(next) = next else { continue };
+            // (An error is the connection's end, and nothing comes after it.)
+            let Some(Ok(message)) = next else { return };
             match message.message_type() {
                 Type::MethodCall => {
                     let how = self.called(&message).await;
@@ -172,8 +170,20 @@ impl Registrar {
         let name = header.sender().ok_or_else(|| Error::AccessDenied("no sender".into()))?.as_str();
         match &call {
             Call::Registers(window, path) => {
-                let who = self.who(name).await?;
-                self.registered.tell(self.registered.entries().put(name, &who, *window, path.clone())?);
+                let who = match self.who(name, Instant::now() + ANSWER).await {
+                    Behind::Who(who) => Some(who),
+                    Behind::Gone => return Err(Error::AccessDenied("no such connection".into())),
+                    // (Many register only once: it is taken, and asked for again.)
+                    Behind::NotKnown => None,
+                };
+                if let Some(who) = &who {
+                    self.registered.tell(self.registered.entries().known(name, who));
+                }
+                self.registered.tell(self.registered.entries().put(name, who.as_ref(), *window, path.clone())?);
+                if who.is_none() && self.again.is_none() {
+                    self.pauses = PAUSES.iter();
+                    self.again = self.pauses.next().map(|pause| Instant::now() + *pause);
+                }
             }
             // (Of its own only, whoever it is.)
             Call::Unregisters(window) => self.registered.tell(self.registered.entries().take_back(name, *window)),
@@ -182,20 +192,38 @@ impl Registrar {
         Ok(call)
     }
 
-    async fn who(&mut self, name: &str) -> Result<Who, Error> {
-        if let Some(who) = self.known.get(name) {
-            return Ok(who.clone());
+    /// Asks the bus whose the places are of which it has not said it, and again after the next pause if some are
+    /// left. One that stays so has its place, and is shown for no window, until it goes.
+    async fn look(&mut self) {
+        // (Within one time for all: a bus that says nothing holds up the calls no longer than that.)
+        let until = Instant::now() + ANSWER;
+        let names = self.registered.entries().unknown();
+        for name in names {
+            let who = self.who(&name, until).await;
+            let mut entries = self.registered.entries();
+            let is_changed = match who {
+                Behind::Who(who) => entries.known(&name, &who),
+                Behind::Gone => entries.gone(&name),
+                Behind::NotKnown => false,
+            };
+            drop(entries);
+            self.registered.tell(is_changed);
         }
-        let Behind::Who(who) = self.behind(name).await else { return Err(Error::AccessDenied("not known who asks".into())) };
-        if self.known.len() < KNOWN {
-            self.known.insert(name.to_string(), who.clone());
-        }
-        Ok(who)
+        let is_left = !self.registered.entries().unknown().is_empty();
+        self.again = if is_left { self.pauses.next().map(|pause| Instant::now() + *pause) } else { None };
     }
 
-    async fn behind(&self, name: &str) -> Behind {
-        match timeout(ANSWER, Who::behind(&self.asks, name, self.group_of)).await {
-            Ok(Ok(who)) if who.is_same_program(&who) => Behind::Who(who),
+    async fn who(&mut self, name: &str, until: Instant) -> Behind {
+        if let Some(who) = self.known.get(name) {
+            return Behind::Who(who.clone());
+        }
+        match timeout_at(until, Who::behind(&self.asks, name, self.group_of)).await {
+            Ok(Ok(who)) if who.is_same_program(&who) => {
+                if self.known.len() < KNOWN {
+                    self.known.insert(name.to_string(), who.clone());
+                }
+                Behind::Who(who)
+            }
             Ok(Err(zbus::Error::MethodError(error, ..))) if error.as_str() == "org.freedesktop.DBus.Error.NameHasNoOwner" => Behind::Gone,
             _ => Behind::NotKnown,
         }
@@ -284,7 +312,8 @@ fn is_path(path: &str) -> bool {
 
 /// A connection with a menu, or several.
 struct Place {
-    who: Who,
+    /// None as long as the bus has not said it.
+    who: Option<Who>,
     menus: BTreeMap<u32, String>,
 }
 
@@ -297,16 +326,53 @@ pub struct Entries {
 }
 
 impl Entries {
+    /// What the shell kept, whoever's it is. (It had room before.) The shell is told of one that is not here as it kept it.
+    fn keep(&mut self, kept: Kept) {
+        let count = kept.menus.len();
+        let menus: BTreeMap<u32, String> = kept.menus.into_iter().take(MENUS).collect();
+        if menus.len() < count || self.places.len() >= PLACES {
+            self.changed.insert(kept.name.clone());
+        }
+        if self.places.len() < PLACES {
+            self.places.insert(kept.name, Place { who: None, menus });
+        }
+    }
+
+    fn unknown(&self) -> Vec<String> {
+        self.places.iter().filter(|(_, place)| place.who.is_none()).map(|(name, _)| name.clone()).collect()
+    }
+
+    /// The bus has said whose a connection is: whether that is news. One more than its program may have goes.
+    fn known(&mut self, name: &str, who: &Who) -> bool {
+        if self.places.get(name).is_none_or(|place| place.who.is_some()) {
+            return false;
+        }
+        if self.count(Some(who)) >= PLACES_A_PROGRAM {
+            return self.gone(name);
+        }
+        self.places.get_mut(name).expect("it is there").who = Some(who.clone());
+        true
+    }
+
+    /// The places of a program, or of all those that nobody is known to have.
+    fn count(&self, who: Option<&Who>) -> usize {
+        let is_same = |place: &&Place| match (&place.who, who) {
+            (Some(of), Some(who)) => of.is_same_program(who),
+            (of, who) => of.is_none() && who.is_none(),
+        };
+        self.places.values().filter(is_same).count()
+    }
+
     /// Whether it changed something.
-    fn put(&mut self, name: &str, who: &Who, window: u32, path: String) -> Result<bool, Error> {
+    fn put(&mut self, name: &str, who: Option<&Who>, window: u32, path: String) -> Result<bool, Error> {
         let has_room = match self.places.get(name) {
             Some(place) => place.menus.len() < MENUS || place.menus.contains_key(&window),
-            None => self.places.len() < PLACES && self.places.values().filter(|place| place.who.is_same_program(who)).count() < PLACES_A_PROGRAM,
+            None => self.places.len() < PLACES && self.count(who) < PLACES_A_PROGRAM,
         };
         if !has_room {
             return Err(Error::LimitsExceeded("too many menus of this program".into()));
         }
-        let place = self.places.entry(name.to_string()).or_insert_with(|| Place { who: who.clone(), menus: BTreeMap::new() });
+        let place = self.places.entry(name.to_string()).or_insert_with(|| Place { who: who.cloned(), menus: BTreeMap::new() });
         let is_changed = place.menus.get(&window) != Some(&path);
         if is_changed {
             place.menus.insert(window, path);
@@ -341,7 +407,7 @@ impl Entries {
 
     /// The menus of every connection of the program looked for: each its name and path.
     pub fn of(&self, is_it: impl Fn(&Who) -> bool) -> Vec<(&str, &str)> {
-        let of = self.places.iter().filter(|(_, place)| is_it(&place.who));
+        let of = self.places.iter().filter(|(_, place)| place.who.as_ref().is_some_and(&is_it));
         of.flat_map(|(name, place)| place.menus.values().map(|path| (name.as_str(), path.as_str()))).collect()
     }
 
@@ -371,7 +437,7 @@ mod tests {
     }
 
     fn registers(entries: &mut Entries, name: &str, app: &str, window: u32) -> bool {
-        entries.put(name, &who(app), window, "/menu/1".into()).is_ok()
+        entries.put(name, Some(&who(app)), window, "/menu/1".into()).is_ok()
     }
 
     #[test]
@@ -396,15 +462,44 @@ mod tests {
     #[test]
     fn what_has_changed_is_said_once() {
         let mut entries = Entries::default();
-        assert_eq!(entries.put(":1.1", &who("a.b.C"), 1, "/menu/1".into()).ok(), Some(true));
-        assert_eq!(entries.put(":1.1", &who("a.b.C"), 1, "/menu/1".into()).ok(), Some(false));
+        assert_eq!(entries.put(":1.1", Some(&who("a.b.C")), 1, "/menu/1".into()).ok(), Some(true));
+        assert_eq!(entries.put(":1.1", Some(&who("a.b.C")), 1, "/menu/1".into()).ok(), Some(false));
         assert!(!entries.take_back(":1.1", 2) && !entries.take_back(":1.2", 1) && !entries.gone(":1.2"));
         assert_eq!(entries.take_changed().into_iter().collect::<Vec<_>>(), [":1.1"]);
         assert!(entries.take_changed().is_empty());
-        assert_eq!(entries.put(":1.1", &who("a.b.C"), 1, "/menu/2".into()).ok(), Some(true));
+        assert_eq!(entries.put(":1.1", Some(&who("a.b.C")), 1, "/menu/2".into()).ok(), Some(true));
         assert!(entries.has(":1.1", "/menu/2") && !entries.has(":1.1", "/menu/1"));
         assert_eq!(entries.of(|_| true), [(":1.1", "/menu/2")]);
         assert!(entries.gone(":1.1") && !entries.has_menus(":1.1") && entries.take_changed().contains(":1.1"));
+    }
+
+    #[test]
+    fn one_that_nobody_is_known_to_have_has_a_place_and_is_no_windows() {
+        let mut entries = Entries::default();
+        let menus = |entries: &Entries, name: &str| entries.told(name)["registered"]["menus"].as_array().unwrap().iter().map(|menu| menu["window"].as_u64().unwrap()).collect::<Vec<_>>();
+        let kept = |name: String| Kept { name, menus: vec![(1, "/menu/1".into()), (2, "/menu/2".into())] };
+        // The shell kept more of them than one program may have.
+        for n in 0..PLACES + 1 {
+            entries.keep(kept(format!(":1.{n:03}")));
+        }
+        assert_eq!((entries.unknown().len(), entries.of(|_| true)), (PLACES, vec![]));
+        assert_eq!(entries.take_changed().into_iter().collect::<Vec<_>>(), [":1.256"], "it had no room");
+        assert_eq!(entries.put(":1.000", None, 3, "/menu/3".into()).ok(), Some(true));
+        assert_eq!(menus(&entries, ":1.000"), [1, 2, 3]);
+        assert!(entries.take_back(":1.000", 1));
+        assert_eq!(menus(&entries, ":1.000"), [2, 3]);
+        assert!(entries.gone(":1.001") && entries.take_changed().contains(":1.001"));
+        // The bus says whose they are: one program's, which has too many of them.
+        for name in entries.unknown() {
+            assert!(entries.known(&name, &who("a.b.C")) && !entries.known(&name, &who("a.b.C")), "{name}");
+        }
+        assert_eq!((entries.places.len(), entries.take_changed().len()), (PLACES_A_PROGRAM, PLACES - 1 - PLACES_A_PROGRAM));
+        assert_eq!(entries.of(|_| true).len(), PLACES_A_PROGRAM * 2);
+        // Those that call are one program, and no other's.
+        for n in 0..20 {
+            assert_eq!(entries.put(&format!(":2.{n}"), None, 1, "/menu/1".into()).is_ok(), n < PLACES_A_PROGRAM, "{n}");
+        }
+        assert!(registers(&mut entries, ":3.1", "a.b.D", 1));
     }
 
     #[test]
@@ -412,7 +507,7 @@ mod tests {
         let mut entries = Entries::default();
         let path = format!("/{}", "x".repeat(PATH_MAX - 1));
         for n in 0..MENUS as u32 {
-            entries.put(":1.1", &who("a.b.C"), u32::MAX - n, path.clone()).unwrap();
+            entries.put(":1.1", Some(&who("a.b.C")), u32::MAX - n, path.clone()).unwrap();
         }
         let line = entries.told(":1.1");
         assert!(line.to_string().len() < 16 * 1024);

@@ -45,7 +45,6 @@ mod registrar;
 mod whose;
 
 use std::collections::BTreeSet;
-use std::future::Future;
 use std::process::ExitCode;
 use std::sync::Arc;
 use std::time::Duration;
@@ -55,7 +54,6 @@ use futures_lite::future::or;
 use kit_system::{input, lines};
 use serde_json::{Value as Json, json};
 use tokio::sync::mpsc::{Sender, channel};
-use tokio::time::error::Elapsed;
 use tokio::time::{Instant, sleep, timeout, timeout_at};
 use zbus::fdo::{RequestNameFlags, RequestNameReply};
 use zbus::message::Type;
@@ -117,7 +115,12 @@ async fn serve(group_of: GroupOf) -> ExitCode {
         Err(_) => return failed("it does not answer"),
     };
     if own(&conn, &conn, READER).await != Some(true) {
-        eprintln!("rouge-menus: another program has the name {READER}: no menus of our own apps");
+        let ours = conn.clone();
+        tokio::spawn(async move {
+            if take(&ours, &ours, READER).await != Some(true) {
+                eprintln!("rouge-menus: another program has the name {READER}: no menus of our own apps");
+            }
+        });
     }
     lines::send(&json!({ "protocol": PROTOCOL }));
     let lines_to = tx.clone();
@@ -462,14 +465,14 @@ async fn its_own(conn: &Connection, group_of: GroupOf, client: &Client, service:
         let who = Who::behind(conn, &name, group_of).await.map_err(|_| "the connection it gives is not there")?;
         if client.is(&who) { Ok(Address { name, path: path.to_string() }) } else { Err("the menu it names is another program's") }
     };
-    until_said(|| timeout(ANSWER, ask())).await.unwrap_or(Err("the bus does not say whose it is"))
+    until_said(|| async { timeout(ANSWER, ask()).await.ok() }).await.unwrap_or(Err("the bus does not say whose it is"))
 }
 
-/// What the bus says, which is asked again after each pause while it does not answer in time.
-async fn until_said<T, F: Future<Output = Result<T, Elapsed>>>(ask: impl Fn() -> F) -> Option<T> {
+/// What the bus says, which is asked again after each pause while there is no answer.
+async fn until_said<T, F: Future<Output = Option<T>>>(ask: impl Fn() -> F) -> Option<T> {
     let mut pauses = PAUSES.iter();
     loop {
-        if let Ok(said) = ask().await {
+        if let Some(said) = ask().await {
             return Some(said);
         }
         sleep(*pauses.next()?).await;
@@ -483,7 +486,7 @@ async fn owner(conn: &Connection, service: &str) -> Option<String> {
 }
 
 /// Takes a name for as long as this runs: nobody can take it over. Whether it is `conn`'s; after an answer that
-/// did not come the bus is asked, by `asks`, who has it, as it may be ours all the same.
+/// did not come the bus is asked, by `asks`, who has it, as it may be ours all the same. None: nobody, or it is not known.
 async fn own(conn: &Connection, asks: &Connection, name: &str) -> Option<bool> {
     let how = (name, RequestNameFlags::DoNotQueue as u32);
     match timeout(ANSWER, conn.call_method(Some(BUS), BUS_PATH, Some(BUS), "RequestName", &how)).await {
@@ -493,4 +496,9 @@ async fn own(conn: &Connection, asks: &Connection, name: &str) -> Option<bool> {
             Some(conn.unique_name().is_some_and(|name| name.as_str() == owner))
         }
     }
+}
+
+/// The same, tried again as long as nobody has it.
+async fn take(conn: &Connection, asks: &Connection, name: &str) -> Option<bool> {
+    until_said(|| own(conn, asks, name)).await
 }

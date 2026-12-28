@@ -6,7 +6,7 @@ TARGET_DIR holds kit-system-fake-menus and kit-system-fake-menu-app (cargo's rel
 control groups of the apps' processes are a file (KIT_FAKE_GROUPS). Prints one PASS or FAIL line a
 case, and exits non-zero on any FAIL.
 """
-import json, os, queue, signal, subprocess, sys, tempfile, threading, time
+import json, os, queue, signal, socket, subprocess, sys, tempfile, threading, time
 
 from gi.repository import Gio, GLib
 
@@ -86,6 +86,52 @@ class Bus:
                     + "".join(f"<limit name='{name}'>{n}</limit>" for name, n in (self.LIMITS | limits).items()) + "</busconfig>")
 
 
+class Relay:
+    """Between one program and the bus, so that a connection of it, by its number, can hear nothing for a while."""
+
+    def __init__(self, on, name):
+        self.bus, self.env = on.address, dict(on.env, DBUS_SESSION_BUS_ADDRESS=f"unix:path={state}/{name}")
+        self.gates, self.words = {}, {}
+        self.listener = socket.socket(socket.AF_UNIX)
+        self.listener.bind(f"{state}/{name}")
+        self.listener.listen()
+        threading.Thread(target=self.accept, daemon=True).start()
+
+    def accept(self):
+        while True:
+            program, bus = self.listener.accept()[0], socket.socket(socket.AF_UNIX)
+            bus.connect(self.bus.removeprefix("unix:path="))
+            n = len(self.gates) // 2
+            for way, source, sink in ((n, bus, program), (~n, program, bus)):
+                self.gates[way] = threading.Event()
+                self.gates[way].set()
+                threading.Thread(target=self.pump, args=(way, source, sink), daemon=True).start()
+
+    def pump(self, way, source, sink):
+        try:
+            while (got := socket.recv_fds(source, 1 << 16, 16))[0]:
+                if way in self.words and self.words[way] in got[0]:
+                    self.gates[way].clear()
+                self.gates[way].wait()
+                socket.send_fds(sink, [got[0]], got[1])
+                [os.close(fd) for fd in got[1]]
+            sink.shutdown(socket.SHUT_WR)
+        except OSError:
+            pass
+
+    def hears_nothing(self, n):
+        """From now on: what the bus says to it waits."""
+        self.gates[n].clear()
+
+    def is_not_heard(self, n, word):
+        """What it says to the bus waits, from this word on."""
+        self.words[~n] = word
+
+    def go_on(self):
+        self.words.clear()
+        [gate.set() for gate in self.gates.values()]
+
+
 def connection(on):
     """One of this program's own."""
     return Gio.DBusConnection.new_for_address_sync(on.address, Gio.DBusConnectionFlags.AUTHENTICATION_CLIENT | Gio.DBusConnectionFlags.MESSAGE_BUS_CONNECTION, None, None)
@@ -136,6 +182,11 @@ class Program(Lines):
         with open(log, "a") as err:
             super().__init__([os.path.join(target, "kit-system-fake-menus")], (on or bus).env, err)
         self.first, self.binding, self.table, self.unknown = self.next(), {}, {}, []
+
+    def keep(self, name, menus):
+        """What the shell kept, as it says it to a program that starts."""
+        self.table[name] = menus
+        self.say({"registered": {"name": name, "menus": [{"window": w, "path": p} for w, p in menus.items()]}})
 
     def line(self, timeout):
         line = self.next(timeout)
@@ -615,6 +666,50 @@ def one_at_a_time(desk, a, b, boxed):
     desk.rest(1.3)
 
 
+def the_bus_says_nothing(on, c):
+    """Whose a connection is the bus does not say for a while: one that the shell kept, and one that calls now."""
+    relay = Relay(on, "relay")
+    desk, more, back, gone, new = Program(relay), *(App([item(1, name)], on) for name in ("More", "Back", "Gone", "New"))
+    relay.hears_nothing(0)
+    two = {1: "/menu/1", 2: "/menu/2"}
+    for name in (more.name, back.name, gone.name, ":1.99999"):
+        desk.keep(name, two)
+    desk.keep(c.name, {1: "/menu/1"})
+    at = time.monotonic()
+    desk.say({"own": True})
+    owned = desk.until(lambda l: "registrar" in l), time.monotonic() - at
+    report(owned[0] == {"registrar": "owned"} and owned[1] < 3, "a-name-while-the-bus-says-nothing", owned)
+    said = [more.tell({"register": [3, "/menu/1"]}), back.tell({"unregister": 1}), new.tell({"register": [1, "/menu/1"]})]
+    gone.end()
+    is_front = desk.front(1, is_process(c)), desk.front(2, is_process(new))
+    desk.rest(1.3)
+    table = lambda name: desk.table.get(name)
+    report(said[0] == ["done"] and table(more.name) == two | {3: "/menu/1"}, "kept-and-one-more", table(more.name))
+    report(said[1] == ["done"] and table(back.name) == {2: "/menu/2"}, "kept-and-taken-back", table(back.name))
+    report(table(gone.name) is None, "kept-and-gone", table(gone.name))
+    report(table(":1.99999") == two and table(c.name) == {1: "/menu/1"}, "kept-while-the-bus-says-nothing", desk.table)
+    report(said[2] == ["done"] and table(new.name) == {1: "/menu/1"} and [state_of(top) for top in is_front] == ["none"] * 2, "new-while-the-bus-says-nothing", f"{said[2]}, {is_front}")
+    # It answers again, and is asked again.
+    relay.go_on()
+    top = desk.top(2, 20)
+    report(titles(top) == ["New"] and titles(desk.front(1, is_process(c))) == ["Heard"] and table(":1.99999") is None and len(desk.table) == 4,
+           "known-later", f"{top}, {desk.table}")
+    desk.end(), more.end(), back.end(), new.end()
+
+
+def a_name_that_is_late(on):
+    """The bus hears late that the registrar's name is wanted: nobody else has it, and it is asked for again."""
+    relay = Relay(on, "late")
+    desk = Program(relay)
+    relay.is_not_heard(1, b"RequestName")
+    desk.say({"own": True})
+    early = desk.rest(1.5)
+    relay.go_on()
+    late = desk.until(lambda l: "registrar" in l)
+    report(early == [] and late == {"registrar": "owned"}, "a-name-that-is-late", f"{early}, {late}")
+    desk.end()
+
+
 def the_readers_name(desk, b):
     got = b.tell({"calls": READER}), b.tell({"take": READER})
     report(got == ([DENIED] * 3, ["refused"]), "the-reader-answers-nobody", got)
@@ -671,9 +766,9 @@ try:
     kept, size = desk.table, len(json.dumps(desk.table))
     code = desk.end()
     desk = Program()
-    for name, menus in kept.items():
-        desk.say({"registered": {"name": name, "menus": [{"window": w, "path": p} for w, p in menus.items()]}})
-    for odd in ({"name": ":1.9999", "menus": [{"window": 1, "path": "/menu/1"}]}, {"name": 5}, {"name": a.name, "menus": [None, {"window": -1}]}, None):
+    for name, menus in [*kept.items(), (":1.9999", {1: "/menu/1"})]:
+        desk.keep(name, menus)
+    for odd in ({"name": 5}, {"name": a.name, "menus": [None, {"window": -1}]}, None):
         desk.say({"registered": odd})
     desk.say({"own": True})
     owned = desk.until(lambda l: "registrar" in l)
@@ -733,40 +828,15 @@ try:
     c.tell({"menu": [item(1, "Heard")], "isSaid": True})
     heard = other.top(1)
     report((titles(got), unheard, titles(then), titles(heard)) == (TOP, [], ["Unheard"], ["Heard"]), "a-subscription-that-is-late", f"{got}, {unheard}, {then}, {heard}")
-    # A question that the bus does not answer deletes nothing that the shell kept: of the many asked, one is out when
-    # the bus stops. The registrar's name is taken once all of it is in.
     end = other.end()
-    other, watch = Program(narrow), connection(narrow)
-    kept = [connection(narrow) for _ in range(600)]
-    for name in [c.name, ":1.99999"] + [one.get_unique_name() for one in kept]:
-        other.say({"registered": {"name": name, "menus": [{"window": 1, "path": "/menu/1"}]}})
-    names = lambda: len(watch.call_sync("org.freedesktop.DBus", "/", "org.freedesktop.DBus", "ListNames", None, None, 0, -1, None).unpack()[0])
-    before = names()
-    other.say({"own": True})
-    while names() == before:
-        pass
-    time.sleep(0.02)
-    os.kill(narrow.pid, signal.SIGSTOP)
-    early = other.rest(1.3)
-    os.kill(narrow.pid, signal.SIGCONT)
-    since, lines, owned = time.monotonic(), early, 0
-    while (line := other.line(2.5)) is not None:
-        lines.append(line)
-        if line == {"registrar": "owned"}:
-            owned = time.monotonic() - since
-    got = other.front(2, is_process(c))
-    gone = [l["registered"]["name"] for l in lines if "registered" in l and not l["registered"]["menus"]]
-    # (It is asked again a second later, and before that nobody can register.)
-    report(end == 0 and owned > 0.8 and titles(got) == ["Heard"] and gone == [":1.99999"] and len(other.table) == 9,
-           "kept-while-the-bus-says-nothing", f"the name {owned:.1f} s after, {len(other.table)} registered, said to be gone {gone}, {got}")
-    [one.close_sync(None) for one in kept]
+    the_bus_says_nothing(narrow, c)
+    a_name_that_is_late(narrow)
     # Both names are another program's.
-    other.end()
     c.tell({"take": READER}), c.tell({"take": REGISTRAR})
     other = Program(narrow)
     with open(log) as f:
         said = f.read().splitlines()[-1]
-    report(READER in said, "anothers-reader", said)
+    report(end == 0 and READER in said, "anothers-reader", said)
     other.say({"own": True})
     got = other.until(lambda l: "registrar" in l)
     report(got == {"registrar": "taken"}, "anothers-registrar", got)
