@@ -5,7 +5,7 @@ status: in-progress
 owner: t1953-list-room
 area: kit
 created: 2026-12-27
-updated: 2026-12-27T05:42Z
+updated: 2026-12-28T14:04Z
 blocked: waiting for the owner's answer
 waiting: the owner
 parent: T644
@@ -56,3 +56,4 @@ Is 3 pt, the list's own padding, the right room for a row scrolled into view?
   - Not yet posted as a round.
 - 2026-12-27T05:42Z preview: canvas kit/t1953-list-room: List: a row at the edge
 - 2026-12-27T05:42Z asked: Is 3 pt, the list's own padding, the right room for a row scrolled into view? (1: 3 pt, the list's own padding; 2: 8 pt)
+- 2026-12-28T14:04Z t2060-lists: on kit/t2060-lists with the lean (3 pt, the list's own padding; one constant ENDS in list.tsx beside its py class). Added: the icon grid scrolls its own row (the branch counted items as rows), a canvas entry List: a row at the edge without Files' copy, press_into_view checks. Hosted run to come. The question stays open.

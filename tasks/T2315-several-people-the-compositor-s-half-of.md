@@ -1,11 +1,11 @@
 ---
 id: T2315
 title: Several people: the compositor's half of the change from one person to another
-status: in-progress
+status: done
 owner: t2315-between-people
 area: kit
 created: 2026-12-28
-updated: 2026-12-28T12:47Z
+updated: 2026-12-28T14:25Z
 parent: T1939
 ---
 
@@ -21,7 +21,7 @@ Piece 5 of [several-people.md](desktop/compositor/docs/proposals/several-people.
 ## Done when
 
 - [x] Against a stand-in for the service: no press, no request; a late right opens nothing; the word open counts once, behind, and not after a lock or a sleep; with no lock program somebody else signs in; a full screen window is gone after the lock key; each seen red once
-- [ ] Both outside readers have read it before it lands, with the base's pieces if they are ready together
+- [x] Both outside readers have read it before it lands, with the base's pieces if they are ready together
 - [ ] On main, with the sentences of the lock page that change
 
 ## Log
@@ -80,3 +80,31 @@ Piece 5 of [several-people.md](desktop/compositor/docs/proposals/several-people.
 - 2026-12-28T12:47Z Handed over at the coordinator's restart. Branch kit/t2315-between-people = 575697b55, pushed, with the repairs after both readings; nothing uncommitted.
   - Four hosted jobs on that head still run and are not read: gh-52296659702 (clean), gh-52296671808, gh-52296684398, gh-52296696510 (30 faults put back).
   - Left: read them, repair what they show, one whole desktop run on both processor types, then landing.
+- 2026-12-28T12:55Z started
+- 2026-12-28T12:56Z The clean job of the repaired head is green: gh-52296659702, 575697b55, arm64: 535 unit tests, clippy both ways, 92 lines of the step, 90 of the sign-in screen, 366 of the lock, 0 failed. The cover's pictures are as ruled.
+  - The step takes 83.6 s there; that goes into its file. The three jobs with faults put back still run.
+- 2026-12-28T13:07Z The three jobs with faults put back are read (575697b55): 27 of 30 were caught, 25 of them in a round that ended by itself.
+  - Not caught: `relock`, `old_menu` and `old_sign`. Each time the step looked where another line of the code does the same: after an `open`, with a program not at rest, once the next connection was there.
+  - `who` and `no_cover` had red lines, but the step broke off before its end.
+  - Repaired in the step alone, bc5d008ff; nothing under src has changed. Three jobs run on it, each with the clean step first: gh-52301421462, gh-52301434127, gh-52301446126.
+- 2026-12-28T13:18Z The three faults that the step had missed are caught now, each by its named line (bc5d008ff, arm64): `relock` (gh-52301421462), `old_menu` (gh-52301434127), `old_sign` (gh-52301446126). The clean step was green in all three, 93 lines.
+  - `who` and `no_cover` had their named lines red, but the step broke off again, one line further on: there the program had been ended, and the step read a field of a state that is not there. Repaired in the step, c2564c917.
+  - Those two run once more, each with the clean step first: gh-52303226940 and gh-52303239894. Then the whole desktop run.
+- 2026-12-28T13:26Z Every fault of the repairs has had its named red line, each in a round that ended by itself: the last two are gh-52303226940 and gh-52303239894, on c2564c917, where the clean step was green twice, 93 lines.
+  - The whole desktop run of kit/t2315-between-people (c2564c917) is started on both processor types.
+- 2026-12-28T13:31Z The lock key's piece is on main with the 58th build (658bf0896): where nothing can be locked, the key leads to the desktop.
+  - The rest is on kit/t2315-between-people, its whole run under way.
+- 2026-12-28T13:41Z Ready to be taken: kit/t2315-between-people, c2564c917. Its whole desktop run is green on both processor types: 52304557152, 24 jobs, 8916 lines and 535 unit tests on each, 0 failed. The step has 93 lines there, the lock key's 8.
+  - All 30 faults of the repairs were caught by a named line. The step's measured time is in its file (84 s; 80 and 85 s in this run).
+  - Main at e3f59e01f merges without a conflict; that was tried and not built.
+  - Left: the landing, and the trial on an image with the real account service.
+- 2026-12-28T13:50Z Taken into the 61st build by the coordinator: c2564c917 is in kit/joint-61a, whose whole run is going. A repair for something red there comes on kit/t2315-between-people.
+- 2026-12-28T13:50Z To the entry before: kit/joint-61a holds this piece as one commit of its own, b2da82223, so c2564c917 itself is not in its history.
+  - Compared by content with a merge of c2564c917: nothing is lost. One place in main.rs met a change of the 60th build, and both sides are kept there. Read only; the check is that branch's whole run, 52308639815.
+- 2026-12-28T14:01Z checked: Both outside readers have read it before it lands, with the base's pieces if they are ready together
+- 2026-12-28T14:25Z done
+
+## Result
+
+On main in the 61st build (093ecc9b6): from one person's screen to another's, the locked screen and the sign-in screen change over without the desktop of either being seen.
+The account service does not use the new lines yet; that is the base system's half (T1940).

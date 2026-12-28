@@ -11,6 +11,7 @@ import { RfdSearchInput } from '../../components/rfdSearchInput'
 import { RfdStatusFilter } from '../../components/rfdStatusFilter'
 import { SectionContainer } from '../../components/sectionContainer'
 import { DEFAULT_LOCALE, translate, useTranslations } from '../../i18n'
+import { useRfdsTranslations } from '../../i18n/messages/rfds'
 import {
   RFD_CATEGORIES,
   RFD_COUNTS,
@@ -231,7 +232,8 @@ function validateSearch(search: Record<string, unknown>): RfdsSearchParams {
 }
 
 const RfdsIndexPage: FC = () => {
-  const t = useTranslations()
+  const shared = useTranslations()
+  const t = useRfdsTranslations()
   const search = Route.useSearch()
   const navigate = useNavigate({ from: Route.fullPath })
 
@@ -308,7 +310,7 @@ const RfdsIndexPage: FC = () => {
           <HeaderStack>
             <Eyebrow>{t('rfds.eyebrow')}</Eyebrow>
             <PageTitle>{t('rfds.title')}</PageTitle>
-            <PageLead>{t('rfds.description', { brand: BRAND.name })}</PageLead>
+            <PageLead>{shared('rfds.description', { brand: BRAND.name })}</PageLead>
 
             <StatsBar>
               <StatItem>

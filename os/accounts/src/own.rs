@@ -668,6 +668,24 @@ fn op_signin(req: &Value) -> R {
     signin_with(name, pw, true, None)
 }
 
+/// For the root tests: the service's state set to theirs (`area`, their
+/// images), and an account made in it.
+#[cfg(all(test, feature = "test-hook"))]
+pub(crate) fn account_for_tests(area: &Path, user: &str, size: u64, password: &str) -> Res<()> {
+    let area = Area::open(area)?;
+    let key = area.key()?;
+    let _ = SVC.set(Svc { area, disk: Disk { home: PathBuf::from(folder::IMAGES) }, key, snap: Snapshot::default() });
+    // Not 1000 or 1001: a build runner's own.
+    steps::create(&ctx(), &NewAccount { user, uid: crate::record::UID_MAX - 1, real_name: user, admin: true, language: None, layout: None, variant: None, size,
+                                        password: password.as_bytes() }).map(drop)
+}
+
+/// The sign-in as a request of the service's makes it.
+#[cfg(all(test, feature = "test-hook"))]
+pub(crate) fn sign_in_for_tests(user: &str, password: &str) -> Result<Value, String> {
+    op_signin(&json!({"user": user, "password": password}))
+}
+
 /// A password in its one form, let go as soon as it has opened the folder.
 trait Secret {
     fn secret(&mut self) -> &[u8];
@@ -739,10 +757,11 @@ fn signin_with(name: &str, mut pw: impl Secret, noted: bool, caller: Option<&Uni
         // From before it is given its space until it is watched.
         let moving = space::Moving::begin(name, false);
         let lost = svc().area.read_note(name).lost;
+        let mut found = None;
         let r = slow::timed("opening the folder", || -> Res<(Option<String>, space::Plan, u64, bool, std::sync::MutexGuard<'_, ()>)> {
             let held = space::try_lock_for(&fl, space::FOLDER_WAIT)
                 .ok_or_else(|| format!("Busy: the folder of {name} is still being resized; try again"))?;
-            let plan = {
+            let mut plan = {
                 // Bounded under the user's lock (review 5, F9).
                 let _space = space::lock_within(space::FOLDER_WAIT)
                     .ok_or_else(|| format!("Busy: the space of the partition is being rearranged; try again"))?;
@@ -752,9 +771,13 @@ fn signin_with(name: &str, mut pw: impl Secret, noted: bool, caller: Option<&Uni
             // A note that cannot be kept does not keep the person out: this
             // session is told all the same.
             let mark = |set: bool| note_lost(&svc().area, name, if set { Some(true) } else { lost });
+            found = Some(plan.found);
             let (top, set_aside) = folder::mount_top_at_sign_in(name, mark).map_err(maybe_full)?;
             HOOK.at("signin", name, 1)?;
-            let sized = space::after_mount(name, &plan, dev.image(), &top.to_string_lossy());
+            let sized = space::after_mount(name, &mut plan, dev.image(), &top.to_string_lossy());
+            if plan.failed.is_some() {
+                found = None;
+            }
             let note = if sized.is_ok() { folder_copy(&top, &rec) } else { None };
             // A failure goes straight to the close protocol, which unmounts
             // the stage too, after its checks (review 6, item 8).
@@ -767,12 +790,15 @@ fn signin_with(name: &str, mut pw: impl Secret, noted: bool, caller: Option<&Uni
             // device's (review 6, item 6).
             let image = space::reopen(dev.image())?;
             space::register(name, image, dir);
+            if let Some(e) = &plan.failed {
+                space::mark_failed(name, e);
+            }
             Ok((note, plan, size, set_aside, held))
         });
         let (note, plan, size, set_aside, held) = match r {
             Ok(n) => n,
             Err(e) => {
-                if let Err(c) = folder::close(name) {
+                if let Err(c) = space::close_failed_sign_in(name, dev.image(), found) {
                     rouge_peer::log!("{name}: closing after a failed sign-in: {c}");
                 }
                 return Err(e);
@@ -2066,12 +2092,19 @@ fn wait_closed(s: &mut UnixStream, until: Instant) -> &'static str {
 /// The longest request read (a real one is a few hundred bytes).
 const REQUEST_MAX: usize = 64 << 10;
 
+/// The longest one read of a request waits: a client writes its line as soon
+/// as it is connected, so a silent one holds its thread and nothing else.
+const REQUEST_WAIT: Duration = Duration::from_millis(if cfg!(test) { 1000 } else { 10_000 });
+
 /// One request line, read straight into a buffer sized up front and zeroed
 /// by the caller: no reader's buffer keeps a copy of the password
 /// (security re-review finding 9).
 fn read_request(s: &mut UnixStream, line: &mut Vec<u8>) -> bool {
     use std::io::Read;
     let mut b = [0u8; 4096];
+    if s.set_read_timeout(Some(REQUEST_WAIT)).is_err() {
+        return false;
+    }
     let ok = loop {
         let n = match s.read(&mut b) {
             Ok(n) => n,
@@ -2211,14 +2244,20 @@ fn serve_one(mut stream: UnixStream) {
     }
 }
 
+/// A run folder's mode: who may reach the socket. What cannot be set stops
+/// the start.
+fn run_folder_mode(path: &str, mode: u32) {
+    std::fs::set_permissions(path, std::fs::Permissions::from_mode(mode)).unwrap_or_else(|e| panic!("the mode of {path}: {e}"));
+}
+
 pub fn run() {
     // No core dump and no ptrace by other users' processes: this process
     // holds passwords and volume keys (LimitCORE=0 in the unit too).
     // SAFETY: prctl with integer arguments.
     unsafe { libc::prctl(libc::PR_SET_DUMPABLE, 0, 0, 0, 0) };
     std::fs::create_dir_all(RUN_DIR).expect("run directory");
-    let _ = std::fs::set_permissions("/run/rouge", std::fs::Permissions::from_mode(0o755));
-    let _ = std::fs::set_permissions(RUN_DIR, std::fs::Permissions::from_mode(0o700));
+    run_folder_mode("/run/rouge", 0o755);
+    run_folder_mode(RUN_DIR, 0o700);
     let _ = std::fs::remove_file(SOCKET);
     forget_leaving();
     #[cfg(feature = "test-hook")]
@@ -2295,6 +2334,20 @@ mod tests {
     // Task T1988: the log's reader goes away in the middle of a change, and the
     // change is finished. The service itself, built as the image builds it (a
     // panic ends it), its log a stream socket as the journal's is.
+    #[test]
+    fn a_connection_that_sends_nothing_is_dropped() {
+        let (mut ours, _silent) = UnixStream::pair().unwrap();
+        let (done, ended) = std::sync::mpsc::channel();
+        std::thread::spawn(move || done.send(read_request(&mut ours, &mut Vec::new())));
+        assert_eq!(ended.recv_timeout(Duration::from_secs(5)), Ok(false));
+    }
+
+    #[test]
+    #[should_panic(expected = "the mode of")]
+    fn a_run_folder_whose_mode_cannot_be_set_stops_the_start() {
+        run_folder_mode("/nonexistent/run", 0o700);
+    }
+
     #[test]
     #[ignore = "needs root and the program beside the tests (accounts-root.yml)"]
     fn a_change_is_finished_with_nobody_reading_the_log() {

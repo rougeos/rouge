@@ -5,7 +5,7 @@ status: in-progress
 owner: t454-build
 area: kit
 created: 2026-12-22
-updated: 2026-12-28T12:47Z
+updated: 2026-12-28T14:13Z
 preview: canvas kit/t454-spacing: Spacing review: buttons and fields; Spacing review: menu; Spacing review: a select and its list; Spacing review: Files' list; Spacing review: toolbars; Spacing review: panels and dialogs; Spacing review: lists; Spacing review: choices; Spacing review: feedback; Spacing: the recipes
 ---
 
@@ -249,3 +249,5 @@ Lean: 1
 - 2026-12-28T11:28Z Dialogs with T1612 (10, 12, 20; line 19): hosted job gh-52282066497 green, old sources red; sheets sent to the coordinator; whole run of kit/t454-dialog started.
 - 2026-12-28T12:47Z Branches kit/t454-build (46f7c7573), -menu (4072a3bd9), -dialog (7fddfa5bf) passed their whole runs; -toolbar (8be07a7b1) run 52297802409 running.
   - Left: land in that order, then list, table and sidebar after T1593.
+- 2026-12-28T13:05Z On main with the 57th build (2c45c37ea): one set of steps, and fields, menus and dialogs follow it. The toolbar is the next piece, kit/t454-toolbar.
+- 2026-12-28T14:13Z Kit coordinator: landed on main in the 60th build (e8093fffa). Main's 59th run passed on both processors but for one line that is not of this task (os.surface.field.focus-first, x86_64).

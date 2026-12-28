@@ -1,11 +1,11 @@
 ---
 id: T2325
 title: External drives that rest: our client, and our portal
-status: in-progress
+status: done
 owner: t2325-resting-drives
 area: kit
 created: 2026-12-28
-updated: 2026-12-28T12:43Z
+updated: 2026-12-28T14:01Z
 parent: T2035
 ---
 
@@ -21,9 +21,9 @@ Waits for the words of the service's interface (T2305). What they are to say is 
 
 ## Done when
 
-- [ ] The client lets go of a volume at the service's word for a rest, tells it from an eject, and takes the volume up again without an Open when the rest is given up
-- [ ] At a rest our portal lets go only of files none of whose apps runs; at an eject as today; both with a check seen red
-- [ ] A document open in an app on our framework keeps its drive from resting, without the app doing anything for it
+- [x] The client lets go of a volume at the service's word for a rest, tells it from an eject, and takes the volume up again without an Open when the rest is given up
+- [x] At a rest our portal lets go only of files none of whose apps runs; at an eject as today; both with a check seen red
+- [x] A document open in an app on our framework keeps its drive from resting, without the app doing anything for it
 - [x] Neither the compositor nor the desktop's program opens a path on a drive later than it was given (a wallpaper, a folder in the dock)
 
 ## Log
@@ -69,3 +69,10 @@ Waits for the words of the service's interface (T2305). What they are to say is 
 - 2026-12-28T10:28Z Piece 4's first kit run 52273163982 was red at the type check only (a missing word in the native answer's type), fixed in 3bb0b7d95; run 52275824448 started. The compositor's checks 52273170116 passed on arm64 and x86_64.
 - 2026-12-28T11:45Z Piece 4: both outside readings received and judged. The agent has the list; piece 4 waits for its repairs, piece 3 can land by itself.
 - 2026-12-28T12:43Z A file on its way: the repairs stand on the work branch, each new check seen red once on a hosted runner. The whole kit run and the desktop's checks are started.
+- 2026-12-28T13:31Z The third and fourth pieces are on main with the 58th build (658bf0896).
+  - A document that an app keeps open (disks.keepFor), or a file on its way to an app, keeps the drive from resting.
+- 2026-12-28T14:01Z checked: The client lets go of a volume at the service's word for a rest, tells it from an eject, and takes the volume up again without an Open when the rest is given up
+- 2026-12-28T14:01Z checked: At a rest our portal lets go only of files none of whose apps runs; at an eject as today; both with a check seen red
+- 2026-12-28T14:01Z checked: A document open in an app on our framework keeps its drive from resting, without the app doing anything for it
+- 2026-12-28T14:01Z All four pieces are on main. The trial with a real drive that rests belongs to the base's service.
+- 2026-12-28T14:01Z done

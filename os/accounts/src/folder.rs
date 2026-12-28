@@ -98,7 +98,7 @@ pub fn home_of(user: &str) -> String {
     format!("{HOMES}/{user}")
 }
 
-fn stage_of(user: &str) -> String {
+pub(crate) fn stage_of(user: &str) -> String {
     format!("{STAGE}/{user}")
 }
 

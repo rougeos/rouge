@@ -5,7 +5,8 @@ status: in-progress
 owner: t2056-location
 area: os
 created: 2026-12-27
-updated: 2026-12-28T11:12Z
+updated: 2026-12-28T12:54Z
+blocked: Waits for the owner's answer on where our two small servers run (T2329). The design and both pages are ready.
 parent: T1733
 ---
 
@@ -66,3 +67,5 @@ Lean: 1
 - 2026-12-28T10:58Z answered: option 4 (I answer point by point); During onboarding we will offer to enable location services. If disabled, a location can manually be provided. If enabled, it goes through our cloud services that can rely on beacondb + geoIP and other signals to provide an approximate location (possibly google's services too, but that's a decision for another day).
 - 2026-12-28T11:11Z The owner decided the way (D467): offered at the first start; on, it goes through our own service; off, a typed place. Now a short page on that service, to be decided with T2329 (Q403).
 - 2026-12-28T11:12Z Page on the location service written for Q403 (build/t2056/service-page.md, not tracked): same two machines as the online server, hourly counts only, DB-IP's free town table, no terms found at beaconDB. Three questions: place, writing to beaconDB's maintainer, name. Nothing built; no request to any location service.
+- 2026-12-28T12:54Z The two pages are written. The next step is the coordinator's: the service's stages are placed in the plan once the owner has said where our small servers run (T2329).
+- 2026-12-28T12:54Z blocked: Waits for the owner's answer on where our two small servers run (T2329). The design and both pages are ready.

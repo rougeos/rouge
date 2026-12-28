@@ -232,7 +232,7 @@ def title_bar_checks(folder):
     compositor without our window shape protocol (the session's) that changes nothing
     (docs/protocol.md, "The window's title bar"; on ours, packages/components/test/shape.py). Every element is where it is
     in a window that did not ask; the window reports no controls over the content; the toolbar
-    starts 12 in, as a bar with no controls at its start does."""
+    starts 8 in, as a bar with no controls at its start does."""
     a = open_app(folder, 0)
     try:
         shown, shown_window = boxes(a), a.inspect.call("window")
@@ -262,7 +262,7 @@ def title_bar_checks(folder):
     check("tasks.title-bar-window-reported", changed == {"titleBar": ["shown", "hidden"]} and not wrong,
           {"changed by the request": changed, "not as here": wrong, "window": hidden_window})
     bar = hidden.get("tasks-toolbar")
-    check("tasks.title-bar-toolbar-start", bar is not None and abs(bar[0] - 12) < 0.5 and "tasks-controls" not in hidden, {"toolbar": bar})
+    check("tasks.title-bar-toolbar-start", bar is not None and abs(bar[0] - 8) < 0.5 and "tasks-controls" not in hidden, {"toolbar": bar})
 
 
 def fixture_checks(folder):

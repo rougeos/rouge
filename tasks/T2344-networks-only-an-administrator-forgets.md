@@ -2,10 +2,10 @@
 id: T2344
 title: Networks: only an administrator forgets one, the Wi-Fi switch is each account's, and each network sees another address
 status: in-progress
-owner: t-network-service
+owner: t2344-network-rules
 area: os
 created: 2026-12-28
-updated: 2026-12-28T12:50Z
+updated: 2026-12-28T14:19Z
 parent: T197
 ---
 
@@ -61,3 +61,23 @@ The fourth rule, that only the person at the screen changes networks, is built.
 - 2026-12-28T12:40Z checked: A person who neither saved a network nor is an administrator cannot forget it by any call; whoever saved it first can, and an administrator can forget any (D465). Who is one is asked anew at each call
 - 2026-12-28T12:50Z checked: Kit and Apps have the changed words of the interface before they are on main, with an example of each
 - 2026-12-28T12:50Z The words of the interface are with the desktop's and the apps' coordinators, and the desktop accepted them. One of two outside readings is in; both are judged together next.
+- 2026-12-28T12:56Z started
+- 2026-12-28T13:01Z Both readings are being judged against the code, point by point
+- 2026-12-28T13:09Z assigned: t2344-network-rules
+- 2026-12-28T13:15Z Both outside readings are judged against the code; the review points that are true and worth it are repaired, each with a test of its own. The tests wait for the short-job slot, which is long today
+- 2026-12-28T13:22Z Waiting since 13:01Z for the short-job slot: 17 jobs of up to 5 minutes are in the queue, and the build machine's load is 45 to 65
+- 2026-12-28T13:52Z My jobs are out of the build machine's queue; the unit tests, clippy and the counter-checks go to hosted runners once the change is read and pushed
+- 2026-12-28T13:53Z Review points repaired and committed locally, with a test for each; the interface's text says more exactly when a saved network's revision goes up, and that the list has 300 at the most
+  - The unit tests ran once: 89 of 90. The red one was a fault of the test's own line, repaired since and not run again
+  - Next: the change is read, then pushed; the suite, clippy and the counter-checks run on hosted runners
+- 2026-12-28T13:56Z The change is read and pushed (abb6e833d). check-sources: 34 passed, 3 need Linux. The suite and clippy run on a hosted runner, x86_64 (gh-52309654537); the counter-checks follow when that is green
+- 2026-12-28T13:56Z For later, not in this piece:
+  - Which account calls is asked of the account service on the thread that joins networks, up to 2 s each time. It belongs on the caller's own thread, once a call, as the question about administrators is
+  - NW26: one check that the service's log has no "not told when another person comes to the screen". Since the service then looks every 10 s, the test's waits of 15 s would no longer show that the notice is missing
+- 2026-12-28T14:12Z All 90 unit tests pass and clippy is clean on abb6e833d, x86_64. Each of the 15 repairs was taken out once, and its test went red
+  - One of them went red only after its test was made to wait until it is quiet: two lines, committed locally, not read yet
+- 2026-12-28T14:12Z Open: a change that root's own tools make to a saved network in the same moment as the service writes to it can be lost. A repair is written and not applied: it rests on a number that NetworkManager is said to compare, and that could not be seen at work here in two tries
+- 2026-12-28T14:19Z The image run for the network groups goes: 52313299398, on 5f287db8e (an empty commit on the last change of a unit test). Nothing more is pushed to the branch meanwhile
+- 2026-12-28T14:19Z Kit's test of the networks (network.test.mjs), run on the Mac with this branch's files: 26 of 27 pass, 1 is red. On main all 27 pass
+  - The red one: Kit's client reads the refusal not_administrator as "other", since it does not have that word yet. The word is in this branch's examples, and so in Kit's copy of them
+  - Needed in Kit, before or with the merge: the word in RefusedReason and in REFUSED of kit/packages/system/src/network.ts. Not changed here, it is Kit's code

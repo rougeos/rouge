@@ -5,7 +5,7 @@ status: in-progress
 owner: t1922-typing-build
 area: kit
 created: 2026-12-27
-updated: 2026-12-28T12:47Z
+updated: 2026-12-28T14:36Z
 parent: T193
 ---
 
@@ -189,3 +189,37 @@ Lean: 1
 - 2026-12-28T12:47Z Handed over: pieces 1a to 1d are on kit/t1922-piece1d, fd565df01, pushed. No job is running, and no question is open.
   - Left: the coordinator's reading, then main merged in (one conflict, two lists of module names in src/main.rs) and the checks once more on that head, then landing.
   - After it: piece 2, fcitx5 on its line and in its limits.
+- 2026-12-28T12:57Z Main (807a5e13d) is merged into piece 1: kit/t1922-piece1d, c5ba806c3. The one conflict was two lists of module names; both sides are kept.
+  - Section 15 of the page has the two runs of the eight real apps.
+  - Running on that head: the unit tests with clippy and plain-check (52299710055), the steps typing and text_offer (52299726121), and text_input and menu_key with three neighbors that main changed (52299749293).
+  - After them, if green: the whole desktop workflow on both architectures. Meanwhile: the plan of piece 2.
+- 2026-12-28T13:04Z Piece 2's plan is accepted by the coordinator: the line, the start in its limits, the checks with the real program, in that order.
+  - The limits are tried from inside in the desktop workflow's job with the virtual card, and later in the base's image test.
+  - A short filter refuses system calls that no typing method needs, built with the picture reader's code.
+  - To hold: a key typed in a password field never reaches the engine's line, seen with the fault put back; who connected is asked of the connection itself.
+  - The base's packages are on T2308, in three lots.
+- 2026-12-28T13:21Z Piece 1 can land: c5ba806c3 on kit/t1922-piece1d, with main merged. The whole desktop run 52300857506 is green on both types, 24 of 24 jobs.
+  - Compositor: 9,007 points passed on arm64 and 9,007 on x86_64, none failed, none unjudged. 121 of each are the step typing's. Unit tests: 527 on each.
+  - Two points of the portal's job are UNJUDGED, as always there: they need the framework's program, which the kit workflow has.
+  - Piece 2, first part, is on kit/t1922-piece2: the line to fcitx5 with 14 unit tests (gh-52302325052). Its start and its limits are written and being checked.
+- 2026-12-28T13:30Z Piece 2: fcitx5 runs behind its walls and types Korean, on kit/t1922-piece2.
+  - Its start, its end and its line are checked by a new step, engine, with a program in its place that does wrong what it is told to. All unit tests pass: 546, 19 of them new (gh-52303375283).
+  - What it may do is tried from inside, in the job with the virtual card: 18 points passed, with Ubuntu's older fcitx5 (run 52304159516). The step takes about a second, and its packages ten.
+  - Found by the step and repaired: the end of a word was told to fcitx5 with the first key of a password. No letter was in it, but the moment was. It goes with the next key that fcitx5 is asked about now.
+  - Next: each guard taken out once, the eight real apps, two outside readings, one whole desktop run.
+- 2026-12-28T14:13Z Piece 2: fcitx5's start and end hold nobody up, and its limits are tighter (branch kit/t1922-piece2).
+  - Unit tests 548, clippy both ways, plain build, picture reader 27: hosted 52308702167.
+  - Steps engine, typing, text_offer, text_input, menu_key on both renderers: 311 PASS, 0 FAIL, hosted 52308740154.
+  - The limits: 19 points on arm64 (52309871650) and 19 on x86_64 (52311111180), fcitx5 typing Korean behind them. 7 limits taken out, 7 seen.
+  - Faults of the step engine: 16 of 16 so far (52309938099, 52309978271); 8 more are running.
+  - Our own app with the real fcitx5: 18 of 18 (52308882142).
+  - Next: the whole desktop run, once the 60th build is on main. Beside it a trial for piece 2b, on a scratch branch: text after a Return waits for the app.
+- 2026-12-28T14:28Z Piece 2b's trial, on a scratch branch: after a Return the next key waits until the app has answered a ping.
+  - Seven real apps, three waits (none, 250 ms, 1 s): hosted 52311906852, 52311941216, 52311972220.
+  - With 1 s nothing is wrong in any app, also when it stands still for 0.9 s. With 250 ms, a longer pause mixes up the lines as with no wait.
+  - In an app that answers, a key's text is there as soon as without it.
+  - How long it may wait at the most is with the coordinator. Nothing of it is in piece 2.
+- 2026-12-28T14:36Z Piece 2: every fault of the step engine has been seen, 24 of 24.
+  - One was not seen at first (52309960644). Making the step ask for it found a real fault: an answer was lost when fcitx5 ended right after sending it. Repaired; now it is seen (52314480479).
+  - On main with piece 1: 557 unit tests, clippy both ways, plain build (52314546496); steps engine three times, typing, text_offer, text_input, menu_key, command_for_others (52314511923), all green.
+  - main has moved again and is merged in; the same two jobs run on it, then the whole desktop run.

@@ -156,17 +156,14 @@ function allocateFreePort() {
   });
 }
 
-function probeHttpReady(url) {
+function probeHttpReady(url, signal, onConnect) {
   return new Promise((resolve) => {
-    const req = http.get(url, { timeout: 1500 }, (res) => {
+    const req = http.get(url, { signal }, (res) => {
       res.resume();
       // Any HTTP response means Vite is listening and serving (even a 500 error overlay).
       resolve(res.statusCode !== undefined);
     });
-    req.once("timeout", () => {
-      req.destroy();
-      resolve(false);
-    });
+    req.once("socket", (socket) => socket.once("connect", onConnect));
     req.once("error", () => resolve(false));
   });
 }
@@ -194,6 +191,8 @@ function recordViteOutput(line) {
 function startViteRunner(port, webDir) {
   const runnerScript = join(here, "vite-runner.mjs");
   const env = { ...process.env };
+  // Use bundled request metadata for local website previews, even offline.
+  if (!isPage) env.CLOUDFLARE_CF_FETCH_ENABLED = "false";
   delete env.ELECTRON_RUN_AS_NODE;
 
   const child = spawn(
@@ -242,29 +241,35 @@ function startViteRunner(port, webDir) {
   return child;
 }
 
-async function waitForViteReady(child, url, timeoutMs = 45_000) {
-  let exited = false;
-  let exitInfo = "";
-  const onExit = (code, signal) => {
-    exited = true;
-    exitInfo = `code=${code ?? "null"} signal=${signal ?? "null"}`;
-  };
+// A cold homepage can take tens of seconds to compile on the first request.
+// Retry refused connections, but let that first render use the remaining time
+// instead of cancelling it and starting another render every 1.5 seconds.
+async function waitForViteReady(child, url) {
+  const started = performance.now();
+  const elapsed = () => Math.round(performance.now() - started);
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 120_000);
+  const onExit = () => controller.abort();
   child.once("exit", onExit);
-
-  const deadline = Date.now() + timeoutMs;
+  let connected;
+  const onConnect = () => { connected ??= elapsed(); };
   try {
-    while (Date.now() < deadline) {
-      if (exited) {
-        const tail = viteLogTail.slice(-3).join(" | ");
-        throw new Error(`Vite exited before becoming ready (${exitInfo})${tail ? `: ${tail}` : ""}`);
-      }
-      if (await probeHttpReady(url)) {
+    while (!controller.signal.aborted) {
+      if (await probeHttpReady(url, controller.signal, onConnect)) {
+        console.log(`[web-preview] Vite connected after ${connected} ms, first response after ${elapsed()} ms`);
         return;
       }
-      await new Promise((r) => setTimeout(r, 200));
+      if (!controller.signal.aborted) await new Promise((r) => setTimeout(r, 200));
     }
-    throw new Error(`Timed out waiting for Vite dev server at ${url}`);
+    if (child.exitCode !== null || child.signalCode !== null) {
+      const tail = viteLogTail.slice(-3).join(" | ");
+      const info = `code=${child.exitCode} signal=${child.signalCode}`;
+      throw new Error(`Vite exited before becoming ready (${info})${tail ? `: ${tail}` : ""}`);
+    }
+    const stage = connected === undefined ? "Vite to start" : "the first page response";
+    throw new Error(`Timed out after 120 seconds waiting for ${stage}.`);
   } finally {
+    clearTimeout(timer);
     child.removeListener("exit", onExit);
   }
 }

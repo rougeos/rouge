@@ -2,8 +2,8 @@ import type { FC } from 'react'
 import { Toggle } from '@base-ui/react/toggle'
 import { ToggleGroup } from '@base-ui/react/toggle-group'
 import tiwi from 'tiwi'
-import { useTranslations } from '../i18n'
-import type { MessageKey } from '../i18n'
+import { useRfdsTranslations } from '../i18n/messages/rfds'
+import type { RfdsKey } from '../i18n/messages/rfds'
 import { isValidRfdStatusFilter } from '../lib/rfds'
 import type { RfdStatusCounts, RfdStatusFilterValue } from '../lib/rfds'
 
@@ -11,7 +11,7 @@ import type { RfdStatusCounts, RfdStatusFilterValue } from '../lib/rfds'
 // Constants.
 //
 
-const OPTION_KEYS: Record<RfdStatusFilterValue, MessageKey> = {
+const OPTION_KEYS: Record<RfdStatusFilterValue, RfdsKey> = {
   all: 'rfds.status.all',
   decided: 'rfds.status.decided',
   refined: 'rfds.status.refined',
@@ -89,7 +89,7 @@ function getCountForOption(option: RfdStatusFilterValue, counts: RfdStatusCounts
 
 export const RfdStatusFilter: FC<RfdStatusFilterProps> = props => {
   const { value, counts, onChange } = props
-  const t = useTranslations()
+  const t = useRfdsTranslations()
 
   const options: readonly RfdStatusFilterValue[] =
     counts.reversed > 0

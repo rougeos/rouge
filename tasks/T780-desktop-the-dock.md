@@ -5,7 +5,7 @@ status: in-progress
 owner: t061-frost
 area: kit
 created: 2026-12-23
-updated: 2026-12-28T12:47Z
+updated: 2026-12-28T14:30Z
 preview: canvas kit/t780-dock: Dock: choose; Dock: the folder card with few files; Dock: the folder card
 ---
 
@@ -402,3 +402,61 @@ Lean: 1
   - The dock does not come over a full screen window. The button to minimize is live only while a dock runs. The switcher brings back an app's last window
   - Which desktop a minimized window returns to: as the classic Mac does (D63); my lean is the one it was minimized on
   - The prototype (kit/t780-dock a9fc96073) lands with the next kit build, after a look at its three new exceptions in checks.mjs
+- 2026-12-28T12:56Z started
+- 2026-12-28T13:03Z The real dock has begun, on the coordinator's word. Piece 1, room for several surfaces, is written: kit/t780-room at e24c630e2.
+  - A piece's file names its surfaces that keep space (`zones`), from the app's declaration (`reservingSurfaces`), and the session's start waits for the space of each.
+  - `reserves = yes` stays as it is: the image's elements and tests read that line at the version they pin.
+  - Under way: three hosted jobs (the compositor's checks, the faults put back, the desktop's program as it starts). Meanwhile the page on piece 2.
+- 2026-12-28T13:06Z The page on piece 2 (the row) is with the coordinator, before any code of it.
+  - Two things wait for the coordinator's word: how the hook of T662 (kit/t662-hook, one commit, b36e16017) comes to the row's branch, as it is not on main; and a small word in the compositor so that the Apps button opens the launcher, which the plan had missed.
+  - Piece 1's three hosted jobs still run.
+- 2026-12-28T13:07Z The coordinator said yes to the page on piece 2 (the row), with these terms:
+  - The hook of T662 comes to kit/t780-row as the one commit b36e16017, and its first run against the real feed belongs to this piece.
+  - The word that opens the launcher from the Apps button is built here, as a commit of its own, under the same rule as the word to lock: once for a press on one of the piece's own surfaces.
+  - A press on a running app that only its command line reaches does not bring its window forward until piece 3.
+  - The row is drawn from what the feed says and never guesses: when the feed is gone, the kept apps stay and the dots go.
+  - Before anything goes to the owner, the coordinator gets one sheet of pictures (both sizes, light and dark, beside the prototype), and one picture of the dock with the development strip, with the area left for windows.
+- 2026-12-28T13:11Z Piece 1, on kit/t780-room: the compositor's checks are green and both faults were seen (hosted, arm64, on e24c630e2).
+  - Clean (gh-52300669751): clippy, 517 unit tests, 86 checks of the steps session_ready and pieces on both renderers, none failed.
+  - Faults (gh-52300699131): a start that goes on at the first space, and one that counts any space, each turn the new checks red.
+  - Now at 6aad6a815, with main merged in and the step's measured time. The desktop's program as it starts is still being checked.
+  - Piece 2, on kit/t780-row: the hook of T662 is in (48 plain tests pass), and the word that opens the launcher for a press is written (5df2a98dd); its two hosted jobs run.
+- 2026-12-28T13:19Z In the 59th build (kit/joint-59a); both whole runs started.
+- 2026-12-28T13:24Z Piece 2, the row: written and pushed on `kit/t780-row` (fa3c4a42f); its checks run now, nothing is judged yet.
+  - `kit/t2330-app-icon` is merged in at 35a49b036, for the one app icon control.
+  - The launcher's word for a press is checked: 649 checks of nine steps on both renderers, 0 failed; with the rule taken out, the checks without a press turn red, and one of the lock's own.
+  - 18 plain tests of the dock, each seen red for a fault.
+- 2026-12-28T13:26Z Jobs running for the row (fa3c4a42f): the dock's own part with the launcher, switcher, column and notices; the desktop's other parts and the menus; pictures, one of them with the development strip.
+  - After them: 18 faults, each to be seen by the check that names it. f9b66d59b is pushed on top (arranging elements from Row and Column, the states page).
+- 2026-12-28T13:27Z More apps than fit (the coordinator: yes): on a screen 1280 points wide the tiles are 48 points up to 19 apps, and shrink from the 20th on; at 30 apps they are 32 points, and never under 16, which is reached at 59 apps. More than 61 do not fit.
+  - With the small size, 40 points hold up to 23 apps. The room kept at the screen's bottom does not change.
+  - A dock that hides will count as in at its first commit, by the compositor: the coordinator's yes, for piece 8.
+  - Piece 1's kit job was red by the new check's own fault: that case had no stand-in for systemctl, so the compositor ended before READY=1. Repaired and run again; the launcher's and the desktop program's parts passed in it.
+- 2026-12-28T13:40Z Piece 1 is proven: the session's start waits for the menu bar's room (green, READY=1 after 155 ms), and with a wrong name it waits to its 2 s limit and names the surface (red).
+  - The row has main with the 58th in it: c51926762. Its first run in a session: 20 checks passed, 2 red, and it stopped at a slip of the check; repaired, running again.
+  - Open: the launcher at another scale was red beside the dock, once; compared with and without the dock now.
+  - Not finished, for a person to know: a press on another maker's app that runs behind and is reached only by its command line does nothing until piece 3.
+- 2026-12-28T13:44Z The desktop's other parts on the older head (gh-52304165690): everything passed but two checks, both the check's own.
+  - `session-start.desktop` is the one repaired since (piece 1), and the menu bar's check pressed Lock Screen without saying on which surface, now that two are shown; repaired in d591e7c23. Its own job is gh-52307569116.
+- 2026-12-28T13:44Z On main with the 59th build (dee5decaf).
+- 2026-12-28T13:53Z The row's own check, first whole reading (gh-52306777966, on c51926762): 24 passed, 2 red, then it stopped. Repaired in 1e4757888, which runs now with 22 faults.
+  - A real fault: a press on another maker's app that runs behind took the keyboard from the window in front, for up to 5 s by the compositor's code. The shell now asks for the press's token only once a running app is known to come (bcbbcacb8). Seen by the check as nobody having the keyboard; the repair is not proven yet.
+  - The bar's hairline moved its contents by a point at scale 1, 13 for 12; it is an edge of its own now.
+  - The compositor's steps after the merge with main are green (gh-52306933699): 646 checks, 0 failed. Pictures are made (gh-52306846960); with the development strip the windows' area is 651 points high of 800, 684 without.
+  - Pieces 3 and 5 are T2390's.
+- 2026-12-28T14:07Z Known in the 61st: launcher.right-at-another-scale is red with the dock (3 of 3 runs, green 3 of 3 without it), and the same was seen once in a trial without the dock.
+  - What a person sees: at the launcher's key the panel comes a moment late. Its first picture is empty and see-through, so nothing wrong flashes. It was whole at the next look, 0.4 s later; by the log its next pictures come 35 and 65 ms after the key (software drawing).
+  - Where: only on a screen lower than 680 points, the height the panel asks for. That is 1200x800 at 1.25 (640 points) in the check. At scale 1 it is right.
+  - The test PC (2560x1440) is not touched: 1440 points at scale 1, 1152 at 1.25, 720 at 2.
+  - Cause, not proven yet: the program leaves the compositor's answer about the size unread, about 450 ms in the logs, until something else wakes it. That is in the renderer, so the repair is not a small one for tonight.
+- 2026-12-28T14:11Z The dock's check on 1e4757888: 30 of 30, clean, in three jobs (gh-52308992988, gh-52309013180, gh-52309035799). Faults put back: 19 of 22 seen red; not seen: front, first-size, silent.
+  - The desktop's other parts on c51926762 (gh-52306904854): 565 passed, 0 red.
+  - Found in the pictures: a right press on the dock shows no menu while an app opens (under 5 s after its press). The compositor drops the press as the keyboard goes back to a window.
+  - Repair on kit/t780-row, 04da3fd3f, for the 62nd: the bar's rule for its next title's menu is one function now and holds here too. With a step in 'opening', a check in the dock's part, and the three gaps closed. Its jobs run: gh-52312204709, gh-52312239388, gh-52312267247, gh-52312297086.
+- 2026-12-28T14:25Z Kit coordinator: on main in the 61st build (bf0ef2b07): the dock as the shell's own piece, with the space it reserves declared. It goes to the test computer with tonight's image.
+  - Known: on a screen lower than 680 points the launcher's first picture comes a moment late.
+- 2026-12-28T14:30Z The menu that a press takes away: proven, and on a branch of its own for the 63rd.
+  - On fec111f9d the compositor's job passed 858 with 0 failed (gh-52312865130), with both faults seen red (gh-52312899012). The dock's check passed 32 of 32 (gh-52312942688).
+  - Of the check's three gaps, front and first-size are seen red now; the name beside the menu (silent) was not (gh-52312983372). The check looked too late, and looks at the menu's first frame now.
+  - The branch for the 63rd is kit/t780-menu, the 62nd plus this change. Its own jobs run: gh-52315493516, gh-52315512561, gh-52315544178.
+  - A mistake of mine: kit/t780-row at 4e377101a holds a merge that would take back 20 commits of main. It is not to be merged past fec111f9d until I repair it, once the 62nd is on main.

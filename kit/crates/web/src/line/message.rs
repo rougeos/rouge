@@ -110,7 +110,14 @@ pub enum ToApp {
     /// Where the page's own list lies, in points: left, top, width, height.
     Popup { page: u32, place: Option<[f32; 4]> },
     Cursor { page: u32, cursor: Cursor },
-    Caret { page: u32, place: Option<[f32; 4]> },
+    /// Where text goes now, for an input method's list. No place while nothing in the page takes text.
+    Caret {
+        page: u32,
+        place: Option<[f32; 4]>,
+        /// A password's.
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        is_secret: bool,
+    },
     /// Tab went past the page's last control, or before its first.
     FocusLeaves { page: u32, forward: bool },
     /// Something only the person or the app may decide. The answer may come later, or never.
@@ -317,9 +324,9 @@ fn input(i: &Input) -> Result<(), End> {
             text(typed.as_deref().unwrap_or_default(), WORDS)
         }
         Input::Commit { text: t } => text(t, TYPED),
-        Input::Compose { text: t, cursor } => {
-            text(t, TYPED)?;
-            if *cursor > TYPED { Err(End::Broken("a place out of range")) } else { Ok(()) }
+        Input::Compose { text: t, cursor, parts } => {
+            text(t, TYPED).and(list(parts))?;
+            if *cursor > TYPED || parts.iter().any(|p| p.from > p.to || p.to > TYPED) { Err(End::Broken("a place out of range")) } else { Ok(()) }
         }
         Input::PointerLeave | Input::Focus { .. } => Ok(()),
     }

@@ -5,7 +5,7 @@ status: in-progress
 owner: t2330-app-icon
 area: kit
 created: 2026-12-28
-updated: 2026-12-28T09:52Z
+updated: 2026-12-28T14:25Z
 parent: T1734
 ---
 
@@ -40,3 +40,8 @@ What an app's icon looks like belongs in one place. A place that shows one says 
 - 2026-12-28T09:18Z checked: A canvas can show our approved icons as they are, from one shared set
 - 2026-12-28T09:18Z Ready for the coordinator: kit/t2330-app-icon at d20861e8e, whole arm64 run 52259037160 passed (behaviour-8 rerun once after a launchers red that passed on rerun and in the first run). Launcher 58 PASS, notices 44 PASS. x86_64 and macOS not run.
 - 2026-12-28T09:52Z kit-coordinator accepted the control. It lands after T2208's piece 2. Then: merge main, move the switcher over, one whole run with x86_64 and macOS, hand in; then T2337. A dark full square on a dark card gets no edge.
+- 2026-12-28T13:08Z started
+- 2026-12-28T13:13Z Merged main (35a49b036): the app switcher and the session's question (unfinishedApp) use <AppIcon>; the switcher's and the system menu's canvases use the shared approved icons. Hosted job gh-52302410491 runs types, plain tests and before/after pictures.
+- 2026-12-28T14:02Z gh-52302410491 hit the 45-minute limit and verified nothing: the job had no npm ci, so tsc was missing and npm test hung. Rerun with npm ci and time limits: gh-52310340082.
+- 2026-12-28T14:07Z gh-52310340082 passed at 35a49b036: types ok; npm test 2975 tests, 2970 pass, 0 fail, 5 skipped. Pictures before and after: the switcher looks the same; in the session's question an app with no icon now has the plate with a small window sign instead of a bare 32-point glyph.
+- 2026-12-28T14:25Z Kit coordinator: on main in the 61st build (bf0ef2b07), with the dock.

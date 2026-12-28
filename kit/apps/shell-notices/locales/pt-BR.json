@@ -188,10 +188,68 @@
       "state": "draft",
       "translation": "Restam {$size} {$unit}. Os aplicativos talvez não consigam salvar seu trabalho."
     },
+    "cjnsGXQI": {
+      "source": "1 of the {$total} apps that were open is still here.",
+      "where": [
+        "src/noticeView.ts:66"
+      ],
+      "state": "draft",
+      "translation": "1 dos {$total} apps que estavam abertos ainda está aqui."
+    },
+    "Y-2pC7jb": {
+      "source": "{$count} of the {$total} apps that were open are still here.",
+      "where": [
+        "src/noticeView.ts:66"
+      ],
+      "state": "draft",
+      "translation": "{$count} dos {$total} apps que estavam abertos ainda estão aqui."
+    },
+    "tQCodwEM": {
+      "source": {
+        "match": [
+          "count"
+        ],
+        "one": "Open your app again?",
+        "other": "Open your apps again?"
+      },
+      "where": [
+        "src/noticeView.ts:68"
+      ],
+      "state": "draft",
+      "translation": {
+        "match": [
+          "count"
+        ],
+        "one": "Abrir seu app de novo?",
+        "many": "Abrir seus apps de novo?",
+        "other": "Abrir seus apps de novo?"
+      }
+    },
+    "VuWJgzX0": {
+      "source": {
+        "match": [
+          "count"
+        ],
+        "one": "{$count} app was open last time.",
+        "other": "{$count} apps were open last time."
+      },
+      "where": [
+        "src/noticeView.ts:69"
+      ],
+      "state": "draft",
+      "translation": {
+        "match": [
+          "count"
+        ],
+        "one": "{$count} app estava aberto da última vez.",
+        "many": "{$count} apps estavam abertos da última vez.",
+        "other": "{$count} apps estavam abertos da última vez."
+      }
+    },
     "ZaDIp0z1": {
       "source": "Couldn’t Join {$name}",
       "where": [
-        "src/noticeView.ts:65"
+        "src/noticeView.ts:73"
       ],
       "state": "draft",
       "translation": "Não foi possível conectar a {$name}"
@@ -199,7 +257,7 @@
     "QPLsRm1j": {
       "source": "Battery is low",
       "where": [
-        "src/noticeView.ts:68"
+        "src/noticeView.ts:76"
       ],
       "state": "draft",
       "translation": "Bateria fraca"
@@ -207,7 +265,7 @@
     "Qze32pjS": {
       "source": "Plug in the power adapter.",
       "where": [
-        "src/noticeView.ts:69"
+        "src/noticeView.ts:77"
       ],
       "state": "draft",
       "translation": "Conecte o carregador."
@@ -220,7 +278,7 @@
         "other": "{$percent}% is left. Plug in the power adapter."
       },
       "where": [
-        "src/noticeView.ts:69"
+        "src/noticeView.ts:77"
       ],
       "state": "draft",
       "translation": {
@@ -235,7 +293,7 @@
     "D-NlUCFN": {
       "source": "System",
       "where": [
-        "src/noticeView.ts:82"
+        "src/noticeView.ts:90"
       ],
       "state": "draft",
       "translation": "Sistema"
@@ -243,10 +301,26 @@
     "n7laGhbv": {
       "source": "Open Again",
       "where": [
-        "src/noticeView.ts:86"
+        "src/noticeView.ts:95"
       ],
       "state": "draft",
       "translation": "Abrir de novo"
+    },
+    "1TNIigcr": {
+      "source": "Open",
+      "where": [
+        "src/noticeView.ts:96"
+      ],
+      "state": "draft",
+      "translation": "Abrir"
+    },
+    "3_XRacQ5": {
+      "source": "Not Now",
+      "where": [
+        "src/noticeView.ts:96"
+      ],
+      "state": "draft",
+      "translation": "Agora não"
     }
   }
 }
