@@ -23,7 +23,7 @@
 //! The compositor connects when the session starts and keeps the connection,
 //! so it knows before it locks that the check exists.
 
-use crate::between::{Out, Sessions, Word};
+use crate::between::{Out, Sessions, Word, WRITE};
 use crate::form;
 use crate::tries::{self, Refused, Said};
 use serde_json::{json, Value};
@@ -52,8 +52,10 @@ const THREADS: usize = 32;
 const LEFT_BEHIND: usize = 3;
 /// The longest a request takes to arrive, from its first byte.
 const ARRIVE: Duration = Duration::from_secs(10);
-/// The longest request line, its end included.
-const LINE_MAX: usize = 256;
+/// The longest request line, its end included (a check's is under 40 bytes).
+const LINE_MAX: usize = 64;
+/// The same where changes between people are made.
+const WORDS_MAX: usize = 256;
 
 /// What a check came to.
 #[derive(Debug, PartialEq)]
@@ -247,8 +249,8 @@ impl Request {
 /// for as long as it likes before it, while the leader lives. Read a byte at a
 /// time, so that no byte of the password is taken with it. Err(None): the
 /// connection is over.
-fn read_line(s: &mut UnixStream, leader: RawFd, arrive: Duration) -> Result<(Request, Instant), Option<Answer>> {
-    let mut line = [0u8; LINE_MAX];
+fn read_line(s: &mut UnixStream, leader: RawFd, arrive: Duration, most: usize) -> Result<(Request, Instant), Option<Answer>> {
+    let mut line = [0u8; WORDS_MAX];
     awaited(s.as_raw_fd(), leader, None).ok_or(None)?;
     loop {
         match s.read(&mut line[..1]) {
@@ -261,7 +263,7 @@ fn read_line(s: &mut UnixStream, leader: RawFd, arrive: Duration) -> Result<(Req
     let end = Instant::now() + arrive;
     let mut n = 1;
     while line[n - 1] != b'\n' {
-        if n == LINE_MAX {
+        if n == most {
             return Err(Some(Answer::Unavailable("request")));
         }
         read_by(s, &mut line[n..n + 1], end).ok_or(None)?;
@@ -282,8 +284,10 @@ pub(crate) fn ready(s: &mut UnixStream, leader: RawFd) -> bool {
 /// pidfd) does. `check` gets the password in its one form.
 pub fn serve(mut s: UnixStream, leader: RawFd, block: &mut Block, arrive: Duration, sessions: &Arc<Sessions>,
              session: (&str, &str), check: &dyn Fn(&UnixStream, &[u8]) -> Answer) {
-    // Every line goes out through it, a change's words too.
-    let Ok(out) = Out::new(&s, leader).map(Arc::new) else { return };
+    // Every line goes out through it, a change's words too: those are not to be
+    // held up by one that takes nothing.
+    let write = if sessions.makes_changes() { WRITE } else { ARRIVE };
+    let Ok(out) = Out::new(&s, leader, write).map(Arc::new) else { return };
     requests(&mut s, leader, block, arrive, sessions, session, &out, check);
     sessions.gone(&out);
 }
@@ -294,16 +298,21 @@ fn requests(s: &mut UnixStream, leader: RawFd, block: &mut Block, arrive: Durati
     let say = |a: &Answer| out.say(a.line().trim_end());
     // The place is held and the block is locked: a password can be asked.
     // `people`: a compositor may say its words here; `others`: changes between
-    // people are made here (between.rs).
-    let others = if sessions.makes_changes() { r#","others":true"# } else { "" };
-    if !out.say(&format!(r#"{{"answer":"ready","people":1{others}}}"#)) {
+    // people are made here (between.rs). Where they are not, nothing on this
+    // connection says that there is such a thing.
+    let makes_changes = sessions.makes_changes();
+    let (first_line, most) = match makes_changes {
+        true => (r#"{"answer":"ready","people":1,"others":true}"#, WORDS_MAX),
+        false => (r#"{"answer":"ready"}"#, LINE_MAX),
+    };
+    if !out.say(first_line) {
         return;
     }
     // Words of a change are taken only from one that has said `people`, which
     // is the first thing said on a connection.
     let (mut is_people, mut is_first) = (false, true);
     loop {
-        let (request, end) = match read_line(s, leader, arrive) {
+        let (request, end) = match read_line(s, leader, arrive, most) {
             Ok(l) => l,
             Err(Some(a)) => {
                 say(&a);
@@ -318,7 +327,7 @@ fn requests(s: &mut UnixStream, leader: RawFd, block: &mut Block, arrive: Durati
         let first = std::mem::replace(&mut is_first, false);
         let length = match request {
             Request::Check(length) => length,
-            Request::People(version) if first => {
+            Request::People(version) if first && makes_changes => {
                 is_people = true;
                 // What both know: ours is the first.
                 sessions.spoke(session, name, version.min(1), out);
@@ -673,14 +682,13 @@ mod tests {
 
     /// A connection served by `serve`; what `check` was given, in order.
     fn served(arrive: Duration) -> (UnixStream, std::sync::mpsc::Receiver<Vec<u8>>, std::thread::JoinHandle<Vec<u8>>) {
-        let ((near, _), seen, t) = served_by(arrive);
+        let (near, seen, t) = served_among(&Arc::default(), arrive);
+        told_ready(&near);
         (near, seen, t)
     }
 
-    /// `served`, with the sessions it serves among.
-    #[allow(clippy::type_complexity)]
-    fn served_by(arrive: Duration) -> ((UnixStream, Arc<Sessions>), std::sync::mpsc::Receiver<Vec<u8>>, std::thread::JoinHandle<Vec<u8>>) {
-        let sessions = Arc::new(Sessions::default());
+    /// `served`, among these sessions, its first line not read yet.
+    fn served_among(sessions: &Arc<Sessions>, arrive: Duration) -> (UnixStream, std::sync::mpsc::Receiver<Vec<u8>>, std::thread::JoinHandle<Vec<u8>>) {
         let theirs = sessions.clone();
         let (near, far) = UnixStream::pair().unwrap();
         let (got, seen) = std::sync::mpsc::channel();
@@ -695,17 +703,30 @@ mod tests {
             block.0.to_vec()
         });
         near.set_read_timeout(Some(Duration::from_secs(5))).unwrap();
-        told_ready(&near);
+        (near, seen, t)
+    }
+
+    /// `served` where changes between people are made.
+    #[allow(clippy::type_complexity)]
+    fn served_with_words() -> ((UnixStream, Arc<Sessions>), std::sync::mpsc::Receiver<Vec<u8>>, std::thread::JoinHandle<Vec<u8>>) {
+        let sessions = Sessions::switched_on();
+        let (near, seen, t) = served_among(&sessions, ARRIVE);
+        told(&near, READY_FOR_WORDS);
         ((near, sessions), seen, t)
     }
 
-    const READY: &[u8] = b"{\"answer\":\"ready\",\"people\":1}\n";
+    const READY: &[u8] = b"{\"answer\":\"ready\"}\n";
+    const READY_FOR_WORDS: &[u8] = b"{\"answer\":\"ready\",\"people\":1,\"others\":true}\n";
 
     /// The first line of an admitted connection, and nothing beyond it.
-    fn told_ready(mut s: &UnixStream) {
-        let mut got = [0; READY.len()];
+    fn told_ready(s: &UnixStream) {
+        told(s, READY);
+    }
+
+    fn told(mut s: &UnixStream, line: &[u8]) {
+        let mut got = vec![0; line.len()];
         s.read_exact(&mut got).unwrap();
-        assert_eq!(got, READY);
+        assert_eq!(got, line);
     }
 
     fn answer(r: &mut BufReader<&UnixStream>) -> String {
@@ -831,7 +852,7 @@ mod tests {
     #[test]
     fn a_word_said_during_a_check_arrives_whole_and_before_its_answer() {
         let (near, far) = UnixStream::pair().unwrap();
-        let sessions = Arc::new(Sessions::default());
+        let sessions = Sessions::switched_on();
         let (began, checking) = std::sync::mpsc::channel();
         let (let_go, held) = std::sync::mpsc::channel::<()>();
         let theirs = sessions.clone();
@@ -845,7 +866,7 @@ mod tests {
         });
         near.set_read_timeout(Some(Duration::from_secs(5))).unwrap();
         let mut r = BufReader::new(&near);
-        assert_eq!(answer(&mut r).as_bytes(), READY);
+        assert_eq!(answer(&mut r).as_bytes(), READY_FOR_WORDS);
         // Not one that has said `people`: nothing is said to it.
         assert!(!sessions.say("1", "{\"say\":\"lock\",\"change\":1}"));
         (&near).write_all(b"{\"op\":\"people\",\"version\":1,\"shown\":true}\n").unwrap();
@@ -856,7 +877,7 @@ mod tests {
         assert_eq!(answer(&mut r), "{\"say\":\"lock\",\"change\":1}\n");
         let_go.send(()).unwrap();
         assert_eq!(answer(&mut r), "{\"answer\":\"right\"}\n");
-        // A change is not made yet; an answer to none is passed over.
+        // Nobody is in front, so none may ask; an answer to no change is passed over.
         (&near).write_all(b"{\"op\":\"locked\",\"change\":1}\n{\"op\":\"change\",\"user\":\"tom\"}\n").unwrap();
         assert_eq!(answer(&mut r), Answer::Unavailable("error").line());
         near.shutdown(std::net::Shutdown::Write).unwrap();
@@ -867,7 +888,7 @@ mod tests {
     #[test]
     fn the_version_both_know_is_kept_with_the_connection() {
         for (said, kept) in [(1, 1), (7, 1)] {
-            let ((s, sessions), _seen, t) = served_by(ARRIVE);
+            let ((s, sessions), _seen, t) = served_with_words();
             (&s).write_all(format!("{{\"op\":\"people\",\"version\":{said},\"shown\":false}}\n").as_bytes()).unwrap();
             let end = Instant::now() + Duration::from_secs(5);
             while sessions.connected("1").is_none() && Instant::now() < end {
@@ -900,7 +921,7 @@ mod tests {
         let people = b"{\"op\":\"people\",\"version\":1,\"shown\":false}\n";
         let check = b"{\"op\":\"check\",\"length\":5}\nright";
         for before in [&people[..], &check[..]] {
-            let (mut s, _seen, t) = served(ARRIVE);
+            let ((mut s, _), _seen, t) = served_with_words();
             s.write_all(before).unwrap();
             s.write_all(people).unwrap();
             let mut said = String::new();
@@ -935,7 +956,7 @@ mod tests {
 
     #[test]
     fn a_word_that_was_begun_before_its_leader_ended_is_not_heard() {
-        let sessions = Arc::new(Sessions::default());
+        let sessions = Sessions::switched_on();
         let making = sessions.begin("1").unwrap();
         let (n, answers) = (making.change, making.heard.clone());
         let mut child = std::process::Command::new("sleep").arg("60").spawn().unwrap();
@@ -945,7 +966,7 @@ mod tests {
             let mut block = Block::new().unwrap();
             serve(far, leader.as_raw_fd(), &mut block, ARRIVE, &theirs, ("1", "ann"), &|_, _| unreachable!());
         });
-        told_ready(&near);
+        told(&near, READY_FOR_WORDS);
         let word = format!("{{\"op\":\"drawn\",\"change\":{n}}}\n");
         (&near).write_all(format!("{{\"op\":\"people\",\"version\":1,\"shown\":true}}\n{word}{{").as_bytes()).unwrap();
         assert_eq!(answers.next(Instant::now() + ARRIVE), Some(Word::Drawn));
@@ -957,11 +978,59 @@ mod tests {
         assert_eq!(answers.next(Instant::now()), None);
     }
 
+    /// Every byte that a connection got, and the passwords that were checked,
+    /// as they were before there were words for a change (task T1940): this
+    /// table was run on that service too.
+    #[test]
+    fn where_no_changes_are_made_a_connection_is_as_it_was_before_there_were_any() {
+        const REFUSED: &str = "{\"answer\":\"unavailable\",\"reason\":\"request\"}\n";
+        const CHECK: &str = "{\"op\":\"check\",\"length\":5}\nright";
+        let long = format!("{{\"op\":\"check\",\"length\":5,\"x\":\"{}\"}}\nright", "x".repeat(40));
+        for (sent, said, checked) in [
+            ("", "", 0),
+            (CHECK, "{\"answer\":\"right\"}\n", 1),
+            ("{\"op\":\"people\",\"version\":1,\"shown\":true}\n", REFUSED, 0),
+            (&format!("{CHECK}{{\"op\":\"people\",\"version\":1,\"shown\":true}}\n{CHECK}"), &format!("{{\"answer\":\"right\"}}\n{REFUSED}"), 1),
+            ("{\"op\":\"change\",\"user\":\"tom\"}\n", REFUSED, 0),
+            ("{\"op\":\"change\"}\n", REFUSED, 0),
+            ("{\"op\":\"locked\",\"change\":1}\n", REFUSED, 0),
+            (&long, REFUSED, 0),
+        ] {
+            let (near, seen, t) = served_among(&Arc::default(), ARRIVE);
+            (&near).write_all(sent.as_bytes()).unwrap();
+            told(&near, format!("{{\"answer\":\"ready\"}}\n{said}").as_bytes());
+            let _ = near.shutdown(std::net::Shutdown::Write);
+            t.join().unwrap();
+            // And nothing more; an error where the service had not read all.
+            assert_eq!((&near).read(&mut [0; 512]).unwrap_or(0), 0, "{sent:?}");
+            assert_eq!(seen.try_iter().count(), checked, "{sent:?}");
+        }
+    }
+
+    #[test]
+    fn only_where_changes_are_made_is_a_line_given_up_after_a_second() {
+        for (sessions, is_given_up) in [(Arc::default(), false), (Sessions::switched_on(), true)] {
+            let (near, mut far) = UnixStream::pair().unwrap();
+            // Its buffer full: the first line cannot be written.
+            far.set_nonblocking(true).unwrap();
+            while far.write(&[0; 4096]).is_ok() {}
+            far.set_nonblocking(false).unwrap();
+            let t = std::thread::spawn(move || {
+                let leader = pidfd(std::process::id());
+                serve(far, leader.as_raw_fd(), &mut Block::new().unwrap(), ARRIVE, &sessions, ("1", "ann"), &|_, _| unreachable!());
+            });
+            std::thread::sleep(WRITE + Duration::from_secs(1));
+            assert_eq!(t.is_finished(), is_given_up);
+            drop(near);
+            t.join().unwrap();
+        }
+    }
+
     #[test]
     fn a_word_of_a_change_from_one_that_has_not_said_people_ends_the_connection() {
         for bad in ["{\"op\":\"change\"}\n", "{\"op\":\"drawn\",\"change\":1}\n", "{\"op\":\"people\",\"shown\":true}\n",
                     "{\"op\":\"drawn\"}\n"] {
-            let (s, _seen, t) = served(ARRIVE);
+            let ((s, _), _seen, t) = served_with_words();
             (&s).write_all(bad.as_bytes()).unwrap();
             assert_eq!(answer(&mut BufReader::new(&s)), Answer::Unavailable("request").line(), "{bad:?}");
             t.join().unwrap();

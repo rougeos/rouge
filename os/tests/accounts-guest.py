@@ -4196,7 +4196,7 @@ def check(s, password, t0=None):
     data = password.encode()
     t0 = t0 or time.time()
     # Nothing is asked of a connection that was not told it is admitted.
-    if greeted(s) != {"answer": "ready", "people": 1}:
+    if greeted(s) != {"answer": "ready"}:
         return {**greeted(s), "took": round(time.time() - t0, 3)}
     try:
         s.sendall(b'{"op":"check","length":%d}\n' % len(data) + data)
@@ -4521,7 +4521,7 @@ def lk1(say):
 
     try:
         told = lead.do("ready")
-        say("told that it is admitted before it asks", told, told == {"answer": "ready", "people": 1})
+        say("told that it is admitted before it asks", told, told == {"answer": "ready"})
         answers("signed out", False)
         say("session", lead.session(), lead.session().get("Service") == "rouge-signin")
         for which in HEADER_COPIES:

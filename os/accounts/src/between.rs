@@ -23,9 +23,20 @@
 //! up watches for a switch that is still on its way, and as long again for the
 //! switch back. A line from a compositor may have 256 bytes.
 //!
-//! Changes are made only where the image switches them on; else `change` is
-//! answered `unavailable`. Not yet: a change to the greeter or to one who is
-//! not signed in, a sleep, and a sign-out that comes in between.
+//! Changes are made only where the image switches them on. Where it does not,
+//! nothing of this is said or taken: a connection to the check's socket is, to
+//! the byte, what it was before. Not yet: a change to the greeter or to one who
+//! is not signed in, a change that ends for a sleep, and a sign-out that comes
+//! in between.
+//!
+//! Before an image switches them on, there has to be:
+//! - the change to the greeter. `ready` says `"others":true`, for which the
+//!   cover shows its sign, and `change` without a name is answered `error`: the
+//!   sign would do nothing.
+//! - `open` at the sign-in of one who is signed in already. Without it they
+//!   give their password twice, to the greeter and to their own locked screen.
+//! - with it, the end of the file that gives a session its permission to open
+//!   (/run/rouge-session/USER.permit), on both sides, the compositor's too.
 //!
 //! A known limit, until the screen rules ask this service: where the other is
 //! signed out in the seconds after the switch, the sign-in screen comes and is
@@ -46,8 +57,8 @@ use std::collections::VecDeque;
 use std::sync::{Arc, Condvar, Mutex, MutexGuard};
 use std::time::{Duration, Instant};
 
-/// The longest a line waits for its connection to take it.
-const WRITE: Duration = Duration::from_secs(1);
+/// The longest a line waits for its connection to take it, where changes are made.
+pub const WRITE: Duration = Duration::from_secs(1);
 /// How often a change looks at what nobody tells it.
 const LOOK: Duration = Duration::from_millis(100);
 
@@ -84,10 +95,11 @@ pub struct Out {
 }
 
 impl Out {
-    /// `leader`: the pidfd of the leader of the connection's session.
-    pub fn new(stream: &UnixStream, leader: RawFd) -> io::Result<Out> {
+    /// `leader`: the pidfd of the leader of the connection's session. `write`:
+    /// the longest a line waits to be taken.
+    pub fn new(stream: &UnixStream, leader: RawFd, write: Duration) -> io::Result<Out> {
         let stream = stream.try_clone()?;
-        stream.set_write_timeout(Some(WRITE))?;
+        stream.set_write_timeout(Some(write))?;
         // SAFETY: the caller's descriptor, open for as long as this call.
         let leader = unsafe { BorrowedFd::borrow_raw(leader) }.try_clone_to_owned()?;
         let watched = stream.try_clone()?;
@@ -159,6 +171,8 @@ pub trait Screens: Send + Sync {
     fn activate(&self, session: &str, end: Instant) -> bool;
     /// The account is being signed out.
     fn closing(&self, user: &str) -> bool;
+    /// How long the computer has slept since its start.
+    fn slept(&self) -> Duration;
 }
 
 /// The login service's seat.
@@ -184,6 +198,16 @@ impl Screens for Seat {
 
     fn closing(&self, user: &str) -> bool {
         own::state(user) == "closing"
+    }
+
+    /// The one clock goes on in a sleep and the other stands still. The least of
+    /// a few readings: this thread may be held up between the two.
+    fn slept(&self) -> Duration {
+        let once = |_| {
+            let awake = clock(libc::CLOCK_MONOTONIC);
+            clock(libc::CLOCK_BOOTTIME).saturating_sub(awake)
+        };
+        (0..5).map(once).min().unwrap_or_default()
     }
 }
 
@@ -252,12 +276,21 @@ struct Owed {
     session: String,
     change: u64,
     leader: Option<OwnedFd>,
+    /// What the computer had slept by then.
+    slept: Duration,
 }
 
+/// What two readings of [`Screens::slept`] differ by with no sleep in between,
+/// and more.
+const NO_SLEEP: Duration = Duration::from_millis(10);
+
 impl State {
-    /// A session that has ended owes nothing.
-    fn forget_ended(&mut self) {
-        self.owed.retain(|o| !o.leader.as_ref().is_some_and(|l| ended(l.as_raw_fd())));
+    /// A session that has ended owes nothing, and nobody owes what is from
+    /// before a sleep: every compositor locks for that by itself and answers no
+    /// `lock` then. Said again after it, the word would lock a screen that its
+    /// person has opened since.
+    fn forget(&mut self, slept: Duration) {
+        self.owed.retain(|o| slept <= o.slept + NO_SLEEP && !o.leader.as_ref().is_some_and(|l| ended(l.as_raw_fd())));
     }
 }
 
@@ -309,13 +342,17 @@ fn lock_line(change: u64) -> String {
     json!({"say": "lock", "change": change}).to_string()
 }
 
-/// The microseconds since the computer's start.
-fn since_start() -> u64 {
+fn clock(id: libc::clockid_t) -> Duration {
     // SAFETY: a zeroed timespec for the kernel to fill.
     let mut t: libc::timespec = unsafe { std::mem::zeroed() };
     // SAFETY: the clock and the place for its answer.
-    unsafe { libc::clock_gettime(libc::CLOCK_BOOTTIME, &mut t) };
-    Duration::new(t.tv_sec as u64, t.tv_nsec as u32).as_micros() as u64
+    unsafe { libc::clock_gettime(id, &mut t) };
+    Duration::new(t.tv_sec as u64, t.tv_nsec as u32)
+}
+
+/// The microseconds since the computer's start.
+fn since_start() -> u64 {
+    clock(libc::CLOCK_BOOTTIME).as_micros() as u64
 }
 
 impl Sessions {
@@ -340,6 +377,10 @@ impl Sessions {
         self.state.lock().unwrap_or_else(|e| e.into_inner())
     }
 
+    fn slept(&self) -> Duration {
+        self.changes.as_ref().map_or(Duration::ZERO, |c| c.screens.slept())
+    }
+
     /// The connection `out` of `session`, the account `name`'s, has said
     /// `people`; it takes the place of an earlier one, and hears what it owes.
     /// Not one whose other end is gone, whose lines are read only now.
@@ -351,7 +392,7 @@ impl Sessions {
             }
             state.spoke.retain(|s| s.session != session);
             state.spoke.push(Spoke { session: session.into(), name: name.into(), version, out: out.clone() });
-            state.forget_ended();
+            state.forget(self.slept());
             state.owed.iter().find(|o| o.session == session).map(|o| o.change)
         };
         if let Some(change) = owed {
@@ -362,6 +403,12 @@ impl Sessions {
     /// `session`'s connection, once it has said `people`: only if it is `out`.
     pub fn own(&self, session: &str, out: &Arc<Out>) -> Option<Spoke> {
         self.state().spoke.iter().find(|s| s.session == session && Arc::ptr_eq(&s.out, out)).cloned()
+    }
+
+    /// Switched on, with nobody in front.
+    #[cfg(test)]
+    pub fn switched_on() -> Arc<Sessions> {
+        Arc::new(Sessions::making_changes(tests::Fake::default(), LIMITS, Box::leak(Box::default())))
     }
 
     #[cfg(test)]
@@ -400,14 +447,14 @@ impl Sessions {
     }
 
     /// `to`'s session is to be locked: said now, and again to each new
-    /// connection of its until it says `locked`.
+    /// connection of its until it says `locked`, or the computer sleeps.
     fn lock(&self, to: &Spoke, change: u64) {
         {
-            let mut state = self.state();
-            state.forget_ended();
+            let (mut state, slept) = (self.state(), self.slept());
+            state.forget(slept);
             state.owed.retain(|o| o.session != to.session);
             let leader = to.out.leader.try_clone().ok();
-            state.owed.push(Owed { session: to.session.clone(), change, leader });
+            state.owed.push(Owed { session: to.session.clone(), change, leader, slept });
         }
         self.say(&to.session, &lock_line(change));
     }
@@ -643,8 +690,9 @@ mod tests {
     /// A switch comes `late`, asking for the one in front does nothing, the
     /// first `refuses` askings for 1 fail, and each question takes `slow`.
     #[derive(Clone, Default)]
-    struct Fake {
+    pub struct Fake {
         seat: Arc<Mutex<(String, Vec<String>)>>,
+        slept: Arc<Mutex<Duration>>,
         late: Duration,
         slow: Duration,
         refuses: usize,
@@ -696,6 +744,9 @@ mod tests {
         fn closing(&self, user: &str) -> bool {
             user == "gone"
         }
+        fn slept(&self) -> Duration {
+            *self.slept.lock().unwrap()
+        }
     }
 
     /// Longer than a busy machine needs, and than a test waits for a line
@@ -733,7 +784,7 @@ mod tests {
         fn led(sessions: &Sessions, session: &str, name: &str, leader: u32) -> Screen {
             let (near, far) = UnixStream::pair().unwrap();
             near.set_read_timeout(Some(HEARD)).unwrap();
-            let out = Arc::new(Out::new(&far, pidfd(leader)).unwrap());
+            let out = Arc::new(Out::new(&far, pidfd(leader), WRITE).unwrap());
             sessions.spoke(session, name, 1, &out);
             Screen { spoke: sessions.own(session, &out).unwrap(), lines: BufReader::new(near) }
         }
@@ -1100,6 +1151,31 @@ mod tests {
         assert_eq!(tom.hears(), json!({"say": "get_ready", "change": n, "picked": true}));
         near.shutdown(Shutdown::Both).unwrap();
         t.join().unwrap();
+    }
+
+    #[test]
+    fn a_lock_from_before_a_sleep_is_not_said_after_it() {
+        let (sessions, seat, _mei, mut tom) = two();
+        sessions.lock(&tom.spoke, 5);
+        assert_eq!(tom.hears(), json!({"say": "lock", "change": 5}));
+        let mut again = Screen::new(&sessions, "2", "tom");
+        assert_eq!(again.hears(), json!({"say": "lock", "change": 5}), "with no sleep");
+        *seat.slept.lock().unwrap() += Duration::from_secs(1);
+        let mut woken = Screen::new(&sessions, "2", "tom");
+        woken.heard_nothing();
+        // One from after it is owed as ever.
+        sessions.lock(&woken.spoke, 6);
+        assert_eq!(woken.hears(), json!({"say": "lock", "change": 6}));
+        assert_eq!(Screen::new(&sessions, "2", "tom").hears(), json!({"say": "lock", "change": 6}));
+    }
+
+    #[test]
+    fn nothing_is_taken_for_a_sleep_where_there_was_none() {
+        let before = Seat.slept();
+        std::thread::sleep(3 * NO_SLEEP);
+        for _ in 0..200 {
+            assert!(Seat.slept() <= before + NO_SLEEP && before <= Seat.slept() + NO_SLEEP);
+        }
     }
 
     #[test]
