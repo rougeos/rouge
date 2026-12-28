@@ -1,0 +1,218 @@
+# Files on a share: calls that never hold up an app
+
+**State: a plan, nothing is built** (T2381, 2026-12-28). It belongs to the base system's design of shared folders (T104).
+
+A share is a folder of another computer, attached under `/run/rouge-shares/`. When that computer goes away, a call on the
+share waits in the kernel, for seconds or without an end. This page says how an app goes on meanwhile.
+
+How each line is known: **seen** (tried in T104's trial, on our image against a test server), **read** (in the source of
+Linux 7.4, or in our own code), **assumed**. Numbers called *goals* are not measured.
+
+## The plan in short
+
+- **Work on a share runs in a small process beside the app, one for each connection.** The app's own process never makes a
+  call there.
+- **An app writes the same code for Home and for a share.** The file package decides from the path alone which way a call
+  goes.
+- **A call for looking ends as `interrupted`** when the server does not answer. A save never ends early: it says "not there
+  yet" and goes on.
+- **After one interruption, further calls end at once,** without asking anybody, until the server is back.
+
+## Why a process, and not a thread
+
+| | Node's own threads (today) | Threads of our own in the app | A process of its own |
+| --- | --- | --- | --- |
+| Four waiting calls | Home stands still too (seen) | Home goes on | Home goes on, answered after 1 ms (seen) |
+| The app is quit | It does not end while a call waits (seen) | The same (assumed) | It ends; the process is left behind |
+| Closing a file that was written to | Waits for the server (read) | The same, on that thread | The same, in that process |
+| Cost | nothing | a little memory for each thread | some megabytes for each app that uses the share |
+
+It is one for each app and not one for the whole session. It then has exactly the app's rights, needs no check of who asks, and a
+fault in it harms one app.
+
+## 1. Who starts it, and when it ends
+
+- **The program** is ours, in Rust, over `kit_core::fs`, and comes with the framework: `kit-share-files`. It is no
+  [helper of an app](../app-helper.md): no app declares it.
+- **`@rouge-kit/fs` starts it** at the first call on a connection, with an empty environment and `/` as its folder. The key is the
+  number of the connection in the base's state file, which stays the same over an interruption.
+- **It ends:**
+  - when nothing is open and nothing was asked for 30 s, so that it does not keep "Disconnect" from working;
+  - when the state says `disconnecting`: it closes what it can at once, then ends;
+  - when the connection's number is gone;
+  - with the app, by the kernel's signal at the end of a parent.
+- **It is always ended by `SIGKILL`,** also by itself. A waiting call is broken off by a signal that ends the process, and by no
+  other (read).
+- **If it crashes,** calls for looking are `interrupted`, changes are `notKnown` (section 3), and the next call starts a new one.
+
+**Open, and first to be tried:** a process that has written to a file and is ended may itself stay until the data has arrived.
+The app is gone from the screen then, but its unit and its sandbox still have a process in them. That could make the app look as
+if it ran, and hold up its next start.
+
+## 2. How a call and a file's bytes pass
+
+- **A call is one message** over a pair of connected sockets (`SOCK_SEQPACKET`): a number, the operation, the names. The answer has
+  the same number. Long lists come in several messages.
+- **Bytes go through shared memory:** four pieces of 1 MB, made at the first read. The process reads into a piece, the app
+  copies it out. A piece that belongs to an interrupted call is not used again until that call has really ended, since it may
+  still be written to.
+- **A copy passes no bytes to the app.** The process gets the folder on the computer as an open handle, copies, and says how
+  far it is, as `copyWithoutReplacing` does.
+- **An open file of a share never comes into the app's process.** One exception: a handle that only leads to an item (`O_PATH`),
+  which the file dialog passes on. To open one asked nothing of the server (seen), and to pass it on or close it should not either
+  (assumed); to look at it does (read), so the app does not.
+- **At most four calls for looking and one long copy run at once, and 64 wait in line.** Past that a call is `busy`.
+- **A call that has not begun can still be taken back.** Both sides mark it in shared memory, so only one of "begun" and
+  "taken back" can be true.
+
+## 3. How a call ends
+
+### Looking: a list, a file's facts, a read
+
+1. After **2 s** without an answer, the package reads the state file.
+2. If the state is anything but `connected`, the call ends as `interrupted`.
+3. If it is `connected`, the server is there and slow; a NAS may have to start its disks first (assumed). The app is told
+   `isSlow`, to show it, and the call goes on. After **30 s** it is `interrupted` as well.
+
+An error by which the kernel says that the server is gone ("host is down") is `interrupted` too. A list that comes in parts counts from
+its last part.
+
+**This differs from T104's page,** which ends every call after 2 s. With the state still `connected`, a server that is only slow would
+be shown as gone, and no later change of the state would lift it. To be agreed (section 7).
+
+### Changing: a rename, a removal, a new folder
+
+| End | What the app may say |
+| --- | --- |
+| `done`, `failed` with a code | As today |
+| `notBegun` | Nothing was done. It may be tried again |
+| `notKnown` | It may have been done or not. **Never repeat it by itself.** Read the folder again when the server is back |
+
+After `notKnown` the call goes on in the process. Its real end is told once, later, if there is one (`result.later`).
+
+### Saving
+
+**A save has no limit in time.** The trial saw 63 s until the server confirmed one; an earlier end would be a wrong answer. So a save
+tells its state, and the app goes on:
+
+| State | What is true | What a person sees, as an example |
+| --- | --- | --- |
+| `saving` | Under way | nothing for 2 s |
+| `waiting` | The server has not confirmed it | "Not saved on studio yet" |
+| `saved` | The server has confirmed it (`fsync`), and it has its name | "Saved" |
+| `failed`, with a code | No room, no right. The old file is as it was | the reason |
+| `notKnown` | The wait was ended by force, or the process was lost | "This may not have been saved" |
+
+- **The app keeps its own copy of the text until `saved`,** in its database on this computer (D501). It may be closed before that,
+  and offers the document as not saved at its next start.
+- **How it writes:** a new file beside the old one, `fsync`, then the old one's name. So the old file is whole until the new
+  one is confirmed. Where an app has one file and not its folder, it can only write into the file itself.
+- **`fsync`'s "input/output error" on a share is `notKnown`,** not `failed`: after an end by force it came although all had arrived
+  (seen).
+- **After `notKnown`,** once the server is back, the package reads the file and compares it with what was to be saved. The same:
+  `saved`. Not the same: the app asks the person, since somebody else may have changed the file.
+
+## 4. Further calls are refused at once
+
+The package keeps one gate for each connection, in the app's own process:
+
+- **It closes** when the state is not `connected`, or when a call was `interrupted`. Each further call then ends as `interrupted`
+  without a message to the process. A change is `notBegun`.
+- **It opens** when the state goes back to `connected` with a new `since`; or when one of the calls left waiting returns with an answer
+  of the server. If none is left, the process makes one small call and waits for it.
+- Nothing is asked again and again, and at most the calls of section 2 are ever left waiting.
+- `usePlace(path)` gives an app the state for its window ("Not reachable right now"). It reads the state file and never the share.
+
+## 5. What an app writes
+
+```ts
+const files = filesAt(folder); // Home, a disk or a share: the same calls
+const list = await files.list(folder, { signal });
+switch (list.kind) {
+  case "listed": return show(list.entries);
+  case "interrupted": return showNotReachable();
+  case "failed": return showError(list.code);
+}
+```
+
+- **Which path is on a share** is told from its beginning, `/run/rouge-shares/<user ID>/`, and by the state file, never by a look at
+  the disk. Links in Home that lead to a share are read one step at a time on this computer, and stop there.
+- **`node:fs` must not be used for a path a person chose.** `watch` and the calls that end in `Sync` are worst: they run on the thread
+  that runs the app (Node's design). A check of the source can find these.
+- **A share does not tell of changes made by others** (assumed). Files reads the folder in front again when its window comes to the
+  front.
+- **Pictures and previews:** their helpers take an open file. For a share, the process reads the file into memory first, up to a
+  limit, and gives that. How large is open: a PDF of 500 MB cannot go this way.
+- **What the package refuses on a share today** stays so: a rename and a move that never replace are `unsupported` there, and no item
+  has an identity. What Files offers instead is a question for Files (T2364).
+
+## 6. In a sandbox, and outside
+
+| | Outside: Files, the desktop's own programs | In a Flatpak |
+| --- | --- | --- |
+| Where the process runs | beside the app | in the app's sandbox, with its rights and no others |
+| The path | under `/run/rouge-shares/` | stage 1: a single file, by the way that T104 is still trying. Stage 3: the project folder at its real path |
+| The state file | read | not there |
+| How it knows of a share | from the path | stage 3: from the path. Stage 1: it cannot, so every file that came through the dialog goes by the process |
+| When the server is gone | the state, after 2 s | its own count alone: 2 s to say that it is slow, and an end after 30 s |
+
+- One process then serves all files that came through the dialog, with at most two waiting calls for each of them, so that one dead
+  file leaves room for the others.
+- **Better: the base gives a sandbox one word for each folder or file it was given** (section 7). The 30 s are then 2 s there too.
+- **Apps of other makers get nothing from this.** They wait as the kernel makes them wait. What holds for them is T104's: the service
+  ends a waiting read, and the desktop says what is going on.
+
+## 7. What the state file must say
+
+For the base system. *There* means that T104's draft has it.
+
+1. **`interrupted` within 2 s,** also when the connection stands and the server does not answer, and without anybody's touching the
+   share. *There as a word; the 2 s for a server that hangs are to be confirmed.*
+2. **`connected` only when calls are answered again,** not when the server can merely be reached.
+3. **`since` new at each change; the connection's number kept over an interruption** and never given twice. *There.*
+4. **What `connected` means for a slow server,** for one whose disks start. We need "it answers, but slowly" to be `connected`, and the
+   2 s of T104's page to be "say so" and not "end it".
+5. **`disconnecting` before anything is let go,** and how long users of the folder have until it is `busy`. *The word is there, the
+   time is not.*
+6. **When waiting calls were ended by force:** a number that goes up each time, for each connection. An app can then tell "not
+   known" from a real fault of the disk.
+7. **What a stopped service leaves.** An old file that says `connected` for good would mislead every app. We ask that the file goes
+   when the service ends.
+8. **The folder's path and the root above it fixed,** so that a path is known as a share's also with no state file. *There.*
+9. **For a sandbox:** whether a file or a folder that an app was given lies on a share, and that place's `link`, in a form that the
+   app can read and that tells nothing of other places.
+
+## 8. What it costs
+
+| | Goal | Known |
+| --- | --- | --- |
+| Memory at rest, each process | 6 MB, 3 MB of it its own | Our small programs of this kind have 5 to 6 MB, about 2.4 MB of it their own (measured, [system](../../system/README.md)) |
+| Memory while reading | 4 MB more, given back after 30 s | by design |
+| First call on a connection | 10 ms more | A start with a whole small picture decoded takes 4.6 ms (measured) |
+| Each further call | 0.2 ms more | not measured |
+| Reading large files | the share's own speed at 10 Gb/s | not measured; one copy more in memory |
+| Home and external disks | nothing | They go as today |
+
+Three apps with one share open are about 20 MB. **If the goal for each call is missed,** a list with its facts is asked for in one
+call, which is how Files needs it anyway.
+
+## 9. The order of the work
+
+1. The process with looking alone, the gate, and the state file. The check: a file system that never answers, as in
+   `desktop/portal/test/disk.py`, two connections and Home side by side; seen red with the calls on Node's threads.
+2. Files and the file dialog use it. **No share is shown before that.** Both are one program today, so four waiting calls would hold up
+   every window and every app's dialog (read).
+3. Changes, copies and saves. That a save is told rightly can only be shown against a real server: on the image, with T104's trial.
+4. The sandbox, once T104 has settled how a file gets there.
+
+## 10. Open
+
+| Question | Whose |
+| --- | --- |
+| 2 s ends the call, or says that it is slow, while the state is `connected` (section 3) | Kit and the base |
+| Does an ended process stay until its data has arrived, and does its app then look as if it ran (section 1) | Kit, tried with the base's test server |
+| How an app in a sandbox learns that a file is on a share (section 7, 9) | the base |
+| `notKnown` after a save: does the package compare by itself, or only when the app asks | Kit and Apps |
+| How a file on a share gets to a preview, and how large it may be | Kit and Files |
+| Renames and moves on a share, which cannot promise that nothing is replaced | Files |
+| The numbers: 30 s, four calls, 64 in line, 1 MB | Kit, by measurement |
