@@ -714,7 +714,7 @@ def own_home(user):
     top, own = f"{home}/apps/{app}", f"{home}/apps/{app}/home"
     target = f"{home}/user/fg-target"
     markers = [f"{home}/config/fg-marker", f"{home}/config/xdg/config/fg-marker", f"{home}/config/flatpak/fg-marker",
-               f"{home}/apps/fg-other-app/data/fg-marker", f"{home}/user/fg-marker", f"{top}/app.toml", f"{top}/home"]
+               f"{home}/apps/fg-own-other/data/fg-marker", f"{home}/user/fg-marker", f"{top}/app.toml", f"{top}/home"]
     res = {"install": as_user(user, f"flatpak install --user -y --noninteractive rouge-test {app}", timeout=600)}
     as_user(user, f"rm -rf {top}; mkdir -p {top}/data/.fg-kept {target} && echo id={app} > {top}/app.toml && "
                   f"echo old > {top}/data/.fg-kept/old && echo old > {top}/data/fg-old")
@@ -794,7 +794,7 @@ def own_home(user):
 
     res["uninstall"] = as_user(user, f"flatpak uninstall --user -y --noninteractive --delete-data {app}", timeout=600)
     res["left"] = os.path.exists(top)
-    as_user(user, f"rm -rf {target} {home}/user/fg-own-home {home}/apps/fg-other-app " + " ".join(markers[:5]))
+    as_user(user, f"rm -rf {target} {home}/user/fg-own-home {home}/apps/fg-own-other " + " ".join(markers[:5]))
     return res
 
 
