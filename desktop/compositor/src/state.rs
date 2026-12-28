@@ -560,6 +560,7 @@ impl Comp {
         let shape_global = crate::shape::ShapeGlobal::new(&dh);
         let dialog_state = smithay::wayland::shell::xdg::dialog::XdgDialogState::new::<Self>(&dh);
         let foreign = crate::foreign::Foreign::new(&dh);
+        crate::app_menus::offer(&dh);
         let sessions = crate::sessions::Sessions::new(&dh);
         let waiting = crate::waiting::global(&dh);
         let material_global = crate::material::MaterialGlobal::new(&dh, true);

@@ -157,6 +157,14 @@
 //!   `{"restore":"open"}` and `{"restore":"dismiss"}` for the offer;
 //!   `{"restore":"setting","on":true}`; and `{"restore":"end","on":false}` as the
 //!   person confirms an end after which nothing is to come back.
+//! - **Where the front window's menus are** (T741, app_menus.rs): for a piece whose
+//!   file also says `app_menus = yes`, `focus` has
+//!   `"menus":{"service":":1.42","path":"/MenuBar/1"}` when the window's app gave
+//!   such an address, and always whose window it is: `"client":{"process":1234}`, or
+//!   for an app in a sandbox
+//!   `"client":{"sandbox":{"engine":"org.flatpak","app":"…","instance":"…"}}`.
+//!   The address is the app's claim: whoever reads it asks the bus whether that
+//!   connection is this client's. No other piece is told.
 //! - **The launcher** (T972, launcher.rs): the piece whose file gives a
 //!   `launcher` has `"launcher":"closed"` or `"launcher":"opened"` in its state
 //!   line: whether its panel is on the screen. So it says from the first line
@@ -362,6 +370,8 @@ struct Conn {
     apps: bool,
     /// Its file says `restores = yes`.
     restores: bool,
+    /// Its file says `app_menus = yes`.
+    app_menus: bool,
     /// Its file says `may_lock = yes`.
     may_lock: bool,
     /// Its file says `ends = yes`.
@@ -387,14 +397,15 @@ struct Conn {
 /// What a piece's state line holds beside the focus: Caps Lock (it has the
 /// keys), what keeps the screen on, how the launcher's panel stands, which apps
 /// come back, whether the screen can be locked, where the desktop's area ends,
-/// how each app is, what an end waits for, the row of the open apps, and the system's
-/// question. Read by name: a field added does not move another's.
+/// how each app is, what an end waits for, the row of the open apps, the system's
+/// question, and where the front window's menus are. Read by name: a field added does not move another's.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 struct Kind {
     keys: bool,
     awake: bool,
     launcher: bool,
     restores: bool,
+    app_menus: bool,
     may_lock: bool,
     area: bool,
     apps: bool,
@@ -410,6 +421,7 @@ impl Conn {
             awake: self.awake,
             launcher: self.launcher,
             restores: self.restores,
+            app_menus: self.app_menus,
             may_lock: self.may_lock,
             area: self.area,
             apps: self.apps,
@@ -822,6 +834,7 @@ impl Comp {
             awake: p.awake,
             launcher: p.launcher.is_some(),
             restores: p.restores,
+            app_menus: p.app_menus,
             may_lock: p.may_lock,
             area: p.area.is_some(),
             apps: p.apps,
@@ -829,12 +842,12 @@ impl Comp {
             switcher: p.switcher.is_some(),
             questions: p.questions.is_some(),
         };
-        let Kind { keys, awake, launcher, restores, may_lock, area, apps, ends, switcher, questions } = kind;
+        let Kind { keys, awake, launcher, restores, app_menus, may_lock, area, apps, ends, switcher, questions } = kind;
         if apps {
             self.launches_look();
         }
         let queue = Queue::new(self.feed_line(kind));
-        let conn = Conn { stream, queue, watch: None, generation, keys, awake, launcher, restores, may_lock, area, apps, ends, switcher, questions, is_heard: false, heard: Vec::new(), is_current: false, unread_since: None };
+        let conn = Conn { stream, queue, watch: None, generation, keys, awake, launcher, restores, app_menus, may_lock, area, apps, ends, switcher, questions, is_heard: false, heard: Vec::new(), is_current: false, unread_since: None };
         self.feed.conns.insert(i, conn);
         if awake || launcher || restores || may_lock || area || apps || ends || switcher || questions {
             self.feed_listen(i);
@@ -1317,6 +1330,13 @@ impl Comp {
         }
     }
 
+    /// Where the menus of this window are is another place, or none (app_menus.rs).
+    pub fn feed_menus_changed(&mut self, surface: &WlSurface) {
+        if self.feed.focus.as_ref() == Some(surface) {
+            self.feed_update();
+        }
+    }
+
     /// What `s` belongs to: a mapped toplevel (itself, its subsurface's
     /// root, or its popup's), a layer surface of the output, or neither.
     pub fn feed_owner(&self, s: &WlSurface) -> Owner {
@@ -1404,7 +1424,7 @@ impl Comp {
 
     /// The state line of a piece of that kind.
     fn feed_line(&self, kind: Kind) -> String {
-        let Kind { keys, awake, launcher, restores, may_lock, area, apps, ends, switcher, questions } = kind;
+        let Kind { keys, awake, launcher, restores, app_menus, may_lock, area, apps, ends, switcher, questions } = kind;
         let mut v = match self.feed_focused() {
             Some(s) => serde_json::json!({"focus": {"app_id": app_told(s).unwrap_or_default(), "title": claims(s).1}}),
             None => serde_json::json!({"focus": null}),
@@ -1416,6 +1436,12 @@ impl Comp {
                 Some(Which::App(id)) => v["focus"]["id"] = id.into(),
                 Some(Which::Program(n)) => v["focus"]["program"] = n.into(),
                 None => {}
+            }
+        }
+        if app_menus && let Some(s) = self.feed_focused() {
+            v["focus"]["client"] = crate::app_menus::client_told(s);
+            if let Some(menus) = crate::app_menus::menus_of(s) {
+                v["focus"]["menus"] = serde_json::json!({"service": menus.service, "path": menus.path});
             }
         }
         if !self.feed.attention.is_empty() {
@@ -1594,7 +1620,7 @@ mod tests {
                 let (stream, theirs) = pair(true).unwrap();
                 UnixStream::from(theirs).write_all(&[b"{\"apps\":\"ask\"}\n", line].concat()).unwrap();
                 let queue = Queue::new(String::new());
-                let mut c = Conn { stream, queue, watch: None, generation: 0, keys: true, awake: true, apps: true, restores: true, may_lock, ends: true, launcher: true, switcher: true, area, questions: true, is_heard: true, heard: Vec::new(), is_current: false, unread_since: None };
+                let mut c = Conn { stream, queue, watch: None, generation: 0, keys: true, awake: true, apps: true, restores: true, app_menus: true, may_lock, ends: true, launcher: true, switcher: true, area, questions: true, is_heard: true, heard: Vec::new(), is_current: false, unread_since: None };
                 assert_eq!(c.hear().map(|said| said.len()), if is_its { Ok(2) } else { Err(NOT_KNOWN) });
             }
         }
