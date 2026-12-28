@@ -663,7 +663,7 @@ mod tests {
 
     #[test]
     fn only_the_first_piece_that_asks_has_the_keys() {
-        let keyed = |order| Decl { order, argv: vec!["/a".into()], reserves: false, shows: true, feed: true, keys: true, awake: order != 10, apps: order != 20, restores: order != 10, may_lock: order > 20, launcher: (order > 20).then(|| "a.b".into()), area: (order != 10).then(|| "a.c".into()), lock: order > 10 };
+        let keyed = |order| Decl { order, argv: vec!["/a".into()], reserves: false, shows: true, feed: true, keys: true, awake: order != 10, apps: order != 20, restores: order != 10, may_lock: order > 20, launcher: (order > 20).then(|| "a.b".into()), switcher: None, area: (order != 10).then(|| "a.c".into()), lock: order > 10 };
         let mut list = vec![(10, "bar".to_string(), keyed(10)), (20, "plain".to_string(), Decl { keys: false, ..keyed(20) }), (30, "late".to_string(), keyed(30)), (40, "later".to_string(), keyed(40))];
         assert_eq!(one_with(|d| &mut d.keys, &mut list), ["late", "later"]);
         assert_eq!(list.iter().map(|(_, _, d)| d.keys).collect::<Vec<_>>(), [true, false, false, false]);

@@ -494,6 +494,7 @@ impl Comp {
         let Some(l) = self.launcher.kept().cloned() else { return };
         let time = self.start.elapsed();
         let due = self.launcher.called.map_or(Duration::ZERO, |c| c + self.frame_duration(self.main_screen()));
+        let output = self.screens[self.main_screen()].output.clone();
         let (sent, owed) = call_off_screen(&l, &output, time, due);
         if sent {
             self.launcher.called = Some(time);
