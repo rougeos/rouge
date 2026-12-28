@@ -5,7 +5,7 @@ use crate::reserved;
 use crate::wire::Call;
 use rouge_peer::{Kind, Sandbox};
 use std::path::PathBuf;
-use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::{Mutex, PoisonError};
 
 /// Where the image names Software's id.
 const SOFTWARE: &str = "/usr/share/rouge/flatpak/software";
@@ -29,24 +29,32 @@ impl Who {
 /// The places for one thing: whoever takes one has it until they let go of it.
 pub struct Seats {
     most: usize,
-    taken: AtomicUsize,
+    taken: Mutex<usize>,
 }
 
 pub struct Seat<'a>(&'a Seats);
 
 impl Seats {
     fn new(most: usize) -> Seats {
-        Seats { most, taken: AtomicUsize::new(0) }
+        Seats { most, taken: Mutex::new(0) }
     }
 
     pub fn take(&self) -> Option<Seat<'_>> {
-        self.taken.fetch_update(Ordering::SeqCst, Ordering::SeqCst, |n| (n < self.most).then_some(n + 1)).ok().map(|_| Seat(self))
+        let mut taken = self.taken();
+        (*taken < self.most).then(|| {
+            *taken += 1;
+            Seat(self)
+        })
+    }
+
+    fn taken(&self) -> std::sync::MutexGuard<'_, usize> {
+        self.taken.lock().unwrap_or_else(PoisonError::into_inner)
     }
 }
 
 impl Drop for Seat<'_> {
     fn drop(&mut self) {
-        self.0.taken.fetch_sub(1, Ordering::SeqCst);
+        *self.0.taken() -= 1;
     }
 }
 

@@ -41,7 +41,9 @@ environment variable or option moves them.
 
 The grant file is for the whole computer, and no dialog writes it. The image
 brings one, copied into the folder at each start of the computer: Software's, for
-the socket of `rouge-apps` (`os/files/flatpak/software-grant`, T516). What a
+the socket of `rouge-apps` (`os/files/flatpak/software-grant`, T516). Like any
+grant file it counts only where the image has a ceiling: without one nothing is
+granted, this included, and a product image has none yet. What a
 person allowed is asked of `rouge-answers` at each start, never read from a
 file. Without an answer within 5 seconds nothing is added.
 

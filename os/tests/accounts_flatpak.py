@@ -27,7 +27,9 @@ APPSG = os.path.join(HERE, "apps-service-guest.py")
 # Flathub's signing key, as https://dl.flathub.org/repo/flathub.flatpakrepo has it (2026-12-24).
 FLATHUB_KEY = "6E5C05D979C76DAF93C081354184DD4D907A7CAE"
 APPS_JOBS = os.path.join(HERE, "apps-jobs-guest.py")
+APPS_SOFTWARE = os.path.join(HERE, "apps-software-guest.py")
 APPS_CHECKS = 83  # so that one that is not reached fails
+SOFTWARE_CHECKS = 11
 
 
 def judge_would_get(lo):
@@ -1233,6 +1235,7 @@ def part_fp():
         b.push(path, f"/run/ag/{os.path.basename(path)}")
     b.push(os.path.join(HERE, "store-sources.mjs"), "/run/ag/store-sources.mjs")
     b.push(APPS_JOBS, "/run/ag/jobs.py")
+    b.push(APPS_SOFTWARE, "/run/ag/software.py")
     for folder, name in (("flatpak-would-get", "would-get.json"), ("apps-service-answers", "answers.json")):
         examples = {}
         for path in glob.glob(os.path.join(HERE, folder, "*.json")):
@@ -1256,6 +1259,15 @@ def part_fp():
            "the computer's language again, nothing is left of it in Flatpak's settings and nothing is fetched (os/docs/apps-service.md, T2089, T172)",
            len(languages) == 4 and all(languages.values()),
            f"{languages}\n" + "\n".join(e for e in s["evidence"].split("\n--- ") if "F28: " in e.split("\n")[0]))
+    software = {k: s["checks"].pop(k) for k in list(s["checks"]) if k.startswith("F31: ")}
+    record("F31", "Software in its sandbox reads the catalogue's text and pictures from the App Store's service, and nothing else",
+           "a stand-in with Software's id, installed where the image's own apps are, has the one socket of the service by the image's "
+           "own grant; it lists and watches and no other call is taken; Text gives the catalogue's file byte for byte and Art its "
+           "pictures, and those of an app of the image from its build, saying which is not there; a third Watch and a ninth call are "
+           "Busy while the person is still answered; a catalogue replaced while it is read, or fetched anew, ends with changed; another "
+           "app of the image does not get the socket, and given it by root is refused (os/docs/apps-service.md, T516)",
+           len(software) == SOFTWARE_CHECKS and all(software.values()),
+           f"{software}\n" + "\n".join(e for e in s["evidence"].split("\n--- ") if "F31: " in e.split("\n")[0]))
     bad = [k for k, v in s["checks"].items() if not v]
     record("F14", "The App Store's service tells a person's own programs about apps, and nobody else",
            f"each of {APPS_CHECKS} checks held: the socket is the person's alone, starts the service, and is left out of a "

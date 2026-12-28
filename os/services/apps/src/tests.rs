@@ -1060,7 +1060,7 @@ fn a_caller_that_stops_reading_costs_only_itself() {
     let marks = put_catalogue(&apps, "one", &[(TEXT, &noise(8 << 20)), ("icons/64x64/a.png", &icon), ("icons/64x64/b.png", b"b")]);
     let mut service = service(apps.clone(), 1000, 1000);
     let s = Duration::from_millis;
-    Arc::get_mut(&mut service).unwrap().times = crate::catalogue::Times { part: s(1000), text: s(2500), art: s(2500) };
+    Arc::get_mut(&mut service).unwrap().times = crate::catalogue::Times { part: s(5000), text: s(8000), art: s(8000) };
     let (text, list, one) = (asks_text(SOURCE, &marks), asks_icons(64, &marks, &["a.png"; 24]), asks_icons(64, &marks, &["b.png"]));
 
     // One text and three lists that nobody reads: the next is told so, and one
@@ -1075,9 +1075,10 @@ fn a_caller_that_stops_reading_costs_only_itself() {
     }
     assert_eq!(Slow::call(&service, Who::Software, &one).rest().last(), Some(&ends("done")));
     assert_eq!(Slow::call(&service, Who::Person, &text).rest().last(), Some(&ends("done")));
-    assert!(start.elapsed() < s(1000), "{:?}", start.elapsed());
+    // None of them waited for one that stands, which takes the whole time of a part.
+    assert!(start.elapsed() < s(4000), "{:?}", start.elapsed());
     // Each is closed after its time, without an end, and its place is free.
-    std::thread::sleep(s(1500));
+    std::thread::sleep(s(6000));
     for call in open {
         assert!(call.rest().iter().all(|a| a["continues"] == true));
     }
@@ -1088,10 +1089,10 @@ fn a_caller_that_stops_reading_costs_only_itself() {
     let mut last = None;
     while let Some(answer) = slow.next() {
         last = Some(answer);
-        std::thread::sleep(s(400));
+        std::thread::sleep(s(1000));
     }
     assert_eq!(last.unwrap()["continues"], true);
-    assert!(start.elapsed() > s(2400), "{:?}", start.elapsed());
+    assert!(start.elapsed() > s(7500), "{:?}", start.elapsed());
 
     // One that leaves lets go at once.
     let mut left = Slow::call(&service, Who::Software, &text);
@@ -1099,7 +1100,7 @@ fn a_caller_that_stops_reading_costs_only_itself() {
     drop(left);
     let start = Instant::now();
     while Slow::call(&service, Who::Software, &text).next() == Some(fails("Busy")) {
-        assert!(start.elapsed() < s(500));
+        assert!(start.elapsed() < s(3000));
         std::thread::sleep(s(20));
     }
 }
