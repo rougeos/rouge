@@ -7,7 +7,7 @@ import {
   Back, CommandWindow, defineShortcuts, Forward, STANDARD_ALTERNATES, STANDARD_COMMANDS, STANDARD_SHORTCUTS, useCommandHandler,
   useCommandRegistry,
 } from "@rouge-kit/commands";
-import { ellipsis, squarePen } from "@rouge-kit/icons";
+import { circleQuestionMark, squarePen } from "@rouge-kit/icons";
 import { tiwi } from "@rouge-kit/style";
 import { Button } from "./button.tsx";
 import { Column } from "./column.tsx";
@@ -86,7 +86,7 @@ const HeaderWindow: FC<HeaderWindowProps> = props => {
         <WindowHeader title={PAGES[page] ?? ""} testID={`${testID}-header`}
           startButtons={hasPages ? <NavigationButtons testID={`${testID}-navigation`} /> : <IconButton icon={squarePen} label="New Message" />}
           search={<SearchField variant="light" value={query} onChange={setQuery} />}>
-          <IconButton icon={ellipsis} label="More" />
+          <IconButton icon={circleQuestionMark} label="Help" />
         </WindowHeader>
       }>
         <WindowContent isAlone>
