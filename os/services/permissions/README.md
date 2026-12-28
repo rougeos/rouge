@@ -41,7 +41,7 @@ The TEST image asks: its ceiling has the `ask` lines that make Flatpak call, and
 
 ## The question about one thing: `alone`
 
-An app wants to record, and the person has not said the last word on its microphone: nothing yet, or a no in the first dialog, among other switches.
+An app wants to record, and the person has not said the last word on its microphone: nothing yet. The service would also ask after a no that was one switch among others in the first dialog, but no first dialog has the microphone today: Flatpak does not send it at a start.
 
 - **When it comes.** Once the app has waited 300 ms, so that a look at the sound devices asks nothing. The app hears silence meanwhile, and nothing about it waits: no start, no call.
 - **One word, once.** Its switch starts off, for our own apps too. The answer is kept as the last word (`rouge-answers`' `alone`), also when the person closes the question: that is a no. After it only Settings changes it.
