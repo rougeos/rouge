@@ -373,7 +373,10 @@ method About(id: string) -> (
   # jan.ai, github.com/name. Only with confirmed, and only if the source says it.
   publisher: ?string,
   # false also when it is not known.
-  running: bool
+  running: bool,
+  # The reasons that its package gives. Left out when there are none, or when they
+  # cannot be read. That a word is not here says nothing of what the app asks for.
+  reasons: ?[]Why
 )
 
 # Why an app wants something, in its own words.
@@ -385,10 +388,6 @@ type Why (
   # never show it as the system's.
   text: string
 )
-
-# The reasons that an installed app's package gives. That a word is not here says
-# nothing of what the app asks for. Reads the machine only, and is quick.
-method Reasons(id: string) -> (reasons: []Why)
 
 # Fetches the source's catalogue. With `more`, an answer for each step, at
 # least every 10 seconds; without it, the last one only.

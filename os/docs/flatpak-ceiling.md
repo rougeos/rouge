@@ -309,7 +309,7 @@ socket is never given.
   loads no module for a program (`os/files/sound/`; T1740, G24). It records
   from the microphone only after the person's yes to that app: a rule beside
   the sound server ([os/files/microphone](../files/microphone/README.md);
-  T2299, G34), in the TEST/dev image so far. The app gets a socket of its own
+  T2299, G39), in the TEST/dev image so far. The app gets a socket of its own
   for it, `pulse/apps`, where the image has one (patch 0010 too).
 - **The two style files** (D235, T761, T1188), on the owner's word:
   `filesystem xdg-config/gtk-4.0/gtk.css:ro` and

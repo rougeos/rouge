@@ -4,8 +4,8 @@
  * main loop alone.
  *
  *   call (path, seconds) -> number   opens a connection; 0 seconds: it stays
- *   say (number, text)               sends the text and a zero byte, once
- *                                    connected; what was said first goes first
+ *   say (number, text)               sends the text and a zero byte, in its
+ *                                    turn, once connected
  *   heard (number, text)             signal: what came before a zero byte; "",
  *                                    once: it has ended
  *   leave (number)                   closes it; nothing more is heard
@@ -15,9 +15,12 @@
 #include <string.h>
 #include <wp/wp.h>
 
-/* The longest message, of either side. A person's answers are 128 KiB at the
- * most where they are kept, and longer with every name written out. */
+/* The longest message that is heard, and the most that waits to be sent. A
+ * person's answers are 128 KiB at the most where they are kept, and longer with
+ * every name written out. */
 #define LONGEST (1024 * 1024)
+/* Seconds in which the other side has to take some of what is sent. */
+#define SEND_TIME 5
 
 struct _RougeLocalCall
 {
@@ -41,8 +44,11 @@ typedef struct
   guint timer;
   GCancellable *stop;
   GSocketConnection *connection;
-  GByteArray *to_say; /* until it is connected */
-  gboolean is_too_much; /* some of it is missing */
+  GByteArray *to_say; /* waits for what goes out now */
+  GByteArray *going; /* from `gone` on it is still to be sent */
+  gsize gone;
+  guint going_timer; /* there while something goes out */
+  gboolean is_too_much; /* some of it is missing: nothing more is sent */
   GByteArray *said;
   guint8 piece[4096];
 } Call;
@@ -54,6 +60,7 @@ call_clear (gpointer data)
   g_clear_object (&c->connection);
   g_clear_object (&c->stop);
   g_byte_array_unref (c->to_say);
+  g_byte_array_unref (c->going);
   g_byte_array_unref (c->said);
 }
 
@@ -71,6 +78,7 @@ call_over (gpointer data)
   Call *c = data;
   c->plugin = NULL;
   g_clear_handle_id (&c->timer, g_source_remove);
+  g_clear_handle_id (&c->going_timer, g_source_remove);
   g_cancellable_cancel (c->stop);
   if (c->connection)
     g_socket_shutdown (g_socket_connection_get_socket (c->connection), TRUE, TRUE, NULL);
@@ -97,17 +105,74 @@ on_time (gpointer data)
   return G_SOURCE_REMOVE;
 }
 
-/* What is to be said goes into the socket's buffer whole, or the call ends:
- * the other side never hears a part and takes it for all. */
 static gboolean
+on_going_time (gpointer data)
+{
+  Call *c = data;
+  c->going_timer = 0;
+  call_ended (c);
+  return G_SOURCE_REMOVE;
+}
+
+static void on_sent (GObject *stream, GAsyncResult *result, gpointer data);
+
+/* Sends the next of what waits, unless something goes out already. */
+static void
 call_send (Call *c)
 {
-  GSocket *socket = g_socket_connection_get_socket (c->connection);
-  gssize sent = c->to_say->len == 0 || c->is_too_much ? 0 : g_socket_send_with_blocking (socket,
-      (const gchar *) c->to_say->data, c->to_say->len, FALSE, NULL, NULL);
-  gboolean is_whole = !c->is_too_much && sent == (gssize) c->to_say->len;
-  g_byte_array_set_size (c->to_say, 0);
-  return is_whole;
+  if (c->going_timer || !c->connection || !c->plugin)
+    return;
+  if (c->gone == c->going->len) {
+    g_byte_array_set_size (c->going, 0);
+    c->gone = 0;
+    GByteArray *next = c->to_say;
+    c->to_say = c->going;
+    c->going = next;
+  }
+  if (c->going->len == 0)
+    return;
+  c->going_timer = g_timeout_add_seconds (SEND_TIME, on_going_time, c);
+  g_output_stream_write_async (g_io_stream_get_output_stream (G_IO_STREAM (c->connection)),
+      c->going->data + c->gone, c->going->len - c->gone, G_PRIORITY_DEFAULT, c->stop,
+      on_sent, g_rc_box_acquire (c));
+}
+
+static void
+on_sent (GObject *stream, GAsyncResult *result, gpointer data)
+{
+  Call *c = data;
+  gssize n = g_output_stream_write_finish (G_OUTPUT_STREAM (stream), result, NULL);
+
+  g_clear_handle_id (&c->going_timer, g_source_remove);
+  if (n > 0) {
+    c->gone += n;
+    call_send (c);
+  }
+  /* Otherwise the reading sees the end too, and says so. */
+  call_unref (c);
+}
+
+/* Hands over each message that is whole. FALSE: one is too long. */
+static gboolean
+call_heard (Call *c, const guint8 *piece, gsize n)
+{
+  while (n > 0 && c->plugin) {
+    const guint8 *end = memchr (piece, 0, n);
+    gsize length = end ? (gsize) (end - piece) : n;
+    if (c->said->len + length > LONGEST)
+      return FALSE;
+    g_byte_array_append (c->said, piece, length);
+    if (!end)
+      break;
+    g_autoptr (RougeLocalCall) self = g_object_ref (c->plugin);
+    g_autofree gchar *text = g_utf8_make_valid ((const gchar *) c->said->data, c->said->len);
+    g_byte_array_set_size (c->said, 0);
+    if (*text)
+      g_signal_emit (self, signals[HEARD], 0, c->number, text);
+    piece += length + 1;
+    n -= length + 1;
+  }
+  return TRUE;
 }
 
 static void
@@ -116,17 +181,7 @@ on_read (GObject *stream, GAsyncResult *result, gpointer data)
   Call *c = data;
   gssize n = g_input_stream_read_finish (G_INPUT_STREAM (stream), result, NULL);
 
-  for (gssize i = 0; i < n && c->plugin; i++) {
-    g_byte_array_append (c->said, &c->piece[i], 1);
-    if (c->piece[i] == 0) {
-      g_autoptr (RougeLocalCall) self = g_object_ref (c->plugin);
-      g_autofree gchar *text = g_utf8_make_valid ((const gchar *) c->said->data, -1);
-      g_byte_array_set_size (c->said, 0);
-      if (*text)
-        g_signal_emit (self, signals[HEARD], 0, c->number, text);
-    }
-  }
-  if (c->plugin && n > 0 && c->said->len <= LONGEST) {
+  if (n > 0 && call_heard (c, c->piece, n) && c->plugin) {
     g_input_stream_read_async (G_INPUT_STREAM (stream), c->piece, sizeof c->piece,
         G_PRIORITY_DEFAULT, c->stop, on_read, c);
   } else {
@@ -140,7 +195,8 @@ on_connected (GObject *client, GAsyncResult *result, gpointer data)
 {
   Call *c = data;
   c->connection = g_socket_client_connect_finish (G_SOCKET_CLIENT (client), result, NULL);
-  if (c->connection && c->plugin && call_send (c)) {
+  if (c->connection && c->plugin && !c->is_too_much) {
+    call_send (c);
     g_input_stream_read_async (g_io_stream_get_input_stream (G_IO_STREAM (c->connection)),
         c->piece, sizeof c->piece, G_PRIORITY_DEFAULT, c->stop, on_read, c);
   } else {
@@ -160,6 +216,7 @@ rouge_local_call_call (RougeLocalCall *self, const gchar *path, guint seconds)
   c->number = ++self->last;
   c->stop = g_cancellable_new ();
   c->to_say = g_byte_array_new ();
+  c->going = g_byte_array_new ();
   c->said = g_byte_array_new ();
   if (seconds)
     c->timer = g_timeout_add_seconds (seconds, on_time, c);
@@ -175,15 +232,19 @@ rouge_local_call_say (RougeLocalCall *self, guint number, const gchar *text)
   Call *c = g_hash_table_lookup (self->calls, GUINT_TO_POINTER (number));
   /* A program chose its name, and a script may have cut it inside a letter. */
   g_autofree gchar *valid = g_utf8_make_valid (text, -1);
+  gsize length = strlen (valid) + 1;
 
-  if (!c)
+  if (!c || c->is_too_much)
     return;
-  c->is_too_much |= c->to_say->len + strlen (valid) >= LONGEST;
-  if (!c->is_too_much)
-    g_byte_array_append (c->to_say, (const guint8 *) valid, strlen (valid) + 1);
-  /* The reading sees the end, and says so. */
-  if (c->connection && !call_send (c))
+  /* What cannot be said whole ends the call: the other side is to begin anew. */
+  c->is_too_much = c->to_say->len + (c->going->len - c->gone) + length > LONGEST;
+  if (!c->is_too_much) {
+    g_byte_array_append (c->to_say, (const guint8 *) valid, length);
+    call_send (c);
+  } else if (c->connection) {
+    /* The reading sees the end, and says so. */
     g_socket_shutdown (g_socket_connection_get_socket (c->connection), TRUE, TRUE, NULL);
+  }
 }
 
 static void

@@ -3,6 +3,7 @@
 //! over it, and nobody has checked what stands there.
 
 use crate::flatpak::KeyFile;
+use crate::permissions::METADATA_MAX;
 use serde::{Deserialize, Serialize};
 
 const SECTION: &str = "X-Rouge-Permissions";
@@ -20,29 +21,39 @@ pub struct Why {
 
 /// The reasons of an app's own file, each in the first of the person's
 /// languages (locales, in their order) that it has. The line with no language
-/// is English.
+/// is English, and serves where there is none of theirs.
 pub fn of(metadata: &[u8], languages: &[String]) -> Vec<Why> {
-    let Ok(file) = KeyFile::with_translations(metadata) else { return Vec::new() };
-    let mut spelled: Vec<String> = Vec::new();
-    for language in languages {
-        let with_region = language.split(['.', '@']).next().unwrap_or_default();
-        let plain = with_region.split('_').next().unwrap_or_default();
-        if matches!(plain, "en" | "C" | "POSIX" | "") {
-            break;
-        }
-        // Singapore writes as the mainland does.
-        let with_region = if with_region == "zh_SG" { "zh_CN" } else { with_region };
-        spelled.extend([with_region, plain].map(|l| format!("[{l}]")));
+    if metadata.len() > METADATA_MAX {
+        return Vec::new();
     }
+    let Ok(file) = KeyFile::with_translations(metadata) else { return Vec::new() };
+    let mut spelled: Vec<String> = languages.iter().flat_map(|l| spellings(l)).collect();
     spelled.push(String::new());
-    let text = |word: &str| spelled.iter().filter_map(|l| file.text(SECTION, &format!("{word}{l}")).ok()).find(|t| is_a_line(t));
+    let text = |word: &str| spelled.iter().filter_map(|l| line(&file.text(SECTION, &format!("{word}{l}")).ok()?)).next();
     WORDS.iter().filter_map(|word| Some(Why { word: word.to_string(), text: text(word)? })).collect()
 }
 
-/// One short line, with nothing that turns the text around it.
-fn is_a_line(text: &str) -> bool {
-    let is_bad = |c: char| c.is_control() || matches!(c, '\u{2028}' | '\u{2029}' | '\u{202a}'..='\u{202e}' | '\u{2066}'..='\u{2069}');
-    !text.trim().is_empty() && text.chars().count() <= LONGEST && !text.contains(is_bad)
+/// How a package may write a locale behind a word, the closest first:
+/// language, region and script or variant, as in `sr_RS.UTF-8@latin`.
+fn spellings(locale: &str) -> Vec<String> {
+    let (rest, variant) = locale.split_once('@').map_or((locale, None), |(rest, variant)| (rest, Some(variant)));
+    let with_region = rest.split('.').next().unwrap_or_default();
+    let plain = with_region.split('_').next().unwrap_or_default();
+    match plain {
+        "" => return Vec::new(),
+        "en" | "C" | "POSIX" => return vec![String::new()],
+        _ => {}
+    }
+    // Singapore writes as the mainland does.
+    let both = [if with_region == "zh_SG" { "zh_CN" } else { with_region }, plain];
+    let with_variant = variant.into_iter().flat_map(|v| both.map(|l| format!("[{l}@{v}]")));
+    with_variant.chain(both.map(|l| format!("[{l}]"))).collect()
+}
+
+/// One short line, or none: what is too long is not cut.
+fn line(text: &str) -> Option<String> {
+    let line = rouge_peer::one_line(text);
+    (!line.is_empty() && line.chars().count() <= LONGEST).then_some(line)
 }
 
 #[cfg(test)]
@@ -66,15 +77,22 @@ mod tests {
             (&["zh_SG.UTF-8"], "\u{901a}\u{8bdd}"),
             (&["zh_TW.UTF-8"], "To talk"),
             (&["de_DE.UTF-8", "fr_FR.UTF-8"], "Pour parler"),
-            // English is read, so nothing after it is.
+            // English has its place in their order.
             (&["en_US.UTF-8", "fr_FR.UTF-8"], "To talk"),
             (&["de_DE.UTF-8", "en_GB.UTF-8", "fr_FR.UTF-8"], "To talk"),
             (&["C.UTF-8", "fr_FR.UTF-8"], "To talk"),
             (&["ca_ES.UTF-8@valencia"], "To talk"),
+            (&["", "fr_FR.UTF-8"], "Pour parler"),
         ] {
             assert_eq!(microphone(all, languages).as_deref(), Some(text), "{languages:?}");
         }
         assert_eq!(microphone("microphone[fr]=Pour parler", &["de_DE.UTF-8"]), None, "no line without a language");
+        // A package without English, for somebody who reads it first.
+        assert_eq!(microphone("microphone[fr]=Pour parler", &["en_US.UTF-8", "fr_FR.UTF-8"]).as_deref(), Some("Pour parler"));
+        let serbian = "microphone=To talk\nmicrophone[sr]=\u{417}\u{430}\nmicrophone[sr@latin]=Za\nmicrophone[sr_ME@latin]=Za ME";
+        for (language, text) in [("sr_RS.UTF-8@latin", "Za"), ("sr_ME.UTF-8@latin", "Za ME"), ("sr_RS.UTF-8", "\u{417}\u{430}"), ("sr_RS@other", "\u{417}\u{430}"), ("de_DE@euro", "To talk")] {
+            assert_eq!(microphone(serbian, &[language]).as_deref(), Some(text), "{language}");
+        }
     }
 
     #[test]
@@ -82,10 +100,12 @@ mod tests {
         let fr = &["fr_FR.UTF-8"];
         let longest = "\u{e9}".repeat(120);
         assert_eq!(microphone(&format!("microphone={longest}"), fr), Some(longest.clone()));
-        for bad in [format!("{longest}x"), "one\\ntwo".into(), "a\u{202e}b".into(), "a\u{2066}b".into(), "a\u{7}b".into(), "a\\qb".into(), "  ".into(), String::new()] {
+        for bad in [format!("{longest}x"), "a\\qb".into(), "  ".into(), "\u{200b}".into(), "\u{200f}\u{202e}".into(), String::new()] {
             assert_eq!(microphone(&format!("microphone=To talk\nmicrophone[fr]={bad}"), fr).as_deref(), Some("To talk"), "{bad:?}");
             assert_eq!(microphone(&format!("microphone={bad}"), fr), None, "{bad:?}");
         }
+        // What turns the text around it, or is not seen, goes, and so do the ends.
+        assert_eq!(microphone("microphone= \\s To\u{200f}\u{61c}\u{202e}\\n talk\u{7}\\s", fr).as_deref(), Some("To talk"));
         // An escape of the file's form is no part of the text.
         assert_eq!(microphone("microphone=A\\\\B\\sC", fr).as_deref(), Some("A\\B C"));
     }
@@ -96,5 +116,8 @@ mod tests {
         assert_eq!(of(&format!("[{SECTION}]\ncamera=A\nfiles=B\nnetwork=C\nmicrophone=\n")), ["files", "camera"]);
         assert_eq!(of("[Context]\nmicrophone=A\n"), Vec::<String>::new());
         assert_eq!(of("no file"), Vec::<String>::new());
+        let long = |n: usize| format!("[{SECTION}]\nfiles=A\n#{}\n", "x".repeat(n));
+        let rest = long(0).len();
+        assert_eq!((of(&long(METADATA_MAX - rest)).len(), of(&long(METADATA_MAX - rest + 1)).len()), (1, 0));
     }
 }

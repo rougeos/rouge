@@ -12,7 +12,6 @@ Four calls change nothing for an app:
 | `Look(id, source)` | one app of a source, as it would be installed now | yes |
 | `Access(id)` | what an installed app gets here now, and what it asks for and is refused | no |
 | `About(id)` | who an installed app is from: what the question at its first start says of it | no |
-| `Reasons(id)` | why an installed app wants what it wants, in its own words | no |
 | `Refresh(source)` | fetches the source's catalogue, and says how far it is | yes |
 
 The others change one, or are about those that do. They are in [Installing, updating, removing](#installing-updating-removing) and [Updates by themselves](#updates-by-themselves):
@@ -158,7 +157,7 @@ An app that someone installed for the whole computer (`flatpak install --system`
 - `in_image: false` means "not seen". Do not show it as "not part of the system".
 - An app of which the source has another build has `update_missing: "not-known"`.
 - `Look` leaves `can` out for an app that the account does not have, and `Install` gives `Failed` for it.
-- `Access`, `About` and `Reasons` give `Failed`, not `UnknownApp`, for one that the account does not have.
+- `Access` and `About` give `Failed`, not `UnknownApp`, for one that the account does not have.
 
 For a reader written before this field, `can` is a field that is missing with its reason beside it (rule 1), and `image_apps` is a new one (rule 2). It then takes `in_image: false` for a fact, so read `image_apps` too.
 
@@ -367,9 +366,9 @@ Who an installed app is from. `rouge-permissions` asks it for the question at a 
 - **`title_missing`** is `unknown-source` for a source that the image does not have.
 - **The TEST image confirms the tests' own apps itself:** `/usr/share/rouge/flatpak/confirmed`, a line for each app or family of them. `title` is then the source's name, if the image does not have the source. A product image with that file is refused (`os/files/product-absent`).
 
-## Reasons(id)
+### `reasons`
 
-Why an installed app wants what it wants, in its own words (D450): the section `[X-Rouge-Permissions]` of its package's metadata, which Flatpak elsewhere passes over. `rouge-permissions` asks it for its questions. It reads the machine only, and is quick.
+Why the app wants what it wants, in its own words (D450): the section `[X-Rouge-Permissions]` of its package's metadata, which Flatpak elsewhere passes over.
 
 ```ini
 [X-Rouge-Permissions]
@@ -378,16 +377,15 @@ microphone[fr]=Pour participer aux appels
 ```
 
 ```json
-{"parameters": {"reasons": [{"word": "microphone", "text": "Pour participer aux appels"}]}}
+{"reasons": [{"word": "microphone", "text": "Pour participer aux appels"}]}
 ```
 
 - **The words** are `files`, `notifications`, `microphone`, `camera` and `location`. Another one is passed over.
-- **The language** is the first of the person's that the package has, the region first (`pt_BR`, then `pt`), else the line without a language. The person's are read from their account's row.
-- **A line** is at most 120 characters, without control characters and those that turn the direction of writing. A bad line is passed over and never cut; the next one that would serve is taken.
+- **Left out** when the package gives none, or when it cannot be read.
+- **The language** is the first of the person's that the package has, the closest spelling first (`sr_RS@latin`, `sr@latin`, `sr_RS`, `sr`). English has its place in their order, and is the line without a language. That line also serves when there is none of theirs. The person's languages are read from their account's row.
+- **A line** is at most 120 characters. Control characters, those that turn the direction of writing and those that are not seen are taken out first. A line that is still too long, or has nothing left, is passed over and never cut; the next one that would serve is taken.
 - **It says nothing of what the app asks for:** a word that is not here may still be asked about. `asks` in `Access` has those.
 - **Nobody has checked it.** Never show it as the system's words.
-
-An app that is not installed gives `UnknownApp`.
 
 ## Permissions
 
@@ -621,7 +619,7 @@ All are `com.rougeos.Apps.<name>`, with empty parameters. The details are in the
 | `BadSignature` | Look, Refresh, a job | the source's list is not signed as it must be. Nothing was taken | that the source cannot be trusted now |
 | `UnknownSource` | Look, Refresh, Install, Update | not one of `List`'s `sources` | |
 | `SourceOff` | Look, Refresh, Install, Update | turned off or removed in this account | |
-| `UnknownApp` | Look, Access, About, Reasons, an install's job | Look, Install: the source has no such app for this kind of machine. Access, About, Reasons: the app is not installed | |
+| `UnknownApp` | Look, Access, About, an install's job | Look, Install: the source has no such app for this kind of machine. Access, About: the app is not installed | |
 | `InImage` | Look, Install, Update, Remove | the system carries the app, whichever copy runs. It is never installed anew: a newer build is an update, and `List` says if there is one. Update, Remove: the account has no copy of its own | |
 | `NoCatalogue` | Refresh | the source answers, but publishes no catalogue. `Look` still works for its apps, without a name | |
 | `NoRoom` | Refresh, SetUpdates, a job | the disk is full | |

@@ -81,7 +81,7 @@ method Shown(number: string) -> ()
 # What the person said, after Shown: before it the question is Gone here. A word
 # that is left out is a no, also one that the dialog does not know: the journal
 # then says which. The reply comes when the answer is kept: then take the question
-# down.
+# down. Failed: Watch says whether the question still stands.
 method Answer(number: string, answers: []Said) -> ()
 
 # The person closed it without an answer; after Shown too. first: the app does not
@@ -107,15 +107,16 @@ type Use (
   # "a program that calls itself ...". One line, at most 128 characters; it may be
   # empty. With `app`: empty.
   name: string,
-  # When the oldest recording that has this state now came to it, in whole
-  # seconds of the clock that runs through sleep (CLOCK_BOOTTIME). A second one
-  # that starts or ends does not change it.
+  # When the program came to this state, in whole seconds of the clock that runs
+  # through sleep (CLOCK_BOOTTIME). One recording more or less does not change it.
   since: int
 )
 
 # For the sign that says who records. With `more`, an answer at once and one at
-# each change, none left out. One entry for each program and word, by its
-# strongest state: open, then waiting, then refused. At most 64, the newest.
+# each change. A caller that reads slowly gets the newest list, and may miss some
+# that came between. One entry for each program and word, by its
+# strongest state: open, then waiting, then refused. At most 64: those that are
+# open, then the newest of the others.
 #
 # An empty list says that nobody records, and comes at once as any other does. A
 # connection that ends, also before the first answer, says that it is NOT KNOWN
@@ -125,7 +126,8 @@ type Use (
 # A program that opens a sound device itself, past the sound server, is not here.
 method Uses() -> (uses: []Use)
 
-# One recording, for Tell.
+# One recording, for Tell. The rule tells all that a program records at a time as
+# one, by the strongest state.
 type Recording (
   # The caller's own for it, until it ends.
   number: int,
@@ -141,10 +143,12 @@ type Recording (
 # (os/files/microphone). Many calls on one connection, each with `oneway` and
 # without an answer, for as long as the rule runs: one for each recording that
 # there is, then one without `use`, and from then on one at each change. The list
-# of Uses is known from the call without `use` until the connection ends.
+# of Uses is known from the call without `use` until the connection ends. What
+# waited then still counts as waiting for 5 seconds, for a rule that begins anew.
 #
 # One caller at a time: a new one takes the place of the old, which is closed. A
-# call that is not written as above ends the connection.
+# call that is not written as above ends the connection, and so does one that makes
+# more than 1,024 at once.
 method Tell(use: ?Recording) -> ()
 
 # An install of an app and the build of it.
@@ -186,6 +190,7 @@ error BadRequest ()
 # The question does not stand any more. Nothing was kept.
 error Gone ()
 
-# The answer could not be kept. The question still stands: say so, and let the
-# person press again.
+# The answer could not be kept. first and update: the question still stands: say so,
+# and let the person press again. alone: it goes, and comes again after 30 seconds
+# if the app still wants to record then.
 error Failed ()

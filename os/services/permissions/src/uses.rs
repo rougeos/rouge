@@ -2,7 +2,8 @@
 //! person's word. Nothing here reads a clock or a socket.
 
 use crate::messages::{Recording, State, Use};
-use std::collections::{BTreeMap, VecDeque};
+use rouge_peer::one_line;
+use std::collections::{BTreeMap, BTreeSet, VecDeque};
 use std::time::{Duration, Instant};
 
 /// How long a refused one is told.
@@ -14,10 +15,13 @@ pub const ASK_AFTER: Duration = Duration::from_millis(300);
 const MOST: usize = 64;
 /// How many lists are kept for a caller of Uses that is behind.
 const KEPT: usize = 64;
-/// As many recordings at once. The sound server takes 64 programs on each of
-/// its two sockets with 64 recordings each, so apps alone cannot reach it, and
-/// that many with the longest names fit in the unit's memory.
-const RECORDINGS: usize = 1 << 13;
+/// As many recordings at once: what the rule tells of when it begins fits into
+/// its 1 MiB with the longest names. It tells one for each program, and the
+/// sound server takes 64 programs on each of its two sockets.
+const RECORDINGS: usize = 1 << 10;
+/// How long a program still waits once nobody tells of it any more: a rule
+/// that begins anew has told of it again by then.
+const LOST: Duration = Duration::from_secs(5);
 
 /// A word, and the program that uses it: an app by its id, another one by
 /// what it calls itself.
@@ -50,21 +54,32 @@ pub struct Uses {
     /// Each list that was another than the one before it, with its number.
     lists: VecDeque<(u64, Vec<Use>)>,
     made: u64,
+    /// Those that waited when the last connection ended, and until when they
+    /// count.
+    lost: Option<(BTreeSet<Program>, Instant)>,
 }
 
 impl Uses {
     /// Another caller of Tell, in the place of the old one: nothing is known
     /// until it has told all. The answer is its own number.
-    pub fn begin(&mut self) -> u64 {
-        *self = Uses { tellers: self.tellers + 1, made: self.made, teller: Some(self.tellers + 1), ..Uses::default() };
+    pub fn begin(&mut self, now: Instant) -> u64 {
+        self.lose(now);
+        self.tellers += 1;
+        self.teller = Some(self.tellers);
         self.tellers
     }
 
     /// This caller is gone.
-    pub fn end(&mut self, teller: u64) {
+    pub fn end(&mut self, teller: u64, now: Instant) {
         if self.teller == Some(teller) {
-            *self = Uses { tellers: self.tellers, made: self.made, ..Uses::default() };
+            self.lose(now);
         }
+    }
+
+    fn lose(&mut self, now: Instant) {
+        let waited = || self.waiting().into_iter().map(|(p, _)| p).collect();
+        let lost = if self.is_known { Some((waited(), now + LOST)) } else { self.lost.take() };
+        *self = Uses { tellers: self.tellers, made: self.made, lost, ..Uses::default() };
     }
 
     /// What this caller says at this moment, `since` on the clock that is
@@ -75,10 +90,10 @@ impl Uses {
         }
         self.look(now);
         match recording {
-            None => self.is_known = true,
+            None => (self.is_known, self.lost) = (true, None),
             Some(Recording { number, state: None, .. }) => drop(self.recordings.remove(&number)),
             Some(Recording { number, state: Some(state), word, app, name }) => {
-                let name = if app.is_some() { String::new() } else { clean(&name.unwrap_or_default()) };
+                let name = if app.is_some() { String::new() } else { short(&name.unwrap_or_default()) };
                 let program = Program { word, app, name };
                 let is_same = self.recordings.get(&number).is_some_and(|(p, one)| *p == program && one.state == state);
                 if state == State::Refused {
@@ -114,8 +129,17 @@ impl Uses {
         }
         let mut all: Vec<_> = by_program.into_iter().collect();
         all.sort_by_key(|(_, one)| one.came);
+        // Too many: the oldest go, those that record last.
+        let mut over = all.len().saturating_sub(MOST);
+        for is_open in [false, true] {
+            all.retain(|(_, one)| {
+                let goes = over > 0 && (one.state == State::Open) == is_open;
+                over -= usize::from(goes);
+                !goes
+            });
+        }
         let list = |(p, one): &(&Program, &One)| Use { word: p.word.clone(), state: one.state, app: p.app.clone(), name: p.name.clone(), since: one.since };
-        let list: Vec<Use> = all[all.len().saturating_sub(MOST)..].iter().map(list).collect();
+        let list: Vec<Use> = all.iter().map(list).collect();
         if self.lists.back().is_none_or(|(_, last)| *last != list) {
             self.made += 1;
             self.lists.push_back((self.made, list));
@@ -157,17 +181,17 @@ impl Uses {
         all
     }
 
-    pub fn is_waiting(&self, program: &Program) -> bool {
+    /// Whether it waits for the person's word. That nobody tells of it any more
+    /// does not say that it stopped.
+    pub fn is_waiting(&self, program: &Program, now: Instant) -> bool {
         self.recordings.values().any(|(p, one)| p == program && one.state == State::Waiting)
+            || self.lost.as_ref().is_some_and(|(programs, until)| now < *until && programs.contains(program))
     }
 }
 
-/// A stranger's name as one short line. What is not seen, or turns the text
-/// around it, is taken out.
-fn clean(name: &str) -> String {
-    let is_out = |c: &char| matches!(c, '\u{200b}' | '\u{200e}' | '\u{200f}' | '\u{061c}' | '\u{202a}'..='\u{202e}' | '\u{2060}' | '\u{2066}'..='\u{2069}' | '\u{feff}');
-    let seen: String = name.chars().filter(|c| !is_out(c)).map(|c| if c.is_control() || c.is_whitespace() { ' ' } else { c }).collect();
-    seen.split(' ').filter(|w| !w.is_empty()).collect::<Vec<_>>().join(" ").chars().take(128).collect()
+/// A stranger's name as one short line.
+fn short(name: &str) -> String {
+    one_line(name).chars().take(128).collect::<String>().trim_end().into()
 }
 
 #[cfg(test)]
@@ -183,8 +207,9 @@ mod tests {
         /// One that knows that nobody records.
         fn new() -> T {
             let mut uses = Uses::default();
-            let teller = uses.begin();
-            let mut t = T(uses, Instant::now(), teller);
+            let now = Instant::now();
+            let teller = uses.begin(now);
+            let mut t = T(uses, now, teller);
             assert!(t.say(None, 0));
             t
         }
@@ -211,7 +236,7 @@ mod tests {
         let mut uses = Uses::default();
         let now = Instant::now();
         assert_eq!((uses.known(), uses.after(None, now)), (None, None));
-        let a = uses.begin();
+        let a = uses.begin(now);
         let one = Recording { number: 7, word: "microphone".into(), state: Some(Open), app: Some("a.b.C".into()), name: None };
         assert!(uses.tell(a, Some(one.clone()), now, 5));
         assert_eq!((uses.known(), uses.after(None, now)), (None, None));
@@ -219,15 +244,15 @@ mod tests {
         let (n, list) = uses.after(None, now).unwrap();
         assert_eq!((uses.known(), list.len(), uses.after(Some(n), now)), (Some(a), 1, None));
         // Another one takes its place, and has told nothing yet.
-        let b = uses.begin();
+        let b = uses.begin(now);
         assert_eq!((uses.known(), uses.after(None, now)), (None, None));
         assert!(!uses.tell(a, Some(one), now, 5));
         assert!(uses.tell(b, None, now, 5));
         // An empty list is a list.
         assert_eq!((uses.known(), uses.after(None, now)), (Some(b), Some((n + 1, vec![]))));
-        uses.end(a);
+        uses.end(a, now);
         assert_eq!(uses.known(), Some(b));
-        uses.end(b);
+        uses.end(b, now);
         assert_eq!((uses.known(), uses.after(None, now)), (None, None));
     }
 
@@ -302,14 +327,58 @@ mod tests {
     }
 
     #[test]
+    fn one_that_records_is_always_told() {
+        let mut t = T::new();
+        t.app(1, Some(Open), "a.b.C", 1);
+        for i in 0..100 {
+            t.app(100 + i, Some(Waiting), &format!("w.w.W{i}"), 2);
+            t.app(300 + i, Some(Refused), &format!("r.r.R{i}"), 3);
+        }
+        let list = t.list(4);
+        assert_eq!((list.len(), &list[0]), (64, &(Open, "a.b.C".into(), 1001)));
+        assert!(list[1..].iter().all(|one| one.0 == Refused), "and the newest of the others");
+    }
+
+    #[test]
+    fn one_recording_too_many() {
+        let mut t = T::new();
+        let mut say = |i: i64| t.0.tell(t.2, Some(Recording { number: i, word: "microphone".into(), state: Some(Open), app: None, name: None }), t.1, 0);
+        assert!((0..RECORDINGS as i64).all(&mut say));
+        assert!(!say(RECORDINGS as i64));
+    }
+
+    /// The rule began anew: that says nothing of who stopped.
+    #[test]
+    fn one_that_nobody_tells_of_still_waits() {
+        let mut t = T::new();
+        t.app(1, Some(Waiting), "a.b.C", 1);
+        t.app(2, Some(Waiting), "x.y.Z", 1);
+        let all: Vec<Program> = t.0.waiting().into_iter().map(|(p, _)| p).collect();
+        let (a, x, now) = (&all[0], &all[1], t.1);
+        let at = |s: u32| now + s * S;
+        t.0.end(t.2, at(10));
+        assert_eq!((t.0.waiting().len(), t.0.is_waiting(a, at(14)), t.0.is_waiting(a, at(15))), (0, true, false));
+        // The next one has told of one of the two, and not of all yet. A third
+        // is quicker.
+        t.2 = t.0.begin(at(11));
+        t.app(5, Some(Waiting), "a.b.C", 11);
+        assert!(t.0.is_waiting(a, at(14)) && t.0.is_waiting(x, at(14)));
+        t.2 = t.0.begin(at(12));
+        assert_eq!((t.0.is_waiting(a, at(14)), t.0.is_waiting(a, at(15))), (true, false), "it is not longer for that");
+        t.app(5, Some(Waiting), "a.b.C", 13);
+        t.say(None, 13);
+        assert!(t.0.is_waiting(a, at(100)) && !t.0.is_waiting(x, at(13)), "now it is known");
+    }
+
+    #[test]
     fn a_name_is_one_short_line() {
         let mut t = T::new();
         t.other(1, " My\u{202e}\n Recorder\u{7}\u{200b} ", 1);
         t.other(2, "My Recorder", 2);
         t.other(3, "", 3);
         assert_eq!(t.list(3), [(Open, "(My Recorder)".into(), 1001), (Open, "()".into(), 1003)]);
-        assert_eq!(clean(&"\u{e9}".repeat(500)).chars().count(), 128);
-        assert_eq!(clean("\u{2067}\u{feff}\t"), "");
+        assert_eq!(short(&"\u{e9}".repeat(500)).chars().count(), 128);
+        assert_eq!(short(&format!("{} b", "a".repeat(127))), "a".repeat(127));
         // Nobody asks about a program that has no name of its own.
         t.0.tell(t.2, Some(Recording { number: 9, word: "microphone".into(), state: Some(Waiting), app: None, name: None }), t.1, 0);
         assert_eq!(t.0.waiting(), []);
@@ -326,8 +395,8 @@ mod tests {
         assert_eq!((waiting.len(), of(0), of(1)), (2, ("a.b.C".into(), t.1 + S + 300 * MS), ("x.y.Z".into(), t.1 + 2 * S + 300 * MS)));
         let program = waiting[0].0.clone();
         t.app(2, None, "a.b.C", 4);
-        assert!(t.0.is_waiting(&program));
+        assert!(t.0.is_waiting(&program, t.1));
         t.app(3, Some(Open), "a.b.C", 5);
-        assert!(!t.0.is_waiting(&program));
+        assert!(!t.0.is_waiting(&program, t.1));
     }
 }

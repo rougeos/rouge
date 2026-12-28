@@ -6,7 +6,7 @@ use crate::names::{self, Listed, Names};
 use crate::{bus, changed, framework, languages, reasons, reserved, rules, settings};
 use crate::sources::{self, Folders, Source};
 use crate::open::{self, Running, Took};
-use crate::wire::{AboutAnswer, AccessAnswer, App, Ask, Brought, Can, Catalogue, ListAnswer, LookAnswer, Maker, Open, Or, Other, Place, Reason, ReasonsAnswer, SourceState};
+use crate::wire::{AboutAnswer, AccessAnswer, App, Ask, Brought, Can, Catalogue, ListAnswer, LookAnswer, Maker, Open, Or, Other, Place, Reason, SourceState};
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::os::unix::fs::MetadataExt;
 use std::path::{Path, PathBuf};
@@ -593,16 +593,9 @@ impl Apps {
             maker,
             publisher,
             running: open::now().is_ok_and(|all| all.iter().any(|r| r.id == id)),
+            // What cannot be read gives none, as an app that has none.
+            reasons: app.metadata().map(|m| reasons::of(&m, &languages::read_by_person(&self.person))).unwrap_or_default(),
         })
-    }
-
-    /// Why an installed app wants something, in the person's language. What
-    /// cannot be read gives no reason, as an app that has none.
-    pub fn reasons(&self, id: &str) -> Result<ReasonsAnswer, Reason> {
-        let (account, image) = (self.in_account()?, self.in_image());
-        let (app, _) = Self::installed(id, &account, &image)?;
-        let of = |metadata: Vec<u8>| reasons::of(&metadata, &languages::read_by_person(&self.person));
-        Ok(ReasonsAnswer { reasons: app.metadata().map(of).unwrap_or_default() })
     }
 
     pub fn access(&self, id: &str) -> Result<AccessAnswer, Reason> {

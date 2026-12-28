@@ -639,9 +639,8 @@ fn who_an_app_is_from() {
     let person = fresh("person").join("row");
     std::fs::write(&person, r#"{"version":1,"accounts":[{"own":true,"display_name":"Ann","language":"fr_CH.UTF-8"}]}"#).unwrap();
     let hers = Apps { person, ..apps.clone() };
-    assert_eq!(hers.reasons(EDITOR).unwrap().reasons, [crate::reasons::Why { word: "microphone".into(), text: "Pour parler".into() }]);
-    assert_eq!(hers.reasons("org.example.Sure").unwrap().reasons, []);
-    assert_eq!(hers.reasons("org.example.Lost").err(), Some(Reason::UnknownApp));
+    assert_eq!(hers.about(EDITOR).unwrap().reasons, [crate::reasons::Why { word: "microphone".into(), text: "Pour parler".into() }]);
+    assert_eq!(hers.about("org.example.Sure").unwrap().reasons, []);
 
     // A source of ours answers for its apps, as long as the account has it as
     // the image does.

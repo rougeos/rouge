@@ -47,6 +47,13 @@ const REPEAT: Duration = Duration::from_secs(7);
 /// An app that could not be asked about is looked at again after this.
 const PUT_OFF: Duration = Duration::from_secs(30);
 
+/// When an app was asked about alone, and from when on it may be again. Known
+/// for as long as PUT_OFF.
+struct Tried {
+    at: Instant,
+    again: Instant,
+}
+
 struct Service {
     questions: Mutex<Questions>,
     changed: Condvar,
@@ -59,6 +66,7 @@ struct Service {
     teller: Mutex<Option<(u64, UnixStream)>>,
     watchers: AtomicUsize,
     repeat: Duration,
+    put_off: Duration,
     /// Whose service this is.
     uid: u32,
 }
@@ -267,7 +275,13 @@ impl Service {
         } else {
             Err(Error::BadRequest)
         };
-        self.questions().saved(number, result.is_ok(), Instant::now());
+        let end = match (&result, &what) {
+            (Ok(()), _) => Some(End::Answered),
+            // Nobody waits at the screen for this one: it comes again later.
+            (Err(Error::Failed), For::Alone { .. }) => Some(End::Failed),
+            _ => None,
+        };
+        self.questions().saved(number, end, Instant::now());
         result
     }
 
@@ -345,7 +359,7 @@ impl Service {
                 End::Answered => Now::Go,
                 End::Closed if needed.is_first => Now::Closed,
                 End::Closed => Now::Go,
-                End::TakenBack => nobody(&needed),
+                End::TakenBack | End::Failed => nobody(&needed),
             });
         }
     }
@@ -382,7 +396,7 @@ impl Service {
         let Ok(end) = calls.s.try_clone() else { return };
         let mine = {
             let mut teller = self.teller.lock().unwrap_or_else(|e| e.into_inner());
-            let mine = self.uses().begin();
+            let mine = self.uses().begin(Instant::now());
             if let Some((_, old)) = teller.replace((mine, end)) {
                 let _ = old.shutdown(Shutdown::Both);
             }
@@ -401,7 +415,7 @@ impl Service {
             let Ok(call) = calls.next() else { break };
             said = messages::parse(&call);
         }
-        self.uses().end(mine);
+        self.uses().end(mine, Instant::now());
         self.told.notify_all();
         // The other half of its connection, with which it would seem open.
         self.teller.lock().unwrap_or_else(|e| e.into_inner()).take_if(|t| t.0 == mine);
@@ -436,25 +450,33 @@ impl Service {
     /// Asks about a word alone, for one app after the other that waits for it.
     /// Does not end.
     fn ask_alone(&self) {
-        let mut put_off = BTreeMap::new();
+        let mut tried = BTreeMap::new();
         loop {
-            let program = self.next_alone(&mut put_off);
-            if !self.alone(&program) {
-                put_off.insert(program, Instant::now() + PUT_OFF);
-            }
+            let program = self.next_alone(&mut tried);
+            let is_done = self.alone(&program);
+            let at = Instant::now();
+            tried.insert(program, Tried { at, again: if is_done { at } else { at + self.put_off } });
         }
     }
 
-    /// Waits until it is time to ask for an app.
-    fn next_alone(&self, put_off: &mut BTreeMap<Program, Instant>) -> Program {
+    /// Waits until it is time to ask for an app. Of several, one that was not
+    /// asked about yet comes first, then the one where that is longest ago.
+    fn next_alone(&self, tried: &mut BTreeMap<Program, Tried>) -> Program {
         let mut uses = self.uses();
         loop {
             let now = Instant::now();
-            put_off.retain(|_, until| now < *until);
-            let due = uses.waiting().into_iter().map(|(p, at)| (put_off.get(&p).map_or(at, |until| at.max(*until)), p)).min();
-            uses = match due {
-                Some((at, program)) if at <= now => return program,
-                Some((at, _)) => self.told.wait_timeout(uses, at - now).unwrap_or_else(|e| e.into_inner()).0,
+            let waiting = uses.waiting();
+            tried.retain(|_, t| now < t.at + self.put_off);
+            // Each with when it was asked about last, and when it may be now.
+            let due = waiting.iter().map(|(p, came)| match tried.get(p) {
+                Some(t) => (Some(t.at), t.again.max(*came), p),
+                None => (None, *came, p),
+            });
+            if let Some((.., program)) = due.clone().filter(|(_, at, _)| *at <= now).min() {
+                return program.clone();
+            }
+            uses = match due.map(|(_, at, _)| at).min() {
+                Some(at) => self.told.wait_timeout(uses, at - now).unwrap_or_else(|e| e.into_inner()).0,
                 None => self.told.wait(uses).unwrap_or_else(|e| e.into_inner()),
             };
         }
@@ -464,7 +486,7 @@ impl Service {
     /// ask now, or it is not known; not to be tried again at once.
     fn alone(&self, program: &Program) -> bool {
         let Some(app) = &program.app else { return false };
-        let mut is_there = || self.uses().is_waiting(program);
+        let mut is_there = || self.uses().is_waiting(program, Instant::now());
         let about = self.about(app, &mut is_there);
         loop {
             let answered = self.questions().answered_so_far();
@@ -519,6 +541,7 @@ fn begin() -> Result<std::io::Error, String> {
         teller: Mutex::default(),
         watchers: AtomicUsize::new(0),
         repeat: REPEAT,
+        put_off: PUT_OFF,
         uid: std::fs::metadata("/proc/self").map_err(text)?.uid(),
     };
     let service = Arc::new(service);

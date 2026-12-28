@@ -10,7 +10,7 @@ Varlink on `$XDG_RUNTIME_DIR/rouge-permissions/questions`, one call a connection
 | --- | --- | --- |
 | Our Flatpak, at a start (patch 0014, [os/docs/flatpak-ceiling.md](../../docs/flatpak-ceiling.md)) | `Start` | may this app start? |
 | The desktop's piece that draws the questions | `Watch`, `Shown`, `Answer`, `Close` | the one question to show now, and what became of it |
-| The rule beside the sound server ([os/files/microphone](../../files/microphone/README.md)) | `Tell` | each recording from the microphone, as it begins, changes and ends |
+| The rule beside the sound server ([os/files/microphone](../../files/microphone/README.md)) | `Tell` | each program that records from the microphone, as that begins, changes and ends |
 | The desktop's sign | `Uses` | who records now, who waits for an answer, who was refused |
 
 The desktop does not draw the questions yet, and no image has the ceiling's `ask` lines that make Flatpak call.
@@ -31,7 +31,7 @@ The desktop does not draw the questions yet, and no image has the ceiling's `ask
 
 - **What is asked:** each word that the app declares and that has no answer yet. An answer counts only for the install that it names: the first start of an install asks for everything.
 - **A risk is asked about too, once.** An app that declares nothing, and that nobody confirmed or whose source is not known, has a question without a switch at its first start.
-- **Where a switch starts:** on when the app is ours or its source confirmed who publishes it, else off.
+- **Where a switch starts:** on when the app is ours or its source confirmed who publishes it, else off. The microphone's starts off always.
 - **A word that the dialog leaves out is a no.** The journal then says which word, since it may be one that the dialog does not know.
 - **Two starts of one app** share a question, when they ask for the same and are of the same build. When one is answered, every other question about that app is looked at again: there may be nothing left to ask.
 - **Questions come one after the other.** Each has its own 10 seconds from when it is its turn, and 10 again when another dialog takes the place of the old. One that waits its turn is taken back after 2 minutes, and so is one that is never shown while dialogs come and go. With no dialog at all no start waits longer than 10 seconds.
@@ -45,16 +45,19 @@ An app wants to record, and the person has not said the last word on its microph
 
 - **When it comes.** Once the app has waited 300 ms, so that a look at the sound devices asks nothing. The app hears silence meanwhile, and nothing about it waits: no start, no call.
 - **One word, once.** Its switch starts off, for our own apps too. The answer is kept as the last word (`rouge-answers`' `alone`), also when the person closes the question: that is a no. After it only Settings changes it.
-- **Why** is the app's own line, if its package has one (D450; `rouge-apps`' `Reasons`).
+- **Why** is the app's own line, if its package has one (D450; `reasons` in `rouge-apps`' `About`).
 - **How long it stands.** As long as the app goes on recording. It has no limit of 2 minutes: behind a locked screen it keeps its place and its number, and lets others go first.
-- **When it cannot be put** (`rouge-answers` does not say what was answered, or does not keep it), it is tried again after 30 seconds, if the app still records.
+- **One at a time.** When one ends, an app that was not asked about yet comes before one that was, whether the person saw that question or not.
+- **When it cannot be put or kept** (`rouge-answers` does not say what was answered, or does not keep the answer), it goes, and is tried again after 30 seconds, if the app still records.
+- **When the rule begins anew,** nobody says for a moment who waits. A question that stands stays for 5 seconds, and longer if the app is told of again.
 - **Not for** a program outside a sandbox, nor for one whose app cannot be named: there is nobody to keep an answer for.
 
 ## Who records now: `Tell` and `Uses`
 
-The rule tells of each recording on one connection that stays open. `Uses` makes one entry of them for each program and word, by its strongest state, and gives the list again at each change.
+The rule tells of each program that records, on one connection that stays open. `Uses` has one entry for each program and word, by its strongest state, and gives the list again at each change.
 
-- **Every change is told,** also a recording of a few milliseconds: the last 64 lists are kept for a caller that is slower.
+- **Every change is told,** also a recording of a few milliseconds. The last 64 lists are kept for a caller that is slower; one that is further behind gets the newest, and misses some between.
+- **One that records is never left out** for others that wait or were refused. The list has 64.
 - **A connection that ends means "not known",** on both sides. Without the rule's connection `Uses` answers nothing, and an open one is closed.
 - **`refused` is told for 10 seconds.**
 - **A name is what the program says of itself.** It is cut to 128 characters, on one line, without control characters and those that turn the direction of writing.
@@ -66,10 +69,10 @@ The rule tells of each recording on one connection that stays open. `Uses` makes
 - **What it cannot tell.** The desktop from another unsandboxed program of the person. Such a program can take the dialog's place, or answer. It already has what a yes gives.
 - **What `Uses` is worth.** It is as true as its source: a program of the person can take the rule's place and tell of recordings that are not there, or of none. It opens nothing: the rule reads the answers from `rouge-answers` itself. An app in a sandbox can do neither.
 - **What an app can do.** Choose its own name, and the words it declares. The name is marked as the app's own (`name_from`) when the source's signed catalogue has none. Who publishes it comes from that catalogue alone, never from the app.
-- **What it reads that others control.** One call of at most 4,096 bytes within 10 s, into its type; the replies of the two services, at most 64 KiB. An app's id is held to Flatpak's rule, and an install and a build to the one of `rouge-answers`. `Tell` is held to 8,192 recordings at once, more than apps can reach through the sound server, and each of its calls to the same 4,096 bytes; a call that is not as the interface says ends the connection.
+- **What it reads that others control.** One call of at most 4,096 bytes within 10 s, into its type; the replies of the two services, at most 64 KiB. An app's id is held to Flatpak's rule, and an install and a build to the one of `rouge-answers`. `Tell` is held to 1,024 recordings at once, far more than there can be programs at the sound server, and each of its calls to the same 4,096 bytes; a call that is not as the interface says ends the connection.
 - **Too many callers.** 24 connections, of them 16 starts and 3 `Uses`, on 48 threads made at the start. One more is closed without an answer, and Flatpak tries again for 10 seconds. The two services that it asks may be full too: it tries again for 5 seconds, and the start that waits is told so meanwhile and may leave. A program of the person that holds them all keeps questions from being asked: apps then start with less, or not at all.
 - **When it fails** an app gets less. It says `go` only when there is nothing to ask, when the answer is kept, or for an app that then gets what it had. What an app gets is what `rouge-answers` says after that.
 
 ## Tests
 
-The unit tests run in the element's build, with a `rouge-answers` and a `rouge-apps` that the tests play. On the image: part `RP` of the accounts test (`os/tests/permissions-guest.py`), with our Flatpak, the two real services, a small signed repository, a dialog that the test plays, and a ceiling with the `ask` lines. And integrity test G34 (`os/tests/microphone-guest.py`), with the sound servers and a made-up microphone.
+The unit tests run in the element's build, with a `rouge-answers` and a `rouge-apps` that the tests play. On the image: part `RP` of the accounts test (`os/tests/permissions-guest.py`), with our Flatpak, the two real services, a small signed repository, a dialog that the test plays, and a ceiling with the `ask` lines. And integrity test G39 (`os/tests/microphone-guest.py`), with the sound servers and a made-up microphone.

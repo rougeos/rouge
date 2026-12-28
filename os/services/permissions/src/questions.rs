@@ -23,6 +23,8 @@ pub enum End {
     Closed,
     /// It did not come on the screen.
     TakenBack,
+    /// What was said could not be kept: one for a word alone comes again later.
+    Failed,
 }
 
 /// What a question is put for.
@@ -234,23 +236,24 @@ impl Questions {
     }
 
     /// The person answered: what it is for, and the question. It stands
-    /// still while the answer is kept, and `saved` says how that went.
+    /// still while the answer is kept, and `saved` says what came of it: its
+    /// end, or none, and it is to be answered again.
     pub fn answered(&mut self, number: &str, now: Instant) -> Option<(For, Question)> {
         let e = self.standing(number, now).filter(|e| e.shown.is_some())?;
         e.is_saving = true;
         Some((e.what.clone(), e.question.clone()))
     }
 
-    pub fn saved(&mut self, number: &str, is_kept: bool, now: Instant) {
+    pub fn saved(&mut self, number: &str, end: Option<End>, now: Instant) {
         self.look(now);
-        let Some(e) = self.line.iter_mut().find(|e| e.question.number == number) else { return };
+        let Some(e) = self.line.iter_mut().find(|e| e.question.number == number && e.is_saving) else { return };
         e.is_saving = false;
-        if is_kept {
-            e.end = Some(End::Answered);
+        e.end = end;
+        if end == Some(End::Answered) {
             let app = e.what.app().to_string();
             self.answered += 1;
             self.line.iter_mut().filter(|e| e.end.is_none() && e.what.app() == app).for_each(|e| e.end = Some(End::Overtaken));
-        } else if e.shown.is_none() {
+        } else if end.is_none() && e.shown.is_none() {
             // Another dialog came meanwhile, and hears of it only now.
             e.turn = Some(now);
         }
@@ -315,7 +318,7 @@ mod tests {
         fn answer(&mut self, number: &str, s: u32) -> bool {
             let now = self.at(s);
             let stood = self.0.answered(number, now).is_some();
-            self.0.saved(number, stood, now);
+            self.0.saved(number, stood.then_some(End::Answered), now);
             stood
         }
         fn leave(&mut self, number: &str, s: u32) {
@@ -470,7 +473,7 @@ mod tests {
         t.leave(&b, 71);
         assert_eq!(t.current(200), Some(b.clone()));
         let now = t.at(200);
-        t.0.saved(&b, true, now);
+        t.0.saved(&b, Some(End::Answered), now);
         assert_eq!(t.current(200), None);
         assert!(t.0.line.is_empty());
     }
@@ -483,7 +486,7 @@ mod tests {
         t.shown(&a, 1);
         let now = t.at(300);
         assert!(t.0.answered(&a, now).is_some());
-        t.0.saved(&a, false, now);
+        t.0.saved(&a, None, now);
         assert_eq!((t.end(&a, 400), t.current(400)), (None, Some(a.clone())));
         // Another dialog comes while it is being kept: there is nothing for it
         // to show, unless that fails.
@@ -493,7 +496,7 @@ mod tests {
         t.watch(402);
         assert_eq!((t.current(420), t.end(&a, 420)), (None, None));
         let now = t.at(420);
-        t.0.saved(&a, false, now);
+        t.0.saved(&a, None, now);
         assert_eq!((t.current(429), t.end(&a, 429)), (Some(a.clone()), None));
         assert!(!t.answer(&a, 429) && t.shown(&a, 429) && t.answer(&a, 500));
         // The other dialog has ten seconds for it, however long it stands.
@@ -507,7 +510,7 @@ mod tests {
         assert!(t.0.answered(&a, now).is_some());
         t.watch(717);
         let now = t.at(719);
-        t.0.saved(&a, false, now);
+        t.0.saved(&a, None, now);
         assert_eq!((t.current(728), t.end(&a, 728), t.end(&a, 729)), (Some(a.clone()), None, Some(End::TakenBack)));
     }
 
@@ -558,7 +561,7 @@ mod tests {
         let now = t.at(119);
         assert!(t.0.answered(&a, now).is_some());
         let now = t.at(120);
-        t.0.saved(&a, true, now);
+        t.0.saved(&a, Some(End::Answered), now);
         assert_eq!((t.end(&a, 120), t.end(&b, 120)), (Some(End::Answered), Some(End::TakenBack)));
     }
 
@@ -583,15 +586,17 @@ mod tests {
         assert_eq!((t.0.alone(&b), t.current(1009), t.current(1010)), (None, Some(a.clone()), Some(b.clone())));
         assert_eq!((t.current(1019), t.current(1020), t.end(&b, 1020)), (Some(b.clone()), Some(a.clone()), Some(End::TakenBack)));
         t.leave(&b, 1020);
-        // Two of them take turns.
-        let c = alone(&mut t, "a.b.C", 1021);
-        assert_eq!((t.current(1030), t.current(1040), t.current(1050)), (Some(c.clone()), Some(a.clone()), Some(c.clone())));
-        // On the screen it stays, and the answer about one leaves the other.
-        assert!(t.shown(&c, 1050) && !t.shown(&a, 1051));
-        assert!(t.answer(&c, 5000));
-        assert_eq!((t.end(&c, 5000), t.end(&a, 5000), t.current(5000)), (Some(End::Answered), None, Some(a.clone())));
+        // On the screen it stays. An answer that cannot be kept ends it.
+        assert!(t.shown(&a, 1021));
+        let now = t.at(5000);
+        assert!(t.0.answered(&a, now).is_some());
+        t.0.saved(&a, Some(End::Failed), now);
+        assert_eq!((t.end(&a, 5000), t.current(5000), t.0.answered_so_far()), (Some(End::Failed), None, 0));
         // It goes with the last that wants it.
         t.leave(&a, 5001);
-        assert_eq!(t.current(5001), None);
+        let a = alone(&mut t, "a.b.A", 5030);
+        assert_eq!(t.current(5030), Some(a.clone()));
+        t.leave(&a, 5031);
+        assert_eq!(t.current(5031), None);
     }
 }

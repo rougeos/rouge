@@ -96,6 +96,7 @@ mod rule;
 mod secret;
 mod serve;
 mod sys;
+mod text;
 mod wire;
 
 pub mod session;
@@ -103,6 +104,7 @@ pub mod state;
 
 pub use secret::{read_secret, Secret, SecretMemory};
 pub use serve::{listen_activated, listen_activated_named, serve};
+pub use text::one_line;
 pub use wire::{read_message, write_message, ReadError, Slot, Slots};
 
 use std::fmt;

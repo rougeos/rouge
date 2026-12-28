@@ -57,7 +57,7 @@ pub struct About {
     pub publisher: Option<String>,
     pub running: bool,
     /// Why the app wants something, in its own words.
-    #[serde(skip)]
+    #[serde(default)]
     pub reasons: Vec<Reason>,
 }
 
@@ -96,16 +96,10 @@ impl Others {
         }
     }
 
-    /// Who an app is from, and why it wants what it wants: without the second
-    /// a question has no reason.
+    /// Who an app is from, and why it wants what it wants.
     pub fn about(&self, app: &str, go_on: While) -> Result<About, String> {
         let said = call(&self.apps, "com.rougeos.Apps.About", &json!({"id": app}), APPS_TIME, go_on)?;
-        let mut about = About::deserialize(said).map_err(|e| format!("rouge-apps: {e}"))?;
-        match call(&self.apps, "com.rougeos.Apps.Reasons", &json!({"id": app}), ANSWERS_TIME, go_on) {
-            Ok(mut said) => about.reasons = Deserialize::deserialize(said["reasons"].take()).unwrap_or_default(),
-            Err(e) => rouge_peer::log!("rouge-permissions: {app}: its reasons are not known: {e}"),
-        }
-        Ok(about)
+        About::deserialize(said).map_err(|e| format!("rouge-apps: {e}"))
     }
 }
 

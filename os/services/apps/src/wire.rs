@@ -53,7 +53,6 @@ pub enum Call {
     Look { id: String, source: String },
     Access { id: String },
     About { id: String },
-    Reasons { id: String },
     Refresh { source: String, more: bool },
     Change(Ask),
     Cancel { job: String },
@@ -215,7 +214,6 @@ fn call(method: &str, frame: &Frame) -> Result<Call, BadCall> {
         "Look" => object::<AppOfSource>(parameters).and_then(|p| Ok(Call::Look { id: id(p.id)?, source: source(p.source)? })),
         "Access" => object::<OneApp>(parameters).and_then(|p| Ok(Call::Access { id: id(p.id)? })),
         "About" => object::<OneApp>(parameters).and_then(|p| Ok(Call::About { id: id(p.id)? })),
-        "Reasons" => object::<OneApp>(parameters).and_then(|p| Ok(Call::Reasons { id: id(p.id)? })),
         "Refresh" => object::<OneSource>(parameters).and_then(|p| Ok(Call::Refresh { source: source(p.source)?, more: frame.more == Some(true) })),
         "Install" => object::<OneBuild>(parameters).and_then(|p| {
             let commit = if is_commit(&p.commit) { Ok(p.commit) } else { Err(BadCall::Malformed) };
@@ -572,6 +570,8 @@ pub struct AboutAnswer {
     pub maker: Maker,
     pub publisher: Option<String>,
     pub running: bool,
+    /// Why it wants what it wants, in its own words.
+    pub reasons: Vec<Why>,
 }
 
 impl Serialize for AboutAnswer {
@@ -590,14 +590,11 @@ impl Serialize for AboutAnswer {
             m.serialize_entry("publisher", publisher)?;
         }
         m.serialize_entry("running", &self.running)?;
+        if !self.reasons.is_empty() {
+            m.serialize_entry("reasons", &self.reasons)?;
+        }
         m.end()
     }
-}
-
-/// Why an app wants what it wants, in its own words.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
-pub struct ReasonsAnswer {
-    pub reasons: Vec<Why>,
 }
 
 /// How far a refresh is.
@@ -962,7 +959,7 @@ mod tests {
         let what = |name: &str| Permission { kind: PermissionKind::Device, name: name.into(), level: None, only_if: vec![] };
         let folder = Permission { kind: PermissionKind::Folder, level: Some("read".into()), only_if: vec!["has-wayland".into()], ..what("~/x") };
         let gets = vec![Given { what: folder, from: From::Image, asked: false }];
-        let about = AboutAnswer { id: "a".into(), name: Ok("A".into()), is_listed: false, source: "s".into(), title: Err("unknown-source"), maker: Maker::NotConfirmed, publisher: None, running: false };
+        let about = AboutAnswer { id: "a".into(), name: Ok("A".into()), is_listed: false, source: "s".into(), title: Err("unknown-source"), maker: Maker::NotConfirmed, publisher: None, running: false, reasons: vec![] };
         assert_eq!(
             text(answer(&about, false).unwrap()),
             r#"{"parameters":{"id":"a","name":"A","name_from":"app","source":"s","title_missing":"unknown-source","maker":"not_confirmed","running":false}}"#
@@ -1164,7 +1161,6 @@ mod tests {
             asks: if is_given { Ok(vec!["files".into()]) } else { Err("not-readable") },
         };
         let why = || Why { word: "camera".into(), text: "To film".into() };
-        let reasons = || ReasonsAnswer { reasons: vec![why()] };
         let about = |is_given: bool| AboutAnswer {
             id: "a".into(),
             name: if is_given { Ok("A".into()) } else { Err("not-given") },
@@ -1174,6 +1170,7 @@ mod tests {
             maker: Maker::Confirmed,
             publisher: is_given.then(|| "a.b".into()),
             running: true,
+            reasons: is_given.then(why).into_iter().collect(),
         };
         let steps = [Step::Waiting, Step::Asking, Step::Fetching { percent: 1 }, Step::Done { changed: true }];
 
@@ -1192,7 +1189,6 @@ mod tests {
         code.insert("Access>".into(), seen(&[json(&access(true)), json(&access(false))]));
         code.insert("Why".into(), seen(&[json(&why())]));
         code.insert("About>".into(), seen(&[json(&about(true)), json(&about(false))]));
-        code.insert("Reasons>".into(), seen(&[json(&reasons())]));
         code.insert("Refresh>".into(), seen(&steps.map(|s| json(&s))));
         code.insert("Other".into(), seen(&[json(&other(true)), json(&other(false))]));
         code.insert("Open".into(), seen(&[json(&open(true)), json(&open(false))]));
@@ -1205,12 +1201,11 @@ mod tests {
             code.insert(method.into(), seen(&[json(&Started { job: "1".into() })]));
         }
         code.insert("Cancel>".into(), seen(&[json(&Empty {})]));
-        let calls: [(&str, &[&str]); 14] = [
+        let calls: [(&str, &[&str]); 13] = [
             ("List", &[]),
             ("Look", &["id", "source"]),
             ("Access", &["id"]),
             ("About", &["id"]),
-            ("Reasons", &["id"]),
             ("Refresh", &["source"]),
             ("Install", &["id", "source", "commit"]),
             ("Update", &["id", "installations?"]),
@@ -1244,7 +1239,6 @@ mod tests {
                 Call::Look { .. } => "Look",
                 Call::Access { .. } => "Access",
                 Call::About { .. } => "About",
-                Call::Reasons { .. } => "Reasons",
                 Call::Refresh { .. } => "Refresh",
                 Call::Change(Ask::Install { .. }) => "Install",
                 Call::Change(Ask::Update { .. }) => "Update",

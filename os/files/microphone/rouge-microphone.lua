@@ -7,8 +7,11 @@
 -- - no last word yet: it sees one microphone, which gives silence. The person
 --   is asked while it records, and with the yes it goes on with the real one.
 -- What the computer plays, and what another program plays or records, is not
--- given, whatever the answer (D452). Playing goes on in every case.
--- Integrity test G34.
+-- given, whatever the answer (D452): in place of the first an app gets silence.
+-- Playing goes on in every case.
+--
+-- It is held in three places: what an app sees, where its recording goes, and
+-- every link that there is, whoever made it. Integrity test G39.
 
 cutils = require ("common-utils")
 futils = require ("filter-utils")
@@ -17,10 +20,12 @@ log = Log.open_topic ("s-rouge-microphone")
 service = Plugin.find ("rouge-local-call")
 files = Plugin.find ("file-monitor-api")
 
-STAND_IN = "rouge-microphone-stand-in"
-RUN = os.getenv ("XDG_RUNTIME_DIR")
+-- Two sources that give silence (60-rouge-stand-in.conf): the microphone that
+-- an app is shown, and the one in place of what the computer plays.
+STAND_IN, SILENCE = "rouge-microphone-stand-in", "rouge-microphone-silence"
+RUN = os.getenv ("XDG_RUNTIME_DIR") or ""
 CHANGES = "/run/rouge/answers"
-OWN_FILE = CHANGES .. "/" .. RUN:match ("([^/]+)/*$") .. ".json"
+OWN_FILE = CHANGES .. "/" .. (RUN:match ("([^/]+)/*$") or "none") .. ".json"
 ANSWERS = "/run/rouge-answers/answers"
 QUESTIONS = RUN .. "/rouge-permissions/questions"
 -- Seconds that the answers have to come in.
@@ -32,27 +37,63 @@ function call (method, parameters, is_oneway)
   return Json.Object (message):get_data ()
 end
 
+function after (time, action)
+  Core.timeout_add (time, function () action () return false end)
+end
+
 -- Called again after 1 second, then 2, 4 and so on, at most a minute.
 function later (wait, action)
-  Core.timeout_add (wait, function () action () return false end)
+  after (wait, action)
   return math.min (wait * 2, 60000)
 end
+
+-- What there is ------------------------------------------------------------
+
+clients, nodes = {}, {}  -- each by its number, as PipeWire has it ("bound-id")
+links = {}  -- a link's number: { link, from and to: its nodes' numbers, is_open }
 
 -- The app's id; "" for one in a sandbox that cannot be named; nil for a program
 -- outside a sandbox, and for the portal's connections (rouge-portal-connections.lua).
 function app_of (client)
-  if client == nil then return "" end
   if cutils.get_client_access (client.properties) ~= "flatpak" then return nil end
   local id = client:get_property ("pipewire.access.portal.app_id") or ""
   return id:match ("^[%w_.-]+$") and id or ""
 end
 
-clients_om = ObjectManager { Interest { type = "client" } }
-clients_om:activate ()
-
 function client_of (node)
-  local id = node:get_property ("client.id")
-  return id and clients_om:lookup { Constraint { "bound-id", "=", id, type = "gobject" } }
+  return clients [tonumber (node:get_property ("client.id"))]
+end
+
+-- Whose a node is, as app_of has it. One without a client is the sound server's
+-- own. While its client is not known it is nobody's, who gets nothing.
+function owner_of (node)
+  if node:get_property ("client.id") == nil then return nil end
+  local client = client_of (node)
+  if client then return app_of (client) end
+  return ""
+end
+
+function is_silent (node)
+  local name = node:get_property ("node.name")
+  -- Ours have no client: the sound server makes them itself.
+  return (name == STAND_IN or name == SILENCE) and node:get_property ("client.id") == nil
+end
+
+-- A filter is what it takes: a microphone if one of its inputs has one. Where
+-- they have nothing yet, its class says it, as for a device.
+function is_microphone (node, depth)
+  local class = node:get_property ("media.class") or ""
+  if is_silent (node) or class:match ("^Audio/Sink") then return false end
+  local group = node:get_property ("node.link-group")
+  local takes = false
+  for _, l in pairs (group and links or {}) do
+    local from, to = nodes [l.from], nodes [l.to]
+    if from and to and l.to ~= node ["bound-id"] and to:get_property ("node.link-group") == group then
+      takes = true
+      if (depth or 0) < 8 and is_microphone (from, (depth or 0) + 1) then return true end
+    end
+  end
+  return not takes and (class == "Audio/Duplex" or class:match ("^Audio/Source") ~= nil)
 end
 
 -- What the person said ----------------------------------------------------
@@ -83,13 +124,23 @@ function understand (text)
   return new
 end
 
-reading, again = nil, false
-is_new = false  -- a change was told of since the last reading that counted
+reading, begun = nil, 0  -- the call, and what was wanted when it began
+wanted = 0   -- how often there was a reason to read
+changed = 0  -- the last of them that was a change
+covered = 0  -- what the last reading that counted has seen
 read_wait, is_later = 1000, false
 
+-- Everything that depends on the answers, once more.
+function apply (new)
+  answers = new
+  for _, l in pairs (links) do judge (l) end
+  show_again ()
+  rescan ()
+end
+
 function read ()
-  again = reading ~= nil
   if not reading then
+    begun = wanted
     reading = service:call ("call", ANSWERS, READ_TIME)
     service:call ("say", reading, call ("com.rougeos.Answers.Read", {}))
   end
@@ -98,127 +149,277 @@ end
 function heard (text)
   service:call ("leave", reading)
   reading = nil
-  if again then return read () end
+  -- From before the last change, maybe.
+  if begun < wanted then return read () end
   local ok, new = pcall (understand, text)
   if ok then
-    answers, is_new, read_wait = new, false, 1000
-  else
-    -- No answer at all, and nothing says that one changed: what was read
-    -- counts on. Everything else is a no.
-    if text ~= "" or is_new then answers = nil end
-    log:warning ("the person's answers cannot be read: " .. (text == "" and "no answer" or tostring (new)))
-    if not is_later then
-      is_later = true
-      read_wait = later (read_wait, function () is_later = false read () end)
-    end
+    covered, read_wait = begun, 1000
+    return apply (new)
   end
-  apps_pm:update_permissions ()
-  -- Twice: with PipeWire 1.6.11 the first is not enough; 1.6.12 needs one.
-  apps_pm:update_permissions ()
-  -- Not there yet at the start: then nothing is connected either.
-  local events = Plugin.find ("standard-event-source")
-  if events then events:call ("schedule-rescan", "linking") end
+  log:warning ("the person's answers cannot be read: " .. (text == "" and "no answer" or tostring (new)))
+  -- No answer at all, and nothing says that one changed: what was read counts
+  -- on. Everything else is a no.
+  if text ~= "" or covered < changed then apply (nil) end
+  if not is_later then
+    is_later = true
+    read_wait = later (read_wait, function () is_later = false want () end)
+  end
+end
+
+function want (is_change)
+  -- Without its changes no answer counts.
+  if not is_watched then return end
+  wanted = wanted + 1
+  if is_change then
+    changed = wanted
+    local mine = wanted
+    -- From this change on, whatever comes after it.
+    after (READ_TIME * 1000, function () if covered < mine and answers then apply (nil) end end)
+  end
+  read ()
+end
+
+-- Watched first, then read: no change is missed between the two.
+is_watched, watch_wait = false, 1000
+function watch ()
+  is_watched = GLib.access (CHANGES, "x") and files:call ("add-watch", CHANGES, "m")
+  if is_watched then return want () end
+  log:warning ("changes of the person's answers cannot be seen")
+  watch_wait = later (watch_wait, watch)
 end
 
 -- Who records -------------------------------------------------------------
 
--- rouge-permissions hears of each recording from a microphone, as long as it
--- lasts: it asks the person, and has the list for the sign on the screen.
-recordings = {}  -- a node's id: { state, app or nil, name }
+-- rouge-permissions hears of each program that records from a microphone, for
+-- as long as it does: it asks the person, and has the list for the sign on the
+-- screen. All recordings of a program are told as one, by the strongest state.
+STATES = { "open", "waiting", "refused" }
+asked = {}       -- a node's number: "waiting" or "refused"
+opens = {}       -- a node's number: how many links it has from a microphone
+recordings = {}  -- a node's number: { state, program }
+programs = {}    -- a program's key: { key, number, state, app, name, and how many recordings each state has }
+last = 0
 teller, tell_wait = nil, 1000
 
-function say (id)
+function say (program)
   local parameters = {}
-  if id then
-    local r = recordings [id]
-    local use = { number = id, word = "microphone" }
-    if r then
-      use.state, use.app = r.state, r.app
-      use.name = r.name:sub (1, 512)
-    end
-    parameters.use = Json.Object (use)
+  if program then
+    parameters.use = Json.Object {
+      number = program.number, word = "microphone",
+      state = program.state, app = program.app, name = program.name,
+    }
   end
   service:call ("say", teller, call ("com.rougeos.Permissions.Tell", parameters, true))
 end
 
--- open, waiting or refused; nil: it ended, or is none of the microphone.
-function tell (node, state, app)
-  local id = node.id
-  local was = recordings [id]
-  if state == (was and was.state) then return end
-  local client = state and client_of (node)
-  recordings [id] = state and {
-    state = state,
-    app = app ~= "" and app or nil,
-    name = client and client:get_property ("application.name") or "",
-  }
-  if teller then say (id) end
+function program_of (node)
+  local app, client = owner_of (node), client_of (node)
+  local key = app or "client " .. client ["bound-id"]
+  if not programs [key] then
+    last = last + 1
+    programs [key] = { key = key, number = last, open = 0, waiting = 0, refused = 0, app = app ~= "" and app or nil }
+    -- What it calls itself, as short as the longest list needs it.
+    if not programs [key].app then
+      programs [key].name = (client and client:get_property ("application.name") or ""):gsub ("%c", " "):sub (1, 256)
+    end
+  end
+  return programs [key]
+end
+
+-- Looks at a node again, and tells what became of its program.
+function look (id)
+  local node, r = nodes [id], recordings [id]
+  local state = nil
+  if node then
+    state = (opens [id] or 0) > 0 and "open" or owner_of (node) and asked [id] or nil
+  end
+  if state == (r and r.state) then return end
+  local program = r and r.program or program_of (node)
+  if r then program [r.state] = program [r.state] - 1 end
+  if state then program [state] = program [state] + 1 end
+  recordings [id] = state and { state = state, program = program }
+
+  local strongest = nil
+  for _, s in ipairs (STATES) do
+    if program [s] > 0 then strongest = s break end
+  end
+  if strongest ~= program.state then
+    program.state = strongest
+    if teller then say (program) end
+  end
+  if not strongest then programs [program.key] = nil end
+end
+
+function ask (id, state)
+  asked [id] = state
+  look (id)
 end
 
 function begin_telling ()
   teller = service:call ("call", QUESTIONS, 0)
-  for id in pairs (recordings) do say (id) end
+  for _, program in pairs (programs) do say (program) end
   -- That is all.
   say (nil)
+  -- One that holds is as good as the first.
+  local mine = teller
+  after (5000, function () if teller == mine then tell_wait = 1000 end end)
 end
 
-streams_om = ObjectManager {
-  Interest { type = "node", Constraint { "media.class", "=", "Stream/Input/Audio" } }
-}
-streams_om:connect ("object-removed", function (_, node) tell (node, nil) end)
-streams_om:activate ()
+-- Every link ---------------------------------------------------------------
 
--- A program outside a sandbox may be connected by hand, so for those the
--- connection itself counts.
-nodes_om = ObjectManager { Interest { type = "node" } }
-nodes_om:activate ()
-links = {}  -- a link's id: the node that records
-links_om = ObjectManager { Interest { type = "link" } }
-links_om:connect ("object-added", function (_, link)
-  local function node (key)
-    return nodes_om:lookup { Constraint { "bound-id", "=", link.properties [key], type = "gobject" } }
+function events ()
+  -- Not there yet at the start: then nothing is connected either.
+  return Plugin.find ("standard-event-source")
+end
+
+function rescan ()
+  local source = events ()
+  if source then source:call ("schedule-rescan", "linking") end
+end
+
+-- Takes down a link that the session manager made, so that it chooses again,
+-- also for a recording that asks to stay where it is.
+function unlink (si, si_link)
+  local flags = lutils:get_flags (si.id)
+  flags.peer_id = nil
+  if cutils.parseBool (si.properties ["node.dont-reconnect"]) then flags.was_handled = nil end
+  si_link:remove ()
+end
+
+function take_down (l)
+  local source = events ()
+  local items = source and source:call ("get-object-manager", "session-item")
+  local function item (id)
+    return items and items:lookup { type = "SiLinkable", Constraint { "node.id", "=", tostring (id) } }
   end
-  local from, to = node ("link.output.node"), node ("link.input.node")
-  local client = to and client_of (to)
-  if client and app_of (client) == nil and not client:get_property ("wireplumber.daemon") and is_microphone (from) then
-    links [link.id] = to
-    tell (to, "open")
+  local si, other = item (l.to), item (l.from)
+  local si_link = si and other and lutils.lookupLink (si.id, other.id)
+  if si_link then unlink (si, si_link) else l.link:request_destroy () end
+  rescan ()
+end
+
+-- `state`: of an app that has it no more.
+function set_open (l, is_open, state)
+  if l.is_open == is_open then return end
+  l.is_open = is_open
+  opens [l.to] = (opens [l.to] or 0) + (is_open and 1 or -1)
+  if is_open or state then asked [l.to] = state end
+  look (l.to)
+end
+
+-- An app has links from what is silent, and with a yes from a microphone.
+function judge (l)
+  local from, to = nodes [l.from], nodes [l.to]
+  -- Again when the other one is known.
+  if not from or not to then return end
+  local app = owner_of (to)
+  local is_from_microphone = is_microphone (from)
+  if app == nil then
+    local client = client_of (to)
+    set_open (l, is_from_microphone and client ~= nil and not client:get_property ("wireplumber.daemon"))
+  elseif is_silent (from) then
+    set_open (l, false)
+  elseif is_from_microphone and said (app) == "yes" then
+    set_open (l, true)
+  else
+    set_open (l, false, is_from_microphone and (said (app) == "open" and "waiting" or "refused") or nil)
+    take_down (l)
+  end
+end
+
+-- What a filter takes says what it is.
+function look_at_filters (l)
+  local to = nodes [l.to]
+  if to and to:get_property ("node.link-group") then
+    for _, other in pairs (links) do judge (other) end
+    rescan ()
+  end
+end
+
+is_client, is_node = Interest { type = "client" }, Interest { type = "node" }
+graph = ObjectManager { is_client, is_node, Interest { type = "link" } }
+numbers = {}  -- by the session manager's own: one that is gone has no other
+graph:connect ("object-added", function (_, o)
+  local id = o ["bound-id"]
+  numbers [o.id] = id
+  if is_client:matches (o) then
+    clients [id] = o
+    -- One of its nodes was here before it.
+    for _, node in pairs (nodes) do
+      if tonumber (node:get_property ("client.id")) == id then return rescan () end
+    end
+  elseif is_node:matches (o) then
+    nodes [id] = o
+    for _, l in pairs (links) do
+      if l.from == id or l.to == id then judge (l) end
+    end
+    look (id)
+  else
+    local p = o.properties
+    links [id] = { link = o, from = tonumber (p ["link.output.node"]), to = tonumber (p ["link.input.node"]), is_open = false }
+    judge (links [id])
+    look_at_filters (links [id])
   end
 end)
-links_om:connect ("object-removed", function (_, link)
-  local node = links [link.id]
-  links [link.id] = nil
-  for _, other in pairs (links) do
-    if other == node then return end
+graph:connect ("object-removed", function (_, o)
+  local id = numbers [o.id]
+  numbers [o.id] = nil
+  if is_client:matches (o) then
+    clients [id], wants_played [id], had_stand_in [id] = nil, nil, nil
+  elseif is_node:matches (o) then
+    nodes [id], asked [id] = nil, nil
+    look (id)
+    opens [id] = nil
+  elseif links [id] then
+    local l = links [id]
+    links [id] = nil
+    if nodes [l.to] then set_open (l, false) end
+    look_at_filters (l)
   end
-  if node then tell (node, nil) end
 end)
-links_om:activate ()
+-- Before that it does not know of all that there is.
+graph:connect ("installed", begin_telling)
 
 -- What each program sees --------------------------------------------------
 
 apps_pm = PermissionManager ()
 apps_pm:set_default_permissions (Perm.RX)
+-- A client's number: it asked for what the computer plays; it was shown the
+-- stand-in.
+wants_played, had_stand_in = {}, {}
+
+function show_again ()
+  apps_pm:update_permissions ()
+  -- Twice: with PipeWire 1.6.11 the first is not enough; 1.6.12 needs one.
+  apps_pm:update_permissions ()
+end
+
+-- The stand-in for as long as the answer is open, the others with a yes. A
+-- device that also plays (Audio/Duplex) is seen by all.
 apps_pm:add_interest_match (function (_, client, node)
-  local answer = said (app_of (client) or "")
-  local is_shown = answer == "yes"
-  if node:get_property ("node.name") == STAND_IN then is_shown = answer ~= "no" end
-  return is_shown and Perm.RX or Perm.NONE
+  local id, name, answer = client ["bound-id"], node:get_property ("node.name"), said (app_of (client) or "")
+  local is_seen = answer == "yes"
+  if name == STAND_IN then
+    -- A client that had it keeps it with the yes: Firefox ends its recording
+    -- when the source of it goes from the list.
+    if answer ~= "yes" then had_stand_in [id] = answer == "open" end
+    is_seen = had_stand_in [id]
+  elseif name == SILENCE then
+    is_seen = wants_played [id]
+  end
+  return is_seen and Perm.RX or Perm.NONE
 end, Interest { type = "node", Constraint { "media.class", "#", "Audio/Source*" } })
-apps_pm:add_interest_match (function (_, client, _)
-  return said (app_of (client) or "") == "yes" and Perm.RX or Perm.NONE
-end, Interest { type = "node", Constraint { "media.class", "=", "Audio/Duplex" } })
 -- Of the streams, its own.
 apps_pm:add_interest_match (function (_, client, node)
   local app = app_of (client)
-  return app ~= "" and app_of (client_of (node)) == app and Perm.RX or Perm.NONE
+  return app ~= "" and owner_of (node) == app and Perm.RX or Perm.NONE
 end, Interest { type = "node", Constraint { "media.class", "#", "Stream/*" } })
 
--- Every other program sees all but the stand-in.
+-- Every other program sees all but what is silent.
 others_pm = PermissionManager ()
 others_pm:set_default_permissions (Perm.ALL)
 others_pm:add_interest_match_simple (Perm.NONE, Interest {
-  type = "node", Constraint { "node.name", "=", STAND_IN }
+  type = "node", Constraint { "node.name", "c", STAND_IN, SILENCE }
 })
 
 SimpleEventHook {
@@ -245,14 +446,26 @@ SimpleEventHook {
 
 -- Where a recording goes --------------------------------------------------
 
-function is_stand_in (target)
-  return target ~= nil and target.properties ["node.name"] == STAND_IN
-end
-
-function is_microphone (target)
-  if target == nil or is_stand_in (target) then return false end
-  local class = target.properties ["media.class"] or ""
-  return class == "Audio/Duplex" or class:match ("^Audio/Source") ~= nil
+-- As WirePlumber's own find-best-target, which may have come to a silent one.
+function best_other (om, si, props)
+  local direction = cutils.getTargetDirection (props)
+  local best, highest = nil, nil
+  for other in om:iterate {
+    type = "SiLinkable",
+    Constraint { "item.node.type", "=", "device" },
+    Constraint { "item.node.direction", "=", direction },
+    Constraint { "media.type", "=", "Audio" },
+  } do
+    local p = other.properties
+    local priority = tonumber (p ["priority.session"]) or 0
+    local group = p ["node.link-group"]
+    if (best == nil or priority > highest) and not is_silent (other:get_associated_proxy ("node")) and not (group and futils.is_filter_smart (direction, group))
+        and lutils.canLink (props, other) and lutils.haveAvailableRoutes (p)
+        and lutils.checkPassthroughCompatibility (si, other) then
+      best, highest = other, priority
+    end
+  end
+  return best
 end
 
 -- After every rule that chooses, before the link is made.
@@ -274,37 +487,64 @@ SimpleEventHook {
       return
     end
     local node = si:get_associated_proxy ("node")
-    local app = app_of (client_of (node))
+    if node:get_property ("client.id") and not client_of (node) then
+      -- It is looked at again when that is known.
+      event:stop_processing ()
+      return
+    end
+    local app = owner_of (node)
+    local is_wrong = target ~= nil and is_silent (target:get_associated_proxy ("node"))
     if app == nil then
-      if is_stand_in (target) then event:set_data ("target", nil) end
+      if is_wrong then
+        flags.can_passthrough = false
+        event:set_data ("target", best_other (om, si, props))
+      end
       return
     end
 
-    if is_stand_in (target) then
+    -- What the computer plays: asked for, or the source that stands for it.
+    local is_played = cutils.parseBool (props ["stream.capture.sink"])
+        or is_wrong and target:get_associated_proxy ("node"):get_property ("node.name") == SILENCE
+    if is_wrong and not is_played then
       -- It means the usual one, with the filter that belongs to it.
       target = lutils.findDefaultLinkable (si)
       target = target and futils.get_filter_from_target (cutils.getTargetDirection (props), "Audio", target) or target
     end
     local answer = said (app)
-    -- Not what the computer plays, which may be the usual one where there is
-    -- no microphone.
-    local is_wanted = is_microphone (target) and not cutils.parseBool (props ["stream.capture.sink"])
-    if answer == "yes" and is_wanted then
-      event:set_data ("target", target)
-      tell (node, "open", app)
-      return
+    -- What the computer plays may also be the usual one, where there is no
+    -- microphone.
+    local is_wanted = target ~= nil and not is_played and is_microphone (target:get_associated_proxy ("node"))
+    if not (is_wanted and answer == "yes") then
+      flags.can_passthrough = false
+      -- Silence for one that waits: with nothing, it would end its recording.
+      local name = answer == "open" and STAND_IN or nil
+      if not name and not is_wanted and (is_played or target) then
+        -- And in place of what the computer plays: an app that plays and records
+        -- in one can lose both. It has to see the source to be given it.
+        name = SILENCE
+        local id = client_of (node) ["bound-id"]
+        if not wants_played [id] then
+          wants_played [id] = true
+          show_again ()
+        end
+      end
+      target = name and om:lookup { type = "SiLinkable", Constraint { "node.name", "=", name } } or nil
+      ask (node ["bound-id"], is_wanted and (answer == "open" and "waiting" or "refused") or nil)
     end
-    -- Silence for one that waits, and for one that wants what the computer
-    -- plays: with nothing, an app would end its recording.
-    flags.can_passthrough = false
-    event:set_data ("target", answer ~= "no" and om:lookup {
-      type = "SiLinkable", Constraint { "node.name", "=", STAND_IN }
-    } or nil)
-    tell (node, is_wanted and (answer == "open" and "waiting" or "refused") or nil, app)
+    event:set_data ("target", target)
+
+    -- One that asks to stay where it is leaves the silence all the same.
+    local peer = flags.peer_id and om:lookup {
+      type = "SiLinkable", Constraint { "id", "=", flags.peer_id, type = "gobject" }
+    }
+    if peer and target and peer.id ~= target.id and is_silent (peer:get_associated_proxy ("node")) then
+      local si_link = lutils.lookupLink (si.id, peer.id)
+      if si_link then unlink (si, si_link) end
+    end
   end
 }:register ()
 
--- The stand-in is never the usual microphone.
+-- What is silent is never the usual microphone.
 SimpleEventHook {
   name = "default-nodes/rouge-microphone",
   before = {
@@ -315,10 +555,10 @@ SimpleEventHook {
     EventInterest { Constraint { "event.type", "=", "select-default-node" } },
   },
   execute = function (event)
-    local nodes = event:get_data ("available-nodes")
+    local available = event:get_data ("available-nodes")
     local kept = {}
-    for _, node in ipairs (nodes and nodes:parse () or {}) do
-      if node ["node.name"] ~= STAND_IN then table.insert (kept, Json.Object (node)) end
+    for _, node in ipairs (available and available:parse () or {}) do
+      if node ["node.name"] ~= STAND_IN and node ["node.name"] ~= SILENCE then table.insert (kept, Json.Object (node)) end
     end
     event:set_data ("available-nodes", Json.Array (kept))
   end
@@ -339,15 +579,8 @@ service:connect ("heard", function (_, number, text)
     tell_wait = later (tell_wait, begin_telling)
   end
 end)
--- Watched first, then read: no change is missed between the two.
 files:connect ("changed", function (_, file, other)
-  if file == OWN_FILE or other == OWN_FILE then
-    is_new = is_new or GLib.access (OWN_FILE, "f")
-    read ()
-  end
+  if file == OWN_FILE or other == OWN_FILE then want (GLib.access (OWN_FILE, "f")) end
 end)
-if not files:call ("add-watch", CHANGES, "m") then
-  log:warning ("changes of the person's answers are not seen")
-end
-read ()
-begin_telling ()
+graph:activate ()
+watch ()

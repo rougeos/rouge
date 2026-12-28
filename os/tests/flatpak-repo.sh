@@ -9,7 +9,7 @@
 #   flatpak-repo.sh DIR [wayland]
 #
 # With "wayland" (the session test, integrity G3; spec 34), there is also
-# org.rouge.Test.Sound (G24) and .Listen (G34), and the runtime also
+# org.rouge.Test.Sound (G24) and .Listen (G39), and the runtime also
 # holds our Wayland test client (rouge-gfx-client, TEST image), the
 # libraries it links and libwayland-client, which it loads, and an app org.rouge.Test.Wayland runs it with the
 # Wayland socket and nothing else.
@@ -299,7 +299,7 @@ if [ "$with_wayland" = wayland ]; then
     > "$wl/export/share/applications/org.rouge.Test.Wayland.Deaf.desktop"
   flatpak build-export --gpg-sign="$fpr" --gpg-homedir="$GNUPGHOME" "$dir/repo" "$wl" stable >/dev/null
   rm -rf "$wl"
-  # Two apps with the sound permission and nothing else (integrity G24, G34).
+  # Two apps with the sound permission and nothing else (integrity G24, G39).
   # They say why they want the microphone, as a package of ours would.
   for app in Sound Listen; do
     snd="$dir/sound"
