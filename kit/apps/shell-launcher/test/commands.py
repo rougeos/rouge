@@ -111,8 +111,13 @@ class Commands(Desktop):
         time.sleep(0.2)
         self.type(text)
 
+    def clears(self):
+        """Escape has taken the text away: a letter in that very moment comes to the old ones (launcherPanel.tsx)."""
+        self.key(ESC)
+        return bool(wait_for(lambda: self.field() == "", 5, 0.01))
+
     def closes(self):
-        """It is away, and starts afresh: a letter in that very moment comes to the old ones (launcherPanel.tsx)."""
+        """It is away, and starts afresh."""
         if self.now()["open"]:
             self.chord()
         return self.is_closed() and bool(wait_for(lambda: self.field() == "", 5, 0.01))
@@ -151,16 +156,16 @@ def from_the_menus(d):
         d.opens("bo")
         found = d.lists("Bold")
         rows = d.rows()
-        d.key(ESC)
+        d.clears()
         d.type("erase")
         without = wait_for(lambda: d.node("launcher-none"), 3, 0.02)
         check("commands.found", found and rows[0][2] == "On, Text, ⌘B" and "selected" in rows[0][3] and bool(without),
               {"rows": rows, "cannot run": d.names() if not without else "not there"})
-        d.key(ESC)
+        d.clears()
         d.type("on")
         both = d.lists(ONCE, "One")
         check("commands.apps-first", both and [r[0] for r in d.rows() if "selected" in r[3]] == [ONCE], {"rows": d.rows()})
-        d.key(ESC)
+        d.clears()
         d.type("bold")
         d.lists("Bold")
         d.key(ENTER)
@@ -200,7 +205,7 @@ def from_the_menus(d):
         w.set({"key": "a"}, {"key": "b", "canErase": False, "isBold": True})
         time.sleep(QUIET_S)
         held = d.rows()
-        d.key(ESC)
+        d.clears()
         d.type("erase")
         still = d.lists("Erase_All")
         d.closes()
@@ -270,9 +275,12 @@ def another_app(d):
         d.opens("bold")
         first = d.lists("Bold") and d.rows()[0][1]
         w.a.stop()
-        moved = is_first and wait_for(lambda: d.in_front() == "Window z", 5, 0.02)
+        # (No window has the keyboard while the panel is there.)
+        gone = wait_for(lambda: len(ask(d.ctl, {"cmd": "windows"})["windows"]) == 1, 5, 0.02)
+        time.sleep(QUIET_S)
         d.key(ENTER)
         d.is_closed()
+        moved = is_first and gone and wait_for(lambda: d.in_front() == "Window z", 5, 0.02)
         time.sleep(1.5)
         none = other.ran() == []
         # Its own, by the same number.
@@ -342,7 +350,7 @@ def that_do_not_answer(d):
         many = []
         for _ in range(5):
             many.append(time_to(d, "eras", *["Erase_All"] * 4))
-            d.key(ESC)
+            d.clears()
             d.lists(*APPS)
         check("commands.many", statistics.median(many) < medians["answers"] + 100, {"ms": many, "with few": took["answers"], "listed": d.names()})
         d.closes()
