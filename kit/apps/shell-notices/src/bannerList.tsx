@@ -51,20 +51,13 @@ export const BannerList: FC<BannerListProps> = props => {
     () => (surface ? addWindowSignalListener(({ kind }) => { if (kind !== "shown") setHasKeyboard(kind === "focus"); }, surface) : undefined),
     [surface],
   );
-  const count = banners.length;
-  const before = useRef(count);
-  // To the newest at each press of the key, and as one is closed with the keyboard.
+  // To the newest at each press of the key. As one is closed with the keyboard, the focus goes to its
+  // neighbor by itself.
   useEffect(() => {
     if (reached > 0 && area.current) {
       void native.focusFirst(area.current);
     }
   }, [reached]);
-  useEffect(() => {
-    if (hasKeyboard && count > 0 && count < before.current && area.current) {
-      void native.focusFirst(area.current);
-    }
-    before.current = count;
-  }, [count]);
 
   return (
     <Area ref={area} role="group" aria-label={t`Notification banners`} testID="banner-list">
