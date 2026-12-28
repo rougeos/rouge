@@ -74,6 +74,12 @@ LIMITS = {
     ("set-password", ""): (8, "5.3 s"),
     # The same without a derivation: the password was checked before it.
     ("new-recovery-key", ""): (3, "not measured on a runner yet"),
+    # The derivation for the password that an administrator gives (T2341).
+    ("reset-password", ""): (8, "not measured on a runner yet"),
+    # As a new recovery key.
+    ("protect", ""): (3, "not measured on a runner yet"),
+    # The password's own check is part of it.
+    ("unprotect", ""): (5, "not measured on a runner yet"),
     # A sign-out and a wipe in one.
     ("remove-own", ""): (3, "0.24 s"),
     ("remove", ""): (3, "0.31 s"),

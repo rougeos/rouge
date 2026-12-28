@@ -6075,8 +6075,9 @@ def ac7(say):
     records = {u: list_record(u) for u in (ACA, ACC)}
     old = asks(ACB, call("not it", second, revision - 1))
     say("an old press: changed since, and no try of theirs", [old, tries_asked(ACB)], old["reply"] == refusal("changed") and tries_asked(ACB) == [0, 0])
-    key = asks(ACB, call(S["users"][ACB]["rk"], second))
-    say("the recovery key is not their password, and is not counted", [key, tries_asked(ACB)], key["reply"] == refusal("wrong", seconds=0)
+    # Their own does in its place: AC16.
+    key = asks(ACB, call(NO_KEY, second))
+    say("a recovery key that is not theirs is wrong, and is not counted", [key, tries_asked(ACB)], key["reply"] == refusal("wrong", seconds=0)
         and tries_asked(ACB) == [0, 0])
     got = [asks(ACB, call("not it", second)) for _ in range(3)]
     say("three tries are free, and the third says how long the next waits", got, [r["reply"] for r in got] == [refusal("wrong", seconds=s)
@@ -6678,6 +6679,10 @@ def folder_record(user):
         sh(["umount", top])
 
 
+# What the area's copy of a record has alone.
+IN_THE_AREA = {"appDataChanges", "public", "copy", "wayIn", "grant"}
+
+
 def ac13(say):
     """The app data switch is in none of the record's other copies."""
     third_person()
@@ -6692,8 +6697,8 @@ def ac13(say):
         with open(path) as f:
             copy = json.load(f)
         say("on, by the record; the folder's copy and the header's are of the same revision and have no such field", [record, copy, header],
-            record["appDataChanges"] is True and {k: v for k, v in record.items() if k != "appDataChanges"} == copy
-            and [h["generation"] for h in header] == [record["generation"]] and "appDataChanges" not in json.dumps(header))
+            record["appDataChanges"] is True and {k: v for k, v in record.items() if k not in IN_THE_AREA} == copy
+            and [h["generation"] for h in header] == [record["generation"]] and not [k for k in IN_THE_AREA if f'"{k}"' in json.dumps(header)])
         # As somebody could who has the disk in another computer.
         with open(path, "w") as f:
             json.dump({**copy, "appDataChanges": True, "realName": "Cat Copy"}, f)
