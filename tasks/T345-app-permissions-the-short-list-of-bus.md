@@ -5,7 +5,7 @@ status: in-progress
 owner: coordinator
 area: os
 created: 2026-12-21
-updated: 2026-12-28T06:02Z
+updated: 2026-12-28T06:40Z
 ---
 
 ## Goal
@@ -104,3 +104,4 @@ Lean: 1
   - the product's list in os/files/flatpak-ceiling/ceiling, linted by check-sources, installed by nothing;
   - G18 also checks the old name is not the app's, with a granted start as its control.
   - Local checks pass (check-sources 35 ok, 3 need Linux; lint; service-check self-test; the test's scripts tried against a real bus proxy). Waiting for the run.
+- 2026-12-28T06:40Z Run 52236176878: sources lint green; both image jobs still building after 38 minutes; the play group follows.

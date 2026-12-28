@@ -5,7 +5,7 @@ status: in-progress
 owner: our-apps agent
 area: os
 created: 2026-12-22
-updated: 2026-12-28T06:35Z
+updated: 2026-12-28T06:41Z
 ---
 
 ## Goal
@@ -126,3 +126,4 @@ To design and build, with the delivery work (T245, T515) because 'our source' mu
   - What it brings: an app under an id of ours is installed and started from the image's own installation only, nothing is installed for the whole machine, and no app owns a name that a program of the image owns.
 - 2026-12-28T06:35Z base/app-ids is pushed with main merged in (7b65ab8f8); its full run is 52240557752.
   - One test was corrected before the push: G14 has two music players and took the first by name, and the test app's new name had changed the order.
+- 2026-12-28T06:41Z The full run on base/app-ids is 52240557752. What an app signed by our own key may do is T2312, a task of its own.
