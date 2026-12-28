@@ -3,6 +3,7 @@
 // menu of the one that calls this is open.
 import { useCallback, useRef, useState } from "react";
 import { controller } from "@rouge-kit/react";
+import { tellJoinFailed } from "@rouge-kit/shell-notices";
 import { network, useNearbyNetworks, useSystemValue, type NotJoinedReason } from "@rouge-kit/system";
 import { looksAround, wifiRows, wifiShown, type WifiRow, type WifiShown } from "./wifiModel.ts";
 
@@ -80,7 +81,10 @@ export const useWifi = controller(function useWifi(isMenuOpen: boolean): WifiCon
       if (press !== latest.current) return;
       const isFailed = result.kind === "refused" || result.kind === "unavailable"
         || (result.kind === "notJoined" && !SILENT.includes(result.reason));
-      if (isFailed) setFailure({ kind: "join", name: row.name.text });
+      if (!isFailed) return;
+      setFailure({ kind: "join", name: row.name.text });
+      // The menu is closed by now.
+      tellJoinFailed(row.name.text);
     });
   }, []);
 
