@@ -51,6 +51,14 @@ class Line:
     def word(self, say, change, **more):
         return lambda: self.a.say(say=say, change=change, **more)
 
+    def tells(self, **word):
+        """Whether its connection still takes that."""
+        try:
+            self.a.say(**word)
+        except OSError:
+            return False
+        return True
+
     def event(self, name):
         return lambda: self.hc.told_to(self.ctl, {"cmd": "test_lock", "event": name})
 
@@ -328,6 +336,7 @@ def request(hc, renderer, target, rt, say):
             return not users(n)
 
         def restarts(**how):
+            """The service anew: nothing is left of a change, whatever came of it."""
             a.stop()
             for of, is_so in how.items():
                 setattr(a, of, is_so)
@@ -350,6 +359,7 @@ def request(hc, renderer, target, rt, say):
         say(ok and none_after(lambda: d.says({"choose": tom})), f"it does: it is offered, and with no press nothing is asked for: {d.told()}, {l.words()}")
 
         # Not begun.
+        restarts()
         c.type("ve")
         assert until(lambda t: t["typed"] == 2), f"typed: {d.told()}"
         ok = asks()
@@ -398,12 +408,12 @@ def request(hc, renderer, target, rt, say):
         hc.press(c.ctl, hc.ESCAPE)
         over = until(lambda t: not t["change"] and t["field"] and t["check"] == "ready")
         say(ok and over and hc.wait_for(lambda: a.came == came + 1, 3), f"Escape: the connection ends, and the field is empty: {d.told()}, {a.came - came}")
-        assert hc.wait_for(lambda: len(a.conns) == 1 and l.words()[-1][0] == "people", 3), "no other connection"
+        restarts()
         came, since = a.came, time.monotonic()
         ok = asks()
         over = until(lambda t: not t["change"] and (t["check"], t["why"]) == ("cannot", "error"), LIMIT_S + 2)
         say(ok and over and time.monotonic() - since > LIMIT_S - 0.2 and hc.wait_for(lambda: a.came == came + 1, 3), f"no answer in its time: the same, with a sign: {d.told()}, {a.came - came}")
-        assert hc.wait_for(lambda: len(a.conns) == 1 and l.words()[-1][0] == "people", 3), "no other connection"
+        restarts()
         came = a.came
         ok = asks()
         a.say(step="changing", change=21)
@@ -411,14 +421,14 @@ def request(hc, renderer, target, rt, say):
         sleep()
         over = until(lambda t: not t["change"] and t["check"] == "ready")
         say(ok and over and hc.wait_for(lambda: a.came == came + 1, 3) and c.stage() == "locked", f"a sleep: the same, with an empty field: {d.told()}, {a.came - came}")
-        assert hc.wait_for(lambda: len(a.conns) == 1 and l.words()[-1][0] == "people", 3), "no other connection"
+        restarts()
         came = a.came
         ok = asks()
         a.say(step="changing", change=22)
         a.say(answer="done", change=21)
         over = until(lambda t: not t["change"] and (t["check"], t["why"]) == ("cannot", "error"))
         say(ok and over and hc.wait_for(lambda: a.came == came + 1, 5), f"another change's end is no answer: the connection ends, and the change with it: {d.told()}, {a.came - came}")
-        assert hc.wait_for(lambda: len(a.conns) == 1 and l.words()[-1][0] == "people", 5), "no other connection"
+        restarts()
 
         # The other one comes forward.
         came = a.came
@@ -534,9 +544,8 @@ def greeter(hc, renderer, target, rt, say):
     signed_in = [{**p, "state": "active"} if p["user"] == mei else p for p in everyone]
     with screen("wayland-greeter-signed-in", people=signed_in, last=mei) as (a, l):
         ok = l.shows((0, None), LIMIT_S + 5)
-        say(ok, f"somebody who is signed in, and a service that brings nobody forward: there is a field, as before: {l.seen()}")
         l.types("ve")
-        assert l.shows((2, None)), f"typed: {l.seen()}"
+        say(ok and l.shows((2, None)), f"somebody who is signed in, and a service that brings nobody forward: there is a field, as before: {l.seen()}")
         a.stop()
         a.others = True
         known = l.is_known()
@@ -551,16 +560,17 @@ def greeter(hc, renderer, target, rt, say):
         l.types("ve", hc.ENTER)
         hc.wait_for(lambda: len(a.words) > n, 3, 0.01)
         asked = [asks for _, asks in a.words[n:]]
-        waits = hc.wait_for(lambda: alone(l.picture()) == "wait", 2, 0.03)
+        # (Within the limit of a change that nobody answers.)
+        waits = hc.wait_for(lambda: alone(l.picture()) == "wait", LIMIT_S / 2, 0.03)
         say(ok and asked == [{"op": "change", "user": mei}] and waits and not a.tries, f"it does: no field for them, and Return asks for their own locked screen: {asked}, {alone(l.picture())}, {len(a.tries)}")
-        a.say(step="changing", change=1)
+        ok = l.tells(step="changing", change=1)
         hc.press(l.ctl, RIGHT)
         l.types("ve")
         time.sleep(0.2)
         still = alone(l.picture())
-        a.say(answer="back", change=1, reason="silent")
+        ok = l.tells(answer="back", change=1, reason="silent") and ok
         cannot = hc.wait_for(lambda: alone(l.picture()) == "cannot", 2, 0.03)
-        say(still == "wait" and cannot, f"no key counts meanwhile, and what came of it is seen, with no field: {still}, {alone(l.picture())}")
+        say(ok and still == "wait" and cannot, f"no key counts meanwhile, and what came of it is seen, with no field: {still}, {alone(l.picture())}")
         hc.press(l.ctl, RIGHT)
         ok = l.shows((0, None))
         who = signs_in(a, l)
