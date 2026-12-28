@@ -112,7 +112,7 @@ pub async fn run(bus: Bus, hub: Arc<Hub>, folder: &Path, state_dir: PathBuf, sys
         picture: None,
         besides: Besides::default(),
         screen: None,
-        names: Names { salt: salt(), ..Names::default() },
+        names: Names::with_salt(salt()),
         connecting: Vec::new(),
         failed: Vec::new(),
         add: None,

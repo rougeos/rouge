@@ -64,7 +64,7 @@ pub struct Names {
     known: HashMap<String, Given>,
     next: u64,
     /// So that another start gives others.
-    pub salt: u32,
+    salt: u32,
 }
 
 #[derive(Clone)]
@@ -75,6 +75,10 @@ struct Given {
 }
 
 impl Names {
+    pub fn with_salt(salt: u32) -> Names {
+        Names { salt, ..Names::default() }
+    }
+
     /// For the thing at `path`, as it is now.
     pub fn of(&mut self, path: &str, name: Option<&Name>, kind: Kind) -> (String, u32) {
         let like = (name.map(|n| n.text.clone()), if name.is_some() { Kind::Other } else { kind });
