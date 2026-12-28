@@ -21,7 +21,8 @@ OUTSIDE = "org.example.Outside"
 
 
 def left():
-    b = Bar()
+    # (Installed, so that its window counts as its own.)
+    b = Bar(OUTSIDE)
     try:
         wait_for(lambda: (b.d.node("menu-bar-clock") or {}).get("label") == "Controls and Notifications", 40, 0.05)
         chat, sync, outside = b.app(CHAT), b.app(SYNC), b.app(OUTSIDE, sandboxed=False)
@@ -37,8 +38,7 @@ def left():
         gone = time.monotonic()
         words = b.serve(20, lambda: chat.p.poll() is not None)
         took = time.monotonic() - gone
-        # (The dock shows the two that are installed.)
-        check("left.asked-to-go", is_shown and all(heard for _, heard in opened[:2]) and early == [] and words == [("Stop", chat.start)] and 9.5 < took < 13,
+        check("left.asked-to-go", is_shown and all(heard for _, heard in opened) and early == [] and words == [("Stop", chat.start)] and 9.5 < took < 13,
               {"told_before": early, "told": words, "seconds": round(took, 1)})
 
         stubborn = b.app(CHAT)

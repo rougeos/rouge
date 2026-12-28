@@ -80,7 +80,8 @@ class Lines:
 
 
 class Bar:
-    def __init__(self):
+    def __init__(self, *more):
+        """`more`: other apps than the two that are installed, by their ids."""
         self.stand = tempfile.mkdtemp(prefix="t2301-", dir="/tmp")
         self.groups = os.path.join(self.stand, "groups")
         open(self.groups, "w").close()
@@ -95,7 +96,8 @@ class Bar:
         def prepare(desktop):
             command, self.started = desktop.marks(CHAT)
             desktop.install_flatpak("persons", CHAT, "Chat", command)
-            desktop.install_flatpak("persons", SYNC, "Sync", "/bin/true")
+            for id in (SYNC, *more):
+                desktop.install_flatpak("persons", id, id.split(".")[-1], "/bin/true")
         self.d = Desktop(BUNDLE, {
             "DBUS_SESSION_BUS_ADDRESS": self.address, "KIT_SYSTEM_HELPER": os.path.join(FAKES, "kit-system-fake-helper"),
             "KIT_FAKE_UNITS": self.stand, "KIT_FAKE_GROUPS": self.groups,

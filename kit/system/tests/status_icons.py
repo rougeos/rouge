@@ -227,34 +227,36 @@ try:
     report(said == ["done"] and helper.until(shows(sync, "Sync")) is not None, "an-icon-on-another-connection-of-the-app", said)
 
     # The desktop starts again, and no app registers anew.
-    path = os.path.join(state, "rouge-status-icons")
+    kept_file = os.path.join(state, "rouge-status-icons")
 
     def kept():
-        with open(path) as f:
+        with open(kept_file) as f:
             return f.read().splitlines()
 
-    named, gone, shy = App("Named"), App("Gone"), App("Shy")
-    for app in (named, gone, shy):
+    its, gone, shy = App("Its"), App("Gone"), App("Shy")
+    for app in (its, gone, shy):
         app.icon("/StatusNotifierItem", Title=app.id)
     other.icon("/StatusNotifierItem", Title="Other")
-    named.do(take="org.example.Its", register="org.example.Its")
-    helper.until(shows(named, named.id))
+    its.do(take="org.example.Its", register="org.example.Its")
+    helper.until(shows(its, its.id))
     gone.do(register=gone.names[0])
     helper.until(shows(gone, gone.id))
-    stay = [f"{chat.names[0]} /a", f"{sync.names[1]} /StatusNotifierItem", f"{named.names[0]} org.example.Its/StatusNotifierItem"]
-    lines, mode = kept(), oct(os.stat(path).st_mode & 0o777)
+    stay = [f"{chat.names[0]} /a", f"{sync.names[1]} /StatusNotifierItem", f"{its.names[0]} org.example.Its/StatusNotifierItem"]
+    lines, mode = kept(), oct(os.stat(kept_file).st_mode & 0o777)
     report(lines == stay + [f"{gone.names[0]} /StatusNotifierItem"] and mode == "0o600", "each-icon-is-kept-for-the-account-alone", (lines, mode))
+    took = helper.until(lambda _: helper.is_whole, 15)
+    report(took is not None, "with-nothing-kept-they-are-whole-too", took)
     helper.proc.stdin.close()
     helper.proc.wait(5)
     gone.quit()
     # (Lines that nobody's icon made: a program's outside a sandbox, another app's by the chat app, and none.)
-    with open(path, "ab") as f:
+    with open(kept_file, "ab") as f:
         f.write(f"{other.names[0]} /StatusNotifierItem\n{chat.names[0]} {shy.names[0]}/StatusNotifierItem\n".encode() + b"\xff\n\n:1\n")
     helper = Helper()
     begun = time.monotonic()
     took = helper.until(lambda icons: isinstance(icons, list) and len(icons) >= 3, 5)
     back = [icon["app"] for icon in helper.icons or []]
-    report(took is not None and back == [chat.id, sync.id, named.id], "they-are-back-after-a-restart-in-their-order", (back, took))
+    report(took is not None and back == [chat.id, sync.id, its.id], "they-are-back-after-a-restart-in-their-order", (back, took))
     was_whole = helper.is_whole
     helper.until(lambda _: helper.is_whole, 15)
     took = time.monotonic() - begun
@@ -262,8 +264,8 @@ try:
     report([icon["app"] for icon in helper.icons] == back and kept() == stay, "a-line-gets-nobody-more-than-asking-does", (helper.icons and [icon["app"] for icon in helper.icons], kept()))
     said = chat.do(register="/a") + sync.do(register=sync.names[1])
     report(said == ["done"] * 2 and helper.quiet(1) == [] and kept() == stay, "one-that-registers-anew-is-the-same", (said, kept()))
-    named.quit()
-    helper.until(shows(named))
+    its.quit()
+    helper.until(shows(its))
     report(kept() == stay[:2], "one-that-went-is-kept-no-more", kept())
     shy.quit()
 
