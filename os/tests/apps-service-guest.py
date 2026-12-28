@@ -430,8 +430,8 @@ def store_at(user, stage, expected):
 
 
 def places(s, test):
-    """The apps beside the account's. The image's are read where T515 will put
-    them: no image has any yet, so one is stood in for. The whole computer's
+    """The apps beside the account's. The image's are read where T515 puts them,
+    with a stand-in for its own, which are out of the way here. The whole computer's
     place is not looked at, whatever is in it."""
     share = f"{WORK}/share-apps"
 
@@ -457,7 +457,7 @@ def places(s, test):
     note("the whole computer's place changes no answer, missing or with an app in it", missing == filled == account and not made and put[0] == 0,
          (missing, made, put, filled))
 
-    fg.sh(f"mkdir -p {share} && cp -a {fg.CEIL_SHARE}/. {share}/ && mkdir {share}/core")
+    fg.sh(f"mkdir -p {share} && cp -a {fg.CEIL_SHARE}/. {share}/ && mkdir -p {share}/core")
     put = install(f"{share}/core")
     mounted = fg.sh(f"mount --bind {share} {fg.CEIL_SHARE} && ls {IMAGE}")
     filled = seen()
@@ -595,6 +595,7 @@ def permissions(s, test):
 def run(user):
     s = Service(user)
     os.makedirs(WORK, exist_ok=True)
+    fg.without_the_images_apps()
     with open(f"{WORK}/client.py", "w") as f:
         f.write(CLIENT)
     home = f"/home/{user}"
