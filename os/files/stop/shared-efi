@@ -1,48 +1,86 @@
 #!/bin/sh
-# The boot loader on a start-up partition that another system shares (Windows,
-# task T1619). There it is at /efi, mounted read-only, so that an ordinary start
-# of ours writes nothing on it. Only where `bootctl update` would write is it
-# made writable, for that, and read-only again however that ends.
-# systemd-boot-update.service then finds nothing left to do. Elsewhere /efi is
-# an empty folder and nothing happens.
+# Our boot loader on a start-up partition that stays another system's (Windows,
+# task T1619). It is one file there, EFI/systemd/systemd-boot<arch>.efi. Nothing
+# of ours writes, replaces or deletes any other, but the name that one has while
+# it is written (.new). So bootctl never runs on such a partition: it also
+# replaces the file the firmware falls back to, and puts one where there is none.
 #
-# Where bootctl writes (systemd 261, bootctl-install.c): nowhere while
-# EFI/systemd is empty; else in that folder and in the fallback's place, where
-# there is no file, or a systemd-boot of a lower version. The same version in
-# other bytes (built or signed anew), a higher one (after going back) and
-# another system's program are left. Going by the bytes would open the
-# partition at every start then.
+#   shared-efi                what systemd-boot-update.service runs. Where /efi is
+#                             in use it is such a partition, mounted read-only. It
+#                             is opened only where our loader there is of an older
+#                             version than this system's, or a cut left something.
+#                             Elsewhere: bootctl, as systemd has it.
+#   shared-efi close          read-only again, whatever became of what opened it
+#                             (ExecStopPost=, here and of rouge-update keys)
+#   shared-efi put FROM EFI   our loader from the folder FROM onto the partition
+#                             at EFI, for the installer (into-boot/bootctl)
+#
+# What is older goes by bootctl's rule (systemd 261, bootctl-install.c): the same
+# version in other bytes (built or signed anew) and a higher one (after going
+# back) stay. Going by the bytes would open the partition at every start then.
 # The ROUGE_TEST_ variables are for its test (rouge-update self-test).
 set -eu
 efi=${ROUGE_TEST_EFI:-/efi}
 from=${ROUGE_TEST_LOADER:-/usr/lib/systemd/boot/efi}
-mountpoint -q "$efi" || exit 0
-[ -n "$(ls -A "$efi/EFI/systemd" 2>/dev/null)" ] || exit 0
+options=nosuid,nodev,noexec,noatime,nosymfollow
+
+close() {
+    case ",$(findmnt -nro OPTIONS -t vfat -M "$efi")," in
+    *,rw,*) mount -o "remount,ro,$options" "$efi" ;;
+    esac
+}
+
+put() { # FILE THERE
+    mkdir -p "${2%/*}"
+    if cp "$1" "$2.new" && sync "$2.new" && mv -f "$2.new" "$2"; then
+        sync "${2%/*}"
+    else
+        rm -f "$2.new"
+        return 1
+    fi
+}
 
 # "systemd-boot 261.5" of a program that says so, else nothing.
 info() {
     LC_ALL=C grep -a -o '#### LoaderInfo: [^#]* ####' "$1" | head -n 1 | sed 's/^#### LoaderInfo: //; s/ ####$//'
 }
 
-writes() { # NEW THERE
-    [ -e "$2" ] || return 0
-    ours=$(info "$1")
-    there=$(info "$2")
-    [ -n "$ours" ] && [ -n "$there" ] && [ "$ours" != "$there" ] && [ "${ours%% *}" = "${there%% *}" ] &&
-        systemd-analyze compare-versions "${ours#* }" gt "${there#* }" >/dev/null
+older() { # THERE NEW
+    [ -e "$1" ] || return 1
+    there=$(info "$1")
+    new_=$(info "$2")
+    [ -n "$there" ] && [ -n "$new_" ] && [ "$there" != "$new_" ] && [ "${there%% *}" = "${new_%% *}" ] &&
+        systemd-analyze compare-versions "${new_#* }" gt "${there#* }" >/dev/null
 }
 
-open=
+case "${1:-}" in
+close)
+    close
+    exit
+    ;;
+put)
+    for new in "$2"/systemd-boot*.efi; do
+        name=${new##*/}
+        [ ! -e "$new.signed" ] || new=$new.signed
+        put "$new" "$3/EFI/systemd/$name"
+    done
+    exit
+    ;;
+esac
+
+mountpoint -q "$efi" || exec bootctl --variables=no --graceful update
+trap 'close || exit 1' EXIT
+trap 'exit 1' TERM
 for new in "$from"/systemd-boot*.efi.signed; do
-    name=$(basename "$new" .signed)
-    fallback=$(echo "BOOT${name#systemd-boot}" | tr a-z A-Z)
-    if writes "$new" "$efi/EFI/systemd/$name" || writes "$new" "$efi/EFI/BOOT/$fallback"; then
-        open=1
+    [ -e "$new" ] || continue
+    loader=$efi/EFI/systemd/$(basename "$new" .signed)
+    if older "$loader" "$new"; then
+        mount -o "remount,rw,$options" "$efi"
+        put "$new" "$loader"
+        echo "shared-efi: our boot loader is replaced with this version's"
+    elif [ -e "$loader.new" ]; then
+        mount -o "remount,rw,$options" "$efi"
+        rm -f "$loader.new"
+        sync "${loader%/*}"
     fi
 done
-[ -n "$open" ] || exit 0
-
-trap 'mount -o remount,ro,nosuid,nodev,noexec "$efi"' EXIT
-trap 'exit 1' TERM
-mount -o remount,rw,nosuid,nodev,noexec "$efi"
-bootctl --variables=no --graceful update

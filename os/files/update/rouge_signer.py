@@ -48,7 +48,6 @@ import struct
 import subprocess
 import sys
 import tempfile
-import types
 
 # The image's label: the generation its programs are signed with.
 LABEL = "org.rouge.boot.signer"
@@ -532,34 +531,44 @@ def replace(path, data, sync_folder):
 
 @contextlib.contextmanager
 def writable(c):
-    """The EFI partition while a file on it changes. Where another system
-    shares it, and our boot images have a partition of their own, it is mounted
-    read-only (T1619) and is opened for that. An EFI partition that is all ours
-    is read-only only when the kernel found it damaged: that stays shut."""
-    esp = c["esp"]
-    shut = c["boot"] != esp and os.statvfs(esp).f_flag & os.ST_RDONLY
-
-    def remount(how, check):
-        subprocess.run(["mount", "-o", f"remount,{how},nosuid,nodev,noexec", esp], check=check, stdin=subprocess.DEVNULL,
-                       timeout=60)
-    if shut:
+    """The EFI partition while a file on it changes. Where it stays another
+    system's (shared) it is mounted read-only, and is opened for that. One that
+    is all ours is read-only only when the kernel found it damaged: that stays
+    shut. One that cannot be shut again is NotWritten too: no key is withdrawn
+    after it."""
+    def remount(how, failed):
         try:
-            remount("rw", True)
+            subprocess.run(["mount", "-o", f"remount,{how},nosuid,nodev,noexec,noatime,nosymfollow", c["esp"]], check=True,
+                           stdin=subprocess.DEVNULL, timeout=60)
         except (OSError, subprocess.SubprocessError) as e:
-            raise NotWritten(f"the EFI partition cannot be written ({e})") from e
+            raise NotWritten(f"the EFI partition {failed} ({e})") from e
+    if not shared(c):
+        yield
+        return
+    remount("rw", "cannot be written")
     try:
         yield
     finally:
-        if shut:
-            remount("ro", False)
+        remount("ro", "cannot be made read-only again")
 
 
-def loader_places(esp, arch, started):
-    """(path, ours by its place) of the boot loader: systemd's own folder, the
-    fallback path (which another system sharing the partition may own), and
-    the file this start came from when that is on this partition elsewhere."""
-    places = [(os.path.join(esp, "EFI", "systemd", f"systemd-boot{arch}.efi"), True),
-              (os.path.join(esp, "EFI", "BOOT", f"BOOT{arch.upper()}.EFI"), False)]
+def shared(c):
+    """Whether the EFI partition stays another system's (T1619): our boot
+    images have a partition of their own then, and our boot loader's one file
+    is all that is ever written there."""
+    return c["boot"] != c["esp"]
+
+
+def loader_places(c):
+    """(path, ours by its place) of the boot loader: systemd's own folder, and
+    but on a shared EFI partition the fallback path (which another system may
+    own all the same) and the file this start came from when that is on this
+    partition elsewhere."""
+    esp, arch, started = c["esp"], c["arch"], c.get("started")
+    places = [(os.path.join(esp, "EFI", "systemd", f"systemd-boot{arch}.efi"), True)]
+    if shared(c):
+        return places
+    places.append((os.path.join(esp, "EFI", "BOOT", f"BOOT{arch.upper()}.EFI"), False))
     if started and os.path.exists(started) and not any(os.path.exists(p) and os.path.samefile(p, started)
                                                        for p, _ in places):
         places.append((started, False))
@@ -606,20 +615,18 @@ def withdraw_now(dep, c):
     # or cannot be read. In a place that another system may own, only a file
     # that is systemd-boot is ours.
     esp = c["esp"]
-    places = loader_places(esp, c["arch"], c.get("started"))
+    places = loader_places(c)
     for path, by_place in places:
-        if os.path.lexists(path + ".new"):
-            with writable(c):
-                os.unlink(path + ".new")
         there = inspect(path)
-        if there is None and not by_place:
-            continue
-        if there is not None and not (by_place or there["boot"]):
+        if not by_place and not (there and there["boot"]):
             continue
         if there is None or there["signers"] is None or there["signers"] & ever:
             with writable(c):
                 replace(path, own, c["sync_folder"])
             c["say"](f"the boot loader at {path[len(esp):]} is replaced with this version's")
+        elif os.path.lexists(path + ".new"):
+            with writable(c):
+                os.unlink(path + ".new")
 
     # What the firmware started this time must go on starting.
     if c.get("elsewhere"):
@@ -627,7 +634,7 @@ def withdraw_now(dep, c):
         return "waits", "this computer was started from another partition"
     started = c.get("started")
     there = inspect(started) if started else None
-    if (there is not None and not there["boot"] and there["signers"] and there["signers"] & notice["hashes"]
+    if (there is not None and (shared(c) or not there["boot"]) and there["signers"] and there["signers"] & notice["hashes"]
             and not any(by_place and os.path.exists(p) and os.path.samefile(p, started) for p, by_place in places)):
         c["warning"] = True
         return "waits", "the file this start came from is signed with the older key"
@@ -1072,22 +1079,34 @@ def scenarios(d, shutil):
             return give(dep, c)[0] == "given" and not os.path.exists(path + ".new")
         return test
 
-    def opened(test, fails=False, want=("rw", "ro")):
-        """test() with an EFI partition that is mounted read-only, by stand-ins."""
-        asked, real, real_run = [], os.statvfs, subprocess.run
+    def opened(test, fails=None, want=("rw", "ro")):
+        """test() where the EFI partition is asked to be opened and shut as
+        `want` says, by a stand-in for mount that can fail at one of them."""
+        asked, real_run = [], subprocess.run
 
         def run_(args, **kw):
             if args[0] != "mount":
                 return real_run(args, **kw)
-            asked.append(args[2].split(",")[1])
-            if fails and kw["check"]:
+            how = args[2].split(",")
+            asked.append(how[1] if {"nosuid", "nodev", "noexec", "noatime", "nosymfollow"} <= set(how) else args[2])
+            if how[1] == fails:
                 raise subprocess.CalledProcessError(32, args)
-        os.statvfs = lambda p: types.SimpleNamespace(f_flag=os.ST_RDONLY)
         subprocess.run = run_
         try:
             return test() and tuple(asked) == want
         finally:
-            os.statvfs, subprocess.run = real, real_run
+            subprocess.run = real_run
+
+    def beside(left=None, **over):
+        """A shared EFI partition: our loader is of the new key, and nothing
+        else there has changed; left: a file that was there too."""
+        dep, c, s = computer(apart=True, **over)
+        if left:
+            put(os.path.join(c["esp"], left), b"left")
+        state, _ = give(dep, c)
+        return (state == "given" and appended(c) == {old} and at(c, "EFI/systemd/systemd-bootx64.efi") == s["own"]
+                and at(c, "EFI/BOOT/BOOTX64.EFI") == s["other"] and (not left or at(c, left) == (
+                    None if left == "EFI/systemd/systemd-bootx64.efi.new" else b"left")))
 
     def no_room(error=28, **over):
         dep, c, s = computer(**over)
@@ -1136,16 +1155,23 @@ def scenarios(d, shutil):
             "to go back to (1) is not its own", warns=True, kept=version(b"kept", verity="a1"))),
         ("a kept start file that cannot be read, likewise", lambda: waits("is not its own", warns=True, kept=b"junk")),
         ("an older screen holds it back", lambda: waits("cannot start", screen=made_program(b"s", key=b"key1"))),
-        ("boot images on a partition of their own: given, the loader where it was", lambda: loaders(apart=True)),
-        ("  a kept version of the older key there holds it back", lambda: waits("kept to go back", apart=True,
-                                                                              kept=version(b"kept", key=b"key1"))),
-        ("  so does an older screen there", lambda: waits("cannot start", apart=True,
-                                                        screen=made_program(b"s", key=b"key1"))),
-        ("a shared EFI partition: opened for the loader, and shut again", lambda: opened(
-            lambda: given(other=None, apart=True))),
+        ("a shared EFI partition: opened for our loader, shut again, and given", lambda: opened(beside)),
+        ("  not opened where our loader is of the new key", lambda: opened(lambda: beside(loader=loader(b"key2")), want=())),
+        ("  but for what a cut left of ours", lambda: opened(lambda: beside("EFI/systemd/systemd-bootx64.efi.new",
+                                                                          loader=loader(b"key2")))),
+        ("  a file that waits beside the fallback one stays", lambda: opened(lambda: beside("EFI/BOOT/BOOTX64.EFI.new"))),
+        ("  no fallback file: there is none afterwards", lambda: opened(lambda: beside(other=None))),
+        ("  a kept version of the older key on the boot partition holds it back", lambda: opened(lambda: waits(
+            "kept to go back", apart=True, kept=version(b"kept", key=b"key1")))),
+        ("  so does an older screen there", lambda: opened(lambda: waits("cannot start", apart=True,
+                                                                       screen=made_program(b"s", key=b"key1")))),
+        ("  and another's systemd-boot of the older key that this start came from", lambda: opened(lambda: waits(
+            "came from", warns=True, apart=True, elsewhere=loader(b"key1")))),
         ("  shut again too where the loader cannot be written", lambda: opened(lambda: no_room(apart=True))),
-        ("  and one that cannot be opened: waits, nothing touched", lambda: opened(lambda: waits(
-            "cannot be written", warns=True, apart=True), fails=True, want=("rw",))),
+        ("  one that cannot be opened: waits, nothing touched", lambda: opened(lambda: waits(
+            "cannot be written", warns=True, apart=True), fails="rw", want=("rw",))),
+        ("  one that cannot be shut again: waits, no key withdrawn", lambda: opened(lambda: waits(
+            "read-only again", warns=True, apart=True), fails="ro")),
         ("an EFI partition that is all ours and read-only (damaged): stays shut, waits", lambda: opened(
             lambda: no_room(errno.EROFS), want=())),
         ("no kept version", lambda: waits("no version to go back", has_kept=False)),
