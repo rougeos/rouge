@@ -18,7 +18,7 @@ import { tiwi } from "@rouge-kit/style";
 const WORDS = {
   rental: { name: "Rental agreement, signed copy.pdf", first: "Rental", skipped: 1, isSmall: false },
   remote: { name: "Remote Connection Manager", first: "Remote", skipped: 1, isSmall: true },
-  korean: { name: "계약서 사본 최종 검토 rev 12.pdf", first: "계약서 사본 최종", skipped: 1, isSmall: false },
+  korean: { name: "계약서 사본 최종 검토 결과 보고 rev 12.pdf", first: "계약서 사본 최종", skipped: 1, isSmall: false },
   chinese: { name: "季度销售报告最终审核版本内容汇总 rev 12.pdf", first: "季度销售报告", skipped: 0, isSmall: false },
   long: { name: "Electroencephalographyresultsarchive.pdf", first: "Electroenceph", skipped: 0, isSmall: false },
 } as const;

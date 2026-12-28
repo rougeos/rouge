@@ -3613,16 +3613,19 @@ size.
 
 ### Text: a clamp with a kept tail breaks its earlier lines at words (T1603)
 
-- **What**: `middle-tail-clamp-breaks-at-words.patch`, one function (`clamp_middle_tail`). A head
-  that ends in the last line of the whole text, and leaves that line's start where it was, is taken
-  first; so the lines before the last are those of the whole text and the cut is on the last. It
-  replaces the second start of the search that `middle-tail-clamp-last-line.patch` added.
-- **Why**: the longest beginning that fits can end a line with the ellipsis, since a line may break
-  after one: "Rental agree…" / "d copy.pdf" for "Rental agreement, signed copy.pdf".
+- **What**: `middle-tail-clamp-breaks-at-words.patch`, `clamp_middle_tail` and the string it lays
+  out. A head that ends in the last line of the whole text is laid out first with no break after
+  that line's start (the text's own `no_wrap_ranges`), and taken where that start stays; so the
+  lines before the last are those of the whole text and the cut is on the last. It replaces the
+  second start of the search that `middle-tail-clamp-last-line.patch` added. What is drawn has the
+  same letters as before.
+- **Why**: the longest beginning that fits can leave part of the last line on the line before,
+  since a line may break after an ellipsis and at a space in the kept tail: "Rental agree…" /
+  "d copy.pdf" for "Rental agreement, signed copy.pdf".
 - **Where the longest beginning stays**: not even one letter of the last line fits with the kept
   tail, or the tail starts before that line (with ten wide letters, a narrow box).
 - **Cost**: at most one more layout for a text cut this way, and the search from there.
 - **Custom text layouts** (`clamp_middle_tail_custom`) are not changed; our backend has none.
 - **Tests**: none in the renderer. Behaviour `truncate-middle`, `tm.*.words.*`.
 - **Upstream**: a candidate, with the clamp patch before it.
-- **In the pin**: not yet (the fork's branch `kit/t1603-clamp`, `2204e55264`, on `91a69c6a`).
+- **In the pin**: not yet (the fork's branch `kit/t1603-clamp-2`, on `91a69c6a`).

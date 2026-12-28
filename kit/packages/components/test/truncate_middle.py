@@ -47,6 +47,8 @@ KEPT = range(8, 32)
 BOX_PT = 150
 WORD_NAMES = ("rental", "remote", "korean", "chinese", "long")
 WORD_KEPT = range(1, 13)
+WORD_TEXTS = ("Rental agreement, signed copy.pdf", "Remote Connection Manager", "계약서 사본 최종 검토 결과 보고 rev 12.pdf",
+              "季度销售报告最终审核版本内容汇总 rev 12.pdf", "Electroencephalographyresultsarchive.pdf")
 WORD_BOX_PT = 96
 
 
@@ -112,6 +114,9 @@ def words():
                 }
                 check(f"tm.{look}.words.{name}", cut[1] == whole[1] == 2 * tall + 2 * pad and set(off.values()) == {0},
                       {"kept": most[name], "pixels_differing": off, "heights": [cut[1], whole[1], line[1]]})
+        # A cut is in what is drawn alone: the tree has each name whole.
+        said = json.dumps(a.tree(), ensure_ascii=False)
+        check("tm.a11y.words", all(n in said for n in WORD_TEXTS), [n for n in WORD_TEXTS if n not in said])
     finally:
         a.stop()
 
