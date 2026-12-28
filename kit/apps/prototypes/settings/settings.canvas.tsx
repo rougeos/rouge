@@ -252,7 +252,7 @@ const screen = (title: string, area: string, note: string, fakes?: readonly Fake
 
 export const YourAccount = screen("Your Account", "you", "You: your name and picture, your password, how you sign in; sync is shown as coming, with nothing to press. The internet accounts that fill Mail, Calendar and Contacts are on their own tab.");
 export const OtherUsers = screen("Other Users", "people", "The other people who use this computer: adding one, then everyone.");
-export const Network = screen("Network", "network", "Wi-Fi first: the switch, the known networks, and whether the computer checks for sign-in pages (T2159: on at the start; the sentence says what it asks, and what is left when it is off). The networks in range are last, because the list has no end.");
+export const Network = screen("Network", "network", "Wi-Fi first: the switch, the known networks, and whether the computer checks for sign-in pages (on at the start; the sentence says what it asks, and what is left when it is off). The networks in range are last, because the list has no end.");
 export const Devices = screen("Devices", "devices", "Bluetooth, then printers: adding one first, then the list.");
 export const Appearance = screen("Appearance", "look", "Light, dark and automatic are three pictures of this desktop that share the whole width, with the wallpaper and the accent that are chosen: press another accent and all three follow. The wallpaper, and the Dock with windows, have their own tabs.");
 export const Wallpaper = entry("Settings: Wallpaper", () => (
@@ -290,7 +290,7 @@ export const AppDetail = entry("Settings: an app's page", () => (
     <Note $width="window">{`Everything about one app in one place: what it can use, whether it opens at sign-in or keeps running (never unseen), its size, and the actions that remove something, apart at the end. ${FAKE}`}</Note>
   </Page>
 ), OPTIONS);
-export const Updates = screen("Updates", "updates", "The system's update, going back to the previous version (D185) and the channel. Here with an update ready.", NEEDS_A_LOOK);
+export const Updates = screen("Updates", "updates", "The system's update, going back to the previous version, and the channel. Here with an update ready.", NEEDS_A_LOOK);
 export const About = screen("About This Computer", "about", "This computer, its version and its name; starting over has its own tab, with an icon for each way.");
 export const Storage = screen("Storage", "storage", "Your files and where they are kept: the space left; and on its own tab the backup, as simple as Time Machine, with file history on this disk said plainly not to be a backup.", NEEDS_A_LOOK);
 export const Battery = screen("Battery", "battery", "How it stands now, the power mode, its level over the last 24 hours or 10 days with the time the screen was on, what the last sleep used, and the apps that used it at the end. Health and sleep each have a tab.");
@@ -519,7 +519,7 @@ const NOT_MEASURED: readonly Fake[] = [fake(useSystem, () => ({
 export const SignInPagesMissing = entry("Settings: sign-in pages missing: cannot be read", () => (
   <Page>
     <Fakes fakes={[fake(useSystem, () => ({ ...COMPUTER, signInPages: "unreadable" }))]}><Settings structure="rooms" initialPlace={{ area: "network" }} testID="settings-sign-in-pages" /></Fakes>
-    <Note $width="window">{`The saved setting cannot be read (T2159): it is not shown as Off, no check is made by itself, and either choice sets it again. ${FAKE}`}</Note>
+    <Note $width="window">{`The saved setting cannot be read: it is not shown as Off, no check is made by itself, and either choice sets it again. ${FAKE}`}</Note>
   </Page>
 ), OPTIONS);
 
