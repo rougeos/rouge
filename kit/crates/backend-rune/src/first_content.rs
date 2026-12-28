@@ -51,6 +51,9 @@ struct State {
     content_size: Option<ContentSize>,
     /// The size it is to be shown at itself, as last told: it goes over that one.
     first_size: Option<(f32, f32)>,
+    /// The size the app gives the window (`<Window size>`): it goes over that one, and over the
+    /// place the desktop has for it.
+    app_size: Option<(f32, f32)>,
     /// The window's first size is settled: a content size given now does nothing.
     sized: bool,
     /// A content size that came too late was said in the app's log for this window.
@@ -73,6 +76,7 @@ impl Default for State {
             waiting: false,
             content_size: None,
             first_size: None,
+            app_size: None,
             sized: true,
             said_late: false,
             tells: false,
@@ -162,6 +166,7 @@ pub(crate) fn window_made(slot: Slot) {
 pub(crate) struct Says {
     pub loading: bool,
     pub first_size: Option<(f32, f32)>,
+    pub app_size: Option<(f32, f32)>,
     pub content_size: Option<ContentSize>,
     /// A content size that comes too late is said in the log, for the app's developer; not a first
     /// size, which an app gives again as the person resizes the window.
@@ -176,6 +181,7 @@ pub(crate) fn applied(slot: Slot, has_content: bool, says: Says) -> bool {
         let mut all = states();
         let s = all.entry(slot).or_default();
         (s.loading, s.first_size, s.tells) = (says.loading, says.first_size, says.tells_late);
+        s.app_size = says.app_size;
         let is_new = std::mem::replace(&mut s.content_size, says.content_size) != says.content_size;
         if let Some(size) = says.content_size.filter(|_| is_new && is_open && s.sized && s.tells && !s.said_late) {
             s.said_late = true;
@@ -220,17 +226,17 @@ pub(crate) fn lay_out_held(slot: Slot) {
 /// The size the held window takes for now, as `first_size` would choose it. Its release chooses
 /// again: what the app gives until then still counts.
 fn held_size(slot: Slot, window: u64, size: (f32, f32), room: Option<(f32, f32)>) -> Option<(f32, f32)> {
-    if crate::window_names::is_back(slot) {
-        return None;
-    }
+    crate::app_size::room(slot, room);
+    let is_back = crate::window_names::is_back(slot);
     let grows = opening_size(slot) != OPENING_SIZE.get().copied();
     let (first, content) = of(slot, window, |s| {
-        if s.released || (s.first_size.is_none() && s.content_size.is_none() && !s.left_size && !grows) {
+        let is_placed = is_back && s.app_size.is_none();
+        if s.released || is_placed || (s.app_size.is_none() && s.first_size.is_none() && s.content_size.is_none() && !s.left_size && !grows) {
             return None;
         }
         // Should the app take the size back before the release, the window has to leave it.
         s.left_size = true;
-        Some((s.first_size, s.content_size))
+        Some((s.app_size.or(s.first_size), s.content_size))
     })?;
     chosen(slot, first, content, size, room)
 }
@@ -302,7 +308,7 @@ fn release(slot: Slot, window: u64) {
         if std::mem::replace(&mut s.released, true) {
             return None;
         }
-        let is_fitted = s.first_size.is_some() || s.content_size.is_some() || s.left_size || grows;
+        let is_fitted = s.app_size.is_some() || s.first_size.is_some() || s.content_size.is_some() || s.left_size || grows;
         s.sized = !is_fitted;
         Some(is_fitted)
     });
@@ -328,20 +334,21 @@ fn release(slot: Slot, window: u64) {
 fn first_size(slot: Slot, window: u64, size: (f32, f32), room: Option<(f32, f32)>, is_settled: bool) -> Option<(f32, f32)> {
     let is_back = crate::window_names::is_back(slot);
     let grows = opening_size(slot) != OPENING_SIZE.get().copied();
+    crate::app_size::room(slot, room);
     let (first, content) = of(slot, window, |s| {
         s.sized = true;
-        if is_back {
+        if is_back && s.app_size.is_none() {
             return None;
         }
-        s.left_size = s.first_size.is_some() || s.content_size.is_some() || grows;
-        if let Some(content) = s.content_size.filter(|_| s.first_size.is_none() && !is_settled && s.tells && !s.said_unsettled) {
+        s.left_size = s.app_size.is_some() || s.first_size.is_some() || s.content_size.is_some() || grows;
+        if let Some(content) = s.content_size.filter(|_| s.app_size.or(s.first_size).is_none() && !is_settled && s.tells && !s.said_unsettled) {
             s.said_unsettled = true;
             eprintln!(
                 "kit: initialContentSize {}x{}: the window's layout was still changing when its first size was chosen, which may be off",
                 content.width, content.height
             );
         }
-        Some((s.first_size, s.content_size))
+        Some((s.app_size.or(s.first_size), s.content_size))
     })?;
     chosen(slot, first, content, size, room)
 }

@@ -5,7 +5,7 @@ status: in-progress
 owner: os-coordinator
 area: os
 created: 2026-12-28
-updated: 2026-12-28T07:34Z
+updated: 2026-12-28T09:01Z
 parent: T2218
 ---
 
@@ -55,3 +55,8 @@ The element has not been built yet.
 - 2026-12-28T07:15Z Worktree joint-18 from joint-17, main merged (signed). Pin moved in 16 elements to 651375f88. The renderer's pin moved in that range, so vendored trees are fetched next.
 - 2026-12-28T07:27Z Committed on base/joint-18 (not pushed): the pin, then kit/lock.bst with its lists. Only the framework's vendored tree changed (node-host and web-engine refs). Local checks green: check-sources 34 passed, 0 failed; the separate checks; ci-plan self-test. Next: the image tests.
 - 2026-12-28T07:34Z Pushed base/joint-18 at 270d5004c: run 52248824955, words [image] [integrity:G7]. Those words skip aarch64 and lint, so this run does not check them. New G7 checks for the locked screen; the guest script was tried against a fake control socket (green with a program, red without). Next: wait for x86_64.
+- 2026-12-28T08:52Z x86_64 is green: run 52248824955 (image, products, G7). G7's five new checks passed; its picture shows the program's screen (password field, time, name). Next: see the check red with lock.shell hidden, by hand on the same image.
+- 2026-12-28T08:57Z Coordinator accepted the diff at 270d5004c. Added step: after the red proof, move the pin to 4646f0429 once run 52253806882 is green. Red trial 52260489731 is running (lock.shell hidden in the guest; the trial commit is reverted on the branch).
+- 2026-12-28T09:01Z The image with the new lock program is green (run 52248824955, all 23 jobs). The check that would notice a missing lock program is being seen red now.
+  - Next on this branch: the desktop's fifty-fourth version (934a62375), once its own runs on main have ended. With it comes a test that a locked session is marked as locked for the login service.
+  - The version after that adds one line to the desktop's own list, for the system menu's key. The element that checks the list has to know it then.

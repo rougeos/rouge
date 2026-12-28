@@ -592,3 +592,30 @@ test("the file that a person has from before the desktop's database is read as i
   made.file.close();
   file.close();
 });
+
+test("a join that failed is a banner that is kept nowhere, and waits for an open column to close", async () => {
+  const { notices, rows, banners, at } = await make();
+  const inFile = () => readdirSync(dirname(at)).map(name => readFileSync(join(dirname(at), name)).includes("Studio")).includes(true);
+  notices.joinFailed("Studio");
+  notices.joinFailed("Studio 2");
+  assert.deepEqual(banners(), ["joinFailed"], "the last one alone");
+  assert.equal(inFile(), false, "no network's name in the file");
+  notices.expire(notices.banners()[0]);
+  assert.deepEqual(rows(), []);
+
+  notices.setColumnOpen(true);
+  notices.joinFailed("Studio");
+  assert.deepEqual(rows(), [], "not in the column's list");
+  notices.setColumnOpen(false);
+  assert.deepEqual(banners(), ["joinFailed"]);
+  assert.equal(inFile(), false);
+  notices.setLocked(true);
+  assert.deepEqual(rows(), [], "nothing of it behind the lock");
+
+  notices.joinFailed("Studio");
+  notices.setLocked(false);
+  assert.deepEqual(rows(), [], "nor after it");
+  notices.setDoNotDisturb(true);
+  notices.joinFailed("Studio");
+  assert.deepEqual(rows(), []);
+});

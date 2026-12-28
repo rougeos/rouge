@@ -1,13 +1,11 @@
 ---
 id: T1898
 title: Organizations: what people lack in today's ways to set up and manage computers
-status: in-progress
+status: done
 owner: t-org-research
 area: os
 created: 2026-12-27
-updated: 2026-12-27T04:23Z
-blocked: waiting for the owner's answer
-waiting: the owner
+updated: 2026-12-28T09:05Z
 ---
 
 ## Goal
@@ -40,12 +38,16 @@ e) May such a computer contact its organization before anyone signs in? Yes, on 
 
 Lean: 1
 
+## Answer
+
+- 2026-12-28T09:04Z option 1: The four aims and all five as recommended; Just to be clear: for now we're not thinking of BYOD scenarios. This is for a fully managed machine. We could also imagine cases where the full user folders are synced with cloud services depending on how it's configured.
+
 ## Done when
 
-- [ ] What administrators and people complain about, by theme, each with its sources and how often it was seen
-- [ ] How sign-in that carries over to websites works on Windows, macOS and ChromeOS, and what a Linux system could offer
-- [ ] The three to five gaps worth aiming at, each with what it asks of our base, and what we already have for it
-- [ ] The choices that are the owner's, few and each with a recommendation
+- [x] What administrators and people complain about, by theme, each with its sources and how often it was seen
+- [x] How sign-in that carries over to websites works on Windows, macOS and ChromeOS, and what a Linux system could offer
+- [x] The three to five gaps worth aiming at, each with what it asks of our base, and what we already have for it
+- [x] The choices that are the owner's, few and each with a recommendation
 
 ## Log
 
@@ -66,3 +68,15 @@ Lean: 1
   - A rule may shorten the time until the screen locks, never lengthen it.
   - With screen captures off, a window looks like one that keeps itself out: gray, with the reason (T1139).
 - 2026-12-27T04:23Z The owner's words on who this is for first, from their answer in T1665, are in spec 40 and D433: schools and organizations with less technical people, where ChromeOS would fit too, with native apps, good work offline and games. The five choices of this task stay open.
+- 2026-12-28T09:04Z answered: option 1 (The four aims and all five as recommended); Just to be clear: for now we're not thinking of BYOD scenarios. This is for a fully managed machine. We could also imagine cases where the full user folders are synced with cloud services depending on how it's configured.
+- 2026-12-28T09:05Z checked: What administrators and people complain about, by theme, each with its sources and how often it was seen
+- 2026-12-28T09:05Z checked: How sign-in that carries over to websites works on Windows, macOS and ChromeOS, and what a Linux system could offer
+- 2026-12-28T09:05Z checked: The three to five gaps worth aiming at, each with what it asks of our base, and what we already have for it
+- 2026-12-28T09:05Z checked: The choices that are the owner's, few and each with a recommendation
+- 2026-12-28T09:05Z done
+
+## Result
+
+The research is in specs/40-organizations.md, and the owner chose on 2026-12-28: four aims and what the first version is (D458).
+  - The computers belong to the organization and are managed whole. A person's own computer with a part for work is not planned for now.
+  - The design of the first version is T2338. It comes after a first release of the system.
