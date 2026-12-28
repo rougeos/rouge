@@ -120,7 +120,8 @@ is no menu gets an error from the app's own object, and nobody else's.
 - `RegisterWindow` and `UnregisterWindow` act only on the caller's own entries. No signal is sent. The calls of a connection
   count in their order, and each is answered once it is certain that it counts.
 - **What a program can take up is counted by the program:** by the app for one in a sandbox, else by the process,
-  whatever its connections. So no program keeps another out. One that finds no room gets an error and can come again.
+  whatever its connections. So an app in a sandbox keeps nobody out; a program outside of one could start more
+  processes, and is the person (D183). One that finds no room gets an error and can come again.
 - Made for X11 window numbers, but **apps on Wayland register here too** (measured): Qt 5 and Electron do, and
   tell the compositor nothing. Their number is the program's own count of its windows (1, 2), no window's name.
 - So such a menu is tied to a window by the process that called: the one on the Wayland connection, checked as
