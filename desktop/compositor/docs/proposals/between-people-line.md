@@ -100,6 +100,8 @@ Neither side says a new line before the other has said `people`. `1` is the vers
   takes no key until a press on it or Escape. One that is brought back gets no `get_ready`, and is not waited for. A
   person's compositor that starts in front, after a crash, takes keys. A greeter waits for `get_ready`, which the
   service says on its first `people`, whoever started it: with `picked` if nobody is signed in, or if it was picked.
+- **A greeter in front that hears no `get_ready`** takes keys 2 s after its own `people`: nobody else's screen can be
+  meant. One that comes after that empties the field and says who is picked, as always.
 
 ## The limits
 
@@ -111,6 +113,7 @@ Neither side says a new line before the other has said `people`. `1` is the vers
 | `changing`, to the switch: all that comes before it | 12 s | Service | `back`. So the service's end comes before the 15 s |
 | `get_ready`, to `drawn` | 2 s | Service | Not brought forward at all: `back`, `silent` |
 | The greeter's start, to its `drawn` | 10 s | Service | `back`, `start` |
+| A greeter's `people`, in front, to `get_ready` | 2 s | Greeter | It takes keys |
 | `open`, to `will_open` | 1 s | Service | Brought forward all the same. At worst the password is asked again |
 | Brought forward, to `setting_up` | 3 s | Service | The one before is brought back: `back`, `silent` |
 | `setting_up`, to the next one or `shown` | 10 s | Service | The same |
@@ -130,6 +133,6 @@ Neither side says a new line before the other has said `people`. `1` is the vers
 
 ## What this leaves open
 
-- **Where a person's locked screen has the others' names and pictures from** (T2316), and the greeter's cover its ready
-  pixels: a line here, or a file. [OS]
-- **The greeter's `list` and `signin`** have no client in the compositor yet. Its cover needs one.
+- **Where a person's locked screen has the others' names and pictures from** (T2316): a file beside the service's list,
+  as the base has it. [OS]
+- **The greeter's `list` and `signin`** get their client in the compositor with T2326.
