@@ -82,7 +82,7 @@ export const FolderIcon: FC<FolderIconProps> = props => {
 
   return (
     <Place role={label ? "image" : "none"} aria-label={label} style={{ w: size, h: size }} className={className} testID={testID}>
-      {picture ? <Picture source={{ pixels: picture }} isDecorative style={{ abs: [(size - side) / 2, (size - side) / 2], w: side, h: side }} /> : undefined}
+      <Picture source={{ pixels: picture }} isDecorative style={{ abs: [(size - side) / 2, (size - side) / 2], w: side, h: side }} />
       {progress === undefined ? undefined : (
         <Groove role="none" style={{ abs: [start + inset, start + Math.floor(12 * cell)], w: width, h: height, fill: { l: groove, d: groove } }}>
           <Done role="none" style={{ abs: [0, 0], w: Math.max(height, width * Math.min(progress, 1)), h: height }} />

@@ -1,8 +1,8 @@
 // The split view (T822) as our apps use it (the owner, 2026-12-26: "our multi-panel apps, will look
 // more like the files app with multiple panels"), one entry for each way that panes share the room
 // (the owner, 2026-12-28): Files, whose preview keeps its width; Messages, whose two panels keep
-// their ratio; Mail, whose last panel grows; and Files in a narrow window. The slider under each is
-// the window's width, and the line beside it is what an app would keep.
+// their ratio; Mail, whose last panel grows; and Files in a narrow window. The slider over each is the
+// window's width, and the line beside it is what an app would keep.
 import { useState, type FC, type ReactNode } from "react";
 import { entry } from "@rouge-kit/canvas";
 import { tiwi } from "@rouge-kit/style";
@@ -133,7 +133,8 @@ const Stack = tiwi.view`
   gap-3
 `;
 
-const Below = tiwi(Row)`
+// Over the window: under it they would stand in its shadow.
+const Controls = tiwi(Row)`
   items-center
   gap-controls
 `;
@@ -274,6 +275,10 @@ const Sample: FC<SampleProps> = props => {
   );
   return (
     <Stack>
+      <Controls role="none">
+        <WidthBox role="none"><Slider label="Window width" min={680} max={maxWidth} step={1} size="small" value={windowWidth} onChange={setWindowWidth} testID="split-window" /></WidthBox>
+        <Readout testID="split-readout">{`Window ${windowWidth} pt. The app keeps: ${kept.join(", ")}`}</Readout>
+      </Controls>
       <WindowFrame title={title} layout="unified" width={windowWidth} height={560} toolbar={toolbar}>
         <SplitView
           panes={shown}
@@ -282,10 +287,6 @@ const Sample: FC<SampleProps> = props => {
           onCollapsedChange={(pane, isCollapsed) => setHidden((all) => ({ ...all, [pane]: isCollapsed }))}
         />
       </WindowFrame>
-      <Below role="none">
-        <WidthBox role="none"><Slider label="Window width" min={680} max={maxWidth} step={1} size="small" value={windowWidth} onChange={setWindowWidth} testID="split-window" /></WidthBox>
-        <Readout testID="split-readout">{`Window ${windowWidth} pt. The app keeps: ${kept.join(", ")}`}</Readout>
-      </Below>
     </Stack>
   );
 };

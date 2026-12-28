@@ -111,7 +111,12 @@ def run(place):
         check(f"{at}.the-keyboard-taken-closes-it", closed and has_keyboard,
               {"closed": closed, "on": is_on(), "focused": c.d.focused(), "window": window})
 
-        if place == "column" and c.d.node("control-center") is None:
+        if place == "column":
+            # The column goes with its question, a moment after it: opened again only once it has.
+            gone = c.is_back()
+            check(f"{at}.the-column-goes-with-it", gone, {"focused": c.d.focused()} if gone else seen())
+            if not gone:
+                return
             c.press_clock()
             c.is_in()
         opened = shown()
