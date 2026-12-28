@@ -5,7 +5,8 @@ status: in-progress
 owner: t1594-typed-emoji
 area: kit
 created: 2026-12-26
-updated: 2026-12-26T10:23Z
+updated: 2026-12-28T02:39Z
+blocked: The trial is finished and written down. What is left depends on the owner's answer to how the emoji picker puts text into other makers' apps (T332).
 parent: T876
 ---
 
@@ -39,3 +40,4 @@ The desktop can do that itself: for one press it gives the app a keyboard layout
   - Chromium and Electron cut the character to 16 bits, so they need text input offered to them alone; it was tried there and takes every emoji.
   - A dead key or Compose begun just before loses the emoji or the accent.
   - Paste works but replaces the clipboard.
+- 2026-12-28T02:39Z blocked: The trial is finished and written down. What is left depends on the owner's answer to how the emoji picker puts text into other makers' apps (T332).

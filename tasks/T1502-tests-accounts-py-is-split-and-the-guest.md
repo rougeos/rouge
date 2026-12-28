@@ -5,7 +5,8 @@ status: in-progress
 owner: t1500-split
 area: os
 created: 2026-12-24
-updated: 2026-12-27T23:23Z
+updated: 2026-12-28T03:08Z
+blocked: The script that splits the files is read and accepted. It runs last on the sixteenth joint branch, once everything else is in it, so that no branch in work is broken by it.
 parent: T1389
 ---
 
@@ -31,3 +32,11 @@ When: after S4.
 - 2026-12-27T23:16Z started
 - 2026-12-27T23:19Z guest_lib.py committed on base/test-split: Verdicts and one helper in one file, pushed beside every script that imports it; scripts that power off, restart, partition or format refuse to run outside a test's virtual machine. Not yet run in a machine.
 - 2026-12-27T23:23Z accounts.py split by the same script: accounts_lib.py, accounts_flatpak.py, accounts_services.py. Same PARTS, job arguments, wanted list and record() ids. Hand run of accounts.yml is next.
+- 2026-12-28T00:15Z The stick's script with its guard passed updates part IS (I9) on base/test-split, run 52191404671, on the images of run 52185682085.
+- 2026-12-28T01:25Z Hand run of accounts.yml in short mode on base/test-split, run 52198740326, against run 52185682085: 229 results each, same IDs in the same order in each job, same results, titles and criteria; all passed or recorded as there. No guard refusal.
+- 2026-12-28T01:25Z Full mode, run 52191402074: six of twelve jobs passed, six were ended at the job's 75 minutes while their counts were still rising; no failure, refusal or traceback in their logs. The limit, not the split, is what to look at.
+- 2026-12-28T01:28Z Read by the coordinator: `guest_lib.py` and the guard (a6d4878e8), and the comparisons. Accepted.
+  - The guard refuses unless the machine is virtual and runs the TEST image.
+  - The script runs last on the sixteenth joint branch, so that no branch in flight is broken.
+  - The accounts test at full counts did not end in 75 minutes a job; that is a task of its own.
+- 2026-12-28T03:08Z blocked: The script that splits the files is read and accepted. It runs last on the sixteenth joint branch, once everything else is in it, so that no branch in work is broken by it.

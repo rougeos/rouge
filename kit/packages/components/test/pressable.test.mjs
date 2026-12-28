@@ -79,7 +79,7 @@ function render(el) {
 test("with nothing given, a control's element takes its own props only", () => {
   // As the pressable() helper that usePressable replaced made them (checked equal while both existed).
   const press = () => {};
-  const none = { "aria-pressed": undefined, "aria-expanded": undefined, "aria-haspopup": undefined, disabled: undefined, defaultAction: undefined, cancelAction: undefined, onTrack: undefined, onFocus: undefined, onBlur: undefined, forceState: undefined, testID: undefined, pressHold: undefined };
+  const none = { "aria-pressed": undefined, "aria-expanded": undefined, "aria-haspopup": undefined, disabled: undefined, defaultAction: undefined, cancelAction: undefined, isDestructive: undefined, onTrack: undefined, onFocus: undefined, onBlur: undefined, forceState: undefined, testID: undefined, pressHold: undefined };
   assert.deepEqual(hostOf({ label: "Save", onPress: press }, undefined), { ...none, role: "button", "aria-label": "Save", focusable: true, onPress: press });
   assert.deepEqual(hostOf({ label: "Save", isDisabled: true, onPress: press }, undefined), { ...none, role: "button", "aria-label": "Save", disabled: true, focusable: false, onPress: undefined });
   assert.deepEqual(hostOf({ label: "Save", isDisabled: false, isDefault: true, testID: "save" }, undefined), { ...none, role: "button", "aria-label": "Save", disabled: false, focusable: true, defaultAction: true, onPress: undefined, testID: "save" });

@@ -1,12 +1,11 @@
 ---
 id: T2035
 title: Kit — Connect Files to authorized external volumes and system eject
-status: queued
-owner: kit-coordinator
+status: in-progress
+owner: t2035-disks
 area: kit
 created: 2026-12-27
-updated: 2026-12-27T22:52Z
-blocked: the interface of the base's half (T2034)
+updated: 2026-12-28T03:18Z
 parent: T2031
 ---
 
@@ -52,3 +51,21 @@ For example, open the second volume of a USB disk in Files and choose a document
   - To settle with this task: whether the call should name the closing that it belongs to, so that a late one can do no harm.
 - 2026-12-27T22:52Z From the apps' coordinator, for the client of the disks' service: three outcomes stay apart. No reply, or "not known": read the present list with the number from before the call. "Unavailable, busy": this request did nothing. Only "not ejected, busy" with a number names the volumes that are held.
   - The service closes a further connection without a reply when eight are open, so a missing reply is ordinary.
+- 2026-12-28T01:32Z From Apps (T2269) and the base: two snapshots of the disks' list that look alike can stand for a different opening of the same disk, when an eject of it succeeded and a later one failed in between. So a screen keeps the disk's warning apart from a copy's result.
+  - From the base's sixteenth on, was_writing says no only when nothing was open for writing since the last eject that ended done; not_known when it was open for writing or its last eject did not end done. Until then a no beside a failed eject does not mean that nothing was lost.
+- 2026-12-28T01:59Z unblocked
+- 2026-12-28T01:59Z assigned: t2035-disks
+- 2026-12-28T01:59Z started
+- 2026-12-28T01:59Z The base's service is on main (46115f82d). Begun: the state and the names first, so that Files can draw, then opening a volume, then ejecting a disk.
+- 2026-12-28T02:02Z The plan is accepted. An app sees the state without any path; opening gives a folder that was proven to be of that opening; ejecting answers with the end as it was, and whether a disk can be taken out is read from the state at the moment it is drawn.
+- 2026-12-28T02:06Z Commit 1 pushed on kit/t2035-disks: disks.state, diskName, volumeName, canBeTakenOut in @rouge-kit/system/disks; formatSize in @rouge-kit/intl, used by Files.
+  - Run on the Mac: tsc for the package, 10 tests of disks.test.mjs, the desktop's languages test, intl check. No hosted job yet.
+- 2026-12-28T02:21Z Commit 2 (5c91f6122): disks.open, disks.eject, startFakeDisks, the trial for the base, a real-mount check as a step of the unit job. On the Mac, with a stand-in for openFolder only: the new tests pass and 18 faults were each seen red.
+  - Run 52208699347 on a temporary commit puts four faults into the real-mount check; it is reverted before a landing.
+- 2026-12-28T02:41Z Run 52208699347: every job green but unit, red for the four faults put in and for one test whose temporary folder cannot hold items on a runner; that assertion moved to the real-mount check, which passed clean (7 of 7).
+  - The device-number fault turned nothing red (the bind case was of another device): the case is now a bind mount within one device, and asserts it.
+  - Main merged, the faults taken out, head 445510e78. Clean run and a hosted trial of the base's trial file (gh-52211308765) under way.
+- 2026-12-28T03:04Z Run 52211272587 on c71c1755f, main merged: every arm64 and macOS job green; unit has the package's disks tests and the real-mount check 7 of 7. x86_64 still running.
+  - After it, two test-file changes (the trial prints what was asserted; one test no longer waits 40 s), head 4fbca729f: hosted jobs gh-52213488728 (the trial against the stand-in, 4 of 4) and gh-52213852190 (the package's tests, 376 pass, 0 fail, 1 skipped).
+- 2026-12-28T03:18Z Run 52211272587 has finished: every job that ran is green, x86_64 too (macos-27 does not run on a branch). Branch kit/t2035-disks, head 4fbca729f, is ready for the coordinator to review and land.
+  - Not run: the trial on a system image (base runs kit/packages/system/test/disksTrial.mjs), real hardware, and Files on top of it.

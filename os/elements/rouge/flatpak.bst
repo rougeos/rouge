@@ -20,7 +20,9 @@
 # T1958); 0013, an app that may use the graphics card is given the video
 # decoder's files too (task T1737, decision D442); 0014, a start waits for the
 # person's answer about what the app may do, where the image's ceiling asks for
-# one (os/docs/flatpak-ceiling.md, task T1733). Replaces
+# one (os/docs/flatpak-ceiling.md, task T1733); 0015, the app's bus proxy
+# ignores SIGTERM, so that a stop of the scope does not end it before the app
+# (task T2292). Replaces
 # freedesktop-sdk's components/flatpak.bst in the image; nothing of ours or
 # of the image's other freedesktop-sdk elements depends on that one (its
 # portal frontend comes from rouge/xdg-desktop-portal.bst).

@@ -1,11 +1,11 @@
 ---
 id: T868
 title: Desktop: an app keeps the screen on while its window is seen, and the menu bar says which
-status: in-progress
+status: queued
 owner: t868-tile
 area: kit
 created: 2026-12-23
-updated: 2026-12-27T06:07Z
+updated: 2026-12-28T02:39Z
 preview: canvas kit/t868-sign: Control Center: screen kept on (to try); Control Center: screen kept on
 ---
 
@@ -189,3 +189,4 @@ A closed lid, or choosing Sleep, always wins.
 - 2026-12-27T06:07Z reworded item 3 of 'Done when'; it was: The sign in the menu bar, seen by the owner in a design round, then checked
 - 2026-12-27T06:07Z checked: The Control Center's Keep Awake tile names the app that keeps the screen on, as the owner chose in the design round in place of a sign in the menu bar (D241), and is checked
 - 2026-12-27T06:07Z On main since the thirty-seventh (4f569dfb7), both types green (52063484842, 52063482435). Open: the check for a minimized window and one behind the lock, and a browser's video on the laptop.
+- 2026-12-28T02:39Z Back in the queue: nobody works on it. Left are the check for a minimized and a locked-away window, and a browser's video on the laptop.

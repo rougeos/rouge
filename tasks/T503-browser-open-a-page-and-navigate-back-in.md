@@ -5,7 +5,7 @@ status: in-progress
 owner: apps coordinator
 area: apps
 created: 2026-12-22
-updated: 2026-12-28T00:36Z
+updated: 2026-12-28T03:11Z
 blocked: Waiting for Kit to provide the proposed WebPage lifetime and navigation state through the supported sandboxed web view. The summary in T1658 is on main.
 parent: T118
 ---
@@ -89,3 +89,17 @@ Use Kit’s Chromium web view and plan for Linux, macOS and Windows (D69). Confi
 - 2026-12-28T00:12Z T2253 ran the actual Kit component with the separate engine on Linux arm64. The page followed the link to A winter crossing and returned to The outer islands with Forward available. One request reached each article. The public samples still use local content and separate tab histories are open.
 - 2026-12-28T00:23Z T2254 kept one live Linux arm64 page while the surrounding controls changed the available space six times. Both articles were requested once each. The link remained clickable after moving. Back, Forward and Back survived the changes. This used a component fixture. The two Cosmos previews and the separate page and profile work are unchanged.
 - 2026-12-28T00:36Z T2257 proved different Back histories at one URL with two live views on Linux arm64. Removing the right view left the other one usable. A Favorite should follow its own tab identity whenever multiple tabs have the same address. The trial does not cover a page whose own view closes or a different profile.
+- 2026-12-28T01:09Z T2263 removed and recreated the first of two views of the same article. The first lost its typed draft and Back history. The second kept its draft. Saving the address alone cannot resume the living tab.
+  - Kit has the paired trial from 52198857677. Keep Favorites behavior open in T2064. The engine trial did not test profile storage or change either preview.
+- 2026-12-28T01:14Z Kit added the two-draft case from T2263 to T2184. Check that retaining the actual document preserves its text and Back history when its view goes away.
+- 2026-12-28T01:38Z T2271 separates the React article tests on Linux arm64 from engine checks on Linux x86_64 and macOS. Windows still needs a host and a pinned engine. T2273 repeats the live article and Back check through the same public component on x86_64.
+- 2026-12-28T01:46Z T2273 passed on Linux x86_64. The same public WebView and separate engine at f3d466dcd restored the first article on Back on both Linux architectures. Each article loaded once.
+  - The layout, two-view and draft trials cover arm64 only. An installed browser and isolation between profiles still need checking.
+- 2026-12-28T01:49Z OS started T1662 for shared engine delivery. The first extension is for testing only. T2275 tracks how Software describes the need to reopen a browser using the previous build. T2276 prepares the link and Back check for the isolated Mac.
+- 2026-12-28T01:54Z T2276 prepared the two local pages and expected navigation states for Apple silicon. The regular Mac module lacks the web feature. The isolated trial needs the demo, web module and separate engine built together. Kit has the request.
+- 2026-12-28T01:59Z Kit confirmed the isolated Mac and the hosted Mac as options for a trial. Waiting for the T2054 launch procedure. The separate Mac engine is still on a review branch.
+- 2026-12-28T02:06Z Kit started the first hosted Mac demo trial in run 52206981733. Earlier Mac checks used the measuring program without React. This trial uses two local pages, a link click and the demo’s Back button. The result and launch instructions are pending.
+- 2026-12-28T02:15Z D213 distinguishes the tab strip from the page. The first click on a tab can switch to it while raising the window. Inside web content, the first click should raise the window without opening a link, pressing a button or moving the caret. Kit T2239 tracks this separately from T2210.
+- 2026-12-28T02:19Z T2281 reviewed the two Cosmos samples. Close Tab drops its history but leaves the saved destination. When connecting real pages, check for lost drafts from the close icon, a persistent Favorite’s close action and the palette. Verify whether a palette stays open when another window comes forward.
+- 2026-12-28T02:54Z Kit reports that hosted Mac run 52210496364 opened a local page in the React demo, followed a link and returned with Back. The run uses the theme fix on kit/t2054-mac-engine (058e50b0a). The Mac engine is in review. The installed Cosmos window, real profiles and isolation remain unverified.
+- 2026-12-28T03:11Z Kit packaging on main at b5fc4ed3d now adds the separate engine extension when an app depends on @rouge-kit/web. T1662 still needs to verify the installed version and restart behavior. Packaging alone does not establish working navigation.

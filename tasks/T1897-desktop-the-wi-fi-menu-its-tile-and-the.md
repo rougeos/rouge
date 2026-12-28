@@ -5,10 +5,11 @@ status: in-progress
 owner: t1897-network
 area: kit
 created: 2026-12-27
-updated: 2026-12-27T08:24Z
+updated: 2026-12-28T03:06Z
 waiting: the owner
 parent: T193
 preview: canvas kit/t1897-piece2: Desktop/Wi-Fi/Not connected; Desktop/Wi-Fi/Joined; Desktop/Wi-Fi/Joined, weak signal; Desktop/Wi-Fi/Joined, no internet; Desktop/Wi-Fi/Joined, sign in required; Desktop/Wi-Fi/Connecting; Desktop/Wi-Fi/A join that failed; Desktop/Wi-Fi/Off; Desktop/Wi-Fi/Off by a switch; Desktop/Wi-Fi/Connected by cable; Desktop/Wi-Fi/Status not known, no item; Menu bar: on the laptop's screen
+priority: high
 ---
 
 ## Goal
@@ -75,3 +76,4 @@ It begins when the base's interface is written down.
   - A call's answer and the state are two things. A join that is refused after a look has ended the one before it, but the state can still show that one as joining when the two seconds for reading it again are over.
   - A join refused early leaves the one before it running, and one that our own side refuses never reaches the service.
   - So a screen shows the state as it is read, and the answer only as a sentence about the press.
+- 2026-12-28T03:06Z priority: high

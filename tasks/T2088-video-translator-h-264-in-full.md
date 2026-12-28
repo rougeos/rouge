@@ -1,12 +1,11 @@
 ---
 id: T2088
 title: Video translator: H.264 in full
-status: in-progress
+status: done
 owner: t2088-h264
 area: os
 created: 2026-12-27
-updated: 2026-12-27T21:59Z
-blocked: 10-bit H.264 is switched on together with T2078's look at six films; then one outside reading and the landing.
+updated: 2026-12-28T01:45Z
 parent: T2078
 ---
 
@@ -74,3 +73,8 @@ The owner on 2026-12-27: "Let's have agents start work now to implement the comp
   - A film that goes on smaller in the same surfaces is taken by the virtual decoder.
   - GStreamer crashed again on RAP_B_Bossen_2, three pictures after the film's second change of size; the film was not held against it, as ruled.
 - 2026-12-27T21:59Z In the fifteenth joint branch with T2078 (e333043fd). Every public film ends as its list says: 98 play, 14 are refused in the run of a push. 10-bit H.264 was right on the M1 in the third trial.
+- 2026-12-28T01:45Z done
+
+## Result
+
+On main with the fifteenth joint branch, in the source and in no image. What is left for a film on a Mac is T2078's.

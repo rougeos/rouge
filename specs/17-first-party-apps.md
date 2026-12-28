@@ -62,11 +62,17 @@ In 16 generated cases across both tab layouts, using the row number ran a differ
 
 **What Reload opens (T2054, T2147).** In the Linux x86_64 engine trial, a reader followed a link from an article. While the new site had yet to answer, Reload opened the article again. Once the new page’s title appeared, Stop followed by Reload requested that new page. Show the address the engine reports. Keep the initial address fixed when switching layouts. Feeding each reported address back to the view as its starting address caused an extra visit on every link and Back in the trial with a simulated host.
 
-**Back in a live page (T2253, T2254).** On Linux arm64, a single Kit WebView opened *The outer islands* in the separate browser engine. Following a link to *A winter crossing* enabled Back. Back restored the original title and address and enabled Forward.
+**Desktop coverage (T2271, T2273).** Kit exercised the engine on Linux arm64 and x86_64 and on Apple silicon Macs. Both Linux targets also passed the article and Back check through the public React component. The Mac still needs that check with the web demo and the local articles. Windows needs a native host and a pinned engine distribution. The installed browser remains unverified on every target.
 
-In a second trial the same component moved and resized six times to make room for the four arrangements. The link worked after the first move. Back, Forward and Back still worked after further moves. Each trial requested the two articles once each. The view kept its starting address throughout.
+**Back in a live page (T2253, T2273).** On both Linux targets, a single Kit WebView opened *The outer islands* in the separate browser engine with no history in either direction. Following a link to *A winter crossing* made Back available. Back restored the original title and address. Only Forward was available then. Each run requested each article once.
 
-**Two visits to the same article (T2257).** The left view followed a link to *A winter crossing*. The right view had opened that article directly. Both showed the same title and address, but only the left could go back. Its Back and Forward actions left the right view unchanged. Closing the right view left the first one able to go back and follow the link again. This Linux arm64 trial kept both views mounted until one closed. Whether a page can outlive its own view and how profiles separate site data still need testing.
+**Changing layouts (T2254).** On Linux arm64 the same component moved and resized six times to make room for the four arrangements. The link worked after the first move. Back, Forward and Back still worked after further moves. The view kept its starting address throughout and requested each article once.
+
+**Two visits to the same article (T2257).** On Linux arm64 the left view followed a link to *A winter crossing*. The right view had opened that article directly. Both showed the same title and address, but only the left could go back. Its Back and Forward actions left the right view unchanged. Closing the right view left the first one able to go back and follow the link again.
+
+**A draft when switching tabs (T2263).** In a second Linux arm64 trial, the reader typed *west* into the article on the left and *east* into the one on the right. Removing the left WebView and creating it again at the same address made another request. The new document opened with an empty field and no Back history. The right document kept its draft throughout.
+
+Use this pair to check switching away and returning to a live tab. If a Favorite resumes that tab, the draft and Back history should survive there too. Opening the saved address after closing the tab is a separate action. The trial used temporary local pages in the real Kit engine. It did not test profile storage or recovery after quitting.
 
 **Two profiles at the same site (trials T2084, T2094).** Personal opens a link in another tab. The person switches to Studio before it arrives. In the model, the new tab belongs to Personal. Its visits stay there even after the original tab closes. Closing and reopening a tab with the same title and address gives it a new identity so earlier replies cannot change it.
 
@@ -228,7 +234,13 @@ If the system cannot read its bundled apps, keep showing the apps it found in th
 
 [Software’s Install button starts installation](../decisions/D410-the-store-installs-without-a-system-question.md). Put it on the app’s page. Selecting a search result opens that page. The service checks the signature of the Software app. First-launch permission questions still apply. Removing an app through Software keeps its saved data. Files and Settings can [ask whether to remove it](../decisions/D520-files-app-removal.md).
 
-Settings shows the service’s automatic app updates switch. Updates are on by default and include Software itself. If a new version has been staged while the app is running, show that it will be used the next time the app starts. The later [seamless restart](../decisions/D170-seamless-app-updates.md) is separate.
+Settings shows the service’s automatic app updates switch. Updates are on by default and include Software itself. If an update has been staged while the app is running, show that it will be used the next time the app starts. The later [seamless restart](../decisions/D170-seamless-app-updates.md) is separate.
+
+**Shared updates under trial (T1662, T2275).** Software can offer Update even when the app’s version stays the same. The proposed service sets `update` for a different app build, a newer component the app uses or a missing language. A single web engine download can serve two apps. Count the apps affected. The count alone says nothing about the number or size of downloads.
+
+Use `restart` to tell someone when to reopen an app. If only Cosmos still uses the old engine, only Cosmos needs to reopen. Once its last copy using the old engine closes, clear the notice on confirmation from the service. A framework update can affect every open app using it.
+
+A repair may finish on its own or arrive with another app’s installation. Read the installed list again after either change (T2277). The repair alone leaves `open_mark` unchanged because the running copies keep their original components. Compare the values in `Watch` and `List` again when an app starts or exits. A relaunch with a new engine changes the mark even at the same app version.
 
 [Update Now](../decisions/D540-store-update-now.md) (T1338) lets someone update while using the computer. Start automatically only when the machine is idle or the affected apps are unused. Ask before proceeding if any apps must close, identifying them first. Staging a version for the next launch does not itself require closing the app. Show the progress of an existing job without starting another installation. The precise idle timing remains open (Q165).
 

@@ -5,7 +5,7 @@
 # without a web view, and says what a real app's element changes.
 #
 # Built from the commit kit/node-host.bst is pinned to, the refs moved
-# together, with one patch to the packaging command until that commit has it.
+# together.
 # License texts: none. It enters no image (a test of the delivery).
 kind: manual
 
@@ -13,7 +13,7 @@ sources:
 - kind: git_repo
   url: github:rougeos/rouge.git
   track: main
-  ref: 1df86d3c08c873a0e3988f008cd67ac7fa64cc4a
+  ref: daccc53230c427165214a3260711c8feac887cc2
 - kind: local
   path: files/kit-launcher
   directory: os-launcher
@@ -26,7 +26,6 @@ sources:
 
 build-depends:
 - freedesktop-sdk.bst:public-stacks/buildsystem-make.bst
-- freedesktop-sdk.bst:components/patch.bst
 - rouge/nodejs.bst
 # The catalogue's icons (os/tools/app-catalogue).
 - freedesktop-sdk.bst:components/librsvg.bst
@@ -59,7 +58,6 @@ config:
       echo "delivery/web-test-app.bst is at commit $h, kit/node-host.bst at $m: move the refs to the same commit"
       exit 1
     fi
-  - patch -p1 --fuzz=0 < os-web/package.patch
   - node os-launcher/node-modules.mjs . "%{kitbuild}/node_modules"
   - node kit/packages/cli/node/cli.mjs create apps/web --id %{appid} --name Web
   - |

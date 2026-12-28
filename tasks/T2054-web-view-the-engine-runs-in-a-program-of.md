@@ -5,7 +5,7 @@ status: in-progress
 owner: t2054-engine-program
 area: kit
 created: 2026-12-27
-updated: 2026-12-28T00:14Z
+updated: 2026-12-28T03:13Z
 ---
 
 ## Goal
@@ -142,3 +142,19 @@ Nothing of Chromium is compiled here. If pictures or keys arrive clearly later t
 - 2026-12-28T00:14Z From the apps' trial (T2253, hosted job gh-52192225822, arm64): the first time the component itself ran over the real engine on Linux.
   - One view with a fixed address, two local pages: both were fetched, both titles and addresses arrived, and Back and Forward were right before the link, after it and after going back.
   - After the check the cleanup of the test session printed twelve lines about processes it may not read; nothing failed by them.
+- 2026-12-28T01:21Z The macOS half: every one of 44 faults put back was seen by a check (runs 52186473771, 52197729053, 52199316693).
+  - The real engine on a hosted Mac, in the app's process and in its program: both measured, 14 checks of pages passed, no engine left (run 52199316693).
+  - Two checks that waited for a state which the next one can overtake are repaired, in a commit of their own that went to the coordinator (run 52196633955).
+  - Main with the forty-seventh is merged. The whole run on both processors and a Mac is under way; the hand-in follows it.
+- 2026-12-28T02:13Z The macOS half is handed in: kit/t2054-mac-engine at 1c65782bf.
+  - The whole run 52203127897 is green in every job, on both processors, on macOS 15 and on macOS 27.
+  - The new step runs on macOS 27 too, as the same step: 32 and 18 tests passed on each.
+  - Next: the coordinator's reading, then the two outside readings. Beside it, a section on running the demo on a Mac (T2276).
+- 2026-12-28T02:42Z The macOS half is handed in and read by the coordinator; its whole run was green on both processor types and on macOS. Both outside readers have it now.
+- 2026-12-28T02:50Z The web demo runs on a hosted Mac with the engine in its own program (gh-52210496364): a page, its link by a click, and Back.
+  - The demo did not build before: its theme lacked the design tokens that the web view's notice uses. Repaired in 93a7b79df.
+  - How to run it and a check of it is in kit/docs/web-view.md, "Running it on macOS" (058e50b0a), and with the apps' coordinator for T2276.
+- 2026-12-28T02:56Z The readings of the macOS half are in (the coordinator's and two outside ones): the design stays, and a list of corrections comes before the merge.
+  - Next: one commit with them, each with its check seen red, some measurements, then a whole run.
+- 2026-12-28T02:56Z Both outside readings of the macOS half are in and judged; the repairs are with the agent.
+- 2026-12-28T03:13Z The points of the macOS readings are written, with their checks and the page. Two hosted jobs run: the Mac (gh-52215017702) and Linux with the lints (gh-52215218479).

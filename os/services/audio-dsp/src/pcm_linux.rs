@@ -11,14 +11,15 @@ use std::io;
 use std::os::fd::AsRawFd;
 use std::os::unix::fs::{MetadataExt, OpenOptionsExt};
 use std::path::Path;
-use std::sync::atomic::Ordering;
+use std::sync::atomic::{AtomicBool, Ordering};
 
 use crate::alsa::linux::{
-    boottime_ns, install_signal_handlers, ioctl_noarg_retry_stoppable, ioctl_noarg_retry_teardown,
-    ioctl_once, ioctl_retry_stoppable, ioctl_retry_teardown, poll, read, retry_unlock_ioctl,
-    sleep_stoppable_ms, PollFd, EAGAIN, EBUSY, EINTR, ENODEV, EPIPE, ESTRPIPE, ETIMEDOUT,
-    MAX_CTL_ELEMENTS, MAX_ENUM_RETRIES, O_CLOEXEC_LINUX, O_NOFOLLOW_LINUX, O_NONBLOCK_LINUX,
-    POLLERR, POLLHUP, POLLIN, POLLNVAL, POLLOUT, STOP_REQUESTED,
+    boottime_ns, drain_stop_event_fd, ensure_stop_event_fd, install_signal_handlers,
+    ioctl_noarg_retry_stoppable, ioctl_noarg_retry_teardown, ioctl_once, ioctl_retry_stoppable,
+    ioctl_retry_teardown, poll, read, retry_unlock_ioctl, sleep_stoppable_ms, PollFd, EAGAIN,
+    EBUSY, EINTR, ENODEV, EPIPE, ESTRPIPE, ETIMEDOUT, MAX_CTL_ELEMENTS, MAX_ENUM_RETRIES,
+    O_CLOEXEC_LINUX, O_NOFOLLOW_LINUX, O_NONBLOCK_LINUX, POLLERR, POLLHUP, POLLIN, POLLNVAL,
+    POLLOUT, STOP_REQUESTED,
 };
 use crate::alsa::{
     find_alsa_card_in, validate_ctl_slot_count, SndCtlCardInfo, SndCtlElemId, SndCtlElemInfo,
@@ -48,7 +49,9 @@ use crate::profiles::{known_model_bounds, SignalPathProfile};
 
 const MAX_ENUM_ITEMS: u32 = 256;
 const MAX_EVENTS_PER_DRAIN: usize = 64;
-const IDLE_POLL_TIMEOUT_MS: c_int = 1000;
+/// `snd_ctl_notify_one` allocates without sleeping and can drop a control event under memory
+/// pressure; a 60 s backstop avoids staying silent until the next start/stop (<= 1 wake/min).
+const IDLE_POLL_BACKSTOP_MS: c_int = 60_000;
 /// R11: Shorter than the hardware ring reserve (~21–27 ms) so a dead source releases promptly.
 const ACTIVE_READ_POLL_NS: u64 = 20_000_000;
 const HW_WRITE_POLL_NS: u64 = 25_000_000;
@@ -679,7 +682,7 @@ fn configure_loopback_capture_sw_params(
     Ok(())
 }
 
-fn drain_ctl_events_nonblock(fd: c_int) -> Result<(), String> {
+fn drain_ctl_events_nonblock(fd: c_int, stop_flag: &AtomicBool) -> Result<(), String> {
     let mut ev = SndCtlEvent {
         event_type: 0,
         elem: SndCtlEventElem {
@@ -689,7 +692,7 @@ fn drain_ctl_events_nonblock(fd: c_int) -> Result<(), String> {
     };
     let ev_size = std::mem::size_of::<SndCtlEvent>();
     for _ in 0..MAX_EVENTS_PER_DRAIN {
-        if STOP_REQUESTED.load(Ordering::SeqCst) {
+        if stop_flag.load(Ordering::SeqCst) {
             return Ok(());
         }
         // SAFETY: `fd` is `O_NONBLOCK` and `ev` is sized for one `SndCtlEvent`.
@@ -707,7 +710,7 @@ fn drain_ctl_events_nonblock(fd: c_int) -> Result<(), String> {
         match e.raw_os_error() {
             Some(EAGAIN) => return Ok(()),
             Some(EINTR) => {
-                if STOP_REQUESTED.load(Ordering::SeqCst) {
+                if stop_flag.load(Ordering::SeqCst) {
                     return Ok(());
                 }
             }
@@ -716,6 +719,67 @@ fn drain_ctl_events_nonblock(fd: c_int) -> Result<(), String> {
         }
     }
     Ok(())
+}
+
+/// Wait in `poll(2)` on the ALSA control fd and the stop `eventfd` with a 60 s backstop
+/// (`<= 1 wake/min` at idle), waking immediately on either a control event or `SIGTERM`/`SIGINT`
+/// with zero race window between checking `stop_flag` and entering `poll(2)`.
+fn poll_idle_ctl_or_stop(
+    ctl_fd: c_int,
+    stop_fd: c_int,
+    stop_flag: &AtomicBool,
+) -> Result<WaitOutcome, String> {
+    loop {
+        if stop_flag.load(Ordering::SeqCst) {
+            return Ok(WaitOutcome::StopRequested);
+        }
+        let mut pfds = [
+            PollFd {
+                fd: ctl_fd,
+                events: POLLIN,
+                revents: 0,
+            },
+            PollFd {
+                fd: stop_fd,
+                events: POLLIN,
+                revents: 0,
+            },
+        ];
+        // SAFETY: `pfds` points to 2 valid `PollFd` entries.
+        let rc = unsafe { poll(pfds.as_mut_ptr(), 2 as c_ulong, IDLE_POLL_BACKSTOP_MS) };
+        if stop_flag.load(Ordering::SeqCst) {
+            return Ok(WaitOutcome::StopRequested);
+        }
+        if rc < 0 {
+            let e = io::Error::last_os_error();
+            if e.raw_os_error() == Some(EINTR) {
+                return Ok(WaitOutcome::Wakeup);
+            }
+            return Err(format!("loopback control poll: {e}"));
+        }
+        if rc == 0 {
+            return Ok(WaitOutcome::Wakeup);
+        }
+        if (pfds[1].revents & (POLLHUP | POLLNVAL | POLLERR)) != 0 {
+            return Err(format!("stop eventfd poll error 0x{:x}", pfds[1].revents));
+        }
+        if (pfds[0].revents & (POLLHUP | POLLNVAL | POLLERR)) != 0 {
+            return Err(format!("loopback control poll error 0x{:x}", pfds[0].revents));
+        }
+        if (pfds[1].revents & POLLIN) != 0 {
+            drain_stop_event_fd(stop_fd);
+            if stop_flag.load(Ordering::SeqCst) {
+                return Ok(WaitOutcome::StopRequested);
+            }
+        }
+        if (pfds[0].revents & POLLIN) != 0 {
+            drain_ctl_events_nonblock(ctl_fd, stop_flag)?;
+            if stop_flag.load(Ordering::SeqCst) {
+                return Ok(WaitOutcome::StopRequested);
+            }
+            return Ok(WaitOutcome::Wakeup);
+        }
+    }
 }
 
 /// RAII hardware & loopback guard guaranteeing lease revocation (`0`) and hardware PCM drop
@@ -1512,35 +1576,8 @@ impl SignalPathBackend for LinuxSignalPathBackend {
     }
 
     fn wait_for_active_or_stop(&mut self) -> Result<WaitOutcome, String> {
-        if STOP_REQUESTED.load(Ordering::SeqCst) {
-            return Ok(WaitOutcome::StopRequested);
-        }
-        let mut pfd = PollFd {
-            fd: self.loopback_ctl.as_raw_fd(),
-            events: POLLIN,
-            revents: 0,
-        };
-        // SAFETY: `pfd` is a valid single `PollFd`.
-        let rc = unsafe { poll(&mut pfd, 1, IDLE_POLL_TIMEOUT_MS) };
-        if STOP_REQUESTED.load(Ordering::SeqCst) {
-            return Ok(WaitOutcome::StopRequested);
-        }
-        if rc < 0 {
-            let e = io::Error::last_os_error();
-            if e.raw_os_error() == Some(EINTR) {
-                return Ok(WaitOutcome::Wakeup);
-            }
-            return Err(format!("loopback control poll: {e}"));
-        }
-        if rc > 0 {
-            if (pfd.revents & (POLLHUP | POLLNVAL | POLLERR)) != 0 {
-                return Err(format!("loopback control poll error 0x{:x}", pfd.revents));
-            }
-            if (pfd.revents & POLLIN) != 0 {
-                drain_ctl_events_nonblock(self.loopback_ctl.as_raw_fd())?;
-            }
-        }
-        Ok(WaitOutcome::Wakeup)
+        let stop_fd = ensure_stop_event_fd()?;
+        poll_idle_ctl_or_stop(self.loopback_ctl.as_raw_fd(), stop_fd, &STOP_REQUESTED)
     }
 
     fn sleep_stoppable_ms(&mut self, ms: u32) -> Result<WaitOutcome, String> {
@@ -1621,7 +1658,7 @@ impl SignalPathBackend for LinuxSignalPathBackend {
                 )));
             }
             if (pfds[1].revents & POLLIN) != 0 {
-                drain_ctl_events_nonblock(self.loopback_ctl.as_raw_fd())
+                drain_ctl_events_nonblock(self.loopback_ctl.as_raw_fd(), &STOP_REQUESTED)
                     .map_err(PcmReadError::Io)?;
                 if !self.is_loopback_active().map_err(PcmReadError::Io)? {
                     return Err(PcmReadError::Inactive);
@@ -1862,12 +1899,180 @@ pub fn run_alsa_signal_path_lease_service(profile: &SignalPathProfile) -> Result
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::io::Write as _;
+    use std::os::unix::net::UnixStream;
+    use std::sync::Arc;
+    use std::time::{Duration, Instant};
+
+    use crate::alsa::linux::{close, create_stop_event_fd, write_eventfd_one};
+
+    struct OwnedRawFd(c_int);
+    impl Drop for OwnedRawFd {
+        fn drop(&mut self) {
+            if self.0 >= 0 {
+                // SAFETY: `self.0` is an exclusively owned test descriptor.
+                unsafe {
+                    close(self.0);
+                }
+            }
+        }
+    }
 
     fn elem(numid: u32) -> SndCtlElemId {
         SndCtlElemId {
             numid,
             ..SndCtlElemId::default()
         }
+    }
+
+    #[test]
+    fn test_idle_wait_wakes_immediately_on_stop_eventfd() {
+        let (ctl_rx, _ctl_tx) = UnixStream::pair().expect("UnixStream::pair");
+        ctl_rx.set_nonblocking(true).expect("set_nonblocking");
+        let stop_fd = OwnedRawFd(create_stop_event_fd().expect("create_stop_event_fd"));
+        let stop_flag = Arc::new(AtomicBool::new(false));
+
+        let ctl_raw = ctl_rx.as_raw_fd();
+        let stop_raw = stop_fd.0;
+        let stop_flag_bg = Arc::clone(&stop_flag);
+        let ready = Arc::new(AtomicBool::new(false));
+        let ready_bg = Arc::clone(&ready);
+        let signaler = std::thread::spawn(move || {
+            while !ready_bg.load(Ordering::Acquire) {
+                std::thread::yield_now();
+            }
+            std::thread::sleep(Duration::from_millis(15));
+            let sent = Instant::now();
+            stop_flag_bg.store(true, Ordering::SeqCst);
+            write_eventfd_one(stop_raw);
+            sent
+        });
+
+        ready.store(true, Ordering::Release);
+        let outcome = poll_idle_ctl_or_stop(ctl_raw, stop_raw, &stop_flag).expect("idle wait");
+        let woke = Instant::now();
+        let sent = signaler.join().expect("signaler thread");
+
+        assert_eq!(outcome, WaitOutcome::StopRequested);
+        assert!(
+            woke.saturating_duration_since(sent) < Duration::from_secs(2),
+            "idle wait took {:?} after stop signal (expected < 2 s)",
+            woke.saturating_duration_since(sent)
+        );
+    }
+
+    #[test]
+    fn test_idle_wait_blocks_without_timer_and_wakes_on_ctl_event() {
+        let (ctl_rx, mut ctl_tx) = UnixStream::pair().expect("UnixStream::pair");
+        ctl_rx.set_nonblocking(true).expect("set_nonblocking");
+        let stop_fd = OwnedRawFd(create_stop_event_fd().expect("create_stop_event_fd"));
+        let stop_flag = Arc::new(AtomicBool::new(false));
+        let woke_flag = Arc::new(AtomicBool::new(false));
+
+        let ctl_raw = ctl_rx.as_raw_fd();
+        let stop_raw = stop_fd.0;
+        let stop_flag_bg = Arc::clone(&stop_flag);
+        let woke_flag_bg = Arc::clone(&woke_flag);
+        let waiter = std::thread::spawn(move || {
+            let res = poll_idle_ctl_or_stop(ctl_raw, stop_raw, &stop_flag_bg);
+            let woke_at = Instant::now();
+            woke_flag_bg.store(true, Ordering::SeqCst);
+            (res, woke_at)
+        });
+
+        // Stay silent for 120 ms: with the 60 s backstop, no short timer should wake the thread.
+        std::thread::sleep(Duration::from_millis(120));
+        assert!(
+            !woke_flag.load(Ordering::SeqCst),
+            "idle wait woke spuriously with no control event or stop signal"
+        );
+
+        // Emit one exact-size ALSA control event and verify immediate wakeup and drain.
+        let ev_bytes = [0u8; std::mem::size_of::<SndCtlEvent>()];
+        let sent = Instant::now();
+        ctl_tx.write_all(&ev_bytes).expect("write control event");
+
+        let (res, woke_at) = waiter.join().expect("waiter thread");
+        assert_eq!(res.expect("idle wait wakeup"), WaitOutcome::Wakeup);
+        assert!(
+            woke_at.saturating_duration_since(sent) < Duration::from_secs(2),
+            "control-event wakeup took {:?} (expected < 2 s)",
+            woke_at.saturating_duration_since(sent)
+        );
+
+        // Confirm `drain_ctl_events_nonblock` actually drained the event (next read is EAGAIN).
+        let mut probe = [0u8; 1];
+        let rc = unsafe { read(ctl_raw, probe.as_mut_ptr().cast::<c_void>(), 1) };
+        assert_eq!(rc, -1);
+        assert_eq!(io::Error::last_os_error().raw_os_error(), Some(EAGAIN));
+    }
+
+    #[test]
+    fn test_idle_wait_drains_stale_stop_eventfd_and_reports_ctl_hangup() {
+        let (ctl_rx, mut ctl_tx) = UnixStream::pair().expect("UnixStream::pair");
+        ctl_rx.set_nonblocking(true).expect("set_nonblocking");
+        let stop_fd = OwnedRawFd(create_stop_event_fd().expect("create_stop_event_fd"));
+        let stop_flag = Arc::new(AtomicBool::new(false));
+        let woke_flag = Arc::new(AtomicBool::new(false));
+
+        // Seed a stale readability count without setting `stop_flag`: must drain and keep waiting.
+        write_eventfd_one(stop_fd.0);
+
+        let ctl_raw = ctl_rx.as_raw_fd();
+        let stop_raw = stop_fd.0;
+        let stop_flag_bg = Arc::clone(&stop_flag);
+        let woke_flag_bg = Arc::clone(&woke_flag);
+        let waiter = std::thread::spawn(move || {
+            let res = poll_idle_ctl_or_stop(ctl_raw, stop_raw, &stop_flag_bg);
+            woke_flag_bg.store(true, Ordering::SeqCst);
+            res
+        });
+
+        // Confirm the waiter actually drained `stop_fd` (no longer POLLIN) rather than ignoring it
+        // or busy-looping.
+        let drain_deadline = Instant::now() + Duration::from_secs(1);
+        let mut drained = false;
+        while Instant::now() < drain_deadline {
+            let mut pfd = PollFd {
+                fd: stop_raw,
+                events: POLLIN,
+                revents: 0,
+            };
+            // SAFETY: `pfd` is a valid single `PollFd` for the live test eventfd.
+            let rc = unsafe { poll(&mut pfd, 1, 0) };
+            assert!(
+                rc >= 0,
+                "poll(stop_fd) failed: {}",
+                io::Error::last_os_error()
+            );
+            if rc == 0 {
+                drained = true;
+                break;
+            }
+            std::thread::sleep(Duration::from_millis(5));
+        }
+        assert!(drained, "waiter did not drain stale stop eventfd within 1 s");
+
+        std::thread::sleep(Duration::from_millis(50));
+        assert!(
+            !woke_flag.load(Ordering::SeqCst),
+            "stale eventfd count caused spurious return without stop_flag"
+        );
+
+        let ev_bytes = [0u8; std::mem::size_of::<SndCtlEvent>()];
+        ctl_tx.write_all(&ev_bytes).expect("write control event");
+        assert_eq!(
+            waiter.join().expect("waiter thread").expect("wakeup"),
+            WaitOutcome::Wakeup
+        );
+
+        // Hangup on the control peer must return an error immediately.
+        drop(ctl_tx);
+        let err = poll_idle_ctl_or_stop(ctl_raw, stop_raw, &stop_flag).unwrap_err();
+        assert!(
+            err.contains("loopback control poll error"),
+            "unexpected hangup error: {err}"
+        );
     }
 
     #[test]

@@ -1,0 +1,260 @@
+// What is plugged in, as the disk service writes it for each person (T2034,
+// os/services/disks/com.rougeos.Disks.varlink, "The file"): each value checked, its words in this
+// package's names. A file that is not understood is `unknown`, which is never "there are no disks".
+//
+// A volume's folder is not part of the state: an app has a volume's folder from `disks.open`, open,
+// and never a path.
+//
+// The names are a stranger's text and a person's private matter: they are in no log line and no error,
+// and printing a value does not show them.
+import { countOf, fieldsOf, listOf, textOf, truthOf, type Fields } from "./serviceRead.ts";
+
+export type DiskKind = "stick" | "disk" | "card" | "optical";
+
+/** `opening`: under way. `closing`: let go of what is in it now. `failed`: it can be tried again. A
+ *  state that is newer than this is `notReadable`. */
+export type VolumeState = "closed" | "opening" | "open" | "closing" | "encrypted" | "notReadable" | "failed";
+
+export type ReadOnly = "switch" | "fileSystem" | "notClean" | "fault" | "other";
+
+export type AskedBy = "person" | "signOut" | "shutdown" | "other";
+
+/** `done`: everything was written and nothing was open. Whether the disk can be taken out now is
+ *  `canBeTakenOut`, never this alone. */
+export type EjectEnd = "done" | "busy" | "gone" | "failed";
+
+export type Writing = "no" | "yes" | "notKnown";
+
+/** What its maker or whoever named it wrote: only to show, through `diskName` and `volumeName`.
+ *  Printed, it does not show its text. */
+export class DiskText {
+  readonly text: string;
+  /** False: something of it was replaced or cut off. */
+  readonly isExact: boolean;
+
+  constructor(text: string, isExact: boolean) {
+    this.text = text;
+    this.isExact = isExact;
+  }
+
+  [Symbol.for("nodejs.util.inspect.custom")](): string {
+    return "DiskText(…)";
+  }
+}
+
+export interface Volume {
+  /** The attachment and the place on the disk: what `disks.open` takes. */
+  readonly volume: string;
+  readonly name: DiskText | undefined;
+  /** 1, or more for the next with the same name. */
+  readonly number: number;
+  /** As the system calls it, such as `exfat`. */
+  readonly fileSystem: string | undefined;
+  /** In bytes. */
+  readonly size: number;
+  readonly state: VolumeState;
+  /** Of an open or closing one: another at each opening. */
+  readonly opening: number | undefined;
+  /** Of an open or closing one that cannot be written to. */
+  readonly readOnly: ReadOnly | undefined;
+}
+
+export interface Closing {
+  /** The eject's number: its end has the same one. */
+  readonly eject: number;
+  readonly askedBy: AskedBy;
+  /** Written to the disk since it began: something moves. How much is left is not known. */
+  readonly writtenBytes: number;
+}
+
+export interface Disk {
+  /** One plugging in: what `disks.eject` takes. The same disk put back is another one. */
+  readonly attachment: string;
+  readonly name: DiskText | undefined;
+  readonly number: number;
+  readonly kind: DiskKind;
+  readonly size: number;
+  /** Somebody else has it open: nothing can be asked of it, and it lists no volumes. */
+  readonly isUsedByAnother: boolean;
+  readonly volumes: readonly Volume[];
+  /** While it is being ejected. */
+  readonly closing: Closing | undefined;
+}
+
+/** A volume as it was, of a disk that was ejected or has gone. */
+export interface VolumeLabel {
+  readonly volume: string;
+  readonly name: DiskText | undefined;
+  readonly number: number;
+  readonly size: number;
+}
+
+/** A disk as it was, in the lists of what was ejected or has gone. */
+export interface FormerDisk {
+  readonly attachment: string;
+  readonly name: DiskText | undefined;
+  readonly number: number;
+  readonly kind: DiskKind;
+  readonly size: number;
+  readonly volumes: readonly VolumeLabel[];
+}
+
+export interface EjectedDisk extends FormerDisk {
+  /** Another for each eject, and higher: say something once for each. */
+  readonly eject: number;
+  readonly askedBy: AskedBy;
+  readonly end: EjectEnd;
+  /** With `busy`: the volumes still held. */
+  readonly busy: readonly string[];
+  /** With `failed`: the computer slept while the disk was open, and nothing else speaks against it. */
+  readonly isAfterSleep: boolean;
+  /** With `done`. `on`: the disk was not switched off, as a card in a reader. */
+  readonly power: "off" | "on" | undefined;
+}
+
+/** A disk that was taken out without an eject. */
+export interface VanishedDisk extends FormerDisk {
+  /** Another for each: say something once for each. */
+  readonly vanished: number;
+  readonly wasOpen: boolean;
+  /** `no` beside a failed eject does not mean that nothing was lost. */
+  readonly wasWriting: Writing;
+  /** Nobody need have touched it. */
+  readonly isDuringSleep: boolean;
+}
+
+export interface DisksState {
+  /** What is plugged in, in the order it came. */
+  readonly disks: readonly Disk[];
+  /** The last eject of each disk that had one, 20 at the most. */
+  readonly ejected: readonly EjectedDisk[];
+  readonly vanished: readonly VanishedDisk[];
+}
+
+/** The file: the state, and what only this package uses of it. */
+export interface DisksFile {
+  readonly state: DisksState;
+  /** By volume, of those that are open or closing. */
+  readonly folders: ReadonlyMap<string, string>;
+}
+
+const VERSION = 1;
+/** 32 disks of 32 volumes and two lists of 20, with names of 64 characters. */
+export const DISKS_MAX_FILE = 4 * 1024 * 1024;
+
+const optional = <T>(v: unknown, read: (v: unknown) => T): T | undefined => (v === undefined ? undefined : read(v));
+
+function wordOf<T>(words: Readonly<Record<string, T>>, v: unknown, otherwise: T): T {
+  const word = textOf(v);
+  return Object.hasOwn(words, word) ? words[word]! : otherwise;
+}
+
+const KINDS: Readonly<Record<string, DiskKind>> = { stick: "stick", disk: "disk", card: "card", optical: "optical" };
+const STATES: Readonly<Record<string, VolumeState>> = {
+  closed: "closed", opening: "opening", open: "open", closing: "closing", encrypted: "encrypted", not_readable: "notReadable", failed: "failed",
+};
+const READ_ONLY: Readonly<Record<string, ReadOnly>> = { switch: "switch", file_system: "fileSystem", not_clean: "notClean", fault: "fault" };
+const ASKED: Readonly<Record<string, AskedBy>> = { person: "person", sign_out: "signOut", shutdown: "shutdown" };
+const ENDS: Readonly<Record<string, EjectEnd>> = { done: "done", busy: "busy", gone: "gone", failed: "failed" };
+const WRITING: Readonly<Record<string, Writing>> = { no: "no", yes: "yes", not_known: "notKnown" };
+
+function readName(v: unknown): DiskText {
+  const o = fieldsOf(v);
+  return new DiskText(textOf(o.text), truthOf(o.is_exact));
+}
+
+/** What a disk, a volume and their former selves all say of themselves. */
+function readNamed(o: Fields) {
+  return { name: optional(o.name, readName), number: countOf(o.number), size: countOf(o.size) };
+}
+
+function readLabel(v: unknown): VolumeLabel {
+  const o = fieldsOf(v);
+  return { volume: textOf(o.volume), ...readNamed(o) };
+}
+
+function readFormer(o: Fields): FormerDisk {
+  return { attachment: textOf(o.attachment), kind: wordOf(KINDS, o.kind, "disk"), ...readNamed(o), volumes: listOf(o.volumes, readLabel) };
+}
+
+function readEjected(v: unknown): EjectedDisk {
+  const o = fieldsOf(v);
+  return {
+    ...readFormer(o),
+    eject: countOf(o.eject),
+    askedBy: wordOf(ASKED, o.asked_by, "other"),
+    // An end that is newer than this is not one after which a disk is taken out.
+    end: wordOf(ENDS, o.end, "failed"),
+    busy: optional(o.busy, (busy) => listOf(busy, textOf)) ?? [],
+    isAfterSleep: optional(o.after_sleep, truthOf) ?? false,
+    power: optional(o.power, (power) => (textOf(power) === "off" ? "off" : "on")),
+  };
+}
+
+function readVanished(v: unknown): VanishedDisk {
+  const o = fieldsOf(v);
+  return {
+    ...readFormer(o),
+    vanished: countOf(o.vanished),
+    wasOpen: truthOf(o.was_open),
+    wasWriting: wordOf(WRITING, o.was_writing, "notKnown"),
+    isDuringSleep: truthOf(o.during_sleep),
+  };
+}
+
+/** The file's text. It throws at what is not one, a version not known here included. */
+export function readDisksFile(text: string): DisksFile {
+  const o = fieldsOf(JSON.parse(text));
+  if (o.version !== VERSION) throw new Error("another version");
+  const folders = new Map<string, string>();
+
+  const readVolume = (v: unknown): Volume => {
+    const volume = fieldsOf(v);
+    const id = textOf(volume.volume);
+    const folder = optional(volume.folder, textOf);
+    if (folder !== undefined) folders.set(id, folder);
+    return {
+      volume: id,
+      ...readNamed(volume),
+      fileSystem: optional(volume.file_system, textOf),
+      state: wordOf(STATES, volume.state, "notReadable"),
+      opening: optional(volume.opening, countOf),
+      readOnly: optional(volume.read_only, (word) => wordOf(READ_ONLY, word, "other")),
+    };
+  };
+  const readClosing = (v: unknown): Closing => {
+    const closing = fieldsOf(v);
+    return { eject: countOf(closing.eject), askedBy: wordOf(ASKED, closing.asked_by, "other"), writtenBytes: countOf(closing.written) };
+  };
+  const readDisk = (v: unknown): Disk => {
+    const disk = fieldsOf(v);
+    return {
+      attachment: textOf(disk.attachment),
+      ...readNamed(disk),
+      kind: wordOf(KINDS, disk.kind, "disk"),
+      isUsedByAnother: optional(disk.used_by, textOf) !== undefined,
+      volumes: listOf(disk.volumes, readVolume),
+      closing: optional(disk.closing, readClosing),
+    };
+  };
+
+  return {
+    state: { disks: listOf(o.disks, readDisk), ejected: listOf(o.ejected, readEjected), vanished: listOf(o.vanished, readVanished) },
+    folders,
+  };
+}
+
+/** The number of the eject after which the disk can be taken out now, or undefined where that cannot
+ *  be said. Read it when the sentence is drawn: an eject that ended `done` says nothing of a volume
+ *  opened since. A notice that waits shows only while the answer is still its own number. */
+export function canBeTakenOut({ disks, ejected }: DisksState, attachment: string): number | undefined {
+  const last = ejected.find((disk) => disk.attachment === attachment);
+  if (last?.end !== "done") return undefined;
+  const now = disks.find((disk) => disk.attachment === attachment);
+  // A disk that stays on stays in the list: one that is not there is gone, or is somebody else's.
+  if (now === undefined) return last.power === "off" ? last.eject : undefined;
+  const isInUse = now.isUsedByAnother || now.closing !== undefined || now.volumes.some(
+    (volume) => volume.opening !== undefined || volume.state === "opening" || volume.state === "open" || volume.state === "closing",
+  );
+  return isInUse ? undefined : last.eject;
+}

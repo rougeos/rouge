@@ -5,7 +5,7 @@ One file per area. Each spec separates decisions from open questions.
 | Spec | Area | Status |
 | --- | --- | --- |
 | [os-plan.md](os-plan.md) | The OS part's plan, in order: the bricks others build on, what is parked | Working plan |
-| [kit-plan.md](kit-plan.md) | The desktop part's plan, in order (the UI framework and the desktop environment): the bricks others build on, what waits | Working plan |
+| [kit-plan.md](kit-plan.md) | The desktop part's plan, in order (the UI framework and the desktop environment): what stands, what a person still misses, what comes next and what waits; what was planned until 2026-12-28 is in [kit-plan-2026-12.md](kit-plan-2026-12.md) | Working plan |
 | [apps-plan.md](apps-plan.md) | First-party apps, the handoff from Kit and dependencies on the desktop and OS | Working plan |
 | [branding-plan.md](branding-plan.md) | The Branding part's plan, in order: the public website (`web/`, TanStack Start on Cloudflare Workers) and RFD portal | Working plan |
 | [apps-work-log.md](apps-work-log.md) | Earlier Apps work, measurements and proposals through 24 December 2026 | Background |

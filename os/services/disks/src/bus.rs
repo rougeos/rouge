@@ -59,11 +59,24 @@ fn number(all: &Properties, name: &str) -> u64 {
     all.get(name).and_then(|v| v.downcast_ref::<u64>().ok().or_else(|| v.downcast_ref::<u32>().ok().map(u64::from))).unwrap_or(0)
 }
 
-/// The kernel's name of a device, such as sdb1.
-fn device(block: &Properties) -> Option<String> {
-    let bytes = block.get("Device")?.downcast_ref::<&Array>().ok()?;
+fn device_file(value: &Value) -> Option<String> {
+    let bytes = value.downcast_ref::<&Array>().ok()?;
     let bytes: Vec<u8> = bytes.iter().filter_map(|b| b.downcast_ref::<u8>().ok()).take_while(|b| *b != 0).collect();
     Some(String::from_utf8(bytes).ok()?.strip_prefix("/dev/")?.to_owned())
+}
+
+/// The kernel's name of a device, such as sdb1.
+fn device(block: &Properties) -> Option<String> {
+    device_file(block.get("Device")?)
+}
+
+/// The number that the disk had at the last event of this device that udisks has
+/// read. A drive or a reader stays when what is in it is changed, and the kernel
+/// has a new number at once. systemd's rules make a link of the event's number, for
+/// partitions too (60-persistent-storage.rules), and udisks hands on the links.
+fn seq_told(block: &Properties) -> Option<u64> {
+    let links = block.get("Symlinks")?.downcast_ref::<&Array>().ok()?;
+    links.iter().find_map(|link| device_file(link)?.strip_prefix("disk/by-diskseq/")?.split('-').next()?.parse().ok())
 }
 
 fn numbers(block: &Properties) -> String {
@@ -157,7 +170,11 @@ pub fn disks(objects: &Objects, of: &Device, mounts: &[Mounted]) -> Vec<Disk> {
         }
 
         let is_known = |part: &String| all(PARTITION).any(|(_, o, _)| o.get(BLOCK).and_then(device).as_ref() == Some(part));
-        let is_whole = of.partitions(&name).iter().all(is_known);
+        // Also a part that is not shown. Those of the last card are there for a while.
+        let parts = all(PARTITION).filter(|(_, _, p)| self::path(p, "Table").as_deref() == Some(*path));
+        let told: Vec<_> = parts.filter_map(|(_, o, _)| o.get(BLOCK)).chain([*block]).map(seq_told).collect();
+        let is_whole = told.iter().all(|s| *s == Some(seq)) && of.partitions(&name).iter().all(is_known);
+        let is_of_last = told.iter().any(|s| s.is_some_and(|s| s != seq));
         let kind = kind(&name, drive_of, of.is_removable(&name));
         // A disk is switched off only if no other one would go with it, such as
         // another card in the same reader.
@@ -176,6 +193,7 @@ pub fn disks(objects: &Objects, of: &Device, mounts: &[Mounted]) -> Vec<Disk> {
             tray: drive_path.filter(|_| kind == Kind::Optical && can("Ejectable")),
             is_machines,
             is_whole,
+            is_of_last,
             volumes,
         });
     }
@@ -432,9 +450,21 @@ mod tests {
 
         fn part(&mut self, name: &str, of: &str, place: u32) {
             self.object(&format!("block_devices/{name}"), PARTITION, vec![("Table", at(&format!("{PLACE}block_devices/{of}"))), ("Number", value(place))]);
+            if let Ok(seq) = fs::read_to_string(self.device.sys.join("class/block").join(of).join("diskseq")) {
+                self.told(name, &[&format!("/dev/disk/by-diskseq/{seq}-part{place}")]);
+            }
         }
 
-        fn seq(&self, name: &str, minor: u32, seq: u64, is_external: bool) {
+        /// The links that a device had at the last event that udisks has read.
+        fn told(&mut self, name: &str, links: &[&str]) {
+            let path = OwnedObjectPath::try_from(format!("{PLACE}block_devices/{name}")).unwrap();
+            let links: Vec<Vec<u8>> = links.iter().map(|l| format!("{l}\0").into_bytes()).collect();
+            self.objects.get_mut(&path).unwrap().get_mut(BLOCK).unwrap().insert("Symlinks".into(), value(links));
+        }
+
+        /// The kernel's number of it, and udisks has looked at it since.
+        fn seq(&mut self, name: &str, minor: u32, seq: u64, is_external: bool) {
+            self.told(name, &["/dev/disk/by-id/usb-SanDisk-0:0", &format!("/dev/disk/by-diskseq/{seq}")]);
             let folder = self.device.sys.join("class/block").join(name);
             fs::create_dir_all(&folder).unwrap();
             fs::write(folder.join("diskseq"), seq.to_string()).unwrap();
@@ -539,6 +569,55 @@ mod tests {
         list.block("sda2", 2, "a", "filesystem", "exfat");
         list.part("sda2", "sda", 2);
         assert_eq!(is(&list), [(true, vec![2])]);
+    }
+
+    /// The kernel has a new number for a disc at once, and udisks still tells what
+    /// was there before it.
+    #[test]
+    fn a_disc_that_was_not_looked_at_yet() {
+        let mut list = List::new("disc");
+        list.drive("a", "DVD", "", &["optical_cd"]);
+        list.block("sr0", 0, "a", "", "");
+        list.seq("sr0", 0, 41, true);
+        let is = |list: &List| list.read(&[]).iter().map(|d| (d.seq, d.is_whole, d.is_of_last, d.volumes[0].content)).collect::<Vec<_>>();
+        assert_eq!(is(&list), [(41, true, false, Content::Unreadable)]);
+        fs::write(list.device.sys.join("class/block/sr0/diskseq"), "42\n").unwrap();
+        assert_eq!(is(&list), [(42, false, true, Content::Unreadable)]);
+        // Without a number, it is not known of which disk that is.
+        list.told("sr0", &["/dev/disk/by-id/usb-SanDisk-0:0"]);
+        assert_eq!(is(&list), [(42, false, false, Content::Unreadable)]);
+        list.block("sr0", 0, "a", "filesystem", "iso9660");
+        list.seq("sr0", 0, 42, true);
+        assert_eq!(is(&list), [(42, true, false, Content::Files)]);
+    }
+
+    /// A card is changed in its reader. The disk's event is read first, and the last
+    /// card's partitions are there until somebody opens the new one.
+    #[test]
+    fn a_card_with_the_partitions_of_the_last_one() {
+        let mut list = List::new("cards");
+        list.drive("a", "Card", "", &["flash_sd"]);
+        list.block("sda", 0, "a", "", "");
+        list.seq("sda", 0, 41, true);
+        list.block("sda1", 1, "a", "filesystem", "exfat");
+        list.part("sda1", "sda", 1);
+        let folder = list.device.sys.join("class/block/sda/sda1");
+        fs::create_dir_all(&folder).unwrap();
+        fs::write(folder.join("partition"), "1").unwrap();
+        let is = |list: &List| list.read(&[]).iter().map(|d| (d.seq, d.is_whole, d.is_of_last)).collect::<Vec<_>>();
+        assert_eq!(is(&list), [(41, true, false)]);
+        list.seq("sda", 0, 42, true);
+        assert_eq!(is(&list), [(42, false, true)]);
+        // Also when the kernel has none on it any more, or has the new one.
+        fs::remove_dir_all(&folder).unwrap();
+        assert_eq!(is(&list), [(42, false, true)]);
+        list.told("sda1", &[]);
+        assert_eq!(is(&list), [(42, false, false)]);
+        list.part("sda1", "sda", 1);
+        assert_eq!(is(&list), [(42, true, false)]);
+        // Each of them has to say it, the disk too.
+        list.told("sda", &["/dev/disk/by-diskseq/41"]);
+        assert_eq!(is(&list), [(42, false, true)]);
     }
 
     #[test]

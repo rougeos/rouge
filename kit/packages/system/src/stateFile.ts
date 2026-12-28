@@ -43,14 +43,48 @@ interface Watched {
   readonly name: string;
 }
 
+/** The file's text; undefined where it is no file of at most `maxBytes`, or cannot be read. */
+async function readBounded(file: string, maxBytes: number): Promise<string | undefined> {
+  const { constants } = process.getBuiltinModule("node:fs");
+  const { open } = process.getBuiltinModule("node:fs/promises");
+  try {
+    const handle = await open(file, constants.O_RDONLY | constants.O_NONBLOCK);
+    try {
+      if (!(await handle.stat()).isFile()) return undefined;
+      const buffer = Buffer.alloc(maxBytes + 1);
+      let length = 0;
+      while (length < buffer.length) {
+        const { bytesRead } = await handle.read(buffer, length, buffer.length - length, length);
+        if (bytesRead === 0) break;
+        length += bytesRead;
+      }
+      return length > maxBytes ? undefined : buffer.toString("utf8", 0, length);
+    } finally {
+      await handle.close();
+    }
+  } catch {
+    return undefined;
+  }
+}
+
+/** The file's value now, read once and for this caller alone: `unknown` as above. */
+export async function readStateOnce<T>({ file, maxBytes, read }: StateFile<T>): Promise<StateReading<T>> {
+  const text = await readBounded(file, maxBytes);
+  try {
+    return text === undefined ? UNKNOWN : { kind: "value", value: read(text) };
+  } catch {
+    return UNKNOWN;
+  }
+}
+
 /** Calls `onValue` with the file's value once it is read, and with each new one. `read` gives the value
  *  of the file's text, and throws at a text that has none. The value is new when its JSON is. */
 export function followStateFile<T>(
   { file, maxBytes, read: valueOf }: StateFile<T>,
   onValue: (value: T) => void, onNoService: () => void, onUnknown: () => void,
 ): FollowedState<T> {
-  const { constants, watch } = process.getBuiltinModule("node:fs");
-  const { open, stat } = process.getBuiltinModule("node:fs/promises");
+  const { watch } = process.getBuiltinModule("node:fs");
+  const { stat } = process.getBuiltinModule("node:fs/promises");
   const { dirname, join, parse, relative, sep } = process.getBuiltinModule("node:path");
 
   const { root } = parse(file);
@@ -119,24 +153,8 @@ export function followStateFile<T>(
       }
     }
     if (shouldWatch) observe(dirname(file), names.at(-1)!);
-    try {
-      const handle = await open(file, constants.O_RDONLY | constants.O_NONBLOCK);
-      try {
-        if (!(await handle.stat()).isFile()) return "noFile";
-        const buffer = Buffer.alloc(maxBytes + 1);
-        let length = 0;
-        while (length < buffer.length) {
-          const { bytesRead } = await handle.read(buffer, length, buffer.length - length, length);
-          if (bytesRead === 0) break;
-          length += bytesRead;
-        }
-        return length > maxBytes ? "noFile" : { text: buffer.toString("utf8", 0, length) };
-      } finally {
-        await handle.close();
-      }
-    } catch {
-      return "noFile";
-    }
+    const text = await readBounded(file, maxBytes);
+    return text === undefined ? "noFile" : { text };
   };
 
   const tell = (found: Awaited<ReturnType<typeof look>>) => {

@@ -43,6 +43,9 @@ CHECKS = [
     # A log line that nobody reads ends no program of ours (T1988).
     check("no program of ours ends on a log line",
           PY + ["os/tools/log-lines", "self-test"], PY + ["os/tools/log-lines", "check"]),
+    # What a service says to a person is a code, not English (T172).
+    check("no interface of ours hands over prose without a code",
+          PY + ["os/tools/interface-words", "self-test"], PY + ["os/tools/interface-words", "check"]),
     # The absence list's own check: a clean image passes; a listed
     # element carried, a failed listing and a name that is no element fail.
     check("self-test of the product absence check", ["os/tools/product-absent", "self-test"]),

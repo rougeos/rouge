@@ -9,6 +9,8 @@
 #   after   (at the next start) what the start before says, and her folder
 # Each line of output is a name and what was seen; os/tests/integrity.py
 # (t_leave_service) says what it has to be.
+# Only in a test's own virtual machine: it restarts the computer (os/tests/guest_lib.py, test_machine_only).
+[ -d /usr/libexec/rouge-test ] && systemd-detect-virt --vm --quiet || { echo "leave-service-guest.sh: refused: not a test's virtual machine" >&2; exit 1; }
 pw=lv2-password; L=/run/systemd/io.systemd.Login
 export SYSTEMD_PAGER=cat
 cat > /run/lv2-client.py <<'E2'
