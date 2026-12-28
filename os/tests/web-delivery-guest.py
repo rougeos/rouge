@@ -262,6 +262,19 @@ class Watch:
              "\n".join(f"{p}: {v['first']} to {v['last']}: {v['threads']}" for p, v in self.seen.items()))
 
 
+def long(title, text):
+    """A note that is not cut to its last lines: it goes in pieces."""
+    pieces, piece = [], ""
+    for line in str(text).splitlines():
+        if piece and len(piece) + len(line) > 1700:
+            pieces.append(piece)
+            piece = ""
+        piece += line[:400] + "\n"
+    pieces.append(piece)
+    for i, piece in enumerate(pieces[:6]):
+        note(f"{title} ({i + 1} of {len(pieces)})", piece)
+
+
 def what_ended(u, seen):
     """What the machine says of an engine's process that went away by itself.
     Nothing here touches the app: its window is still to be looked at."""
@@ -271,12 +284,18 @@ def what_ended(u, seen):
     want = {str(p) for p in seen}
     lines = [l for l in out.splitlines() if not l.startswith("#")
              and ("sig=" in l or "kit-web" in l or any(f"({p})" in l.replace(" ", "") for p in want))]
-    note("signals sent and processes that ended themselves (kernel's trace, seconds since the start)",
-         "\n".join(l.strip()[:220] for l in lines[-60:]))
-    note("the system's log", sh("journalctl -b -o short-monotonic --no-pager | grep -iE 'segfault|trap[s ]|fatal signal|dumped core|"
-                                "coredump|kit-web|libcef|TestWeb|oom|out of memory|killed process|memory pressure|denied' | tail -40 | cut -c1-260")[1])
-    note("core dumps", sh("coredumpctl list --no-pager 2>&1 | tail -15; coredumpctl info --no-pager 2>&1 | head -60 | cut -c1-200")[1])
-    note("the app's journal", u.direct("journalctl", "--user", "-u", UNIT, "-o", "short-monotonic", "--no-pager", "-n", "60")[1])
+    long("signals sent and processes that ended themselves (kernel's trace, seconds since the start)",
+         "\n".join(l.strip()[:220] for l in lines[-40:]))
+    long("the core dump: who, which signal, and the crashing thread's first frames",
+         sh("coredumpctl info --no-pager 2>&1 | grep -E '^ *(PID|Signal|Timestamp|Command Line|Executable|Message):|Stack trace of thread|^ *#[0-9]+ ' "
+            "| head -45 | cut -c1-200")[1])
+    # The dump's own entry holds every thread's frames: those lines, which begin with a space, are left out.
+    long("the journal and the kernel's log just before the first dump",
+         sh("journalctl -b -o short-monotonic --no-pager | grep -v '^ ' | grep -m1 -B30 -A3 -E 'dumped core|systemd-coredump|fatal signal' | cut -c1-240")[1])
+    long("what the app and the engine wrote",
+         sh("journalctl -b -o short-monotonic --no-pager _COMM=node + _COMM=kit-web-engine + _COMM=bash 2>&1 | grep -v '^ ' | tail -30 | cut -c1-240; "
+            "journalctl -b -o short-monotonic --no-pager | grep -E ' kit: |FATAL|panicked|double free|corrupted|Check failed' | tail -15 | cut -c1-240")[1])
+    note("the app's unit", u.direct("journalctl", "--user", "-u", UNIT, "-o", "short-monotonic", "--no-pager", "-n", "60")[1])
     note("processes of the app's and the engine's now", sh("ps -eo pid,ppid,stat,etimes,args | grep -E '/app/|flatpak|bwrap|type=' | grep -v grep | cut -c1-200")[1])
 
 
