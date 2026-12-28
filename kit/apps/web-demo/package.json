@@ -12,7 +12,8 @@
   },
   "dependencies": {
     "@rouge-kit/react": "*",
-    "@rouge-kit/style": "*"
+    "@rouge-kit/style": "*",
+    "@rouge-kit/web": "*"
   },
   "devDependencies": {
     "@rouge-kit/cli": "*"

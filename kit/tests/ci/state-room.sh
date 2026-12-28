@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # `LiveDb.openState` on a really full btrfs volume (packages/live-query/trial/full-volume.mjs; T2063).
-# On GitHub's runner, after the unit-rust suite: mounting takes root and the loop devices, which the
+# On GitHub's runner, after the unit suite: mounting takes root and the loop devices, which the
 # suites' container has not, so one of its own image is started with them.
 #
 #   kit/tests/ci/state-room.sh      # needs docker and the box started (box.sh), and the native module

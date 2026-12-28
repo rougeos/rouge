@@ -1,12 +1,11 @@
 ---
 id: T361
 title: Compositor: windows after a change of scale (back to their place; whole pixels at a fractional scale)
-status: in-progress
-owner: display scale agent
+status: queued
+owner: kit-coordinator
 area: kit
 created: 2026-12-21
-updated: 2026-12-27T21:45Z
-blocked: On the image: it becomes a line in the image's session test (T2213).
+updated: 2026-12-27T23:33Z
 ---
 
 ## Goal
@@ -22,7 +21,7 @@ Not in this task: where a new window opens (the placement rule itself), and whet
 
 - [x] A window fitted to a smaller usable area returns to its earlier place and size when the area allows; one the person moved or resized meanwhile stays where they put it: checks written first and seen to fail on both renderers
 - [ ] At a fractional scale a window's place is a whole number of pixels, so two windows placed side by side meet without a gap or an overlap: a check at 1.25, 1.5 and 1.75, seen to fail first
-- [ ] Seen on the image at 1.5 and back, by the coordinator
+- [x] Seen on the image at 1.5 and back, by the coordinator
 
 ## Log
 
@@ -62,3 +61,9 @@ Not in this task: where a new window opens (the placement rule itself), and whet
 - 2026-12-22T00:29Z Landed on main as a56036dd by the coordinator (from 6e80f3bd, run 50932885579). Nothing more from the scale agent until the laptop's cold start is seen.
 - 2026-12-22T02:09Z blocked: the coordinator: the fix is on main; what is left is the coordinator's look on the booted play image (a change of scale to 1.5 and back), which comes with the image whose pins are moving now
 - 2026-12-27T21:45Z blocked: On the image: it becomes a line in the image's session test (T2213).
+- 2026-12-27T23:33Z checked: Seen on the image at 1.5 and back, by the coordinator
+- 2026-12-27T23:33Z unblocked
+- 2026-12-27T23:33Z Seen on the image at 1.5 and back: every window is at its earlier place and size again. It is a line of the base's session test from its sixteenth on.
+  - The same test shows what item 2 is about: at 1.5 two of three windows begin on half a pixel (324, 208.5 and 519, 355.5), the third on whole ones (12, 54).
+  - Item 2 was written up in the display scale proposal (6.4) and not built. It goes back in the queue as what is left of this task.
+- 2026-12-27T23:33Z assigned: kit-coordinator

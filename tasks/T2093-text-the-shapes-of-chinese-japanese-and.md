@@ -1,12 +1,11 @@
 ---
 id: T2093
 title: Text: the shapes of Chinese, Japanese and Korean letters follow the person's list of languages
-status: in-progress
+status: done
 owner: kit-coordinator
 area: kit
 created: 2026-12-27
-updated: 2026-12-27T21:45Z
-blocked: On the image: it becomes a line in the test of a person's own languages (T2213).
+updated: 2026-12-27T23:33Z
 parent: T172
 ---
 
@@ -20,7 +19,7 @@ It has to be on main before the image has the setting.
 
 ## Done when
 
-- [ ] With an English desktop and Japanese further down the list, Chinese characters in a file name are drawn in their Japanese shapes; with Simplified Chinese instead, in the Chinese ones
+- [x] With an English desktop and Japanese further down the list, Chinese characters in a file name are drawn in their Japanese shapes; with Simplified Chinese instead, in the Chinese ones
 - [x] The words of the interface still follow the person's language alone
 - [x] The page about languages says which setting is read for what
 
@@ -35,3 +34,11 @@ It has to be on main before the image has the setting.
   - Left: a file name seen in its Japanese shapes on the image, with the image's own setting.
 - 2026-12-27T16:40Z blocked: An image with the forty-second version: a file name in its Japanese shapes is looked at there.
 - 2026-12-27T21:45Z blocked: On the image: it becomes a line in the test of a person's own languages (T2213).
+- 2026-12-27T23:33Z checked: With an English desktop and Japanese further down the list, Chinese characters in a file name are drawn in their Japanese shapes; with Simplified Chinese instead, in the Chinese ones
+- 2026-12-27T23:33Z done
+
+## Result
+
+On the image, in an English session, the characters of a file's name are drawn in their Japanese shapes with Japanese next on the person's list, and in the Chinese ones with Simplified Chinese there; each is the same as with that language alone.
+
+Looked at by the coordinator, enlarged. It is a line of the base's image tests from now on (G25, with its sixteenth), seen red with the setting taken away.

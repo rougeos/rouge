@@ -87,6 +87,8 @@ class Programs(unittest.TestCase):
         self.assertGreater(len(built), 4)
         job = text_of("../../../.github/workflows/kit-job.yml")
         self.assertEqual(self.handed(WORKFLOW, job), [built] * 3)
+        self.assertIn("--bin kit-web-stand-in", text_of("suite.sh"))
+        self.assertEqual([WORKFLOW.count("release/kit-web-stand-in"), job.count("release/kit-web-stand-in")], [2, 1])
         missing = built - {"kit-system-fake-player"}
         self.assertEqual(self.handed(without_player(WORKFLOW), without_player(job)), [missing] * 3)
 

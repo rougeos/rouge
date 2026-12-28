@@ -235,6 +235,17 @@ changes for a component or an app.
   path reaches the image by a change of that element when the switch's default changes.
 - Dialogs and their scrim stay in the window. The default waits for the list in the design's
   section 16.
+- **What a popup can hold.** A popup's content runs in a runtime of its own, which reaches the
+  window's state only while that is lent to it: in an event or a frame of the popup, and not in the
+  layout of the window that would open it. A text field's handlers ask for that state as the popup
+  is measured (its text, the focus it takes), so a popup whose content has one, or has what hears
+  of the focus, opens at the window's next poll, with the state lent (popups.rs,
+  `needs_state`). So a popover holds fields, secure ones too, whether they are there as it opens or
+  arrive later (T2043). A handler of another kind that a layout calls has to be named there. What
+  takes the focus while the popup is measured is not the popup: neither that focus nor its loss as
+  the popup takes the content is told to the app (`popups::is_focus_told`). What the app itself asks
+  of a popup in a surface of its own (`Tx::focus`, a password's `focus()`) does not reach it: it is
+  done on the window's tree.
 
 Its price, from the press to the menu's first frame, against the same menu drawn in the window
 (medians, our compositor, remote run 20261223-003630-0c11):

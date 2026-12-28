@@ -13,8 +13,9 @@ caller's (crates/web-cef):
 From a reading pack (PACK.md), on a machine with a graphics card:
 
     python3 -I run-linux.py reading
+    python3 -I run-linux.py compare
 
-It writes one text file, web-view-reading.txt. It ends what it started.
+Each writes one text file, web-view-reading.txt or web-view-compare.txt. It ends what it started.
 """
 import argparse
 import os
@@ -157,14 +158,49 @@ def memory(a):
     return 0 if re.search(r"30 pages: footprint", text) else 1
 
 
+def at(samples, share):
+    return sorted(samples)[min(len(samples) - 1, int(len(samples) * share))]
+
+
+def compare(a, comp, probe, engine, out, env, say):
+    """Old (the engine in the app's process) and new (in a program of its own), in turns."""
+    size = (a.size or ["2560x1600"])[0]
+    w, h = (int(v) for v in size.split("x"))
+    presses, ends = {}, []
+    say(f"a screen of {size} at scale 2 and {a.hz} Hz; old: the engine in the app's process, new: in a program of its own")
+    for n, way in enumerate(("old", "new", "new", "old")):
+        e = dict(env, KIT_PROBE_RATES="60,120", KIT_PROBE_SECONDS=str(a.seconds), KIT_PROBE_WINDOW=f"{w // 2}x{h // 2}")
+        if way == "new":
+            e["KIT_WEB_ENGINE"] = engine
+        text = run(comp, probe, "reading", os.path.join(out, f"moving{n}"), e, size=size, scale="2", renderer=a.renderer, hz=a.hz, limit=180)
+        keep = r"(==|first frame|moving page|  frames the|  time in|  engine's frame|  our drawing|  CPU|  memory|  wheel|NO FRAME|TIMEOUT|the compositor|the page does|probe failed)"
+        pictures = sorted({"on the card" if k.startswith("dmabuf") else "through memory" for k in re.findall(r"^  \d+ x (.*)$", text, re.M)})
+        say(f"\n# {way}, a moving page: pictures {' and '.join(pictures) or 'NONE'}")
+        say("\n".join(l for l in text.splitlines() if re.match(keep, l)))
+        ends.append(text)
+        text = run(comp, probe, "rest", os.path.join(out, f"rest{n}"), e, size=size, scale="2", renderer=a.renderer, hz=a.hz, limit=180)
+        for kind, values in re.findall(r"^samples ([a-z-]+) \[(.*)\]$", text, re.M):
+            presses.setdefault((kind, way), []).extend(float(v) for v in values.split(",") if v.strip())
+        ends.append(text)
+    say("\n# One move, one key, on a page at rest: ms until")
+    for kind, until in (("move", "the engine's picture"), ("move-drawn", "our drawing with it"), ("key", "the engine's picture"), ("key-drawn", "our drawing with it")):
+        for way in ("old", "new"):
+            v = presses.get((kind, way))
+            say(f"{kind.split('-')[0]:4} to {until}, {way}: " + (f"n={len(v)} middle={at(v, .5):.2f} p95={at(v, .95):.2f} p99={at(v, .99):.2f}" if v else "NONE"))
+    say(f"runs that ended by themselves: {sum('probe exit status: 0' in t for t in ends)} of {len(ends)}")
+
+
 def reading(a):
-    """The pack's reading: what stops the engine first, then what a frame costs on this card."""
+    """The pack's reading: what stops the engine first, then what a frame costs on this card. Or the
+    engine in the app's process against the engine in a program of its own."""
+    started = time.monotonic()
     bin, cef = os.path.join(HERE, "bin"), os.path.join(HERE, "cef")
-    out = os.path.abspath(a.out or "web-view-reading")
+    out = os.path.abspath(a.out or f"web-view-{a.what}")
     os.makedirs(out, exist_ok=True)
-    report = open(os.path.join(os.getcwd(), "web-view-reading.txt"), "w")
+    report = open(os.path.join(os.getcwd(), f"web-view-{a.what}.txt"), "w")
 
     def say(text):
+        text = re.sub(r" \(GPU: .*\)", "", text)  # which card it is, is the machine's own business
         print(text, flush=True)
         report.write(text + "\n")
         report.flush()
@@ -202,6 +238,11 @@ def reading(a):
         return 1
 
     comp, probe = os.path.join(bin, "rouge-compositor"), os.path.join(bin, "web-probe")
+    if a.what == "compare":
+        compare(a, comp, probe, os.path.join(cef, "kit-web-engine"), out, env, say)
+        shutil.rmtree(extra, ignore_errors=True)
+        say(f"\nend of the comparison, after {(time.monotonic() - started) / 60:.1f} minutes")
+        return 0
 
     def one(name, flags, size, rates, seconds):
         w, h = (int(v) for v in size.split("x"))
@@ -229,7 +270,7 @@ def reading(a):
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("what", choices=["check", "memory", "reading"])
+    ap.add_argument("what", choices=["check", "memory", "reading", "compare"])
     ap.add_argument("--compositor")
     ap.add_argument("--probe")
     ap.add_argument("--out")
@@ -238,7 +279,7 @@ def main():
     ap.add_argument("--seconds", type=int, default=10)
     ap.add_argument("--renderer", default="auto", help="reading: the compositor's renderer")
     a = ap.parse_args()
-    if a.what == "reading":
+    if a.what in ("reading", "compare"):
         sys.exit(reading(a))
     a.compositor, a.probe, a.out = os.path.abspath(a.compositor), os.path.abspath(a.probe), os.path.abspath(a.out)
     sys.exit(check(a) if a.what == "check" else memory(a))

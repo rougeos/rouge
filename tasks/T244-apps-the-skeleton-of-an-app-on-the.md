@@ -1,11 +1,11 @@
 ---
 id: T244
 title: Apps: the skeleton of an app on the framework, and how it is packaged for our OS (proposal first)
-status: in-progress
-owner: app skeleton agent (the prototype windows agent)
+status: queued
+owner: kit-coordinator
 area: kit
 created: 2026-12-19
-updated: 2026-12-27T21:40Z
+updated: 2026-12-27T23:20Z
 ---
 
 ## Goal
@@ -297,3 +297,5 @@ Lean: 1
   - Also left, never run: the GPU VM canvas path (the one-time move of the guest's copy to ~/rouge/kit), and the image built from the root workspace, which comes at the pin after next.
 - 2026-12-27T21:40Z unblocked
 - 2026-12-27T21:40Z Can go on: stage 2 landed on 2026-12-22. Left: item 3, where the Tasks app stands.
+- 2026-12-27T23:20Z assigned: kit-coordinator
+- 2026-12-27T23:20Z Back in the queue: it can go on since today, and nobody is at work on it yet.
