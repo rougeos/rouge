@@ -488,6 +488,9 @@ def small():
         d.stop("small")
 
 
+FAKE_UNITS = next((f for f in (os.path.join(KIT, "target", "addon", "kit-system-fake-units"), os.path.join(KIT, "system", "target", "release", "kit-system-fake-units")) if os.access(f, os.X_OK)), None)
+
+
 class Manager:
     """A stand-in for the service manager, on a bus of its own (kit/system/fake-units)."""
 
@@ -522,11 +525,10 @@ class Manager:
 
 def with_a_manager():
     """What the service manager is asked for Force Quit, and what it tells of an app that ended."""
-    fake = next((f for f in (os.path.join(KIT, "target", "addon", "kit-system-fake-units"), os.path.join(KIT, "system", "target", "release", "kit-system-fake-units")) if os.access(f, os.X_OK)), None)
-    if fake is None:
+    if FAKE_UNITS is None:
         check("dock.force-quit", False, "no stand-in for the service manager (kit-system-fake-units) beside the system helper")
         return
-    manager, d = Manager(fake), None
+    manager, d = Manager(FAKE_UNITS), None
     fault = lambda id: bool(wait_for(lambda: d.is_marked(id), 1, 0.05))  # noqa: E731
     try:
         manager.tells(NOTES, STARTED)
