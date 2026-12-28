@@ -67,3 +67,9 @@ export function giveTables(tables: readonly Table[]): Promise<Store> {
   database ??= make();
   return database.give(tables);
 }
+
+/** A table with no file, for a copy of a live value (`Database.keep`). */
+export function memoryTable(table: Omit<Table, "file">): Store {
+  database ??= make();
+  return database.keep(table);
+}

@@ -307,6 +307,19 @@ impl Comp {
         if self.lock.is_shut() {
             return;
         }
+        // What began on a dark screen only lit it (unused.rs): of the fingers', all up to their lift.
+        let fingers = matches!(s.source, AxisSource::Finger | AxisSource::Continuous);
+        let is_lift = s.amount.iter().flatten().all(|v| *v == 0.0);
+        if self.unused.only_lights {
+            self.unused.is_scroll_swallowed = fingers && !is_lift;
+            return;
+        }
+        if self.unused.is_scroll_swallowed {
+            self.unused.is_scroll_swallowed = fingers && !is_lift;
+            if fingers {
+                return;
+            }
+        }
         // A row of desktops on its way is there, and the scroll goes to what is under the pointer then.
         if s.amount.iter().flatten().any(|v| *v != 0.0) && self.rows_rest() {
             self.pointer_follow();
@@ -384,6 +397,18 @@ impl Comp {
         // ends nothing.
         if self.lock.is_shut() {
             return;
+        }
+        // What began on a dark screen only lit it (unused.rs): all of it, up to its end.
+        match step {
+            Step::Begin { .. } => {
+                self.unused.swallowed_gesture = self.unused.only_lights.then(|| device.to_owned());
+                if self.unused.only_lights {
+                    return;
+                }
+            }
+            Step::Change { .. } if self.unused.swallowed_gesture.as_deref() == Some(device) => return,
+            Step::End { .. } if self.unused.swallowed_gesture.take_if(|d| d == device).is_some() => return,
+            _ => {}
         }
         // A client's menu keeps the pointer's focus where it was when it
         // opened (from the keyboard, another client's surface): a gesture

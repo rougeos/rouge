@@ -66,7 +66,11 @@ In 16 generated cases across both tab layouts, using the row number ran a differ
 
 In a second trial the same component moved and resized six times to make room for the four arrangements. The link worked after the first move. Back, Forward and Back still worked after further moves. Each trial requested the two articles once each. The view kept its starting address throughout.
 
-**Two visits to the same article (T2257).** The left view followed a link to *A winter crossing*. The right view had opened that article directly. Both showed the same title and address, but only the left could go back. Its Back and Forward actions left the right view unchanged. Closing the right view left the first one able to go back and follow the link again. This Linux arm64 trial kept both views mounted until one closed. Whether a page can outlive its own view and how profiles separate site data still need testing.
+**Two visits to the same article (T2257).** The left view followed a link to *A winter crossing*. The right view had opened that article directly. Both showed the same title and address, but only the left could go back. Its Back and Forward actions left the right view unchanged. Closing the right view left the first one able to go back and follow the link again.
+
+**A draft when switching tabs (T2263).** In a second Linux arm64 trial, the reader typed *west* into the article on the left and *east* into the one on the right. Removing the left WebView and creating it again at the same address made another request. The new document opened with an empty field and no Back history. The right document kept its draft throughout.
+
+Use this pair to check switching away and returning to a live tab. If a Favorite resumes that tab, the draft and Back history should survive there too. Opening the saved address after closing the tab is a separate action. The trial used temporary local pages in the real Kit engine. It did not test profile storage or recovery after quitting.
 
 **Two profiles at the same site (trials T2084, T2094).** Personal opens a link in another tab. The person switches to Studio before it arrives. In the model, the new tab belongs to Personal. Its visits stay there even after the original tab closes. Closing and reopening a tab with the same title and address gives it a new identity so earlier replies cannot change it.
 

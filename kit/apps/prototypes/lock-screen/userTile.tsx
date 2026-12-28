@@ -9,7 +9,7 @@
 import type { FC } from "react";
 import { tiwi } from "@rouge-kit/style";
 import { Pressable } from "@rouge-kit/components";
-import { Avatar } from "./avatar.tsx";
+import { Avatar } from "@rouge-kit/lock-look";
 import { AVATAR, TILE_W, type AvatarSize } from "./metrics.ts";
 import type { LockUser } from "./users.ts";
 import { strings } from "./strings.ts";
@@ -97,7 +97,7 @@ export const UserTile: FC<UserTileProps> = props => {
   return (
     <Tile label={strings.userLabel(user.name, user.isSignedIn)} isSelected={isChosen} isFocusable={false} style={{ w: TILE_W[size] }} testID={testID} $dim={!isChosen && !isEqual} onPress={onPress}>
       <Ring role="none" style={{ w: ring, h: ring }} $chosen={isChosen ? "yes" : "no"}>
-        <Avatar name={user.name} color={user.color} size={size} />
+        <Avatar name={user.name} color={user.color} size={AVATAR[size]} />
       </Ring>
       <Name role="none" style={{ max_w: TILE_W[size] - 8 }} $size={text}>{user.name}</Name>
       {user.isSignedIn ? <Session role="none" $size={text}>{strings.signedIn}</Session> : null}

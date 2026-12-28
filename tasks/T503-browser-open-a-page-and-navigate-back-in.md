@@ -5,7 +5,7 @@ status: in-progress
 owner: apps coordinator
 area: apps
 created: 2026-12-22
-updated: 2026-12-28T00:36Z
+updated: 2026-12-28T01:09Z
 blocked: Waiting for Kit to provide the proposed WebPage lifetime and navigation state through the supported sandboxed web view. The summary in T1658 is on main.
 parent: T118
 ---
@@ -89,3 +89,5 @@ Use Kit’s Chromium web view and plan for Linux, macOS and Windows (D69). Confi
 - 2026-12-28T00:12Z T2253 ran the actual Kit component with the separate engine on Linux arm64. The page followed the link to A winter crossing and returned to The outer islands with Forward available. One request reached each article. The public samples still use local content and separate tab histories are open.
 - 2026-12-28T00:23Z T2254 kept one live Linux arm64 page while the surrounding controls changed the available space six times. Both articles were requested once each. The link remained clickable after moving. Back, Forward and Back survived the changes. This used a component fixture. The two Cosmos previews and the separate page and profile work are unchanged.
 - 2026-12-28T00:36Z T2257 proved different Back histories at one URL with two live views on Linux arm64. Removing the right view left the other one usable. A Favorite should follow its own tab identity whenever multiple tabs have the same address. The trial does not cover a page whose own view closes or a different profile.
+- 2026-12-28T01:09Z T2263 removed and recreated the first of two views of the same article. The first lost its typed draft and Back history. The second kept its draft. Saving the address alone cannot resume the living tab.
+  - Kit has the paired trial from 52198857677. Keep Favorites behavior open in T2064. The engine trial did not test profile storage or change either preview.

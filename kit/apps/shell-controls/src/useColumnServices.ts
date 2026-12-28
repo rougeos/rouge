@@ -5,8 +5,9 @@
 // service is followed only while the column is open, by its bar.
 import { useEffect } from "react";
 import { controller } from "@rouge-kit/react";
+import { useSoundOutput } from "@rouge-kit/shell-db/soundOutput";
 import { sayMotion } from "@rouge-kit/shell-feed";
-import { appearance, power, sound, useSystemValue } from "@rouge-kit/system";
+import { appearance, power, useSystemValue } from "@rouge-kit/system";
 
 //
 // Types.
@@ -23,7 +24,7 @@ export interface ColumnServicesController {
 
 export const useColumnServices = controller(function useColumnServices(isEdgeAvailable: boolean): ColumnServicesController {
   const settings = useSystemValue(appearance.settings);
-  useSystemValue(sound.output);
+  useSoundOutput();
   useSystemValue(power.battery);
   const isMotionReduced = settings.kind === "value" ? settings.value.isMotionReduced === true : undefined;
 

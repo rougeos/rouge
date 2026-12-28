@@ -32,7 +32,7 @@ import { strings as messages } from "../messages/strings.ts";
 import { strings } from "./strings.ts";
 import type { BarFrame } from "./screen-corners.ts";
 import { useCameLater } from "./useCameLater.ts";
-import { Frost } from "../frost.ts";
+import { Frost } from "@rouge-kit/lock-look";
 
 //
 // Types.

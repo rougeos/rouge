@@ -235,11 +235,12 @@ const Time = tiwi.text`
   }}
 `;
 
+// Two lines where a language needs them.
 const Title = tiwi.text`
   text-[13px]
   leading-[17px]
   font-semibold
-  truncate
+  line-clamp-2
 
   ${{
     critical: `
