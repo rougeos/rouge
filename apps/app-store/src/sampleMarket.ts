@@ -1,3 +1,4 @@
+import { sampleIcon } from "./sampleIcon.ts";
 import * as art from "./storeArt.ts";
 import type { Examples, Listing } from "./useMarket.ts";
 
@@ -63,7 +64,7 @@ export function sampleMarket(): Examples {
       id: `org.example.${name.replaceAll(" ", "")}`,
       name, publisher, summary, category, description,
       mustCloseToUpdate: name === "Paperplane",
-      icon: art.ICONS[i < 10 ? i : 11 + topic + 8 * (topic === 2 || topic === 4 ? variant : (variant * 5 + Math.floor(key / 80)) % 12)],
+      icon: sampleIcon(i),
       requests: requests[i < 10 ? i : category === 2 && variant === 5 ? 0 : [1,4,2,3,0,1,8,3][category]],
       version: `${2 + (i % 5)}.${(i + 4) % 10}`,
       size: 48 + (i * 79) % 218,
