@@ -32,7 +32,7 @@ import os, sys, time
 HERE = os.path.dirname(os.path.abspath(__file__))
 KIT = os.path.abspath(os.path.join(HERE, "..", "..", ".."))
 sys.path.insert(0, os.path.join(KIT, "tests", "lib"))
-from kitapp import App, find  # noqa: E402
+from kitapp import App, InspectError, find  # noqa: E402
 from checks import check, not_judged, failures  # noqa: E402
 
 BUNDLE = os.path.join(HERE, "app", "dist", "segmented.mjs")
@@ -119,6 +119,15 @@ def places(frames, id):
     return sorted({s[1:] for s in edges(frames, id)})
 
 
+def press_if_taken(a, id):
+    """A press on what may be disabled: the inspect interface refuses one that nothing takes."""
+    try:
+        a.action(id)
+    except InspectError as e:
+        if "declined" not in str(e):
+            raise
+
+
 def never_between(a, name, act, ids):
     frames = record(a, act)
     seen = {id: places(frames, id) for id in ids}
@@ -188,7 +197,7 @@ def main():
 
         for name, id, control in (("disabled", "off-two", "off"), ("refused", "refuse-two", "refuse")):
             was = rect(a, control + "-pill")
-            frames = record(a, lambda: a.action(id))
+            frames = record(a, lambda: press_if_taken(a, id))
             seen = places(frames, control + "-pill")
             told = {"was": was, "seen": seen, "now": rect(a, control + "-pill")}
             if name == "refused":
