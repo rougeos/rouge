@@ -81,7 +81,8 @@ let found: string | undefined;
 const ownTool = (): string => (found ??= taskTool());
 
 /** Writes the owner's answer through tools/task answer, in the background (the window does not
- *  wait); the change shows when the watch reads the file. Rejects with the tool's one-line error. */
+ *  wait); the change shows when the folder is read again (thenRead). Rejects with the tool's
+ *  one-line error. */
 export function answerWith(dir: string, tool?: string) {
   return (tid: string, answer: { option?: number; text?: string }): Promise<void> => {
     const args = [tool ?? ownTool(), "--dir", dir, "answer", tid];
@@ -98,8 +99,8 @@ export function answerWith(dir: string, tool?: string) {
 }
 
 /** Writes the owner's message in a task's thread through tools/task thread owner, in the
- *  background; the message shows when the watch reads the file. Rejects with the tool's one-line
- *  error. */
+ *  background; the message shows when the folder is read again (thenRead). Rejects with the tool's
+ *  one-line error. */
 export function replyWith(dir: string, tool?: string) {
   return (tid: string, text: string): Promise<void> => new Promise((done, fail) => {
     execFile("python3", [tool ?? ownTool(), "--dir", dir, "thread", "owner", tid, "--", text], { timeout: 20_000 }, (err, _out, errText) => {
@@ -112,8 +113,8 @@ export function replyWith(dir: string, tool?: string) {
 
 /** Creates a task for the owner through tools/task new, nobody's yet (`--owner unassigned`, D78),
  *  in the background; resolves with its id once the file is written (the window shows it when
- *  the watch reads it). With no goal written it sends none: the coordinator writes it. Rejects
- *  with the tool's one-line error. */
+ *  the folder is read again, thenRead). With no goal written it sends none: the coordinator writes
+ *  it. Rejects with the tool's one-line error. */
 export function createWith(dir: string, tool?: string): Creator {
   return (task: NewTask): Promise<string> => {
     const goal = task.goal.trim();
@@ -128,6 +129,19 @@ export function createWith(dir: string, tool?: string): Creator {
       // With no --goal the tool looks at standard input: an ended one is read as no goal at once.
       child.stdin?.end();
     });
+  };
+}
+
+/** `write`, and then the folder read at once: what the owner sent shows as soon as its file is
+ *  written, however late the system tells of the change (macOS was seen to take four seconds,
+ *  T2298). Also after a write that failed: a tool ended at its limit may have written. */
+export function thenRead<A extends unknown[], R>(folder: FolderWatch, write: (...args: A) => Promise<R>) {
+  return async (...args: A): Promise<R> => {
+    try {
+      return await write(...args);
+    } finally {
+      folder.rescan();
+    }
   };
 }
 
