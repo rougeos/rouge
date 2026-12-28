@@ -100,6 +100,7 @@ export const Menu: FC<MenuProps> = props => {
           drive={hold.drive}
           testID={`${key}-menu`}
           onPick={(v) => { setIsOpen(false); onAction(v); }}
+          onSwitch={onAction}
           onClose={() => setIsOpen(false)}
         />
       ) : undefined}

@@ -1,7 +1,7 @@
 // Wi-Fi on the canvas (T1897): the bar's item and the column's tile, each with its menu open, for
 // every state of the drawing (design/status-items.md, section 4.1). Both over a fake of their one
 // controller, with made-up networks; a snapshot draws each in light and in dark.
-import type { FC } from "react";
+import { useState, type FC } from "react";
 import { entry } from "@rouge-kit/canvas";
 import { Preview } from "@rouge-kit/components";
 import { fake, Fakes } from "@rouge-kit/react";
@@ -35,6 +35,19 @@ const ON: WifiController = {
 };
 
 const NOT_JOINED: WifiController = { ...ON, shown: { kind: "notJoined" }, rows: ROWS.map(one => ({ ...one, isJoined: false })) };
+
+//
+// Controller.
+//
+
+// The switch works in a preview, so that a round can turn it: off, the list goes; on, it comes.
+function useTurnable(given: WifiController): WifiController {
+  const [isOn, setOn] = useState(given.isOn);
+  if (isOn === given.isOn) return { ...given, setOn };
+  return isOn
+    ? { ...given, isOn, setOn, shown: { kind: "notJoined" }, rows: NOT_JOINED.rows }
+    : { ...given, isOn, setOn, shown: { kind: "off" }, rows: [] };
+}
 
 //
 // Props.
@@ -82,7 +95,7 @@ const Case: FC<CaseProps> = props => {
   const { controller } = props;
   return (
     <Preview>
-      <Fakes fakes={[fake(useWifi, () => controller)]}>
+      <Fakes fakes={[fake(useWifi, () => useTurnable(controller))]}>
         <Page role="none">
           <Bar role="none">
             <WifiStatus isMenuInitiallyOpen />

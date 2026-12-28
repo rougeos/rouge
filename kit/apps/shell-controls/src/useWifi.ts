@@ -17,7 +17,8 @@ export type WifiFailure =
 
 export interface WifiController {
   readonly shown: WifiShown;
-  /** Undefined while it is not known. */
+  /** As last asked for while that is under way, so that a switch stays where it was put. Undefined
+   *  while it is not known. */
   readonly isOn: boolean | undefined;
   /** Empty until the menu is open and something is known. */
   readonly rows: readonly WifiRow[];
@@ -47,22 +48,24 @@ export const useWifi = controller(function useWifi(isMenuOpen: boolean): WifiCon
     wasThere.current = wifi !== undefined;
   }
   const { nearby } = useNearbyNetworks(network, looksAround(read, isMenuOpen));
+  // What is being asked of the switch.
+  const [asked, setAsked] = useState<boolean | undefined>(undefined);
+  const isOn = asked ?? wifi?.isOn;
   const shownRows = useRef<readonly WifiRow[]>([]);
-  shownRows.current = isMenuOpen && wifi?.isOn
+  shownRows.current = isMenuOpen && wifi?.isOn && isOn
     ? wifiRows(shownRows.current, nearby.kind === "list" ? nearby.networks : [], wifi.joined)
     : [];
 
-  const [isSwitching, setIsSwitching] = useState(false);
   const [failure, setFailure] = useState<WifiFailure | undefined>(undefined);
   const latest = useRef(0);
 
   const setOn = useCallback((isOn: boolean) => {
     const press = ++latest.current;
     setFailure(undefined);
-    setIsSwitching(true);
+    setAsked(isOn);
     void network.setWifi(isOn).then((result) => {
       if (press !== latest.current) return;
-      setIsSwitching(false);
+      setAsked(undefined);
       // Not known: the state says what is so.
       if (result.kind === "refused" || result.kind === "unavailable") setFailure({ kind: "switch", isOn });
     });
@@ -72,7 +75,7 @@ export const useWifi = controller(function useWifi(isMenuOpen: boolean): WifiCon
     if (row.isJoined) return;
     const press = ++latest.current;
     setFailure(undefined);
-    setIsSwitching(false);
+    setAsked(undefined);
     void network.join(row).then((result) => {
       if (press !== latest.current) return;
       const isFailed = result.kind === "refused" || result.kind === "unavailable"
@@ -83,9 +86,9 @@ export const useWifi = controller(function useWifi(isMenuOpen: boolean): WifiCon
 
   return {
     shown: wifiShown(read, wasThere.current),
-    isOn: wifi?.isOn,
+    isOn,
     rows: shownRows.current,
-    isBusy: isSwitching || wifi?.joining !== undefined,
+    isBusy: asked !== undefined || wifi?.joining !== undefined,
     failure,
     setOn,
     join,

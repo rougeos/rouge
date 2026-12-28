@@ -1,5 +1,5 @@
 // The Wi-Fi menu, the same under the bar's item and the column's tile (T193: one dropdown for both):
-// Wi-Fi turned on or off, then the networks near by with a check on the joined one. A network that
+// Wi-Fi's switch, then the networks near by with a check on the joined one. A network that
 // needs a password is there and takes no press, until one can be typed (T1825).
 import { wifi, wifiHigh, wifiLow, wifiOff, wifiZero, type FilledIcon } from "@rouge-kit/icons";
 import { t } from "@rouge-kit/intl";
@@ -28,21 +28,20 @@ export function wifiEntries(controller: WifiController): MenuEntry[] {
   if (shown.kind === "unknown") {
     return [line("unknown", t.string`Network Status Not Available`)];
   }
-  if (shown.kind === "heldOff") {
-    return [line("held-off", t.string`Turned Off by a Switch`)];
-  }
-  const notes: MenuEntry[] = [];
+  // A switch in the computer's own hardware holds Wi-Fi off, whatever was chosen here.
+  const isHeldOff = shown.kind === "heldOff";
+  const notes: MenuEntry[] = isHeldOff ? [line("held-off", t.string`Turned Off by a Switch`)] : [];
   if (failure?.kind === "join") {
     const { name } = failure;
     notes.push(line("failure", t.string`Couldn’t Join ${name}`));
   } else if (failure?.kind === "switch") {
     notes.push(line("failure", failure.isOn ? t.string`Couldn’t Turn Wi-Fi On` : t.string`Couldn’t Turn Wi-Fi Off`));
   }
-  if (shown.kind === "joined" && shown.internet !== "usual") {
+  if (isOn && shown.kind === "joined" && shown.internet !== "usual") {
     notes.push(line("internet", shown.internet === "none" ? t.string`No Internet Connection` : t.string`Sign In Required`));
   }
   return [
-    { value: "switch", label: isOn ? t`Turn Wi-Fi Off` : t`Turn Wi-Fi On` },
+    { value: "switch", label: t`Wi-Fi`, isSwitchedOn: !isHeldOff && !!isOn, isDisabled: isHeldOff },
     ...notes,
     ...(rows.length > 0 ? [{ separator: true } as const] : []),
     // A row's place stands for it: nothing of a network's name is in an id.
