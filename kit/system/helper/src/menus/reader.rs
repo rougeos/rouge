@@ -348,8 +348,10 @@ impl Reader {
             self.app.event(0, "opened").await;
         }
         let items = self.app.layout(0, 0, menu::DEPTH, until).await;
-        if items.is_err() && std::mem::take(&mut self.is_open) {
+        if items.is_err() {
             self.app.event(0, "closed").await;
+            // (Afterwards: this can end at any wait, as the person asks for something else, and the app is told then.)
+            self.is_open = false;
         }
         items
     }
