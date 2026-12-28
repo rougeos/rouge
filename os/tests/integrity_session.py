@@ -2227,7 +2227,7 @@ def t_external_disks():
         "card-with-driver": "not loaded, loaded", "card-again": "done", "card-blank-file": r"card, [^;]* \d+, safe; p0 - \d+ - not_readable",
         # One reading each: at no moment something else.
         **{f"card-{x}file": r"card, [^;]* \d+, safe; p1 EOS \d+ vfat closed" for x in ("without-", "", "again-")}, "card-open": r"ok /run/media/ann/\S+ \(.*",
-        "card-reads": "0: EOS01-1 / wrote", "card-eject": r"ok on .*", "card-eject-file": r"done, asked by person, power on; card, .*, safe; p1 EOS \d+ vfat closed",
+        "card-reads": "0: EOS01-1 / wrote", "card-limit": r"1 \d\d? MiB", "card-eject": r"ok on .*", "card-eject-file": r"done, asked by person, power on; card, .*, safe; p1 EOS \d+ vfat closed",
         "card-together": "no end and not_safe, then done and safe",
         # And the file of whoever asked says it each time.
         **{f"{x}-eject{y}-file": done for x, y in (("back", ""), ("same", "-a"), ("same", "-b"), ("stale", "-b"), ("readonly", ""), ("odd", ""),
