@@ -1,4 +1,4 @@
-use kit::components::{Button, Column, Spelling, TextInput};
+use kit::components::{Button, Column, Row, Spelling, TextInput};
 use kit::prelude::*;
 
 //
@@ -16,6 +16,10 @@ tiwi! {
         font-medium
         text-primary
     "
+
+    Actions = Row "
+        justify-end
+    "
 }
 
 //
@@ -26,7 +30,7 @@ pub fn email_field() -> Element {
     let email = use_state(String::new);
     let error = use_state(|| None);
 
-    // The button is never dimmed for a wrong value: a press says what is wrong, at its field.
+    // Add is never dimmed: a press says what is wrong.
     let add = move || {
         if !email.with(|e| e.contains('@')) {
             error.set(Some("An address needs an @."));
@@ -47,6 +51,6 @@ pub fn email_field() -> Element {
                 })
                 .on_submit(move |_| add()),
         )
-        .child(Button::new("Add").on_press(add))
+        .child(Actions::new().child(Button::new("Add").on_press(add)))
         .into()
 }

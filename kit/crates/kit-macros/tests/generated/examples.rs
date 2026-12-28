@@ -58,11 +58,16 @@ pub mod text_field {
         font-medium
         text-primary
     "
+
+    Actions = Row "
+        justify-end
+    "
     }
     pub fn cases() -> Vec<(String, Style)> {
         vec![
             ("text_field.Layout.default".into(), Layout::new().style()),
             ("text_field.Label.default".into(), Label::new().style()),
+            ("text_field.Actions.default".into(), Actions::new().style()),
         ]
     }
 }

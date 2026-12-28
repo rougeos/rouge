@@ -1,6 +1,6 @@
 // example:start
 import { useRef, useState, type FC } from "react";
-import { Button, Column, TextInput } from "@rouge-kit/components";
+import { Button, Column, Row, TextInput } from "@rouge-kit/components";
 import { native, type HostNode } from "@rouge-kit/react";
 import { tiwi } from "@rouge-kit/style";
 
@@ -19,6 +19,10 @@ const Label = tiwi.text`
   text-primary
 `;
 
+const Actions = tiwi(Row)`
+  justify-end
+`;
+
 //
 // Component.
 //
@@ -33,7 +37,7 @@ export const EmailField: FC = () => {
     setError(undefined);
   };
 
-  // The button is never dimmed for a wrong value: a press says what is wrong, at its field.
+  // Add is never dimmed: a press says what is wrong.
   const add = () => {
     if (!email.includes("@")) {
       setError("An address needs an @.");
@@ -45,7 +49,7 @@ export const EmailField: FC = () => {
     <Layout ref={form}>
       <Label>Email</Label>
       <TextInput label="Email" placeholder="name@example.com" value={email} error={error} spelling="off" onChange={change} onSubmit={add} />
-      <Button onPress={add}>Add</Button>
+      <Actions><Button onPress={add}>Add</Button></Actions>
     </Layout>
   );
 };
