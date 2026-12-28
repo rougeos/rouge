@@ -161,7 +161,7 @@ Every account gets a recovery key at creation; the request has no way to leave i
 
 Recovery: if the area record exists, delete the intent (it was complete). If the intent says `published` and the record is missing, the image is kept and taken back in like any image without a record (section 3), then the intent is deleted: a creation intent whose removal a power cut undid can come back after the account was in use, and if the record was lost as well, removing the image would delete a live account (crash re-review, finding 4; unit `a_creation_intent_brought_back_after_use_never_removes_the_image`). Otherwise close any device the creation opened, and remove the image (`.new` or renamed) and the intent. A create cut short before step 6 is undone, never finished: its recovery key was never shown to anyone.
 
-**The window.** From step 6 (the area record) until the reply reaches the client, the account exists and its recovery key has not been shown. A cut in that window leaves an account whose key nobody saw: the client sees no answer, and a retry says the account exists. For the first account nothing is published before its key was seen (section 6.9). For a further one the window is there today; `Confirm` closes it (section 18.4).
+**The window.** From step 6 (the area record) until the reply reaches the client, the account exists and its recovery key has not been shown. A cut in that window leaves an account whose key nobody saw: the client sees no answer, and a retry says the account exists. For the first account nothing is published before its key was seen (section 6.9). For a further one that an administrator adds in Settings, `Confirm` closes it (stage 4 of section 18.4): there is no account before the key was confirmed. It stays for an account that root makes with the command.
 
 ### 6.4 Wiping an account (D128)
 
@@ -950,7 +950,7 @@ The service has a socket for each kind of caller, and none does another's work.
 | 1, **built** | The file, the socket, `Change` | AC1 to AC6 (section 12) |
 | 2, **built** | `SetPassword`, `RemoveOwn` | AC7 and AC8; the way to the sign-in screen with a session in front in G20 |
 | 3, **built** | `Remove`, `SetAdministrator` | AC9 and AC10: someone who signed in since, a name that was made again, a caller who has gone, two administrators at once |
-| 4, not built | `Add`, `NewRecoveryKey`, `Confirm` | A full disk. A key without `Confirm` opens nothing. Every cut, for the key's slot too |
+| 4, **built** | `Add`, `NewRecoveryKey`, `Confirm` | AC14 and AC15: a full disk, a key without `Confirm` opens nothing. Every cut, for the key's slot too |
 | The app data switch, **built** | `SetAppDataChanges`, but for a person's own "on" | AC11 to AC13 |
 | 5, not built; after T878's second stage | A person's own "on": the call waits for the desktop's question, then it is done or `declined` | The right password, a wrong one, a cancelled question |
 
@@ -1002,7 +1002,7 @@ Crash-consistency review:
 | --- | --- | --- | --- | --- |
 | 1 | Missing records can block recovery for good | Fixed: start-up takes an image back in before recovering a password or record change that has no record | 9f72a1a | unit `lost_records_during_a_password_change_are_taken_back_then_recovered` |
 | 2 | Image existence checks drop storage errors | Fixed: a failed lookup is an error, and no intent is dropped on it | 9f72a1a | unit `a_failed_image_lookup_drops_no_intent`, `a_failed_image_lookup_is_an_error_not_absent` |
-| 3 | An account can be committed without its recovery key reaching anyone | Fixed in part: every account gets a recovery key, with no way to leave it out. The window from step 6 to the reply stays and is stated (section 6.3); closing it is question 2 | 9f72a1a | unit `every_account_gets_a_recovery_key`; O5 and the harness's set-up (a creation without a recovery key fails) |
+| 3 | An account can be committed without its recovery key reaching anyone | Fixed in part: every account gets a recovery key, with no way to leave it out. For an account added in Settings the window is closed by `Confirm` (section 18.4); it stays for one that root makes with the command (section 6.3) | 9f72a1a | unit `every_account_gets_a_recovery_key`; O5 and the harness's set-up (a creation without a recovery key fails) |
 | 4 | Recovery can take a visible rename for a durable one | Fixed: recovery `fsync`s the image on every path before it drops the intent, and the intent is removed only after an `fsync` of the records' directory | 9f72a1a | unit `recovery_makes_what_it_found_durable_before_dropping_the_intent` |
 | 5 | Reconciliation can write an obsolete record into the header | Fixed: the header is rewritten only under the user's lock, from the record read under it | 9f72a1a | unit `reconcile_never_writes_an_older_record_to_the_header` |
 | 6 | An interrupted creation can leave a device open | Fixed: undoing a creation closes its device first | 9f72a1a | unit `a_creation_cut_with_its_device_open_leaves_no_device` |

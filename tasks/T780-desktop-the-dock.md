@@ -5,7 +5,7 @@ status: in-progress
 owner: t061-frost
 area: kit
 created: 2026-12-23
-updated: 2026-12-28T15:59Z
+updated: 2026-12-28T16:42Z
 preview: canvas kit/t780-dock: Dock: choose; Dock: the folder card with few files; Dock: the folder card
 ---
 
@@ -481,3 +481,8 @@ Lean: 1
 - 2026-12-28T15:28Z The interface for Keep in Dock from Files is proposed and agreed by the coordinator, with bounds; Apps still answers one question. A socket of the desktop's own program, for this person alone; the dock's table keeps one writer.
   - Order: T2396, the folders' first step, then this.
 - 2026-12-28T15:59Z Kit coordinator: on main with the 63rd build (0076a2596). Whole runs of kit and of the compositor green on arm64 but for one known line of a check (T2396); x86_64 runs on main now.
+- 2026-12-28T16:09Z The tooltip's isSilent is out (93332cad6 on kit/t2396-first-picture, for the 64th): it did nothing. Dock 39 passed, menubar, system-menu-key and session-start with it 122, main and menus 187 (gh-52329751257).
+- 2026-12-28T16:33Z Keep in Dock for a folder from Files (T2417's other side) goes to t2390-dock-windows, whole; it was not begun. What stays here: the folders' first step (T774), then the dock that hides.
+- 2026-12-28T16:42Z Keep in Dock for a folder from Files: t061-frost handed it to t2390-dock-windows. Begun on kit/t780-keep-folder, from kit/t774-folders at 3bda0df00.
+  - The socket and its bounds stand, in a thread of their own beside the one that draws, and so does Files' side (@rouge-kit/system/dock-folders). 9 plain checks pass on the Mac; the one for mounted disks needs Linux.
+  - Not yet: the table, the dock's drawing of any folder, the measurement with the dock being drawn, the faults put back, both outside readings.

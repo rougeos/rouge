@@ -5,7 +5,7 @@ status: in-progress
 owner: t741-commands
 area: kit
 created: 2026-12-23
-updated: 2026-12-28T15:54Z
+updated: 2026-12-28T17:22Z
 blocked: waiting for the owner's answer
 waiting: the owner
 preview: canvas kit/t741-round-2: Launcher: an app's commands
@@ -264,3 +264,15 @@ Lean: 1
 - 2026-12-28T15:33Z Both outside readings of rouge-menus and of the compositor's part are received and judged. One round of repairs, each with a check that is seen red, before it lands.
 - 2026-12-28T15:54Z The compositor's part and rouge-menus after both outside readings, which were received and judged: the repairs are written, and the design page and the README say what is new.
   - rouge-menus builds, its 14 unit tests and clippy pass; the cases against stand-in apps are running, then a fault for each. Heads so far: kit/t741-appmenu-63 at 2fe7f258f, kit/t741-rouge-menus at 3e71909c7.
+- 2026-12-28T16:24Z The round of repairs after both readings is on two branches made anew from main: kit/t741-appmenu-65 (043a905e1, the compositor) and kit/t741-rouge-menus-65 (4b64bda3a, the helper with the page).
+  - Compositor: 562 unit tests and clippy (gh-52331860507); the two steps on both renderers and nine faults, each caught (gh-52331860526, gh-52331860585, gh-52333837651).
+  - Helper: 14 unit tests, clippy, 66 cases (gh-52333854812); the whole check of kit/system twice on the commit before (gh-52331973353, 714 passed each time). Two fault lists are still running.
+  - The framework's part, build order 5, has its first draft on kit/t741-menu-export: what a menu says and what changed in it is checked with twelve faults (gh-52334217074).
+- 2026-12-28T16:38Z The repairs after the two readings are done and with the coordinator: kit/t741-appmenu-65 (043a905e1) and kit/t741-rouge-menus-65 (4b64bda3a), for the 65th build at the earliest.
+  - Compositor: 562 unit tests, its two steps on both renderers, nine faults each caught. Helper: 66 cases, 14 unit tests, 48 faults each caught. All on arm64.
+  - The framework's export (build order 5) is written on kit/t741-menu-export: clippy and unit tests pass, its fault lists run now. A trial of the whole path with Qt, Electron and our own app runs beside it.
+- 2026-12-28T16:45Z Kit coordinator: the compositor's half of the app menus is accepted for the 65th build. The reader of the menus: both readings received, judged; it is made simpler first, for the 66th.
+- 2026-12-28T17:22Z Both outside readings of the registrar were received and judged. It is written anew on kit/t741-rouge-menus-66: one task that takes one message at a time, on a connection of its own; for the 66th build at the earliest.
+  - The compositor's half (kit/t741-appmenu-65) joins the 65th build.
+  - The framework's export: clippy and all unit tests pass, and 15 faults put in were each caught by its check. One claim that no fault could turn red was taken out of the check.
+  - The whole path was tried once with real apps on arm64 (Qt 6, Qt 5, Electron, ours): the menus of the window in front in 1 to 2 ms, and an item that is chosen runs 10 to 40 ms later. Electron with two windows shows none, as designed.
