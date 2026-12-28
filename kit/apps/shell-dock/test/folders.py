@@ -98,6 +98,11 @@ class Folders(Dock):
         x, y, w, _ = item["bounds"]
         return round(x + w / 2), round(SCREEN[1] - (self.usable() + 28) + y + 8 + 28 + 14)
 
+    def color(self, point, data=None):
+        """At a point of the first line. Only the rows down to it are read: all take a second."""
+        x, y = point
+        return pixel(png_rows(data or ask(self.ctl, {"cmd": "picture"})["png"], y + 1), x, y)
+
     def open_card(self):
         self.press(FOLDER)
         return bool(wait_for(self.items, 5, 0.01))
@@ -173,7 +178,7 @@ def as_a_card():
 
         # The pictures are read ahead: two seconds after the files were written, and one by one.
         time.sleep(6)
-        before = d.picture()
+        before = ask(d.ctl, {"cmd": "picture"})["png"]
         at = time.monotonic()
         d.press(FOLDER)
         seen, end = [], time.monotonic() + 1.2
@@ -191,9 +196,9 @@ def as_a_card():
         shown, whole = [], []
         for ms, data in seen:
             if len(shown) == 12:
-                break  # The entrance is over; a picture takes a second to read here.
-            rows = png_rows(data)
-            if not near(pixel(rows, *ground), pixel(before, *ground), 24):
+                break  # The entrance is over.
+            rows = png_rows(data, ground[1] + 1)
+            if not near(pixel(rows, *ground), d.color(ground, before), 24):
                 shown.append(ms)
                 colors = [pixel(rows, *point) for point in first]
                 if all((r > b if i % 2 == 0 else b > r) and abs(r - b) > 24 for i, (r, _, b) in enumerate(colors)):
@@ -223,11 +228,12 @@ def as_a_card():
         _, top, _, height = (d.card() or {"bounds": [0, 0, 0, 0]})["bounds"]
         title = (d.node(f"{CARD}-title") or {"bounds": [0, 0, 0, 0]})["bounds"]
         over = 400 - (88 + 28)
-        check("folders.no-higher-than-its-room", height > 200 and over + top >= 28 and top + height == 32 and title[1] > top, {"from_the_screens_top": over + top, "high": height, "title": title})
+        check("folders.no-higher-than-its-room", height > 200 and over + top >= 28 and top + height == 32 and title[1] > top, {"from_the_screens_top": over + top, "high": height, "title_under_its_top": title[1] - top})
         d.key(1)
         ask(d.ctl, {"cmd": "set_scale", "scale": 1})
         time.sleep(0.5)
         d.open_card()
+        time.sleep(0.6)
 
         # A picture that is written a part at a time.
         whole = png(RED, 160)
@@ -242,19 +248,20 @@ def as_a_card():
                 if item:
                     taken.append((d.thumb(item), ask(d.ctl, {"cmd": "picture"})["png"]))
         after = time.monotonic()
-        is_red = lambda: near(pixel(d.picture(), *d.thumb(d.items()["slow.png"])), RED, 8)  # noqa: E731
+        is_red = lambda: near(d.color(d.thumb(d.items()["slow.png"])), RED, 8)  # noqa: E731
         pictured = wait_for(is_red, 8, 0.1)
         waited = time.monotonic() - after
-        colors = {pixel(png_rows(data), *point) for point, data in taken}  # Read now: it takes longer than the writer's pauses may.
+        colors = {d.color(point, data) for point, data in taken}  # Read now: it takes longer than the writer's pauses may.
         check("folders.one-being-written-has-no-picture-and-no-flicker", len(colors) == 1 and not near(next(iter(colors)), RED, 60), {"colors_while_written": sorted(colors)})
         check("folders.its-picture-once-it-is-whole", bool(pictured) and waited > 1.5, {"seconds_after_the_last_write": round(waited, 1)})
-        # And one that changes keeps its picture until there is the new one.
-        colors = set()
+        # And one that changes keeps its picture until there is the new one: in every picture that differs.
+        point, taken = d.thumb(d.items()["slow.png"]), {}
         write(slow, png(BLUE, 160))
-        end = time.monotonic() + 8
-        while time.monotonic() < end and not any(near(c, BLUE, 8) for c in colors):
-            colors.add(pixel(d.picture(), *d.thumb(d.items()["slow.png"])))
-        check("folders.one-that-changes-keeps-its-picture-meanwhile", len(colors) == 2 and all(near(c, RED, 8) or near(c, BLUE, 8) for c in colors), {"colors": sorted(colors)})
+        end = time.monotonic() + 5
+        while time.monotonic() < end:
+            taken.setdefault(ask(d.ctl, {"cmd": "picture"})["png"])
+        colors = {d.color(point, data) for data in taken}
+        check("folders.one-that-changes-keeps-its-picture-meanwhile", len(colors) == 2 and all(near(c, RED, 8) or near(c, BLUE, 8) for c in colors), {"colors": sorted(colors), "pictures": len(taken)})
         os.remove(slow)
 
         # Opening.
@@ -381,7 +388,8 @@ def with_an_app_that_fails():
         wait_for(d.folder, 10)
         wait_for(lambda: d.row() == KEPT, 10)
         d.open_card()
-        d.app.act(d.items()["paper.pdf"]["id"], surface="dock")
+        time.sleep(0.6)
+        d.press(None, at=d.thumb(d.items()["paper.pdf"]))  # A real press: the compositor tells of an opening by its token.
         opening = d.comes(MAIL, "Mail is opening", 2)
         manager.tells(MAIL, "8" * 32)
         time.sleep(0.3)
