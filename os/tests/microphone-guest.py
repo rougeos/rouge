@@ -512,4 +512,6 @@ if __name__ == "__main__":
         RUN = f"/run/user/{me.pw_uid}"
         AS = ["setpriv", f"--reuid={me.pw_uid}", f"--regid={me.pw_gid}", "--init-groups", "--", "env", "-i", "PATH=/usr/bin:/bin",
               f"HOME={me.pw_dir}", f"XDG_RUNTIME_DIR={RUN}", f"DBUS_SESSION_BUS_ADDRESS=unix:path={RUN}/bus"]
+        # Where the person's apps are is said in their manager alone.
+        AS += [line for line in own("systemctl", "--user", "show-environment").splitlines() if line.startswith("FLATPAK_")]
         main()
