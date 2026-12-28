@@ -627,24 +627,29 @@ fn rests(id: NodeId, after: Duration) {
 }
 
 fn wait() {
-    let mut all = DUE.0.lock().unwrap();
     loop {
+        let mut all = due();
         let now = Instant::now();
         let ready: Vec<NodeId> = all.iter().filter(|(_, at)| **at <= now).map(|(id, _)| *id).collect();
-        if let Some(handle) = crate::HANDLE.get() {
-            for id in &ready {
-                all.remove(id);
-                let id = *id;
-                handle.update_where(
-                    move |tree| tree.nodes.contains_key(&id).then_some(id),
-                    move |_, tx| rested(id, tx),
-                );
-            }
+        if ready.is_empty() {
+            drop(match all.values().min().copied() {
+                Some(next) => DUE.1.wait_timeout(all, next.saturating_duration_since(now)).unwrap().0,
+                None => DUE.1.wait(all).unwrap(),
+            });
+            continue;
         }
-        all = match all.values().min().copied() {
-            Some(next) => DUE.1.wait_timeout(all, next.saturating_duration_since(now).max(Duration::from_millis(1))).unwrap().0,
-            None => DUE.1.wait(all).unwrap(),
+        all.retain(|id, _| !ready.contains(id));
+        // Let go of before the window's thread is asked: it takes this lock too.
+        drop(all);
+        let Some(handle) = crate::HANDLE.get() else {
+            continue;
         };
+        for id in ready {
+            handle.update_where(
+                move |tree| tree.nodes.contains_key(&id).then_some(id),
+                move |_, tx| rested(id, tx),
+            );
+        }
     }
 }
 
