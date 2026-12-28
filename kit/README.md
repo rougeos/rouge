@@ -205,7 +205,9 @@ So that the layout does not drift, a new piece goes here:
   declares its name and shard ([docs/ci.md](docs/ci.md), "The behaviour shards").
 - **A check of the framework as a whole** (the demo, the canvas, lists, threads, scrolling) in
   `tests/conformance`, as a group of `run.py`, with its fixture app in a file beside it.
-- **Code shared by checks** in `tests/lib/`, which holds no checks of its own.
+- **Code shared by checks** in `tests/lib/`, which holds no checks of its own. A check that needs our
+  compositor starts it with `tests/lib/compositor.py`'s `start`, which takes the screen's size, the
+  renderer and further arguments, not with a command line of its own.
 - **Recorded data** that checks read in `tests/data/<check>/`.
 - **A benchmark or a measurement** in `tests/bench/`; no check imports from it.
 - **A tool for running checks** in `tests/tools/`.

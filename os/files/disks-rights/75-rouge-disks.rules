@@ -1,0 +1,41 @@
+# Disks that a person can plug in and take out (T2034): which ones they are,
+# and what the service rouge-disks needs of them (os/services/disks).
+SUBSYSTEM!="block", GOTO="rouge_disks_end"
+ACTION=="remove", GOTO="rouge_disks_end"
+
+# Never the disk that the system runs from, whatever it is connected by:
+# systemd marks it, and its partitions have the mark from it.
+ENV{ID_PART_GPT_AUTO_ROOT_DISK}=="1", GOTO="rouge_disks_end"
+
+# By USB; a card in a reader of the computer's own (not the memory chips
+# soldered in, which are "MMC"); optical discs.
+SUBSYSTEMS=="usb", ENV{ROUGE_EXTERNAL}="1"
+SUBSYSTEMS=="mmc", ATTRS{type}=="SD", ENV{ROUGE_EXTERNAL}="1"
+KERNEL=="sr*", ENV{ROUGE_EXTERNAL}="1"
+ENV{ROUGE_EXTERNAL}!="1", GOTO="rouge_disks_end"
+
+# The service may read them, and not write: it holds a disk open, so that no
+# other takes its place, and has the last of it written out before it says
+# that it can be taken out.
+GROUP="rouge-disks", MODE="0640"
+
+# After a sleep in which the port had no power, the kernel would take a disk
+# with the same maker, model and serial number for the one that was there. Off:
+# it is a new disk then. The switch is at the USB device, which is not always
+# as far above the disk; $id is the nearest one that has it. (A key cannot
+# have $id in it, so a command writes there.)
+ENV{DEVTYPE}=="disk", SUBSYSTEMS=="usb", ATTRS{power/persist}=="?*", RUN+="/usr/bin/sh -c 'echo 0 >/sys/bus/usb/devices/$id/power/persist'"
+
+# udisks names a volume's folder after the label, which the next disk can have
+# too. In its place, a name that was never there before: this start of the
+# computer, the disk's number in it, the partition (0: the disk itself) and the
+# number of this event. The service has each volume looked at again before it
+# opens it, so that is a new event each time. The label is kept to be shown.
+ENV{ID_FS_USAGE}!="filesystem", GOTO="rouge_disks_end"
+PROGRAM!="/usr/bin/head -c 8 /proc/sys/kernel/random/boot_id", GOTO="rouge_disks_end"
+ENV{ROUGE_LABEL}="$env{ID_FS_LABEL_ENC}"
+ENV{ROUGE_PLACE}="0"
+ENV{PARTN}=="?*", ENV{ROUGE_PLACE}="$env{PARTN}"
+ENV{ID_FS_LABEL_ENC}="%c-$env{DISKSEQ}-p$env{ROUGE_PLACE}-$env{SEQNUM}"
+
+LABEL="rouge_disks_end"

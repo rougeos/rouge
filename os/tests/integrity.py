@@ -580,19 +580,45 @@ def listening_problems(out):
 
 
 # udisks2 is not started with the system (T322): the bus starts it when a
-# program first asks, and it then knows the removable disk of the machine.
-# The disk's state is read before the ask, so that a start-up that asks shows.
-UDISKS_STATE = ("echo \"state $(systemctl show -P ActiveState udisks2.service)\"; "
-                "echo \"ever started $(systemctl show -P ActiveEnterTimestampMonotonic udisks2.service)\"")
-UDISKS_ASK = ("udisksctl status 2>&1; udisksctl info -b /dev/disk/by-label/T322USB 2>&1 | grep -E 'IdLabel|Drive:'; "
+# program first asks. The first to ask is rouge-disks (T2034), which starts
+# with the first sign-in, here root's on the console. So: no unit wants
+# udisks2, only a person's manager wants rouge-disks, and neither ran before
+# somebody signed in. Asked, udisks then knows the removable disk of the
+# machine. Its label is not read here: ours gives each volume another (G29).
+UDISKS_STATE = ("at() { systemctl show -P InactiveExitTimestampMonotonic \"$1\"; }; "
+                "echo \"udisks2 wanted by: $(systemctl show -P WantedBy -P RequiredBy udisks2.service | xargs)\"; "
+                "echo \"rouge-disks wanted by: $(systemctl show -P WantedBy -P RequiredBy rouge-disks.service | xargs)\"; "
+                "echo \"udisks2 at: $(at udisks2.service)\"; echo \"rouge-disks at: $(at rouge-disks.service)\"; "
+                "for u in $(systemctl list-units --all --plain --no-legend 'user@*.service' | awk '{print $1}'); do "
+                "echo \"signed in at: $(at $u)\"; done")
+UDISKS_ASK = ("udisksctl status 2>&1; udisksctl info -b /dev/disk/by-id/usb-QEMU_QEMU_HARDDISK* 2>&1 | grep -E 'Drive:'; "
               "echo \"state $(systemctl show -P ActiveState udisks2.service)\"")
 
 
 def udisks_problems(before, after):
     """What is wrong with the two readings of the removable disk's test."""
-    bad = [f"before anyone asked, not so: {w}" for w in ("state inactive", "ever started 0")
-           if w not in before.splitlines()]
-    bad += [f"asked, not seen: {w}" for w in ("T322USB", "QEMU HARDDISK", "state active")
+    seen = {}
+    for line in before.splitlines():
+        name, colon, value = line.partition(":")
+        if colon:
+            seen.setdefault(name.strip(), []).append(value.strip())
+    units = {u: seen.get(f"{u} wanted by", ["not read"])[0].split() for u in ("udisks2", "rouge-disks")}
+    bad = [f"udisks2 is wanted by {' '.join(units['udisks2'])}"] if units["udisks2"] else []
+    others = [u for u in units["rouge-disks"] if not re.fullmatch(r"user@\d+\.service", u)]
+    if others or not units["rouge-disks"]:
+        bad.append(f"rouge-disks is wanted by {' '.join(others) or 'nobody'}")
+    people = [int(t) for t in seen.get("signed in at", []) if t.isdigit() and int(t) > 0]
+    if not people:
+        bad.append("nobody signed in")
+    for u in ("udisks2", "rouge-disks"):
+        at = seen.get(f"{u} at", [""])[0]
+        if not at.isdigit():
+            bad.append(f"when {u} started was not read")
+        # A second of grace: nothing orders the disk service after the
+        # manager that wants it, and it was seen 13 to 17 ms ahead.
+        elif people and 0 < int(at) < min(people) - 1_000_000:
+            bad.append(f"{u} started before anybody signed in")
+    bad += [f"asked, not seen: {w}" for w in ("QEMU HARDDISK", "drives/QEMU_QEMU_HARDDISK", "state active")
             if w not in after]
     return bad
 
@@ -615,8 +641,8 @@ def t_startup():
             "(T1495); userspace start-up is at most " + str(USERSPACE_LIMIT) + " s in each of the boots; "
             "the systemd-analyze line, the top 15 of "
             "systemd-analyze blame and systemd-analyze critical-chain are recorded, with no threshold; "
-            "udisks2 has not run when the start has finished, and the first program that asks gets it, with the "
-            "USB disk of the machine (T322)")
+            "no unit of the start wants udisks2, neither it nor our disk service ran before somebody signed in, and "
+            "whoever asks gets the USB disk of the machine (T322, T2034)")
     d = overlay("S1")
     usb = os.path.join(A.work, "s1-usb.img")
     with open(usb, "wb") as f:
@@ -766,7 +792,7 @@ def t_startup():
           + "".join(f"  {p}\n" for p in problems)
           + f"ConditionNeedsUpdate units that ran: {', '.join(ran) if ran else 'none'} ({checked} checked); "
           f"journal catalog lines: {catalog}\n{named_ev}\n"
-          f"udisks2 started on demand: {'; '.join(udisks) if udisks else 'yes, with the USB disk'}\n"
+          f"udisks2 started on demand, not before a sign-in: {'; '.join(udisks) if udisks else 'yes, with the USB disk'}\n"
           f"what could wait for a graphics card's driver: {'; '.join(waits) if waits else 'nothing'} ({'; '.join(console)})\n"
           f"start-up per boot (s; userspace over {USERSPACE_LIMIT} s fails: {', '.join(slow) if slow else 'none'}):\n"
           + "".join(f"  boot {i + 1}: " + ", ".join(f"{k} {v}" for k, v in b.items() if k != "units")
@@ -1548,21 +1574,22 @@ def t_network_answers():
            "there, leaving, and the way back; every case comes to its end", "recorded" if not any(rcs) else False, "\n".join(out))
 
 
-def network_parts(v, *parts):
-    """Runs parts of network-service-guest.py in the machine: what each found,
-    by its name, and everything they said."""
+def network_parts(v, *parts, guest="network-service-guest.py", more=()):
+    """Runs parts of network-service-guest.py, or of another GUEST built on it
+    that needs MORE files, in the machine: what each found, by its name, and
+    everything they said."""
     here = os.path.dirname(os.path.abspath(__file__))
-    for f in ("network-radios.py", "network-service-guest.py"):
+    for f in dict.fromkeys(("network-radios.py", "network-service-guest.py", guest, *more)):
         push_file(v, os.path.join(here, f), f"/run/{f}")
     checks, said = {}, []
     for part in parts:
-        _, out = v.run(f"python3 -I /run/network-service-guest.py {part} 2>&1", timeout=1200)
+        _, out = v.run(f"python3 -I /run/{guest} {part} 2>&1", timeout=1200)
         said.append(out)
         try:
             checks.update(json.loads(out.strip().splitlines()[-1])["checks"])
         except (ValueError, IndexError, KeyError, TypeError):
             checks[part] = {"an answer from the guest": False}
-    _, log = v.run("journalctl -b -u rouge-network -o short-monotonic --no-pager | cut -c1-200 | tail -60")
+    _, log = v.run("journalctl -b -u rouge-network -u 'rouge-online*' -o short-monotonic --no-pager | cut -c1-200 | tail -60")
     return checks, "\n".join(said) + f"\n[the service's log]\n{log}"
 
 
@@ -1626,6 +1653,41 @@ def network_link(qsock, up):
                 pass
             if "error" in answer:
                 raise RuntimeError(f"{execute}: {answer['error']}")
+
+
+def t_network_online():
+    """NW19 to NW23: whether a network wants a sign-in page (T751): the word,
+    when it is asked, hostile replies, and the walls around the one that asks
+    (os/tests/network-online-guest.py)."""
+    qsock = os.path.join(tempfile.mkdtemp(prefix="nw19-"), "qmp.sock")
+    with vm(overlay("NW19"), "NW19", extra_args=["-qmp", f"unix:{qsock},server=on,wait=off"]) as v:
+        v.login(300)
+        # The question goes out by the network that the computer uses: with a
+        # cable that is the cable, and no test asks anybody but its own.
+        network_link(qsock, False)
+        checks, said = network_parts(v, "unasked", "page", "sleeps", "words", "hostile", "walls", guest="network-online-guest.py",
+                                     more=("unit-locks-guest.py",))
+        v.poweroff()
+    network_record("NW19", "A network that wants a sign-in page is noticed",
+                   "On a network of the test's that catches every web request and sends it to its own page, CheckInternet replies `sign_in`, and "
+                   "the file says so with the time. The network is asked for one page, at an address that is nobody's, by a request that says "
+                   "nothing of this computer, and nobody goes where the reply sends. After the sign-in the file says `unknown`. Two calls within three "
+                   "seconds are one question. With another join the answer is forgotten, and at a sleep too (a stand-in for the sleep itself), also "
+                   "where the network stays", checks, said, "page", "sleeps")
+    network_record("NW20", "Each kind of reply gives its word, in time",
+                   "302, 200, 511, 204, 500, silence, and nobody there: `sign_in` or `unknown`, each within 7 s. While a "
+                   "check waits, another call is answered within 2 s, and the calls that come meanwhile share the one question", checks, said, "words")
+    network_record("NW21", "Nobody asks a network by itself, nor for the sign-in screen or the setup",
+                   "For 20 s after a join, with nobody signed in, no program of the computer asks the network for a page. With the sign-in screen's "
+                   "user at the screen, and with the setup's, CheckInternet is refused and nothing is asked, while the setup's other "
+                   "calls are taken; it is also refused to another service's user", checks, said, "unasked")
+    network_record("NW22", "A hostile reply is given up in time",
+                   "A line without an end, a byte at a time, half a line, a status that is no number, another protocol, and bytes that are no "
+                   "text: each check ends within 7 s with `unknown`, and nothing of the reply is in the log", checks, said, "hostile")
+    network_record("NW23", "The one that asks can reach one address and nothing else, and rouge-network has no network",
+                   "While a check waits, G22's comparison finds the locks of its unit on it. A program in its place, under the same unit, reaches "
+                   "192.0.2.1 and not the network around it, this computer, the bus or a second process, and writes nowhere. Only rouge-network may "
+                   "ask it. rouge-network has the loopback alone", checks, said, "walls")
 
 
 def t_network_life():
@@ -3787,6 +3849,7 @@ MG1_CHECKS = """
 account signed-in shipped-pausing-files shipped-watches shipped-no-capability shipped-no-socket trigger shipped-says
 shipped-freezes-nothing pausing-starts leader-answered root-refused accounts-socket-roots-own healthy-load-not-paused
 paused-and-listed frozen-not-ended says-pausing loop-first-in-line manager-answers manager-refuses-a-stop
+pushed-out rename-refused others-stay-paused held-ready held-answered enough-at-first enough-in-the-end
 password-check still-paused end-gives-memory-back go-on-thaws paused-again killed-then-thawed
 stopped-leaves-nothing-frozen paused-before-sign-out sign-out sign-out-told-the-guard nothing-left
 """.split()
@@ -3797,7 +3860,8 @@ def t_memory_guard():
     spec 32 section 2.2), in a 4 GiB machine with no desktop."""
     crit = ("as shipped, rouge-memory watches with no capability and no socket, writes to the journal when it would "
             "pause apps and freezes nothing; switched on, a program that takes all memory is paused and not ended, "
-            "the person's manager answers and refuses to stop it, a password is checked in under 5 s, End gives its "
+            "the person's manager answers and refuses to stop it, its memory is pushed out and its group cannot be "
+            "renamed, another person's programs do not end the pause, a password is checked in under 5 s, End gives its "
             "memory back, Resume thaws the rest, a load of the machine's memory is not paused, nothing stays frozen "
             "when the service is killed or stopped, and a sign-out while paused ends in under 10 s")
     d = overlay("MG1")
@@ -3906,7 +3970,8 @@ def t_session():
             "`rouge-session scale USER 1.5` answers scale 1.5 drawn the exact way, `... shrink` the shrink way, "
             "`... exact` the exact way again (T352), and `... 1.5x` prints the usage and exits 2, as "
             "`rouge-session scale --help` does. "
-            "`rouge-session stop` ends the compositor and the logind session and returns to virtual terminal 1, and "
+            "`rouge-session stop` first has the apps end, one that runs as a service and one in a scope of its own, each by a stop "
+            "of its unit and without an error (T2231); it ends the compositor and the logind session and returns to virtual terminal 1, and "
             "leaves the session's unit inactive with result success and no Wayland socket or lock in the runtime "
             "folder, no menu bar process and nothing in any session's cgroup of the user; "
             "then `rouge-accounts signout` exits 0 and the folder is unmounted. Signed in again with a session "
@@ -4598,8 +4663,26 @@ except (ValueError, KeyError, TypeError):
             and sc[4][0] == 2 and "ROUGE_SESSION_ENV" in sc[4][1] and "no user" not in sc[4][1])
         ev.append("--- rouge-session scale 1.5, shrink, exact, 1.5x; rouge-session scale --help\n" + "\n".join(f"(rc {rc}) {out}" for rc, out in sc))
 
+        # T2231: an app that runs as a service, and one that moved to a scope
+        # of its own as Flatpak's do, are asked to end while they have a
+        # display. One that loses it instead ends with an error and without a
+        # stop of its unit.
+        client = (f"/usr/libexec/rouge-test/graphics/rouge-gfx-client shm --color {colours['restarted']} "
+                  f"--size {size[0]}x{size[1]} --seconds 600")
+        apps = ("app-org.example.Ends@1.service", "app-flatpak-org.example.Ends-2.scope")
+        v.run(f"{mgr} systemd-run --user --quiet --slice=app.slice --unit={apps[0]} {client}; "
+              f"{mgr} systemd-run --user --quiet --unit=ends-2.service /usr/bin/systemd-run --user --scope --quiet "
+              f"--slice=app.slice --unit={apps[1]} {client}; sleep 4")
+        _, up = v.run(f"{mgr} systemctl --user is-active {' '.join(apps)}")
+
         rc, out = rcrun(f"rouge-session stop {user}", timeout=60)
         time.sleep(1)
+        _, ends = v.run("journalctl --sync; " + "; ".join(
+            f"echo {n}: $(journalctl -b USER_UNIT={n} -o cat --no-pager | grep -c '^Stopping ') "
+            f"$({mgr} systemctl --user is-failed {n})" for n in apps))
+        checks["apps are asked to end while the desktop is there (T2231)"] = (
+            up.split() == ["active", "active"] and [l.split()[1:] for l in ends.splitlines() if l.startswith("app-")] == [["1", "inactive"]] * 2)
+        ev.append(f"--- two apps at the session's end: before {up.split()}; stops of their units, and whether they failed:\n{ends}")
         rc2, out2, g = facts(
             f"for i in $(seq 20); do [ -z \"$(loginctl show-user {uid} -p Display --value 2>/dev/null)\" ] && "
             f"[ $(cat /sys/class/tty/tty0/active) = tty1 ] && break; sleep 0.5; done; echo display=$(loginctl show-user {uid} -p Display --value 2>/dev/null); "
@@ -7841,8 +7924,8 @@ def t_play():
         checks8["the compositor killed four times in a minute: Files stops and comes back with the session each time"] = (
             len(kills) == 4 and all(k["followed"] for k in kills) and fo.get("took_s", 99) < 60)
         checks8["then a launch opens its window"] = fo.get("launch", [1])[0] == 0 and fo.get("window") is True
-        checks8["without the unit's two lines the same reading fails"] = (
-            len(fo.get("lines") or []) == 2 and fo.get("copy in use") is True and (fo.get("without") or {}).get("followed") is False)
+        checks8["without the two lines, the unit's and the base's, the same reading fails"] = (
+            len(fo.get("lines") or []) == 2 and len(fo.get("base lines") or []) == 2 and fo.get("copy in use") is True and (fo.get("without") or {}).get("followed") is False)
         # How Files ended at that last kill, by its own unit's run (T1522).
         ending = fo.get("ending") or {}
         inv, gone = str(ending.get("invocation", "")), str(ending.get("pid", 0))
@@ -7859,7 +7942,7 @@ def t_play():
             ev8.append(f"--- the crash:\n{last_words(v, files_unit)}")
         v.run("rm -rf /run/systemd/system/rouge-session@.service.d /run/systemd/user/rouge-dev-apps.service; "
               f"systemctl daemon-reload; {mgr} systemctl --user daemon-reload")
-        ev8.append(f"--- the compositor killed four times, then once without the unit's two lines ({round(time.time() - t_fo)} s): "
+        ev8.append(f"--- the compositor killed four times, then once without the two lines ({round(time.time() - t_fo)} s): "
                    f"{json.dumps(fo)}")
 
         def trace_ms(what):
@@ -9174,6 +9257,299 @@ def press_key(qsock, qcode):
             time.sleep(0.1)
 
 
+def disc_image(path, label, name, text):
+    """An optical disc (ISO 9660) with one small file."""
+    def both(n, size):
+        return n.to_bytes(size, "little") + n.to_bytes(size, "big")
+
+    def entry(what, sector, length, folder):
+        body = bytes([0]) + both(sector, 4) + both(length, 4) + bytes([126, 1, 1, 0, 0, 0, 0, 2 if folder else 0, 0, 0]) + both(1, 2)
+        body += bytes([len(what)]) + what
+        body += b"\0" * ((len(body) + 1) % 2)
+        return bytes([len(body) + 1]) + body
+
+    root = entry(b"\0", 20, 2048, True)
+    table = bytes([1, 0]) + (20).to_bytes(4, "little") + (1).to_bytes(2, "little") + b"\0\0"
+    table_big = bytes([1, 0]) + (20).to_bytes(4, "big") + (1).to_bytes(2, "big") + b"\0\0"
+    first = (b"\1CD001\1\0" + b" " * 32 + label.encode().ljust(32) + bytes(8) + both(200, 4) + bytes(32) + both(1, 2) + both(1, 2)
+             + both(2048, 2) + both(len(table), 4) + (18).to_bytes(4, "little") + bytes(4) + (19).to_bytes(4, "big") + bytes(4) + root
+             + b" " * 623 + (b"0" * 16 + b"\0") * 4 + b"\1")
+    folder = root + entry(b"\1", 20, 2048, True) + entry(f"{name.upper()};1".encode(), 21, len(text), False)
+    with open(path, "wb") as f:
+        for sector, what in ((16, first), (17, b"\xffCD001\1"), (18, table), (19, table_big), (20, folder), (21, text.encode())):
+            f.seek(sector * 2048)
+            f.write(what)
+        f.truncate(200 * 2048)
+
+
+def t_external_disks():
+    """G29 (task T2034): external disks through the service rouge-disks, asked as
+    Files asks (os/services/disks). USB disks are plugged in and pulled out while
+    the machine runs; the guest's half is os/tests/external-disks-guest.py. A
+    short first part asks the disk service underneath as it comes: why there is
+    one of ours in front of it."""
+    title = "External disks: opened by the person at the screen alone, and never called ejected while something is not written"
+    crit = ("rouge-disks runs as its own user without a capability. The person at the screen finds each external disk in a file of "
+            "their own, and none inside the computer; somebody behind finds and opens nothing, and learns nothing. With one volume of "
+            "two held, an eject is `busy` and that volume stays as it was. Who lets go at `closing` is waited for; a slow disk is "
+            "written out whole before `done`, and is whole with the disk pulled out at once; a disk that fails to write is never `done`, nor is one "
+            "that counts an error for another reason, and after a sleep the file says that this may be why; "
+            "one that is pulled out meanwhile is `gone`. A call for a disk that has gone never reaches the next one, also after a sleep. "
+            "After a sign-out the disk is closed and the next person can open it. Ended in the middle of an eject, the service starts "
+            "again and finds how things are. An app that has looked at a file no longer keeps the disk, because of the desktop's portal. "
+            "A card in the computer's own reader is opened also when it is put in after the service's start. "
+            "Each of the base's text files is tried with and without it")
+    guest = os.path.join(os.path.dirname(os.path.abspath(__file__)), "external-disks-guest.py")
+    slow = 10_000_000
+    img = {}
+    data = "EBD0A0A2-B9E5-4433-87C0-68B6B72699C7"  # what other systems give a data partition
+    for name, table in {"two": f"label: gpt\nsize=512MiB, type={data}\ntype={data}\n",
+                        "a": "label: dos\ntype=c\n", "b": "label: dos\ntype=c\n",
+                        "odd": "label: dos\nsize=64MiB, type=7\ntype=83\n", "bad": "label: dos\ntype=7\n",
+                        "in": f"label: gpt\ntype={data}\n", "card": "label: dos\ntype=c\n", "plain": ""}.items():
+        img[name] = os.path.join(A.work, f"g29-{name}.img")
+        with open(img[name], "wb") as f:
+            f.truncate((3 << 30) if name == "two" else (128 << 20))
+        if table:
+            sh("sfdisk", "-q", img[name], input=table)
+    img["disc"] = os.path.join(A.work, "g29-disc.img")
+    disc_image(img["disc"], "FILM", "who.txt", "DSC01-1\n")
+    serial = {"two": "TWO01", "a": "AAA01", "b": "BBB01", "odd": "ODD01", "bad": "BAD01", "plain": "PLN01", "disc": "DSC01"}
+    said, order, t0 = {}, [], time.time()
+    v = vm(overlay("G29"), "G29", usb=True, extra_args=[
+        "-drive", f"file={img['in']},if=none,format=raw,id=inside", "-device", "virtio-blk-pci,drive=inside,serial=IN01",
+        "-drive", f"file={img['card']},if=none,format=raw,id=card", "-device", "sdhci-pci,id=reader", "-device", "sd-card,drive=card"])
+
+    def g(cmd, timeout=300):
+        _, out = v.run(f"python3 -I /run/g29/external-disks-guest.py {cmd} 2>&1", timeout=timeout)
+        order.append(f"=== {cmd}  [{time.time() - t0:.0f} s]\n{out}")
+        print(order[-1], flush=True)
+        for line in out.splitlines():
+            f = line.split(" | ", 2)
+            if len(f) == 3:
+                said[f[0]] = f[2]
+        if "Traceback (most recent call last)" in out or "no disk " in out:
+            said[f"broken {cmd}"] = out[-300:]
+
+    def plug(name, **kw):
+        v.plug(name, img[name], serial=kw.pop("serial", serial[name]), **kw)
+
+    def asleep(meanwhile=lambda: None):
+        """One sleep, asked of the login service, which tells the others, and
+        ended by a key on the serial port as in SR1. The command waits for it."""
+        how = "it did not stay asleep: what was to happen in the sleep did not"
+        n = "$(cat /sys/power/suspend_stats/success)"
+        try:
+            v.run(f"n={n}; systemctl suspend -i; for i in $(seq 40); do sleep 0.25; [ {n} = $n ] || break; done", timeout=20)
+        except vmtest.Timeout:
+            meanwhile()
+            time.sleep(2)
+            v.send("\n")
+            how = "ended by a key"
+        v.run("sleep 3", timeout=60)
+        order.append(f"=== a sleep, {how}  [{time.time() - t0:.0f} s]")
+
+    ended = ""
+    try:
+        v.start()
+        v.login(300)
+        v.run("mkdir -p /run/g29 && chmod 755 /run/g29", check=True)
+        push_file(v, guest, "/run/g29/external-disks-guest.py")
+        g("card-away")
+        # First the disk service as it comes, without our text files.
+        g("without udev polkit options bus")
+        g("setup", timeout=600)
+        for name, volumes in (("two", "vfat:DATA exfat:MORE"), ("a", "vfat:SAME"), ("b", "vfat:SAME"), ("odd", "broken:BROKEN luks:SECRET"),
+                              ("bad", "exfat:BAD"), ("plain", "whole:PLAIN")):
+            plug(name)
+            g(f"make {serial[name]} {volumes}")
+            v.unplug(name)
+        g("internal")
+        plug("bad", bad_sector=(64 << 20) // 512)
+        g("raw-bad")
+        v.unplug("bad")
+        plug("two")
+        g("raw-portal")
+        v.unplug("two")
+        # From here on the image as it is, and the service.
+        g("with-files")
+        g("card")
+        g("unit")
+        plug("two")
+        for case in ("two", "busy", "let-go"):
+            g(case)
+        v.unplug("two")
+        # Pulled out during a write, and put back.
+        plug("two")
+        g("writing")
+        v.unplug("two")
+        g("pulled")
+        plug("two")
+        g("back")
+        v.unplug("two")
+        # The same label twice; a call that comes late.
+        plug("a")
+        plug("b")
+        g("same-label")
+        v.unplug("a")
+        v.unplug("b")
+        plug("a")
+        g("note-a")
+        v.unplug("a")
+        g("settled")
+        plug("b")
+        g("stale")
+        v.unplug("b")
+        for name, case, kw in (("a", "read-only", {"serial": "ROA01", "read_only": True}), ("odd", "odd", {}), ("plain", "plain", {}),
+                               ("disc", "disc", {"read_only": True, "disc": True}), ("bad", "bad", {"bad_sector": (64 << 20) // 512})):
+            plug(name, **kw)
+            g(case)
+            v.unplug(name)
+        # A slow disk: written out whole, and pulled out right after `done`.
+        plug("two", write_rate=slow)
+        g("slow")
+        v.unplug("two", write_rate=slow)
+        plug("two")
+        g("whole slow")
+        g("handed")
+        v.unplug("two")
+        plug("two")
+        g("handed-back")
+        g("behind")
+        v.unplug("two")
+        # Pulled out during the eject; the service ended during it.
+        plug("two", write_rate=slow)
+        g("cut")
+        v.unplug("two", write_rate=slow)
+        g("cut-after")
+        plug("two", write_rate=slow)
+        g("killed")
+        v.unplug("two", write_rate=slow)
+        plug("two", write_rate=slow)
+        g("whole killed")
+        g("signout")
+        v.unplug("two", write_rate=slow)
+        g("setup-again")
+        # Each text file, and what the service's user may do at all.
+        plug("a")
+        g("rights")
+        g("form")
+        v.unplug("a")
+        # An error with nothing written, after a sleep and without one.
+        for case in ("word", "no-word"):
+            plug("a")
+            g(f"error {case}")
+            v.unplug("a")
+        # A sleep with a volume open: the same disk, then another in its place.
+        v.run("echo enabled > /sys/class/tty/ttyS0/power/wakeup")
+        plug("a")
+        g("sleep-open sleep")
+        asleep()
+        g("slept sleep")
+        v.unplug("a")
+        plug("a")
+        g("sleep-open swap")
+        asleep(lambda: (v.unplug("a"), plug("b", serial=serial["a"])))
+        g("slept swap")
+        v.unplug("b")
+        g("after-all")
+        v.poweroff()
+    except (vmtest.Timeout, RuntimeError) as e:
+        ended = f"--- the test ended early: {type(e).__name__}: {e}\n{tail(v)}"
+    finally:
+        v.stop()
+    refused = r"NotAuthorized(CanObtain)?: .*"
+    stick = r"stick, \S.* \d+; "
+    off = r"ok off .*"
+    done = r"done, asked by person, power off; not listed"
+    want = {
+        # Why there is a service. When one of these fails, a new udisks may have
+        # repaired it: then look at what the service does because of it.
+        "raw-bad-close": r"ok: .*", "raw-bad-errors": r"[1-9]\d*", "raw-bad-eject": r"ok: .*", "raw-bad-eject-gone": "gone",
+        "raw-portal-read": r"reads: .*", "raw-portal-without": r"DeviceBusy: .*", "raw-portal-with": r"ok: .*",
+        # The service, its files and who is let in.
+        "unit": r"active, user rouge-disks, capabilities 0, starts again 0, threads \d+", "unit-exposure": r".* [01]\.\d \S+.*",
+        "file-folder": "rouge-disks 750", "file-own": r'0: \{"version":1', "file-other": r"1: .*Permission denied",
+        "file-inside": "0; filesystem", "unit-stranger": "kept from it by the bus",
+        "call-root": r"Refused not_allowed .*", "call-word": r"BadRequest .*", "call-extra": r"BadRequest .*",
+        "call-nothing": r"Refused gone .*", "call-nothing-behind": r"Refused behind .*",
+        "two-file": stick + r"p1 DATA 1 vfat closed; p2 MORE 1 exfat closed", "two-file-behind": "0 disks",
+        "two-behind-open": r"Refused behind .*", "two-behind-eject": r"Refused behind .*",
+        "two-open-1": r"ok /run/media/ann/[0-9a-f]{8}-\d+-p1-\d+ .*", "two-again": "True",
+        "two-file-open": stick + r"p1 DATA 1 vfat open; p2 MORE 1 exfat open", "two-writes": r"0: TWO01-1 / wrote",
+        "two-behind-reads": r"[12]: .*Permission denied.*",
+        "busy-eject": r"NotEjected busy p2 .*", "busy-eject-file": r"busy p2, asked by person, power -; " + stick + r"p1 DATA 1 vfat closed; p2 MORE 1 exfat open",
+        "busy-left": "the same opening, reads TWO01-2", "busy-reopen": r"ok .*",
+        "let-go-eject": off, "let-go-eject-file": done, "let-go-eject-gone": "gone", "let-go-holder": "holds, let go",
+        # Pulled out, put back, and taken for another one.
+        "pull-file": "not listed; was open True, was writing not_known, during a sleep False", "pull-folders": "gone",
+        "pull-writer": r"stopped at (write|writing out): .*", "pull-late": r"Refused gone .*",
+        "back-attachment": "a new attachment", "back-data": r"(\d+) of \1 MB whole.*", "back-eject": off,
+        "same-file": stick + r"p1 SAME 1 vfat open \| " + stick + r"p1 SAME 2 vfat open", "same-reads": "AAA01-1, BBB01-1",
+        "same-eject-a": off, "same-other": stick + r"p1 SAME 2 vfat open, reads BBB01-1", "same-eject-b": off,
+        "stale-names": r".*: the same name", "stale-open": r"Refused gone .*", "stale-eject": r"Refused gone .*",
+        "stale-file": stick + r"p1 SAME \d+ vfat closed", "stale-eject-b": off,
+        # Kinds of disks.
+        "readonly-open": r"ok /run/media/\S+ switch .*", "readonly-write": r"1: .*Read-only file system", "readonly-eject": off,
+        "odd-file": stick + r"p1 \S+ \d+ \S+ not_readable; p2 \S+ \d+ crypto_LUKS encrypted",
+        "odd-open-1": r"Refused not_readable .*", "odd-open-2": r"Refused encrypted .*", "odd-eject": off,
+        "plain-open": r"ok /run/media/ann/[0-9a-f]{8}-\d+-p0-\d+ .*", "plain-reads": "0: PLN01-1", "plain-eject": off,
+        "disc-file": r"optical, \S.* \d+; p0 FILM \d+ iso9660 closed", "disc-open": r"ok /run/media/\S+ (file_system|switch) .*",
+        "disc-reads": "0: DSC01-1", "disc-eject": r"ok on .*", "disc-after": "not listed",
+        # `done` is said when it is true.
+        "bad-eject": r"NotEjected failed .*", "bad-eject-file": r"failed, asked by person, power -; " + stick + r"p1 BAD \d+ exfat closed",
+        "bad-again": r"NotEjected failed .*", "bad-killed": r"NotEjected failed .*", "bad-disk": "still on",
+        "slow-moves": r"[3-9]|\d\d", "slow-eject": "ok off; ok off; one eject", "slow-whole": r"60 of 60 MB whole.*",
+        # Pulled out in the middle of an eject, there are two orders. The disk is seen
+        # to be gone first; or the last of it cannot be written first, and it leaves the
+        # list a moment after the eject has ended. Each is taken only as a whole. (The
+        # second one's "was writing no" is not right: after an eject that failed, that is
+        # not known. The service's next change says so.)
+        "cut-eject": "NotEjected (gone|failed)",
+        "cut-file": r"NotEjected gone: gone, asked by person, power -; was open True, was writing yes, during a sleep False"
+                    r"|NotEjected failed: failed, asked by person, power -; was open False, was writing no, during a sleep False",
+        "killed-file": "gone, then there", "killed-eject": "no answer.*", "killed-again": off, "killed-whole": r"60 of 60 MB whole.*",
+        # Files handed to an app.
+        "handed-read": r"reads: .*", "handed-without": r"NotEjected busy p2 .*", "handed-portal": "active", "handed-read-again": r"reads: .*",
+        "handed-with": off, "handed-back-old": r"ended: .*", "handed-back-new": r"reads: .*", "handed-back-old-still": r"ended: .*",
+        # Who is at the screen.
+        "locked-open": r"Refused locked .*", "behind-file-front": r"stick, \S.* \d+; used by ann", "behind-file": stick + r"p1 DATA \d+ vfat closed; p2 MORE \d+ exfat open",
+        "behind-front-open": r"Refused in_use .*", "behind-front-eject": r"Refused in_use .*", "behind-open": r"Refused behind .*", "behind-eject": off,
+        "signout": "0", "signout-closed": r"done, asked by sign_out, power on; " + stick + r"p1 DATA \d+ vfat closed; p2 MORE \d+ exfat closed",
+        "signout-file": "gone", "signout-data": r"60 of 60 MB whole.*", "signout-bob-eject": off,
+        # Each text file, with it and without it.
+        "right-bus-with": "0 objects", "right-bus-without": r"[1-9]\d* objects",
+        "right-polkit-with": r"ok: .*", "right-polkit-without": refused,
+        "right-options-with": r"OptionNotPermitted: .*", "right-options-without": r"ok: .*",
+        "right-udev-with": "512; new; 0", "right-udev-with-device": "root rouge-disks 640", "right-udev-without": "0; the same; 1",
+        # What the service's user may do beyond what the service does.
+        "internal-open": refused, "internal-format": refused, "form-internal": refused, "form-format": r"AccessDenied: .*",
+        "form-person-open": r"AccessDenied: .*", "form-options": r".*noexec.*; Ann's True, folder 700, file 600", "form-run": r"126: .*Permission denied",
+        "form-raw-read": "512", "form-raw-write": r".*Permission denied.*", "form-raw-internal": r"(?!512).*Permission denied.*",
+        **{f"{x}-{k}": w for x in ("sleep", "swap") for k, w in {
+            "slept": "1", "disk": r"a new attachment; .*", "file": r"was open True, was writing not_known, during a sleep True", "folder": "gone",
+            "held": r"who.txt from the held folder: (?!AAA01|BBB01).*", "eject": off}.items()},
+        "word-slept": "over",
+        **{f"{x}-{k}": w for x, slept in (("word", ", after a sleep"), ("no-word", "")) for k, w in {
+            "errors": "1", "eject": r"NotEjected failed .*", "eject-file": rf"failed{slept}, asked by person, power -; " + stick + r"p1 SAME \d+ vfat closed",
+            "again-eject": off, "again-eject-file": done}.items()},
+        # A card in the computer's own reader, which was empty when the service started.
+        "card-made": "0", "card-without-driver": "not loaded, not loaded", "card-without": r"(NotOpened|Refused gone) .*",
+        "card-with-driver": "not loaded, loaded", **{f"card-{x}file": r"card, \S.* \d+; p1 EOS \d+ vfat closed" for x in ("without-", "")}, "card-open": r"ok /run/media/ann/\S+ \(.*",
+        "card-reads": "0: EOS01-1 / wrote", "card-eject": r"ok on .*", "card-eject-file": r"done, asked by person, power on; card, .* vfat closed",
+        # And the file of whoever asked says it each time.
+        **{f"{x}-eject{y}-file": done for x, y in (("back", ""), ("same", "-a"), ("same", "-b"), ("stale", "-b"), ("readonly", ""), ("odd", ""),
+                                                   ("plain", ""), ("behind", ""), ("signout-bob", ""), ("sleep", ""), ("swap", ""))},
+        "killed-again-file": done, "handed-with-file": done, "disc-eject-file": r"done, asked by person, power on; .*",
+        "end-unit": "active, started again 2 times", "end-memory": r"\d+ [1-3]?\d", "end-names": "0",
+    }
+    wrong = [f"{k}: {said.get(k)!r}, not {w}" for k, w in want.items() if not re.fullmatch(w, said.get(k) or "", re.S)]
+    wrong += [f"{k}: {x}" for k, x in said.items() if k.startswith("broken ")]
+    record("G29", title, crit, not wrong and not ended,
+           "\n".join(["not as wanted: " + w for w in wrong] or ["every answer as wanted"])
+           + f"\n--- G29 took {time.time() - t0:.0f} s\n{ended}\n" + "\n".join(order))
+
+
 def t_two_people():
     """G27 (task T1980; D252): two people signed in at once, in a VM with a
     virtio display that shows the sign-in screen. Both sign in through the
@@ -10150,35 +10526,35 @@ G33_GENERATORS = [
 
 
 def t_start_places():
-    """G33 (task T2150): where a person's service manager takes what it starts
-    from, against the lists above. It plants nothing: it reads what the manager
-    of a signed-in person says, and which generators the image holds."""
+    """G33 (tasks T2150, T2157): what a person's service manager takes things
+    from at a sign-in, against the lists above, and the folders of a person's
+    that are not read, in start-places-guest.py, which plants a harmless file
+    in each before the manager starts."""
     crit = ("a signed-in person's service manager has the unit folders that are written down, in that order, and "
-            "the image holds the generators that are written down and no other")
-    user, pw = "noa", "Sign-in-33"
+            "the image holds the generators that are written down and no other; after a sign-in no container unit "
+            "file, temporary-file rule, data folder's D-Bus service file or sound server settings file of the "
+            "person's has been read; the image's temporary-file rules still run, Flatpak's exports are read, "
+            "after the image's service files, the sound server answers, a person cannot turn lingering on for "
+            "themselves and root can")
     d = overlay("G33")
     with vm(d, "G33") as v:
         v.login(300)
-        rc1, out1 = v.run(f"NEWPASSWORD='{pw}' rouge-accounts create {user} --size 1G", timeout=120)
-        rc2, out2 = v.run(f"PASSWORD='{pw}' rouge-accounts signin {user} && systemctl start user@$(id -u {user}).service",
-                          timeout=120)
-        _, uid = v.run(f"id -u {user}")
-        uid = uid.strip()
-        _, paths = v.run(f"setpriv --reuid={uid} --regid=$(id -g {user}) --init-groups env "
-                         f"XDG_RUNTIME_DIR=/run/user/{uid} systemctl --user show -P UnitPath")
-        _, generators = v.run("for d in {/run,/etc,/usr/local/lib,/usr/lib}/systemd/user{,-environment}-generators; "
-                              'do for f in "$d"/*; do [ ! -e "$f" ] || echo "$f"; done; done')
+        push_file(v, os.path.join(os.path.dirname(os.path.abspath(__file__)), "start-places-guest.py"),
+                  "/run/start-places-guest.py")
+        _, out = v.run("python3 -I /run/start-places-guest.py", timeout=600)
         v.poweroff()
-    want = [p.format(user=user, uid=uid) for p in G33_UNIT_PATH]
-    got = paths.split()
-    found = sorted(generators.split())
-    checks = {"signed in": rc1 == 0 and rc2 == 0, "unit folders": got == want, "generators": found == G33_GENERATORS}
-    record("G33", "The places a sign-in starts things from are the ones written down", crit, all(checks.values()),
-           f"checks: {checks}\nunit folders not written down: {[p for p in got if p not in want]}; "
-           f"written down and not there: {[p for p in want if p not in got]}\n" + "\n".join(got) +
-           f"\n--- generators\n{generators}" +
-           # The account's own words only when it failed: they hold its recovery key.
-           ("" if checks["signed in"] else f"\n--- account (rc {rc1}, {rc2})\n{out1[-500:]}\n{out2[-500:]}"))
+    try:
+        got = json.loads(out.strip().splitlines()[-1])
+    except (ValueError, IndexError):
+        got = {}
+    paths = got.get("unit_path", [])
+    want = [p.format(user="noa", uid=got.get("uid")) for p in G33_UNIT_PATH]
+    checks = {"unit folders": paths == want, "generators": got.get("generators") == G33_GENERATORS,
+              **(got.get("checks") or {"the guest program ran": False})}
+    record("G33", "What a sign-in reads of a person's is what is written down", crit, all(checks.values()),
+           f"checks: {checks}\nunit folders not written down: {[p for p in paths if p not in want]}; "
+           f"written down and not there: {[p for p in want if p not in paths]}\n" + "\n".join(paths) +
+           f"\n--- generators\n{got.get('generators')}\n--- the guest\n{json.dumps(got.get('said')) if got else out[-3000:]}")
 
 
 TESTS = {"B0": t_baseline, "S1": t_startup, "P0": t_product, "PN": t_product_nvidia, "E1": t_transient, "T1": t1, "T2": t2, "T3": t3, "T4": t4,
@@ -10191,6 +10567,7 @@ TESTS = {"B0": t_baseline, "S1": t_startup, "P0": t_product, "PN": t_product_nvi
 TESTS["G1"] = t_graphics  # graphics in the TEST image (task T069); records G1 and G2
 TESTS["G3"] = t_session  # a signed-in user's graphical session (task T208, spec 34); records G3, G4 and G5
 TESTS["G6"] = t_session_anvil  # the TEST compositor in a user's session, by option (tasks T240, T301; spec 34)
+TESTS["G29"] = t_external_disks  # external disks through the service rouge-disks (task T2034)
 TESTS["G20"] = t_greeter  # the sign-in screen (task T1306)
 TESTS["G26"] = t_setup  # the first start's setup (task T1757)
 TESTS["G30"] = t_first_account  # the setup's own operation against the account service (task T1817)
@@ -10220,6 +10597,7 @@ TESTS["S2"] = t_esp_check  # a check of the ESP that hangs, fails or finds it di
 TESTS["BH1"] = t_battery_history  # UPower's history is kept in the machine area (task T1537)
 TESTS["NW0"] = t_network_answers  # what is said when a network cannot be joined (task T898)
 TESTS["NW4"] = t_network_service  # the service rouge-network (task T898): its file, the ends of a join, who may call, passwords; records NW4 to NW7
+TESTS["NW19"] = t_network_online  # whether a network wants a sign-in page (task T751); records NW19 to NW23
 TESTS["NW8"] = t_network_life  # the same through restarts, and with special names; records NW8 and NW9
 TESTS["NW10"] = t_network_quiet  # the same when nobody looks, without the machine area, and under a flood; records NW10, NW13, NW14 and NW16
 TESTS["NW18"] = t_network_setup  # a network saved by the setup of a new computer, before there is an account

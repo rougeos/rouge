@@ -17,15 +17,18 @@ def ask(path, req, timeout=10):
         s.settimeout(timeout)
         s.connect(path)
         s.sendall((json.dumps(req) + "\n").encode())
-        buf = b""
-        while not buf.endswith(b"\n"):
-            chunk = s.recv(1)
+        # In pieces: a byte at a time, a long answer outlasts the compositor's deadline for
+        # reading it, and is cut.
+        buf = bytearray()
+        while b"\n" not in buf:
+            chunk = s.recv(65536)
             if not chunk:
                 break
             buf += chunk
-        answer = json.loads(buf)
+        line, _, data = bytes(buf).partition(b"\n")
+        answer = json.loads(line)
         if answer.get("ok") and "bytes" in answer:
-            data = b""
+            # A picture follows the answer's line, and its first bytes may have come with it.
             while len(data) < answer["bytes"]:
                 chunk = s.recv(answer["bytes"] - len(data))
                 if not chunk:
@@ -45,8 +48,9 @@ def wait_for(pred, timeout=10.0, step=0.1):
     return None
 
 
-def start(scale, work, name, shell, extra_env=None):
-    """The compositor, headless at `scale`, with `shell` as its one shell process."""
+def start(scale, work, name, shell, extra_env=None, size=SIZE, renderer="pixman", more=()):
+    """The compositor, headless at `scale` with a screen of `size` points, with `shell` as its one
+    shell process. `more`: further arguments of the compositor's."""
     rt = os.path.join(work, name)
     os.mkdir(rt, 0o700)
     env = dict(os.environ, XDG_RUNTIME_DIR=rt, ROUGE_COMPOSITOR_TEST_INPUT="1", **(extra_env or {}))
@@ -56,8 +60,8 @@ def start(scale, work, name, shell, extra_env=None):
     log_path = os.path.join(rt, "compositor.log")
     log = open(log_path, "w")
     comp = subprocess.Popen(
-        [COMPOSITOR, "--headless", "--size", f"{SIZE[0] * scale}x{SIZE[1] * scale}", "--scale", str(scale), "--renderer", "pixman",
-         "--socket", name, "--control", "--no-shell-folders", "--wallpaper", "none", "--shell", shell],
+        [COMPOSITOR, "--headless", "--size", f"{round(size[0] * scale)}x{round(size[1] * scale)}", "--scale", str(scale), "--renderer", renderer,
+         "--socket", name, "--control", "--no-shell-folders", "--wallpaper", "none", "--shell", shell, *more],
         cwd=KIT, env=env, stdout=log, stderr=subprocess.STDOUT)
     return comp, log, log_path, os.path.join(rt, name + ".control")
 

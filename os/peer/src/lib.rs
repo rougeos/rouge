@@ -84,7 +84,10 @@
 macro_rules! log {
     ($($line:tt)*) => {{
         use ::std::io::Write as _;
-        let _ = ::std::writeln!(::std::io::stderr(), $($line)*);
+        // One write, so that two threads' lines do not mix.
+        let mut text = ::std::format!($($line)*);
+        text.push('\n');
+        let _ = ::std::io::stderr().write_all(text.as_bytes());
     }};
 }
 
