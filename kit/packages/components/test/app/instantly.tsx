@@ -4,6 +4,9 @@
 // - `moved-ID` is given its width with `instantly`, `beside-ID` with an ordinary change;
 // - `inside-ID` stands in `moved-ID`, and has the ordinary width too.
 //
+// A fourth, `stir-ID`, is there to have something moving: a window that draws one frame after another
+// takes what comes between two of them together.
+//
 // A socket at SEVERAL_SOCK takes one JSON line and answers `{}`: {"cmd":"go","id":"a","how":HOW,"to":300}
 // changes them, with HOW one of
 //
@@ -12,6 +15,7 @@
 //   after      `moved`, and then an ordinary batch in the same way
 //   ordinary   the ordinary change alone
 //   moves      `moved` alone, by an ordinary change
+//   stir       `stir` to its other width
 //   one        the ordinary change and then `moved`, in one handler
 //   turned     `moved` and then the ordinary change, in one handler
 //
@@ -67,6 +71,7 @@ const Content: FC<ContentProps> = props => {
   const { id } = props;
   const [moved, setMoved] = useState(FROM);
   const [ordinary, setOrdinary] = useState(FROM);
+  const [stir, setStir] = useState(FROM);
   const next = useRef<(() => void) | undefined>(undefined);
   // The ordinary change is committed, and its batch goes at the end of this microtask.
   useLayoutEffect(() => {
@@ -80,6 +85,7 @@ const Content: FC<ContentProps> = props => {
     if (how === "alone") move();
     if (how === "ordinary") setOrdinary(to);
     if (how === "moves") setMoved(to);
+    if (how === "stir") setStir((now) => FROM + TO - now);
     if (how === "before") {
       next.current = move;
       setOrdinary(to);
@@ -106,6 +112,7 @@ const Content: FC<ContentProps> = props => {
         <Beside role="none" testID={`inside-${id}`} style={{ w: ordinary }} />
       </Moved>
       <Beside role="none" testID={`beside-${id}`} style={{ w: ordinary }} />
+      <Beside role="none" testID={`stir-${id}`} style={{ w: stir }} />
       <Button testID={`one-${id}`} onPress={() => change("one", other)}>One</Button>
       <Button testID={`turned-${id}`} onPress={() => change("turned", other)}>Turned</Button>
     </Page>

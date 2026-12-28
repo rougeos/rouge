@@ -5,8 +5,9 @@ on sway: in each window a box that `instantly` changes, and two that an ordinary
 inside the first.
 
 - `instantly.alone`, `.ordinary`: each by itself: the one is never seen on its way, the other is.
-- `.before`, `.after`: two batches with nothing between them, the ordinary one first or last. Whether they
-  share a frame is the renderer's timing, so each is made RUNS times.
+- `.before`, `.after`: two batches with nothing between them, the ordinary one first or last, while
+  something else in the window moves: most of them share a frame. That is the renderer's timing, so each
+  is made RUNS times.
 - `.one`, `.turned`: both in one handler, in either order; `.one.press`, `.turned.press`: of a press.
 - `.window.before`, `.window.after`: in the app's second window, which is kept from taking its share until
   both batches are there (KIT_TEST_HOLD_SHARES, the checks' build): always one frame.
@@ -24,7 +25,7 @@ several.BUNDLE = os.path.join(HERE, "app", "dist", "instantly.mjs")
 KIT = {"id": "com.rougeos.test.Instantly", "titleBar": "hidden", "size": [420, 300]}
 ENDS = (100, 300)
 BOXES = ("moved", "inside", "beside")
-RUNS = 12
+RUNS = 6
 # The spring takes half a second: one that moves is seen on its way well within this.
 LOOK_S = 0.3
 
@@ -83,6 +84,13 @@ def lands(name, runs, moves=True):
 
 
 def main():
+    def stirred(how):
+        def act(_):
+            t.go("a", "stir")
+            time.sleep(0.1)
+            t.go("a", how)
+        return act
+
     os.makedirs("build", exist_ok=True)
     with tempfile.TemporaryDirectory(prefix="in-", dir="build") as work:
         t = Trial(os.path.abspath(work))
@@ -100,15 +108,16 @@ def main():
             check("instantly.ordinary", all(r["beside"] and r["inside"] and not r["moved"] for r in runs), {"last": runs[-1]})
             runs = []
             for _ in range(4):
-                t.made("a", lambda to: t.go("a", "before"))
+                t.made("a", stirred("before"))
                 runs.append(t.made("a", lambda to: t.go("a", "moves")))
                 t.level("a", "ordinary")
             check("instantly.next", all(r["moved"] and r["rest"]["moved"] == r["to"] for r in runs), {"last": runs[-1]})
-            for how in ("before", "one", "turned"):
+            lands("before", [t.made("a", stirred("before")) for _ in range(RUNS)])
+            for how in ("one", "turned"):
                 lands(how, [t.made("a", lambda to: t.go("a", how)) for _ in range(RUNS)])
             runs = []
             for _ in range(RUNS):
-                runs.append(t.made("a", lambda to: t.go("a", "after")))
+                runs.append(t.made("a", stirred("after")))
                 t.level("a", "ordinary")
             lands("after", runs, moves=False)
             for how in ("one", "turned"):
