@@ -268,8 +268,9 @@ impl Comp {
         }
         self.recent_input.clear();
         self.give_keyboard(None, SERIAL_COUNTER.next_serial());
-        // Nor may anybody copy (the library tells of no unset focus).
-        self.copy_follows(None);
+        // Nor may anybody copy, but the app just pressed (pasted.rs). The library tells of no unset
+        // focus.
+        self.copy_holds();
     }
 
     /// The choice without the apps that have gone, the same one still selected, else the one after.

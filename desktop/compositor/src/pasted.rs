@@ -17,6 +17,11 @@
 //! - **An app that makes its data device while it has the keyboard** is offered what is copied then.
 //! - **Two bounds:** `ANSWERS` for one press, and `OFFERS_MAX` for what the offers hold that an app has
 //!   not destroyed.
+//! - **Copy, then switch** (T2208): an app pressed less than `HOLD` before the key that switches apps
+//!   keeps the right to copy, and that right alone, though the keyboard has left it, until it has
+//!   copied once, `HOLD` after that key, or the person presses a key or a button in another app,
+//!   which is offered the copy before it. A Command-C with a Command-Tab at its heels copies so,
+//!   also in an app that is slow about it.
 //! - **What is dragged is not under this rule:** toolkits read it while it is still over them.
 //!
 //! The library hands an app's copy on by itself and says nothing of who asks. So what it is given is a
@@ -32,10 +37,16 @@ use std::{
 
 use smithay::{
     input::dnd::Source,
-    reexports::wayland_server::{
+    reexports::{
+        calloop::{
+            RegistrationToken,
+            timer::{TimeoutAction, Timer},
+        },
+        wayland_server::{
         Client, Resource,
         backend::{ClientId, ObjectId},
         protocol::wl_data_source::WlDataSource,
+        },
     },
     wayland::selection::data_device::{clear_data_device_selection, set_data_device_focus, set_data_device_selection},
 };
@@ -48,6 +59,8 @@ use crate::{
 /// How long after a press an app is given what is copied. Of the apps tried with next to no processor,
 /// most asked within it, and the last 8.2 s after the key; at rest all did within 0.9 s (T781).
 const PASTE_LIFE: Duration = Duration::from_secs(5);
+/// How long an app that was left by the switcher may still copy, and how recent its press must be.
+const HOLD: Duration = Duration::from_secs(1);
 /// The answers an app gets for one press, and for each second that one is held, at most. Of the apps
 /// tried each asked once for a paste, and 17 times a second while the keys were held (T781).
 const ANSWERS: u32 = 256;
@@ -76,7 +89,16 @@ struct Kept {
     bytes: usize,
 }
 
+/// The right to copy, kept for a client that the switcher left.
+struct Hold {
+    from: ClientId,
+    /// Where the keyboard is by now.
+    to: Option<Client>,
+    end: RegistrationToken,
+}
+
 pub struct Clipboard {
+    hold: Option<Hold>,
     copy: Option<WlDataSource>,
     /// The client with the keyboard: the one that is offered what is copied.
     reader: Option<ClientId>,
@@ -89,7 +111,7 @@ pub struct Clipboard {
 
 impl Default for Clipboard {
     fn default() -> Self {
-        Self { copy: None, reader: None, is_refused: false, kept: Vec::new(), life: PASTE_LIFE }
+        Self { hold: None, copy: None, reader: None, is_refused: false, kept: Vec::new(), life: PASTE_LIFE }
     }
 }
 
@@ -140,6 +162,42 @@ impl Comp {
             old.cancelled();
         }
         self.copy_offered();
+        // (One copy, and the right is where the keyboard is.)
+        self.copy_hold_ends();
+    }
+
+    /// The switcher takes the keyboard: whoever had it may copy still, if it was just pressed.
+    pub fn copy_holds(&mut self) {
+        self.copy_hold_ends();
+        let now = Instant::now();
+        let from = self.clipboard.reader.clone().filter(|id| self.activation.presses.since_press(id, now).is_some_and(|since| since < HOLD));
+        let Some(from) = from else { return self.copy_follows(None) };
+        let end = self.handle.insert_source(Timer::from_duration(HOLD), |_, _, state: &mut Comp| {
+            if let Some(hold) = state.clipboard.hold.take() {
+                state.copy_follows(hold.to);
+            }
+            TimeoutAction::Drop
+        });
+        match end {
+            Ok(end) => self.clipboard.hold = Some(Hold { from, to: None, end }),
+            Err(_) => self.copy_follows(None),
+        }
+    }
+
+    /// The right to copy goes where the keyboard is.
+    pub fn copy_hold_ends(&mut self) {
+        if let Some(hold) = self.clipboard.hold.take() {
+            self.handle.remove(hold.end);
+            self.copy_follows(hold.to);
+        }
+    }
+
+    /// A client is about to be sent a press: not the one that may still copy, so that ends.
+    pub fn copy_pressed_in(&mut self, pressed: &ClientId) {
+        if self.clipboard.hold.as_ref().is_some_and(|h| h.from != *pressed) {
+            self.copy_hold_ends();
+        }
+        self.copy_again(pressed);
     }
 
     /// A source is gone, and what it had copied with it.
@@ -152,6 +210,20 @@ impl Comp {
     /// The keyboard goes to a client, or to nobody.
     pub fn copy_follows(&mut self, client: Option<Client>) {
         let id = client.as_ref().map(|c| c.id());
+        if let Some(hold) = self.clipboard.hold.as_mut() {
+            if id.as_ref() != Some(&hold.from) {
+                // As for the keyboard: what was pressed elsewhere is asked for no more.
+                if let Some(id) = &id {
+                    self.activation.presses.only(id);
+                }
+                hold.to = client;
+                return;
+            }
+            // Back where it was: nothing is held.
+            let end = hold.end;
+            self.clipboard.hold = None;
+            self.handle.remove(end);
+        }
         if self.clipboard.reader != id {
             // Nobody has it for a moment as one window of an app closes and
             // the next takes it. Nothing is copied meanwhile, so its press goes on.
@@ -169,7 +241,7 @@ impl Comp {
 
     /// The client is about to be sent a press: if it got an empty answer, it
     /// is offered the copy again before.
-    pub fn copy_again(&mut self, pressed: &ClientId) {
+    fn copy_again(&mut self, pressed: &ClientId) {
         if self.clipboard.is_refused && self.clipboard.reader.as_ref() == Some(pressed) {
             self.copy_offered();
         }

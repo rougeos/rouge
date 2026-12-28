@@ -1874,7 +1874,7 @@ impl Comp {
                     if modifier == Some(false)
                         && let Some(c) = &keyed
                     {
-                        data.copy_again(c);
+                        data.copy_pressed_in(c);
                     }
                     FilterResult::Forward
                 }
@@ -2290,7 +2290,7 @@ impl Comp {
         if pressed {
             self.note_input(serial, target.as_ref());
             if let Some(c) = target.as_ref().and_then(|t| t.client()) {
-                self.copy_again(&c.id());
+                self.copy_pressed_in(&c.id());
             }
             if target.as_ref().is_some_and(|s| self.in_popup(s)) && self.menu_presses.len() < 32 {
                 self.menu_presses.push(button);

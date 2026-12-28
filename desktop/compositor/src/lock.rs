@@ -982,6 +982,7 @@ impl Comp {
     fn take_from_all(&mut self, had: Option<WlSurface>) {
         let by = "the screen is locked";
         self.switcher_cancel();
+        self.copy_hold_ends();
         self.opening_ends();
         self.launcher_forget();
         self.launcher_close(by);
