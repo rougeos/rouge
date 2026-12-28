@@ -59,6 +59,7 @@ The first point is confirmed by the owner. The others are the orchestrator's and
 
 - How folders use the disk (Q121): the service makes it our choice.
 - Whether the first implementation passes the stress test of [04-state-model.md](../specs/04-state-model.md) section 14.1. Until it does, the image keeps the homed wrapper.
+  It did (every part, [spec 26](../specs/26-account-service.md) section 12), and the image has had it since 2026-12-15. The homed wrapper stayed in the source as a build option that no published image used, and was removed on 2026-12-28 (T1503).
 - A report of homed's lockout to the systemd project, for the owner to file.
 
 ## Related
