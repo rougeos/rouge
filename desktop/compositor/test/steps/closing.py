@@ -135,6 +135,10 @@ def step(hc, renderer, target, work):
         press_a_window()
         order("begins")
         say(not ends(), "taking it back drops the press taken for later")
+        before = refusals()
+        order("later")
+        order("begins")
+        say(not ends() and refusals() == before + 2, f"later with no press on the piece is refused, and keeps none: {ends()}, {refusals() - before} refused")
         press()
         order("begins")
         say(ends(), "and a new press orders the end again")
@@ -163,11 +167,33 @@ def locked(hc, renderer, target, work):
         try:
             desk(f"layer {BAR} bottom 0 28 222222 anchor=blr keyboard=none")
             time.sleep(0.3)
-            for state in ("press", "release"):
-                hc.told_to(c.ctl, {"cmd": "test_button", "x": 10, "y": hc.SIZE[1] - 10, "state": state})
-            time.sleep(0.2)
-            desk("feed-write " + b'{"end":"begins"}\n'.hex())
             ends = lambda: hc.ask(c.ctl, {"cmd": "test_places"})["restore"]["ends"]
+
+            def press():
+                for state in ("press", "release"):
+                    hc.told_to(c.ctl, {"cmd": "test_button", "x": 10, "y": hc.SIZE[1] - 10, "state": state})
+                time.sleep(0.2)
+
+            # A press taken for later is gone once the screen was locked, opened again since or not.
+            press()
+            desk("feed-write " + b'{"end":"later"}\n'.hex())
+            time.sleep(0.2)
+            c.click_menu()
+            c.orders()
+            was_locked = hc.stage_is(c.ctl, "locked")
+            hc.press(c.ctl, hc.ESCAPE)
+            c.type("right")
+            hc.press(c.ctl, hc.ENTER)
+            is_open = hc.stage_is(c.ctl, "open")
+            c.click_window()
+            desk("feed-write " + b'{"end":"begins"}\n'.hex())
+            time.sleep(0.5)
+            said = sum(json.loads(l).get("end") == "refused" for l in json.loads(desk("feed"))["lines"])
+            got = was_locked, is_open, ends(), said
+            hc.check(got == (True, True, False, 1), f"{renderer}: a press taken for later does not outlive the lock: {got} (T933)")
+
+            press()
+            desk("feed-write " + b'{"end":"begins"}\n'.hex())
             stood = bool(hc.wait_for(ends, 3))
             c.click_menu()
             c.orders()
