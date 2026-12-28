@@ -11032,10 +11032,10 @@ def shape_review(renderer, target, work):
         time.sleep(0.2)
         w = byid(i)
         c1 = shape(i).get("controls")
-        check(c0 == [330, 250] and w["width"] == 300 and c1 == [246, 193] and controls_inside(i),
+        check(c0 == [330, 250] and w["width"] == 300 and c1 == [248, 194] and controls_inside(i),
               f"{name}: a subsurface's own commit shrinks the window: the buttons are clamped to it as it is: {c0} then {c1} (2)")
-        rows = wait_for(lambda: (lambda r: r if close(pixel(r, w["x"] + 246 + 3, w["y"] + 193), BUTTON) else None)(pic()), 3) or pic()
-        check(close(pixel(rows, w["x"] + 246 + 3, w["y"] + 193), BUTTON) and not close(pixel(rows, w["x"] + 330 + 3, w["y"] + 250), BUTTON),
+        rows = wait_for(lambda: (lambda r: r if close(pixel(r, w["x"] + 248 + 3, w["y"] + 194), BUTTON) else None)(pic()), 3) or pic()
+        check(close(pixel(rows, w["x"] + 248 + 3, w["y"] + 194), BUTTON) and not close(pixel(rows, w["x"] + 330 + 3, w["y"] + 250), BUTTON),
               f"{name}: and drawn there, not at the old place (2)")
         close_all()
 
@@ -13836,7 +13836,7 @@ def scale_after(renderer, target, work):
     # bar in reach, and stays so once its client chooses its size again: a
     # configure that asks for no size (the keyboard went to another window)
     # makes one of our apps keep within its bounds, its smallest size first.
-    # A bar of 28 points at the top; at 2 the room is 640x372, a window's own
+    # A bar of 32 points at the top; at 2 the room is 640x368, a window's own
     # bar included. Seen first as an app's window of 600x400 that ended at 584x400,
     # 64 points of it below the screen.
     BAR = FRAME_BAR
@@ -13900,9 +13900,9 @@ def scale_after(renderer, target, work):
     tall, wide = ("tall for its smallest height", f"640 400 3355aa server within {MIN}"), ("wide for its smallest width", f"800 300 3355aa server within {WIDE}")
     for (too, line), how, flags, want in (
             (tall, "maximized at the change, taken out after it", "", (0, 2 * BAR, 640, 400)),
-            (wide, "maximized at the change, taken out after it", "", (0, 66, 700, 300)),
+            (wide, "maximized at the change, taken out after it", "", (0, 68, 700, 300)),
             (tall, "always maximized until after it", " maximized", (107, 2 * BAR, 426, 400)),
-            (wide, "always maximized until after it", " maximized", (0, 90, 700, 248)),
+            (wide, "always maximized until after it", " maximized", (0, 93, 700, 245)),
             (tall, "opened after it", " bounds", (8, 2 * BAR, 624, 400))):
         opened = how.startswith("opened")
         comp, ctl, cenv, log, sh = with_bar("2" if opened else "1")
