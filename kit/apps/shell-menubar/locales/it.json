@@ -345,6 +345,7 @@
           "count"
         ],
         "one": "{$count} app non ha ancora finito.",
+        "many": "{$count} app non hanno ancora finito.",
         "other": "{$count} app non hanno ancora finito."
       }
     },
@@ -426,6 +427,7 @@
           "count"
         ],
         "one": "{$names} ha effettuato l’accesso.",
+        "many": "{$names} hanno effettuato l’accesso.",
         "other": "{$names} hanno effettuato l’accesso."
       }
     },

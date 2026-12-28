@@ -343,6 +343,7 @@
           "count"
         ],
         "one": "{$count} app ainda não terminou.",
+        "many": "{$count} apps ainda não terminaram.",
         "other": "{$count} apps ainda não terminaram."
       }
     },
@@ -424,6 +425,7 @@
           "count"
         ],
         "one": "{$names} está com a sessão iniciada.",
+        "many": "{$names} estão com a sessão iniciada.",
         "other": "{$names} estão com a sessão iniciada."
       }
     },

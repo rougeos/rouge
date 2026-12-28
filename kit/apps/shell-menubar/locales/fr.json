@@ -345,6 +345,7 @@
           "count"
         ],
         "one": "{$count} app n’a pas encore terminé.",
+        "many": "{$count} apps n’ont pas encore terminé.",
         "other": "{$count} apps n’ont pas encore terminé."
       }
     },
@@ -426,6 +427,7 @@
           "count"
         ],
         "one": "{$names} a une session ouverte.",
+        "many": "{$names} ont une session ouverte.",
         "other": "{$names} ont une session ouverte."
       }
     },

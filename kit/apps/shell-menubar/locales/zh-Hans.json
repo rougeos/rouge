@@ -344,7 +344,6 @@
         "match": [
           "count"
         ],
-        "one": "{$count} 个应用尚未完成。",
         "other": "{$count} 个应用尚未完成。"
       }
     },
@@ -425,7 +424,6 @@
         "match": [
           "count"
         ],
-        "one": "{$names}已登录。",
         "other": "{$names}已登录。"
       }
     },
