@@ -1739,6 +1739,7 @@ def t_play():
         v.run("mkdir -p /etc/rouge/shell.d && chmod 755 /etc/rouge /etc/rouge/shell.d && "
               "sed 's|^command = |command = /usr/bin/env KIT_SHELL_TRACE=1 |' /usr/share/rouge/shell.d/dev-strip.shell "
               "> /etc/rouge/shell.d/dev-strip.shell && chmod 644 /etc/rouge/shell.d/dev-strip.shell", check=True)
+        v.run(": > /run/g7/none.shell && mount --bind /run/g7/none.shell /usr/share/rouge/shell.d/lock.shell", check=True)  # TRIAL
         # Signed in and the session started in one, timed to the desktop on
         # the screen (T1136): the first session of this boot.
         (rc2, out2), (rc, out) = sign_in_to_desktop(v, qsock, u, pw, "/run/g7")
