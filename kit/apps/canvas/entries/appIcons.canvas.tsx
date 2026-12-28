@@ -152,7 +152,7 @@ const Places: FC = () => (
                 key={name}
                 view={{
                   question: { number: name, kind: "first", id: idOf(name), name, nameFrom: "source", source: "Rouge", maker: "ours", risks: [], isRunning: false, permissions: [] },
-                  isAsked: false, isDefault: false, allowed: new Set(), isFailed: false, drawing: 1,
+                  isAsked: false, isSaid: false, isDefault: false, allowed: new Set(), isFailed: false, drawing: 1,
                 }}
                 onChange={nothing}
                 onAnswer={nothing}
