@@ -1,6 +1,6 @@
 // The dock's design round (T780), in the canvas only: made-up apps, windows, files and downloads,
 // on a whole screen. "Choose" is live, with a switch for what a person can set; "what an icon can say"
-// shows every state at once, "over every wallpaper" the icons on each tint. The other entries are the same screen held in one state, for pictures.
+// shows every state at once, "the folder card" an open folder in every state, "over every wallpaper" the icons on each tint. The other entries are the same screen held in one state, for pictures.
 // The two folders' icons are stand-ins.
 import { entry } from "@rouge-kit/canvas";
 import { Preview } from "@rouge-kit/components";
@@ -8,6 +8,7 @@ import { FIXTURE as FILES, NOW } from "../files/fixture.ts";
 import { FIXTURE as MESSAGES } from "../messages/fixture.ts";
 import { SCREEN_H, SCREEN_W } from "./dock-geometry.ts";
 import { DockChoose } from "./dockChoose.tsx";
+import { CARDS_SIZE, DockFolderCards } from "./dockFolderCards.tsx";
 import { DockStates } from "./dockStates.tsx";
 import { DockWallpapers, WALLPAPERS_SIZE } from "./dockWallpapers.tsx";
 
@@ -25,6 +26,8 @@ const SCREEN = { group: GROUP, size: [SCREEN_W + 48, SCREEN_H + 112] as [number,
 export const DockChooseEntry = entry("Dock: choose", () => <DockChoose />, SCREEN);
 
 export const DockStatesEntry = entry("Dock: what an icon can say", () => <DockStates />, { group: GROUP, size: [1168, 500], padding: 24 });
+
+export const DockFolderCardsEntry = entry("Dock: the folder card", () => <DockFolderCards />, { group: GROUP, size: CARDS_SIZE, padding: 24 });
 
 export const DockWallpapersEntry = entry("Dock: over every wallpaper", () => <DockWallpapers />, { group: GROUP, size: WALLPAPERS_SIZE, padding: 24 });
 

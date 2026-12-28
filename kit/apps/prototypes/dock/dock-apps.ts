@@ -2,7 +2,7 @@
 // T224). The documents' names are invented.
 import { existsSync } from "node:fs";
 import { dirname, join } from "node:path";
-import { t, type Text } from "@rouge-kit/intl";
+import { plural, t, type Text } from "@rouge-kit/intl";
 import type { Scene } from "./painted-pictures.ts";
 
 //
@@ -38,9 +38,9 @@ export interface PinnedFolder {
   readonly name: Text;
   /** `downloads` is the role, wherever the person's Downloads is set to be; `folder` is one folder. */
   readonly role: "downloads" | "folder";
-  readonly count: number;
   /** A download under way, 0 to 1. */
   readonly download?: { readonly name: Text; readonly kind: FileKind; readonly share: number };
+  /** What is in it, the newest first. */
   readonly items: readonly FolderItem[];
 }
 
@@ -84,9 +84,16 @@ export const APPS: Record<AppId, DockApp> = {
 /** The apps the person keeps in the dock, in their order. */
 export const KEPT: readonly AppId[] = ["files", "browser", "mail", "messages", "calendar", "notes", "photos", "music", "videos", "terminal", "settings"];
 
+const SCENES: Scene[] = ["garden", "boat", "night"];
+/** Older photos, so that Downloads has more than a card shows at once. */
+const PHOTOS: FolderItem[] = Array.from({ length: 26 }, (_, i) => {
+  const number = 126 - i;
+  return { id: `p${number}`, name: t`Photo ${number}.jpg`, kind: "image", scene: SCENES[i % SCENES.length] };
+});
+
 export const FOLDERS: readonly PinnedFolder[] = [
   {
-    id: "downloads", name: t`Downloads`, role: "downloads", count: 214, download: { name: t`Lecture recording.mp4`, kind: "video", share: 0.62 }, items: [
+    id: "downloads", name: t`Downloads`, role: "downloads", download: { name: t`Lecture recording.mp4`, kind: "video", share: 0.62 }, items: [
       { id: "d1", name: t`Boat trip 014.jpg`, kind: "image", scene: "boat" },
       { id: "d2", name: t`Invoice 2026-118.pdf`, kind: "document", scene: "page" },
       { id: "d3", name: t`Rental agreement, signed copy.pdf`, kind: "document", scene: "page" },
@@ -98,10 +105,11 @@ export const FOLDERS: readonly PinnedFolder[] = [
       { id: "d9", name: t`Floor plan, third version.pdf`, kind: "document", scene: "page" },
       { id: "d10", name: t`Garden in May.jpg`, kind: "image", scene: "garden" },
       { id: "d11", name: t`Recipe cards.pdf`, kind: "document", scene: "page" },
+      ...PHOTOS,
     ],
   },
   {
-    id: "invoices", name: t`Invoices`, role: "folder", count: 5, items: [
+    id: "invoices", name: t`Invoices`, role: "folder", items: [
       { id: "i1", name: t`Invoice 2026-118.pdf`, kind: "document", scene: "page" },
       { id: "i2", name: t`Invoice 2026-117.pdf`, kind: "document", scene: "page" },
       { id: "i3", name: t`Invoice 2026-116.pdf`, kind: "document", scene: "page" },
@@ -110,3 +118,13 @@ export const FOLDERS: readonly PinnedFolder[] = [
     ],
   },
 ];
+
+//
+// Functions.
+//
+
+/** What is in the folder, in Files' own words. A download under way is a file there too. */
+export function itemCount(folder: PinnedFolder): Text {
+  const count = folder.items.length + (folder.download ? 1 : 0);
+  return t`${plural(count, { one: "# item", other: "# items" })}`;
+}

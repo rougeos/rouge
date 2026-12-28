@@ -163,11 +163,25 @@ def main():
         click(a, "dock-folder-downloads")
         opened = wait_for(lambda: "dock-panel-downloads" in ids(a))
         away(a)
-        # At rest: 464 by 392 and its hairline, which this screen at 1x draws a point wide on each side.
+        # At rest. The hairline is a point wide on each side at 1x, and the first line starts inside it.
         time.sleep(1)
-        size = [round(v) for v in node(a, "dock-panel-downloads").get("bounds")[2:]] if opened else None
-        check("dock.folder", size == [466, 394], size)
+        x, y, w, h = node(a, "dock-panel-downloads").get("bounds")
+        check("dock.folder", opened and [round(w), round(h)] == [466, 414], [w, h])
+        bx, by, bw, bh = node(a, "dock-panel-downloads-files").get("bounds")
+        tx, ty, _, th = node(a, "dock-panel-downloads-title").get("bounds")
+        edges = {"title from the side": tx - x - 1, "button from the side": x + w - 1 - bx - bw, "button from the top": by - y - 1}
+        check("dock.folder-first-line", all(round(v, 1) == 12 for v in edges.values()) and round(ty + th / 2 - by - bh / 2, 1) == 0, {**edges, "button": [bw, bh], "title's height": th})
         shot(a, "09-downloads")
+        px, py = centre(a, "dock-panel-downloads-d6")
+        pointer("move", int(px), int(py))
+        pointer("scroll", 150)
+        time.sleep(1)
+        moved = py - centre(a, "dock-panel-downloads-d6")[1]
+        check("dock.folder-scrolls", moved > 60, {"moved up": moved})
+        shot(a, "09-downloads-scrolled")
+        pointer("scroll", -400)
+        time.sleep(1)
+        check("dock.folder-back-at-start", round(centre(a, "dock-panel-downloads-d6")[1] - py, 1) == 0, centre(a, "dock-panel-downloads-d6")[1] - py)
         x, y = centre(a, "dock-panel-downloads-d3")
         pointer("move", int(x), int(y) + 32)
         time.sleep(1.5)

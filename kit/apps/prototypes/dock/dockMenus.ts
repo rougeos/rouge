@@ -4,7 +4,7 @@
 // it as the app name."). A folder shown as a list is a menu too, of what is in it.
 import { plural, t, type Text } from "@rouge-kit/intl";
 import type { MenuEntry } from "@rouge-kit/components";
-import type { DockApp, PinnedFolder } from "./dock-apps.ts";
+import { itemCount, type DockApp, type PinnedFolder } from "./dock-apps.ts";
 import type { DockPresence, FolderLayout } from "./dock-choices.ts";
 import { FILE_GLYPHS } from "./file-glyphs.ts";
 import type { AppState, DockWindow } from "./useDockDesktop.ts";
@@ -13,6 +13,9 @@ const SEPARATOR: MenuEntry = { separator: true };
 
 /** Values that start with this name a window, which the item brings forward. */
 export const WINDOW_VALUE = "window:";
+
+/** So many of a folder's newest items are in it as a list; the rest is in Files. */
+const NEWEST = 11;
 
 export function appMenu(app: DockApp, state: AppState, windows: readonly DockWindow[], front: string | undefined, isKept: boolean): MenuEntry[] {
   const kept: MenuEntry[] = [
@@ -73,13 +76,13 @@ export function dockMenu(presence: DockPresence): MenuEntry[] {
 
 /** What a folder shown as a list opens: its newest items, and the folder itself. */
 export function folderContents(folder: PinnedFolder): MenuEntry[] {
-  const { count, download, items } = folder;
+  const { download, items } = folder;
   const name = download?.name;
   const percent = Math.round((download?.share ?? 0) * 100);
   return [
-    { group: t.string`${plural(count, { one: "# item", other: "# items" })}` },
+    { group: t.string`${itemCount(folder)}` },
     ...(download ? [{ value: "download", label: t`${name} (${percent}%)`, icon: FILE_GLYPHS[download.kind], isDisabled: true }] : []),
-    ...items.map((item): MenuEntry => ({ value: item.id, label: item.name, icon: FILE_GLYPHS[item.kind] })),
+    ...items.slice(0, NEWEST).map((item): MenuEntry => ({ value: item.id, label: item.name, icon: FILE_GLYPHS[item.kind] })),
     SEPARATOR,
     { value: "files", label: t`Open in Files` },
   ];

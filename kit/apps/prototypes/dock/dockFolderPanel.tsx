@@ -1,20 +1,26 @@
-// A pinned folder open above the dock (T774, T780): its newest items as large icons, on the dock's own
-// material, with a window's corners. A download under way is the first of them, with a bar in the place
-// of its name's second line. A press on an item opens it; the folder itself opens in Files from the header.
+// A pinned folder open above the dock (T774, T780): what is in it as large icons, the newest first, on
+// the dock's own material, with a window's corners. A download under way is the first of them, with a
+// bar in the place of its name's second line. A press on an item opens it; the folder itself opens in
+// Files from the first line.
 //
-// One measure, 16: from the edge to the title, the button and the names, between two names, and from
-// a name to the picture under it. Half of it is the panel's and half a tile's own, so that a pressed
-// tile's fill stands 8 inside the edge and its corners share their center with the panel's, as a
-// window's content card does.
+// The first line is a Files window's own, taken from the library: the title with the count under it,
+// and a button of a toolbar's size. The button stands as far from the card's top as from its side, and
+// the title as far from the other side.
+//
+// Under it one measure, 16: from the edge to the names, between two names, and from a name to the
+// picture under it. Half of it is the card's and half a tile's own, so that a pressed tile's fill
+// stands 8 inside the edge and its corners share their center with the card's, as a window's content
+// card does. More than three lines scroll, and the fourth shows half, so that it is seen.
 //
 // The library's popover is opaque, so the surface is here, with the popover's measures.
 import type { FC } from "react";
 import { tiwi } from "@rouge-kit/style";
-import { Tr, plural } from "@rouge-kit/intl";
-import { Button, Column, CutTextTooltip, Pressable, Row } from "@rouge-kit/components";
+import { Tr } from "@rouge-kit/intl";
+import { Button, Column, CutTextTooltip, Pressable, ProgressBar, Row, Toolbar, ToolbarSpace, ToolbarTitle } from "@rouge-kit/components";
 import { OnMaterial } from "../../../packages/components/src/material-context.ts";
 import { useInPreview } from "../../../packages/components/src/preview.tsx";
-import type { PinnedFolder } from "./dock-apps.ts";
+import { itemCount, type PinnedFolder } from "./dock-apps.ts";
+import type { CardEdge } from "./dock-choices.ts";
 import { FileThumb } from "./fileThumb.tsx";
 
 //
@@ -31,10 +37,13 @@ const NAME_W = 96;
 
 interface DockFolderPanelProps {
   readonly folder: PinnedFolder;
-  /** The key of the element it opens above. */
-  readonly anchor: string;
+  /** The key of the element it opens above; drawn in its place in the page without one. */
+  readonly anchor: string | undefined;
+  readonly edge: CardEdge;
   /** The dock's own paint. */
   readonly material: Record<string, unknown>;
+  /** Previews only: scrolled to its last line. */
+  readonly isAtEnd?: boolean;
   readonly testID: string;
   readonly onClose: () => void;
 }
@@ -46,8 +55,8 @@ interface DockFolderPanelProps {
 const Surface = tiwi.view`
   flex
   flex-col
-  gap-2
-  p-2
+  w-[466px]
+  overflow-hidden
   rounded-window
   corner-continuous
   text-primary
@@ -55,26 +64,42 @@ const Surface = tiwi.view`
   border-line-1
   dark:border-line-2
   shadow-menu
-  enter-scale
-  exit-scale
+  enter-standard
+  exit-standard
 `;
 
+// As high as the button and the room above it: the title is 1 higher and 1 lower, as in a window's bar.
 const Header = tiwi(Row)`
-  items-center
-  gap-2
-  px-2
-  pt-2
+  shrink-0
+
+  ${{
+    edge: {
+      "10": `
+        h-[38px]
+        px-2.5
+        pt-2.5
+      `,
+      "12": `
+        h-10
+        px-3
+        pt-3
+      `,
+      "14": `
+        h-[42px]
+        px-3.5
+        pt-3.5
+      `,
+    },
+  }}
 `;
 
-const Name = tiwi.text`
-  text-xs
-  font-semibold
+const Scroller = tiwi.scroll`
+  max-h-[372px]
+  scroll-fade
 `;
 
-const Count = tiwi.text`
-  grow
-  text-xs
-  text-secondary
+const Lines = tiwi(Column)`
+  p-2
 `;
 
 // As high as its longest name: the last line ends 16 from the edge too.
@@ -100,7 +125,7 @@ const Arriving = tiwi(Column)`
   w-28
   p-2
   gap-2
-  text-secondary
+  text-secondary-material
 `;
 
 const ItemName = tiwi.text`
@@ -125,17 +150,16 @@ const Progress = tiwi(Row)`
   h-4
 `;
 
-const Track = tiwi.view`
-  h-1
-  rounded-full
-  overflow-hidden
-  bg-fill-3
+// As high as one line of items.
+const Empty = tiwi(Row)`
+  items-center
+  justify-center
+  h-28
 `;
 
-const Done = tiwi.view`
-  h-1
-  rounded-full
-  bg-accent
+const EmptyText = tiwi.text`
+  text-xs
+  text-secondary-material
 `;
 
 //
@@ -143,8 +167,8 @@ const Done = tiwi.view`
 //
 
 export const DockFolderPanel: FC<DockFolderPanelProps> = props => {
-  const { folder, anchor, material, testID, onClose } = props;
-  const { count, download, items } = folder;
+  const { folder, anchor, edge, material, isAtEnd, testID, onClose } = props;
+  const { name, download, items } = folder;
   const isPreview = useInPreview();
 
   const tiles = items.map(item => (
@@ -157,9 +181,9 @@ export const DockFolderPanel: FC<DockFolderPanelProps> = props => {
     tiles.unshift(
       <Arriving key="download" testID={`${testID}-download`}>
         <FileThumb kind={download.kind} scene={undefined} />
-        <Column>
+        <Column style={{ w: NAME_W }}>
           <ArrivingName>{download.name}</ArrivingName>
-          <Progress><Track role="none" style={{ w: NAME_W }}><Done role="none" style={{ w: NAME_W * download.share }} /></Track></Progress>
+          <Progress><ProgressBar label={download.name} value={download.share} /></Progress>
         </Column>
       </Arriving>,
     );
@@ -169,21 +193,29 @@ export const DockFolderPanel: FC<DockFolderPanelProps> = props => {
   return (
     <Surface
       role="dialog"
-      aria-label={folder.name}
-      overlay={{ anchor, side: "top", align: "center", gap: 4, modal: !isPreview }}
+      aria-label={name}
+      overlay={anchor ? { anchor, side: "top", align: "center", gap: 4, modal: !isPreview } : undefined}
       style={material}
       testID={testID}
-      onDismiss={isPreview ? undefined : onClose}
+      onDismiss={anchor && !isPreview ? onClose : undefined}
     >
       <OnMaterial.Provider value>
-        <Header>
-          <Name>{folder.name}</Name>
-          <Count>{plural(count, { one: "# item", other: "# items" })}</Count>
-          <Button variant="light" testID={`${testID}-files`} onPress={onClose}><Tr>Open in Files</Tr></Button>
+        <Header $edge={edge}>
+          <Toolbar label={name}>
+            <ToolbarTitle title={name} subtitle={itemCount(folder)} testID={`${testID}-title`} />
+            <ToolbarSpace />
+            <Button variant="light" testID={`${testID}-files`} onPress={onClose}><Tr>Open in Files</Tr></Button>
+          </Toolbar>
         </Header>
-        <CutTextTooltip isEnabled testID={`${testID}-names`}>
-          <Column>{lines.map((line, i) => <Line key={i}>{line}</Line>)}</Column>
-        </CutTextTooltip>
+        {lines.length > 0 ? (
+          <CutTextTooltip isEnabled testID={`${testID}-names`}>
+            <Scroller testID={`${testID}-scroller`} initialScroll={isAtEnd ? "end" : undefined}>
+              <Lines>{lines.map((line, i) => <Line key={i}>{line}</Line>)}</Lines>
+            </Scroller>
+          </CutTextTooltip>
+        ) : (
+          <Empty><EmptyText><Tr>This folder is empty</Tr></EmptyText></Empty>
+        )}
       </OnMaterial.Provider>
     </Surface>
   );
