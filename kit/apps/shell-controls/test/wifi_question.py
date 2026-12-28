@@ -14,6 +14,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 import column  # noqa: E402 (it sets the paths to the rest)
 from column import BAR_HEIGHT, SCREEN_WIDTH, WIDTH, Column, ask, ask_ok, check, failures, find_words, wait_for  # noqa: E402
+from kitapp import find  # noqa: E402
 from launcher import A, BACKSPACE, C, CTRL, LOGO, RIGHT, TAB, V  # noqa: E402
 
 
@@ -123,6 +124,27 @@ def run(place):
         c.d.hold(held, V)
         got = emptied and says_typed(True)
         check(f"{at}.paste.what-an-app-copied", got, {"emptied": emptied, "question": c.d.node(f"{anchor}-password")})
+        # A password that differs from what the app copied, selected and copied: nothing comes of it.
+        c.d.key(LETTER)
+        c.d.hold(held, A)
+        c.d.hold(held, C)
+        time.sleep(0.3)
+
+    def app_field():
+        return find(c.opened[0].tree(), "sh-field") or {}
+
+    def pastes_what_it_had():
+        """The app, its field pressed past its text, pastes what it had copied before the question."""
+        x, y, w, h = app_field()["bounds"]
+        window_at = c.windows()[0]
+        ask_ok(c.d.ctl, {"cmd": "test_click", "x": round(window_at["x"] + x + w / 2), "y": round(window_at["y"] + y + h / 2)})
+        time.sleep(0.4)
+        before = app_field().get("value")
+        c.d.hold(held, V)
+        want = "from" * 4
+        wait_for(lambda: app_field().get("value") == want, 3)
+        got = app_field().get("value")
+        check(f"{at}.paste.nothing-copied-out-of-a-password", before == "fromfrom" and got == want, {"before": before, "then": got})
 
     def seen():
         """What a failure is read from."""
@@ -167,6 +189,8 @@ def run(place):
             check(f"{at}.the-column-goes-with-it", gone, {"focused": c.d.focused()} if gone else seen())
             if not gone:
                 return
+        pastes_what_it_had()
+        if place == "column":
             c.press_clock()
             c.is_in()
         opened = shown()
