@@ -810,7 +810,8 @@ except Exception as e:  # noqa: BLE001
 # `spelling.py SOCK marks`: the text fields that hold words marked as
 # misspelled; `SOCK node ID`: one node of the tree (role, value, bounds in
 # window points); `SOCK window`: what draws the window (drawnOn: on, gpu,
-# why; T042).
+# why; T042). `SOCK rows PREFIX`: the id and name of each node whose id starts so;
+# `SOCK act ID press`.
 G7_SPELLING = """import json, socket, sys
 def ask(op):
     s = socket.socket(socket.AF_UNIX)
@@ -840,6 +841,21 @@ if sys.argv[2] == "window":
 if sys.argv[2] == "hide":
     print(json.dumps(ask({"op": "override", "id": sys.argv[3], "style": {"hidden": True}}) is not None))
     sys.exit(0)
+if sys.argv[2] == "act":
+    print(json.dumps(ask({"op": "act", "id": sys.argv[3], "action": sys.argv[4]}) is not None))
+    sys.exit(0)
+if sys.argv[2] == "rows":
+    def rows(n):
+        if isinstance(n, dict):
+            if str(n.get("id")).startswith(sys.argv[3]):
+                out.append([n.get("id"), n.get("label")])
+            rows(n.get("children") or [])
+        elif isinstance(n, list):
+            for c in n:
+                rows(c)
+    rows(ask({"op": "tree"}))
+    print(json.dumps(out))
+    sys.exit(0)
 if sys.argv[2] == "node":
     walk(ask({"op": "tree"}), lambda n: n.get("id") == sys.argv[3])
 elif sys.argv[2] == "textboxes":
@@ -848,6 +864,29 @@ else:
     walk(ask({"op": "tree"}), lambda n: bool(n.get("misspelled")))
 print(json.dumps(out))
 """
+
+
+def g7_figures(label):
+    """(per cent, bytes) in the name of a row of Task Manager's table, None
+    where it has none."""
+    got = [re.search(rf"([0-9]+(?:\.[0-9]+)?)\s*{unit}", str(label)) for unit in ("%", "MB")]
+    return [float(m.group(1)) * scale if m else None for m, scale in zip(got, (1, 1e6))]
+
+
+def g7_figures_agree(label, cpu, memory):
+    """Whether a row's figures are these: per cent of a processor and bytes."""
+    got = g7_figures(label)
+    return None not in got and abs(got[0] - cpu) <= 8 and abs(got[1] - memory) <= 0.15 * memory
+
+
+def g7_two_launches(rows, units):
+    """Whether `rows`, (id, name) of the rows under an app's row, are two rows of
+    two ids, each with a start time (no dash), that match the two `units`, each
+    (per cent, bytes), one to one in either order."""
+    if len(rows) != 2 or len(units) != 2 or rows[0][0] == rows[1][0] or any("\u2014" in str(n) for _, n in rows):
+        return False
+    return any(g7_figures_agree(rows[0][1], *a) and g7_figures_agree(rows[1][1], *b)
+               for a, b in (units, units[::-1]))
 
 
 def launcher_steps(state, press, shot, app, name):
@@ -1309,7 +1348,7 @@ def t_play():
             "each time, its unit app-com.rougeos.Settings.service active in app.slice and its main process "
             "owning its name: from the launcher with the keyboard, by its name without it, as no press of a person's came with "
             "the call, until its title bar is pressed. It asks for this machine's power readings (kit-system power among the "
-            "unit's processes) and Control with W leaves neither window nor process, both times. Task Manager (T853), typed in the launcher, opens one window the same way and leaves neither with Control and W (G7-task-manager.png). G7-settings.png is kept, to be looked at: the machine has no "
+            "unit's processes) and Control with W leaves neither window nor process, both times. Task Manager (T853), typed in the launcher, opens one window the same way and leaves neither with Control and W (G7-task-manager.png). A test app of two units, opened in it again, is one row of two processes that opens to two start times, with processor and memory figures that agree with the service manager's for those units (G7-task-manager-two.png). G7-settings.png is kept, to be looked at: the machine has no "
             "battery, so its page is titled Power and says 'No battery detected', with no charge level and no made-up "
             "reading. Recorded: the time from that key to the panel's first frame; pictures G7-launcher.png, G7-launcher-typed.png, G7-launcher-quagga.png, G7-launcher-zebra.png, G7-play.png, G7-fitted.png, G7-spelling.png, G7-japanese.png, G7-before-tall.png, G7-cursor-*.png, G7-opened.png and G7-return.png, the journal's 'could not paint' lines, and "
             "ours' lines on the session's pause and return. The locked screen's program (kit/apps/lock, T2296) is a piece "
@@ -3666,6 +3705,74 @@ def t_play():
         st = set_close()
         checks["Task Manager ends with its last window"] = was_open and set_gone(st)
         ev.append(f"--- Task Manager after Control and W: {json.dumps(st)[:2000]}")
+
+        # T853, the figures: a test app started twice, one copy holding 64 MiB and the other 128, each
+        # held to a fifth of a processor. Task Manager, opened again with its inspect
+        # interface, shows one row of two processes, which opens to a row for each,
+        # with figures that agree with the service manager's for the two units.
+        # A dash and a figure still settling are read again.
+        t_use = time.time()
+        use_id, use_sock = "org.rouge.Test.Usage", f"/run/user/{uid}/g7-usage.sock"
+        use_units = [f"app-{use_id}@{n}.service" for n in (1, 2)]
+        row_id = f"taskManager-table-{use_id}"
+
+        def use_ask(*words):
+            _, t = v.run(f"{mgr} python3 /run/g7/spelling.py {use_sock} {' '.join(words)} 2>&1 | tail -1", timeout=60)
+            try:
+                return json.loads(t.strip().splitlines()[-1])
+            except (ValueError, IndexError):
+                return None
+
+        def use_manager():
+            """Per cent of a processor over five seconds, and bytes, unit by unit."""
+            _, o = v.run(f"r() {{ for u in {' '.join(use_units)}; do echo $({mgr} systemctl --user show -P CPUUsageNSec $u) "
+                         f"$({mgr} systemctl --user show -P MemoryCurrent $u) $(date +%s%N); done; }}; r; sleep 5; r", timeout=60)
+            n = [[int(w) for w in line.split()] for line in o.splitlines() if re.fullmatch(r"\d+ \d+ \d+", line.strip())]
+            if len(n) != 4:
+                return []
+            return [(100 * (b[0] - a[0]) / (b[2] - a[2]), b[1]) for a, b in zip(n[:2], n[2:])]
+
+        def use_until(ok, seconds=45):
+            end = time.time() + seconds
+            while True:
+                got = use_ask("rows", row_id)
+                if (isinstance(got, list) and ok(got)) or time.time() >= end:
+                    return got if isinstance(got, list) else []
+                time.sleep(2)
+
+        # Clearly different amounts, so that each row can be only one of them.
+        for unit, mib in zip(use_units, (64, 128)):
+            rcrun(f"{mgr} systemd-run --user --quiet --collect --slice=app.slice --unit={unit} -p CPUQuota=20% "
+                  f"""python3 -c 'x=b"x"*({mib}<<20);exec("while 1: pass")'""", timeout=60, lines=3)
+        v.run(f"{mgr} systemctl --user set-environment KIT_INSPECT={use_sock}")
+        rc_o, o_o = rcrun(f"{mgr} systemctl --user start {set_unit}", timeout=60, lines=3)
+        v.run(f"{mgr} systemctl --user unset-environment KIT_INSPECT")
+        set_until(set_up, 30)
+        time.sleep(5)
+        said = use_manager()
+        total = [sum(c) for c in zip(*said)] if said else [0, 0]
+
+        def one_row(got):
+            mine = [label for i, label in got if i == row_id]
+            return bool(mine) and "2 processes" in str(mine[0]) and g7_figures_agree(mine[0], *total)
+        rows = use_until(one_row)
+        checks["Task Manager shows a test app started twice as one row of two processes"] = any(
+            i == row_id and "2 processes" in str(label) for i, label in rows)
+        checks["that row's processor and memory agree with the service manager's for the two units"] = bool(said) and one_row(rows)
+        ev.append(f"--- the two units by the service manager (per cent, bytes): {said}; Task Manager's rows (rc {rc_o}) {o_o}: {json.dumps(rows)[:1000]}")
+        use_ask("act", f"{row_id}-disclosure", "press")
+
+        def two_starts(got):
+            under = [(i, label) for i, label in got if str(i).startswith(row_id + "/")
+                     and not str(i).endswith("-disclosure") and g7_figures(label) != [None, None]]
+            return g7_two_launches(under, said)
+
+        rows = use_until(two_starts)
+        checks["it opens to two start times, each with its unit's figures"] = two_starts(rows)
+        ev.append(f"--- opened: {json.dumps(rows)[:2000]}")
+        screendump(qsock, "G7-task-manager-two")
+        v.run(f"{mgr} systemctl --user stop {' '.join(use_units)} {set_unit}", timeout=60)
+        ev.append(f"--- Task Manager's figures took {round(time.time() - t_use)} s")
 
         # The way a crash is read, proven in every full run (T1888), last so that no
         # check needs Files after it: its unit started if it is not running, ended
