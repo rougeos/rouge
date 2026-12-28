@@ -216,11 +216,47 @@ fn left(gone: Duration) -> f32 {
 
 /// The next frame of each view on its way, once one is drawn (platform.rs).
 pub(crate) fn step() {
-    for ((is_window, _), e) in elements().iter_mut() {
+    let port = shared();
+    for ((is_window, id), e) in elements().iter_mut() {
         if *is_window {
+            // The frame just drawn, before the next one is set.
+            trace(json!({"k": "frame", "id": format!("{id:?}"), "content": e.drawn.get(), "view": port.rects.get(id).map(|r| r.get()),
+                "offset": e.scrolled.offset(), "scale": e.view.scale(), "at": e.view.at(), "fix": e.fix.get(), "left": e.left,
+                "pinched": e.view.is_pinched(), "source": e.pos.map(|p| format!("{:?}", p.source))}));
             e.step();
         }
     }
+}
+
+// ---------------------------------------------------------------------------------------------
+// The last gestures, for a person who saw a jump (T1118): a prototype's, out before it lands.
+
+/// How far back it goes.
+const TRACE_KEPT: Duration = Duration::from_secs(15);
+static TRACE: Mutex<std::collections::VecDeque<(Instant, String)>> = Mutex::new(std::collections::VecDeque::new());
+static TRACE_FROM: LazyLock<Instant> = LazyLock::new(Instant::now);
+
+fn trace(mut line: Value) {
+    let from = *TRACE_FROM;
+    let now = Instant::now();
+    line["t"] = json!(now.duration_since(from).as_secs_f64());
+    let mut all = TRACE.lock().unwrap();
+    all.push_back((now, line.to_string()));
+    while all.front().is_some_and(|(at, _)| now.duration_since(*at) > TRACE_KEPT) {
+        all.pop_front();
+    }
+}
+
+/// Writes what is kept into the repository's `build/` (of the folder the app was started in, or
+/// one above it).
+fn write_trace() {
+    let lines: Vec<String> = TRACE.lock().unwrap().iter().map(|(_, l)| l.clone()).collect();
+    let here = std::env::current_dir().unwrap_or_default();
+    let root = here.ancestors().find(|a| a.join("kit/Cargo.toml").is_file()).unwrap_or(&here);
+    let secs = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_secs());
+    let file = root.join(format!("build/zoom-trace-{secs}.jsonl"));
+    let wrote = std::fs::create_dir_all(root.join("build")).and_then(|()| std::fs::write(&file, lines.join("\n")));
+    eprintln!("zoom trace: {} lines to {}: {wrote:?}", lines.len(), file.display());
 }
 
 fn key(id: NodeId) -> (bool, NodeId) {
@@ -384,6 +420,13 @@ fn scrolls_there(k: (bool, NodeId), moved_by: ScrollSource, tx: &mut Tx) -> bool
 /// when they lift without moving on.
 pub(crate) fn fingers(ev: &WindowEvent) {
     match ev {
+        WindowEvent::Key(k) if k.pressed && !k.repeat && format!("{:?}", k.physical_key) == "Code(KeyJ)" => write_trace(),
+        _ => {}
+    }
+    if let WindowEvent::Wheel { delta, phase, .. } = ev {
+        trace(json!({"k": "wheel", "delta": format!("{delta:?}"), "phase": format!("{phase:?}")}));
+    }
+    match ev {
         WindowEvent::Wheel { phase: GesturePhase::Began, .. } => FINGERS.store(true, Ordering::Relaxed),
         WindowEvent::Wheel { phase: GesturePhase::Ended, .. } | WindowEvent::PointerLeft { .. } => {
             FINGERS.store(false, Ordering::Relaxed);
@@ -404,6 +447,7 @@ fn magnified(k: (bool, NodeId), m: &MagnifyEvent, tx: &mut Tx) -> bool {
     if !e.view.is_laid_out() {
         return false;
     }
+    trace(json!({"k": "magnify", "delta": m.delta, "phase": format!("{:?}", m.phase), "wheel": m.wheel, "place": [m.x, m.y]}));
     let (by, place) = (1.0 + m.delta, [m.x, m.y]);
     if m.wheel {
         tx.stop_scroll(e.key.clone());
@@ -457,6 +501,7 @@ pub(crate) fn command(id: NodeId, zoom: Zoom, about: Option<[f32; 2]>, tx: &mut 
     let mut all = elements();
     let Some(e) = all.get_mut(&(true, id)) else { return };
     e.commands += 1;
+    trace(json!({"k": "command", "zoom": zoom, "about": about}));
     e.telling.moved();
     tx.stop_scroll(e.key.clone());
     let from = e.now();
