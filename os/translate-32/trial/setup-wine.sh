@@ -12,7 +12,7 @@ W=$old/usr/lib/i386-linux-gnu/wine
 z=$(find "$old/usr" -name zlib1.dll -type f | grep i686 | head -1); rm -f "$W/i386-windows/zlib1.dll"; cp "$z" "$W/i386-windows/zlib1.dll"
 loader=$(find "$old/usr/lib" -path '*i386-unix/wine' | head -1); [ -n "$loader" ] || loader=$(find "$old/usr/lib" -type f \( -name wine -o -name wine32 \) | head -1)
 cp "$old/usr/lib/wine/wineserver32" "$old/usr/lib/wine/wineserver"; ln -s ../share "$old/usr/lib/share"; ln -s . "$old/usr/lib/lib"; ln -s . "$old/usr/share/wine/wine"
-ln -s "${loader#"$old"}" "$old/usr/bin/w32"; file -b "$loader" "$old/usr/lib/wine/wineserver" "$W/i386-windows/wordpad.exe" | cut -c1-90
+mkdir -p "$old/opt"; echo "${loader#"$old"}" | tee "$old/opt/loader"; file -b "$loader" "$old/usr/lib/wine/wineserver" "$W/i386-windows/wordpad.exe" | cut -c1-90
 curl -sSfL -o "$work/itch.zip" https://github.com/itchio/itch/releases/download/v23.6.3/itch-23.6.3-full.nupkg
 echo "12cd1219ab422a764b0743544eb5fd84749ea1d287625501f59ce17eb2e6d881  $work/itch.zip" | sha256sum -c
 unzip -q "$work/itch.zip" 'lib/*' -d "$work/zip"; rm "$work/itch.zip"; mkdir -p "$old/opt"; mv "$work/zip/lib/net45" "$old/opt/itch"

@@ -14,13 +14,15 @@ def launcher(who, turn):
                 part = screen.part(*LOGO)
                 if not seen or part != seen[-1][1]: seen.append((now, part))
                 time.sleep(.005)
-            if p.poll() is not None: print(f'{who}: the launcher ended with {p.returncode}'); print(open(log.name).read()[-1500:]); break
+            if p.poll() is not None or seen[-1][0] < .3: no_result(f'launcher {who}, {start}', f'ended: {p.poll()}, last change after {seen[-1][0]:.2f} s'); print(open(log.name).read()[-1500:]); break
             note(f'launcher, {start}: seconds until its first screen stands', who, seen[-1][0]); note(f'launcher, {start}: seconds of processor in 15 s', who, s.cpu() - c0)
             note(f'launcher, {start}: memory, MB', who, s.memory()); screen.save(f'{who}-{turn}-{start.split()[0]}')
             if start == 'later start':
                 key('mousemove', '640', '441', 'click', '1'); time.sleep(.6)
                 note('launcher: a key until it stands on the screen, ms', who, typing(screen, FIELD)); screen.save(f'{who}-{turn}-typed')
             open(s.group + '/cgroup.kill', 'w').write('1'); p.wait()
+            # Killed, it leaves the lock that keeps a second one from starting.
+            sh(f'rm -f {old}/tmp/home/.config/itch/Singleton*')
             while open(s.group + '/cgroup.procs').read().strip(): time.sleep(.01)
     screen.close()
 
@@ -32,7 +34,7 @@ def pages(who, turn):
         try: text = p.communicate(timeout=90)[0].decode(errors='replace')
         except subprocess.TimeoutExpired: text = 'no result: out of time'
         told = re.search(r'MEASURED (.*)', text)
-        if not told: print(f'{who}: NO RESULT\n{text[-1500:]}'); return screen.close()
+        if not told: no_result(f'pages {who}', text[-1500:]); return screen.close()
         for name, label in (('calculate', 'Chromium: calculating, ms'), ('layout', 'Chromium: laying out 40 pages, ms'), ('talk', 'Chromium: 3,000 questions between its processes, ms'), ('files', 'Chromium: 4,000 small files, ms'), ('helpers', 'Chromium: 50 helper programs, ms'), ('frames', 'Chromium: pictures drawn in 3 s')):
             note(label, who, json.loads(told[1])[name])
     screen.close()
@@ -47,13 +49,21 @@ def programs(who, turn):
     for name, command in PROGRAMS.items():
         with side(who) as s:
             t = time.monotonic(); p = s.start(command, stdout=subprocess.PIPE, stderr=subprocess.STDOUT); text = p.communicate(timeout=300)[0]
-            if p.returncode: print(f'{who}: {name}: ended with {p.returncode}: {text[-300:]}'); continue
+            if p.returncode: no_result(f'{name} {who}', f'ended with {p.returncode}: {text[-300:]}'); continue
             note(name, who, time.monotonic() - t); note(name + ' OUTPUT', who, text)
+
+def calculating(who, turn):
+    home()
+    for name, command in (('packing 20 MB with xz', 'xz -3 -c /tmp/data > /dev/null'), ('the sum of 100 MB', 'cat /tmp/data /tmp/data /tmp/data /tmp/data /tmp/data | sha256sum')):
+        with side(who) as s:
+            t = time.monotonic(); p = s.start(command, stdout=subprocess.DEVNULL); p.wait(120); took = time.monotonic() - t; user, system = s.split()
+            if p.returncode: no_result(f'{name} {who}'); continue
+            note(name + ', s', who, took); note(name + ': in the program, s', who, user); note(name + ': in the kernel, s', who, system)
 
 sh(f'cat {old}/opt/itch/itch | head -c 20000000 > {old}/tmp/data; chmod 644 {old}/tmp/data')
 print(os.uname().release, open('/proc/cpuinfo').read().split('model name\t: ')[1].split('\n')[0], os.cpu_count(), 'processors', flush=True)
 for turn in range(ROUNDS):
     for who in ('native', 'translated') if turn % 2 == 0 else ('translated', 'native'):
-        for part in (programs, pages, launcher): attempt(part, who, turn)
+        for part in [globals()[n] for n in os.environ.get('PARTS', 'programs,pages,launcher,calculating').split(',')]: attempt(part, who, turn)
     print('round', turn + 1, 'done', flush=True)
 table()

@@ -23,6 +23,7 @@ class side:
         before = 'exec /bin/refuse32 /bin/bash -c' if self.who == 'translated' else 'exec /bin/bash -c'
         def enter(): open(self.group + '/cgroup.procs', 'w').write(str(os.getpid()))
         return subprocess.Popen(['/usr/sbin/chroot', '--userspec=1000:1000', old, '/bin/bash', '-c', before + ' "$0"', command], preexec_fn=enter, env={'PATH': '/bin:/usr/bin:/usr/sbin', 'LANG': 'C', 'HOME': '/tmp/home', **more.pop('env', {})}, **more)
+    def split(self): return [int(re.search(k + r'_usec (\d+)', open(self.group + '/cpu.stat').read())[1]) / 1e6 for k in ('user', 'system')]
     def cpu(self): return int(re.search(r'usage_usec (\d+)', open(self.group + '/cpu.stat').read())[1]) / 1e6
     def memory(self):
         total = 0
@@ -34,10 +35,11 @@ def attempt(part, *a):
     """A step that fails says so and has no result; the others go on."""
     try: part(*a)
     except Exception:
-        import traceback; print('NO RESULT:', part.__name__, *a[:2]); traceback.print_exc(file=sys.stdout); sys.stdout.flush(); subprocess.run(['pkill', 'Xvfb']); time.sleep(1)
+        import traceback; no_result(f'{part.__name__} {a[0]}'); traceback.print_exc(file=sys.stdout); sys.stdout.flush(); subprocess.run(['pkill', 'Xvfb']); time.sleep(1)
         try: open(binfmt + 'rouge-translate-32', 'w').write('-1')
         except OSError: pass
-results = {}
+results, missing = {}, []
+def no_result(what, why=''): missing.append(what); print('NO RESULT:', what, why, flush=True)
 def note(what, who, value): results.setdefault(what, {}).setdefault(who, []).append(value)
 def home(): shutil.rmtree(old + '/tmp/home', ignore_errors=True); os.mkdir(old + '/tmp/home'); os.chown(old + '/tmp/home', 1000, 1000)
 
@@ -81,9 +83,8 @@ def table():
         if name.endswith(' OUTPUT'):
             sides = results.pop(name); same = len({x for v in sides.values() for x in v}) == 1; print('output', 'the same' if same else 'DIFFERENT', '-', name[:40])
     print(f"\n{'median of each side (and its least and most)':<82}{'by the kernel':>26}{'translated':>26}   times")
-    bad = 0
     for name, sides in results.items():
         a, b = sides.get('native', []), sides.get('translated', []); f = lambda v: f'{statistics.median(v):.2f} ({min(v):.2f}-{max(v):.2f})' if v else 'none'
-        if len(a) != ROUNDS or len(b) != ROUNDS: bad += 1; print('NO RESULT IN SOME ROUNDS:', len(a), len(b), 'of', ROUNDS)
+        if len(a) != ROUNDS or len(b) != ROUNDS: no_result(name, f'in some rounds: {len(a)} and {len(b)} of {ROUNDS}')
         print(f"{name:<82}{f(a):>26}{f(b):>26}   {statistics.median(b) / statistics.median(a):.2f}" if a and b else f'{name}: {f(a)} / {f(b)}')
-    sys.exit(bad != 0)
+    print(len(missing), 'without a result'); sys.exit(1 if missing or not results else 0)
