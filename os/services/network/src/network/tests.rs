@@ -1410,6 +1410,8 @@ fn who_comes_is_seen_though_it_is_not_told() {
     let bed = bed("untold", at_home);
     bed.until_on("Home");
     assert_eq!(bed.ask(Wish::SetWifi(false)), Reply::Done);
+    // Until nothing of that is heard any more, which would be a reason to look.
+    std::thread::sleep(PERSON_AGAIN / 2);
     *bed.at.lock().unwrap() = Some(1001);
     bed.until("on", |s| s["wifi"]["on"] == true);
 }
