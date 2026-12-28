@@ -45,6 +45,9 @@ const USED: u32 = 0xb0;
 /// What is read in all, at most: enough for a top folder with some 700,000 files. A volume made to
 /// keep this busy does not keep it for long.
 const MOST: u64 = 64 << 20;
+/// A piece of a value is kept, so it counts as if so much was read; and each read goes past all of
+/// its value's pieces, which count one each then.
+const A_PIECE: u64 = 256;
 /// And at once: the longest list that a record may have.
 const AT_ONCE: u64 = 256 << 10;
 
@@ -103,6 +106,8 @@ fn mended(mut block: Vec<u8>, word: &[u8; 4]) -> Option<Vec<u8>> {
 struct Value {
     here: Option<Vec<u8>>,
     pieces: Vec<Piece>,
+    /// The entry with its beginning was there, which alone has the two below.
+    has_start: bool,
     size: u64,
     /// What is after this was never written, and counts as zeros.
     written: u64,
@@ -132,7 +137,7 @@ impl Entry<'_> {
         if *self.bytes.get(8)? == 0 {
             let (len, at) = (usize::try_from(u32_at(self.bytes, 16)?).ok()?, usize::from(u16_at(self.bytes, 20)?));
             let here = self.bytes.get(at..at.checked_add(len)?)?.to_vec();
-            (value.size, value.written) = (here.len() as u64, here.len() as u64);
+            (value.has_start, value.size, value.written) = (true, here.len() as u64, here.len() as u64);
             value.here = Some(here);
             return Some(());
         }
@@ -142,7 +147,7 @@ impl Entry<'_> {
         }
         let first = u64_at(self.bytes, 16)?;
         if first == 0 {
-            (value.size, value.written) = (u64_at(self.bytes, 48)?, u64_at(self.bytes, 56)?);
+            (value.has_start, value.size, value.written) = (true, u64_at(self.bytes, 48)?, u64_at(self.bytes, 56)?);
         }
         let mut from = first.checked_mul(cluster)?;
         let (mut at, mut cluster_at) = (usize::from(u16_at(self.bytes, 32)?), 0i64);
@@ -222,7 +227,7 @@ impl<'a> Volume<'a> {
         }
         // The table's own record is its first one, and says where the others are.
         let at = u64_at(&first, 48)?.checked_mul(cluster)?;
-        let table = Value { here: None, pieces: vec![Piece { from: 0, len: record, at: Some(at) }], size: record, written: record };
+        let table = Value { here: None, pieces: vec![Piece { from: 0, len: record, at: Some(at) }], has_start: true, size: record, written: record };
         let mut volume = Volume { read, cluster, record, table, left: Cell::new(MOST) };
         let own = volume.record(0)?;
         let others = volume.others(0, &own, DATA, "")?;
@@ -237,9 +242,16 @@ impl<'a> Volume<'a> {
     fn add(&mut self, record: &[u8], kind: u32, name: &str) -> Option<()> {
         for entry in entries(record)? {
             if entry.is(kind, name)? {
+                let before = self.table.pieces.len();
                 entry.add_to(&mut self.table, self.cluster)?;
+                self.count((self.table.pieces.len() - before) as u64 * A_PIECE)?;
             }
         }
+        Some(())
+    }
+
+    fn count(&self, read: u64) -> Option<()> {
+        self.left.set(self.left.get().checked_sub(read)?);
         Some(())
     }
 
@@ -249,7 +261,7 @@ impl<'a> Volume<'a> {
         if end > value.size || len > AT_ONCE {
             return None;
         }
-        self.left.set(self.left.get().checked_sub(len)?);
+        self.count(len + value.pieces.len() as u64)?;
         if let Some(here) = &value.here {
             return here.get(usize::try_from(from).ok()?..usize::try_from(end).ok()?).map(<[u8]>::to_vec);
         }
@@ -260,6 +272,10 @@ impl<'a> Volume<'a> {
                 continue;
             }
             found += stop - start;
+            // Two pieces for the same place: such a volume is broken.
+            if found > len {
+                return None;
+            }
             let stop = stop.min(value.written);
             if let Some(at) = piece.at.filter(|_| start < stop) {
                 let into = bytes.get_mut(usize::try_from(start - from).ok()?..usize::try_from(stop - from).ok()?)?;
@@ -280,7 +296,10 @@ impl<'a> Volume<'a> {
         let mut value = None;
         for entry in entries(record)? {
             if entry.is(kind, name)? {
-                entry.add_to(value.get_or_insert_default(), self.cluster)?;
+                let value: &mut Value = value.get_or_insert_default();
+                let before = value.pieces.len();
+                entry.add_to(value, self.cluster)?;
+                self.count((value.pieces.len() - before) as u64 * A_PIECE)?;
             }
         }
         Some(value)
@@ -310,10 +329,13 @@ impl<'a> Volume<'a> {
         for other in self.others(number, record, kind, name)? {
             let more = self.of(&self.record(other)?, kind, name)??;
             let value = value.get_or_insert_default();
-            if more.here.is_some() || more.size > 0 {
-                (value.here, value.size, value.written) = (more.here, more.size, more.written);
+            if more.has_start {
+                (value.here, value.has_start, value.size, value.written) = (more.here, true, more.size, more.written);
             }
             value.pieces.extend(more.pieces);
+        }
+        if value.as_ref().is_some_and(|v| !v.has_start) {
+            return None;
         }
         Some(value)
     }
@@ -327,7 +349,9 @@ impl<'a> Volume<'a> {
         if let Some(found) = in_node(root.get(16..)?)? {
             return Some(Some(found));
         }
-        let Some(blocks) = self.value(TOP, &top, BLOCKS, NAMES)? else { return Some(None) };
+        // The top folder's own record says whether there is more of it.
+        let is_all = root.get(28)? & 1 == 0;
+        let Some(blocks) = self.value(TOP, &top, BLOCKS, NAMES)? else { return is_all.then_some(None) };
         let len = u64::from(u32_at(&root, 8)?);
         if !len.is_power_of_two() || !(512..=65536).contains(&len) {
             return None;
@@ -612,6 +636,12 @@ mod tests {
         assert_eq!(with(&[]), Sleep::No);
         // Its record is another file's by now.
         assert_eq!(with(&[("hiberfil.sys", 20 | 4 << 48)]), Sleep::NotKnown);
+        // There is more of the folder, and nothing says where.
+        let mut made = Made::new(b"hibr");
+        let mut top = root(&[("m", 30)]);
+        top[32 + 28] = 1;
+        made.has(5, record(5, &[top]));
+        assert_eq!(made.look(), Sleep::NotKnown);
         // In the second of three blocks, of which the third is not in use and has an old name.
         let blocks = |used: u8, second: &str| {
             let mut made = Made::new(b"hibr");
@@ -652,6 +682,10 @@ mod tests {
         made.at(62, &block(&[("a", 30)]));
         made.at(70, &block(&[("hiberfil.sys", ITS)]));
         assert_eq!(made.look(), Sleep::Yes);
+        // Only a later part of the file's data is there.
+        let mut made = Made::new(b"hibr");
+        made.has(20, record(3, &[apart(DATA, "", 1, &[(1, 61)], 0, 0)]));
+        assert_eq!(made.look(), Sleep::NotKnown);
         // Without that other one, nobody knows.
         made.has(22, record(9, &[]));
         assert_eq!(made.look(), Sleep::NotKnown);
@@ -723,12 +757,54 @@ mod tests {
         };
         assert_eq!(with(65_000), Sleep::No);
         assert_eq!(with(66_000), Sleep::NotKnown);
-        let list = |size: usize| {
+        let list_of_used = |size: usize| {
             let mut made = Made::new(b"hibr");
             made.has(5, record(5, &[root(&[]), apart(BLOCKS, NAMES, 0, &[(1, 62)], 1024, 1024), apart(USED, NAMES, 0, &[(size / CLUSTER, 0)], size, size)]));
             made.look()
         };
-        assert_eq!(list(AT_ONCE as usize), Sleep::No);
-        assert_eq!(list(AT_ONCE as usize + CLUSTER), Sleep::NotKnown);
+        // So many blocks, and so many other records that each have 200 more pieces of the list of
+        // blocks, all without a length: what is kept, and gone past at each read, counts too.
+        let with = |blocks: usize, others: usize| {
+            let mut made = Made::new(b"hibr");
+            let list: Vec<u8> = (100..100 + others).flat_map(|n| listed(BLOCKS, NAMES, n)).collect();
+            let len = list.len();
+            let clusters = len.div_ceil(CLUSTER);
+            made.has(0, record(1, &[apart(DATA, "", 0, &[(16, TABLE), (16, MORE), (others + 100, 3000)], (others + 100) * CLUSTER, (others + 100) * CLUSTER)]));
+            made.has(5, record(5, &[
+                apart(LIST, "", 0, &[(clusters, 500_000)], len, len), root(&[]),
+                apart(BLOCKS, NAMES, 0, &[(blocks, 200_000)], blocks * CLUSTER, blocks * CLUSTER), apart(USED, NAMES, 0, &[(1000, 400_000)], blocks.div_ceil(8), blocks),
+            ]));
+            let (block, more) = (block(&[("a", 30)]), record(9, &[apart(BLOCKS, NAMES, blocks, &[(0, 0); 200], 0, 0)]));
+            look(&|at, into| {
+                let at = at as usize;
+                match at / CLUSTER {
+                    0..1000 => into.copy_from_slice(&made.bytes[at..at + into.len()]),
+                    3000..200_000 => into.copy_from_slice(&more),
+                    200_000..400_000 => into.copy_from_slice(&block),
+                    400_000..500_000 => into.fill(0xff),
+                    _ => into.copy_from_slice(&list[at - 500_000 * CLUSTER..][..into.len()]),
+                }
+                Ok(())
+            })
+        };
+        assert_eq!(with(100, 100), Sleep::No);
+        assert_eq!(with(1, 1400), Sleep::NotKnown);
+        assert_eq!(with(5000, 500), Sleep::NotKnown);
+        // The same place in many pieces is not read many times.
+        let mut made = Made::new(b"hibr");
+        let list: Vec<u8> = [vec![listed(ROOT, NAMES, 5)], (22..32).map(|n| listed(USED, NAMES, n)).collect()].concat().concat();
+        made.has(5, record(5, &[here(LIST, "", &list), root(&[]), apart(BLOCKS, NAMES, 0, &[(1, 62)], 1024, 1024)]));
+        for n in 22..32 {
+            made.has(n, record(9, &vec![apart(USED, NAMES, 0, &[(256, 1000)], 256 * CLUSTER, 256 * CLUSTER); 9]));
+        }
+        let read = Cell::new(0);
+        let end = look(&|at, into| {
+            read.set(read.get() + into.len());
+            if (at as usize) < 1000 * CLUSTER { into.copy_from_slice(&made.bytes[at as usize..][..into.len()]) } else { into.fill(0xff) }
+            Ok(())
+        });
+        assert_eq!((end, read.get() < 1 << 20), (Sleep::NotKnown, true), "{}", read.get());
+        assert_eq!(list_of_used(AT_ONCE as usize), Sleep::No);
+        assert_eq!(list_of_used(AT_ONCE as usize + CLUSTER), Sleep::NotKnown);
     }
 }
