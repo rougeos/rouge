@@ -1,6 +1,6 @@
 // What a folder of the dock holds, the newest first, and that a change is told (T774).
 import assert from "node:assert/strict";
-import { chmodSync, linkSync, mkdirSync, mkdtempSync, renameSync, rmSync, symlinkSync, unlinkSync, writeFileSync } from "node:fs";
+import { chmodSync, linkSync, lstatSync, mkdirSync, mkdtempSync, renameSync, rmdirSync, rmSync, symlinkSync, unlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
@@ -136,6 +136,19 @@ test("one that takes its place before it was first read is followed itself", asy
   renameSync(path, `${path}-old`);
   mkdirSync(path);
   await until(holds());
+  await sleep(1500);
+  writeFileSync(join(path, "one"), "");
+  await until(holds("one"));
+});
+
+test("one that is made anew at once is followed, also when the disk gives it the number of the last", async t => {
+  const { path, until } = await followed(t, () => {}, { below: inHome });
+  await until(holds());
+  await sleep(1200);
+  const { ino } = lstatSync(path);
+  rmdirSync(path);
+  mkdirSync(path);
+  t.diagnostic(lstatSync(path).ino === ino ? "the same number" : "another number: this disk does not show it");
   await sleep(1500);
   writeFileSync(join(path, "one"), "");
   await until(holds("one"));

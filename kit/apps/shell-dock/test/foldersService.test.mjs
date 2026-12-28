@@ -293,7 +293,7 @@ test("a thread that ends by itself is told, once", async t => {
 test("a connection that is over leaves nothing behind", async t => {
   // With this much time for an answer to be taken, whatever waits for its end is still there at the last call.
   const { socket, ended } = await served(t, { bounds: { wholeMs: 60_000 } });
-  for (let i = 0; i < 1200; i++) {
+  for (let i = 0; i < 3000; i++) {
     await Promise.all(Array.from({ length: 12 }, () => new Promise(resolve => {
       const connection = createConnection(socket, () => connection.write(call("GetFolders")));
       connection.on("error", () => {}).on("data", () => {}).on("close", resolve);

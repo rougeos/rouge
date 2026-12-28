@@ -224,7 +224,8 @@ export function followFolder(path: string | Uint8Array, onReading: (reading: Fol
   let watchers: FSWatcher[] = [];
   /** The folders that are watched, as they were last seen: others can take their place. */
   let watched: string | undefined;
-  /** One of them may be another by now, or its watch is over: what is being read may be of the one before. */
+  /** One of them may be another by now, or its watch is over. What is being read may be of the one before, and
+   *  a disk can give a new folder the number of the one that went. */
   let isOld = false;
   const anew = () => {
     watched = undefined;
