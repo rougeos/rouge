@@ -183,7 +183,7 @@ export interface DesktopRow {
 
 /** One of the ways the person types, as the compositor says it and as it is asked for. */
 export type TypingMethod =
-  /** The account's own layout: its code ("us"), and what the keyboard's data calls it ("English (US)"). */
+  /** The account's own layout: its code ("us"), and what the keyboard's data calls it, in English ("English (US)"). */
   | { readonly layout: string; readonly name: string }
   /** One that makes other letters of the keys: "korean". */
   | { readonly typing: string };

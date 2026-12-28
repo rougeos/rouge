@@ -7,6 +7,7 @@ import { automaticBrightness, displayBrightness } from "./powerService.ts";
 import { isScope, observeCopies, ownPlaces, type AppCopies, type StartedRun } from "./appCopies.ts";
 import { current as valueNow, watch } from "./family.ts";
 import { observeRunningApps, type RunningApp } from "./runningApps.ts";
+import { keyboardLayoutsAt } from "./keyboardLayouts.ts";
 import { observeStandardFolders, type StandardFolders } from "./standardFolders.ts";
 
 /** What a source holds: not known yet (or the helper is away), no service to ask, or a value. */
@@ -699,9 +700,9 @@ const keyboardSettings: WritableSource<KeyboardSettings, KeyboardWrite> = {
   isAbsentWithoutHelper: true,
 };
 
-/** The keyboard family: which key is for shortcuts. `noService` where there is no helper: in a
- *  sandbox, and on a Mac. */
-export const keyboard = { settings: keyboardSettings } as const;
+/** `settings`: which key is for shortcuts. `noService` where there is no helper: in a sandbox, and on
+ *  a Mac. `layouts`: the layouts that the system has, by name. `noService` on a Mac. */
+export const keyboard = { settings: keyboardSettings, layouts: keyboardLayoutsAt("/usr/share") } as const;
 
 /** How long with no input until the screen locks, in seconds, or never. Undefined is not set: ten
  *  minutes. */

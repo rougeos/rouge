@@ -54,6 +54,25 @@ Which key the person has chosen for shortcuts, read and written
 `undefined` is not set, which is Command. `set({ shortcutKey: "control" })`, and `undefined` puts it
 back. An app needs none of this to follow the choice. `noService` where there is no helper.
 
+### `keyboard.layouts`
+
+The keyboard layouts that the system has, each with its variants and its name: `layout` (`ch`), `variant`
+(`fr`, or `""`), `name` in the app's language ("Französisch (Schweiz)"), and `englishName`. Where the list
+has no translation, `name` is the English one. It starts no process: the list and one language's
+translations are files of the system's, read once, at the first use.
+
+`layoutName(layouts, keyboard)` is the name of a saved layout, as `accounts.list` has an account's own or
+`computer.keyboard` the computer's. It is `undefined` for a layout that the system does not have, so say
+something else there, such as "Your account's layout".
+
+```tsx
+const layouts = useSystemValue(keyboard.layouts);
+const name = layouts.kind === "value" && saved !== undefined ? layoutName(layouts.value, saved) : undefined;
+```
+
+These are the names that the menu bar shows for someone with several ways to type. `noService` on a Mac.
+In a sandbox it is the list of the app's runtime, if that has one: not meant for an app there.
+
 ### `screen.settings`
 
 When the screen locks by itself, read and written ([the file and its rules](../../system/README.md#screen)).
