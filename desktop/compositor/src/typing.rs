@@ -69,11 +69,6 @@ pub struct Answer {
     pub marked: Option<Range<usize>>,
 }
 
-struct Question {
-    number: u64,
-    key: Key,
-}
-
 /// What the person did while a question was open.
 pub enum Waiting {
     Key(Keycode, KeyState, InputTime),
@@ -91,7 +86,8 @@ pub struct Typing {
     ends: Vec<Instant>,
     /// The number of the last question.
     pub asked: u64,
-    question: Option<Question>,
+    /// The key that waits for its answer.
+    question: Option<Key>,
     /// Nobody waits for the answer to the last question any more. Until it has come nothing is asked.
     owes: bool,
     /// Runs from a question to its answer.
@@ -184,7 +180,7 @@ impl Comp {
         };
         self.typing.asked += 1;
         let number = self.typing.asked;
-        self.typing.question = Some(Question { number, key });
+        self.typing.question = Some(key);
         method.asks(&self.handle, number, key);
         let mut is_late = false;
         let clock = self.handle.insert_source(Timer::from_duration(ANSWERS_WITHIN), move |_, _, state| {
@@ -220,8 +216,8 @@ impl Comp {
         self.typing_clock_stops();
         self.typing.owes = false;
         // None: it came too late. The method was told to forget that word.
-        let Some(question) = self.typing.question.take() else { return };
-        self.typing_writes(answer.finished, answer.unfinished, answer.marked, Some(question.key).filter(|_| !answer.is_taken));
+        let Some(key) = self.typing.question.take() else { return };
+        self.typing_writes(answer.finished, answer.unfinished, answer.marked, (!answer.is_taken).then_some(key));
     }
 
     /// One change of the field, and with it a key that nobody took: a character as the end of what is
@@ -239,14 +235,14 @@ impl Comp {
 
     /// The word is finished as it is shown. A key that waits for its answer goes on as it is.
     pub fn typing_word_ends(&mut self) {
-        let question = self.typing.question.take();
-        if question.is_none() && self.typing.shown.is_empty() {
+        let key = self.typing.question.take();
+        if key.is_none() && self.typing.shown.is_empty() {
             return;
         }
-        self.typing.owes |= question.is_some();
+        self.typing.owes |= key.is_some();
         let shown = std::mem::take(&mut self.typing.shown);
         self.typing.forgets();
-        self.typing_writes(shown, String::new(), None, question.map(|q| q.key));
+        self.typing_writes(shown, String::new(), None, key);
     }
 
     /// The method's program has ended, or is ended here for its silence.

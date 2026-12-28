@@ -86,11 +86,12 @@ def step(hc, renderer, target, work):
             key(code)
         ask("test_button", state="press", **inside)
         ask("test_button", state="release", **inside)
+        ask("test_motion", x=win["x"] - 20, y=win["y"] - 40)
         key(D)
         waits, took = method()["waiting"], time.monotonic() - t
         r = settled()
         say(waits >= 12 and r == ["[A]", "[AB]", "AB ", "[C]", "C", "+28", "-28", "press", "release", "[D]"],
-            f"keys and a click that come while a question is open ({waits} of them within {took * 1000:.0f} ms) are done after it, in order: {r}")
+            f"keys and a click that come while a question is open ({waits} of them within {took * 1000:.0f} ms) are done after it, in order, and the click where the pointer was: {r}")
         method(how="answers")
 
         # What finishes the word.
@@ -108,6 +109,19 @@ def step(hc, renderer, target, work):
         a("d open two 200 100 aa5533")
         r += heard()
         say(r[:3] == ["[A]", "A", "gone"], f"and another window, while the first still has the keyboard: {r}")
+        a("d close two")
+        hc.wait_for(lambda: a("kfocus") == "kfocus main", 5)
+        a("t 0 enable commit")
+        heard()
+        types(SPACE)
+        method(how={"answers_after": 240})
+        key(A)
+        key(B)
+        a("d open two 200 100 aa5533")
+        r = settled()
+        say(r == ["a", "gone", "here", "+48", "-48"], f"a window that opens while a question is open does not wait: its key stays in the first, the next goes to the new one: {r}")
+        hc.wait_for(lambda: not method()["is_late"], 5, 0.01)
+        method(how="answers")
         a("d close two")
         hc.wait_for(lambda: a("kfocus") == "kfocus main", 5)
         a("t 0 enable commit")

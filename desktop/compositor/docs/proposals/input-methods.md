@@ -121,10 +121,10 @@ An app is offered text input **only if the person has added a method of fcitx5's
 
 | App | Korean and Chinese | How sure |
 | --- | --- | --- |
-| Ours | Yes. Two gaps in the framework, below | [S] |
+| Ours | Yes: the same. Three gaps in the framework, below | [M] |
 | GTK 3, Qt 6 | Yes: Korean, under another desktop | [M] |
 | GTK 4 | The same, but the desktop then has to make accents, below | [M] |
-| Firefox, Chromium, Electron | Expected. They took inserted text ([trial](text-insert.md#10-what-must-be-built-and-what-was-tried)); unfinished text was not tried | [M] in part |
+| Firefox, Chromium, Electron | Yes: finished and unfinished text from our compositor | [M] |
 | Terminals | `foot` yes. Others not tried | [M] |
 | Games and other SDL programs | No. SDL 2 says that a text field is active from its start [S], so a game's keys would turn into syllables | [S] |
 | X11 apps | No. Each has an X server of its own ([x11-apps](x11-apps.md)), and I saw no way in for this | [J] |
@@ -138,7 +138,11 @@ An app is offered text input **only if the person has added a method of fcitx5's
 
 **Accents in GTK 4.** Once GTK 4 is offered text input, it leaves accents and the Compose key to the desktop [M]. So for a person who has added a method, the compositor makes them in those apps, and uses text input there all the time. In [an earlier trial](text-insert.md#10-what-must-be-built-and-what-was-tried) letters sent as keys and accents as text came out in another order when typed all at once. With fcitx5 in the compositor's place, 48 of 48 tries were right, and without it none of 24 [M]. So the compositor sends the letters as text there too. For everyone else GTK 4 keeps doing it itself.
 
-**The framework's two gaps:** unfinished text is not part of a field's value, so a search as you type is one syllable behind; and our fields do not send the text around the caret, which this design does not ask for.
+**The framework's three gaps:**
+
+- Unfinished text is not part of a field's value, so a search as you type is one syllable behind.
+- Our password field says that it is no field at all, instead of a password's [M]. It is asked nothing and gets its keys, so nothing goes wrong today.
+- Our fields do not send the text around the caret, which this design does not ask for.
 
 ## 6. The order of finished text and the next key
 
@@ -170,7 +174,16 @@ None was wrong at 40 ms. At the other two speeds a space landed one syllable awa
 - **A held key** sent as text is repeated by the compositor.
 - **Return can still be overtaken in principle.** It was not in 144 tries, which is few.
 
-This was tried with the Wayland way under another desktop, and I did not find out where along the way the three went wrong. An app is sent the same two kinds of message in both ways. Piece 1 tries it again in ours.
+That was with the Wayland way under another desktop. **In our compositor,** with the space as text and Return as a key, 8 times each [M]:
+
+| Wrong, of 8 | GTK 3 | GTK 4 | Qt 6 | Firefox | Chromium | Electron | Ours |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| 40 ms and 5 ms apart | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
+| All at once | 1 | 0 | 8 | 4 | 0 | 0 | 0 |
+
+- What went wrong each time is the Return. In Qt 6 and GTK 3 the text sent *after* it is written before it. In Firefox it is lost, because the next word has begun by the time it is looked at.
+- It is in the app: both were sent in order. So it can happen when an app stands still for a moment and a person types Return and the next letter meanwhile.
+- The compositor could hold the next text back until the app has dealt with the Return, but an app does not say when it has. I leave it, and it is a thing to watch for in piece 3.
 
 ## 7. The list of words
 
@@ -183,7 +196,7 @@ This was tried with the Wayland way under another desktop, and I did not find ou
 - **Under the caret,** 4 points below it, at the place the word began. It stays there for the whole word and does not walk with each letter.
 - **At the bottom of the screen** it goes above the caret, and stays on that side until the word ends. At the right edge it moves left until it fits. It is always whole on the caret's screen, inside the area windows may use.
 - **When the caret moves by itself** (the window is moved, the page scrolls) the list goes with it.
-- **When an app does not say where its caret is,** the list stands at the bottom middle of the app's window, with the unfinished text as its first line, since the person may see it nowhere else.
+- **When an app does not say where its caret is,** the list stands at the bottom middle of the app's window, with the unfinished text as its first line, since the person may see it nowhere else. Firefox and Chromium say it only once the first unfinished letter is there, within 2 ms of it [M]: the list waits for that before it takes this place.
 - What an app says is cut to its own window, so no app can put the list over another.
 
 fcitx5 never learns the place. It has no use for it here.
@@ -247,6 +260,11 @@ As [status-items 4.6](../../../../kit/design/status-items.md) has it, and only w
 If it ends, its line closes. That was known after 0.7 ms [M], and the same follows without the wait.
 
 **If the app itself moves away from the field,** the unfinished text is the app's to keep or drop. When the *person* moves away, by a click or another window, the word is finished first [J].
+
+**One way for all of it** (`typing_word_ends` in `src/typing.rs`). The compositor finishes the word itself, from what is shown, and tells the method to forget it. It does so for a shortcut, a click, another window, the lock and a missing answer, so none of them waits for the method.
+
+- A window that comes to the front by itself while a question is open does not wait either. The key in question goes to the window before; what was typed after it goes to the new one, as any key would.
+- A key that is held repeats for 10 s at most, as the volume keys do, in case its release never comes.
 
 ## 10. What it may do, and what it costs
 
@@ -371,8 +389,11 @@ Hosted arm64 machines, Fedora 44's packages, unpacked and not installed. Throwaw
 | [52234550195](https://github.com/rougeos/rouge/actions/runs/52234550195) | The order, and accents, in GTK 3, GTK 4 and Qt 6 (the Wayland way) | 504 tries: 3 of 72 wrong with the space as a key, none as text |
 | [52236194887](https://github.com/rougeos/rouge/actions/runs/52236194887) | Where the packages' room goes | 834 files, 98.1 MB |
 | [52233465823](https://github.com/rougeos/rouge/actions/runs/52233465823) | The same, the first time | **Broke** for the script's own reasons; nothing of it is counted |
+| [52239745812](https://github.com/rougeos/rouge/actions/runs/52239745812) | Text put in by our compositor: GTK 3, GTK 4, Qt 6, ours | 45 of 48 points: the Returns of section 6 in GTK 3 and Qt 6, and our password field |
+| [52239753527](https://github.com/rougeos/rouge/actions/runs/52239753527) | The same: Electron | 12 of 12. Firefox and Chromium **broke** for the script's own reasons |
+| [52241977377](https://github.com/rougeos/rouge/actions/runs/52241977377) | The same: Firefox, Chromium, and ours again | 38 of 39; the one is Firefox's Return |
 
-**Not tried:** its limits; any of this in our compositor or on a real computer; x86_64; unfinished text in Firefox, Chromium, Electron and our own fields; the private line from the compositor's own language; how long the desktop's program takes to draw a new list; Cangjie and other table methods; a build of fcitx5 without Wayland and X11; the figures on a slow or full computer.
+**Not tried:** its limits; fcitx5 with our compositor; any of this on a real computer; x86_64; the private line from the compositor's own language; how long the desktop's program takes to draw a new list; Cangjie and other table methods; a build of fcitx5 without Wayland and X11; the figures on a slow or full computer.
 
 ## 16. For the base's coordinator
 
