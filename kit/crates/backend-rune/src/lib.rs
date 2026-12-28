@@ -868,10 +868,6 @@ impl Backend for RuneBackend {
                 }
                 json!(true)
             }
-            Request::Accent { color } => {
-                accent::stand_in(color);
-                json!(true)
-            }
             Request::Drags => drags::report(),
             Request::Window { open } => {
                 if !closing::runs_without_window() {

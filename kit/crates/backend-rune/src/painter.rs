@@ -306,11 +306,12 @@ fn name_in_accent(set: &str) -> String {
 }
 
 /// How long another accent waits for its hello, after those of `hellos`: until a third of the
-/// protocol's time has gone since the last one. The start's own hello alone holds nothing up, as the
-/// desktop's word on the accent comes just after it.
+/// protocol's time has gone since the last one, and there is room for one more. The start's own hello
+/// alone holds nothing up, as the desktop's word on the accent comes just after it.
 fn pause(hellos: &VecDeque<Instant>, now: Instant) -> Duration {
-    let last = hellos.back().filter(|_| hellos.len() > 1);
-    last.map_or(Duration::ZERO, |last| (*last + HELLO_WINDOW / 3).saturating_duration_since(now))
+    let apart = hellos.back().filter(|_| hellos.len() > 1).map(|last| *last + HELLO_WINDOW / 3);
+    let room = hellos.len().checked_sub(HELLOS_MAX).map(|oldest| hellos[oldest] + HELLO_WINDOW);
+    apart.max(room).map_or(Duration::ZERO, |at| at.saturating_duration_since(now))
 }
 
 /// Has the pieces painted again whenever another accent is chosen. The person may try several in a

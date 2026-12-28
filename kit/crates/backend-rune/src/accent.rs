@@ -8,7 +8,7 @@
 //!
 //! Linux: on macOS our apps keep our own accent.
 
-use std::sync::Mutex;
+use std::sync::{Mutex, OnceLock};
 
 use rune::DesktopSettingWatch;
 
@@ -20,6 +20,9 @@ use crate::host::Host;
 
 /// Stands in for the desktop's word (inspect `accent`).
 static STAND_IN: Mutex<Option<Color>> = Mutex::new(None);
+
+/// The accent in light when a view of the program first ran.
+static FIRST: OnceLock<Color> = OnceLock::new();
 
 /// Takes the accent as it is now.
 pub(crate) fn read() {
@@ -45,7 +48,13 @@ fn of_the_desktop() -> Option<Color> {
 /// The view of `h` is about to run.
 pub(crate) fn before_view(h: &Host) {
     read();
+    FIRST.get_or_init(accent::now);
     h.accent.set(accent::key());
+}
+
+/// For the inspect interface: what the program's first frame was drawn in.
+pub(crate) fn of_first_frame() -> Option<Color> {
+    FIRST.get().copied()
 }
 
 /// Calls `then` on a thread of its own at each word of the desktop's on the accent, while the watch

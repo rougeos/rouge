@@ -56,12 +56,7 @@ pub enum ColorValue {
     Fixed(Color),
     /// Made from the accent the person chose, by what it is for ([`crate::accent`]); the pair is our
     /// own, which stands until someone chooses.
-    Chosen {
-        #[serde(rename = "a")]
-        part: Part,
-        l: Color,
-        d: Color,
-    },
+    Chosen { a: Part, l: Color, d: Color },
     LightDark { l: Color, d: Color },
 }
 
@@ -70,7 +65,7 @@ impl ColorValue {
         match *self {
             ColorValue::Fixed(c) => c,
             ColorValue::LightDark { l, d } => if dark { d } else { l },
-            ColorValue::Chosen { part, l, d } => crate::accent::color(part, dark, if dark { d } else { l }),
+            ColorValue::Chosen { a, l, d } => crate::accent::color(a, dark, if dark { d } else { l }),
         }
     }
 }

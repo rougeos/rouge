@@ -32,7 +32,7 @@ fn our_own_accent_gives_the_themes_own_colors() {
     let tokens = tokens();
     assert_eq!(tokens.len(), 8, "{tokens:?}");
     for class in tokens.iter().map(|t| format!("bg-{t}")).chain(["bg-accent/20".into(), "bg-accent-ink/15".into()]) {
-        let ColorValue::Chosen { part, l, d } = value(&r, &class).1 else { panic!("{class} does not follow the accent") };
+        let ColorValue::Chosen { a: part, l, d } = value(&r, &class).1 else { panic!("{class} does not follow the accent") };
         let made = Accent::of(now());
         assert_eq!([made.color(part, false, l), made.color(part, true, d)], [l, d], "{class}");
     }

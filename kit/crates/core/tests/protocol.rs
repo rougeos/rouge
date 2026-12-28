@@ -3,7 +3,6 @@
 use kit_core::backend::GlideLaunch;
 use kit_core::protocol::{Batch, Event, Kind, LaunchAnswer, Op, Request, decode_batch, encode_batch};
 use kit_core::props::Glyph;
-use kit_core::style::Color;
 use kit_core::system_menu::{MenuEntry, MenuItem, MenuPlace};
 use serde_json::{Value, json};
 
@@ -274,8 +273,6 @@ fn decodes_requests() {
     assert_eq!(Request::decode(r#"{"op":"value","name":"feed"}"#).unwrap(), Request::Value { name: "feed".into() });
     assert_eq!(Request::decode(r#"{"op":"appearance","dark":true}"#).unwrap(), Request::Appearance { dark: Some(true) });
     assert_eq!(Request::decode(r#"{"op":"appearance","dark":null}"#).unwrap(), Request::Appearance { dark: None });
-    assert_eq!(Request::decode(r##"{"op":"accent","color":"#2b7fff"}"##).unwrap(), Request::Accent { color: Some(Color::rgb(0x2b7fff)) });
-    assert_eq!(Request::decode(r#"{"op":"accent","color":null}"#).unwrap(), Request::Accent { color: None });
     let none = std::collections::HashMap::new;
     assert_eq!(Request::decode(r#"{"op":"language","tag":"ja"}"#).unwrap(), Request::Language { tag: Some("ja".into()), words: none() });
     assert_eq!(Request::decode(r#"{"op":"language","tag":null}"#).unwrap(), Request::Language { tag: None, words: none() });

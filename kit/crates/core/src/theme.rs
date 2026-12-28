@@ -237,7 +237,7 @@ pub fn selection() -> ColorValue {
 pub fn selection_from(css: &str) -> ColorValue {
     token(css, "--color-selection:").unwrap_or_else(|| {
         eprintln!("kit: the theme's --color-selection does not read; using the accent at 35%");
-        ColorValue::Chosen { part: Part::Selection, l: Color { a: 89, ..Color::rgb(0xf0b100) }, d: Color { a: 89, ..Color::rgb(0xd08700) } }
+        ColorValue::Chosen { a: Part::Selection, l: Color { a: 89, ..Color::rgb(0xf0b100) }, d: Color { a: 89, ..Color::rgb(0xd08700) } }
     })
 }
 
@@ -455,8 +455,8 @@ fn theme_color(v: &str) -> Option<ColorValue> {
         let (token, own) = inner.split_once(',')?;
         let part = Part::named(token.trim())?;
         return Some(match theme_color(own.trim())? {
-            ColorValue::LightDark { l, d } => ColorValue::Chosen { part, l, d },
-            ColorValue::Fixed(c) => ColorValue::Chosen { part, l: c, d: c },
+            ColorValue::LightDark { l, d } => ColorValue::Chosen { a: part, l, d },
+            ColorValue::Fixed(c) => ColorValue::Chosen { a: part, l: c, d: c },
             chosen => chosen,
         });
     }
