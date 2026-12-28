@@ -1,20 +1,92 @@
 {
   "language": "es",
   "messages": {
-    "YhU7dwef": {
-      "source": "{$name} ({$number})",
-      "note": "Two disks or volumes have the same name: this is the second, third and so on",
+    "lqgDL5Vy": {
+      "source": "Keyboard",
+      "note": "A Bluetooth device without a name, by its kind",
       "where": [
-        "src/diskNames.ts:10"
+        "src/bluetoothNames.ts:13"
       ],
       "state": "draft",
-      "translation": "{$name} ({$number})"
+      "translation": "Teclado"
+    },
+    "S82nRCSB": {
+      "source": "Mouse",
+      "note": "A Bluetooth device without a name, by its kind: a mouse or another pointer",
+      "where": [
+        "src/bluetoothNames.ts:15"
+      ],
+      "state": "draft",
+      "translation": "Ratón"
+    },
+    "sYk8APsS": {
+      "source": "Headphones",
+      "note": "A Bluetooth device without a name, by its kind: headphones or a headset",
+      "where": [
+        "src/bluetoothNames.ts:17"
+      ],
+      "state": "draft",
+      "translation": "Auriculares"
+    },
+    "zuoIYLFX": {
+      "source": "Speaker",
+      "note": "A Bluetooth device without a name, by its kind: a loudspeaker",
+      "where": [
+        "src/bluetoothNames.ts:19"
+      ],
+      "state": "draft",
+      "translation": "Altavoz"
+    },
+    "0Xl7zpv7": {
+      "source": "Game Controller",
+      "note": "A Bluetooth device without a name, by its kind: a controller for games",
+      "where": [
+        "src/bluetoothNames.ts:21"
+      ],
+      "state": "draft",
+      "translation": "Mando"
+    },
+    "zmwvG2YV": {
+      "source": "Phone",
+      "note": "A Bluetooth device without a name, by its kind",
+      "where": [
+        "src/bluetoothNames.ts:23"
+      ],
+      "state": "draft",
+      "translation": "Teléfono"
+    },
+    "9lzViG7i": {
+      "source": "Computer",
+      "note": "A Bluetooth device without a name, by its kind",
+      "where": [
+        "src/bluetoothNames.ts:25"
+      ],
+      "state": "draft",
+      "translation": "Equipo"
+    },
+    "PEHQTfFh": {
+      "source": "Device",
+      "note": "A Bluetooth device without a name, of no kind that is known",
+      "where": [
+        "src/bluetoothNames.ts:27"
+      ],
+      "state": "draft",
+      "translation": "Dispositivo"
+    },
+    "X-wvM2yg": {
+      "source": "“{$own}”",
+      "note": "A device's own name inside a sentence, in this language's quotation marks",
+      "where": [
+        "src/bluetoothNames.ts:42"
+      ],
+      "state": "draft",
+      "translation": "“{$own}”"
     },
     "s85N_ZNi": {
       "source": "{$size} USB Drive",
       "note": "A disk without a name: a USB flash drive, after its size",
       "where": [
-        "src/diskNames.ts:16"
+        "src/diskNames.ts:10"
       ],
       "state": "draft",
       "translation": "Memoria USB de {$size}"
@@ -23,7 +95,7 @@
       "source": "{$size} Disk",
       "note": "A disk without a name: an external hard disk or SSD, after its size",
       "where": [
-        "src/diskNames.ts:18"
+        "src/diskNames.ts:12"
       ],
       "state": "draft",
       "translation": "Disco de {$size}"
@@ -32,7 +104,7 @@
       "source": "{$size} Card",
       "note": "A memory card without a name, after its size",
       "where": [
-        "src/diskNames.ts:20"
+        "src/diskNames.ts:14"
       ],
       "state": "draft",
       "translation": "Tarjeta de {$size}"
@@ -41,7 +113,7 @@
       "source": "Disc",
       "note": "A CD, DVD or Blu-ray disc without a name",
       "where": [
-        "src/diskNames.ts:22"
+        "src/diskNames.ts:16"
       ],
       "state": "draft",
       "translation": "Disco óptico"
@@ -50,10 +122,19 @@
       "source": "{$size} Volume",
       "note": "A part of a disk without a label, after its size",
       "where": [
-        "src/diskNames.ts:34"
+        "src/diskNames.ts:28"
       ],
       "state": "draft",
       "translation": "Volumen de {$size}"
+    },
+    "YhU7dwef": {
+      "source": "{$name} ({$number})",
+      "note": "Two things, such as disks or devices, have the same name: this is the second, third and so on",
+      "where": [
+        "src/strangerName.ts:22"
+      ],
+      "state": "draft",
+      "translation": "{$name} ({$number})"
     }
   }
 }
