@@ -99,7 +99,7 @@ FAULTS = {
     "switch-other-not-started": ([(TY, "if !is_wanted || self.typing.on.is_some_and(|on| self.typing.is_for != Some(on)) {", "if !is_wanted {")], "the one switched to is the one that is asked"),
     "switch-never-back": ([(TY, "    if !on_and_on && before != on && is_there(before) {\n        return before;\n    }\n", "")], "with two methods a press goes back"),
     "item-any-method": ([(TY, "if to.is_some_and(|to| !typing.methods.contains(&to)) || !typing.has_choice() || self.lock.is_shut() {", "if !typing.has_choice() || self.lock.is_shut() {")], "the bar is told the list"),
-    "item-behind-the-lock": ([(TY, "|| !typing.has_choice() || self.lock.is_shut() {", "|| !typing.has_choice() {")], "a new one is there as it comes back"),
+    "item-behind-the-lock": ([(TY, "|| !typing.has_choice() || self.lock.is_shut() {", "|| !typing.has_choice() {")], "behind the lock nothing is chosen"),
     "item-never-plain": ([(TY, "\"plain\": self.typing_plain()", "\"plain\": null")], "it is told why"),
     "item-not-told-again": ([(TY, "        if told != self.typing.told {\n            self.typing.told = told;\n            self.feed_update();\n        }\n", "        self.typing.told = told;\n")], "the bar is told the list|it is told why"),
     "item-for-everyone": ([(TY, "        if !typing.has_choice() {\n            return None;\n        }\n", "")], "the bar is told of none"),
