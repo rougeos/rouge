@@ -129,10 +129,14 @@ def press_if_taken(a, id):
 
 
 def never_between(a, name, act, ids):
+    """`act` moves what `ids` name by the layout alone: each frame has each of them where it was
+    before or where it is after, and at least one has moved."""
+    before = {id: rect(a, id) for id in ids}
     frames = record(a, act)
-    seen = {id: places(frames, id) for id in ids}
-    moved = [id for id in ids if len(seen[id]) > 1]
-    check(name, bool(moved) and all(1 <= len(p) <= 2 for p in seen.values()), seen)
+    after = {id: rect(a, id) for id in ids}
+    bad = {id: [p for p in places(frames, id) if not (near(p, before[id]) or near(p, after[id]))] for id in ids}
+    moved = [id for id in ids if not near(before[id], after[id], 2)]
+    check(name, bool(moved) and not any(bad.values()), {"before": before, "after": after, "between": {id: p[:8] for id, p in bad.items() if p}})
 
 
 def picture(a, id, name):
