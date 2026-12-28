@@ -108,7 +108,8 @@ impl Asked {
     /// Has the bus send what the rule is of. It does before anything else is asked, so that nothing is
     /// missed. An icon that cannot be followed would never go, so there is none.
     async fn follow(&mut self, conn: &Connection, rule: String) -> Result<(), Refusal> {
-        let added = conn.call_method(Some(BUS), "/org/freedesktop/DBus", Some(BUS), "AddMatch", &(rule.as_str(),));
+        let body = (rule.as_str(),);
+        let added = conn.call_method(Some(BUS), "/org/freedesktop/DBus", Some(BUS), "AddMatch", &body);
         let Ok(Ok(_)) = timeout(WHOSE, added).await else { return Err(TOO_MANY) };
         self.rules.push(rule);
         Ok(())

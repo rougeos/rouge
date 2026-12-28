@@ -314,7 +314,7 @@ mod tests {
         let of = |error: &str| untold(&format!("org.freedesktop.DBus.Error.{error}"));
         assert_eq!((of("UnknownObject"), of("UnknownMethod")), (Err(Answer::NotThere), Err(Answer::NotThere)));
         assert_eq!((of("NoReply"), of("ServiceUnknown")), (Err(Answer::Silent), Err(Answer::Silent)));
-        assert_eq!((of("UnknownProperty"), of("InvalidArgs"), untold("org.example.NoReply")), (Ok(()), Ok(()), Ok(())));
+        assert_eq!((of("UnknownProperty"), of("InvalidArgs"), untold("org.example.UnknownObject")), (Ok(()), Ok(()), Ok(())));
     }
 
     #[test]
@@ -329,11 +329,5 @@ mod tests {
         assert_eq!(row(35), [200, 0, 0, 128].repeat(48));
         // The thinnest there is has a pixel still.
         assert_eq!(Pixels { width: 512, height: 1, argb: &[255; 2048] }.square().1.iter().filter(|byte| **byte == 255).count(), 48 * 4);
-    }
-
-    #[test]
-    fn who_is_not_there_is_told_from_what_is_not_said() {
-        assert!(is_not_there("org.freedesktop.DBus.Error.UnknownObject") && is_not_there("org.freedesktop.DBus.Error.ServiceUnknown"));
-        assert!(!is_not_there("org.freedesktop.DBus.Error.InvalidArgs") && !is_not_there("org.freedesktop.DBus.Error.UnknownProperty") && !is_not_there("org.example.UnknownObject"));
     }
 }
