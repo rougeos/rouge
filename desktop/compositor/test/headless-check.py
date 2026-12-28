@@ -23888,6 +23888,123 @@ def launcher(renderer, target, work):
         stop(comp, log)
 
 
+def menu_key(renderer, target, work):
+    """T2200: the system menu's key (menu_key.rs). Control-Escape gives the
+    piece's `menu` surface, which never takes the keyboard by itself, the
+    keyboard and then the key; a popup of it may take its grab with that key's
+    serial, and the window has the keyboard again when it goes, or when no
+    popup came in time, after which the serial is good for nothing."""
+    rt = os.path.join(work, renderer + "-menu-key")
+    os.mkdir(rt, 0o700)
+    folder = os.path.join(rt, "shell.d")
+    os.mkdir(folder)
+    BAR, PATIENCE = "org.rouge.Shell.menu-bar", 2.0
+    probe = os.path.abspath(os.path.join(target, "examples", "probe-client"))
+    path = os.path.join(rt, "desk.sock")
+    listener = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+    listener.bind(path)
+    listener.listen(4)
+    with open(os.path.join(folder, "desk.shell"), "w") as f:
+        f.write(f"command = {probe} --connect {path}\norder = 10\nmenu = {BAR}\n")
+    comp, ctl, cenv, log = start(renderer, target, rt, "wayland-menu-key",
+                                 {"ROUGE_COMPOSITOR_TEST_INPUT": "1", "ROUGE_COMPOSITOR_TEST_MENU_KEY_MS": str(int(PATIENCE * 1000))},
+                                 ("--shell-folders", folder))
+    probes, desk = [], None
+    CTRL, ESC, KEY_A = 29, 1, 30
+
+    def key(code, state=None):
+        ask(ctl, dict({"cmd": "test_key", "code": code}, **({"state": state} if state else {})))
+
+    def chord():
+        key(CTRL, "press")
+        key(ESC)
+        key(CTRL, "release")
+
+    def count(p):
+        return int(p("keys").split()[1])
+
+    def focused():
+        return [w["id"] for w in ask(ctl, {"cmd": "windows"})["windows"] if w["focused"]]
+
+    try:
+        try:
+            desk = ShellProbe(listener)
+        except OSError as e:
+            check(False, f"{renderer}: the piece started and connected: {e!r} (T2200)")
+            return
+        made = desk(f"layer {BAR} top 0 28 222222 anchor=tlr exclusive=28 keyboard=none")
+        o = Probe(target, cenv)
+        probes.append(o)
+        o("toplevel 300 200 3355aa")
+        window_had = focused()
+
+        # No menu comes: the bar has the key, and then the window the keyboard again.
+        bar_keys, window_keys = count(desk), count(o)
+        o("order")
+        chord()
+        got = count(desk) - bar_keys
+        # The window saw Control go down, and not Escape.
+        check(got >= 1 and count(o) - window_keys == 1, f"{renderer}: Control-Escape goes to the bar: it got {got} key(s), the window {count(o) - window_keys} more; {made} (T2200)")
+        order = o("order")
+        check("inactive" not in order, f"{renderer}: the window stays drawn as the one in front while the bar has the keyboard: {order} (T2200)")
+        # Typed before the menu is given up: the bar's, and nobody else's.
+        before = count(o)
+        key(KEY_A)
+        check(count(o) == before, f"{renderer}: a key typed while the bar has not opened its menu is not the window's (T2200)")
+        time.sleep(PATIENCE + 0.5)
+        before = count(o)
+        key(KEY_A)
+        check(focused() == window_had and window_had and count(o) == before + 1,
+              f"{renderer}: no menu came: the window has the keyboard again: {window_had} -> {focused()} (T2200)")
+        r = desk(f"popup-of {BAR} 4 100 100 cc2222 grab last")
+        check(r == "ok done 1", f"{renderer}: a menu asked for too late is refused: {r} (T2200)")
+        desk("popup-destroy")
+
+        # A menu comes: its grab is given, and it keeps the keyboard past the patience.
+        chord()
+        r = desk(f"popup-of {BAR} 4 100 100 cc2222 grab last")
+        check(r == "ok done 0", f"{renderer}: a menu asked for at once takes its grab: {r} (T2200)")
+        time.sleep(PATIENCE + 0.5)
+        bar_keys, window_keys = count(desk), count(o)
+        key(KEY_A)
+        check(count(desk) == bar_keys + 1 and count(o) == window_keys,
+              f"{renderer}: the menu keeps the keyboard: the bar got {count(desk) - bar_keys}, the window {count(o) - window_keys} (T2200)")
+        # The key again, with the menu open, goes into the menu.
+        bar_keys = count(desk)
+        chord()
+        check(count(desk) > bar_keys and count(o) == window_keys, f"{renderer}: the key again goes into the open menu (T2200)")
+        desk("popup-destroy")
+        before = count(o)
+        key(KEY_A)
+        check(focused() == window_had and count(o) == before + 1, f"{renderer}: the menu gone, the window has the keyboard: {focused()} (T2200)")
+
+        # With Shift held too it is another key, and the window's.
+        bar_keys = count(desk)
+        key(CTRL, "press")
+        key(42, "press")
+        key(ESC)
+        key(42, "release")
+        key(CTRL, "release")
+        check(count(desk) == bar_keys, f"{renderer}: Control-Shift-Escape is not the menu's (T2200)")
+
+        # An app is being chosen (Command held since a Tab: nobody has the keyboard). The switcher's
+        # keys are looked at first, so the key ends the choice, and is not the bar's.
+        bar_keys, LOGO, TAB = count(desk), 125, 15
+        key(LOGO, "press")
+        key(TAB)
+        choosing = focused()
+        chord()
+        ended = focused()
+        key(LOGO, "release")
+        check(choosing == [] and ended == window_had and count(desk) == bar_keys,
+              f"{renderer}: Control-Escape while an app is chosen ends the choice and opens nothing: {choosing} -> {ended}, the bar got {count(desk) - bar_keys} (T2200)")
+    finally:
+        for p in probes + ([desk] if desk else []):
+            p.close()
+        listener.close()
+        stop(comp, log)
+
+
 def launcher_edges(renderer, target, work):
     """T972, what the two outside readings of the launcher's key asked for:
     - while a button is held the key waits for its release, whatever it is
@@ -35289,7 +35406,7 @@ def main():
     ap.add_argument("--pictures", help="a folder to keep pictures to look at in (fill_wallpaper)")
     ap.add_argument("--touchpad-target", help="where desktop/touchpad's tools are built (touchpad_replay)")
     a = ap.parse_args()
-    steps = [run, protocol, popup_grabs, held_menu, menu_drag, key_release, popup_parents, surface_parents, shell, layer_first, callback_times, late_pass, cascade, windows_return, windows_come_back, machine_sleeps, keyboard_layout, keyboard_lock_key, session_ready, stage1, painter, painter_front, window_frames, server_frames, shapes, dark_fallback, corner_grips, window_align, grip_band, shape_review, modes, stuck, first_place, own_size, first_click, lesser, control_file, speed, display_props, shadow_reach, buffer_format, corners_any, corners_review, crowds, outermost, cursors, cursor_pictures, scrolling, toolkits, glides, holds, pinches, touchpad, desktop_corners, wallpaper, focus_feed, desktop_press, activation, dialogs, pointer_lookup, system_keys, launcher, launcher_edges, edge, edge_ends, opening, opening_edges, named_app, focus_after_menu, popup_keyboard, bar_menus, pieces, pieces_review, faults, scales, scale_ways, scale_review, scale_follow, scale_follow_review, scale_after, scale_cost, materials, card_times, blur_look, material_move, material_shared, fills, popup_exit, window_exit, window_enter, typed_log, lock_password, lock_check, lock_table, lock_sleep, screen_unused, screen_held, lock_line, lock_input, lock_cover, lock_starts, fill_wallpaper, unreadable, connections, behind, asked_unread, buffers_held, sandboxed, copied_types, pasted, nobody_there, app_scaled, kept_awake, app_states, drag_picture, frame_cost, screens, screens_own, held_pictures, screens_go, screens_pace, desktops, desktops_elsewhere, desktops_row, row_pictures, row_moves, row_swipes, row_carries, row_windows, desktops_long]
+    steps = [run, protocol, popup_grabs, held_menu, menu_drag, key_release, popup_parents, surface_parents, shell, layer_first, callback_times, late_pass, cascade, windows_return, windows_come_back, machine_sleeps, keyboard_layout, keyboard_lock_key, session_ready, stage1, painter, painter_front, window_frames, server_frames, shapes, dark_fallback, corner_grips, window_align, grip_band, shape_review, modes, stuck, first_place, own_size, first_click, lesser, control_file, speed, display_props, shadow_reach, buffer_format, corners_any, corners_review, crowds, outermost, cursors, cursor_pictures, scrolling, toolkits, glides, holds, pinches, touchpad, desktop_corners, wallpaper, focus_feed, desktop_press, activation, dialogs, pointer_lookup, system_keys, launcher, launcher_edges, menu_key, edge, edge_ends, opening, opening_edges, named_app, focus_after_menu, popup_keyboard, bar_menus, pieces, pieces_review, faults, scales, scale_ways, scale_review, scale_follow, scale_follow_review, scale_after, scale_cost, materials, card_times, blur_look, material_move, material_shared, fills, popup_exit, window_exit, window_enter, typed_log, lock_password, lock_check, lock_table, lock_sleep, screen_unused, screen_held, lock_line, lock_input, lock_cover, lock_starts, fill_wallpaper, unreadable, connections, behind, asked_unread, buffers_held, sandboxed, copied_types, pasted, nobody_there, app_scaled, kept_awake, app_states, drag_picture, frame_cost, screens, screens_own, held_pictures, screens_go, screens_pace, desktops, desktops_elsewhere, desktops_row, row_pictures, row_moves, row_swipes, row_carries, row_windows, desktops_long]
     files = file_steps({f.__name__ for f in (*steps, *ASKED, bad_options, frame_rule)})
     steps += files
     if a.touchpad_target:

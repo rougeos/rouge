@@ -14,6 +14,7 @@
   --fill-3: light-dark(rgb(0 0 0 / 0.1), rgb(255 255 255 / 0.17));
 
   --control: light-dark(#ffffff, rgb(255 255 255 / 0.14));
+  --control-hover: light-dark(#f5f5f5, rgb(255 255 255 / 0.18));
   --control-pressed: light-dark(#ebebeb, rgb(255 255 255 / 0.22));
   --segment: light-dark(#ffffff, rgb(255 255 255 / 0.2));
 
@@ -83,6 +84,62 @@ body {
   gap: 6px;
   min-width: 0;
   flex: 1 1 auto;
+}
+
+.nav-group {
+  display: inline-flex;
+  align-items: center;
+  height: 28px;
+  border-radius: 6px;
+  border: 1px solid var(--line-0);
+  background: var(--control);
+  overflow: hidden;
+  flex-shrink: 0;
+  margin-right: 2px;
+}
+
+.nav-btn {
+  appearance: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 100%;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--text-primary);
+  cursor: pointer;
+  position: relative;
+}
+
+.nav-btn + .nav-btn {
+  border-left: 1px solid var(--line-0);
+}
+
+.nav-btn:not(:disabled):hover {
+  background: var(--control-hover);
+}
+
+.nav-btn:not(:disabled):active {
+  background: var(--control-pressed);
+}
+
+.nav-btn:disabled {
+  color: var(--text-tertiary);
+  opacity: 0.48;
+  cursor: default;
+}
+
+.nav-btn:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: -2px;
+  z-index: 1;
+}
+
+.nav-icon {
+  display: block;
+  flex-shrink: 0;
 }
 
 .pill {
@@ -197,6 +254,10 @@ body {
   font-weight: 500;
   cursor: pointer;
   white-space: nowrap;
+}
+
+.tool-btn:not(:disabled):hover {
+  background: var(--control-hover);
 }
 
 .tool-btn:active {

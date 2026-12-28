@@ -5,11 +5,9 @@ status: in-progress
 owner: Files actions agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-27T04:15Z
-blocked: Waiting for the owner to review the shared rename tooltip in iteration 9.
-waiting: the owner
+updated: 2026-12-28T10:13Z
 parent: T117
-preview: canvas kit/t634-tip: Apps/Files/New folder and rename; Apps/Files/Rename with hidden extensions
+preview: canvas kit/t634-tip: Apps/Files/New folder and rename
 ---
 
 ## Goal
@@ -72,10 +70,34 @@ The design preview must work with sample items only. The actual operations are a
 - 2026-12-27T04:14Z agent, iteration 9: Reopen New folder and rename. Select Lake at dusk, press Return, type Lake/1 and press Return again. The slash warning appears next to the field. Try Map.pdf for the same feedback on a name already in use. Editing clears the warning and Escape cancels.
   - The extension dialog keeps the two choices you liked, plus Cancel. These are sample files.
 - 2026-12-27T04:15Z agent, state: To see the duplicate-name tooltip, type Map over the selected stem and leave .jpg in place. If you type Map.pdf over the stem, you’ll also get the extension choice because Map.pdf.jpg is still available.
+- 2026-12-28T09:08Z owner: That looks good overall. I don't understand why some files show their extensions and some don't for the same extension.
+- 2026-12-28T09:17Z agent: I hid the ending in the sample when the short name was unambiguous. Lake at dusk.jpg can appear as “Lake at dusk”. But Map.jpg and Map.pdf would both read “Map”, so I kept both endings visible. That comparison includes the whole folder, even when you filter it.
+  - There’s a second rule in the sample. Any extra dot keeps the whole name visible, so both Trail.png.jpg and Sunset.edit.jpg show .jpg. That lets you see the actual ending of Trail.png.jpg, but it also catches an ordinary dot in Sunset.edit.jpg.
+  - Both previews use those same list labels. They differ when you press Return. The first shows the full name for editing, and the second keeps a hidden ending hidden. The default for Files is still open.
+- 2026-12-28T09:42Z owner: Ok but for some reason I don't always get the warning. When I rename Map.jpg into Map.png.jpg, it goes forward without asking me anything.
+- 2026-12-28T09:43Z agent, state: I found why Map.jpg slipped through. Because Map.pdf is also in the folder, the list shows .jpg. The preview only checked for a second extension when the list hid the first one. It saw .jpg at the end of Map.png.jpg and accepted it.
+  - I’ll make both previews offer Use “.png” or Keep “.png.jpg” in this case. Cancel will return to the draft.
+- 2026-12-28T09:45Z agent, iteration 10: Does the warning now appear when you rename Map.jpg to Map.png.jpg? In either preview, select Map.jpg, press Return, type Map.png over the highlighted Map and press Return again.
+  - Use “.png” gives Map.png. Keep “.png.jpg” gives Map.png.jpg. Cancel takes you back to the draft. I checked all three with the sample files.
+- 2026-12-28T09:48Z owner: When macOS hides an extension, do they show it on rename? I feel like our current approach is a little confusing. Either we should always hide or never hide, but the middleground is awkward.
+  - I understand that non technical users maybe prefer hidden...
+- 2026-12-28T09:49Z agent, state: I’ll check what Finder shows on Return separately from Get Info, then compare the two consistent options for Files.
+- 2026-12-28T09:51Z agent: No, Finder normally keeps a hidden extension hidden when you press Return. If Lake.jpg appears as Lake, you edit Lake. Type Shore and the file becomes Shore.jpg. Get Info shows the full name. I checked the [Finder walkthrough](https://www.namequick.app/blog/how-to-rename-a-file-on-mac) and [Apple’s guide](https://support.apple.com/guide/mac-help/show-or-hide-filename-extensions-on-mac-mchlp2304/mac), without a live Finder test.
+  - I’d always show extensions in Files and select only the name before the last dot. You can type Shore without knowing what .jpg means, and you can see exactly what will be saved.
+  - In our sample, renaming Map.jpg to Coast.jpg makes Map.pdf suddenly read Map, even though you never touched the PDF. Always hiding would leave two files called Map and we’d need another way to tell them apart.
+  - Should we show extensions in both the list and the rename field, with just the name selected? The warning for extension changes stays either way.
+- 2026-12-28T09:55Z owner: Yeah I think your logic to display when two files have the same preextension name is good.
+  - I think we should hide in rename field when it's hidden in list.
+  - If the user adds an extension, that when the dialog asks if they just want the new one.
+- 2026-12-28T09:56Z agent, state: I’ll make the field match the list. Lake stays Lake when you press Return. Map.jpg stays visible next to Map.pdf. Typing a new extension will still offer the new ending alone or both endings.
+- 2026-12-28T09:58Z agent, iteration 11: Does rename feel right now? In New folder and rename, press Return on Lake at dusk. The field stays Lake at dusk. Type Shore to keep .jpg, or Lake.png to choose Use “.png” or Keep “.png.jpg”.
+  - Map.jpg and Map.pdf still show their extensions. Press Return on Map.jpg and only Map is selected. Type Map.png over it to get the same choice. Cancel returns to your draft. This preview uses sample files.
+- 2026-12-28T09:59Z owner: Yes that's good. Ship it.
+- 2026-12-28T10:00Z agent, state: I’ll connect the approved design to the real Files operations and check that a conflict never replaces an existing file.
 
 ## Done when
 
-- [ ] The owner can try New Folder, rename, cancellation and a name conflict through Open Preview and approves the design.
+- [x] The owner can try New Folder, rename, cancellation and a name conflict through Open Preview and approves the design.
 - [ ] Connect the approved design to the real operations, preserve selection and listing speed, and verify keyboard, pointer and error paths.
 - [ ] Check the installed app from main on generated folders.
 
@@ -184,3 +206,47 @@ The design preview must work with sample items only. The actual operations are a
   - TypeScript passed. I rendered all three Files entries in light and dark and five additional states with sample files. I compared the slash and collision tooltips beside the field and the two extension choices in the dialog. No real file operations or live input.
 - 2026-12-27T04:14Z preview: canvas kit/t634-tip: Apps/Files/New folder and rename; Apps/Files/Rename with hidden extensions
 - 2026-12-27T04:14Z blocked: Waiting for the owner to review the shared rename tooltip in iteration 9.
+- 2026-12-28T09:04Z priority: high
+- 2026-12-28T09:17Z The owner, 28 December 2026 UTC, on iteration 9
+  - “That looks good overall. I don't understand why some files show their extensions and some don't for the same extension.”
+  - Checked the sample on kit/t634-tip at d645206e5. The list shortens a single .jpg, .pdf, .txt or .png only if the shorter label stays unique in that folder. A second dot keeps the whole filename visible. The rule belongs to the example. The default remains open.
+- 2026-12-28T09:17Z blocked: Waiting for the owner’s choice about extension display in the list and during rename. The tooltip and extension buttons remain in iteration 9.
+- 2026-12-28T09:42Z unblocked: Investigating the missing warning when the owner changes Map.jpg to Map.png.jpg in the sample.
+- 2026-12-28T09:43Z The owner, 28 December 2026 UTC, on iteration 9
+  - “Ok but for some reason I don't always get the warning. When I rename Map.jpg into Map.png.jpg, it goes forward without asking me anything.”
+  - In d645206e5 the preview only checked a second extension when it hid the original in the list. Map.jpg and Map.pdf both show their extensions. The final .jpg matched, so the preview accepted Map.png.jpg. Preparing the same choice in both editors.
+- 2026-12-28T09:44Z Reproduced the reported case with the iteration 9 source in an offscreen copy. Running the editor’s commit handler with Map.png.jpg renamed the selected row immediately. The other Map then appeared simply as Map. Synced the preview to the current canvas from T1616.
+- 2026-12-28T09:45Z Local preview 0b6d71d1b offers Map.png and Map.png.jpg in either editor. The preview recognizes the sample file types. A normal dot in Map.edit.jpg and a change from Trail.png.jpg to Ridge.png.jpg still go through inline.
+  - The Files type check passed. All three entries and twelve focused samples drew in light and dark. I inspected the results of calling the rename and dialog handlers offscreen. Use gives Map.png, Keep gives Map.png.jpg and Cancel restores the field with png selected. Checked the duplicate and slash warnings, case and pasting over the selected stem. No real files or live input.
+- 2026-12-28T09:45Z blocked: Waiting for the owner to review the warning for Map.png.jpg in iteration 10. The default for showing extensions is still open.
+- 2026-12-28T09:49Z unblocked: Checking whether Finder reveals a hidden extension on Return and comparing consistent display choices.
+- 2026-12-28T09:49Z The owner, 28 December 2026 UTC, on iteration 10
+  - “When macOS hides an extension, do they show it on rename? I feel like our current approach is a little confusing. Either we should always hide or never hide, but the middleground is awkward.
+  - I understand that non technical users maybe prefer hidden...”
+- 2026-12-28T09:51Z Compared the [Finder rename walkthrough](https://www.namequick.app/blog/how-to-rename-a-file-on-mac) with [Apple’s visibility settings](https://support.apple.com/guide/mac-help/show-or-hide-filename-extensions-on-mac-mchlp2304/mac). The walkthrough describes editing the visible name and preserving a hidden extension. Apple documents the per-file choice and the global override. No live Finder check.
+  - Recommended showing the full filename consistently, with only the name before the extension selected. The owner has not chosen the display rule.
+- 2026-12-28T09:51Z blocked: Waiting for the owner’s choice about showing extensions in the list and during rename. Iteration 10 remains unchanged.
+- 2026-12-28T09:56Z unblocked: The owner chose to keep a hidden extension hidden during rename and retain the rule that distinguishes files with the same name before the extension.
+- 2026-12-28T09:56Z The owner, 28 December 2026 UTC, on iteration 10
+  - “Yeah I think your logic to display when two files have the same preextension name is good.
+  - I think we should hide in rename field when it's hidden in list.
+  - If the user adds an extension, that when the dialog asks if they just want the new one.”
+- 2026-12-28T09:58Z preview: canvas kit/t634-tip: Apps/Files/New folder and rename
+- 2026-12-28T09:58Z Iteration 11 uses one name for the list and the field in Apps/Files/New folder and rename on kit/t634-tip at f360b9e40. Removed the second editor. The list still considers every entry in the folder when checking for duplicate names.
+  - Scoped Files TypeScript passed. Both entries and ten focused samples drew offscreen in light and dark. Checked selection, a plain rename to Shore.jpg, both extension choices, Cancel and both error tooltips using the handlers in a copy. No live input or real files. The sample’s recognized file types are unchanged.
+- 2026-12-28T09:58Z blocked: Waiting for the owner’s review of the single rename field in iteration 11. Real filesystem operations and installed checks follow design approval.
+- 2026-12-28T10:00Z unblocked: The owner approved iteration 11. Connecting the approved design to the existing Home operations in T635.
+- 2026-12-28T10:00Z The owner, 28 December 2026 UTC, on iteration 11
+  - “Yes that's good. Ship it.”
+  - Approved Apps/Files/New folder and rename on kit/t634-tip at f360b9e40. The list and field show the same extension visibility. Select the part before a visible extension. Keep two extension choices and Cancel, the inline tooltip for invalid or duplicate names, and the sample’s New Folder dialog.
+- 2026-12-28T10:00Z checked: The owner can try New Folder, rename, cancellation and a name conflict through Open Preview and approves the design.
+- 2026-12-28T10:01Z Started kit/t634-integration from main at a230c8c07. Carry the approved field and folder dialog into the current Files window. Use the existing window and folder edit guards from T635 and T1187. Check edits while the folder changes and preserve the actual row key when a name is shortened.
+- 2026-12-28T10:04Z priority: cleared
+- 2026-12-28T10:05Z Found the Home window supplies a smaller folder interface that omits the edit operations. Connecting those only for Home. Other locations and file pickers keep their existing behavior.
+  - Added checks in the shipped Files test for folder creation, a rejected rename between two files with distinct contents, selection and keyboard navigation, and cancelling then accepting an extension change.
+- 2026-12-28T10:07Z The first 14 focused checks passed for name handling and folder rows. Added 35 draft translations in each of German and Korean. Both checked with no missing, stale or broken messages. The type check caught one possible completion value in the edit controller. Reviewing its handling before CI.
+- 2026-12-28T10:09Z The scoped type check and structure rules pass. Drew all nine Files entries in both appearances and inspected the approved example and minimum width. Checked that Map.jpg remains selected while Map.pdf appears, is filtered out, then disappears.
+  - Preparing displayed names for 10,000 JPEGs took 4.29 ms at the median of 17 generated lists. A folder of Markdown files took 0.29 ms. The result is reused for the same listing. The first wider local run had 122 passes, 12 skips and no failures. CI will check Linux operations.
+- 2026-12-28T10:12Z Pushed fcdc8f63d on kit/t634-integration. The expanded local run passed 170 checks with 32 skips. The last focused checks covered the real window controller, stale reads, keeping one selection in history and reading the actual extension of an escaped name.
+  - TypeScript, structure, translations and diff checks passed. Linux will exercise the shipping bundle with the keyboard and pointer and save a picture and tree at each of four steps.
+- 2026-12-28T10:13Z Watching Kit run 52273335276 at fcdc8f63d, started at 10:12 UTC. The branch is confined to Files. Kit 55 landed independently on main while this was under review. Checked the intervening changes for conflicts.

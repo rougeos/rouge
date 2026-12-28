@@ -5,7 +5,7 @@ status: in-progress
 owner: t1733-answers
 area: os
 created: 2026-12-28
-updated: 2026-12-28T08:49Z
+updated: 2026-12-28T10:18Z
 parent: T1733
 ---
 
@@ -92,3 +92,14 @@ First a trial, since two things are only read and not tried: what well-known app
   - A product image with the rule and an older sound server is refused (os/tools/product-absent), and os/docs/upstream.md says so to whoever moves the pin (T1693).
 - 2026-12-28T08:49Z Waiting for the image of run 52254053635 since 08:10 UTC. The framework's build tools were built anew in it, 25 minutes, and the tests start after the image.
   - Meanwhile, from reading my own change: the rule's plugin could leave out a message that was too long before the connection stood. It now ends the call, which the sign takes for 'not known'. Tried alone and with all rows of the lab; the commit is local and goes with the next push.
+- 2026-12-28T09:45Z Run 52254053635 of 5f67cdd83: the image builds with the rule, G24 and G32 pass, G34 and G3 are red.
+  - G34 stopped in its own set-up, so it says nothing of the rule yet: it started apps without the person's own Flatpak folder, which only their manager names. Repaired in the test.
+  - G3 is red in T2292's three lines. They ask for the tests' app by the name it had before T527; each branch was green alone, and joint-17 and joint-18 both hold the old name. The one word is repaired in a commit of its own on base/microphone.
+  - Next: G3's machine again on the same finished image, by hand, with no second image.
+- 2026-12-28T09:47Z Correction to the entry before: joint-18 is not red in G3. It has not T527's new names yet, so the old name is the right one there.
+  - Only joint-17 holds the new names with the one old word, and joint-18 gets it when joint-17 is merged in. The commit on base/microphone repairs it.
+- 2026-12-28T10:18Z On the finished image, run 52269543072: G3, G5, G24, G31 and G32 are green, and G34 has 17 of its 19 rows green, with the real answers' service.
+  - Shown there: silence without an answer, the question with the app's reason, the tone 83 ms after the yes, the last tone 2 ms after a no is kept. Without the rule both apps hear the tone, so the test can fail. G34 took 46 s.
+  - Red, a row of the test: it waited for the answers' service to be starting, and nothing had called it. The test has to call it.
+  - Red, a small fault of the rule: a program outside a sandbox sees the silent stand-in for some milliseconds after it connects. In the lab 43 % of single listings showed it. The real microphones were never seen through the apps' socket, in 142 tries.
+  - A setting that lets those programs wait for the session manager's word hides it from the first moment. I am measuring what it costs.

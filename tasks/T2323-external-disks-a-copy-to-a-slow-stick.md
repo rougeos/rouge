@@ -5,7 +5,7 @@ status: in-progress
 owner: t2034-external-disks
 area: os
 created: 2026-12-28
-updated: 2026-12-28T08:50Z
+updated: 2026-12-28T10:07Z
 parent: T2305
 ---
 
@@ -34,3 +34,10 @@ The kernel has such a limit for each disk. It is one rule for external disks, in
   - A disk of 900 MB a second is: a large file took 1.2 s in place of 0.7 s, and a larger limit did not repair that.
   - So the rule can go by how fast the disk is connected: 8 MiB up to USB 3.0, and no limit above that, where only fast drives are.
   - Still to try: a real copy beside another one, cards, and btrfs, which has a limit of its own for each file system.
+- 2026-12-28T10:01Z Built on base/disks-rest-words: no more than 16 MiB wait in memory for one external disk, a card too. Not for a disk with 10 Gb/s and more, and not for Btrfs, which the kernel counts apart
+  - 60 MB to a stick of 10 MB a second: the copy took 5.8 s and the eject 0.5 s; without the rule 0.0 s and 6.4 s
+  - 16 MiB and not 8: the kernel keeps the limit as a share of the free memory, so it shrinks when that gets scarce. At 300 MB a second 4 MiB still cost nothing, and 2 MiB cost half as much time again
+  - A copy to a second disk at the same time was not slowed (1.8 to 2.6 s, alone 1.8 to 2.2 s; without the limit up to 3.8 s)
+  - The image test has a case for it, red without the rule in a virtual machine. No disk of 10 Gb/s could be tried
+- 2026-12-28T10:07Z At most 450 MB a second, which is what a USB 3.0 disk can do: large files took 1.77 s with 16 MiB and 1.72 s without (3 %), small ones less than without
+  - The image test now reads the limit of a card in the computer's own reader too; that part has not run yet
