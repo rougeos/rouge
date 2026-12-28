@@ -4,8 +4,9 @@
 //! - `appearance.settings`, `appearance.json`. The file, and what is read of one that is not as it
 //!   should be, are the portal service's (desktop/portal/README.md): that program only reads it,
 //!   this one writes it.
-//! - `keyboard.settings`, `keyboard.json`: which key is for shortcuts (D257). The portal service
-//!   and the compositor read it.
+//! - `keyboard.settings`, `keyboard.json`: which key is for shortcuts (D257), which the portal service
+//!   and the compositor read, and the ways to type that the person has added (T1922), which the
+//!   compositor does.
 //! - `screen.settings`, `screen.json`: how long with no input until the screen locks (T2205). The
 //!   compositor reads it.
 //! - `network.settings`, `network.json`: whether the desktop looks for sign-in pages (T2160). A
@@ -52,6 +53,8 @@ pub const NETWORK: Kind = Kind { family: "network", source: "network.settings", 
 
 /// The portal service takes no larger file.
 const MAX: u64 = 16 * 1024;
+/// The compositor reads no more ways to type (desktop/compositor/src/typing.rs, `LISTED`).
+const METHODS: usize = 16;
 /// The shortest time between two reads, however often the file is written.
 const PAUSE: Duration = Duration::from_millis(100);
 /// How long a write waits for another writer to finish.
@@ -195,7 +198,25 @@ fn appearance(key: &str, value: &Json) -> Option<bool> {
 }
 
 fn keyboard(key: &str, value: &Json) -> Option<bool> {
-    (key == "shortcutKey").then(|| matches!(value.as_str(), Some("command" | "control")))
+    Some(match key {
+        "shortcutKey" => matches!(value.as_str(), Some("command" | "control")),
+        "methods" => value.as_array().is_some_and(|list| list.len() <= METHODS && list.iter().enumerate().all(|(n, method)| is_method(method) && !list[..n].contains(method))),
+        // The compositor takes it out once it is done.
+        "isForgettingWords" => *value == Json::Bool(true),
+        _ => return None,
+    })
+}
+
+/// A typing method, or a layout. Which ones there are is the compositor's to know: it passes over the rest.
+fn is_method(method: &Json) -> bool {
+    let is_name = |name: &Json| name.as_str().is_some_and(|n| (1..=64).contains(&n.len()) && n.bytes().all(|b| b.is_ascii_alphanumeric() || b"-_".contains(&b)));
+    let Some(method) = method.as_object() else { return false };
+    let is_whole = match method.len() {
+        1 => method.contains_key("typing") || method.contains_key("layout"),
+        2 => method.contains_key("layout") && method.contains_key("variant"),
+        _ => false,
+    };
+    is_whole && method.values().all(is_name)
 }
 
 /// The compositor takes these, and reads anything else as ten minutes (unused.rs).

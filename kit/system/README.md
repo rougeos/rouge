@@ -58,10 +58,22 @@ input's; for storage the one on its watch and timer, which the service's renewal
 
 ### `keyboard`
 
-One source, `keyboard.settings`: which key is for shortcuts, `~/config/desktop/keyboard.json`,
-`{"shortcutKey": "command"}` or `"control"`. Not set is Command. The portal service tells apps and the
-compositor reads the file. The value, the writes and what becomes of a file that cannot be taken are as
-in `appearance` below.
+One source, `keyboard.settings`, of `~/config/desktop/keyboard.json`:
+
+- **`shortcutKey`**, which key is for shortcuts: `"command"` or `"control"`. Not set is Command. The portal
+  service tells apps.
+- **`methods`**, the ways to type that the person has added (T1922), in their order:
+  `[{"typing": "korean"}, {"layout": "ch", "variant": "fr"}]`, 16 at most, each once. Not set is none.
+  The account's own layout is always there, before them, and is not named here: nobody can take away the
+  way that their password is typed. One that the compositor does not know is kept, and passed over there.
+
+- **`isForgettingWords`**, only ever `true`: what the typing methods learned from the person is to be
+  forgotten (Settings, "Forget Learned Words"). The compositor ends the methods' program, removes the
+  program's own folder of words, starts it again and takes this out of the file, so that it is absent once
+  it is done. No path is in it.
+
+The compositor reads all three. The value, the writes and what becomes of a file that cannot be taken are as in
+`appearance` below.
 
 ### `screen`
 

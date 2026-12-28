@@ -327,7 +327,49 @@ def step(hc, renderer, target, work):
         hc.wait_for(is_ready, 5, 0.01)
         field()
 
+        # What it learned is forgotten.
+        def learned():
+            for folder in (os.path.join(words, "pinyin"), aside):
+                os.makedirs(folder, exist_ok=True)
+                with open(os.path.join(folder, "user.dict"), "w") as f:
+                    f.write("quokka")
+            os.symlink(aside, os.path.join(words, "link"))
+
+        def file_has():
+            with open(os.path.join(config, "keyboard.json")) as f:
+                return json.load(f)
+
+        words, aside = os.path.join(rt, "data", "fcitx5"), os.path.join(rt, "data", "of-another")
+        said = {"later": [1], "methods": korean, "shortcutKey": "command"}
+        for what, keys in (("", "answers"), ("one that does not end by itself is ended: ", "stays")):
+            field()
+            types(A)
+            learned()
+            does(keys)
+            pid, starts, since = started()[-1], method()["starts"], time.monotonic()
+            file_says(**said, isForgettingWords=True)
+            stops = hc.wait_for(lambda: not method()["runs"], 5, 0.005)
+            r = [heard()] + ([types(B)] if keys == "stays" else [])
+            runs_meanwhile = method()["runs"] and keys == "stays"
+            done = hc.wait_for(lambda: file_has() == said and is_ready(), 5, 0.01)
+            took, left = time.monotonic() - since, sorted(os.listdir(words)) if os.path.exists(words) else None
+            now = method()
+            say(bool(stops and done) and is_gone(pid) and left == [] and os.listdir(aside) == ["user.dict"] and now["starts"] == starts + 1,
+                f"{what}asked to forget, it ends, its folder is emptied and no other, and the file asks no more: {left}, {took:.1f} s, {file_has()}")
+            does()
+            field()
+            word = types(A)
+            say("A" in r[0] and r[1:] in ([], [["+48", "-48"]]) and not runs_meanwhile and now["on"] and word == ["[A]"],
+                f"{what}the word is finished, keys go on as they are until it runs again, with the same method: {r}, then {word}")
+
+        # What is no list changes none.
+        file_says(methods={"typing": "korean"}, shortcutKey="control")
+        hc.wait_for(lambda: ask("info")["shortcut_key"] == "control", 5)
+        now = method()
+        say(now["on"] and now["runs"] and told()["on"] == 1, f"a list that can't be read leaves the last one in force: {told()}")
+
         # No list any more.
+        field()
         types(A)
         file_says(methods=[])
         off = hc.wait_for(lambda: not method()["runs"], 5, 0.01)
@@ -335,6 +377,11 @@ def step(hc, renderer, target, work):
         r = heard()
         plain = control_space()
         say(off and not method()["on"] and "A" in r and plain == ["+29", "+57", "-57", "-29"], f"with the method taken out of the list the word is finished, it is ended, and Control-Space is the app's again: {r}, {plain}")
+        learned()
+        n = len(started())
+        file_says(isForgettingWords=True)
+        done = hc.wait_for(lambda: file_has() == {}, 5, 0.01)
+        say(bool(done) and not os.path.exists(words) and os.listdir(aside) == ["user.dict"] and len(started()) == n, "with no method in the list what was learned is forgotten too, and nothing is started for it")
         say(comp.poll() is None, "the compositor has run through all of it")
     finally:
         for app in (a, g):

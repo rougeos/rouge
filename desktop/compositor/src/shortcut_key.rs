@@ -7,8 +7,10 @@
 //! (typing.rs, `Method::listed`), which are told with it.
 //!
 //! **A new account starts by its keyboard** (D257): in a session on a screen, when there is no
-//! file, we write it once, with Command where a Mac's keyboard is there and Control else. A file
-//! that is there is never written by us.
+//! file, we write it once, with Command where a Mac's keyboard is there and Control else.
+//!
+//! **What the methods learned** is forgotten while the file says `"isForgettingWords": true`
+//! (Settings), and then we take that out (`has_forgotten`). Nothing else is written by us in a file that is there.
 
 use std::{
     ffi::OsString,
@@ -64,14 +66,44 @@ pub fn object(file: &Path) -> Result<Option<serde_json::Map<String, serde_json::
     serde_json::from_slice(&text).map(Some).map_err(drop)
 }
 
+#[derive(Debug, PartialEq)]
+struct Chosen {
+    key: ShortcutKey,
+    /// None: it is no list, and the last one stays.
+    methods: Option<Vec<Method>>,
+    is_forgetting: bool,
+}
+
+const FORGETTING: &str = "isForgettingWords";
+
 /// What `file` says. None: it cannot be taken, and what was understood before stays.
-fn chosen(file: &Path) -> Option<(ShortcutKey, Vec<Method>)> {
+fn chosen(file: &Path) -> Option<Chosen> {
     let file = object(file).ok()?.unwrap_or_default();
     let key = match file.get("shortcutKey").and_then(serde_json::Value::as_str) {
         Some("control") => ShortcutKey::Control,
         _ => ShortcutKey::Command,
     };
-    Some((key, Method::listed(file.get("methods"))))
+    Some(Chosen { key, methods: Method::listed(file.get("methods")), is_forgetting: file.get(FORGETTING) == Some(&true.into()) })
+}
+
+/// The methods have forgotten what they learned, and the file asks for it no more. The folder is locked
+/// meanwhile, as by the helper that writes for Settings (kit/system, settings_file.rs).
+fn has_forgotten(folder: &Path) -> io::Result<()> {
+    let held = File::open(folder)?;
+    held.lock()?;
+    let file = folder.join(NAME);
+    let Ok(Some(mut said)) = object(&file) else { return Ok(()) };
+    if said.remove(FORGETTING).is_none() {
+        return Ok(());
+    }
+    let new = folder.join(format!(".{NAME}.new"));
+    let _ = std::fs::remove_file(&new);
+    let written = File::create_new(&new).and_then(|mut to| {
+        writeln!(to, "{}", serde_json::Value::Object(said))?;
+        to.sync_all()
+    });
+    written.and_then(|()| std::fs::rename(&new, &file)).inspect_err(|_| _ = std::fs::remove_file(&new))?;
+    held.sync_all()
 }
 
 /// Whether the key pressed closes the window with the keyboard: Alt-F4, a habit from Windows,
@@ -131,16 +163,27 @@ pub fn start(state: &mut Comp, folder: Option<OsString>, wait: Duration, devices
         None => PathBuf::from(std::env::var_os("HOME").ok_or(io::ErrorKind::NotFound)?).join("config/desktop"),
     };
     let (tell, told) = channel();
+    let ours = folder.clone();
     state
         .handle
         .insert_source(told, |event, _, state| {
-            let Event::Msg((key, methods)) = event else { return };
+            let Event::Msg(Chosen { key, methods, is_forgetting }) = event else { return };
             if key != state.shortcut_key {
                 state.shortcut_key = key;
                 tracing::info!("the key for shortcuts: {key:?}");
                 state.translate_sync();
             }
-            state.typing_lists(methods);
+            if let Some(methods) = methods {
+                state.typing_lists(methods);
+            }
+            if is_forgetting {
+                let folder = ours.clone();
+                state.typing_unlearns(move || {
+                    if let Err(e) = has_forgotten(&folder) {
+                        tracing::warn!("{NAME} still asks to forget the learned words: {e}");
+                    }
+                });
+            }
         })
         .map_err(|e| io::Error::other(e.to_string()))?;
     thread::Builder::new().name("shortcut-key".into()).spawn(move || {
@@ -237,16 +280,21 @@ mod tests {
     #[test]
     fn the_file_says_the_key() {
         let file = std::env::temp_dir().join(format!("rouge-shortcut-key-{}", std::process::id()));
-        let korean = || vec![Method::Korean];
+        let says = |key, methods| Some(Chosen { key, methods, is_forgetting: false });
+        let (none, korean) = (|| Some(vec![]), || Some(vec![Method::Korean]));
         for (text, said) in [
-            (r#"{"shortcutKey":"control"}"#, Some((ShortcutKey::Control, vec![]))),
-            (r#"{"shortcutKey":"command","later":1}"#, Some((ShortcutKey::Command, vec![]))),
-            (r#"{"shortcutKey":"alt"}"#, Some((ShortcutKey::Command, vec![]))),
-            ("{}", Some((ShortcutKey::Command, vec![]))),
-            (r#"{"shortcutKey":"control","methods":[{"typing":"korean"}]}"#, Some((ShortcutKey::Control, korean()))),
+            (r#"{"shortcutKey":"control"}"#, says(ShortcutKey::Control, none())),
+            (r#"{"shortcutKey":"command","later":1}"#, says(ShortcutKey::Command, none())),
+            (r#"{"shortcutKey":"alt"}"#, says(ShortcutKey::Command, none())),
+            ("{}", says(ShortcutKey::Command, none())),
+            (r#"{"shortcutKey":"control","methods":[{"typing":"korean"}]}"#, says(ShortcutKey::Control, korean())),
             // A layout, what a later version knows, the check's own, and one that is there twice.
-            (r#"{"methods":[{"layout":"ru"},{"typing":"later"},{"typing":"small"},"korean",1,{"typing":"korean"},{"typing":"korean"}]}"#, Some((ShortcutKey::Command, korean()))),
-            (r#"{"methods":{"typing":"korean"}}"#, Some((ShortcutKey::Command, vec![]))),
+            (r#"{"methods":[{"layout":"ru"},{"typing":"later"},{"typing":"small"},"korean",1,{"typing":"korean"},{"typing":"korean"}]}"#, says(ShortcutKey::Command, korean())),
+            (r#"{"methods":[]}"#, says(ShortcutKey::Command, none())),
+            // No list: the last one stays, and the key is the file's.
+            (r#"{"shortcutKey":"control","methods":{"typing":"korean"}}"#, says(ShortcutKey::Control, None)),
+            (r#"{"isForgettingWords":"true"}"#, says(ShortcutKey::Command, none())),
+            (r#"{"isForgettingWords":true}"#, Some(Chosen { key: ShortcutKey::Command, methods: none(), is_forgetting: true })),
             ("{", None),
             ("[]", None),
         ] {
@@ -254,6 +302,26 @@ mod tests {
             assert_eq!(chosen(&file), said, "{text}");
         }
         std::fs::remove_file(&file).unwrap();
-        assert_eq!(chosen(&file), Some((ShortcutKey::Command, vec![])));
+        assert_eq!(chosen(&file), says(ShortcutKey::Command, none()));
+    }
+
+    #[test]
+    fn what_was_asked_once_is_taken_out_of_the_file_and_nothing_else() {
+        let folder = std::env::temp_dir().join(format!("rouge-forgotten-{}", std::process::id()));
+        std::fs::create_dir(&folder).unwrap();
+        let file = folder.join(NAME);
+        has_forgotten(&folder).unwrap();
+        for (was, is) in [
+            (r#"{"isForgettingWords":true,"methods":[{"typing":"later"}],"shortcutKey":"control"}"#, "{\"methods\":[{\"typing\":\"later\"}],\"shortcutKey\":\"control\"}\n"),
+            // Nothing to take out, and what cannot be taken: as they were.
+            ("{ }", "{ }"),
+            ("{", "{"),
+        ] {
+            std::fs::write(&file, was).unwrap();
+            has_forgotten(&folder).unwrap();
+            assert_eq!(std::fs::read_to_string(&file).unwrap(), is);
+            assert_eq!(std::fs::read_dir(&folder).unwrap().count(), 1);
+        }
+        std::fs::remove_dir_all(&folder).unwrap();
     }
 }

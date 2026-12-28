@@ -2207,12 +2207,16 @@ What a client can and cannot do today:
 - **The person's typing methods** (T1922, `src/typing.rs`; the same page, section 3): `"methods"` in
   `~/config/desktop/keyboard.json`, after the account's own layout, which is not said there. Korean and pinyin
   are `[{"typing": "korean"}, {"typing": "pinyin"}]`. An entry that is not known here is passed over, a layout
-  (`{"layout": "ru"}`, T1797) among them. Settings has no row for it yet (step `switching`).
+  (`{"layout": "ru"}`, T1797) among them. What is no list leaves the last one in force. Settings writes it with
+  `keyboard.settings` (`kit/system/README.md`), and has no row for it yet (step `switching`).
   - Control-Space and the key 한/영 go to the method used before. With Control held each further press goes on
     through the list. With no method in it both keys are the app's.
   - fcitx5 runs while there is one in the list, on or not, so a switch waits for nothing, and only while this
     session is in front: as another person's comes, it is ended, and started again as this one is back.
     The method itself stays on. A switch between two methods of fcitx5's does not start it anew.
+  - `"isForgettingWords": true` in the same file has what fcitx5 learned removed: it ends (or is killed after
+    1 s), its folder of words goes, it starts again, and the compositor takes the word out of the file. That
+    and an account's first file are all that the compositor writes there.
   - After three ends within a minute it stays off until the person switches to it again.
   - Nothing is asked in the system's question (`src/questions.rs`), whatever its field says.
   - The menu bar is told of the list, which is on, and why the keys type plain letters all the same, and says

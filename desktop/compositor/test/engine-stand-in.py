@@ -17,6 +17,7 @@ import time
 
 HERE = os.path.dirname(os.path.abspath(sys.argv[0]))
 LINE = sys.argv[sys.argv.index("/line") - 1]
+WORDS = os.open(sys.argv[sys.argv.index("--bind") + 1], os.O_DIRECTORY)  # its folder, whatever becomes of its name
 CODES = {"y": "B", "b": "I", "u": "I", "i": "i", "t": "Q"}
 CALL, RETURN, SIGNAL = 1, 2, 4
 
@@ -24,6 +25,13 @@ CALL, RETURN, SIGNAL = 1, 2, 4
 def note(file, what):
     with open(f"{HERE}/{file}", "a") as f:
         f.write(json.dumps(what) + "\n")
+
+
+def learns(name):
+    try:
+        os.close(os.open(name, os.O_CREAT | os.O_WRONLY, 0o600, dir_fd=WORDS))
+    except FileNotFoundError:  # The folder is removed.
+        pass
 
 
 def how(what):
@@ -122,6 +130,11 @@ class Conn:
         got = self.socket.recv(1 << 16)
         if not got:
             time.sleep(0.03)  # fcitx5 writes down what it learned
+            learns("learned")
+            n = 0
+            while how("keys") == "stays":
+                n += 1
+                learns(f"learned-{n % 100}")
             note("ended", os.getpid())
             os._exit(0)  # as fcitx5 without its bus
         self.heard += got

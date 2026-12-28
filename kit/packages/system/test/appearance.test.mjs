@@ -59,11 +59,14 @@ test("the key for shortcuts: a word not understood is not set, and undefined goe
   t.after(stop);
   const end = Date.now() + 60_000;
   while (current(keyboard.settings).kind !== "value" && Date.now() < end) await sleep(10);
-  assert.deepEqual(current(keyboard.settings).value, { shortcutKey: undefined });
+  assert.deepEqual(current(keyboard.settings).value, { shortcutKey: undefined, methods: [], isForgettingWords: false });
   assert.deepEqual(await write(keyboard.settings, { shortcutKey: "control" }), { kind: "done" });
   assert.deepEqual(await write(keyboard.settings, { shortcutKey: undefined }), { kind: "done" });
+  assert.deepEqual(await write(keyboard.settings, { methods: [{ typing: "korean" }] }), { kind: "done" });
+  while (current(keyboard.settings).value.methods.length === 0 && Date.now() < end) await sleep(10);
+  assert.deepEqual(current(keyboard.settings).value, { shortcutKey: undefined, methods: [{ typing: "korean" }], isForgettingWords: false });
   const written = readFileSync(process.env.FAKE_HELPER_LOG, "utf8").split("\n").filter((line) => line.startsWith("keyboard write "));
-  assert.deepEqual(written, ['keyboard write {"shortcutKey":"control"}', 'keyboard write {"shortcutKey":null}']);
+  assert.deepEqual(written, ['keyboard write {"shortcutKey":"control"}', 'keyboard write {"shortcutKey":null}', 'keyboard write {"methods":[{"typing":"korean"}]}']);
   stop();
   while (!readFileSync(process.env.FAKE_HELPER_LOG, "utf8").includes("keyboard ended\n") && Date.now() < end) await sleep(10);
 });
