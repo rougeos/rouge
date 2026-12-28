@@ -410,9 +410,20 @@ def held(n):
             stack += n.get("nodes", []) + n.get("floating_nodes", [])
         return out
 
+    def on(title, *what):
+        subprocess.run(["swaymsg", f'[title="^{title}$"]', *what], check=True, capture_output=True, timeout=5)
+
     def focus(title):
-        subprocess.run(["swaymsg", f'[title="^{title}$"] focus'], check=True, capture_output=True, timeout=5)
+        on(title, "focus")
         time.sleep(0.5)
+
+    def apart():
+        """Side by side: one that lies under the other is neither drawn nor in the display's picture."""
+        for title, x in (("Main", 0), ("Other", 500)):
+            on(title, "resize set 400 300, move position", str(x), "60")
+        time.sleep(0.5)
+        main, other = (windows()[title] for title in ("Main", "Other"))
+        return main["x"] + main["width"] <= other["x"], (main, other)
 
     def look():
         """The field's window as the display shows it, the keyboard on the other: no caret. Not the app's own
@@ -431,6 +442,8 @@ def held(n):
         a.wait_first_frame(30)
         a.wait_sockets()
         wait_for(lambda: has("other", "field") and {"Main", "Other"} <= set(windows()))
+        side_by_side, rects = apart()
+        check("password.held.control-the-windows-are-side-by-side", side_by_side, rects)
         focus("Other")
         typed(SECRET)
         ok = wait_for(lambda: "filled" in (has("other", "field").get("states") or []))
