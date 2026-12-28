@@ -23,13 +23,14 @@
 //
 // A press on the empty ground between and after the items clears the selection, unless Shift or
 // Command is held, and gives the grid the focus.
-import { useCallback, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import type { Icon as IconData } from "@rouge-kit/icons";
 import { t, useLocale, type Text } from "@rouge-kit/intl";
 import { Image, native, TemplateList, when, type DecodedImage, type KeyDownEvent, type PressEvent } from "@rouge-kit/react";
 import { tiwi } from "@rouge-kit/style";
 import { Column } from "./column.tsx";
 import { CutTextTooltip } from "./cutTextTooltip.tsx";
+import { EmptyContent } from "./emptyContent.tsx";
 import { isDrawnIcon, type DrawnIcon } from "./drawn-icons.ts";
 import { DrawnIconPicture } from "./drawnIconPicture.tsx";
 import { FitCount } from "./fitCount.tsx";
@@ -143,6 +144,8 @@ export interface IconGridProps<T> {
   readonly look?: SelectionLook;
   /** Shown when there are no items. */
   readonly emptyText?: Text;
+  /** As the table's and the list's: shown in the place of `emptyText` when there are no items. */
+  readonly emptyContent?: ReactNode;
   /** As the table's: the grid takes the keyboard focus as it appears. */
   readonly shouldAutoFocus?: boolean;
   /** Keep this item in view, as the table's. */
@@ -379,7 +382,7 @@ const Empty = tiwi.text`
 export function IconGrid<T>(props: IconGridProps<T>) {
   const {
     label, items, itemKey, title, icon, isIconFilled = false, iconTone, picture, isDisabled, isOpenable, iconSize = 64, selectionMode = "multiple",
-    selected, defaultSelected, look: ownLook = "accent", emptyText = t`No Items`, shouldAutoFocus, reveal, contentKey,
+    selected, defaultSelected, look: ownLook = "accent", emptyText = t`No Items`, emptyContent, shouldAutoFocus, reveal, contentKey,
     forceState, className, testID = "grid", onSelectionChange, onOpen, onKeyDown, onItemsInView,
   } = props;
   const forced = useForced(forceState);
@@ -538,6 +541,8 @@ export function IconGrid<T>(props: IconGridProps<T>) {
   const namePadding = wrappingLabelStyle(m);
   const box = { w: iconSize, h: iconSize };
 
+  const hasEmptyContent = items.length === 0 && emptyContent != null && emptyContent !== false;
+
   return (
     <Frame
       ref={s.wrapRef}
@@ -550,14 +555,17 @@ export function IconGrid<T>(props: IconGridProps<T>) {
       focusable
       autoFocus={shouldAutoFocus}
       forceState={forced.forceState}
-      keys={GRID_KEYS}
+      // The controls of an empty grid keep their keys, as a list's.
+      keys={hasEmptyContent ? undefined : GRID_KEYS}
       onKeyDown={onKey}
       onFocus={() => s.setFocused(true)}
       onBlur={() => s.setFocused(false)}
     >
       <Across role="none"><FitCount width={WIDTHS[iconSize]} onChange={setFitting} /></Across>
       <Body ref={s.bodyRef} measure role="none" focusable={false} onPress={(e: PressEvent) => s.pressEmpty({ shift: e.shift, cmd: e.cmd, alt: e.alt })}>
-        {items.length === 0 ? (
+        {hasEmptyContent ? (
+          <EmptyContent holder={s.wrapRef}>{emptyContent}</EmptyContent>
+        ) : items.length === 0 ? (
           <EmptyLayout role="none"><Empty testID={`${testID}-empty`}>{emptyText}</Empty></EmptyLayout>
         ) : fitting === undefined ? undefined : (
           <CutNames isEnabled testID={testID}>
