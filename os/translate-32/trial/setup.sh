@@ -1,6 +1,6 @@
 #!/bin/bash
 # setup.sh WORK: a file tree of 32-bit programs of 2017 (Debian 9), and in it a free launcher (itch, MIT).
-# A trial, not for main: free software only, no account.
+# A trial, not for main: free software only, no account, nothing of it is kept.
 set -eu
 work=$1 here=$(cd "$(dirname "$0")" && pwd); old=$work/old; mkdir -p "$old" "$work/deb"
 DEBS_FROM=http://archive.debian.org/debian/ DEBS_DIST=stretch python3 "$here/debs.py" i386 "$old" bash coreutils findutils tar gzip xz-utils \
