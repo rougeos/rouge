@@ -5,6 +5,7 @@
 // is on a sixteenth of that tile: on whole pixels where the tile is 16, 48, 64 or 96, and at 40 on every
 // second line. For that the picture has to be a whole number of pixels too, so it is a little more than
 // the canvas: an eighth of the tile on each side, where 1024 of 832 is a whole number at none of them.
+// The grid and the parts it is put together from are those of a file's icon too (file-drawing.ts).
 import { folderColors, selectedFolderColors } from "./folder-colors.ts";
 
 //
@@ -43,12 +44,14 @@ export const PICTURE = 1.25;
 /** The largest tile that has the small drawing, in points. */
 export const SMALL_TILE = 20;
 
-const START = 96, END = 928, MIDDLE = 512;
-const CELL = (END - START) / 16;
+export const START = 96, END = 928, MIDDLE = 512;
+export const CELL = (END - START) / 16;
 /** The folder is 14 rows of the tile's 16 high. */
 const TOP = START + CELL, BOTTOM = END - CELL;
-/** The side under the front, the wall of a sign, and the light on an edge. */
-const SIDE = 28, WALL = 13, GLINT = 6;
+/** The wall of a sign, and the light on an edge. */
+export const WALL = 13, GLINT = 6;
+/** The side under the front. */
+const SIDE = 28;
 /** Where the front's face ends and its side begins, and the front's edge beside the tab. */
 const FOOT = BOTTOM - SIDE, LIP = TOP + 3 * CELL;
 
@@ -63,7 +66,7 @@ const SIGNS: Record<FolderKind, Sign> = {
 const N: Direction = [0, -1], E: Direction = [1, 0], S: Direction = [0, 1], W: Direction = [-1, 0];
 
 const SIDE_LENGTH = (END - START) * PICTURE, CORNER = MIDDLE - SIDE_LENGTH / 2;
-const WHOLE = `x="${CORNER}" y="${CORNER}" width="${SIDE_LENGTH}" height="${SIDE_LENGTH}"`;
+export const WHOLE = `x="${CORNER}" y="${CORNER}" width="${SIDE_LENGTH}" height="${SIDE_LENGTH}"`;
 
 //
 // Functions.
@@ -84,18 +87,22 @@ function front(down: number, inset: number): string {
   return `M${l} ${top + 100}${corner(l, top, 100, S, E)}H424C462 ${top} 482 ${top + 12} 502 ${top + 42}L546 ${top + 108}C567 ${top + 140} 588 ${lip} 628 ${lip}H${r - 96}${corner(r, lip, 96, W, S)}V${foot - 104}${corner(r, foot, 104, N, W)}H${l + 104}${corner(l, foot, 104, E, N)}Z`;
 }
 
-const mask = (id: string, inner: string) => `<mask id="${id}" maskUnits="userSpaceOnUse" maskContentUnits="userSpaceOnUse" ${WHOLE}>${inner}</mask>`;
+export const mask = (id: string, inner: string) => `<mask id="${id}" maskUnits="userSpaceOnUse" maskContentUnits="userSpaceOnUse" ${WHOLE}>${inner}</mask>`;
 
 /** All but the shape moved down: over the shape itself, that is its upper edge. */
 const edge = (id: string, d: string) => mask(id, `<rect ${WHOLE} fill="#fff"/><path d="${d}" transform="translate(0 ${GLINT})" fill="#000"/>`);
 
-const gradient = (id: string, from: number, to: number, stops: readonly (readonly [offset: number, color: string])[]) =>
+export const gradient = (id: string, from: number, to: number, stops: readonly (readonly [offset: number, color: string])[]) =>
   `<linearGradient id="${id}" gradientUnits="userSpaceOnUse" x1="${MIDDLE}" x2="${MIDDLE}" y1="${from}" y2="${to}">${stops.map(([offset, color]) => `<stop offset="${offset}" stop-color="${color}"/>`).join("")}</linearGradient>`;
 
-const blur = (id: string, down: number, deviation: number) =>
+export const blur = (id: string, down: number, deviation: number) =>
   `<filter id="${id}" filterUnits="userSpaceOnUse" x="32" y="32" width="960" height="960"><feGaussianBlur stdDeviation="${deviation}"/><feOffset dx="0" dy="${down}"/></filter>`;
 
-const clip = (id: string, d: string) => `<clipPath id="${id}"><path d="${d}"/></clipPath>`;
+export const clip = (id: string, d: string) => `<clipPath id="${id}"><path d="${d}"/></clipPath>`;
+
+/** The picture, from the definitions its parts refer to and the parts, back to front. */
+export const picture = (definitions: readonly string[], parts: readonly string[]) =>
+  `<svg xmlns="http://www.w3.org/2000/svg" width="${SIDE_LENGTH}" height="${SIDE_LENGTH}" viewBox="${CORNER} ${CORNER} ${SIDE_LENGTH} ${SIDE_LENGTH}"><defs>${definitions.join("")}</defs>${parts.join("")}</svg>`;
 
 export function folderSvg(drawing: FolderDrawing, accent: string): string {
   const { kind, isSmall, isOnAccent, hasBar } = drawing;
@@ -110,8 +117,7 @@ export function folderSvg(drawing: FolderDrawing, accent: string): string {
     `<path d="${kind && SIGNS[kind][isSmall ? "small" : "regular"]}" transform="translate(${MIDDLE} ${+(middle + down).toFixed(2)})" fill="none" stroke="${color}" stroke-width="${CELL}" stroke-linecap="${isSmall ? "square" : "round"}" stroke-linejoin="${isSmall ? "miter" : "round"}"/>`;
   const floor = (color: string) => `<rect ${WHOLE} fill="${color}" mask="url(#in-sign)"/>`;
 
-  return [
-    `<svg xmlns="http://www.w3.org/2000/svg" width="${SIDE_LENGTH}" height="${SIDE_LENGTH}" viewBox="${CORNER} ${CORNER} ${SIDE_LENGTH} ${SIDE_LENGTH}"><defs>`,
+  return picture([
     blur("ground-blur", 10, 12), blur("lip-blur", -5, 12),
     gradient("back", TOP + CELL, TOP + 5 * CELL, [[0, c.backTop], [1, c.backFoot]]),
     gradient("paper", TOP + 2 * CELL, LIP + 20, [[0, "#ffffff"], [1, c.paperFoot]]),
@@ -119,7 +125,7 @@ export function folderSvg(drawing: FolderDrawing, accent: string): string {
     edge("back-edge", back), edge("front-edge", cover), clip("in-back", back), clip("in-front", cover),
     kind ? mask("in-sign", sign(0, "#fff")) : "",
     kind && !isSmall ? mask("in-wall", sign(0, "#fff") + sign(WALL, "#000")) + gradient("floor", middle - 130, middle + 130, [[0, c.floorTop], [1, c.floorFoot]]) : "",
-    `</defs>`,
+  ], [
     `<path d="${back}${cover}${sole}" fill="#000" fill-opacity="0.3" filter="url(#ground-blur)"/>`,
     `<path d="${back}" fill="url(#back)"/><g clip-path="url(#in-back)"><rect ${WHOLE} fill="${isOnAccent ? c.backTop : c.front}" mask="url(#back-edge)"/></g>`,
     `<path d="${paper}" fill="url(#paper)"/>`,
@@ -129,6 +135,5 @@ export function folderSvg(drawing: FolderDrawing, accent: string): string {
     // At 16 a wall would be a quarter of a pixel and only gray the sign, so its floor is deeper instead.
     kind && isSmall ? floor(isOnAccent ? c.floorTop : c.side) : "",
     kind && !isSmall ? `${sign(GLINT, c.lower)}${floor("url(#floor)")}<rect ${WHOLE} fill="${c.wall}" mask="url(#in-wall)"/>` : "",
-    `</svg>`,
-  ].join("");
+  ]);
 }
