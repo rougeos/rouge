@@ -13,6 +13,7 @@
 import { followNetworkState, readBars, readName, readSecurity, type NetworkBars, type NetworkName, type NetworkSecurity, type NetworkState, type FollowedState } from "./networkState.ts";
 import { reread } from "./stateFile.ts";
 import { callService, followService, type ServiceMethod, type ServiceResult } from "./serviceCall.ts";
+import { callFailureOf, wordOf } from "./serviceEnd.ts";
 import { fieldsOf, listOf, textOf, truthOf } from "./serviceRead.ts";
 import type { OwnSource } from "./sources.ts";
 
@@ -130,26 +131,9 @@ const NOT_JOINED: Readonly<Record<string, NotJoinedReason>> = {
   timed_out: "timedOut", replaced: "replaced", interrupted: "interrupted",
 };
 
-const wordOf = <T extends string>(words: Readonly<Record<string, T>>, word: unknown): T | "other" =>
-  typeof word === "string" && Object.hasOwn(words, word) ? words[word] : "other";
-
 function failureOf(result: Exclude<ServiceResult<unknown>, { readonly kind: "done" }>): NetworkFailure | Extract<JoinResult, { kind: "notJoined" }> {
-  switch (result.kind) {
-    case "notSent":
-      if (result.reason === "notAllowed") return { kind: "refused", reason: "notAllowed" };
-      return { kind: "unavailable", reason: result.reason === "noService" || result.reason === "busy" ? result.reason : "notSent" };
-    case "unknown":
-      return { kind: "notKnown" };
-    default: {
-      const { error, parameters } = result;
-      if (error === `${NAME}.NotJoined`) return { kind: "notJoined", reason: wordOf(NOT_JOINED, parameters.reason) };
-      if (error === `${NAME}.Refused`) return { kind: "refused", reason: wordOf(REFUSED, parameters.reason) };
-      if (error === `${NAME}.Unavailable`) return { kind: "unavailable", reason: wordOf(UNAVAILABLE, parameters.reason) };
-      // Not a call it takes: nothing was done.
-      if (error === `${NAME}.BadRequest` || error.startsWith("org.varlink.service.")) return { kind: "refused", reason: "other" };
-      return { kind: "notKnown" };
-    }
-  }
+  if (result.kind === "failed" && result.error === `${NAME}.NotJoined`) return { kind: "notJoined", reason: wordOf(NOT_JOINED, result.parameters.reason) };
+  return callFailureOf(result, NAME, REFUSED, UNAVAILABLE);
 }
 
 function readSeen(v: unknown): SeenNetwork {
