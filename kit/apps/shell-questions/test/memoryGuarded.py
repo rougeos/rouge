@@ -22,9 +22,9 @@ KIT = os.path.abspath(os.path.join(HERE, "..", "..", ".."))
 for folder in ((KIT, "tests", "lib"), (KIT, "packages", "components", "test"), (KIT, "apps", "shell-launcher", "test"), (KIT, "..", "desktop", "compositor", "test", "steps")):
     sys.path.insert(0, os.path.join(*folder))
 from checks import check, failures  # noqa: E402
-from painter import COMPOSITOR, near, pixel, wait_for  # noqa: E402
+from painter import COMPOSITOR, ask, near, pixel, png_rows, wait_for  # noqa: E402
 from paused import Guard  # noqa: E402
-from launcher import BUNDLE, SCREEN, Desktop, ask_ok  # noqa: E402
+from launcher import BUNDLE, HELPER, HELPERS, SCREEN, Desktop, ask_ok  # noqa: E402
 
 SPACE = 57
 SIZE = (672, 640)
@@ -35,7 +35,7 @@ DRAW, MAIL = "org.example.Draw", "org.example.Mail"
 UNITS = ((11, "app-org.example.Mail-1.scope", MAIL, 900 * MIB), (12, "app-org.example.Draw-1.scope", DRAW, 700 * MIB), (13, "app-org.example.Draw-2.scope", DRAW, 500 * MIB))
 END, GO_ON = "com.rougeos.MemoryGuard.End", "com.rougeos.MemoryGuard.Resume"
 # A place on the bare desktop, and one inside the dialog wherever its height ends.
-OUTSIDE, INSIDE = (40, SCREEN[1] - 40), (SCREEN[0] // 2, SCREEN[1] // 2 - 24)
+OUTSIDE, INSIDE = (40, 90), (SCREEN[0] // 2, SCREEN[1] // 2 - 24)
 
 
 class Guarded:
@@ -57,8 +57,12 @@ class Guarded:
         """The question is drawn, and the screen is dimmed for it."""
         return bool(wait_for(lambda: self.question() and self.dims(), 10, 0.02))
 
+    def outside(self):
+        """The bare desktop's color, of a picture read no further than there."""
+        return pixel(png_rows(ask(self.d.ctl, {"cmd": "picture"})["png"], OUTSIDE[1] + 1), *OUTSIDE)
+
     def dims(self):
-        return not near(pixel(self.d.picture(), *OUTSIDE), self.plain, 8)
+        return not near(self.outside(), self.plain, 8)
 
     def press(self, id):
         x, y, w, h = self.d.node(id)["bounds"]
@@ -74,11 +78,11 @@ def the_whole_way():
     g = Guarded()
     d, guard = g.d, g.guard
     try:
-        up = bool(wait_for(lambda: d.node("menu-bar-clock"), 30)) and bool(d.is_ready()) and bool(guard.watched(10))
-        check("memory-guarded.the-piece-names-its-surface", up and "memory = com.rougeos.Shell.memory" in d.piece, {"up": up, "piece": d.piece[1:]})
+        up = {"menu bar": bool(wait_for(lambda: d.node("menu-bar-clock"), 30)), "launcher": bool(d.is_ready()), "guard": bool(guard.watched(10))}
+        check("memory-guarded.the-piece-names-its-surface", all(up.values()) and "memory = com.rougeos.Shell.memory" in d.piece, {**up, "piece": d.piece[1:]})
         guard.tell()
         time.sleep(0.5)
-        g.plain = pixel(d.picture(), *OUTSIDE)
+        g.plain = g.outside()
 
         # Each picture of the screen from the guard's word on, five times over.
         bare, times = 0, []
@@ -99,7 +103,8 @@ def the_whole_way():
         check("memory-guarded.dimmed-only-with-the-question", len(times) == 5 and bare == 0, {"dimmed without it": bare, "ms to the first picture with it": times})
 
         guard.tell(*UNITS, enough=False)
-        seen = g.is_seen()
+        # (It has the keyboard from when it is seen, and the check reads that sooner than a picture.)
+        seen = bool(wait_for(lambda: "focused" in ((d.node("memory-question-confirm") or {}).get("states") or []), 10, 0.01))
         g.press("memory-question-confirm")
         early = guard.orders(within=1)
         time.sleep(0.6)
@@ -110,7 +115,7 @@ def the_whole_way():
         check("memory-guarded.force-quit-ends-every-unit-of-the-app", ends == [(END, 12), (END, 13)], {"calls": ends})
         ending = bool(wait_for(lambda: "disabled" in ((d.node("memory-end-app " + DRAW) or {}).get("states") or []), 3))
         guard.tell(UNITS[0], enough=True)
-        gone = bool(wait_for(lambda: d.node("memory-app-app " + DRAW) is None, 3))
+        gone = bool(wait_for(lambda: d.node(f"memory-app-app {DRAW}-label") is None, 3))
         check("memory-guarded.it-says-that-the-app-ends", ending and gone and g.question() is not None, {"ending": ending, "gone": gone})
 
         ask_ok(d.ctl, {"cmd": "lock"})
@@ -141,6 +146,8 @@ def main():
             check("memory-guarded.compositor", False, f"no compositor at {os.path.relpath(COMPOSITOR, KIT)}, and this run must have one (arm64 in the workflow)")
         else:
             print(f"UNJUDGED memory-guarded: SKIPPED, no compositor at {os.path.relpath(COMPOSITOR, KIT)} (KIT_COMPOSITOR)", flush=True)
+    elif HELPER is None:
+        check("memory-guarded.system-helper", False, "no system helper, so no app has a name: none at " + ", ".join(HELPERS))
     else:
         the_whole_way()
     print(f"{len(failures)} failures", flush=True)
