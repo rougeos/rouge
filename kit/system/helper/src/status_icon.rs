@@ -115,8 +115,7 @@ impl Icon<'_> {
 
     /// The app's answer for one property; `None` for one it does not have, or one longer than `most`.
     async fn property(&self, property: &str, most: usize) -> Result<Option<Body>, NotThere> {
-        let ask = self.conn.call_method(Some(self.name), self.path, Some(PROPERTIES), "Get", &(INTERFACE, property));
-        match ask.await {
+        match self.conn.call_method(Some(self.name), self.path, Some(PROPERTIES), "Get", &(INTERFACE, property)).await {
             Ok(reply) => Ok(Some(reply.body()).filter(|body| body.len() <= most)),
             Err(zbus::Error::MethodError(error, ..)) if !is_not_there(&error) => Ok(None),
             Err(_) => Err(NotThere),
