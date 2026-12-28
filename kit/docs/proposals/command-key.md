@@ -177,12 +177,15 @@ set by our probe. American layout; "all three" is copy, cut and paste.
   convention it deletes for good.
 - **A page with its own handler** listens for Control, since the platform it reads says Linux. So
   Control is what reaches it.
-- **A Russian layout alone:** Control-C and Control-A do nothing in GTK, Qt and Firefox, and type a
-  letter in Konsole, also when Control itself is pressed. Chromium copies. Our own apps go by the
-  key's place (T1797), and this is a task of its own (T2376): those programs read the keyboard's layout
-  themselves, so the repair is a second, Latin layout in the keymap that they get, and it belongs with
-  having several layouts.
-- **Not tried:** X11 apps were left out of the trial; VS Code; a real keyboard.
+- **A Russian layout alone:** Control-C and Control-A did nothing in GTK, Qt and Firefox, and typed a
+  letter in Konsole, also when Control itself was pressed. Chromium copied. Our own apps go by the
+  key's place (T1797).
+  - Those programs read the keyboard's layout themselves, so the keymap that they get has the American
+    layout too (T2376; `src/layout.rs`), for each layout without Latin letters. With it all of the table's
+    programs do with a Russian layout what they do with the American one, and what is typed is Russian.
+  - The American one is the first of the two. With the person's first, foot found no shortcut: its
+    Control-Shift-C interrupted the program that ran.
+- **Not tried:** VS Code; a real keyboard.
 
 ### What the app sees of the keys held
 
