@@ -154,15 +154,20 @@ def on_linux(folder):
             print("UNJUDGED app-size: SKIPPED, no compositor (KIT_COMPOSITOR)", flush=True)
         return
     os.environ["ROUGE_COMPOSITOR_TEST_INPUT"] = "1"
-    session = Session(folder, 1)
-    try:
-        if not session.started():
-            check("app-size.compositor", False, {"log": open(session.log_path, errors="replace").read()[-1500:]})
-            return
-        dialog(folder, session)
-        maximized(folder, session)
-    finally:
-        session.stop()
+    # Each in a compositor of its own: nothing one leaves is the other's.
+    for part in (dialog, maximized):
+        own = os.path.join(folder, part.__name__)
+        os.mkdir(own)
+        session = Session(own, 1)
+        try:
+            if not session.started():
+                check("app-size.compositor", False, {"log": open(session.log_path, errors="replace").read()[-1500:]})
+                return
+            part(folder, session)
+        except RuntimeError as error:
+            check(f"app-size.{part.__name__}", False, {"error": str(error)[-300:], "compositor": open(session.log_path, errors="replace").read()[-1200:]})
+        finally:
+            session.stop()
 
 
 def app_of(folder, session, name, env):
@@ -237,7 +242,14 @@ def dialog(folder, session):
             x, y, fw, fh = frame()
             keys("press")
             at = (x + fw - 3, y + fh - 3)
-            ctl(cmd="test_drag", x=at[0], y=at[1], to_x=at[0] + by[0], to_y=at[1] + by[1])
+            old = w.size()
+            ctl(cmd="test_button", x=at[0], y=at[1], state="press")
+            ctl(cmd="test_motion", x=at[0] + by[0] // 2, y=at[1] + by[1] // 2)
+            # The app has to have seen the edge held before it is let go.
+            wait_for(lambda: w.size() != old, 5)
+            ctl(cmd="test_motion", x=at[0] + by[0], y=at[1] + by[1])
+            wait_for(lambda: w.size() == (fw + by[0], fh + by[1]), 5)
+            ctl(cmd="test_button", x=at[0] + by[0], y=at[1] + by[1], state="release")
             keys("release")
 
         check("app-size.untold", w.told() == [], {"told": w.told()})
