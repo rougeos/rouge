@@ -50,8 +50,8 @@ type Note (code: string, names: [string]string, sentence: string)
 # What to show before the last question (InstallPlan.warnings); it stops nothing:
 #   little_room (size_bytes, left_bytes, suggested_bytes): the disk is smaller
 #     than suggested (100 GB: 100000000000). left_bytes is about what is left for
-#     the person's own files once the system, its next version and the core apps
-#     are there.
+#     the person's own files once the system, its next version, the core apps and
+#     InstallPlan.swap_bytes are there.
 # Why a call failed:
 #   cannot_check (): the computer or the disk could not be checked.
 #   source (): the system on the stick cannot be read (Plan; and Watch, where

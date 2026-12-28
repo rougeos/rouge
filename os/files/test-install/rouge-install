@@ -1073,12 +1073,13 @@ def swap_for(memory, disk):
     return size if MIN_BYTES + size <= disk else 0
 
 
-def little_room(size):
+def little_room(size, swap):
     """What a person is told before the last question where our system gets
-    less than 100 GB, a whole disk or a part of one; it stops nothing (D463)."""
+    less than 100 GB, a whole disk or a part of one; it stops nothing (D463).
+    swap: the bytes of it that go to a swap partition."""
     if size >= ROOMY_BYTES:
         return None
-    left = max(0, size - SYSTEM_TAKES)
+    left = max(0, size - swap - SYSTEM_TAKES)
     return Why("little_room", f"This is less than {ROOMY_BYTES // 10 ** 9} GB: about {left // 10 ** 9} GB are left for your own files "
                               "once the system, its next version and its apps are there. It works, and fills up sooner.",
                size_bytes=size, left_bytes=left, suggested_bytes=ROOMY_BYTES)
@@ -2068,7 +2069,7 @@ def show(t, image, follow, keys, swap=0):
     print(f"  the installed machine follows: {follow}")
     if keys:
         print(f"  SSH public keys for its root and dev: {len(keys)}")
-    little = little_room(given["root"]["size"] + ESP_BYTES if given else t["size"])
+    little = little_room(given["root"]["size"] + ESP_BYTES if given else t["size"], swap)
     if little:
         print(f"  NOTE:     {little}")
     print()

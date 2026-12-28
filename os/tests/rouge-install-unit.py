@@ -1529,9 +1529,10 @@ def question(listed=LISTED, **facts):
 
 t, text = question(swap={})
 check("the question says that little room is left (D463)", "NOTE:     This is less than 100 GB: about 4 GB are left" in text, text)
-for size, want in ((64 * 10 ** 9, "43"), (99 * 10 ** 9, "78"), (100 * 10 ** 9, None), (20 * 10 ** 9, "0")):
-    why = ri.little_room(size)
-    check(f"  a disk of {size // 10 ** 9} GB: {want}", (why and why.code) == (want and "little_room")
+for size, swap, want in ((64 * 10 ** 9, 0, "43"), (64 * 10 ** 9, 16 << 30, "25"), (99 * 10 ** 9, 0, "78"),
+                         (100 * 10 ** 9, 0, None), (20 * 10 ** 9, 0, "0")):
+    why = ri.little_room(size, swap)
+    check(f"  a disk of {size // 10 ** 9} GB with {swap >> 30} GiB of swap: {want}", (why and why.code) == (want and "little_room")
           and (not want or f"about {want} GB are left" in why and why.names["size_bytes"] == str(size)), why)
 check("the question names each partition, by name and id", all(w in text for w in (
     "/dev/sdb6", R_ID, "/dev/sdb1", E_ID, "/dev/sdb7", S_ID, "leaves the rest", "its files stay", "nothing is written to it"))

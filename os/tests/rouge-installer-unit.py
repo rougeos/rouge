@@ -410,6 +410,11 @@ for size, want in ((64 * 10 ** 9, 43 * 10 ** 9), (100 * 10 ** 9 - 512, 79 * 10 *
     check(f"little room on {size} bytes: {want}", [(n["code"], n["names"]) for n in got] == ([] if want is None else [
         ("little_room", {"size_bytes": str(size), "left_bytes": str(want), "suggested_bytes": "100000000000"})]), got)
     disks["sdb"]["size"] = kept_size
+kept_swap, ri.swap_for = ri.swap_for, lambda memory, size: 16 << 30
+got = call(address, "Plan", {"disk": 7})["parameters"]["plan"]
+ri.swap_for = kept_swap
+check("  the plan's swap is not left for a person", got["swap_bytes"] == 16 << 30 and int(got["warnings"][0]["names"]["left_bytes"])
+      == disks["sdb"]["size"] - (16 << 30) - 21 * 10 ** 9, got)
 
 # The plan's swap: from the computer's memory and the disk's size, and the run
 # is told the same.
