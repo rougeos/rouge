@@ -71,15 +71,16 @@ const Caption = tiwi.text`
   text-xs
 `;
 
+// A control of equal segments takes the width of the column it is in.
 const Wide = tiwi.view`
   flex
-  flex-row
+  flex-col
   w-100
 `;
 
 const Fill = tiwi.view`
   flex
-  flex-row
+  flex-col
   w-full
 `;
 
