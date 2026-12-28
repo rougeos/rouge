@@ -2,29 +2,20 @@
 // typed in one go. It goes at a press elsewhere, with what was typed. While it waits for the answer
 // its button says so, and Escape gives the join up.
 import type { FC } from "react";
-import { Button, PasswordInput, Popover, Switch, Text } from "@rouge-kit/components";
+import { Button, PasswordInput, Popover, Text } from "@rouge-kit/components";
 import { t, Tr } from "@rouge-kit/intl";
-import type { Password } from "@rouge-kit/react";
 import { tiwi } from "@rouge-kit/style";
+import type { WifiQuestion } from "./useWifi.ts";
 
 //
 // Props.
 //
 
 interface WifiPasswordProps {
-  /** The network's, as it is shown. */
-  readonly name: string;
-  readonly password: Password;
+  readonly question: WifiQuestion;
   /** The key (test id) of the element it opens from. */
   readonly anchor: string;
-  readonly isJoining: boolean;
-  /** The last try's password was not the network's. */
-  readonly isWrong: boolean;
-  /** For the design round alone: with a switch that shows what is typed, or without. */
-  readonly hasShowSwitch: boolean;
   readonly testID: string;
-  readonly onJoin: () => void;
-  readonly onCancel: () => void;
 }
 
 //
@@ -42,13 +33,6 @@ const Title = tiwi(Text)`
   font-semibold
 `;
 
-const Show = tiwi.view`
-  flex
-  flex-row
-  items-center
-  justify-between
-`;
-
 const Buttons = tiwi.view`
   flex
   flex-row
@@ -62,11 +46,12 @@ const Buttons = tiwi.view`
 //
 
 export const WifiPassword: FC<WifiPasswordProps> = props => {
-  const { name, password, anchor, isJoining, isWrong, hasShowSwitch, testID, onJoin, onCancel } = props;
+  const { question, anchor, testID } = props;
+  const { name, password, isJoining, isWrong, join, cancel } = question;
   const isReady = !password.isEmpty && !isJoining;
 
   return (
-    <Popover label={t`Wi-Fi Password`} anchor={anchor} align="end" testID={testID} onClose={onCancel}>
+    <Popover label={t`Wi-Fi Password`} anchor={anchor} align="end" testID={testID} onClose={isJoining ? () => undefined : cancel}>
       <Form>
         <Title $size="sm"><Tr>Password for “{name}”</Tr></Title>
         <PasswordInput
@@ -74,22 +59,15 @@ export const WifiPassword: FC<WifiPasswordProps> = props => {
           password={password}
           placeholder={t`Password`}
           isInvalid={isWrong}
-          isDisabled={isJoining}
           shouldAutoFocus
           testID={`${testID}-field`}
-          onSubmit={isReady ? onJoin : undefined}
-          onCancel={onCancel}
+          onSubmit={isReady ? join : undefined}
+          onCancel={cancel}
         />
         {isWrong ? <Text $tone="danger"><Tr>The password is wrong.</Tr></Text> : undefined}
-        {hasShowSwitch ? (
-          <Show>
-            <Text><Tr>Show Password</Tr></Text>
-            <Switch label={t`Show Password`} />
-          </Show>
-        ) : undefined}
         <Buttons>
-          <Button onPress={onCancel}><Tr>Cancel</Tr></Button>
-          <Button variant="primary" isDisabled={!isReady} onPress={onJoin}>{isJoining ? t.string`Joining…` : t.string`Join`}</Button>
+          <Button onPress={cancel}><Tr>Cancel</Tr></Button>
+          <Button variant="primary" isDisabled={!isReady} onPress={join}>{isJoining ? t.string`Joining…` : t.string`Join`}</Button>
         </Buttons>
       </Form>
     </Popover>

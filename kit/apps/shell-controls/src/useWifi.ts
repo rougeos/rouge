@@ -2,10 +2,10 @@
 // controller of both (kit/docs/app-structure.md). The networks near by are asked for only while the
 // menu of the one that calls this is open.
 import { useCallback, useRef, useState } from "react";
-import { controller } from "@rouge-kit/react";
+import { controller, usePassword, type Password } from "@rouge-kit/react";
 import { tellJoinFailed } from "@rouge-kit/shell-notices";
 import { network, useNearbyNetworks, useSystemValue, type NotJoinedReason } from "@rouge-kit/system";
-import { looksAround, wifiRows, wifiShown, type WifiRow, type WifiShown } from "./wifiModel.ts";
+import { looksAround, needsPassword, wifiRows, wifiShown, type WifiRow, type WifiShown } from "./wifiModel.ts";
 
 //
 // Types.
@@ -15,6 +15,19 @@ import { looksAround, wifiRows, wifiShown, type WifiRow, type WifiShown } from "
 export type WifiFailure =
   | { readonly kind: "join"; readonly name: string }
   | { readonly kind: "switch"; readonly isOn: boolean };
+
+/** A network's password, asked for. */
+export interface WifiQuestion {
+  /** The network's, as it is shown. */
+  readonly name: string;
+  readonly password: Password;
+  readonly isJoining: boolean;
+  /** The last try's password was not the network's. */
+  readonly isWrong: boolean;
+  readonly join: () => void;
+  /** Closes the question, and gives up a join that is under way. */
+  readonly cancel: () => void;
+}
 
 export interface WifiController {
   readonly shown: WifiShown;
@@ -26,8 +39,15 @@ export interface WifiController {
   /** Wi-Fi is being turned on or off, or a network joined. */
   readonly isBusy: boolean;
   readonly failure: WifiFailure | undefined;
+  readonly question: WifiQuestion | undefined;
   readonly setOn: (isOn: boolean) => void;
   readonly join: (row: WifiRow) => void;
+}
+
+interface Asked {
+  readonly row: WifiRow;
+  readonly isJoining: boolean;
+  readonly isWrong: boolean;
 }
 
 //
@@ -59,10 +79,19 @@ export const useWifi = controller(function useWifi(isMenuOpen: boolean): WifiCon
 
   const [failure, setFailure] = useState<WifiFailure | undefined>(undefined);
   const latest = useRef(0);
+  const password = usePassword();
+  const [question, setQuestion] = useState<Asked | undefined>(undefined);
+
+  const fail = useCallback((row: WifiRow) => {
+    setFailure({ kind: "join", name: row.name.text });
+    // The menu is closed by now.
+    tellJoinFailed(row.name.text);
+  }, []);
 
   const setOn = useCallback((isOn: boolean) => {
     const press = ++latest.current;
     setFailure(undefined);
+    setQuestion(undefined);
     setAsked(isOn);
     void network.setWifi(isOn).then((result) => {
       if (press !== latest.current) return;
@@ -77,16 +106,45 @@ export const useWifi = controller(function useWifi(isMenuOpen: boolean): WifiCon
     const press = ++latest.current;
     setFailure(undefined);
     setAsked(undefined);
+    setQuestion(needsPassword(row) ? { row, isJoining: false, isWrong: false } : undefined);
+    if (needsPassword(row)) {
+      // What was typed for another network is not this one's.
+      password.clear();
+      return;
+    }
     void network.join(row).then((result) => {
       if (press !== latest.current) return;
       const isFailed = result.kind === "refused" || result.kind === "unavailable"
         || (result.kind === "notJoined" && !SILENT.includes(result.reason));
-      if (!isFailed) return;
-      setFailure({ kind: "join", name: row.name.text });
-      // The menu is closed by now.
-      tellJoinFailed(row.name.text);
+      if (isFailed) fail(row);
     });
-  }, []);
+  }, [fail, password]);
+
+  const joinAsked = () => {
+    if (!question || question.isJoining || password.isEmpty) return;
+    const { row } = question;
+    const press = ++latest.current;
+    setFailure(undefined);
+    setQuestion({ row, isJoining: true, isWrong: false });
+    void network.joinWithPassword(row, password).then((result) => {
+      if (press !== latest.current) return;
+      const isWrong = result.kind === "notJoined" && result.reason === "wrongPassword";
+      if (isWrong || result.kind === "needsPassword") {
+        setQuestion({ row, isJoining: false, isWrong });
+        password.focus();
+        return;
+      }
+      setQuestion(undefined);
+      // Not known: the state says what is so.
+      if (result.kind !== "done" && result.kind !== "notKnown" && !(result.kind === "notJoined" && SILENT.includes(result.reason))) fail(row);
+    });
+  };
+
+  const cancel = () => {
+    latest.current += 1;
+    if (question?.isJoining) void network.leave();
+    setQuestion(undefined);
+  };
 
   return {
     shown: wifiShown(read, wasThere.current),
@@ -94,6 +152,14 @@ export const useWifi = controller(function useWifi(isMenuOpen: boolean): WifiCon
     rows: shownRows.current,
     isBusy: asked !== undefined || wifi?.joining !== undefined,
     failure,
+    question: question && {
+      name: question.row.name.text,
+      password,
+      isJoining: question.isJoining,
+      isWrong: question.isWrong,
+      join: joinAsked,
+      cancel,
+    },
     setOn,
     join,
   };

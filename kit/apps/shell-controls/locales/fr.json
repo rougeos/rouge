@@ -34,7 +34,7 @@
         "src/darkModeTile.tsx:32",
         "src/doNotDisturbTile.tsx:30",
         "src/keepAwakeTile.tsx:56",
-        "src/wifiTile.tsx:38"
+        "src/wifiTile.tsx:39"
       ],
       "state": "draft",
       "translation": "Désactivé"
@@ -307,7 +307,7 @@
       "source": "Sign In Required",
       "where": [
         "src/wifiMenu.ts:41",
-        "src/wifiTile.tsx:42"
+        "src/wifiTile.tsx:43"
       ],
       "state": "draft",
       "translation": "Connexion requise"
@@ -316,15 +316,72 @@
       "source": "Wi-Fi",
       "where": [
         "src/wifiMenu.ts:44",
-        "src/wifiTile.tsx:47"
+        "src/wifiTile.tsx:49"
       ],
       "state": "draft",
       "translation": "Wi-Fi"
     },
+    "3c5NVJp3": {
+      "source": "Wi-Fi Password",
+      "where": [
+        "src/wifiPassword.tsx:54"
+      ],
+      "state": "draft",
+      "translation": "Mot de passe Wi-Fi"
+    },
+    "xHbgoN6o": {
+      "source": "Password for “{$name}”",
+      "where": [
+        "src/wifiPassword.tsx:56"
+      ],
+      "state": "draft",
+      "translation": "Mot de passe de « {$name} »"
+    },
+    "8ZsakTZc": {
+      "source": "Password",
+      "where": [
+        "src/wifiPassword.tsx:58",
+        "src/wifiPassword.tsx:60"
+      ],
+      "state": "draft",
+      "translation": "Mot de passe"
+    },
+    "uEEHCrcM": {
+      "source": "The password is wrong.",
+      "where": [
+        "src/wifiPassword.tsx:67"
+      ],
+      "state": "draft",
+      "translation": "Le mot de passe est incorrect."
+    },
+    "dEgA5A3C": {
+      "source": "Cancel",
+      "where": [
+        "src/wifiPassword.tsx:69"
+      ],
+      "state": "draft",
+      "translation": "Annuler"
+    },
+    "t8Lc2Xqq": {
+      "source": "Joining…",
+      "where": [
+        "src/wifiPassword.tsx:70"
+      ],
+      "state": "draft",
+      "translation": "Connexion…"
+    },
+    "0wdd7XGK": {
+      "source": "Join",
+      "where": [
+        "src/wifiPassword.tsx:70"
+      ],
+      "state": "draft",
+      "translation": "Rejoindre"
+    },
     "wFXhCE7J": {
       "source": "Not Available",
       "where": [
-        "src/wifiTile.tsx:36"
+        "src/wifiTile.tsx:37"
       ],
       "state": "draft",
       "translation": "Indisponible"
@@ -332,7 +389,7 @@
     "LbA4S7T-": {
       "source": "Off by a Switch",
       "where": [
-        "src/wifiTile.tsx:37"
+        "src/wifiTile.tsx:38"
       ],
       "state": "draft",
       "translation": "Coupé par un interrupteur"
@@ -340,7 +397,7 @@
     "Pf3Hup2m": {
       "source": "Turning On…",
       "where": [
-        "src/wifiTile.tsx:38"
+        "src/wifiTile.tsx:39"
       ],
       "state": "draft",
       "translation": "Activation…"
@@ -348,7 +405,7 @@
     "JrFTcrSk": {
       "source": "Connecting…",
       "where": [
-        "src/wifiTile.tsx:39"
+        "src/wifiTile.tsx:40"
       ],
       "state": "draft",
       "translation": "Connexion…"
@@ -356,7 +413,7 @@
     "KnidLU7G": {
       "source": "Not Connected",
       "where": [
-        "src/wifiTile.tsx:40"
+        "src/wifiTile.tsx:41"
       ],
       "state": "draft",
       "translation": "Non connecté"
@@ -364,7 +421,7 @@
     "sjGern1m": {
       "source": "No Internet",
       "where": [
-        "src/wifiTile.tsx:41"
+        "src/wifiTile.tsx:42"
       ],
       "state": "draft",
       "translation": "Pas d’Internet"
@@ -372,7 +429,7 @@
     "OG6ZtAL2": {
       "source": "Wi-Fi Options",
       "where": [
-        "src/wifiTile.tsx:52"
+        "src/wifiTile.tsx:54"
       ],
       "state": "draft",
       "translation": "Options Wi-Fi"
