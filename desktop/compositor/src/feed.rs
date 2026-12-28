@@ -1615,6 +1615,11 @@ mod tests {
         for bad in [&br#"{"area":"in"}"#[..], br#"{"area":"in","end":0}"#, br#"{"motion":"none"}"#, br#"{"motion":true}"#, br#"{"motion":"full","area":"back"}"#] {
             assert_eq!(heard(&[bad, b"\n"].concat(), CHUNK), (0, Err(NOT_KNOWN)));
         }
+        // The dock's word.
+        assert_eq!(heard(b"{\"bring\":3}\n", CHUNK), (1, Ok(())));
+        for bad in [&br#"{"bring":-3}"#[..], br#"{"bring":"3"}"#, br#"{"bring":3,"close":3}"#, br#"{"close":3}"#] {
+            assert_eq!(heard(&[bad, b"\n"].concat(), CHUNK), (0, Err(NOT_KNOWN)));
+        }
         // The longest line, and one byte more, with and without its end.
         let long = |len: usize| [&stop[..], &vec![b' '; len - stop.len()]].concat();
         for n in [1, 100, CHUNK] {
@@ -1626,13 +1631,13 @@ mod tests {
 
     #[test]
     fn only_the_piece_that_may_say_a_word_is_heard_on_it() {
-        // T1516, and T1731.
-        for (may_lock, area) in [(true, true), (false, true), (true, false)] {
-            for (line, is_its) in [(&b"{\"lock\":\"now\"}\n"[..], may_lock), (b"{\"area\":\"back\"}\n", area), (b"{\"motion\":\"full\"}\n", area)] {
+        // T1516, T1731, and T2390.
+        for (may_lock, area, dock) in [(true, true, true), (false, true, true), (true, false, true), (true, true, false)] {
+            for (line, is_its) in [(&b"{\"lock\":\"now\"}\n"[..], may_lock), (b"{\"area\":\"back\"}\n", area), (b"{\"motion\":\"full\"}\n", area), (b"{\"bring\":3}\n", dock)] {
                 let (stream, theirs) = pair(true).unwrap();
                 UnixStream::from(theirs).write_all(&[b"{\"apps\":\"ask\"}\n", line].concat()).unwrap();
                 let queue = Queue::new(String::new());
-                let mut c = Conn { stream, queue, watch: None, generation: 0, keys: true, awake: true, apps: true, restores: true, may_lock, ends: true, launcher: true, switcher: true, area, questions: true, is_heard: true, heard: Vec::new(), is_current: false, unread_since: None };
+                let mut c = Conn { stream, queue, watch: None, generation: 0, keys: true, awake: true, apps: true, restores: true, may_lock, ends: true, launcher: true, switcher: true, dock, area, questions: true, is_heard: true, heard: Vec::new(), is_current: false, unread_since: None };
                 assert_eq!(c.hear().map(|said| said.len()), if is_its { Ok(2) } else { Err(NOT_KNOWN) });
             }
         }
