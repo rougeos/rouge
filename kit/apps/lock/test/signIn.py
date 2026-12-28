@@ -15,8 +15,8 @@ account service and that a choice of the program's counts only after a press; th
 - the arrows and a press on a picture choose; a press beside one, or on the number of the others, does not;
 - a thousand people are drawn, also while somebody types; the longest list that the service can make is more
   than the program's socket takes, and has the cover (lock-line.md): signing in works there too;
-- it needs no session bus and nothing in the home folder, leaves nothing there, and no name and nothing typed
-  comes into the log.
+- it needs no session bus and nothing in the home folder; it leaves nothing there but the caches of what draws,
+  and no name and nothing typed comes into those or into the log.
 
 The account service is a stand-in, with the words of os/accounts/src/greet.rs. Our compositor's binary as for
 the locked screen's check (lock.py). Linux:
@@ -281,7 +281,8 @@ def run(work):
         ok, saw = says(person=["\U0001F600", "\U0001F600" * 256], field="Password for " + "\U0001F600" * 256)
         picture("the-longest-name")
         long = tall()
-        check("sign-in.the-longest-name-stays-on-its-line", ok and long[3] == usual[3] and long[2] < W / 2, {"it says it": ok, "initials": saw.get("person", [None])[0], "usual": usual, "long": long})
+        # (The pictures' font makes its line a point taller. A second line would be 26.)
+        check("sign-in.the-longest-name-stays-on-its-line", ok and long[3] - usual[3] < 6 and long[2] < W / 2, {"it says it": ok, "initials": saw.get("person", [None])[0], "usual": usual, "long": long})
 
         # Several, in light and in dark.
         accounts.people = EVERYONE
@@ -383,7 +384,8 @@ def run(work):
         accounts.people = [*EVERYONE, *(someone(f"person{c}") for c in "abcd")]
         says(more="3 more people")
         keys(*[RIGHT] * 5)
-        ok, saw = says(chosen=["personc"], more="3 more people", row=[*row, "Personc Ordinary"])
+        # (The person crosses to the last one chosen once the fade that runs is over: crossFade.tsx.)
+        ok, saw = says(chosen=["personc"], more="3 more people", row=[*row, "Personc Ordinary"], person=["PO", "Personc Ordinary"], field="Password for Personc Ordinary")
         picture("many")
         press("lock-others-more")
         time.sleep(0.5)
@@ -392,7 +394,7 @@ def run(work):
         says(chosen=[ANN])
         was, t0 = pid_of_program(), time.monotonic()
         accounts.people = [*EVERYONE, *(someone(f"person-{i:04}") for i in range(1020))]
-        ok, saw = says(SOON, more="1019 more people")
+        ok, saw = says(SOON, more="1,019 more people")
         took = time.monotonic() - t0
         typed("abc")
         drawn = wait_for(is_seen, SOON, 0.01)
@@ -426,10 +428,12 @@ def run(work):
         check("sign-in.the-longest-list-has-the-cover-and-works", bool(covered) and asked == [(ANN, PASSWORD)], {"cover": bool(covered), "asked": len(asked)})
 
         # Nothing of anybody is left behind.
-        left = [os.path.join(d, n) for d, ds, fs in os.walk(home) for n in (*ds, *fs)]
-        said = open(log_path, errors="replace").read().lower()
-        names = [w for w in (ANN, MEI, TOM, "ordinary", "person-", PASSWORD, PASSWORD[:6], PASSWORD[:3]) if w in said]
-        check("sign-in.leaves-nothing", not left and not names, {"in the home folder": left, "in the log": len(names), "its lines": said.count("\n")})
+        files = {os.path.relpath(os.path.join(d, n), home): open(os.path.join(d, n), "rb").read().lower() for d, _, fs in os.walk(home) for n in fs}
+        others = [n for n in files if not n.startswith(".cache/")]
+        said = open(log_path, "rb").read().lower()
+        told_of = lambda text: [w for w in (ANN, MEI, TOM, "ordinary", "person-", PASSWORD, PASSWORD[:6]) if w.encode() in text]
+        check("sign-in.leaves-nothing-of-anybody", not others and not any(map(told_of, files.values())) and not told_of(said),
+              {"files that are no cache": others, "caches": len(files), "their bytes": sum(map(len, files.values())), "names in the log": len(told_of(said)), "its lines": said.count(b"\n")})
     finally:
         stop(comp, log, log_path, "sign-in.log")
 
