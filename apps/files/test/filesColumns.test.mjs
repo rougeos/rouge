@@ -9,6 +9,9 @@ import { build } from "esbuild";
 import { createElement } from "react";
 import { act, create } from "react-test-renderer";
 import { byteNames } from "../src/byteNames.ts";
+import { installIconHost } from "./iconHost.mjs";
+
+installIconHost();
 
 const app = fileURLToPath(new URL("..", import.meta.url));
 const root = join(app, "../../build");
@@ -27,7 +30,7 @@ await build({
       export { Open } from "./src/commands.ts";
       export { LiveDb } from "@rouge-kit/live-query";
       export { CommandWindow, SelectAll } from "@rouge-kit/commands";
-      export { List } from "@rouge-kit/components";
+      export { drawnIcons, Icon, List } from "@rouge-kit/components";
       export { Image, native } from "@rouge-kit/react";`,
     resolveDir: app,
   },
@@ -43,7 +46,7 @@ await build({
 });
 const {
   Files, FilesToolbar, FilesWindowContext, FilesWindows, FolderCache, FolderCacheContext,
-  Open, LiveDb, CommandWindow, SelectAll, List, Image, native,
+  Open, LiveDb, CommandWindow, SelectAll, drawnIcons, Icon, List, Image, native,
 } = await import(pathToFileURL(bundle).href);
 
 async function mount(t, cache, initial) {
@@ -118,6 +121,8 @@ test("Columns keeps search in the active folder, visits siblings and restores Ba
   assert.deepEqual(ui.columns(), ["Home", "Work"]);
   assert.deepEqual(ui.column(0).items.map(item => item.id), ["Work"]);
   assert.deepEqual(ui.column(1).items.map(item => item.id), ["Notes", "Read me.txt"]);
+  assert.equal(ui.column(0).items[0].icon, drawnIcons.folder);
+  assert.equal(ui.column(1).items[1].icon, drawnIcons.text);
   assert.equal(String(ui.toolbar().title), "Work");
   assert.equal(ui.column(0).shouldAutoFocus, true);
   assert.equal(ui.column(1).shouldAutoFocus, undefined);
@@ -291,7 +296,12 @@ test("only a single pictured file uses the preview queue and a late result canno
   await ui.select(0, "A.jpg", "B.png");
   await ui.select(0, "C.md");
   assert.equal(reads.length, 0);
+  const details = () => ui.tree.root.findByProps({ testID: "files-columns-details" });
+  const glyph = () => details().findByType(Icon).props;
+  assert.equal(glyph().size, 64);
+  assert.equal(glyph().icon.name, "file-text");
   await ui.select(0, "A.jpg");
+  assert.equal(glyph().icon.name, "image");
   await ui.select(0, "B.png");
   assert.deepEqual(reads.map(read => read.entry), entries.slice(0, 2));
   assert.equal(reads[0].signal.aborted, true);
@@ -299,7 +309,9 @@ test("only a single pictured file uses the preview queue and a late result canno
   const current = { release: t.mock.fn() }, stale = { release: t.mock.fn() };
   await act(() => reads[1].finish({ kind: "picture", image: current }));
   await act(() => reads[0].finish({ kind: "picture", image: stale }));
-  const preview = ui.tree.root.findByType(Image).props;
+  assert.equal(details().findAllByType(Icon).length, 0);
+  const preview = details().findByType(Image).props;
+  assert.equal(preview.isDecorative, true);
   assert.equal(preview.source.pixels, current);
   assert.equal(preview.fit, "contain");
   assert.equal(stale.release.mock.callCount(), 1);

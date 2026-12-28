@@ -184,7 +184,10 @@ other, and nothing is ended for it.
 - **A start that ends before a window.** "Could not open" at once, whatever it ended with. If another copy of
   the app runs, "opening" just goes: a second start that hands over to the open app ends so.
 - **A launch that starts nothing.** The caller is told already (`startFailed`). If no unit has appeared
-  2 s after the token, the open launch is dropped.
+  2 s after the token, the open launch is dropped. A piece of the desktop that starts an app for a press gives
+  the answer to `noteStart` (`@rouge-kit/shell-launcher/starts`): one that says the app was not started is
+  "could not open" too, until the app runs, is started again, or the mark is dismissed. With no answer in time
+  nothing is said, since it may still open.
 - **Two windows, one process.** One state: both windows are marked, since they share the code. The icon
   shows it once.
 - **An app with several processes.** It is marked if one of them that has a window does not answer. Only that

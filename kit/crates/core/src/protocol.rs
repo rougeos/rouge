@@ -592,7 +592,7 @@ pub struct PressMods {
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub activating: bool,
     /// On a shell surface alone: when the pointer or the key that made this press went down, in
-    /// ms since 1970, as the program read it.
+    /// ms since 1970, as the program read it. None for a press that no device made.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub began: Option<u64>,
     /// On a shell surface alone: a held key that came again.
@@ -1002,6 +1002,17 @@ pub enum Event {
     /// `placed` is then the place at the press. `input` as [`Event::Track`]'s.
     #[serde(rename = "drag")]
     Drag { id: NodeId, phase: &'static str, placed: [f32; 2], room: [f32; 2], canceled: bool, input: u64 },
+    /// The user dragged the row keyed `key` of template list `id` to another place ([`crate::reorder`]):
+    /// before the row keyed `before`, or after the last one that moves. `input` as [`Event::Track`]'s:
+    /// the list shows the place until the batch that names it.
+    #[serde(rename = "reorder")]
+    Reorder {
+        id: NodeId,
+        key: String,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        before: Option<String>,
+        input: u64,
+    },
     /// The pointer moved over a node listening for [`listen::POINTER`], to `x`, `y` in window
     /// points (a menu following the pointer toward its open submenu).
     #[serde(rename = "pointer")]

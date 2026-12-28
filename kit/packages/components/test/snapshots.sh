@@ -15,14 +15,26 @@ set -euo pipefail
 kit=$(cd "$(dirname "$0")/../../.." && pwd)
 out=${1:-$kit/tests/results/components}
 cd "$kit"
-# Each step has a time limit, so a step that hangs fails the run loudly instead of holding the
-# machine: the checks take seconds, a full snapshot run a few minutes.
+# Every step runs, whatever the one before it said, and the script fails at its end: one red line
+# hides no other (T2415). Each step has a time limit, and one that does not end within it ends the
+# script loudly instead of holding the machine: the checks take seconds, a full snapshot run a few
+# minutes. A step that ends with an error and prints no FAIL line (it broke, or an entry did not
+# render) gets one here.
+red=()
 limited() {
-  local secs=$1; shift
-  local code=0
-  timeout --kill-after=10 "$secs" "$@" || code=$?
-  if [ "$code" = 124 ] || [ "$code" = 137 ]; then echo "FAIL: did not end within ${secs} s: $*" >&2; fi
-  return "$code"
+  local secs=$1 code=0 said
+  shift
+  said=$(mktemp)
+  timeout --kill-after=10 "$secs" "$@" 2>&1 | tee "$said" || code=${PIPESTATUS[0]}
+  if [ "$code" = 124 ] || [ "$code" = 137 ]; then
+    echo "FAIL snapshots.time-limit: did not end within ${secs} s: $*; the steps after it were not run"
+    exit 1
+  fi
+  if [ "$code" != 0 ]; then
+    red+=("$*")
+    grep -q '^FAIL ' "$said" || echo "FAIL snapshots.step: ended with $code and no FAIL line of its own: $*"
+  fi
+  rm -f "$said"
 }
 for scale in 1 2; do
   limited 900 node packages/canvas/node/cli.mjs snapshot packages/components --out "$out/scale-$scale" --scale "$scale"
@@ -105,3 +117,8 @@ for scale in 1 2; do
   fi
   limited 60 node packages/components/test/pill-ends.mjs "$out/pill-ends/scale-$scale" "$scale" "$stills"
 done
+if [ "${#red[@]}" -gt 0 ]; then
+  echo "snapshots.sh: ${#red[@]} of its steps are red:"
+  printf '  %s\n' "${red[@]}"
+  exit 1
+fi

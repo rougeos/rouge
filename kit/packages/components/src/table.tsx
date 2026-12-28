@@ -56,8 +56,10 @@
 // On a selected row: on the accent (with the focus) the icon takes the selection's ink, as the
 // text; on the tint the primary ink, as the text; on a gray fill (the fill look, the accent
 // without the focus, any look in an inactive window) it keeps its own tone, as a gray selection
-// changes no ink (test/row-icon-ink.mjs holds the three). A disabled row's icon is dimmed with its
-// text, whatever its tone (T1150).
+// changes no ink (test/row-icon-ink.mjs holds the three). The icon of a disabled row, and of an absent
+// one, is dimmed with its text, whatever its tone (T1150, T772); a picture there fades. An absent row
+// stays the paler one when it is selected (owner, 2026-12-28, T772: "We need to keep the lighter rows
+// lighter even when focused.").
 //
 // Drawn icons (T2386): `icon` may be a drawing in colors (drawn-icons.ts: a folder) for some rows and a
 // sign for others. A drawing takes no ink; on a selection in the accent it is its pale one, and the
@@ -91,6 +93,13 @@
 // at its own shape (owner, 2026-12-23: "yes for the outlined look for images"): the core gives both to
 // the fitted picture where the box is set by classes alone, so `Picture` takes no size of its own.
 //
+// Apps (T2337): a column with `app` draws, for the rows that name an app, that app's icon in the
+// place of the row's sign, as `<AppIcon>` draws it (appIconPicture.tsx): the same tile, shadow and
+// plate, so a full square is no square here either. A row's app may have no icon, or none read yet:
+// it has the plate, as anywhere. A row that names no app keeps its own sign (a launch's clock). The
+// files are read through the one store of app icons (useAppIcons.ts), and a record names its picture
+// by its shape, so one that arrives sends its own rows' records and no other.
+//
 // Editing (T754; owner, 2026-12-23, on renaming in Files: "Could we do inline rename rather than a
 // dialog?"): a column's cell becomes a text field while the app gives `edit`, one at a time
 // (cellField.tsx). A template row cannot hold a field, so React draws that one row
@@ -122,7 +131,10 @@ import {
   axis, Image, native, step, TemplateList, when, within, type AdjustEvent, type DecodedImage, type DragEvent, type HostNode, type KeyDownEvent,
 } from "@rouge-kit/react";
 import { tiwi } from "@rouge-kit/style";
+import type { AppIconFile } from "@rouge-kit/system";
 import { createRef, useCallback, useLayoutEffect, useMemo, useRef, useState, type ReactElement, type ReactNode, type RefObject } from "react";
+import { iconShape } from "./app-icons.ts";
+import { AppIconPicture } from "./appIconPicture.tsx";
 import { CellField } from "./cellField.tsx";
 import { CutTextTooltip } from "./cutTextTooltip.tsx";
 import { Draggable } from "./draggable.tsx";
@@ -137,6 +149,7 @@ import { rowInk, selectionFamily, selectionShowsFocus, useFocusPreview, useSelec
 import type { SelectionMode } from "./selection.ts";
 import { useControlled } from "./useControlled.ts";
 import { useDrawnIcons } from "./useDrawnIcons.ts";
+import { useRowAppIcons } from "./useRowAppIcons.ts";
 import { FocusReturnContext } from "./usePressable.ts";
 import { t, useLocale, type Text } from "@rouge-kit/intl";
 
@@ -178,6 +191,15 @@ export interface TableColumn<T> {
    *  picture up, make none here. To show one that has arrived, render the table again; the same
    *  object for the same picture keeps the row as it is, and another object replaces it. */
   readonly picture?: (row: T) => DecodedImage | undefined;
+  /** The app a row belongs to, whose icon takes the place of the row's sign or picture (the first
+   *  column only; `icon` is not needed beside it). Undefined for a row that names no app, which keeps
+   *  its own. `{ icon: undefined }` is an app with no icon. `icon` is what `apps.names` gives. Read
+   *  for every row when the table renders, as `picture` is. An app's icon is named here and never
+   *  given as a `picture`: it has our shape, shadow and plate only this way. */
+  readonly app?: (row: T) => { readonly icon: AppIconFile | undefined } | undefined;
+  /** The column's pictures have a shape of their own and are no app's icon (an app's is `app`): each
+   *  is drawn as it is, without the small corner and the thin line that a photo has. */
+  readonly isPictureIcon?: boolean;
   /** The separator at the column's end can be dragged to change its width (`onColumnResize`).
    *  Needs `width`, which the app then keeps: the table stores nothing. Not the last column,
    *  which has no separator at its end. */
@@ -224,14 +246,18 @@ export interface TableEdit {
 const CELLS = ["c0", "c1", "c2", "c3", "c4", "c5", "c6", "c7"] as const;
 // An icon's ink: its tone at rest and on the neutral selection, the accent's ink over its tone on
 // a selection in the accent, primary over it on the tint (its tone again in an inactive window). A
-// disabled row's is its text's (`row`).
+// dimmed row's is its text's (`row`): a disabled one, and an absent one.
 const GLYPH_INKS = [
   "row",
   "secondary", "primary", "accent",
   "contrast-secondary", "contrast-primary", "contrast-accent",
   "tint-secondary", "tint-primary", "tint-accent",
+  "faded",
 ] as const;
 type GlyphInk = (typeof GLYPH_INKS)[number];
+// The ink of a row's cells: the row's own, or an absent row's, by what it lies on.
+const CELL_INKS = ["row", "absent", "absent-accent"] as const;
+type CellInk = (typeof CELL_INKS)[number];
 const SELS = ["rest", "off", "f1", "ft", "fm", "fb", "a1", "at", "am", "ab", "t1", "tt", "tm", "tb"] as const;
 type Sel = (typeof SELS)[number];
 // How far a row lies under others. Deeper than the last is drawn as the last.
@@ -259,8 +285,15 @@ interface Rec {
   /** The first column's icon, when it is a sign, and its ink: its tone, or the selection's. */
   g0: IconData | null;
   gi: GlyphInk;
+  ink: CellInk;
   /** Its picture, which takes the icon's place. */
   p0: DecodedImage | null;
+  /** The app's icon by how it is drawn, or its plate, for a row that names an app: left out of every
+   *  other row. */
+  square: DecodedImage | undefined;
+  cut: DecodedImage | undefined;
+  whole: DecodedImage | undefined;
+  plate: true | undefined;
   /** The icon, when it is a drawing; and its pale one, on a selection in the accent. Left out of every
    *  other row. */
   d0: DecodedImage | undefined;
@@ -289,6 +322,8 @@ interface Cached<T> {
   /** Its selection and its place among the others. */
   readonly sig: string;
   readonly drawn: DrawnIcon | undefined;
+  /** Its app's picture: null for the plate, undefined for a row that names no app. */
+  readonly app: DecodedImage | null | undefined;
   readonly rec: Rec;
 }
 
@@ -299,7 +334,9 @@ interface RowValues {
   readonly sel: Sel;
   readonly band: Rec["band"];
   readonly gi: GlyphInk;
+  readonly ink: CellInk;
   readonly hasNoPicture: boolean;
+  readonly isDimmed: boolean;
   /** Where the ordinary drawing shows: beside a pale one, in an inactive window only. */
   readonly drawnIn: "all" | "inactive";
   readonly isDisabled: boolean;
@@ -372,6 +409,12 @@ export interface TableProps<T> {
   readonly defaultExpanded?: readonly string[];
   /** Rows that cannot be selected. */
   readonly isDisabled?: (row: T) => boolean;
+  /** Rows whose item is not there now, though the row is and answers as any other (an app that was
+   *  removed and whose data was kept, a disk that is not plugged in): it is selected, opened and
+   *  reached with the keyboard. Its text and icon are paler and its picture faded, at rest and
+   *  selected. Say what it is in words too, in one of its cells: a paler
+   *  row tells a screen reader nothing. A row that cannot be used is `isDisabled`, and paler still. */
+  readonly isAbsent?: (row: T) => boolean;
   readonly selectionMode?: SelectionMode;
   /** The selected rows' keys (controlled). The arrows go on from the row last clicked or moved to
    *  while it is selected, else from the last one here. */
@@ -605,14 +648,23 @@ const HeaderEnd = tiwi.view`
 `;
 
 // A row's picture in the icon's place. The box is the largest it may be: the core gives it each
-// picture's own shape (docs/lists.md), which the corner and the hairline follow.
+// picture's own shape (docs/lists.md), which a photo's corner and hairline follow.
 const Picture = tiwi(Image)`
   w-4
   h-4
   shrink-0
-  rounded-[3px]
-  border-hairline
-  border-line-2
+
+  ${{
+    kind: {
+      photo: `
+        rounded-[3px]
+        border-hairline
+        border-line-2
+      `,
+      icon: "",
+    },
+    dimmed: "opacity-50",
+  }}
 `;
 
 // The last header cell's 1 pt, where the others give theirs to the separator after them.
@@ -820,6 +872,17 @@ const Cell = tiwi.view`
   h-full
   min-w-0
   px-2
+
+  ${{
+    ink: {
+      row: "",
+      absent: "text-secondary",
+      "absent-accent": `
+        text-accent-ink/70
+        inactive:text-secondary
+      `,
+    },
+  }}
 `;
 
 // The icon's 16 pt box before the first cell's text. It begins where a cell's text does, and so
@@ -861,6 +924,8 @@ const CellIcon = tiwi.view`
         text-primary
         inactive:text-accent
       `,
+      // A drawn icon (its own colors, no ink) of a row that stands back, on the accent too.
+      faded: "opacity-50",
     },
   }}
 `;
@@ -927,7 +992,7 @@ const CellNumber = tiwi.text`
 
 export function Table<T>(props: TableProps<T>) {
   const {
-    label, rows: topRows, rowKey, columns, childRows, expanded, defaultExpanded, onExpandedChange, isDisabled, isOpenable, selectionMode = "multiple", selected, defaultSelected, sort,
+    label, rows: topRows, rowKey, columns, childRows, expanded, defaultExpanded, onExpandedChange, isDisabled, isAbsent, isOpenable, selectionMode = "multiple", selected, defaultSelected, sort,
     size = DEFAULT_SIZE, rowHeight: rowHeightGiven, isAlternating = false, look: ownLook = "accent", emptyText = t`No Items`, emptyContent,
     isFramed = false, shouldBounce = false, shouldAutoFocus, edit, reveal, contentKey, focusRing = "row", forceState, className, testID = "table",
     onSelectionChange, onSort, onColumnResize, onOpen, onKeyDown, onRowsInView,
@@ -970,6 +1035,7 @@ export function Table<T>(props: TableProps<T>) {
   const chevronShut = direction === "rtl" ? chevronLeft : chevronRight;
   const order = useMemo(() => rows.map(rowKey), [rows, rowKey]);
   const disabled = useMemo(() => new Set(isDisabled ? rows.filter(isDisabled).map(rowKey) : []), [rows, rowKey, isDisabled]);
+  const absent = useMemo(() => new Set(isAbsent ? rows.filter(isAbsent).map(rowKey) : []), [rows, rowKey, isAbsent]);
   const shut = useMemo(() => new Set(isOpenable ? rows.filter((r) => !isOpenable(r)).map(rowKey) : []), [rows, rowKey, isOpenable]);
   const byKey = useMemo(() => new Map(rows.map((r) => [rowKey(r), r])), [rows, rowKey]);
   const first = cols[0];
@@ -1007,6 +1073,7 @@ export function Table<T>(props: TableProps<T>) {
   const toneOf = cols[0]?.iconTone;
   // The same for every row: a constant of the template's icon, not a field of the records.
   const isIconFilled = !!cols[0]?.isIconFilled;
+  const isPictureIcon = !!cols[0]?.isPictureIcon;
   const pictureOf = cols[0]?.picture;
   const drawnOf = useDrawnIcons(ICON_SIZE);
   // Read at each render, as `picture` promises: an app may keep its columns and look the pictures up
@@ -1017,6 +1084,7 @@ export function Table<T>(props: TableProps<T>) {
     kept.current = read;
   }
   const pictures = kept.current;
+  const appIconsShown = useRowAppIcons(rows, cols[0]?.app);
 
   // The template's handlers are captured once: they reach the current props through this.
   const activate = useRef((_: string) => {});
@@ -1186,40 +1254,45 @@ export function Table<T>(props: TableProps<T>) {
       const isOutlined = menu?.outlined === key || undefined;
       const cannotOpen = shut.has(key) || undefined;
       const depth = tree?.depths[i] ?? 0, isParent = !!tree?.parents.has(key), isExpanded = isParent ? open.has(key) : null;
-      const sig = `${sel}${band}${isCursor ? "c" : ""}${cannotOpen ? "n" : ""}${isOutlined ? "o" : ""}${tree ? `${canAnyOpen}${depth}${isExpanded}` : ""}`;
-      const picture = pictures?.[i] ?? null;
+      const cellInk: CellInk = sel === "off" || !absent.has(key) ? "row" : isOn && family === "a" ? "absent-accent" : "absent";
+      const sig = `${sel}${band}${isCursor ? "c" : ""}${cannotOpen ? "n" : ""}${isOutlined ? "o" : ""}${cellInk}${tree ? `${canAnyOpen}${depth}${isExpanded}` : ""}`;
+      const app = appIconsShown?.[i];
+      const picture = app === undefined ? pictures?.[i] ?? null : null;
       const drawings = (icon: DrawnIcon | undefined) => [icon && drawnOf(icon, false), icon && isOn && family === "a" ? drawnOf(icon, true) : undefined] as const;
       const old = cache.current.get(key);
-      if (old && old.row === row && old.sig === sig && old.rec.p0 === picture) {
+      if (old && old.row === row && old.sig === sig && old.app === app && old.rec.p0 === picture) {
         const [d0, a0] = drawings(old.drawn);
         if (old.rec.d0 === d0 && old.rec.a0 === a0) {
           next.set(key, old);
           return old.rec;
         }
       }
-      const icon = iconOf?.(row as never);
+      const icon = app === undefined ? iconOf?.(row as never) : undefined;
+      const shape = app ? iconShape(app) : undefined;
       const drawn = icon && isDrawnIcon(icon) ? icon : undefined;
       const [d0, a0] = drawings(drawn);
       const c = cols.map((col) => col.value(row));
       const ink = isOn ? rowInk(family) : "none";
       const name = c[0] ?? "";
       const made: Rec = {
-        key, isSelected: isOn, sel, isCursor, band, g0: icon && !isDrawnIcon(icon) ? icon : null, gi: sel === "off" ? "row" : glyphInk(toneOf ? toneOf(row as never) : "secondary", ink),
+        key, isSelected: isOn, sel, isCursor, band, g0: icon && !isDrawnIcon(icon) ? icon : null, ink: cellInk, gi: sel === "off" || cellInk !== "row" ? (drawn ? "faded" : "row") : glyphInk(toneOf ? toneOf(row as never) : "secondary", ink),
         p0: picture, d0, a0, cannotOpen, isOutlined,
+        square: shape === "square" ? app! : undefined, cut: shape === "tile" ? app! : undefined,
+        whole: shape === "other" ? app! : undefined, plate: app === null ? true : undefined,
         ...(tree && {
           hasSlot: canAnyOpen, isParent, isExpanded, depth: DEPTHS[Math.min(depth, DEPTHS.length - 1)]!,
-          dg: isExpanded ? chevronDown : chevronShut, di: sel === "off" ? "row" : glyphInk("secondary", ink),
+          dg: isExpanded ? chevronDown : chevronShut, di: sel === "off" || cellInk !== "row" ? "row" : glyphInk("secondary", ink),
           disclose: isExpanded ? t.string`Collapse ${name}` : t.string`Expand ${name}`,
         }),
         c0: c[0] ?? "", c1: c[1] ?? "", c2: c[2] ?? "", c3: c[3] ?? "", c4: c[4] ?? "", c5: c[5] ?? "", c6: c[6] ?? "", c7: c[7] ?? "",
       };
       const rec = old && (Object.keys(made) as (keyof Rec)[]).every((k) => Object.is(old.rec[k], made[k])) ? old.rec : made;
-      next.set(key, { row, sig, drawn, rec });
+      next.set(key, { row, sig, drawn, app, rec });
       return rec;
     });
     cache.current = next;
     return out;
-  }, [rows, order, s.state.selected, s.state.cursor, menu?.isOpen, menu?.outlined, disabled, shut, family, look, isAlternating, cols, pictures, drawnOf, tree, open, chevronShut]);
+  }, [rows, order, s.state.selected, s.state.cursor, menu?.isOpen, menu?.outlined, disabled, absent, shut, family, look, isAlternating, cols, pictures, appIconsShown, drawnOf, tree, open, chevronShut]);
 
   // Resizable columns: the widths the template and the header cells were built with, and the
   // shared values (one per column, named for this table) that move them from there.
@@ -1366,7 +1439,7 @@ export function Table<T>(props: TableProps<T>) {
                 const T = c.isNumeric ? CellNumber : c.cut === "middle" ? CellTextWithEnds : CellText;
                 const orPicture = (icon: ReactElement | null) => pictureOf ? when(v.hasNoPicture, icon) : icon;
                 return (
-                  <Cell key={c.id} role="gridcell" testID={built.current!.has(c.id) ? `${testID}-${r.key}-${c.id}` : undefined} style={widthStyle(c)} bind={widthBind(c, 0)}>
+                  <Cell key={c.id} role="gridcell" testID={built.current!.has(c.id) ? `${testID}-${r.key}-${c.id}` : undefined} $ink={isAbsent && v.ink} style={widthStyle(c)} bind={widthBind(c, 0)}>
                     {i === 0 && childRows ? when(r.hasSlot, <Indent role="none" $depth={v.depth!} />) : undefined}
                     {i === 0 && childRows ? when(r.hasSlot, (
                       <ChevronSlot role="none" $ink={v.di!}>
@@ -1378,12 +1451,16 @@ export function Table<T>(props: TableProps<T>) {
                         ))}
                       </ChevronSlot>
                     )) : undefined}
-                    {i === 0 && iconOf ? (
+                    {i === 0 && (iconOf || c.app) ? (
                       <CellIcon role="none" $ink={v.gi}>
                         {orPicture(when(r.g0, <Glyph glyph={r.g0!} filled={isIconFilled} stroke={1.75} />))}
                         {orPicture(when(r.d0, <DrawnIconPicture picture={r.d0!} size={ICON_SIZE} windows={v.drawnIn} testID={`${testID}-${r.key}-drawing`} />))}
                         {orPicture(when(r.a0, <DrawnIconPicture picture={r.a0!} size={ICON_SIZE} windows="active" testID={`${testID}-${r.key}-drawing-on-accent`} />))}
-                        {pictureOf ? when(r.p0, <Picture source={{ pixels: r.p0! }} testID={`${testID}-${r.key}-picture`} isDecorative />) : undefined}
+                        {pictureOf ? when(r.p0, <Picture source={{ pixels: r.p0! }} $kind={isPictureIcon ? "icon" : "photo"} $dimmed={v.isDimmed} testID={`${testID}-${r.key}-picture`} isDecorative />) : undefined}
+                        {c.app ? when(r.plate, <AppIconPicture picture={undefined} size={ICON_SIZE} isDimmed={v.isDimmed} testID={`${testID}-${r.key}-app`} />) : undefined}
+                        {c.app ? when(r.square, <AppIconPicture picture={{ image: r.square!, shape: "square" }} size={ICON_SIZE} isDimmed={v.isDimmed} testID={`${testID}-${r.key}-app`} />) : undefined}
+                        {c.app ? when(r.cut, <AppIconPicture picture={{ image: r.cut!, shape: "tile" }} size={ICON_SIZE} isDimmed={v.isDimmed} testID={`${testID}-${r.key}-app`} />) : undefined}
+                        {c.app ? when(r.whole, <AppIconPicture picture={{ image: r.whole!, shape: "other" }} size={ICON_SIZE} isDimmed={v.isDimmed} testID={`${testID}-${r.key}-app`} />) : undefined}
                       </CellIcon>
                     ) : undefined}
                     {field?.column === c.id ? field.content : <T style={lower}>{r[CELLS[i]!]}</T>}
@@ -1399,7 +1476,7 @@ export function Table<T>(props: TableProps<T>) {
   const edited = editing ? records[editIndex] : undefined;
   const editedRow = editing && edited ? {
     key: editing.row,
-    content: drawRow({ record: edited, sel: edited.sel, band: edited.band, gi: edited.gi, hasNoPicture: edited.p0 === null, drawnIn: edited.a0 ? "inactive" : "all", isDisabled: edited.sel === "off", depth: edited.depth, di: edited.di }, {
+    content: drawRow({ record: edited, sel: edited.sel, band: edited.band, gi: edited.gi, ink: edited.ink, hasNoPicture: edited.p0 === null, isDimmed: edited.gi === "row", drawnIn: edited.a0 ? "inactive" : "all", isDisabled: edited.sel === "off", depth: edited.depth, di: edited.di }, {
       column: editing.column,
       content: (
         <CellField
@@ -1542,7 +1619,7 @@ export function Table<T>(props: TableProps<T>) {
               testID={`${testID}-list`}
               reactRow={editedRow}
               row={(r) => drawRow({
-                record: r as unknown as Rec, sel: r.sel.is(...SELS), band: r.band.is("even", "odd"), gi: r.gi.is(...GLYPH_INKS), hasNoPicture: r.p0.not(), drawnIn: r.a0!.not().map({ true: "all", false: "inactive" }), isDisabled: r.sel.eq("off"), depth: r.depth!.is(...DEPTHS), di: r.di!.is(...GLYPH_INKS),
+                record: r as unknown as Rec, sel: r.sel.is(...SELS), band: r.band.is("even", "odd"), gi: r.gi.is(...GLYPH_INKS), ink: r.ink.is(...CELL_INKS), hasNoPicture: r.p0.not(), isDimmed: r.gi.eq("row"), drawnIn: r.a0!.not().map({ true: "all", false: "inactive" }), isDisabled: r.sel.eq("off"), depth: r.depth!.is(...DEPTHS), di: r.di!.is(...GLYPH_INKS),
               })}
             />
           </CutNames>

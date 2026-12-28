@@ -1,19 +1,20 @@
 // The icons of the kinds of file (drawn-icons.ts), beside a folder, in light and dark: at the sizes that
 // Files draws them, and on a selected row. And as a table, a list and the icon grid show them (T2386).
-import { useMemo, type FC } from "react";
+import type { FC } from "react";
 import { entry } from "@rouge-kit/canvas";
+import { fileText } from "@rouge-kit/icons";
 import { Image } from "@rouge-kit/react";
 import { tiwi } from "@rouge-kit/style";
 import { Column } from "./column.tsx";
 import { drawnIcons } from "./drawn-icons.ts";
-import { PICTURE, SMALL_TILE } from "./folder-drawing.ts";
+import { PICTURE } from "./folder-drawing.ts";
 import { IconGrid } from "./iconGrid.tsx";
 import { List } from "./list.tsx";
 import { Preview } from "./preview.tsx";
 import { Row } from "./row.tsx";
 import { SelectionLookContext } from "./selection-look.ts";
 import { Table, type TableColumn } from "./table.tsx";
-import { useIconAccent } from "./useIconAccent.ts";
+import { useDrawnIcons } from "./useDrawnIcons.ts";
 
 //
 // Types.
@@ -47,6 +48,12 @@ const ITEMS: readonly Item[] = [
 const LINE = ITEMS.slice(0, 4);
 const COLUMNS: readonly TableColumn<Item>[] = [{ id: "name", title: "Name", value: item => item.name, icon: item => drawnIcons[item.id] }];
 const PLACES = ITEMS.map(({ id, name }) => ({ id, title: name, icon: drawnIcons[id] }));
+/** Rows that stand back: two whose item is not there now, one of them selected, and a disabled one. */
+const AWAY = new Set<IconName>(["downloads", "folder"]);
+const SHUT: IconName = "pdf";
+/** With one ordinary icon among the drawn ones, to see the two beside each other. */
+const BACK_ITEMS: readonly Item[] = [...ITEMS.slice(0, -1), { id: "text", name: "Read Me.txt" }];
+const BACK_COLUMNS: readonly TableColumn<Item>[] = [{ id: "name", title: "Name", value: item => item.name, icon: item => (item.id === "text" ? fileText : drawnIcons[item.id]) }];
 const FOCUSED = { focus: true };
 const UNFOCUSED = {};
 
@@ -124,13 +131,12 @@ const GridPane = tiwi(Column)`
 
 const DrawnTile: FC<DrawnTileProps> = props => {
   const { name, tile, isSelected = false } = props;
-  const accent = useIconAccent();
-  const bytes = useMemo(() => new TextEncoder().encode(drawnIcons[name].svg({ isSmall: tile <= SMALL_TILE, isOnAccent: isSelected, accent })), [name, tile, isSelected, accent]);
+  const picture = useDrawnIcons(tile)(drawnIcons[name], isSelected);
   const side = tile * PICTURE;
 
   return (
     <Tile role="none" style={{ w: tile, h: tile }}>
-      <Picture source={{ bytes }} isDecorative style={{ abs: [(tile - side) / 2, (tile - side) / 2], w: side, h: side }} />
+      <Picture source={{ pixels: picture }} isDecorative style={{ abs: [(tile - side) / 2, (tile - side) / 2], w: side, h: side }} />
     </Tile>
   );
 };
@@ -171,6 +177,27 @@ const ControlsSheet: FC<AppearanceSheetProps> = props => {
   );
 };
 
+const StandingBackSheet: FC<AppearanceSheetProps> = props => {
+  const { appearance } = props;
+
+  return (
+    <Sheet appearance={appearance}>
+      <Label>Downloads and Harbor are not there now, the PDF is disabled: with the focus, and without it</Label>
+      <Line>
+        {[FOCUSED, UNFOCUSED].map((look, at) => (
+          <SelectionLookContext.Provider key={at} value={look}>
+            <Pane>
+              <Table label="Files" rows={BACK_ITEMS} rowKey={item => item.id} columns={BACK_COLUMNS} isAbsent={item => AWAY.has(item.id)}
+                isDisabled={item => item.id === SHUT} defaultSelected={["documents", "downloads"]} className="grow"
+                testID={`${appearance}-back-${at}`} />
+            </Pane>
+          </SelectionLookContext.Provider>
+        ))}
+      </Line>
+    </Sheet>
+  );
+};
+
 //
 // Entries.
 //
@@ -189,6 +216,15 @@ export const Controls = entry("Rows and tiles", () => (
     <Appearances>
       <ControlsSheet appearance="light" />
       <ControlsSheet appearance="dark" />
+    </Appearances>
+  </Preview>
+), { group: "Components/Drawn Icons", size: "content" });
+
+export const StandingBack = entry("Rows that stand back", () => (
+  <Preview>
+    <Appearances>
+      <StandingBackSheet appearance="light" />
+      <StandingBackSheet appearance="dark" />
     </Appearances>
   </Preview>
 ), { group: "Components/Drawn Icons", size: "content" });

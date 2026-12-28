@@ -157,11 +157,21 @@ export function useSelectable(o: SelectableOptions) {
     if (k != null) { commit({ selected: new Set([k]), anchor: k, cursor: k }); keep(k); }
   };
 
+  // A pressed row of which a part is out of view is brought in, with the room the keys keep (T1953).
+  // One wholly in view leaves the list where it is, also close to an edge. In a grid it is the item.
+  const showPressed = async (k: string) => {
+    const v = await viewport();
+    if (!v) return;
+    const top = (o.inset ?? 0) + Math.floor(o.order.indexOf(k) / columns()) * o.rowHeight - v.y;
+    if (top < -0.5 || top + o.rowHeight > v.h + 0.5) native.show(v.list, { visible: k });
+  };
+
   // A press on a row (pointer: with its modifiers); the list takes the focus, as AppKit's does.
   const pressRow = (k: string, mods: Mods) => {
     typed.current = NOTHING_TYPED;
     commit(press(st, rows, k, mods, o.mode));
     if (wrapRef.current) native.focus(wrapRef.current);
+    void showPressed(k);
   };
   // A press on a grid's empty ground: nothing stays selected, as in the Finder, unless Shift or
   // Command is held. The grid takes the focus all the same.

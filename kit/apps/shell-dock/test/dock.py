@@ -11,10 +11,11 @@
   bus, as ours are, or by its command line alone (T2390);
 - the menu of one that runs has its windows by their titles, the one in front checked, and brings the one
   that is chosen; no title is in the program's log (T2390);
+- a minimized window is after the apps, by its title, and a press there or on its app brings it back (T2390);
 - one whose window waits is said to take long, one that does not answer to be so, once it was pressed on;
   their menus offer Force Quit in place of Open, and Force Quit ends the start that runs;
 - one that quit by a fault, kept or not, or could not open, is marked and says so, until it is started again
-  or Dismiss is picked in its menu;
+  or Dismiss is picked in its menu; so is one whose start is refused, which never gets a unit;
 - the name is over an icon at once, and away while the menu is there, which opens over the icon, also while
   an app opens;
 - Keep in Dock is there after a restart;
@@ -161,6 +162,15 @@ class Dock(Desktop):
         x, y, w, h = node["bounds"]
         surface = self.usable() + OVER
         return x + w / 2, SCREEN[1] - surface + y + h / 2
+
+    def still(self, id):
+        """An item, once the bar has made room for it and nothing in it moves."""
+        def look():
+            was = self.node(f"dock-{id}")
+            time.sleep(0.1)
+            now = self.node(f"dock-{id}")
+            return now if was and now and was["bounds"] == now["bounds"] else None
+        return wait_for(look, 5, 0.02)
 
     def on_mark(self, id):
         """A point of the red mark at a tile's corner, which is drawn and not in the tree, beside its sign."""
@@ -317,6 +327,28 @@ def as_it_ships():
         came = wait_for(lambda: focused() == first, 5)
         check("dock.a-window-chosen-in-the-menu-comes", bool(came), {"front": focused(), "chosen": first, "was": second})
         notes.say("extra-gone")
+
+        # Minimized: Command-M.
+        def minimize():
+            d.key(125, "press")
+            d.key(50)
+            d.key(125, "release")
+            return d.still(f"window-{first}")
+
+        item = minimize() or {}
+        last = max(d.node(f"dock-{id}")["bounds"][0] for id in d.row())
+        check("dock.a-minimized-window-is-after-the-apps", item.get("label") == f"{PRIVATE} plans" and item.get("description") == "Minimized window" and item["bounds"][0] > last,
+              {"item": {k: item.get(k) for k in ("label", "description", "bounds")}, "the_last_app_starts_at": last})
+        back = lambda: focused() == first and d.node(f"dock-window-{first}") is None  # noqa: E731
+        if item:
+            d.press(f"window-{first}")
+        came = wait_for(back, 5)
+        check("dock.a-press-on-it-brings-it-back", bool(item and came), {"front": focused(), "meant": first})
+        again = minimize()
+        d.press(NOTES)
+        came = wait_for(back, 5)
+        started = d.token(NOTES, 0.5)
+        check("dock.a-press-on-its-app-does-too", bool(again and came) and started is None, {"front": focused(), "meant": first, "started_again": started is not None})
         ask(d.ctl, {"cmd": "test_focus", "id": next(w["id"] for w in ask(d.ctl, {"cmd": "windows"})["windows"] if w["app_id"] == OTHER)})
         d.names(SETTINGS)
         reached = App(bundle=WINDOW, size="400x300", cwd=os.path.dirname(WINDOW), env={"SHELL_TEST_MODE": "window", "KIT_APP_ID": SETTINGS, "KIT_NEW_INSTANCE": None, **d.ours})
@@ -490,8 +522,11 @@ class Manager:
 
     def tells(self, id, start, active="active", result="success", code=0, status=0):
         """How that start of the app is from now on."""
-        self.p.stdin.write(json.dumps({"unit": f"app-{id}@1.service", "active": active, "sub": "running" if active == "active" else active, "start": start, "job": 0,
-                                       "result": result, "code": code, "status": status}) + "\n")
+        self.step({"unit": f"app-{id}@1.service", "active": active, "sub": "running" if active == "active" else active, "start": start, "job": 0,
+                   "result": result, "code": code, "status": status})
+
+    def step(self, said):
+        self.p.stdin.write(json.dumps(said) + "\n")
         self.p.stdin.flush()
         while (line := self.p.stdout.readline().strip()) != "fake-units: set":
             assert line, "the stand-in ended"
@@ -564,6 +599,13 @@ def with_a_manager():
         again = d.comes(MAIL, "Mail is opening", 2)
         unmarked = bool(wait_for(lambda: not d.is_marked(MAIL), 1, 0.05))
         check("dock.a-press-opens-it-again", again and unmarked, {"said": d.said(MAIL), "marked": not unmarked})
+
+        # One whose start is refused: no unit ever tells of it.
+        manager.step({"refuses": "StartTransientUnit"})
+        before = d.said(FILES)
+        d.press(FILES)
+        told = d.comes(FILES, "Files could not open")
+        check("dock.one-that-was-not-started", before is None and told and fault(FILES), {"before": before, "said": d.said(FILES), "marked": fault(FILES)})
     finally:
         if d is not None:
             d.stop("with-a-manager")

@@ -21,7 +21,10 @@
 //!   {"cmd":"close","id":N}  the window's polite close (xdg_toplevel.close;
 //!                       test input only)
 //!   {"cmd":"picture"}   the output as PNG: a header line
-//!                       {"ok":true,"width":W,"height":H,"bytes":N}, then N bytes
+//!                       {"ok":true,"width":W,"height":H,"bytes":N,
+//!                       "launcher_frames":F}, then N bytes. F: how many frames
+//!                       had the open launcher so far. Headless, the picture is
+//!                       the last frame drawn: with F 1 the launcher's first
 //!   {"cmd":"frame_cost","mode":"pixels"}  what a frame is made of (cost.rs):
 //!                       "times" or "pixels" from now on, "off"; without
 //!                       `mode`, what was counted, and the screen's formats
@@ -305,11 +308,11 @@ enum Request {
     /// For the check: the app with the keyboard asked for its field, or no more (`ask`); a text put
     /// in the field of a number (text_input.rs, `Put`); and what that answers, with the field in use.
     TestText { ask: Option<bool>, field: Option<u64>, #[serde(default)] finished: String, #[serde(default)] unfinished: String, marked: Option<[usize; 2]> },
-    /// A typing method added for the person (`Typing::is_added`); a small one (small_method.rs) turned
-    /// on or off, and what it does with the next questions; `without_sequences`: from now on as on a
-    /// system that has none of dead keys. Answers how many were started and asked, what waits, and what
-    /// it still owes.
-    TestTyping { added: Option<bool>, #[serde(default)] without_sequences: bool, on: Option<bool>, how: Option<crate::small_method::How> },
+    /// A typing method added for the person (`Typing::is_added`); one turned on or off, the small one
+    /// (small_method.rs) where none is named, and what that does with the next questions; `without_sequences`: from now on as on a
+    /// system that has none of dead keys. Answers whether it types already, how many were started and
+    /// asked, what waits, and what it still owes.
+    TestTyping { added: Option<bool>, #[serde(default)] without_sequences: bool, on: Option<bool>, method: Option<crate::typing::Method>, how: Option<crate::small_method::How> },
     /// For the check: `event` sleep, away or front.
     TestLock { event: String },
     /// Test input, refused unless the check turned it on (headless only).
@@ -1301,19 +1304,20 @@ fn handle_request(state: &mut Comp, req: Request) -> (Value, Option<Vec<u8>>) {
             });
             json!({"ok": true, "put": is_put, "field": field, "inputs": state.text.count()})
         }
-        Request::TestTyping { added, without_sequences, on, how } => {
+        Request::TestTyping { added, without_sequences, on, method, how } => {
             state.typing.is_added = added.unwrap_or(state.typing.is_added);
             if without_sequences {
                 state.typing.accents = Default::default();
             }
             if let Some(on) = on {
-                state.typing_turns(on);
+                state.typing_turns(on.then_some(method.unwrap_or(crate::typing::Method::Small)));
             }
-            if let (Some(how), Some(method)) = (how, state.typing.method.as_mut()) {
-                method.how = how;
+            if let (Some(how), Some(crate::typing::AskedOf::Small(small))) = (how, state.typing.asked_of.as_mut()) {
+                small.how = how;
             }
             let t = &state.typing;
-            json!({"ok": true, "on": t.is_on(), "starts": t.starts, "asked": t.asked, "waiting": t.waiting(), "is_busy": t.is_busy(), "is_late": t.is_late()})
+            let is_ready = !t.is_starting();
+            json!({"ok": true, "on": t.is_on(), "is_ready": is_ready, "starts": t.starts, "asked": t.asked, "waiting": t.waiting(), "is_busy": t.is_busy(), "is_late": t.is_late(), "is_app_reading": t.is_app_reading()})
         }
         Request::TestLock { event } => {
             let event = match event.as_str() {
@@ -1682,7 +1686,7 @@ fn handle_request(state: &mut Comp, req: Request) -> (Value, Option<Vec<u8>>) {
             match state.picture(screen).map(cut).and_then(|(w, h, data)| Ok((w, h, crate::render::encode_png(w, h, &data)?))) {
                 Err(e) => json!({"ok": false, "error": e}),
                 Ok((w, h, png)) => {
-                    return (json!({"ok": true, "width": w, "height": h, "bytes": png.len()}), Some(png));
+                    return (json!({"ok": true, "width": w, "height": h, "bytes": png.len(), "launcher_frames": state.launcher.frames()}), Some(png));
                 }
             }
         }
@@ -1822,6 +1826,8 @@ fn windows(state: &Comp) -> Vec<Value> {
                 // Its number (desktops.rs); null: it is not shown on any.
                 "desktop": loc.map(|_| state.desktop_of(w).number()),
                 "in_sight": state.space.is_in_sight(w),
+                // It is in the dock, and `desktop` is where it goes back to (minimize.rs).
+                "minimized": state.is_minimized(w),
                 "x": loc.map(|l| l.x), "y": loc.map(|l| l.y),
                 "width": size.w, "height": size.h,
                 "factor": factor, "own": [own.w, own.h],

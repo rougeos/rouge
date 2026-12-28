@@ -13,6 +13,7 @@ macro_rules! log {
 }
 
 pub mod answer;
+pub mod calls;
 pub mod confine;
 pub mod inside;
 pub mod kind;

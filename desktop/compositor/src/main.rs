@@ -38,6 +38,9 @@ mod display_props;
 mod drag;
 mod edge;
 mod ending;
+mod engine;
+mod engine_limits;
+mod engine_line;
 mod entering;
 mod entries;
 mod feed;
@@ -56,6 +59,7 @@ mod launched;
 mod launcher;
 mod letters;
 mod menu_key;
+mod minimize;
 mod light;
 mod layout;
 mod login;
@@ -86,6 +90,10 @@ mod scroll;
 mod session;
 mod sessions;
 mod blur;
+// The picture reader's, which uses the rest of it.
+#[allow(dead_code)]
+#[path = "../../../os/picture-helper/src/calls.rs"]
+mod calls;
 mod card_times;
 mod carried;
 mod fill;
@@ -748,6 +756,7 @@ fn run(args: Args, start: Instant, notify: Option<String>, credentials: Option<P
                 state.pointer_follow();
                 state.restore_turn();
                 state.closing_follow();
+                state.minimizing_follow();
                 state.sessions_follow();
                 state.behind_look();
                 let _ = state.dh.flush_clients();
