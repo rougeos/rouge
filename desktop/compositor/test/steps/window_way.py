@@ -223,19 +223,20 @@ def paths(hc, d, say):
 
     # In front of the other windows and of the dock; the small picture is there when it is.
     p, i = d.app(300, 200, at=(100, 100))
-    q, _ = d.app(500, 560, OTHER, at=(500, 120))
+    q, _ = d.app(500, 590, OTHER, at=(500, 120))
     d.slot((i, *slot))
-    d.hold(250)
+    d.hold(170)
     d.minimize(p, i)
     w = hc.wait_for(lambda: d.on_way(i), 2)
     at = d.see()
-    over, x, y = path([100, 100, 300, 200], slot, 250, True), slot[0] + slot[2] - 4, slot[1] + slot[3] - 4
-    say(500 < over[0] < 900 and not filled(at, over, WIDE), f"on its way it is in front of another window: {over}, {filled(at, over, WIDE)}")
+    over, x, y = path([100, 100, 300, 200], slot, 170, True), slot[0] + slot[2] - 4, slot[1] + slot[3] - 4
+    say(500 < over[0] < 900 and over[1] + over[3] < 710 and not filled(at, over, WIDE), f"on its way it is in front of another window: {over}, {filled(at, over, WIDE)}")
     say(hc.close(at(x, y), COLOR, 4), f"and its small picture is not in the dock yet: {at(x, y)}")
     d.hold(330)
     over = path([100, 100, 300, 200], slot, 330, True)
     at = d.see()
-    say(over[1] + over[3] > d.screen[1] - HEIGHT + 10 and hc.close(at(over[0] + over[2] / 2, d.screen[1] - HEIGHT + 5), WIDE, 4), f"and it is in front of the dock: {over}, {at(over[0] + over[2] / 2, d.screen[1] - HEIGHT + 5)}")
+    x, y = over[0] + 10, over[1] + over[3] / 2
+    say(y > d.screen[1] - HEIGHT and x < slot[0] - 5 and hc.close(at(x, y), WIDE, 4), f"and it is in front of the dock: {over}, {at(x, y)}")
     d.hold()
     d.still()
     say(not filled(d.see(), slot, WIDE), f"then the small picture is where it went: {filled(d.see(), slot, WIDE)}")
@@ -310,19 +311,20 @@ def paths(hc, d, say):
     # Past the screen's edge at its place: whole on its way.
     d.bring(i)
     d.still()
-    d.ask(cmd="test_motion", x=120, y=120)
-    d.ask(cmd="test_button", x=120, y=120, state="press")
+    d.ask(cmd="test_motion", x=360, y=120)
+    d.ask(cmd="test_button", x=360, y=120, state="press")
     p("move")
-    d.ask(cmd="test_motion", x=1, y=300)
-    d.ask(cmd="test_button", x=1, y=300, state="release")
+    d.ask(cmd="test_motion", x=60, y=300)
+    d.ask(cmd="test_button", x=60, y=300, state="release")
     d.ask(cmd="test_motion", x=600, y=790)
+    d.frame()
     home = d.place(i)
-    for does, is_away in ((lambda: d.minimize(p, i), True), (lambda: d.bring(i), False)):
-        d.hold(220)
+    for does, is_away, ms in ((lambda: d.minimize(p, i), True, 150), (lambda: d.bring(i), False, 90)):
+        d.hold(ms)
         does()
-        want = path(home, slot, 220, is_away)
+        want = path(home, slot, ms, is_away)
         off = filled(d.see(), want, WIDE)
-        say(home[0] < -10 and want[0] > 0 and not off, f"a window that is past the screen's edge is whole {'on its way' if is_away else 'on its way back'}: {home}, {want}, {off}")
+        say(home[0] < -150 and want[0] > 0 and not off, f"a window that is past the screen's edge is whole {'on its way' if is_away else 'on its way back'}: {home}, {want}, {off}")
         d.hold()
         d.still()
 
