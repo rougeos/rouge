@@ -91,6 +91,7 @@ mod sandbox;
 mod scale;
 mod pace;
 mod pasted;
+mod paused;
 mod schedule;
 mod speed;
 mod spring;
@@ -134,6 +135,7 @@ mod unseen;
 mod unused;
 mod udev;
 mod waiting;
+mod waiting_key;
 mod wallpaper;
 mod word_list;
 
@@ -726,6 +728,11 @@ fn run(args: Args, start: Instant, notify: Option<String>, credentials: Option<P
     {
         tracing::warn!("the wallpaper's choice is not followed: {e}");
     }
+    // Which of the person's apps are paused as memory runs out (paused.rs).
+    let guard = test_hooks::var_os(Hook::Memory).filter(|_| state.test_input).map(PathBuf::from);
+    if let Some(guard) = guard.or_else(|| (is_session && !is_nobodys).then(|| paused::SOCKET.into())) {
+        paused::start(&mut state, guard);
+    }
     // What the screen does when nobody uses it, by the person's choice (unused.rs).
     let second = test_hooks::parsed(Hook::ScreenSecondMs).filter(|_| state.test_input).map(std::time::Duration::from_millis);
     if let Err(e) = unused::start(&mut state, test_hooks::var_os(Hook::ShortcutKeyFolder), wait, second) {
@@ -800,6 +807,7 @@ fn run(args: Args, start: Instant, notify: Option<String>, credentials: Option<P
                 state.behind_look();
                 state.alive_turn();
                 let _ = state.dh.flush_clients();
+                state.clients_cut_off();
             })
             .map_err(|e| e.to_string())
     };

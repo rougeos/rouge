@@ -207,7 +207,7 @@ impl Comp {
         let window = self.window_for_surface(&surface).filter(|w| win_id(w) == said.window).ok_or("another window is in front")?;
         // (The piece's own window: the press it is given would be one more on the piece.)
         let client = client_id(&window).filter(|c| piece.as_ref() != Some(c)).ok_or("the window is the piece's own")?;
-        if self.client_stuck(&client) {
+        if self.out_of_reach(&client) {
             return Err("the app does not answer");
         }
         if let Some(root) = self.client_grab.as_ref().filter(|g| piece.as_ref() == Some(&g.client)).and_then(|g| g.popup_root.clone()) {

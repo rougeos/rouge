@@ -403,6 +403,8 @@ pub struct Comp {
     /// An app that opens, while nobody has the keyboard (opening.rs).
     pub opening: crate::opening::Opening,
     pub questions: crate::questions::Questions,
+    /// The apps that are paused as memory runs out, and the question about them (paused.rs).
+    pub paused: crate::paused::Paused,
     /// The core's speed asked for the thread that draws (speed.rs).
     pub speed: crate::speed::Speed,
     pub unseen: crate::unseen::Unseen,
@@ -717,6 +719,7 @@ impl Comp {
             edge: Default::default(),
             opening: Default::default(),
             questions: Default::default(),
+            paused: Default::default(),
             speed: Default::default(),
             unseen: Default::default(),
             key_repeat: None,
@@ -933,6 +936,13 @@ impl Comp {
             }
             return;
         }
+        // One whose app is paused reads nothing: it has the keyboard as the app goes on (paused.rs).
+        if let Some(to) = to.as_ref().filter(|to| crate::paused::is_paused(to)) {
+            let window = self.window_of(to);
+            self.keyboard_to_nobody();
+            self.focus_return = window.and_then(|w| Some(w.toplevel()?.wl_surface().clone()));
+            return;
+        }
         let kb = self.seat.get_keyboard().unwrap();
         if kb.current_focus() != to {
             // While the app that has it still reads what it is sent.
@@ -1088,6 +1098,7 @@ impl Comp {
             && !self.layer_takes_keyboard(&f)
             && self.popups.find_popup(&f).is_none()
             && !self.menu_key_waits_on(&f)
+            && !self.is_banners(&f)
         {
             let had = self.focus_return.take();
             if !self.give_back(had.as_ref()) {
@@ -1138,6 +1149,10 @@ impl Comp {
         let layer_hit = |layer: Layer| layer_hit_among(layer, &|l| !self.edge.is_it(l.wl_surface()));
         // The overlay layer is above everything; the top layer is above
         // windows unless the front window is fullscreen (mode.rs).
+        // (Nothing but the question about the paused apps, while it is there: paused.rs.)
+        if let Some(question) = self.paused.question() {
+            return layer_hit_among(Layer::Overlay, &|l| l.wl_surface() == question);
+        }
         if let Some(hit) = layer_hit(Layer::Overlay) {
             return Some(hit);
         }
@@ -1574,7 +1589,7 @@ impl Comp {
             return Err("its window is not mapped");
         }
         let client = surface.wl_surface().client().ok_or("no client")?.id();
-        if self.client_stuck(&client) {
+        if self.out_of_reach(&client) {
             return Err("its client is not answering");
         }
         // Its app may have the input all the same: in the dialog.
@@ -1766,10 +1781,10 @@ impl Comp {
     /// The same, however short a time after the last one: whether it was sent. None is while
     /// another is waited for.
     pub fn ping_now(&mut self, id: ClientId, shell: Rc<ShellClient>) -> bool {
-        if !shell.alive() {
+        if !shell.alive() || self.client_paused(&id) {
             return false;
         }
-        let p = self.pings.entry(id.clone()).or_insert_with(|| Ping { shell: shell.clone(), pending: None, last: None, answering: true, is_missed: false });
+        let p = self.pings.entry(id.clone()).or_insert_with(|| Ping { shell: shell.clone(), pending: None, last: None, due: None, answering: true, is_missed: false });
         let now = std::time::Instant::now();
         if p.pending.is_some() {
             return false;
@@ -1777,10 +1792,31 @@ impl Comp {
         let serial = smithay::utils::SERIAL_COUNTER.next_serial();
         // Its timer first: a ping with no end would be waited for always, and
         // no other sent.
+        let Some(timer) = self.pong_waits(&id, serial) else { return false };
+        if shell.send_ping(serial).is_err() {
+            self.handle.remove(timer);
+            return false;
+        }
+        // Sent now, not at the end of this turn of the loop: the frame drawn
+        // after the press that caused it (an idle callback, before the
+        // turn's flush) can take longer than the delay, which would count
+        // against the client (T357: CI's GLES runs marked an answering
+        // client and lost its menu). Its pong, read before an expired
+        // timer is (calloop), then counts.
+        let _ = self.dh.backend_handle().flush(Some(id.clone()));
+        if let Some(p) = self.pings.get_mut(&id) {
+            (p.shell, p.pending, p.last) = (shell, Some(serial), Some(now));
+        }
+        true
+    }
+
+    /// The pong of that serial has its time from now on. None: that could not be timed.
+    fn pong_waits(&mut self, id: &ClientId, serial: Serial) -> Option<smithay::reexports::calloop::RegistrationToken> {
         let delay = self.ping_delay;
-        let due = now + delay;
+        let due = std::time::Instant::now() + delay;
         let mut has_more = false;
         let client = id.clone();
+        let id = client.clone();
         let timer = smithay::reexports::calloop::timer::Timer::from_duration(delay);
         let inserted = self.handle.insert_source(timer, move |_, _, state| {
             // A client gone: its record goes, and nothing is said.
@@ -1790,6 +1826,7 @@ impl Comp {
             }
             if let Some(p) = state.pings.get_mut(&id)
                 && p.pending == Some(serial)
+                && p.due == Some(due)
                 && p.answering
             {
                 // We are late ourselves: what held us up may have held up the
@@ -1807,28 +1844,27 @@ impl Comp {
             }
             smithay::reexports::calloop::timer::TimeoutAction::Drop
         });
-        let timer = match inserted {
-            Ok(t) => t,
-            Err(e) => {
-                tracing::warn!("the ping's timer could not be registered: {e}: not asked");
-                return false;
-            }
-        };
-        if shell.send_ping(serial).is_err() {
-            self.handle.remove(timer);
-            return false;
+        let timer = inserted.map_err(|e| tracing::warn!("the ping's timer could not be registered: {e}: not asked")).ok()?;
+        if let Some(p) = self.pings.get_mut(&client) {
+            p.due = Some(due);
         }
-        // Sent now, not at the end of this turn of the loop: the frame drawn
-        // after the press that caused it (an idle callback, before the
-        // turn's flush) can take longer than the delay, which would count
-        // against the client (T357: CI's GLES runs marked an answering
-        // client and lost its menu). Its pong, read before an expired
-        // timer is (calloop), then counts.
-        let _ = self.dh.backend_handle().flush(Some(client));
-        p.shell = shell;
-        p.pending = Some(serial);
-        p.last = Some(now);
-        true
+        Some(timer)
+    }
+
+    /// Its app is paused (paused.rs): its pong is not waited for, and it is not marked.
+    pub fn ping_stands(&mut self, id: &ClientId) {
+        let Some(p) = self.pings.get_mut(id) else { return };
+        p.due = None;
+        if !std::mem::replace(&mut p.answering, true) {
+            self.stuck_over(id);
+        }
+    }
+
+    /// It goes on: a pong that is still to come has its time anew.
+    pub fn ping_goes_on(&mut self, id: &ClientId) {
+        if let Some(serial) = self.pings.get(id).and_then(|p| p.pending) {
+            let _ = self.pong_waits(id, serial);
+        }
     }
 
     /// The client answered through this bind of its, if it was asked there last.
@@ -1844,24 +1880,29 @@ impl Comp {
         if !p.answering {
             p.answering = true;
             tracing::info!("{} answers again", self.client_named(&id));
-            self.feed_apps();
-            // Its windows' dark layers go now, shown or not (S4).
-            for w in self.windows().chain(self.unmapped.iter()).filter(|w| client_id(w).as_ref() == Some(&id)) {
-                if let Some(d) = w.user_data().get::<RefCell<WinData>>() {
-                    d.borrow_mut().frame.stuck_ended(self.reduced_motion);
-                }
-            }
-            self.pointer_recheck = true;
-            self.schedule_redraw();
-            // Its modal dialogs hold their windows again.
-            let its: Vec<Window> = self.windows().filter(|w| crate::dialogs::is_modal(w) && client_id(w).as_ref() == Some(&id)).cloned().collect();
-            for w in its {
-                self.holds_now(&w);
-            }
+            self.stuck_over(&id);
         }
         // (In this order: both may ask again, one ping serves one of them, and the menu asks until its own went.)
         self.typing_app_answers(&id);
         self.app_menu_answered(&id);
+    }
+
+    /// A client is not marked any more.
+    fn stuck_over(&mut self, id: &ClientId) {
+        self.feed_apps();
+        // Its windows' dark layers go now, shown or not (S4).
+        for w in self.windows().chain(self.unmapped.iter()).filter(|w| client_id(w).as_ref() == Some(id)) {
+            if let Some(d) = w.user_data().get::<RefCell<WinData>>() {
+                d.borrow_mut().frame.stuck_ended(self.reduced_motion);
+            }
+        }
+        self.pointer_recheck = true;
+        self.schedule_redraw();
+        // Its modal dialogs hold their windows again.
+        let its: Vec<Window> = self.windows().filter(|w| crate::dialogs::is_modal(w) && client_id(w).as_ref() == Some(id)).cloned().collect();
+        for w in its {
+            self.holds_now(&w);
+        }
     }
 
     /// A client has just been marked not answering (D202, S1): what it
@@ -1887,6 +1928,12 @@ impl Comp {
     /// Whether a client is marked not answering.
     pub fn client_stuck(&self, id: &ClientId) -> bool {
         self.pings.get(id).is_some_and(|p| !p.answering)
+    }
+
+    /// Whether a client is given nothing of the person's input: it is marked, or
+    /// paused (paused.rs).
+    pub fn out_of_reach(&self, id: &ClientId) -> bool {
+        self.client_stuck(id) || self.client_paused(id)
     }
 
     /// A move or resize grab given to the client of `surface`.
@@ -2041,6 +2088,7 @@ impl Comp {
             self.menu_key_pressed();
         }
         self.keyboard_follow();
+        let waiting_goes = if pressed { self.waiting_key_goes(code) } else { None };
         let kb = self.seat.get_keyboard().unwrap();
         let focus = kb.current_focus();
         let keyed = focus.as_ref().and_then(|f| f.client()).map(|c| c.id());
@@ -2061,6 +2109,8 @@ impl Comp {
         let mut closes = None;
         // The one that Command-M minimizes (minimize.rs).
         let mut minimizes = None;
+        // Where the key that goes to what waits leads (waiting_key.rs).
+        let mut waiting = None;
         // An app opens, and nobody has the keyboard, or still the launcher it
         // was started from (opening.rs): this key is dropped, and whether it
         // was Escape.
@@ -2137,6 +2187,15 @@ impl Comp {
                 KeyFate::Dropped
             } else if data.drag.is_some() && sym == keysyms::KEY_Escape && !(held.ctrl || held.alt || held.logo) {
                 ends_drag = true;
+                KeyFate::Dropped
+            } else if let Some(goes) = waiting_goes {
+                waiting = Some(goes);
+                KeyFate::Dropped
+            } else if sym == keysyms::KEY_Escape
+                && !(held.ctrl || held.alt || held.logo || held.shift)
+                && focus.as_ref().is_some_and(|f| data.is_banners(f))
+            {
+                waiting = Some(crate::waiting_key::Goes::Back);
                 KeyFate::Dropped
             } else if is_dropping && modifier == Some(false) {
                 dropped = Some(sym == keysyms::KEY_Escape);
@@ -2219,6 +2278,7 @@ impl Comp {
                 self.activation.presses.went_down(c, number, now);
                 if let Some(focus) = kb.current_focus() {
                     self.question_pressed(&focus);
+                    self.memory_pressed(&focus);
                 }
             }
             self.question_press_look();
@@ -2267,6 +2327,9 @@ impl Comp {
         }
         if let Some(w) = minimizes {
             self.minimize(&w);
+        }
+        if let Some(goes) = waiting {
+            self.waiting_key(goes);
         }
         if let Some(way) = desktop {
             self.switcher_cancel();
@@ -2595,10 +2658,10 @@ impl Comp {
             return;
         }
         // A second button, with one still down in a window that a dialog holds
-        // since: only what was begun before is that window's to end.
+        // since, or whose app is paused since: only what was begun before is that window's to end.
         if state == smithay::backend::input::ButtonState::Pressed
             && pointer.is_grabbed()
-            && let Some(w) = pointer.current_focus().and_then(|f| self.window_of(&f)).filter(|w| self.holder(w).is_some())
+            && let Some(w) = pointer.current_focus().and_then(|f| self.window_of(&f)).filter(|w| self.holder(w).is_some() || client_id(w).is_some_and(|id| self.client_paused(&id)))
         {
             self.press_on(&w);
             self.press_kept(button);
@@ -2706,6 +2769,7 @@ impl Comp {
                 self.activation.presses.sent(c.id(), serial.into());
                 self.activation.presses.went_down(c.id(), button, std::time::Instant::now());
                 self.question_pressed(&t.0);
+                self.memory_pressed(&t.0);
             }
         } else if let Some(c) = target.as_ref().and_then(|t| t.client()) {
             self.activation.presses.followed(&c.id(), serial.into());
@@ -3069,6 +3133,8 @@ pub struct Ping {
     pub shell: Rc<ShellClient>,
     pub pending: Option<Serial>,
     pub last: Option<std::time::Instant>,
+    /// By when, if its pong is waited for.
+    pub due: Option<std::time::Instant>,
     pub answering: bool,
     /// What was typed after a key waited for its pong in vain (typing.rs), and does not wait again until it
     /// answers.
@@ -3259,6 +3325,10 @@ pub struct ClientState {
     /// The app of the image that the unit it ran in when it connected is named
     /// after, for a program of the person's (awake.rs).
     pub app_by_unit: Option<String>,
+    /// The unit that the guard may pause it with, as it was when it connected; and whether it has
+    /// (paused.rs).
+    pub unit: Option<String>,
+    pub paused: AtomicBool,
     /// The log says that a request of its to keep the screen on is not
     /// counted (awake.rs).
     pub not_counted: AtomicBool,
@@ -3366,6 +3436,7 @@ impl CompositorHandler for Comp {
         let had_buffer = has_buffer(surface);
         smithay::backend::renderer::utils::on_commit_buffer_handler::<Self>(surface);
         self.question_commit(surface, has_buffer(surface));
+        self.memory_commit(surface);
         self.pictures_commit(surface);
         self.cursor_commit(surface);
         self.drag_commit(surface);
@@ -4112,7 +4183,7 @@ impl XdgShellHandler for Comp {
                     && let Some(tl) = w.toplevel()
                 {
                     fit_acked(&w, tl, c.state.size);
-                    crate::mode::configure_acked(tl);
+                    crate::mode::owed_goes(tl);
                 }
             }
             smithay::wayland::shell::xdg::Configure::Popup(_) => {
@@ -4249,7 +4320,7 @@ impl XdgShellHandler for Comp {
             surface.send_popup_done();
             return;
         }
-        let stuck = surface.wl_surface().client().is_some_and(|c| self.client_stuck(&c.id()));
+        let stuck = surface.wl_surface().client().is_some_and(|c| self.out_of_reach(&c.id()));
         // One with no parent is a layer surface's: tracked once it has it (its
         // handler's `new_popup`). Tracked here too, it would be in the tree
         // twice, and there also when that refuses it.
@@ -4382,7 +4453,7 @@ impl XdgShellHandler for Comp {
         let Some(start_data) = grabs::check_grab(&seat, surface.wl_surface(), serial) else { return };
         let Some(window) = self.window_for_surface(surface.wl_surface()) else { return };
         let Some(initial) = self.space.element_location(&window) else { return };
-        if !self.answering(&window) {
+        if client_id(&window).is_some_and(|id| self.out_of_reach(&id)) {
             tracing::debug!("window {}: move request refused (its client is not answering)", win_id(&window));
             return;
         }
@@ -4408,7 +4479,7 @@ impl XdgShellHandler for Comp {
         let Some(start_data) = grabs::check_grab(&seat, surface.wl_surface(), serial) else { return };
         let Some(window) = self.window_for_surface(surface.wl_surface()) else { return };
         let Some(loc) = self.space.element_location(&window) else { return };
-        if !self.answering(&window) {
+        if client_id(&window).is_some_and(|id| self.out_of_reach(&id)) {
             tracing::debug!("window {}: resize request refused (its client is not answering)", win_id(&window));
             return;
         }
@@ -4519,6 +4590,7 @@ impl WlrLayerShellHandler for Comp {
         }
         drop(map);
         self.hold_layer_zone(screen, surface.wl_surface());
+        self.memory_look();
         self.layers_changed();
     }
 }
@@ -4706,7 +4778,7 @@ impl WaylandDndGrabHandler for Comp {
                     source.cancel();
                     return;
                 };
-                if self.client_stuck(&client) {
+                if self.out_of_reach(&client) {
                     source.cancel();
                     return;
                 }
