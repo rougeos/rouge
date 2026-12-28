@@ -185,6 +185,7 @@ Not a component in the reference (it uses plain text nodes), but every component
   - Escape, an outside press, or Tab closes it.
   - Focus moves into the popup on open and returns on close (see Focus restoration below).
 - **Accessibility:** trigger has a menu pop-up, expanded, controls; popup role menu; items role menu item, disabled; a group's label describes each of its rows (no group element between: VoiceOver's press does not reach a row in one, T1058, T1912).
+- **Switch row (ours, T1897; the owner, 2026-12-28: "Let's have a toggle like macOS to turn on/off"):** a row whose label, heavier, heads what stands below it, with a switch at its end. A press, Space or Return turns it and the menu stays open; the pointer does not light it; for assistive tools it is a switch with its state. Rows right under it without an icon begin where its label does, up to the next separator. It has no icon, shortcut, check or submenu. The system's menu on macOS shows it as a checked item.
 - **Submenus (ours):** open 200 ms after their item is highlighted, their first row on the item, 4 px over the menu's edge (the owner, 2026-12-21, T337, replacing T125's 1 px of space; AppKit overlaps 5 px).
 - **Menu bar (ours, T125):** a row of titles each opening its menu. While one is open, the pointer on another title opens that menu in its place with no press, and Left and Right move to the menu before or after, as on a Mac; a press on the open menu's title closes it; with none open, the pointer over the titles opens nothing.
 - **Not in the reference:** separators, submenus, checkbox and radio items, a context menu (the reference uses the operating system's native context menu). A desktop library needs them (inventory.md).
@@ -292,6 +293,8 @@ Shared by menus, selects and dialogs. When a popup closes, focus goes back to th
 - **Shimmer text:** text whose fill is swept by a lighter band (40% of the ink) every 1.4 s; plain text under reduced motion.
 - **Activity dots:** dots that pulse in a wave (opacity 15% to 82%, 650 ms, staggered); still under reduced motion.
 - **Accessibility:** a busy or status label on the container; the animation itself hidden.
+- **A share** (`value`, 0 to 1, T1925): the same ring fills from twelve o'clock, clockwise. It moves to a new share as the progress bar does; a share that goes down is set at once; done closes the ring, and short of done a small gap stays open. With `value` undefined the arc turns, and it goes from one to the other and back as one movement. A screen reader hears a status while the total is not known and a progress bar in whole percents (to the nearest; 100 only when done) while it is, read when asked for and not announced at each percent. `isImmediate` leaves out the 0.3 s wait, only where the ring takes the place of what was just pressed.
+- **Ring or bar.** The ring stands where a control or an icon would: in a row, in the place of the button that started the work, with any words beside it. The bar is for work that has a line of its own, with room to read how far it is: a copy, an installation that fills a dialog. Show one of them for one piece of work, not both. Keep the same spinner mounted through all its phases (preparing, downloading, installing), and change only `value`. On a selected row use the `text` tone: the accent cannot be seen on the accent.
 
 ## 20a. Progress bar
 

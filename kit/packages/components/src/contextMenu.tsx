@@ -105,6 +105,7 @@ export const ContextMenu: FC<ContextMenuProps> = props => {
           initial={open.isByKeys ? shown.filter(isMenuItem).find((e) => !e.isDisabled)?.value : undefined}
           openSubmenu={defaultSubmenu}
           testID={key}
+          onSwitch={(v) => onAction(v, open.rows)}
           onPick={(v) => {
             if (openNow.current === open) {
               close();
