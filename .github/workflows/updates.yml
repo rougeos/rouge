@@ -211,6 +211,16 @@ jobs:
           python3 os/tests/make-variant.py /var/tmp/oci/a /var/tmp/oci/two \
             --append /usr/lib/bootc/install/00-rouge.toml $'\n# install-test two\n' | tee out/variant-two.txt
           variants=(a two)
+          if [ "$PART" = IW ]; then
+            # three withdraws the key that the others are signed with, as in
+            # part K; it is sealed with the next one below.
+            k="$RUNNER_TEMP/keys"
+            os/tools/revoke-signer "$k/db.crt" "$k/KEK.key" "$k/KEK.crt" /var/tmp/notice.auth
+            python3 os/tests/make-variant.py /var/tmp/oci/a /var/tmp/oci/three \
+              --add /usr/lib/rouge/update/dbx/20000101-generation-1.auth 644 /var/tmp/notice.auth \
+              --append /usr/lib/bootc/install/00-rouge.toml $'\n# install-test three\n' | tee out/variant-three.txt
+            variants+=(three)
+          fi
         elif [ "$PART" = IS ]; then
           # The stick (task T1561): A, and A with an empty list of what may
           # run, whose stick must say it cannot start.
@@ -309,6 +319,12 @@ jobs:
           echo "seal_seconds_$4=$(( $(date +%s) - t0 ))" | tee -a out/timing.txt
         }
         k="$RUNNER_TEMP/keys"
+        # Generation 2 (D440): the same keys, db2 as the signing key.
+        if [ "$PART" = K ] || [ "$PART" = IW ]; then
+          cp -a "$k" "$k-2"
+          cp "$k/db2.key" "$k-2/db.key"
+          cp "$k/db2.crt" "$k-2/db.crt"
+        fi
         versioned=; [[ "$PART" = MS || "$PART" = R ]] && versioned=1
         second=
         if [ "$PART" = IG ]; then
@@ -327,13 +343,12 @@ jobs:
         elif [ "$PART" = G ] || [ "$PART" = GP ]; then
           seal localhost/rouge-test:unsigned-two localhost/rouge-test:two "$k" two
           seal localhost/rouge-test:unsigned-panic localhost/rouge-test:panic "$k" panic
-        elif [ "$PART" = GF ] || [ "$PART" = IW ]; then
+        elif [ "$PART" = GF ]; then
           seal localhost/rouge-test:unsigned-two localhost/rouge-test:two "$k" two
+        elif [ "$PART" = IW ]; then
+          seal localhost/rouge-test:unsigned-two localhost/rouge-test:two "$k" two
+          seal localhost/rouge-test:unsigned-three localhost/rouge-test:three "$k-2" three
         elif [ "$PART" = K ]; then
-          # Generation 2 (D440): the same keys, db2 as the signing key.
-          cp -a "$k" "$k-2"
-          cp "$k/db2.key" "$k-2/db.key"
-          cp "$k/db2.crt" "$k-2/db.crt"
           seal localhost/rouge-test:unsigned-old localhost/rouge-test:old "$k" old
           for t in two three panic; do seal localhost/rouge-test:unsigned-$t localhost/rouge-test:$t "$k-2" $t; done
         elif [ "$PART" = GN ]; then

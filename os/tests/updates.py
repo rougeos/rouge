@@ -3433,13 +3433,16 @@ def start_entry(m, name, disk, number, path):
 def t_install_windows():
     """I19 (task T1619): rouge-install beside a stand-in for Windows, whose
     start-up partition of 100 MB stays its own: the boot images go to a boot
-    partition. Cut on the way, installed, started, updated, taken back and with
-    a version that does not start; the other system's files never change."""
+    partition, and of ours only the boot loader comes there. Cut on the way,
+    installed, started, updated, taken back, with a version that does not start
+    and with a withdrawn key; the other system's files never change."""
     from integrity import Verdicts
     MIB = 1 << 20
     follow = f"{REGISTRY}/rouge-test:follow"
-    V = Verdicts({"I19": ["set up", "the question", "cut in bootc's install", "installs after the cut", "the other system starts",
-                          "starts", "an ordinary start", "an older loader", "another build of the loader", "update", "a version that does not start", "back", "the rest as it was"]})
+    V = Verdicts({"I19": ["set up", "the question", "the other system starts after a cut", "cut in bootc's install", "somebody else's file",
+                          "installs after the cut", "starts", "an ordinary start", "the other system starts", "an older loader",
+                          "another build of the loader", "update", "a version that does not start", "back", "a withdrawn key",
+                          "the rest as it was"]})
     note = lambda key, good, line: V.note("I19", key, good, line)  # noqa: E731
     ids = {n: f"{n * 8}-aaaa-4bbb-8ccc-0123456789ab" for n in "145"}
     # As Windows lays a disk out, in MiB, with room made behind its own
@@ -3465,19 +3468,38 @@ def t_install_windows():
     rest = lambda: content_hash(disk, but=given)  # noqa: E731
     # Windows' two copies of its start-up program are, here, a program that the
     # firmware takes under Secure Boot and that says on the console that it
-    # runs: the screen of a computer that cannot start.
+    # runs: the screen of a computer that cannot start. The one at the fallback
+    # place is another build of it: PE's own checksum differs, which no
+    # signature covers.
     SCREEN, OTHER_SAYS = "/usr/lib/rouge/stop/cannot-start.efi.signed", "This computer could not start"
-    MAKE = (f"mkdir -p EFI/Microsoft/Boot/en-US EFI/Microsoft/Recovery EFI/Boot EFI/HP && cp {SCREEN} EFI/Microsoft/Boot/bootmgfw.efi && "
-            f"cp {SCREEN} EFI/Boot/bootx64.efi && head -c 40000 /dev/urandom >EFI/Microsoft/Boot/BCD && "
+    CHANGE = ("import sys\nd, word = open(sys.argv[1], 'rb').read(), b'LoaderInfo: systemd-boot '\n"
+              "if sys.argv[2] == 'older':\n    d = d.replace(word + b'2', word + b'1')\n"
+              "else:\n    d = bytearray(d)\n    d[int.from_bytes(d[60:64], 'little') + 88] ^= 1\nopen(sys.argv[1], 'wb').write(d)\n")
+    CHANGER = f"echo {base64.b64encode(CHANGE.encode()).decode()} | base64 -d >/run/change.py"
+    FALLBACK = f"mkdir -p EFI/Boot && cp {SCREEN} EFI/Boot/bootx64.efi && python3 /run/change.py EFI/Boot/bootx64.efi build"
+    MAKE = (f"mkdir -p EFI/Microsoft/Boot/en-US EFI/Microsoft/Recovery EFI/HP && cp {SCREEN} EFI/Microsoft/Boot/bootmgfw.efi && "
+            f"{FALLBACK} && head -c 40000 /dev/urandom >EFI/Microsoft/Boot/BCD && "
             "head -c 90000 /dev/urandom >EFI/Microsoft/Boot/en-US/bootmgfw.efi.mui && head -c 30000 /dev/urandom >EFI/Microsoft/Recovery/BCD && "
             "head -c 20000000 /dev/urandom >EFI/HP/update.bin")
-    # Every file but ours, with its path in lower case: FAT tells no difference.
-    LOADERS = ["efi/systemd/systemd-bootx64.efi", "loader/loader.conf"]
-    LIST = "find . -type f -exec sha256sum {} + | tr A-Z a-z | sort -k2"
+    # What is ours there: a folder and a file. Every path in lower case: FAT
+    # tells no difference.
+    FOLDER, THERE = "efi/systemd", "efi/systemd/systemd-bootx64.efi"
+    LIST = ("(find . -type f -exec sha256sum {} +; find . -mindepth 1 -type d -printf 'dir  %p\\n') | tr A-Z a-z | sort -k2")
+    OURS, NEW = "/efi/EFI/systemd/systemd-bootx64.efi", "/usr/lib/systemd/boot/efi/systemd-bootx64.efi.signed"
     INTO = f"--follow {follow} --from-self --into-esp {ids['1']} --into-boot {ids['4']} --into-root {ids['5']}"
 
     def files_of(text):
-        return {p[2:]: h for h, p in re.findall(r"^([0-9a-f]{64})  (\./.*)$", text, re.M)}
+        return {p[2:]: h for h, p in re.findall(r"^([0-9a-f]{64}|dir)  (\./.*)$", text, re.M)}
+
+    def esp_bits():
+        """The other system's start-up partition, every byte of it."""
+        return content_hash(disk, but=[(0, 1), (101, end + 16)])
+
+    def loader_seen():
+        """Whether any of our loader is on that partition yet, by the disk."""
+        with open(disk, "rb") as f:
+            f.seek(MIB)
+            return b"#### LoaderInfo: systemd-boot " in f.read(100 * MIB)
 
     m = Machine("IW", overlay("IW"), extra_args=nvme() + ["-global", "virtio-blk-pci.bootindex=0"])
     dev, state = {}, {}
@@ -3485,7 +3507,7 @@ def t_install_windows():
     def up():
         v = m.start()
         v.login(300)
-        v.run("echo " + base64.b64encode(STOP_PY.encode()).decode() + " | base64 -d > /run/stop.py; mkdir -p /run/look")
+        v.run("echo " + base64.b64encode(STOP_PY.encode()).decode() + f" | base64 -d > /run/stop.py; {CHANGER}; mkdir -p /run/look")
         dev["b"] = v.run("for d in /sys/block/nvme*; do echo ${d##*/}; done")[1].split()[-1]
         dev["root"] = f"{dev['b']}p5"
         return v
@@ -3494,14 +3516,42 @@ def t_install_windows():
         return v.run(f"mount -o {options} /dev/{dev['b']}p{part} /run/look && (cd /run/look && {cmd}); umount /run/look",
                      timeout=300)[1].strip()
 
-    def left(v, *besides):
-        """Whether all of the other system is as before, with nothing on its
-        start-up partition besides but what is named."""
-        now, same = files_of(look(v, 1, LIST)), rest() == state["rest"]
-        extra = sorted(set(now) - set(state["files"]))
+    def left(now):
+        """Whether all of the other system is as before, by what is on its
+        start-up partition now -> (that, what is there besides, words)."""
+        same, extra = rest() == state["rest"], sorted(set(now) - set(state["files"]))
         kept = {p: h for p, h in now.items() if p in state["files"]} == state["files"]
-        return kept and same and extra == sorted(besides), (
+        return kept and same, extra, (
             f"every byte outside the three given partitions as before: {same}; the other system's files: {kept}; besides them: {extra}")
+
+    # The disk alone, as a computer of its own.
+    mm = Machine("I19", disk, extra_args=nvme(False), drive_opts=",if=none,id=b,discard=unmap")
+    clean = mm.extra_args
+
+    def other_starts(path=None):
+        """Whether the firmware starts the other system on the disk alone: by
+        an entry for the program at path, or knowing of no entry at all. The
+        firmware's memory is as it was after it."""
+        kept = f"{mm.vars}.kept"
+        shutil.copyfile(mm.vars, kept)
+        shutil.copyfile(A.enrolled_vars, mm.vars)
+        if path:
+            start_entry(mm, "Other", disk, 1, path)
+        # Without graphics that program writes its words on the console.
+        mm.extra_args = clean + ["-vga", "none"]
+        try:
+            v = mm.start()
+            p, _ = v.wait([OTHER_SAYS, vmtest.LOGIN], 180)
+            text = v.text()
+        finally:
+            mm.stop()
+            mm.extra_args = clean
+            shutil.move(kept, mm.vars)
+        # The firmware breaks its lines where the console ends.
+        text = "".join(re.sub(r"\x1b\[[0-9;=]*[A-Za-z]", "", text).split())
+        first = re.search(r"BdsDxe:starting(Boot[0-9A-F]{4}).*?(?=BdsDxe:|$)", text)
+        by_entry = bool(first and first[1] == "Boot0077" and path and path.replace("/", "\\") in first[0])
+        return p == OTHER_SAYS and by_entry == bool(path), f"the firmware starts {first and first[0][:200]}; it says: {p}"
 
     try:
         v = up()
@@ -3511,7 +3561,9 @@ def t_install_windows():
         state["files"] = files_of(look(v, 1, f"{MAKE} && {LIST}", "rw"))
         v.run("sync")
         state["rest"], whole = rest(), content_hash(disk)
-        note("set up", "MADE" in out and len(state["files"]) == 6, f"{out.strip()[-300:]}\n{sorted(state['files'])}")
+        two_ = {state["files"].get(p) for p in ("efi/boot/bootx64.efi", "efi/microsoft/boot/bootmgfw.efi")}
+        note("set up", "MADE" in out and len(state["files"]) == 13 and len(two_) == 2 and None not in two_ and not loader_seen(),
+             f"{out.strip()[-300:]}\n{sorted(state['files'])}")
 
         rc, out = typed(v, f"rouge-install {INTO} /dev/{dev['b']}", dev["b"], timeout=300)
         same = content_hash(disk) == whole
@@ -3519,60 +3571,69 @@ def t_install_windows():
              and "This is for tests" in out and same,
              f"answered with the disk's name, not the partition's: status {rc}, the disk's hash unchanged: {same}\n{out.strip()[-2200:]}")
 
-        # The power goes while bootc installs, once our loader is on the other
-        # system's start-up partition: the longest time that something of ours
-        # is there without a system behind it.
+        # The power goes while bootc installs, once our loader is seen on the
+        # other system's start-up partition: from here on something of ours is
+        # there without a system behind it.
         mark = v.mark()
         v.send(f"python3 /run/stop.py install {INTO} /dev/{dev['b']}; printf '\\n%s %s\\n' ENDED \"$?\"\n")
         for want, answer, limit in ((r"Type the root partition's name", dev["root"] + "\n", 300), ("STOPPED-AT INSTALL", "\n", 1800)):
             if v.wait([want, r"ENDED \d+"], limit, since=mark)[0] != want:
                 raise RuntimeError(f"did not get to '{want}': {v.text()[-1500:]}")
             v.send(answer)
-        time.sleep(8)
+        t0 = time.time()
+        while not loader_seen():
+            if time.time() > t0 + 1800 or re.search(r"ENDED \d+", v.text()[mark:]):
+                raise RuntimeError(f"our loader never came to the other system's start-up partition: {v.text()[-1500:]}")
+            time.sleep(0.2)
         v.power_cut()
+        took = time.time() - t0
         time.sleep(3)
+        good, told = other_starts("/EFI/Microsoft/Boot/bootmgfw.efi")
+        note("the other system starts after a cut", good, f"by its own entry, before anything is recovered: {told}")
         v = up()
-        now, same = files_of(look(v, 1, LIST)), rest() == state["rest"]
-        fallback = "efi/boot/bootx64.efi"
-        kept = all(now.get(p) == h for p, h in state["files"].items() if p != fallback)
-        copy = files_of(look(v, 5, f"cd .start-up-copy && {LIST}", "ro,subvolid=5"))
-        note("cut in bootc's install", kept and same and copy == state["files"],
-             f"cut 8 s into `bootc install`: every byte outside as before: {same}; the other system's files but the fallback one: {kept}; "
-             f"the fallback one is {'its own' if now.get(fallback) == state['files'][fallback] else 'not its own'}; the root has a copy of all: "
-             f"{copy == state['files']}; besides them: {sorted(set(now) - set(state['files']))}")
+        good, extra, told = left(files_of(look(v, 1, LIST)))
+        names = look(v, 5, "cat .start-up-partition", "ro,subvolid=5").lower().split("\n")
+        note("cut in bootc's install", good and set(extra) <= {FOLDER, THERE, f"{THERE}.new"} and len(names) == 2
+             and names[0].strip() == ids["4"] and names[1].split() == [ids["1"], FOLDER],
+             f"cut {took:.0f} s into `bootc install`, once our loader was seen there: {told}; the root names {names}")
+
+        # Somebody else's file where our loader goes: the unfinished
+        # installation in the root changes nothing about that.
+        look(v, 1, "mkdir loader && echo x >loader/other.conf", "rw")
+        whole = content_hash(disk)
+        rc, out = v.run(f"rouge-install {INTO} /dev/{dev['b']} </dev/null 2>&1", timeout=300)
+        same = content_hash(disk) == whole
+        note("somebody else's file", rc not in (0, None) and "has files where our boot loader goes (loader/other.conf)" in out and same,
+             f"status {rc}, the disk's hash unchanged: {same}\n{out.strip()[-600:]}")
+        # And from here on the other system has no fallback file.
+        look(v, 1, "rm loader/other.conf && rmdir loader && rm -r EFI/Boot", "rw")
+        state["away"] = {p: state["files"].pop(p) for p in ("efi/boot", "efi/boot/bootx64.efi")}
 
         listed = v.run("(cd /sys/firmware/efi/efivars && ls Boot[0O]* | wc -l && cat Boot[0O]* | sha256sum)")[1].split()
         rc, out = typed(v, f"rouge-install {INTO} /dev/{dev['b']}", dev["root"])
-        good, told = left(v, *LOADERS)
+        now = files_of(look(v, 1, LIST))
+        good, extra, told = left(now)
+        whose = now.get(THERE) == v.run(f"sha256sum <{NEW}")[1].split()[0]
         same = listed == v.run("(cd /sys/firmware/efi/efivars && ls Boot[0O]* | wc -l && cat Boot[0O]* | sha256sum)")[1].split()
         boot = look(v, 4, "find . -type f")
-        tops = look(v, 5, "ls -A").split()
-        note("installs after the cut", rc == 0 and f"Installed on /dev/{dev['root']}" in out and "in these partitions did not finish" in out and good and same
+        tops = look(v, 5, "ls -A", "ro,subvolid=5").split()
+        note("installs after the cut", rc == 0 and f"Installed on /dev/{dev['root']}" in out and "in these partitions did not finish" in out
+             and good and extra == [FOLDER, THERE] and whose and same
              and "./EFI/Linux/bootc/" in boot and "./loader/entries/bootc_" in boot and "cannot-start.words" not in boot
-             and not {".start-up-copy", ".start-up-partition", "@os-unfinished"} & set(tops) and "@os" in tops,
-             f"status {rc}; {told}; the firmware's list as before: {same}; on the root: {tops}; on the boot partition:\n{boot}\n{out.strip()[-2500:]}")
+             and not {".start-up-partition", "@os-unfinished"} & set(tops) and "@os" in tops,
+             f"beside a system without a fallback file: status {rc}; {told}; the loader is the image's: {whose}; the firmware's list as before: "
+             f"{same}; on the root: {tops}; on the boot partition:\n{boot}\n{out.strip()[-2500:]}")
         v.poweroff()
     except Exception as e:  # noqa: BLE001
         note("harness", False, f"harness error: {e!r}")
     finally:
         m.stop()
 
-    # The disk alone. A firmware that knows nothing of ours starts the other
-    # system, as before; with an entry for our loader it starts ours.
-    mm = Machine("I19", disk, extra_args=nvme(False), drive_opts=",if=none,id=b,discard=unmap")
-
     def credential(name, text):
         return ["-smbios", f"type=11,value=io.systemd.credential.binary:{name}={base64.b64encode(text.encode()).decode()}"]
     try:
-        # Without graphics that program writes its words on the console.
-        clean, mm.extra_args = mm.extra_args, mm.extra_args + ["-vga", "none"]
-        v = mm.start()
-        p, _ = v.wait([OTHER_SAYS, vmtest.LOGIN], 180)
-        note("the other system starts", p == OTHER_SAYS, f"with no entry for ours the firmware starts: {p}\n{v.text()[-600:]}")
-        mm.stop()
-        mm.extra_args = clean
-        # It notes in the firmware that it was shown: that goes with the rest.
-        shutil.copyfile(A.enrolled_vars, mm.vars)
+        # From right after the installation on.
+        bits = esp_bits()
         start_entry(mm, "Rouge", disk, 1, "/EFI/systemd/systemd-bootx64.efi")
         v = mm.start()
         v.login(300)
@@ -3581,29 +3642,36 @@ def t_install_windows():
                   "echo OPTIONS=$(findmnt -nro OPTIONS -t vfat /efi); echo PATHS=$(bootctl --print-boot-path):$(bootctl --print-esp-path); "
                   "echo SCREEN=$(cat /boot/EFI/Linux/rouge-cannot-start.efi | cmp - " + SCREEN + " && echo same); "
                   "systemctl is-failed systemd-boot-update.service efi.mount boot.mount; "
+                  "grep -qx 'ExecStart=bootctl --variables=no --graceful update' /usr/lib/systemd/system/systemd-boot-update.service && echo SYSTEMD=same; "
                   "echo SEED=$(systemctl show -P ConditionResult systemd-boot-random-seed.service); bootctl status 2>/dev/null | grep 'Secure Boot:'")
 
         def mounts(v):
             """Whether the boot partition is at /boot and the other system's
-            start-up partition read-only at /efi, with no seed written."""
+            start-up partition read-only at /efi, with no seed written. Also
+            that systemd's own command is still the one that shared-efi stands
+            in for."""
             _, out = v.run(BOOTED)
-            return (re.search(r"BOOT=/dev/nvme0n1p4 vfat EFI=/dev/nvme0n1p1 vfat", out) and re.search(r"OPTIONS=ro,", out)
-                    and "PATHS=/boot:/efi" in out and "SCREEN=same" in out and "SEED=no" in out and "enabled" in out
-                    and not re.search(r"^failed", out, re.M)), out.strip()
+            options = set(re.search(r"OPTIONS=(\S*)", out)[1].split(","))
+            return ("BOOT=/dev/nvme0n1p4 vfat EFI=/dev/nvme0n1p1 vfat" in out
+                    and {"ro", "nosuid", "nodev", "noexec", "noatime", "nosymfollow"} <= options
+                    and "PATHS=/boot:/efi" in out and "SCREEN=same" in out and "SEED=no" in out and "SYSTEMD=same" in out
+                    and "enabled" in out and not re.search(r"^failed", out, re.M)), out.strip()
+
+        def theirs(v):
+            """left(), of the running system."""
+            return left(files_of(v.run(f"ls /efi >/dev/null; cd /efi && {LIST}; cd /")[1]))
         good, told = mounts(v)
         _, asks = v.run("systemctl show -P Result rouge-setup.service 2>/dev/null; journalctl -b -p err -o cat --no-pager | tail -5")
-        note("starts", ver == state.get("digest") and bool(ver) and fol == follow and good,
-             f"composefs digest {ver} (the installer's {state.get('digest')}); follows {fol}\n{told}\n{asks.strip()[-600:]}")
         v.run(INSECURE)
         ok, names = uncounted(v)
-
-        def esp_bits():
-            """The start-up partition, every byte of it."""
-            return content_hash(disk, but=[(0, 1), (101, end + 16)])
+        kept, extra, files = theirs(v)
+        note("starts", ver == state.get("digest") and bool(ver) and fol == follow and good and kept and extra == [FOLDER, THERE],
+             f"composefs digest {ver} (the installer's {state.get('digest')}); follows {fol}\n{told}\nno fallback file came: {files}\n"
+             f"{asks.strip()[-600:]}")
         t0 = time.time()
         v.poweroff()
         took = time.time() - t0
-        bits = esp_bits()
+        first = esp_bits() == bits
         mm.stop()
         v = mm.start()
         v.login(300)
@@ -3617,26 +3685,32 @@ def t_install_windows():
         v.login(300)
         v.run(INSECURE)
         good, told = mounts(v)
-        note("an ordinary start", ok and in_use and after_cut and good and took < 60,
-             f"entries {names}; the shut-down took {took:.0f} s; not one bit of the other system's start-up partition changes in a start of ours: "
-             f"{in_use}, nor by a power cut in it: {after_cut}\n{told}")
+        note("an ordinary start", ok and first and in_use and after_cut and good and took < 60,
+             f"entries {names}; the shut-down took {took:.0f} s; not one bit of the other system's start-up partition changes from the "
+             f"installation to the end of the first start: {first}, in the next one: {in_use}, nor by a power cut in it: {after_cut}\n{told}")
 
-        # The loader there made one of an older version: replaced, as bootctl
-        # does it, which keeps the old one beside it. Then one of the same
-        # version in other bytes: PE's own checksum, which no signature covers,
-        # so the firmware takes it as it would another build signed anew.
-        OURS, NEW = "/efi/EFI/systemd/systemd-bootx64.efi", "/usr/lib/systemd/boot/efi/systemd-bootx64.efi.signed"
-        change = ("import sys\nd, word = open(sys.argv[1], 'rb').read(), b'LoaderInfo: systemd-boot '\n"
-                  "if sys.argv[2] == 'older':\n    d = d.replace(word + b'2', word + b'1')\n"
-                  "else:\n    d = bytearray(d)\n    d[int.from_bytes(d[60:64], 'little') + 88] ^= 1\nopen(sys.argv[1], 'wb').write(d)\n")
-        v.run(f"echo {base64.b64encode(change.encode()).decode()} | base64 -d >/run/change.py")
-        _, out = v.run(f"mount -o remount,rw /efi && python3 /run/change.py {OURS} older && mount -o remount,ro /efi; "
+        # The other system has its fallback file again.
+        _, out = v.run(f"{CHANGER}; mount -o remount,rw /efi && cd /efi && {FALLBACK}; cd /; mount -o remount,ro /efi && echo BACK")
+        state["files"].update(state.pop("away"))
+        v.poweroff()
+        mm.stop()
+        good, told = other_starts()
+        note("the other system starts", good and "BACK" in out, f"with a firmware that knows nothing of ours: {told}")
+        v = mm.start()
+        v.login(300)
+        v.run(INSECURE)
+
+        # The loader there made one of an older version: replaced. Then one of
+        # the same version in other bytes, which the firmware takes as it would
+        # another build signed anew.
+        _, out = v.run(f"{CHANGER}; mount -o remount,rw /efi && python3 /run/change.py {OURS} older && mount -o remount,ro /efi; "
                        f"cmp -s {OURS} {NEW} || echo OLDER; systemctl restart systemd-boot-update.service; "
-                       f"cmp -s {OURS} {NEW} && echo REPLACED; ls /efi/EFI/systemd; journalctl -b -o cat --no-pager -u systemd-boot-update | tail -12")
+                       f"cmp -s {OURS} {NEW} && echo REPLACED; journalctl -b -o cat --no-pager -u systemd-boot-update | tail -12")
         good, told = mounts(v)
-        note("an older loader", "OLDER" in out and "REPLACED" in out and good, f"{out.strip()}\n{told}")
-        _, out = v.run(f"mount -o remount,rw /efi && rm -f /efi/EFI/systemd/systemd-boot-fallbackx64.efi && python3 /run/change.py {OURS} build && "
-                       f"mount -o remount,ro /efi; sha256sum <{OURS}")
+        kept, extra, files = theirs(v)
+        note("an older loader", "OLDER" in out and "REPLACED" in out and good and kept and extra == [FOLDER, THERE],
+             f"{out.strip()}\n{files}\n{told}")
+        _, out = v.run(f"mount -o remount,rw /efi && python3 /run/change.py {OURS} build && mount -o remount,ro /efi; sha256sum <{OURS}")
         v.poweroff()
         bits = esp_bits()
         mm.stop()
@@ -3690,26 +3764,52 @@ def t_install_windows():
         came2 = reboot_until_login(v)[0]
         note("back", rc == 0 and came and ok and ran == x and rc2 == 0 and came2 and image_digest(v) == a,
              f"--again: status {rc}, then runs {ran}, entries {names}; back: status {rc2}, then runs {image_digest(v)}\n{out.strip()[-500:]}\n{out2.strip()[-500:]}")
-        now = files_of(v.run(f"ls /efi >/dev/null; cd /efi && {LIST}; cd /")[1])
+
+        # An update whose notice withdraws the key that our loader there is
+        # signed with. The notice itself waits while the version before is kept
+        # (K1); the loader does not.
+        changed = esp_bits() == bits
+        staged = follow_to(v, "three", ev)
+        came = reboot_until_login(v)[0]
+        ok, names = uncounted(v)
+        waits, said_ = withdrawal(v, "waits")
+        who, want = signers_on(v).get("EFI/systemd/systemd-bootx64.efi"), signer_of("three")
+        image = v.run(f"cmp -s {OURS} {NEW} && echo IMAGE")[1]
+        good, told = mounts(v)
+        kept, extra, files = theirs(v)
         v.poweroff()
-        bit, same = esp_bits() == bits, rest() == state["rest"]
-        kept = {p: h for p, h in now.items() if p in state["files"]} == state["files"]
-        note("the rest as it was", same and kept and bit and sorted(set(now) - set(state["files"])) == LOADERS,
-             f"after all of it: every byte outside the three given partitions as before: {same}; the other system's files: {kept}; its start-up "
-             f"partition, every bit since that build was put there: {bit}; besides its files: {sorted(set(now) - set(state['files']))}")
+        bits = esp_bits()
+        mm.stop()
+        v = mm.start()
+        v.login(300)
+        v.run(INSECURE)
+        starts, _ = mounts(v)
+        note("a withdrawn key", staged and came and ok and waits and who == want != signer_of("a") and "IMAGE" in image and good
+             and kept and extra == [FOLDER, THERE] and starts,
+             f"entries {names}; the notice: {said_.strip()}; our loader there is signed by {who}, the update by {want}, the version before by "
+             f"{signer_of('a')}; {files}\n{told}\nand the next start: {starts}")
+        kept, extra, files = theirs(v)
+        v.poweroff()
+        again = esp_bits() == bits
+        note("the rest as it was", kept and extra == [FOLDER, THERE] and changed and again,
+             f"after all of it: {files}; its start-up partition, every bit from that other build of the loader to going back: {changed}, "
+             f"and in a start after the withdrawn key: {again}")
     except Exception as e:  # noqa: BLE001
         note("harness", False, f"harness error: {e!r}")
     finally:
         mm.stop()
     record("I19", "Beside another system, whose start-up partition stays its own",
            "A disk as Windows lays it out (stand-ins for its files, no Windows) with a boot partition of 1 GiB and an empty root of 23 GiB "
-           "made in its free room. Cut 8 s into `bootc install`, every file there is as before but the fallback one, of which, as of all, "
-           "the root has a copy; the next run installs, and then every file is as before, with our loader and its settings "
-           "besides, and nothing outside the given partitions changed. The firmware that knows nothing of ours starts the other system. With an "
+           "made in its free room. Cut in `bootc install` once our loader is seen on the start-up partition, every file there is as before, "
+           "and the other system starts by its own entry; with somebody else's file in `loader` the next run is refused, and without it "
+           "installs, here with no fallback file there, and none comes. Then every file is as before, with our loader besides, and nothing "
+           "outside the given partitions changed. With an "
            "entry for our loader and Secure Boot on ours starts: the boot partition at /boot, the other start-up partition at /efi, read-only. "
-           "A loader of an older version there is replaced; one of the same version in other bytes stays, and starts. "
-           "A start, a power cut in it and a shut-down change no bit there, with that other build too, nor do an update, a version that fails three times in "
-           "the initramfs and is left by itself, that version again, and going back",
+           "The firmware that knows nothing of ours starts the other system by its fallback file. "
+           "A loader of an older version there is replaced, and so is one whose signing key an update withdraws; one of the same version "
+           "in other bytes stays, and starts. "
+           "From the installation on a start, a power cut in it and a shut-down change no bit there, with that other build too, nor do an "
+           "update, a version that fails three times in the initramfs and is left by itself, that version again, and going back",
            "pass" if V.passed("I19") else "fail", "\n".join(V.ev["I19"]))
     os.unlink(disk)
 
