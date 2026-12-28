@@ -16,6 +16,7 @@ use smithay::{
 
 use crate::{
     state::Comp,
+    text_input::TEXT_MAX,
     typing::{Answer, Key},
 };
 
@@ -34,6 +35,16 @@ pub enum How {
     AnswersAfter(u64),
     IsSilent,
     Ends,
+    /// Its answers can't be used: a mark that is no place in the text, a zero byte, a text too long.
+    IsUnsound(Unsound),
+}
+
+#[derive(Clone, Copy, serde::Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Unsound {
+    Mark,
+    Zero,
+    Long,
 }
 
 impl Small {
@@ -64,6 +75,17 @@ impl Small {
             How::AnswersAfter(ms) => (ms, false),
             How::IsSilent => return,
             How::Ends => (0, true),
+            How::IsUnsound(what) => {
+                if let Some(answer) = &mut answer {
+                    match what {
+                        Unsound::Mark => answer.marked = Some(0..end + 1),
+                        Unsound::Zero => answer.finished.push('\0'),
+                        // With the letter that may come behind it.
+                        Unsound::Long => answer.finished = "x".repeat(TEXT_MAX - 1),
+                    }
+                }
+                (0, false)
+            }
         };
         // In a later turn of the loop, as over a line.
         let _ = handle.insert_source(Timer::from_duration(Duration::from_millis(after)), move |_, _, state| {

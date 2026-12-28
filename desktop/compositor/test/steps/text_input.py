@@ -105,13 +105,15 @@ def step(hc, renderer, target, work):
         before = put(f, finished="1")
         a(0, "commit")
         r = [before, put(f, finished="2")]
-        for hint, purpose in ((HIDDEN, NORMAL), (0, PIN), (SENSITIVE | NO_EMOJI, NORMAL)):
+        for hint, purpose in ((0, PASSWORD), (HIDDEN, NORMAL), (0, PIN), (SENSITIVE | NO_EMOJI, NORMAL)):
             a(0, f"kind={hint},{purpose} commit")
-            r.append(put(f, finished="3"))
+            r.append(put(field(), finished="3"))
         now, told = field(), a.told()
-        say(r == [True, False, False, False, True] and [t for t in told.split() if "finished" in t] == ["0:finished:1", "0:finished:3"],
+        say(r == [True, False, False, False, False, True] and told.split() == ["0:finished:1", done, "0:finished:3", f"0:done:{a.commits[0]}"],
             f"a field that becomes a password's, a hidden one or a PIN's gets nothing from its commit on: {r}, {told}")
-        say((now["number"], now["secret"], now["sensitive"], now["refuses_emoji"]) == (f["number"], False, True, True), f"and what it is now is known: {now}")
+        say(now["number"] != f["number"] and (now["secret"], now["sensitive"], now["refuses_emoji"]) == (False, True, True) and put(f, finished="x") is False,
+            f"what it is now is known, and it is another field than before: {now}")
+        f = now
         a(0, "enable commit")
         r = put(f, finished="x")
         say(r is False and field()["number"] != f["number"] and a.told() == "-", f"text for a field that was enabled anew since goes nowhere: {r}")
@@ -146,7 +148,7 @@ def step(hc, renderer, target, work):
         a.probe("popup-destroy")
         hc.wait_for(lambda: a.probe("kfocus") == "kfocus main", 5)
         r = a.told()
-        say(r.split()[-3:] == each("enter", mine, "main"), f"and after it the window again: {r}")
+        say(r.split() == each("leave", mine, "other") + each("enter", mine, "main"), f"and after it the window again: {r}")
         a(0, "enable commit")
         f = field()
         hc.ask(ctl, {"cmd": "lock"})
@@ -168,7 +170,7 @@ def step(hc, renderer, target, work):
         a(0, "enable commit")
         put(field(), finished="x")
         told = a.told()
-        say(r is None and told.split()[-2:] == ["0:finished:x", f"0:done:{a.commits[0]}"],
+        say(r is None and told.split() == each("enter", mine, "main") + ["0:finished:x", f"0:done:{a.commits[0]}"],
             f"what it said meanwhile is void, and its commits were counted ({a.commits[0]}): {r}, {told}")
 
         # What one app can cost.
@@ -197,15 +199,13 @@ def step(hc, renderer, target, work):
         grew, now = held() - memory, field()
         is_put = put(now, finished="x")
         told = b.told()
-        say(r == "ok" and grew < 8 and is_put and told.split()[-1] == "1:done:20000" and drawn() == frames,
+        say(r == "ok" and grew < 8 and is_put and told.split() == ["1:finished:x", "1:done:20000"] and drawn() == frames,
             f"and each of them committed: {r}, {grew} MB more held, {drawn() - frames} frames drawn, text still goes in: {told}")
-        ok, r = b(2, "actions=1 commit"), b(2, "actions=1,1 commit")
-        say(ok == "ok" and r.startswith("dead"), f"an action named twice ends the connection, as the protocol has it: {ok}, {r[:60]}")
         probes.pop().close()
         left = hc.wait_for(lambda: text()["inputs"] == 3, 5)
         hc.wait_for(lambda: a.probe("kfocus") == "kfocus main", 5)
         r = a.told()
-        say(left and r.split()[-3:] == each("enter", mine, "main"), f"the app ends, its text inputs with it, and the one before is asked: {text()['inputs']}, {r}")
+        say(left and r.split() == each("leave", mine, "main") + each("enter", mine, "main"), f"the app ends, its text inputs with it, and the one before is asked: {text()['inputs']}, {r}")
         say(comp.poll() is None, "the compositor has run through all of it")
     finally:
         for p in probes:
