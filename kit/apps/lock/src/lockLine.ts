@@ -81,6 +81,9 @@ export interface LockState {
   /** Nobody sees it, or the computer goes to sleep: the finished picture, with no time in it, and then
    *  nothing more. */
   readonly isResting: boolean;
+  /** The screen comes and goes with a move. Not with reduced motion, nor where there is no graphics card: the
+   *  compositor fades it then, in its place. */
+  readonly hasMoves: boolean;
   /** The displays, by name: the main one first, which has the time and the person. */
   readonly screens: readonly string[];
   readonly typed: number;
@@ -175,18 +178,18 @@ function betweenOf({ field, others, change, why }: Record<string, unknown>): Bet
 
 /** The state that a line tells; undefined for one that tells none. */
 function stateOf(line: Record<string, unknown>): LockState | undefined {
-  const { n, stage, rests, screens, typed, caps, layout, check, until } = line;
+  const { n, stage, rests, moves, screens, typed, caps, layout, check, until } = line;
   const isStage = STAGES.find(s => s === stage);
   const signIn = signInOf(line);
   const between = "field" in line ? betweenOf(line) : undefined;
   const isCheck = CHECKS.find(c => c === check);
-  const isWhole = isCount(n) && isStage !== undefined && isCheck !== undefined && typeof rests === "boolean" && typeof caps === "boolean" && typeof layout === "string"
+  const isWhole = isCount(n) && isStage !== undefined && isCheck !== undefined && typeof rests === "boolean" && typeof moves === "boolean" && typeof caps === "boolean" && typeof layout === "string"
     && isCount(typed) && typed <= TYPED_MOST && (until === null || isCount(until))
     && Array.isArray(screens) && screens.length > 0 && screens.every(s => typeof s === "string") && new Set(screens).size === screens.length
     && "field" in line === (between !== undefined)
     // The sign-in screen says who there is in each state, and nobody else in any: once told, it is that for good.
     && (signIn !== undefined || !(state?.signIn || SIGN_IN.some(word => word in line)));
-  return isWhole ? { number: n, stage: isStage, isResting: rests, screens, typed, typings, isCapsLockOn: caps, layout, check: isCheck, until: until ?? undefined, signIn, between } : undefined;
+  return isWhole ? { number: n, stage: isStage, isResting: rests, hasMoves: moves, screens, typed, typings, isCapsLockOn: caps, layout, check: isCheck, until: until ?? undefined, signIn, between } : undefined;
 }
 
 /** What a line says; undefined where it is no object. */

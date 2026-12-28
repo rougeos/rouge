@@ -26823,7 +26823,7 @@ def lock_line(renderer, target, work):
         d = born()
         told(d, lambda t: t.get("stage") == "open", "its first state")
         main = [o["name"] for o in ask(c.ctl, {"cmd": "scale"})["outputs"]]
-        rest = {"stage": "open", "rests": True, "screens": main, "typed": 0, "caps": False, "layout": "English (US)", "check": "ready", "until": None}
+        rest = {"stage": "open", "rests": True, "moves": renderer == "gles", "screens": main, "typed": 0, "caps": False, "layout": "English (US)", "check": "ready", "until": None}
         say(d.lines()[0] == {"lock": 1} and {k: v for k, v in d.told().items() if k != "n"} == rest, f"open, it is told the version and to rest: {d.lines()}")
         has = set(d.p("globals").split())
         say({"zwlr_layer_shell_v1", "wl_seat"} <= has <= MAY_HAVE, f"it is offered what it draws with and nothing else: {sorted(has - MAY_HAVE)}")
@@ -27266,10 +27266,12 @@ def lock_line(renderer, target, work):
         button(c, "press", (SIZE[0] // 2, SIZE[1] // 2))
         aside(c)
         was = buttons(d)
-        t0 = time.monotonic()
         bus.sleeps(True)
-        gone, took = let_go(), time.monotonic() - t0
-        say(gone and took < 0.25 and blue(c, 0.1) and c.stage() == "locked", f"a sleep while open: its resting picture is there already, and the line goes after {took:.2f} s")
+        ok = bool(wait_for(lambda: d.told()["stage"] == "locked", 0.2, 0.01)) and d.told()["rests"]
+        early, before = let_go(0.02), all_of(c.look(), BLUE)
+        d.answers()
+        say(ok and not early and not before and let_go(0.2) and blue(c, 0.1) and c.stage() == "locked",
+            f"a sleep while open: its picture of before, the first of a move, is not shown, and the line waits for the one in place: {ok}, {early}, {before} (T2220)")
         told(d, lambda t: t["stage"] == "locked", "the lock")
         button(c, "release", (SIZE[0] - 1, SIZE[1] - 1))
         say(buttons(d) == was, f"and a button that was held on a window is not its: {was} to {buttons(d)}")

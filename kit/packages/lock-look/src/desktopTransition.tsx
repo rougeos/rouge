@@ -28,6 +28,12 @@ export const SIGN_IN = {
   length: 1, curve: [0.5, 0, 0.1, 1], from: 0.94, zoom: 1.1, blur: 8, travel: 1.6, streak: 0,
 } as const;
 
+/** Locking, as the owner settled it (T310): the same way back, with a longer landing, and the flakes glide
+ *  on after the rest is in place. */
+export const LOCKING = {
+  ...SIGN_IN, length: 1.2, curve: [0.2, 0, 0, 1], sceneLength: 3, lensFade: 1.2, isArriving: true,
+} as const;
+
 //
 // Props.
 //

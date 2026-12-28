@@ -96,6 +96,7 @@ It takes the dust's numbers (`red`, `green`, `blue` default 0.86, 0.67, 0.38; `d
 | `enterX1`, `enterY1`, `enterX2`, `enterY2` | absent | The move's curve, a CSS `cubic-bezier`, so that the flight follows the interface's own move exactly (T310); all four or none. Without them, a smoothstep. |
 | `lensFade` | 0 | Over how deep a band in front of the lens, in scene units, a flake fades as the camera reaches it or leaves it, instead of going or coming back at once; full again by its own depth at rest, so the end of the move changes nothing. The lock screen gives 1.2 when locking, where the camera goes back and the flakes it had passed come back near the lens at the end (T310). |
 | `streak` | 1 | How much a near flake streaks outward as the camera passes it: 1 as first designed, 0 none (the flake keeps its shape and only grows), 2 at most. |
+| `timeIn` | 0 | How long the shape takes to come in, in seconds, from the first frame that has it (the lock screen's time as somebody wakes the screen); 0: at once. An `enter-fade` on the element does not reach the scene's drawing of it. |
 | `timeBlur` | 0 | How much the shape blurs at the end of the move, in points, so that it blurs with the interface around it (the interface's own blur does not reach the scene's drawing of it). |
 | `cornerRadius` | 0 | The screen's corner radius in points: the scene rounds its own corners (the renderer clips a scene to its element's rectangle only, so a rounded screen around it would show it in the corners). |
 | `veil` | 0 | Black over the picture, clear in the middle and this dark (0 to 1) at the top and the bottom, for text over it. Give it here and not as an interface gradient over the scene: a gradient of three stops over a whole screen costs more GPU time than the scene itself. |
@@ -153,7 +154,8 @@ front layer, lit as at that moment.
 its first frame (the interface sends one commit, no frame-by-frame work): eased in and out over
 `enterLength` (or on the curve `enterX1` to `enterY2` give), `travel` scene units at 1, the near
 flakes growing, blurring and streaking outward as they pass (as much as `streak` says), those
-reached gone. With `enterReverse` it runs backward. The lock screen (T310) gives the interface's
+reached gone. With `enterReverse` it runs backward. Changed while the camera is on its way, it
+turns round where it is, and takes the share of `enterLength` that is left of the way. The lock screen (T310) gives the interface's
 own curve, 0.5, 0, 0.1, 1 over 1 s, a travel of 1.6 and no streak. When the screen locks again it
 runs the move backward on a curve of its own with a longer landing, 0.2, 0, 0, 1: the interface is
 in place after 1.2 s, and the flakes glide on for 3 s in all. The fade of the screen that holds the scene is the renderer's

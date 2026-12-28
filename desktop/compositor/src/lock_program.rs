@@ -25,6 +25,10 @@
 //!   that. So the first frame of a lock is its picture, already there, and what a sleep or the dark leaves
 //!   on the screen, which is seen again before any new frame of its, never has an old time on it. Where
 //!   it did not come to rest, what it drew before is not shown after it.
+//! - **Its moves** are its own, inside its picture (`moves`: whether there is to be one): it is told the
+//!   stage, and what it draws says nothing of how much of the desktop is seen (lock_move.rs). While the screen is open, its picture at rest is the
+//!   first one of the move that locks it, half gone. So where the screen locks with no move, no picture
+//!   from before that is shown: the cover is, until it has drawn itself in place (`lock_program_in_place`).
 //! - **It is seen** (`LockProgram::shown`) while the cover is, as strong as that, once it has drawn a
 //!   state told since the screen was open last. Not while it is late, and not after Escape three
 //!   times in a row, until the next lock.
@@ -108,6 +112,9 @@ const ESCAPES: Duration = Duration::from_secs(2);
 struct Told {
     stage: Stage,
     rests: bool,
+    /// What it draws goes and comes with the stage as the desktop does. Not with reduced motion, nor
+    /// where there is no graphics card: then it stays in its place, and is faded over the desktop.
+    moves: bool,
     /// The outputs, each to have a surface: the main screen's first, which has
     /// the time and the person.
     screens: Vec<String>,
@@ -142,7 +149,7 @@ struct Way {
 impl Told {
     fn line(&self, n: u64) -> serde_json::Value {
         let mut line = json!({
-            "n": n, "stage": self.stage.name(), "rests": self.rests, "screens": self.screens,
+            "n": n, "stage": self.stage.name(), "rests": self.rests, "moves": self.moves, "screens": self.screens,
             "typed": self.typed, "caps": self.is_caps, "layout": self.layout, "check": self.check, "until": self.until,
         });
         if let Some(way) = &self.way {
@@ -245,6 +252,8 @@ pub struct LockProgram {
     /// The screen was open since the last state told, or a rest is over that it
     /// did not come to: what it drew before is not shown again.
     is_stale: bool,
+    /// The screen was locked with no move, and the picture that it has is still one of a move's.
+    is_misplaced: bool,
     /// Since when it is known that it is late.
     late: Option<Instant>,
     is_aside: bool,
@@ -274,6 +283,7 @@ impl Default for LockProgram {
             line: None,
             surfaces: Vec::new(),
             is_stale: false,
+            is_misplaced: false,
             late: None,
             is_aside: false,
             is_put_away: false,
@@ -302,7 +312,16 @@ impl LockProgram {
     /// Whether what is seen of it on an output may stay there while nobody
     /// draws: it is not seen there at all, or it has drawn itself at rest.
     pub fn is_calm(&self, output: &Output, stage: Stage) -> bool {
-        self.shown(output, stage).is_none() || self.line.as_ref().is_some_and(Line::is_at_rest)
+        match self.shown(output, stage) {
+            None => !self.comes_in_place(),
+            Some(_) => self.line.as_ref().is_some_and(Line::is_at_rest),
+        }
+    }
+
+    /// It answers, and is to draw itself in place: a sleep waits for that as for its rest, or the next
+    /// thing seen would be the cover, and then it.
+    fn comes_in_place(&self) -> bool {
+        self.is_misplaced && self.late.is_none() && !self.is_aside && !self.is_put_away && self.line.as_ref().is_some_and(|l| l.drawn > 0)
     }
 
     /// The last state that it was told, and the one that it has drawn. None: the cover is seen in its
@@ -568,6 +587,9 @@ impl Comp {
         if l.drawn == l.n {
             self.lock_program.late = None;
         }
+        if !self.lock_program.is_stale && l.is_at_rest() {
+            self.lock_program.is_misplaced = false;
+        }
         self.lock_program_unwatch();
         self.schedule_redraw();
     }
@@ -598,7 +620,7 @@ impl Comp {
         if is_stale || l.n == 1 {
             l.fresh = l.n;
         }
-        if now.rests && !l.told.as_ref().is_some_and(|t| t.rests) {
+        if now.rests && (is_stale || !l.told.as_ref().is_some_and(|t| t.rests)) {
             l.rest = l.n;
         }
         let whose = |t: &Told| t.who.as_ref().and_then(|who| who.chosen.clone());
@@ -627,8 +649,9 @@ impl Comp {
         let others = self.screens.ids().filter(|s| *s != main);
         let screens = std::iter::once(main).chain(others).map(|s| self.screens[s].output.name()).collect();
         let layout = self.layouts.name.clone();
+        let moves = !self.reduced_motion && !self.backend.is_pixman();
         if stage == Stage::Open {
-            return Told { stage, rests: true, screens, typed: 0, is_caps: false, layout, check: "ready", until: None, way: None, who: None };
+            return Told { stage, rests: true, moves, screens, typed: 0, is_caps: false, layout, check: "ready", until: None, way: None, who: None };
         }
         let (typed, sign) = self.lock.typed();
         let check = match sign {
@@ -652,7 +675,7 @@ impl Comp {
             is_asked: self.between.changes(),
             why: self.check.greet.why.clone().filter(|_| self.lock.said.is_some()),
         });
-        Told { stage, rests, screens, typed, is_caps, layout, check, until: self.lock.until, way, who: self.greet_who() }
+        Told { stage, rests, moves, screens, typed, is_caps, layout, check, until: self.lock.until, way, who: self.greet_who() }
     }
 
     fn lock_program_unwatch(&mut self) {
@@ -716,6 +739,12 @@ impl Comp {
         self.lock_program.is_stale = true;
     }
 
+    /// The screen is locked with no move. What the program has drawn is a picture of one: not in its
+    /// place, and blurred. (Said before the first pass, as above.)
+    pub fn lock_program_in_place(&mut self) {
+        (self.lock_program.is_stale, self.lock_program.is_misplaced) = (true, true);
+    }
+
     /// Another session comes to the front, or a sleep: what was begun on it counts no more after that.
     pub fn lock_program_forgets(&mut self) {
         self.lock_program.menu_closes();
@@ -758,6 +787,7 @@ impl Comp {
     /// The desktop is there again, and nothing of the lock.
     pub fn lock_program_opened(&mut self) {
         (self.lock_program.is_stale, self.lock_program.is_put_away, self.lock_program.level) = (true, false, None);
+        self.lock_program.is_misplaced = false;
     }
 
     // -----------------------------------------------------------------------
@@ -920,7 +950,7 @@ mod tests {
 
     #[test]
     fn a_state_says_how_many_and_never_what() {
-        let told = Told { stage: Stage::Locked, rests: false, screens: vec!["eDP-1".into(), "DP-2".into()], typed: 4, is_caps: true, layout: "German".into(), check: "wrong", until: Some(90), way: None, who: None };
+        let told = Told { stage: Stage::Locked, rests: false, moves: true, screens: vec!["eDP-1".into(), "DP-2".into()], typed: 4, is_caps: true, layout: "German".into(), check: "wrong", until: Some(90), way: None, who: None };
         let is = json!({"n": 3, "stage": "locked", "rests": false, "screens": ["eDP-1", "DP-2"], "typed": 4, "caps": true, "layout": "German", "check": "wrong", "until": 90});
         assert_eq!(told.line(3), is);
     }
@@ -1058,7 +1088,7 @@ mod tests {
         let (mut p, _theirs) = program();
         let l = p.line.as_mut().unwrap();
         assert!(!l.is_at_rest(), "told nothing");
-        let of = |rests| Told { stage: Stage::Locked, rests, screens: Vec::new(), typed: 0, is_caps: false, layout: String::new(), check: "ready", until: None, way: None, who: None };
+        let of = |rests| Told { stage: Stage::Locked, rests, moves: true, screens: Vec::new(), typed: 0, is_caps: false, layout: String::new(), check: "ready", until: None, way: None, who: None };
         (l.told, l.n, l.rest, l.drawn) = (Some(of(true)), 7, 6, 5);
         assert!(!l.is_at_rest(), "it has drawn what was before it");
         l.drawn = 6;

@@ -915,8 +915,10 @@ impl Comp {
         }
         if was != is {
             tracing::info!("the lock: {} to {} ({by})", was.name(), is.name());
-            if is == Stage::Open {
-                self.lock_program_opened();
+            match (was, is) {
+                (_, Stage::Open) => self.lock_program_opened(),
+                (Stage::Open | Stage::Opening, Stage::Locked) => self.lock_program_in_place(),
+                _ => {}
             }
         }
         // Also for a move that starts again.

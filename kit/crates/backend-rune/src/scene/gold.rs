@@ -14,7 +14,8 @@
 //! Nothing of the shape reaches the flakes: their pass is bound without the mask.
 //!
 //! The sign-in move: `enter` set, the compositor notes its own clock at that frame and runs the
-//! move from it, as a closed form of the time since (the interface knows no renderer clock).
+//! move from it, as a closed form of the time since (the interface knows no renderer clock). Asked
+//! for the other way before it has ended, it goes back from where it is ([`Flight`]).
 
 use std::hash::{Hash, Hasher};
 use std::collections::HashMap;
@@ -228,8 +229,79 @@ impl Pipes {
             shape_rect: [0.0; 4],
             signature: 0,
             generation: 0,
-            enter_start: None,
+            clocks: Clocks::default(),
         }
+    }
+}
+
+/// The camera on its way through the flakes, from where it stood when that was asked for: at rest is
+/// 0, gone is 1.
+#[derive(Clone, Copy, Debug)]
+struct Flight {
+    from: f32,
+    to: f32,
+    start: f64,
+    length: f32,
+    curve: Option<[f32; 4]>,
+}
+
+impl Flight {
+    fn new(from: f32, to: f32, p: &Params, start: f64) -> Flight {
+        // Turned round on its way, it takes the share of its length that is left of the way, as what
+        // the interface moves around the scene does.
+        Flight { from, to, start, length: p.enter_length * (to - from).abs(), curve: p.enter_curve }
+    }
+
+    /// Where the camera is at `clock`, and whether it still flies.
+    fn at(&self, clock: f64) -> (f32, bool) {
+        let since = (clock - self.start) as f32;
+        if since >= self.length {
+            return (self.to, false);
+        }
+        let x = (since / self.length).max(0.0);
+        (self.from + (self.to - self.from) * self.curve.map_or(x, |c| bezier_at(c, x)), true)
+    }
+}
+
+/// What a slot counts from the window's clock. It outlives the shape's masks.
+#[derive(Clone, Copy, Default)]
+struct Clocks {
+    flight: Option<Flight>,
+    /// Since when the shape is there.
+    shape: Option<f64>,
+}
+
+impl Clocks {
+    fn enter(&mut self, p: &Params, clock: f64) -> Option<(f32, bool)> {
+        if let Some(at) = p.enter_at {
+            self.flight = None;
+            return Some((at, false));
+        }
+        if p.enter.is_none() {
+            self.flight = None;
+            return None;
+        }
+        let to = if p.enter_reverse { 0.0 } else { 1.0 };
+        let flight = match self.flight {
+            Some(f) if f.to == to => f,
+            Some(f) => Flight::new(f.at(clock).0, to, p, clock),
+            None => Flight::new(1.0 - to, to, p, clock),
+        };
+        self.flight = Some(flight);
+        Some(flight.at(clock))
+    }
+
+    fn shape(&mut self, has_shape: bool, p: &Params, clock: f64) -> (f32, bool) {
+        if !has_shape {
+            self.shape = None;
+            return (1.0, false);
+        }
+        let since = (clock - *self.shape.get_or_insert(clock)) as f32;
+        if since >= p.shape_in {
+            return (1.0, false);
+        }
+        let x = (since / p.shape_in).max(0.0);
+        (x * x * (3.0 - 2.0 * x), true)
     }
 }
 
@@ -252,8 +324,7 @@ pub struct Slot {
     signature: u64,
     /// Counts the masks painted, so a still is drawn again when its shape changes.
     generation: u32,
-    /// The window's clock when the sign-in move began.
-    enter_start: Option<f64>,
+    clocks: Clocks,
     shafts_group: wgpu::BindGroup,
     shafts_h_group: wgpu::BindGroup,
     shafts_v_group: wgpu::BindGroup,
@@ -298,9 +369,9 @@ impl Slot {
         let found = shape.and_then(|(k, mark)| marked(f, mark).map(|m| (k, m)));
         let Some((key, (bbox, signature))) = found else {
             if self.mask.is_some() {
-                let (generation, enter_start) = (self.generation + 1, self.enter_start);
+                let (generation, clocks) = (self.generation + 1, self.clocks);
                 *self = pipes.gold.slot(&pipes.device, size, grains, grains_uniform, compose_uniform, None);
-                (self.generation, self.enter_start) = (generation, enter_start);
+                (self.generation, self.clocks) = (generation, clocks);
             }
             return self.generation;
         };
@@ -322,9 +393,9 @@ impl Slot {
         let msize = [scaled.size.0.max(1), scaled.size.1.max(1)];
         if self.mask.as_ref().is_none_or(|m| m.size != msize) {
             let view = texture(&pipes.device, "kit scene gold shape", msize, MASK_FORMAT);
-            let (generation, enter_start) = (self.generation, self.enter_start);
+            let (generation, clocks) = (self.generation, self.clocks);
             *self = pipes.gold.slot(&pipes.device, size, grains, grains_uniform, compose_uniform, Some(Mask { view, size: msize }));
-            (self.generation, self.enter_start) = (generation, enter_start);
+            (self.generation, self.clocks) = (generation, clocks);
         }
         let mask = self.mask.as_ref().unwrap();
         f.draw_scaled_range_with(&scaled, &mask.view, MASK_FORMAT, wgpu::LoadOp::Clear(wgpu::Color::TRANSPARENT), scaled.instance_range(), &mut |_, _| {});
@@ -337,24 +408,22 @@ impl Slot {
         self.generation
     }
 
-    /// How far the sign-in move has gone, 0 to 1, from the first frame that asked for it.
-    pub fn enter(&mut self, p: &Params, clock: f64) -> Option<f32> {
-        if let Some(at) = p.enter_at {
-            return Some(at);
-        }
-        if p.enter.is_none() {
-            self.enter_start = None;
-            return None;
-        }
-        let start = *self.enter_start.get_or_insert(clock);
-        let x = (((clock - start) as f32) / p.enter_length).clamp(0.0, 1.0);
-        let gone = p.enter_curve.map_or(x, |c| bezier_at(c, x));
-        Some(if p.enter_reverse { 1.0 - gone } else { gone })
+    /// How far the sign-in move has gone, 0 to 1, from the first frame that asked for it, and whether
+    /// it still goes.
+    pub fn enter(&mut self, p: &Params, clock: f64) -> Option<(f32, bool)> {
+        self.clocks.enter(p, clock)
+    }
+
+    /// How much of the shape is there, 0 to 1, from the first frame that has it, and whether more
+    /// comes. (The front layer draws it.)
+    pub fn shape_at(&mut self, p: &Params, clock: f64) -> (f32, bool) {
+        self.clocks.shape(p.layer == 2 && self.mask.is_some(), p, clock)
     }
 
     /// The gold's part of the uniforms (gold.wgsl's `U`).
-    pub fn fill_uniform(&self, u: &mut [f32; 64], p: &Params, progress: Option<f32>) {
+    pub fn fill_uniform(&self, u: &mut [f32; 64], p: &Params, progress: Option<f32>, shape: f32) {
         fill_uniform(u, p, progress, self.quarter, self.mask.as_ref().map(|_| self.shape_rect));
+        u[59] = shape;
     }
 
     /// The passes before the interface's: the shafts, the flakes, the bloom.
@@ -435,6 +504,7 @@ fn fill_uniform(u: &mut [f32; 64], p: &Params, progress: Option<f32>, quarter: [
     u[52..55].copy_from_slice(&pal.flare);
     u[55] = p.veil;
     u[56..59].copy_from_slice(&pal.accent);
+    u[59] = 1.0;
     u[60] = p.only as f32;
     // How the shape is lit (gold.wgsl, fs_front).
     u[61] = p.shape_look.tint;
@@ -562,6 +632,50 @@ mod tests {
         fill_uniform(&mut d, &veiled, Some(0.5), [10, 10], None);
         assert_eq!((a[55], d[55]), (0.0, 0.3));
         assert_eq!((0..64).filter(|&i| a[i] != d[i]).collect::<Vec<_>>(), vec![55]);
+    }
+
+    #[test]
+    fn the_flight_turns_round_where_it_is() {
+        // As the lock screen asks for it: there in 1 s, back in 3 s, each on its curve.
+        let ask = |reverse: bool| {
+            let curve = if reverse { [0.2, 0.0, 0.0, 1.0] } else { [0.5, 0.0, 0.1, 1.0] };
+            Params { enter: Some(1.0), enter_reverse: reverse, enter_length: if reverse { 3.0 } else { 1.0 }, enter_curve: Some(curve), ..Params::read(super::super::Kind::Gold, None) }
+        };
+        let (go, back) = (ask(false), ask(true));
+        let mut c = Clocks::default();
+        assert_eq!(c.enter(&go, 10.0), Some((0.0, true)));
+        let half = c.enter(&go, 10.35).unwrap().0;
+        assert!((0.3..0.7).contains(&half), "{half}");
+        // Turned round, and once more: the next frame is where the last one was.
+        assert_eq!(c.enter(&back, 10.35), Some((half, true)));
+        let lower = c.enter(&back, 10.8).unwrap().0;
+        assert!(lower < half && lower > 0.0, "{lower}");
+        assert_eq!(c.enter(&go, 10.8), Some((lower, true)));
+        assert_eq!(c.enter(&go, 12.0), Some((1.0, false)));
+        // Whole, it takes its whole length, and at its end nothing more is drawn for it, either way.
+        assert_eq!(c.enter(&back, 20.0), Some((1.0, true)));
+        assert!(c.enter(&back, 22.9).unwrap().1);
+        assert_eq!(c.enter(&back, 23.0), Some((0.0, false)));
+        // Not asked for, or held, it is over: the next one begins at its own end.
+        let still = Params { enter: None, ..go };
+        assert_eq!((c.enter(&still, 24.0), c.enter(&back, 24.0)), (None, Some((1.0, true))));
+        let held = Params { enter_at: Some(1.0), ..go };
+        assert_eq!((c.enter(&held, 24.1), c.enter(&back, 24.2)), (Some((1.0, false)), Some((1.0, true))));
+    }
+
+    #[test]
+    fn the_shape_comes_in_once_it_is_there() {
+        let p = Params { shape_in: 0.3, layer: 2, ..Params::read(super::super::Kind::Gold, None) };
+        let mut c = Clocks::default();
+        assert_eq!(c.shape(false, &p, 1.0), (1.0, false));
+        assert_eq!(c.shape(true, &p, 2.0), (0.0, true));
+        let (half, comes) = c.shape(true, &p, 2.15);
+        assert!((half - 0.5).abs() < 1e-3 && comes, "{half}");
+        assert_eq!(c.shape(true, &p, 2.31), (1.0, false));
+        // Gone, and back.
+        assert_eq!((c.shape(false, &p, 3.0), c.shape(true, &p, 4.0)), ((1.0, false), (0.0, true)));
+        // Not asked for: it is there at once.
+        assert_eq!(Clocks::default().shape(true, &Params { shape_in: 0.0, ..p }, 5.0), (1.0, false));
     }
 
     #[test]

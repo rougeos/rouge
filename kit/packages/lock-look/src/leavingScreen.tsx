@@ -39,6 +39,10 @@ export interface LockLeaving {
    *  16:41Z, locking: "I want a BUTTER smooth ending (for the flakes, the UI can already be
    *  interactive and in final position by that point)"). */
   readonly sceneLength?: number;
+  /** What this screen is drawn on fades it as a whole, over a desktop that is none of ours (the
+   *  compositor does, T2220): it stays whole itself, and grows and blurs in step. It comes from
+   *  where it is, at once, and turned round on the way it goes back from there. */
+  readonly isFadedAround?: boolean;
 }
 
 /** The move as the scene takes it (goldBackground.tsx says each). */
@@ -97,6 +101,8 @@ interface LeavingScreenProps {
   readonly children: (scene: SceneMotion) => {
     readonly background: ReactNode;
     readonly clock?: ReactNode;
+    /** The date where it stays under the scene's near flakes on a move too (`isFadedAround`). */
+    readonly day?: ReactNode;
     /** Over the time. */
     readonly front?: ReactNode;
     /** The interface: all the rest. */
@@ -144,6 +150,7 @@ export const LeavingScreen: FC<LeavingScreenProps> = props => {
   const blur = hasMotion ? leaving.blur ?? 0 : 0;
   // How far gone the screen is, 0 (in place) to 1 (gone): leaving, 1 on the move's spring; held,
   // at that point; arriving (locking), drawn gone first and then brought to 0 on the spring.
+  const isWhole = !!leaving?.isFadedAround;
   const isArriving = !!leaving?.isArriving;
   const [hasArrivalStarted, setHasArrivalStarted] = useState(false);
   useEffect(() => {
@@ -154,47 +161,53 @@ export const LeavingScreen: FC<LeavingScreenProps> = props => {
     }, 30);
     return () => clearTimeout(t);
   }, [isArriving]);
-  const gone = !leaving ? 0 : leaving.at !== undefined ? leaving.at : isArriving ? (hasArrivalStarted ? 0 : 1) : 1;
-  const isMoving = !!leaving && leaving.at === undefined && (!isArriving || hasArrivalStarted);
+  const hasBegun = isWhole || hasArrivalStarted;
+  const gone = !leaving ? 0 : leaving.at !== undefined ? leaving.at : isArriving ? (hasBegun ? 0 : 1) : 1;
+  const isMoving = !!leaving && leaving.at === undefined && (!isArriving || hasBegun);
   // On the move's curve, played exactly, or else a spring of its length.
   const curve = leaving?.curve;
   const moveLength = leaving?.length ?? 0.7;
   const motion = isMoving && curve ? { motion: { d: leaving!.length, e: [...curve] } } : {};
-  const leaveStyle = leaving ? { opacity: 1 - gone, ...motion } : {};
+  const leaveStyle = leaving && !isWhole ? { opacity: 1 - gone, ...motion } : {};
   const zoomStyle = { w, h, ...(leaving ? { scale: 1 + (zoom - 1) * gone, ...motion } : {}) };
+  const softStyle = isWhole ? { ...zoomStyle, blur: blur * gone } : zoomStyle;
   // Everything but the time leaves and comes with the renderer's own zoom, when the move is one
   // it can play (a curve, a scale and a blur within its limits). Nothing in it is frosted
   // meanwhile, from a frame before it leaves until it has come: a frosted panel would have the
   // whole drawn again at every size. That frame is waited for, not timed: what leaves is drawn as
   // it was last drawn, and the desktop's first frame, at the same moment, is a long one.
-  const isDrawnOnce = !!curve && leaving?.at === undefined && zoom !== 1 && isZoomable(zoom, blur);
+  // Faded around, it cannot play it: what leaves so fades by itself, and has no way back.
+  const isDrawnOnce = !isWhole && !!curve && leaving?.at === undefined && zoom !== 1 && isZoomable(zoom, blur);
+  const isPlain = isDrawnOnce || isWhole;
   const [isInterfaceGone, setIsInterfaceGone] = useState(false);
   const [isSettled, setIsSettled] = useState(true);
   useEffect(() => {
-    if (!isDrawnOnce) { setIsSettled(true); setIsInterfaceGone(false); return; }
+    if (!isPlain) { setIsSettled(true); setIsInterfaceGone(false); return; }
     let isCurrent = true;
-    if (!isArriving) {
+    if (!isArriving && isDrawnOnce) {
       void notifyOnNextCommit().then(() => { if (isCurrent) { setIsInterfaceGone(true); } });
     }
     setIsSettled(false);
     const t = isArriving ? setTimeout(() => setIsSettled(true), moveLength * 1000 + 100) : undefined;
     return () => { isCurrent = false; clearTimeout(t); };
-  }, [isDrawnOnce, isArriving, moveLength]);
+  }, [isDrawnOnce, isPlain, isArriving, moveLength]);
   const hasInterface = !isDrawnOnce || (isArriving ? hasArrivalStarted : !isInterfaceGone);
-  const interfaceStyle = isDrawnOnce ? { w, h, enter: `scale-${percent(zoom)}`, exit: `scale-${percent(zoom)}`, blur_fade: blur, motion: { d: moveLength, e: [...curve] } } : zoomStyle;
+  const interfaceStyle = isDrawnOnce ? { w, h, enter: `scale-${percent(zoom)}`, exit: `scale-${percent(zoom)}`, blur_fade: blur, motion: { d: moveLength, e: [...curve] } } : softStyle;
   // In place, or on a move that is not that one: frosted, and the date under the scene's near grains.
-  const isAtHome = !isDrawnOnce || isSettled;
+  const isAtHome = !isPlain || isSettled;
   const spring: [number, number] | undefined = isMoving && !curve ? [leaving!.length, 0] : undefined;
   // The blur follows the same value, published for the desktop behind to blur in step. It is set
   // once a change, and the renderer eases a bound value on its own (about a third of a second),
   // so nothing is sent every frame.
   const leaveValue = `${testID}-leave`;
-  const leaveBind = blur > 0 ? [{ p: "blur" as const, src: leaveValue, i: [0, 1] as [number, number], o: [0, blur] as [number, number] }] : undefined;
+  const leaveBind = blur > 0 && !isWhole ? [{ p: "blur" as const, src: leaveValue, i: [0, 1] as [number, number], o: [0, blur] as [number, number] }] : undefined;
   // On a curve, the blur follows it, a value a frame from here to there; else one change, eased
   // by the renderer on its own.
   const lastGone = useRef(gone);
   const curveKey = curve?.join(",");
   useLayoutEffect(() => {
+    // (No desktop of ours is behind it.)
+    if (isWhole) { return; }
     const from = lastGone.current;
     lastGone.current = gone;
     const bezier = curveKey ? (curveKey.split(",").map(Number) as [number, number, number, number]) : undefined;
@@ -206,9 +219,9 @@ export const LeavingScreen: FC<LeavingScreenProps> = props => {
       if (x >= 1) { clearInterval(t); }
     }, 16);
     return () => clearInterval(t);
-  }, [gone, leaveValue, isMoving, curveKey, moveLength]);
+  }, [isWhole, gone, leaveValue, isMoving, curveKey, moveLength]);
 
-  const { background, clock, front, content } = children({
+  const { background, clock, day, front, content } = children({
     isEntering, isReversed, isAtHome, enterAt, blur,
     enterLength: leaving?.sceneLength ?? leaving?.length,
     travel: leaving?.travel, curve, streak: leaving?.streak, lensFade: leaving?.lensFade,
@@ -225,10 +238,11 @@ export const LeavingScreen: FC<LeavingScreenProps> = props => {
       <Scene role="none" style={{ w, h, ...(isDrawnOnce ? leaveStyle : {}) }}>
         {background}
         {clock ? (
-          <Zoom role="none" spring={spring} style={zoomStyle} bind={isDrawnOnce && isTimeInScene ? undefined : leaveBind}>
+          <Zoom role="none" spring={spring} style={isTimeInScene ? zoomStyle : softStyle} bind={isDrawnOnce && isTimeInScene ? undefined : leaveBind}>
             {clock}
           </Zoom>
         ) : null}
+        {day ? <Zoom role="none" spring={spring} style={softStyle} bind={leaveBind}>{day}</Zoom> : null}
         {front}
       </Scene>
       <Frost.Provider value={isAtHome}>
