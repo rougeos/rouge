@@ -48,10 +48,16 @@ pub fn serves(framework: &KeyFile) -> Option<String> {
 /// that the app names. None for an app that is not of the framework.
 pub fn of_app(metadata: &KeyFile, arch: &str) -> Option<(String, Vec<Piece>)> {
     let needs = metadata.value(GROUP, "needs").ok()?;
+    Some((needs, declared(metadata, arch)?))
+}
+
+/// The extensions that an app declares with a branch of their own, of the
+/// framework or not.
+pub fn declared(metadata: &KeyFile, arch: &str) -> Option<Vec<Piece>> {
     let mut groups: Vec<String> = metadata.keys().ok()?.into_iter().map(|(group, _)| group).filter(|g| g.starts_with(EXTENSION)).collect();
     groups.dedup();
     let extensions = groups.iter().filter_map(|g| Piece::runtime(&format!("{}/{arch}/{}", &g[EXTENSION.len()..], metadata.value(g, "version").ok()?)));
-    Some((needs, extensions.collect()))
+    Some(extensions.collect())
 }
 
 #[cfg(test)]

@@ -20,6 +20,15 @@ test("the image's build of the native module does not name the checks' hooks", (
   assert.doesNotMatch(element, /test-hooks/);
 });
 
+// Without it a menu that leaves its window does not open on the image at all (T2213).
+test("the image's build of the native module names the menus' surfaces and the spelling", () => {
+  const element = read("../../../../os/elements/kit/node-host.bst");
+  const build = element.split("\n").find((l) => /cargo build\b.*-p kit-node-host/.test(l));
+  const features = build.match(/--features[= ]["']?([a-z,-]+)/)?.[1].split(",") ?? [];
+  assert.ok(features.includes("overlay-surfaces"), `overlay-surfaces in ${features}`);
+  assert.ok(features.includes("hunspell"), `hunspell in ${features}`);
+});
+
 test("no crate turns the hooks on by default", () => {
   for (const crate of ["core", "backend-rune", "node-host"]) {
     const manifest = read(`../../../crates/${crate}/Cargo.toml`);

@@ -102,6 +102,10 @@ def place(work, surfaces):
 
         has_back = lambda: len(o.lines(a, "kit: overlay-window-focus focused=true"))
 
+        # From each Return sent to the window having the keyboard again, in ms: a key in that time
+        # is lost in a surface (T2001).
+        returned = []
+
         def choose_by_keyboard(submenu=False):
             """Opened by the keyboard, so that the trigger has the focus the menu gives back, and its
             second row chosen. (Space presses a button; Return is the default button's.) Returns with
@@ -123,9 +127,13 @@ def place(work, surfaces):
                 o.key(ctl, RIGHT)
                 time.sleep(0.5)
             n, back = len(said()), has_back() if surfaces else 0
+            sent = time.time() * 1000
             o.key(ctl, ENTER)
             if surfaces and not wait_for(lambda: has_back() > back, 2, 0.002):
                 raise RuntimeError("the window did not get the keyboard back")
+            if surfaces:
+                line = o.lines(a, "kit: overlay-window-focus focused=true")[back]
+                returned.append(round(float(line.split("wall=")[1]) - sent, 1))
             return n
 
         n = choose_by_keyboard()
@@ -170,6 +178,8 @@ def place(work, surfaces):
         stayed = [l.split("kit: ")[1] for l in o.lines(a, "kit: overlay-finish")[-4:]] if surfaces else []
         check(f"menu-blink.{path}.submenu", typed, f"said {got} {stayed}")
         closed()
+        if surfaces:
+            print(f"MEASURE menu-blink.surface.keyboard-back: ms from Return to the window having the keyboard {returned}", flush=True)
 
         open_menu()
         o.key(ctl, DOWN)

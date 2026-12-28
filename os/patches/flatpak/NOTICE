@@ -12,6 +12,7 @@ What each patch changes, and why, is written at its head. In short:
   0004  an app that got no scope of its own does not start
   0005  an app is shown only its own folders of its data directory
   0006  what an app would get is told before it is installed
+  0007  the ids kept for the image's own apps, and which D-Bus service files an app exports
   0008  a single file of the config directory can be given to an app
   0009  an app is not shown the person's own font cache
   0010  the sound permission gives the sound server's socket and no device files
@@ -22,5 +23,5 @@ What each patch changes, and why, is written at its head. In short:
   0015  the program that carries an app's bus messages is not ended by SIGTERM
   0016  an app's home is a folder of its own, which is kept
 
-0007 is not used here. They are applied when the image is built (os/elements/rouge/flatpak.bst), so
-the source of the Flatpak in the image is that version of Flatpak with these files.
+They are applied when the image is built (os/elements/rouge/flatpak.bst), so the source of the
+Flatpak in the image is that version of Flatpak with these files.

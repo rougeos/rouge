@@ -38,18 +38,34 @@ Downloads starts as a removable favorite for the account’s standard Downloads 
 
 ## External disks
 
-**Requested on 27 December 2026 (T2031).** The owner asked Files to manage external disks. Today the browser starts at Home. The base can detect a USB disk on demand (T322). The following interaction is under review in T2032.
+**Requested on 27 December 2026 (T2031).** The owner asked Files to manage external disks. Today the browser starts at Home. The base can detect a USB disk on demand (T322). The following interaction is under review in T2032. The [comparison of five systems and user reports](files-comparison.md#when-can-i-unplug-a-drive) informs the open choice in T2036.
 
 - **Connect.** Show the disk in the sidebar and let the person open its volumes. For example, Photos and Archive can share one drive. Distinguish another drive called Photos. Keep Home and Favorites usable while a volume opens or fails. Explain a locked, unsupported or read-only volume and offer only actions it supports.
 - **Use a file.** Use the same volume in Files and the Open and Save dialogs. A sandboxed editor receives the chosen document through the existing handoff ([D239](../decisions/D239-a-file-given-to-an-app.md), D521). A read-only volume can be a copy source. Never offer it as a writable destination.
 - **Eject.** Identify the whole disk and all volumes affected. Release idle previews and folder handles. If a transfer is running, keep its progress visible. When another app holds the disk, the system can name the app and offer a retry ([D88](../decisions/D088-in-use-messages-name-the-responsible-app.md), D173, T111). Show that it is safe to unplug only after the system confirms the entire device is ready. A timeout, partial unmount or disappearance cannot establish that.
 - **Disconnect.** Retire the old listings, previews and pending actions in every affected window and dialog. Keep the user’s work on other disks intact. If the disk vanished during a copy, explain what may be incomplete. An interrupted move keeps the original under [D548](../decisions/D548-files-verified-move.md). A replacement with the same label or mount location must never receive a pending write.
 
+**Removal status under review (T2036, T2032).** The owner wants to know what is using a drive and whether they can pull the cable. Give each physical drive a text status that stays visible in the sidebar while browsing Home. Read the status and the disk number aloud with the name. A quiet drive may still have changes to write.
+
+| What the system knows | What the person needs |
+| --- | --- |
+| The drive is open | Show that it needs ejecting. Being open alone tells us nothing about a particular app. |
+| A copy or write is in progress | Identify the work. Keep “Finishing writes” visible after the last byte until the write completes. Let the person ask to eject when it finishes. |
+| Something still holds the drive | Show which app in the desktop’s own dialog. Keep the disk connected while the person decides. |
+| The system confirms the whole drive can come out | Say “Safe to unplug”. Withdraw it before another use. |
+| The service is unavailable, an eject failed or the outcome is unknown | Explain what is uncertain and offer a check or a retry. Keep any warning about earlier writes separate from the current status. |
+
+**Today** only a confirmed eject qualifies. **Under study in T2305** the system could close idle volumes after writing everything out and confirm safety without an explicit eject. The service would need to invalidate that confirmation before any new use, including by another signed-in person. A delayed answer must still match this connection and its latest use. No timer, missing activity or empty list of apps can substitute for that confirmation.
+
+**When eject is blocked (T111, T2305).** Release idle previews, watchers and search work first. They must never reopen the disk behind a removal notice. Files passes the connection identity and the eject request to the desktop. Under D173 the desktop alone names the remaining apps. List each one, offer to show it, ask it to quit normally or cancel. An app with unsaved changes brings its save question forward. Cancelling stops the retry. After all holders release the drive, try a fresh eject on the same connection and check the current result. A forced quit remains an open suggestion. An unknown holder, another account or a system task never gets an app quit action.
+
 **Integration plan (OS T2034, Kit T2035).** The system reports which disks this account can use. Each connection has a new identity. Each mount of a volume gets a fresh identity and folder, even when the disk has stayed connected. Files gets that folder from the current system state. Kit checks the mount before and after opening the root folder. Files starts at that open folder for browsing, the chooser and each end of a transfer. Kit T2045 opens a folder beneath it without crossing onto another volume. A retry starts from that same root. A fresh document at the chosen name in the same folder can qualify under D532. A different mount cannot. [D504](../decisions/D504-files-refused-folder-requests.md) still applies when another app asks Files to show an arbitrary path outside Home.
 
 OS assigns each disk and volume a number. When names match, the design shows both numbers separately from the names. For example, two drives called “Atlas 7” get badges for Disk 1 and Disk 2. After ejecting Disk 1, the notice identifies Disk 1 and the open folder still says Disk 2. Kit formats the names for Files, spoken actions and system messages (T2038, T2046). OS reserves the number until the last related record disappears. Files then retires the notice. Access always depends on the actual connection and mount.
 
-**Planned handoff (T2034, T2035).** Follow the latest system state for this sign-in. A missing state file means the disk list is unavailable. A mount gets a new `opening` even after the disk service restarts. Retire the old visit and clear its selection before showing the new listing, even if the folder and all the names match.
+**Reading the [disk service](../os/docs/external-disks.md) (T2034, T2035).** Follow the latest system state for this sign-in. A missing state file means the disk list is unavailable. A mount gets a new `opening` even after the disk service restarts. Retire the old visit and clear its selection before showing the new listing, even if the folder and all the names match.
+
+Starting with the sixteenth base image, the service waits up to five seconds for partitions before listing a disk. An optical drive may take longer to read a disc. Show `notReadable` as soon as Kit reports it and update the view if a slow disk later reports more volumes. When an open volume disappears while its disk remains, the service keeps it listed for up to two seconds. Follow the reported state without adding another timer in Files.
 
 On `closing`, stop new work and release idle handles across windows and dialogs immediately. The service allows about a second before checking what still holds the disk. Leave active writes alone. A slow lookup may still be finishing after its reader has been retired. Closing a local cache cannot establish that eject succeeded.
 
@@ -57,7 +73,7 @@ Check the current system state after a reply or lost connection. A successful ej
 
 If the result is `busy`, some volumes may already be closed. Read the remaining volumes and their access rights again. For each new selection, get a fresh signal from `opened.untilClosing()` before awaiting `holdEntries`. The previous signal stays aborted even when the opening number survives. Release the selection and close any folder owned by that request on every exit, including a refusal while acquiring the selection (T2283).
 
-**Proposed service update (T2034, T2203, T2238).** Before Eject, remember the current eject number for that attachment. Once `closing` appears, eject continues even if the connection closes. The connection limit and the limit on outstanding requests are separate. Two windows and a chooser can encounter three different outcomes.
+**Eject requests (T2034, T2203, T2238).** Before Eject, remember the current eject number for that attachment. Once `closing` appears, eject continues even if the connection closes. The connection limit and the limit on outstanding requests are separate. Two windows and a chooser can encounter three different outcomes.
 
 | What Files receives | What Files can tell the person |
 | --- | --- |
@@ -69,13 +85,17 @@ For a lost Open reply, check the volume and its opening. For a lost Eject reply,
 
 A refusal with reason `closing` can mean the system is shutting down or restarting. For Open it can also mean the disk is being ejected. An Open request still in the queue when it expires or its caller disappears will never start. Check the current state for an opening already in progress.
 
-**Sleep and wake (planned in T2034).** When a USB disk stays connected and its port keeps power, keep its open folders and selections. If the port loses power or the disk disconnects, treat any returning disk as newly connected. Retire old selections, document access and queued actions. Never resume a write on the new mount.
+**Sleep and wake (T2034).** When a USB disk stays connected and its port keeps power, keep its open folders and selections. If the port loses power or the disk disconnects, treat any returning disk as newly connected. Retire old selections, document access and queued actions. Never resume a write on the new mount.
 
 A failed eject with `after_sleep` means the computer slept with the volume open and the system cannot confirm that all writes finished. Data loss is unconfirmed. If the same disk is present, suggest opening a volume and ejecting again. Repeating Eject alone keeps returning `failed` until a volume has been reopened. Keep that choice with the person.
 
-If the disk disappears after a failed eject, keep the warning that some changes may still be unwritten. On the earlier T2034 image, `was_writing: no` can mean the volume was already closed when the disk disappeared. It cannot clear the earlier failure for that attachment. The corrected service reports `not_known` in this case. If removal came first, the eject can end with `gone` and the removal can report `yes`.
+On removal, use Kit’s `wasWriting` to decide whether to warn about missing changes. A closed volume can still have unwritten data.
 
-The proposed system interface marks a removal during sleep with `during_sleep`. Avoid an unexpected disconnect warning for that event. Still explain any interrupted work. T2034 needs to verify the order on the image. Changing a card in a reader that stayed powered needs a separate hardware check.
+- `yes` means the disk was closing. Warn that changes may be missing.
+- `notKnown` means a volume was open for writing or the last eject did not finish successfully. Give the same warning.
+- `no` means nothing was open for writing since the last successful eject. On the fifteenth image it could also follow a failed eject. Keep any failure already observed for that attachment.
+
+When `isDuringSleep` is true, skip the unexpected disconnect warning. Still explain any interrupted work. Changing a card in a reader that stayed powered needs a separate hardware check.
 
 **Trials with simulated disks.** Check these cases again on disposable media before enabling disk operations.
 
@@ -113,11 +133,15 @@ The proposed system interface marks a removal during sleep with `during_sleep`. 
 
 Kit supplies the Quick Look caller interface (T102). Sandboxed apps use the [FileChooser portal](https://flatpak.github.io/xdg-desktop-portal/docs/doc-org.freedesktop.portal.FileChooser.html). The [backend](https://flatpak.github.io/xdg-desktop-portal/docs/doc-org.freedesktop.impl.portal.FileChooser.html) supplies the caller identity and requests the chooser. The portal handles access to a confirmed selection. Browsing, using Quick Look or cancelling must grant no new access.
 
+**Open and Save layout (T659, iteration 7 approved).** Open always shows the folder browser. Simple Save shows Save As and Where. Give the two fields 16 pt of space above and below. Browse expands the same request and keeps the name. In full Save, put Save As and the actions under the file list, leaving the sidebar its full height. Omit the Where menu and the window subtitle. Use 13 pt for the fields, labels, hint and buttons.
+
+Changing the picture in Quick Look leaves the typed filename alone. Escape dismisses the preview first. When a name already exists, ask before replacing the file and make Cancel the default.
+
 T659 starts with attaching a picture. Check the dialog above the caller with Files running and after it has stopped. Try two callers, a closed caller and a preview that fails. Verify that cancelling leaves the selection private. With an app that starts without broad file access, confirm one picture and check that a sibling is still inaccessible.
 
 **Decided in [D521](../decisions/D521-file-dialog-portal.md) (T692).** The shared desktop portal service forwards Open and Save requests to Files. If Files stops responding, the service returns an error to the caller without killing Files or interrupting a transfer. Keep a responsive dialog open as long as the person needs.
 
-**Starting point in [D545](../decisions/D545-refuse-temporary-home-writes.md) (T1082).** Refuse writes at the top of a temporary Home. Keep the app’s existing writable locations and current limits on the person’s Home. This requires a change to the launcher. The system dialog and its grants stay as they are.
+**Decided in [D448](../decisions/D448-every-app-has-a-home-of-its-own.md) (T1910).** Every app gets a Home of its own on the disk, inside its app storage. It replaces the temporary Home and the refusal that [D545](../decisions/D545-refuse-temporary-home-writes.md) started with. Current limits on the person’s Home, the system dialog and its grants stay as they are. OS builds the change to the launcher in T2297. Until it lands, an app’s Home is still temporary.
 
 An app can save in its own sandbox without ever asking Files. OS reproduced the hosted trial (T935) on the arm64 test image in T1071. In gedit 51.1’s own dialog, saving to the default Home appeared successful. After two normal exits and a forced stop, only the names remained in Recent. A document saved under `user/Documents` through the same dialog survived.
 
@@ -135,23 +159,23 @@ With gedit, removing the app and retaining its data kept the document through re
 Two launcher changes on main affect these checks.
 
 - The original trial needed a workaround to start LibreOffice. The [current rule for extra names](../decisions/D414-a-second-name-for-an-app.md) lets LibreOffice claim the name it needs (T1138). It started without the workaround in a headless Linux test. Opening a document in a window on the published image remains to be checked.
-- An app with access to the person’s entire `~/user` folder now gets a read-only list of standard folder locations (T1958). It can find the person’s Downloads folder even when its own Home is temporary. The image test found the saved file there after the app exited. Check a download in a real browser after closing and reopening it.
+- An app with access to the person’s entire `~/user` folder now gets a read-only list of standard folder locations (T1958). It can find the person’s Downloads folder even when its own Home is temporary. On the test PC, Chromium downloaded a 3 MB file to Downloads. The contents were intact after the browser closed.
 
-**Open in [Q529](open-questions.md).** Check whether compatibility justifies a private Home on disk from the outset. Include apps that create hidden folders such as `~/.myapp`. Measure launches, feature use, saved settings after restart and document recovery. Count actual failures separately from requested access.
+**The study behind D448 (T1910).** OS started the 150 most used free apps twice with each kind of Home. Of the 141 that show a window, five stopped with a Home that refuses, and none with a Home of its own. Three lose their settings today. Nothing was pressed or typed, so these are the least that break. Removing an app with its data must warn that documents may go too, and Settings counts the folder once as app data.
 
-In the 20 December Flathub snapshots (T1909), 98 of 4,224 distinct app IDs requested writes directly to a hidden entry such as `~/.myapp`, excluding `.config`, `.cache`, `.local` and `.var`. Of those, 82 requested neither broad writes (`home` or `host`) nor persistence. A request can name a file or a shared folder. All four apps that had trouble in T1071 requested `host`, so a trial restricted to those 82 would miss them. OS T1910 compares behavior on the same apps with a temporary, read-only or private Home.
+In the 20 December Flathub snapshots (T1909), 98 of 4,224 distinct app IDs requested writes directly to a hidden entry such as `~/.myapp`, excluding `.config`, `.cache`, `.local` and `.var`. Of those, 82 requested neither broad writes (`home` or `host`) nor persistence. A request can name a file or a shared folder. All four apps that had trouble in T1071 requested `host`, so a trial restricted to those 82 would miss them.
 
-The owner had suggested keeping a sandboxed app’s Home inside its own data (Q205). With refusal, existing persistent folders still count as app data. A failed Save outside the system dialog leaves Files with no document to recover.
-
-If the owner chooses a private Home on disk after the trials, Files should let the person inspect and copy its contents through Show App Data, including after removing the app alone. Before erasing data, warn that documents could be lost (T771). Settings should count the folder once in the app’s data, including retained data after removal (T802). Neither a leading dot nor a file’s location tells us that it is safe to discard.
+The owner suggested keeping a sandboxed app’s Home inside its own data (Q205) and chose that arrangement in T1910. See [Show App Data](#apps-location-under-review) and [Storage in Settings](17-first-party-apps.md#storage-in-settings). Neither a leading dot nor a file’s location tells us that it is safe to discard.
 
 Kit handles routing and the parent window (T340, T625, T664). OS wires the service into the image (T341). In Files (T659), measure time to the first usable listing, memory and cancellation while another window is busy. If the caller cancels before the dialog appears, suppress the window. Ignore a late confirmation for a request that has ended.
 
 If Files crashes with two dialogs open, both callers must receive an error and the next request must be able to start Files. Verify that Save only grants access to the chosen destination.
 
-**Decided in [D239](../decisions/D239-a-file-given-to-an-app.md) (T625).** Opening a file through Files or an Open dialog gives the receiving app permission to read and save that file. An app that declares it only displays files gets read access alone. Preview is such a viewer. Check both routes with the same document.
+**Decided in [D239](../decisions/D239-a-file-given-to-an-app.md) (T625, T935).** The default for an editor is to read and save the selected file. A viewer such as Preview gets read access alone. Check both routes with the same document.
 
-**Desktop trial (T935, T948).** The first version accepts filters, opens one or more files from a single folder and saves one file. Folder access is still open. When another app suggests a Save location, show the full destination before confirmation.
+When the [portal](../desktop/portal/docs/file-dialogs.md) offers a choice, start Open with the access the app requested. Let the person choose Read Only or Read and Save. If any selected item is unwritable, show Read Only for the whole selection. Omit the control when the service offers no choice. A folder grant includes its contents. The whole Home folder cannot be granted.
+
+**Desktop trial (T935, T948).** The first version accepts filters, opens one or more files from a single folder and saves one file. The folder and access choices still need integration in Files. When another app suggests a Save location, show the full destination before confirmation.
 
 The desktop can ask which dialogs are waiting for a person. In T1069, list each request as soon as it arrives. Count it as waiting from its own first frame until its dialog closes. Keep Cancel available throughout matching, reloading and checking the choice. A slow check can take longer than the desktop allows for work without a visible dialog.
 
@@ -210,6 +234,12 @@ The shared chooser in Files and Settings (T644, T645) needs to distinguish a sav
 - If preferences cannot be read, allow **Open Once** with a compatible app. Disable **Always** and explain why. Leave the preference file untouched.
 
 Use Kit’s list of compatible apps. Kit will use the image’s `text-kinds.list` to include plain-text editors for scripts and other file types the system treats as text. Keep the system’s refusal entry out of the chooser.
+
+### Show in Folder from another app
+
+[D451](../decisions/D451-the-list-of-what-a-sandboxed-app-may-reach.md) lets a sandboxed app contact `org.freedesktop.FileManager1`. The Files handler is planned in T2302. When someone chooses Show in Folder in Chromium or GIMP, open the containing folder in Files and select the requested item. Leave the document closed.
+
+The path the app sees can differ from the one Files sees. Work with OS to resolve it within the caller’s existing access. If the caller lacks access, leave Files unchanged and give the same response whether or not the item exists.
 
 ## First read-only window
 
@@ -312,13 +342,15 @@ OS will first support both layouts. A later migration of an old account starts w
 
 T721 proposes starting in Home. Undo and Put Back would refer to one specific move, so two discarded files with the same name could be restored independently. Keep the original in place if a move cannot be completed safely. If the original folder has disappeared or a new file occupies the name, offer another destination. Cancelling would leave the item in Trash.
 
-Permanent deletion, automatic cleanup and other volumes remain open. A sandboxed app’s own request to send a file to Trash remains unsupported pending Q179.
+Permanent deletion, automatic cleanup and other volumes remain open. A sandboxed app may send a file to Trash that it could already change or delete ([D451](../decisions/D451-the-list-of-what-a-sandboxed-app-may-reach.md)); nothing carries such a request out yet (T783).
 
 ## Apps location under review
 
 The owner proposed an Apps location on 2026-12-23 (Q31, T771). Try a sidebar entry that lists installed apps by their localized names and icons. A double-click would start the app. Include built-in apps even before they have saved any data.
 
 **Decided in [D525](../decisions/D525-show-app-data.md) (T778).** Choosing Show App Data opens a warning for the selected app. Only after confirmation may the person browse and copy out their saved data, settings and state. This includes data kept after removal. The view is read-only by default. An advanced setting for administrators can enable writing. Keep the warning in both modes.
+
+Under [D448](../decisions/D448-every-app-has-a-home-of-its-own.md), include the app’s own Home in that view. A single document there counts as saved data even if the other folders are empty. After Remove App Only, the person can still find the app under Uninstalled and copy the document out. The T771 preview calls the folder App Home.
 
 Installation and permission records, caches and temporary files stay outside this view. The rule applies in Files. Other apps keep their existing access, including the Home limit on Open and Save. Reset, removal and deleting retained data remain separate actions.
 
@@ -340,7 +372,9 @@ In the T771 design round, open actions with a context click on the app itself. I
 
 **Design round.** Start with keeping the data selected and Cancel as the default button. Show the data size when known. Keep resetting a built-in app a separate action.
 
-The OS plan (T770) keeps data, configuration and state for an app removed on its own. It removes the program, menu entry, permissions, cache and temporary files. Files sends the choice to the platform. It never infers permission to delete data from a missing size.
+The OS plan (T770, T2297) keeps the app’s own Home, data, configuration and state when removing just the app. It removes the program, menu entry, permissions, cache and temporary files. Files sends the choice to the platform. It never infers permission to delete data from a missing size.
+
+Warn before erasing app data that this also deletes documents saved in the app’s own Home. This applies to Keep nothing, deleting data kept after removal and resetting an app’s data. A copy saved elsewhere, such as in the person’s Downloads, stays there.
 
 **Planned handoff to the apps service (T818, T1258, T1265).** The question belongs to the app the person selected. Files closes it when the selection changes or the app disappears. Before sending a choice, check the account, app ID, source and every installed branch. Stable and beta versions can share one data folder. Kit’s `installationsOf` supplies the complete set of installation identifiers. Updates keep them and a reinstall changes them. The date is only for display.
 

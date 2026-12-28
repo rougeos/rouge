@@ -533,10 +533,11 @@ and `unknown` are not "no disks": say that disks are not available.
 - `diskName` and `volumeName` make the words, the same in every app: the name in an isolate, its
   number when it is not 1, else its size and kind. Names are a stranger's text: log none, and put
   them into a message as a value. Printing a state does not show them.
-- `wasWriting` is `yes`, `no` or `notKnown`. **As of 2026-12-28, until the base's next image,** a
-  `no` beside a failed eject does not mean that nothing was lost.
-- **As of 2026-12-28, until the base's next image,** a volume that is `notReadable` right after its
-  disk was plugged in may only be early, by about a second.
+- `wasWriting` is `no` when nothing was open for writing since the last eject that ended `done`,
+  `yes` when the volume was being closed, and `notKnown` in every other case. Only `no` says that
+  nothing was lost.
+- A disk appears once its partitions are known, five seconds at most, so `notReadable` can be shown
+  at once. (A disk whose partitions take longer than that may still turn readable.)
 
 ### Opening a volume, ejecting a disk
 
@@ -584,6 +585,36 @@ const ended = await disks.eject(disk.attachment);
 - A test plays the service with `startFakeDisks()` (`@rouge-kit/system/testing`): `plugIn`,
   `unplug`, `setBusy`, `failNextEject`, `holdEject`, `holdCall`, `loseReply`, `restart`.
 - On a built system: `test/disksTrial.mjs`.
+
+## Bluetooth (`@rouge-kit/system/bluetooth`)
+
+The client of the base's Bluetooth service (T2252, `os/services/bluetooth`). The service answers the
+person at the screen outside a sandbox, and the setup of a new computer (keyboards and pointers only).
+The service is not on any image yet.
+
+- `bluetooth.state` (`useSystemValue`): `hasAdapter` and `isOn`, from a file, for an icon.
+- `bluetooth.details`: the power, `offLeavesNoKeyboard` and `offLeavesNoPointer`, and the devices in
+  the service's order. It is followed only while something reads it, so read it where the menu or the
+  window is drawn. `unknown` and `noService` are never "no devices". After a break it comes back by
+  itself.
+- `bluetooth.setPower`, `connect`, `disconnect`, `forget`: each ends once, as `done`, `refused` (not
+  accepted), `unavailable` (cannot be done now) or `notKnown`. Nothing is sent again by itself. Show
+  what `details` says, never what a call said. A `done` waits until `details` shows it, a second at
+  most.
+- `useAddDevice(onPairingEnd)`: pairing, for as long as the component is on screen; leaving cancels
+  everything. `state` is `asking`, `open` (searching, `found`, `pairing` with its question, `ended`) or
+  `ended` with a reason. `pair`, `answer` (`gone`: say nothing), `cancel`, `searchAgain` (after an end it
+  asks anew: call it on a press only) and `close`. `onPairingEnd` hears each end of a pairing once.
+  Count no time: the service says when a question has ended.
+- Read `may`, `isLastKeyboard` and `isLastPointer`; do not work them out.
+- `deviceName` makes the words for a row: the name set apart, or the word for its kind where it gives
+  none, and its number when that is not 1. `quotedDeviceName` is for inside a sentence, with the name in
+  the language's quotation marks. Put either into a message as a value.
+- A name is a stranger's text: log none. Printing a state does not show them.
+- A canvas entry or a test plays the service with `fakeBluetooth()`
+  (`@rouge-kit/system/bluetooth/testing`, no Node module); `startFakeBluetooth()` in
+  `@rouge-kit/system/testing` puts the same behind a real file and socket.
+- On a built system: `test/bluetoothTrial.mjs`.
 
 ## What the computer remembers
 

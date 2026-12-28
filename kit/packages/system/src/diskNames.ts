@@ -1,13 +1,7 @@
-// The words for a disk and a volume, the same in every app and on the desktop. A name is a stranger's
-// text: it stands in an isolate, without the characters that turn the direction of writing, so that
-// it cannot reorder what is around it.
+// The words for a disk and a volume, the same in every app and on the desktop.
 import { formatSize, t, type Text } from "@rouge-kit/intl";
 import type { Disk, DiskKind, Volume } from "./disksState.ts";
-
-const isolated = (text: string): string => `\u2068${text.replace(/[\u202A-\u202E\u2066-\u2069]/g, "")}\u2069`;
-
-const numbered = (name: Text, number: number): Text =>
-  number > 1 ? t({ note: "Two disks or volumes have the same name: this is the second, third and so on" })`${name} (${number})` : name;
+import { isolated, numbered } from "./strangerName.ts";
 
 function unnamed(kind: DiskKind, bytes: number): Text {
   const size = formatSize(bytes);

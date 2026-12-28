@@ -1,12 +1,11 @@
 ---
 id: T2246
 title: Bluetooth: the bus file names what the sound server needs
-status: in-progress
+status: done
 owner: t2246-bt-rights
 area: os
 created: 2026-12-27
-updated: 2026-12-28T03:08Z
-blocked: Accepted; lands with the sixteenth joint branch.
+updated: 2026-12-28T06:04Z
 parent: T193
 ---
 
@@ -41,3 +40,8 @@ This is the first half of what Kit's Bluetooth menu needs (T2224), and it stands
   - A stream plays to virtual headphones and their volume follows; the bus refuses no call of the sound server's.
   - What is the system's (pairing, forgetting, searching, the radio) is refused to a person's programs. The pairing service comes next (T2252).
 - 2026-12-28T03:08Z blocked: Accepted; lands with the sixteenth joint branch.
+- 2026-12-28T06:04Z done
+
+## Result
+
+On main with the sixteenth joint branch. The bus file names what the sound server needs; pairing, forgetting and the radio are the system's.

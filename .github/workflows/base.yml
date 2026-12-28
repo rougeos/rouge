@@ -149,6 +149,7 @@ jobs:
       products-x86_64: ${{ steps.plan.outputs.products-x86_64 }}
       updates: ${{ steps.plan.outputs.updates }}
       accounts: ${{ steps.plan.outputs.accounts }}
+      web-engine: ${{ steps.plan.outputs.web-engine }}
       version: ${{ steps.version.outputs.version }}
     steps:
     - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -173,6 +174,23 @@ jobs:
         v=$(python3 -I os/files/update/rouge_version.py of "$GITHUB_SHA")
         echo "version=$v" >> "$GITHUB_OUTPUT"
         echo "version: $v (commit $GITHUB_SHA; its history fetched in $ms ms)" | tee -a "$GITHUB_STEP_SUMMARY"
+    # What this push changes: on main against what main was, on a branch
+    # against where it left main. The web engine's job runs only when that
+    # touches its files (os/tools/ci-plan); with no list it runs.
+    - name: The files this push changes
+      env:
+        BEFORE: ${{ github.event.before }}
+      run: |
+        base=$BEFORE
+        if [ "$GITHUB_REF" != refs/heads/main ]; then
+          git fetch -q --filter=tree:0 origin main && base=$(git merge-base FETCH_HEAD "$GITHUB_SHA") || base=
+        fi
+        if [ -n "$base" ] && git diff --name-only --no-renames "$base" "$GITHUB_SHA" > "$RUNNER_TEMP/changed"; then
+          echo "CHANGED_FILES=$RUNNER_TEMP/changed" >> "$GITHUB_ENV"
+          wc -l < "$RUNNER_TEMP/changed"
+        else
+          echo "::warning::the changed files are not known"
+        fi
     - name: The plan
       id: plan
       env:
@@ -712,8 +730,12 @@ jobs:
         path: fdsdk-cache
         key: ${{ env.FDSDK_KEY }}-run-${{ github.run_id }}-${{ github.run_attempt }}
     # Whether to save the entry of every freedesktop-sdk artifact used:
-    # "first" when nothing for this freedesktop-sdk key was restored (on
-    # any ref, as before); "resave" on main only, when the build pulled at
+    # "first" when nothing was restored, or when what was restored is
+    # another freedesktop-sdk key's and lacks at least FDSDK_ALL_RESAVE_MIN
+    # of the elements used (on any ref). The key alone says nothing: it moves
+    # with any line of project.conf, and on 2026-12-28 six branches each
+    # saved 6 GB that main's entry held under the older name, which pushed
+    # main's aarch64 entries out (T1503). "resave" on main only, when the build pulled at
     # least FDSDK_ALL_RESAVE_MIN elements from the public cache that the
     # restored entries lacked (a change started to use more of
     # freedesktop-sdk); otherwise "none". A branch never saves a second
@@ -736,11 +758,13 @@ jobs:
         n=$(wc -l < /tmp/fdsdk-pulled)
         case "$MATCHED" in
           "$FDSDK_ALL_KEY"|"$FDSDK_ALL_KEY"-run-*) held=yes ;;
-          *) held=no ;;
+          "") held=no ;;
+          *) held=other ;;
         esac
         if [ "$FDSDK_ALL_SAVE" != true ]; then mode=none
         elif [ "$held" = no ]; then mode=first
         elif [ "$n" -lt "$FDSDK_ALL_RESAVE_MIN" ]; then mode=none
+        elif [ "$held" = other ]; then mode=first
         elif [ "$GITHUB_REF" = refs/heads/main ]; then mode=resave
         else
           mode=none
@@ -1984,13 +2008,16 @@ jobs:
     # The TEST image carries one, whose OPEN-ANY, #open and #yes lines are
     # reported; a product image carries none (no app is granted anything)
     # or one with none of them and no raw bus socket. On both, the folders
-    # above the ceiling and the grants' folders are root's alone.
+    # above the ceiling and the grants' folders are root's alone, and the ids
+    # kept for the image's own apps (task T527) are listed, ours among them,
+    # and each D-Bus session service has the file name of the name it declares.
+    # Nothing of Flatpak's system helper is there.
     - name: Flatpak ceiling and app sources' keys of each image
       run: |
         for v in $PRODUCTS rouge-test; do
           kind=product; [ "$v" = rouge-test ] && kind=test
           sudo podman run --rm -v "$PWD/os/tools/flatpak-ceiling-lint:/tmp/flatpak-ceiling-lint:ro" localhost/$v:${{ matrix.arch }} \
-            sh -c "if [ -e /usr/share/rouge/flatpak/ceiling ]; then /usr/bin/python3 -I /tmp/flatpak-ceiling-lint $kind /usr/share/rouge/flatpak/ceiling; else /usr/bin/python3 -I /tmp/flatpak-ceiling-lint $kind --absent; fi && /usr/bin/python3 -I /tmp/flatpak-ceiling-lint folders /" \
+            sh -c "if [ -e /usr/share/rouge/flatpak/ceiling ]; then /usr/bin/python3 -I /tmp/flatpak-ceiling-lint $kind /usr/share/rouge/flatpak/ceiling; else /usr/bin/python3 -I /tmp/flatpak-ceiling-lint $kind --absent; fi && /usr/bin/python3 -I /tmp/flatpak-ceiling-lint folders / && /usr/bin/python3 -I /tmp/flatpak-ceiling-lint reserved /usr/share/rouge/flatpak/reserved-ids && /usr/bin/python3 -I /tmp/flatpak-ceiling-lint services /usr/share/dbus-1/services && /usr/bin/python3 -I /tmp/flatpak-ceiling-lint no-helper /" \
             2>&1 | sed "s/^/$v: /" | tee -a out/image-${{ matrix.arch }}.txt
           [ "${PIPESTATUS[0]}" = 0 ] || { echo "$v: its Flatpak ceiling is not what a $kind image carries" >&2; exit 1; }
           # Flathub's key ends one day, and then nothing installs from there:
@@ -2260,6 +2287,15 @@ jobs:
       # This run builds rouge-nvidia with our kernel: its tests are required.
       nvidia-image: ${{ (inputs.kernel || 'rouge') == 'rouge' }}
       only: ${{ needs.plan.outputs.integrity-only }}
+
+  # The web engine's extension, in a job of its own (T1662).
+  web-engine:
+    needs: [image-x86_64, plan]
+    if: github.event_name != 'workflow_dispatch' && needs.plan.outputs.web-engine == 'true'
+    permissions:
+      contents: read
+      actions: read
+    uses: ./.github/workflows/web-engine.yml
 
   # What an update downloads, and lab/update.sh against images that do not
   # boot (spec 29).

@@ -80,11 +80,29 @@ Use this pair to check switching away and returning to a live tab. If a Favorite
 
 When the writer exited before committing its SQLite transaction, all 12 cases reopened with the previous tabs, selections and Favorites intact. Storage and retention policy remain open.
 
-**Proposed restore (Kit T2184, T2228).** A `page.keep()` record would save the committed visit and its place in the history, even with another request pending. Supply the profile at save and again at reopen. Restore the visit once. Discard a save that completes after the tab closes.
+**Proposed restore (Kit T2228).** [Kit’s proposal, section 2.5](../kit/docs/proposals/web-view-component.md#25-a-page-that-is-kept-and-opened-again-t2228-d501) would save the committed visit, its place in history and the original profile’s identity. A pending navigation stays out of the record. Showing the restored tab loads the visit once. Cosmos would skip adding a duplicate history entry and discard any save that arrives after Close.
 
-If the history alone has expired, explain what was lost and open the saved address in the original profile. If the profile is missing or different, explain why the page could not be opened and load nothing. This still needs an engine trial.
+The current engine can reopen an address but cannot restore Back and Forward after a restart. If the history is unavailable, explain the loss and open only the saved address in the original profile. If that profile is missing or was recreated under the same name, explain why the tab cannot reopen and load nothing. A live tab kept across a layout or profile switch still needs its original page.
 
-**A question during a swipe (walkthrough T2183).** Both Personal and Studio have *Last light* open at the same address in tab 2. If Personal asks to use the camera, a cancelled swipe leaves that page selected. After a switch to Studio and back, consult the current question on Personal’s page. The old document may have been replaced at the same address. A new document or a closed page retires the previous question. Kit proposes a notice when a question disappears and a result indicating whether an answer counted (T2184). The component does not yet expose those two signals. How to signal a waiting question in another profile and which answers to remember remain open.
+**Check the order of saves.** Visit *The outer islands*, follow the link to *A winter crossing* and go Back. Let the save for *A winter crossing* finish last. Reopening should show *The outer islands* with *A winter crossing* in Forward. Repeat with two scroll positions in one visit and again after a restart.
+
+Back returns to an earlier history entry. To tell which save is newer, the proposal gives each tab a counter. Increment it before requesting a save. When the record arrives, store it only if the tab still exists and the request’s count exceeds the last saved count. Resume counting from the saved value after restart. Closing a tab and opening the same address again starts a new tab with its own identity.
+
+**A question during a swipe (walkthrough T2183).** Personal and Studio both have *Last light* open at the same address in tab 2. Personal asks to use the camera. Cancelling a swipe leaves Personal selected and answers nothing. After switching to Studio and back, show the oldest question still pending on Personal’s page.
+
+[Kit’s proposal, section 2.4](../kit/docs/proposals/web-view-component.md#24-a-question-and-how-it-ends-t2184) gives each request a new number. Use it as the prompt’s key so a press cannot answer an identical replacement. A new document at the same address ends the old questions. Stopping a navigation before it commits leaves the current document in place. Check whether the site withdrew the request, and only remember an answer if the engine accepted it.
+
+Today the engine refuses site questions. Camera and microphone withdrawal and a press held through a replacement still need live checks. How to signal a waiting question in another profile and which answers to remember remain open.
+
+[D255](../decisions/D255-web-pages-inside-apps.md) calls for camera and microphone support in the first Cosmos release. Its Flatpak must declare both under [D450](../decisions/D450-a-package-names-the-microphone-in-a-section-of-ours.md). The system’s answer applies to Cosmos. A site still needs permission in the profile and tab that asked. Check that withdrawing access in Settings stops capture while playback continues (T503).
+
+The following reasons are proposed for translation with the app.
+
+```ini
+[X-Rouge-Permissions]
+microphone=To let you speak on calls and record voice messages on sites you allow
+camera=To let you join video calls and take photos on sites you allow
+```
 
 **A tab that closes itself (T2097).** A site can open a page that starts a download, opens another tab and closes before the browser can show it. In [Kit’s proposal](../kit/docs/proposals/web-view-component.md#23-one-tab-of-a-browser), the controller can see that the page has closed when it accepts the offer. Keep the page offscreen and retain its handlers until the final close notification. The download and the surviving tab both belong to the profile that opened the page.
 
@@ -236,6 +254,12 @@ If the system cannot read its bundled apps, keep showing the apps it found in th
 
 Settings shows the service’s automatic app updates switch. Updates are on by default and include Software itself. If an update has been staged while the app is running, show that it will be used the next time the app starts. The later [seamless restart](../decisions/D170-seamless-app-updates.md) is separate.
 
+**Software’s Updates page (T508, flow approved in iteration 6).** Keep available and active updates above Recently Updated. Show the newest completed updates first. An app that needs to reopen keeps that notice beside its update date. A canceled download does not count as an update.
+
+When the download total is known, fill the spinner’s ring as bytes arrive. Let it spin whenever the total is unknown, including during installation. Finishing the download alone does not put the app in history. The preview pairs Kit’s ring (T1925) with a percentage during measured downloads.
+
+Use the Dock’s continuous corners for app icons. During implementation (T851), animate moves within and between lists. When changing pages, show locally cached icons on the first frame so they do not blink.
+
 **Shared updates under trial (T1662, T2275).** Software can offer Update even when the app’s version stays the same. The proposed service sets `update` for a different app build, a newer component the app uses or a missing language. A single web engine download can serve two apps. Count the apps affected. The count alone says nothing about the number or size of downloads.
 
 Use `restart` to tell someone when to reopen an app. If only Cosmos still uses the old engine, only Cosmos needs to reopen. Once its last copy using the old engine closes, clear the notice on confirmation from the service. A framework update can affect every open app using it.
@@ -248,9 +272,17 @@ The system can turn its automatic update into a manual one with the same job ID.
 
 An app can close while its Software page stays open (T1652). Use the [open build mark](../os/docs/apps-service.md) from the service to refresh the local list. A job remembers what was running when it finished. Only the current list can say whether the old version is still open. If the service cannot tell, omit the restart advice and any claim that the app is up to date. A failed read leaves the prior information marked as stale.
 
+## App permissions in Settings
+
+For each installed app, use [Access](../os/docs/apps-service.md#accessid) to find the permissions it declares (T498, T1743). Show microphone and camera separately when each appears in `asks`. Sound playback alone gives no reason to show a microphone switch. A present, empty list means the app declares none. A missing or unreadable list leaves that unknown.
+
+If `first_start` is true and `asks` contains permissions, explain the first launch question in place of switches. Once answered, read the person’s choices from [Answers](../os/services/answers/README.md). A reason supplied by the app describes what it wants to do. Only the person can grant access.
+
 ## Storage in Settings
 
 **Decided in [D519](../decisions/D519-settings-storage.md) (T802).** Show where space goes by app, file and user.
+
+Under [D448](../decisions/D448-every-app-has-a-home-of-its-own.md), count the app’s own Home once in that account’s app data, by app ID. When the last installed copy is removed and its data kept, the same bytes move to retained data. This holds even if the only file is a document in the app’s Home. Exclude those bytes from personal folders, program size and reclaimable cache. The person can find the document through [Show App Data](16-files-app.md#apps-location-under-review).
 
 **Decided in [D525](../decisions/D525-show-app-data.md) and [D534](../decisions/D534-app-data-account-switch.md) (T778, T1115, T1607).** Put the option to allow changes in Files’ Show App Data view on each account page. It starts off and persists for that account. An administrator can change it for any account. A non-administrator can enable it for themselves with the system’s administrator password prompt. Everyone can disable it for themselves. Files asks for confirmation before showing data in either mode.
 
@@ -275,6 +307,7 @@ Apple and Google each have a provider package, with multiple accounts per provid
 ## How they are built and delivered (D203 and D402)
 
 - Each first-party app has its own folder under `apps/` at the repository root. The owner confirmed the layout and distribution in T118.
+- Under [D450](../decisions/D450-a-package-names-the-microphone-in-a-section-of-ours.md), an app in our registry that records sound or video declares `microphone` or `camera` in `[X-Rouge-Permissions]` with a localized reason for each input it uses. Keep the ordinary Linux recording path so the same Flatpak works on other distributions.
 - On Rouge, most apps ship individually as signed Flatpaks from our own source, in Flatpak's native format as plain files on Cloudflare ([D406](../decisions/D406-app-source-native-format-keys-in-the-image.md)). Each manifest declares the stock Freedesktop Platform and one shared framework extension ([D402](../decisions/D402-first-party-apps-shared-framework-own-platform.md)). We publish the platform too, so a core installation or update can work without Flathub.
 - First-party releases carry two signatures for key rotation. The source's format is settled ([D406](../decisions/D406-app-source-native-format-keys-in-the-image.md)); OS T245 builds it. Use local signed repositories in the same format until it publishes.
 - Files, Settings and the desktop's own pieces ship directly in the OS image. JavaScript and TSX can shorten iteration. The owner named Files and the store as candidates for a later Rust rewrite to avoid shipping Node outside Flatpak. This leaves store packaging and the timing of any rewrite open ([D203](../decisions/D203-how-our-apps-are-built-and-delivered.md)).

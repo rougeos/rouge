@@ -5,7 +5,8 @@ status: in-progress
 owner: t2035-disks
 area: kit
 created: 2026-12-27
-updated: 2026-12-28T03:18Z
+updated: 2026-12-28T06:25Z
+blocked: Files' half (T2031): the chooser's handoff and the demonstration on disposable volumes are done with it.
 parent: T2031
 ---
 
@@ -17,7 +18,7 @@ For example, open the second volume of a USB disk in Files and choose a document
 
 ## Done when
 
-- [ ] Agree with OS and Apps how to get a current volume root and changed state, including access, loss and an eject reply. Keep disk paths and holder identity out of ordinary app requests.
+- [x] Agree with OS and Apps how to get a current volume root and changed state, including access, loss and an eject reply. Keep disk paths and holder identity out of ordinary app requests.
 - [ ] Demonstrate a read, a chooser handoff, a busy refusal with a system message, successful eject and a late reply across a reconnect with disposable volumes.
 
 ## Log
@@ -69,3 +70,15 @@ For example, open the second volume of a USB disk in Files and choose a document
   - After it, two test-file changes (the trial prints what was asserted; one test no longer waits 40 s), head 4fbca729f: hosted jobs gh-52213488728 (the trial against the stand-in, 4 of 4) and gh-52213852190 (the package's tests, 376 pass, 0 fail, 1 skipped).
 - 2026-12-28T03:18Z Run 52211272587 has finished: every job that ran is green, x86_64 too (macos-27 does not run on a branch). Branch kit/t2035-disks, head 4fbca729f, is ready for the coordinator to review and land.
   - Not run: the trial on a system image (base runs kit/packages/system/test/disksTrial.mjs), real hardware, and Files on top of it.
+- 2026-12-28T04:13Z The calls and the state are on main (daccc5323) and told to the apps' coordinator. Left: the chooser's handoff and the demonstration on disposable volumes, with Files' half (T2031).
+- 2026-12-28T04:13Z checked: Agree with OS and Apps how to get a current volume root and changed state, including access, loss and an eject reply. Keep disk paths and holder identity out of ordinary app requests.
+- 2026-12-28T04:13Z blocked: Files' half (T2031): the chooser's handoff and the demonstration on disposable volumes are done with it.
+- 2026-12-28T04:14Z Framework half is on main (daccc5323); Apps' half is T2031. For whoever takes up the rest:
+  - First: with Files' half in, the chooser's handoff (a choice held before a volume closed is never answered with a new opening), then the demonstration on disposable volumes, then T111's message.
+  - Start at the README's External disks section, kit/packages/system/src/disks.ts and disksState.ts; startFakeDisks in testing.ts.
+  - Base's trial (test/disksTrial.mjs) has not run on an image; it must be bundled first.
+  - Not tried: a real stick, a disk vanishing on hardware, the real service.
+  - The device-number fault of the real-mount check was not run again after the case was fixed.
+  - Translations are unread drafts. Worktree build/worktrees/t2035-disks stays while the task is open.
+- 2026-12-28T06:25Z OS T2034 ran the client from desktop 49 against the service in image 52221675647 on arm64. State, Open, busy and Eject passed on virtual FAT and exFAT media. That trial bypassed the Files UI, chooser and system notice.
+  - The Files reader from c71f13aaa needs desktop 50 or later. Check the same attachment across an eject and reconnect, then check the visible status with T2305.
