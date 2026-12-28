@@ -66,8 +66,10 @@ config:
     for b in "$e/kit-web-engine" "$e/libcef.so"; do
       "$ld" --list "$b" > linked
       while read -r n _ at _; do
-        # What the image surely has, and the loader, stay the image's.
-        case "$n" in libc.so.*|libm.so.*|libdl.so.*|libpthread.so.*|librt.so.*|*ld-linux*|linux-vdso*) continue ;; esac
+        # The loader stays the image's. Everything else is here, libc's own
+        # parts too (libdl.so.2): the stand-in Platform holds only what the
+        # programs it was made for load, and what it has stays.
+        case "$n" in *ld-linux*|linux-vdso*) continue ;; esac
         case "$at" in "$e"/*) continue ;; /*) take "$at" ;; *) echo "$b needs $n: $at"; exit 1 ;; esac
       done < linked
     done

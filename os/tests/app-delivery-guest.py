@@ -211,6 +211,10 @@ def platform():
     # the engine links and the image lacks, from freedesktop-sdk too.
     if os.path.isdir("/run/apprepo/web"):
         sh(f"cp -a --update=none /run/apprepo/platform/usr/. {rt}/files/", check=True)
+        # And a graphics driver that runs on the processor: the framework
+        # draws a web view's surface with none, and the window is never shown.
+        # A real Platform brings Mesa's as its GL extension.
+        note("the software graphics driver", sh(PLATFORM.split("for b in")[0].replace("@RT@", rt) + DRIVER.replace("@RT@", rt), check=True)[1])
     with open(f"{rt}/metadata", "w") as f:
         f.write(f"[Runtime]\nname=org.freedesktop.Platform\nruntime=org.freedesktop.Platform/{arch}/{branch}\n"
                 f"sdk=org.freedesktop.Sdk/{arch}/{branch}\n")
@@ -275,6 +279,21 @@ cp -aL /etc/fonts $rt/etc/fonts
 take "$ld"
 # As the stock Platform's: what Flatpak writes for the app's extensions.
 printf 'include /run/flatpak/ld.so.conf.d/app-*.conf\ninclude /app/etc/ld.so.conf\n/app/lib\ninclude /run/flatpak/ld.so.conf.d/runtime-*.conf\n' > $rt/etc/ld.so.conf
+"""
+
+
+# Mesa's Vulkan driver for the processor (lavapipe), from the image, with what
+# it loads. Stops when the image has none.
+DRIVER = r"""
+j=$(find -L /usr/share/vulkan/icd.d /usr/lib/*/GL -name 'lvp_icd*.json' 2>/dev/null | head -1)
+[ -n "$j" ] || { echo "no lavapipe in the image"; find / -xdev -name '*icd*.json' 2>/dev/null; exit 1; }
+lib=$(sed -n 's/.*"library_path"[^"]*"\([^"]*\)".*/\1/p' "$j")
+case $lib in /*) ;; *) lib=$(find -L /usr/lib -name "${lib##*/}" | head -1) ;; esac
+echo "$j -> $lib"
+with "$lib"
+mkdir -p $rt/share/vulkan/icd.d
+printf '{"file_format_version": "1.0.0", "ICD": {"library_path": "%s", "api_version": "1.3.0"}}\n' "$lib" > $rt/share/vulkan/icd.d/lvp.json
+dirname "$lib" >> $rt/etc/ld.so.conf
 """
 
 
