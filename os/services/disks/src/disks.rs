@@ -344,6 +344,7 @@ impl<B: Base> Disks<B> {
         let reply = match &order.wish {
             _ if !is_wanted() => return,
             Wish::Open { volume } => self.open(order.uid, volume, &is_wanted).await,
+            Wish::MayRest { volume, .. } => self.may_rest(order.uid, volume),
             Wish::Eject { attachment } => self.eject(order.uid, attachment).await,
         };
         let _ = order.tell.try_send(reply);
@@ -768,6 +769,26 @@ impl<B: Base> Disks<B> {
             self.clone().close_one(attachment.to_owned(), volume.clone(), Instant::now()).await;
         }
         end.map_err(|e| NotOpen { was_open, ..e })
+    }
+
+    // ---- Rest ----
+
+    /// (A sketch: this service puts nothing to rest yet, so it is never soon.)
+    fn may_rest(&self, uid: u32, volume: &str) -> Reply {
+        let inner = self.inner();
+        if !inner.is_known {
+            return Reply::Unavailable(Unavailable::NotRunning);
+        }
+        let me = inner.people.signed_in.iter().find(|p| p.uid == uid).map(|p| &p.name);
+        let disk = inner.find(volume).map(|(d, _)| d);
+        let is_mine = disk.is_some_and(|d| me.is_some() && d.owner.as_ref() == me);
+        match disk.filter(|d| d.is_listed()) {
+            // Before anything that would tell whether there is such a disk.
+            _ if me.is_none() || (inner.people.at_screen != Some(uid) && !is_mine) => Reply::Refused(Refused::Behind),
+            None => Reply::Refused(Refused::Gone),
+            Some(d) if d.owner.is_some() && !is_mine => Reply::Refused(Refused::InUse),
+            Some(_) => Reply::MayRest { is_soon: false },
+        }
     }
 
     // ---- Eject ----

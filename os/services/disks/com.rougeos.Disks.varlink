@@ -196,8 +196,9 @@ type VolumeState (closed, opening, open, closing, encrypted, not_readable, faile
 # moved on the disk for 5 seconds. It is no eject: the disk has no `closing`.
 #
 #   soon: only with `open`. It is about to be closed. A reader that only looks
-#     lets go of the folder now. After about a second, what still holds it has the
-#     rest given up. Nobody is asked or told about that.
+#     lets go of the folder now. After about a second it is closed, if the desktop
+#     has called MayRest for this `soon` and nothing holds the volume. Else the
+#     rest is given up. Nobody is asked or told about that.
 #   closed: only with `closed`. It was closed for that. Open it at its next use,
 #     without asking anybody. Whether the disk can be taken out, `taking_out`
 #     says, and nothing else.
@@ -208,7 +209,8 @@ type VolumeState (closed, opening, open, closing, encrypted, not_readable, faile
 # Given up: the field is gone, and the volume is `open` with the same `opening`
 # and `folder`. It was never away. Take the folder up again, without Open. While
 # the file says `soon`, the try has not ended. The next `soon` of an opening comes
-# 5 seconds after that at the earliest.
+# 10 seconds after that, then after 30 seconds, one minute, two, and then every 5
+# minutes, whatever moves on the disk. A call of MayRest shortens that.
 #
 # Do not let go at `soon` of what a person works with: an open document, a copy, a
 # file that was handed to an app which still runs. An Open during `soon` is
@@ -322,6 +324,22 @@ type Writing (no, yes, not_known)
 #   false: it stays open until an eject, whatever another caller has said. An
 #   older service answers BadRequest to this field: call again without it.
 method Open(volume: string, rests: ?bool) -> (opening: int, folder: string, read_only: ?ReadOnly)
+
+# The word of a person's desktop before their volume is put to rest. Without it
+# nothing is closed: a desktop that is stopped, stuck or older keeps it open. It is
+# answered at once, and the file says what became of it.
+#
+# written: of the file in which the volume says `soon`. Call it once you hold,
+#   yourself and open, every file on the volume that was handed to an app which
+#   still runs. After a start of your own, find those again first.
+# is_soon: true: the volume is closed at the end of this `soon`, if nothing holds
+#   it by then. So a file that is handed over after this call keeps it open too, if
+#   you hold it from then on. While you hold something, you need not call.
+#   false: it is not about to be closed, or the number is of an earlier `soon`.
+#   Nothing is closed. The next `soon` waits for 5 quiet seconds only. So call it
+#   too when you have let go of the last file that you held.
+# An older service answers BadRequest. It never says `soon` either.
+method MayRest(volume: string, written: int) -> (is_soon: bool)
 
 # Closes every volume of a disk, writes out what is left and switches the disk
 # off if it can be. The reply comes when it can be taken out.

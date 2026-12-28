@@ -202,6 +202,7 @@ pub struct Vanished {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Wish {
     Open { volume: String },
+    MayRest { volume: String, written: u64 },
     Eject { attachment: String },
 }
 
@@ -209,6 +210,7 @@ pub enum Wish {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Reply {
     Opened { opening: u64, folder: String, read_only: Option<ReadOnly> },
+    MayRest { is_soon: bool },
     Ejected { eject: u64, power: Power },
     /// `end` is never `Done`. The volumes only with `Busy`.
     NotEjected { eject: u64, end: Ended, volumes: Option<Vec<String>> },
@@ -225,6 +227,7 @@ impl Reply {
         match self {
             Reply::Opened { opening, folder, read_only: None } => json!({ "parameters": { "opening": opening, "folder": folder } }),
             Reply::Opened { opening, folder, read_only } => json!({ "parameters": { "opening": opening, "folder": folder, "read_only": read_only } }),
+            Reply::MayRest { is_soon } => json!({ "parameters": { "is_soon": is_soon } }),
             Reply::Ejected { eject, power } => json!({ "parameters": { "eject": eject, "power": power } }),
             Reply::NotEjected { eject, end, volumes: None } => error("NotEjected", json!({ "eject": eject, "reason": end })),
             Reply::NotEjected { eject, end, volumes } => error("NotEjected", json!({ "eject": eject, "reason": end, "volumes": volumes })),
@@ -257,6 +260,7 @@ struct Parameters {
     volume: Option<String>,
     attachment: Option<String>,
     rests: Option<bool>,
+    written: Option<u64>,
 }
 
 /// Whether it can be a name of ours: what is not is never looked for.
@@ -271,8 +275,9 @@ pub fn parse(message: &[u8]) -> Result<Wish, Reply> {
     }
     let method = call.method.strip_prefix(INTERFACE).and_then(|m| m.strip_prefix('.'));
     let wish = match (method, call.parameters) {
-        (Some("Open"), Some(Parameters { volume: Some(volume), attachment: None, rests: _ })) if is_name(&volume) => Wish::Open { volume },
-        (Some("Eject"), Some(Parameters { attachment: Some(attachment), volume: None, rests: None })) if is_name(&attachment) => Wish::Eject { attachment },
+        (Some("Open"), Some(Parameters { volume: Some(volume), attachment: None, rests: _, written: None })) if is_name(&volume) => Wish::Open { volume },
+        (Some("MayRest"), Some(Parameters { volume: Some(volume), attachment: None, rests: None, written: Some(written) })) if is_name(&volume) => Wish::MayRest { volume, written },
+        (Some("Eject"), Some(Parameters { attachment: Some(attachment), volume: None, rests: None, written: None })) if is_name(&attachment) => Wish::Eject { attachment },
         _ => return Err(Reply::BadRequest),
     };
     Ok(wish)
@@ -300,6 +305,7 @@ mod tests {
 
         assert_eq!(parse(take("open")["request"].to_string().as_bytes()), Ok(Wish::Open { volume: "3f9a1c2b-41-p1".into() }));
         assert_eq!(parse(take("open-rests")["request"].to_string().as_bytes()), Ok(Wish::Open { volume: "3f9a1c2b-41-p1".into() }));
+        assert_eq!(parse(take("may-rest")["request"].to_string().as_bytes()), Ok(Wish::MayRest { volume: "3f9a1c2b-41-p1".into(), written: 812404000 }));
         assert_eq!(parse(take("eject")["request"].to_string().as_bytes()), Ok(Wish::Eject { attachment: "3f9a1c2b-41".into() }));
 
         let folder = "/run/media/ann/3f9a1c2b-41-p1-417".to_owned();
@@ -309,6 +315,8 @@ mod tests {
             ("open-done".to_owned(), Reply::Opened { opening, folder: folder.clone(), read_only: None }),
             ("open-done-read-only".into(), Reply::Opened { opening, folder, read_only: Some(ReadOnly::NotClean) }),
             ("not-opened".into(), Reply::NotOpened),
+            ("may-rest-soon".into(), Reply::MayRest { is_soon: true }),
+            ("may-rest-not-soon".into(), Reply::MayRest { is_soon: false }),
             ("eject-done".into(), Reply::Ejected { eject, power: Power::Off }),
             ("eject-done-power-on".into(), Reply::Ejected { eject, power: Power::On }),
             ("not-ejected-busy".into(), not(Ended::Busy, Some(vec!["3f9a1c2b-41-p2".into()]))),
@@ -345,6 +353,7 @@ mod tests {
         for (method, parameters) in [
             ("Open", "{}"), ("Open", r#"{"attachment":"a"}"#), ("Open", r#"{"volume":"a","attachment":"a"}"#), ("Open", r#"{"volume":null}"#), ("Open", r#"{"volume":1}"#),
             ("Open", r#"{"volume":""}"#), ("Open", r#"{"volume":"../a"}"#), ("Open", r#"{"volume":"a b"}"#), ("Open", r#"{"volume":"é"}"#), ("Open", r#"{"volume":"a","force":true}"#), ("Open", &long),
+            ("Open", r#"{"volume":"a","written":1}"#), ("MayRest", r#"{"volume":"a"}"#), ("MayRest", r#"{"written":1}"#), ("MayRest", r#"{"volume":"a","written":-1}"#),
             ("Eject", r#"{"volume":"a"}"#), ("open", r#"{"volume":"a"}"#), ("Format", r#"{"volume":"a"}"#), ("", "{}"),
         ] {
             wrong.push(call(method, parameters));

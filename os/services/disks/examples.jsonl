@@ -48,6 +48,9 @@
 {"name":"open-done","answer":{"parameters":{"opening":812300417,"folder":"/run/media/ann/3f9a1c2b-41-p1-417"}}}
 {"name":"open-done-read-only","answer":{"parameters":{"opening":812300417,"folder":"/run/media/ann/3f9a1c2b-41-p1-417","read_only":"not_clean"}}}
 {"name":"not-opened","answer":{"error":"com.rougeos.Disks.NotOpened","parameters":{}}}
+{"name":"may-rest","request":{"method":"com.rougeos.Disks.MayRest","parameters":{"volume":"3f9a1c2b-41-p1","written":812404000}}}
+{"name":"may-rest-soon","answer":{"parameters":{"is_soon":true}}}
+{"name":"may-rest-not-soon","answer":{"parameters":{"is_soon":false}}}
 {"name":"eject","request":{"method":"com.rougeos.Disks.Eject","parameters":{"attachment":"3f9a1c2b-41"}}}
 {"name":"eject-done","answer":{"parameters":{"eject":812350003,"power":"off"}}}
 {"name":"eject-done-power-on","answer":{"parameters":{"eject":812350003,"power":"on"}}}
