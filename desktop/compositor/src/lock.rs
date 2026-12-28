@@ -157,6 +157,10 @@ impl Stage {
         }
     }
 
+    fn is_shut(self) -> bool {
+        matches!(self, Stage::Locking | Stage::Locked)
+    }
+
     pub fn name(self) -> &'static str {
         match self {
             Stage::Open => "open",
@@ -441,7 +445,7 @@ impl Lock {
     /// **Whether it is locked:** no client gets a key, the pointer or a
     /// gesture, and the keyboard is nobody's.
     pub fn is_shut(&self) -> bool {
-        matches!(self.stage, Stage::Locking | Stage::Locked)
+        self.stage.is_shut()
     }
 
     pub fn stage(&self) -> Stage {
@@ -724,9 +728,9 @@ impl Comp {
         {
             self.handle.remove(t);
         }
-        // What was typed goes to its app, and not into the password. (What waits behind the key that
-        // locks was typed after it.)
-        if !self.lock.is_shut() && !self.typing.is_going_on {
+        // It shuts: what was typed goes to its app, and not into the password. (What waits behind the key
+        // that locks was typed after it.)
+        if !self.lock.is_shut() && self.lock.stage.after(event).is_shut() && !self.typing.is_going_on {
             self.typing_settles();
         }
         // Before anything is taken: who has the keyboard now has it again after.
