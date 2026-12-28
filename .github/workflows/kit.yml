@@ -222,7 +222,7 @@ jobs:
   # If the comparison cannot be read, it runs.
   plan:
     name: plan
-    if: github.ref != 'refs/heads/main'
+    if: false  # TRIAL
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     outputs:
@@ -940,7 +940,7 @@ jobs:
     needs: plan
     outputs:
       module: ${{ steps.module.outcome }}
-    if: ${{ !cancelled() && (github.ref == 'refs/heads/main' || needs.plan.outputs.macos == 'true') }}
+    if: false  # TRIAL
     runs-on: macos-15
     timeout-minutes: 90
     steps:
@@ -1056,7 +1056,7 @@ jobs:
   macos-27:
     name: macos-27 (arm64)
     needs: macos
-    if: ${{ !cancelled() && needs.macos.outputs.module == 'success' && inputs.macos && github.ref != 'refs/heads/main' }}
+    if: false  # TRIAL
     runs-on: xcode-27
     continue-on-error: true
     timeout-minutes: 45

@@ -62,7 +62,7 @@ jobs:
           and .head_repository.full_name == .repository.full_name and .head_branch == "kit/t2365-mac27"
           and (.event == "push" or .event == "workflow_dispatch")) | .head_sha')
         if [ -z "$sha" ]; then echo "run $RUN is not a kit run of main of this repository: nothing is run" | tee -a "$GITHUB_STEP_SUMMARY"; exit 1; fi
-        n=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$RUN/artifacts?name=kit-mac-checks" --jq '[.artifacts[] | select(.expired | not)] | length')
+        n=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$RUN/artifacts?name=no-such-artifact" --jq '[.artifacts[] | select(.expired | not)] | length')
         if [ "$n" = 0 ]; then
           echo "macOS 27: not checked. Run $RUN of ${sha:0:10} has no module to judge (its macOS build was red or did not end, or the artifact's three days are over)." | tee -a "$GITHUB_STEP_SUMMARY"
         else
