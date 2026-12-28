@@ -270,8 +270,8 @@ Each step has its checks, and each check is seen to fail once.
    for the Task Manager too. And the app's id in the token of a launch, which needs a line in the renderer.
 4. **The desktop's program:** the hook that joins them, built (`@rouge-kit/shell-app-states`), and the bar's two places. From here an app of ours
    that hangs before its window can be seen and ended, which is what the task asks for.
-5. **The dock** reads the same hook (T780). Built: opening, taking long and not answering, with Force Quit. How an app
-   ended is not shown yet.
+5. **The dock** reads the same hook (T780), built: all five states. An app that ended has a red mark at its
+   icon's corner; a press on the icon opens it again.
 
 T858's open point (an app that does not take up the question before a quit) waits for steps 1 and 4 only.
 

@@ -5,7 +5,7 @@ status: in-progress
 owner: t1953-list-room
 area: kit
 created: 2026-12-27
-updated: 2026-12-28T14:04Z
+updated: 2026-12-28T15:59Z
 blocked: waiting for the owner's answer
 waiting: the owner
 parent: T644
@@ -57,3 +57,6 @@ Is 3 pt, the list's own padding, the right room for a row scrolled into view?
 - 2026-12-27T05:42Z preview: canvas kit/t1953-list-room: List: a row at the edge
 - 2026-12-27T05:42Z asked: Is 3 pt, the list's own padding, the right room for a row scrolled into view? (1: 3 pt, the list's own padding; 2: 8 pt)
 - 2026-12-28T14:04Z t2060-lists: on kit/t2060-lists with the lean (3 pt, the list's own padding; one constant ENDS in list.tsx beside its py class). Added: the icon grid scrolls its own row (the branch counted items as rows), a canvas entry List: a row at the edge without Files' copy, press_into_view checks. Hosted run to come. The question stays open.
+- 2026-12-28T14:41Z t2060-lists: gh-52311841795 (old base): 3 faults seen red; three press checks were wrong in themselves (rows compared by count, a table row cut by only 4 pt, a grid item's own space) and are repaired on kit/t2060-lists-63. Rerun gh-52317673950.
+- 2026-12-28T15:26Z In the merged head 931a5a008; its checks passed in gh-52317673950.
+- 2026-12-28T15:59Z Kit coordinator: on main with the 63rd build (0076a2596). Whole runs of kit and of the compositor green on arm64 but for one known line of a check (T2396); x86_64 runs on main now.

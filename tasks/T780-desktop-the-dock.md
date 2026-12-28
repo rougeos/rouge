@@ -5,7 +5,7 @@ status: in-progress
 owner: t061-frost
 area: kit
 created: 2026-12-23
-updated: 2026-12-28T14:30Z
+updated: 2026-12-28T15:59Z
 preview: canvas kit/t780-dock: Dock: choose; Dock: the folder card with few files; Dock: the folder card
 ---
 
@@ -460,3 +460,24 @@ Lean: 1
   - Of the check's three gaps, front and first-size are seen red now; the name beside the menu (silent) was not (gh-52312983372). The check looked too late, and looks at the menu's first frame now.
   - The branch for the 63rd is kit/t780-menu, the 62nd plus this change. Its own jobs run: gh-52315493516, gh-52315512561, gh-52315544178.
   - A mistake of mine: kit/t780-row at 4e377101a holds a merge that would take back 20 commits of main. It is not to be merged past fec111f9d until I repair it, once the 62nd is on main.
+- 2026-12-28T14:50Z Piece 9 (after a fault) works: kit/t780-fault at cbcf2abb6, on the ground of the 63rd with the menu's repair in it.
+  - Its check passed 36 of 36 (gh-52314592618, gh-52316257132), and its part with the service manager six times in a row (gh-52316359742).
+  - Faults seen red: mark, dismiss, again, refused (gh-52316291152); start, others, quit (gh-52316324762).
+  - The menu of an app that ended, which did not open on bc0acff3a, opens since the compositor's repair was merged. That it was the cause is likely and not proven.
+  - A last run on cbcf2abb6 is under way: gh-52319146781.
+  - kit/t780-menu is at 5f2ba6c5d. I took back two things that were not proven: a stricter line about the name beside the menu, and a layout effect in the context menu that changed nothing. gh-52319037292 runs it; gh-52319056582 measures how long the name stays.
+- 2026-12-28T14:51Z Correction to the entry before: the compositor's repair was not why the ended app's menu opens now.
+  - With the old behavior put back (the fault refused, gh-52316291152) that menu still opened and dismiss-takes-the-mark-away stayed green.
+  - So the cause of the one red run on bc0acff3a (gh-52309808084) is not known. It has not come back since: three clean runs and six turns of that part.
+- 2026-12-28T15:00Z Two heads sent for the 63rd: kit/t780-menu at 5f2ba6c5d, its dock check 32 of 32 (gh-52319037292), and kit/t780-fault at cbcf2abb6, which holds it and piece 9, 36 of 36 (gh-52319146781; that job is red for launcher.right-at-another-scale alone, T2396).
+  - The menu of an app that ended was asked for after waits of 0 to 5 seconds and opened 18 times of 18 (gh-52319450686). The one red run on bc0acff3a stays unexplained.
+  - The prop isSilent does nothing: the name goes as the menu opens, with it or without (gh-52319056582). It comes out in the 64th.
+- 2026-12-28T15:16Z Piece 4 (folders) is approved as proposed, for the 65th. It starts after T2396 and on main after the 63rd.
+  - The question about Keep in Dock for any folder in Files' menu is with the apps coordinator.
+- 2026-12-28T15:25Z From the coordinator, for piece 4:
+  - A folder opens as the card or as a standard menu, chosen in the folder's own menu (D270). My page did not name the menu. It belongs to piece 4, or comes right after it if the first step gets too large.
+  - That Downloads is in the dock from the start is not decided: it stays an open point of T774, and ships that way until the owner has seen it. Remove from Dock holds for good, also over an update.
+  - Apps agrees to Keep in Dock in Files (T2417). I propose the call for it to them and the coordinator before it is built.
+- 2026-12-28T15:28Z The interface for Keep in Dock from Files is proposed and agreed by the coordinator, with bounds; Apps still answers one question. A socket of the desktop's own program, for this person alone; the dock's table keeps one writer.
+  - Order: T2396, the folders' first step, then this.
+- 2026-12-28T15:59Z Kit coordinator: on main with the 63rd build (0076a2596). Whole runs of kit and of the compositor green on arm64 but for one known line of a check (T2396); x86_64 runs on main now.

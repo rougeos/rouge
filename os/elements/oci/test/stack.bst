@@ -68,6 +68,10 @@ depends:
 # the base gives it (rouge/network-rights.bst): TEST/dev image only until both
 # outside readings are done (os/files/product-absent).
 - services/network/network.bst
+# The computer's Bluetooth (T2252), with what the base gives it
+# (rouge/bluetooth-rights.bst): TEST/dev image only until both outside
+# readings are done.
+- services/bluetooth/bluetooth.bst
 # Whether a network wants a sign-in page, for that service (task T751).
 - services/online/online.bst
 # External disks for the person at the screen (task T2034), with what the base
@@ -124,6 +128,8 @@ depends:
 # not (os/files/product-absent).
 - delivery/core.bst
 - apps/system-apps.bst
+# Settings (T2387), made as Files is; it runs only while it has a window.
+- apps/settings.bst
 # The account service with its test hook (spec 26 section 6.8), for the
 # accounts tests.
 - test/accounts-test-hook.bst

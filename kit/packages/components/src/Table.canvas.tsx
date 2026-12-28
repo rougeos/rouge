@@ -1,6 +1,7 @@
 // List and table: the components, their states, a 10,000-row table, and the choices put to the
 // owner (the selection's look, where the focus ring goes).
-import { useMemo, useState, type FC } from "react";
+import { inflateSync } from "node:zlib";
+import { useEffect, useMemo, useState, type FC } from "react";
 import { entry } from "@rouge-kit/canvas";
 import { decodedImage, type DecodedImage } from "@rouge-kit/react";
 import { tiwi } from "@rouge-kit/style";
@@ -10,6 +11,7 @@ import type { ForcedState } from "./preview.tsx";
 import { Button } from "./button.tsx";
 import { List, type ListItem } from "./list.tsx";
 import { Preview } from "./preview.tsx";
+import { Switch } from "./switch.tsx";
 import { WindowContent } from "./windowContent.tsx";
 import { WindowFrame } from "./windowFrame.tsx";
 import { Toolbar, ToolbarTitle } from "./toolbar.tsx";
@@ -23,7 +25,10 @@ type File = { id: string; name: string; kind: string; size: number; modified: st
 type Item = { id: string; name: string; kind: string; size: string; icon: IconData; tone: "primary" | "secondary" | "accent" };
 /** A pixel's red, green, blue and alpha (0 to 255) at `x`, `y`, each from 0 to 1 across the picture. */
 type Paint = (x: number, y: number) => readonly [number, number, number, number];
-type Sample = { id: string; name: string; kind: string; size: string; pixels?: { width: number; height: number; paint: Paint; isCut?: boolean } };
+type Pixels = { width: number; height: number; paint: Paint; isCut?: boolean };
+type Sample = { id: string; name: string; kind: string; size: string; pixels?: Pixels };
+/** An app; `share` is how much of an installation is done, 0 to 1. */
+type AppRow = { id: string; name: string; status: "Installed" | "Installing" | "Uninstalled"; share?: number; pixels?: Pixels };
 
 //
 // Constants.
@@ -151,6 +156,34 @@ const LIST_ICON_CASES = [
 // so it is refused, and one has not arrived: both keep their icons.
 const mix = (a: number, b: number, t: number) => a + (b - a) * t;
 const inDisc = (x: number, y: number, radius: number, blur: number) => Math.min(1, Math.max(0, (radius - Math.hypot(x, y)) / blur + 0.5));
+// Apps' icons: five of our own (design/app-icons), drawn at 32 pixels and packed, since nothing decodes
+// a file in an entry.
+const appIcon = (packed: string): Pixels => {
+  const rgba = inflateSync(Buffer.from(packed, "base64"));
+  return { width: 32, height: 32, paint: (x, y) => {
+    const at = (Math.floor(y * 32) * 32 + Math.floor(x * 32)) * 4;
+    return [rgba[at]!, rgba[at + 1]!, rgba[at + 2]!, rgba[at + 3]!];
+  } };
+};
+const APPS: readonly AppRow[] = [
+  { id: "mail", name: "Mail", status: "Installed", pixels: appIcon("eNrtl2tMk1ccxt3HZWYflhkdLW0RJ6JOl7k50ahMQEGl1isiKGZX4zYEiiBDFHQGL0i8Tgyw2codpojI1anZsphli0RuBbUIIhSEMFssvZ3zPst5307x8hLAfdgHT/LLOf2f//M8Jz1N875jxrwa/8fRXhD5uqXqKx9b1Wex9srNx0hFWLq9YlOmvWLjM4Rk2ssYwQKl6zNJeVC6vSzomKMiOMZSHuLDvEaSbS7ZFECrNtWgKhS4shG4Egr8EvIMGwQuBwOX1wPVQUD1OqBqLVC5GqhcJXBpBWipqsZYqAoYTnZfYUgAV7bBgvL14C6sBXdhzSDWPl8rXg2ueBW44pXgzqvAnVOCOxcIrmgZuKIAcEX+QHEAuHNLLX1ZgUOe4Wri2rHWwjUNKFkDWrQStEglzD8zVj3hnBO+rhIoUoIWBoIWLAfNXwqa5w+a6wea4wua7QMU+sKa5dtwNdF7rOidZyj9wTLzAkHyloPwM0MJkq8EKWCsGISzns96loHkLgXJ8QfJXgyS5QuiXQSi8QbRLATVLACyvNF+0ttfLL8nPSABBYEgZ/0FtItBspeD5CpBclUgeYyVIPkCNJ+dVeXcDxR6swJAzi4B0fqBnPkEJN0LJGMeSPpc4Ox89JyclyB696f80pC9BI4ffeHI9AG5vBu0qRRUVwradEmE0iewPt1FJyX8TCp3wHFqNg8y56DvyOw00fzjCzX4aRHsaQvg0ChBb18Gvfs7aMuvI+C3JzDt7Wo4MnxgP/o+cGoW+g7N0ojmp87V4vR82I/Pgf2MCpy+Etydct6D3mJUDZNqXsPpy8HpK2BPXwJ7ynTg2Ez0Jc/QiuX3HpitxYmPYUv9ELZMFaihGbTjBjh9GbjmC8L3rRtE0+C59PGa9TIN0zIPe9pi2JKnAClT0ZvkKZ6/d6YWqR/Aun8GbKeXgXQ2gfa0gXbrQe9dB3frPLjGQtCG86D154X58bqY32M9rJfX9LTxHrYTi2Dd4w4kv4vene7i+YnTtDg0A9Z902D9wR+kUwf6oEXwenAXtOsWaOs1cLo8cPU5oHUFPFxdjlBrvSb0sF5e0wLS2QjrUW9YdyuA7yeiN04umt+zy1OLA+/BstcT1hOLQToaQLvvgHTdBuW5A9LdAtrZKPw26jUC+kpQQ6Ow1zWon2k7GmA9shCWBAWwZyJ6YobIj/fQInk6BpKmwHLMD+R+Pe9FDLeep0sP0lEH2lEnrF/Ycxvkfh0sqQswsFMOJLmhJ0Ymmt8d56HFvqkw75oMyxEfkPZaEEMzf4cvptmJyD7TttfCkjIfA9/JgN1u6I4eIn/HZC32esK8cxIGDnuD3KsV/DuaRgfT3qvFwMF5MMdKgV0KdKuHyI+ZpOWSPPAozg3mgwtA2m4KPvcbRwfTtt2Eef9cPNouAbdTAUOkVDTfEO2u5XZPRn+sAuZkL5DWGme+bnQwbWsNzPs+Qn+0BFy8HIaIIfKj3DQ0YRL6YxR4lOABeiMDtP1P0LY/RgfT3sjAo/hJ6FdLQePkMGxzFf3/bQ9XnKbx7jBtd4NJLcPAYS84ij+Fo+RzHlLyhcDFL1+Mc//ffqYdSJkDU6QEJrUr6A4Z2r+RnBbL12+VJZK4iTCqFTCp5TBGSGDc5iLMkVL+TKZoOUzbFcIZY5ywNauxPbWM7xW07/B6U6QrjFFSkFgZ9FtcEsXyr4e5KM3RChgjmYcrjBHSp+F9ZDBGyWFk51MrnMiFWpSIzok5SorroeOVYvmRXm++1fm1tNmqdsXDbVInEmEOlzz9WRQJHoY/UwuXwholRedWSTPLGOoZ8Mq6cetM26Q2S4QUD7+V4O+XhHkwL1O41Ma8h/MMXLX67eCuLS66/nAJbBHSl4J5MC/mOZJ3gKWKNyZcXDEu6K/Q8fvrwyZodJsnFDSETSgaDqyXaZiWeTCv/+CV6LUR8moMY/wDFtmQJQ==") },
+  { id: "notes", name: "Notes", status: "Installed", pixels: appIcon("eNrtl01oHGUcxqM3EaUXYwtaD9KDelHEg9oIjRISgwipWgR7UepJQYRKUZRqPRgCUlNtkdYmK5Tm0kNp1MagRcnXJjFpmiY2MdltNutOdvZzdr7e3dnZR553Z/NlJsmihx76wo832fk/v2cy2Rl2a2pur1txDQwM3KXrer1lWR8IIb4SQpwWhcIZIcQWyJnTzDBLB13VdGua1ug4zjj+p1VwnHE6t9OtqqlG13Vt5kolwC2V/hN0cNGpquqm59DT03O3LfLXOV90S8u4PA9USWmtg4tudvj1RyKxhpKXc4pliiUgr8dhp+Zhp0OwUyGIdAhi9e7BY3Y6LGeZYXbZ45avBTt8r30y+RHP0ym6Eua1uV7Mfr0HM8cfwMzxB7fBbjnLDLPlcyj7uNjh159MZ0+W3y+uxAEQ7Xkfk8fuwNQX91QFM8w6q3xc7PDrT2W0Ds7kHRf5Qrk/fOldDB+pwegnd1ZF8EiNzNJBV97rT6W0Dv/rnwlwRhSKkoILRIPtmAw8h6lz9VXBDLN0VHzl658JbNVv54sS4QAidgH29DsQM4chZj/cHjOHy5nYBemo+LbuT8t+y5u3HcBa7IJ57RCSVw4g1PEkwp1PbQpnOMuMudglHXRZXn88mfbtj6tevyjCEg4sBzAXzsGaeBPRSw0Y/PReBI/t2BTOcJYZmeXfIByYwutXt+43bc47sAqAefN7GKOvQx97C5nht5EZPuTt/nCWGWalg/28EACUTfqVeDrAJ5VuFWDYBRh5wAh3wPzjANTLjZg58TBmv9mzKZzhLDPMSoddgG458rkYi/v3x5RkgDM5Mw+dCEAPnYE52oK/u/dhuLUWo207N2CXZKRtF4Zb75ezzDArHWZeOvkfYIdff1RRAw6feYaQ5CxAn/sWxtCL0IdfgzZ0ENrQG+s4KI8ZI/uhj7wCQ7IfxlCzzNJR8dHNDt/+mBrgbZrJ2ZKsWULur5Mwg41QLj6NydZaTLXtXMP11lrEu+tgjrwMY+glic59oEFm6aj4eAtEYv79kWg8wPs1rVlldBe5mXaYg/VQfngG4+27cfXEQ2vga/HLe2EMNUEfbFzG6N8ns3RUfHQvROO+/QsRpdMuAKmsiVTWQFIrQrvxJYy+Z2EMvgAz2LAhPKYPPL8GZpilgy466Q5HlE6//vmF2CkzX0IirZfRiogFP4N25QkY/XUw+vau7H3rfufeX9nrZIZZOio+uucXoqf8+m/Mhj42bBdqKidJZAVuXvsRE2cfx2THo5jseGx7nH1EZpilo+Kjmx1+/b/3B5uTGRPxpLZCykA0EkJkbgKR+WtYXGYSiyEP/uy9zhnOMsNsPLHioru/P9js1//e0aM7wgvKn3yvKmoGipqVLCVyWEoaHvqqfSO8uURuOU9XJidANzs2+wzY++tvLUoim09lLcTiGT6vvH09aZ/930hXIpunezufgX/6+ZdXwxFlaimhyfNOa8SujpyQWTroorOa7wBNTU33XezubRkMjn8+dnX6u7GJ6fNjE9Nd2+Q8M8zSQdftb3S35voHH0+JTg==") },
+  { id: "terminal", name: "Terminal", status: "Installed" },
+  { id: "videos", name: "Videos", status: "Installing", share: 0.42, pixels: appIcon("eNrtl9lTU1ccx+1jZ3zqTGf6P/jsQ6cd+uB01I5FRxDccKlaxXEvVtSwL0H2PQsEmoAgIWFJQkhYgqXjUkVAIVhZQoAQCJBASG5uEqTfzrkBEtDrQOtDHzwzn/mdOef7+37PvVnm3m3bPo3/45BmT3yuK6V3tfM9t1r57vw2nrdEW+QRbURTuEJ+IN6S5gJ3fkvB0q/NhfQuafbjz7eSrS6w79UJlns6+MAfJUCnEPhdAHQKfHWVh/wVeD46ioGOIkBX6KclF9DmLvfUZ9r3biZbkTOzV8dbpjt4gDZ/Cdo87zo0AXWNXC+ac7xQZ3uhzvKiKdOLpgwvVOmEJWizAE3mMl2bMvPBMxTFd2xX5zr15NyaHA9D80rV5K7Mc/3zVdTZHqizPFBnetCU4YEqww3VPTeUaR4ouB4oUt3QpAMNqU590cWO7Wz5VUmje1rz3qI5y82gDqjqLPpdMmk0ETJoqNJpKO/RUKbRUHJpKFNpKFJpNCb7UXHfooIzuoctvzZlKkaXBzSlu3xkkEpDm0ejnU9Dx3cxdR08H23FNFqLaLQWutBa4OttSCJQaEikUJ9AoZkLVHOmYljzk6b5bdmAKs3pg0tBk0OhT+3CQMsm0K7Q4sIrFYWme07UxxMcqItzQJ38N6rumPms+fFT4paMZShSHFCmOtCY7MBDgRP6Zgf61VtDr3GgvcgBGWcRdbGLkMcsQpXwFlXRZjHrbz7WLNFwl9CYaIciaRH6NgrWcRq2QCY2X61jNPq0FOQcO2R3FqCM86IyyiRhy6++a5I0p3hQHzsPTZYdNpML9mkaC1PvQtbZ9gI1xEPFXYD0lg0KjhuSXybY86PHJE2JNOR3bdBkzsM67sK82YX5yfWQa5saWILV6MbCe/bXMLtgHSP5NtREWdFwxwXJtTHW/PtRRokyjoIseg7qdBvmjCt5Jj/Ec1Lvgq7Yie46N0y9XuZ+k/VAHaOddDEeyhQrHtyYRf0tJ8SXjaz5kusGieKuE9KbM2jizmHWSDE+1gk/JGe0y4m6WCvq4mxoyV3EK6Ub5n4v812xBuhJL/FQJM6i6qoFdVGLKI80sOaLrwxLGqLteHBjGsrkGcwaKJ/XuB9yTYbnDshj5hhknDnIOXPQZtox/IjG/CTl10+4GI+GOAsqL01Bdn0BogtDrPnlkW8kdVE2VF02oTF+CjMjxIuCdczPvMmFkaeLkEZbUHvbgpqb00ztLLNiUu+ELVA/TjEe9RwzKi5MQHrFitJzf7Hmi34ekMiuzaIicgz1nEnMDDsxZ6TWYZugMPzIjvtXJ1F9w4y2wlkYnjmYc5HMudH1esuwE/LbJvx21ogHFy0Q/qRnzRee6ZPUXJqC+JwB8uhxWAadjB+5h6sQT1OfAzqeBQNtC7AafdcaqFnTjlKMR+3NMZSdHkHVeTN4J/pY8wWneiXVF0woPz0EadQopgedjM/MiHMdswbn2udC5hv3/TqK8ai5boAoYhCVZydQfKyXNb/4eJf4/tkxiE68RmXkMIzPXSv5/w7SSzwqzg+h5NgAKk4ZURDexfr/WxD+VFBx2oDS43qUHO2HJs2CHpnrP6HhTkN4uA/CI/0QR4wgL+SxgC0/62BHvDhiCMLDLyEIfwn+oV6UHO1D6bF+lB7vhyhCD9EJPcpODqDs1AZODjB7REO0pIf08kJ7wQ/zUX50EBnB7fFs+Zw90uCSsFfgh3aDF/oCvJAXKD4YQAhZI3vd4B8i9KzgWyMUb+jhhazSDUHoS3C+lwaz5e/eceaLnODON8KQXhQdeIai/SwcYGE/O8KDvcjZ1/mGZHzoGTAqSBRW+OOfHn7wCxTse/JRIF7EM+obUdhmnoGvfc0/krVb97rwhyfg7evawPP3rLFDPIgX8dzKO8COL3d+dWlnQTjn2+q0+CC5OOG7OmlCkFyWECSTfbjKZURLekgv8SBeH+GV6LMt8mlsYvwDlvgB6Q==") },
+  { id: "player", name: "Player", status: "Installing", share: 0.07 },
+  { id: "browser", name: "Browser", status: "Uninstalled", pixels: appIcon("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") },
+  { id: "music", name: "Music", status: "Uninstalled", pixels: appIcon("eNrtl1tsFGUYhrk13nijicaYeCMBRASkEZXEgBiallJ7okY0GAxKU2o9BEkUUyMQ0ZhoPCBQoUugRYkiSC3lFC1tSUVaoXS7lHbLbtvd7uxhdnZ2Zv6Z2dnXfP9sl3IYSoMXXPAnTya7+3/v8+03h+xOmXJ33Ymrvb39HlmWF6qquo4x9jVjbAczjFrG2ATwPTuohmopg7Im45YkaYlpml34n5Zhml2UeStuQYgusSxLo7p0GrDS6duCMmhRpiAIN+2hubn5Xo3pF2h/ykrfHumrX9OibHI4+f3+wIvUL+03UzcmdS3cBViwSWUwzdTVdZY9C3I4zj4S+ZD6NFOWA7YrhXG+NGAkktC8w5Bbz0JsaERo8zaEv9s7zm/X0yKHkz8Si39vXy/WdfAMIwUWEaH09ENqbkVkx36M1nyDkYpPMPTK+/CVVMFXtBa+wgoE139p16auZNAih5M/Kkq7aI9uWtANix+zfgBiUwv83PM2Li+rsHmpknv9ZdUYKn+X4yuqRCDjH59FKxqVdjnPX3TRHkbf00hBJ0wbg3rf8zu8uavhK66Cv7QaQ6XV8JdUwVuwBu7FK3Fmfgna5xXCu3QNRtZ9YdcaVjbPnr/omsiv6SnOWB3vBUA44ydX+9wCHJ++GIenLcKhp/LQlL8SLe/U4Pzn2+AtqMDwe1sytVY2b2J/jPvVzH6OYUN+YfdBeBe9jr/LKtH60Ra49x7AyJnzkEJRMLo2qfdAFN78tzBUvTlbSzlqxh+KxBz9ISHjZymozISqm9leyB+q+w1988sR/e1k9l6j80LRzLTA0oDsHUH/ktXwr93EaznMhMIyfmFiv6LR/itQPwzA6M4D6MspQ/jnZt6PNn5OdL4sIDEwjP7Fq+Cr+BRKxs9zNJP7gzfxB0MxFz2pZNVAUhvDrlWptvYXXJxTDGFfE+9nbD58VswEPbQTvlFcWrgSl9+sQZKZNpoBWTX5zAIhZ38gGHHRnoSiQyZU3e5FNaBQ7fb98DxRiFD9H7wfRTNsyG8B8lAIwk9H0PfcCgy+8TGvlcmt6DyTzgA5nPzDQcFlpgEpyTgJhSGR1CHrFvePbN+P3hlLEdxzGEoavC+OkUKovhGXXlgFT85yjnfVBu4kxvIomxyO/oDgottUTGicuKxB0lOIdvdj+LNa9BdVwT1zGQK7D0FOIdtb9EwPd/bOK4Pn6XJ45paib8UHEGUN8aSWzaPr1B9w9vuHQy5mAjFJ5YiqAaG1C54Fr6JnRgHcc4rhnlmIkbqDSJhpSLLGj/6GRrgfXwZPTjn6csrRPWMp/nx5LURFh5hQs3mU7RsOOfp9/mCdZgDRuGKj6PBWbsKFafnomV0M9+wSdE/Nw8Uf6iEZFs+m+bgbT+DAQ/PQ8ujzOPrwM2iYugDu46cQVw1E48kMCih70B+sc/IP+AJbFT2NcExGWEwinFDRsbwKPVPz4JlVhO7p+Tj0yHy4j7aMy7Z7PV1bj19fq8SR9RvR33mBf3eeMw7KHvANb3Xye/q8G5KaBSGa4ESSDKe+2g7Xg0+i/oFZcD32LE59uxNRmV2TnURMNRBTTYiaiYikZjPGQ9nkcPK3tHXkRUQFoYh0hZgMd9s/OHuwGd7eAURkdvXnN2A0fOP3KbutrSPPyV9dU3PfoC/YS9dqUBARFOKckJiEIKkYjSay700OEWKCgbLJcbPfgMdO/lUUDMf1aFxFICTS8ypzvJaYw/F6eFY4rlP2rfwGbjp6onTQH+yhOVLfMYnQJkeC8VrKoCzKnMx/gNzc3PsPHj5WdLqja2Pnv+4fO8+5GzrPuffdIg1UQ7WUQVl3/9Hdmes/OFL7+w==") },
+  { id: "radio", name: "Radio", status: "Uninstalled" },
+];
+const appColumns = (pictures: ReadonlyMap<string, DecodedImage>): readonly TableColumn<AppRow>[] => [
+  { id: "name", title: "Name", value: (a) => a.name, icon: () => appWindow, iconTone: () => "primary", picture: (a) => pictures.get(a.id), isPictureIcon: true, flex: 2 },
+  { id: "status", title: "Status", value: (a) => (a.share === undefined ? a.status : `${a.status}, ${Math.round(a.share * 100)}%`), width: 120 },
+];
+const ABSENT_CASES = [
+  { id: "rest", caption: "At Rest", selected: [], isFocused: false },
+  { id: "focused", caption: "Selected, with the Focus", selected: ["notes", "videos", "browser", "radio"], isFocused: true },
+  { id: "unfocused", caption: "Selected, without the Focus", selected: ["notes", "videos", "browser", "radio"], isFocused: false },
+] as const;
 const SAMPLES: readonly Sample[] = [
   { id: "folder", name: "Selected Work", kind: "Folder", size: "--" },
   { id: "wide", name: "Harbor at Dusk", kind: "Wide, 3 to 2", size: "2.4 MB", pixels: { width: 32, height: 21, paint: (x, y) => {
@@ -250,6 +283,13 @@ interface EmptyTableProps {
 
 interface FocusPairProps {
   readonly focused: "list" | "table" | undefined;
+  readonly testID: string;
+}
+
+interface AppsTableProps {
+  readonly rows: readonly AppRow[];
+  readonly selected: readonly string[];
+  readonly isFocused: boolean;
   readonly testID: string;
 }
 
@@ -518,6 +558,13 @@ const FilesPane = tiwi.view`
   h-[228px]
 `;
 
+/** Keeps a switch beside its words, not at the far end of the entry. */
+const SwitchBox = tiwi.view`
+  flex
+  flex-col
+  w-[280px]
+`;
+
 const PictureNote = tiwi(Note)`
   w-[1172px]
 `;
@@ -578,11 +625,11 @@ const IconList: FC<IconListProps> = props => {
   );
 };
 
-/** The samples' pictures, by row: what an app keeps of those its decoder has handed over. */
-function usePictures(): ReadonlyMap<string, DecodedImage> {
+/** The rows' pictures, by row: what an app keeps of those its decoder has handed over. */
+function usePictures(rows: readonly { readonly id: string; readonly pixels?: Pixels }[]): ReadonlyMap<string, DecodedImage> {
   return useMemo(() => {
     const pictures = new Map<string, DecodedImage>();
-    for (const { id, pixels } of SAMPLES) {
+    for (const { id, pixels } of rows) {
       if (!pixels) continue;
       const { width, height, paint, isCut } = pixels;
       const rgba = new Uint8Array(width * (isCut ? height - 1 : height) * 4);
@@ -591,7 +638,7 @@ function usePictures(): ReadonlyMap<string, DecodedImage> {
       if (made.kind === "decoded") pictures.set(id, made.image);
     }
     return pictures;
-  }, []);
+  }, [rows]);
 }
 
 /** A table with no rows that says why, and what can be done. */
@@ -607,7 +654,7 @@ const EmptyTable: FC<EmptyTableProps> = props => {
 /** Messages' list and Files' table side by side, in the look they have by themselves. */
 const FocusPair: FC<FocusPairProps> = props => {
   const { focused, testID } = props;
-  const pictures = usePictures();
+  const pictures = usePictures(SAMPLES);
   const columns = useMemo(() => filesColumns(pictures), [pictures]);
   return (
     <Row4>
@@ -623,10 +670,55 @@ const FocusPair: FC<FocusPairProps> = props => {
   );
 };
 
+/** An apps folder: installed apps, and those that are not there now, whose rows are absent: two being
+ *  installed, and three that were removed and whose data was kept. */
+const AppsTable: FC<AppsTableProps> = props => {
+  const { rows, selected, isFocused, testID } = props;
+  const pictures = usePictures(APPS);
+  const columns = useMemo(() => appColumns(pictures), [pictures]);
+  return (
+    <Table label="Apps" rows={rows} rowKey={(a) => a.id} columns={columns} defaultSelected={selected}
+      isAbsent={(a) => a.status !== "Installed"}
+      isFramed forceState={isFocused ? ["focus"] : undefined} testID={testID} />
+  );
+};
+
+/** The same apps at rest, selected with the focus and without it. The switch lets the two installations
+ *  go on, a step a second, until each app is there; off, they stand still, as the pictures need. */
+const AbsentCases: FC = () => {
+  const [isRunning, setIsRunning] = useState(false);
+  const [step, setStep] = useState(0);
+  const rows = useMemo(() => APPS.map((a): AppRow => {
+    if (a.share === undefined) return a;
+    const share = a.share + step * 0.03;
+    return share < 0.995 ? { ...a, share } : { ...a, status: "Installed", share: undefined };
+  }), [step]);
+
+  useEffect(() => {
+    if (!isRunning) return;
+    const timer = setInterval(() => setStep((s) => (s + 1) % 40), 1000);
+    return () => clearInterval(timer);
+  }, [isRunning]);
+
+  return (
+    <>
+      <SwitchBox><Switch isChecked={isRunning} onChange={setIsRunning} testID="tab-running">Let the Installations Go On</Switch></SwitchBox>
+      <Row4>
+        {ABSENT_CASES.map((c) => (
+          <Labeled key={c.id}>
+            <Caption>{c.caption}</Caption>
+            <PictureBox><AppsTable rows={rows} selected={c.selected} isFocused={c.isFocused} testID={`tab-${c.id}`} /></PictureBox>
+          </Labeled>
+        ))}
+      </Row4>
+    </>
+  );
+};
+
 /** The samples in a table, those with a picture showing it in their icon's place. */
 const PictureTable: FC<PictureTableProps> = props => {
   const { size, look, testID } = props;
-  const pictures = usePictures();
+  const pictures = usePictures(SAMPLES);
   const columns = useMemo(() => sampleColumns(pictures), [pictures]);
   return (
     <Table label="Files" rows={SAMPLES} rowKey={(f) => f.id} columns={columns} defaultSelected={["tall", "square"]} size={size} look={look}
@@ -835,6 +927,15 @@ export const TablePictures = entry("Table: pictures in rows", () => (
       ))}
     </Row4>
   </Stack3>
+), { group: "Components/List and Table", size: "content", padding: 24 });
+
+export const TableAbsentRows = entry("Table: rows whose item is not there now", () => (
+  <Preview>
+    <Stack3>
+      <PictureNote>Two states: an app that is there, and one that is not there now, whose row is paler. Videos and Player are being installed; Browser, Music and Radio were removed and their data kept. A paler row is selected and reached with the keyboard as any other, so that an app being installed can be moved to the Trash. It stays paler when it is selected, with the focus and without it; the Status column says why. How far an installation is stands there in words, and the switch lets both go on. An app that is done takes the full contrast of one that is there. The apps' icons are drawn as they are (isPictureIcon), without the corner and the line of a photo.</PictureNote>
+      <AbsentCases />
+    </Stack3>
+  </Preview>
 ), { group: "Components/List and Table", size: "content", padding: 24 });
 
 export const ListsSelection = entry("Lists: the selection follows the focus", () => (

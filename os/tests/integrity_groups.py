@@ -99,6 +99,11 @@ GROUPS = {
         # BT4 (T2246): a person's session and BlueZ: one start, with a
         # session, 84 s in run 52201283471.
         "BT4",
+        # BS5 (T2252): the questions of a pairing between two virtual controllers:
+        # one start, ten pairings.
+        "BS5",
+        # BS1 to BS4, BS6 to BS13 (T2252): the service rouge-bluetooth.
+        "BS1",
         # NW1 to NW3 (T897): a cable works by itself from the first start, a Wi-Fi
         # network joined once is joined again after a restart with nobody signed
         # in, and the cable works without the machine area. Three starts, 75 s in
@@ -169,6 +174,7 @@ GROUPS = {
         # A signed-in user's session with ours (spec 34); records G3, G4, G5, G24 and G31.
         # And G32: what the portal's front end set for an app's connection stands
         # (T2057), beside G24's sound servers; about 5 s.
+        # And G36: only the desktop reaches an app's menu (T2367).
         "G3",
         # Anvil in a user's session, by option.
         "G6",
@@ -249,8 +255,13 @@ GROUPS = {
     ],
     "network-online": [
         # Whether a network wants a sign-in page (T751), against a network of
-        # the test's own (records NW19 to NW23): one start.
+        # the test's own (records NW19 to NW23, NW25): one start.
         "NW19",
+    ],
+    "network-rules": [
+        # Whose the saved networks and the switch are, over a restart (T2344):
+        # two starts, 208 s in run 52288867122.
+        "NW26",
     ],
     "network-life": [
         # The same through restarts, a sleep and a sign-out, and with special

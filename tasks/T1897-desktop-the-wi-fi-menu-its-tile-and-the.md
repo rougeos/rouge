@@ -5,7 +5,7 @@ status: in-progress
 owner: t1897-show
 area: kit
 created: 2026-12-27
-updated: 2026-12-28T14:25Z
+updated: 2026-12-28T16:00Z
 parent: T193
 preview: canvas kit/t1897-password-field: Desktop/Wi-Fi/Password, with Show Password; Desktop/Wi-Fi/Password, without Show Password; Desktop/Wi-Fi/Password, wrong; Desktop/Wi-Fi/Password, joining
 ---
@@ -163,3 +163,7 @@ Lean: 1
 - 2026-12-28T13:14Z Show Password: the repairs are written on kit/t1897-show (338244672). On the question's keyboard: the bar is never told of it, so the dismissal of the popover is the rule there (coordinator's yes). Node tests pass with their faults red. Hosted job gh-52302640798 runs the rest.
 - 2026-12-28T13:40Z Show Password: the repairs' own checks pass clean (hosted). The check in the running shell found that the question does not stay open at the bar; told the coordinator, not yet taken further. gh-52306914890 runs the faults.
 - 2026-12-28T14:25Z Show Password: both readings received, judged. Branch merged with kit/joint-62 (deb2075c8); hosted job gh-52314728804 runs the checks and the faults.
+- 2026-12-28T14:43Z Show Password: head kit/t1897-show 77ac152bf sent for the next joint build. gh-52314728804: core 39/39, node 30/30, types ok, password and wifi-question parts PASS 58 FAIL 0. The bar's half of the shell check waits for T2389; no x86_64, macOS or whole run.
+- 2026-12-28T14:43Z Kit coordinator: Show Password is in the 63rd joint build (77ac152bf). In the menu bar the question stays open with T2389.
+- 2026-12-28T15:29Z The red line wifi-question.column.again-starts-as-dots: the check looked for the column once while it was on its way out. It now waits for it to go, as a line of its own (kit/t1897-again 94e68cc1f). gh-52322825477: ten rounds, each 6 pass, 0 fail. The old form also passed 10 of 10 there, so the loss was not reproduced.
+- 2026-12-28T16:00Z Kit coordinator: on main with the 63rd build (0076a2596). Whole runs of kit and of the compositor green on arm64 but for one known line of a check (T2396); x86_64 runs on main now.
