@@ -37,8 +37,8 @@ variables:
 
 config:
   build-commands:
-  - tar --zstd -xf lm_sc.arpa-20260629.tar.zst
-  - tar --zstd -xf dict-20260907.tar.zst
+  - tar --zstd --no-same-owner -xf lm_sc.arpa-20260629.tar.zst
+  - tar --zstd --no-same-owner -xf dict-20260907.tar.zst
   - libime_slm_build_binary -s -a 22 -q 4 trie lm_sc.arpa zh_CN.lm
   - libime_pinyindict dict_sc.txt sc.dict
   - libime_pinyindict dict_extb.txt extb.dict
