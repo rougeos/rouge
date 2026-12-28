@@ -1,18 +1,20 @@
 // SegmentedControl: not in the reference (inventory.md); ours, drawn in the same language as the
 // switch, with classic macOS behaviour. A 26 px fill-2 track with a 2 px inset; the selected
 // segment is a raised surface-1 (dark: fill-4) pill with shadow-xs, radius 8 inside the track's
-// 10, so the corners stay concentric. Arrow keys move focus between segments; Space selects
+// 10, so the corners stay concentric. The pill moves to the segment chosen (segmentedPill.tsx).
+// Arrow keys move focus between segments; Space selects
 // (macOS: selection does not follow focus in a segmented control; Return stays the window's
 // default button). A proposal for the owner to judge in the canvas.
 import type { Icon as IconData } from "@rouge-kit/icons";
 import { tiwi } from "@rouge-kit/style";
-import { Icon } from "./icon.tsx";
 import { useOnMaterial } from "./material-context.ts";
 import { PressableContext, usePressable } from "./usePressable.ts";
-import { useMetrics, useControlSize, controlStyle, labelStyle, type ControlSize } from "./scale.ts";
+import { useMetrics, useControlSize, controlStyle, type ControlSize } from "./scale.ts";
 import { useInToolbar } from "./toolbar-context.ts";
 import { useControlled } from "./useControlled.ts";
-import type { Text } from "@rouge-kit/intl";
+import { SegmentedPill } from "./segmentedPill.tsx";
+import { SegmentContent, type SegmentInk } from "./segmentContent.tsx";
+import { sourceOf, type Text } from "@rouge-kit/intl";
 
 //
 // Props.
@@ -56,6 +58,8 @@ interface SegmentItemProps<V extends string> {
   readonly hasEqualSegments?: boolean;
   readonly size: ControlSize;
   readonly force?: ("press" | "focus")[];
+  /** What the control is made of: with another, what it shows is drawn anew, where it is now. */
+  readonly shape: string;
   readonly testID?: string;
   readonly onPick: () => void;
 }
@@ -94,6 +98,7 @@ const SegTrack = tiwi.view`
   }}
 `;
 
+// The chosen segment has no fill of its own: the pill under it shows it.
 const Segment = tiwi.view`
   flex
   flex-row
@@ -101,15 +106,8 @@ const Segment = tiwi.view`
   justify-center
   corner-continuous
 
-  text-secondary
   active:bg-fill-2
-
-  selected:text-primary
-  selected:bg-surface-1
-  selected:shadow-xs
-  dark:selected:bg-fill-4
-  selected:active:bg-surface-1
-  dark:selected:active:bg-fill-4
+  selected:active:bg-transparent
 
   focus-visible:ring-2
   ring-focus-ring
@@ -120,27 +118,7 @@ const Segment = tiwi.view`
       flex-1
       min-w-0
     `,
-    dim: {
-      chrome: `selected:inactive:text-secondary`,
-      material: `selected:inactive:text-secondary-material`,
-    },
-    // On a window's material (T185): the selected segment white in light, white 20% over the
-    // track in dark, with the material's shadow in place of shadow-xs and its dark ring.
-    material: `
-      text-secondary-material
-      selected:bg-material-segment
-      selected:active:bg-material-segment
-      selected:shadow-material-control
-      dark:selected:bg-material-segment
-      dark:selected:active:bg-material-segment
-      dark:selected:shadow-material-control
-    `,
-    off: `text-disabled`,
   }}
-`;
-
-const Label = tiwi.text`
-  truncate-fade
 `;
 
 //
@@ -153,6 +131,9 @@ export function SegmentedControl<V extends string>(props: SegmentedControlProps<
   const size = useControlSize(sizeGiven);
   const m = useMetrics(size);
   const isOnMaterial = useOnMaterial();
+  const index = options.findIndex((o) => o.value === selected);
+  // Other options or another size draw the pill and the letters anew, at rest: nothing travels.
+  const shape = [size, !!hasEqualSegments, ...options.map((o) => `${o.value}:${sourceOf(o.label)}:${!!o.isIconOnly}`)].join(" ");
 
   // A group is not one control: what a parent gives a pressable reaches none of its segments.
   return (
@@ -167,9 +148,10 @@ export function SegmentedControl<V extends string>(props: SegmentedControlProps<
         disabled={isDisabled}
         testID={testID}
       >
+        {index >= 0 ? <SegmentedPill key={shape} options={options} index={index} hasEqualSegments={hasEqualSegments} size={size} testID={testID} /> : undefined}
         <PressableContext.Provider value={undefined}>
           {options.map((o) => (
-            <SegmentItem key={o.value} option={o} isSelected={selected === o.value} isDisabled={isDisabled || o.isDisabled} isOff={!isDisabled && !!o.isDisabled} hasEqualSegments={hasEqualSegments} size={size} force={forceOptionState?.[o.value]} testID={testID && `${testID}-${o.value}`} onPick={() => setSelected(o.value)} />
+            <SegmentItem key={o.value} option={o} isSelected={selected === o.value} isDisabled={isDisabled || o.isDisabled} isOff={!isDisabled && !!o.isDisabled} hasEqualSegments={hasEqualSegments} size={size} force={forceOptionState?.[o.value]} shape={shape} testID={testID && `${testID}-${o.value}`} onPick={() => setSelected(o.value)} />
           ))}
         </PressableContext.Provider>
       </SegTrack>
@@ -178,16 +160,18 @@ export function SegmentedControl<V extends string>(props: SegmentedControlProps<
 }
 
 function SegmentItem<V extends string>(props: SegmentItemProps<V>) {
-  const { option, isSelected, isDisabled, isOff, hasEqualSegments, size, force, testID, onPick } = props;
+  const { option, isSelected, isDisabled, isOff, hasEqualSegments, size, force, shape, testID, onPick } = props;
   const isInToolbar = useInToolbar();
   const host = usePressable({ label: option.label, role: "radio", isDisabled, forceState: force, onPress: onPick, testID });
   const m = useMetrics(size);
   const isOnMaterial = useOnMaterial();
 
+  const dim: SegmentInk = !isInToolbar ? "chosen" : isOnMaterial ? "dimMaterial" : "dim";
+  const ink: SegmentInk = isOff ? "off" : isSelected ? dim : isOnMaterial ? "restMaterial" : "rest";
+
   return (
-    <Segment style={{ ...controlStyle(m), h: undefined, radius: m.radius - 2 }} $equal={hasEqualSegments} $dim={!isInToolbar ? undefined : isOnMaterial ? "material" : "chrome"} $material={isOnMaterial} $off={isOff} {...host} aria-checked={isSelected} aria-selected={isSelected}>
-      {option.icon ? <Icon icon={option.icon} size={m.icon} /> : undefined}
-      {option.isIconOnly && option.icon ? undefined : <Label style={labelStyle(m)}>{option.label}</Label>}
+    <Segment style={{ ...controlStyle(m), h: undefined, radius: m.radius - 2 }} $equal={hasEqualSegments} {...host} aria-checked={isSelected} aria-selected={isSelected}>
+      <SegmentContent key={shape} option={option} size={size} ink={ink} />
     </Segment>
   );
 }
