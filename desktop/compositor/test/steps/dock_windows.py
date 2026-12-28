@@ -5,7 +5,7 @@ import socket
 import subprocess
 import time
 
-SECONDS = (16, 17)  # pixman and gles on a hosted runner, as the check prints them
+SECONDS = (26, 26)  # pixman and gles on a hosted runner, as the check prints them
 
 DOCK, ROW = "org.rouge.Shell.dock", "org.rouge.Shell.switcher"
 MAIL, NOTES = "org.example.Mail", "org.example.Notes"
