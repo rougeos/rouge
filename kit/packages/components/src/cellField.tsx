@@ -127,11 +127,12 @@ export const CellField: FC<CellFieldProps> = props => {
   const lost = useRef(onFocusLost);
   lost.current = onFocusLost;
 
-  // The table has the focus when an edit starts, so the field takes it by code. When the field goes,
+  // The table has the focus when an edit starts, so the field takes it by code: `focusFirst`, which
+  // waits for a row that is still to be brought into view. When the field goes,
   // it is given back, unless a press elsewhere has taken it.
   useLayoutEffect(() => {
     if (field.current && !isPreview) {
-      native.focus(field.current);
+      void native.focusFirst(field.current);
     }
     return () => {
       if (hasFocus.current) {
@@ -144,7 +145,8 @@ export const CellField: FC<CellFieldProps> = props => {
   useLayoutEffect(() => {
     if (isLeft.current && field.current) {
       isLeft.current = false;
-      native.focus(field.current);
+      // It may have been left by a press while its row was scrolled away: it comes back into view.
+      void native.focusFirst(field.current);
     }
   });
 

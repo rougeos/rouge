@@ -307,6 +307,16 @@ def moved(e, view):
     back = len(e.red("refused-back"))
     e.check("refused.the-reason-comes-back", back > 10 and e.keeps("taken.txt"), {"back": back, **e.seen()})
 
+    # A press on another item while the field's own is away: refused, and the field is back with
+    # the focus.
+    e.scroll(0)
+    e.click(e.item(38))
+    wait_for(lambda: out(e.a, "refusals") == "2", 3)
+    time.sleep(0.4)
+    s = e.state()
+    e.check("refused-press-while-away.keeps-all", s["refusals"] == "2" and s["commits"] == "" and s["selected"] == f"n{n:02d}" and e.keeps("taken.txt") and e.in_view(e.item(n))[0], e.seen())
+    e.scroll(100000)
+
     e.a.inspect.act("do-remove")
     e.p.settle()
     wait_for(lambda: e.value() is None, 3)
