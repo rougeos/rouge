@@ -5,7 +5,8 @@ status: in-progress
 owner: t2223-battery-menu
 area: kit
 created: 2026-12-27
-updated: 2026-12-28T17:17Z
+updated: 2026-12-28T18:57Z
+blocked: Waits for the owner's look at the battery's menu, then for a trial on an image.
 parent: T193
 ---
 
@@ -43,3 +44,4 @@ The page is `kit/design/status-items.md`, section 4.3. Power modes and the apps 
 - 2026-12-28T16:39Z Kit coordinator: read and accepted, joined to the 64th build. The last item waits for the owner's look.
 - 2026-12-28T17:17Z On main with the 64th build (642944739). Left: the owner's look, then a trial on an image.
 - 2026-12-28T17:17Z On main with the 64th (642944739). The worktree build/worktrees/t2223-battery-menu is kept, on kit-coordinator's word, while the owner has not looked at the battery's menu; to be removed with tools/folders after that.
+- 2026-12-28T18:57Z blocked: Waits for the owner's look at the battery's menu, then for a trial on an image.

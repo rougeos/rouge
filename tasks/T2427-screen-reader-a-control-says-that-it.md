@@ -5,7 +5,7 @@ status: in-progress
 owner: t2200-system-menu
 area: kit
 created: 2026-12-28
-updated: 2026-12-28T17:01Z
+updated: 2026-12-28T19:56Z
 parent: T1790
 ---
 
@@ -44,3 +44,7 @@ The repair is a few lines in our fork of the renderer, as a patch for the next m
   - macOS: the patch touches the Linux files alone; no run on macOS has shown it.
 - 2026-12-28T17:01Z checked: On Linux a screen reader is told of a control that it opens a menu or a popover, and of a menu button, a select and a tree row whether it is open
 - 2026-12-28T17:01Z checked: A check reads both over the accessibility bus, each seen red with its fault; the stored trees are brought up to date
+- 2026-12-28T18:41Z The patch is in its last form and built together with the pin's five others (gh-52358235718: 131 tests of the backend, 68 lines of the menus and accessibility parts). The pin is tagged now and goes with the 65th. Left: macOS says what it said before, read from the pin's whole run.
+- 2026-12-28T18:41Z The renderer's patch of this task is in the pin for the 65th: tag pin-2026-12-28e, commit 6dc0e9b9 of the fork, on branch kit/t1118-pin (59e0c1a5d). Not on main yet.
+- 2026-12-28T19:19Z In the 65th's joint tree (kit/joint-65), on main with that build, about 22:30Z. The compositor's run of that tree is green on both processors.
+- 2026-12-28T19:56Z On main with the 65th build (3d698d72c). In the renderer that this build uses. Left: macOS says what it said before.

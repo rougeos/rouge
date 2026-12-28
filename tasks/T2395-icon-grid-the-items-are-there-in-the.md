@@ -1,11 +1,11 @@
 ---
 id: T2395
 title: Icon grid: the items are there in the first frame
-status: in-progress
+status: done
 owner: t2395-grid-frame
 area: kit
 created: 2026-12-28
-updated: 2026-12-28T17:28Z
+updated: 2026-12-28T19:57Z
 parent: T777
 ---
 
@@ -19,9 +19,9 @@ To do: the framework's core lays the lines out itself, from the items' width and
 
 ## Done when
 
-- [ ] A folder shown as large icons has all its items in its first frame, at any width
-- [ ] A window that is made wider or narrower moves its icons in the same frame, with no frame of an old arrangement
-- [ ] The icon grid's entries are judged by the first-frame check like all others
+- [x] A folder shown as large icons has all its items in its first frame, at any width
+- [x] A window that is made wider or narrower moves its icons in the same frame, with no frame of an old arrangement
+- [x] The icon grid's entries are judged by the first-frame check like all others
 
 ## Log
 
@@ -103,3 +103,39 @@ To do: the framework's core lays the lines out itself, from the items' width and
   - gh-52342747642: nine behaviour parts, 429 passed, 0 red, 0 unjudged. First-frame check at scales 1 and 2: 11 passed, 0 failed each.
   - That job ended red all the same, for one of the packages' 3,322 tests: canvas, a device scale the window does not take is an error. It is my job's doing: it ran the tests after a session had ended, with the session's SWAYSOCK still set, which that test reads. The same variable set here turns it red, and without it it is green.
 - 2026-12-28T17:28Z kit/t2395-65 has T2440 merged as Kit's coordinator asked (2ca3a9f09): what an empty grid shows, unchanged. Its behaviour parts, the first-frame check and the packages' tests run (gh-52347713903). The figures and the faults are sent; the final head waits for the renderer's pin, 19:30Z at the latest.
+- 2026-12-28T17:43Z kit/t2395-65 has the 65th's branch merged at d6a1348db, as Kit's coordinator asked: head 76d9311dd. The edit of a name (T2382) stands in its item's own cell, since a record is one item now.
+  - New in the grid's check: an edit open in the first frame, the field in its item through a resize, and the edited cell's place for a reader. The canvas entry of the edit lost its moving declarations.
+  - Running: Rust gh-52350248709, behaviour and first frame gh-52350270446, four faults of the edit gh-52350293210. Two of the components' tests are red from the merged commit, in files of T2394 and T2301; told to the coordinator.
+- 2026-12-28T17:49Z gh-52347713903, main with T2440 and my commit (2ca3a9f09), green to its last line: ten behaviour parts, 444 passed, 0 red, 0 unjudged; the packages' tests 3,325 passed, 0 red, 8 skipped, of 3,333; the first-frame check 12 passed, 0 failed at scales 1 and 2.
+  - The test of Files that ran into its 10 s limit on the loaded Mac is among those that passed.
+- 2026-12-28T17:49Z Stopped my own gh-52346577131 (the packages' tests on 7e141a92d), with no result read: gh-52347713903 ran the same tests on a newer head.
+- 2026-12-28T18:10Z On the joint head 76d9311dd. Rust 814 passed, 0 failed (gh-52350248709). Twelve behaviour parts 599 passed, 0 red, 0 unjudged; first-frame check 13 passed, 0 failed at both scales (gh-52350270446). The packages' tests: 10 red of 3,382, all there without my change too: eight of Files, two rules on files of T2394 and T2301.
+  - Faults of the edit (gh-52350293210): the field a frame late and the macOS cell are red as named. Not seen: the edited item not kept through a resize, and asked for by the wrong key.
+  - The check never scrolled after the edit opened, and there something else holds the field. It scrolls first now (3c09335fe); gh-52354965600 runs the two again.
+- 2026-12-28T18:36Z gh-52354965600: with the list scrolled first, the two faults of the edited item at a new width are still not seen. The item stands at the same height in all 22 frames, with the grid's request or without it. The renderer holds it by itself; its rule was looked for and not found.
+  - So the grid names only the keyboard's item again, and the check line that was never red is out. The edit open in the first frame stays, seen red twice when the field comes a frame late.
+- 2026-12-28T18:39Z To the entry before, more exactly: what holds an item with an open field at a new width was not found, neither in the renderer's source nor in ours. That it is the renderer is not shown. Measured is only that it is not the grid's own request.
+  - Head 760312486 stands until the renderer's tag, which is told for 19:00Z or before. Then the pin's merge, the two patch files out, and the final run.
+- 2026-12-28T18:43Z Merged the renderer's pin for the 65th (59e0c1a5d) into kit/t2395-65: head 20ecc0d83, signed and pushed.
+  - Both grid patches are in the pin, the same as mine line for line, so the two files in proposed/ and their notes are gone. Patches, Cargo files and licenses are equal to the pin's branch.
+  - On the Mac: types clean, the component tests 261 passed, Files' icon tests 3 passed.
+  - The final run is going: gh-52360778433 (Rust) and gh-52360801655 (twelve behaviour parts, every package's tests, first frame at both scales).
+- 2026-12-28T19:12Z checked: A folder shown as large icons has all its items in its first frame, at any width
+- 2026-12-28T19:12Z checked: A window that is made wider or narrower moves its icons in the same frame, with no frame of an old arrangement
+- 2026-12-28T19:12Z checked: The icon grid's entries are judged by the first-frame check like all others
+- 2026-12-28T19:12Z The final run is green on head 20ecc0d83, on the renderer's pin for the 65th and with no patch laid over.
+  - gh-52360778433: core and backend, 815 passed, 0 failed (the eight interface tests run twice, so 807 different ones). core.json is equal to what the job writes.
+  - gh-52360801655: twelve behaviour parts 603 passed, 0 red, 0 unjudged. Every package's tests: 3,409 passed, 0 red, 9 skipped of 3,418. First frame: 13 passed, 0 failed, 0 skipped, at scale 1 and at 2.
+  - First frame at 700, 440 and 100 wide: no wrong frame. Made narrower and wider: 17 and 18 frames, each with the lines of its own width, and the keyboard's item in view in all of them.
+  - The faults were put back on the older pin, not again on this one.
+  - Not checked: VoiceOver on the grid (needs a Mac module on the new pin), and a full workflow run of this branch.
+- 2026-12-28T19:13Z Joined by the coordinator: kit/joint-65 at f866c4471, both conflicts settled as told. The next whole run there confirms the interface's counts. VoiceOver on the grid comes after the landing.
+- 2026-12-28T19:56Z On main since 19:56Z with the 65th (3d698d72c); the joint tree's two whole runs were green on arm64, as the coordinator read them. Open: VoiceOver on the grid, asked of t1118-zoom, whose macOS module can be built now. The change note is corrected if it says otherwise.
+- 2026-12-28T19:56Z checked: A folder shown as large icons has all its items in its first frame, at any width
+- 2026-12-28T19:56Z checked: A window that is made wider or narrower moves its icons in the same frame, with no frame of an old arrangement
+- 2026-12-28T19:57Z checked: The icon grid's entries are judged by the first-frame check like all others
+- 2026-12-28T19:57Z done
+
+## Result
+
+On main with the 65th build (3d698d72c). A folder shown as large icons has all its items in its first frame, and a new width moves them in the same frame.

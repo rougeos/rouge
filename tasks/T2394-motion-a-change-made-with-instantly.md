@@ -5,7 +5,7 @@ status: in-progress
 owner: t614-notch-title
 area: kit
 created: 2026-12-28
-updated: 2026-12-28T17:04Z
+updated: 2026-12-28T19:56Z
 ---
 
 ## Goal
@@ -50,7 +50,7 @@ The way around it until then: give the element no spring until it is to move, as
 
 ## Done when
 
-- [ ] An `instantly` change lands at once whatever else reaches the renderer in its frame, and the ordinary change beside it still moves
+- [x] An `instantly` change lands at once whatever else reaches the renderer in its frame, and the ordinary change beside it still moves
 - [x] A behavior check sends the two batches back to back, in both orders, and fails without the repair
 - [x] The same is tried for a second window and a surface, and for the two changes in one batch of the React renderer
 - [ ] The title under the notch is looked at again: whether its way around is still needed
@@ -116,3 +116,11 @@ The way around it until then: give the element no spring until it is to move, as
   - the whole table lands beside one box that moves: 103.9 (93.3 to 108.4), main 135.7 (108.6 to 144.7), without 64.4 (60.3 to 69.3).
   - A correction to the entry before: the four rounds there overlapped with main's and not quite with those without T2394. Ten rounds do not show that difference again.
   - The checks of 32b867d2c are green (gh-52339426334): instantly with grown, motion-set, motion-reduced, several-surfaces, the unit tests of the core and the backend, clippy.
+- 2026-12-28T17:43Z The head for the 65th: e1e6f26e6 on kit/t2394-65, six commits on main at the 64th (642944739). Its whole proof is on it:
+  - gh-52345885007: instantly twice (14 checks, grown with 0 of 6 travelling), motion-set, lists, motion-reduced, unseen-exit, menu-exit, menu-switch, held-scroll, the unit tests of the core and the backend, clippy.
+  - gh-52345961545: overlay-surfaces (115), several-windows (114) and several-surfaces (24) with our compositor, none unjudged; and with the files of main grown fails, 6 of 6 travelling, and nothing else does.
+  - Not tried: x86_64, macOS, the whole kit run.
+  - The lowest round without T2394 in the cost above is 58.9 ms, not 59.0.
+- 2026-12-28T19:19Z In the 65th's joint tree (kit/joint-65), on main with that build, about 22:30Z. The compositor's run of that tree is green on both processors.
+- 2026-12-28T19:56Z checked: An `instantly` change lands at once whatever else reaches the renderer in its frame, and the ordinary change beside it still moves
+- 2026-12-28T19:56Z On main with the 65th build (3d698d72c). Left: the title under the notch is looked at again.

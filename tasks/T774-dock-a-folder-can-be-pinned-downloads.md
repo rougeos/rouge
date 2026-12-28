@@ -5,7 +5,9 @@ status: in-progress
 owner: t061-frost
 area: kit
 created: 2026-12-23
-updated: 2026-12-28T17:33Z
+updated: 2026-12-28T19:56Z
+waiting: the owner
+preview: canvas kit/t774-folders: A folder in the dock: four files; A folder in the dock: forty files
 ---
 
 ## Goal
@@ -23,6 +25,16 @@ Points for the design round, none of them decided:
 - A download that arrives or is still running shows there.
 
 It should open at once: Files already keeps folders ready and has the pictures of files (T767), and Quick Look with Space (T102) fits here.
+
+## Thread
+
+- 2026-12-28T18:21Z agent, iteration 1: The Downloads folder in the dock is drawn and works on a test machine. Nothing waits for your answer; look when you like.
+  - Open Preview shows it with four files and with forty.
+  - The same on the running desktop, light and dark, is in the project folder under build/worktrees/t774-folders/build/t774/pictures/: four-light.png, four-dark.png, forty-light.png and forty-dark.png.
+  - It is as settled in the design round: a card as wide as its files, the newest first, or a standard menu if you choose Show as List on the icon.
+  - One thing is open for you: Downloads is in the dock from the start. Should it be?
+  - Remove from Dock comes later, together with a way to put a folder back from Files. The preview's menu still shows it.
+  - I looked at the pictures and tried it with a pointer on a test machine. I have not seen the preview's own window.
 
 ## Done when
 
@@ -50,3 +62,19 @@ It should open at once: Files already keeps folders ready and has the pictures o
   - an app opened by a file from the folder had no sign of opening, nor the mark when it could not. It has both once the check says so.
   - Measured on a hosted machine without a graphics card: the card is there 155 to 170 ms after a press, with 4 files or 1,000 (a plain menu: 118). 1,000 files that arrive in a second cost the closed dock 50 to 70 ms of the processor and no picture.
   - Compositor: 442 checks and 564 unit tests passed (gh-52346667225).
+- 2026-12-28T17:38Z Kit coordinator: b9d503cc0 read and accepted for the 65th build, with one repair: the pause between two readings of a large folder follows what a reading costs.
+- 2026-12-28T17:41Z Two repairs from the coordinator's reading of b9d503cc0; head 89865e65f.
+  - A folder that takes long to read is read less often: the pause is five times what the last reading took, half a second at least. The test was seen red without it.
+  - The folder is watched only after the reader's own thread has looked at it, so a share whose server is gone does not hold the desktop. The test was seen red with the old order.
+  - Open, for the 66th: in the card a file that arrives moves the tiles at once, also under the pointer. New ones are to wait while the pointer is over the card.
+- 2026-12-28T18:18Z First step ready: head f106b477d on kit/t774-folders, with the coordinator for the 65th.
+  - Green: folders 21, dock 47, menu bar 67, the system menu's key 12 (gh-52350617091), folders again on the last head (gh-52354160826); compositor 442 checks and 564 unit tests (gh-52346667225); launcher 39 and switcher 12 (gh-52348602820).
+  - All 16 faults of the folder check were seen red, five of them on an earlier head (a7305234c). One had not been seen until the check's bound was set from a measurement.
+  - An app started from its menu in the dock comes in front: a new line of the dock's check, seen red alone with T2200's repair taken out (gh-52354172199).
+  - Cost with the card closed, 1,000 files in a second: 40 to 80 ms of the processor. The first opening after a start takes 320 to 450 ms, later ones 155 to 200.
+  - Not checked: x86_64, a real graphics card, a share whose server is gone.
+  - Open: Downloads in the dock from the start (the owner's); Remove from Dock has no way back until Files can keep a folder in the dock; new files are to wait while the pointer is over the card.
+  - Left out of this step: a download's progress, drag and drop.
+- 2026-12-28T18:21Z preview: canvas kit/t774-folders: A folder in the dock: four files; A folder in the dock: forty files
+- 2026-12-28T19:23Z The check that a folder's pictures are there from the first moment judged the card's fade wrongly and is repaired: green 8 times of 8, and red 3 times of 3 with its fault. In the 65th's joint tree.
+- 2026-12-28T19:56Z On main with the 65th build (3d698d72c). Downloads is in the dock, as a card or a menu. Left: any folder, a drag out, Space, a file dropped on it.

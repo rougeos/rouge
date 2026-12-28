@@ -5,7 +5,7 @@ status: done
 owner: kit-coordinator
 area: kit
 created: 2026-12-28
-updated: 2026-12-28T16:00Z
+updated: 2026-12-28T17:38Z
 parent: T2397
 ---
 
@@ -38,9 +38,15 @@ The field gives nothing by itself: the image says which app may use the service.
 - 2026-12-28T14:34Z checked: The page for app authors says who may use it: the field asks, and the image decides
 - 2026-12-28T15:59Z Kit coordinator: on main with the 63rd build (0076a2596). Whole runs of kit and of the compositor green on arm64 but for one known line of a check (T2396); x86_64 runs on main now.
 - 2026-12-28T16:00Z done
+- 2026-12-28T17:38Z done
+- 2026-12-28T17:38Z Kit coordinator: the first paragraph of the Result ("Not needed, and nothing landed") is superseded; what holds is its last two paragraphs. OS corrected the first plan the same day, and T2397 has the grant.
 
 ## Result
 
 Not needed, and nothing landed. The base system's element for Software writes the request itself, for that one app (the OS coordinator, T2397): a field in the declaration would invite every app to ask.
 
 On main with the 63rd build. An app declares that it uses the apps service, its package asks for that one socket and nothing else, and checkPackage holds the two together.
+
+On main with the 63rd build. An app declares that it uses the apps service (`kit.usesAppsService`), its package asks for that one socket and nothing else, and checkPackage holds the two together.
+
+The declaration alone gives nothing: the image decides which app is granted it (T2397).

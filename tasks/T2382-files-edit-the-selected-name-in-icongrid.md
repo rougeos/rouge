@@ -1,12 +1,11 @@
 ---
 id: T2382
 title: Files — Edit the selected name in IconGrid and List
-status: in-progress
+status: done
 owner: t2382-name-edit
 area: kit
 created: 2026-12-28
-updated: 2026-12-28T17:23Z
-waiting: the owner
+updated: 2026-12-28T19:56Z
 parent: T775
 preview: canvas kit/t2382-item-edit: Icon grid: a name being edited
 ---
@@ -26,8 +25,8 @@ IconGrid at d5282ec21 and the current List have no way to give a row or tile the
 
 ## Done when
 
-- [ ] Give Apps a supported way to edit one name in IconGrid and List. Show an error beside the same item and select the requested part of the name.
-- [ ] Check Return, Escape, focus after a rename and the edited item moving or disappearing. Keep other users of both controls unchanged.
+- [x] Give Apps a supported way to edit one name in IconGrid and List. Show an error beside the same item and select the requested part of the name.
+- [x] Check Return, Escape, focus after a rename and the edited item moving or disappearing. Keep other users of both controls unchanged.
 
 ## Log
 
@@ -57,3 +56,21 @@ IconGrid at d5282ec21 and the current List have no way to give a row or tile the
   - Trial gh-52343542397: item-edit 150 pass, 0 fail; the same without our hand-back of focus also 150/0, so that code is removed (the core does it).
   - Main's table had the far-press fault too, by a run: pressed another row, refusals 0, commits none.
   - Final proof started on 40c0ef50c: gh-52346769309 (all parts), gh-52346796541 and gh-52346823126 (faults).
+- 2026-12-28T17:51Z On 40c0ef50c: all parts green (item-edit 101, others 711, clippy 0; gh-52346769309), faults seen red (gh-52346796541, gh-52346823126).
+  - The list's own far press was not checked: removing its onFocus reddened nothing. Added a far-press check with 200 items, head 6fbcadac6, run gh-52351742189.
+- 2026-12-28T18:03Z What each control does with an open edit, the same in grid, list and table (by runs, under our compositor on x86_64):
+  - Return and Tab commit once. Escape cancels. A press elsewhere commits once; kept, the press then acts; refused, it selects nothing and the field is back with its reason, also from far out of view.
+  - A moved, resized or scrolled item keeps its field, draft and focus. A removed item: the edit ends, nothing is committed, the arrows move the selection. An edit of an item out of view brings it into view.
+  - Differences: a press on the grid's empty ground clears its selection, a list's does not; the table's edit is of a cell.
+  - Last run gh-52351742189 (6fbcadac6): item-edit 107 passed, 0 failed; the list's onFocus removed: red.
+  - Not observable by any check: the control claiming only Escape while editing (EDITING_KEYS, as main's table), which would matter only before the field has the focus.
+- 2026-12-28T18:19Z First-frame red of the edit's canvas entry: main's grid draws nothing until it knows its width, and the refused reason lay outside the boxes declared as moving. Nothing a person sees as a flash.
+  - T2395 removes the cause: its run gh-52350270446 judged the entry unmasked, 13 passed, 0 failed at both scales.
+  - Fallback without T2395, only if it misses the 65th: kit/t2382-stills-2 (d65ef498a), gh-52355413566 green at both scales.
+- 2026-12-28T19:56Z checked: Give Apps a supported way to edit one name in IconGrid and List. Show an error beside the same item and select the requested part of the name.
+- 2026-12-28T19:56Z checked: Check Return, Escape, focus after a rename and the edited item moving or disappearing. Keep other users of both controls unchanged.
+- 2026-12-28T19:56Z done
+
+## Result
+
+On main with the 65th build (3d698d72c). A name is edited where it stands in a list and an icon grid, as in a table.

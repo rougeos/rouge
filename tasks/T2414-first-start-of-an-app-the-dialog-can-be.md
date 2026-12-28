@@ -5,7 +5,7 @@ status: in-progress
 owner: t2414-reader-press
 area: kit
 created: 2026-12-28
-updated: 2026-12-28T17:31Z
+updated: 2026-12-28T19:52Z
 parent: T1733
 ---
 
@@ -43,3 +43,20 @@ It holds up an image for people, not tonight's development image.
 - 2026-12-28T17:31Z Main (the 64th) is merged, and the coordinator's first reading is answered on kit/t2414-heard (3d49ceea1).
   - What is heard now, a sentence each: what there is to warn of, what is known of the app, then "The app calls itself NAME.", and the note about files.
   - Heard with Orca 50.3 (gh-52345590126, on the head before this order): whose question it is, the warnings, each control at Tab, and which key to press. Running on the new head: the check on both architectures, its faults, and Orca again.
+- 2026-12-28T17:58Z The question's check passes on kit/t2414-heard (3d49ceea1) on both architectures: 34 lines, gh-52347709536 (arm64) and gh-52347738450 (x86_64). Each of six faults put back is red in the lines named for it, and in no other.
+  - Both outside readings have started. It lands with or after the pin that has T2430.
+- 2026-12-28T18:18Z What is heard on the card and the notice, after both readings: pushed as 0f2b8d1a5 and f2bb18529. Another sentence where no key leads to the question, the app's own words last, the notice with its own description, an answer that was not saved and the note are heard. The proof is running.
+- 2026-12-28T18:56Z Handed in for the build after next: kit/t2414-heard at 34382fe59. What is heard on the card and the notice, and the keyboard's check on a card that nobody has pressed.
+  - Clean on both architectures: gh-52360166231 (arm64), gh-52360188176 (x86_64), questions 39, shell-menus 30, description 11. Types: gh-52359087338.
+  - With Orca 50.3: gh-52359105294 passes.
+- 2026-12-28T18:57Z The words of T2414 for the owner to hear, in English. Only the last row's old sentence is drawn too; the others are heard only.
+  - "Go to it with Tab, then press Space." On the question, when a screen reader's own command presses a button or moves the focus, and the question has the keyboard.
+  - "Only a click answers this." The same, on a question that nobody asked for and on the notice, before it is clicked.
+  - "This app can use your files the next time you open it." On the question about an app that is open already, while its files are on. Drawn there as "Mail can use your files the next time you open it."
+  - "The app calls itself Mail." The last sentence on the question, and on a notice for which the app gave no reason.
+  - "Allow the Microphone?" The notice's name. Drawn there as "Mail wants to record sound with the microphone".
+  - "An app wants to record sound with the microphone." On the notice, after what there is to warn of.
+  - "The app's own words, its name and its reason: Mail. For calls" The last sentence on a notice for which the app gave a reason.
+  - Now "Not saved. Try again.", drawn and heard first on the question and the notice when an answer was not saved. Proposed beside it: "It may not have been saved. Try again.", since it is not always known.
+- 2026-12-28T19:52Z Handed in for the 66th: kit/t2414-landing d778daca58, on the 65th's joint branch (1c167502b).
+  - Questions 40, shell-menus 30 and description 11 passed on arm64 (gh-52369381039) and x86_64 (gh-52369408202); types, node tests and catalogs in gh-52369437883. The faults ran on the branch before the merge, not again on it.

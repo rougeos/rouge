@@ -1,11 +1,11 @@
 ---
 id: T2440
 title: Lists and icon grids: an empty pane can show a message with a button
-status: in-progress
+status: done
 owner: t951-empty-state
 area: kit
 created: 2026-12-28
-updated: 2026-12-28T17:35Z
+updated: 2026-12-28T19:56Z
 parent: T871
 ---
 
@@ -21,9 +21,9 @@ Asked for by the apps' coordinator on 2026-12-28, for the approved look of T951 
 
 ## Done when
 
-- [ ] A List and an IconGrid with no items show what an app gives as emptyContent, and its button is reached by the keyboard and by a screen reader
-- [ ] The control that had the keyboard keeps its place: with the first item back, the arrow keys go on in it
-- [ ] Files uses it in all three views, and its coordinator has the change note
+- [x] A List and an IconGrid with no items show what an app gives as emptyContent, and its button is reached by the keyboard and by a screen reader
+- [x] The control that had the keyboard keeps its place: with the first item back, the arrow keys go on in it
+- [x] Files uses it in all three views, and its coordinator has the change note
 
 ## Log
 
@@ -33,3 +33,12 @@ Asked for by the apps' coordinator on 2026-12-28, for the approved look of T951 
 - 2026-12-28T17:35Z gh-52345314263 (bc71b6925): list-empty 15 lines, table-empty 29, empty-state 7, types, 258 unit tests and 319 lines of the other list and table parts pass; 12 pictures taken. Not run: the icon-grid part (needs the compositor).
   - Four planted faults each turned the check red. Two red lines were not the ones named: focus after a button that goes holds without the new code (the core does it), and a grid with no content breaks the script instead of failing its line.
   - The 65th takes 1695c6552 (main merged).
+- 2026-12-28T19:15Z In the 65th's joint tree since 17:50Z, with Files' use of it; on main with that build, about 22:30Z.
+- 2026-12-28T19:56Z checked: A List and an IconGrid with no items show what an app gives as emptyContent, and its button is reached by the keyboard and by a screen reader
+- 2026-12-28T19:56Z checked: The control that had the keyboard keeps its place: with the first item back, the arrow keys go on in it
+- 2026-12-28T19:56Z checked: Files uses it in all three views, and its coordinator has the change note
+- 2026-12-28T19:56Z done
+
+## Result
+
+On main with the 65th build (3d698d72c). A list and an icon grid with nothing in them say why and offer a way on; Files uses it.

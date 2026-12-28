@@ -5,7 +5,7 @@ status: in-progress
 owner: t2411-drag-stop
 area: kit
 created: 2026-12-28
-updated: 2026-12-28T17:35Z
+updated: 2026-12-28T19:56Z
 parent: T114
 ---
 
@@ -22,7 +22,7 @@ The time must be long enough that slow work never sets it off: a slow disk, a gr
 ## Done when
 
 - [ ] The longest time the compositor's loop goes without turning is measured: in the whole check, at a start, at a change of screens, after a sleep and on a busy machine
-- [ ] The unit is watched for as long as the compositor runs, with a time that is at least four times the longest one measured
+- [x] The unit is watched for as long as the compositor runs, with a time that is at least four times the longest one measured
 - [ ] A check stops the compositor while somebody is there, and sees it ended and started again, locked; a fault takes the sign of life away
 - [ ] specs/34-session.md says it, and the base's test of the session has it
 
@@ -62,3 +62,15 @@ The time must be long enough that slow work never sets it off: a slow disk, a gr
 - 2026-12-28T17:34Z Kit coordinator: d109a40e2 is read and accepted for the 65th build, on its runs. For the base system: how the unit starts anew, its limit of starts, and what a core costs in time.
 - 2026-12-28T17:35Z The case for the base is T2442 (area os): ended, started again, locked, the seconds, the start limit, the core, and once on the real machine.
 - 2026-12-28T17:35Z Found while writing it: the session's start limit (three starts within 120 s) does not hold for a desktop that hangs some 10 s after each start. A round is then over 40 s, so the fourth start is allowed, and it goes on without end. Worked out from the unit, not tried. OS decides (T2442).
+- 2026-12-28T17:44Z First build of the watch (gh-52345247338, arm64, on 78ddfc72c): builds, clippy without a warning, its unit test green, and the step machine_sleeps green three times of three.
+  - Seen red: the time not changed back (not-back), never the longer time (never-longer), a timer alone (timer-only), never watched (never-watched).
+  - NOT seen red: no-sign. The fault was badly made: it took the sign out of the timer's callback, and the turn that the timer caused gave it all the same. The right one takes it out where every sign goes through; it runs now (gh-52350409888).
+- 2026-12-28T17:44Z The wake-ups, measured for 300 s at rest with somebody there and nothing else running: 360 an hour in place of 0, all of them by the timer, and 60 ms of processor time an hour. A loop that turns anyway has none by the timer. With nobody there it is one a minute, by the code; that rate was not measured. What the service manager spends on a sign is not measured.
+- 2026-12-28T17:44Z kit/t2425-watch-65 is on GitHub, head 5d774e993. The compositor's whole check on both processors: run 52350416551.
+- 2026-12-28T17:49Z The right fault, no sign of life after the first, is red in two checks: signs of life all the while, and a sign as the loop goes on (gh-52350409888, arm64, on 5d774e993; the good build green in the same job). So all five faults were seen red. Left: the whole check, run 52350416551.
+- 2026-12-28T18:00Z checked: The unit is watched for as long as the compositor runs, with a time that is at least four times the longest one measured
+- 2026-12-28T18:00Z The compositor's whole check on 5d774e993, run 52350416551, read by its lines and not its color (T2411's mistake in that step): 16 of 16 parts on arm64 and x86_64 reached 'PASS: 0 failed', no line FAIL, no line UNJUDGED. The checks of the watch pass on both.
+  - Ready for the 65th: kit/t2425-watch-65, head 5d774e993.
+  - Not ticked, and why: the first item, as a real sleep and a graphics chip's reset are not measured; the third and fourth, as 'ended, started again, locked' is shown by the base's test (T2442, G42).
+- 2026-12-28T19:19Z In the 65th's joint tree (kit/joint-65), on main with that build, about 22:30Z. The compositor's run of that tree is green on both processors.
+- 2026-12-28T19:56Z On main with the 65th build (3d698d72c). Left: a real sleep, the base's test and its limit of starts (T2442).

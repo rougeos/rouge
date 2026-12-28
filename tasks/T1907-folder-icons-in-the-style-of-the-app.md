@@ -5,7 +5,8 @@ status: in-progress
 owner: t224-icons
 area: kit
 created: 2026-12-27
-updated: 2026-12-28T16:06Z
+updated: 2026-12-28T17:46Z
+blocked: Waits for two tasks of others, as the coordinator wrote at 16:05Z: T774 (the dock's folders, for the 65th build) and T1126 (Files, Apps). It closes when both are on main. Nothing is left to do here before that.
 parent: T1128
 preview: canvas kit/t1907-folder-icons: Folder icons: 1 Pressed in; Folder icons: 2 Cut out; Folder icons: 3 Small, in the corner; Folder icons: a download under way; Folder icons: the height beside app icons; Folder icons: every accent
 ---
@@ -192,3 +193,4 @@ Lean: 1
 - 2026-12-28T16:06Z Nothing is left for me to do here. I compared main with my commits: the folder's drawing, its colors and its rules are there, and what differs came later with T2386.
   - For the coordinator, to close it: the 'Done when' list is unticked. Its first item names Astra as the one who drew, and the approved third round is mine. Its third asks for the real places, which I have seen only as mock-ups.
   - The two worktrees of this task can go once it is closed; the folders tool keeps them until then.
+- 2026-12-28T17:46Z blocked: Waits for two tasks of others, as the coordinator wrote at 16:05Z: T774 (the dock's folders, for the 65th build) and T1126 (Files, Apps). It closes when both are on main. Nothing is left to do here before that.

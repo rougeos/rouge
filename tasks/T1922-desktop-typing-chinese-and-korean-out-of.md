@@ -5,7 +5,7 @@ status: in-progress
 owner: t1922-typing-build
 area: kit
 created: 2026-12-27
-updated: 2026-12-28T17:35Z
+updated: 2026-12-28T19:57Z
 parent: T193
 ---
 
@@ -263,3 +263,29 @@ Lean: 1
 - 2026-12-28T17:35Z The 64th build is in both branches. kit/t1922-switching (d668a3622): unit tests 586, clippy both ways, eight steps green; all 14 faults of the switch seen; the whole desktop run is on its way.
   - kit/t1922-bar-item, on top of it: the item in the menu bar, absent for a person with one way to type. The compositor tells the bar the list, which is on and why the keys may type plain letters; the bar's menu chooses. Three previews under Desktop/Typing.
   - Its check with the desktop's program under our compositor also measures the time from a key to the text in our own app, which was still open.
+- 2026-12-28T17:48Z A correction: the whole desktop run of d668a3622 (52347949285) is green by a fault of the workflow. Its log has one red point on both renderers and both processor types: the check's table of what the desktop's own pieces are offered did not name text input. The table is changed (a0f8437da).
+  - The workflow's fault came with 912260e09: a part of the headless check that fails left its job green. Repaired in a16afade9, and told to the coordinator. The other runs since then that had ended have no red line in their logs.
+  - The item in the bar: its 5 faults were seen, and in our own app a letter is on the screen 8 ms after its key without a method, 12 with one, 19 right behind a Return (52349104434).
+  - Next: one landing branch once the 65th is on main, with the whole desktop run. Meanwhile the list of words, as far as it goes without its design round.
+- 2026-12-28T18:03Z The list of words, before its look: what real fcitx5 does on the line (52351558881, 52352915383; branch kit/t1922-words-trial, never lands).
+  - It sends the list before the answer to the key that changed it, each time (520 keys), so the two are never out of step, and a press on a row can be asked as the key of its number.
+  - Pinyin does not load without fcitx5's add-on for punctuation.
+  - A sentence of more than 60 letters with no word picked can take it seconds a key, and more memory than its limit; 50 took 14 ms.
+  - As shipped the arrows turn pages; with settings of ours they move the mark.
+  - Next, on kit/t1922-words: pinyin as a method, the list in the compositor, and a switch between two methods without a new start.
+- 2026-12-28T18:39Z The base's image has pinyin for Simplified Chinese only for now. Traditional is an item of T2308, with zhuyin or before it.
+- 2026-12-28T18:44Z Pinyin in the compositor (piece 4a, branch kit/t1922-words): its words come with the answer to each key, and nothing draws them yet.
+  - All 13 faults put back were seen (runs 52357771088, 52357780573, 52359927394). One needed the check's stand-in to take a while over its end, as fcitx5 does.
+  - The steps pinyin, engine, typing and switching are green on acab4f495, with 591 unit tests. The last round runs on d247f6bfa, with the limits and the real fcitx5.
+- 2026-12-28T18:57Z Pinyin, last round on d247f6bfa: 591 unit tests and clippy (52360921440), the steps pinyin, engine, typing and switching (52360908033), the bar's checks (52362389056) and the part typing-item, 6 of 6 (52362398514), all green.
+  - The list of words is written on kit/t1922-words-list (d5902cf91): the compositor shows and places it, the desktop's program draws it. Its first checks are running.
+- 2026-12-28T19:13Z The desktop's text input for a typing method is on main with its line in the image's list (D469). No typing method is in the image yet.
+- 2026-12-28T19:29Z The list of words (4b, branch kit/t1922-words-list, for the 67th) is built, both halves
+  - Its look is the menu's own: surface, rows and marks. What a design round has to settle is on the page, section 7.
+  - The part typing-item passes 9 of 9 with the desktop's own program, and the step word_list on both renderers. It is not drawn on the locked screen nor over a password's field. 14 faults are running.
+  - The landing branch for the 66th was rehearsed on the 65th's own branch: unit tests, steps and the part are green there. It is made for real once the 65th is on main.
+  - Settings, by the coordinator's ruling: the list of methods is written with keyboard.settings, and forgetting the learned words is asked for the same way. Both are written on kit/t1922-settings; their first jobs run.
+- 2026-12-28T19:57Z The landing branch for the 66th is cut: kit/t1922-land66 at fcc3b3313, on the 65th
+  - Typing Korean, the switch and the item in the bar. Its hosted jobs are green (52369390381, 52369416802, 52369443996, 52369470581); the whole desktop run 52371210262 is under way.
+  - The list of words for the 67th is handed over to be read: kit/t1922-words-list at 858dffd67. All 14 faults were seen, three of them only after the step was repaired (52367695498, 52367725817, 52369715753). A new list is there 9 to 12 ms after its letter, the first of a session after 0.5 to 0.7 s.
+  - Settings, kit/t1922-settings: the list of methods and forgetting the learned words are written with keyboard.settings. 7 of the 8 faults of the compositor's part were seen (52370806807); the eighth ended the step instead of turning its line red, which is repaired and runs again. The helper's 4 were seen (52370157610).

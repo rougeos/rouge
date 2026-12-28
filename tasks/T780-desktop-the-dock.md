@@ -5,7 +5,7 @@ status: in-progress
 owner: t061-frost
 area: kit
 created: 2026-12-23
-updated: 2026-12-28T16:42Z
+updated: 2026-12-28T19:55Z
 preview: canvas kit/t780-dock: Dock: choose; Dock: the folder card with few files; Dock: the folder card
 ---
 
@@ -180,8 +180,8 @@ Lean: 1
 
 - [x] A design round with the owner from the prototype: size, material, what a press and a second press do, the mark of a running app, whether it hides, where a minimized window goes
 - [ ] Built as a piece of the shell on our own compositor, with the space it reserves declared, seen in the image
-- [ ] A window can be minimized to it and brought back; the frame's minimize button is live
-- [ ] Which app has which windows comes from the compositor's list, given to the shell only
+- [x] A window can be minimized to it and brought back; the frame's minimize button is live
+- [x] Which app has which windows comes from the compositor's list, given to the shell only
 
 ## Log
 
@@ -486,3 +486,35 @@ Lean: 1
 - 2026-12-28T16:42Z Keep in Dock for a folder from Files: t061-frost handed it to t2390-dock-windows. Begun on kit/t780-keep-folder, from kit/t774-folders at 3bda0df00.
   - The socket and its bounds stand, in a thread of their own beside the one that draws, and so does Files' side (@rouge-kit/system/dock-folders). 9 plain checks pass on the Mac; the one for mounted disks needs Linux.
   - Not yet: the table, the dock's drawing of any folder, the measurement with the dock being drawn, the faults put back, both outside readings.
+- 2026-12-28T18:22Z The dock's work went on in T774 (folders in the dock, done for the 65th build) and T2417 (Keep in Dock, for the 66th). Next here: the dock that hides, its plan first.
+- 2026-12-28T18:22Z Piece 4, the folders (T774), is ready for the 65th; its log has the proof. Next is piece 8, the dock that hides: its plan goes to the coordinator first.
+- 2026-12-28T18:24Z Piece 8, the dock that hides: the plan is approved by the coordinator (#16813, #16814), for the 66th, or the 67th if it is not whole by 03:00Z.
+  - The choice is a checked line in the menu of the dock's first icon, kept over a restart.
+  - The compositor alone decides: a dock that reserves no room is one that hides. No new word between the two, and nothing at rest.
+  - It comes when the pointer is in the last 3 points of the screen over the dock's width, with no button held; not over a full screen window. It goes 300 ms after the pointer left.
+  - It is out for as long as a popup of its own is open, whether it was out before or not. So the message for an app that could not be opened brings it.
+  - Were the dock's surface given the keyboard, it comes and stays while it has it.
+  - It is away again after the main screen changed or its program started again, and no window's size jumps in between.
+  - A pointer that is at the edge already when the choice is made: it stays out until the pointer has left once.
+  - A window minimized while it is away goes down out of sight, and the dock does not come for it (to be agreed with who builds that way, T1941).
+- 2026-12-28T18:57Z Keep in Dock for a folder (t2390-dock-windows): the head is kit/t780-keep-folder a09c2eaca, for the 66th.
+  - It has T774 and T2434 merged, and no Remove from Dock in the folder menu. That line waits on kit/t780-remove-again for Files' own line (T2417).
+  - On x86_64 (gh-52359911425, at 6fbde1563): keep-folder 14, folders 20, dock 48, none failed.
+  - On aarch64 (gh-52357946374, at 326a141c0): keep-folder 14, folders 21, dock 47, none failed.
+  - 28 faults put back were caught, 24 in the plain tests and 4 with the real desktop. One line of keep-folder was never red with any fault, and is a measurement now.
+  - Not checked: a built image, an app in a sandbox, the joint tree.
+- 2026-12-28T19:21Z Keep in Dock (t2390-dock-windows): both outside readings received, judged. The points are written, the head is kit/t780-keep-folder e3de57c3b.
+  - The dock's folders are followed in one thread of their own, each watched once for all. A folder of 300,000 files takes 5 MB at most as it is read, 290 MB before.
+  - The service tells what the store has, and answers after that.
+  - The reader's plain tests: 20 of 20, 17 faults put back and caught, one missed by a weak test that is repaired (gh-52366068100). The desktop's run is gh-52367415837.
+- 2026-12-28T19:41Z The dock that hides is on the tree of the 66th build, after all its checks on both processors and its 21 faults.
+- 2026-12-28T19:53Z checked: A window can be minimized to it and brought back; the frame's minimize button is live
+- 2026-12-28T19:53Z checked: Which app has which windows comes from the compositor's list, given to the shell only
+- 2026-12-28T19:54Z Keep in Dock (t2390-dock-windows): accepted for the 66th at kit/t780-keep-folder e6e168fc4c, which has the dock that hides and the joint tree of the 65th in it.
+  - Before that merge: every part green on both processors (gh-52367415837 at 7c101d6ca, gh-52368038132 at e3de57c3b): keep-folder 13, folders 20, dock 48, and the plain tests.
+  - 32 faults put back and caught in gh-52367415837: 28 by the plain tests, 4 in the desktop. The one that a weak test had missed is among them.
+  - Four small repairs came after a second outside reading, each with a line that is red without it.
+  - The merged head runs now on both processors: gh-52372632962 and gh-52373198038.
+  - Not checked: an app in a real sandbox, a built image, Files itself, a share whose server is gone.
+- 2026-12-28T19:55Z Piece 8 on the merged head 4d5ecba19b, read: compositor 534 lines on each processor (gh-52369435273, gh-52369461437); dock 53, folders 20, menubar 68, switcher 12, launcher 56 on each (gh-52369489147, gh-52369506268), one KNOWN on arm64 (T577).
+  - Being looked at in T2450: at a scale that the screen gets while the dock is away, its picture 1.5 s after it comes is not the later one.

@@ -5,7 +5,7 @@ status: in-progress
 owner: t2315-between-people
 area: kit
 created: 2026-12-28
-updated: 2026-12-28T17:29Z
+updated: 2026-12-28T19:56Z
 waiting: the owner
 parent: T1939
 preview: canvas kit/t2316-somebody-else: Somebody else can come; Nobody picked it: no field; Somebody else is asked for; The change came to nothing: no answer
@@ -32,7 +32,7 @@ In an image for people the others' pictures stay switched off until the base's p
 
 - [ ] The pictures match the approved look
 - [x] With the clock an hour further on while a desktop was behind, its first picture has the right time; seen red once
-- [ ] On main, and off in an image for people until the base's pieces are in
+- [x] On main, and off in an image for people until the base's pieces are in
 
 ## Log
 
@@ -80,3 +80,6 @@ In an image for people the others' pictures stay switched off until the base's p
 - 2026-12-28T17:29Z t2315-between-people: the head for the 65th is 2163780a4. The round on ea2720e6a (gh-52346479015, arm64, with the branch's compositor): lock 18, sign-in 32, between 11, 0 failed, 0 unjudged, the six approved pictures without a different pixel.
   - Only the page of the line changed after it: it says what spec 26, section 18.4 says, and what the program says at `busy`.
   - The 15 faults were caught on 5a8fa88f1 and not run again, as nothing under them changed. x86_64 is left to the joint run.
+- 2026-12-28T19:19Z In the 65th's joint tree (kit/joint-65), on main with that build, about 22:30Z. The compositor's run of that tree is green on both processors.
+- 2026-12-28T19:56Z checked: On main, and off in an image for people until the base's pieces are in
+- 2026-12-28T19:56Z On main with the 65th build (3d698d72c). The screen between two people, switched off until the base's pieces are in. Left: the last look at the pictures.

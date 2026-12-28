@@ -5,7 +5,7 @@ status: queued
 owner: kit-coordinator
 area: kit
 created: 2026-12-18
-updated: 2026-12-28T17:13Z
+updated: 2026-12-28T19:56Z
 ---
 
 ## Goal
@@ -51,7 +51,7 @@ Smaller points you can answer in a note: whether the empty field shows nothing (
 
 - [ ] A design agreed with the owner: the key, what is searched, ranking, the speed targets and how they are measured (Q168)
 - [ ] Apps: the launcher opens and finds an installed app as fast as the target says, measured
-- [ ] Arithmetic and unit conversion in the launcher
+- [x] Arithmetic and unit conversion in the launcher
 - [ ] Files, through the base system's index service (the OS task named in D174)
 
 ## Log
@@ -134,3 +134,5 @@ Smaller points you can answer in a note: whether the empty field shows nothing (
 - 2026-12-28T17:03Z Sums, job gh-52338280390: the launcher's sums checks and the shell part pass (launcher's one red line is T2396), pictures drawn, 4 of 5 faults caught. The fifth (answer put before the apps in the key list) moved Return without moving what is drawn selected; the check now presses Return and needs the app to start (01a362f93). Being run in gh-52343194792.
 - 2026-12-28T17:13Z Arithmetic and unit conversion: ready for the 65th at 01a362f93 on kit/t143-sums. gh-52343194792: all sums checks pass, the fifth fault is now caught. Launcher field paste stays T2429. Not on main yet.
 - 2026-12-28T17:13Z Kit coordinator: the sums are read, looked at in pictures and accepted for the 65th build (01a362f93).
+- 2026-12-28T19:56Z checked: Arithmetic and unit conversion in the launcher
+- 2026-12-28T19:56Z On main with the 65th build (3d698d72c). Sums and units in the launcher, after apps and files. Left: files, through the base's index.

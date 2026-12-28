@@ -1,11 +1,11 @@
 ---
 id: T2330
 title: App icons: one control draws them everywhere, with the same look
-status: in-progress
+status: done
 owner: t2330-app-icon
 area: kit
 created: 2026-12-28
-updated: 2026-12-28T17:20Z
+updated: 2026-12-28T19:56Z
 parent: T1734
 ---
 
@@ -22,8 +22,8 @@ What an app's icon looks like belongs in one place. A place that shows one says 
 ## Done when
 
 - [x] A list of every place that draws an app's icon today (desktop, first-party apps, prototypes that will be built), with what each does by itself
-- [ ] One control of the library draws it in all of them: the shape, the icon of an app that has none, an app that does not answer, and the size it is decoded for
-- [ ] The launcher, the notifications, the app switcher and the permission dialog use it, and the store's own drawing is replaced with its coordinator
+- [x] One control of the library draws it in all of them: the shape, the icon of an app that has none, an app that does not answer, and the size it is decoded for
+- [x] The launcher, the notifications, the app switcher and the permission dialog use it, and the store's own drawing is replaced with its coordinator
 - [x] Pictures of the same six apps in every one of these places, side by side, light and dark
 - [x] A canvas can show our approved icons as they are, from one shared set
 
@@ -53,3 +53,13 @@ What an app's icon looks like belongs in one place. A place that shows one says 
 - 2026-12-28T16:33Z The page with the same six apps in every place (launcher, switcher, dock, banners, the question at a first start, a table's rows, Software), light and dark, is drawn whole (kit/t2330-page 2af746bde, run gh-52337210923; types ok), with a second entry for Software with an app that has no icon (run gh-52336806962). Real components over fakes. Waiting for kit/joint-64's last state to put the three pieces on it.
 - 2026-12-28T16:33Z checked: Pictures of the same six apps in every one of these places, side by side, light and dark
 - 2026-12-28T17:20Z The three pieces are on main's base as kit/t2330-65, head 7adf80746 (one README conflict). Proof run gh-52346246921 is running.
+- 2026-12-28T17:38Z kit/t2330-65 c4de3e74d is green on main's base (gh-52347890344): types ok, 3334 tests 3326 pass 0 fail, Software's tests ok, ink check 167 PASS 0 FAIL at both scales; the six-apps page and Software with no icon drawn. Ready for the coordinator to join.
+- 2026-12-28T19:18Z Nothing of mine is running: the work is handed over (kit/t2330-65 c4de3e74d, run gh-52347890344 green, sent to kit-coordinator). The next step is the coordinator's, joining it into the 65th.
+- 2026-12-28T19:18Z Joined in the 65th's joint tree (kit/joint-65), on main with that build, about 22:30Z.
+- 2026-12-28T19:56Z checked: One control of the library draws it in all of them: the shape, the icon of an app that has none, an app that does not answer, and the size it is decoded for
+- 2026-12-28T19:56Z checked: The launcher, the notifications, the app switcher and the permission dialog use it, and the store's own drawing is replaced with its coordinator
+- 2026-12-28T19:56Z done
+
+## Result
+
+On main with the 65th build (3d698d72c). One control draws an app's icon in every place, Software among them.

@@ -5,7 +5,7 @@ status: in-progress
 owner: t2398-sign-in
 area: kit
 created: 2026-12-28
-updated: 2026-12-28T17:15Z
+updated: 2026-12-28T19:56Z
 parent: T1276
 ---
 
@@ -24,8 +24,8 @@ Found by the base system's work on joint branch 19 (T2391).
 
 ## Done when
 
-- [ ] At the sign-in screen the program shows the people, who is chosen, the step of a sign-in and why the last one came to nothing
-- [ ] With no such program, or while it is gone, the compositor's own cover does the same, as today
+- [x] At the sign-in screen the program shows the people, who is chosen, the step of a sign-in and why the last one came to nothing
+- [x] With no such program, or while it is gone, the compositor's own cover does the same, as today
 - [ ] The base's coordinator is told, and the sign-in screen's unit loses --no-shell-folders
 
 ## Log
@@ -112,3 +112,7 @@ Found by the base system's work on joint branch 19 (T2391).
   - Sign-in screen and locked screen: 0 failed on arm64 and on x86_64, each with the sign-in screen four times. 42 of 42 faults put in on purpose are red as named; two of them were replaced on the way, as they could not fail any more.
   - At the sign-in screen the program does not open the accounts list: 0 times as it is, 3 times with the old reading put back.
   - Not proven: the real unit on a booted image, the kit workflow on this branch, and the texts in seven languages, which are drafts.
+- 2026-12-28T18:55Z Handed in and on the joint tree of the 65th build. Nobody works on it until the build is on main; then the unit's switch is the base's.
+- 2026-12-28T19:56Z checked: At the sign-in screen the program shows the people, who is chosen, the step of a sign-in and why the last one came to nothing
+- 2026-12-28T19:56Z checked: With no such program, or while it is gone, the compositor's own cover does the same, as today
+- 2026-12-28T19:56Z On main with the 65th build (3d698d72c). The locked screen's program is the sign-in screen's look. Left: the unit's switch, with the base.

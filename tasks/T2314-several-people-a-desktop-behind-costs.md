@@ -5,7 +5,7 @@ status: in-progress
 owner: t2315-between-people
 area: kit
 created: 2026-12-28
-updated: 2026-12-28T17:27Z
+updated: 2026-12-28T19:56Z
 parent: T1939
 ---
 
@@ -17,8 +17,8 @@ When somebody else is in front, the desktop behind draws nothing. Its apps are t
 
 ## Done when
 
-- [ ] Ten test apps behind: no picture; one timer of our own a second, which tells all of them at once, and none once all have stopped asking (what an app says in answer wakes the compositor too, and is the app's); a program with one thread goes on; each seen red once
-- [ ] On main, and the base's coordinator told
+- [x] Ten test apps behind: no picture; one timer of our own a second, which tells all of them at once, and none once all have stopped asking (what an app says in answer wakes the compositor too, and is the app's); a program with one thread goes on; each seen red once
+- [x] On main, and the base's coordinator told
 
 ## Log
 
@@ -60,3 +60,23 @@ When somebody else is in front, the desktop behind draws nothing. Its apps are t
 - 2026-12-28T17:27Z reworded item 1 of 'Done when'; it was: Ten test apps behind: no picture, at most one wake-up a second, and none once all have stopped asking; a program with one thread goes on; each seen red once
 - 2026-12-28T17:27Z t2315-between-people: the first item is worded anew at the kit coordinator's word (#16639): the rule is our one timer, and the apps' answers are theirs.
   - Measured with six apps that draw all the time: 60 wake-ups by our timer in the minute, about 100 in all.
+- 2026-12-28T17:43Z t2315-between-people: the clean round on 535b24907 is green (gh-52346805790, arm64): 564 unit tests, clippy both ways, the new step 15 lines, the steps between people and of the sign-in screen 217, the lock's 351, those near it 408; 0 failed, 0 unjudged.
+  - Put back, all twelve faults turned the line red that is meant for them (gh-52346818321, gh-52346831264), each round to its end.
+  - One of the twelve (nobody tells the apps) was expected to turn a second line red too, and did not: with no word given, there is none to take back. The expectation was wrong, not the check.
+  - Started: the whole desktop run on both processor types, on cc0e52d2d.
+- 2026-12-28T18:02Z t2315-between-people: the whole desktop run on cc0e52d2d is green on both processor types (52350342990). It is read by its lines, as the jobs' color said nothing at that time.
+  - All 16 parts end with 0 failed: 9,929 lines and 564 unit tests on each processor type, and the check with two real sessions 27 of 27.
+  - The new step takes 23.0 s on both. Final head: cc0e52d2d. Left: landing it, and telling the base's coordinator.
+- 2026-12-28T18:02Z checked: Ten test apps behind: no picture; one timer of our own a second, which tells all of them at once, and none once all have stopped asking (what an app says in answer wakes the compositor too, and is the app's); a program with one thread goes on; each seen red once
+- 2026-12-28T18:11Z t2315-between-people: in the joint tree two lines of the kit's own part `lock` were red (kit run 52350925739). I had run the compositor's check on this change, and not the kit's parts on its compositor.
+  - It is the check and not the product: it read a picture made behind, and none is made there now. By reading, no first frame on a card shows a time, a message or a letter from before.
+  - The check now stops the program before the return and looks at the first frame: the picture at rest, or the cover where the program did not come to rest. No frame may be made meanwhile.
+  - On kit/t2314-lock-return ba8b80425, on top of the joint 65th. Running: the clean round (gh-52355147608), five faults (gh-52355163875), the compositor's steps (gh-52355182594).
+- 2026-12-28T18:43Z t2315-between-people: the kit's part `lock` is repaired, ba8b80425 on kit/t2314-lock-return; the check alone, the compositor stands.
+  - Clean (gh-52356490102, arm64): lock 19, sign-in 32, between 11, 0 failed, 0 unjudged. The compositor's steps (gh-52355182594): 340 lines, 0 failed.
+  - Five of five faults turned their line red (gh-52356499749): an old picture kept, letters kept, a frame made behind, the time kept at rest, the wait kept at rest.
+  - Two jobs before these judged nothing, as the joint tree's native module was not built yet.
+- 2026-12-28T19:19Z In the 65th's joint tree (kit/joint-65), on main with that build, about 22:30Z. The compositor's run of that tree is green on both processors.
+- 2026-12-28T19:56Z On main with the 65th build (3d698d72c). A session behind another costs next to nothing: it draws nothing and wakes for nothing. The base is told.
+- 2026-12-28T19:56Z checked: On main, and the base's coordinator told
+- 2026-12-28T19:56Z t2315-between-people: On main with the 65th build of Kit (c2fc329ab, in 3d698d72c). The base's coordinator is told what the login service now hears and what a session behind costs (#17045). Nothing is left here; seen on virtual cards only, not on a real machine yet.
