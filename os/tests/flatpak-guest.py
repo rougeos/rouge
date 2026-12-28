@@ -1028,6 +1028,23 @@ portal org.freedesktop.portal.NetworkMonitor
 """
 CEIL_SHARE = "/usr/share/rouge/flatpak"
 CEIL_GRANTS = "/var/lib/rouge/flatpak/grants"
+
+
+def grants_folder():
+    """The folder for the test's own grants. True: it was there, as the image
+    makes it, and is left as it is."""
+    had = os.path.exists(CEIL_GRANTS)
+    if not had:
+        sh(f"mkdir -p {CEIL_GRANTS} && chmod 755 {CEIL_GRANTS}")
+    return had
+
+
+def grants_back(had, *apps):
+    """Removes the test's own grants, by name: any other is the image's, as
+    Software's is (F31 looks at it). The folder goes if the test made it."""
+    sh("rm -f " + " ".join(f"{CEIL_GRANTS}/{a}" for a in apps) + ("" if had else f"; rmdir {CEIL_GRANTS} /var/lib/rouge/flatpak"))
+
+
 # Inside the app: what it reached. A host process it starts writes
 # ~/user/fg-ceil-<name>-<how>; the host side reads those files.
 CEIL_PROBE = r"""
@@ -1228,7 +1245,7 @@ def ceiling(user):
     res["bad_ceiling"] = {"out": out[-600:], "ok": "Nothing is granted to" in out and kv(out).get("net", "").split() == ["lo"]
                           and "own_app_id" in kv(out) and "(uint32 1,)" not in kv(out)["own_app_id"]}
     os.chmod(f"{share}/ceiling", 0o644)
-    sh(f"mkdir -p {CEIL_GRANTS} && chmod 755 {CEIL_GRANTS}")
+    had = grants_folder()
     with open(f"{CEIL_GRANTS}/{none}", "w") as f:
         f.write("rouge-flatpak-grant 1\ndevice all\n")
     os.chmod(f"{CEIL_GRANTS}/{none}", 0o644)
@@ -1252,7 +1269,7 @@ def ceiling(user):
                        timeout=timeout + 60)[1]
 
     r2 = res["review1"] = {}
-    sh(f"rm -f {CEIL_GRANTS}/*")
+    sh(f"rm -f {CEIL_GRANTS}/{none}")
     # An app whose id falls under the portals' names does not own it.
     rc, out = as_user(user, f"flatpak run --command=bash org.freedesktop.portal.CeilOwn -c \"$(cat {WORK}/ceil.sh)\" ceil portalid 2>&1",
                       timeout=180)
@@ -1314,11 +1331,12 @@ def ceiling(user):
     r2["request_close_session_path"] = {"out": k.get("request_close_session_path", ""),
                                         "before": not any(x in k.get("request_close_session_path", "") for x in refused)}
 
-    # The folders other apps keep under xdg-run/app, and Flatpak's own two
-    # beside it, are given to no app: a line that names one, or a path that leads there, is refused in the
-    # ceiling and in a grant file; and OPEN-ANY does not give them.
+    # Under xdg-run an app is given what is under the names of our Flatpak's
+    # short list, today rouge-apps alone (patch 0003): a line that names another part of it, or a path that
+    # leads there, is refused in the ceiling and in a grant file; and OPEN-ANY does not give them.
     never = ("xdg-run/app", "xdg-run/app/org.rouge.Test", "xdg-run//app/./org.rouge.Test:ro", "xdg-run", f"/run/user/{uid}/app",
-             "/run/user", "/run", "/var/run/user", "xdg-run/.flatpak", "xdg-run/.dbus-proxy:ro", "xdg-run//.flatpak/./1")
+             "/run/user", "/run", "/var/run/user", "xdg-run/.flatpak", "xdg-run/.dbus-proxy:ro", "xdg-run//.flatpak/./1",
+             "xdg-run/pipewire-0", "xdg-run/fg-plain:ro", "xdg-run/rouge-apps-other")
     r2["never_dirs"] = {"before": [], "out": []}
     for value in never:
         ceil_file(CEIL_STRICT + f"filesystem {value}\n")
@@ -1335,14 +1353,16 @@ def ceiling(user):
     r2["never_dirs"]["before"] = r2["never_dirs"]["before"] or False
     ceil_file(CEIL_STRICT + "filesystem OPEN-ANY\n")
     others = [f"/run/user/{uid}/{d}" for d in ("app/org.rouge.FgOther", ".flatpak/fg-other", ".dbus-proxy/fg-other")]
-    as_user(user, f"mkdir -p {' '.join(others)} /run/user/{uid}/fg-plain && "
-                  f"echo x | tee {' '.join(o + '/x' for o in others)} > /run/user/{uid}/fg-plain/x")
-    out = start(none, "--filesystem=xdg-run/app/org.rouge.FgOther --filesystem=xdg-run/app --filesystem=xdg-run/fg-plain "
+    others.append(f"/run/user/{uid}/fg-plain")
+    listed = f"/run/user/{uid}/rouge-apps/fg-plain"
+    as_user(user, f"mkdir -p {' '.join(others)} {listed} && echo x | tee {' '.join(o + '/x' for o in others)} > {listed}/x")
+    out = start(none, "--filesystem=xdg-run/app/org.rouge.FgOther --filesystem=xdg-run/app --filesystem=xdg-run/fg-plain --filesystem=xdg-run/rouge-apps/fg-plain "
                       f"--filesystem=/run/user/{uid}/app/org.rouge.FgOther --filesystem=xdg-run/.flatpak --filesystem=xdg-run/.dbus-proxy "
                       "--filesystem=xdg-run/.flatpak/fg-other --filesystem=xdg-run/.dbus-proxy/fg-other",
-                "for d in app/org.rouge.FgOther .flatpak/fg-other .dbus-proxy/fg-other; do [ -e $XDG_RUNTIME_DIR/$d/x ] && echo other=seen; done; [ -e $XDG_RUNTIME_DIR/fg-plain/x ] && echo plain=seen; echo started")
-    r2["never_open_any"] = {"out": out[-400:], "before": "other=seen" in out or "plain=seen" not in out or "started" not in out}
-    as_user(user, f"rm -r {' '.join(others)} /run/user/{uid}/fg-plain")
+                "for d in app/org.rouge.FgOther .flatpak/fg-other .dbus-proxy/fg-other fg-plain; do [ -e $XDG_RUNTIME_DIR/$d/x ] && echo other=seen; done; "
+                "[ -e $XDG_RUNTIME_DIR/rouge-apps/fg-plain/x ] && echo listed=seen; echo started")
+    r2["never_open_any"] = {"out": out[-400:], "before": "other=seen" in out or "listed=seen" not in out or "started" not in out}
+    as_user(user, f"rm -r {' '.join(others)} {listed}; rmdir --ignore-fail-on-non-empty /run/user/{uid}/rouge-apps")
     ceil_file(CEIL_STRICT)
 
     # A second name, under the strict ceiling with the image's own-for lines;
@@ -1370,11 +1390,8 @@ def ceiling(user):
     res["names_bad_line"] = start(f"{NAME}.Office")[-400:]
     ceil_file(CEIL_STRICT)
 
-    # Back as it was: the image's own ceiling, no grants.
-    if res["grants_dir_before"]:
-        sh(f"rm -f {CEIL_GRANTS}/* && chown root:root {CEIL_GRANTS} && chmod 755 {CEIL_GRANTS}")
-    else:
-        sh(f"rm -rf {CEIL_GRANTS} && rmdir /var/lib/rouge/flatpak 2>/dev/null")
+    # Back as it was: the image's own ceiling, and its own grants alone.
+    grants_back(had, none, other)
     res["grants_dir_after"] = sh(f"stat -c '%U %a' {CEIL_GRANTS} 2>&1")[1]
     res["umount"] = sh(f"umount {CEIL_SHARE}")
     res["uninstall"] = as_user(user, f"flatpak uninstall --user -y --noninteractive --delete-data {apps} org.rouge.Test.Ceil.Upd",
@@ -1396,7 +1413,8 @@ def would_get(user):
     Then the questions that have no answer."""
     home, share = f"/home/{user}", f"{WORK}/look-share"
     every = "org.rouge.Test.Ceil.Every"
-    had = os.path.exists(CEIL_GRANTS)
+    granted = (every, GREEDY, "org.rouge.Test.Ceil.GetsPart")
+    had = grants_folder()
     res = {"answers": {}}
     sh(f"rm -rf {share} && mkdir -p {share} && cp -a {CEIL_SHARE}/. {share}/")
     with open(f"{share}/ceiling", "w") as f:
@@ -1439,13 +1457,12 @@ def would_get(user):
         if when == "before":
             res["wrote"] = seen != files()
         state = "granted"
-        sh(f"mkdir -p {CEIL_GRANTS} && chmod 755 {CEIL_GRANTS}")
-        for a in (every, GREEDY, "org.rouge.Test.Ceil.GetsPart"):
+        for a in granted:
             with open(f"{CEIL_GRANTS}/{a}", "w") as f:
                 f.write("rouge-flatpak-grant 1\ndevice all\ntalk org.freedesktop.Notifications\nsocket cups\n")
             os.chmod(f"{CEIL_GRANTS}/{a}", 0o644)
         ask_all(when, command)
-        sh(f"rm -f {CEIL_GRANTS}/*")
+        sh("rm -f " + " ".join(f"{CEIL_GRANTS}/{a}" for a in granted))
         state = "override"
         as_user(user, f"flatpak override --user --unshare=network --nofilesystem=~/user {every}")
         ask_all(when, command)
@@ -1467,8 +1484,7 @@ def would_get(user):
     res["installed"] = as_user(user, f"{ask1} rouge-test {every}")
     as_user(user, f"rm -f {home}/user/fg-look; flatpak remote-delete --user --force look-down; "
                   f"flatpak uninstall --user -y --noninteractive --delete-data {' '.join(LOOK_APPS)}")
-    if not had:
-        sh(f"rmdir {CEIL_GRANTS} /var/lib/rouge/flatpak 2>/dev/null")
+    grants_back(had, *granted)
     sh(f"rm -rf {share}")
     return res
 
@@ -2481,12 +2497,13 @@ def renamed(user):
     ref = f"app/{old}/{arch}/stable"
     res["end"] = sh(f"flatpak build-commit-from {gpg} --end-of-life-rebase={old}={new} --src-ref={ref} --force --update-appstream "
                     f"{repo} {ref} && flatpak build-update-repo {gpg} {repo} && chmod -R a+rX {repo}", timeout=300)
-    # Flathub is off for this step: the update asks every source that is on,
-    # and here nothing answers for Flathub. The update took 0.4 s and that wait
-    # 273 s in one run, and more than the 300 s there are in another.
-    res["flathub_off"] = as_user(user, "flatpak remote-modify --user --disable flathub")
+    # Flathub and Flatport are off for this step: the update asks every source
+    # that is on, and here nothing answers for them. The update took 0.4 s and
+    # the wait for Flathub 273 s in one run, and more than the 300 s there are
+    # in another.
+    res["flathub_off"] = as_user(user, "flatpak remote-modify --user --disable flathub && flatpak remote-modify --user --disable flatport")
     res["update"] = as_user(user, "flatpak update --user -y --noninteractive", timeout=300)
-    res["flathub_on"] = as_user(user, "flatpak remote-modify --user --enable flathub")
+    res["flathub_on"] = as_user(user, "flatpak remote-modify --user --enable flathub && flatpak remote-modify --user --enable flatport")
     res["new_run"] = as_user(user, f"flatpak run --command=bash {new} -c "
                                    f"'for f in $XDG_DATA_HOME/d $XDG_CACHE_HOME/c $HOME/apps/{old}/data/d; do echo $(<$f); done; "
                                    "echo data=$XDG_DATA_HOME'")

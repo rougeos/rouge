@@ -4,6 +4,7 @@
 
 use crate::apps::Apps;
 use crate::bus::Allowed;
+use crate::callers::{Callers, Who};
 use crate::changed;
 use crate::flatpak::arch;
 use crate::flatpak::Half;
@@ -74,7 +75,12 @@ fn fresh(what: &str) -> PathBuf {
 /// A command that must work, in a folder; nothing of it reaches the
 /// machine's own Flatpak or keys.
 fn sh(dir: &Path, script: &str) {
-    let out = Command::new("bash")
+    let out = run(dir, script);
+    assert!(out.status.success(), "{script}\n{}{}", String::from_utf8_lossy(&out.stdout), String::from_utf8_lossy(&out.stderr));
+}
+
+fn run(dir: &Path, script: &str) -> std::process::Output {
+    Command::new("bash")
         .args(["-euc", script])
         .current_dir(dir)
         .env("HOME", root())
@@ -84,8 +90,7 @@ fn sh(dir: &Path, script: &str) {
         .env("ARCH", arch())
         .env("BASE", root().join("base"))
         .output()
-        .unwrap();
-    assert!(out.status.success(), "{script}\n{}{}", String::from_utf8_lossy(&out.stdout), String::from_utf8_lossy(&out.stderr));
+        .unwrap()
 }
 
 // What a test starts has all the files of this process open for a moment, until
@@ -115,7 +120,7 @@ fn base() -> &'static Path {
             &dir,
             r#"
 mkdir -m 700 "$GNUPGHOME"
-for k in good other; do gpg --batch --quiet --passphrase '' --quick-gen-key "$k" rsa2048 sign never; gpg --batch --export "$k" > "$k.gpg"; done
+for k in good other spare next; do gpg --batch --quiet --passphrase '' --quick-gen-key "$k" rsa2048 sign never; gpg --batch --export "$k" > "$k.gpg"; done
 runtime() { # NAME EXTRA-METADATA
   mkdir -p "$1/files/share"; head -c 200000 /dev/urandom > "$1/files/share/data"
   printf '[Runtime]\nname=%s\n%b' "$1" "$2" > "$1/metadata"
@@ -224,11 +229,19 @@ fn account(address: &str) -> Apps {
             key.display()
         ),
     );
-    let folders = Folders { ours: dir.join("ours"), others: dir.join("others"), confirmed: dir.join("confirmed"), ceiling: dir.join("ceiling") };
-    std::fs::create_dir(&folders.others).unwrap();
+    let folders = Folders::of(&dir.join("image"));
+    for folder in [&folders.ours, &folders.others, &folders.keys] {
+        std::fs::create_dir_all(folder).unwrap();
+    }
     std::fs::write(folders.others.join(format!("{SOURCE}.flatpakrepo")), "[Flatpak Repo]\nTitle=The Shop\n").unwrap();
+    order(&folders, "");
     let rules = rules(&dir);
     Apps { state: fresh("state"), reserved: dir.join("reserved-ids"), settings: dir.join("settings"), cards: dir.join("cards"), account: dir, image: root().join("none"), folders, rules, bus: root().join("none"), helper: built("rouge-apps-names") }
+}
+
+/// The image's order of the sources, which has to be there: its lines.
+fn order(folders: &Folders, lines: &str) {
+    std::fs::write(&folders.order, format!("rouge-sources 1\n{lines}")).unwrap();
 }
 
 /// Gives an account another source, by the same key.
@@ -661,13 +674,33 @@ fn who_an_app_is_from() {
     assert_eq!(about(&apps, EDITOR), ("The Editor".into(), true, shop.clone(), Maker::NotConfirmed, None));
     assert_eq!(apps.about("org.example.Lost").err(), Some(Reason::UnknownApp));
 
+    // The image confirms all of one source's apps, by the source's name. What
+    // the app says of itself adds nothing, not even whose it is.
+    for (line, is) in [("other confirmed", Maker::NotConfirmed), (SOURCE, Maker::NotConfirmed), (&format!("{SOURCE} confirmed"), Maker::Confirmed)] {
+        order(&apps.folders, &format!("{line}\n"));
+        assert_eq!(about(&apps, EDITOR), ("The Editor".into(), true, shop.clone(), is, None), "{line}");
+    }
+    assert_eq!(about(&apps, "org.example.Sure"), ("The Sure".into(), true, shop.clone(), Maker::Confirmed, None));
+    // Nor when it confirms the one app.
+    order(&apps.folders, "");
+    std::fs::write(&apps.folders.confirmed, format!("{SOURCE} org.example.Sure\n")).unwrap();
+    assert_eq!(about(&apps, "org.example.Sure"), ("The Sure".into(), true, shop.clone(), Maker::Confirmed, None));
+    std::fs::remove_file(&apps.folders.confirmed).unwrap();
+    order(&apps.folders, &format!("{SOURCE} confirmed\n"));
+    set_source(&apps, SOURCE, "gpg-verify", "false");
+    assert_eq!(about(&apps, EDITOR).3, Maker::NotConfirmed, "a source that is not checked");
+    set_source(&apps, SOURCE, "gpg-verify", "true");
+    std::fs::write(&apps.folders.order, "nonsense\n").unwrap();
+    assert_eq!(about(&apps, EDITOR), ("The Editor".into(), false, Err("unknown-source"), Maker::NotConfirmed, None), "no source of others' with a fault in the order");
+
     // A source of ours answers for its apps, as long as the account has it as
     // the image does.
-    let ours = Folders { ours: fresh("ours"), others: root().join("none"), confirmed: root().join("none"), ceiling: root().join("none") };
+    let ours = Folders { ours: fresh("ours"), ..Folders::of(&root().join("none")) };
     let config = std::fs::read_to_string(apps.account.join("repo/config")).unwrap();
     let url = config.lines().find_map(|l| l.strip_prefix("url=")).unwrap().to_string();
     std::fs::write(ours.ours.join(format!("{SOURCE}.source")), format!("url={url}\ntitle=Ours\n")).unwrap();
     let own = Apps { folders: ours, ..apps.clone() };
+    set_source(&own, SOURCE, "url-is-set", "true");
     let key = own.account.join(format!("repo/{SOURCE}.trustedkeys.gpg"));
     assert_eq!(about(&own, EDITOR).3, Maker::NotConfirmed, "a key of the account's own");
     std::fs::remove_file(key).unwrap();
@@ -678,12 +711,656 @@ fn who_an_app_is_from() {
     // One that the image does not know.
     let confirmed = fresh("confirmed").join("list");
     std::fs::write(&confirmed, format!("{SOURCE} {EDITOR}\n")).unwrap();
-    let none = Apps { folders: Folders { ours: root().join("none"), others: root().join("none"), confirmed, ceiling: root().join("none") }, ..apps };
+    let none = Apps { folders: Folders { confirmed, ..Folders::of(&root().join("none")) }, ..apps };
     assert_eq!(about(&none, "org.example.Sure"), ("The Sure".into(), false, Err("unknown-source"), Maker::NotConfirmed, None));
     // Nor its source, but it confirms this app itself.
     assert_eq!(about(&none, EDITOR), ("The Editor".into(), false, Ok(SOURCE.into()), Maker::Confirmed, None));
     set_source(&none, SOURCE, "gpg-verify", "false");
     assert_eq!(about(&none, EDITOR), ("The Editor".into(), false, Ok(SOURCE.into()), Maker::NotConfirmed, None), "a source that is not checked");
+}
+
+/// Makes the account's source one that the image keeps: its address and its
+/// keys, by their names here, in the image's folders.
+fn keep_source(apps: &Apps, address: &str, keys: &[&str]) {
+    std::fs::write(apps.folders.others.join(format!("{SOURCE}.flatpakrepo")), format!("[Flatpak Repo]\nTitle=The Shop\nUrl={address}\n")).unwrap();
+    let all: Vec<u8> = keys.iter().flat_map(|k| std::fs::read(base().join(format!("{k}.gpg"))).unwrap()).collect();
+    std::fs::write(apps.folders.keys.join(format!("{SOURCE}.gpg")), all).unwrap();
+}
+
+/// What the sign-in does for the account's sources: the command that starts its
+/// own script.
+fn script(apps: &Apps) -> String {
+    // Beside this crate in the repository; in a build, the image's.
+    let beside = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../files/flatpak/rouge-flatpak-remotes");
+    let script = if beside.is_file() { beside } else { "/usr/libexec/rouge/flatpak-remotes".into() };
+    let folders = [&apps.folders.others, &apps.folders.ours, &apps.folders.keys, &apps.folders.order].map(|f| f.display().to_string()).join(" ");
+    format!("sh {} {folders}", script.display())
+}
+
+fn sign_in(apps: &Apps) {
+    sh(&apps.account, &script(apps));
+}
+
+/// Signs all that is published in `repo`, and its list, with these keys alone.
+fn sign(repo: &Path, keys: &[&str]) {
+    let of = |k: &&str| format!(r#"$(gpg --list-keys --with-colons {k} | sed -n 's/^fpr:*\([^:]*\):$/\1/p' | head -1)"#);
+    let keys: Vec<String> = keys.iter().map(of).collect();
+    let (each, list) = (keys.join(" "), keys.iter().map(|k| format!("--gpg-sign={k}")).collect::<Vec<_>>().join(" "));
+    sh(repo.parent().unwrap(), &format!(
+        r#"rm -f repo/objects/*/*.commitmeta; rm -rf repo/summar*
+flatpak build-update-repo repo > /dev/null
+for r in $(ostree --repo=repo refs); do ostree --repo=repo gpg-sign --gpg-homedir="$GNUPGHOME" "$(ostree --repo=repo rev-parse "$r")" {each} > /dev/null; done
+rm -rf repo/summar*; flatpak build-update-repo --no-update-appstream {list} repo > /dev/null"#
+    ));
+}
+
+/// A system update replaces both keys of a source at once. What is asked for
+/// follows them from the next sign-in on, whether the person had switched the
+/// source off or not, and nothing that the old keys sign is taken any more.
+#[test]
+fn both_keys_of_a_source_that_the_image_keeps_are_replaced_at_once() {
+    let source = copied();
+    let repo = source.join("repo");
+    sign(&repo, &["good", "spare"]);
+    let address = format!("{}/ok", serve(repo.clone()));
+    for was_off in [false, true] {
+        let apps = account(&address);
+        order(&apps.folders, &format!("{SOURCE} confirmed\n"));
+        keep_source(&apps, &address, &["good", "spare"]);
+        sign_in(&apps);
+        assert_eq!(refresh(&apps), Ok(true));
+        change(&apps, &asked(&apps, EDITOR));
+        let (own, list) = (apps.account.join(format!("repo/{SOURCE}.trustedkeys.gpg")), apps.account.join(format!("repo/tmp/cache/summaries/{SOURCE}.idx")));
+        let (config, mark) = (std::fs::read(apps.account.join("repo/config")).unwrap(), apps.list().unwrap().sources.remove(0).mark);
+        assert!(list.is_file() && mark.is_ok());
+        let about = || apps.about(EDITOR).map(|a| (a.maker, a.is_listed)).unwrap();
+        assert_eq!(about(), (Maker::Confirmed, true));
+        // Nothing to put right: nothing is touched.
+        sign_in(&apps);
+        assert!(list.is_file() && std::fs::read(apps.account.join("repo/config")).unwrap() == config);
+
+        if was_off {
+            sh(&apps.account, &format!("flatpak remote-modify --user --disable {SOURCE}"));
+        }
+        // The new image is there and nobody has signed in yet: no use is made
+        // of the source, and which one it is cannot be told.
+        keep_source(&apps, &address, &["other", "next"]);
+        let refused = if was_off { Reason::SourceOff } else { Reason::BadSignature };
+        assert_eq!(apps.look(EDITOR, SOURCE).err(), Some(refused));
+        assert_eq!(apps.list().unwrap().sources.remove(0).mark, Err("not-known"));
+        assert_eq!(about(), (Maker::NotConfirmed, false));
+
+        sign_in(&apps);
+        assert_eq!(std::fs::read(&own).unwrap(), std::fs::read(apps.folders.keys.join(format!("{SOURCE}.gpg"))).unwrap());
+        let now = apps.list().unwrap().sources.remove(0);
+        assert_eq!((list.exists(), now.catalogue.err()), (false, Some("never-fetched")), "both are asked for anew");
+        assert_eq!((now.mark, now.is_on), (mark, !was_off), "the same source, off if it was");
+        assert_eq!(about(), (Maker::Confirmed, false), "no name from the catalogue that went");
+        if was_off {
+            sh(&apps.account, &format!("flatpak remote-modify --user --enable {SOURCE}"));
+        }
+        // The source still signs with the old two.
+        assert_eq!(apps.look(EDITOR, SOURCE).err(), Some(Reason::BadSignature));
+        assert_eq!(refresh(&apps), Err(Reason::BadSignature));
+        let update = Ask::Update { id: EDITOR.into(), installations: None };
+        assert_eq!(pull(&apps, &update), Err((Reason::BadSignature, None)));
+
+        // And then with the new two alone: first what it had before.
+        sign(&repo, &["other", "next"]);
+        assert!(refresh(&apps).is_ok() && apps.list().unwrap().sources[0].catalogue.is_ok());
+        assert_eq!(about(), (Maker::Confirmed, true));
+        assert_eq!(soon(&apps, &update), (Ok(vec![]), vec![]));
+        publish(&repo, "app org.example.Editor org.example.Platform 2");
+        sign(&repo, &["other", "next"]);
+        assert!(refresh(&apps).is_ok());
+        change(&apps, &update);
+        assert_eq!(apps.look(EDITOR, SOURCE).unwrap().commit, build(&apps, EDITOR));
+        sign(&repo, &["good", "spare"]);
+    }
+}
+
+/// Keys that are all withdrawn, with none in their place: it is no source of the
+/// image's any more, and what is installed stays.
+#[test]
+fn a_source_whose_keys_are_all_withdrawn_gives_nothing() {
+    let address = format!("{}/ok", serve(base().join("repo")));
+    let apps = account(&address);
+    order(&apps.folders, &format!("{SOURCE} confirmed\nother\n"));
+    keep_source(&apps, &address, &["good"]);
+    sign_in(&apps);
+    add_source(&apps, "other", &address);
+    change(&apps, &asked(&apps, EDITOR));
+    let seen = || {
+        let (list, about) = (apps.list().unwrap(), apps.about(EDITOR).unwrap());
+        (list.sources.into_iter().map(|s| s.name).collect::<Vec<_>>(), list.apps[0].update, about.maker, about.title)
+    };
+    assert_eq!(seen(), (vec![SOURCE.into(), "other".into()], Ok(false), Maker::Confirmed, Ok("The Shop".into())));
+    keep_source(&apps, &address, &[]);
+    let gone = (vec!["other".to_string()], Err("unknown-source"), Maker::NotConfirmed, Err("unknown-source"));
+    // From the start of the new image on. The sign-in then takes them from the
+    // account too.
+    assert_eq!(seen(), gone);
+    sign_in(&apps);
+    assert_eq!(seen(), gone);
+    assert_eq!(std::fs::read(apps.account.join(format!("repo/{SOURCE}.trustedkeys.gpg"))).unwrap(), b"");
+    assert_eq!(apps.look(EDITOR, SOURCE).err(), Some(Reason::UnknownSource));
+    assert_eq!(pull(&apps, &Ask::Update { id: EDITOR.into(), installations: None }), Err((Reason::UnknownSource, None)));
+    assert_eq!(apps.look(EDITOR, "other").unwrap().can, Ok(Can::OtherSource));
+}
+
+/// What the account's configuration says of its source.
+fn entry(apps: &Apps) -> BTreeSet<String> {
+    let config = std::fs::read_to_string(apps.account.join("repo/config")).unwrap();
+    let lines = config.lines().skip_while(|l| *l != format!("[remote \"{SOURCE}\"]")).skip(1).take_while(|l| !l.starts_with('['));
+    lines.filter(|l| !l.is_empty()).map(String::from).collect()
+}
+
+/// The sign-in puts right each thing that is not as the image has it, and
+/// touches nothing when all is.
+#[test]
+fn the_sign_in_puts_a_kept_source_right() {
+    let address = "http://127.0.0.1:1/x";
+    let read = |apps: &Apps| {
+        let key = apps.account.join(format!("repo/{SOURCE}.trustedkeys.gpg"));
+        (entry(apps), key.symlink_metadata().ok().map(|m| (m.is_file(), std::fs::read(&key).ok())))
+    };
+    let changes: &[(&str, &str)] = &[
+        ("gpg-verify", "false"), ("gpg-verify-summary", "false"), ("url", "http://127.0.0.1:2/"), ("url-is-set", "false"), ("xa.title", "Other"),
+        ("xa.title-is-set", "false"), ("gpgkeypath", "/etc/keys"), ("gpgkeypath", ""), ("xa.nodeps", "false"), ("xa.nodeps", "true"),
+    ];
+    for kind in ["ours", "", " apps-only"] {
+        let apps = account(address);
+        order(&apps.folders, &format!("{SOURCE}{kind}\n").replace("ours", ""));
+        if kind == "ours" {
+            std::fs::remove_file(apps.folders.others.join(format!("{SOURCE}.flatpakrepo"))).unwrap();
+            std::fs::write(apps.folders.ours.join(format!("{SOURCE}.source")), format!("url={address}\ntitle=The Shop\n")).unwrap();
+        } else {
+            keep_source(&apps, address, &["good", "spare"]);
+        }
+        sign_in(&apps);
+        let source = sources::of_image(&apps.folders).remove(0);
+        let (good, key) = (read(&apps), apps.account.join(format!("repo/{SOURCE}.trustedkeys.gpg")));
+        assert_eq!((good.0.contains("xa.nodeps=true"), good.1.is_some(), sources::check(&source, &apps.account)), (kind == " apps-only", kind != "ours", Ok(())));
+        let is_put_right = |what: &str| {
+            assert_ne!(read(&apps), good, "{kind}: {what}: nothing was changed");
+            sign_in(&apps);
+            assert_eq!(read(&apps), good, "{kind}: {what}");
+            // And then nothing is written.
+            let config = apps.account.join("repo/config");
+            let of = |p: &Path| std::os::unix::fs::MetadataExt::ino(&std::fs::metadata(p).unwrap());
+            let before = of(&config);
+            sign_in(&apps);
+            assert_eq!(of(&config), before, "{kind}: {what}");
+        };
+        for (name, value) in changes {
+            if !good.0.contains(&format!("{name}={value}")) {
+                set_source(&apps, SOURCE, name, value);
+                is_put_right(&format!("{name}={value}"));
+            }
+        }
+        for keys in [Some("good"), Some("other"), Some("nothing"), None] {
+            let _ = std::fs::remove_file(&key);
+            match keys {
+                Some("nothing") => std::fs::write(&key, "").unwrap(),
+                Some(name) => drop(std::fs::copy(base().join(format!("{name}.gpg")), &key).unwrap()),
+                None if kind == "ours" => continue,
+                None => {}
+            }
+            is_put_right(&format!("keys: {keys:?}"));
+        }
+        for to in [PathBuf::from("nowhere"), base().join("good.gpg")] {
+            let _ = std::fs::remove_file(&key);
+            std::os::unix::fs::symlink(&to, &key).unwrap();
+            is_put_right(&format!("a link to {to:?}"));
+        }
+        // One that the person switched off stays so, whatever else is put right.
+        set_source(&apps, SOURCE, "xa.disable", "true");
+        set_source(&apps, SOURCE, "xa.title", "Other");
+        sign_in(&apps);
+        assert_eq!(read(&apps), (good.0.iter().cloned().chain(["xa.disable=true".into()]).collect(), good.1.clone()));
+    }
+}
+
+/// A sign-in that ends between any two of its steps, for an account that has
+/// the source with the keys from before, and for one that never had it. Its entry
+/// is never there without a key file of its own, and the next sign-in makes all
+/// of it right.
+#[test]
+fn a_sign_in_that_is_cut_is_made_good_by_the_next() {
+    // Before a step that changes something: ends the script, or fails.
+    let tools = fresh("tools");
+    for name in ["rm", "cp", "mv", "ostree"] {
+        program(&tools.join(name), r#"case "$*" in *" config get "*) ;; *)
+  n=$(($(cat "$CUT/n") + 1)); echo $n > "$CUT/n"; echo "${0##*/}" >> "$CUT/steps"
+  if [ $n = "$AT" ]; then [ -z "$FAILS" ] || exit 1; kill -9 $PPID; exit 1; fi ;;
+esac
+PATH=${PATH#*:}; exec "${0##*/}" "$@""#);
+    }
+    let address = format!("{}/ok", serve(base().join("repo")));
+    for (had_it, fails) in [(true, false), (false, false), (true, true)] {
+        for at in 1.. {
+            let apps = account(&address);
+            order(&apps.folders, &format!("{SOURCE} apps-only\n"));
+            if had_it {
+                keep_source(&apps, &address, &["good"]);
+                sign_in(&apps);
+                refresh(&apps).unwrap();
+                set_source(&apps, SOURCE, "xa.disable", "true");
+            } else {
+                sh(&apps.account, &format!("ostree --repo=repo remote delete {SOURCE}"));
+            }
+            keep_source(&apps, &address, &["other", "next"]);
+            let before = entry(&apps);
+            let cut = fresh("cut");
+            std::fs::write(cut.join("n"), "0").unwrap();
+            let set = format!("export CUT={} AT={at} FAILS={} PATH={}:$PATH", cut.display(), if fails { "yes" } else { "" }, tools.display());
+            let is_whole = run(&apps.account, &format!("{set}; {}", script(&apps))).status.success();
+            let steps = std::fs::read_to_string(cut.join("steps")).unwrap();
+            let steps: Vec<&str> = steps.lines().collect();
+            if is_whole {
+                // One whose keys alone were others is right without the last.
+                assert_eq!((steps, at), (vec!["rm", "rm", "cp", "mv", "ostree"], if fails { 5 } else { 6 }));
+                assert_eq!(entry(&apps).contains("xa.disable=true"), had_it);
+                break;
+            }
+            let (key, list) = (apps.account.join(format!("repo/{SOURCE}.trustedkeys.gpg")), apps.account.join(format!("repo/tmp/cache/summaries/{SOURCE}.idx")));
+            assert!(entry(&apps).is_empty() || key.is_file(), "{had_it} {at}: an entry with no keys of its own");
+            if at <= 4 {
+                assert_eq!(entry(&apps), before, "{had_it} {at}: the entry is the last");
+            }
+            // Its list went first: none that the keys from before signed is left
+            // beside the new ones.
+            assert!(!list.exists() || (std::fs::read(&key).unwrap() == std::fs::read(base().join("good.gpg")).unwrap() && at == 1), "{had_it} {at}");
+            sign_in(&apps);
+            let source = sources::of_image(&apps.folders).remove(0);
+            assert_eq!((sources::check(&source, &apps.account), list.exists()), (Ok(()), false), "{had_it} {at}");
+            assert_eq!(entry(&apps).contains("xa.disable=true"), had_it, "{had_it} {at}");
+        }
+    }
+}
+
+/// With a fault in the order nobody knows what it says of a source of others':
+/// none is added or changed. Ours is.
+#[test]
+fn a_sign_in_with_a_fault_in_the_order_leaves_the_others() {
+    let address = "http://127.0.0.1:1/x";
+    let apps = account(address);
+    keep_source(&apps, address, &["good"]);
+    std::fs::write(apps.folders.ours.join("ours.source"), format!("url={address}\ntitle=Ours\n")).unwrap();
+    let before = entry(&apps);
+    let ends = || run(&apps.account, &script(&apps)).status.code();
+    for fault in ["", "nonsense\n", "rouge-sources 1\nshop apps-onl\n", "rouge-sources 1\nshop apps-only\nshop\n", "rouge-sources 1\nshop \n"] {
+        std::fs::write(&apps.folders.order, fault).unwrap();
+        assert_eq!((ends(), entry(&apps) == before, sources::of_image(&apps.folders).len()), (Some(1), true, 1), "{fault:?}");
+    }
+    std::fs::remove_file(&apps.folders.order).unwrap();
+    assert_eq!((ends(), entry(&apps) == before), (Some(1), true), "none");
+    let names = run(&apps.account, "flatpak remotes --user --show-disabled --columns=name | sort | tr '\\n' ' '");
+    assert_eq!(String::from_utf8_lossy(&names.stdout), format!("ours {SOURCE} "));
+    order(&apps.folders, "# x\n\nours\nshop confirmed apps-only\n");
+    assert_eq!((ends(), entry(&apps).contains("xa.nodeps=true"), sources::of_image(&apps.folders).len()), (Some(0), true, 2));
+}
+
+/// The sign-in and the service agree on what a source's name may be.
+#[test]
+fn the_sign_in_knows_a_name_as_the_service_does() {
+    let apps = account("http://127.0.0.1:1/x");
+    let (longest, over) = ("n".repeat(255), "n".repeat(256));
+    let names = [
+        ("flathub", true), ("our_source-2", true), ("a.b", true), ("_x", true), ("9", true), ("X.", true), (longest.as_str(), true),
+        (over.as_str(), false), (".x", false), ("-x", false), ("../x", false), ("a/b", false), ("a b", false), ("a\"]", false), ("a*", false), ("\u{e9}", false), ("a\t", false),
+    ];
+    for (name, may) in names {
+        order(&apps.folders, &format!("{name}\n"));
+        let signs_in = run(&apps.account, &script(&apps)).status.success();
+        assert_eq!((signs_in, crate::wire::is_source_name(name)), (may, may), "{name:?}");
+    }
+}
+
+/// To publish an app with a part of its own, and what apps share.
+const PARTS: &str = r#"
+part() { # APP PART [RUNTIME]: the app, and a part that it declares
+  app "$1" "${3:-org.example.Platform}" 1
+  printf '\n[Extension %s]\ndirectory=extra\nversion=1\n' "$2" >> "$1/metadata"
+  flatpak build-export repo "$1" stable
+  shared "$2" "\n[ExtensionOf]\nref=app/$1/$ARCH/stable\n"
+}
+shared() { # ID EXTRA-METADATA
+  mkdir -p "$1/files"; date +%N > "$1/files/x"; printf '[Runtime]\nname=%s\n%b' "$1" "$2" > "$1/metadata"
+  flatpak build-export --runtime --files=files repo "$1" 1
+}
+declare -f part shared > shared.sh
+"#;
+
+/// A source that gives apps only: a runtime that it has too is not used, for its
+/// own apps neither, and nothing else comes from it than the parts of those. Each
+/// time with the same source without that word beside it.
+#[test]
+fn a_source_that_gives_apps_only_gives_nothing_shared() {
+    let (shop, other) = (copied(), copied());
+    publish(&shop.join("repo"), &format!(r#"{PARTS}
+part org.example.Own org.example.Own.Extra
+part org.example.Taker org.example.Shared.Extra
+shared org.example.Only ''"#));
+    publish(&other.join("repo"), "app org.example.Alone org.example.Only 1");
+    let (address, others) = (format!("{}/ok", serve(shop.join("repo"))), format!("{}/ok", serve(other.join("repo"))));
+    let with = |words: &str, has_other: bool| {
+        let apps = account(&address);
+        order(&apps.folders, &format!("{SOURCE}{words}\nother\n"));
+        keep_source(&apps, &address, &["good"]);
+        sign_in(&apps);
+        if has_other {
+            add_source(&apps, "other", &others);
+        }
+        apps
+    };
+
+    // It is the only one with the runtime. Flatpak's own command holds to the
+    // rule as well.
+    let (only, any) = (with(" confirmed apps-only", false), with(" confirmed", false));
+    let seen = |apps: &Apps| (apps.look(EDITOR, SOURCE).map(|l| (l.can, l.brings.len())).unwrap(), soon(apps, &asked(apps, EDITOR)).0.map(|parts| parts.len()));
+    assert_eq!(seen(&only), ((Ok(Can::NoRuntime), 0), Err(Reason::NoRuntime)));
+    assert_eq!(seen(&any), ((Ok(Can::Yes), 3), Ok(4)));
+    let command = |apps: &Apps| run(&apps.account, &format!("flatpak install --user -y --noninteractive {SOURCE} {EDITOR}")).status.success();
+    assert_eq!((command(&only), command(&any)), (false, true));
+
+    // Another source has it as well.
+    let (only, any) = (with(" apps-only", true), with("", true));
+    let from = |apps: &Apps, id: &str| {
+        let parts = pull(apps, &asked(apps, id)).unwrap();
+        parts.iter().map(|p| format!("{} {}", p.piece.split('/').nth(1).unwrap(), p.source)).collect::<BTreeSet<_>>()
+    };
+    let platform = |source: &str| ["", ".Extra", ".Locale"].map(|part| format!("org.example.Platform{part} {source}"));
+    let own = ["org.example.Own", "org.example.Own.Extra"].map(|id| format!("{id} {SOURCE}"));
+    assert_eq!(from(&only, "org.example.Own"), own.iter().cloned().chain(platform("other")).collect());
+    assert_eq!(from(&any, "org.example.Own"), own.into_iter().chain(platform(SOURCE)).collect());
+
+    // An app that brings a part which is not its own: neither half takes it.
+    assert_eq!(pull(&only, &asked(&only, "org.example.Taker")), Err((Reason::Failed, None)));
+    let late = with("", true);
+    let parts = pull(&late, &asked(&late, "org.example.Taker")).unwrap();
+    assert!(parts.iter().any(|p| p.piece.contains("/org.example.Shared.Extra/")));
+    order(&late.folders, &format!("{SOURCE} apps-only\n"));
+    assert_eq!(halves::place(&late, &fresh("home"), &parts), Err((Reason::Failed, None)));
+    assert!(installed(&late).is_empty() && installed(&only).is_empty());
+
+    // An app of the other source needs what this one alone has: not even asked.
+    let alone = |apps: &Apps| {
+        let commit = apps.look("org.example.Alone", "other").unwrap().commit;
+        let (parts, asks) = soon(apps, &Ask::Install { id: "org.example.Alone".into(), source: "other".into(), commit });
+        (parts.map(|p| p.len()), asks)
+    };
+    assert_eq!(alone(&only), (Err(Reason::NoRuntime), vec!["".into()]));
+    assert_eq!(alone(&any), (Ok(2), vec![SOURCE.into(), "".into()]));
+
+    // A shared part that the person took from it by hand gets nothing newer
+    // here. The parts of its own apps do.
+    for apps in [&only, &any] {
+        change(apps, &asked(apps, "org.example.Own"));
+        sh(&apps.account, &format!("flatpak install --user -y --noninteractive {SOURCE} runtime/org.example.Only//1"));
+    }
+    publish(&shop.join("repo"), "source shared.sh; shared org.example.Only ''; shared org.example.Own.Extra \"\\n[ExtensionOf]\\nref=app/org.example.Own/$ARCH/stable\\n\"");
+    let newer = |apps: &Apps| {
+        let (apps, shared) = apps.ask_all(&|| {}).unwrap();
+        (apps.len(), shared.into_iter().collect::<BTreeSet<_>>())
+    };
+    assert_eq!(newer(&only), (0, ids(&["org.example.Own.Extra"])));
+    assert_eq!(newer(&any), (0, ids(&["org.example.Only", "org.example.Own.Extra"])));
+    let parts = pull(&only, &Ask::Shared).unwrap();
+    assert_eq!(parts.iter().map(|p| p.piece.split('/').nth(1).unwrap()).collect::<Vec<_>>(), ["org.example.Own.Extra"]);
+}
+
+/// Nor what another source's apps would use, whatever its own app is called:
+/// not beside those that are here, and not before one that comes later. An app
+/// with parts of its own, its translation among them, comes and is updated.
+#[test]
+fn a_source_that_gives_apps_only_gives_nothing_that_others_would_use() {
+    let (shop, other) = (copied(), copied());
+    let script = r#"
+source shared.sh
+part org.example.Own org.example.Own.Extra org.example.Base
+printf '\n[Extension org.example.Own.Locale]\ndirectory=share/locale\nversion=1\nlocale-subset=true\n' >> org.example.Own/metadata
+flatpak build-export repo org.example.Own stable
+shared org.example.Own.Locale "\n[ExtensionOf]\nref=app/org.example.Own/$ARCH/stable\n"
+"#;
+    // An app that is called as the other source's runtime is, with a part that
+    // this one declares and does not bring by itself.
+    publish(&shop.join("repo"), &format!("{PARTS}{script}part org.example.Platform org.example.Platform.Later org.example.Base"));
+    publish(&other.join("repo"), &format!("{PARTS}shared org.example.Base ''"));
+    let (address, others) = (format!("{}/ok", serve(shop.join("repo"))), format!("{}/ok", serve(other.join("repo"))));
+    let with = |words: &str| {
+        let apps = account(&address);
+        order(&apps.folders, &format!("{SOURCE}{words}\nother\n"));
+        keep_source(&apps, &address, &["good"]);
+        sign_in(&apps);
+        add_source(&apps, "other", &others);
+        apps
+    };
+    let odd = |apps: &Apps| pull(apps, &asked(apps, "org.example.Platform"));
+    let editor = |apps: &Apps| {
+        let commit = apps.look(EDITOR, "other").unwrap().commit;
+        pull(apps, &Ask::Install { id: EDITOR.into(), source: "other".into(), commit })
+    };
+    let put = |apps: &Apps, parts: Result<Vec<Part>, halves::Failure>| parts.and_then(|parts| halves::place(apps, &fresh("home"), &parts));
+    let refused = || Err((Reason::Failed, None));
+
+    for words in ["", " apps-only"] {
+        // The other source's app first, then the part; and the other way round.
+        let (one, two) = (with(words), with(words));
+        assert_eq!(put(&one, editor(&one)), Ok(PLACED));
+        assert_eq!(put(&two, odd(&two)), Ok(PLACED), "nothing here would use it yet");
+        let (first, then) = (put(&one, odd(&one)), put(&two, editor(&two)));
+        if words.is_empty() {
+            assert_eq!((first, then), (Ok(PLACED), Ok(PLACED)), "what the rule is for");
+            continue;
+        }
+        assert_eq!((first, then), (refused(), refused()));
+        assert!(!installed(&two).contains(EDITOR) && !installed(&two).contains("org.example.Platform.Locale"));
+        // Once the app that brought it is gone, so is the part.
+        assert_eq!(halves::remove(&two, &fresh("home"), "org.example.Platform", &read(&two, "org.example.Platform")), Ok(GONE));
+        assert_eq!(put(&two, editor(&two)), Ok(PLACED));
+        assert!(!installed(&two).contains("org.example.Platform.Later"));
+
+        // The second half asks it too, of what it is about to put in place.
+        let late = with("");
+        assert_eq!(put(&late, odd(&late)), Ok(PLACED));
+        let parts = editor(&late);
+        order(&late.folders, &format!("{SOURCE} apps-only\n"));
+        assert_eq!(put(&late, parts), refused());
+        assert!(!installed(&late).contains(EDITOR));
+
+        // Both here, by the flatpak command. The other source's app is updated,
+        // until there is a newer one of the part.
+        let both = with("");
+        assert!(put(&both, odd(&both)).and(put(&both, editor(&both))).is_ok());
+        order(&both.folders, &format!("{SOURCE} apps-only\nother\n"));
+        // An app with parts of its own beside all that.
+        for apps in [&one, &both] {
+            assert_eq!(put(apps, pull(apps, &asked(apps, "org.example.Own"))), Ok(PLACED));
+            assert!(installed(apps).is_superset(&ids(&["org.example.Own", "org.example.Own.Extra", "org.example.Own.Locale"])));
+        }
+        let update = |apps: &Apps, id: &str| put(apps, pull(apps, &Ask::Update { id: id.into(), installations: None }));
+        publish(&other.join("repo"), "app org.example.Editor org.example.Platform 2");
+        assert_eq!((update(&one, EDITOR), update(&both, EDITOR)), (Ok(PLACED), Ok(PLACED)));
+        publish(&shop.join("repo"), &format!("{script}part org.example.Platform org.example.Platform.Later org.example.Base"));
+        publish(&other.join("repo"), "app org.example.Editor org.example.Platform 3");
+        for apps in [&one, &both] {
+            let (newer, shared) = apps.ask_all(&|| {}).unwrap();
+            assert!(!shared.iter().any(|id| id == "org.example.Platform.Later") && newer.iter().any(|(id, _)| id == "org.example.Own"), "{newer:?} {shared:?}");
+            assert_eq!(update(apps, "org.example.Own"), Ok(PLACED));
+            assert!(pull(apps, &Ask::Shared).is_ok());
+        }
+        assert_eq!((update(&one, EDITOR), update(&both, EDITOR)), (Ok(PLACED), refused()));
+        sh(&both.account, "flatpak uninstall --user -y --noninteractive org.example.Platform.Later");
+        assert_eq!(update(&both, EDITOR), Ok(PLACED));
+    }
+}
+
+/// A runtime that somebody took by hand from a source that gives apps only: no
+/// app that would run on it is installed. One that is here already is updated
+/// until there is a newer one of the runtime. Removed by hand, with the part
+/// that came with it, they come from the other source.
+#[test]
+fn a_runtime_by_hand_from_a_source_that_gives_apps_only() {
+    let (shop, other) = (copied(), copied());
+    let address = format!("{}/ok", serve(shop.join("repo")));
+    let apps = account(&address);
+    order(&apps.folders, &format!("{SOURCE} apps-only\nother\n"));
+    keep_source(&apps, &address, &["good"]);
+    sign_in(&apps);
+    add_source(&apps, "other", &format!("{}/ok", serve(other.join("repo"))));
+    sh(&apps.account, &format!("flatpak install --user -y --noninteractive {SOURCE} runtime/org.example.Platform//1"));
+    let commit = apps.look(EDITOR, "other").unwrap().commit;
+    assert_eq!(pull(&apps, &Ask::Install { id: EDITOR.into(), source: "other".into(), commit }), Err((Reason::Failed, None)));
+    assert_eq!(pull(&apps, &asked(&apps, EDITOR)), Err((Reason::Failed, None)), "nor an app of its own");
+    sh(&apps.account, &format!("flatpak install --user -y --noninteractive other {EDITOR}"));
+    let update = || pull(&apps, &Ask::Update { id: EDITOR.into(), installations: None }).and_then(|parts| halves::place(&apps, &fresh("home"), &parts));
+    publish(&other.join("repo"), "app org.example.Editor org.example.Platform 2; app org.example.Second org.example.Platform 1");
+    assert_eq!(update(), Ok(PLACED));
+    let commit = apps.look("org.example.Second", "other").unwrap().commit;
+    let second = Ask::Install { id: "org.example.Second".into(), source: "other".into(), commit };
+    assert_eq!(pull(&apps, &second), Err((Reason::Failed, None)), "nor beside one that has it already");
+    publish(&shop.join("repo"), MORE_OF_PLATFORM);
+    publish(&other.join("repo"), "app org.example.Editor org.example.Platform 3");
+    assert_eq!(apps.ask_all(&|| {}).map(|(apps, shared)| (apps.len(), shared)), Ok((1, vec![])));
+    // Each that the journal names.
+    for piece in ["org.example.Platform", "org.example.Platform.Extra"] {
+        assert_eq!(update(), Err((Reason::Failed, None)), "{piece}");
+        sh(&apps.account, &format!("flatpak uninstall --user -y --noninteractive --force-remove runtime/{piece}//1"));
+    }
+    assert_eq!(update(), Ok(PLACED));
+    change(&apps, &second);
+    let shared: BTreeSet<_> = apps.in_account().unwrap().into_iter().map(|i| format!("{} {}", i.piece.id, i.source)).collect();
+    assert!(["org.example.Platform other", "org.example.Platform.Extra other"].iter().all(|i| shared.contains(*i)), "{shared:?}");
+}
+
+/// Publishes a new build of the runtime.
+const MORE_OF_PLATFORM: &str = r#"ostree --repo=repo checkout -U "runtime/org.example.Platform/$ARCH/1" new; echo more > new/files/more; flatpak build-export --runtime --files=files repo new 1"#;
+
+/// What an app runs on never comes from a source that gives apps only, by what
+/// name ever: for an app of its own neither.
+#[test]
+fn a_source_that_gives_apps_only_gives_no_app_its_runtime() {
+    let (shop, other) = (copied(), copied());
+    // By its name the runtime is a part of the shop's own app. One app there
+    // runs on it, and one declares it as an extension.
+    publish(&shop.join("repo"), &format!("{PARTS}app org.example.Own org.example.Own.Base 1\npart org.example.Half org.example.Half.Base"));
+    publish(&shop.join("repo"), "source shared.sh; shared org.example.Own.Base ''");
+    publish(&other.join("repo"), &format!("{PARTS}shared org.example.Half.Base ''\napp org.example.Guest org.example.Half.Base 1"));
+    let (address, others) = (format!("{}/ok", serve(shop.join("repo"))), format!("{}/ok", serve(other.join("repo"))));
+    let with = |words: &str| {
+        let apps = account(&address);
+        order(&apps.folders, &format!("{SOURCE}{words}\nother\n"));
+        keep_source(&apps, &address, &["good"]);
+        sign_in(&apps);
+        add_source(&apps, "other", &others);
+        apps
+    };
+    let own = |apps: &Apps| (apps.look("org.example.Own", SOURCE).unwrap().can, pull(apps, &asked(apps, "org.example.Own")).map(|p| p.len()));
+    let (only, any) = (with(" apps-only"), with(""));
+    assert_eq!(own(&only), (Ok(Can::NoRuntime), Err((Reason::NoRuntime, None))));
+    assert_eq!(own(&any), (Ok(Can::Yes), Ok(2)));
+    // The second half asks it too.
+    let parts = pull(&any, &asked(&any, "org.example.Own")).unwrap();
+    order(&any.folders, &format!("{SOURCE} apps-only\n"));
+    assert_eq!(halves::place(&any, &fresh("home"), &parts), Err((Reason::Failed, None)));
+    assert!(installed(&any).is_empty());
+
+    // As a part of its own app it comes. Then no other app is put on it, though
+    // it is here.
+    let guest = |apps: &Apps| {
+        let commit = apps.look("org.example.Guest", "other").unwrap().commit;
+        pull(apps, &Ask::Install { id: "org.example.Guest".into(), source: "other".into(), commit }).and_then(|parts| halves::place(apps, &fresh("home"), &parts))
+    };
+    change(&only, &asked(&only, "org.example.Half"));
+    assert!(installed(&only).contains("org.example.Half.Base"));
+    assert_eq!(guest(&only), Err((Reason::Failed, None)));
+    // The other way round it stays the other source's.
+    let late = with(" apps-only");
+    assert_eq!(guest(&late), Ok(PLACED));
+    change(&late, &asked(&late, "org.example.Half"));
+    assert_eq!(late.in_account().unwrap().into_iter().find(|i| i.piece.id == "org.example.Half.Base").map(|i| i.source), Some("other".into()));
+}
+
+/// What apps share is updated beside a part that somebody took by hand from a
+/// source that gives apps only: all but the runtime that would bring the newer
+/// one of it.
+#[test]
+fn what_apps_share_is_updated_beside_a_part_by_hand() {
+    for has_it_too in [true, false] {
+        let (shop, other) = (copied(), copied());
+        let without = if has_it_too { "" } else { "ostree --repo=repo refs --delete runtime/org.example.Platform.Later/$ARCH/1\n" };
+        publish(&other.join("repo"), &format!("{PARTS}{without}shared org.example.Base ''"));
+        let address = format!("{}/ok", serve(shop.join("repo")));
+        let apps = account(&address);
+        order(&apps.folders, &format!("{SOURCE} apps-only\nother\n"));
+        keep_source(&apps, &address, &["good"]);
+        sign_in(&apps);
+        add_source(&apps, "other", &format!("{}/ok", serve(other.join("repo"))));
+        sh(&apps.account, &format!("flatpak install --user -y --noninteractive other {EDITOR} runtime/org.example.Base//1; flatpak install --user -y --noninteractive {SOURCE} runtime/org.example.Platform.Later//1"));
+        let newer = || apps.ask_all(&|| {}).unwrap().1.into_iter().collect::<BTreeSet<_>>();
+        let update = || pull(&apps, &Ask::Shared).map(|parts| {
+            assert_eq!(halves::place(&apps, &fresh("home"), &parts), Ok(PLACED));
+            parts.iter().map(|p| p.piece.split('/').nth(1).unwrap().to_string()).collect::<BTreeSet<_>>()
+        });
+        let publish_both = || publish(&other.join("repo"), &format!("rm -rf new\n{MORE_OF_PLATFORM}\nsource shared.sh; shared org.example.Base ''"));
+        // Nothing newer of the part: nothing is in the way.
+        publish_both();
+        let both = ids(&["org.example.Base", "org.example.Platform"]);
+        assert_eq!((newer(), update()), (both.clone(), Ok(both.clone())));
+        publish(&shop.join("repo"), "source $BASE/app.sh; mkdir -p l/files; date +%N > l/files/x; printf '[Runtime]\\nname=org.example.Platform.Later\\n\\n[ExtensionOf]\\nref=runtime/org.example.Platform/%s/1\\n' $ARCH > l/metadata; flatpak build-export --runtime --files=files repo l 1");
+        publish_both();
+        let these = if has_it_too { ids(&["org.example.Base"]) } else { both.clone() };
+        assert_eq!((newer(), update()), (these.clone(), Ok(these)), "{has_it_too}");
+        // Removed by hand, as the journal says.
+        sh(&apps.account, "flatpak uninstall --user -y --noninteractive runtime/org.example.Platform.Later//1");
+        publish_both();
+        assert_eq!((newer(), update()), (both.clone(), Ok(both)));
+    }
+}
+
+/// A source that the image prefers has the same app, a newer one: what is
+/// installed stays with the source it came from.
+#[test]
+fn an_installed_app_stays_with_its_source() {
+    let (one, two) = (copied(), copied());
+    let apps = account(&format!("{}/ok", serve(one.join("repo"))));
+    change(&apps, &asked(&apps, EDITOR));
+    publish(&two.join("repo"), "app org.example.Editor org.example.Platform 9");
+    add_source(&apps, "first", &format!("{}/ok", serve(two.join("repo"))));
+    order(&apps.folders, &format!("rouge\nfirst\n{SOURCE}\n"));
+    let names = || apps.list().unwrap().sources.into_iter().map(|s| s.name).collect::<Vec<_>>();
+    assert_eq!(names(), ["first", SOURCE]);
+    for source in ["first", SOURCE] {
+        apps.refresh(source, &|_| {}).unwrap();
+    }
+    let app = || apps.list().unwrap().apps.remove(0);
+    let had = app();
+    assert_eq!((had.source.as_str(), had.update), (SOURCE, Ok(false)), "another source's build is no update");
+    let update = Ask::Update { id: EDITOR.into(), installations: None };
+    assert_eq!(soon(&apps, &update), (Ok(vec![]), vec![]));
+    let first = apps.look(EDITOR, "first").unwrap();
+    assert_eq!(first.can, Ok(Can::OtherSource));
+    assert_eq!(apps.may(&Ask::Install { id: EDITOR.into(), source: "first".into(), commit: first.commit.clone() }).err(), Some(Reason::OtherSource));
+
+    publish(&one.join("repo"), "app org.example.Editor org.example.Platform 2");
+    let parts = pull(&apps, &update).unwrap();
+    assert!(parts.iter().all(|p| p.source == SOURCE), "{parts:?}");
+    // The second half takes it from nowhere else than the first half said.
+    let elsewhere: Vec<Part> = parts.iter().cloned().map(|p| Part { source: "first".into(), ..p }).collect();
+    assert_eq!(halves::place(&apps, &fresh("home"), &elsewhere), Err((Reason::Changed, None)));
+    assert_eq!(app().commit, had.commit);
+    assert_eq!(halves::place(&apps, &fresh("home"), &parts), Ok(PLACED));
+    let has = app();
+    assert_eq!((has.source.as_str(), has.commit != had.commit && has.commit != first.commit), (SOURCE, true));
+
+    // Its own is switched off: no update, from the other one neither.
+    publish(&one.join("repo"), "app org.example.Editor org.example.Platform 3");
+    sh(&apps.account, &format!("flatpak remote-modify --user --disable {SOURCE}"));
+    assert_eq!((app().update, apps.ask_all(&|| {})), (Err("source-off"), Ok((vec![], vec![]))));
+    assert_eq!((apps.may(&update).err(), pull(&apps, &update)), (Some(Reason::SourceOff), Err((Reason::SourceOff, None))));
+    assert_eq!(apps.look(EDITOR, "first").unwrap().can, Ok(Can::OtherSource));
+    assert_eq!((app().source, app().commit), (has.source, has.commit));
 }
 
 /// The app's own source answers and has no runtime; others are asked for it,
@@ -793,7 +1470,7 @@ fn a_source_without_a_catalogue() {
 fn call(service: &Arc<Service>, message: &str) -> Vec<(Value, Duration)> {
     let (mut ours, mut theirs) = UnixStream::pair().unwrap();
     let service = service.clone();
-    std::thread::spawn(move || service.answer(&mut theirs));
+    std::thread::spawn(move || service.answer(&mut theirs, Who::Person));
     let _ = ours.write_all(message.as_bytes()).and_then(|()| ours.write_all(b"\0"));
     let (mut answers, mut before) = (Vec::new(), Instant::now());
     let mut reader = BufReader::new(ours);
@@ -809,6 +1486,355 @@ fn call(service: &Arc<Service>, message: &str) -> Vec<(Value, Duration)> {
     }
 }
 
+/// A caller that takes its answers one at a time.
+struct Slow(BufReader<UnixStream>);
+
+impl Slow {
+    fn call(service: &Arc<Service>, who: Who, message: &str) -> Slow {
+        let (mut ours, mut theirs) = UnixStream::pair().unwrap();
+        let service = service.clone();
+        std::thread::spawn(move || service.admit(&mut theirs, who));
+        let _ = ours.write_all(message.as_bytes()).and_then(|()| ours.write_all(b"\0"));
+        Slow(BufReader::new(ours))
+    }
+
+    /// None: closed.
+    fn next(&mut self) -> Option<Value> {
+        let mut piece = Vec::new();
+        self.0.read_until(0, &mut piece).ok().filter(|n| *n > 0)?;
+        // One that was cut short is no answer.
+        (piece.pop() == Some(0)).then(|| serde_json::from_slice(&piece).unwrap())
+    }
+
+    fn rest(mut self) -> Vec<Value> {
+        std::iter::from_fn(|| self.next()).collect()
+    }
+}
+
+/// Puts a catalogue of the source in place as Flatpak does, and notes that it was
+/// fetched. Its two marks.
+fn put_catalogue(apps: &Apps, name: &str, files: &[(&str, &[u8])]) -> (String, String) {
+    let known = sources::of_image(&apps.folders).into_iter().find(|s| s.name == SOURCE).unwrap();
+    let look = || changed::look(&apps.account, &apps.state, std::slice::from_ref(&known)).sources.pop().unwrap();
+    let before = look().mark;
+    let dir = apps.account.join("appstream").join(SOURCE).join(arch());
+    for (file, bytes) in files {
+        let file = dir.join(name).join(file);
+        std::fs::create_dir_all(file.parent().unwrap()).unwrap();
+        std::fs::write(file, bytes).unwrap();
+    }
+    let _ = std::fs::remove_file(dir.join("active"));
+    std::os::unix::fs::symlink(name, dir.join("active")).unwrap();
+    changed::fetched(&apps.account, &apps.state, &known, before);
+    let seen = look();
+    (seen.mark.unwrap(), seen.catalogue.unwrap().mark)
+}
+
+fn asks_text(source: &str, marks: &(String, String)) -> String {
+    json!({"method": "com.rougeos.Apps.Text", "parameters": {"source": source, "source_mark": marks.0, "catalogue_mark": marks.1}, "more": true}).to_string()
+}
+
+fn asks_icons(size: u32, marks: &(String, String), names: &[&str]) -> String {
+    let catalogue = json!({"source": SOURCE, "source_mark": marks.0, "catalogue_mark": marks.1, "names": names});
+    json!({"method": "com.rougeos.Apps.Art", "parameters": {"size": size, "catalogue": catalogue}, "more": true}).to_string()
+}
+
+fn ends(word: &str) -> Value {
+    json!({"parameters": {"end": word}})
+}
+
+fn fails(reason: &str) -> Value {
+    json!({"error": format!("com.rougeos.Apps.{reason}"), "parameters": {}})
+}
+
+fn picture(item: usize, there: Option<(&str, &[u8])>) -> Value {
+    let picture = match there {
+        Some((kind, bytes)) => json!({"item": item, "kind": kind, "bytes": crate::flatpak::base64(bytes)}),
+        None => json!({"item": item, "bytes_missing": "unavailable"}),
+    };
+    json!({"parameters": {"picture": picture}, "continues": true})
+}
+
+const TEXT: &str = "appstream.xml.gz";
+
+/// Bytes that no two parts have alike.
+fn noise(size: usize) -> Vec<u8> {
+    (0..size as u32).map(|i| (i.wrapping_mul(2_654_435_761) >> 13) as u8).collect()
+}
+
+#[test]
+fn a_catalogues_text_comes_in_parts() {
+    let apps = account("http://127.0.0.1:1/x");
+    let text = noise((1 << 20) + 5);
+    let marks = put_catalogue(&apps, "one", &[(TEXT, &text)]);
+    let service = service(apps.clone(), 1000, 1000);
+    let of = |message: &str| Slow::call(&service, Who::Software, message).rest();
+    let part = |bytes: &[u8]| json!({"parameters": {"size": text.len(), "bytes": crate::flatpak::base64(bytes)}, "continues": true});
+    let half = 512 << 10;
+    assert!(of(&asks_text(SOURCE, &marks)) == [part(&text[..half]), part(&text[half..2 * half]), part(&text[2 * half..]), ends("done")]);
+
+    // Not this one, or of a source as it was before.
+    for other in [("0".repeat(32), marks.1.clone()), (marks.0.clone(), "0".repeat(32)), (marks.1.clone(), marks.0.clone()), Default::default()] {
+        assert_eq!(of(&asks_text(SOURCE, &other)), [ends("changed")]);
+    }
+    assert_eq!(of(&asks_text("elsewhere", &marks)), [fails("UnknownSource")]);
+    assert_eq!(of(&asks_text(SOURCE, &marks).replace(r#""more":true"#, r#""more":false"#)), [fails("BadRequest")]);
+    // Nobody is known to have supplied it.
+    let notes = apps.state.join("catalogues");
+    std::fs::rename(&notes, apps.state.join("aside")).unwrap();
+    assert_eq!(of(&asks_text(SOURCE, &marks)), [ends("changed")]);
+    std::fs::rename(apps.state.join("aside"), &notes).unwrap();
+
+    // What stands in its place is not read: nothing, nothing in it, too much, a
+    // link to a file that is right, a folder, and a pipe that nobody writes to.
+    let file = apps.account.join("appstream").join(SOURCE).join(arch()).join("one").join(TEXT);
+    let aside = file.with_file_name("aside");
+    std::fs::rename(&file, &aside).unwrap();
+    for put in ["true", ": > F", "truncate -s 16777217 F", "ln -s aside F", "ln -s \"$PWD/aside\" F", "mkdir F", "mkfifo F"] {
+        sh(file.parent().unwrap(), &format!("rm -rf F; {put}").replace('F', TEXT));
+        assert_eq!(of(&asks_text(SOURCE, &marks)), [fails("Failed")], "{put}");
+    }
+    sh(file.parent().unwrap(), &format!("rm {TEXT}; mv aside {TEXT}"));
+    assert_eq!(of(&asks_text(SOURCE, &marks)).last(), Some(&ends("done")));
+    // The folder itself is a link: it is no catalogue.
+    let dir = file.parent().unwrap();
+    std::fs::rename(dir, dir.with_file_name("two")).unwrap();
+    std::os::unix::fs::symlink("two", dir).unwrap();
+    assert_eq!(of(&asks_text(SOURCE, &marks)), [ends("changed")]);
+}
+
+#[test]
+fn a_catalogue_that_is_replaced_ends_the_answer() {
+    let apps = account("http://127.0.0.1:1/x");
+    // More than waits between the two ends.
+    let (text, icon) = (noise(4 << 20), noise(400_000));
+    let files: Vec<(String, &[u8])> = (0..24).map(|i| (format!("icons/64x64/{i}.png"), &icon[..])).chain([(TEXT.to_string(), &text[..])]).collect();
+    let files: Vec<(&str, &[u8])> = files.iter().map(|(name, bytes)| (name.as_str(), *bytes)).collect();
+    let service = service(apps.clone(), 1000, 1000);
+    let names: Vec<String> = (0..24).map(|i| format!("{i}.png")).collect();
+    let names: Vec<&str> = names.iter().map(String::as_str).collect();
+    for (n, gone) in [false, true].into_iter().enumerate() {
+        let (was, next) = (format!("a{n}"), format!("b{n}"));
+        let marks = put_catalogue(&apps, &was, &files);
+        let mut calls = [asks_text(SOURCE, &marks), asks_icons(64, &marks, &names)].map(|m| Slow::call(&service, Who::Software, &m));
+        for call in &mut calls {
+            assert_eq!(call.next().unwrap()["continues"], true);
+        }
+        let now = put_catalogue(&apps, &next, &files);
+        assert_ne!(now, marks);
+        if gone {
+            std::fs::remove_dir_all(apps.account.join("appstream").join(SOURCE).join(arch()).join(&was)).unwrap();
+        }
+        for call in calls {
+            let rest = call.rest();
+            assert!(rest.len() > 1 && rest[..rest.len() - 1].iter().all(|a| a["continues"] == true), "{}", rest.len());
+            assert_eq!(rest.last(), Some(&ends("changed")), "gone: {gone}");
+        }
+        assert_eq!(Slow::call(&service, Who::Software, &asks_icons(64, &marks, &["0.png"])).rest(), [ends("changed")]);
+        assert_eq!(Slow::call(&service, Who::Software, &asks_icons(64, &now, &["0.png"])).rest(), [picture(0, Some(("png", &icon))), ends("done")]);
+    }
+}
+
+// Names are a stranger's: one that is no file of that folder is one picture that is
+// not there, and the others are.
+#[test]
+fn a_picture_that_is_not_there_is_one() {
+    let apps = account("http://127.0.0.1:1/x");
+    let largest = noise(512 << 10);
+    let marks = put_catalogue(
+        &apps,
+        "one",
+        &[
+            (TEXT, b"x"), ("secret.png", b"no"), ("icons/secret.png", b"no"), ("icons/128x128/a.png", b"a, large"), ("icons/128x128/only.png", b"no"), ("icons/64x64/a.png", b"a"),
+            ("icons/64x64/ .png", b"space"), ("icons/64x64/largest.png", &largest), ("icons/64x64/over.png", &noise((512 << 10) + 1)), ("icons/64x64/empty.png", b""),
+            ("icons/64x64/a.svg", b"no"), ("icons/64x64/below/b.png", b"no"),
+        ],
+    );
+    let dir = apps.account.join("appstream").join(SOURCE).join(arch()).join("one/icons/64x64");
+    sh(&dir, "ln -s a.png link.png; ln -s \"$PWD/a.png\" far.png; mkdir folder.png; mkfifo pipe.png");
+    let service = service(apps.clone(), 1000, 1000);
+    let absolute = dir.join("a.png").display().to_string();
+    let names = [
+        "a.png", "only.png", "../secret.png", "../../secret.png", "../64x64/a.png", "below/b.png", "./a.png", &absolute, "link.png", "far.png", "folder.png", "pipe.png",
+        "over.png", "empty.png", "a.svg", "", ".", "..", "a.png\0", "a.png/", "largest.png", " .png", "a.png",
+    ];
+    let there = |name: &str| match name {
+        "a.png" => Some(("png", &b"a"[..])),
+        " .png" => Some(("png", &b"space"[..])),
+        "largest.png" => Some(("png", &largest[..])),
+        _ => None,
+    };
+    let mut right: Vec<Value> = names.iter().enumerate().map(|(i, name)| picture(i, there(name))).collect();
+    right.push(ends("done"));
+    let given = Slow::call(&service, Who::Software, &asks_icons(64, &marks, &names)).rest();
+    for (given, right) in given.iter().zip(&right) {
+        assert!(given == right, "{:.200} is not {:.200}", given.to_string(), right.to_string());
+    }
+    assert_eq!(given.len(), right.len());
+    assert_eq!(Slow::call(&service, Who::Person, &asks_icons(128, &marks, &["a.png"])).rest(), [picture(0, Some(("png", b"a, large"))), ends("done")]);
+    // One of the folders is a link.
+    sh(&dir, "cd ..; mv 128x128 aside; ln -s aside 128x128");
+    assert_eq!(Slow::call(&service, Who::Software, &asks_icons(128, &marks, &["a.png"])).rest(), [picture(0, None), ends("done")]);
+}
+
+// Out of the very build that is asked for, while it is the installed one.
+#[test]
+fn an_installed_apps_icon() {
+    let apps = Apps { image: fresh("image"), ..account("http://127.0.0.1:1/x") };
+    let commit = |c: &str| c.repeat(64);
+    let put = |installation: &Path, id: &str, c: &str, is_active: bool, files: &[(&str, &str)]| {
+        let branch = installation.join("app").join(id).join(arch()).join("stable");
+        let build = branch.join(commit(c));
+        std::fs::create_dir_all(&build).unwrap();
+        for (file, text) in files {
+            let file = build.join(file.replace("ID", id));
+            std::fs::create_dir_all(file.parent().unwrap()).unwrap();
+            std::fs::write(file, text).unwrap();
+        }
+        if is_active {
+            let _ = std::fs::remove_file(branch.join("active"));
+            std::os::unix::fs::symlink(commit(c), branch.join("active")).unwrap();
+            let _ = std::fs::remove_file(branch.join("../../current"));
+            std::os::unix::fs::symlink(format!("{}/stable", arch()), branch.join("../../current")).unwrap();
+        }
+    };
+    let (own, shown, drawn) = ("files/share/app-info/icons/flatpak/64x64/ID.png", "export/share/icons/hicolor/64x64/apps/ID.png", "export/share/icons/hicolor/scalable/apps/ID.svg");
+    put(&apps.account, "org.example.All", "a", true, &[(own, "own"), (shown, "shown"), (drawn, "drawn")]);
+    put(&apps.account, "org.example.Shown", "b", true, &[(shown, "shown"), (drawn, "drawn")]);
+    put(&apps.account, "org.example.Drawn", "c", true, &[(drawn, "drawn"), (&own.replace("64", "128"), "large")]);
+    put(&apps.account, "org.example.None", "d", true, &[]);
+    put(&apps.account, "org.example.Old", "e", false, &[(shown, "old")]);
+    put(&apps.account, "org.example.Old", "f", true, &[(shown, "new")]);
+    put(&apps.image, "com.rougeos.Files", "a", true, &[(shown, "ours")]);
+    put(&apps.account, "org.example.Link", "a", true, &[(drawn, "drawn"), ("secret", "no")]);
+    let link = apps.account.join("app/org.example.Link").join(arch()).join("stable").join(commit("a")).join(shown.replace("ID", "org.example.Link"));
+    std::fs::create_dir_all(link.parent().unwrap()).unwrap();
+    std::os::unix::fs::symlink("../../../../../../secret", &link).unwrap();
+
+    let service = service(apps.clone(), 1000, 1000);
+    let asks = |size: u32, all: &[(&str, &str, &str)]| {
+        let all: Vec<Value> = all.iter().map(|(id, place, c)| json!({"id": id, "place": place, "commit": commit(c)})).collect();
+        Slow::call(&service, Who::Software, &json!({"method": "com.rougeos.Apps.Art", "parameters": {"size": size, "installed": all}, "more": true}).to_string()).rest()
+    };
+    let rows = [
+        (("org.example.All", "account", "a"), Some(("png", "own"))),
+        (("org.example.Shown", "account", "b"), Some(("png", "shown"))),
+        (("org.example.Drawn", "account", "c"), Some(("svg", "drawn"))),
+        (("org.example.None", "account", "d"), None),
+        (("org.example.Old", "account", "e"), None),
+        (("org.example.Old", "account", "f"), Some(("png", "new"))),
+        (("com.rougeos.Files", "image", "a"), Some(("png", "ours"))),
+        (("com.rougeos.Files", "account", "a"), None),
+        (("org.example.All", "image", "a"), None),
+        (("org.example.All", "account", "b"), None),
+        (("org.example.Gone", "account", "a"), None),
+        (("org.example.Link", "account", "a"), Some(("svg", "drawn"))),
+    ];
+    let mut right: Vec<Value> = rows.iter().enumerate().map(|(i, (_, there))| picture(i, there.map(|(kind, text)| (kind, text.as_bytes())))).collect();
+    right.push(ends("done"));
+    assert_eq!(asks(64, &rows.map(|(asked, _)| asked)), right);
+    assert_eq!(asks(128, &[("org.example.Drawn", "account", "c"), ("org.example.Shown", "account", "b")]), [picture(0, Some(("png", b"large"))), picture(1, Some(("svg", b"drawn"))), ends("done")]);
+}
+
+#[test]
+fn software_may_only_read() {
+    let service = service(account("http://127.0.0.1:1/x"), 10_000, 10_000);
+    let of = |who, method: &str, parameters: Value| Slow::call(&service, who, &json!({"method": format!("com.rougeos.Apps.{method}"), "parameters": parameters}).to_string()).rest();
+    let id = "org.example.Editor";
+    for (method, parameters) in [
+        ("Look", json!({"id": id, "source": SOURCE})), ("Access", json!({"id": id})), ("About", json!({"id": id})), ("Refresh", json!({"source": SOURCE})),
+        ("Install", json!({"id": id, "source": SOURCE, "commit": "0f".repeat(32)})), ("Update", json!({"id": id})), ("UpdateAll", json!({})),
+        ("Remove", json!({"id": id, "installations": ["1f-2"]})), ("Cancel", json!({"job": "1-1"})), ("Settings", json!({})), ("SetUpdates", json!({"on": true})),
+    ] {
+        assert_eq!(of(Who::Software, method, parameters), [fails("NotAllowed")], "{method}");
+    }
+    let marks = |mut answers: Vec<Value>| answers.pop().map(|a| a["parameters"]["sources_mark"].clone());
+    for method in ["List", "Watch"] {
+        let theirs = marks(of(Who::Person, method, json!({})));
+        assert!(theirs.as_ref().is_some_and(|m| m.is_string()), "{method}");
+        assert_eq!(marks(of(Who::Software, method, json!({}))), theirs, "{method}");
+    }
+    assert_eq!(of(Who::Software, "Nothing", json!({}))[0]["error"], "org.varlink.service.MethodNotFound");
+}
+
+#[test]
+fn a_caller_that_stops_reading_costs_only_itself() {
+    let apps = account("http://127.0.0.1:1/x");
+    let icon = noise(500_000);
+    let marks = put_catalogue(&apps, "one", &[(TEXT, &noise(8 << 20)), ("icons/64x64/a.png", &icon), ("icons/64x64/b.png", b"b")]);
+    let mut service = service(apps.clone(), 1000, 1000);
+    let s = Duration::from_millis;
+    Arc::get_mut(&mut service).unwrap().times = crate::catalogue::Times { part: s(5000), text: s(8000), art: s(8000) };
+    let (text, list, one) = (asks_text(SOURCE, &marks), asks_icons(64, &marks, &["a.png"; 24]), asks_icons(64, &marks, &["b.png"]));
+
+    // One text and three lists that nobody reads: the next is told so, and one
+    // picture does not wait for them, nor do the person's own calls.
+    let start = Instant::now();
+    let mut open: Vec<Slow> = [&text, &list, &list, &list].map(|m| Slow::call(&service, Who::Software, m)).into();
+    for call in &mut open {
+        assert_eq!(call.next().unwrap()["continues"], true);
+    }
+    for message in [&text, &list] {
+        assert_eq!(Slow::call(&service, Who::Software, message).rest(), [fails("Busy")]);
+    }
+    assert_eq!(Slow::call(&service, Who::Software, &one).rest().last(), Some(&ends("done")));
+    assert_eq!(Slow::call(&service, Who::Person, &text).rest().last(), Some(&ends("done")));
+    // None of them waited for one that stands, which takes the whole time of a part.
+    assert!(start.elapsed() < s(4000), "{:?}", start.elapsed());
+    // Each is closed after its time, without an end, and its place is free.
+    std::thread::sleep(s(6000));
+    for call in open {
+        assert!(call.rest().iter().all(|a| a["continues"] == true));
+    }
+    assert_eq!(Slow::call(&service, Who::Software, &text).rest().last(), Some(&ends("done")));
+
+    // One that takes each part in time, and not all of them.
+    let (mut slow, start) = (Slow::call(&service, Who::Software, &text), Instant::now());
+    let mut last = None;
+    while let Some(answer) = slow.next() {
+        last = Some(answer);
+        std::thread::sleep(s(1000));
+    }
+    assert_eq!(last.unwrap()["continues"], true);
+    assert!(start.elapsed() > s(7500), "{:?}", start.elapsed());
+
+    // One that leaves lets go at once.
+    let mut left = Slow::call(&service, Who::Software, &text);
+    left.next().unwrap();
+    drop(left);
+    let start = Instant::now();
+    while Slow::call(&service, Who::Software, &text).next() == Some(fails("Busy")) {
+        assert!(start.elapsed() < s(3000));
+        std::thread::sleep(s(20));
+    }
+}
+
+// Those that say nothing count too: they never take the person's places.
+#[test]
+fn software_has_eight_calls() {
+    let service = service(account("http://127.0.0.1:1/x"), 10_000, 10_000);
+    let silent = |who| {
+        let (ours, mut theirs) = UnixStream::pair().unwrap();
+        let service = service.clone();
+        std::thread::spawn(move || service.admit(&mut theirs, who));
+        ours
+    };
+    let open: Vec<UnixStream> = (0..8).map(|_| silent(Who::Software)).collect();
+    std::thread::sleep(Duration::from_millis(200));
+    let watch = r#"{"method":"com.rougeos.Apps.Watch"}"#;
+    assert_eq!(Slow(BufReader::new(silent(Who::Software))).rest(), [fails("Busy")]);
+    assert_eq!(Slow::call(&service, Who::Person, watch).rest().len(), 1);
+    drop(open);
+    std::thread::sleep(Duration::from_millis(200));
+    assert_eq!(Slow::call(&service, Who::Software, watch).rest().len(), 1);
+    // Two that watch.
+    let more = r#"{"method":"com.rougeos.Apps.Watch","more":true}"#;
+    let mut watching: Vec<Slow> = (0..2).map(|_| Slow::call(&service, Who::Software, more)).collect();
+    assert!(watching.iter_mut().all(|w| w.next().is_some()));
+    assert_eq!(Slow::call(&service, Who::Software, watch).rest(), [fails("Busy")]);
+    assert_eq!(Slow::call(&service, Who::Person, watch).rest().len(), 1);
+}
+
 /// Its limits in milliseconds: a call's, and a refresh's without a word.
 fn service(apps: Apps, one: u64, silence: u64) -> Arc<Service> {
     let limits = |silence, total| Limits { silence: Duration::from_millis(silence), total: Duration::from_millis(total) };
@@ -816,7 +1842,7 @@ fn service(apps: Apps, one: u64, silence: u64) -> Arc<Service> {
     let none = root().join("none");
     let halves = Halves { pull: none.join("pull"), place: none.join("place"), limits: limits(silence, 60_000), place_time: Duration::from_secs(60) };
     let jobs = Arc::new(Jobs::new(worker.clone(), halves, none.join("bus"), fresh("state")));
-    Arc::new(Service { worker, refreshes: Arc::new(Refreshes::default()), jobs, watches: AtomicUsize::new(0), marks: Marks::new(Box::new(|| Ok("m".into())), Duration::ZERO), sources: Marks::new(Box::new(|| Ok("s".into())), Duration::ZERO), uid: 0, repeat: Duration::from_millis(200) })
+    Arc::new(Service { worker, refreshes: Arc::new(Refreshes::default()), jobs, watches: AtomicUsize::new(0), marks: Marks::new(Box::new(|| Ok("m".into())), Duration::ZERO), sources: Marks::new(Box::new(|| Ok("s".into())), Duration::ZERO), uid: 0, repeat: Duration::from_millis(200), times: crate::catalogue::TIMES, callers: Callers::by(root().join("none/software"), root().join("none/reserved-ids")) })
 }
 
 const REFRESH: &str = r#"{"method":"com.rougeos.Apps.Refresh","parameters":{"source":"shop"},"more":true}"#;
@@ -941,7 +1967,7 @@ fn a_refresh_outlives_its_caller() {
         // Saying that no more will be sent is not leaving.
         ours.shutdown(std::net::Shutdown::Write).unwrap();
         let mine = service.clone();
-        let serving = std::thread::spawn(move || mine.answer(&mut theirs));
+        let serving = std::thread::spawn(move || mine.answer(&mut theirs, Who::Person));
         std::thread::sleep(Duration::from_millis(1500));
         assert!(!serving.is_finished());
         drop(ours);
@@ -1264,6 +2290,10 @@ fn an_id_of_the_systems_is_taken_from_no_source() {
     assert_eq!(apps.may(&ask("com.rougeos.Fake")), Err(Reason::Reserved), "an image without the list");
     std::fs::write(&apps.reserved, "rouge-reserved-ids 1\norg.example\n").unwrap();
     assert_eq!((apps.may(&ask(EDITOR)), apps.look(EDITOR, SOURCE).unwrap().can), (Err(Reason::Reserved), Ok(Can::Reserved)));
+    // Nor from one whose apps the image confirms.
+    order(&apps.folders, &format!("{SOURCE} confirmed\n"));
+    std::fs::write(&apps.reserved, "rouge-reserved-ids 1\ncom.rougeos\n").unwrap();
+    assert_eq!((apps.may(&ask("com.rougeos.Fake")), apps.look("com.rougeos.Fake", SOURCE).unwrap().can), (Err(Reason::Reserved), Ok(Can::Reserved)));
     std::fs::write(&apps.reserved, "nonsense").unwrap();
     assert_eq!((apps.may(&ask(EDITOR)), apps.look(EDITOR, SOURCE).unwrap().can), (Err(Reason::Failed), Err("not-known")));
     assert_eq!(apps.may(&Ask::Install { id: EDITOR.into(), source: "other".into(), commit: "0f".repeat(32) }), Err(Reason::UnknownSource));
@@ -1513,7 +2543,7 @@ fn what_is_an_apps_alone_goes_with_its_last_copy() {
 
 #[test]
 fn a_first_half_is_held_to_what_it_was_asked_for() {
-    let sources = [Source { name: SOURCE.into(), title: "The Shop".into(), our_url: None }];
+    let sources = [Source { name: SOURCE.into(), title: "The Shop".into(), is_ours: false, is_confirmed: false, is_apps_only: false, kept: None }];
     let commit = "0f".repeat(32);
     let one = |piece: &str| Part { source: SOURCE.into(), piece: piece.into(), commit: commit.clone(), paths: vec![], is_update: true, is_vital: true };
     let (a, beta, b, runtime) = (one("app/org.example.A/x/stable"), one("app/org.example.A/x/beta"), one("app/org.example.B/x/stable"), one("runtime/org.example.P/x/1"));
@@ -1714,7 +2744,9 @@ fn played_sharing(state: PathBuf, newer: &[&str], shared: &[&str], kept: Duratio
     });
     let limit = Limits { silence: Duration::from_secs(20), total: Duration::from_secs(60) };
     let mut apps = Apps::of_account(root().join("none"), &root().join("none"));
-    apps.folders = Folders { ours: root().join("none"), others: fresh("others"), confirmed: root().join("none"), ceiling: root().join("none") };
+    let others = fresh("others");
+    apps.folders = Folders { order: others.join("order"), others, ..Folders::of(&root().join("none")) };
+    std::fs::write(&apps.folders.order, "rouge-sources 1\n").unwrap();
     for name in [SOURCE, OTHER] {
         std::fs::write(apps.folders.others.join(format!("{name}.flatpakrepo")), "[Flatpak Repo]\n").unwrap();
     }
@@ -2293,7 +3325,7 @@ fn a_watch_hears_of_a_change() {
     let service = service(apps, 5000, 5000);
     let (mut ours, mut theirs) = UnixStream::pair().unwrap();
     let its = service.clone();
-    let ended = std::thread::spawn(move || its.answer(&mut theirs));
+    let ended = std::thread::spawn(move || its.answer(&mut theirs, Who::Person));
     ours.write_all(b"{\"method\":\"com.rougeos.Apps.Watch\",\"more\":true}\0").unwrap();
     // A change that is never told ends the test.
     ours.set_read_timeout(Some(Duration::from_secs(10))).unwrap();
@@ -2523,7 +3555,7 @@ fn a_change_is_finished_with_nobody_reading_the_log() {
     // On this thread: a panic here ends the program, as it does the service.
     let (mut ours, mut theirs) = UnixStream::pair().unwrap();
     ours.write_all(format!("{call}\0").as_bytes()).unwrap();
-    service.answer(&mut theirs);
+    service.answer(&mut theirs, Who::Person);
     drop(theirs);
     let mut answer = Vec::new();
     ours.read_to_end(&mut answer).unwrap();
@@ -2547,7 +3579,7 @@ fn a_watch_hears_of_another_mark() {
     let (mut ours, mut theirs) = UnixStream::pair().unwrap();
     let ended = std::thread::spawn({
         let service = service.clone();
-        move || service.answer(&mut theirs)
+        move || service.answer(&mut theirs, Who::Person)
     });
     ours.write_all(b"{\"method\":\"com.rougeos.Apps.Watch\",\"more\":true}\0").unwrap();
     ours.set_read_timeout(Some(Duration::from_secs(10))).unwrap();
@@ -2783,7 +3815,7 @@ fn a_watch_tells_of_the_sources() {
     let (mut ours, mut theirs) = UnixStream::pair().unwrap();
     let ended = std::thread::spawn({
         let service = service.clone();
-        move || service.answer(&mut theirs)
+        move || service.answer(&mut theirs, Who::Person)
     });
     ours.write_all(b"{\"method\":\"com.rougeos.Apps.Watch\",\"more\":true}\0").unwrap();
     ours.set_read_timeout(Some(Duration::from_secs(10))).unwrap();

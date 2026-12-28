@@ -24,6 +24,8 @@
 //!   shape commit | second | destroy | flood N    commit the surface; a second shape object; destroy it;
 //!                                                N set_corner_radius(N % 33) without a commit
 //!   fullscreen on|off                            set_fullscreen / unset_fullscreen; answers "configures N"
+//!   minimize                                     set_minimized
+//!   can-minimize                                 "can C": whether the last wm_capabilities had it
 //!   states                                       the last configure: "states max M full F size W H"
 //!   resizing                                     "resizing R": whether the last toplevel configure said so
 //!   suspended                                    "suspended S": the same of that state
@@ -259,6 +261,11 @@
 //!   awake-ask ID [N]                             rouge_awake_v1: N more objects (1 if not said) that say
 //!                                                this app asks
 //!   awake-ask-drop N                             the Nth of them there is, from 0, destroyed
+//!   toplevel ... menus=SERVICE,PATH              the address of its menus, given before it is a window
+//!   app-menus give SERVICE PATH [extra]          org_kde_kwin_appmenu: one more object that gives the
+//!                                                window's surface this address (extra: the newest of the
+//!                                                extra windows')
+//!   app-menus set N SERVICE PATH | drop N        the Nth object there is, from 0: another address; its release
 //!   material state                               rouge_material_v1's manager bound (once): "drawn D", the
 //!                                                last state told (or "drawn none")
 //!   material version N                           bind the manager up to version N from here on (1 if not said)
@@ -466,6 +473,22 @@ mod awake_proto {
 }
 use awake_proto::{rouge_awake_ask_v1::RougeAwakeAskV1, rouge_awake_manager_v1::RougeAwakeManagerV1};
 
+#[allow(non_upper_case_globals, non_camel_case_types, dead_code, unused_imports, clippy::all)]
+mod menus_proto {
+    use wayland_client;
+    use wayland_client::protocol::*;
+    pub mod __interfaces {
+        use wayland_client::backend as wayland_backend;
+        use wayland_client::protocol::__interfaces::*;
+        wayland_scanner::generate_interfaces!("protocols/kde-appmenu.xml");
+    }
+    use self::__interfaces::*;
+    wayland_scanner::generate_client_code!("protocols/kde-appmenu.xml");
+}
+use menus_proto::{org_kde_kwin_appmenu::OrgKdeKwinAppmenu, org_kde_kwin_appmenu_manager::OrgKdeKwinAppmenuManager};
+
+const _MENUS_PROTOCOL: &[u8] = include_bytes!("../protocols/kde-appmenu.xml");
+
 const _AWAKE_PROTOCOL: &[u8] = include_bytes!("../protocols/rouge-awake-v1.xml");
 
 const _EXIT_PROTOCOL: &[u8] = include_bytes!("../protocols/rouge-popup-exit-v1.xml");
@@ -578,6 +601,7 @@ struct State {
     last_states: (bool, bool),
     is_resizing: bool,
     is_suspended: bool,
+    can_minimize: bool,
     layers_closed: u32,
     /// A cursor of our own (`cursor`), set at each pointer enter.
     cursor: Option<WlSurface>,
@@ -1555,6 +1579,7 @@ fn main() {
     let mut notices: std::collections::HashMap<String, ExtIdleNotificationV1> = Default::default();
     let mut keepers: Vec<ZwpIdleInhibitorV1> = Vec::new();
     let mut asks: Vec<RougeAwakeAskV1> = Vec::new();
+    let mut menus: Vec<OrgKdeKwinAppmenu> = Vec::new();
     let args: Vec<String> = std::env::args().collect();
     let (input_fd, mut output): (OwnedFd, Box<dyn std::io::Write>) = match args.get(1).map(String::as_str) {
         Some("--connect") => {
@@ -1585,6 +1610,12 @@ fn main() {
             ["toplevel", w, h, rgb, flags @ ..] => {
                 let (w, h, rgb) = (w.parse().unwrap(), h.parse().unwrap(), u32::from_str_radix(rgb, 16).unwrap());
                 let surface = cx.compositor.create_surface(&cx.qh, ());
+                if let Some((service, path)) = flags.iter().find_map(|f| f.strip_prefix("menus=")?.split_once(',')) {
+                    let m: OrgKdeKwinAppmenuManager = cx.globals.bind(&cx.qh, 2..=2, ()).expect("org_kde_kwin_appmenu_manager");
+                    menus.push(m.create(&surface, &cx.qh, ()));
+                    menus.last().unwrap().set_address(service.into(), path.into());
+                    m.release();
+                }
                 let xdg = cx.wm.get_xdg_surface(&surface, &cx.qh, ());
                 let toplevel = xdg.get_toplevel(&cx.qh, ());
                 toplevel.set_title("probe".into());
@@ -1747,6 +1778,16 @@ fn main() {
                 cx.roundtrip();
                 cx.dispatch_for(Duration::from_millis(200));
                 format!("configures {}", cx.state.configures - before)
+            }
+            ["minimize"] => {
+                win.as_ref().unwrap().toplevel.set_minimized();
+                cx.roundtrip();
+                cx.dispatch_for(Duration::from_millis(200));
+                "ok".into()
+            }
+            ["can-minimize"] => {
+                cx.dispatch_for(Duration::from_millis(100));
+                format!("can {}", cx.state.can_minimize as u8)
             }
             ["fullscreen", on] => {
                 let wn = win.as_ref().unwrap();
@@ -3719,6 +3760,38 @@ fn main() {
                 cx.roundtrip();
                 "ok".into()
             }
+            ["app-menus", "give", service, path, on @ ..] => {
+                let m: OrgKdeKwinAppmenuManager = cx.globals.bind(&cx.qh, 2..=2, ()).expect("org_kde_kwin_appmenu_manager");
+                let window = if on == ["extra"] { extras.last().unwrap() } else { win.as_ref().unwrap() };
+                let one = m.create(&window.surface, &cx.qh, ());
+                one.set_address(service.to_string(), path.to_string());
+                menus.push(one);
+                m.release();
+                cx.roundtrip();
+                "ok".into()
+            }
+            ["app-menus", "set", n, service, path] => {
+                menus[n.parse::<usize>().unwrap()].set_address(service.to_string(), path.to_string());
+                cx.roundtrip();
+                "ok".into()
+            }
+            // So many addresses, one after the other, the last `/flood/N`.
+            ["app-menus", "flood", n, count] => {
+                let one = &menus[n.parse::<usize>().unwrap()];
+                for i in 1..=count.parse::<u32>().unwrap() {
+                    one.set_address(":1.7".to_string(), format!("/flood/{i}"));
+                    if i % 100 == 0 {
+                        cx.roundtrip();
+                    }
+                }
+                cx.roundtrip();
+                "ok".into()
+            }
+            ["app-menus", "drop", n] => {
+                menus.remove(n.parse().unwrap()).release();
+                cx.roundtrip();
+                "ok".into()
+            }
             ["layer", name, layer, w, h, rgb, opts @ ..] => {
                 use zwlr_layer_shell_v1::Layer as L;
                 use zwlr_layer_surface_v1::{Anchor, KeyboardInteractivity as K};
@@ -5275,6 +5348,8 @@ impl Dispatch<XdgToplevel, ()> for State {
             }
             xdg_toplevel::Event::Close => st.closes += 1,
             xdg_toplevel::Event::ConfigureBounds { width, height } => st.bounds = Some((width, height)),
+            // xdg_toplevel.wm_capabilities: minimize 4.
+            xdg_toplevel::Event::WmCapabilities { capabilities } => st.can_minimize = capabilities.as_chunks::<4>().0.iter().any(|c| u32::from_ne_bytes(*c) == 4),
             _ => {}
         }
     }
@@ -5298,6 +5373,8 @@ delegate_noop!(State: RougeMaterialV1);
 delegate_noop!(State: RougePopupExitManagerV1);
 delegate_noop!(State: RougeAwakeManagerV1);
 delegate_noop!(State: RougeAwakeAskV1);
+delegate_noop!(State: OrgKdeKwinAppmenuManager);
+delegate_noop!(State: OrgKdeKwinAppmenu);
 impl Dispatch<RougeMaterialManagerV1, ()> for State {
     fn event(st: &mut Self, _: &RougeMaterialManagerV1, ev: rouge_material_manager_v1::Event, _: &(), _: &Connection, _: &QueueHandle<Self>) {
         let rouge_material_manager_v1::Event::State { drawn } = ev;

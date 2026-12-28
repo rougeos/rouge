@@ -211,7 +211,7 @@ The digest at the question is the one the name holds at that moment. `latest` mo
 
 Then `poweroff`, remove the stick, and start the machine.
 
-The machine starts to a console, with root logged in; there is no sign-in screen yet. To see the desktop as it is today, as root (on the console or over SSH): `rouge-session start dev`. It starts our compositor on the machine's screen for the account `dev`, with what the desktop has so far; `rouge-session stop dev` ends it ([dev-image.md](dev-image.md), "The test account").
+The machine starts to the sign-in screen, or, with no developer's key on it, to the first start's setup. To see the desktop: sign in, or as root over SSH `rouge-session start dev`. It starts our compositor on the machine's screen for the account `dev`, with what the desktop has so far; `rouge-session stop dev` ends it ([dev-image.md](dev-image.md), "The test account").
 
 ## The stick's mode and the installer's service (task T1561, TEST only so far)
 

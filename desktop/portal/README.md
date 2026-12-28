@@ -97,6 +97,8 @@ The disk service (`rouge-disks`) closes a volume that nobody uses, so that the d
 
 **The hold** is one handle on the root of a volume (`O_PATH`: nothing is asked of the drive), however many files and apps. The kernel does not unmount what a handle is on (tried: `kit/tests/ci/disks-hold.sh`). It is there while an app runs that was given a file of the volume, or a folder on it, whether or not the app still shows it.
 
+**Only external disks may stand in the disk service's file, never a share** (T2381). To take the hold is quick on a disk, and is done on the thread that serves everybody. On a folder whose server does not answer it waits, and every other app's request with it (seen, with a file system that never answers).
+
 **When it is taken:**
 
 - At once, for what our own file dialog gives.

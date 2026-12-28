@@ -93,14 +93,14 @@ In the unit tests, against a BlueZ of their own, every line of `examples.jsonl` 
 | BS5 | Which questions two virtual controllers can ask (BlueZ alone) | |
 | BS6 | A pairing nobody asked for, with no `Add`: it fails and nothing is kept, with the computer as it is and made pairable by root | the agent's refusal taken out |
 | BS7 | The caller goes away, the screen locks, another person comes, the computer sleeps, in the middle of a question | |
-| BS8 | Somebody signed in behind, a sandboxed app and a system service are refused and change nothing; root may | |
+| BS8 | Somebody signed in behind, a sandboxed app and a system service are refused and change nothing; root may | a sandbox and a system service let through |
 | BS9 | The service and BlueZ each killed and started again: a pairing works, with the service's agent | |
 | BS10 | No name and no address in the service's log or the file | |
 | BS11 | `Connect`, `Disconnect`, `Forget` | |
 | BS12 | With nobody watching the service hardly wakes; with a `Watch` open it does | the look by the clock always on |
-| BS13 | A device is its pairer's to forget: somebody else is refused unless an administrator; forgotten and paired again, the old name does nothing | |
+| BS13 | A device is its pairer's to forget: somebody else is refused unless an administrator; forgotten and paired again, the old name does nothing | who paired it ignored |
 
-Three were seen red, each once, on a virtual machine on a Mac; the others have not been. That the setup of a new computer adds keyboards and pointers only, and that a question about a device other than the one being paired is refused, the unit tests check.
+Five were seen red, each once: BS2, BS6 and BS12 on a virtual machine on a Mac, BS8 and BS13 on an image run with the fault in the image. The others have not been. Of BS8, only the refusal of the sandboxed app and of the system service was seen red, not that of somebody signed in behind. That the setup of a new computer adds keyboards and pointers only, and that a question about a device other than the one being paired is refused, the unit tests check.
 
 **What two virtual controllers can ask** (tried in run 52208772454, the pairing side with the service's capability, `KeyboardDisplay`; the test is `BS5`):
 

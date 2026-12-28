@@ -5,7 +5,7 @@ import { useLocale, type Text } from "@rouge-kit/intl";
 import { Image, native, useDisplayScale, useViewSize, type HostNode } from "@rouge-kit/react";
 import { tiwi } from "@rouge-kit/style";
 import { Open } from "./commands.ts";
-import { fileIcon } from "./fileIcon.ts";
+import { fileGlyph } from "./fileIcon.ts";
 import { FilesColumn } from "./filesColumn.tsx";
 import { FilesNeighbor } from "./filesNeighbor.tsx";
 import type { FolderEntry, FolderSnapshot } from "./folderCache.ts";
@@ -237,7 +237,7 @@ export const FilesColumns: FC<FilesColumnsProps> = props => {
           <Details ref={last} role="none" testID={`${testID}-details`}>
             {pixels
               ? <Preview source={{ pixels }} fit="contain" isDecorative />
-              : <Icon icon={fileIcon(entry, 64)} size={64} className="text-secondary" />}
+              : <Icon icon={fileGlyph(entry)} size={64} className="text-secondary" />}
             <Name>{entry.label ?? entry.name}</Name>
           </Details>
         ) : undefined}
