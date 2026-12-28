@@ -321,7 +321,7 @@ def lock_move_checks(a):
         # a slow machine too.
         a.inspect.act("test-hold", "press")
         took = sign_in()
-        check(f"lock-move.{name}.signs-in-again", took is not None, {"seconds": took, "focused": focused(a)})
+        check(f"lock-move.{name}.signs-in-again", took is not None, {"seconds": took, "focused": focused(a), "message": message(), "typed against empty, %": apart(drawn(), empty) if node(a, "lock-field") else None})
         if took is None:
             return
         held = lambda: (node(a, "test-hold") or {}).get("label")
