@@ -647,7 +647,7 @@ export const MenuList: FC<MenuListProps> = props => {
               >
                 {chosen === e.value ? <Blink role="none" testID={`${lk}-${e.value}-blink`} /> : undefined}
                 {hasIcons && !isSwitch(e) && !notes.has(e.value) ? <Slot $at="lead" style={slotStyle}>{e.icon ? <Icon icon={e.icon} /> : undefined}</Slot> : undefined}
-                <Label $heading={isSwitch(e)} style={labelStyle(m)}>{e.label}</Label>
+                <Label $heading={isSwitch(e)} style={labelStyle(m)} testID={`${lk}-${e.value}-label`}>{e.label}</Label>
                 <Spacer />
                 {e.detail ? <Detail style={labelStyle(m)}>{e.detail}</Detail> : undefined}
                 {e.shortcut && !isCheckable ? <Shortcut>{formatShortcut(e.shortcut)}</Shortcut> : undefined}
