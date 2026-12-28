@@ -58,6 +58,8 @@ const FOR_FIRST: usize = 8;
 const IN_LINE: usize = 1024;
 /// How long the bus has for each answer on whose a connection is.
 const WHOSE: Duration = Duration::from_secs(2);
+/// And on one that was kept: nobody waits for that, and an icon that is given up is lost for good.
+const WHOSE_KEPT: Duration = Duration::from_secs(60);
 /// The icons read at once, and the least time between two reads of one.
 const READS: usize = 16;
 const READ_GAP: Duration = Duration::from_millis(250);
@@ -103,6 +105,15 @@ enum By {
     Kept(u64),
 }
 
+impl By {
+    fn limit(&self) -> Duration {
+        match self {
+            By::App(_) => WHOSE,
+            By::Kept(_) => WHOSE_KEPT,
+        }
+    }
+}
+
 /// A registration, as it is asked for.
 struct Asked {
     by: By,
@@ -123,7 +134,7 @@ impl Asked {
     async fn follow(&mut self, conn: &Connection, rule: String) -> Result<(), Refusal> {
         let body = (rule.as_str(),);
         let added = conn.call_method(Some(BUS), "/org/freedesktop/DBus", Some(BUS), "AddMatch", &body);
-        let Ok(Ok(_)) = timeout(WHOSE, added).await else { return Err(TOO_MANY) };
+        let Ok(Ok(_)) = timeout(self.by.limit(), added).await else { return Err(TOO_MANY) };
         self.rules.push(rule);
         Ok(())
     }
@@ -674,7 +685,8 @@ impl Desk {
 /// same running instance (KDE's library gives each icon a connection of its own).
 async fn whose(conn: &Connection, group_of: GroupOf, apps: &Mutex<Spent>, asked: &mut Asked) -> Result<String, Refusal> {
     // The app, and which of its running instances.
-    let sandbox = async |name: &str| timeout(WHOSE, Process::behind(conn, name)).await.ok()?.ok()?.sandbox(group_of);
+    let limit = asked.by.limit();
+    let sandbox = async |name: &str| timeout(limit, Process::behind(conn, name)).await.ok()?.ok()?.sandbox(group_of);
     let caller = sandbox(&asked.caller).await.ok_or(NOT_AN_APP)?;
     // (What was kept is not the app's asking.)
     if matches!(asked.by, By::App(_)) && !matches!(apps.lock().unwrap().spend(&caller.0, Instant::now()), Heard::Yes) {
@@ -686,7 +698,7 @@ async fn whose(conn: &Connection, group_of: GroupOf, apps: &Mutex<Spent>, asked:
     if !asked.name.starts_with(':') {
         asked.follow(conn, leaving(&asked.name)).await?;
         let body = (asked.name.as_str(),);
-        let owner = timeout(WHOSE, conn.call_method(Some(BUS), "/org/freedesktop/DBus", Some(BUS), "GetNameOwner", &body)).await;
+        let owner = timeout(limit, conn.call_method(Some(BUS), "/org/freedesktop/DBus", Some(BUS), "GetNameOwner", &body)).await;
         let owner: Option<String> = owner.ok().and_then(Result::ok).and_then(|reply| reply.body().deserialize().ok());
         is_had = owner.is_some();
         asked.unique = owner.unwrap_or_else(|| asked.caller.clone());
