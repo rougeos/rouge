@@ -454,8 +454,12 @@ fn run(args: Args, start: Instant, notify: Option<String>, credentials: Option<P
             }
         }
     }
-    // Read once: whose screen this is.
-    let is_greeter = std::env::var_os("XDG_SESSION_CLASS").is_some_and(|c| c == "greeter");
+    // Read once: whose screen this is. A session of class greeter is no person's: it is the sign-in
+    // screen, or, as that never opens, the setup of a new computer (`--start open`), which runs the
+    // one program that `--shell` names and is an open session in all else.
+    let is_nobodys = std::env::var_os("XDG_SESSION_CLASS").is_some_and(|c| c == "greeter");
+    let is_setup = is_nobodys && args.start == Some(lock::Start::Open);
+    let is_greeter = is_nobodys && !is_setup;
     let socket_name = if is_greeter {
         // The sign-in screen serves the program that draws it, which has a connection from its
         // start, and nobody else. So there is no socket: this is a name for toolkits that look for one.
@@ -614,8 +618,10 @@ fn run(args: Args, start: Instant, notify: Option<String>, credentials: Option<P
     state.typing.accents = password.sequences().map(|s| accents::Accents::new(&s)).unwrap_or_default();
     state.password = password;
     state.between_start();
-    // Headless there is nobody to ask, but for the check's own stand-in.
+    // Headless there is nobody to ask, but for the check's own stand-in; and nobody in the setup, which
+    // no password could open again: so it is not locked.
     let service = match args.headless {
+        _ if is_setup => None,
         false if state.lock.is_greeter => Some(greet::SOCKET.into()),
         false => Some(check::SOCKET.into()),
         true => test_hooks::var_os(Hook::Check).filter(|_| state.test_input).map(PathBuf::from),
@@ -664,8 +670,8 @@ fn run(args: Args, start: Instant, notify: Option<String>, credentials: Option<P
     let _ending_file = is_session.then(|| {
         match login::start(&state.handle) {
             Ok(login) => {
-                // (The sign-in screen's session is one that the login service does not lock.)
-                if !state.lock.is_greeter {
+                // (A session of this class is one that the login service does not lock.)
+                if !is_nobodys {
                     state.lock.tells(login.clone());
                 }
                 state.away_start(login, test_hooks::var_os(Hook::IdleAfterFile));
@@ -686,7 +692,7 @@ fn run(args: Args, start: Instant, notify: Option<String>, credentials: Option<P
     let wait = std::time::Duration::from_millis(test_hooks::parsed(Hook::ShortcutKeyMs).unwrap_or(0));
     // An account with no choice yet is given one by its keyboards: in a person's session on a
     // screen, and where the check lists some.
-    let is_screen = matches!(state.backend, Backend::Udev(_)) && !state.lock.is_greeter;
+    let is_screen = matches!(state.backend, Backend::Udev(_)) && !is_nobodys;
     let devices = test_hooks::var_os(Hook::InputDevices).map(PathBuf::from).or_else(|| is_screen.then(|| PathBuf::from("/sys/class/input")));
     if let Err(e) = shortcut_key::start(&mut state, test_hooks::var_os(Hook::ShortcutKeyFolder), wait, devices) {
         tracing::warn!("the key for shortcuts is not followed: {e}");
