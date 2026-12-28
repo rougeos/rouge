@@ -5,7 +5,7 @@ status: in-progress
 owner: os-coordinator
 area: os
 created: 2026-12-28
-updated: 2026-12-28T10:11Z
+updated: 2026-12-28T20:15Z
 parent: T826
 ---
 
@@ -27,3 +27,12 @@ It is the first piece of the dev environments (T826, D432, D457).
 - 2026-12-28T10:05Z Reading T826's design and the account service as it is on main. First come the words of the call and half a page for the coordinator; no code before Apps and Kit have them.
 - 2026-12-28T10:06Z The coordinator put T1813's stage 4 and T2341 before this. The words and the half page are nearly ready and still go out first; nothing is built.
 - 2026-12-28T10:11Z The words and the half page are with the coordinator, for Kit and Apps: a field in the person's own row, a call with their password to switch it on, none to switch it off. It waits behind T1813's stage 4 and T2341.
+- 2026-12-28T15:51Z The page is brought up to T2341's code, with the words for Kit and Apps as a page of their own. Both are with the coordinator; no code before Kit and Apps agree.
+  - The field, the word and the call are as before. New: the examples, the image tests from AC19, and who asks for dev mode and where each reads the answer.
+  - The service that answers for host commands (T2355) reads no dev mode yet, and no app reaches it. Hearing it only with dev mode on is T2356's.
+- 2026-12-28T15:53Z The words of dev mode's switch are sent to Kit and Apps: a field and a word in the administrator's own row, and one call. Turning on takes the password, turning off does not. It goes off by itself when the account stops being an administrator's.
+- 2026-12-28T15:55Z Kit and Apps agree to the words as they are. The code comes after the new password from an administrator (T2341), on top of it.
+- 2026-12-28T16:40Z Kit and Apps agreed to the words of the interface as they are. The code comes after T2341's push, on a branch of its own.
+- 2026-12-28T19:50Z The code is at work on a branch of its own, on top of T2341: the call, the field and the word in the administrator's own row, and the image tests AC19 and AC20. Local, nothing pushed.
+- 2026-12-28T20:07Z Built, local, with the coordinator to be read: the call, the field and the word, and what takes it away with an administrator's right. Unit tests and check-sources pass; the image tests AC19 and AC20 have not run yet.
+- 2026-12-28T20:15Z The code is read and approved by the coordinator. Outside readings are under way; the points of the first are repaired, and the commit waits for the second.

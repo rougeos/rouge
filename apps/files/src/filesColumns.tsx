@@ -1,0 +1,247 @@
+import { useContext, useLayoutEffect, useRef, useState, type FC, type ReactNode, type RefObject } from "react";
+import { SelectAll, useCommandHandler } from "@rouge-kit/commands";
+import { Column, Icon, Row, type TableSort } from "@rouge-kit/components";
+import { useLocale, type Text } from "@rouge-kit/intl";
+import { Image, native, useDisplayScale, useViewSize, type HostNode } from "@rouge-kit/react";
+import { tiwi } from "@rouge-kit/style";
+import { Open } from "./commands.ts";
+import { fileGlyph } from "./fileIcon.ts";
+import { FilesColumn } from "./filesColumn.tsx";
+import { FilesNeighbor } from "./filesNeighbor.tsx";
+import type { FolderEntry, FolderSnapshot } from "./folderCache.ts";
+import { FolderCacheContext } from "./useFolder.ts";
+import type { NavigationController } from "./useNavigation.ts";
+import { useVisiblePictures } from "./useVisiblePictures.ts";
+
+//
+// Constants.
+//
+
+// The width of Pane and Details. Two fit beside the sidebar at minimum size.
+const PANE_WIDTH = 235;
+
+//
+// Props.
+//
+
+export interface FilesColumnsProps {
+  readonly path: string;
+  readonly contentKey?: string;
+  readonly title: Text;
+  readonly snapshot: FolderSnapshot | undefined;
+  readonly rows: readonly FolderEntry[];
+  readonly byName: ReadonlyMap<string, FolderEntry>;
+  readonly selected: readonly string[];
+  readonly entry: FolderEntry | undefined;
+  readonly sort: TableSort;
+  readonly isBusy?: boolean;
+  readonly emptyContent: ReactNode;
+  readonly activePaneRef: RefObject<HostNode | null>;
+  readonly testID: string;
+  readonly onSelect: (keys: string[]) => void;
+  readonly onOpen: (name: string) => void;
+  readonly onVisit: NavigationController["go"];
+}
+
+//
+// Style.
+//
+
+const Strip = tiwi.scroll`
+  w-full
+  grow
+  min-h-0
+`;
+
+const Trail = tiwi(Row)`
+  min-w-full
+  h-full
+  shrink-0
+`;
+
+const Pane = tiwi(Column)`
+  w-[235px]
+  h-full
+  shrink-0
+  py-2
+  border-e
+  border-line-0
+`;
+
+const Details = tiwi(Column)`
+  w-[235px]
+  grow
+  h-full
+  shrink-0
+  items-center
+  gap-3
+  px-4
+  pt-10
+`;
+
+const Preview = tiwi(Image)`
+  w-full
+  h-[160px]
+`;
+
+const Name = tiwi.text`
+  w-full
+  whitespace-normal
+  text-center
+  font-medium
+`;
+
+//
+// Component.
+//
+
+export const FilesColumns: FC<FilesColumnsProps> = props => {
+  const {
+    path, contentKey, title, snapshot, rows, byName, selected, entry, sort, isBusy, emptyContent,
+    activePaneRef, testID, onSelect, onOpen, onVisit,
+  } = props;
+  const { direction } = useLocale();
+  const strip = useRef<HostNode>(null);
+  const width = useViewSize(strip)?.width;
+  const visible = width ? Math.ceil(width / PANE_WIDTH) : 6;
+  const [first, setFirst] = useState<number>();
+  const last = useRef<HostNode>(null);
+  const [focus, setFocus] = useState<string>();
+  // A delayed arrow must not reach a new pane mounted at the same path.
+  const neighbors = new Map<string, () => void>();
+  const folder = entry?.kind === "directory" ? entry.name : undefined;
+  const parts = path ? path.split("/") : [];
+  const paths = [""];
+  for (const part of parts) {
+    const parent = paths.at(-1);
+    paths.push(parent ? `${parent}/${part}` : part);
+  }
+  if (folder) {
+    paths.push(path ? `${path}/${folder}` : folder);
+  }
+
+  const cache = useContext(FolderCacheContext);
+  const scale = useDisplayScale();
+  const { picture, onRowsInView } = useVisiblePictures(cache, {
+    snapshot, size: { width: Math.ceil((PANE_WIDTH - 32) * scale), height: Math.ceil(160 * scale) },
+  }, path, byName);
+  const file = entry?.kind === "file" ? entry : undefined;
+  const pixels = file && picture(file);
+  useLayoutEffect(() => {
+    onRowsInView(file ? [file.name] : []);
+  }, [file, onRowsInView]);
+
+  const visit: NavigationController["go"] = (target, keys) => {
+    if (!isBusy) {
+      setFocus(target);
+      onVisit(target, keys);
+    }
+  };
+  const move = (index: number) => {
+    const target = paths[index];
+    if (isBusy || target === undefined) {
+      return;
+    }
+    if (target === path) {
+      if (activePaneRef.current) {
+        void native.focusFirst(activePaneRef.current);
+      }
+    } else if (index > parts.length && folder) {
+      setFocus(target);
+      onOpen(folder);
+    } else {
+      neighbors.get(target)?.();
+    }
+  };
+  useCommandHandler(Open, () => move(parts.length + 1), { isEnabled: !isBusy && !!folder });
+  useCommandHandler(SelectAll, () => onSelect(rows.map(row => row.name)), { isEnabled: !isBusy && rows.length > 0 });
+
+  // A selection reveals the next pane without taking focus. Only an
+  // accepted visit moves it, once, even when the listing arrives later.
+  useLayoutEffect(() => {
+    const pane = last.current ?? activePaneRef.current;
+    if (pane) {
+      native.reveal(pane);
+    }
+  }, [path, contentKey, entry?.name, entry?.kind, width]);
+  useLayoutEffect(() => {
+    if (focus === undefined) {
+      return;
+    }
+    if (focus === path && activePaneRef.current) {
+      void native.focusFirst(activePaneRef.current);
+    }
+    setFocus(undefined);
+  }, [focus, path]);
+
+  return (
+    <Strip
+      ref={strip}
+      horizontal
+      testID={testID}
+      onScroll={parts.length > visible ? ({ x }) => setFirst(Math.floor(x / PANE_WIDTH)) : undefined}
+    >
+      <Trail role="none">
+        {paths.map((place, index) => {
+          // A deep path must not open every ancestor before its current
+          // folder. Keep the end and a spare pane beside the scrolled area.
+          if (index < parts.length - visible && (first === undefined || index < first - 1 || index > first + visible)) {
+            return <Pane key={place} role="none" />;
+          }
+          return (
+            <Pane
+              key={place}
+              ref={place === path ? activePaneRef : index > parts.length ? last : undefined}
+              role="none"
+              testID={`${testID}-${index}-pane`}
+              keys={["ArrowLeft", "ArrowRight"]}
+              onKeyDown={event => {
+                if (!event.shift && !event.cmd && !event.ctrl && !event.alt) {
+                  const next = direction === "rtl" ? "ArrowLeft" : "ArrowRight";
+                  move(index + (event.key === next ? 1 : -1));
+                }
+              }}
+            >
+              {place === path ? (
+                <FilesColumn
+                  contentKey={`${sort.column}/${sort.direction}/${contentKey ?? path}`}
+                  title={title}
+                  rows={rows}
+                  selected={selected}
+                  shouldAutoFocus
+                  emptyContent={emptyContent}
+                  testID={`${testID}-${index}`}
+                  onSelect={isBusy ? undefined : onSelect}
+                />
+              ) : (
+                <FilesNeighbor
+                  ref={enter => {
+                    if (enter) {
+                      neighbors.set(place, enter);
+                    } else {
+                      neighbors.delete(place);
+                    }
+                  }}
+                  path={place}
+                  parent={index > parts.length ? { path, snapshot } : undefined}
+                  child={parts[index]}
+                  sort={sort}
+                  testID={`${testID}-${index}`}
+                  onVisit={visit}
+                />
+              )}
+            </Pane>
+          );
+        })}
+        {entry && !folder ? (
+          <Details ref={last} role="none" testID={`${testID}-details`}>
+            {pixels
+              ? <Preview source={{ pixels }} fit="contain" isDecorative />
+              : <Icon icon={fileGlyph(entry)} size={64} className="text-secondary" />}
+            <Name>{entry.label ?? entry.name}</Name>
+          </Details>
+        ) : undefined}
+      </Trail>
+    </Strip>
+  );
+};

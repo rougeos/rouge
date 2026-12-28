@@ -122,6 +122,20 @@ The owner judged the twelve icons drawn after the first four "too childish and n
 
 To check a new icon: render it at 64, 32 and 16 between Files and Mail, on light and dark. If it is the one that catches the eye, by weight, by size or by color inside the white, it breaks one of these.
 
+## Where an icon is shown
+
+One control of the library, `AppIcon`, draws an app's icon in every place (T2330; the owner, 2026-12-28: "Let's make sure we have a single control shared by dock/store/etc to show app icons so they have the same look everywhere."). A place says which app and how large, and nothing else. `size` is the side of the icon's box; our tile is 832 of 1024 of it.
+
+- **Every icon has our tile's shape and our one shadow**, whoever made the app (T2392; the owner's direction of 2026-12-28 is that no icon is see-through or uncut, and the formal question is still open). The rule is in one place, `decodeAppIcon`, and is told from the picture once:
+  - **A full square**, opaque into all four corners, is scaled into the tile (the owner, of the store, T508: "Make sure the app icons use curvature continuity, like our dock icons.").
+  - **A picture opaque over our whole tile** is cut to it: ours, the store's catalog's (a tile from 72 to 952 with a radius of 140, its symbol within 96 to 928), and another maker's tile with smaller corners, which loses them. A disc that reaches the edges of its box is opaque over our tile too, and is cut to it. What it drew outside the tile, its own shadow too, goes.
+  - **Any other picture** (round, a bare drawing, a small tile, a wide one, a full square with a hole in it) is shown whole at 80% of the tile's side, on a plain tile: #ebecef in light, #3a3b40 in dark.
+- **An app with no icon** has a plate of our tile's shape with the sign of a window.
+- **An app that does not answer** has its tile darkened, with a spinner that stands still after 10 s. Other marks (a badge, a dot, the dock's running mark) are the place's.
+- **A table's row** draws its app's icon as every other place does (a column's `app`, T2337): the same tile, shadow and plate, at the row's 16 pt, where the tile is 13 pt. In a disabled row, and in an absent one (an app that was removed and whose data was kept), tile, shadow and plate fade to half together, selected or not. A table's rows are a template and hold no control that reads, so the table reads the pictures itself and draws them with the same part `AppIcon` does.
+- **`useAppIcons` gives pictures alone**, with no tile under them, no shadow and no plate: it is for a place that draws a picture itself, such as a list's 16 pt rows. A place that can hold a control uses `AppIcon`, and a table uses its `app`.
+- **A small place** is decoded at its own size up to 20 pt; above that places share pictures of 48 and 96 pt.
+
 ## Sizes and what changes when small
 
 The icons are drawn once, at 1024, and shown at 256, 128, 64 and 56 (the dock), 48, 32 and 16.

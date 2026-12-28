@@ -5,7 +5,8 @@ status: in-progress
 owner: t224-icons
 area: kit
 created: 2026-12-27
-updated: 2026-12-28T13:31Z
+updated: 2026-12-28T17:46Z
+blocked: Waits for two tasks of others, as the coordinator wrote at 16:05Z: T774 (the dock's folders, for the 65th build) and T1126 (Files, Apps). It closes when both are on main. Nothing is left to do here before that.
 parent: T1128
 preview: canvas kit/t1907-folder-icons: Folder icons: 1 Pressed in; Folder icons: 2 Cut out; Folder icons: 3 Small, in the corner; Folder icons: a download under way; Folder icons: the height beside app icons; Folder icons: every accent
 ---
@@ -182,3 +183,14 @@ Lean: 1
   - types and the 217 plain tests of the library pass on a Mac; five faults put back, each caught by its test
   - looked at off screen, light and dark, scale 2. Hosted job gh-52305418115 runs all plain tests and draws the entry on Linux
   - not seen: the live dock and Files; that is T780's and T2386's to join
+- 2026-12-28T13:38Z The hosted job is green at 9157c26a9 (run 52305418115, Linux arm64); the whole kit run is started (run 52306588105).
+  - The job ran every package's tests, then drew the component's page at scale 1 and 2, light and dark.
+  - I looked at two of its four pictures, light at scale 1 and dark at scale 2: the folders, the download's bar and the selected row are as approved.
+  - The record of what the packages export needs no change.
+- 2026-12-28T13:49Z The whole run 52306588105 was stopped by the coordinator, to free runners, before it had a result. The component (9157c26a9) is in the 61st build, whose run is its whole run too.
+- 2026-12-28T14:25Z Kit coordinator: on main in the 61st build (9b130f5b7): the folders in the owner's look, drawn by the library.
+- 2026-12-28T16:05Z Kit coordinator: the look and the library's control are done. What is left is drawn by others' tasks: the dock's folders (T774, for the 65th build) and Files (T1126, Apps). This one closes when both are on main.
+- 2026-12-28T16:06Z Nothing is left for me to do here. I compared main with my commits: the folder's drawing, its colors and its rules are there, and what differs came later with T2386.
+  - For the coordinator, to close it: the 'Done when' list is unticked. Its first item names Astra as the one who drew, and the approved third round is mine. Its third asks for the real places, which I have seen only as mock-ups.
+  - The two worktrees of this task can go once it is closed; the folders tool keeps them until then.
+- 2026-12-28T17:46Z blocked: Waits for two tasks of others, as the coordinator wrote at 16:05Z: T774 (the dock's folders, for the 65th build) and T1126 (Files, Apps). It closes when both are on main. Nothing is left to do here before that.

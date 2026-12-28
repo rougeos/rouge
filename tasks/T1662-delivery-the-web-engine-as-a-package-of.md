@@ -5,7 +5,8 @@ status: in-progress
 owner: t1662-web-engine
 area: os
 created: 2026-12-26
-updated: 2026-12-28T13:56Z
+updated: 2026-12-28T17:16Z
+blocked: No agent is on it tonight. It goes on when it is known why the engine sometimes ends by itself just after its first picture (T2435): the package for arm64 is built after that, and the service that fetches a newer engine by itself is T2378.
 parent: T1656
 ---
 
@@ -72,3 +73,5 @@ Its branch is the number of the interface between the framework and the engine, 
 - 2026-12-28T12:24Z DL7 and DL8 green on 2cc933bdc, and each seen red on its own planted fault (runs 52281203237 and 52288611087); faults reverted, head 20c91e79e. Ticked: the app gets the engine at install (DL6); disk measured, x86_64 (one account 730 MB, engine 370; 370 more while open over an update; a second account 370 again). Not ticked: arm64 not built; a new engine arriving BY ITSELF is not shown on an image (DL8 updates with flatpak; the service's side is its unit test).
 - 2026-12-28T12:28Z DL6, DL7 and DL8 are green at 2cc933bdc, which the seventeenth image holds. DL7 and DL8 were each red on a fault made on purpose. That the service fetches a new engine by itself is a task of its own and does not hold the seventeenth.
 - 2026-12-28T13:56Z The package and its tests are on main with the seventeenth joint branch: an app with a web view brings the engine, no other app does, and both accounts share nothing. Left: arm64, and the service that fetches a newer engine by itself (T2378).
+- 2026-12-28T15:36Z On main since the seventeenth. What is left is not being worked on tonight: the package for arm64, and the service that fetches a newer engine by itself (T2378).
+- 2026-12-28T17:16Z blocked: No agent is on it tonight. It goes on when it is known why the engine sometimes ends by itself just after its first picture (T2435): the package for arm64 is built after that, and the service that fetches a newer engine by itself is T2378.

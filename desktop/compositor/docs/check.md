@@ -36,8 +36,8 @@ control socket only, it checks:
 
 1. An idle compositor draws its first frame and then none for a second.
 2. A small client's window is listed with its title, app id and size, and has the keyboard.
-3. The picture holds the window's color where the window is listed, and the background around
-   it.
+3. The picture holds the window's color where the window is listed, the background around it, and
+   black in the screen's four corners, which the desktop rounds with nothing asked (T431).
 4. With the window open and idle, no frame is drawn.
 5. The window goes with its client.
 6. A control client that asks for pictures and reads nothing does not stop the desktop: another
@@ -121,7 +121,10 @@ less and not much more, with a warning naming it; with no shell process, with on
 with one left stopped (it exits 69), `READY=1` comes at once. A piece from a folder with
 `shows = no` beside one that shows something does not hold it: `READY=1` waits for the other,
 comes with it and not at the bound, and at the bound only the other is named; alone, `READY=1`
-comes at once. And a strip whose zone comes after
+comes at once. A piece whose file names two surfaces in `zones` (T780), a bar and a dock, holds it
+until both have their zone, whatever a third surface of it reserves, and a tall window opened then lies
+between the two; with one of them without a zone it comes at the bound, and the warning names that
+surface alone. And a strip whose zone comes after
 `READY=1` was sent at the bound (T361, case h): of four windows opened at `READY=1`, the one too tall
 for the room left is fitted with one configure, the one that only overhangs the zone is moved in at
 its size with none, the one the person moved over the zone's place stays, and the one inside gets
@@ -213,7 +216,7 @@ content (24 points and no further) and the frame's four corners rounded; the ina
 the focus is elsewhere, the inactive shadow reaching 12 points, and the active ones again; a drag on the bar moves the window and the app sees no
 press; a drag just outside the right edge, and on the bar's top edge, resize; a double press on
 the bar zooms with the bar inside the output and the frame square with no shadow, and a second one gives back the place and the size;
-the zoom button zooms and back; the minimize button is drawn disabled and a press on it shows
+the zoom button zooms and back; with no dock the minimize button is drawn disabled and a press on it shows
 nothing and does nothing; a held button shows its
 pressed piece and a release outside it does nothing; the close button sends close; a window whose
 app does not answer is moved and zoomed by its frame, and its close is only logged; the painter
@@ -342,6 +345,12 @@ And the lock's password (T1516), in two steps, with a stand-in for the account s
   service that goes while the screen is locked is found again. A piece that orders the lock and closes its feed, with a
   system key in the compositor's hand, locks after that key. With no place for a password in memory the cover says that
   none can be checked. With its memory shut, another process of the same user is refused it, and its map.
+
+A session that is behind another one has a step of its own, `session_behind` (T2314): ten apps, the bar and the
+stand-in that draws the locked screen, with `test_lock` in the place of a second session. No picture is made and none begun;
+every app that draws all the time goes on at one word a second, all in one wake-up of ours; once nobody asks there is none; each
+app is told that nobody sees it, one that opens behind too; the login service is told at once; and back in front the first
+picture is timed. On a virtual card, with two real sessions, `test/shown-check.py` counts how often the kernel wakes it.
 
 The sign-in screen has a step of its own, `greeter` (T2326; `test/steps/greeter.py`, whose head lists the faults that
 were seen), with the same stand-in as the service's other socket: the list and its changes, who is chosen, each end of
@@ -604,7 +613,9 @@ stand-in for libinput's calls).
 Then the desktop's rounded corners (T431, `desktop_corners`), under a bar that reserves the top
 edge, over a background and a strip at the bottom, on both renderers at 1, 1.75 and 2 and at 1.75
 the shrink way:
-- off by default, and set back to 0 or `"default"`, the picture is the one before, byte for byte;
+- with nothing set, all four are round at the windows' 18 points, in the first frame already, and on a
+  screen added later; `"default"` is those 18 points again; set back to 0, the picture is the one
+  without them, byte for byte;
 - on, every pixel of each corner's square is the picture with them off times the curve's coverage
   (a copy of `corners.rs`'s in the check), within 3 of 255 (64 in the shrink way, which smooths;
   there, on pixman, only the top-left corner is judged and the others measured, see the known
@@ -612,7 +623,12 @@ the shrink way:
 - `"top"` rounds the top two only; bad values are refused and change nothing;
 - at 1: a maximized window is cut, and a press in the black reaches it; with them on, the pointer
   moved is not a whole frame (`damaged_px`); the scene drawn in full (`bench`) costs at most
-  1.2 ms more with them on (MEASURE); a full-screen window is whole, and `drawn` says false.
+  1.2 ms more with them on (MEASURE); a full-screen window is whole, and `drawn` says false; the
+  lock's cover is whole, and the desktop it opens onto has them.
+
+The other steps have the corners too, as the desktop does. The ones that judge what a window, a layer or
+the wallpaper itself has in the screen's corners start without them (`start`'s `corners=False`, and
+`no_corners`, which says why): the corners' black lies over just those pixels.
 
 Then the wallpaper (T810, `wallpaper`), on both renderers at 1, at 1.75 and at 1.75 the shrink
 way. The other steps run with `--wallpaper none`, so that one known color is behind their windows.
@@ -625,6 +641,25 @@ way. The other steps run with `--wallpaper none`, so that one known color is beh
 - Another scale the exact way keeps the picture; the shrink way makes one of its own size, and
   going back makes one of the display's.
 - `--wallpaper none` is the plain color, with no picture and no color. Another word is refused.
+
+And a chosen picture (T1528, `test/steps/chosen_wallpaper.py`), on both renderers, with a program in
+the picture helper's place whose pictures say in each pixel where in the original it is from:
+- At 1, 1.25, 2 and 1.25 the shrink way the screen shows the picture's middle, unstretched, in the
+  right order of colors; it was asked for once, at the pass's pixels. The tint is its mean.
+- A second screen of the same size shares it. One of another size shows the middle of the picture
+  there is, then its own, which goes with the screen, also while a picture for another size is made. A
+  size whose picture fails keeps the one it had. A material's blur is of the picture, also after a
+  change.
+- A change is seen whole: with the parts 60 ms apart, no look at the screen finds two pictures.
+  With no pause made, no frame of a window that draws waits for it.
+- Nine answers and copies that are not to be shown give the gradient and its tint, one line in the
+  log each, and are asked for once. A file that names no copy changes nothing. A helper that hangs
+  is ended by the next choice. A choice that fails while the file names another, of which nobody hears,
+  is made when the file is back at it.
+- Locked, the picture is made and changes no pixel, and it is there in the opening's first frame. The opening
+  does not wait for a slow one. The sign-in screen reads no choice.
+
+The picture helper itself is not in it: its own test is G11 (os/docs/picture-helper.md).
 
 Then the focused window's feed (T431, `focus_feed`): a piece whose file says `feed = yes` has a
 feed that starts with `{"feed":1}` and `{"focus":null}`; a piece without the key, a `--shell`
@@ -723,7 +758,11 @@ control socket's file taken over when stale, removed at a clean stop and at a de
 SIGABRT and SIGBUS, and a connection to it let go of as soon as it has ended. In `speed` (T1513) the
 thread that draws has its request for a fast core where the kernel takes one, and no other thread of the
 compositor and no program it starts has it; a kernel that refuses is named once in the log. The same for
-its short turns (T1577), on a kernel that has them. In `stuck`, a
+its short turns (T1577), on a kernel that has them. And a dragged window and a row of pictures never stand
+still for more than 100 ms by the compositor's own doing (T2411): what the kernel counts as waiting for a
+core, no more of it than other programs ran, and what the host took, is taken away first, and only a time
+that this brings under the limit is UNJUDGED. On a busy machine that is the most that can be the machine's:
+a stop by computing is red there too, a stop by sleeping can be UNJUDGED. In `stuck`, a
 translucent rounded window's corners and a rounded window smaller than the spinner.
 
 Then the first click (T275's C1, D213, `first_click`): a press on an inactive window reaches its
@@ -780,10 +819,14 @@ Then the machine that sleeps by itself (task T1552, `machine_sleeps`): when the 
 that nobody is there and that somebody is, by the time in the file, by a new one, by `never`, by another word and by
 no file; the wake that nobody follows, a sleep that was called off, an input before the word that the machine woke,
 and a word that is not the login service's; a login service that is there after the compositor, and one that gives
-no answer; a film; and what the unit is told meanwhile. The signs of life come more
-often (`ROUGE_COMPOSITOR_TEST_ALIVE_MS`), and `test_idle` with `slept_ms` is a sleep of that length (both with test
-input only). Not shown here: a real sleep, and a compositor that hangs. The words to the service manager were tried
-with a program of a few lines under a real one.
+no answer; and a film. `test_idle` with `slept_ms` is a sleep of that length (with test input only). Not shown here: a
+real sleep.
+
+In the same step, that the unit is watched (T2425): from `READY=1` on, for 30 s with somebody there and for 5 minutes
+with nobody; that a sign of life goes with a turn that the loop makes anyway, and a timer gives it at rest; and that a
+compositor that is stopped gives none. The signs come more often there (`ROUGE_COMPOSITOR_TEST_ALIVE_MS`, with test
+input only). Not shown here: that a real service manager ends it and starts it anew, locked. That is the base's test of
+the session.
 
 Then the keyboard's layout (task T1774, `keyboard_layout`), with a locale service of the check's own (`LocaleBus`):
 at the start; a change while a window has the keyboard, while Shift and a key are held, with Caps Lock on, and while
@@ -911,7 +954,10 @@ a window and then a background over the whole output, and takes a picture of eac
 nothing): llvmpipe's first start takes seconds, and the first frame of a buffer that covers the
 whole output compiles a variant of its own (about 68 ms on a runner, against the 50 ms that
 `layer_first` allows; T380), so a step that came first would otherwise pay them in its own
-timings. Each step then starts from a copy of Mesa's shader cache as that warm-up left it, and
+timings. On llvmpipe it first drags a window with our title bar (T2411): that driver compiles a
+program again for a picture of another size, 115 to 300 ms in the middle of a drag, and the product
+does not draw with it. The line of the warm-up says how long it was. So a stop of that kind on a real
+chip is not seen here. Each step then starts from a copy of Mesa's shader cache as that warm-up left it, and
 from nothing an earlier step compiled: the order of the steps, which the parts change whenever a
 step is added or weighed again, cannot change a step's timings.
 

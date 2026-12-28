@@ -5,7 +5,7 @@ status: in-progress
 owner: t2305-disks
 area: os
 created: 2026-12-28
-updated: 2026-12-28T13:46Z
+updated: 2026-12-28T20:00Z
 parent: T2034
 ---
 
@@ -156,3 +156,35 @@ First a design with a trial, at most one page: when a drive at rest can honestly
 - 2026-12-28T13:38Z Both outside readings are done. The part that forgives errors gets smaller, and one place alone writes the records.
   - It comes with the nineteenth image or the one after.
 - 2026-12-28T13:46Z Review points are being repaired. First two unit tests for two old, rare faults, to see them fail; then the smaller form of the code.
+- 2026-12-28T13:59Z Both tests fail on the present code, as they should. The smaller form is written; its tests run next.
+- 2026-12-28T14:17Z The naming rule tried in a virtual machine: names stay complete, the disk is asked nothing at a change, and it is asked again when its number has no link (as after a changed medium). The unit tests of the smaller form run next.
+- 2026-12-28T14:50Z The smaller form: 103 unit tests and clippy green. One small rearrangement since then has its own run now, with the build for the virtual machine; it waited for a slot of the shared lock. Then the commit and the diff for the coordinator.
+- 2026-12-28T15:12Z All 52 faults put in one by one: 49 are seen by a test, after nine tests or cases were added; three change nothing that can be observed. 105 unit tests green. The rounds with a failing disk end soon.
+- 2026-12-28T15:20Z The range is complete and with the coordinator for reading; then one outside reading; then the push. Next: the interface for two people at one disk, as a draft on a branch of its own.
+- 2026-12-28T15:23Z The interface for two people at one disk is drafted, with eleven examples: only the interface file and the examples, on a branch of its own, not pushed. It goes to the coordinator before any code.
+- 2026-12-28T15:29Z The text for the one outside reading is written. The range was read and approved by the coordinator; the push with an image run comes after that reading.
+- 2026-12-28T15:31Z The interface for two people at one disk is approved. Written into the design before the code: how somebody reads once that another person has ejected the disk, and that the account of errors is the disk's and outlives one person's rest. The code begins now, without the part that makes the second view.
+- 2026-12-28T15:43Z Two or more people can have one disk open in the service's rules: an opening, a rest and a sign-out for each person, one eject for all, and who asked and who holds it by account name. 116 tests pass. The program that makes the second view is still to come, on a branch of its own.
+- 2026-12-28T15:46Z Review points are in for what the service keeps of each disk. Before a repair, its form is looked at again: one state for each disk in place of three things that have to fit together. The rules for several people wait until that stands.
+- 2026-12-28T15:58Z A test now walks through every order of the few things that can happen to a disk, up to a length, against a small computer that knows what was lost and what was told. It is run on the code as it is first.
+- 2026-12-28T16:11Z The test of every order runs on the code as it is: 54,000 orders of up to three steps, some wrong, as expected from the review points; four steps in parts now. The new form (one word for each disk) is written in a copy and waits for its first run.
+- 2026-12-28T16:23Z The new form, one word for each disk, stands in a copy: all 107 tests pass, and the test of every order finds nothing wrong up to three steps (54,000 orders). On the code before it, it finds all the review points, and two more roads of the same kind. Now four and five steps, and each repair taken out by itself.
+- 2026-12-28T17:01Z The test of every order is committed on the work branch, switched off for the old code. The new form is in the worktree: 107 tests and clippy pass, nothing wrong in 104,000 orders. Two more gaps found by reading are repaired, and one call that could wait without end has one. Now four steps, and each repair taken out by itself.
+- 2026-12-28T17:16Z Four steps found two more kinds, both when a card is changed in the middle of an opening: the new card was called safe for a moment, and what somebody had opened on it could be closed. Both are repaired, and a second loss is in the model. It runs again.
+- 2026-12-28T17:51Z The orders of four steps found one more cause, at a card changed during an opening: repaired by keeping everything by the number of the medium. The long runs go to hosted machines from here on.
+- 2026-12-28T17:56Z The new form of the records and the repair are committed on base/disks-refused, not pushed: 108 tests, clippy and the source checks are green. The range goes to the coordinator; the long runs follow on hosted machines.
+- 2026-12-28T17:58Z Pushed: base/disks-refused at d9514e00b. All orders of four steps and 61 faults put in on purpose run on seven hosted machines now.
+- 2026-12-28T18:03Z The first start of the hosted jobs tested nothing (no Rust version was named). Started again, after one job on the pushed commit had passed all 108 tests.
+- 2026-12-28T18:23Z Four steps on hosted machines: 1,660,172 orders, 0 wrong; 52 of 61 faults caught, the rest sorted. Review points are being repaired: one thing at a time under one device name, and the test of every order has the rule that was missing.
+- 2026-12-28T18:27Z Review points repaired and committed on base/disks-refused, not pushed yet: 109 tests, clippy and the source checks are green. At the coordinator.
+- 2026-12-28T18:28Z Pushed (244c03b18): a disk is said to be safe only when nothing of it is open or being opened. The test of every order and the faults run on hosted machines.
+- 2026-12-28T18:46Z All orders of four steps on hosted machines: four of 1,744,132 were wrong, one case at a card that is changed during an opening. Repaired and committed, not pushed yet: 109 tests, clippy and the source checks are green.
+- 2026-12-28T18:51Z Disks: a volume that is found stopped counts, whoever has opened it (d66007069, pushed). All orders of four steps and the 23 faults around the repairs run on hosted machines.
+- 2026-12-28T18:59Z All orders of four steps on d66007069: 1,744,136, none wrong. Found while answering a question of the coordinator: ext4 says in another way that it has stopped; the service now reads that too (231b23d84, not pushed yet).
+- 2026-12-28T19:05Z 23 faults put in around the repairs: 21 are caught, by the two others nobody loses anything. The branch is ready for its image run.
+- 2026-12-28T19:06Z The rules for external disks were tried in 1,744,136 orders of four steps on d66007069: none ends wrong. Of 23 faults put in on purpose, the tests catch 21; by the two others nothing is lost. A volume with ext4 that has stopped after an error is seen now too (231b23d84); that is tried on a running system next.
+- 2026-12-28T19:12Z Tried on a running system: a volume with ext4 stops after an error of its own, and the disk counts nothing. Before the repair the eject said done, and the picture saved just before was not on the disk. Now it says failed. A volume that nothing disturbs ends done, and its picture is there.
+- 2026-12-28T19:21Z Image run 52367461543 on e09cbf16f: the branch with main as it is after the twenty-first joint branch. Tests, clippy and the checks of the sources pass on it.
+- 2026-12-28T19:39Z Two people at one disk now stand on the new form of the records (local). The test of all orders has a second person: 71,188 orders of three steps, none ends wrong.
+- 2026-12-28T19:41Z Two people at one disk: read and pushed (073473e124). All orders of four steps with a second person, and 120 faults put in on purpose, run on hosted machines, four jobs at a time.
+- 2026-12-28T20:00Z Two people at one disk, all orders of four steps with the second person: 2,469,644 orders, 0 wrong. Of the faults put in on purpose, 60 of 120 are through. A test more: the first person comes back while the second goes on, also when the service has started again in between.

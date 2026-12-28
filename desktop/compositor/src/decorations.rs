@@ -26,9 +26,10 @@
 //!   points) resize it (grips.rs), a double press on the bar zooms it, a
 //!   button shows its pressed piece while held and acts on a release
 //!   inside it. Close asks the app to close (on an app marked not
-//!   answering it is only logged: Force Quit is stage 5). Minimize waits
-//!   for the dock (D202): it is drawn disabled (its inactive piece, on an
-//!   active window too) and takes no press.
+//!   answering it is only logged: Force Quit is stage 5). Minimize sends
+//!   the window to the dock (minimize.rs); with none there it is drawn
+//!   disabled (its inactive piece, on an active window too) and takes no
+//!   press.
 
 use std::{cell::RefCell, time::Duration};
 
@@ -562,8 +563,8 @@ impl Comp {
                     self.window_grab(w, button, time, 0);
                 }
             }
-            // Minimize is disabled (D202): its press does nothing.
-            Part::Button(MINIMIZE) => {}
+            // Switched off, as with no dock to go to (minimize.rs): its press does nothing.
+            Part::Button(MINIMIZE) if !self.can_minimize(w) => {}
             // The dialog that holds the window has come forward. Its app could
             // not ask about unsaved work under that dialog, and the dialog would
             // lose its window. The person can close the dialog. Nor does the
@@ -608,6 +609,7 @@ impl Comp {
                 tracing::info!("close: window {} is held by a dialog by now: not closed", held.window);
             }
             CLOSE => self.close_asked(&w),
+            MINIMIZE => self.minimize(&w),
             ZOOM => self.mode_zoom(&w),
             _ => {}
         }
@@ -687,10 +689,10 @@ impl Comp {
         frame.ground = (deco && bar.size.w > 0).then_some(Ground { bar, outline: None, is_dark: appearance == Appearance::Dark });
         for (i, light) in (0u32..).zip(lights).filter_map(|(i, r)| Some((i, r?))) {
             let held = self.bar_held.is_some_and(|h| h.window == id && h.part == i) && pointer.is_some_and(|p| inside(around_light(light, PRESS_SIDE), p));
-            // Minimize waits for the dock (D202): drawn disabled, as an
+            // Minimize that cannot be now (minimize.rs) is drawn disabled, as an
             // inactive window's is, and it takes no press. Close is drawn
             // so when the client asked (T858); its press goes on as ever.
-            let look = if i == MINIMIZE || (i == CLOSE && self.is_close_disabled(w)) {
+            let look = if (i == MINIMIZE && !self.can_minimize(w)) || (i == CLOSE && self.is_close_disabled(w)) {
                 INACTIVE
             } else if held {
                 PRESSED

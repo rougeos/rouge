@@ -1,11 +1,11 @@
 ---
 id: T361
 title: Compositor: windows after a change of scale (back to their place; whole pixels at a fractional scale)
-status: queued
-owner: kit-coordinator
+status: in-progress
+owner: t2315-between-people
 area: kit
 created: 2026-12-21
-updated: 2026-12-27T23:33Z
+updated: 2026-12-28T19:42Z
 ---
 
 ## Goal
@@ -67,3 +67,17 @@ Not in this task: where a new window opens (the placement rule itself), and whet
   - The same test shows what item 2 is about: at 1.5 two of three windows begin on half a pixel (324, 208.5 and 519, 355.5), the third on whole ones (12, 54).
   - Item 2 was written up in the display scale proposal (6.4) and not built. It goes back in the queue as what is left of this task.
 - 2026-12-27T23:33Z assigned: kit-coordinator
+- 2026-12-28T19:19Z assigned: t2315-between-people
+- 2026-12-28T19:19Z started
+- 2026-12-28T19:22Z t2315-between-people: item 2 read against today's code; it is larger than it reads, told kit-coordinator before building.
+  - Since T451 a drag puts windows edge to edge, 1 point apart, so the fault shows: that point is drawn as 1 pixel in one place and 2 in another.
+  - Proposed: the place stays in whole points, with a rest of -1, 0 or +1 pixel beside it, set only where a window meets another; read by the scene, the hit test and the pictures of a window entering or leaving.
+  - Not proposed: every place held in pixels (display-scale.md 6.4), some 70 readers in 15 files.
+  - Next: the check at 1.25, 1.5 and 1.75, to be seen red on today's compositor.
+- 2026-12-28T19:29Z t2315-between-people: kit-coordinator agreed (#16980), with three limits: one function sets the rest of a pixel and one gives it to all who draw or hit; it is never written down nor told to an app; no more than 300 lines without the check.
+  - Written: src/meet.rs, the rest beside the place in placed.rs, and the step side_by_side.
+  - The check alone, on today's compositor: gh-52368444628, running. With the change: gh-52369010238, running.
+- 2026-12-28T19:42Z t2315-between-people: seen to fail first, in gh-52370401828 on 67afb82, at 1.25.
+  - With no window given a rest of a pixel, two windows 0 points apart were 0, 1 or -1 pixels apart, and two 1 point apart were 1 or 2.
+  - With the change they are 0 and 1 from every place, on both renderers. 582 unit tests and clippy both ways are clean (gh-52369010238).
+  - The check stopped there by a fault of its own before 1.5 and 1.75; repaired, running again as gh-52371209038. The 17 steps around it run as gh-52370458852.

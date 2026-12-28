@@ -5,7 +5,8 @@ status: in-progress
 owner: t1546-signature
 area: os
 created: 2026-12-27
-updated: 2026-12-28T13:56Z
+updated: 2026-12-28T17:48Z
+blocked: The second publication by hand comes from main, once the twentieth joint branch is on it (tests run now).
 parent: T1546
 ---
 
@@ -17,8 +18,8 @@ Publishing a Mac image for development is decided (D187), and publishing under r
 
 ## Done when
 
-- [ ] A run on main, started by hand, publishes the Mac image under rouge-dev with a name of its own, signed with the key the image already asks for
-- [ ] It holds no firmware of Apple's or of its radio chips' maker (D186), checked before the push
+- [x] A run on main, started by hand, publishes the Mac image under rouge-dev with a name of its own, signed with the key the image already asks for
+- [x] It holds no firmware of Apple's or of its radio chips' maker (D186), checked before the push
 - [ ] A Mac installed on its own disk updates to a newer published one and goes back
 
 ## Log
@@ -48,3 +49,10 @@ Publishing a Mac image for development is decided (D187), and publishing under r
 - 2026-12-27T15:46Z blocked: On main. The first publication for Macs waits for the owner's answer on the images' names (T2074).
 - 2026-12-28T05:49Z blocked: The Mac's image gets a name of its own first (T2074, D449), with the seventeenth joint branch. The first publication from main follows right after that landing.
 - 2026-12-28T13:56Z unblocked
+- 2026-12-28T14:02Z started
+- 2026-12-28T14:02Z The first publication from main has started, by hand: run 52310679686, on c7099415f. It is read for Apple's firmware before anything is pushed.
+- 2026-12-28T15:42Z Run 52310679686 is still building the Mac's image, 100 minutes in. It is watched; its result comes here when it ends.
+- 2026-12-28T16:08Z checked: A run on main, started by hand, publishes the Mac image under rouge-dev with a name of its own, signed with the key the image already asks for
+- 2026-12-28T16:08Z checked: It holds no firmware of Apple's or of its radio chips' maker (D186), checked before the push
+- 2026-12-28T16:08Z The Mac's development image is published from main for the first time (run 52310679686, green): under its own name, signed with the key that the image asks for, and read for Apple's and the radio maker's firmware before the push. Left: a Mac installed on its own disk updates to a newer one and goes back.
+- 2026-12-28T17:48Z blocked: The second publication by hand comes from main, once the twentieth joint branch is on it (tests run now).

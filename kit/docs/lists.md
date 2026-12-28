@@ -176,7 +176,8 @@ field read gives a placeholder. What the function returns is walked, components 
 - a field given to a styled component's variant (`$kind={f.kind.is("folder", "file")}`) makes
   the walker call the component once per value; where only the style differs, the node gets a
   **style chosen by the field** (`styles: [{by, cases}]`). A boolean variant needs no `.is`;
-- `when(cond, <El/>)` shows an element only for records where `cond` is truthy;
+- `when(cond, <El/>)` shows an element only for records where `cond` is truthy. One inside another
+  shows where both are, and so does a component that draws nothing for some values of a variant;
 - `onPress`, `onLongPress`, `onContextMenu` and `accessibleActions` handlers stay in JavaScript,
   numbered. A press on a template row, or on a part of it, sends `row` with the record's key and the
   handler's number, and for a secondary press where in the window it was; the handler then
@@ -295,6 +296,8 @@ A `Sidebar` differs from a table in that selecting a row opens it:
 - No screen reader command opens the menu yet, here or in a table: the menu key or Shift F10 does.
 
 Checked by `row-menu.*` and `row-menu-sidebar.*` in the behaviour suite.
+
+Rows are dragged into another order with `reorder` (docs/drags.md, "Rows in another order").
 
 ### A row's place, for assistive technology
 
@@ -435,6 +438,33 @@ where it explains a change, `kit/design/README.md`). The backend drops the enter
 each row's root element, whatever its classes ask; the elements inside a row keep their own
 motion. Checked by `motion.virtual-rows-land`, `motion.template-rows-land` and
 `motion.template-insert-lands`.
+
+## Items side by side
+
+With `itemWidth`, a `<TemplateList>` puts its records side by side, as many to a line as fit between
+its paddings (T2395). `rowHeight` is then a line's height, with the space to the next. The room left
+over is shared evenly between the items. `IconGrid` is built on it.
+
+```tsx
+<TemplateList items={photos} keyField="id" itemWidth={128} rowHeight={136} keptKey={current} row={(p) => <Photo … />} />
+```
+
+- **The core finds how many fit**, while it lays the frame out. So the first frame, and each frame of a
+  window being resized, has every item in its place. The app does nothing for it, and no record is sent.
+- **`keptKey`** names the record that keeps its height in the view when a line comes to hold another
+  number of them: the one the keyboard is at. While that one is out of view, and without the prop, the
+  first record in view keeps its height. A list at its top stays there.
+- **`onVisibleRange(first, last, columns)`** counts records, as always, and says how many stand in a
+  line. It is told before the frame is drawn, and is there for what a key does next (Down goes `columns`
+  further). **Nothing the list draws may depend on it**: that would follow a frame late.
+- A record is still one row for everything else: a press names it, and `native.show` takes its key.
+- A list narrower than one item shows it from its start, cut at its end.
+- **For assistive technology** the list's holder is a `grid` and each item a `gridcell` with its name, and
+  no line needs an element. On Linux each cell then says its line and its place there. On macOS, where a
+  grid is read by its rows, it is told as an outline whose rows are the items.
+
+The core keeps the rows it built: 1,200 of a list, or six views of one that shows more than a sixth of that
+at once.
 
 ## Inserting at the top
 

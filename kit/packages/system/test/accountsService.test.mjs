@@ -62,15 +62,25 @@ test("each call by its name, with each password's own field, apart from the rest
   const calls = native({ reason: "noPassword" });
   assert.deepEqual(await accountsService.setPassword(change), refused("noPassword"));
   assert.deepEqual(await accountsService.removeOwn({ revision: 7, password }), refused("noPassword"));
+  assert.deepEqual(await accountsService.protect({ revision: 7, password }), refused("noPassword"));
+  assert.deepEqual(await accountsService.unprotect({ revision: 7, password }), refused("noPassword"));
+  const id = "c83e17d4-05b2-4f96-a1ce-7d42f6830b5c";
+  assert.deepEqual(await accountsService.resetPassword({ password, id, revision: 3, newPassword }), refused("noPassword"));
   const own = { id: 2, key: wirePassword(password).key }, next = { id: 3, key: wirePassword(newPassword).key }, repeated = { id: 4, key: wirePassword(again).key };
   assert.deepEqual(calls, [
     ["com.rougeos.Accounts.SetPassword", { revision: 7 }, { password: [own], new_password: [next, repeated] }],
     ["com.rougeos.Accounts.RemoveOwn", { revision: 7 }, { password: [own] }],
+    ["com.rougeos.Accounts.Protect", { revision: 7 }, { password: [own] }],
+    ["com.rougeos.Accounts.Unprotect", { revision: 7 }, { password: [own] }],
+    ["com.rougeos.Accounts.ResetPassword", { account: id, revision: 3 }, { password: [own], new_password: [next, repeated] }],
   ]);
   // The service's own file.
   const { name, methods } = readInterface(readFileSync(new URL("../../../../os/accounts/com.rougeos.Accounts.varlink", import.meta.url), "utf8"));
   for (const [method, others, passwords] of calls) {
-    const { fields } = methods[method.slice(name.length + 1)].parameters;
+    const short = method.slice(name.length + 1);
+    // Ahead of the base's file, which may not have them yet: then their examples hold them.
+    if (!methods[short] && ["Protect", "Unprotect", "ResetPassword"].includes(short)) continue;
+    const { fields } = methods[short].parameters;
     assert.deepEqual(Object.keys(fields).sort(), [...Object.keys(others), ...Object.keys(passwords)].sort(), method);
     assert.deepEqual(Object.keys(fields).filter((name) => /^(.+_)?password$/.test(name)), Object.keys(passwords), method);
   }
@@ -217,8 +227,9 @@ test("stopped: before it went out it is not sent; after, it is not known, and it
       go();
     }
     await until(() => it.ends === 1);
+    // Given up while it was going out, its fields are emptied all the same: it went out.
+    assert.deepEqual(emptied.splice(0), isLate ? [2, 3, 4] : []);
   }
-  assert.deepEqual(emptied, []);
 });
 
 test("a mistake in the app's code is a rejection, in the native part's words", async () => {
@@ -241,6 +252,29 @@ test("an administrator's calls: the own password, and a new account's, apart fro
     ["com.rougeos.Accounts.SetAdministrator", { account: id, revision: 3, administrator: true }, { password: own }],
     ["com.rougeos.Accounts.Add", { name: "cat", display_name: "Cat", administrator: false }, { password: own, first_password: first }],
   ]);
+});
+
+test("a key's offer keeps the connection that the native part made, and confirms on it", async (t) => {
+  const said = [];
+  const it = await service(t, (s) => s.on("data", (data) => {
+    // The native part sends the first call; here only the second comes over the socket.
+    said.push(String(data));
+    says({ parameters: { account: "x", revision: 1 } })(s);
+  }));
+  native(async () => {
+    const answer = await it.connect();
+    await turn();
+    says({ parameters: { recovery_key: "kkkk" } })(it.caller);
+    return answer;
+  });
+  const offer = await accountsServiceOver({ path: "/nowhere" }, passwordCalls, async () => {})
+    .add({ password, signInName: "cat", displayName: "Cat", firstPassword: newPassword, isAdministrator: false });
+  assert.equal(offer.recoveryKey, "kkkk");
+  assert.deepEqual(emptied, [2, 3, 4], "the fields are emptied as the key comes");
+  assert.equal(it.ends, 0);
+  assert.deepEqual(await offer.confirm(), { kind: "done", id: "x" });
+  assert.deepEqual(said, ['{"method":"com.rougeos.Accounts.Confirm","parameters":{}}\0']);
+  await until(() => it.ends === 1);
 });
 
 test("the fields are emptied as a call is done, not after the list is read again", async (t) => {

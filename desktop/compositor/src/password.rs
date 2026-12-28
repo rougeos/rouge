@@ -99,6 +99,10 @@ pub enum Did {
     Ask,
     /// Another person, at the sign-in screen (greet.rs).
     Chooses(Way),
+    /// Tab, where the cover has a sign for somebody else (between.rs): to that, or back. And Return
+    /// on it.
+    Turns,
+    Others,
 }
 
 #[derive(Default)]
@@ -118,6 +122,11 @@ impl Password {
             b.zero_in_a_panic();
         }
         Password { block, compose: system_compose() }
+    }
+
+    /// The sequences, for the fields that keys are written in as text (accents.rs).
+    pub fn sequences(&self) -> Option<compose::Table> {
+        self.compose.as_ref().map(compose::State::compose_table)
     }
 
     /// Whether one can be typed at all.

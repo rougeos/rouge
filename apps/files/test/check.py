@@ -40,13 +40,100 @@ def rows(app):
     return [item["id"].removeprefix("files-table-") for item in walk(listing) if item.get("role") == "row"]
 
 
+def capture(app, name):
+    # Keep the generated Home's tree beside its picture for focus and selection checks.
+    folder = KIT.parent / "build" / "ci-logs" / "files-home"
+    folder.mkdir(parents=True, exist_ok=True)
+    app.inspect.idle(5)
+    app.inspect.present()
+    app.inspect.snapshot(str(folder / f"{name}.png"))
+    (folder / f"{name}.json").write_text(json.dumps(app.tree(), indent=2))
+
+
+def recovery(app, home, documents):
+    """Start with the matching search in Documents and finish in Home (T866)."""
+    table = "files-table"
+    denied = "You don’t have permission to open this folder."
+
+    def resize(size):
+        app.inspect.call("resize", width=size[0], height=size[1])
+        check(f"files-home.resize-{size[0]}", wait_for(lambda: app.inspect.call("layout")["window"] == size),
+              app.inspect.call("layout")["window"])
+
+    def state(name, pane, title, **actions):
+        empty = pane + "-empty"
+        status = wait_for(lambda: node(app, empty))
+        buttons = [n.get("label") for n in walk(status) if n.get("role") == "button"]
+        check("files-home." + name, status.get("role") == "status" and status.get("label") == title
+              and buttons == list(actions.values()) and ("retry" not in actions or status.get("description") == denied),
+              [status.get("label"), status.get("description"), buttons])
+        if pane == table:
+            headers = [n.get("label") for n in walk(node(app, table + "-header")) if n.get("role") == "columnheader"]
+            check(f"files-home.{name}.headers", "Name" in headers and "Kind" in headers, headers)
+        app.action(pane, "focus")
+        wait_for(lambda: focused(app) == [pane])
+        for action in actions:
+            key("Tab")
+            target = f"{empty}-{action}"
+            check(f"files-home.{name}.tab-{action}", wait_for(lambda: focused(app) == [target])
+                  and in_view(app, pane, target)[0], focused(app))
+        for dark in (True, False):
+            app.inspect.call("appearance", dark=dark)
+            capture(app, name + ("-dark" if dark else "-light"))
+
+    typed("x")
+    resize(MANIFEST["kit"]["minSize"])
+    state("no-matches", table, "No Matching Items", clear="Clear Search")
+    key("space")
+    check("files-home.clear-search", wait_for(lambda: rows(app) == documents and focused(app) == [table]),
+          [rows(app), focused(app)])
+    click(app, "files-toolbar-back")
+    click(app, "files-table-Music")
+    key("ctrl+o")
+    state("empty-folder", table, "This Folder Is Empty", parent="Go Up")
+    key("space")
+    check("files-home.up-empty", wait_for(lambda: "selected" in node(app, "files-table-Music").get("states", [])
+          and focused(app) == [table]), [rows(app), focused(app)])
+
+    # The hosted session runs unprivileged. Restoring permissions leaves the
+    # name alone, so Home's watcher won't retry the listing for us.
+    pictures = home / "Pictures"
+    (pictures / "Recovered.md").touch()
+    pictures.chmod(0)
+    try:
+        click(app, "files-table-Pictures")
+        key("ctrl+o")
+        for view, pane in (("icons", "files-icons"), ("columns", "files-columns-1"), ("list", table)):
+            click(app, "files-toolbar-view-" + view)
+            state("denied-" + view, pane, "Can’t Open This Folder", parent="Go Up", retry="Retry")
+        key("space")
+        check("files-home.retry-still-denied", wait_for(lambda: node(app, table + "-empty").get("description") == denied
+              and bool(node(app, table + "-empty-retry"))), focused(app))
+        click(app, table + "-empty-parent")
+        check("files-home.up-denied", wait_for(lambda: "selected" in node(app, "files-table-Pictures").get("states", [])),
+              rows(app))
+        click(app, "files-toolbar-back")
+        app.action(table, "focus")
+        wait_for(lambda: focused(app) == [table] and node(app, table + "-empty-retry"))
+        key("Tab", "Tab")
+        check("files-home.back-denied", focused(app) == [table + "-empty-retry"], focused(app))
+    finally:
+        pictures.chmod(0o700)
+    key("space")
+    # A fresh visit started a read. Check before the cache's two-second retry.
+    check("files-home.retry", wait_for(lambda: rows(app) == ["Recovered.md"] and focused(app) == [table], tries=5),
+          [rows(app), focused(app)])
+    resize(SIZE)
+    click(app, "files-toolbar-back")
+
+
 def exercise(app, home):
     app.wait_first_frame()
     app.wait_sockets()
     app.inspect.idle(5)
     check_size(app, "files-home.window-size")
     # The sidebar's list, and with it its fade and its scroll bar, starts on the content card's top line (T539).
-    ids = ("files-sidebar-list", "files-content")
+    ids = ("files-sidebar-list", "files-split-content-panel")
     drawn = app.inspect.call("drawn", ids=list(ids)) or {}
     tops = [((drawn.get(i) or {}).get("bounds") or [None, None])[1] for i in ids]
     check("files-home.sidebar-top", None not in tops and abs(tops[0] - tops[1]) < 0.5, dict(zip(ids, tops)))
@@ -71,6 +158,23 @@ def exercise(app, home):
     check("files-home.descending", rows(app) == descending, rows(app))
     click(app, "files-table-h-name")
     check("files-home.ascending", rows(app) == ascending, rows(app))
+
+    # Hiding the focused divider moves the keyboard into the folder. The
+    # toolbar brings the sidebar back at its last width without a new visit.
+    divider = "files-split-divider-sidebar"
+
+    def sidebar_width():
+        return ((app.inspect.drawn("files-split-sidebar") or {}).get("bounds") or [0, 0, 0])[2]
+
+    app.action(divider, "focus")
+    key("Right")
+    check("files-home.resize-sidebar", wait_for(lambda: sidebar_width() == 201), sidebar_width())
+    key("Return")
+    check("files-home.hide-sidebar", wait_for(lambda: not node(app, divider) and focused(app) == ["files-table"]),
+          focused(app))
+    click(app, "files-toolbar-sidebar")
+    check("files-home.restore-sidebar", wait_for(lambda: sidebar_width() == 201) and rows(app) == ascending,
+          [sidebar_width(), rows(app)])
 
     # A first click hints the child. Record every frame through the open, including
     # the old selection. The first different set of rows must be the entire child.
@@ -112,15 +216,37 @@ def exercise(app, home):
     click(app, "files-toolbar-back")
     check("files-home.back", rows(app) == ascending and "selected" in
           node(app, "files-table-Documents").get("states", []), rows(app))
+
+    # Keep the same selection and Forward visit through all three views.
+    def selected(item):
+        return "selected" in node(app, item).get("states", [])
+
+    def documents():
+        return [item["id"].removeprefix("files-columns-1-") for item in walk(node(app, "files-columns-1-list"))
+                if item.get("role") == "option"]
+
+    click(app, "files-toolbar-view-icons")
+    check("files-home.large-icons", wait_for(lambda: selected("files-icons-Documents")),
+          node(app, "files-icons-Documents").get("states", []))
+    click(app, "files-toolbar-view-columns")
+    check("files-home.columns", wait_for(lambda: selected("files-columns-0-Documents") and documents() == child),
+          documents())
+    added.touch()
+    check("files-home.columns-add", wait_for(lambda: documents() == child + ["Plan.md"]), documents())
+    added.unlink()
+    check("files-home.columns-remove", wait_for(lambda: documents() == child), documents())
+    click(app, "files-toolbar-view-list")
+    check("files-home.list-again", wait_for(lambda: selected("files-table-Documents") and rows(app) == ascending),
+          rows(app))
     click(app, "files-toolbar-forward")
     check("files-home.forward", rows(app) == child, rows(app))
     click(app, "files-toolbar-search")
     typed("guide")
     check("files-home.search", rows(app) == ["Guide.md"], rows(app))
+    recovery(app, home, child)
 
     # Linux permits names with undecodable bytes. Identify the rendered
     # rows by their labels, independently of the app's internal key format.
-    click(app, "files-toolbar-back")
     names = [
         (b"Note-\xff", r"Note-\xFF ⟨/FF⟩"),
         (b"Note-\xfe", r"Note-\xFE"),
@@ -161,16 +287,6 @@ def exercise(app, home):
 
 def edits(app, home):
     """Drive the Home window and check both the selected row and the actual directory."""
-    def capture(name):
-        # Only the generated Home is in this window. Keep its tree beside
-        # the picture so the selected key can be read even with a hidden suffix.
-        folder = KIT.parent / "build" / "ci-logs" / "files-home"
-        folder.mkdir(parents=True, exist_ok=True)
-        app.inspect.idle(5)
-        app.inspect.present()
-        app.inspect.snapshot(str(folder / f"{name}.png"))
-        (folder / f"{name}.json").write_text(json.dumps(app.tree(), indent=2))
-
     def selected(name):
         return "selected" in node(app, "files-table-" + name).get("states", [])
 
@@ -180,7 +296,7 @@ def edits(app, home):
     click(app, "files-toolbar-new-folder")
     check("files-home.folder-dialog", bool(wait_for(lambda: node(app, "files-name-field"))), focused(app))
     typed("Travel")
-    capture("new-folder")
+    capture(app, "new-folder")
     click(app, "files-name-confirm")
     check("files-home.created", wait_for(lambda: selected("Travel")) and (home / "Travel").is_dir(), rows(app))
     key("Up")
@@ -194,7 +310,7 @@ def edits(app, home):
     key("Return")
     check("files-home.conflict", draft() == "Z" and focused(app) == ["files-table-edit"]
           and source.read_bytes() == b"first" and taken.read_bytes() == b"last", [draft(), focused(app)])
-    capture("conflict")
+    capture(app, "conflict")
     key("Escape")
     check("files-home.cancel", wait_for(lambda: draft() is None and selected("A.txt")), rows(app))
 
@@ -214,7 +330,7 @@ def edits(app, home):
     key("Return")
     check("files-home.extension-choice", bool(wait_for(lambda: node(app, "files-extension-alternate")))
           and taken.read_bytes() == b"last", focused(app))
-    capture("extension")
+    capture(app, "extension")
     key("Escape")
     check("files-home.keep-draft", wait_for(lambda: draft() == "Map.png" and focused(app) == ["files-table-edit"])
           and taken.exists(), [draft(), focused(app)])
@@ -223,9 +339,35 @@ def edits(app, home):
         click(app, "files-extension-confirm")
     check("files-home.change-extension", wait_for(lambda: selected("Map.png")) and not taken.exists()
           and (home / "Map.png").read_bytes() == b"last" and not (home / "Map.png.txt").exists(), rows(app))
-    capture("renamed")
+    capture(app, "renamed")
     key("Up")
     check("files-home.after-extension", wait_for(lambda: selected("Lake.txt")), focused(app))
+
+
+def sidebar_focus(app):
+    """Down selects the next file in Documents after the focused divider closes (T2426)."""
+    divider = "files-split-divider-sidebar"
+    first, second = "files-columns-1-.private", "files-columns-1-Guide.md"
+    click(app, "files-toolbar-view-columns")
+    click(app, "files-columns-0-Documents")
+    key("Right")
+    if not wait_for(lambda: node(app, first) and node(app, second)):
+        check("files-home.sidebar-documents", False, focused(app))
+        return
+    click(app, first)
+    check("files-home.sidebar-start", wait_for(lambda: "selected" in node(app, first).get("states", [])
+          and focused(app) == ["files-columns-1"]), focused(app))
+    app.action(divider, "focus")
+    check("files-home.sidebar-divider", wait_for(lambda: focused(app) == [divider]), focused(app))
+    key("Return")
+    check("files-home.sidebar-focus", wait_for(lambda: not node(app, divider)
+          and focused(app) == ["files-columns-1"]), focused(app))
+    key("Down")
+    check("files-home.sidebar-down", wait_for(lambda: "selected" in node(app, second).get("states", [])),
+          [focused(app), node(app, second).get("states", [])])
+    if not node(app, divider):
+        click(app, "files-toolbar-sidebar")
+    check("files-home.sidebar-reopen", bool(wait_for(lambda: node(app, divider))), focused(app))
 
 
 def show_item(bundle):
@@ -314,10 +456,11 @@ def main():
         (home / "Z.txt").write_bytes(b"last")
         app = App(bundle=bundle, cwd=APP, size=None,
                   args=args[args.index("--bundle") + 2:],
-                  env={**launch_env(root), "KIT_WATCH_DRAWN": "files-table-*"})
+                  env={**launch_env(root), "KIT_LANG": "en", "KIT_WATCH_DRAWN": "files-table-*"})
         try:
             exercise(app, home)
             edits(app, home)
+            sidebar_focus(app)
         finally:
             app.stop()
     show_item(bundle)

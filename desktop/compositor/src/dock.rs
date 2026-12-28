@@ -1,0 +1,162 @@
+//! What the dock is told of the person's windows, and the one word it says back (T780, T2390; feed.rs
+//! has the feed itself).
+//!
+//! - **Who**: the piece whose file gives a `dock` (`dock = NAMESPACE`, pieces.rs), the layer surface of
+//!   its that shows them. No other piece's feed has any of this, and no client's.
+//! - **What it is told**: `"windows":[{"window":12,"id":"org.example.Mail","title":"Inbox",
+//!   "front":true}]`, whole at each change: the windows on every desktop, `WINDOWS_MAX` at most, the one
+//!   used last first, as the switcher has them (switcher.rs). `program` in place of `id` for what is no
+//!   app (apps.rs). `front` is there for the one with the keyboard alone, and `"minimized":true` for one
+//!   that is in the dock (minimize.rs). Dialogs are their window's and not listed. A window's number is
+//!   never used again.
+//! - **A title is private**, and a claim: cleaned as every string of the feed, cut at `TITLE_MAX`, and in
+//!   no log, no error and no answer of the control socket.
+//! - **When**: the list is made at once as another window is in front, and else `LIST_EVERY` at most,
+//!   whatever changed (a title, a dialog, a window that came or went) and however often. A state line for
+//!   another reason has it as it was last made. While the screen is locked it is not made and no line has it;
+//!   the screen opens with a new one.
+//! - **It says** `{"bring":12}`: that window comes forward with the keyboard, and its desktop with it,
+//!   out of the dock if it was minimized.
+//!   That needs a press of the person's on the piece, one for each (`feed_is_pressed`), and does nothing
+//!   where the key that switches windows would not (`switcher_is_free`: the screen is locked, a question of
+//!   the system's has the keyboard, or Command-Tab is held), nor for a number that no window has.
+
+use std::time::{Duration, Instant};
+
+use serde_json::{Value, json};
+use smithay::{
+    desktop::Window,
+    reexports::calloop::{
+        RegistrationToken,
+        timer::{TimeoutAction, Timer},
+    },
+    utils::IsAlive,
+};
+
+use crate::{
+    apps::Which,
+    dialogs::root_of,
+    feed::title_of,
+    state::{Comp, win_id},
+};
+
+/// The windows it is told of, at most.
+const WINDOWS_MAX: usize = 64;
+/// The longest title it is told, in characters.
+const TITLE_MAX: usize = 128;
+/// How often the list is made while the same window is in front, at most.
+pub const LIST_EVERY: Duration = Duration::from_millis(250);
+
+#[derive(Default)]
+pub struct Dock {
+    /// The state line's `windows`; none before the first is made.
+    told: Option<Value>,
+    /// The window that was in front then, by its own number and not that of the one it is a dialog of: an
+    /// app that makes it one and none in turn changes nothing here.
+    front: Option<u64>,
+    /// When it was made, how often it was, and whether something may be another since.
+    at: Option<Instant>,
+    made: u64,
+    is_old: bool,
+    /// Makes it again, as its time has come.
+    due: Option<RegistrationToken>,
+}
+
+/// `{"bring":12}`.
+#[derive(Debug, PartialEq, serde::Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Say {
+    bring: u64,
+}
+
+impl Dock {
+    pub fn told(&self) -> Option<Value> {
+        self.told.clone()
+    }
+
+    /// How often the list was made for this start of the piece.
+    pub fn made(&self) -> u64 {
+        self.made
+    }
+
+    /// When it may be made again, if that is still to come.
+    fn next(&self) -> Option<Instant> {
+        self.at.map(|t| t + LIST_EVERY).filter(|t| *t > Instant::now())
+    }
+}
+
+impl Comp {
+    /// Before the piece's state line is made: the list again, if something changed and it is time.
+    pub fn dock_look(&mut self) {
+        let focused = self.feed_focused().and_then(|s| self.window_for_surface(s));
+        let front = focused.as_ref().map(win_id);
+        let is_time = self.dock.told.is_none() || self.dock.front != front || self.dock.is_old && self.dock.next().is_none();
+        if self.lock.is_shut() || !is_time {
+            return;
+        }
+        let its_root = focused.map(|w| root_of(&w));
+        let mut told = Vec::new();
+        for (app, w) in self.switch_windows().into_iter().take(WINDOWS_MAX) {
+            let mut one = match app {
+                Which::App(id) => json!({"id": id}),
+                Which::Program(n) => json!({"program": n}),
+            };
+            one["window"] = win_id(&w).into();
+            one["title"] = w.toplevel().map(|t| title_of(t.wl_surface(), TITLE_MAX)).unwrap_or_default().into();
+            if its_root.as_ref() == Some(&w) {
+                one["front"] = true.into();
+            }
+            if self.is_minimized(&w) {
+                one["minimized"] = true.into();
+            }
+            told.push(one);
+        }
+        let dock = &mut self.dock;
+        (dock.told, dock.front, dock.at, dock.is_old) = (Some(told.into()), front, Some(Instant::now()), false);
+        dock.made += 1;
+    }
+
+    /// Something in the list may be another: a line once it is time, however often this is called.
+    pub fn dock_changed(&mut self) {
+        self.dock.is_old = true;
+        if self.lock.is_shut() || self.dock.due.is_some() {
+            return;
+        }
+        let Some(next) = self.dock.next() else { return self.feed_dock() };
+        let timer = self.handle.insert_source(Timer::from_deadline(next), |_, _, state| {
+            state.dock.due = None;
+            if state.dock.is_old {
+                state.dock_changed();
+            }
+            TimeoutAction::Drop
+        });
+        // (Without it the list is made with a later change.)
+        self.dock.due = timer.ok();
+    }
+
+    /// The piece's feed has gone: nothing is kept of the windows for it.
+    pub fn dock_forget(&mut self) {
+        if let Some(due) = std::mem::take(&mut self.dock).due {
+            self.handle.remove(due);
+        }
+    }
+
+    /// The piece's word.
+    pub fn dock_said(&mut self, i: usize, say: Say) {
+        if !self.feed_is_pressed(i, "a window") {
+            return;
+        }
+        let its = |w: &&Window| win_id(w) == say.bring && w.alive() && root_of(w) == **w;
+        let Some(w) = self.windows().find(its).cloned() else {
+            tracing::debug!("the dock asks for window {}, which is gone", say.bring);
+            return;
+        };
+        if !self.switcher_is_free("a window out of the dock") {
+            tracing::debug!("the dock asks for window {}, and no window may come forward now", say.bring);
+            return;
+        }
+        // (The dock's own menu is open still as a line of it is chosen, and goes with this.)
+        self.switcher_to(&w);
+        self.pointer_recheck = true;
+    }
+}

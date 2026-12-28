@@ -1,0 +1,83 @@
+// What a person set for the dock: the size, the kept apps and the folders, from the desktop's database.
+import { useCallback, useEffect, useMemo, useState } from "react";
+import { useLiveQuery } from "@rouge-kit/live-query";
+import { controller } from "@rouge-kit/react";
+import { giveTables, rowsAtStart, type Store } from "@rouge-kit/shell-db";
+import type { DockSize } from "./dockGeometry.ts";
+import {
+  DOCK_TABLES, foldersOf, keptOf, removeFolder, setFolderView, setKept, sizeOf,
+  type FolderRow, type FolderView, type KeptFolder, type KeptRow, type SettingRow,
+} from "./tables.ts";
+
+//
+// Types.
+//
+
+export interface DockSettingsController {
+  /** There from the first render on: the room the dock keeps goes by it, and no window is to move for it
+   *  a moment later. Undefined only while the file cannot be read at once. */
+  readonly size: DockSize | undefined;
+  /** Whether the store is there: until then nothing else here is as the person set it. */
+  readonly isRead: boolean;
+  /** The ids of the kept apps, in their order; those that are not installed too. */
+  readonly kept: readonly string[];
+  readonly folders: readonly KeptFolder[];
+  readonly onKeep: (id: string, isKept: boolean) => void;
+  readonly onFolderView: (word: KeptFolder["word"], view: FolderView) => void;
+  readonly onFolderRemove: (word: KeptFolder["word"]) => void;
+}
+
+//
+// The store, one for the process.
+//
+
+let given: Promise<Store> | undefined;
+let isGiven = false;
+/** What the file held of the settings before the store had it. */
+let atStart: readonly SettingRow[] | undefined;
+
+/** The store, once what the file holds is in. The tables are there, empty, as this returns. */
+function dockStore(): Promise<Store> {
+  if (!given) {
+    // First: from the next line on the file is the store's.
+    atStart = rowsAtStart("desktop", "dockSettings");
+    given = giveTables(DOCK_TABLES);
+    void given.then(() => {
+      isGiven = true;
+    });
+  }
+  return given;
+}
+
+//
+// Controller.
+//
+
+export const useDockSettings = controller(function useDockSettings(): DockSettingsController {
+  // Before the first query: it makes the tables.
+  void dockStore();
+  const [isRead, setIsRead] = useState(isGiven);
+  const apps = useLiveQuery("SELECT id, position FROM dockApps", [], ["dockApps"]) as readonly KeptRow[];
+  const rows = useLiveQuery("SELECT id, position, view FROM dockFolders", [], ["dockFolders"]) as readonly FolderRow[];
+  const settings = useLiveQuery("SELECT id, value FROM dockSettings", [], ["dockSettings"]) as readonly SettingRow[];
+
+  useEffect(() => {
+    let isThere = true;
+    void dockStore().then(() => {
+      if (isThere) {
+        setIsRead(true);
+      }
+    });
+    return () => {
+      isThere = false;
+    };
+  }, []);
+
+  const kept = useMemo(() => keptOf(apps, settings), [apps, settings]);
+  const folders = useMemo(() => foldersOf(rows, settings), [rows, settings]);
+  const onKeep = useCallback((id: string, isKept: boolean) => void dockStore().then(store => setKept(store, id, isKept)), []);
+  const onFolderView = useCallback((word: KeptFolder["word"], view: FolderView) => void dockStore().then(store => setFolderView(store, word, view)), []);
+  const onFolderRemove = useCallback((word: KeptFolder["word"]) => void dockStore().then(store => removeFolder(store, word)), []);
+  const known = isRead ? settings : atStart;
+  return { size: known && sizeOf(known), isRead, kept, folders, onKeep, onFolderView, onFolderRemove };
+});

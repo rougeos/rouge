@@ -13,7 +13,7 @@ from pathlib import Path
 from urllib.parse import quote_from_bytes
 
 sys.path.insert(0, str(Path(__file__).parent))
-from check import FRONT, FRONT_ENDS, GONE, NAME, PATH, SETTINGS, Bus, Gio, GLib, check, failures, refused, timed, until  # noqa: E402
+from check import FRONT, FRONT_ENDS, GONE, NAME, PATH, SETTINGS, Bus, Gio, GLib, check, failures, has_ended, refused, timed, until  # noqa: E402
 from disk import Disk  # noqa: E402
 
 CHOOSER, REQUEST = "org.freedesktop.impl.portal.FileChooser", "org.freedesktop.impl.portal.Request"
@@ -1046,20 +1046,13 @@ def stalls(desk):
     os.kill(daemon, signal.SIGSTOP)
     os.kill(pid, signal.SIGCONT)
     start = time.monotonic()
-
-    def runs():
-        try:
-            return Path(f"/proc/{pid}/stat").read_text().rsplit(")", 1)[1].split()[0] != "Z"
-        except (FileNotFoundError, ProcessLookupError):  # gone, be it while it is looked at
-            return False
-
     try:
-        desk.until(lambda: not runs(), 20)
+        desk.until(lambda: has_ended(pid), 20)
         seconds = time.monotonic() - start
     finally:
         os.kill(daemon, signal.SIGCONT)
     # The next thing it has to say is the question to Files, which is at most 5 s later.
-    check("the bus stands still with a request open: the program ends", not runs() and 9 < seconds < 17, f"{seconds:.1f} s")
+    check("the bus stands still with a request open: the program ends", has_ended(pid) and 9 < seconds < 17, f"{seconds:.1f} s")
     check("and says why", "takes nothing any more" in desk.log(), desk.log()[-300:])
     check("the app does not wait on", desk.until(lambda: asked.result), asked.result)
     dialog.end("canceled")
@@ -1104,9 +1097,12 @@ def disks(desk):
         return asked, time.monotonic()
 
     def is_served(what):
-        asked, dialog = desk.show()
-        dialog.choose(desk.folder, "one.txt")
-        check(f"{what}: a file of another disk is given at once", desk.ended(asked) == DONE and asked.seconds < AT_ONCE, (asked.result, asked.seconds))
+        """What a request of another app has, for a document on the computer. One that never comes to
+        Files is said here too: a look on the thread that serves everybody would hold it up."""
+        before, asked = desk.count(), Asked(desk)
+        if desk.until(lambda: desk.count() > before, AT_ONCE):
+            desk.files.dialogs[-1].choose(desk.folder, "one.txt")
+        check(f"{what}: a file of another disk is given at once", desk.ended(asked, AT_ONCE) == DONE and asked.seconds < AT_ONCE, (asked.result, asked.seconds))
         seconds = timed(desk.bus.read_all)
         check(f"{what}: the settings portal answers as before", seconds < 0.25, f"{seconds * 1000:.1f} ms")
 
@@ -1124,9 +1120,9 @@ def disks(desk):
         asked, start = choose(1, 1000, several)
         check("a thousand files on a slow disk: all of them", desk.ended(asked, 35) == DONE and len(asked.result[1]["uris"]) == 1000 and time.monotonic() - start > 6, f"{time.monotonic() - start:.1f} s")
         long, start = choose(1, 600, several)
-        short, _ = choose(1)
         desk.wait(1)
         is_served("a slow disk")
+        short, _ = choose(1)
         check("a second choice on the slow disk waits its turn, and is given", desk.ended(short, 20) == DONE and long.response == DONE, (short.result, long.response, f"{time.monotonic() - start:.1f} s"))
         long, _ = choose(1, 600, several)
         short, start = choose(1)
@@ -1137,8 +1133,8 @@ def disks(desk):
         places[0].die()
         first, start = choose(0)
         desk.wait(2)
-        second, again = choose(0)
         is_served("one dead disk")
+        second, again = choose(0)
         check("a dead disk: an error after 5 s", desk.ended(first, 9) == ENDED and 4.9 < time.monotonic() - start < 7.5, f"{time.monotonic() - start:.1f} s")
         check("and with it for the one that waited its turn", desk.ended(second, AT_ONCE) == ENDED, second.result)
         third, again = choose(0)

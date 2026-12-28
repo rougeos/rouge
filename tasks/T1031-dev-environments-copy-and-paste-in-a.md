@@ -5,7 +5,7 @@ status: in-progress
 owner: t448-resize-corners
 area: os
 created: 2026-12-23
-updated: 2026-12-27T02:24Z
+updated: 2026-12-28T19:17Z
 blocked: The choice is made (D435) and the page is written. The other two items wait for the environments' helper (T826) and for Terminal. Nothing to build here until then.
 ---
 
@@ -114,3 +114,4 @@ Lean: 1
 - 2026-12-27T02:20Z A row of D435 is corrected: an editor in the terminal gets back what it keeps itself, not what it sent to the clipboard. Tried with Neovim 0.13.
   - Open, for Terminal's design and then for the owner: whether Terminal gives a session back the last text that a program in that same session copied.
 - 2026-12-27T02:24Z The page is on main: a program in an environment may copy, and never reads what was copied by asking for it. The one open point, an editor that puts back its own copy, is put to the owner with Terminal's design.
+- 2026-12-28T19:17Z The design of dev environments (T826) is done and on main (specs/43). What is left here is built with its first piece.

@@ -1,0 +1,138 @@
+// The dock's apps and what a press on one does: its controller of the apps (kit/docs/app-structure.md).
+//
+// Nothing is kept here of a press: that an app opens, how long it has, and that it does not answer come
+// from the compositor and the service manager (useAppStates).
+import { useEffect, useMemo, useState } from "react";
+import { startApp } from "@rouge-kit/apps";
+import { controller, log } from "@rouge-kit/react";
+import { useAppStates } from "@rouge-kit/shell-app-states";
+import { openLauncher } from "@rouge-kit/shell-feed";
+import { noteStart } from "@rouge-kit/shell-launcher/starts";
+import { apps as installedApps, useSystemValue } from "@rouge-kit/system";
+import { dockRow, minimizedWindows, type DockApp, type DockWindow } from "./dockRow.ts";
+import { useDockSettings } from "./useDockSettings.ts";
+import { useDockWindows } from "./useDockWindows.ts";
+
+//
+// Types.
+//
+
+export interface DockAppsController {
+  /** In their order. Undefined until the installed apps are known, and which of them are kept. */
+  readonly apps: readonly DockApp[] | undefined;
+  readonly minimized: readonly DockWindow[];
+  readonly onLauncher: () => void;
+  readonly onPress: (app: DockApp) => void;
+  /** Its menu opens: it is asked whether it answers. */
+  readonly onAsk: (app: DockApp) => void;
+  /** A window comes forward, by its number. */
+  readonly onBring: (window: number) => void;
+  readonly onKeep: (app: DockApp, isKept: boolean) => void;
+  /** Takes away the mark of one that ended. */
+  readonly onDismiss: (app: DockApp) => void;
+  /** What the app had not saved is lost: the person's own word alone. */
+  readonly onForceQuit: (app: DockApp) => void;
+}
+
+//
+// Constants.
+//
+
+/** The image's apps are known first and the others a moment later: the dock waits this long for them,
+ *  so that it comes whole. */
+const PATIENCE_MS = 1000;
+
+//
+// Controller.
+//
+
+export const useDockApps = controller(function useDockApps(): DockAppsController {
+  const { isRead, kept, onKeep } = useDockSettings();
+  const installed = useSystemValue(installedApps.names);
+  const { states, focused, ask, dismiss, end } = useAppStates();
+  const { windows, onBring } = useDockWindows();
+  const [hasWaited, setHasWaited] = useState(false);
+
+  useEffect(() => {
+    const timer = setTimeout(() => setHasWaited(true), PATIENCE_MS);
+    return () => clearTimeout(timer);
+  }, []);
+
+  const names = isRead && installed.kind === "value" && (installed.value.isWhole || hasWaited) ? installed.value : undefined;
+  const apps = useMemo(() => names && dockRow(kept, names, states, focused, windows), [kept, names, states, focused, windows]);
+
+  const minimized = useMemo(() => (names ? minimizedWindows(names, windows) : []), [names, windows]);
+
+  const onAsk = ({ state }: DockApp) => {
+    if (state !== undefined) {
+      ask(state);
+    }
+  };
+
+  const start = ({ id, state }: DockApp) => {
+    // One with a window is only asked to come forward: with no bus name, a second copy would open.
+    const started = startApp(id, { isAlreadyRunning: state !== undefined && state.windows > 0 });
+    noteStart(id, started);
+    started.then(
+      ({ kind }) => {
+        if (kind !== "started" && kind !== "activated") {
+          log(`[dock] an app did not open: ${kind}`);
+        }
+      },
+      (error: Error) => log(`[dock] an app could not be started: ${error.message}`),
+    );
+  };
+
+  /** Its window used last, whoever made the app; a minimized one if it has no other. False: none is
+   *  told of. */
+  const bring = ({ windows }: DockApp) => {
+    const last = windows.find(({ isMinimized }) => !isMinimized) ?? windows[0];
+    if (last !== undefined) {
+      onBring(last.window);
+    }
+    return last !== undefined;
+  };
+
+  return {
+    apps,
+    minimized,
+    onLauncher: openLauncher,
+    onPress: app => {
+      switch (app.condition) {
+        case "closed":
+        case "ended":
+        case "unopened":
+        case "unasked":
+        case "changed":
+          return start(app);
+        case "running":
+          onAsk(app);
+          // (One with no window opens one, as it is started.)
+          return app.isInFront || bring(app) ? undefined : start(app);
+        case "starting":
+          return undefined;
+        case "late":
+        case "stuck":
+          onAsk(app);
+          bring(app);
+      }
+    },
+    onAsk,
+    onBring,
+    onKeep: ({ id }, isKept) => onKeep(id, isKept),
+    onDismiss: ({ state }) => {
+      if (state !== undefined) {
+        dismiss(state);
+      }
+    },
+    onForceQuit: ({ state }) => {
+      if (state !== undefined) {
+        void end(state).then(isOver => {
+          if (!isOver) {
+            log("[dock] an app goes on after a Force Quit");
+          }
+        });
+      }
+    },
+  };
+});

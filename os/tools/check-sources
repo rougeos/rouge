@@ -80,6 +80,8 @@ CHECKS = [
     check("the product's Flatpak ceiling holds the TEST image's lines",
           PY + ["os/tools/flatpak-ceiling-lint", "compare", "os/files/test-flatpak/ceiling",
                 "os/files/flatpak-ceiling/ceiling"]),
+    # What an image gives an app of ours beyond the ceiling (T2403).
+    check("the grant files that we ship pass the lint", PY + ["os/tools/flatpak-ceiling-lint", "grants", "os/files"]),
     # What the compositor offers, the list against its table at the pinned
     # commit, which is fetched when it is not there (T611; os/docs/apps.md).
     check("the list of what the compositor offers is its table",

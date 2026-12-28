@@ -6,7 +6,8 @@ import { createContext, createElement, type ReactNode, type RefObject } from "re
 // intl depends on nothing of ours (only on react): keep it so, or this import makes a cycle.
 import { onLanguageChange, t, textEngineTag } from "@rouge-kit/intl";
 import { commandLogoChanged, inWorker, loadHost, log, shellLock, useSyncConsole, type NativeHost } from "./platform.ts";
-import type { AccessibleAction, FocusPlace, Glyph, ScrollPlace, TextCaret } from "./elements.ts";
+import type { AccessibleAction, FocusPlace, Glyph, ScrollPlace, TextCaret, Zoom, ZoomTarget } from "./elements.ts";
+import { answerCopy, askCopy } from "./copyText.ts";
 import { answerCutText, askCutText } from "./cutText.ts";
 import { answerHeldWindows, knowWindow } from "./forgottenWindows.ts";
 import { answerLaunchEnvironment, dropWaitingShows, holdLaunches, readLaunch, releaseLaunches, runLaunch, waitingShows, type SentLaunch } from "./launch.ts";
@@ -242,6 +243,8 @@ export function surfacesHanded(): Promise<{ readonly isHanded: boolean }> {
 // kinds of commit land at once instead: the first one (the app appearing), the commits of a hot
 // reload (a remounted tree must not replay its entrances), and the rows a virtual list renders
 // while it scrolls (they must not fly in).
+// Commits of both kinds can go out in one batch: the batch says how its first one lands, and an
+// `an` op where that changes.
 
 let committed = false;
 let instantDepth = 0;
@@ -249,14 +252,30 @@ let instantDepth = 0;
 /**
  * Runs `fn` and commits what it changed at once, without motion: a hot reload, a reset.
  * React commits before `instantly` returns; the batch goes out at the end of the task (flush).
+ * What was changed before it is not of `fn`, and moves as it would have.
  */
 export function instantly<T>(fn: () => T): T {
+  if (instantDepth === 0) commitWaiting();
   instantDepth++;
   try {
     return reconciler.flushSyncFromReconciler(fn);
   } finally {
     instantDepth--;
   }
+}
+
+// The lanes that React renders together with those of a synchronous update (getHighestPriorityLanes):
+// the synchronous, the continuous and the default one.
+const RENDERED_WITH_SYNC = 2 | 8 | 32;
+
+/** Commits the changes that wait for React, on their own: rendered with those of `instantly` they would
+ *  be one commit with it, and land at once too. A default update is rendered in a task of its own, or
+ *  with a synchronous one, which rendering the same element again is. */
+function commitWaiting() {
+  const app = thread.mounted;
+  if (!app || app.reconciler !== reconciler || !((app.root as { pendingLanes: number }).pendingLanes & RENDERED_WITH_SYNC)) return;
+  reconciler.updateContainerSync(app.element, app.root, null, null);
+  reconciler.flushSyncWork();
 }
 
 // Rows a frame is waiting for (the `rows` event, docs/lists.md): the next batch says it answers
@@ -291,8 +310,11 @@ const tracer = () => (trace ??= { ranges: [], rows: [] });
 // One update in one pass (D76, docs/threads.md): the commits React makes in one task go out as one
 // batch, at the end of the task. A layout effect that sets state (measure, then update) makes
 // React commit a second time before the task ends; sent as it came, the first commit could be
-// drawn without the second. A batch animates only if every commit in it does.
+// drawn without the second. Each commit in it keeps its own mark (above, "motion").
+/** Whether the first commit of the batch being collected moves; undefined: it has none yet. */
 let pendingAnimate: boolean | undefined;
+/** The same of the last commit in it. */
+let lastAnimate = false;
 // The latest drag input handled since the last batch: the next batch names it (`input`), with
 // when it arrived here, when its handler returned and when the batch was sent, so the backend
 // can measure the delay from the input to the frame that shows it (docs/protocol.md, "Drag
@@ -309,10 +331,12 @@ let focusAsks: { target: HostNode | RefObject<HostNode | null>; answer: (found: 
 let lastAsk = 0;
 const focusAnswers = new Map<number, (found: boolean) => void>();
 const focusPlaceAnswers = new Map<number, (place: FocusPlace | undefined) => void>();
-function commitDone() {
+/** A commit begins: its changes follow those that the batch has already. */
+function commitBegins() {
   const animate = committed && instantDepth === 0;
-  pendingAnimate = pendingAnimate === undefined ? animate : pendingAnimate && animate;
-  scheduleFlush();
+  if (pendingAnimate === undefined || ops.length === 0) pendingAnimate = animate;
+  else if (animate !== lastAnimate) ops.push(["an", animate]);
+  lastAnimate = animate;
 }
 function scheduleFlush() {
   if (flushQueued) return;
@@ -884,6 +908,7 @@ export function toWire(type: string, p: Props, share = false): Props {
       w.password = wirePassword(p.password);
       w.secure = true;
     }
+    if (p.revealed) w.revealed = true;
     if (p.multiline) w.multiline = true;
     if (p.returnSubmits) w.return_submits = true;
     if (p.spelling === "check" || p.spelling === "correct") w.spelling = p.spelling;
@@ -907,11 +932,15 @@ export function toWire(type: string, p: Props, share = false): Props {
     if (p.template) w.template = p.template;
     if (p.keyField) w.key = String(p.keyField);
     if (p.countedField) w.counted = String(p.countedField);
+    if (p.itemWidth) w.item_width = p.itemWidth;
+    if (p.keptKey != null) w.kept_key = p.keptKey;
+    if (p.reorder) w.reorder = p.reorder;
   }
   if (p.layout) w.layout = true;
   if (p.horizontal) w.horizontal = true;
   if (p.vertical) w.vertical = true;
   if (p.panning === "free") w.panning = "free";
+  if (p.zoomable) w.zoomable = p.zoomable;
   if (p.scrollBar === false) w.no_scroll_bar = true;
   if (p.scrollValue) w.scroll_value = p.scrollValue;
   if (p.initialScroll != null) w.scroll_start = wirePlace(p.initialScroll);
@@ -1090,6 +1119,23 @@ export function addNavigateListener(hear: (to: NavigateTo) => void, surface?: Su
   };
 }
 
+interface MenuItemListener {
+  readonly hear: (number: number) => void;
+  readonly surface: Surface | undefined;
+}
+const menuItemListeners = new Set<MenuItemListener>();
+
+/** Listen to the items of the menu bar that are run from outside the app, each by the number that it
+ *  was published with; returns the function that stops listening. `surface`: as `addKeyListener`'s, the
+ *  one whose menus they are. `CommandWindow` hears them (@rouge-kit/commands). */
+export function addMenuItemListener(hear: (number: number) => void, surface?: Surface): () => void {
+  const listener = { hear, surface };
+  menuItemListeners.add(listener);
+  return () => {
+    menuItemListeners.delete(listener);
+  };
+}
+
 /** What a window tells of itself. */
 export interface WindowSignal {
   /** Its first frame with content is on the screen, or it has the keyboard, or has it no more. */
@@ -1193,7 +1239,7 @@ function dispatch(json: string) {
   const m = JSON.parse(json);
   // When a drag's input reached this thread, for the drags' delay (docs/protocol.md, "Drag
   // delay").
-  if (m.t === "track" || m.t === "drag") m.received = clock();
+  if (m.t === "track" || m.t === "drag" || m.t === "reorder") m.received = clock();
   const k = mergeKey(m);
   if (k) {
     if (tracing) log(JSON.stringify({ event: "trace-in", t: m.t, id: m.id, at: wall() }));
@@ -1273,6 +1319,7 @@ function handle(m: any, traced = false) {
   // Before the trace below: what it carries is never written to a log (launch.ts).
   if (m.t === "activationtoken") return answerLaunchEnvironment(m.req, m.environment);
   if (m.t === "heldwindows") return answerHeldWindows(m.req, m.windows);
+  if (m.t === "copied") return answerCopy(m.req, m.taken);
   if (m.t === "cuttext") return answerCutText(m.req, m.text === undefined ? undefined : { text: m.text, rect: m.rect });
   if (m.t === "displayscale") return setDisplayScale(m.scale, m.root);
   if (m.t === "commandkey") return commandLogoChanged();
@@ -1322,7 +1369,7 @@ function handle(m: any, traced = false) {
   // that must not reach it (scrolling) to none.
   // A field's edit carries its text's length, so a measurement can tell which key it was (T293).
   if (tracing && traced) log(JSON.stringify({ event: "trace-in", t: m.t, id: m.id, at: wall(), ...(m.t === "input" ? { n: String(m.v ?? "").length } : {}) }));
-  if (m.t === "key" || m.t === "navigate") {
+  if (m.t === "key" || m.t === "navigate" || m.t === "menuitem") {
     // Of a window that the app has taken away, and that is still on the screen for the next one's first
     // frame: no one's.
     if (m.root !== undefined && !surfaceOf(m.root)) return;
@@ -1333,9 +1380,12 @@ function handle(m: any, traced = false) {
       if (m.t === "key") {
         const e: KeyPress = { key: m.key, shift: !!m.shift, cmd: !!m.cmd, alt: !!m.alt, ctrl: !!m.ctrl, repeat: !!m.repeat };
         hearKey(e, surfaceOf(m.root));
-      } else {
+      } else if (m.t === "navigate") {
         const surface = surfaceOf(m.root);
         for (const l of [...navigateListeners]) if (isFor(l.surface, surface)) l.hear(m.to);
+      } else {
+        const surface = surfaceOf(m.root);
+        for (const l of [...menuItemListeners]) if (isFor(l.surface, surface)) l.hear(m.number);
       }
       if (timingInputs()) tracer().event = { t: m.t, at, handlerEnd: wall() };
     } catch (e) {
@@ -1366,7 +1416,7 @@ function handle(m: any, traced = false) {
   }
   const p = node.props;
   const prev = currentPriority;
-  currentPriority = m.t === "scroll" || m.t === "hover" || m.t === "range" || m.t === "zoom" || m.t === "pointer" || m.t === "size" ? ContinuousEventPriority : DiscreteEventPriority;
+  currentPriority = m.t === "scroll" || m.t === "hover" || m.t === "range" || m.t === "zoom" || m.t === "zoomed" || m.t === "pointer" || m.t === "size" ? ContinuousEventPriority : DiscreteEventPriority;
   if (m.t === "rows" && !node.props.onRows && !node.props.onRange) {
     // Nobody renders rows for this list: answer so the frame stops waiting.
     answering = Math.max(answering ?? 0, m.req);
@@ -1423,10 +1473,14 @@ function handle(m: any, traced = false) {
         p.onDrag?.({ phase: m.phase, placed: m.placed, room: m.room, isCanceled: !!m.canceled });
         answerInput(m);
         break;
+      case "reorder":
+        p.onReorder?.(m.key, m.before ?? null);
+        answerInput(m);
+        break;
       case "row": p.onRowAction?.(m.key, m.action, { shift: !!m.shift, cmd: !!m.cmd, alt: !!m.alt, count: m.count ?? 1, isActivating: !!m.activating }, m.at && { x: m.at[0], y: m.at[1] }); break;
       case "range":
         if (tracing) tracer().ranges.push([m.first, m.last, wall()]);
-        instantly(() => p.onRange?.(m.first, m.last));
+        instantly(() => p.onRange?.(m.first, m.last, m.columns ?? 1));
         break;
       case "rows": {
         // A frame is waiting for these rows: render them now, synchronously and without
@@ -1438,6 +1492,7 @@ function handle(m: any, traced = false) {
         flush(true);
         break;
       }
+      case "zoomed": p.onZoomSettled?.({ zoom: m.zoom, scale: m.scale, visible: m.visible, center: m.center }); break;
       case "zoom": p.onZoom?.({ scale: m.scale, x: m.x, y: m.y, phase: m.phase, wheel: !!m.wheel }); break;
       case "keydown": p.onKeyDown?.({ key: m.key, shift: !!m.shift, cmd: !!m.cmd, alt: !!m.alt, ctrl: !!m.ctrl, repeat: !!m.repeat, target: node }); break;
     }
@@ -1711,6 +1766,7 @@ export const hostConfig: any = {
   getChildHostContext: (ctx: object) => ctx,
   getPublicInstance: (i: Instance) => i,
   prepareForCommit: () => {
+    commitBegins();
     commitStart = performance.now();
     stats.lastCommitAt = commitStart;
     if (trace) trace.commitStart = performance.timeOrigin + commitStart;
@@ -1719,7 +1775,7 @@ export const hostConfig: any = {
     return null;
   },
   resetAfterCommit: () => {
-    commitDone();
+    scheduleFlush();
     for (const f of thread.afterCommit.splice(0)) queueMicrotask(f);
     thread.hasCommitted = true;
     // After the commit's layout effects: a `<Window>` of this commit has claimed the close, or
@@ -2131,6 +2187,10 @@ export const native = {
    *  reads it, Undo takes back a step. The field tells of it as of typing. One it can do nothing
    *  with changes nothing, and a disabled field ignores them all. */
   edit: (n: HostNode, edit: FieldEdit) => { ops.push(["ed", n.id, edit]); scheduleFlush(); },
+  /** Puts plain text on the clipboard. It is for the answer to a press or a key: the system may
+   *  refuse it at any other time. Resolves with whether the text was taken, so that "Copied" is
+   *  said only then. */
+  copy: (text: string): Promise<boolean> => askCopy(text),
   value: (name: string) => request<number | null>({ op: "value", name }),
   /** Sets a shared value, the source of `bind`s: what is bound to it follows in the frame that
    *  draws this update, with no element rendered again (a table's column widths, bound by its
@@ -2143,6 +2203,11 @@ export const native = {
    *  key (`ScrollPlace` says how each lands). Called from a layout effect, it travels with the
    *  commit that changed the rows. */
   show: (n: HostNode, place: ScrollPlace) => { ops.push(["sh", n.id, wirePlace(place)]); scheduleFlush(); },
+  /** Zooms a `zoomable` scroll area, about a place of it (its own points) or its middle. */
+  zoomTo: (n: HostNode, zoom: Zoom, about?: readonly [number, number]) => { ops.push(["zt", n.id, zoom, about ?? null]); scheduleFlush(); },
+  /** Where a `zoomable` scroll area is going, or stands; `fit` is the scale that shows all of the
+   *  content, and `commands` how many `zoomTo` it has carried out. `null` before it is drawn. */
+  zoom: (n: HostNode) => request<ZoomTarget | null>({ op: "zoom", id: n.id }),
   /** Brings an element into view by the smallest move, both ways: in the nearest area around it
    *  that scrolls up and down and the nearest that scrolls sideways. No move if it is already
    *  fully visible. At once, in the frame that draws this update: called from a layout effect, it

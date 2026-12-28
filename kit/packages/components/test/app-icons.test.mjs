@@ -21,8 +21,10 @@ process.on("exit", () => rmSync(dir, { recursive: true, force: true }));
 await build({
   stdin: {
     contents: `
-      export { AppIcons, appIcons } from "./src/app-icons.ts";
+      export { AppIcons, appIcons, decodeAppIcon, decodedSide, iconShape, readAppIconsAhead } from "./src/app-icons.ts";
       export { AppIcon } from "./src/appIcon.tsx";
+      export { approvedIconPixels } from "./canvas/approvedIcons.ts";
+      export { APPROVED_ICON_PIXELS } from "./canvas/approvedIconPixels.ts";
       export { useAppIcon } from "./src/useAppIcon.ts";
       export { useAppIcons } from "./src/useAppIcons.ts";
       export { fake, Fakes } from "@rouge-kit/react";`,
@@ -41,7 +43,12 @@ await build({
   plugins: [styleCompilerEsbuild()],
   logLevel: "error",
 });
-const { AppIcon, AppIcons, appIcons, fake, Fakes, useAppIcon, useAppIcons } = await import(pathToFileURL(join(dir, "app-icons.mjs")).href);
+const { APPROVED_ICON_PIXELS, AppIcon, AppIcons, approvedIconPixels, appIcons, decodeAppIcon, decodedSide, fake, Fakes, iconShape, readAppIconsAhead, useAppIcon, useAppIcons } = await import(pathToFileURL(join(dir, "app-icons.mjs")).href);
+
+// In the native module's place: a picture is only named by what holds it. The pixels it was last
+// given are kept, for what the decoding does to them.
+let put;
+globalThis.__kitHost = { putPixels: (width, height, rgba) => { put = rgba; return { id: 1, release() {} }; } };
 
 const iconOf = (name, stamp = "1") => ({ folder: "/icons", file: `${name}.svg`, stamp });
 const settled = () => new Promise((resolve) => setImmediate(resolve));
@@ -203,7 +210,7 @@ test("what nothing shows is let go, the first left first, and never what is show
 test("ahead: two at a time in their order, after all that is shown, and each once", async () => {
   const { icons, end, names } = store();
   icons.show(iconOf("a"), 32, () => {});
-  icons.readAhead(["a", "b", "c", "d", "e"].map((name) => iconOf(name)), 32);
+  icons.readAhead("launcher", ["a", "b", "c", "d", "e"].map((name) => iconOf(name)), 32);
   assert.deepEqual(names(), ["a"], "what is shown first");
   await end("a");
   assert.deepEqual(names(), ["a", "b", "c"]);
@@ -214,7 +221,7 @@ test("ahead: two at a time in their order, after all that is shown, and each onc
   icons.show(iconOf("x"), 32, () => told++);
   const stopE = icons.show(iconOf("e"), 32, () => told++);
   assert.deepEqual(names().slice(4), ["x", "e"]);
-  icons.readAhead(["a", "b", "c", "d", "e", "f"].map((name) => iconOf(name)), 32);
+  icons.readAhead("launcher", ["a", "b", "c", "d", "e", "f"].map((name) => iconOf(name)), 32);
   await end("c");
   await end("d");
   await end("x");
@@ -224,7 +231,7 @@ test("ahead: two at a time in their order, after all that is shown, and each onc
   await end("f");
   stopE();
   await settled();
-  icons.readAhead(["a", "b", "c", "d", "e", "f"].map((name) => iconOf(name)), 32);
+  icons.readAhead("launcher", ["a", "b", "c", "d", "e", "f"].map((name) => iconOf(name)), 32);
   await settled();
   assert.equal(names().length, 7, "all are there");
   assert.equal(icons.image(iconOf("f"), 32).name, "f");
@@ -233,7 +240,7 @@ test("ahead: two at a time in their order, after all that is shown, and each onc
 test("ahead: a shown one that is left before its turn holds up nothing", async () => {
   const { icons, end, names } = store();
   const [stopA, stopB, stopC] = ["a", "b", "c"].map((name) => icons.show(iconOf(name), 32, () => {}));
-  icons.readAhead([iconOf("d")], 32);
+  icons.readAhead("launcher", [iconOf("d")], 32);
   await end("a");
   assert.deepEqual(names(), ["a", "b", "c"]);
   stopA();
@@ -246,13 +253,13 @@ test("ahead: a shown one that is left before its turn holds up nothing", async (
 test("ahead: ended, it begins none; what is being read is kept, and a later call goes on", async () => {
   const { icons, end, names } = store();
   const all = ["a", "b", "c", "d", "e"].map((name) => iconOf(name));
-  const stop = icons.readAhead(all, 32);
+  const stop = icons.readAhead("launcher", all, 32);
   stop();
   await end("a");
   await end("b");
   assert.deepEqual([names(), icons.image(iconOf("b"), 32).name], [["a", "b"], "b"]);
   // The end of an earlier one does not end a later one.
-  icons.readAhead(all, 32);
+  icons.readAhead("launcher", all, 32);
   stop();
   await end("c");
   await end("d");
@@ -262,23 +269,23 @@ test("ahead: ended, it begins none; what is being read is kept, and a later call
 test("ahead: one that gives no picture is not read again until it is shown or drawn anew", async () => {
   const { icons, end, fail, names } = store();
   const all = ["a", "b", "c"].map((name) => iconOf(name));
-  icons.readAhead(all, 32);
+  icons.readAhead("launcher", all, 32);
   await end("a", false);
   await fail("b");
   await end("c");
-  icons.readAhead(all, 32);
+  icons.readAhead("launcher", all, 32);
   await settled();
   assert.deepEqual(names(), ["a", "b", "c"]);
   icons.show(iconOf("b"), 32, () => {});
   assert.deepEqual(names(), ["a", "b", "c", "b"]);
   await end("b");
-  icons.readAhead([iconOf("a", "2"), iconOf("b"), iconOf("c"), iconOf("d")], 32);
+  icons.readAhead("launcher", [iconOf("a", "2"), iconOf("b"), iconOf("c"), iconOf("d")], 32);
   assert.deepEqual(names().slice(4), ["a", "d"], "the changed one and the new one, and no other");
   // An app that went and comes back is a new one.
   await end("a", false);
   await end("d");
-  icons.readAhead([iconOf("d")], 32);
-  icons.readAhead([iconOf("a", "2"), iconOf("d")], 32);
+  icons.readAhead("launcher", [iconOf("d")], 32);
+  icons.readAhead("launcher", [iconOf("a", "2"), iconOf("d")], 32);
   assert.deepEqual(names().slice(6), ["a"]);
 });
 
@@ -288,15 +295,15 @@ test("ahead: it stops where there is no room, and lets none go for another", asy
   const all = ["a", "b", "c", "d", "e"].map((name) => iconOf(name));
   icons.show(iconOf("x"), 10, () => {});
   await end("x");
-  icons.readAhead(all, 10);
+  icons.readAhead("launcher", all, 10);
   await end("a");
   await end("b");
   assert.deepEqual([names(), released], [["x", "a", "b"], []], "what is shown takes room too");
-  icons.readAhead(all, 10);
+  icons.readAhead("launcher", all, 10);
   await settled();
   assert.equal(names().length, 3);
   // One that is gone leaves its room.
-  icons.readAhead(all.slice(1), 10);
+  icons.readAhead("launcher", all.slice(1), 10);
   assert.deepEqual([names().slice(3), released], [["c"], ["a"]]);
 });
 
@@ -307,10 +314,10 @@ test("ahead: at another size the pictures of the one before go, those still show
   icons.show(iconOf("other"), 16, () => {})();
   await end("a");
   await end("other");
-  const stopAhead = icons.readAhead(all, 48);
+  const stopAhead = icons.readAhead("launcher", all, 48);
   await end("b");
   stopAhead();
-  icons.readAhead(all, 96);
+  icons.readAhead("launcher", all, 96);
   assert.deepEqual(released, ["b"], "one that is being read goes as it ends");
   await end("c", true, 48);
   assert.deepEqual(released, ["b", "c"]);
@@ -321,15 +328,54 @@ test("ahead: at another size the pictures of the one before go, those still show
   assert.deepEqual(reads.map(({ name, side }) => `${name} ${side}`), ["a 48", "other 16", "b 48", "c 48", "a 96", "b 96", "c 96"]);
   assert.equal(icons.image(iconOf("other"), 16).name, "other", "another place's size stays");
   // And back.
-  icons.readAhead(all, 48);
+  icons.readAhead("launcher", all, 48);
   await end("a", true, 48);
   assert.deepEqual(released, ["b", "c", "a", "a", "b", "c"]);
   const stopAgain = icons.show(iconOf("a"), 48, () => {});
-  icons.readAhead(all, 96);
-  icons.readAhead(all, 48);
+  icons.readAhead("launcher", all, 96);
+  icons.readAhead("launcher", all, 48);
   stopAgain();
   await settled();
   assert.equal(icons.image(iconOf("a"), 48).name, "a", "the size before is this one again");
+});
+
+test("ahead: two parts of a program each have all of theirs, whichever asks last", async () => {
+  const all = ["a", "b", "c", "d"].map((name) => iconOf(name));
+  for (const order of [["launcher", "switcher"], ["switcher", "launcher"]]) {
+    const { icons, reads, released, end } = store();
+    const sides = { launcher: 48, switcher: 96 };
+    const [first, second] = order;
+    const stops = { [first]: icons.readAhead(first, all, sides[first]) };
+    await end("a", true, sides[first]);
+    stops[second] = icons.readAhead(second, all, sides[second]);
+    for (let i = 1; i < reads.length; i++) await end(reads[i].name, true, reads[i].side);
+    assert.deepEqual(reads.map(({ name, side }) => `${name} ${side}`).sort(), ["a 48", "a 96", "b 48", "b 96", "c 48", "c 96", "d 48", "d 96"], order.join());
+    // One asks again, as the launcher does each time it is closed: nothing of the other's goes.
+    stops.launcher();
+    icons.readAhead("launcher", all, 48);
+    await settled();
+    assert.deepEqual([reads.length, released], [8, []]);
+  }
+});
+
+test("ahead: one part that ends its reading ends no other's, and what two want is read once", async () => {
+  const { icons, reads, released, end, names } = store();
+  const [a, b, c, d] = ["a", "b", "c", "d"].map((name) => iconOf(name));
+  const stop = icons.readAhead("launcher", [a, b, c], 48);
+  icons.readAhead("dock", [b, c, d], 48);
+  icons.readAhead("switcher", [a], 96);
+  stop();
+  await end("a");
+  await end("b");
+  assert.deepEqual(reads.map(({ name, side }) => `${name} ${side}`), ["a 48", "b 48", "c 48", "d 48"], "the smaller pictures first");
+  await end("c");
+  await end("d");
+  assert.deepEqual(names(), ["a", "b", "c", "d", "a"]);
+  // One that a part wants no more stays for the other.
+  icons.readAhead("launcher", [], 48);
+  assert.deepEqual(released, ["a"]);
+  icons.readAhead("dock", [d], 48);
+  assert.deepEqual(released, ["a", "b", "c"]);
 });
 
 test("one that a render shows elsewhere is not let go on the way", async () => {
@@ -345,23 +391,165 @@ test("one that a render shows elsewhere is not let go on the way", async () => {
   assert.deepEqual(released, ["a"]);
 });
 
+/** The elements drawn by the library's component of that name. */
+const parts = (shown, name) => shown.root.findAll((node) => node.type.name === name);
+const drawn = (shown, type) => shown.root.findAll((node) => node.type === type);
+const placeOf = (shown) => shown.root.find((node) => node.type === "view" && node.props.testID === "icon").props;
+
+/** Pixels of one color, `side` each way, with the pixels of `clear` as faint as `alpha`. */
+function pixels(side, clear = [], alpha = 0) {
+  const rgba = new Uint8Array(side * side * 4).fill(255);
+  for (const at of clear) {
+    rgba[at * 4 + 3] = alpha;
+  }
+  return { width: side, height: side, rgba };
+}
+
+const imageOf = (of) => {
+  const result = decodeAppIcon(of);
+  assert.equal(result.kind, "decoded");
+  return result.image;
+};
+
 test("the stand-in, then the icon, at one size; the name only where it is given", async () => {
-  const standIn = h("text", { testID: "stand-in" }, "?");
   let image;
-  const tree = (props) => h(Fakes, { fakes: [fake(useAppIcon, () => ({ image }))] }, h(AppIcon, { icon: iconOf("a"), size: 48, standIn, testID: "icon", ...props }));
+  const tree = (props) => h(Fakes, { fakes: [fake(useAppIcon, () => ({ image }))] }, h(AppIcon, { icon: iconOf("a"), size: 48, testID: "icon", ...props }));
   let shown;
   act(() => { shown = create(tree({})); });
-  const place = () => shown.root.find((node) => node.type === "view" && node.props.testID === "icon").props;
-  const pictures = () => shown.root.findAll((node) => node.type === "image");
-  const standIns = () => shown.root.findAll((node) => node.props.testID === "stand-in" && typeof node.type === "string");
-  const { style } = place();
-  assert.deepEqual([place().role, place()["aria-label"], pictures().length, standIns().length], ["none", undefined, 0, 1]);
+  const { style } = placeOf(shown);
+  assert.deepEqual([placeOf(shown).role, placeOf(shown)["aria-label"], drawn(shown, "image").length, parts(shown, "AppIconStandIn").length], ["none", undefined, 0, 1]);
   image = { width: 96, height: 96 };
   act(() => shown.update(tree({ label: "Notes" })));
-  assert.deepEqual([place().role, place()["aria-label"], pictures().length, standIns().length], ["image", "Notes", 1, 0]);
-  assert.equal(pictures()[0].props.image.source.pixels, image);
-  assert.deepEqual(place().style, style);
+  assert.deepEqual([placeOf(shown).role, placeOf(shown)["aria-label"], drawn(shown, "image").length, parts(shown, "AppIconStandIn").length], ["image", "Notes", 1, 0]);
+  assert.equal(drawn(shown, "image")[0].props.image.source.pixels, image);
+  assert.deepEqual(placeOf(shown).style, style);
   act(() => shown.unmount());
+});
+
+/** A picture 128 wide, opaque where `is` says so of a point of a box of 1024. */
+function cover(is, side = 128) {
+  const rgba = new Uint8Array(side * side * 4).fill(255);
+  for (let at = 0; at < side * side; at++) {
+    rgba[at * 4 + 3] = is((at % side + 0.5) * 1024 / side, (Math.floor(at / side) + 0.5) * 1024 / side) ? 255 : 0;
+  }
+  return { width: side, height: side, rgba };
+}
+
+/** A square from `from` to 1024 - `from` with round corners of `radius`. */
+const roundSquare = (from, radius) => (x, y) => {
+  const [u, v] = [x, y].map((at) => Math.max(Math.abs(at - 512) - (512 - from - radius), 0));
+  return Math.max(Math.abs(x - 512), Math.abs(y - 512)) <= 512 - from && Math.hypot(u, v) <= radius;
+};
+
+/** How <AppIcon> draws a picture, 1024 wide: the tile under it, and where the picture is. */
+function drawing(picture) {
+  let shown;
+  act(() => { shown = create(h(AppIcon, { icon: imageOf(picture), size: 1024 })); });
+  const [{ props }] = drawn(shown, "image");
+  const under = drawn(shown, "view").filter((node) => node.props.style?.radius !== undefined).map((node) => [node.props.style.abs, node.props.style.w, node.props.tw?.fill]);
+  act(() => shown.unmount());
+  return { at: [props.style.abs, props.style.w], radius: props.style.radius, under };
+}
+
+const OUR_TILE = [[96, 96], 832];
+
+test("a full square is scaled into our tile", () => {
+  const picture = cover(() => true);
+  assert.equal(iconShape(imageOf(picture)), "square");
+  assert.deepEqual(drawing(picture), { at: OUR_TILE, radius: 208, under: [] });
+});
+
+test("a picture opaque over our whole tile is cut to it, over our shadow, on no plate", () => {
+  // Ours, the store's catalog's, and a tile with smaller corners that reaches past our shape.
+  for (const [name, picture] of [["our shape", cover(roundSquare(96, 208))], ["a catalog's", cover(roundSquare(72, 140))], ["smaller corners", cover(roundSquare(80, 20))]]) {
+    assert.equal(iconShape(imageOf(picture)), "tile", name);
+    assert.deepEqual(drawing(picture), { at: [[0, 0], 1024], radius: undefined, under: [[...OUR_TILE, undefined]] }, name);
+  }
+});
+
+test("our own icons are cut to the tile at every size, never put on a plate", () => {
+  for (const [app, sides] of Object.entries(APPROVED_ICON_PIXELS)) {
+    for (const side of Object.keys(sides).map(Number)) {
+      assert.equal(iconShape(imageOf(approvedIconPixels(app, side))), "tile", `${app} at ${side}`);
+    }
+  }
+});
+
+test("any other picture is shown whole on a plain tile", () => {
+  const others = {
+    round: cover((x, y) => Math.hypot(x - 512, y - 512) <= 480),
+    wide: cover((x, y) => Math.abs(y - 512) < 240),
+    "smaller than our tile": cover(roundSquare(120, 40)),
+    "a hole in it": cover((x, y) => Math.hypot(x - 512, y - 512) > 60),
+    "no square": { width: 8, height: 4, rgba: new Uint8Array(128).fill(255) },
+  };
+  for (const [name, picture] of Object.entries(others)) {
+    assert.equal(iconShape(imageOf(picture)), "other", name);
+    const { at, under } = drawing(picture);
+    const [[x, y], side] = at;
+    assert.deepEqual([Math.round(x * 10), Math.round(y * 10), Math.round(side * 10)], [1792, 1792, 6656], name);
+    assert.equal(under.length, 1, name);
+    assert.deepEqual(under[0].slice(0, 2), OUR_TILE, name);
+    assert.ok(under[0][2], `${name}: the plate is filled`);
+  }
+});
+
+test("the cut takes what is outside our tile, and softens its edge once", () => {
+  // At 48 pixels our tile's edge at 96 is the middle of the fifth.
+  const side = 48;
+  const at = (x, y) => (y * side + x) * 4 + 3;
+  const given = cover(roundSquare(40, 20), side);
+  given.rgba[at(30, 4)] = 100;
+  imageOf(given);
+  assert.deepEqual([put[at(24, 2)], put[at(5, 5)], put[at(24, 24)], put[at(24, 4)], put[at(30, 4)]], [0, 0, 255, 128, 100]);
+  assert.equal(given.rgba[at(24, 2)], 255, "the picture's own pixels are left");
+});
+
+test("an app that does not answer: our tile darkened, with a spinner", (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  let image;
+  const of = (icon, isNotResponding) => {
+    let shown;
+    act(() => { shown = create(h(Fakes, { fakes: [fake(useAppIcon, () => ({ image }))] }, h(AppIcon, { icon, size: 48, isNotResponding }))); });
+    return shown;
+  };
+  const veils = (shown) => drawn(shown, "view").filter((node) => node.props.tw?.fill === "#000000a6").length;
+  const turning = (shown) => drawn(shown, "view").filter((node) => node.props.tw?.loop?.k === "spin").length;
+
+  image = imageOf(cover((x, y) => Math.hypot(x - 512, y - 512) <= 480));
+  const answering = of(iconOf("a"), false);
+  assert.deepEqual([veils(answering), turning(answering)], [0, 0]);
+
+  const veiled = of(iconOf("a"), true);
+  assert.deepEqual([veils(veiled), turning(veiled)], [1, 1]);
+  act(() => t.mock.timers.tick(10_000));
+  assert.equal(turning(veiled), 0, "after 10 s it stands still");
+  image = undefined;
+  assert.equal(veils(of(undefined, true)), 1, "as is the stand-in");
+});
+
+test("places of nearly one size share a picture; a small one has its own", () => {
+  assert.deepEqual([16, 20, 22, 32, 36, 48, 56, 87, 96, 128].map((size) => decodedSide(size, 1)), [16, 20, 48, 48, 48, 48, 96, 96, 96, 128]);
+  assert.deepEqual([decodedSide(22, 2), decodedSide(20.5, 1.5)], [96, 72]);
+});
+
+test("icons are read ahead at the size that their place then asks for", (t) => {
+  const asked = [];
+  t.mock.method(appIcons, "readAhead", (reader, icons, side) => {
+    asked.push([reader, side]);
+    return () => {};
+  });
+  readAppIconsAhead("launcher", [iconOf("a")], 32, 2);
+  assert.deepEqual(asked, [["launcher", 96]]);
+});
+
+test("while an icon is read at one size, the one kept at another is drawn", async () => {
+  const { icons, end } = store();
+  icons.show(iconOf("a"), 48, () => {});
+  await end("a");
+  assert.equal(icons.anyImage(iconOf("a")).name, "a");
+  assert.equal(icons.anyImage(iconOf("a", "2")), undefined, "another drawing is another icon");
+  assert.equal(icons.anyImage(iconOf("b")), undefined);
 });
 
 test("a new value of the source with the same icon reads nothing; another icon does", (t) => {
@@ -371,26 +559,26 @@ test("a new value of the source with the same icon reads nothing; another icon d
     return () => asked.push(`${icon.file} left`);
   });
   const again = t.mock.method(appIcons, "tryAgain", () => {});
-  const tree = (icon) => h(AppIcon, { icon, size: 20.5, standIn: null });
+  const tree = (icon) => h(AppIcon, { icon, size: 20 });
   let shown;
   act(() => { shown = create(tree(iconOf("a"))); });
   act(() => shown.update(tree({ ...iconOf("a") })));
-  assert.deepEqual(asked, ["a.svg 21"], "whole pixels, rounded up");
+  assert.deepEqual(asked, ["a.svg 20"]);
   assert.equal(again.mock.callCount(), 2, "but it may be read now, if it could not be");
   act(() => shown.update(tree(iconOf("b"))));
   act(() => shown.update(tree(undefined)));
   act(() => shown.unmount());
-  assert.deepEqual(asked, ["a.svg 21", "a.svg left", "b.svg 21", "b.svg left"]);
+  assert.deepEqual(asked, ["a.svg 20", "a.svg left", "b.svg 20", "b.svg left"]);
 });
 
-test("a small place takes the picture of a larger one that shows the same apps", (t) => {
+test("a small place takes the picture of a larger one that shows the same apps, at its own size", (t) => {
   const asked = [];
   t.mock.method(appIcons, "show", (icon, side) => {
     asked.push(`${icon.file} ${side}`);
     return () => {};
   });
   let shown;
-  act(() => { shown = create(h(AppIcon, { icon: iconOf("a"), size: 22, decodedSize: 48, standIn: null, testID: "icon" })); });
+  act(() => { shown = create(h(AppIcon, { icon: iconOf("a"), size: 22, testID: "icon" })); });
   assert.deepEqual([asked, shown.root.find((node) => node.type === "view" && node.props.testID === "icon").props.style], [["a.svg 48"], { w: 22, h: 22 }]);
   act(() => shown.unmount());
 });

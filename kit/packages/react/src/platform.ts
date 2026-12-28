@@ -175,6 +175,9 @@ export interface NativeHost {
   /** Copies decoded pixels, checked, for an image element or a record to name; or why they are
    *  refused (decodedImage.ts; absent from older modules). */
   putPixels?(width: number, height: number, rgba: Uint8Array): HeldPixels | "corrupt" | "tooLarge";
+  /** Draws one of the interface's own drawings, `side` pixels a side, and holds its pixels; it throws
+   *  for anything else (ownSvg.ts; absent from older modules). */
+  drawOwnSvg?(svg: string, side: number): HeldPixels;
   /** Renders a tree's batch off screen (docs/pictures.md; absent from older modules). */
   renderPicture?(spec: string, batch: string): Promise<{ width: number; height: number; pixels: Uint8Array }>;
   /** The desktop's painter (docs/painter.md; Linux, absent from older modules): serve a set, each
@@ -567,13 +570,30 @@ function loadOwn(raw: any, entry: string) {
 export async function readUserVersion(path: string, options?: OpenOptions): Promise<number | undefined> {
   const { existsSync } = process.getBuiltinModule("node:fs");
   if (!existsSync(path)) return undefined;
-  const mod: any = isBun ? await import("bun:sqlite" as string) : await import("node:sqlite");
+  return readAndLeave(isBun ? await import("bun:sqlite" as string) : await import("node:sqlite"), path, userVersion, options);
+}
+
+/** What `read` takes from the database at `path` in the caller's pass, for what a first picture needs
+ *  before the app opens the file: as `readUserVersion` leaves it, and undefined where there is no file.
+ *  Throws where it cannot be read, at once with `openWaitMs: 0` where another process has it. Never
+ *  while this process has the file open: as this closes it, the system takes away the lock that keeps
+ *  other processes out. */
+export function peekSqlite<T>(path: string, read: (all: SyncDb["all"]) => T, options?: OpenOptions): T | undefined {
+  const { existsSync } = process.getBuiltinModule("node:fs");
+  if (!existsSync(path)) return undefined;
+  const mod = createRequire(import.meta.url)(isBun ? "bun:sqlite" : "node:sqlite");
+  return readAndLeave(mod, path, raw => read((sql, params = []) => raw.prepare(sql).all(...params)), options);
+}
+
+/** What `read` takes from the database at `path`, with the file, its log and their folder left as they are. */
+function readAndLeave<T>(mod: any, path: string, read: (raw: any) => T, options?: OpenOptions): T {
+  const { existsSync } = process.getBuiltinModule("node:fs");
   const raw = isBun ? new mod.Database(path) : new mod.DatabaseSync(options?.isShared ? path : forOneProcess(path), { allowExtension: true });
   try {
     // A log that is there is left: the close would write it into the file.
     if (!isBun && existsSync(`${path}-wal`)) loadOwn(raw, "sqlite3_kit_leave_log");
     raw.exec(`PRAGMA busy_timeout = ${options?.openWaitMs ?? LAST_START_MS}`);
-    return userVersion(raw);
+    return read(raw);
   } finally {
     raw.close();
   }

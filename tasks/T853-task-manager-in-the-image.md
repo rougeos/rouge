@@ -2,10 +2,10 @@
 id: T853
 title: Task Manager in the image
 status: queued
-owner: coordinator
+owner: os-coordinator
 area: os
 created: 2026-12-23
-updated: 2026-12-24T08:26Z
+updated: 2026-12-28T20:06Z
 ---
 
 ## Goal
@@ -20,8 +20,25 @@ It reads the processor and memory use of this account's running apps from the ke
 
 - [ ] Task Manager is among the image's apps, with its entry and its icon, in the desktop's pin that first has it
 - [ ] In the image, it shows a running installed app and an app of the image with figures that agree with the service manager's
-- [ ] It cannot read another signed-in account's apps, shown by a test
+- [ ] It shows only the signed-in account's own apps, shown by a test with two people signed in
 
 ## Log
 
 - 2026-12-24T08:26Z Waits for Apps: the window is still in its design round (T506); on main there is only the part that reads the figures. Apps says when the program, its entry and its icon are on main; then it goes into the next pin.
+- 2026-12-28T16:14Z reworded item 3 of 'Done when'; it was: It cannot read another signed-in account's apps, shown by a test
+- 2026-12-28T16:14Z assigned: os-coordinator
+- 2026-12-28T16:14Z Task Manager comes with the desktop's sixty-fifth version. The image takes it as it takes Settings, in the first joint branch with that version.
+  - The third point is worded as what can hold: on Linux every account can read the use of every other, as on other systems. Whether ours should show it is a task of its own.
+- 2026-12-28T18:43Z Agreed with Apps for the first check on an image: one helper that the portal makes (`flatpak-spawn --sandbox sleep 60`) beside an ordinary child of the app, both alive for several readings.
+  - Apps writes here what Task Manager should show for each: in the total, in the count, and while the launch is uncertain.
+  - It is read only; Quit and Force Quit stay off.
+- 2026-12-28T18:44Z Apps expectations for the installed check (T506, T2412). Start two independent copies of the same app first. The one app row should show two processes and expand to two start times. A single launch has no count or arrow, so it would hide the difference.
+  - An ordinary child stays in the parent’s control group. Its usage is already in that group. The count stays at two.
+  - A portal helper in a separate scope with the same app ID contributes once to the app total. It adds no launch. While Kit cannot tie the scope to a specific launch (isLaunchUnsure), keep the app row and hide its count, arrow and all child rows. After the helper expires and the readings settle, the two original launches should reappear if both are still running.
+  - Compare CPU and memory separately against apps.running for this account. Sum each matching unit once. A missing reading in any unit gives a dash for that metric. Memory is anon + kernel + shmem. A measured idle CPU can show zero. Record any unexpected scope ID or missing uncertainty flag for Kit. Both quit actions stay disabled.
+- 2026-12-28T19:59Z Task Manager landed in Kit 65 on main at 3d698d72c. The app, declaration and icon in apps/task-manager match 299a272b0. The installed checks can use this pin.
+- 2026-12-28T20:00Z Placed: Task Manager's element and its opening on an image are being made now, from the desktop's sixty-fifth version, for the twenty-second joint branch if they are ready in time, else the twenty-third.
+- 2026-12-28T20:00Z Started by t-settings-image: branch base/task-manager from base/joint-22, element and G7 opening step first, pin a9c965b04. No push.
+- 2026-12-28T20:03Z Element and G7's opening step: 0675f52bed on base/task-manager, at pin a9c965b04, not pushed, not built. own-elements check is green only with every desktop pin at a9c965b04, which the twenty-second does. Next: the figures' check, a second commit.
+- 2026-12-28T20:06Z Figures' check: b0a3e909f7 on base/task-manager (second commit, for the twenty-third), not pushed, not run in a machine. Not in it: the portal helper and the two-people row, a second piece; isLaunchUnsure and apps.running are not read by themselves, only what the row shows.
+- 2026-12-28T20:06Z Second piece, after the twenty-second: the portal's helper (flatpak-spawn --sandbox sleep 60) beside an ordinary child, and only this account's apps with two people signed in. The figures' check (b0a3e909f7) is read; it gets a run by hand with only=G7 on the twenty-second's TEST image first.

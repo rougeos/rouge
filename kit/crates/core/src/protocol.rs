@@ -106,6 +106,9 @@ pub enum Op {
     /// Change props; a `null` value removes the prop. `classes` is there when they change: the new
     /// ones, or none.
     Patch { id: NodeId, changes: Map<String, Value>, classes: Option<Option<Arc<ClassList>>> },
+    /// The ops after it in this batch are of a change that moves, or of one that lands at once, whatever
+    /// [`Batch::animate`] says: both kinds can be in one batch, and so in one frame.
+    Animate { on: bool },
     /// Set a raw text node's text.
     Text { id: NodeId, text: String },
     /// Set a text input's value, unless the user has edited it since the edit numbered `ack`.
@@ -126,6 +129,8 @@ pub enum Op {
     /// Insert text at a text input's caret, over its selection if it has one, as a paste does: one
     /// undo step, and an [`Event::Input`] to the interface.
     InsertText { id: NodeId, text: String },
+    /// Zoom a zoomable scroll area about a place of it, or about its middle.
+    ZoomTo { id: NodeId, zoom: crate::zoom_view::Zoom, about: Option<[f32; 2]> },
     /// Do an edit in a text input, as the edit's key does there ([`Event::Edits`]).
     Edit { id: NodeId, edit: FieldEdit },
     /// Empty a password field ([`crate::props::Password`]).
@@ -169,7 +174,7 @@ pub struct Batch {
     pub notify: bool,
     /// The changes in this batch move as each element's motion asks ([`crate::motion`]):
     /// transitions, springs, enters and exits play. Without it the batch lands at once, as an
-    /// app's first render or a hot reload should.
+    /// app's first render or a hot reload should. An [`Op::Animate`] says otherwise of what follows it.
     pub animate: bool,
     pub ops: Vec<Op>,
     /// This batch answers the [`Event::Rows`] request with this number (and every earlier one):
@@ -203,6 +208,13 @@ pub struct Batch {
     pub tells_late_size: bool,
     /// The decoded pixels its ops name, held until they are applied ([`crate::image::named_in`]).
     pub pixels: Vec<Arc<crate::image::Pixels>>,
+}
+
+impl Batch {
+    /// Whether any change in it moves.
+    pub fn is_moving(&self) -> bool {
+        self.animate || self.ops.iter().any(|op| matches!(op, Op::Animate { on: true }))
+    }
 }
 
 /// What the person may do with a window: close it, minimize it. The app says so for a window that
@@ -450,12 +462,18 @@ pub fn decode_batch_with(styles: &mut StyleTable, s: &str) -> Result<Batch, Stri
             "v" => Op::Value { id: id_at(a, 1)?, value: str_at(a, 2), ack: u64_at(a, 3) },
             "a" => Op::Insert { parent: id_at(a, 1)?, child: id_at(a, 2)?, before: u64_at(a, 3) as NodeId },
             "d" => Op::Remove { parent: id_at(a, 1)?, child: id_at(a, 2)? },
+            "an" => Op::Animate { on: a.get(1).and_then(Value::as_bool).unwrap_or(false) },
             "f" => Op::Focus { id: id_at(a, 1)? },
             "b" => Op::Blur,
             "s" => Op::ScrollTo { id: id_at(a, 1)?, x: f32_at(a, 2), y: f32_at(a, 3) },
             "sh" => Op::Show {
                 id: id_at(a, 1)?,
                 place: serde_json::from_value(a.get(2).cloned().unwrap_or(Value::Null)).map_err(|e| format!("show: {e}"))?,
+            },
+            "zt" => Op::ZoomTo {
+                id: id_at(a, 1)?,
+                zoom: serde_json::from_value(a.get(2).cloned().unwrap_or(Value::Null)).map_err(|e| format!("zt: {e}"))?,
+                about: a.get(3).and_then(|at| serde_json::from_value(at.clone()).ok()),
             },
             "it" => Op::InsertText { id: id_at(a, 1)?, text: a.get(2).and_then(Value::as_str).ok_or("it: no text")?.to_string() },
             "ed" => Op::Edit {
@@ -505,10 +523,12 @@ pub fn encode_batch(b: &Batch) -> String {
             Op::Value { id, value, ack } => json!(["v", id, value, ack]),
             Op::Insert { parent, child, before } => json!(["a", parent, child, before]),
             Op::Remove { parent, child } => json!(["d", parent, child]),
+            Op::Animate { on } => json!(["an", on]),
             Op::Focus { id } => json!(["f", id]),
             Op::Blur => json!(["b"]),
             Op::ScrollTo { id, x, y } => json!(["s", id, x, y]),
             Op::Show { id, place } => json!(["sh", id, place]),
+            Op::ZoomTo { id, zoom, about } => json!(["zt", id, zoom, about]),
             Op::InsertText { id, text } => json!(["it", id, text]),
             Op::Edit { id, edit } => json!(["ed", id, edit]),
             Op::ClearPassword { id } => json!(["cp", id]),
@@ -580,7 +600,7 @@ pub struct PressMods {
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub activating: bool,
     /// On a shell surface alone: when the pointer or the key that made this press went down, in
-    /// ms since 1970, as the program read it.
+    /// ms since 1970, as the program read it. None for a press that no device made.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub began: Option<u64>,
     /// On a shell surface alone: a held key that came again.
@@ -694,10 +714,24 @@ pub enum Event {
     /// `wheel` says it came from a wheel rather than a pinch.
     #[serde(rename = "zoom")]
     Zoom { id: NodeId, scale: f32, x: f32, y: f32, phase: &'static str, wheel: bool },
+    /// A zoomable scroll area came to rest and shows something else than last told.
+    #[serde(rename = "zoomed")]
+    Zoomed {
+        id: NodeId,
+        #[serde(flatten)]
+        shown: crate::zoom_view::Shown,
+    },
     /// The rows a virtual list shows, from `first` up to `last` (exclusive). Sent when they
-    /// change; `first <= last <= count`, empty only for an empty list (T471).
+    /// change; `first <= last <= count`, empty only for an empty list (T471). A list whose items lie
+    /// side by side tells its items in view, and `columns`, how many stand in a line.
     #[serde(rename = "range")]
-    Range { id: NodeId, first: usize, last: usize },
+    Range {
+        id: NodeId,
+        first: usize,
+        last: usize,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        columns: Option<usize>,
+    },
     /// A frame being drawn needs rows of a virtual list that the core does not have, and waits
     /// for them (D70: no frame shows an empty slot that should have content). The interface
     /// renders rows `first` up to `last` (exclusive) at once, ahead of other work, and marks the
@@ -781,6 +815,15 @@ pub enum Event {
         #[serde(skip_serializing_if = "Option::is_none")]
         root: Option<NodeId>,
     },
+    /// An item of a window's menu bar is run from outside the app: the one that the window's commands
+    /// ([`Op::Commands`]) give this number. The app runs it as its key would, or nothing where it is
+    /// gone or cannot run now. `root`: that window, by its node.
+    #[serde(rename = "menuitem")]
+    MenuItem {
+        number: u32,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        root: Option<NodeId>,
+    },
     /// A key named in a node's `keys` prop, pressed while that node or a descendant had focus.
     /// The key does nothing else (the node handles it). Names as for [`Event::Key`].
     #[serde(rename = "keydown")]
@@ -839,6 +882,9 @@ pub enum Event {
     /// token. A secret for a few seconds: never written to a log.
     #[serde(rename = "activationtoken")]
     ActivationToken { req: u64, environment: BTreeMap<&'static str, String> },
+    /// The answer to [`Request::Copy`], once for each: whether the clipboard took the text.
+    #[serde(rename = "copied")]
+    Copied { req: u64, taken: bool },
     /// The answer to [`Request::HeldWindows`], once for each: the `id`s of the app's windows that the
     /// desktop may still ask it to bring back. Without `windows` nobody knows which they are, which is
     /// never the same as none.
@@ -974,6 +1020,17 @@ pub enum Event {
     /// `placed` is then the place at the press. `input` as [`Event::Track`]'s.
     #[serde(rename = "drag")]
     Drag { id: NodeId, phase: &'static str, placed: [f32; 2], room: [f32; 2], canceled: bool, input: u64 },
+    /// The user dragged the row keyed `key` of template list `id` to another place ([`crate::reorder`]):
+    /// before the row keyed `before`, or after the last one that moves. `input` as [`Event::Track`]'s:
+    /// the list shows the place until the batch that names it.
+    #[serde(rename = "reorder")]
+    Reorder {
+        id: NodeId,
+        key: String,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        before: Option<String>,
+        input: u64,
+    },
     /// The pointer moved over a node listening for [`listen::POINTER`], to `x`, `y` in window
     /// points (a menu following the pointer toward its open submenu).
     #[serde(rename = "pointer")]
@@ -1009,6 +1066,8 @@ pub enum Request {
     /// and `"rect"`, where its caret's line is in the window; null for a secure input, one not
     /// drawn yet, and any other node.
     Caret { id: NodeId },
+    /// Where a zoomable scroll area is going, or stands: `{"op":"zoom","id":5}`.
+    Zoom { id: NodeId },
     /// A named shared value (a scroll offset or a drag), or null.
     Value { name: String },
     /// Test only: stands in for the desktop's colour-scheme signal. `None` follows the system.
@@ -1041,6 +1100,10 @@ pub enum Request {
     /// press the app is answering (T511): `{"op":"activationToken","req":1}`. Answered by one
     /// [`Event::ActivationToken`] with the same number.
     ActivationToken { req: u64 },
+    /// Puts plain text on the clipboard, for the person's press or key that the app is answering
+    /// (T143): `{"op":"copy","req":1,"text":"84"}`. The system may refuse it at any other time.
+    /// Answered by one [`Event::Copied`] with the same number.
+    Copy { req: u64, text: String },
     /// Which windows of the app the desktop may still ask it to bring back (`forgottenWindows`,
     /// T1771): `{"op":"heldWindows","req":1}`. Answered by one [`Event::HeldWindows`] with the same
     /// number, a few seconds later at the most.
@@ -1093,6 +1156,7 @@ impl Request {
             "rect" => Request::Rect { id },
             "scroll" => Request::Scroll { id },
             "caret" => Request::Caret { id },
+            "zoom" => Request::Zoom { id },
             "value" => Request::Value { name: v.get("name").and_then(Value::as_str).unwrap_or("").to_string() },
             "appearance" => Request::Appearance { dark: v.get("dark").and_then(Value::as_bool) },
             "language" => Request::Language {
@@ -1103,6 +1167,10 @@ impl Request {
             "drags" => Request::Drags,
             "window" => Request::Window {
                 open: v.get("open").and_then(Value::as_bool).ok_or("window: `open` must be true or false")?,
+            },
+            "copy" => Request::Copy {
+                req: v.get("req").and_then(Value::as_u64).ok_or("copy: `req` must be a number")?,
+                text: v.get("text").and_then(Value::as_str).ok_or("copy: `text` must be a string")?.to_string(),
             },
             "cutText" => Request::CutText {
                 req: v.get("req").and_then(Value::as_u64).ok_or("cutText: `req` must be a number")?,

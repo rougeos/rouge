@@ -4,7 +4,7 @@ use std::sync::Arc;
 
 use kit_core::props::{Password, Spelling};
 use kit_core::protocol::{FieldEdit, Kind, Op, decode_batch};
-use kit_core::tree::{Effect, PasswordTold, Place, Tree};
+use kit_core::tree::{Change, Effect, PasswordTold, Place, Tree};
 use serde_json::{Map, Value, json};
 
 fn props(v: Value) -> Map<String, Value> {
@@ -185,6 +185,43 @@ fn input_configuration_changes_are_reported() {
     assert!(t.take_effects().is_empty());
     t.apply(Op::Patch { id: 1, changes: props(json!({"multiline": true})), classes: None }).unwrap();
     assert_eq!(t.take_effects(), vec![Effect::InputConfigured(1)]);
+}
+
+// Only a field that asks for a password shows its letters (`revealed`, T1897).
+#[test]
+fn only_a_password_field_is_revealed() {
+    let mut t = Tree::default();
+    apply(&mut t, r#"[["c",1,"input",{"password":{"key":7},"revealed":true}],["c",2,"input",{"secure":true,"revealed":true}]]"#);
+    assert!(t.inputs[&1].secure && t.inputs[&1].revealed);
+    assert!(!t.nodes[&2].props.revealed && !t.inputs[&2].revealed);
+    assert_eq!(t.take_warnings().len(), 1);
+    t.take_effects();
+    t.apply(Op::Patch { id: 1, changes: props(json!({"revealed": null})), classes: None }).unwrap();
+    assert!(!t.inputs[&1].revealed && t.inputs[&1].secure);
+    assert_eq!(t.take_effects(), vec![Effect::InputConfigured(1)]);
+}
+
+// A `revealed` that was refused is gone: it does not come true by a later patch, and a refused change
+// of password leaves dots.
+#[test]
+fn a_refused_revealed_does_not_come_back() {
+    let mut t = Tree::default();
+    apply(&mut t, r#"[["c",1,"input",{"revealed":true}]]"#);
+    t.apply(Op::Patch { id: 1, changes: props(json!({"password": {"key": 7}})), classes: None }).unwrap();
+    assert!(t.inputs[&1].secure && !t.inputs[&1].revealed && !t.nodes[&1].props.revealed);
+
+    // Another password, refused, with letters asked for: the first one's field is dots.
+    t.apply(Op::Patch { id: 1, changes: props(json!({"revealed": true, "password": {"key": 8}})), classes: None }).unwrap();
+    assert_eq!(t.inputs[&1].password.map(|p| p.key), Some(7));
+    assert!(!t.inputs[&1].revealed && !t.nodes[&1].props.revealed);
+    t.apply(Op::Patch { id: 1, changes: props(json!({"placeholder": "Password"})), classes: None }).unwrap();
+    assert!(!t.inputs[&1].revealed);
+
+    // Shown, then patched to no password: refused, and dots.
+    t.apply(Op::Patch { id: 1, changes: props(json!({"revealed": true})), classes: None }).unwrap();
+    assert!(t.inputs[&1].revealed);
+    t.apply(Op::Patch { id: 1, changes: props(json!({"password": null})), classes: None }).unwrap();
+    assert!(t.inputs[&1].password.is_some() && t.inputs[&1].secure && !t.inputs[&1].revealed);
 }
 
 // A password field (`password`, D248): secure and of one line whatever else it says, its text never in
@@ -400,6 +437,33 @@ fn a_list_of_the_page_is_an_outline_on_macos() {
         rows.rows_of = of;
         assert_eq!(rows.mac_role(1), Some(row));
         assert_eq!([1, 2, 4].map(|id| rows.is_in_mac_row(id)), [false, row == Role::TreeItem, false]);
+    }
+}
+
+#[test]
+fn a_grid_of_items_side_by_side_is_an_outline_on_macos() {
+    use kit_core::role::Role;
+    let mut t = Tree::default();
+    // A grid of items, and one of rows, a table's.
+    apply(&mut t, r#"[["c",1,"view",{"role":"grid"}],["c",2,"view",{}],["c",3,"tlist",{"template":{"kind":"view"},"key":"id","item_width":128}],
+        ["c",4,"view",{"role":"grid"}],["c",5,"tlist",{"template":{"kind":"view"},"key":"id"}],
+        ["a",0,1,0],["a",1,2,0],["a",2,3,0],["a",0,4,1],["a",4,5,0]]"#);
+    assert_eq!([1, 4].map(|id| t.mac_role(id)), [Some(Role::Tree), Some(Role::Grid)]);
+    let around = [3, 5].map(|list| t.mac_list_around(list));
+    assert_eq!(around, [Some(Role::Tree), None]);
+
+    // One the interface draws itself, while its name is edited, is told as the others are.
+    apply(&mut t, r#"[["c",6,"view",{"index":0}],["c",7,"view",{"role":"gridcell"}],["a",3,6,0],["a",6,7,0],
+        ["c",8,"view",{"index":0}],["c",9,"view",{"role":"gridcell"}],["a",5,8,0],["a",8,9,0]]"#);
+    assert_eq!([7, 9].map(|id| t.mac_role(id)), [Some(Role::TreeItem), Some(Role::Cell)]);
+
+    // An item says its label, and nothing inside it is told. A table's cell stays one.
+    let mut rows = Tree::default();
+    apply(&mut rows, r#"[["c",1,"view",{"role":"gridcell","label":"Meadow"}],["c",2,"text",{}],["a",0,1,0],["a",1,2,0]]"#);
+    for (of, told) in around.into_iter().zip([Role::TreeItem, Role::Cell]) {
+        rows.rows_of = of;
+        assert_eq!(rows.mac_role(1), Some(told));
+        assert_eq!([1, 2].map(|id| rows.is_in_mac_row(id)), [false, told == Role::TreeItem]);
     }
 }
 
@@ -725,4 +789,47 @@ fn a_patch_reads_again_only_the_styles_it_names() {
     assert_eq!(shared(&t), last);
     assert_eq!(t.nodes[&1].props.label.as_deref(), Some("Close"));
     assert_eq!(named(&mut t, "view"), ["disabled"]);
+}
+
+#[test]
+fn a_change_moves_or_lands_by_the_batch_it_came_in_and_the_last_one_counts() {
+    let mut t = Tree::default();
+    apply(&mut t, r#"[["c",1,"view",{}],["c",2,"view",{}],["c",3,"view",{}],["a",1,2,0],["a",1,3,0],["a",0,1,0]]"#);
+    let of = |t: &mut Tree| {
+        let mut all: Vec<_> = t.take_changes(|_, _| true).into_iter().collect();
+        all.sort_by_key(|(id, _)| *id);
+        all
+    };
+    let came = Change { lands: true, comes_at_once: true, ..Change::default() };
+    assert_eq!(of(&mut t), [(1, came), (2, came), (3, came)]);
+    let (lands, moves) = (Change { lands: true, ..Change::default() }, Change { moves: true, ..Change::default() });
+    // Two batches before one view.
+    t.animate(true);
+    apply(&mut t, r#"[["u",1,{"label":"a"}],["u",2,{"label":"a"}]]"#);
+    t.animate(false);
+    apply(&mut t, r#"[["u",2,{"label":"b"}],["u",3,{"label":"b"}]]"#);
+    assert_eq!(of(&mut t), [(1, moves), (2, lands), (3, lands)]);
+    assert_eq!(of(&mut t), []);
+    // Both kinds in one batch.
+    t.animate(false);
+    apply(&mut t, r#"[["u",2,{"label":"c"}],["an",true],["u",3,{"label":"c"}]]"#);
+    assert_eq!(of(&mut t), [(2, lands), (3, moves)]);
+    // A move to another place is a change like any other.
+    apply(&mut t, r#"[["an",false],["u",2,{"label":"d"}],["an",true],["a",1,2,0]]"#);
+    assert_eq!(of(&mut t), [(2, moves)]);
+    // One taken out leaves its mark on what held it, and none of its own.
+    t.animate(false);
+    apply(&mut t, r#"[["u",3,{"label":"d"}],["d",1,3]]"#);
+    assert_eq!(of(&mut t), [(1, Change { loses_at_once: true, ..Change::default() })]);
+}
+
+#[test]
+fn the_changes_of_another_root_stay_for_it() {
+    let mut t = Tree::default();
+    apply(&mut t, r#"[["c",1,"window",{}],["c",2,"view",{}],["a",1,2,0],["a",0,1,0],["c",3,"window",{}],["c",4,"view",{}],["a",3,4,0],["a",0,3,0]]"#);
+    t.take_changes(|_, _| true);
+    t.animate(true);
+    apply(&mut t, r#"[["u",2,{"label":"a"}],["u",4,{"label":"a"}]]"#);
+    let of = |t: &mut Tree, root| t.take_changes(|t, id| t.root_of(id) == Some(root)).into_keys().collect::<Vec<_>>();
+    assert_eq!((of(&mut t, 1), of(&mut t, 1), of(&mut t, 3)), (vec![2], vec![], vec![4]));
 }

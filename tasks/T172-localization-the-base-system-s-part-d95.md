@@ -5,7 +5,7 @@ status: in-progress
 owner: t172-languages
 area: os
 created: 2026-12-18
-updated: 2026-12-28T06:04Z
+updated: 2026-12-28T19:17Z
 blocked: Its part is on main with the sixteenth joint branch. Left: the texts of the can't-start screen, which wait for T1540.
 ---
 
@@ -144,3 +144,4 @@ The OS owes:
 - 2026-12-28T06:04Z checked: The session's environment carries the user's languages and region, with a test
 - 2026-12-28T06:04Z checked: Our services' messages to a person are codes with values; the OS lint job checks every interface file for prose without a code
 - 2026-12-28T06:04Z blocked: Its part is on main with the sixteenth joint branch. Left: the texts of the can't-start screen, which wait for T1540.
+- 2026-12-28T19:17Z The screen of a computer that cannot start has its final look on main (T1540, c679471ad). Its texts can be translated now.

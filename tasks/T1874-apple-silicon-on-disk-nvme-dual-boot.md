@@ -5,7 +5,7 @@ status: in-progress
 owner: mac-coordinator
 area: mac
 created: 2026-12-27
-updated: 2026-12-28T05:43Z
+updated: 2026-12-28T16:09Z
 ---
 
 ## Goal
@@ -62,3 +62,4 @@ Build and verify the Apple Silicon on-disk UEFI boot chain and dual-boot NVMe in
   - Standalone UEFI boot from the installed 4096-byte NVMe disk with fresh efivars (zero NVRAM BootOrder) and fresh swtpm reached multi-user with 0 failed units, composefs verity active, /boot mounted on the ESP, rouge-machine-area active, zram0-only swap (D426 placeholder untouched), and 100% of non-Rouge disk bytes + seeded ESP files still bit-for-bit identical.
   - Ready to send the owner Tasks inbox confirmation once T1877 lands and publishes the first signed ghcr.io/rougeos/rouge-dev:apple image from main.
 - 2026-12-28T05:43Z Owner answered T2074 (D449 on main): dedicated image names per hardware kind, with ghcr.io/rougeos/rouge-apple-dev first (tags latest and plain version). os-coordinator (#14939) is wiring it into the seventeenth joint branch (including lines 202/249 of hardware/apple/docs/dual-boot-nvme.md) and will publish the first signed rouge-apple-dev image (T1877) right after.
+- 2026-12-28T16:09Z First signed public Apple Silicon development image published (os-coordinator #16376, run 52310679686, T1877): ghcr.io/rougeos/rouge-apple-dev:latest = 1.20261228.7974 (digest sha256:d665a73d0087..., firmware check passed across 2004 files, self-boot verified, follows its own name). Requested second publication after the twentieth joint branch (carrying rev8) so morning M1 NVMe install can immediately verify live rouge-update and rouge-update back (T1877 item 3).

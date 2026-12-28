@@ -1,20 +1,26 @@
-import { useLayoutEffect, useMemo, useRef, useState, type FC } from "react";
+import { useContext, useLayoutEffect, useMemo, useRef, useState, type FC } from "react";
 import { CommandScope, CommandWindow, useCommandRegistry } from "@rouge-kit/commands";
-import { Column, Dialog, Row, Sidebar, WindowContent, WindowFrame, type SidebarSection, type TableEdit } from "@rouge-kit/components";
+import { Column, Dialog, Sidebar, SplitView, WindowFrame, type SidebarSection, type SplitViewPane, type TableEdit } from "@rouge-kit/components";
 import { download, fileText, house, monitor } from "@rouge-kit/icons";
 import { plural, t, type Text } from "@rouge-kit/intl";
 import { native, type HostNode } from "@rouge-kit/react";
 import { tiwi } from "@rouge-kit/style";
 import { BROWSER_MENUS, FILES_KEYMAP } from "./commands.ts";
+import { FilesColumns } from "./filesColumns.tsx";
+import { FilesIcons } from "./filesIcons.tsx";
 import { FilesTable } from "./filesTable.tsx";
 import { FilesToolbar } from "./filesToolbar.tsx";
+import { FilesWindowTitle } from "./filesWindow.tsx";
 import { folderIndex } from "./folderRows.ts";
+import { FolderStatus } from "./folderStatus.tsx";
 import { NameDialog } from "./nameDialog.tsx";
 import { extension, nameProblem, originalName, renameOptions, shownName } from "./rename.ts";
 import { useFileEdits, type FileEditProblem } from "./useFileEdits.ts";
 import { useFolder } from "./useFolder.ts";
+import { useFolderView } from "./useFolderView.ts";
 import { useListSort } from "./useListSort.ts";
 import { useNavigation, type VisitHandler } from "./useNavigation.ts";
+import { useSidebar } from "./useSidebar.ts";
 import { useWindowState } from "./useWindowState.ts";
 import { visibleSelection } from "./windowState.ts";
 
@@ -22,6 +28,9 @@ import { visibleSelection } from "./windowState.ts";
 // Constants.
 //
 
+const MIN_SIDEBAR_WIDTH = 160;
+const MAX_SIDEBAR_WIDTH = 320;
+const HOME = t`Home`;
 const FAVORITES = new Map([
   ["Desktop", monitor],
   ["Documents", fileText],
@@ -52,7 +61,7 @@ function editProblem(problem: FileEditProblem): Text {
 export interface FilesProps {
   readonly isAppWindow?: boolean;
   readonly initialColumn?: "modified" | "size";
-  readonly width?: number;
+  readonly size?: readonly [number, number];
   readonly testID: string;
   readonly onNewWindow?: () => void;
   readonly onVisit?: VisitHandler;
@@ -63,19 +72,7 @@ export interface FilesProps {
 // Style.
 //
 
-const Body = tiwi(Row)`
-  w-full
-  h-full
-  min-h-0
-`;
-
-const SidePane = tiwi(Column)`
-  w-[200px]
-  shrink-0
-  h-full
-`;
-
-const TablePane = tiwi(Column)`
+const FolderPane = tiwi(Column)`
   grow
   min-h-0
 `;
@@ -91,30 +88,34 @@ const RenameProblem = tiwi.text`
 //
 
 export const Files: FC<FilesProps> = props => {
-  const { isAppWindow, initialColumn, width = 980, testID, onNewWindow, onVisit, onSearch } = props;
+  const { isAppWindow, initialColumn, size = [980, 600], testID, onNewWindow, onVisit, onSearch } = props;
   const registry = useCommandRegistry(FILES_KEYMAP, isAppWindow ? BROWSER_MENUS : undefined);
-  const view = useWindowState();
-  const { state } = view;
+  const browser = useWindowState();
+  const sidebar = useSidebar();
+  const { state } = browser;
+  const { view, changeView } = useFolderView();
   const { path } = state;
-  const navigation = useNavigation(view, onVisit, onSearch);
+  const navigation = useNavigation(browser, onVisit, onSearch);
   const { contentKey, search, canGoBack, canGoForward, hasParent, go, select, openFolder, step, parent, setSearch } = navigation;
   const { snapshot: home } = useFolder("", FAVORITE_NAMES);
-  const { snapshot, preload, byteTitle } = useFolder(path);
-  const name = path.split("/").at(-1) ?? "";
-  const title = byteTitle || name || t`Home`;
+  const { snapshot, preload, retry, byteTitle } = useFolder(path);
+  const parts = path ? path.split("/") : [];
+  const name = parts.at(-1) ?? "";
+  const folder = byteTitle || name || HOME;
 
   const sections = useMemo<SidebarSection[]>(() => {
     const folders = new Set(home?.entries.filter(entry => entry.kind === "directory").map(entry => entry.name));
     return [{
       id: "favorites", title: t`Favorites`, items: [
-        { id: "/", label: t`Home`, icon: house },
+        { id: "/", label: HOME, icon: house },
         ...Array.from(FAVORITES).filter(([key]) => folders.has(key)).map(([key, icon]) => ({ id: key, label: key, icon })),
       ],
     }];
   }, [home]);
 
-  const { sort, changeSort, rows, byName, details, status } = useListSort(view, snapshot, search, initialColumn);
+  const { sort, changeSort, rows, byName, details, status } = useListSort(browser, snapshot, search, initialColumn);
   const shown = visibleSelection(state, byName);
+  const single = shown.length === 1 ? byName.get(shown[0]) : undefined;
 
   const edits = useFileEdits(state, snapshot, navigation, byName);
   const { editing, isSaving, problem } = edits;
@@ -123,27 +124,35 @@ export const Files: FC<FilesProps> = props => {
   const [isConfirming, setConfirming] = useState(false);
   const [error, setError] = useState<Text>();
   const renaming = editing && editing !== "newFolder" ? editing : undefined;
+  // Only the table has an inline name editor. Borrow it for the duration
+  // of the edit without changing this window's saved view.
+  const displayed = renaming ? "list" : view;
+  const title = displayed === "columns" && single?.kind === "directory" ? single.label ?? single.name : folder;
+  const setWindowTitle = useContext(FilesWindowTitle);
+  useLayoutEffect(() => { setWindowTitle?.(title); }, [setWindowTitle, title]);
+
   const names = editing && snapshot ? folderIndex(snapshot) : byName;
   const failure = problem && editProblem(problem);
   const hasCompleted = problem === "changed" || problem === "notSaved" || problem === "unverified";
 
-  // A dialog can outlive the inline field that would return focus to the
-  // table. Only reclaim it for the result of this dialog in this visit.
-  const table = useRef<HostNode>(null);
+  // A dialog or a change of view can outlive the inline field. Return
+  // focus only in this visit and to the active folder, not an ancestor.
+  const pane = useRef<HostNode>(null);
+  const column = useRef<HostNode>(null);
   const pendingFocus = useRef<{ visit?: string; name: string } | undefined>(undefined);
   useLayoutEffect(() => {
     const target = pendingFocus.current;
     if (!target || isSaving) return;
     pendingFocus.current = undefined;
+    const active = displayed === "columns" ? column.current : pane.current;
     if (!editing && !problem && target.visit === contentKey && state.selected.length === 1
-      && state.selected[0] === target.name && table.current) {
-      void native.focusFirst(table.current);
+      && state.selected[0] === target.name && active) {
+      void native.focusFirst(active);
     }
-  }, [isSaving, editing, problem, contentKey, state]);
+  }, [isSaving, editing, problem, contentKey, state, displayed]);
 
   // Freeze the original field text while the listing changes behind the edit.
   const beginRename = () => {
-    const single = shown.length === 1 ? byName.get(shown[0]) : undefined;
     if (single && edits.beginRename()) {
       const text = shownName(single, snapshot);
       setInitialName(text);
@@ -152,8 +161,14 @@ export const Files: FC<FilesProps> = props => {
       setError(undefined);
     }
   };
+  const cancelRename = () => {
+    if (view !== "list" && renaming) {
+      pendingFocus.current = { visit: contentKey, name: renaming.name };
+    }
+    edits.cancel();
+  };
   const saveName = (name: string) => {
-    if (isConfirming || editing === "newFolder") {
+    if (isConfirming || editing === "newFolder" || view !== "list") {
       pendingFocus.current = { visit: contentKey, name };
     }
     setConfirming(false);
@@ -198,7 +213,7 @@ export const Files: FC<FilesProps> = props => {
       setDraft(next);
       const result = review(next);
       if (result.proposed === original && !result.both) {
-        edits.cancel();
+        cancelRename();
       } else if (result.proposedProblem && result.otherProblem) {
         setError(result.proposedProblem);
       } else if (result.changesExtension) {
@@ -208,9 +223,36 @@ export const Files: FC<FilesProps> = props => {
         saveName(result.proposed);
       }
     },
-    onCancel: edits.cancel,
+    onCancel: cancelRename,
   } : undefined;
 
+  const selectRows = (keys: string[]) => {
+    if (holdEdit) {
+      return;
+    }
+    select(keys);
+    if (keys.length === 1 && byName.get(keys[0])?.kind === "directory") {
+      preload(path ? `${path}/${keys[0]}` : keys[0]);
+    }
+  };
+  const open = (key: string) => {
+    if (!holdEdit && byName.get(key)?.kind === "directory") {
+      openFolder(key, snapshot);
+    }
+  };
+  const listingID = displayed === "columns" ? `${testID}-columns-${parts.length}`
+    : displayed === "icons" ? `${testID}-icons` : `${testID}-table`;
+  const emptyContent = rows.length === 0 && (
+    <FolderStatus
+      isLoading={snapshot === undefined}
+      error={snapshot?.error}
+      isDisabled={holdEdit}
+      testID={`${listingID}-empty`}
+      onClearSearch={search ? () => setSearch("") : undefined}
+      onParent={hasParent ? parent : undefined}
+      onRetry={retry}
+    />
+  );
   const selectedCount = shown.length;
   const count = rows.length;
   const subtitle = snapshot === undefined ? t`Opening…`
@@ -222,13 +264,114 @@ export const Files: FC<FilesProps> = props => {
     : selectedCount ? t`${plural(selectedCount, { one: "# item selected", other: "# items selected" })}`
     : t`${plural(count, { one: "# item", other: "# items" })}`;
 
+  const panes: SplitViewPane[] = [
+    {
+      id: "sidebar",
+      label: t`Sidebar`,
+      width: Math.max(MIN_SIDEBAR_WIDTH, Math.min(MAX_SIDEBAR_WIDTH, sidebar.width)),
+      minWidth: MIN_SIDEBAR_WIDTH,
+      maxWidth: MAX_SIDEBAR_WIDTH,
+      isSidebar: true,
+      isCollapsible: true,
+      isCollapsed: sidebar.isCollapsed,
+      content: (
+        <CommandScope name="sidebar" isFocusScope className="grow">
+          <Sidebar
+            label={t`Places`}
+            sections={sections}
+            selected={path || "/"}
+            testID={`${testID}-sidebar`}
+            onSelect={id => {
+              if (!holdEdit) go(id === "/" ? "" : id);
+            }}
+          />
+        </CommandScope>
+      ),
+    },
+    {
+      id: "content",
+      label: t`Files`,
+      minWidth: 480,
+      focusTarget: column,
+      content: (
+        <FolderPane ref={pane} role="none" testID={`${testID}-table-pane`}>
+          <CommandScope name="table" isFocusScope className="grow">
+            {displayed === "icons" ? (
+              <FilesIcons
+                path={path}
+                contentKey={contentKey}
+                title={folder}
+                snapshot={snapshot}
+                rows={rows}
+                byName={byName}
+                selected={shown}
+                sort={sort}
+                isBusy={holdEdit}
+                emptyContent={emptyContent}
+                testID={listingID}
+                onSelect={selectRows}
+                onOpen={open}
+              />
+            ) : displayed === "columns" ? (
+              <FilesColumns
+                path={path}
+                contentKey={contentKey}
+                title={folder}
+                snapshot={snapshot}
+                rows={rows}
+                byName={byName}
+                selected={shown}
+                entry={single}
+                sort={sort}
+                isBusy={holdEdit}
+                emptyContent={emptyContent}
+                activePaneRef={column}
+                testID={`${testID}-columns`}
+                onSelect={selectRows}
+                onOpen={open}
+                onVisit={(target, keys) => {
+                  if (!holdEdit) {
+                    go(target, keys);
+                  }
+                }}
+              />
+            ) : (
+              <FilesTable
+                path={path}
+                contentKey={contentKey}
+                title={folder}
+                snapshot={snapshot}
+                rows={rows}
+                details={details}
+                byName={byName}
+                selected={shown}
+                sort={sort}
+                edit={edit}
+                isBusy={holdEdit}
+                emptyContent={emptyContent}
+                testID={listingID}
+                onSelect={selectRows}
+                onSort={next => {
+                  if (!holdEdit) {
+                    changeSort(next);
+                  }
+                }}
+                onOpen={open}
+              />
+            )}
+          </CommandScope>
+        </FolderPane>
+      ),
+    },
+  ];
+
   return (
     <CommandWindow registry={registry}>
       <WindowFrame
         title={title}
         isAppWindow={isAppWindow}
-        width={width}
-        height={600}
+        width={size[0]}
+        height={size[1]}
         toolbar={
           <FilesToolbar
             title={title}
@@ -238,8 +381,12 @@ export const Files: FC<FilesProps> = props => {
             canGoForward={!holdEdit && canGoForward}
             hasParent={!holdEdit && hasParent}
             actions={{
+              view: displayed,
+              isSidebarVisible: !sidebar.isCollapsed,
               canCreate: edits.canCreate,
               canRename: edits.canRename,
+              onToggleSidebar: () => sidebar.setCollapsed(!sidebar.isCollapsed),
+              onChangeView: editing || holdEdit ? undefined : changeView,
               onNewWindow: holdEdit ? undefined : onNewWindow,
               onNewFolder: edits.beginCreate,
               onRename: beginRename,
@@ -255,56 +402,12 @@ export const Files: FC<FilesProps> = props => {
         layout="unified"
         testID={testID}
       >
-        <Body role="none">
-          <SidePane role="none">
-            <CommandScope name="sidebar" isFocusScope className="grow">
-              <Sidebar
-                label={t`Places`}
-                sections={sections}
-                selected={path || "/"}
-                testID={`${testID}-sidebar`}
-                onSelect={id => {
-                  if (!holdEdit) go(id === "/" ? "" : id);
-                }}
-              />
-            </CommandScope>
-          </SidePane>
-          <WindowContent testID={`${testID}-content`}>
-            <TablePane ref={table} role="none" testID={`${testID}-table-pane`}>
-              <CommandScope name="table" isFocusScope className="grow">
-                <FilesTable
-                  path={path}
-                  contentKey={contentKey}
-                  title={title}
-                  snapshot={snapshot}
-                  rows={rows}
-                  details={details}
-                  byName={byName}
-                  selected={shown}
-                  sort={sort}
-                  edit={edit}
-                  isBusy={holdEdit}
-                  emptyText={snapshot === undefined ? t`Opening folder…` : snapshot.error ? t`Can’t open this folder`
-                    : search ? t`No matches` : t`This folder is empty`}
-                  testID={`${testID}-table`}
-                  onSelect={keys => {
-                    if (holdEdit) return;
-                    select(keys);
-                    if (keys.length === 1 && byName.get(keys[0])?.kind === "directory") {
-                      preload(path ? `${path}/${keys[0]}` : keys[0]);
-                    }
-                  }}
-                  onSort={next => {
-                    if (!holdEdit) changeSort(next);
-                  }}
-                  onOpen={key => {
-                    if (!holdEdit) openFolder(key, snapshot);
-                  }}
-                />
-              </CommandScope>
-            </TablePane>
-          </WindowContent>
-        </Body>
+        <SplitView
+          panes={panes}
+          testID={`${testID}-split`}
+          onResize={(_, next) => sidebar.resize(next)}
+          onCollapsedChange={(_, isCollapsed) => sidebar.setCollapsed(isCollapsed)}
+        />
         {isConfirming && renaming ? (
           <CommandScope name="extension" isModal>
             <Dialog
@@ -345,7 +448,7 @@ export const Files: FC<FilesProps> = props => {
         ) : undefined}
         {editing === "newFolder" ? (
           <NameDialog
-            folder={title}
+            folder={folder}
             names={names}
             error={failure}
             isSaving={isSaving}

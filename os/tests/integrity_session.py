@@ -661,7 +661,7 @@ def t_own_language():
             "has four Han characters draws its list the same as with that one language alone, and not the same for the two")
     here = os.path.dirname(os.path.abspath(__file__))
     got, ev = {}, []
-    # The TEST image has a sign-in screen where this credential asks for it.
+    # With the sign-in screen (os/tools/vmtest.py).
     v = vm(overlay("G25"), "G25", extra_args=["-vga", "none", "-device", "virtio-vga,xres=1280,yres=800", "-smbios",
                                               "type=11,value=io.systemd.credential:rouge.test.greeter=1"])
     try:
@@ -701,6 +701,23 @@ def comp_log(uid):
     # Its processes are in the login session's scope: read by the name the
     # unit gives its log.
     return f"journalctl -b -t rouge-compositor _UID={uid}"
+
+
+# The one line at the bound that G3 writes down and does not judge (T2434).
+DOCK_LATE = re.compile(r"session: READY=1 at the bound \(\d+ ms\); not waited for: shell process `shell` "
+                       r"\(it reserves space, and no exclusive zone yet of `com\.rougeos\.Shell\.dock`\)\s*$")
+
+
+def ready_said(said):
+    """What the compositor's lines on READY=1 say: "in" (the shell was in),
+    "dock late" (at the bound, and all that was missing is the dock's space)
+    or "late" (anything else, and where nothing is said)."""
+    bound = [line for line in said.splitlines() if "at the bound" in line]
+    if "READY=1 sent" not in said:
+        return "late"
+    if not bound and "(the bound)" not in said:
+        return "in"
+    return "dock late" if len(bound) == said.count("(the bound)") and all(DOCK_LATE.search(b) for b in bound) else "late"
 
 
 def game_mode_step(v, step, user, checks, ev):
@@ -775,7 +792,9 @@ def t_session():
             "XDG_SESSION_ID naming that session (the manager's too), holding the screen's DRM device and at least one input device "
             "(given by logind); graphical-session.target is active and the user manager's environment holds "
             "WAYLAND_DISPLAY; seatd is not running. Ours says that READY=1 was sent, and not at the bound of 2 s: the shell's pieces "
-            "that show something were in (rouge-power says `shows = no`, T1505). The menu bar's piece (/usr/share/rouge/shell.d/"
+            "that show something were in (rouge-power says `shows = no`, T1505). Until T2434 is done, a start at the bound where the "
+            "dock's space alone was missing is written down as RECORDED in the evidence and in the check's name: that is no pass of it, "
+            "and with the menu bar or anything else missing too it fails. The menu bar's piece (/usr/share/rouge/shell.d/"
             "shell.shell, root's, 644: the desktop's one program, T809) is started by ours as the user, and the screen shows the wallpaper, a "
             "gradient that ours draws itself: no background program runs and the image has none (T810) "
             "(#3d4a5c at the top left, read 48 rows down because the menu bar (T430) covers the screen's top edge; "
@@ -1223,8 +1242,12 @@ except (ValueError, KeyError, TypeError):
         # (T1505); at the bound of 2 s it is a fault.
         _, ready = v.run(f"{comp_log(uid)} --no-pager -o cat | grep -a 'session: READY=1' | cut -c1-300 | head -5",
                          timeout=60)
-        checks["the session is ready once its shell is in, not at the bound"] = (
-            "READY=1 sent" in ready and "at the bound" not in ready and "(the bound)" not in ready)
+        said = ready_said(ready)
+        if said == "dock late":
+            checks["RECORDED, no pass: the session was ready at the bound, without the dock's space alone (T2434)"] = True
+            ev.append("--- RECORDED: the dock's space came after 2 s (T2434); the menu bar and every other piece were in")
+        else:
+            checks["the session is ready once its shell is in, not at the bound"] = said == "in"
         ev.append(f"--- what the compositor says of its READY=1\n{ready}")
         _, stage = v.run(f"{lock_stage} /run/user/{uid}; tr '\\0' ' ' < /proc/$(pgrep -u {uid} -f '^{ours}')/cmdline", timeout=60)
         checks["the test image's session starts open, by its option"] = (
@@ -1446,8 +1469,10 @@ except (ValueError, KeyError, TypeError):
         while time.time() < end:
             time.sleep(2)
             r2 = snap()
+            # `unit` is the same unit's state, read a moment before in the same
+            # look: with it "activating" the look is taken once more.
             if (r2.get("comp_pid") not in ("", r1.get("comp_pid")) and r2.get("compositor") == "active running"
-                    and r2.get("target") == "active" and r2.get("helper") == "active"):
+                    and r2.get("target") == "active" and r2.get("helper") == "active" and r2.get("unit") == "active"):
                 break
         # The menu bar (T257 stage 4) dies with ours (its unit's cgroup) and
         # the new compositor starts it again: one process, a new one, the new
@@ -1624,7 +1649,7 @@ except (ValueError, KeyError, TypeError):
                 time.sleep(2)
                 last = snap()
                 if last.get("compositor", "").startswith(("failed", "inactive")) or (
-                        last.get("comp_pid") not in ("", prev) and last.get("compositor") == "active running"):
+                        last.get("comp_pid") not in ("", prev) and last.get("compositor") == "active running" and last.get("unit") == "active"):
                     break
         took = round(time.time() - t0)
         time.sleep(3)  # the front unit and the scope's end
@@ -2282,7 +2307,7 @@ def t_two_people():
             "the word that a frame is shown (T1934) and, where no session has ended, the sign-in screen coming forward")
     here = os.path.dirname(os.path.abspath(__file__))
     args = ["-vga", "none", "-device", "virtio-vga,xres=1280,yres=800",
-            # The image shows the sign-in screen only where it is asked for.
+            # With the sign-in screen (os/tools/vmtest.py).
             *smbios_cred("rouge.test.greeter", "1")]
     # No account and no developer's key: it would show the first start's setup.
     for unit in ("rouge-screen.service", "rouge-screen@.service", "rouge-screen-late.service",

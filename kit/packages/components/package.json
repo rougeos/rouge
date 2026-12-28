@@ -6,7 +6,9 @@
   "license": "MIT",
   "description": "The component library: native controls in our look, written with Tiwi-style components on the kit's elements",
   "exports": {
-    ".": "./src/index.ts"
+    ".": "./src/index.ts",
+    "./app-icons": "./src/app-icons.ts",
+    "./canvas-icons": "./canvas/approvedIcons.ts"
   },
   "dependencies": {
     "@rouge-kit/commands": "*",

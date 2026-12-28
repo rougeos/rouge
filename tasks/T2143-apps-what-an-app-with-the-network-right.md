@@ -5,7 +5,7 @@ status: in-progress
 owner: t2143-app-network
 area: os
 created: 2026-12-27
-updated: 2026-12-28T13:11Z
+updated: 2026-12-28T20:15Z
 parent: T1940
 ---
 
@@ -109,3 +109,29 @@ Lean: 1
 - 2026-12-28T13:11Z The source checks pass on the repairs (36 passed, 3 need Linux), the units and the element lists among them.
   - Waiting since 12:56Z for the shared build machine, which is busy and short of memory: the crate's build and tests are in its queue, and two trials are written and queued behind them.
   - The first trial says what a larger packet inside breaks, the second what an app finds on a home network through the helper.
+- 2026-12-28T14:03Z The repairs build without a warning and their tests pass.
+  - Measured again on a quiet machine, three times each: with packets of 1500 bytes inside, a download ran at about a fifth of the speed it has with the largest size (65520), and an upload at 13 to 28 MiB/s against 238 or more.
+  - Nothing was seen that works with 1500 and fails with the largest. The other way round there is: a datagram over 1472 bytes never arrived with 1500, and arrives with 65520. So the largest is taken, and G35 gets a check for it.
+  - What an app finds on a home network through the helper is measured too, with nine ways that programs use. The table goes to the coordinator.
+- 2026-12-28T14:15Z Correction to the entry before: an upload with the largest size is not always 238 MiB/s or more. Eight more tries of two seconds each gave 64 to 923 (middle 130), and 23 to 49 with 1500 (middle 25). Without the helper it was 1469 or more.
+  - The largest size stays the better one. But uploads through the helper wait at every size while the processor is idle, so something else holds them back. It is measured next on a line of ordinary speed and delay, where it may or may not be felt.
+- 2026-12-28T14:35Z Over a line of 1 Gbit/s the largest packet size costs nothing: up and down fill the line, near and far, as without the helper. With 1500 an upload got 8 to 48 MiB/s of about 108.
+  - The holder and the helper were tried again as real units on the code as it is now: ping, IPv6, a datagram of 9000 bytes, and the same network after the holder was killed. Nothing of the computer was reached.
+  - All is in local commits, not pushed. The diff goes to the coordinator for reading. G35 in its new form has not run yet.
+- 2026-12-28T14:37Z Read by the coordinator and pushed: cd76721c2, run 52316840974 (the image and G35 in its new form). Both outside readings go beside it; the code stays as it is meanwhile.
+- 2026-12-28T14:38Z The coordinator, after reading: this piece does not land on main before the relay that finds devices at home (T2333), or before the owner has said that it may. Finding a TV, a printer or a game at home would stop working until then, and a person notices that.
+- 2026-12-28T14:43Z G35 as pushed would have stopped after its new check: the size that came back had taken the name of the look before it. Repaired in the test alone and pushed (run 52317963597); the run before it is cancelled.
+  - Every part of the test was run with stand-in answers: the old file stops there, the new one runs to its end in all five.
+  - Review points repaired come in one more push, after this run and the second reading.
+- 2026-12-28T15:40Z One check of the image test is red and being repaired; it goes into the round of repairs that is under way.
+- 2026-12-28T16:57Z Two commits for the coordinator to read, on the branch and not pushed: the review points repaired, and the red check repaired.
+  - Both build without a warning and pass their tests. The source checks pass.
+  - The image test has new checks for each repair. It has not run on an image yet.
+- 2026-12-28T17:08Z The range is read and approved. The push waits for the coordinator's word, as the hosted machines are in use.
+  - The check of containers is stricter now.
+- 2026-12-28T17:53Z All local runs on the final tree are green. The push waits for the coordinator's word.
+- 2026-12-28T19:08Z The twenty-first joint branch is merged into the work branch, locally. Three lists had a new line on both sides; both are kept. The source checks are green. The coordinator reads the merge before the push.
+- 2026-12-28T19:09Z Pushed with the twenty-first joint branch merged in; run 52365314623 builds the image and runs G35.
+- 2026-12-28T20:15Z Run 52365314623: the image is built and G35 has 4 red rows of 137, by two faults of the test itself.
+  - On x86 the program pasta runs under another name, and Podman's client was called without the person's variables. Both are repaired.
+  - All other rows are green, among them those on what is sent to many and those on containers.

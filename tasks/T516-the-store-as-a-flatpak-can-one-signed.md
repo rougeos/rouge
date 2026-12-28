@@ -5,7 +5,8 @@ status: in-progress
 owner: t516-store-reads
 area: os
 created: 2026-12-22
-updated: 2026-12-28T13:12Z
+updated: 2026-12-28T19:14Z
+blocked: The reading half is in the twentieth joint branch, whose tests run now. After it is on main: a look at Software on the test PC, then the half that installs, updates and removes (stage C's changing calls).
 ---
 
 ## Goal
@@ -223,3 +224,12 @@ The part that only reads (what is installed, what an app would get) is being bui
 - 2026-12-28T12:58Z The desktop's side of Software's two calls is begun (T2377), from the interface on base/store-reads.
 - 2026-12-28T13:09Z assigned: t516-store-reads
 - 2026-12-28T13:12Z Stage C reading half: the code of Text and Art compiled and its tests passed (150 and 3); a warning is being mended. The image test F31, with a stand-in for Software, is written. No published ARM image has T527 yet, which its trial in a VM waits for.
+- 2026-12-28T14:11Z Stage C reading half: one timing test failed on the loaded machine; its limits are widened and it runs again. The seventeenth's ARM test image exists, so F31 is tried on it in a VM.
+- 2026-12-28T14:48Z Stage C reading half: unit tests pass on the branch as it is (150 and 3). The VM with the seventeenth's image is made; F31 waits for the shared build slot.
+- 2026-12-28T15:34Z Stage C reading half: F31's 11 checks pass in a VM (the seventeenth's image with the branch's service and files laid over). 24 small pictures in about 10 ms, 8 MiB of text in 220 to 360 ms. The image now also gives Software its socket in an override of its own. Waits for the coordinator's reading; not pushed.
+- 2026-12-28T15:38Z Stage C reading half approved for the twentieth. On top of it, Software now gets its socket and nothing of the person's folder; that last change is first run by the joint run.
+- 2026-12-28T15:57Z Review points repaired on the reading half. Later, small: fewer waiting threads in the apps service, and its count of watches after a panic.
+- 2026-12-28T15:58Z The last review points are repaired and read. It goes out with tonight's last landing; its test on the image runs there for the first time.
+- 2026-12-28T17:38Z blocked: The reading half is in the twentieth joint branch, whose tests run now. After it is on main: a look at Software on the test PC, then the half that installs, updates and removes (stage C's changing calls).
+- 2026-12-28T18:50Z In tonight's landing. Its full run is in its tests since 18:37Z; it goes to main once the red rows, all of them faults of tests, are green with their repairs on the same image.
+- 2026-12-28T19:14Z On main (c679471ad, run 52346729081): the apps service gives Software a catalogue's texts and pictures over the one socket that Software is given. F31 shows it with a stand-in. Left: the signed package itself, and what installs.

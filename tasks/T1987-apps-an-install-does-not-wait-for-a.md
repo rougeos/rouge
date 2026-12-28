@@ -5,8 +5,7 @@ status: in-progress
 owner: t1138-app-names
 area: os
 created: 2026-12-27
-updated: 2026-12-27T07:50Z
-blocked: Waits for a third app source (T1600): with two, there is no other source that could be silent before the good one.
+updated: 2026-12-28T20:13Z
 parent: T516
 ---
 
@@ -21,9 +20,9 @@ First it is tried with the apps service itself, which people's installs go throu
 ## Done when
 
 - [x] Tried through the apps service with one silent source, with the time it takes
-- [ ] An install whose app and runtime come from sources that answer does not wait for the silent one
-- [ ] Where a source that is needed is silent, the person is told so within the service's own limit
-- [ ] A test holds it
+- [x] An install whose app and runtime come from sources that answer does not wait for the silent one
+- [x] Where a source that is needed is silent, the person is told so within the service's own limit
+- [x] A test holds it
 
 ## Log
 
@@ -34,3 +33,12 @@ First it is tried with the apps service itself, which people's installs go throu
 - 2026-12-27T07:50Z Waits: the fault needs a second source beside the app's own that is silent and a third that has the runtime; the images have two sources at most, so no computer can be in it yet.
   - Design, numbers and a simpler way to try first are in build/t1987/design.md.
 - 2026-12-27T07:50Z blocked: Waits for a third app source (T1600): with two, there is no other source that could be silent before the good one.
+- 2026-12-28T19:17Z The third source is on main (Flatport, T1600), so there is now a source that can be silent before the good one. The design is written (build/t1987/design.md); this can be built.
+- 2026-12-28T19:17Z unblocked
+- 2026-12-28T19:25Z started
+- 2026-12-28T19:55Z Built on branch base/silent-source (local, not pushed): the next source is asked after 5 s, a late one still counts. New unit test red without the change; 166 service tests pass, 1 ignored. New F14 check written, not yet run on an image. Waits for the coordinator to read the diff.
+- 2026-12-28T19:55Z checked: An install whose app and runtime come from sources that answer does not wait for the silent one
+- 2026-12-28T19:55Z checked: Where a source that is needed is silent, the person is told so within the service's own limit
+- 2026-12-28T19:55Z checked: A test holds it
+- 2026-12-28T20:04Z Diff read and approved. The first half now ends at once after its last word. 50 processes of the new test: all exit 0. 166 tests pass, 1 ignored. Clippy has 5 findings in lines this work does not touch.
+- 2026-12-28T20:13Z Pushed base/silent-source (e507b00f7f), base run 52376500371 with the image and accounts jobs. F14's rows are still to be read.

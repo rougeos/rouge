@@ -5,7 +5,7 @@ status: in-progress
 owner: t1619-beside
 area: os
 created: 2026-12-26
-updated: 2026-12-28T13:50Z
+updated: 2026-12-28T20:18Z
 parent: T1558
 ---
 
@@ -148,3 +148,32 @@ Lean: 1
   - A file that a repair leaves behind after a second power cut is now taken away by the next run. Its unit checks fail with the repair taken out.
   - The trial has become harder: beside a cut before each step, it also tries a disk that kept only some of the last writes.
   - The local work is being split into commits. Source checks: 34 passed, 3 need Linux.
+- 2026-12-28T14:04Z The question that decided over every installation is answered: a disk that the real bootc 1.17.6 made from our sealed image has the boot loader and the boot image in its store under the digest that the engine computes, byte for byte the same. One changed bit is refused.
+  - The trial's own script had two faults (none in the engine) and is in the line again.
+- 2026-12-28T14:41Z The engine's new form has run on a loop disk with the real tools (only bootc's own part is played), beside made-up files of another system.
+  - Whole: only our boot loader has come there; every other file, and every byte outside the given partitions, is as before.
+  - With the power cut before each step, also in the recovery after a cut, 244 in all: each time the other system's files are whole, and the next run takes away what was ours.
+  - The leftover file is seen with the engine as it was (2 of 18 cuts) and is gone with the repair.
+  - A folder of ours that still holds old content pointing at the other system's files: refused in all 11 states, not one bit changed.
+  - One last part is run again, because the checker's own rule was too strict there.
+- 2026-12-28T14:51Z The last part is right too. Beside the 244 cuts, 252 states of a disk that kept only part of the last writes were tried: the other system's files are whole in every one.
+  - In 224 the next run clears what was ours. In 28, all from a second cut during the clearing up, it refuses and changes nothing; a person then needs the other system's own disk check. That goes into the installer's words later.
+  - The work is in four local commits, not pushed. Source checks: 34 passed, 3 need Linux. The coordinator reads the diff next.
+- 2026-12-28T14:52Z The coordinator has read the four commits and approves them for a push after the outside readings, so that the image is built once. Nothing is changed or pushed until then.
+- 2026-12-28T15:00Z The first outside reading is judged by the coordinator; review points are being repaired. The trials on a loop disk are run again afterwards. Nothing is pushed.
+- 2026-12-28T15:37Z Review points repaired in two local commits: our boot loader has a folder of its own on the shared start-up partition. Unit tests 0 failed (Mac and Linux), check-sources 34 passed. The trials with cuts wait for the shared lock.
+- 2026-12-28T16:10Z Ready to read: 6b48a2cc0..e287189f8, two local commits. First run of the trials: theirs whole in every state, no partial write refused in a recovery any more. A second run on the final code waits for the shared lock.
+- 2026-12-28T16:40Z Trials on the final code: 716 cuts of 716 right; 192 partial writes and 11 states of old content, the other system's files whole in all, 22 of them refused with not a bit changed. Unit tests 0 failed. Waits for the coordinator's reading, then one push.
+- 2026-12-28T16:45Z The coordinator has read the range. Two points go on top as one commit, then main is merged and pushed.
+- 2026-12-28T17:13Z Our loader's file on a shared start-up partition is now replaced in an order that a power cut cannot break: the whole file system, then the folder, and the file before it freed only after that. Tried on a loop disk: 95 cuts and 536 partial writes, one of the two whole at each.
+  - A wrong number of free clusters no longer refuses the installation; every cut of the installation is being run again from such a partition.
+  - Kept for the merge: the step that marks a start good (T2433) must ask for the boot partition here, and I19 must look there.
+- 2026-12-28T17:30Z The two points are one commit, be8103e9f. Then T2433's repair and main are merged in, and one commit on top, 7555230fd: the step that marks a start good asks for the boot partition, and I19 looks there in both rows.
+  - Self-tests and unit tests: 0 failed. Source checks: 36 passed, 0 failed, 3 need Linux.
+  - Not pushed: the coordinator reads both commits first.
+- 2026-12-28T17:41Z Every cut of the installation again, now from a start-up partition with a wrong number of free clusters: 716 of 716 right, the other system's files whole in each.
+- 2026-12-28T17:42Z The trial with the key d is done and right; its line is in T2436.
+  - The words on start-up protection are set against the service's new fields. No page of the installer exists yet to put them on, so nothing of the screens goes with the twenty-second.
+- 2026-12-28T19:20Z Main is merged in and the branch is pushed (d978218bd); base run 52367299408 builds the image.
+  - Once the image is uploaded, the parts IW, IG and I of the update tests are started by hand on that run.
+- 2026-12-28T20:18Z The image of base run 52367299408 is built; the update tests' parts IW, IG and I are started on it.

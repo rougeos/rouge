@@ -5,7 +5,8 @@ status: in-progress
 owner: t2315-between-people
 area: kit
 created: 2026-12-28
-updated: 2026-12-28T12:50Z
+updated: 2026-12-28T19:13Z
+blocked: The trial needs an image where the sign-in screen's unit starts without --no-shell-folders and the test image shows our sign-in screen. That is the base's part of the nineteenth joint image (specs/os-plan.md), with the check G20.
 parent: T1276
 priority: high
 ---
@@ -28,8 +29,8 @@ This is step 8 of the [lock page](desktop/compositor/docs/proposals/lock-and-sig
 - [x] Against a stand-in for the service: a person is chosen and signs in; wrong, too early, busy, no room, a desktop that did not start and a lost connection each end in words; a try that is given up is taken back; each seen red once
 - [x] The password is in no log, no inspect output, no program's memory but the compositor's, and is wiped after each try
 - [x] With no lock program somebody can still choose a person and sign in
-- [ ] Both outside readers have read it before it lands
-- [ ] On an image: the computer starts to it, a person signs in, signs out and signs in again
+- [x] Both outside readers have read it before it lands
+- [x] On an image: the computer starts to it, a person signs in, signs out and signs in again
 
 ## Log
 
@@ -98,3 +99,12 @@ This is step 8 of the [lock page](desktop/compositor/docs/proposals/lock-and-sig
   - Parts (c) to (e) are in kit/t2315-between-people = 575697b55. Left: to land, and the image.
 - 2026-12-28T12:48Z The first two parts are on main since 4c377e2b6: choosing a person and signing in at the sign-in screen. Left: parts (c) to (e) with T2315 (kit/t2315-between-people), and a trial on an image with the real account service.
 - 2026-12-28T12:50Z For the base system: this comes with the nineteenth joint image, in specs/os-plan.md (the unit of the sign-in screen, the test image's default, G20 with real keys).
+- 2026-12-28T13:41Z Parts (c) to (e) are ready to be taken, in kit/t2315-between-people, c2564c917. Whole desktop run 52304557152 is green on both processor types, 0 failed.
+  - Left: the landing, and the trial on an image: the computer starts to the sign-in screen, a person signs in with real keys, signs out and signs in again.
+- 2026-12-28T14:01Z checked: Both outside readers have read it before it lands
+- 2026-12-28T14:01Z checked: Both outside readers have read it before it lands
+- 2026-12-28T14:25Z Parts (c) to (e) are on main with the 61st build (093ecc9b6). The compositor that main holds at 26caf9275 is the one of the whole desktop run 52310004710: 24 jobs green, 0 failed on both processor types.
+  - Left is the trial on an image: the computer starts to the sign-in screen, a person signs in with real keys, signs out and signs in again.
+- 2026-12-28T14:25Z blocked: The trial needs an image where the sign-in screen's unit starts without --no-shell-folders and the test image shows our sign-in screen. That is the base's part of the nineteenth joint image (specs/os-plan.md), with the check G20.
+- 2026-12-28T19:13Z checked: On an image: the computer starts to it, a person signs in, signs out and signs in again
+- 2026-12-28T19:13Z On main with the twentieth joint branch (c679471ad, run 52346729081): the test image starts to our own sign-in screen, and G20 signs two people in with the machine's keyboard, a wrong password first. Left: the look with the people in it (T2398).

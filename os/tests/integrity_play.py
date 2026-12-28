@@ -58,15 +58,18 @@ def t_greeter():
     """G20 (task T1306): the TEST image's sign-in screen and the base's half of
     it, in a VM with a virtio display that asks for it: the greeter is what the
     start shows, it comes back, a session's end and a sign-out bring it back, and its
-    helper signs in and undoes what does not come to a frame. The image's
-    compositor has no sign-in words yet, so os/tests/greeter-guest.py plays it
-    for the helper's checks, and a person's session with it, `shown N` included. Then a VM with only the firmware's framebuffer."""
+    helper signs in and undoes what does not come to a frame: for that os/tests/greeter-guest.py plays the
+    compositor, and a person's session with it, `shown N` included. Then two people sign in with the machine's
+    keyboard, with nothing played (T2326). Then a VM with only the firmware's framebuffer."""
     title = "The sign-in screen: what the start shows, how it comes back, and its helper (TEST image)"
     crit = ("Where the credential rouge.test.greeter asks for it, the sign-in screen is on terminal 1, "
             "in a greeter's session of a user with no capability, with no text login; it comes back after six kills "
             "in a row within 12 s each; a session that ends, one killed past its limit and a sign-out each leave it in front; "
             "a sign-out waits 2 s more at most with the screen's unit hanging; its helper answers its compositor "
-            "alone, signs in up to a shown frame, and leaves no folder, session or permission where it fails.")
+            "alone, signs in up to a shown frame, and leaves no folder, session or permission where it fails. "
+            "With the keyboard, the image's own sign-in screen, service and session: the chosen person's name stands "
+            "over the field; a wrong password is told; the right one brings that person's desktop, in a session that starts "
+            "locked and is opened by the sign-in; Right chooses the next person, who signs in too.")
     qsock = os.path.join(tempfile.mkdtemp(prefix="g20-"), "qmp.sock")
     guest = os.path.join(os.path.dirname(os.path.abspath(__file__)), "greeter-guest.py")
     qmp = ["-qmp", f"unix:{qsock},server=on,wait=off"]
@@ -123,6 +126,47 @@ def t_greeter():
         ev.append("--- the word `shown N` of the helper's checks is played: the session there is a stand-in "
                   "(greeter-guest.py), no compositor runs it")
         checks["the screen shows it at the end"] = cover("G20-end", 10)
+
+        # Sign-ins with the machine's keyboard (T2326).
+        def typed(text):
+            for ch in text:
+                press_key(qsock, "minus" if ch == "-" else ch)
+
+        def seen(name, what, limit=10):
+            """Whether `what(the cover's parts, pixel(x, y), the height)` holds of the screen within `limit` seconds."""
+            end = time.time() + limit
+            while True:
+                w, h, px = screendump(qsock, name)
+                parts = cover_parts([(i % w, i // w) for i in range(w * h) if px[3 * i + 1] > 0x80], w, h)
+                if what(parts, lambda x, y: tuple(px[(y * w + x) * 3:(y * w + x) * 3 + 3]), h):
+                    return True
+                if time.time() > end:
+                    ev.append(f"--- {name}: lit pixels {parts}")
+                    return False
+                time.sleep(1)
+
+        def is_desktop(parts, pixel, h):
+            # The wallpaper at the left edge; the cover is under 20 in each channel.
+            return min(pixel(4, h * 6 // 10)) > 40
+
+        phase(v, "people")
+        checks["keyboard: the chosen person's name stands on the screen"] = seen(
+            "G20-name", lambda parts, _, h: parts["name"] > 100 and parts["middle"] > 100 and not parts["rest"])
+        typed("wrong-one-12")
+        checks["keyboard: what is typed stands in the field as dots"] = seen(
+            "G20-typed", lambda parts, _, h: parts["field"] > 100 and not parts["rest"])
+        press_key(qsock, "ret")
+        phase(v, "wrong")
+        typed("g20-trial-12345")
+        press_key(qsock, "ret")
+        phase(v, "first")
+        checks["keyboard: the first person's desktop is on the screen"] = seen("G20-first", is_desktop, 30)
+        phase(v, "left")
+        checks["keyboard: the sign-in screen is on the screen again"] = cover("G20-left", 10)
+        press_key(qsock, "right")
+        typed("g20-trial-12345")
+        press_key(qsock, "ret")
+        phase(v, "second")
         v.poweroff()
 
         # A computer whose card has no driver: the firmware's framebuffer.
@@ -788,6 +832,9 @@ def walk(n, keep):
 if sys.argv[2] == "window":
     print(json.dumps((ask({"op": "window"}) or {}).get("drawnOn")))
     sys.exit(0)
+if sys.argv[2] == "hide":
+    print(json.dumps(ask({"op": "override", "id": sys.argv[3], "style": {"hidden": True}}) is not None))
+    sys.exit(0)
 if sys.argv[2] == "node":
     walk(ask({"op": "tree"}), lambda n: n.get("id") == sys.argv[3])
 elif sys.argv[2] == "textboxes":
@@ -1254,9 +1301,10 @@ def t_play():
             "has one window again and Files one, in front of it and with the keyboard (T1806); then Control with W closes "
             "Files' window (T1796). A sandboxed app is given our emoji font for emoji, at its version; Files on a folder and a GTK window each stand with a line with an emoji and one without, pictured in G7-emoji.png (Files) and, once Files' window is closed, in G7-emoji-gtk.png (the tests' app ended too), to be looked at (T131). "
             "Then Settings (T2387), typed in the launcher and later called by its name on the session bus, opens one window "
-            "with the keyboard each time, its unit app-com.rougeos.Settings.service active in app.slice and its main process "
-            "owning its name; it asks for this machine's power readings (kit-system power among the unit's processes) and "
-            "Control with W leaves neither window nor process. G7-settings.png is kept, to be looked at: the machine has no "
+            "each time, its unit app-com.rougeos.Settings.service active in app.slice and its main process "
+            "owning its name: from the launcher with the keyboard, by its name without it, as no press of a person's came with "
+            "the call, until its title bar is pressed. It asks for this machine's power readings (kit-system power among the "
+            "unit's processes) and Control with W leaves neither window nor process, both times. G7-settings.png is kept, to be looked at: the machine has no "
             "battery, so its page is titled Power and says 'No battery detected', with no charge level and no made-up "
             "reading. Recorded: the time from that key to the panel's first frame; pictures G7-launcher.png, G7-launcher-typed.png, G7-launcher-quagga.png, G7-launcher-zebra.png, G7-play.png, G7-fitted.png, G7-spelling.png, G7-japanese.png, G7-before-tall.png, G7-cursor-*.png, G7-opened.png and G7-return.png, the journal's 'could not paint' lines, and "
             "ours' lines on the session's pause and return. The locked screen's program (kit/apps/lock, T2296) is a piece "
@@ -2277,7 +2325,12 @@ def t_play():
         # interface, opens on its text screen, whose field ja-field holds
         # 東京 five times with no space: a click gives it the focus, a
         # double-click on its third character selects a word, and x typed
-        # over it is read back from the tree. One 東京 replaced by x passes;
+        # over it is read back from the tree. The field lies lower than the
+        # window may be tall (the dock takes its room), and the screen does not
+        # scroll: the two fields above it, which nothing here uses, are hidden
+        # through the inspect interface, and its place is read again. A click at
+        # a place outside the window would reach something else.
+        # One 東京 replaced by x passes;
         # one ideograph replaced would be the fallback. The session's demo was
         # closed before the tall window; this one, framed by ours like it (a
         # title bar, no --title-bar hidden), stays open for the steps after: with
@@ -2323,8 +2376,28 @@ def t_play():
         checks["the window is drawn on a GPU, a software one counting (drawnOn)"] = (
             isinstance(drawn, dict) and drawn.get("on") in ("gpu", "gpu-software") and bool(drawn.get("gpu")))
         ev.append(f"--- what draws the demo's window with the GPU asked for (RUNE_CPU_FIRST=off; drawnOn): {drawn}")
-        if ja_win and field and isinstance(ja_win.get("x"), int) and isinstance(ja_win.get("y"), int):
+        def ja_inside(node):
+            x, y, w, h = node["bounds"]
+            return x >= 0 and y >= 0 and x + w <= ja_win["width"] and y + h <= ja_win["height"]
+        ja_seen, hid = False, []
+        if ja_win and field:
             time.sleep(2)
+            for other in ("rtl-field", "ime-field"):
+                _, t = v.run(f"{mgr} python3 /run/g7/spelling.py {ja_sock} hide {other} 2>&1 | tail -1", timeout=60)
+                hid.append(t.strip()[-200:])
+            end = time.time() + 15
+            while True:
+                time.sleep(1)
+                _, t = v.run(f"{mgr} python3 /run/g7/spelling.py {ja_sock} node ja-field 2>&1 | tail -1", timeout=60)
+                try:
+                    field = (json.loads(t.strip().splitlines()[-1]) or [None])[0]
+                except (ValueError, IndexError, AttributeError):
+                    field = None
+                ja_seen = bool(field) and ja_inside(field)
+                if ja_seen or time.time() >= end:
+                    break
+        checks["the Japanese field is inside the window's visible part before it is clicked"] = ja_seen
+        if ja_seen:
             fb = field["bounds"]
             # The third ideograph: the text starts 12 points in (the
             # field's padding) and an ideograph at its size is about 14
@@ -2349,10 +2422,12 @@ def t_play():
                 if isinstance(ja_value, str) and "x" in ja_value:
                     break
                 time.sleep(1)
-        checks["a double-click selects one Japanese word (the system's ICU)"] = (
-            isinstance(ja_value, str) and ja_value.count("x") == 1 and ja_value.replace("x", "東京") == "東京" * 5)
+        # Not judged when the field was never clicked: the check above says so.
+        if ja_seen:
+            checks["a double-click selects one Japanese word (the system's ICU)"] = (
+                isinstance(ja_value, str) and ja_value.count("x") == 1 and ja_value.replace("x", "東京") == "東京" * 5)
         ev.append(f"--- the demo on its text screen (rc {rc}) {out}\n--- its window {ja_win and {k: ja_win.get(k) for k in ('x', 'y', 'width', 'height', 'frame')}}; "
-                  f"ja-field {field}; after a click, a double-click on its third ideograph and x typed: {ja_value!r}")
+                  f"ja-field {field} with the fields above it hidden ({hid}); after a click, a double-click on its third ideograph and x typed: {ja_value!r}")
         jw, jh, jpx = screendump(qsock, "G7-japanese")
 
         # A framed window's lower corners (T450): the window's content is 680
@@ -3435,10 +3510,13 @@ def t_play():
                     return st
                 time.sleep(1)
 
-        def set_open(st):
+        def set_up(st):
             main = st.get("MainPID", "0")
-            return (len(st["windows"]) == 1 and st["windows"][0].get("focused") and st.get("ActiveState") == "active"
+            return (len(st["windows"]) == 1 and st.get("ActiveState") == "active"
                     and st.get("Slice") == "app.slice" and main != "0" and st.get("owner") == f"u {main}")
+
+        def set_open(st):
+            return set_up(st) and bool(st["windows"][0].get("focused"))
 
         def set_gone(st):
             return st["windows_ok"] and not st["windows"] and st.get("ActiveState") == "inactive" and not st["procs"]
@@ -3472,12 +3550,26 @@ def t_play():
         st = set_close()
         checks["Settings ends with its last window"] = was_open and set_gone(st)
         ev.append(f"--- Settings after Control and W: {json.dumps(st)[:2000]}")
+        # A call on the bus carries no press of a person's, so the desktop does not
+        # give the new window the keyboard. A press on its title bar does, and
+        # only then are the keys that close it pressed.
         rc_s, o_s = rcrun(f"{mgr} busctl --user --timeout=30 call {set_id} /com/rougeos/Settings "
                           f"org.freedesktop.Application Activate 'a{{sv}}' 0", timeout=60, lines=3)
-        st = set_until(set_open, 30)
-        checks["Settings opens by its name on the session's bus, and ends with that window too"] = (
-            rc_s == 0 and set_open(st) and set_gone(set_close()))
-        ev.append(f"--- Settings by the bus (rc {rc_s}) {o_s}: {json.dumps(st)[:2000]}\n--- Settings took {round(time.time() - t_set)} s")
+        set_until(set_up, 30)
+        time.sleep(4)
+        st = set_state()
+        checks["Settings opens by its name on the session's bus, and does not take the keyboard"] = (
+            rc_s == 0 and set_up(st) and not st["windows"][0].get("focused"))
+        keyboard = [w.get("app_id") for w in windows() if w.get("focused")]
+        ev.append(f"--- Settings by the bus (rc {rc_s}) {o_s}: {json.dumps(st)[:2000]}\n--- the keyboard then: {keyboard}")
+        if len(st["windows"]) == 1:
+            w = st["windows"][0]
+            press(qsock, w["x"] + w["width"] // 2, w["y"] + 22)
+        st = set_until(set_open, 15)
+        pressed = set_open(st)
+        checks["a press on its title bar gives Settings the keyboard, and it ends with that window too"] = (
+            pressed and set_gone(set_close()))
+        ev.append(f"--- Settings after the press: {json.dumps(st)[:2000]}\n--- Settings took {round(time.time() - t_set)} s")
 
         # The way a crash is read, proven in every full run (T1888), last so that no
         # check needs Files after it: its unit started if it is not running, ended

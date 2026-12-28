@@ -64,6 +64,8 @@ unfinished=
 next_out=
 staged=
 typing=
+# Set once a passphrase has been asked for, until the run has ended well.
+pause=
 # One run at a time on a PUBLIC_DIR.
 held=
 hold() {
@@ -86,6 +88,14 @@ leave() {
       echo "NOT FINISHED. No file under ${next_out} changed."
       echo "GitHub may already hold a new key that no certificate there names: builds of main then fail until this command has ended well. Run it again now."
     } >&2
+  fi
+  # A run that stops leaves the shell's prompt where a passphrase was asked: one
+  # pasted or typed there is shown and kept in the shell's history. Wait here
+  # first, showing nothing.
+  if [ -n "${pause}" ] && stty -echo < /dev/tty 2>/dev/null; then
+    printf '\nPress Return to leave. Nothing typed or pasted before it is shown or kept.\n' >&2 || true
+    IFS= read -r _ < /dev/tty || true
+    stty echo < /dev/tty || true
   fi
 }
 trap 'leave; unhold; rm -rf "${work}"' EXIT
@@ -162,14 +172,14 @@ ask() {
   # Once a run has begun to make a set, what it says at its end says what to delete.
   [ -n "${unfinished}" ] || made="; no key was made"
   # Off before the prompt shows.
-  typing=yes; stty -echo < /dev/tty
+  pause=yes; typing=yes; stty -echo < /dev/tty
   printf 'Passphrase for %s: ' "$1" > /dev/tty; IFS= read -r phrase < /dev/tty; echo > /dev/tty
   # The line that started this is still in the clipboard, and is long enough to
   # pass for a passphrase: a paste with nothing copied first would lock a root
   # with what stands in the instructions.
   case ${phrase} in
     *dev-keys*|*/Volumes/*|*"$(cd "$(dirname "$0")/../.." && pwd -P)"*)
-      die "That is the command line, not your passphrase. Copy the passphrase first." ;;
+      die "That is the command line, not your passphrase. Type the passphrase." ;;
   esac
   [ "${2:-}" = new ] || return 0
   [ "${#phrase}" -ge 16 ] || die "at least 16 characters (five or six words do)${made}"
@@ -443,6 +453,7 @@ ${image}" "${dir}/rouge-dev-root-$n.locked"
   echo "Public files under ${out} (commit them):"
   fingerprints "${out}"
   echo
+  pause=
   echo "Done. Put away: ${r1}/rouge-dev-root-1.locked and ${r2}/rouge-dev-root-2.locked, with their passphrases."
   unhold
 }
@@ -496,6 +507,7 @@ cmd_next() {
   echo "Generation $((gen + 1)). The image's policy is to ask for gen-$((gen + 1))@rouge-dev.invalid, in the same commit as these files."
   echo "Commit what changed under ${out}, the notice ${name} included."
   fingerprints "${out}"
+  pause=
   unhold
 }
 

@@ -5,7 +5,7 @@ status: in-progress
 owner: t1922-typing-build
 area: kit
 created: 2026-12-27
-updated: 2026-12-28T13:30Z
+updated: 2026-12-28T19:57Z
 parent: T193
 ---
 
@@ -207,3 +207,85 @@ Lean: 1
   - What it may do is tried from inside, in the job with the virtual card: 18 points passed, with Ubuntu's older fcitx5 (run 52304159516). The step takes about a second, and its packages ten.
   - Found by the step and repaired: the end of a word was told to fcitx5 with the first key of a password. No letter was in it, but the moment was. It goes with the next key that fcitx5 is asked about now.
   - Next: each guard taken out once, the eight real apps, two outside readings, one whole desktop run.
+- 2026-12-28T14:13Z Piece 2: fcitx5's start and end hold nobody up, and its limits are tighter (branch kit/t1922-piece2).
+  - Unit tests 548, clippy both ways, plain build, picture reader 27: hosted 52308702167.
+  - Steps engine, typing, text_offer, text_input, menu_key on both renderers: 311 PASS, 0 FAIL, hosted 52308740154.
+  - The limits: 19 points on arm64 (52309871650) and 19 on x86_64 (52311111180), fcitx5 typing Korean behind them. 7 limits taken out, 7 seen.
+  - Faults of the step engine: 16 of 16 so far (52309938099, 52309978271); 8 more are running.
+  - Our own app with the real fcitx5: 18 of 18 (52308882142).
+  - Next: the whole desktop run, once the 60th build is on main. Beside it a trial for piece 2b, on a scratch branch: text after a Return waits for the app.
+- 2026-12-28T14:28Z Piece 2b's trial, on a scratch branch: after a Return the next key waits until the app has answered a ping.
+  - Seven real apps, three waits (none, 250 ms, 1 s): hosted 52311906852, 52311941216, 52311972220.
+  - With 1 s nothing is wrong in any app, also when it stands still for 0.9 s. With 250 ms, a longer pause mixes up the lines as with no wait.
+  - In an app that answers, a key's text is there as soon as without it.
+  - How long it may wait at the most is with the coordinator. Nothing of it is in piece 2.
+- 2026-12-28T14:36Z Piece 2: every fault of the step engine has been seen, 24 of 24.
+  - One was not seen at first (52309960644). Making the step ask for it found a real fault: an answer was lost when fcitx5 ended right after sending it. Repaired; now it is seen (52314480479).
+  - On main with piece 1: 557 unit tests, clippy both ways, plain build (52314546496); steps engine three times, typing, text_offer, text_input, menu_key, command_for_others (52314511923), all green.
+  - main has moved again and is merged in; the same two jobs run on it, then the whole desktop run.
+- 2026-12-28T14:54Z Piece 2 can land: branch kit/t1922-piece2, code d5671dbc6, then the page alone up to b5d41174a.
+  - Whole desktop run 52317131167: 24 of 24 jobs green. Compositor 9,758 passed on arm64 and 9,760 on x86_64, 0 failed. Of these, engine 76 and typing 121 on each.
+  - The limits: 20 points on the machine with the virtual card.
+  - Unit tests 577 on each type.
+  - UNJUDGED 3: the portal's two that need the framework's program, as before, and one on arm64 about a dragged window (the machine stood still for 305 ms). That step runs again by itself.
+- 2026-12-28T14:56Z Rulings of the coordinator (#16067).
+  - Piece 2 is accepted and goes in the 64th build. main is merged in again once the 63rd is on it.
+  - Piece 2b: what comes after a key waits for the app 1 s at the longest. A click, Escape, or a key with Command, Control or Option ends the wait at once.
+  - With a method off nobody waits, but in an app that leaves its accents to us (GTK 4), and there only while a method is in the person's list. That person does get the wait: its letters go as text among keys, and 8 of 8 tries were mixed up without it.
+- 2026-12-28T15:11Z Piece 2, two questions of the coordinator before the 64th build, on kit/t1922-piece2.
+  - A question that can't be sent while what waited is gone through: no key stays behind. The step engine has a point for it now (52320535895), seen red with both guards out (52321732742).
+  - The line's socket is made without changing the mask for new files, which other threads have too. That was so already in the head that was handed in.
+  - The page says now that an answer that is there when we look counts, if it was we who stood still.
+- 2026-12-28T15:25Z Piece 2b (kit/t1922-piece2b): what comes after a Return waits until the app has read it, 1 s at the most. A click, Escape, or a key with Command, Control or Option ends that at once.
+  - Unit tests (577), clippy both ways and the build for people: 52321910971. The steps typing, engine, text_input, closing and menu_key: 52321924119; typing twice more, text_offer and command_for_others: 52323424201. All green.
+  - Its nine new points in the step typing are each seen red by a fault: 13 faults, 52323266076, 52323276793 and 52323289763. One of them stops the compositor instead of failing its point, so that point gets a fault of its own (running).
+  - With no method on nothing waits, but in a GTK 4 app while the person has a method added: its letters go as text then too.
+  - Running: the same in real apps, with real fcitx5.
+- 2026-12-28T15:56Z Piece 2 is handed in for the 64th build: kit/t1922-piece2, cb8d2dc15, on the 63rd's content (52328678341, 52328692794).
+  - Piece 2b (kit/t1922-piece2b) in real apps, with real fcitx5:
+  - No line mixed up in 48 tries in each of the seven apps, also while they stand still for up to 0.9 s (52323487853, 52323499612).
+  - A click, Escape, Control, Option and Command each end the wait at once, 5 of 5 in each app (52326085763 for GTK 3, GTK 4 and Qt 6; 52328890857 for Firefox, Chromium, Electron and ours).
+  - What it costs then, in an app that stands still: the letter can land before the Return, and in Firefox the Return can be lost, as without the wait. No letter was lost.
+  - All its faults are seen, 14 of 14 (the last: 52325494900).
+  - On the 63rd's content: 52328806308 and 52328818619, green. The whole desktop run is going: 52330040015.
+- 2026-12-28T16:08Z Piece 2b is handed in for the 64th build: kit/t1922-piece2b, 12dcb88cc, with piece 2 in it.
+  - Whole desktop run 52330040015: 24 of 24 jobs green, 9,898 points on arm64 and 9,900 on x86_64, none failed.
+  - Three are UNJUDGED and not typing's: the portal's two, and a dragged window on arm64, which is so on main too (T1591).
+  - Not measured: the time from a key to its text in our own app.
+- 2026-12-28T16:10Z Pieces 2 and 2b are in the 64th build's tree. Next, agreed with the coordinator, in this order:
+  - Switching (started, kit/t1922-switching): the person's methods in keyboard.json, Control-Space and the key 한/영. Both are the desktop's only while there is more than one entry, else the app's as today. A switch finishes the word as it is shown. Two people never share a running fcitx5. The system's question gets no typing method at all.
+  - The item in the menu bar, off until a method is added.
+  - The list of words with pinyin, Settings, zhuyin. The round with the owner for the list waits.
+  - Several layouts stay a task of their own (T1797); the file's form takes them from the start.
+- 2026-12-28T16:41Z Switching (item 1 of what is left) is written on kit/t1922-switching: the person's list in keyboard.json, Control-Space and the key 한/영, with one method and with two.
+  - A new step, switching, is green on both renderers. 12 of its 13 faults were seen; the 13th needs two methods in the list, which the step has now. The checks run again on 2f90a77b8.
+  - Nothing is asked in the system's question, and with nobody's method in the list both keys are the app's.
+- 2026-12-28T17:35Z The 64th build is in both branches. kit/t1922-switching (d668a3622): unit tests 586, clippy both ways, eight steps green; all 14 faults of the switch seen; the whole desktop run is on its way.
+  - kit/t1922-bar-item, on top of it: the item in the menu bar, absent for a person with one way to type. The compositor tells the bar the list, which is on and why the keys may type plain letters; the bar's menu chooses. Three previews under Desktop/Typing.
+  - Its check with the desktop's program under our compositor also measures the time from a key to the text in our own app, which was still open.
+- 2026-12-28T17:48Z A correction: the whole desktop run of d668a3622 (52347949285) is green by a fault of the workflow. Its log has one red point on both renderers and both processor types: the check's table of what the desktop's own pieces are offered did not name text input. The table is changed (a0f8437da).
+  - The workflow's fault came with 912260e09: a part of the headless check that fails left its job green. Repaired in a16afade9, and told to the coordinator. The other runs since then that had ended have no red line in their logs.
+  - The item in the bar: its 5 faults were seen, and in our own app a letter is on the screen 8 ms after its key without a method, 12 with one, 19 right behind a Return (52349104434).
+  - Next: one landing branch once the 65th is on main, with the whole desktop run. Meanwhile the list of words, as far as it goes without its design round.
+- 2026-12-28T18:03Z The list of words, before its look: what real fcitx5 does on the line (52351558881, 52352915383; branch kit/t1922-words-trial, never lands).
+  - It sends the list before the answer to the key that changed it, each time (520 keys), so the two are never out of step, and a press on a row can be asked as the key of its number.
+  - Pinyin does not load without fcitx5's add-on for punctuation.
+  - A sentence of more than 60 letters with no word picked can take it seconds a key, and more memory than its limit; 50 took 14 ms.
+  - As shipped the arrows turn pages; with settings of ours they move the mark.
+  - Next, on kit/t1922-words: pinyin as a method, the list in the compositor, and a switch between two methods without a new start.
+- 2026-12-28T18:39Z The base's image has pinyin for Simplified Chinese only for now. Traditional is an item of T2308, with zhuyin or before it.
+- 2026-12-28T18:44Z Pinyin in the compositor (piece 4a, branch kit/t1922-words): its words come with the answer to each key, and nothing draws them yet.
+  - All 13 faults put back were seen (runs 52357771088, 52357780573, 52359927394). One needed the check's stand-in to take a while over its end, as fcitx5 does.
+  - The steps pinyin, engine, typing and switching are green on acab4f495, with 591 unit tests. The last round runs on d247f6bfa, with the limits and the real fcitx5.
+- 2026-12-28T18:57Z Pinyin, last round on d247f6bfa: 591 unit tests and clippy (52360921440), the steps pinyin, engine, typing and switching (52360908033), the bar's checks (52362389056) and the part typing-item, 6 of 6 (52362398514), all green.
+  - The list of words is written on kit/t1922-words-list (d5902cf91): the compositor shows and places it, the desktop's program draws it. Its first checks are running.
+- 2026-12-28T19:13Z The desktop's text input for a typing method is on main with its line in the image's list (D469). No typing method is in the image yet.
+- 2026-12-28T19:29Z The list of words (4b, branch kit/t1922-words-list, for the 67th) is built, both halves
+  - Its look is the menu's own: surface, rows and marks. What a design round has to settle is on the page, section 7.
+  - The part typing-item passes 9 of 9 with the desktop's own program, and the step word_list on both renderers. It is not drawn on the locked screen nor over a password's field. 14 faults are running.
+  - The landing branch for the 66th was rehearsed on the 65th's own branch: unit tests, steps and the part are green there. It is made for real once the 65th is on main.
+  - Settings, by the coordinator's ruling: the list of methods is written with keyboard.settings, and forgetting the learned words is asked for the same way. Both are written on kit/t1922-settings; their first jobs run.
+- 2026-12-28T19:57Z The landing branch for the 66th is cut: kit/t1922-land66 at fcc3b3313, on the 65th
+  - Typing Korean, the switch and the item in the bar. Its hosted jobs are green (52369390381, 52369416802, 52369443996, 52369470581); the whole desktop run 52371210262 is under way.
+  - The list of words for the 67th is handed over to be read: kit/t1922-words-list at 858dffd67. All 14 faults were seen, three of them only after the step was repaired (52367695498, 52367725817, 52369715753). A new list is there 9 to 12 ms after its letter, the first of a session after 0.5 to 0.7 s.
+  - Settings, kit/t1922-settings: the list of methods and forgetting the learned words are written with keyboard.settings. 7 of the 8 faults of the compositor's part were seen (52370806807); the eighth ended the step instead of turning its line red, which is repaired and runs again. The helper's 4 were seen (52370157610).

@@ -5,7 +5,7 @@ status: in-progress
 owner: t2361-enroll
 area: os
 created: 2026-12-28
-updated: 2026-12-28T13:52Z
+updated: 2026-12-28T19:13Z
 parent: T1558
 ---
 
@@ -62,3 +62,16 @@ The real keys do not exist yet. It is built and tested with test keys.
   - A cut during any other write, restoring factory keys, Windows beside it, ARM, a real computer.
   - The installer calling rouge-enroll: it does not yet.
 - 2026-12-28T13:52Z Next piece noted for after the nineteenth: the installer's call of rouge-enroll, on T1619's engine. Not started.
+- 2026-12-28T14:53Z Installer's call, step 1 (engine) committed on base/install-protects, not pushed, for the coordinator to read.
+  - Unit tests: rouge-install 0 failed on the Mac; test_enroll 0 failed in rouge-base; check-sources 36 passed, 0 failed, 4 not run here.
+  - Nothing calls it from the screens yet, and nothing ran on firmware.
+- 2026-12-28T15:07Z Installer's call: older_off, --protect and the virtual-firmware test I19 (part IK) committed, not pushed.
+  - I19 has not run: it needs an image of this branch.
+  - rouge-enroll's new cases shown red on Linux with the name guard out (3 failed); 0 failed with it (72 checks).
+  - Screen words proposed in build/t2361/words.md.
+- 2026-12-28T16:47Z Waits on purpose: its agent repairs T2433 first (a start entry that can be empty after a power cut), and goes on here once the twentieth is on main.
+- 2026-12-28T17:41Z Service and interface for the start-up keys (step 2 of the installer's plan) committed on base/protect-screens (f3bc7b487, on top of base/install-protects), not pushed, for the coordinator to read.
+  - Unit tests of the installer's service and engine: 0 failed; check-sources 36 passed, 0 failed. No run on a stick.
+- 2026-12-28T17:42Z The service's half of the installer's plan is read and approved. It writes keys only in a test image in a virtual machine so far. It goes out with the twenty-second joint branch; the screens' words follow with the installer's screens.
+- 2026-12-28T18:42Z Ready, and waits for one thing: tonight's landing on main (its full run ends at about 19:20Z). This piece is merged onto that and gets its own run then.
+- 2026-12-28T19:13Z The program that writes our start-up keys is on main (c679471ad, run 52346729081), tried on virtual firmware with throwaway keys. Left: the installer calls it, Windows beside it, a real computer.

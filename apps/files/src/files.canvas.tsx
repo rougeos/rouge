@@ -1,14 +1,16 @@
-import { useState, type FC } from "react";
+import { useLayoutEffect, useMemo, useState, type ContextType, type FC } from "react";
 import { entry } from "@rouge-kit/canvas";
-import { fake, Fakes } from "@rouge-kit/react";
+import { fake, Fakes, realOf } from "@rouge-kit/react";
 import { Files, type FilesProps } from "./files.tsx";
 import type { EntryDetails, FolderEntry, FolderSnapshot } from "./folderCache.ts";
 import { useFileEdits } from "./useFileEdits.ts";
-import { useFolder } from "./useFolder.ts";
-import { listOrder, useListOrder } from "./useListOrder.ts";
+import { FolderCacheContext, useFolder } from "./useFolder.ts";
+import { useFolderView } from "./useFolderView.ts";
+import { useNavigation } from "./useNavigation.ts";
+import { useSidebar } from "./useSidebar.ts";
 import { useVisibleDetails } from "./useVisibleDetails.ts";
 import { useWindowState } from "./useWindowState.ts";
-import type { WindowState } from "./windowState.ts";
+import type { FilesView, WindowState } from "./windowState.ts";
 
 //
 // Constants.
@@ -89,6 +91,8 @@ function readings(snapshot: FolderSnapshot | undefined) {
 const HOME: WindowState = { path: "", selected: [], direction: "ascending" };
 const LIST: WindowState = { path: "Downloads", selected: ["Coast map 11.pdf"], direction: "ascending" };
 const WINDOW = { group: "Apps/Files", size: [1028, 648], padding: 24, background: "sunken" } as const;
+const MINIMUM = [680, 360] as const;
+const COMPACT = { ...WINDOW, size: [728, 408] } as const;
 
 //
 // Props.
@@ -96,9 +100,12 @@ const WINDOW = { group: "Apps/Files", size: [1028, 648], padding: 24, background
 
 interface SampleFilesProps {
   readonly initial: WindowState;
+  readonly initialView?: FilesView;
   readonly folders?: ReadonlyMap<string, readonly FolderEntry[]>;
   readonly initialColumn?: FilesProps["initialColumn"];
-  readonly width?: number;
+  readonly initialIssue?: "opening" | "EACCES" | "ENOENT" | "EIO";
+  readonly initialSearch?: string;
+  readonly size?: FilesProps["size"];
 }
 
 //
@@ -108,30 +115,62 @@ interface SampleFilesProps {
 // Each preview owns a tree shared by Home and the current folder. All
 // changes, including moving a directory's children, stay in this tree.
 const SampleFiles: FC<SampleFilesProps> = props => {
-  const { initial, folders: source = FOLDERS, initialColumn, width } = props;
+  const { initial, initialView = "list", folders: source = FOLDERS, initialColumn, initialIssue, initialSearch, size } = props;
   const [state, setState] = useState(initial);
+  const [view, changeView] = useState(initialView);
   const [folders, setFolders] = useState(source);
   const [editing, setEditing] = useState<FolderEntry | "newFolder">();
+  const [issue, setIssue] = useState(initialIssue);
+  // Open and neighboring columns check the exact snapshot they displayed.
+  const cache = useMemo<ContextType<typeof FolderCacheContext>>(() => {
+    const listings = new Map(Array.from(folders, ([path, entries]) => [path, { entries }]));
+    const details = new Map(Array.from(listings, ([path, snapshot]) => [path, readings(snapshot)]));
+    const empty = { entries: [] };
+    const failure = issue === "opening" ? undefined : { entries: [], error: issue };
+    return {
+      get: path => issue && path === initial.path ? failure : listings.get(path) ?? empty,
+      subscribe: () => () => {},
+      preload: async () => {},
+      readThumbnail: async () => undefined,
+      observeDetails: () => () => {},
+      sortReading: path => details.get(path) ?? "pending",
+      subscribeSort: () => () => {},
+    };
+  }, [folders, initial.path, issue]);
   const fakes = [
     fake(useWindowState, () => ({
       state, get: () => state, update: change => setState(current => ({ ...current, ...change })),
     })),
-    fake(useFolder, path => ({
-      snapshot: { entries: folders.get(path) ?? [] },
-      preload: () => {},
-    })),
+    fake(useSidebar, function usePreviewSidebar() {
+      const [width, resize] = useState(200);
+      const [isCollapsed, setCollapsed] = useState(false);
+      return { width, isCollapsed, resize, setCollapsed };
+    }),
+    fake(useFolderView, () => ({ view, changeView })),
+    fake(useFolder, function usePreviewFolder(path, favorites) {
+      const folder = realOf(useFolder)(path, favorites);
+      return { ...folder, retry: () => setIssue(undefined) };
+    }),
+    fake(useNavigation, function usePreviewNavigation(view, onVisit, onSearch) {
+      const navigation = realOf(useNavigation)(view, onVisit, onSearch);
+      useLayoutEffect(() => {
+        if (initialSearch) navigation.setSearch(initialSearch);
+      }, []);
+      return navigation;
+    }),
     fake(useFileEdits, ({ path, selected }, listing, navigation, byName) => {
       const single = selected.length === 1 ? byName.get(selected[0]) : undefined;
+      const canCreate = !editing && !!listing && !listing.error;
       const canRename = !editing && (single?.kind === "file" || single?.kind === "directory");
       const child = (name: string) => path ? `${path}/${name}` : name;
       return {
-        canCreate: !editing,
+        canCreate,
         canRename,
         editing,
         isSaving: false,
         problem: undefined,
         beginCreate() {
-          if (editing) return false;
+          if (!canCreate) return false;
           setEditing("newFolder");
           return true;
         },
@@ -166,14 +205,14 @@ const SampleFiles: FC<SampleFilesProps> = props => {
         },
       };
     }),
-    fake(useListOrder, (_, _path, listing, search, column, direction) => listing
-      ? listOrder(listing, search, column, direction, readings(listing)) : { kind: "pending" }),
     fake(useVisibleDetails, (_, _path, listing) => ({ details: readings(listing), onRowsInView: () => {} })),
   ];
 
   return (
     <Fakes fakes={fakes}>
-      <Files initialColumn={initialColumn} width={width} testID="files" />
+      <FolderCacheContext value={cache}>
+        <Files initialColumn={initialColumn} size={size} testID="files" />
+      </FolderCacheContext>
     </Fakes>
   );
 };
@@ -183,6 +222,14 @@ const SampleFiles: FC<SampleFilesProps> = props => {
 //
 
 export const Home = entry("Browse Home", () => <SampleFiles initial={HOME} />, WINDOW);
+
+export const Views = entry("Folder views", () => (
+  <SampleFiles initial={{ ...HOME, selected: ["Lake at dusk.jpg"] }} initialView="icons" />
+), WINDOW);
+
+export const Columns = entry("Nested columns", () => (
+  <SampleFiles initial={{ ...HOME, path: "Projects", selected: ["Atlas"] }} initialView="columns" />
+), WINDOW);
 
 export const Actions = entry("New folder and rename", () => (
   <SampleFiles initial={{ ...HOME, selected: ["Lake at dusk.jpg"] }} folders={EXAMPLES} />
@@ -195,5 +242,29 @@ export const Recent = entry("List by modified date", () => (
 ), WINDOW);
 
 export const Largest = entry("List by size at minimum width", () => (
-  <SampleFiles initial={LIST} initialColumn="size" width={680} />
+  <SampleFiles initial={LIST} initialColumn="size" size={[680, 600]} />
 ), { ...WINDOW, size: [728, 648] });
+
+export const Denied = entry("Folder access", () => (
+  <SampleFiles initial={{ ...HOME, path: "Documents" }} initialIssue="EACCES" size={MINIMUM} />
+), COMPACT);
+
+export const Missing = entry("Missing folder", () => (
+  <SampleFiles initial={{ ...HOME, path: "Projects/Atlas" }} initialIssue="ENOENT" size={MINIMUM} />
+), COMPACT);
+
+export const Unavailable = entry("Read error", () => (
+  <SampleFiles initial={{ ...HOME, path: "Downloads" }} initialIssue="EIO" size={MINIMUM} />
+), COMPACT);
+
+export const Opening = entry("Opening folder", () => (
+  <SampleFiles initial={{ ...HOME, path: "Projects" }} initialIssue="opening" size={MINIMUM} />
+), { ...COMPACT, moving: true });
+
+export const Empty = entry("Empty folder", () => (
+  <SampleFiles initial={{ ...HOME, path: "Documents/Receipts" }} size={MINIMUM} />
+), COMPACT);
+
+export const Search = entry("No matches", () => (
+  <SampleFiles initial={{ ...HOME, path: "Documents" }} initialSearch="Expedition" size={MINIMUM} />
+), COMPACT);

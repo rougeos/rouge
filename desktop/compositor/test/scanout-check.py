@@ -66,6 +66,10 @@ class Run:
         self.env = dict(env, WAYLAND_DISPLAY="wayland-s")
         self.ctl = self.rt + "/wayland-s.control"
         self.shell = hc.ShellProbe(listener, 30)
+        if "maximized" in probe:
+            # The desktop's rounded corners lie over a maximized window, and what has something over
+            # it is composed whether the question below is asked or not.
+            hc.no_corners(self.ctl)
         self.app = self.start(*probe)
         self.stop = self.rt + "/stop"
         self.reader = subprocess.Popen(["sudo", "-n", sys.executable, "-I", os.path.join(HERE, "scanout-planes.py"),
@@ -302,7 +306,8 @@ VARIANTS = [
     ("16 bits", SWITCH, ("rgb565",), never("pictures of 16 bits")),
     ("off", {}, (), never("the switch off")),
     # A window that is not fullscreen and covers the screen with a picture of the card's: the
-    # app's way is not open to it. With the question left out, it is seen to take it.
+    # app's way is not open to it. With the question left out, it is seen to take it. (Both with
+    # the desktop's rounded corners off: `Run`.)
     ("not fullscreen", SWITCH, ("maximized",), never("a maximized window over the whole screen")),
     ("not fullscreen, fault", dict(SWITCH, ROUGE_SCANOUT_CHECK_NO_ASK="1"), ("maximized",),
      lambda run: shown_directly(run, "a maximized window, with the question left out")),

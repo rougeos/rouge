@@ -39,21 +39,65 @@ First `{"lock":1}`, the version. Then the whole state each time it changes, with
 | `check` | `ready`, `checking`, `wrong`, `wait`, `cannot`. `wait` with no `until`: the service is still busy with another check |
 | `until` | When the next password can be tried, in seconds since the machine started, sleeps included. It needs no line for each second, nor for its end: a time that is past is a wait that is over |
 
+Where the account service knows of a change between people, a locked state has four more (T2315;
+[between-people-line.md](between-people-line.md)):
+
+| Word | Meaning |
+| --- | --- |
+| `field` | False: there is no field, and no key counts. Nobody picked this screen, and a press on it or Escape brings the field; or another person is asked for; or, at the sign-in screen, the chosen one is signed in, and Return brings their own locked screen |
+| `others` | Somebody else can be asked for, with `choose`. Where it is false nothing of that is shown |
+| `change` | Somebody is asked for, and their screen is not there yet. `check` is `ready` at first, and nothing is shown in the field's place. 1.5 s after the service has begun it is `wait`: "One moment…" |
+| `why` | Beside `cannot`, of a change that came to nothing: `silent` ("Tom's desktop does not answer", or "The sign-in screen does not answer" where nobody was named), `memory`, and else "Cannot change now". Null for a password. Beside `wait` it is `closing` (they are being signed out), or null: another change runs, or another check. "Try again in a moment" is said for both |
+
+At the sign-in screen, and only there, a state has four more (T2326):
+
+| Word | Meaning |
+| --- | --- |
+| `people` | Everyone with an account, in the list's order: `user` (the sign-in name), `name` (the full name, or null), `state` as the account service says it (`active`: signed in; `closing`: just being signed out), `unsaved` (the last sign-out could not save everything) |
+| `chosen` | The `user` whose password the field takes. Null: nobody, and then there is no field. There is none either while everyone is `closing`, but for a sign-in that runs |
+| `step` | Of a sign-in that runs, once the service has said it: `checking`, `starting` (the password was right, the desktop starts), `showing`. Else null |
+| `why` | Of a sign-in too. Beside `cannot` and `wait`, where there is a reason: the service's (`memory`, `space`, `closing`, `image`, `repair`, `account`, `error`, `request`), or `desktop` for one that did not start. Else null |
+
+`check` keeps its five words there.
+
+**The whole list is in each state,** and each key that is typed makes one. An ordinary name takes some 100 bytes, so a
+hundred people make a state of 10 KB, and the thousand that a computer can have make 100 KB. The longest names there can
+be make 1.2 MB. The compositor waits for nothing here: what the program's socket does not take at once ends the program,
+and the cover has the screen. The socket holds some 200 KB with the kernel's own setting (calculated, not measured). So
+the program reads each state as it comes, before it draws, and takes only the newest.
+
 While the screen is open, nothing that is typed is in it, so typing in an app sends no line.
 
 Two more lines come while it has a menu: `{"key":"down"}` (also `up`, `left`, `right`, `tab`,
 `backtab`, `return`) and `{"menu":"closed"}`. A `return` ends the menu, and `closed` follows it: no menu
 needs a second one, and at worst one Return is lost to a menu that nobody sees.
 
+After a key for the volume, the screen's light or the keyboard's, one line says how that stands, for the
+pill (T2219): `{"level":"volume","at":4375,"muted":false}`, also `"brightness"` and `"keyboard"`, in hundredths
+of a percent.
+
+- It is an event and no state: it is not answered, and one that is lost is not told again.
+- The desktop's program acts on the key, and says what it made of it. The compositor passes that on within 1 s
+  of such a key, for that level, four times a key at most. So nobody is told of a volume that an app changed, but
+  for one that changes within that second.
+- The key counts only where it was pressed on this locked screen while it was lit, and not after a sleep, another
+  person's session, an unlock, or the cover.
+- None comes while the program rests or the cover is seen in its place. The key does what it does all the same.
+
 ## What it says
 
 | Line | Counts |
 | --- | --- |
 | `{"drawn":7}` | Its pictures of state 7 are committed, on every output |
-| `{"submit":"now"}` | Return. After a press on it, once for each press, and not with an empty field |
+| `{"submit":"now"}` | Return. After a press on it, once for each press, and not with an empty field, but for somebody who is signed in |
+| `{"choose":"tom"}` | At the sign-in screen: this person is chosen, by the sign-in name. After a press on it, once for each press, and only one of `people`. It empties the field and gives up a sign-in that runs. **On a person's own locked screen**, with `others`: the service is asked to bring that person forward. It empties the field and ends a check. Null is somebody else, who is then picked at the sign-in screen. While `change` is true it counts nowhere |
 | `{"menu":"open"}`, `{"menu":"closed"}` | `open` after a press on it, once for each press; else it is answered with `closed` |
 
-A press is good for 1 s, counted again from its release, and until the next key. Neither word counts
+A press is one of the first button. It is good for 1 s, counted again from its release, and until the next key, and for
+`submit` only while Return does what it did as it was pressed: the same person is chosen, and there is a field as there
+was. It is over at a sleep and as another
+session comes to the front, and so is a menu (`closed`). While no key counts, a press only brings the field, where
+nobody picked this screen, and nothing that needs a press counts. None of these words counts
 while the cover is seen instead of the program, and a press on it is over as the cover comes: a button
 held on it is let go for it. Any other line, a line with no end, or a `drawn` of a state not told yet
 ends the program.
@@ -81,6 +125,9 @@ the cover is.
   dark once what is on each screen may stay there, or after 0.3 s with the cover. It rests while they
   are dark, so a sleep that comes then waits for nothing. It is told again as they are lit.
 - The click that lights them is not the program's. A key that does is typed, as at the cover.
+- **Another person's session is in front** (T2315): it rests as well. Shortly before this one comes to the front it is told
+  a state with `rests` false, still behind. It has 1.5 s to draw that and to say so; else the cover comes to the front. If nobody is brought forward within 15 s it
+  is told to rest again.
 
 ## When it fails
 
@@ -89,6 +136,8 @@ As the page's table has it, with these numbers:
 - **It hangs:** the cover once a state has not been drawn 1 s after it was told, ended after 5 s.
   Answers to older states do not make it younger. Nobody looks while the screen is open or another
   session is in front, and it is asked for an answer with the next state.
+- **It is behind with a choice:** at the sign-in screen, where another person is chosen and a character is typed before it
+  has drawn who, the cover at once, until it has. So a password is never typed under the name of another.
 - **It has just started:** 30 s instead of 5 s until its first answer. The cover is there meanwhile.
 - **It does not read:** a line that its socket does not take whole ends it.
 - **Escape three times** within 2 s shows the cover until the next lock.
@@ -99,4 +148,3 @@ As the page's table has it, with these numbers:
   character, a sleep. Until then its clock may be old.
 - A menu's letters: one that is typed goes to the password, so a menu has no type to select.
 - Which key goes from the field to the bar (T2219).
-- "This person is chosen", in the greeter, is not built.

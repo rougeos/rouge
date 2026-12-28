@@ -143,6 +143,8 @@ struct Press<C> {
     used: bool,
     /// One plain key after another: the person is typing.
     typed: bool,
+    /// It was made in the shell and counts as one in `to` (`hand`), which has no serial of it.
+    is_handed: bool,
 }
 
 /// What the person last pressed in one client: whether it is given what is
@@ -207,7 +209,7 @@ impl<C: PartialEq> Presses<C> {
         let typed = is_plain && before.is_some_and(|(t, _)| now.saturating_duration_since(t) <= TYPING);
         self.plain = is_plain.then_some((now, stroke == Stroke::Tab));
         self.commands += u64::from(!is_plain);
-        self.last = Some(Press { number: self.count, to: None, serials: Vec::new(), at: now, step, used: false, typed });
+        self.last = Some(Press { number: self.count, to: None, serials: Vec::new(), at: now, step, used: false, typed, is_handed: false });
     }
 
     /// That press was sent to a client, with this serial.
@@ -246,6 +248,25 @@ impl<C: PartialEq> Presses<C> {
             self.pressed.remove(0);
         }
         self.pressed.push(p);
+    }
+
+    /// The person chose something for `to` in the shell, by a press that the shell has used
+    /// (`take`), `press` by its number: that is a press in `to`, made now. No serial names it there,
+    /// so whatever its client names stands for it (app_menus.rs). If they have pressed something
+    /// since, that stays the last press, wherever it went.
+    pub fn hand(&mut self, to: C, press: u64, now: Instant, step: u64)
+    where
+        C: Clone,
+    {
+        if self.count == press {
+            self.pressed(now, step, Stroke::Command);
+            if let Some(p) = &mut self.last {
+                (p.to, p.is_handed) = (Some(to.clone()), true);
+            }
+        }
+        // (Nothing of it is held down there.)
+        self.went_down(to, 0, now);
+        self.went_up(0, now);
     }
 
     /// A key or a button came up, whoever is sent it.
@@ -366,7 +387,7 @@ impl<C: PartialEq> Presses<C> {
     /// program has no serial to name, and a toolkit names 0. A press that is
     /// over, or has brought its window forward, gives no more than none.
     pub fn request(&self, client: &C, serial: Option<u32>, started_for: Option<u64>, answering: bool, now: Instant, life: Duration) -> Result<u64, Refusal> {
-        let is_its = |p: &&Press<C>| p.to.as_ref() == Some(client) && serial.is_some_and(|s| p.serials.contains(&s));
+        let is_its = |p: &&Press<C>| p.to.as_ref() == Some(client) && (p.is_handed || serial.is_some_and(|s| p.serials.contains(&s)));
         let p = self
             .last
             .as_ref()
@@ -1289,6 +1310,45 @@ mod tests {
         assert_eq!(p.request(&STRIP, Some(6), None, true, t, LIFE), Err(Refusal::NotItsPress), "a made-up serial, or a focus event's");
         assert_eq!(p.request(&MAIL, Some(7), None, true, t, LIFE), Err(Refusal::NotItsPress), "another client's serial");
         assert_eq!(p.request(&STRIP, Some(7), None, false, t, LIFE), Err(Refusal::NotAnswering));
+    }
+
+    #[test]
+    fn what_is_chosen_for_an_app_in_the_shell_is_a_press_in_that_app() {
+        // T741.
+        const SHELL: u32 = 1;
+        let mut p = Presses::default();
+        let t = Instant::now();
+        press(&mut p, SHELL, 10, t);
+        let old = p.number();
+        assert!(p.take(&SHELL) && !p.take(&SHELL), "one press gives one thing");
+        p.hand(2, old, t, 0);
+        // The app names what it had last, or nothing.
+        for serial in [Some(3), None] {
+            assert_eq!(p.request(&2, serial, None, true, t, LIFE), Ok(p.number()));
+        }
+        assert!(p.request(&3, Some(10), None, true, t, LIFE).is_err() && p.request(&SHELL, Some(10), None, true, t, LIFE).is_err());
+        assert!(p.good(old, t, LIFE).is_err(), "nothing the shell made of its press opens anything now");
+        assert!(!p.take(&SHELL) && p.since_press(&2, t) == Some(Duration::ZERO));
+        // It is over as any press is.
+        let later = t + Duration::from_secs(4);
+        assert_eq!(p.since_press(&2, later), Some(Duration::from_secs(4)), "it is not held");
+        press(&mut p, 3, 11, later);
+        assert!(p.request(&2, Some(3), None, true, later, LIFE).is_err());
+    }
+
+    #[test]
+    fn a_press_made_while_an_app_is_asked_stays_the_last() {
+        // T741.
+        const SHELL: u32 = 1;
+        let (mut p, t) = (Presses::default(), Instant::now());
+        press(&mut p, SHELL, 10, t);
+        let chosen = p.number();
+        assert!(p.take(&SHELL));
+        press(&mut p, SHELL, 12, t);
+        p.hand(2, chosen, t, 0);
+        assert!(p.take(&SHELL), "the second press still gives what it is for");
+        assert_eq!(p.since_press(&2, t), Some(Duration::ZERO), "and the app may paste");
+        assert!(p.request(&2, None, None, true, t, LIFE).is_err());
     }
 
     #[test]

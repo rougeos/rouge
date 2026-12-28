@@ -48,6 +48,8 @@
 //! - **The feed** (feed.rs) tells that piece whether its panel is `opened` or
 //!   `closed` and how often it was opened, in its state line, and
 //!   `{"launcher":"wanted"}` at a key that found no panel ready.
+//! - **The piece's own button** opens it as the key does: `{"launcher":"open"}` on
+//!   the feed, which counts once for a press on that piece (feed.rs).
 //! - **It comes back** when the piece asks, `{"launcher":"open","opening":N}`,
 //!   because an app that was started from it did not open: only for the app that
 //!   was started at that opening of it, while nobody has the keyboard for that
@@ -221,6 +223,9 @@ pub struct Launcher {
     /// screen; and whether such a frame is on its way.
     key_us: Option<u64>,
     is_queued: bool,
+    /// How many frames with it were drawn since it opened, for the checks: 1
+    /// is its first picture.
+    frames: u64,
     /// From the key to the screen, in microseconds, the last ones.
     shown_us: VecDeque<u64>,
     /// `PATIENCE` and `GIVEN_UP`, shorter for the check.
@@ -244,6 +249,7 @@ impl Default for Launcher {
             was_ended: false,
             key_us: None,
             is_queued: false,
+            frames: 0,
             shown_us: VecDeque::new(),
             patience: PATIENCE,
             given_up: GIVEN_UP,
@@ -276,6 +282,11 @@ impl Launcher {
         self.is_open.then_some(self.openings)
     }
 
+    /// How many frames with the open panel were drawn since it opened.
+    pub fn frames(&self) -> u64 {
+        self.frames
+    }
+
     /// A frame was handed to the screen, with what `states` say: whether the
     /// open panel is in it.
     pub fn queued(&mut self, states: &RenderElementStates) {
@@ -285,6 +296,7 @@ impl Launcher {
         }
         self.is_queued = is_in;
         if is_in {
+            self.frames += 1;
             self.was_ended = false;
         }
     }
@@ -411,7 +423,7 @@ impl Comp {
         }
         if let Some(i) = self.launcher_piece() {
             // No zone: a panel reserves nothing.
-            crate::shell::layer_committed(self, i, first, has, None);
+            crate::shell::layer_committed(self, i, l.namespace(), first, has, None);
         }
         self.opening_pictured();
         if !self.launcher_answer() && !self.launcher_comes_back() {
@@ -512,7 +524,8 @@ impl Comp {
         }
     }
 
-    /// Its key, once the keyboard is done with it (state.rs, `key_input`).
+    /// Its key, once the keyboard is done with it (state.rs, `key_input`), or a press
+    /// on the piece's own button for it (feed.rs).
     pub fn launcher_key(&mut self, time: InputTime) {
         if self.launcher.is_open {
             self.opening_ends();
@@ -550,7 +563,7 @@ impl Comp {
             return;
         }
         let s = &mut self.launcher;
-        (s.is_open, s.key_us, s.is_queued) = (true, key_us, false);
+        (s.is_open, s.key_us, s.is_queued, s.frames) = (true, key_us, false, 0);
         s.openings += 1;
         self.feed_launcher();
         self.layers_changed();
@@ -568,7 +581,7 @@ impl Comp {
     fn launcher_shut(&mut self, l: &LayerSurface, by: &str) {
         tracing::debug!("the launcher closes: {by}");
         let s = &mut self.launcher;
-        (s.is_open, s.key_us, s.is_queued) = (false, None, false);
+        (s.is_open, s.key_us, s.is_queued, s.frames) = (false, None, false, 0);
         self.end_menus_of(l.wl_surface());
         // The ones with no grab: nothing else ends them.
         let popups: Vec<_> = PopupManager::popups_for_surface(l.wl_surface()).map(|(p, _)| p).collect();

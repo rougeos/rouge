@@ -5,7 +5,7 @@ status: in-progress
 owner: t2252-bluetooth
 area: os
 created: 2026-12-27
-updated: 2026-12-28T13:27Z
+updated: 2026-12-28T19:13Z
 parent: T193
 ---
 
@@ -76,3 +76,17 @@ The interface file and its examples come first. Kit reads them before anything i
 - 2026-12-28T13:09Z assigned: t2252-bluetooth
 - 2026-12-28T13:26Z Run 52298445629 (fc2d85800) read: BS1-BS4 and BS6-BS13 all ran and passed, 56 checks, none NOT OK; BS13 ran for the first time (10 checks). BS5 is not part of this group.
 - 2026-12-28T13:27Z BS1 is green on an image (run 52298445629). Next: its rows are read, and the test is seen red once with a deliberate fault.
+- 2026-12-28T13:57Z Review points of the change on who may forget a device are repaired and committed locally; waiting for the coordinator's reading before the push.
+- 2026-12-28T14:06Z Review points repaired (4b753e8ba): 37 unit tests and clippy green on a hosted x86_64 runner. BlueZ 5.88 loads the paired devices in the same step that registers an adapter. A test line in BS13 (531ae34af) waits for the coordinator's reading; it has not run on an image.
+- 2026-12-28T14:06Z Review points repaired (4b753e8ba); unit tests and clippy are green on a hosted runner. It joins the next landing. A run of the Bluetooth tests on an image with the repairs comes first.
+- 2026-12-28T14:10Z The repairs' tests were seen red against the old code on a hosted runner: the 4 new ones and the 2 changed ones fail, 31 pass. The fault for BS8 and BS13 compiles on top of the repairs (hosted), not pushed. Image run of the repaired service: 52311436235.
+- 2026-12-28T14:42Z Run 52311436235 read: BS7, BS9 and BS13 red by the new test line itself. It restarts bluetoothd while the second virtual controller advertises, and that controller is not heard again. Not the service: BS3 pairs after BS2's restart of bluetoothd in the same run. Corrected line drafted, not run.
+- 2026-12-28T14:45Z Corrected BS13 line pushed (1e310f533); image run 52318297503. The fault for BS8 and BS13 is ready on a local copy and runs after it.
+- 2026-12-28T15:20Z The corrected test is green on the image (52318297503). It lands with tonight's last image.
+- 2026-12-28T15:20Z Run 52318297503 (1e310f533) green: BS1-BS4, BS6-BS13 and PT-machine; it goes into the twentieth. The fault for BS8 and BS13 is on base/bluetooth-fault: run 52324635688.
+- 2026-12-28T16:42Z Fault run 52324635688 read: BS8 red on its two checks (sandboxed app, system service), BS13 red on five (a person who may not is shown forget and does forget, the rest follows from that); every other BS row green. Both are red for the faults put in.
+- 2026-12-28T17:09Z Shutdown asked: no journal in the run's reports has bluetoothd running at a shutdown. Trial in a systemd container with stand-ins: after a plain stop of bluetoothd a call starts it again; during a power-off the call is refused at once, nothing is started and the shutdown ends. No change to the service.
+- 2026-12-28T17:10Z The branch with the fault put in on purpose is deleted, on the lead coordinator's word (28 December); its red rows are logged above. The page's words on which tests were seen red come with the next joint branch.
+- 2026-12-28T18:50Z In tonight's landing. Its full run is in its tests since 18:37Z; it goes to main once the red rows, all of them faults of tests, are green with their repairs on the same image.
+- 2026-12-28T19:13Z The service is in the development image, on main with the eighteenth joint branch (run 52346729081).
+- 2026-12-28T19:13Z The points of the readings are repaired on main (c679471ad, run 52346729081), and the rights to a paired device outlast a new start of the Bluetooth service, shown on the image. Left: headphones, a mouse and a keyboard on a real computer.

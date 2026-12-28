@@ -24,6 +24,16 @@
 // written exception (T1596). The two layers cross, and with the shorter exit the more opaque of them
 // would fall under half (to 0.44 by calculation, against 0.50) before the new one is there.
 //
+// `align` also says which point of the content stays put through a change. The renderer keeps a
+// leaving element's place from its parent's start edge. A box that is as wide as its text and centered
+// by what surrounds it has its start edge moved by a change, and took the old text along: it jumped
+// sideways by half the difference of the two widths as the fade began (T545, seen by the owner in a
+// window's centered title). So a centered layer's parent (`Anchor`) starts at the box's center, and
+// one at the end has a parent that starts at the box's end: neither moves when the width changes, so
+// both layers are drawn about the same point. The anchor's width is a share of the box's, which the
+// layout measures as the content's own, so the box is still as wide as its content and no wider than
+// its room.
+//
 // A text longer than the room it is given fades at its end, with no class from its author: the
 // box, its layer and the text shrink (T547, found with a page's long title in a header, T545), so
 // both layers of a change are cut to the box. An element does not shrink below its own size.
@@ -56,8 +66,10 @@ export interface CrossFadeProps {
   /** What says the content changed: a new key cross-fades to the new content. For a text, the
    *  text itself when absent; an element needs one (without it, it never cross-fades). */
   readonly contentKey?: string | number;
-  /** Where the content sits in the box when the box is wider than it (a width given by the
-   *  caller): at its start (the default), its center or its end, in the writing direction. */
+  /** Which point of the content stays put through a change, and where it sits in a box wider than
+   *  it: its start (the default), its center or its end, in the writing direction. Give the side
+   *  the text is aligned to where it stands: `center` for a title centered in its bar, `end` for a
+   *  value at the end of its row. */
   readonly align?: "start" | "center" | "end";
   /** How the box takes the new content's size: on a spring, so that what sits beside it slides
    *  (`animated`, the default), or at once (`instant`). The old content leaves where it stood
@@ -89,11 +101,6 @@ const Layout = tiwi(Row)`
   shrink
 
   ${{
-    align: {
-      start: `justify-start`,
-      center: `justify-center`,
-      end: `justify-end`,
-    },
     resize: {
       animated: `motion-resize`,
       instant: ``,
@@ -109,6 +116,19 @@ const Layer = tiwi(Row)`
   ease-out
 
   ${{
+    align: {
+      start: ``,
+      center: `
+        w-[200%]
+        shrink-0
+        justify-center
+      `,
+      end: `
+        w-full
+        shrink-0
+        justify-end
+      `,
+    },
     enter: `enter-fade`,
     duration: {
       ms200: `duration-200`,
@@ -126,6 +146,38 @@ const Layer = tiwi(Row)`
       pt6: `blur-fade-6`,
       pt8: `blur-fade-8`,
       pt12: `blur-fade-12`,
+    },
+  }}
+`;
+
+// The parent of a layer that keeps its center or its end: it starts at that point of the box. Twice the
+// anchor's width is the box's for a centered one; one at the end stands past the box's end, and
+// holds its layer before its own start (`Lead` on both sides).
+const Anchor = tiwi(Row)`
+  items-center
+  justify-end
+
+  ${{
+    align: {
+      center: `w-1/2`,
+      end: `
+        w-full
+        shrink-0
+      `,
+    },
+  }}
+`;
+
+// The room before an anchor, and after the layer of one at the end. Empty: it adds nothing to the
+// box's width.
+const Lead = tiwi.view`
+  ${{
+    align: {
+      center: `w-1/2`,
+      end: `
+        w-full
+        shrink-0
+      `,
     },
   }}
 `;
@@ -176,11 +228,25 @@ export const CrossFade: FC<CrossFadeProps> = props => {
     return () => clearTimeout(timer);
   });
 
+  const layer = (
+    <Layer key={shown.count} $align={align} $enter={shown.isEntering} $duration={`ms${duration}`} $blur={blur} role="none" testID={testID && `${testID}-${shown.count}`}>
+      {shownText === undefined ? shown.children : <Words role="none" testID={testID && `${testID}-${shown.count}-text`}>{shownText}</Words>}
+    </Layer>
+  );
+
   return (
-    <Layout $align={align} $resize={resize} className={className} role={isLive ? "status" : undefined} aria-label={label ?? shownText} testID={testID}>
-      <Layer key={shown.count} $enter={shown.isEntering} $duration={`ms${duration}`} $blur={blur} role="none" testID={testID && `${testID}-${shown.count}`}>
-        {shownText === undefined ? shown.children : <Words role="none" testID={testID && `${testID}-${shown.count}-text`}>{shownText}</Words>}
-      </Layer>
+    <Layout $resize={resize} className={className} role={isLive ? "status" : undefined} aria-label={label ?? shownText} testID={testID}>
+      {align === "start" ? (
+        layer
+      ) : (
+        <>
+          <Lead $align={align} role="none" />
+          <Anchor $align={align} role="none">
+            {layer}
+            {align === "end" ? <Lead $align="end" role="none" /> : undefined}
+          </Anchor>
+        </>
+      )}
     </Layout>
   );
 };

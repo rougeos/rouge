@@ -46,8 +46,8 @@ handled since its last batch: when it reached the app's thread, when its handler
 React started to commit (0 if it did not), and when this batch was sent ("Drag delay"). A batch may name an input and carry no ops: the app handled it and placed nothing new,
 which is what a dragged element waits for ([drags.md](drags.md)). `notify: true` asks for a `presented` event once the frame containing
 this batch is on screen. `animate: true` lets the batch's changes move as each element's motion
-asks (below, "Motion"); without it (the default) the batch lands at once. The ops of a batch
-apply in order, all before the same frame.
+asks (below, "Motion"); without it (the default) the batch lands at once. An `an` op says otherwise
+of the ops that follow it. The ops of a batch apply in order, all before the same frame.
 
 Two more fields serve the lists ([lists.md](lists.md)): `answers: req` says that this batch, or
 an earlier one, holds the rows the `rows` event numbered `req` asked for (sent even with no
@@ -74,6 +74,11 @@ decided per batch. The rule is in `crates/core/src/motion.rs` (`plan`), with uni
   `range` event (they must not fly in). App code can do the same with `instantly(fn)` from
   `@rouge-kit/react`. What caused the commit (a press, a key, a timer, a live query, a network
   reply) does not matter.
+- **Both in one frame** (T2394). Two batches can reach one frame, and one batch can hold changes of
+  both kinds (`an`, above). Each change keeps its own: what lands is there at once, with what it
+  holds, and what moves goes on its curve, also inside something that lands. Where both change one
+  element, the last one counts for all of it. An element beside one that lands does not follow that
+  one's curve; with a curve of its own it moves to where it is pushed.
 - **The element.** In an animated batch, an element moves only if it asks: a `spring` prop, a
   motion style (`motion`, from the `transition`, `duration-*`, `ease-*` and `spring-*` classes),
   or the `layout` prop (on a default spring). Its size, place, colours, opacity, blur and
@@ -188,9 +193,11 @@ Node ids are unsigned 32-bit integers chosen by the client and never reused. Id 
 | `["v", id, value, ack]` | Set an input's text. Dropped if the user has edited the field since the input event numbered `ack`, or if the value equals the field's (see "Inputs"). |
 | `["a", parent, child, before]` | Insert or move `child` into `parent`, before `before` (0 appends). |
 | `["d", parent, child]` | Remove `child` and delete its subtree. |
+| `["an", moves]` | The changes after it in this batch move (`true`) or land at once (`false`), whatever the batch's `animate` says. The React renderer sends one where a change made with `instantly` and an ordinary one are in one batch. |
 | `["f", id]`, `["b"]` | Focus a node; clear focus. Focusing by `f` scrolls nothing: an app that moves the focus to something that may be out of sight sends `ff`, or `rv` beside it. Tab and the arrow keys bring what they reach into view themselves. |
 | `["s", id, x, y]` | Scroll a scroll view or a `multiline` `input` to an offset, in points. |
 | `["sh", id, place]` | Show a place in a list, a scroll view or a `multiline` `input` at once, in the frame that draws this batch: `"start"`, `"end"` (its left and right ends for a scroll view that scrolls sideways only, its top and bottom for any other), `{"offset": points}` from its start, along the same way (one that scrolls both ways keeps its place sideways), or `{"offset": {"x", "y"}}` both ways, as the `scroll` event tells it, `{"row": key}` (a template list's record, centred unless already in view), `{"visible": key}` (that record brought into view by the smallest move, none if it is already fully visible: the keyboard moving a selection), or `{"top": {"key": key, "inset": 8}}` (that record's row as the first in view: its top `inset` points below the list's edge, or, with no `inset`, clear of the list's whole `scroll-fade` there; as far as the list scrolls, near its end). Sent with the ops that change the rows, the new rows are first drawn at that place. |
+| `["zt", id, zoom, about]` | Zoom a `zoomable` scroll view to `zoom` (`"fit"` or a scale), animated, about the point `[x, y]` of the view, or its middle without `about` (`native.zoomTo`; [zoom.md](zoom.md)). Any other node ignores it. |
 | `["it", id, text]` | Insert text at an input's caret, over its selection, as a paste does: one undo step, told with `input` and then `selection`. A one-line input takes line breaks as a space. While an input method composes in the input, the text waits, and goes in after what was composed. A `disabled` input ignores it, and so does a `secure` one, which answers no `caret` request either (`native.insertText`). |
 | `["ed", id, edit]` | Do an edit in an input as the edit's key does there: `undo`, `redo`, `cut`, `copy`, `paste` or `selectAll`. Told as the key's is (`input`, `selection`). One it can do nothing with changes nothing, the clipboard included; a `disabled` input ignores them all (`native.edit`; T1094). |
 | `["cp", id]` | Empty a password field (`password.clear()`; D248). Any other input ignores it. |
@@ -278,6 +285,7 @@ Props are defined by what they mean, not by any renderer's types.
 | `text` | A `text` node's own text (instead of `raw` children). A `text` with children is a paragraph: its content is its children in order (`raw` text, `text` runs, `icon`s), and it carries no `text` of its own. A run takes only text styles (size, weight, colour, italic, monospace, letter spacing, ligatures, tabular digits, underline), a pressed colour and a keyboard focus ring; the core ignores the rest, with a warning on standard error naming the property and the element. A run with the press bit in `ev` is a link: a Tab stop, pressed by the pointer, Return or Space (`press` with the run's id). An icon in a paragraph is one em of its run, centred on its capitals, in its run's colour. |
 | `slot` | A run's name for its place in a message: an arrangement the core gives the paragraph (localization) fills this run with its words by this name (`kit_core::paragraph`). |
 | `value`, `placeholder`, `secure`, `multiline` | An input's initial text and configuration. |
+| `revealed` | An input with a `password` draws its letters in the place of dots; all else of a `secure` input holds. On any other it is refused with a warning. |
 | `password` | `{"key": number, "repeats": key}`: the input asks for a password, whose text the client is never told (see "Passwords"). `key` is the client's number for it; `repeats`, optional, the one it has to be the same as. The input is `secure` and of one line, and takes no `v`. |
 | `autofocus` | An element that takes the keyboard focus as it appears: an input, or a focusable element such as a list (T094). It is the first such element that a batch creates, and only when nothing in the window has the focus and the batch moves none. It never takes it this way inside an `ignores_autofocus` node. On an input in a modal, it is the control the modal focuses as it opens. |
 | `ignores_autofocus` | An element inside this node, at any depth, that has `autofocus` does not take the focus as it appears; this is for a preview, such as the canvas's stage. Nothing else changes: a press, Tab, a focus the app asks for, and a modal's own focus as it opens work as everywhere. |
@@ -294,9 +302,12 @@ Props are defined by what they mean, not by any renderer's types.
 | `horizontal` | A `scroll` scrolls sideways; with `vertical` too, both ways. |
 | `vertical` | With `horizontal`, a `scroll` scrolls both ways. |
 | `panning` | `"free"`: a trackpad gesture over a `scroll` that scrolls both ways moves both axes at once; `"locked"` (the default, left out) moves only its dominant axis (docs/scrolling.md, "Both ways"). |
+| `zoomable` | A `scroll` that scrolls both ways zooms and pans its one child, which is laid out at `size` whatever the zoom: `{size, zoom, min, max, inset, starts, place}` ([zoom.md](zoom.md)). `zoom` is `"fit"` or a scale; another one than before is a command. `starts` is `"center"` or `"top"`; `place`, `{zoom, center}`, is where it opens instead. |
 | `no_scroll_bar` | Draw no scroll bar on this `scroll`, `vlist` or `tlist`; every scrolling element draws one by default. |
 | `tw`/`style` `fade`, `fade_s`, `fade_e`, `fade_share`, `fade_min_*`, `fade_reveal_*`, `fade_inset_*` | Not props but style properties (the `scroll-fade-*` classes): a `scroll`, `vlist` or `tlist` whose content fades toward each end along its scroll axis, its length following the scroll offset, evaluated where the offset lives each frame (`kit_core::scroll_fade`; `packages/style/README.md`, "Scroll fade"). |
 | `reveal` | `"hover"`: shown only while the row around it (the nearest `group`) is hovered, or is the selected row of a list with keyboard focus; `"rest"`: the other way round. Changes opacity only: the element keeps its place and still takes presses (a sidebar row's chevron). |
+| `item_width` | A `tlist`'s records stand side by side, each this many points wide, as many to a line as fit between its paddings; `estimate` is then a line's height (docs/lists.md, "Items side by side"). |
+| `kept_key` | With `item_width`: the record, by its key, that keeps its height in the view when a line comes to hold another number of them, while it is in view. |
 | `follow_end` | A `tlist` that follows its end (a conversation, a log): it opens at its end (unless `scroll_start` says otherwise), and while it is at its end, records added there are drawn in view in their first frame, with no glide; scrolled away from the end, it stays where it is. |
 | `scroll_start` | Where a `scroll`, `vlist`, `tlist` or `multiline` `input` shows from when it is created: `"start"`, `"end"`, `{"offset": points}` from its start or `{"offset": {"x", "y"}}` both ways (a place past its end is its end), or a record's row for a `tlist` (`{"row": key}`, or `{"top": {"key": key}}` for the first in view; the `sh` op has them all). Applied before its first frame is drawn; read at creation only (later moves: the `sh` op). |
 | `measure` | Publish the drawn rectangle, read with the `rect` request. |
@@ -346,7 +357,7 @@ Of the two first sizes, what counts is what the node says when its window is sho
   The first node takes it. An app with no node for a window has that one, which draws all that is at the
   top; `{"op":"window"}` opens and closes it in an app that runs without a window.
 - **What is at the top in no window** is drawn with the first one's node.
-- **What an event is about.** Events that no node is named by (`key`, `navigate`, `displayscale`,
+- **What an event is about.** Events that no node is named by (`key`, `navigate`, `menuitem`, `displayscale`,
   `windowresized`, `windowclosed`) carry `root`, the number of the window's node, once it has one.
   `windowshown` and `windowfocus` are said of a node alone: one that takes over an open window hears both
   for itself.
@@ -589,7 +600,7 @@ JSON strings passed to `onEvent`, with `t` naming the event.
 
 | Event | Fields |
 | --- | --- |
-| `press` | `id`; `shift`, `cmd`, `alt`, each present (true) only when held for a press by the pointer: Shift-click extends a list's selection, `cmd` (Command on macOS, Control elsewhere) toggles a row; `count`, present only above 1: the press's place in a run of quick presses by the pointer (2 for the second press of a double press, which opens a list's row), counted against the platform's double-press interval; `early` ("An input that came too early"); on a shell surface alone `began`, when the pointer or the key that made the press went down, in ms since 1970 as the program read it, and `repeat` for a held key that came again. `keydown` has `began` there too |
+| `press` | `id`; `shift`, `cmd`, `alt`, each present (true) only when held for a press by the pointer: Shift-click extends a list's selection, `cmd` (Command on macOS, Control elsewhere) toggles a row; `count`, present only above 1: the press's place in a run of quick presses by the pointer (2 for the second press of a double press, which opens a list's row), counted against the platform's double-press interval; `early` ("An input that came too early"); on a shell surface alone `began`, when the pointer or the key that made the press went down, in ms since 1970 as the program read it (absent for a press that no device made), and `repeat` for a held key that came again. `keydown` has `began` there too |
 | `dpress` | `id`, `early` |
 | `longpress` | `id`, and `shift`, `cmd`, `alt`, `early` as for `press`: the pointer held still on the node for half a second, sent while it is still down. No `press` follows when it lifts. A scroll under it, or a move off the node, sends neither. Never from a key or assistive technology |
 | `action` | `id`, `n`, `early`: assistive technology asked for the node's action at place `n` of its `actions` |
@@ -601,12 +612,14 @@ JSON strings passed to `onEvent`, with `t` naming the event.
 | `selection` | `id`, `start`, `end`: an input's caret moved (`start` equal to `end`) or its selection changed, however it did: typing, a key, a press, undo, a text the client gave. In the units of `initial_selection`, the ends in order. At most once a frame, after the `input` of the same edit; not as the input appears, and never for a `secure` one (with the selection bit only) |
 | `edits` | `id`, `can`: the input with the focus and the edits it can do now, by the names of `ed`, sent when either changes; `id` is absent when no input has the focus, and `can` when it can do none. A menu that opens over the input takes the focus and leaves this as it is. `root`, in an app of shell surfaces: the element of the one it is about. Sent to every client, asked for or not (`addFieldListener`; T1094) |
 | `keydown` | `id`, `key`, `shift`, `cmd`, `alt`, `ctrl`, `early`, `repeat` (held, and come again by itself): a key named in the node's `keys` |
-| `range` | `id`, `first`, `last` (exclusive): the rows a `vlist` or a `tlist` shows; for a `vlist` the client renders children with `index` props for them, for a `tlist` it is for the app alone (a table's `onRowsInView`). Worked out from the rows' estimate, without a padding above the rows. Sent when they change, never again for the same rows; `first <= last <= count`, at the end the last rows a viewport holds, and empty only for an empty list (T471) |
+| `range` | `id`, `first`, `last` (exclusive): the rows a `vlist` or a `tlist` shows; for a `vlist` the client renders children with `index` props for them, for a `tlist` it is for the app alone (a table's `onRowsInView`). Worked out from the rows' estimate, without a padding above the rows. Sent when they change, never again for the same rows; `first <= last <= count`, at the end the last rows a viewport holds, and empty only for an empty list (T471). A `tlist` with `item_width` tells its records in view and `columns`, how many stand in a line, also when only that changes |
 | `rows` | `id`, `first`, `last` (exclusive), `req`: a frame is waiting for these rows of a `vlist`; the client renders them ahead of other work and marks the batch that brings them `answers: req` ([lists.md](lists.md)) |
 | `row` | `id`, `key`, `action`, and `shift`, `cmd`, `alt`, `count`, `early` as for `press`: the handler numbered `action` in a `tlist`'s template (of a press, a held press or a named action) fired for the record `key` |
 | `key` | `key`, `shift`, `cmd`, `alt`, `ctrl`, `repeat`, `early`: a key no focused element used (a window-level shortcut); `key` is the character typed (lower case with a command modifier held) or a named key, as for `keydown`. `root`: the node of the shell surface, or of the window, that has the keyboard; absent when the window has none |
 | `navigate` | `to` (`back` or `forward`): the mouse's back or forward button went down in the window (its release sends nothing). `root`: that window's node, absent when it has none. Not sent while another button's press is held, nor with a menu or a popover open; from a dialog it is. On macOS the system's own swipe between pages, where the person has turned it on for three fingers, comes as the button and so sends it too. The React client's `addNavigateListener`, which `CommandWindow` gives to the Back and Forward commands ([commands.md](commands.md)) |
+| `menuitem` | `number`: an item of the window's menu bar is run from outside the app, the one that the window's last `cm` gave this number. `root`: that window's node, absent when it has none. The app runs it as its key would, or nothing where it is gone or cannot run now. The React client's `addMenuItemListener`, which `CommandWindow` hears ([commands.md](commands.md)) |
 | `zoom` | `id`, `scale` (multiplies the zoom; above 1 zooms in), `x`, `y` (in the node's points), `phase` (`begin`, `change`, `end`; a wheel step is a lone `change`), `wheel` (from Control with the wheel, not a pinch); with the zoom bit only |
+| `zoomed` | `id`, `zoom`, `scale`, `visible` (`[x, y, w, h]`), `center` (`[x, y]`), the last two in the content's own points: a `zoomable` view is at rest (`onZoomSettled`). Once after the first layout, once at the end of each command and gesture, and after a new layout that shows something else |
 | `dismiss` | `id`: an overlay should close (Escape, or for a modal one with `outside` a press outside it); with the dismiss bit only |
 | `load` | `id`, `width`, `height`: an `image` element's picture is on screen, its own size in pixels; with the load bit only |
 | `loadfailed` | `id`, `kind`, `detail`: an `image` element's picture cannot be drawn, the kind to branch on (`notFound`, `unreadable`, `unsupported`, `corrupt`, `tooLarge`) and text for a log; with the loadfailed bit only |
@@ -637,6 +650,7 @@ JSON strings passed to `onEvent`, with `t` naming the event.
 | `activationtoken` | `req` and `environment`, the variables that the started program is given, by name (none where the desktop gives no token): the answer to the request of the same number (`{"op":"activationToken"}`). A secret for a few seconds: never written to a log |
 | `heldwindows` | `req`, and `windows`, the `id`s of the app's windows that the desktop may still ask it to bring back: the answer to the request of the same number (`{"op":"heldWindows"}`). Without `windows` nobody knows, which is never the same as none (T1771) |
 | `cuttext` | `req`, and `text` (the whole of it) and `rect` (`[x, y, w, h]` in window points) unless no text is drawn cut there: the answer to the request of the same number (`{"op":"cutText"}`) |
+| `copied` | `req` and `taken`, whether the clipboard took the text: the answer to the request of the same number (`{"op":"copy"}`) |
 | `closing` | `reason` (`closed`, `quit`, `ended`): the process is about to end; answer with `closingDone()` when the app's handlers have settled, or it ends at the bound (200 ms; docs/app-structure.md, "When the process ends") |
 
 ### An input that came too early
@@ -671,7 +685,7 @@ delivered in the same turn), so a press, a release and a cancel (`track` `down` 
 never merged or reordered, and the last move before a release is delivered before it. An app
 that keeps up sees every event, one turn later. Not merged:
 
-- `key`, `keydown`, `navigate`, `input`, `password`, `submit`, `press`, `dpress`, `longpress`, `action`, `row`, `context`, `dismiss`, `focus`:
+- `key`, `keydown`, `navigate`, `menuitem`, `input`, `password`, `submit`, `press`, `dpress`, `longpress`, `action`, `row`, `context`, `dismiss`, `focus`:
   each one matters.
 - `adjust`: steps, which would have to be added up, mixed with limits and set values.
 - `zoom`: each `change` multiplies the zoom about its own point; merging two would have to
@@ -690,6 +704,7 @@ The host does not merge: a client in another language receives every event.
 | --- | --- |
 | `{"op":"stats"}` | Counters: batches, ops, apply time, rebuilds and their time, nodes built. |
 | `{"op":"caret","id":N}` | An input's selection as last drawn, `{"start","end","rect"}`: the range as `selection` gives it, with the keyboard or without, and the place of the caret's line in the window, `[x, y, w, h]`, as the last frame drew it (`null` until one has, and for a field in a popup that is a surface of its own); `null` for a `secure` input, one not drawn yet, and any other node (`native.caret`). |
+| `{"op":"zoom","id":N}` | Where a `zoomable` view is going, or stands: `{"zoom","scale","fit","commands"}`: `fit` is the scale that shows all of the content, `commands` how many `zt` it has carried out. `null` before it is drawn (`native.zoom`). |
 | `{"op":"rect","id":N}` | The drawn rectangle `[x, y, w, h]` of a node with `measure`, once drawn; `null` for any other node (`native.rect`). |
 | `{"op":"scroll","id":N}` | The offset `[x, y]` of a list, a template list, or a scroll view or `multiline` `input` that reports its scrolling (`onScroll` or `scrollValue`): `[0, 0]` from its first build, before any scroll. `null` for any other node (`native.scroll`). |
 | `{"op":"value","name":S}` | A published value (`scroll_value`, `drag`), or `null`. |
@@ -709,6 +724,7 @@ The host does not merge: a client in another language receives every event.
 | `{"op":"activationToken","req":N}` | Asks for what lets a program the app starts now bring its window forward, for the press the app is answering (T511; desktop/compositor/docs/activation.md). Returns `true`; the answer is one `activationtoken` event with the same number, with no variable where the desktop has no token. `launchEnvironment()` in the React client. |
 | `{"op":"heldWindows","req":N}` | Asks which windows of the app the desktop may still ask it to bring back, now or after a later start (T1771). Returns `true`; the answer is one `heldwindows` event with the same number, after 6 s at the most. `forgottenWindows()` in the React client, which also leaves out what this run of the app has opened or was told to bring back. |
 | `{"op":"cutText","req":N,"id":N,"at":[x,y]}` | Asks whether the text under a point (window points), inside the node `id`, is drawn cut: an ellipsis, a fade, or a clamp that does not hold every line (T861). Returns `true`; the answer is one `cuttext` event with the same number, read from the last frame. For a pointer at rest, not for every move. Nothing is found in a popup drawn on a surface of its own. `native.cutText` in the React client. |
+| `{"op":"copy","req":N,"text":"…"}` | Puts plain text on the clipboard. It is for the answer to a press or a key: the system may refuse it at any other time. Returns `true`; the answer is one `copied` event with the same number. `native.copy` in the React client. |
 
 ### A menu shown by the system
 

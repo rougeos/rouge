@@ -30,7 +30,9 @@ const FADE: Duration = Duration::from_millis(180);
 pub(crate) struct State {
     /// A batch that animates was applied since the last view.
     pub(crate) was_asked: Cell<bool>,
-    /// The view that runs now draws one.
+    /// The commit that the view last ran for, by the renderer's count of this window's.
+    commit: Cell<u64>,
+    /// That commit draws one.
     is_animated: Cell<bool>,
     /// The setting as the last view read it.
     is_reduced: Cell<Option<bool>>,
@@ -84,7 +86,10 @@ static TOLD: Mutex<bool> = Mutex::new(false);
 /// The view of `h` begins, with the setting at `is_reduced`.
 pub(crate) fn before_view(h: &Host, is_reduced: bool) {
     let state = &h.motion;
-    state.is_animated.set(state.was_asked.replace(false));
+    let commit = rune::runtime_commit_generation();
+    let is_again = state.commit.replace(commit) == commit;
+    state.is_animated.set(state.was_asked.replace(false) || is_again && state.is_animated.get());
+    crate::at_once::before_view(h, state.is_animated.get(), is_again);
     state.is_reduced.set(Some(is_reduced));
     // Held while it is sent, so that an older one cannot pass it (`connected`).
     let mut told = TOLD.lock().unwrap();
@@ -113,7 +118,7 @@ pub(crate) fn element(h: &Host, id: NodeId, st: &Style, plan: &Plan, e: El) -> E
     let mut all = h.program.moving.borrow_mut();
     let seen = all.entry(id).or_insert_with(|| Seen::new(h.slot, st, now));
     seen.slot = h.slot;
-    let is_hidden = seen.drawn(st, plan, is_reduced, h.motion.is_animated.get(), now);
+    let is_hidden = seen.drawn(st, plan, is_reduced, h.motion.is_animated.get() && !crate::at_once::lands(h, id), now);
     if !is_reduced || !plan.travels {
         return e;
     }

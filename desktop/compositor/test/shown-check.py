@@ -8,6 +8,9 @@ between the terminals, and each compositor has a socket in the service manager's
 Run as root (`sudo`): it makes login sessions, switches terminals and reads the kernel's trace,
 which says when the card showed a frame. It needs the vkms card, as scanout-check.py does.
 
+Then what a session costs that has another one in front (T2314; unseen.rs): ten apps in the first, six
+of them drawing at every word that they may, and the second in front for a while.
+
 Ends 0 with PASS lines, 1 with a FAIL line, and 0 with one UNJUDGED line where there is no virtual
 card, no terminal or no trace. The last line says which.
 """
@@ -18,6 +21,7 @@ import glob
 import os
 import re
 import shutil
+import signal
 import socket
 import struct
 import subprocess
@@ -99,6 +103,48 @@ def switch(vt):
     return ordered
 
 
+class Accounts:
+    """In the account service's place, which this machine has not: it answers, and nothing more. (With none a
+    compositor looks for it every five seconds.)"""
+
+    def __init__(self):
+        self.path, self.kept = "/run/rouge/accounts-check", []
+        os.makedirs(os.path.dirname(self.path), exist_ok=True)
+        self.listener = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+        self.listener.bind(self.path)
+        self.listener.listen(8)
+        threading.Thread(target=self.serves, daemon=True).start()
+
+    def serves(self):
+        while True:
+            try:
+                self.kept.append(self.listener.accept()[0])
+                self.kept[-1].sendall(b'{"answer":"ready"}\n')
+            except OSError:
+                return
+
+    def end(self):
+        self.listener.close()
+        os.unlink(self.path)
+
+
+class App:
+    """examples/test-client: a window, which draws at each word that it may if it `draws`."""
+
+    def __init__(self, clients, rt, session, i, draws):
+        self.file = os.path.join(rt, f"app-{i}")
+        env = dict(os.environ, XDG_RUNTIME_DIR="/run/user/0", WAYLAND_DISPLAY=f"wayland-{session.name}")
+        with open(self.file, "w") as f:
+            self.p = subprocess.Popen([os.path.join(clients, "test-client"), "300", "200", f"3355{i:x}0", f"app {i}", *(["animate"] if draws else [])], env=env, stdout=f)
+
+    def words(self):
+        return read(self.file).count("frame ")
+
+    def end(self):
+        self.p.kill()
+        self.p.wait()
+
+
 class Session:
     """One compositor, and what it told the service manager's socket, with the time."""
 
@@ -119,7 +165,7 @@ class Session:
         # A login session on its terminal, root with none of root's rights, so that the card is
         # refused to it as to a person's. Not `Type=notify`: the socket is the check's.
         props = ["User=root", "PAMName=login", f"TTYPath=/dev/tty{vt}", "StandardInput=tty-force", f"StandardOutput=append:{self.log}",
-                 f"StandardError=append:{self.log}", "CapabilityBoundingSet=", "RuntimeMaxSec=120", "TimeoutStopSec=5", "SendSIGHUP=yes"]
+                 f"StandardError=append:{self.log}", "CapabilityBoundingSet=", "RuntimeMaxSec=240", "TimeoutStopSec=5", "SendSIGHUP=yes"]
         env = ["XDG_SESSION_TYPE=wayland", "XDG_SESSION_CLASS=user", "LIBSEAT_BACKEND=logind", "NO_COLOR=1",
                f"NOTIFY_SOCKET={note.getsockname()}", f"STATE_DIRECTORY={rt}", *env]
         # The piece never draws, so READY=1 waits to its bound, past the first frame.
@@ -137,6 +183,19 @@ class Session:
     def has(self, line, timeout=10):
         return bool(wait_for(lambda: self.at(line) is not None, timeout))
 
+    def property(self, name):
+        """What the login service has of its session, found by its terminal."""
+        show = lambda what, *of: subprocess.run(["loginctl", "show-session", *of, "--value", "-p", what], capture_output=True, text=True).stdout.strip()
+        ids = subprocess.run(["loginctl", "list-sessions", "--no-legend"], capture_output=True, text=True).stdout
+        return next((show(name, line.split()[0]) for line in ids.splitlines() if show("VTNr", line.split()[0]) == str(self.vt)), None)
+
+    def cost(self):
+        """How often the kernel woke it, all its threads, and the processor time it took, in ms."""
+        pid = subprocess.run(["systemctl", "show", "--value", "-p", "MainPID", self.unit], capture_output=True, text=True).stdout.strip()
+        woken = sum(int(re.search(r"^voluntary_ctxt_switches:\s+(\d+)", read(f), re.M).group(1)) for f in glob.glob(f"/proc/{pid}/task/*/status"))
+        ticks = sum(int(n) for n in read(f"/proc/{pid}/stat").rsplit(") ", 1)[1].split()[11:13])
+        return woken, ticks * 1000 // os.sysconf("SC_CLK_TCK")
+
     def runs(self):
         return subprocess.run(["systemctl", "is-active", "--quiet", self.unit]).returncode == 0
 
@@ -144,7 +203,56 @@ class Session:
         subprocess.run(["systemctl", "stop", self.unit], capture_output=True)
 
 
-def run(card, target, rt):
+def behind(first, second, clients, rt, seconds):
+    """What the first costs behind the second, with ten apps, and its way back."""
+    apps = []
+
+    def over(seconds):
+        """In that time: the words to each app that draws, and the session's cost."""
+        was = [a.words() for a in apps[4:]], first.cost()
+        time.sleep(seconds)
+        now = [a.words() for a in apps[4:]], first.cost()
+        return [b - a for a, b in zip(was[0], now[0])], *(b - a for a, b in zip(was[1], now[1]))
+
+    try:
+        for i in range(10):
+            apps.append(App(clients, rt, first, i, i >= 4))
+        assert wait_for(lambda: all("drew" in read(a.file) for a in apps), 10), "the apps do not come"
+        time.sleep(1)
+        words, woken, ms = over(3)
+        check(max(words) > 60, f"in front, in 3 s: the apps that draw had {words} words, the kernel woke the first {woken} times, {ms} ms of the processor (set-up)")
+        check(first.property("IdleHint") == "no", f"in front the login service has not been told that nobody is there: {first.property('IdleHint')}")
+        n = len(second.statuses())
+        switch(second.vt)
+        assert wait_for(lambda: len(second.statuses()) > n, 10), "the second does not come"
+        check(wait_for(lambda: first.property("IdleHint") == "yes", 2) and second.property("IdleHint") == "no",
+              f"behind it is told at once, and in front it is taken back: {first.property('IdleHint')}, {second.property('IdleHint')}")
+        time.sleep(1.5)
+        words, woken, ms = over(seconds)
+        check(all(seconds - 1 <= n <= seconds + 1 for n in words), f"behind, in {seconds} s: each app that draws goes on, one word a second: {words}")
+        # (Each of the six answers its word, and what an answer wakes is not our own waking.)
+        check(woken <= seconds * 4, f"and the kernel woke the first {woken} times, {ms} ms of the processor")
+        for a in apps:
+            a.p.send_signal(signal.SIGSTOP)
+        time.sleep(1.5)
+        _, woken, ms = over(10)
+        check(woken <= 2, f"once no app asks any more, in 10 s: woken {woken} times, {ms} ms of the processor")
+        for a in apps:
+            a.p.send_signal(signal.SIGCONT)
+        n = len(first.statuses())
+        ordered = switch(first.vt)
+        is_back = wait_for(lambda: len(first.statuses()) > n, 10)
+        check(is_back, f"back in front, its first picture is on the screen {(first.at('STATUS=' + first.statuses()[-1]) - ordered) * 1000:.0f} ms after the order, with ten apps")
+        time.sleep(0.5)
+        words, *_ = over(2)
+        check(max(words) > 40, f"and its apps draw at the screen's pace again: {words} in 2 s")
+        check(first.property("IdleHint") == "no", f"and the login service is told that somebody may be there: {first.property('IdleHint')}")
+    finally:
+        for a in apps:
+            a.end()
+
+
+def run(card, target, rt, clients, seconds):
     tools = os.path.join(rt, "bin")
     os.mkdir(tools, 0o700)
     put(os.path.join(tools, "systemctl"), "#!/bin/sh\nexit 0\n")
@@ -153,7 +261,7 @@ def run(card, target, rt):
     shutil.copy(os.path.join(target, "rouge-compositor"), tools)
     shim = os.path.join(tools, "stays-behind.so")
     subprocess.run(["cc", "-shared", "-fPIC", "-o", shim, "-x", "c", "-", "-x", "none", "-l:libsystemd.so.0"], input=STAYS_BEHIND, text=True, check=True)
-    sessions = []
+    sessions, accounts = [], Accounts()
 
     def start(name, vt, env=()):
         sessions.append(Session(card, rt, name, vt, tools, env))
@@ -181,6 +289,7 @@ def run(card, target, rt):
         time.sleep(1)
         assert "another session is in front" in read(second.log), "the second did not start behind"
         check(not any(s.startswith("shown") for s in second.statuses()), f"a session started behind says no word: {second.statuses()}")
+        check(second.property("IdleHint") == "yes", f"but that nobody is there, to the login service: {second.property('IdleHint')}")
 
         def is_only(session, words):
             got = [s for s in session.statuses() if s.startswith("shown")]
@@ -210,10 +319,15 @@ def run(card, target, rt):
         turn(first, second, [1], 2, True)
         turn(second, first, [1, 2], 2, True)
         turn(first, second, [1, 2], 3, True)
+        if os.path.exists(os.path.join(clients, "test-client")):
+            behind(first, second, clients, rt, seconds)
+        else:
+            print(f"UNJUDGED behind: no test-client in {clients}")
         assert first.runs() and second.runs(), "a compositor has ended"
     finally:
         for session in sessions:
             session.end()
+        accounts.end()
         if counts["FAIL"] or not counts["PASS"]:
             for session in sessions:
                 said = subprocess.run(["journalctl", "-u", session.unit, "-n", "8", "--no-pager", "-o", "cat"], capture_output=True, text=True).stdout
@@ -224,6 +338,8 @@ def run(card, target, rt):
 def main():
     args = argparse.ArgumentParser()
     args.add_argument("--target", default="target/checked")
+    args.add_argument("--clients", default="target/checked/examples", help="the folder of test-client")
+    args.add_argument("--seconds", type=int, default=10, help="how long the first is watched behind the second")
     a = args.parse_args()
     card = next((c for c in sorted(glob.glob("/dev/dri/card*"))
                  if "vkms" in os.path.realpath(f"/sys/class/drm/{os.path.basename(c)}/device")), None)
@@ -239,7 +355,7 @@ def main():
     if why is None:
         with tempfile.TemporaryDirectory() as rt:
             try:
-                run(card, os.path.abspath(a.target), rt)
+                run(card, os.path.abspath(a.target), rt, os.path.abspath(a.clients), a.seconds)
             except Exception as e:
                 check(False, f"{type(e).__name__}: {e}")
             finally:

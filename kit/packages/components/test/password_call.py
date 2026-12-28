@@ -187,7 +187,7 @@ def expected(answer):
     ours = {"NotYet": "notYet", "BadRequest": "other"}
     end = {"kind": "refused", "reason": ours.get(kind) or by_our_names(said.get("reason", ""))}
     if "field" in said:
-        others = {"name": "signInName", "app_data_changes": "hasAppDataChanges"}
+        others = {"account": "id", "name": "signInName", "app_data_changes": "hasAppDataChanges"}
         end["field"] = others.get(said["field"]) or by_our_names(said["field"])
     return end | ({"seconds": said["seconds"]} if "seconds" in said else {})
 
