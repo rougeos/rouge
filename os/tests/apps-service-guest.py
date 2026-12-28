@@ -52,6 +52,7 @@ UNIT = "rouge-apps.service"
 RULES_LOG = "SYSLOG_IDENTIFIER=rouge-apps"
 EXAMPLES = {"all": "GetsAll", "part": "GetsPart", "none": "GetsNone", "every": "GetsEvery"}
 BIG, MANY = "org.rouge.Test.Ceil.Big", "org.rouge.Test.Ceil.Many"
+FILES_AND_BUS = "org.rouge.Test.FilesAndBus"
 CLIENT = r"""
 import json, socket, sys, time
 path, method, parameters, more = sys.argv[1], sys.argv[2], json.loads(sys.argv[3]), len(sys.argv) > 4
@@ -203,8 +204,9 @@ found = subprocess.run(["pgrep", "-f", "^/usr/libexec/rouge-apps/rouge-apps --ru
 print(len(found), "process"); print(open(f"/proc/{found[0]}/status").read())
 """
 # A runtime whose translations are an extension of their own, and an app on
-# it, added to the test's repository; and two apps past the service's limits:
-# one asks for 501 folders, the other brings 70 KB of settings.
+# it, added to the test's repository; two apps past the service's limits: one
+# asks for 501 folders, the other brings 70 KB of settings; and one that asks
+# for what its first start asks about and for what is refused for good.
 WORDS = r"""
 dir=$1 repo=$2/repo arch=$(flatpak --default-arch) r=org.rouge.Test.WordsRt
 sign=(--gpg-sign="$(gpg --homedir "$2/gnupg" --batch --with-colons --list-secret-keys | awk -F: '/^fpr:/ { print $10; exit }')" --gpg-homedir="$2/gnupg")
@@ -219,6 +221,7 @@ p=org.rouge.Test.Platform/$arch/1 many="" big=$(printf '%070000d' 0)
 for ((i = 0; i < 501; i++)); do many+="~/user/$i;"; done
 put $3 "[Application]\nname=$3\nruntime=$p\nsdk=$p\ncommand=x\n\n[Context]\nfilesystems=$many\n" stable
 put $4 "[Application]\nname=$4\nruntime=$p\nsdk=$p\ncommand=x\n\n[Environment]\nBIG=$big\n" stable
+put $5 "[Application]\nname=$5\nruntime=$p\nsdk=$p\ncommand=x\n\n[Context]\nfilesystems=home;\nsockets=session-bus;\n" stable
 flatpak build-update-repo "${sign[@]}" "$repo" >/dev/null
 chmod -R a+rX "$repo"
 """
@@ -663,7 +666,7 @@ def run(user):
     evidence.append(f"--- set up\n{web}\n{added}")
     test = {"source": SOURCE}
 
-    look = s.one("Look", {"id": APP, **test}, keep="look")
+    look = s.one("Look", {"id": APP, **test})
     note("Look says what an install would bring", look[1] is None and look[0].get("can") == "yes" and look[0].get("branch") == "stable" and len(look[0].get("commit", "")) == 64
          and look[0].get("download", 0) > 0 and [b["id"] for b in look[0].get("brings", [])] == ["org.rouge.Test.Platform"]
          and "permissions" in look[0] and "version" not in look[0] and look[0].get("version_missing") == "no-catalogue", look)
@@ -671,10 +674,13 @@ def run(user):
     note("a source the image does not name is UnknownSource", s.one("Look", {"id": APP, "source": "elsewhere"})[1] == "com.rougeos.Apps.UnknownSource", "")
 
     # Translations: a runtime with its languages apart, as Flathub's are.
-    words = fg.sh(["bash", "-euc", WORDS, "words", f"{WORK}/words", REPO, MANY, BIG], timeout=120)
+    words = fg.sh(["bash", "-euc", WORDS, "words", f"{WORK}/words", REPO, MANY, BIG, FILES_AND_BUS], timeout=120)
     translated = s.one("Look", {"id": "org.rouge.Test.Words", **test})[0]
     brings = {b["id"]: b.get("partial", False) for b in translated.get("brings", [])}
     note("Look says that translations come in part", brings == {"org.rouge.Test.WordsRt": False, "org.rouge.Test.WordsRt.Locale": True}, (words, translated))
+    asks = s.one("Look", {"id": FILES_AND_BUS, **test}, keep="look")[0]
+    note("Look says what the first start will ask, and what is refused beside it", asks.get("asks") == ["files"]
+         and [(r["what"]["name"], r["part"]) for r in asks.get("permissions", {}).get("refused", [])] == [("session-bus", []), ("home", [])], asks)
 
     r = s.ask("Refresh", test, more=True, keep="refresh")
     steps = [a.get("parameters", {}).get("step") for a in r["answers"]]
@@ -751,6 +757,7 @@ def run(user):
     jobs.changes(s, note, evidence, SOURCE, REPO, WORK, PORT)
 
     installed = fg.as_user(user, f"flatpak install --user -y --noninteractive {SOURCE} {APP}", timeout=900)
+    fg.allow(user, APP)
     listed = s.one("List", keep="list")[0]
     app = {a["id"]: a for a in listed.get("apps", [])}.get(APP, {})
     note("List has an app once it is installed", installed[0] == 0 and app.get("source") == SOURCE and app.get("place") == "account"

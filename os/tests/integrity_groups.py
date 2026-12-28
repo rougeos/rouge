@@ -220,6 +220,11 @@ GROUPS = {
         # run 52310576446.
         "G42",
     ],
+    # The question that an app's first start waits for (T1733): two starts and
+    # three sessions.
+    "questions": [
+        "G38",
+    ],
     "memory": [
         # The memory guarantees: one boot of a 4 GiB machine, a few minutes.
         "M1",

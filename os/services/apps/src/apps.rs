@@ -545,6 +545,9 @@ impl Apps {
                 (false, true) => Can::Yes,
             }),
         };
+        let (declares, permissions) = if metadata.is_empty() { (Err("not-given"), Err("not-given")) } else { rules::ask_both(&self.rules, id, metadata, Vec::new()) };
+        // Look has no first start to say whether this image asks at all.
+        let asked = self.folders.asked();
         Ok(Ok(LookAnswer {
             id: id.into(),
             source: source.name.clone(),
@@ -557,7 +560,8 @@ impl Apps {
             disk: app.disk(),
             brings,
             can,
-            permissions: if metadata.is_empty() { Err("not-given") } else { rules::ask(&self.rules, id, metadata, Vec::new()) },
+            permissions,
+            asks: declares.map(|words| words.into_iter().filter(|word| asked.contains(word)).collect()),
         }))
     }
 

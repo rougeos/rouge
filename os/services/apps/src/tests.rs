@@ -622,6 +622,34 @@ fn what_an_app_asks_for() {
     assert_eq!(a.apps.access(EDITOR).unwrap().asks, none);
 }
 
+/// What the first start would ask, before there is an install: of the words
+/// that the build declares, those that this image asks about.
+#[test]
+fn what_an_install_would_ask() {
+    let dir = fresh("would-ask");
+    sh(&dir, &format!("cp -a {} repo", base().join("repo").display()));
+    publish(
+        &dir.join("repo"),
+        r#"app() {
+  ostree --repo=repo commit -b "app/org.example.$1/$ARCH/stable" --tree="ref=app/org.example.Lost/$ARCH/stable" --add-metadata='xa.installed-size=uint64 1' \
+    --add-metadata='xa.download-size=uint64 1' --add-metadata-string=xa.metadata="$(sed "s/Editor/$1/" "$BASE/org.example.Editor/metadata"; printf "$2")"
+}
+app Both '\n[Context]\nfilesystems=home;\nsockets=session-bus;\n\n[Session Bus Policy]\norg.freedesktop.Notifications=talk\n'
+app Long "\n[Context]\nfilesystems=home;\n#$(printf '%070000d' 0)\n""#,
+    );
+    let mut apps = account(&format!("{}/ok", serve(dir.join("repo"))));
+    let asks = |apps: &Apps, id: &str| apps.look(id, SOURCE).unwrap().asks;
+    assert_eq!(asks(&apps, "org.example.Both"), Ok(vec![]), "no ceiling to read");
+    for (ceiling, words) in [("", &[][..]), ("ask files\n", &["files"]), ("ask files\nask notifications\n", &["notifications", "files"])] {
+        std::fs::write(&apps.folders.ceiling, format!("flatpak-ceiling 1\n{ceiling}")).unwrap();
+        assert_eq!(asks(&apps, "org.example.Both"), Ok(words.iter().map(|w| w.to_string()).collect()), "{ceiling}");
+        assert_eq!(asks(&apps, EDITOR), Ok(vec![]), "it declares none: {ceiling}");
+        assert_eq!(asks(&apps, "org.example.Long"), Err("not-readable"), "{ceiling}");
+    }
+    apps.rules = root().join("none");
+    assert_eq!(asks(&apps, "org.example.Both"), Err("not-readable"));
+}
+
 /// What the question at an app's first start says of who it is from.
 #[test]
 fn who_an_app_is_from() {

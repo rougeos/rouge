@@ -3250,7 +3250,7 @@ def t_play():
             n == "XDG_DATA_DIRS" or n.startswith("FLATPAK_") for names in given for n in names)
         ev.append(f"--- the variables of each program of the shell:\n{t.strip()}")
         # Without that line the compositor takes no word of a question, and
-        # nobody could answer one. No list of the image asks one yet.
+        # nobody could answer one: no app that asks would start (G38).
         rc_q, _ = v.run("grep -q '^questions = ' /usr/share/rouge/shell.d/shell.shell", timeout=30)
         checks["the shell's piece names the surface of the system's questions"] = rc_q == 0
         _, t = v.run("grep -E '^(launcher|switcher|questions) ' /usr/share/rouge/shell.d/shell.shell", timeout=30)
