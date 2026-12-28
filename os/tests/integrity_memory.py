@@ -466,8 +466,8 @@ def t_web_delivery():
         "DL7": ("The page is drawn by the engine out of the extension, and a page that crashes leaves the app",
                 "The TEST app with a web view, opened in a person's session, says its page's title and first picture, and "
                 "the screen shows the page's colour; the engine and the page's process run from /app/lib/web-engine. The "
-                "page's process is then killed with SIGSEGV: the app and its window stay, and the view shows something "
-                "else than the page's colour over part of it (its notice)"),
+                "page's process is then killed with SIGSEGV: the app and its window stay, and the view puts its "
+                "notice over the page's last picture"),
         "DL8": ("A newer engine arrives under an open app, which keeps its old files until it is closed",
                 "With the app open, another engine of the same branch (another program file) is published and installed: "
                 "no app is replaced; the open app still reads the old program and library and finds .updated beside them; "
@@ -499,9 +499,10 @@ def t_web_delivery():
                "\n".join(f"{'ok' if ok else 'NOT OK'}: {n}" for n, ok in checks.items()) + "\n" + ev)
 
     def of_the_page(name):
-        """How many pixels of the screen have the page's colour, rgb(200,60,40)."""
+        """The screen's pixels, and which of them have the page's colour, rgb(200,60,40)."""
         _, _, rgb = screendump(qsock, name)
-        return sum(1 for r, g, b in zip(rgb[0::3], rgb[1::3], rgb[2::3]) if abs(r - 200) < 8 and abs(g - 60) < 8 and abs(b - 40) < 8)
+        at = [i for i in range(0, len(rgb), 3) if abs(rgb[i] - 200) < 8 and abs(rgb[i + 1] - 60) < 8 and abs(rgb[i + 2] - 40) < 8]
+        return rgb, at
 
     def person(name):
         checks, ev = {}, ""
@@ -525,13 +526,18 @@ def t_web_delivery():
         judge("DL6", {**checks, **c}, ev + e + "\n" + e2)
 
         checks, ev = phase(f"draws {user}", 600)
-        drawn = of_the_page("DL7-page")
+        _, page = of_the_page("DL7-page")
+        drawn = len(page)
         checks["the screen shows the page's colour"] = drawn > 50000
         c, e = phase(f"crash {user}", 600)
-        stopped = of_the_page("DL7-stopped")
+        rgb, at = of_the_page("DL7-stopped")
+        stopped = len(at)
+        # The notice is a thin veil over the page's last picture: where the page was, the screen is
+        # still reddened by it. Without the window it is the desktop's own colour there.
+        reddened = sum(1 for i in page if rgb[i] - rgb[i + 1] >= 10 and rgb[i] - rgb[i + 2] >= 10)
         checks.update(c)
-        checks["and the view says something over the page"] = 0 < stopped < drawn - 500
-        judge("DL7", checks, f"{ev}\n{e}\npixels of the page's colour: {drawn} drawn, {stopped} after the crash")
+        checks["and the view says something over the page's last picture"] = stopped < drawn - 500 and reddened > drawn // 2
+        judge("DL7", checks, f"{ev}\n{e}\npixels of the page's colour: {drawn} drawn, {stopped} after the crash, {reddened} of the drawn ones still reddened")
 
         checks, ev = {}, ""
         for step in ("replace", "after"):

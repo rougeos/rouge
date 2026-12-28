@@ -143,18 +143,6 @@ def start(u):
     return said
 
 
-def compare(u):
-    """No window on the screen: what the app says, beside the app without a web view."""
-    for n, app in enumerate((APP, "com.rougeos.TestSample")):
-        unit = f"web-delivery-compare-{n}"
-        u.background(unit, f"exec flatpak run --user --env=RUST_LOG=info --env=KIT_WEB_DEBUG=1 {app}")
-        time.sleep(30)
-        note(f"{app}: the windows", u.windows("width", "height", "mapped"))
-        note(f"{app}: its output", u.direct("journalctl", "--user", "-u", unit, "-o", "cat", "--no-pager", "-n", "40")[1])
-        u(f"flatpak kill {app}; true")
-        u.direct("systemctl", "--user", "stop", unit)
-
-
 def diagnose(u):
     """What nobody sees from outside when no page came."""
     note("open sandboxes", u("flatpak ps --columns=application,pid,child-pid 2>&1")[1])
@@ -187,15 +175,19 @@ def draws(user):
     note("the windows", u.windows("title", "focused", "in_sight", "width", "height"))
     note("the processes", sh("ps -eo pid,ppid,stat,args | grep -E 'web-engine|kit|type=' | grep -v grep | cut -c1-220")[1])
     checks["the app's page is drawn and reports its title"] = said.get("title") == "web page drawn" and "firstFrameMs" in said
+    # With a graphics driver that runs on the processor the first picture of a
+    # window takes a while (under half a minute in the run that measured it).
+    for _ in range(90):
+        if shown(u):
+            break
+        time.sleep(1)
+    time.sleep(3)
     checks["its window is shown"] = shown(u)
     checks["the engine runs, with a process for the page, from the extension"] = bool(page_processes())
-    if not shown(u):
-        stop(u)
-        compare(u)
-        said = start(u)
 
 
 def crash(user):
+    """The page's process killed; the app is left open, for the screen to be read."""
     u = base.User(user)
     before = inside()
     renderers = page_processes()
@@ -205,7 +197,6 @@ def crash(user):
     note("the page's processes, before and after", f"{renderers} -> {page_processes()}")
     checks["the page's process crashed"] = bool(renderers) and not set(renderers) & set(page_processes())
     checks["and the app stays, with its window"] = before is not None and inside() is not None and shown(u)
-    stop(u)
 
 
 def program(root):
@@ -227,6 +218,7 @@ def replace(user):
     """Another engine in the same branch: its program and its files are others."""
     u = base.User(user)
     work = base.WORK
+    stop(u)  # DL7's, still open
     said = start(u)
     root = inside()
     old = program(root) if root else ""

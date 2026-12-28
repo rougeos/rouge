@@ -98,7 +98,7 @@ The apps service's own test (`two_apps_share_an_engine`) holds what the service 
 
 An app's translations are an extension of its own, which a start notes too. An update of them alone says `update`, and then `restart` of the open app. That is wanted: their folder has no lock file, so the update empties it under the app.
 
-A VM has no graphics card, so DL7 proves the software path only [inf]. The real Platform is tried with `--stock-platform`, outside CI.
+A VM has no graphics card, so DL7 proves the software path only [inf]. The tests' stand-in Platform also gets the image's Vulkan driver for the processor (lavapipe): without any driver an app with a web view was seen to draw and to show no window. The real Platform is tried with `--stock-platform`, outside CI.
 
 ## Cost in CI
 
