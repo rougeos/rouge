@@ -24,6 +24,8 @@ In the TEST/dev image only (`os/files/product-absent`). The sound server's next 
 
 It is held in three places: what an app sees, where its recording goes, and every link that there is. A link from a microphone to an app without a yes is taken down, whoever made it and whatever the recording asks for. So is one from what the computer plays, also when the person made it by hand in a sound tool.
 
+**What has to stay true:** the rule holds for what the sound server itself offers, and no program may load a module into it ([`os/files/sound/50-rouge-sound.conf`](../sound/50-rouge-sound.conf), test G24); whoever changes that file keeps this.
+
 Why silence and not an error:
 
 - **For the microphone:** most apps look for one once, at their start or as a call begins, and give up on an error. Tried with six real apps, an app that heard silence had sound at the yes, without a restart. For that a connection that had "Microphone" keeps it with the yes: Firefox ends a recording whose source goes from the list. With a no it goes.
