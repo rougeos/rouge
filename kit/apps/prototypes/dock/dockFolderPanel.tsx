@@ -55,7 +55,6 @@ interface DockFolderPanelProps {
 const Surface = tiwi.view`
   flex
   flex-col
-  w-[466px]
   overflow-hidden
   rounded-window
   corner-continuous
@@ -68,9 +67,11 @@ const Surface = tiwi.view`
   exit-standard
 `;
 
-// As high as the button and the room above it: the title is 1 higher and 1 lower, as in a window's bar.
+// As wide as four tiles and the card's own 8 on each side. As high as the button and the room above
+// it: the title is 1 higher and 1 lower, as in a window's bar.
 const Header = tiwi(Row)`
   shrink-0
+  w-[464px]
 
   ${{
     edge: {

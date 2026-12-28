@@ -80,7 +80,7 @@ export function folderContents(folder: PinnedFolder): MenuEntry[] {
   const name = download?.name;
   const percent = Math.round((download?.share ?? 0) * 100);
   return [
-    { group: t.string`${itemCount(folder)}` },
+    { group: String(itemCount(folder)) },
     ...(download ? [{ value: "download", label: t`${name} (${percent}%)`, icon: FILE_GLYPHS[download.kind], isDisabled: true }] : []),
     ...items.slice(0, NEWEST).map((item): MenuEntry => ({ value: item.id, label: item.name, icon: FILE_GLYPHS[item.kind] })),
     SEPARATOR,

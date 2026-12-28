@@ -3,7 +3,7 @@
 // changes them all at once and closes none.
 import { useState, type FC } from "react";
 import { tiwi } from "@rouge-kit/style";
-import { t, type Text } from "@rouge-kit/intl";
+import { t, Tr, type Text } from "@rouge-kit/intl";
 import { Column, Row, SegmentedControl } from "@rouge-kit/components";
 import { WallpaperField } from "../materials/wallpaperField.tsx";
 import { STRENGTH, WALLPAPERS, chromeStyle, windowSample, type WallpaperId } from "../materials/wallpaper-tint.ts";
@@ -92,7 +92,7 @@ export const DockFolderCards: FC = () => {
   return (
     <Page style={{ w: 2 * FIELD_W + 24 }}>
       <Choice>
-        <Label>{t`Title and button, from the edge`}</Label>
+        <Label><Tr>Title and button, from the edge</Tr></Label>
         <SegmentedControl label={t`Title and button, from the edge`} options={CARD_EDGES} value={edge} size="small" testID="card-edge" onChange={setEdge} />
       </Choice>
       {STATES.map(({ id, title, folder, height, isAtEnd }) => (
