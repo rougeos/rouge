@@ -5,7 +5,7 @@ status: in-progress
 owner: t-network-service
 area: os
 created: 2026-12-23
-updated: 2026-12-28T08:09Z
+updated: 2026-12-28T08:23Z
 ---
 
 ## Goal
@@ -99,3 +99,6 @@ Lean: 1
 - 2026-12-28T08:08Z The owner's answer is recorded as D453. Next on a branch: the setup of a new computer may call the check. Then the question to a server, over plain web and HTTPS, tried against a server of the test's own. The real server is a task of its own, T2329.
 - 2026-12-28T08:09Z started
 - 2026-12-28T08:09Z The owner's answer (D453) is in work: first the setup of a new computer may ask too, on a small branch of its own; then the question to a server of ours.
+- 2026-12-28T08:23Z Piece 1 is pushed (base/setup-check): the setup of a new computer may ask while it is at the screen; the sign-in screen and a setup behind another screen may not.
+  - 60 unit tests pass; the test for this fails when either half of the rule is taken away. The image run with NW19 to NW23 is on its way.
+  - For the question to a server: a throwaway trial with the system's own TLS library was measured on the build machine; the note goes to the coordinator before any code.
