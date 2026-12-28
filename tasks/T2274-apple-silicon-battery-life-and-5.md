@@ -1,0 +1,67 @@
+---
+id: T2274
+title: Apple Silicon battery life and 5-workload power efficiency (kernel rev7, WKDM, and future offload work)
+status: in-progress
+owner: mac-coordinator
+area: mac
+created: 2026-12-28
+updated: 2026-12-28T01:51Z
+---
+
+## Goal
+
+Reach best-in-class Apple Silicon battery life across all five daily workloads (static idle, light desktop, windowed 1080p60 video, browser 1080p60 video, and 120 fps nonstop scrolling) without giving up peak 3D performance or deep sleep.
+
+Owner direction (2026-12-27): adopt the applicable battery and power-efficiency gains from upstream Apple Silicon Linux, compositor, and userspace work, and record the longer-term items as tracked future work.
+
+Covers three layers: audited upstream kernel power fixes and hardware WKDM memory compression in our Apple kernel fork (mac), zero-copy hardware YUV direct scanout/underlay and damage clipping in our compositor (kit), and 0 Hz idle daemon discipline plus WKDM/E-core policy in the base system (os).
+
+## Done when
+
+- [ ] Audit and integrate the already-merged upstream Apple Silicon power commits (#7352, #7648, #8698, #8716, #8718, #8815) into the next Apple kernel batch (rev7), with commit-by-commit audit records and D195 review
+- [ ] Evaluate and wire hardware Apple WKDM compression (CONFIG_CRYPTO_WKDM_APPLE / CONFIG_ZRAM_BACKEND_WKDM) with os-coordinator and verify on bare-metal M1
+- [ ] Coordinate compositor (YUV hardware underlay/direct-scanout, FB_DAMAGE_CLIPS, opaque interior blend skip, trackpad acceleration) with kit-coordinator and 0 Hz idle wakeup budget with os-coordinator
+- [ ] Verify the 5-workload Apple Silicon battery scorecard (idle, light desktop, windowed video, browser video, nonstop scroll) with zero 3D or sleep regressions on bare-metal M1 (and later M5)
+
+## Log
+
+- 2026-12-28T01:45Z started
+- 2026-12-28T01:45Z Owner direction (2026-12-27): adopt applicable Apple Silicon battery-life gains across kernel, compositor, and OS, and record longer-term items as future work.
+  - Immediate rev7 kernel batch (already merged upstream since rev6, ready for commit-by-commit audit):
+  - aurora-silicon/linux#7352 (brcmfmac: stop idle ps_nap retry storm when pm2_bcn_sleep_ret is unsupported).
+  - aurora-silicon/linux#7648 (hci_bcm4377: runtime PM D3hot on hci_close and trim IRQ BAR2 MMIO).
+  - aurora-silicon/linux#8698 (dwc3-apple: stop unused PROBE_PENDING USB-C ports in s2idle).
+  - aurora-silicon/linux#8716 (thunderbolt: single-lane CLx on dual-lane USB4 ports and ACIO PM deadlock fix).
+  - aurora-silicon/linux#8718 (drm/aurora: coalesce KICK hot-path locks and timeline GC).
+  - aurora-silicon/linux#8815 (t6041 SMC fan guard keys).
+  - Kconfig evaluation: CONFIG_CRYPTO_WKDM_APPLE and CONFIG_ZRAM_BACKEND_WKDM (hardware Apple WKDM memory compression already present in rev6 source tree, currently disabled).
+- 2026-12-28T01:45Z Tracked Future Work — Open upstream kernel PRs to audit as they merge (M1-M5 cross-SoC):
+  - aurora-silicon/linux#7641 (cpufreq/apple-soc: defer P-cluster unpark past IRQ-only idle wakes and cancel verify_timer).
+  - aurora-silicon/linux#7651 (macsmc-hwmon: 300 ms per-sensor temperature TTL cache to cut synchronous RTKit SMC mailbox round-trips).
+  - aurora-silicon/linux#7636 (drm/apple: batch 120 Hz IOMFB RTKit messages via recv_message_early ring).
+  - aurora-silicon/linux#7347 (hci_bcm4377: quiesce Bluetooth to D3hot in s2idle when off or without wake peers).
+  - aurora-silicon/linux#7362, #7363, #7470, #7537, #7538 (drm/aurora and apple-clpc: clear GPU effort 2 ms after drain on light paced workloads, turnaround feed-boost hysteresis, lower asymmetric P-core uclamp_min floor).
+  - aurora-silicon/linux#7638-#7640 (E-core IRQ/worker steering and avoiding zero-util EAS wakes pinned to idle big cores).
+  - aurora-silicon/linux#8721 (thunderbolt: XDomain property DAG amplification bound and tbnet RX/TX hardening).
+  - Evaluate M1/M2 DCP multi-plane hardware underlay feasibility alongside firmware-27 underlay work.
+- 2026-12-28T01:45Z Tracked Future Work — M3/M4/M5 firmware-27 and mini-LED power work (for M5 MacBook Air and newer models):
+  - aurora-silicon/linux#7409, #7539, #7637 (drm/apple fw27 static-frame 24 Hz idle cache, decoupled 300 ms mini-LED BLM settle, and FB_DAMAGE_CLIPS compact sub-zone skip).
+  - aurora-silicon/linux#7426 (drm/apple hardware linear NV12/P010 underlay plane beneath AR24/AB4H primary plane).
+  - aurora-silicon/linux#7632, #7633, #7634 (cold-boot axi2af PCIe/NVMe idle fabric gating and lowering 8 audited unused boot-CLKGATE domains to PWRGATE).
+  - aurora-silicon/linux#7628 (opt-in unplugged DP2HDMI rail gate while keeping hotplug IRQ live).
+  - aurora-silicon/linux#7631 (SN012776 speaker amplifier shutdown-dance).
+  - aurora-silicon/mesa#4631, #4633, #4702 (AGX compiler and M5/G17+ efficiency work when M5 Mesa bring-up starts).
+- 2026-12-28T01:45Z Tracked Future Work — Compositor, media pipeline, and OS idle discipline (coordinated with kit-coordinator and os-coordinator):
+  - Compositor (kit): zero-copy hardware YUV (NV12/P010) direct scanout and transparent-hole underlay planes in desktop/compositor/ paired with T2078 VA-API hardware decode so video playback leaves the GPU asleep.
+  - Compositor (kit): DRM FB_DAMAGE_CLIPS support, 32 px TBDR damage snapping, and opaque rounded-interior blend skip (explicitly skip linear RGB scrolling underlay, which upstream measurements showed increased DRAM bandwidth and broke Display P3/sRGB parity).
+  - Browsers (kit/os): Wayland native video layers in Firefox and Wayland NV12/P010 video overlay promotion in Chromium once hardware decode and compositor YUV underlay are active.
+  - Input (kit): review Apple Silicon built-in trackpad pointer acceleration curve (upstream noted libinput's adaptive curve feels ~2.5x too fast on slow precise movements compared to macOS).
+  - OS/base (os): 0 Hz idle wakeup budget check across Rouge background daemons, E-core steering for routine background tasks without pinning idle wakes to big cores, and hardware WKDM zram/zswap integration.
+- 2026-12-28T01:49Z Owner direction (2026-12-27): 'Make sure we’re also building the tooling so that we can measure all this and prove the gains we’re making. It’s not enough to use other people’s numbers and code, we will want to actually prove what rouge is capable of.'
+  - Tooling plan (hardware/apple/hil/power-bench.py + unit tests):
+  - Pure Python 3 stdlib (python3 -I) repeatable Apple Silicon power and battery benchmark harness covering DPMS-off floor, static idle, light desktop, windowed video, browser video, nonstop scroll, and WKDM-vs-zstd zram/zswap comparison.
+  - Samples macsmc-battery (power_now, energy_full, status) + all discovered macsmc_hwmon power rails, GPU/DCP/mailbox IRQ rates, per-process context-switch wakeup rates and CPU time (0 Hz idle daemon audit), cpufreq/cpuidle E- vs P-cluster residency, and display/backlight state.
+  - Emits structured JSON into untracked build/ paths and includes a built-in 'compare before.json after.json' diff table (median/min W, % delta, projected battery hours, GPU IRQ/s, top waking daemons) to prove every gain and catch regressions.
+- 2026-12-28T01:49Z Coordinated with kit-coordinator (#14616) and os-coordinator (#14617). os-coordinator (#14620) agreed to WKDM as a variant=apple-only option once audited and measured against zstd (pages/s, ratio, light-load power, incompressible-page behavior), asked for any base daemons waking at idle by name and wakes/min, and reserved a clean rev7 kernel slot after the sixteenth joint branch.
+- 2026-12-28T01:51Z Owner follow-up (2026-12-27): 'Because we also need to be able to identify regressions and prevent load creep over time as we add more features.'
+  - Added hard regression gates to power-bench.py compare (--fail-on-regression-pct, --max-idle-wakes-per-min with explicit --allow-daemon list, --max-gpu-irq-per-sec) and chronological JSONL trend tracking (--append-history / history subcommand) so every kernel, compositor, and OS update is checked against prior baselines and gradual load creep is caught by exact daemon/commit.

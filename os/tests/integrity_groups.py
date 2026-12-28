@@ -194,6 +194,10 @@ GROUPS = {
         # the account service killed under it (T1817): four starts.
         "G30",
     ],
+    # External disks, plugged in and pulled out (T2034): a trial, one boot.
+    "disks": [
+        "G29",
+    ],
     "people": [
         # Two people signed in at once (T1980): one boot.
         "G27",
@@ -232,6 +236,11 @@ GROUPS = {
         # A network saved by the setup of a new computer, before there is an
         # account: two starts, 97 s in run 52134773152.
         "NW18",
+    ],
+    "network-online": [
+        # Whether a network wants a sign-in page (T751), against a network of
+        # the test's own (records NW19 to NW23): one start.
+        "NW19",
     ],
     "network-life": [
         # The same through restarts, a sleep and a sign-out, and with special

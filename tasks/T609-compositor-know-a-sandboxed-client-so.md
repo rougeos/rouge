@@ -1,11 +1,11 @@
 ---
 id: T609
 title: Compositor: know a sandboxed client, so that a protocol can be kept from it
-status: in-progress
+status: done
 owner: t369-scroll
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T16:32Z
+updated: 2026-12-28T01:37Z
 ---
 
 ## Goal
@@ -66,7 +66,7 @@ Lean: 1
 - [x] A client connected through a sandbox is known as sandboxed, with its app id; a check with a stand-in sandbox
 - [x] Each global of ours follows its rule; a check that a sandboxed client does not see a global kept from it
 - [x] Both outside readers have read it
-- [ ] The base system's side is asked as a task in area os, and checked in the image
+- [x] The base system's side is asked as a task in area os, and checked in the image
 
 ## Log
 
@@ -159,3 +159,9 @@ Lean: 1
 - 2026-12-23T16:32Z checked: A client connected through a sandbox is known as sandboxed, with its app id; a check with a stand-in sandbox
 - 2026-12-23T16:32Z checked: Each global of ours follows its rule; a check that a sandboxed client does not see a global kept from it
 - 2026-12-23T16:32Z checked: Both outside readers have read it
+- 2026-12-28T01:37Z checked: The base system's side is asked as a task in area os, and checked in the image
+- 2026-12-28T01:37Z done
+
+## Result
+
+On main. The base's part is there too: every image build holds the list of what the compositor offers (os/tests/offered-globals) against the running image, with an app in a sandbox among those that look.

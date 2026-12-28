@@ -17,7 +17,8 @@ machine area's key comes from it).
 Parts: O (the ordinary path), FP (Flatpak: F1 to F3, F5 to F13, F15, F19, F20, F22 to F28, os/tests/flatpak-guest.py;
 F14, os/tests/apps-service-guest.py), SV (the
 service skeleton rouge-example: SV1 to SV16, os/tests/service-guest.py), AN (rouge-answers, what each person said an
-app may do: AN1 to AN8, os/tests/answers-guest.py), CT (containers: CT1 to CT11,
+app may do: AN1 to AN8, os/tests/answers-guest.py), RP (a start that waits for that
+answer: RP1 to RP8, os/tests/permissions-guest.py), CT (containers: CT1 to CT11,
 os/tests/containers-guest.py), AD (rouge-audio-dsp: AD1 to AD3,
 os/tests/audio-dsp-guest.py), HC (the hard conditions: HC1 to HC7,
 os/tests/hard-conditions-guest.py), SP (only the system's programs outside a
@@ -1848,11 +1849,16 @@ AN_TITLES = {
             "after an install of the app that was not there, and at the service's start for an app that was removed by the "
             "flatpak command; what is installed keeps its answer, and so does an app of the system's own; from inside "
             "rouge-apps.service there is no way to the answers' socket, from outside there is"),
+    "AN9": ("A change is told in /run", "fifty saves by the person, and at each reply their file has its revision already; "
+            "another person cannot read, write or remove it, nor can the person write it; a refused call leaves it as it is; "
+            "after a kill the folder is the same one and the file is back with the next answer; with no room for the file two "
+            "saves are kept, with one line in the journal, and the next call writes it; it goes at the sign-out and stays "
+            "gone when the account is removed"),
 }
 
 
 def part_an():
-    """AN1 to AN8: rouge-answers (os/services/answers, task T1733), with two
+    """AN1 to AN9: rouge-answers (os/services/answers, task T1733), with two
     people signed in and a third who is removed. The machine is cut while one
     of them saves, and started again."""
     t0 = time.time()
@@ -1875,7 +1881,7 @@ def part_an():
 
     try:
         b.boot()
-        take(guest("first"), ["AN1", "AN2", "AN3", "AN4", "AN5"])
+        take(guest("first"), ["AN1", "AN2", "AN3", "AN4", "AN5", "AN9"])
         phase = "AN-apps"
         take(guest("apps"), ["AN8"])
         phase = "AN-cut"
@@ -1891,6 +1897,57 @@ def part_an():
         b.poweroff()
         return
     record("AN-time", "Part AN's cost", "recorded", True, f"{time.time() - t0:.0f} s, two boots included")
+    b.poweroff()
+
+
+RP_TITLES = {
+    "RP1": ("An app's first start waits for the person's answer", "our Flatpak, rouge-permissions, rouge-answers and rouge-apps, with a ceiling that "
+            "has the two ask lines and a dialog that the test plays: the question names the app, its source, who confirmed it and what it asks for; a yes "
+            "gives the person's folder, a no does not, and neither is asked again; closed, the app ends with 193 and is asked about anew; one that asks for "
+            "nothing is a question only when nobody confirmed it; a family of names counts for the name itself, and a token that is none is left out; rouge-apps is started for the "
+            "question, and where it cannot be, the question says what is not known"),
+    "RP2": ("An update that asks for more", "only what is new is asked; closed, the app starts with what it had and the next start asks again; a build that asks for nothing new asks nothing"),
+    "RP3": ("Nobody to ask", "a dialog that does not show the question, none at all, rouge-permissions stopped, and one that says nothing: after 10 seconds an "
+            "app that was never asked about ends with 194, and one that was starts with what it had; with ROUGE_START_WITHOUT_QUESTIONS=1, or a service that refuses, the same at once"),
+    "RP4": ("What was answered cannot be read, and who has no answers", "rouge-answers stopped, silent for 5 seconds, and its file damaged: the app starts "
+            "without what is asked about, and says so; root and a service are never asked and get nothing of it; another person's yes gives nothing"),
+    "RP5": ("Two starts, a removal and a new install", "two starts of one app share one question; an app that is removed while its question stands ends with "
+            "195 and the question is taken down; a new install of an app has none of its old answers, nor one that was given to a question about another install"),
+    "RP6": ("Other ways to start an app", "a copy that a running app asks the Flatpak portal for is never asked about: after an update it has what the app has, after a removal nothing, also when the app "
+            "was installed anew; one of the newest build is a start like any other, and of the same install; an app that says the portal's word for a copy itself, in each "
+            "place that the call lets it write, gets no more than it has and starts no other app; a call on the bus "
+            "whose caller gave up opens the app once, after the answer; an app's own exit status is left as it is; the variable reaches neither the app nor what it starts, and only its value 1 counts"),
+    "RP7": ("What an ordinary start pays", "40 starts with nothing to ask: the call to rouge-answers takes at most 10 ms in the middle one"),
+    "RP8": ("What an app is said to have", "flatpak info and rouge-apps count the yes, and rouge-apps says so when the answers cannot be read, which words an app declares, and which app has its first question still to come; the command line gives nothing that was not answered; without the ask "
+            "lines neither service is asked"),
+}
+
+
+def part_rp():
+    """RP1 to RP8: a start that waits for the person's answer (our Flatpak's
+    patch 0014, os/services/permissions; task T1733), with two people signed
+    in and a ceiling of the test's in the place of the image's."""
+    t0 = time.time()
+    b = Box("RP")
+    try:
+        b.boot()
+        b.run("mkdir -p /run/rp && chmod 755 /run/rp", check=True)
+        b.push(os.path.join(HERE, "permissions-guest.py"), "/run/rp/rp.py")
+        b.push(FG_REPO, "/run/rp/flatpak-repo.sh")
+        b.run("chmod 644 /run/rp/rp.py", check=True)
+        rc, out = b.run("python3 -I /run/rp/rp.py all 2>/run/rp/err", timeout=900)
+        if rc != 0:
+            raise RuntimeError(f"the guest script ended with {rc}: {out[-2000:]}")
+        for tid, passed, evidence in sv_take(out, list(RP_TITLES), "RP")[0]:
+            record(tid, *RP_TITLES[tid], passed, evidence)
+    except Exception:  # noqa: BLE001
+        err = ""
+        if b.v:
+            _, err = b.run("tail -c 3000 /run/rp/err", timeout=60)
+        record("RP", "A start that waits for the person's answer (harness error)", "-", "error", traceback.format_exc() + "\n" + err)
+        b.poweroff()
+        return
+    record("RP-time", "Part RP's cost", "recorded", True, f"{time.time() - t0:.0f} s, a boot included")
     b.poweroff()
 
 
@@ -2401,7 +2458,7 @@ FG = os.path.join(HERE, "flatpak-guest.py")
 FG_REPO = os.path.join(HERE, "flatpak-repo.sh")
 APPSG = os.path.join(HERE, "apps-service-guest.py")
 APPS_JOBS = os.path.join(HERE, "apps-jobs-guest.py")
-APPS_CHECKS = 79  # so that one that is not reached fails
+APPS_CHECKS = 83  # so that one that is not reached fails
 
 
 def judge_would_get(lo):
@@ -2597,7 +2654,9 @@ def judge_session_places(se):
     mine = {"user"}
     return {
         "the person writes them all": len(places) == 10 and ran("person") == (places, set(), places),
-        "the session reads them": {"unit", "dropin", "autostart", "bus", "bus_exports"} <= set(se.get("read") or []),
+        "the session reads them": {"unit", "dropin", "autostart", "bus_exports"} <= set(se.get("read") or []),
+        # The bus reads no service file of the data folder (T2157).
+        "the data folder's service file is not read": "bus" not in (se.get("read") or ["bus"]),
         "no ~/.config": (se.get("home_config") or [0])[0] != 0,
         "the override was set": (se.get("override") or [1])[0] == 0,
         **{f"the app, asking by {how}": ran(how) == (mine, places - mine, mine) for how in ("manifest", "override", "flags")},
@@ -3340,7 +3399,8 @@ def part_fp():
            "pipewire.service in the runtime folder, an autostart entry, a D-Bus service file in the person's data "
            "folder and in Flatpak's exports, a PipeWire configuration, and a unit, a drop-in and an environment.d file "
            "in config/xdg/config; and one in ~/user. Run by the person, every write succeeds, and the service manager "
-           "and the bus know the first five once they have looked again (which of the others they know is recorded). "
+           "and the bus know the unit, the drop-in, the autostart entry and the export's service file once they have "
+           "looked again, and the bus does not know the data folder's (which of the others they know is recorded). "
            "~/.config, the one folder of the person's where environment.d files are read, cannot be made. Run by an app "
            "that asks for home, host, xdg-config, xdg-data, xdg-cache, ~/config, ~/apps and xdg-run/systemd, in its "
            "manifest, by the person's override or on the command line, every write but the one in ~/user fails and "
@@ -3460,11 +3520,12 @@ def part_fp():
         known = [json.loads(line) for line in err.splitlines() if line.startswith('{"check"')]
         s = {"checks": {k["check"]: k["ok"] for k in known}, "evidence": f"it said no more after: {known[-1:]}\n" + out[-3000:] + "\n" + err[-6000:]}
     languages = {k: s["checks"].pop(k) for k in list(s["checks"]) if k.startswith("F28: ")}
-    record("F28", "A language that the person takes for their account is fetched for their apps at once",
+    record("F28", "The languages and the formats that the person takes for their account are fetched for their apps at once",
            "in a session in English, with the day's round made, the person's own program changes the account's language to German: "
-           "within 60 seconds the German files of an app and of its runtime are there, beside the English ones, with no call to the apps' service; with "
-           "the computer's language again, nothing is left of it in Flatpak's settings (os/docs/apps-service.md, T2089)",
-           len(languages) == 2 and all(languages.values()),
+           "within 60 seconds the German files of an app and of its runtime are there, beside the English ones, with no call to the apps' service; so are "
+           "the French and Italian ones once they read French too and have Italian formats, and an app installed after that has all of them; with "
+           "the computer's language again, nothing is left of it in Flatpak's settings and nothing is fetched (os/docs/apps-service.md, T2089, T172)",
+           len(languages) == 4 and all(languages.values()),
            f"{languages}\n" + "\n".join(e for e in s["evidence"].split("\n--- ") if "F28: " in e.split("\n")[0]))
     bad = [k for k, v in s["checks"].items() if not v]
     record("F14", "The App Store's service tells a person's own programs about apps, and nobody else",
@@ -3475,7 +3536,7 @@ def part_fp():
            "makes nothing there, and that folder missing or with an app in it changes no answer; "
            "the image's own apps are said to be the image's, and the desktop's reader lists them so too; when they cannot be read, the account's are listed without them, and what depends on them is "
            "said to be not known (T1142, T1158); List, "
-           "Look, Access and Refresh with its steps answer for a small signed source made in the machine; an unknown "
+           "Look, Access, About and Refresh with its steps answer for a small signed source made in the machine; an unknown "
            "app, an unknown source, a source that does not answer and no network are each their own error, within "
            "the time promised; what it says an app gets and is refused is what flatpak remote-info and flatpak info print, under the "
            "image's own ceiling and a strict one, before the install and after it, with a grant too, and the examples of "
@@ -3486,7 +3547,7 @@ def part_fp():
            "the socket's folder are refused, each with its line in the journal; an app sees neither the sockets nor which apps are "
            "installed, and the same look outside a sandbox finds each; an app and its runtime are installed within 15 seconds while another source is silent, by its name and by its "
            "address, and a job that needs that other source says so and can be cancelled (T1309); a language that is added comes for an app and for its runtime with no new build, "
-           "and the next round does nothing (T1250) (os/docs/apps-service.md, T807)",
+           "and the next round does nothing (T1250); a first install writes the app's settings from a list laid over the image's, as the person, where the app reads them, in a folder with the subfolders and the reserved subvolume of any other app's, and an update, a removal and a new install leave them as the person has them (T2083) (os/docs/apps-service.md, T807)",
            not bad and len(s["checks"]) == APPS_CHECKS, f"{len(s['checks'])} checks; failed: {bad}\n{s['evidence']}")
     f23_secrets(b)
     b.crashscan("0")
@@ -3674,8 +3735,10 @@ TABLE = [
     Part("FP", part_fp, "short-1", "O", ids=numbered("F", 20, (4, 17, 18)) + ("F22", "F23", "F24", "F25", "F26", "F27", "F28", "SPC7")),
     # Part P's power cuts (790 s).
     stressed("P-power", functools.partial(part_p, "power", "P-power"), "short-2"),
-    # Part P's kills (310 s) and Part A (190 s).
+    # Part P's kills (310 s), Part A (190 s), and the question at an app's first
+    # start (not measured on a runner yet).
     stressed("P-kill", functools.partial(part_p, "kill", "P-kill"), "short-3"),
+    Part("RP", part_rp, "short-3", "O", ids=numbered("RP", 8)),
     stressed("A", part_a, "short-3", "A"),
     # 400 s and 160 s.
     stressed("B-power", functools.partial(part_b, "power"), "short-4", "B-power"),
@@ -3705,7 +3768,7 @@ TABLE = [
     # and what each person said an app may do.
     stressed("F", part_f, "short-9", "F"),
     stressed("B-restart", functools.partial(part_b, "restart"), "short-9", "B-restart"),
-    Part("AN", part_an, "short-9", "O", ids=numbered("AN", 8)),
+    Part("AN", part_an, "short-9", "O", ids=numbered("AN", 9)),
 ]
 for _j in (1, 2, 3):
     TABLE.append(stressed(f"P-power-{_j}", functools.partial(part_p, "power", f"P-power-{_j}"), full=f"P-power-{_j}"))

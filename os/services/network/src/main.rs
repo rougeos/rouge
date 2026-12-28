@@ -14,6 +14,7 @@ mod hub;
 mod manager;
 mod messages;
 mod network;
+mod online;
 mod screen;
 
 use std::alloc::{GlobalAlloc, Layout, System};
@@ -114,6 +115,7 @@ impl Service {
         match call {
             Err(end) => Some(Reply::End(end)),
             Ok(Call::Look) => self.look(s, who),
+            Ok(Call::Do(Wish::CheckInternet)) if !screen::may_check(who) => Some(NOT_ALLOWED),
             Ok(Call::Do(wish)) => {
                 let time = if matches!(wish, Wish::Join { .. } | Wish::JoinSaved { .. }) { JOIN_TIME } else { OTHER_TIME };
                 self.hub.ask(who, wish, time, &|time| has_left(s, time))

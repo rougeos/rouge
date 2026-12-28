@@ -5,7 +5,8 @@ status: in-progress
 owner: t1876-into
 area: os
 created: 2026-12-27
-updated: 2026-12-27T23:31Z
+updated: 2026-12-28T00:19Z
+blocked: Accepted; lands with the sixteenth joint branch.
 parent: T1558
 ---
 
@@ -67,3 +68,8 @@ Found while designing the installation beside Windows (T1619, `build/t1619/desig
 - 2026-12-27T23:31Z checked: The advice to clear the security chip is never given while such a volume is in the computer
 - 2026-12-27T23:31Z checked: The page for people says it before the firmware's keys are cleared, because our stick starts only after that
 - 2026-12-27T23:31Z checked: A test with made-up volumes: active, paused, without a key, damaged, and none
+- 2026-12-28T00:19Z Run 52188491428 on dc347a933 is green in every job that ran.
+  - On the real stick the plan's note carries the same disk number as the list.
+  - The disk that was taken out and put back came back under the same kernel name with a new number, and Start was refused.
+- 2026-12-28T00:19Z Run 52188491428 on dc347a933 is green, read by the coordinator: a disk taken out and put back between the plan and the start has a new number, and nothing is installed (DiskChanged). Integrity, accounts and aarch64 have not run on this head; they run with the sixteenth joint branch.
+- 2026-12-28T00:19Z blocked: Accepted; lands with the sixteenth joint branch.

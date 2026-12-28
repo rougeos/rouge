@@ -1,10 +1,12 @@
-//! The person's language as their account has it (specs/26-account-service.md,
-//! section 18.4), and the moment they change it. The session has the new one
-//! from the next sign-in on; the apps' files for it are fetched before that
-//! (`Jobs::fetch_languages`), for an app without them can lose all its words
-//! (task T2089).
+//! The person's languages as their account has them (specs/26-account-service.md,
+//! section 18.4): their own, the others that they read, and the one of their
+//! formats, without which an app has no names of days and can lose all its words
+//! (task T172). And the moment they change one. The session has the new ones
+//! from the next sign-in on; the apps' files for them are fetched before that
+//! (`Jobs::fetch_languages`, task T2089).
 
 use serde::Deserialize;
+use std::collections::BTreeSet;
 use std::ffi::CString;
 use std::io::{self, Read};
 use std::os::fd::{AsRawFd, FromRawFd, OwnedFd};
@@ -16,7 +18,8 @@ pub const ACCOUNTS: &str = "/run/rouge/accounts-list";
 const FILE_MAX: u64 = 1 << 20;
 
 /// The languages in the person's own row, as Flatpak names the parts of a
-/// translation. None: not known now, which is not the same as none chosen.
+/// translation, each once and in the order of the letters: which comes first is
+/// no news here. None: not known now, which is not the same as none chosen.
 fn chosen(file: &Path) -> Option<Vec<String>> {
     #[derive(Deserialize)]
     struct List {
@@ -26,15 +29,19 @@ fn chosen(file: &Path) -> Option<Vec<String>> {
     #[derive(Deserialize)]
     struct Row {
         own: bool,
-        /// Absent: nothing is known of the language either.
+        /// Absent: nothing is known of the languages either.
         display_name: Option<String>,
         language: Option<String>,
+        #[serde(default)]
+        more_languages: Vec<String>,
+        formats: Option<String>,
     }
     let mut text = Vec::new();
     std::fs::File::open(file).ok()?.take(FILE_MAX).read_to_end(&mut text).ok()?;
     let list: List = serde_json::from_slice(&text).ok()?;
     let row = list.accounts.into_iter().find(|r| r.own).filter(|r| list.version == 1 && r.display_name.is_some())?;
-    Some(row.language.as_deref().and_then(part).into_iter().collect())
+    let all = row.language.iter().chain(&row.more_languages).chain(&row.formats);
+    Some(all.filter_map(|l| part(l)).collect::<BTreeSet<_>>().into_iter().collect())
 }
 
 /// `fr` of `fr_CH.UTF-8`. None for C and POSIX, which have no words.
@@ -113,6 +120,9 @@ mod tests {
             (own(r#","display_name":"Ann","language":"fr_CH.UTF-8""#), Some(vec!["fr"])),
             (own(r#","display_name":"Ann","language":"ca_ES.UTF-8@valencia""#), Some(vec!["ca"])),
             (own(r#","display_name":"Ann","language":"C.UTF-8""#), Some(vec![])),
+            // The others that they read, and what their dates are written in.
+            (own(r#","display_name":"Ann","language":"fr_CH.UTF-8","more_languages":["en_US.UTF-8","de_CH.UTF-8","fr_FR.UTF-8","C"],"formats":"it_CH.UTF-8""#), Some(vec!["de", "en", "fr", "it"])),
+            (own(r#","display_name":"Ann","formats":"de_CH.UTF-8""#), Some(vec!["de"])),
             // The computer's holds.
             (own(r#","display_name":"Ann""#), Some(vec![])),
             // Not known until the next sign-in.
