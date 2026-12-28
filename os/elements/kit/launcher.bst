@@ -32,7 +32,7 @@ sources:
 - kind: git_repo
   url: github:rougeos/rouge.git
   track: main
-  ref: 58f22078dd1231a7b1a09d5e2829769154d85441
+  ref: 4c377e2b69b0f99ef372ecc3a3622ce674bace4b
 - kind: local
   path: files/kit-launcher
   directory: os-launcher
@@ -111,7 +111,9 @@ config:
   # Command-Space; without the line the key opens nothing), its `area = `
   # (T1731: the surface of the Control Center, without which the clock opens
   # nothing), its `menu = ` (T2200: kit.menuSurface menu-bar, the bar's own
-  # surface, which the compositor gives the keyboard at Control-Escape), its `restores = yes` (T1806: the compositor tells it which apps
+  # surface, which the compositor gives the keyboard at Control-Escape), its `switcher = ` (T2208:
+  # kit.switcherSurface switcher, the row of the open apps while Command-Tab is held; without the
+  # line the key switches unseen), its `restores = yes` (T1806: the compositor tells it which apps
   # of the last session to start again); `--reserves` its `reserves = yes`, the
   # bar keeping its band from windows; and `awake = yes` (T868:
   # kit.showsAwakeApps, what keeps the screen on, for the Control Center;
@@ -127,7 +129,8 @@ config:
     cat ../../../shell.shell
     for want in "command = %{bindir}/kit-react start --app %{appsdir}/shell --bundle %{appsdir}/shell/dist/app.mjs" \
                 "reserves = yes" "feed = yes" "keys = system" "restores = yes" "launcher = com.rougeos.Shell.launcher" \
-                "area = com.rougeos.Shell.column" "menu = com.rougeos.Shell.menu-bar" "awake = yes"; do
+                "area = com.rougeos.Shell.column" "menu = com.rougeos.Shell.menu-bar" "switcher = com.rougeos.Shell.switcher" \
+                "awake = yes"; do
       found=no
       while IFS= read -r line; do [ "$line" = "$want" ] && found=yes; done < ../../../shell.shell
       [ "$found" = yes ] || { echo "shell.shell: no line '$want'"; exit 1; }
