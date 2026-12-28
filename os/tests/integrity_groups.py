@@ -215,6 +215,11 @@ GROUPS = {
         # What an app of one of them can learn about the other's programs (T1983): one boot.
         "G28",
     ],
+    # The question that an app's first start waits for (T1733): two starts and
+    # three sessions.
+    "questions": [
+        "G38",
+    ],
     "memory": [
         # The memory guarantees: one boot of a 4 GiB machine, a few minutes.
         "M1",
