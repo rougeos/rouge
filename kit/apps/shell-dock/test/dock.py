@@ -27,8 +27,9 @@
 - the button opens the launcher, and a press on it while the launcher is there closes it;
 - one that hides, chosen in the menu of that button, keeps no room, from the first start after it too: a
   zoomed window has the whole height; it is away until the pointer is at the screen's edge over it, stays for
-  its menu, and is shown for a few seconds as an app could not open, once; and while it is away a screen
-  reader reaches an item and presses it, over the accessibility bus;
+  its menu, comes at once after the screen's scale changed too, and is shown for a few seconds as an app could
+  not open, once; and while it is away a screen reader reaches an item and presses it, over the accessibility
+  bus;
 - with the compositor's feed cut, the kept apps stay and no dot does; at rest nothing is drawn.
 
 Which app a window is of is said to the compositor by the check (`test_units`), as there is no service
@@ -734,6 +735,22 @@ def is_told_away(d, client, x):
     went = gone()
     check("dock.away-its-scale-is-the-screen-s", bool(is_away) and first == again == out and without != out != one and went,
           {"away_between": bool(is_away), "at_the_scale_that_came_while_away": first == out, "once_more": again == out, "it_is_in_the_picture": without not in (first, out), "another_at_scale_1": one != out, "gone_after": went})
+
+    # Called at once after a scale that came while it was away, where it did not lie before (T2470).
+    middle = lambda: ask(d.ctl, {"cmd": "picture", "rect": [560, SCREEN[1] - 60, 40, 8]})["png"]  # noqa: E731
+    time.sleep(1)
+    empty, waits = middle(), []
+    for _ in range(3):
+        sets(2)
+        time.sleep(2.5)
+        sets(1)
+        since = time.monotonic()
+        d.over(600, SCREEN[1] - 1)
+        came = wait_for(lambda: middle() != empty, 4, 0.01)
+        waits.append(came and round(time.monotonic() - since, 2))
+        d.over(600, 200)
+        wait_for(lambda: middle() == empty, 5, 0.05)
+    check("dock.away-it-comes-at-once-after-another-scale", all(waits) and min(waits) < 0.8, {"seconds": waits})
 
 
 def strip():

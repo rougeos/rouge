@@ -2005,7 +2005,10 @@ What a client can and cannot do today:
     button is held; one that goes down once they have begun changes nothing.
   - *Not over a full-screen window*, nor behind the lock.
   - *Away*, its surface is in the layout as before, with its size and its buffer: minimized windows stay in it,
-    and popups are placed as if it were out. It takes no pointer, and no frame is drawn for it.
+    and popups are placed as if it were out. It takes no pointer, and no frame is drawn for it. Its program draws
+    once a second at most, as for any surface that is not seen, and at the screen's pace for one second after
+    its size or its scale changed (T2470): else it would lie as the old one had it, and could not be called,
+    for that many seconds as it needs frames.
   - *From its first picture on:* a surface that is new and keeps no room is away. One that is on the screen as it
     gives its room back stays until the pointer has left it. The session's start waits for its first commit, as
     it does for the room of one that stays.

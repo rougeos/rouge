@@ -75,15 +75,15 @@ fn last_frame(states: &SurfaceData) -> &Cell<Option<LastFrame>> {
 }
 
 /// A surface that no screen shows: the callbacks it waits for go out, unless its last ones did less
-/// than `FRAME_THROTTLE` ago. Then, when they do.
-fn answer_unseen(states: &SurfaceData, time: Duration) -> Option<Duration> {
+/// than `apart` ago. Then, when they do.
+fn answer_unseen(states: &SurfaceData, time: Duration, apart: Duration) -> Option<Duration> {
     let mut attrs = states.cached_state.get::<SurfaceAttributes>();
     let pending = &mut attrs.current().frame_callbacks;
     if pending.is_empty() {
         return None;
     }
     let last = last_frame(states);
-    let due = last.get().map_or(Duration::ZERO, |l| l.0 + FRAME_THROTTLE);
+    let due = last.get().map_or(Duration::ZERO, |l| l.0 + apart);
     if time < due {
         return Some(due);
     }
@@ -3518,6 +3518,7 @@ impl Comp {
     /// A surface shown nowhere (covered) gets its pending ones once a second
     /// (`FRAME_THROTTLE`) after its last, here, even when nothing is drawn: a
     /// client waiting on one would otherwise wait for ever on an idle screen.
+    /// (A dock that hides gets them sooner for a moment: hiding.rs.)
     /// The wake-up is at the earliest such deadline.
     pub fn send_frame_callbacks(&mut self, screen: ScreenId) {
         self.mark_windows(screen);
@@ -3558,7 +3559,7 @@ impl Comp {
                 // Smithay sent them (or there were none): counted from now.
                 last_frame(states).set(Some(LastFrame(time)));
             } else {
-                next = earlier(next, answer_unseen(states, time));
+                next = earlier(next, answer_unseen(states, time, self.hiding.callbacks_apart(surface, self.frame_duration(screen))));
             }
         };
         for w in self.windows_shown(screen) {
@@ -3586,7 +3587,7 @@ impl Comp {
         let time = self.start.elapsed();
         let mut next = None;
         for l in self.lock_program.on(&self.screens[screen].output) {
-            l.with_surfaces(|_, states| next = earlier(next, answer_unseen(states, time)));
+            l.with_surfaces(|_, states| next = earlier(next, answer_unseen(states, time, FRAME_THROTTLE)));
         }
         let _ = self.dh.flush_clients();
         if let Some(at) = next {
@@ -3614,7 +3615,7 @@ impl Comp {
         let time = self.start.elapsed();
         let mut next = None;
         for w in self.windows().filter(|w| only.is_none_or(|o| o == *w) && self.space.away(w).is_some()) {
-            w.with_surfaces(|_, states| next = earlier(next, answer_unseen(states, time)));
+            w.with_surfaces(|_, states| next = earlier(next, answer_unseen(states, time, FRAME_THROTTLE)));
         }
         let _ = self.dh.flush_clients();
         let Some(at) = next else { return };

@@ -6,7 +6,7 @@ import signal
 import socket
 import time
 
-SECONDS = (56, 56)  # pixman and gles on a hosted runner, as the check prints them
+SECONDS = (66, 66)  # pixman and gles on a hosted runner, as the check prints them
 
 DOCK, BAR = "org.rouge.Shell.dock", "org.rouge.Shell.bar"
 # The dock: 400 by 56, 8 over the screen's bottom. Its color, and a column of the screen that only it is in.
@@ -249,6 +249,18 @@ def step(hc, renderer, target, work):
         away()
         went = told_of()
         say((late, came, went) == ("enter 3 leave 3", "enter 5 leave 3", "enter 5 leave 5"), f"a screen that the program asks for once more while it is away is one it is not on: {late}; {came}; {went}")
+
+        # How often its program draws while it is away (T2470).
+        done = lambda ms: int(pieces["dock"](f"layer-frames {DOCK} {ms}").split()[1])
+        rest, paces = done(2500), []
+        for change in (lambda: ask(cmd="set_scale", scale=1.25), lambda: ask(cmd="set_scale", scale=1), lambda: pieces["dock"](f"layer-draw {DOCK} {WIDTH - 40} {HEIGHT} 222222"),
+                       lambda: pieces["dock"](f"layer-draw {DOCK} {WIDTH} {HEIGHT} 222222")):
+            change()
+            paces.append(done(700))
+        time.sleep(1)
+        later = done(2500)
+        away()
+        say(rest <= 4 and min(paces) >= 10 and later <= 4, f"away, its program draws once a second, and at the screen's pace for a moment after another scale or size: {rest} in 2.5 s, {paces} in 0.7 s each, {later} in 2.5 s")
 
         # Its program's word.
         write("dock", {"dock": "look"})
