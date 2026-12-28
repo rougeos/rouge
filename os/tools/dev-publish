@@ -473,26 +473,58 @@ def index_signed(ref, digest, roots, email, folder):
     raise Fault(f"{ref}@{digest} (the index) has no signature by a key of our roots")
 
 
+def native():
+    """This machine's architecture, as an index names it."""
+    return ARCHES[os.uname().machine]
+
+
+def judge_of(children, here):
+    """The digest of the image of architecture HERE among CHILDREN,
+    [(digest, architecture)]; None when there is none."""
+    return next((digest for digest, arch in children if arch == here), None)
+
+
 def verify(ref, digest, stand_in=None):
     """The index at DIGEST and each of its images (or the one image DIGEST is,
     a hardware variant's), taken only as a computer with that image would take
-    them: by the skopeo and the policy inside the image. STAND_IN: a roots.pem
-    of a rehearsal's own, in place of the image's."""
+    them: by the policy and the roots inside the image, asked of the skopeo of
+    an image this machine can run (every architecture's is built from the same
+    elements; a runner cannot run another's). For an image alone of another
+    architecture, that is the generic image's `latest` beside REF. STAND_IN: a
+    roots.pem of a rehearsal's own, in place of the image's."""
     reg = Registry(ref)
     top = reg.manifest(digest)[1]
     one_image = "manifests" not in top
-    children = [digest] if one_image else [m["digest"] for m in top["manifests"]]
+    if one_image:
+        children = [(digest, json.loads(reg.blob(top["config"]["digest"])).get("architecture"))]
+    else:
+        children = [(m["digest"], (m.get("platform") or {}).get("architecture")) for m in top["manifests"]]
     if not one_image and len(children) != len(ARCHES):
         raise Fault(f"{ref}@{digest} is not an index of {len(ARCHES)} images")
     tls = ["--src-tls-verify=false"] if local(ref) else []
-    read = "localhost/dev-verify:read"
+    read, judge = "localhost/dev-verify:read", "localhost/dev-verify:judge"
+    own = judge_of(children, native())
+    if own:
+        judged_by = f"{ref}@{own}"
+    else:
+        generic = f"{ref.rsplit('/', 1)[0]}/{PUBLISHED.rsplit('/', 1)[1]}"
+        top_of = Registry(generic).manifest(MOVING)[1]
+        other = judge_of([(m["digest"], (m.get("platform") or {}).get("architecture"))
+                          for m in top_of.get("manifests", [])], native())
+        if not other:
+            raise Fault(f"{generic}:{MOVING} has no image that can run here, to judge {ref}@{digest}")
+        judged_by = f"{generic}@{other}"
     with tempfile.TemporaryDirectory() as d:
-        for n, child in enumerate(children):
-            out = os.path.join(d, str(n))
-            os.mkdir(out)
-            pull(f"{ref}@{child}", f"containers-storage:{read}")
-            try:
-                from_image(read, out)
+        pull(judged_by, f"containers-storage:{judge}")
+        try:
+            for n, (child, _) in enumerate(children):
+                out = os.path.join(d, str(n))
+                os.mkdir(out)
+                pull(f"{ref}@{child}", f"containers-storage:{read}")
+                try:
+                    from_image(read, out)
+                finally:
+                    subprocess.run(["podman", "rmi", "-f", read], capture_output=True)
                 texts = []
                 for name in os.listdir(os.path.join(out, "registries.d")):
                     with open(os.path.join(out, "registries.d", name)) as f:
@@ -508,7 +540,7 @@ def verify(ref, digest, stand_in=None):
                 with open(os.path.join(out, "registries.d", "verify.yaml"), "w") as f:
                     f.write(attachments(ref))
                 done("podman", "run", "--rm", "--network=host", "-v", f"{out}:{out}",
-                     "-v", f"{os.path.abspath(roots)}:{pki['caRootsPath']}:ro", "--entrypoint", "/usr/bin/skopeo", read,
+                     "-v", f"{os.path.abspath(roots)}:{pki['caRootsPath']}:ro", "--entrypoint", "/usr/bin/skopeo", judge,
                      "--policy", os.path.join(out, "verify-policy.json"), "--registries.d",
                      os.path.join(out, "registries.d"), "copy", "-q", "--retry-times", "3", *tls,
                      f"docker://{ref}@{child}", f"dir:{out}/taken", what=f"{ref}@{child} is refused")
@@ -516,8 +548,8 @@ def verify(ref, digest, stand_in=None):
                 if not one_image:
                     index_signed(ref, digest, roots, pki["subjectEmail"], out)
                     print(f"{ref}@{digest}: the index is signed with a key of the image's roots")
-            finally:
-                subprocess.run(["podman", "rmi", "-f", read], capture_output=True)
+        finally:
+            subprocess.run(["podman", "rmi", "-f", judge], capture_output=True)
 
 
 # -- the versions no computer may skip (task T1489) ------------------------------
@@ -1132,6 +1164,9 @@ def self_test():
             return True
         except Fault:
             return False
+    both = [("sha256:aa", "amd64"), ("sha256:bb", "arm64")]
+    check("read-back: judged by the image this machine can run, or by none",
+          [judge_of(both, "amd64"), judge_of(both, "arm64"), judge_of(both[1:], "amd64")], ["sha256:aa", "sha256:bb", None])
     check("signed: only the two images this run built",
           [signs(d) for d in (["sha256:aa", "sha256:bb"], ["sha256:aa", "sha256:cc"], ["sha256:bb", "sha256:aa"],
                               ["", ""])], [True, False, False, False])
