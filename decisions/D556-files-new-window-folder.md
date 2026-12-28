@@ -30,7 +30,9 @@ The owner preferred the current folder after reviewing the first design.
 
 ## Consequences
 
-The command needs the folder at the time of the request. Each window still needs its own identity and navigation history. Someone who wants Home can choose it in the sidebar. The design trial starts with an empty selection in the new window.
+The command needs the folder at the time of the request. Each window still needs its own identity and navigation history. Someone who wants Home can choose it in the sidebar.
+
+On 28 December 2026 the owner approved the second preview in T1709. The new window starts with nothing selected. The File button beside Search was only there to try the command in the preview.
 
 ## Related decisions and specification
 

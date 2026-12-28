@@ -2,12 +2,10 @@
 id: T1709
 title: Files — Open a second window and restore both in the same process
 status: in-progress
-owner: Files session agent
+owner: apps-coordinator
 area: apps
 created: 2026-12-26
-updated: 2026-12-28T03:51Z
-blocked: Waiting for the owner to review New Window in the current folder in iteration 2.
-waiting: the owner
+updated: 2026-12-28T11:36Z
 parent: T1490
 preview: canvas kit/t1709-new-window: Apps/Files/New Window
 ---
@@ -28,6 +26,8 @@ Keep ordinary activation and folder Open distinct from New Window. T1684 covers 
 - 2026-12-27T13:12Z agent, iteration 2: New Window now starts in the folder you are looking at. The second visit starts with nothing selected.
   - Try Downloads, then File → New Window. Visit Documents and choose File → Close Window to return to the original selection. Try again starting in a different folder. The canvas still shows one window at a time.
   - your turn: Does this match what you wanted for New Window?
+- 2026-12-28T10:02Z owner: Yes that's good. But just to be clear: that file menu won't be there.
+- 2026-12-28T11:27Z agent, state: Yes, the File menu beside Search was just for the preview. New Window will use the desktop’s File menu and shortcut. It will open the current folder with nothing selected, leaving the first window intact.
 
 ## Done when
 
@@ -90,3 +90,11 @@ Keep ordinary activation and folder Open distinct from New Window. T1684 covers 
 - 2026-12-27T13:12Z D556 records the current folder choice. Refreshed the focused canvas from main after the first posting attempt identified an older minimum window width. Scoped types and the six drawings passed again.
 - 2026-12-27T13:12Z blocked: Waiting for the owner to review New Window in the current folder in iteration 2.
 - 2026-12-28T03:51Z The desktop 45 Files build has no New Window command. The installed check found that the shortcut did not open another browser, as expected. The current-folder design in iteration 2 is still awaiting review.
+- 2026-12-28T11:27Z unblocked: Iteration 2 approved. Connecting the command to the focused Files window and checking both windows through the shared launcher.
+- 2026-12-28T11:27Z The owner, 28 December 2026 at 10:02 UTC, on iteration 2
+  - “Yes that's good. But just to be clear: that file menu won't be there.”
+- 2026-12-28T11:27Z assigned: apps-coordinator
+- 2026-12-28T11:30Z The preview menu beside Search stays out of the app. Building the new command on kit/t1709-integration with the existing File menu and shortcut system. Kit T2369 tracks displaying the focused app’s menu on the desktop.
+  - T1509, T1713, T1715 and T1841 are on main. Check each browser’s own selection and the reply to a delayed Open or Show. Keep the folder cache, transfer queue and database alive when either window closes.
+- 2026-12-28T11:36Z The Kit event test restored a second folder into a live session, selected a file there, sent New Window to that browser and closed the new one. The other two kept their own folder and selection. All 13 table tests passed.
+  - Two launcher regressions on obsolete saved keys surfaced during the change. Both pass after the fix. The launcher suite passed 94 tests with ten Linux cases skipped locally. Linux checks and the installed trial are still to come.

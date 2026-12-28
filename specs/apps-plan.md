@@ -15,6 +15,8 @@ The [lead coordinator](../agents/coordinators.md#lead-coordinator) has the owner
 
 ## Integration and review
 
+For Files New Window (T1709), verify the focused window’s shortcut, independent navigation, both close orders and restoration of both folders on restart. Keep the preview’s File button out of the toolbar. Check desktop menu invocation with Kit in T2369.
+
 The owner approved [Task Manager](17-first-party-apps.md#task-manager) iteration 6 (T506). Connect the expandable rows (T1661) and app icons (T2337) to the launches behind each total (T1151). Check that collapsing a selected child clears the action and that a replacement launch stays open if the original exits during confirmation. Verify Quit with unsaved work (T662). Once the app, entry and icon land, check the installed window with OS on a clean image, including a second signed-in account (T853).
 
 For [Software](17-first-party-apps.md#browsing-software), check a new install where FlatPort and Flathub offer the same app. Choose Flathub, refresh the catalog and verify the source before installing and again on update (T1600, T851). Compare the available offers on both architectures and check the recorded test scope against the signed FlatPort catalog.
