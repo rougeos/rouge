@@ -208,8 +208,8 @@ def step(hc, renderer, target, work):
         b("kevents")
         n = [w["id"] for w in windows()]
         click(B, *button(B, "minimize"))
-        got = minimized(), focused(), b("kevents")
-        say(n[-1] == A and got == ([B], A, "kevents "), f"the button of a window behind minimizes it, and nothing comes forward: {got}")
+        got = minimized(), focused(), b("kevents"), told()
+        say(n[-1] == A and got == ([B], A, "kevents ", [B]), f"the button of a window behind minimizes it, nothing comes forward, and the dock is told: {got}")
         bring(B)
         b("minimize")
         got = minimized(), focused()
