@@ -1,0 +1,504 @@
+//! `rouge-menus`: the one program of the desktop that talks to the apps' menus (T741). The design is
+//! kit/docs/proposals/app-commands-on-the-desktop.md.
+//!
+//! The shell starts it, writes lines of JSON to its standard input and reads such lines from its
+//! standard output. It ends when its input ends, and when the bus does.
+//!
+//! In:
+//! - `{"registered":{"name":":1.42","menus":[{"window":1,"path":"/menu/1"}]}}`: what a program before
+//!   this one said last of that connection. All of them before
+//! - `{"own":true}`: take the registrar's name (registrar.rs). Qt and Electron take the menus out of
+//!   their windows once the name is there, so the shell asks for it only when it shows them. Our own apps'
+//!   menus are read without it.
+//! - `{"front":{"window":12,"isOnly":true,"client":{…},"menus":{"service":"…","path":"…"}}}`: the window in
+//!   front, as the compositor's feed has it, or `null`.
+//! - `{"window":12,"binding":3,"open":5}` and `"close":5`: the person opened or closed that menu;
+//!   `"all":true`: the whole menu is wanted, for the launcher; `"press":5`: the person chose that item,
+//!   and the compositor has said that the app has the keyboard. Of a window that is not in front, or
+//!   another binding than its present one: nothing is done.
+//!
+//! Out:
+//! - `{"protocol":1}` first.
+//! - `{"registrar":"owned"}`, or `"taken"`: another program has the name.
+//! - `{"registered":{…}}`, as above: the menus of that connection now, for the shell to keep; none when
+//!   it has gone.
+//! - `{"window":12,"binding":3,"state":"ready","items":[…]}`: its top menus, again at each change; with
+//!   `"menu":5`, the items of that open menu; with `"all":true`, everything. The state is `none` for
+//!   a window with no menu to show, and `silent` for an app that did not answer in time.
+//! - `{"window":12,"binding":3,"press":5,"state":"refused"}`: that press was not sent.
+//!
+//! A `binding` is a number for one window and one menu that were brought together, never used again:
+//! an item's number means nothing in another menu, also if the window is the same.
+//!
+//! A press is sent once and never again. What an app says is shown to the person and never written to
+//! a log, errors included.
+//!
+//! Nothing here waits for the bus but a press that is sent: whoever holds a name is asked for in a
+//! task, and each menu has a reader of its own (reader.rs). So no app holds up another's.
+//!
+//! **Two connections.** The menus are read and pressed on one that has the name [`READER`], which no app in a
+//! sandbox can take and which our own apps answer alone. It answers nobody. The registrar has another, since a
+//! socket is read in order: whatever calls it without end holds up no menu here.
+mod menu;
+mod reader;
+mod registrar;
+mod whose;
+
+use std::collections::BTreeSet;
+use std::process::ExitCode;
+use std::sync::Arc;
+use std::time::Duration;
+
+use futures_lite::StreamExt;
+use futures_lite::future::or;
+use kit_system::{input, lines};
+use serde_json::{Value as Json, json};
+use tokio::sync::mpsc::{Sender, channel};
+use tokio::time::{Instant, sleep, timeout, timeout_at};
+use zbus::fdo::{RequestNameFlags, RequestNameReply};
+use zbus::message::Type;
+use zbus::{Connection, MatchRule, MessageStream};
+
+use reader::{Address, Ask, Menu, Task};
+use registrar::{Kept, Registered, Registrar};
+use whose::{Client, GroupOf, Who};
+
+/// The lines' form.
+const PROTOCOL: u32 = 1;
+/// Changes of what is registered, or of who has a name, that come together change the menu in front
+/// once, and are told once.
+const GATHER: Duration = Duration::from_millis(50);
+const TELL: Duration = Duration::from_secs(1);
+/// The different lines of the log: an app can change what is wrong as often as it likes.
+const REASONS: usize = 100;
+/// How long an app has to answer, and the bus.
+const ANSWER: Duration = Duration::from_secs(1);
+/// What did not work is tried again after each of these, and then no more.
+const PAUSES: [Duration; 4] = [Duration::from_secs(1), Duration::from_secs(2), Duration::from_secs(4), Duration::from_secs(8)];
+/// What waits to be heard.
+const WAITING: usize = 64;
+/// The desktop's name for our own apps: whoever has it may read and press their menus.
+const READER: &str = "com.rougeos.Menus";
+const BUS: &str = "org.freedesktop.DBus";
+const BUS_PATH: &str = "/org/freedesktop/DBus";
+
+/// What the program waits for.
+enum Heard {
+    Line(Json),
+    /// The menus of some connection are others than before.
+    Registered,
+    /// A name has gone from the bus, or is another connection's now.
+    Moved { name: String, is_gone: bool },
+    /// The menu that was looked for, for that binding.
+    Found(u64, Result<Address, &'static str>),
+    /// Whether the registrar's name is ours; none if the bus did not say.
+    Owned(Option<bool>),
+    BusEnded,
+}
+
+/// `group_of`: a process's control group, which the checks stand in for.
+pub fn run(group_of: GroupOf) -> ExitCode {
+    kit_system::give_large_pieces_back();
+    let runtime = tokio::runtime::Builder::new_current_thread()
+        .enable_all()
+        .thread_keep_alive(Duration::from_millis(1))
+        .build()
+        .expect("a runtime of one thread");
+    runtime.block_on(serve(group_of))
+}
+
+async fn serve(group_of: GroupOf) -> ExitCode {
+    let (tx, mut heard) = channel(WAITING);
+    let conn = match timeout(ANSWER * 3, connect(tx.clone())).await {
+        Ok(Ok(conn)) => conn,
+        Ok(Err(why)) => return failed(&why.to_string()),
+        Err(_) => return failed("it does not answer"),
+    };
+    if own(&conn, &conn, READER).await != Some(true) {
+        let ours = conn.clone();
+        tokio::spawn(async move {
+            if take(&ours, &ours, READER).await != Some(true) {
+                eprintln!("rouge-menus: another program has the name {READER}: no menus of our own apps");
+            }
+        });
+    }
+    lines::send(&json!({ "protocol": PROTOCOL }));
+    let lines_to = tx.clone();
+    input::spawn(
+        move |line| serde_json::from_slice(&line).map_or(true, |line| lines_to.blocking_send(Heard::Line(line)).is_ok()),
+        || std::process::exit(0),
+    );
+    let registered = Arc::new(Registered::default());
+    let mut desk = Desk {
+        conn,
+        group_of,
+        tx,
+        registered: registered.clone(),
+        registrar: None,
+        kept: Vec::new(),
+        front: None,
+        bindings: 0,
+        told: BTreeSet::new(),
+        look_at: None,
+        tell_at: None,
+        reasons: BTreeSet::new(),
+    };
+    loop {
+        let now = Instant::now();
+        if desk.look_at.is_some_and(|at| at <= now) {
+            desk.look_at = None;
+            desk.choose();
+        }
+        if desk.tell_at.is_some_and(|at| at <= now) {
+            desk.tell_registered();
+        }
+        // (The registrar first: a press that comes with its change is for what is no more.)
+        let changed = async {
+            registered.changed.notified().await;
+            Some(Heard::Registered)
+        };
+        let next = or(changed, heard.recv());
+        let next = match [desk.look_at, desk.tell_at].into_iter().flatten().min() {
+            Some(at) => timeout_at(at, next).await,
+            None => Ok(next.await),
+        };
+        let Ok(next) = next else { continue };
+        let Some(next) = next else { return ExitCode::FAILURE };
+        match next {
+            Heard::Line(line) => desk.line(&line).await,
+            Heard::Registered => desk.registered(),
+            Heard::Moved { name, is_gone } => desk.moved(&name, is_gone),
+            Heard::Found(binding, found) => desk.found(binding, found),
+            Heard::Owned(is_owned) => desk.owned(is_owned),
+            Heard::BusEnded => return failed("it ended"),
+        }
+    }
+}
+
+fn failed(why: &str) -> ExitCode {
+    eprintln!("rouge-menus: no session bus: {why}");
+    ExitCode::FAILURE
+}
+
+/// The connection on which the menus are read. Whoever calls it is refused, whoever it is and whatever it
+/// asks: a sandbox's rights may let an app call it.
+async fn connect(tx: Sender<Heard>) -> zbus::Result<Connection> {
+    let conn = zbus::connection::Builder::session()?.build().await?;
+    let rule = MatchRule::builder().msg_type(Type::Signal).sender(BUS)?.interface(BUS)?.member("NameOwnerChanged")?;
+    let mut names = MessageStream::for_match_rule(rule.build(), &conn, None).await?;
+    // (One at a time: a call can be as long as the bus allows, and bring open files with it.)
+    let mut calls = MessageStream::for_match_rule(MatchRule::builder().msg_type(Type::MethodCall).build(), &conn, Some(1)).await?;
+    let sender = conn.clone();
+    tokio::spawn(async move {
+        while let Some(Ok(call)) = calls.next().await {
+            if let Some(refusal) = registrar::refusal(&call) {
+                let _ = sender.send(&refusal).await;
+            }
+        }
+    });
+    tokio::spawn(async move {
+        while let Some(Ok(signal)) = names.next().await {
+            if let Ok((name, old, new)) = signal.body().deserialize::<(String, String, String)>()
+                // (A connection that comes is news to nobody. A name may have been waited for.)
+                && !(old.is_empty() && name.starts_with(':'))
+            {
+                let _ = tx.send(Heard::Moved { name, is_gone: new.is_empty() }).await;
+            }
+        }
+        let _ = tx.send(Heard::BusEnded).await;
+    });
+    Ok(conn)
+}
+
+/// The window in front.
+struct Front {
+    window: u64,
+    client: Option<Client>,
+    /// The address the app gave the compositor.
+    given: Option<(String, String)>,
+    /// It is its program's only main window.
+    is_only: bool,
+    binding: u64,
+    /// Where its menu is said to be: a name on the bus and a path.
+    chosen: Option<(String, String)>,
+    /// While it is looked up whether that is its own.
+    looking: Option<Task>,
+    menu: Option<Menu>,
+}
+
+impl Front {
+    fn read(told: &Json) -> Option<Front> {
+        let word = |name: &str| told["menus"][name].as_str().map(str::to_string);
+        Some(Front {
+            window: told["window"].as_u64()?,
+            client: Client::read(&told["client"]),
+            given: word("service").zip(word("path")),
+            is_only: told["isOnly"] == true,
+            binding: 0,
+            chosen: None,
+            looking: None,
+            menu: None,
+        })
+    }
+
+    fn is_same(&self, other: &Front) -> bool {
+        self.window == other.window && self.client == other.client && self.given == other.given
+    }
+
+    /// Nothing is read or pressed there any more.
+    fn let_go(&mut self) {
+        (self.looking, self.menu) = (None, None);
+    }
+
+    fn line(&self) -> Json {
+        json!({ "window": self.window, "binding": self.binding })
+    }
+}
+
+struct Desk {
+    conn: Connection,
+    group_of: GroupOf,
+    tx: Sender<Heard>,
+    registered: Arc<Registered>,
+    /// Once the shell has asked for it.
+    registrar: Option<Task>,
+    /// What the shell kept, for the registrar as it starts.
+    kept: Vec<Kept>,
+    front: Option<Front>,
+    /// The last binding's number.
+    bindings: u64,
+    /// The connections that the shell was told have menus.
+    told: BTreeSet<String>,
+    /// When the menu in front is chosen again, and when the shell is told what is registered.
+    look_at: Option<Instant>,
+    tell_at: Option<Instant>,
+    /// Said in the log, each once.
+    reasons: BTreeSet<String>,
+}
+
+impl Desk {
+    async fn line(&mut self, line: &Json) {
+        if let Some(told) = line.get("front") {
+            let new = Front::read(told);
+            if let (Some(new), Some(old)) = (&new, &mut self.front)
+                && new.is_same(old)
+            {
+                old.is_only = new.is_only;
+                return self.choose();
+            }
+            // (The one before ends here, with whatever it waited for.)
+            self.front = new;
+            return self.bind();
+        }
+        if let Some(kept) = line.get("registered") {
+            // (Told again if it is no more so.)
+            if let Some(kept) = Kept::read(kept) {
+                self.told.insert(kept.name.clone());
+                self.kept.push(kept);
+            }
+            return;
+        }
+        if line["own"] == true {
+            if self.registrar.is_none() {
+                let registrar = Registrar::new(self.registered.clone(), self.conn.clone(), self.group_of);
+                self.registrar = Some(Task(tokio::spawn(registrar.run(std::mem::take(&mut self.kept), self.tx.clone()))));
+            }
+            return;
+        }
+        let id = |name: &str| line[name].as_i64().and_then(|id| i32::try_from(id).ok());
+        let front = self.front.as_mut().filter(|front| line["window"] == front.window && line["binding"] == front.binding);
+        let menu = front.and_then(|front| front.menu.as_mut());
+        if let Some(id) = id("press") {
+            let is_sent = match menu {
+                Some(menu) => menu.app.event(id, "clicked").await,
+                None => false,
+            };
+            if !is_sent {
+                lines::send(&json!({ "window": line["window"], "binding": line["binding"], "press": id, "state": "refused" }));
+            }
+        } else if let Some(menu) = menu {
+            if let Some(id) = id("open") {
+                menu.ask(Ask::Open(id));
+            } else if let Some(id) = id("close") {
+                menu.ask(Ask::Close(id));
+            } else if line["all"] == true {
+                menu.ask(Ask::All);
+            }
+        }
+    }
+
+    /// The menus of some connection are others than before.
+    fn registered(&mut self) {
+        self.tell_at.get_or_insert_with(|| Instant::now() + TELL);
+        let Some(front) = self.front.as_mut().filter(|front| front.given.is_none()) else { return };
+        self.look_at.get_or_insert_with(|| Instant::now() + GATHER);
+        // (At once: a press that comes now is for what is no more.)
+        if front.chosen.take_if(|(name, path)| !self.registered.entries().has(name, path)).is_some() {
+            self.ends();
+        }
+    }
+
+    fn tell_registered(&mut self) {
+        self.tell_at = None;
+        let mut entries = self.registered.entries();
+        for name in entries.take_changed() {
+            let has_menus = entries.has_menus(&name);
+            let was_told = self.told.remove(&name);
+            // (One that came and went meanwhile was never told of.)
+            if has_menus || was_told {
+                lines::send(&entries.told(&name));
+            }
+            if has_menus {
+                self.told.insert(name);
+            }
+        }
+    }
+
+    fn moved(&mut self, name: &str, is_gone: bool) {
+        if let Some(front) = self.front.as_mut().filter(|front| front.given.as_ref().is_some_and(|(given, _)| given == name)) {
+            // Whoever has the name now is looked up anew.
+            if !is_gone {
+                front.chosen = None;
+                self.look_at.get_or_insert_with(|| Instant::now() + GATHER);
+            }
+            self.ends();
+        }
+    }
+
+    /// The menu in front is no more, and its window may still be there. (An app that ends is nothing for
+    /// the log.)
+    fn ends(&mut self) {
+        let Some(front) = self.front.as_mut().filter(|front| front.menu.is_some() || front.looking.is_some()) else { return };
+        self.bindings += 1;
+        front.binding = self.bindings;
+        front.let_go();
+        self.nothing(None);
+    }
+
+    fn owned(&mut self, is_owned: Option<bool>) {
+        match is_owned {
+            Some(true) => {}
+            Some(false) => eprintln!("rouge-menus: another program is the registrar of menus"),
+            None => eprintln!("rouge-menus: the bus did not say who is the registrar of menus"),
+        }
+        lines::send(&json!({ "registrar": if is_owned == Some(true) { "owned" } else { "taken" } }));
+        // (An app may have refused us before we had the name.)
+        if is_owned == Some(true) {
+            self.bind();
+        }
+    }
+
+    /// Where the front window's menu is said to be; or why it has none, `None` for an app that names
+    /// no menu.
+    fn choice(&self, front: &Front) -> Result<(String, String), Option<&'static str>> {
+        let Some(client) = &front.client else { return Err(front.given.as_ref().map(|_| "nothing says who it is")) };
+        if let Some(given) = &front.given {
+            return Ok(given.clone());
+        }
+        match self.registered.entries().of(|who| client.is(who))[..] {
+            [] => Err(None),
+            // A registered menu is a program's and says nothing of the window it is for.
+            [_] if !front.is_only => Err(Some("it has several windows and gave one menu for all")),
+            [(name, path)] => Ok((name.to_string(), path.to_string())),
+            _ => Err(Some("it registered several menus")),
+        }
+    }
+
+    /// The front window's menu is chosen again, if it is another now.
+    fn choose(&mut self) {
+        if self.front.as_ref().is_some_and(|front| self.choice(front).ok() != front.chosen) {
+            self.bind();
+        }
+    }
+
+    /// Brings the front window and its menu together, under a new number.
+    fn bind(&mut self) {
+        let Some(front) = &self.front else { return };
+        let choice = self.choice(front);
+        self.bindings += 1;
+        let (conn, group_of, tx, binding) = (self.conn.clone(), self.group_of, self.tx.clone(), self.bindings);
+        let front = self.front.as_mut().expect("it is there");
+        front.let_go();
+        (front.binding, front.chosen) = (binding, choice.as_ref().ok().cloned());
+        match (choice, front.client.clone()) {
+            (Ok((service, path)), Some(client)) => {
+                front.looking = Some(Task(tokio::spawn(async move {
+                    let found = its_own(&conn, group_of, &client, &service, &path).await;
+                    let _ = tx.send(Heard::Found(binding, found)).await;
+                })));
+            }
+            (choice, _) => self.nothing(choice.err().flatten()),
+        }
+    }
+
+    fn found(&mut self, binding: u64, found: Result<Address, &'static str>) {
+        let Some(front) = self.front.as_mut().filter(|front| front.binding == binding && front.looking.is_some()) else { return };
+        front.looking = None;
+        match found {
+            Ok(address) => front.menu = Some(Menu::read(self.conn.clone(), address, front.line())),
+            Err(why) => self.nothing(Some(why)),
+        }
+    }
+
+    /// The front window has no menu to show.
+    fn nothing(&mut self, why: Option<&str>) {
+        let Some(front) = &self.front else { return };
+        let mut line = front.line();
+        line["state"] = "none".into();
+        lines::send(&line);
+        let Some(why) = why else { return };
+        let who = front.client.as_ref().map(ToString::to_string).unwrap_or_default();
+        let reason = format!("{who}: {why}: no menu");
+        if self.reasons.len() < REASONS && !self.reasons.contains(&reason) {
+            eprintln!("rouge-menus: {reason}");
+            self.reasons.insert(reason);
+        }
+    }
+}
+
+/// The menu's address, once it is certain that it is the client's own (whose.rs), or why there is
+/// none. The bus is asked again if it does not answer.
+async fn its_own(conn: &Connection, group_of: GroupOf, client: &Client, service: &str, path: &str) -> Result<Address, &'static str> {
+    let ask = || async {
+        // By the connection's own name, which is never given again.
+        let name = if service.starts_with(':') { service.to_string() } else { owner(conn, service).await.ok_or("nobody has the name it gives")? };
+        let who = Who::behind(conn, &name, group_of).await.map_err(|_| "the connection it gives is not there")?;
+        if client.is(&who) { Ok(Address { name, path: path.to_string() }) } else { Err("the menu it names is another program's") }
+    };
+    until_said(|| async { timeout(ANSWER, ask()).await.ok() }).await.unwrap_or(Err("the bus does not say whose it is"))
+}
+
+/// What the bus says, which is asked again after each pause while there is no answer.
+async fn until_said<T, F: Future<Output = Option<T>>>(ask: impl Fn() -> F) -> Option<T> {
+    let mut pauses = PAUSES.iter();
+    loop {
+        if let Some(said) = ask().await {
+            return Some(said);
+        }
+        sleep(*pauses.next()?).await;
+    }
+}
+
+/// Who has a name on the bus now, by the connection's own name.
+async fn owner(conn: &Connection, service: &str) -> Option<String> {
+    let reply = conn.call_method(Some(BUS), BUS_PATH, Some(BUS), "GetNameOwner", &(service,)).await.ok()?;
+    reply.body().deserialize::<String>().ok().filter(|name| name.starts_with(':'))
+}
+
+/// Takes a name for as long as this runs: nobody can take it over. Whether it is `conn`'s; after an answer that
+/// did not come the bus is asked, by `asks`, who has it, as it may be ours all the same. None: nobody, or it is not known.
+async fn own(conn: &Connection, asks: &Connection, name: &str) -> Option<bool> {
+    let how = (name, RequestNameFlags::DoNotQueue as u32);
+    match timeout(ANSWER, conn.call_method(Some(BUS), BUS_PATH, Some(BUS), "RequestName", &how)).await {
+        Ok(Ok(got)) => got.body().deserialize().ok().map(|got| matches!(got, RequestNameReply::PrimaryOwner | RequestNameReply::AlreadyOwner)),
+        _ => {
+            let owner = timeout(ANSWER, owner(asks, name)).await.ok()??;
+            Some(conn.unique_name().is_some_and(|name| name.as_str() == owner))
+        }
+    }
+}
+
+/// The same, tried again as long as nobody has it.
+async fn take(conn: &Connection, asks: &Connection, name: &str) -> Option<bool> {
+    until_said(|| own(conn, asks, name)).await
+}

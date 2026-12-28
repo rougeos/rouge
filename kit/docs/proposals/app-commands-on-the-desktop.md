@@ -1,6 +1,6 @@
 # App menus on the desktop: the bar and the launcher (T741, T2300)
 
-**Status: a proposal, nothing built.** The direction is the owner's (2026-12-28): no protocol of our own.
+**Status: a proposal. The compositor's part and `rouge-menus` are written, on branches ("Build order").** The direction is the owner's (2026-12-28): no protocol of our own.
 Our apps export their menus by `com.canonical.dbusmenu`, as Qt apps do, and the desktop has one path for both.
 No app may read or press another's menu. An app that declares its commands (D220) does nothing more.
 
@@ -13,7 +13,7 @@ with our own compositor, of 2026-12-28 ("Other makers' apps").
 | --- | --- |
 | The framework, in the app | exports the window's published menus on the bus and names them to the compositor |
 | The compositor | takes `org_kde_kwin_appmenu_manager`, says on the shell's feed whose window is in front, gives the keyboard back |
-| `rouge-menus`, new | a small Rust program, a child of the shell on a pipe (as `kit-system` is). Owns `com.canonical.AppMenu.Registrar`, checks, reads and cleans menus, sends presses |
+| `rouge-menus`, new | a small Rust program, a child of the shell on a pipe (as `kit-system` is). Owns `com.rougeos.Menus` and `com.canonical.AppMenu.Registrar`, checks, reads and cleans menus, sends presses |
 | The shell | the bar and the launcher draw what `rouge-menus` hands them |
 
 `rouge-menus` is the only thing that talks to apps' menus. The compositor never waits on the bus, and the shell's
@@ -35,24 +35,29 @@ old reading therefore runs the same command or nothing.
 | When | The desktop asks | The app sends |
 | --- | --- | --- |
 | A window comes to the front | `GetLayout(0, 1, …)` | the top titles only |
-| The person opens a menu | `AboutToShow(id)`, `GetLayout(id, 1, …)`, `Event(id, "opened")` | that menu's items |
+| The person opens a menu | `AboutToShow(id)`, `Event(id, "opened")`, `GetLayout(id, 1, …)` | that menu's items. In this order, since an app may fill it at either word and say no more of it |
 | It changes while open | nothing | `ItemsPropertiesUpdated` (gray, tick, title), `LayoutUpdated` (added, removed), once a commit |
 | It closes | `Event(id, "closed")` | nothing more for it |
-| The launcher opens | `AboutToShow` on each top menu, `GetLayout(0, -1, …)` | the whole menu, once. Electron fills a menu only at `AboutToShow` (measured) |
+| The launcher opens | `AboutToShow` on each top menu, `GetLayout(0, 5, …)`, then the same for menus still empty | the whole menu, once. Electron fills a menu only at `AboutToShow` (measured) |
 
 So an app with 300 items sends about a dozen titles when it comes forward, and nothing about the rest while nobody
 looks. Changes of the top titles are always sent. A launcher answer counts from the next letter typed and never
-moves a row already on screen (D175).
+moves a row already on screen (D175). What changes while the whole menu is read for the launcher is there at its next opening.
+
+**A window and its menu are bound under a number,** which is in every line between the shell and `rouge-menus`. Another address,
+another owner of the bus name or another window in front is another binding. What the shell says of an older one is not
+done: the number of an item means nothing in another menu, also if the window is the same.
 
 ## A press
 
 1. The person picks a row in the bar or the launcher. The shell asks the compositor to hand over to that window.
-2. The compositor agrees only if the last press went to the shell's piece, that press has run nothing yet, and the
-   window is the one that was in front and is answering (D202).
-3. In this order: the panel closes; the press counts as the person's press in that app (T511, and T781, so that
-   Paste is told what was copied); the window gets the keyboard; the compositor pings the app and waits for the pong;
-   it tells the shell "now".
-4. `rouge-menus` sends `Event(id, "clicked")`, once, never again.
+2. The compositor agrees only if no other item waits, the last press went to the shell's piece, that press has run
+   nothing yet, and the window is the one that was in front, is answering, and is not the piece's own (D202).
+3. In this order: the panel closes; the window gets the keyboard; the compositor pings the app and waits for the pong;
+   the press counts as the person's press in that app (T511, and T781, so that Paste is told what was copied); it tells
+   the shell "now". It is refused at once if the keyboard leaves that window meanwhile, also if it comes back, if the
+   window goes or the screen is locked, and a second after the press at the latest.
+4. `rouge-menus` sends `Event(id, "clicked")`, once, never again. If it surely could not, it says so.
 5. The app runs the command by the rules of its key. Gone or disabled by then: nothing. Cut, Copy and Paste reach the
    text field (T1094).
 
@@ -62,7 +67,7 @@ arrive first. Agents get nothing by any of this (T747).
 ## Who may ask an app
 
 **Our apps answer the desktop alone.** Every call on the menu object, its properties and introspection included, is
-refused unless the sender is the present owner of `com.canonical.AppMenu.Registrar`, which the app follows. Signals
+refused unless the sender is the present owner of `com.rougeos.Menus`, which the app follows. Signals
 are **addressed to that owner**, never broadcast: a broadcast `ItemsPropertiesUpdated` carries titles to any
 listener. A sandboxed app cannot own that name. A program outside a sandbox can, so the desktop takes it at the
 start of the session and allows no replacement.
@@ -80,24 +85,29 @@ start of the session and allows no replacement.
 
 **What it does not stop:** a program outside any sandbox can watch the bus, or hold the desktop's name when the
 desktop does not. Such a program is the person (D183), and only the system's own run (D413). A dev environment has
-no session bus (specs/04).
+no session bus (specs/04). It can also fill the bus itself, until nothing on it is answered; nothing here is made against that.
 
 **Qt and others do not check who calls.** Their menu sits on their main connection, so their only guard is the
 filter: another sandboxed app given a talk permission for that app's name could read and press it (accepted: "Settled", 1).
 
-The desktop's own connection owns the registrar name **and nothing else**: every app may talk to that name, and
-talking to a name reaches all that its connection has.
+**The desktop has two connections.** One has `com.rougeos.Menus`: it reads and presses, and refuses every call. The other has the
+registrar's name **and nothing else**: every app may talk to that name, and talking to a name reaches all that its connection has. They
+are two because a socket is read in order: on one, an app that calls the registrar without end would hold up the answers of the menu in front.
+Measured with one app in a sandbox that does so: the menu in front and other programs stay quick, and a program started meanwhile may get its menu late.
+Our apps' menus need only the first, so the launcher can show them while Qt and Electron keep theirs in their windows.
 
 ## Whose menu it is
 
 A window's address is a claim. `rouge-menus` shows a menu only if the bus name belongs to the client that named it:
 
-1. Resolve the name to its unique name once, and use only that from then on.
+1. Resolve the name to its unique name, and use only that. When another connection takes the name, all of this is done anew.
 2. Ask the bus for that connection's process.
-3. **A sandboxed app:** the bus sees Flatpak's proxy, not the app. That process's `/.flatpak-info` must name the app id
-   and instance that the window's security context has (the way portals identify a caller). The instance is compared
-   too. If the file cannot be read, refused: that process is never then taken for a program outside a sandbox.
-4. **A program in no sandbox:** that process must be the one on the Wayland connection, and have no `.flatpak-info`.
+3. **A sandboxed app:** the bus sees Flatpak's proxy, not the app. That proxy runs in the control group of the one
+   running instance (measured by OS), whose own facts, out of the app's reach, must say the same. Both the app id and the
+   instance must be those that the window's security context has. It is the check that the artwork program has (D408).
+   If anything of it cannot be read, refused.
+4. **A program in no sandbox:** that process must be the one on the Wayland connection. An app in a sandbox is never
+   taken for one: the bus gives its proxy's number, and the window has the app's.
 
 **When the check cannot be made or fails:** no menu. The bar shows the app's name, and one log line says which app and
 why, with none of its text. A program whose menu is on the bus from a second process gets none.
@@ -110,16 +120,23 @@ is no menu gets an error from the app's own object, and nobody else's.
 `rouge-menus` owns the name before any app starts or is restored: Qt publishes nothing without it (measured).
 
 - `GetMenus` and `GetMenuForWindow` are refused to everyone but the desktop itself.
-- `RegisterWindow` and `UnregisterWindow` act only on the caller's own entries, a few dozen at most. No signal is sent.
+- `RegisterWindow` and `UnregisterWindow` act only on the caller's own entries. No signal is sent. One message is taken at a time, in
+  the bus's order, and done to its end: whose it is, what it asks, its answer. The bus's word that a connection has gone comes in the same order.
+- **What a program can take up is counted by the program:** by the app for one in a sandbox, else by the process,
+  whatever its connections. So an app in a sandbox keeps nobody out; a program outside of one could start more
+  processes, and is the person (D183). One that finds no room gets an error and can come again.
 - Made for X11 window numbers, but **apps on Wayland register here too** (measured): Qt 5 and Electron do, and
   tell the compositor nothing. Their number is the program's own count of its windows (1, 2), no window's name.
 - So such a menu is tied to a window by the process that called: the one on the Wayland connection, checked as
-  above. **One menu registered by a process is the menu of all its windows.** Several (Electron gives each window its
-  own) need a rule that is not found yet; until then such an app shows its name only.
+  above. **It is used only while the window in front is that process's only main window,** and one menu is registered. The compositor
+  says so on the feed (`isOnly`). With a second window open, nothing says whose the menu is, and a press could go to the
+  wrong window; such an app shows its name only, until a rule is found.
 - A path may have no menu behind it (Electron without its menu library, measured): the bar shows the app's name.
 - **Qt 6 and Electron look for the name as they start:** they give no menu to a registrar that comes later. After a
   new registrar, Qt 6's address still holds, Electron registers again and Qt 5 does not (measured). So `rouge-menus`
-  hands its registrations to the shell, which gives them back to it if it is started again.
+  hands its registrations to the shell, a line for each connection and within a second of a change, which gives them back
+  to it if it is started again. A change in the last second before it ended is lost: that app's menu is missing, or
+  a press finds nothing, until the app registers again.
 - **Once the name is owned, Qt and Electron take the menu out of their windows** (seen). So it is owned only once
   the bar shows menus, and not for the launcher alone.
 
@@ -127,16 +144,19 @@ is no menu gets an error from the app's own object, and nobody else's.
 
 | | Limit | Past it |
 | --- | --- | --- |
-| Items in a window's menus | 2,000 | the rest is not read |
-| Depth | 5 | left out |
+| Items in one reading | 2,000: the top titles, one open menu, or the whole for the launcher | the rest is not read |
+| Depth | 5 | a menu below it is a gray item |
 | A title | 255 characters | cut |
-| One reply | 1 MB | dropped |
+| One reply | 1 MB; each property is read by its type, and the others passed over unopened. The bus library has it in memory by then, so the bus's own limit bounds that | dropped |
 | Icons | not drawn at first; later PNG, 16 KB, 64 px | left out |
 | An answer | 1 s | see below |
-| Signals from one app | 20 a second | gathered into one reading |
+| Signals from one app | 20 a second | not listened to for a second, then one reading |
+| Reading the whole menu | 3 s, and 64 menus that are filled as they open | what was read by then |
+| Registered by one program | 32 on a connection, 8 connections; 256 connections in all | refused |
 
 An app that does not answer: the bar shows its name, and the launcher shows everything else at once. An open menu
-with nothing after 1 s says "Not answering". Titles are stripped of control and direction characters as window titles
+with nothing after 1 s, whatever was asked in it, says "Not answering". A first reading that failed is tried again after 1, 2,
+4 and 8 seconds. Titles are stripped of control and direction characters as window titles
 are (feed.rs), drawn isolated, and **never written to a log**, errors included.
 
 ## Code and licenses
@@ -150,8 +170,8 @@ are (feed.rs), drawn isolated, and **never written to a log**, errors included.
 | Public `dbusmenu` and registrar XML | LGPL | write our own declarations from the interface; copy nothing |
 
 To write ourselves: the compositor's global (two objects, two strings), the export in the framework's backend,
-`rouge-menus`, the shell's drawing. The global is offered to every client, sandboxed ones included: it sends them
-nothing.
+`rouge-menus`, the shell's drawing. The global sends a client nothing. It is offered to programs in no sandbox; whether
+an installed app has it too is the owner's to rule (D184), and until then it has not.
 
 **macOS does not change:** the system's own menus.
 
@@ -187,11 +207,12 @@ side.
 ## Build order
 
 1. **Trial:** done outside a sandbox (above). In a sandbox: on an image (T2367).
-2. **Kit:** stable item numbers, what changed between two publications, and running an item by its number.
-3. **Compositor:** the global, the address on the feed, the hand-over.
-4. **`rouge-menus`:** registrar (Qt 5 and Electron come only by it), checks, reading, limits. Both outside readers
-   before it merges.
-5. **Framework export**, with the sender check and addressed signals. Both outside readers.
+2. **Kit:** stable item numbers, and running an item by its number. Written, on a branch of its own.
+3. **Compositor:** the global, the address on the feed, the hand-over. Written, on a branch of its own.
+4. **`rouge-menus`:** registrar (Qt 5 and Electron come only by it), checks, reading, limits. Written, on a branch of its
+   own. Both outside readers before it merges.
+5. **Framework export**, with what changed between two publications, the sender check and addressed signals. Both
+   outside readers. A window's menus are fixed when it opens, so what changes is only gray, ticks and titles.
 6. **Launcher:** the front app's commands (the round-2 design).
 7. **Bar:** menus that open and follow changes (D80).
 8. Menus in Files and Preview (apps).
@@ -218,4 +239,7 @@ By the coordinator of the framework, 2026-12-28:
 2. To be tried on an image (T2367): Qt's and Electron's menus from a sandbox, the filter, and the bus (`dbus-daemon`)
    giving the peer's `ProcessFD`, so that a process number used again is never taken for the old one.
 3. An app must compute gray and ticked as of its own window while the launcher has the keyboard. To be checked.
-4. Which of an app's windows a registered menu belongs to, when a process registers several ("The registrar").
+4. Which of an app's windows a registered menu belongs to, when a process has several ("The registrar"). To be measured with Qt 5
+   and Electron before steps 6 and 7 go on, since an app has already taken the menu out of those windows.
+5. The owner's: may installed apps show their menus in the bar and the launcher (D184)? If not, their sandbox must not
+   see the registrar's name either, or Qt and Electron would take the menu out of their window with nowhere to show it.

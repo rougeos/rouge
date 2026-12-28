@@ -12,7 +12,8 @@ one goes to both outside readers (`agents/outside-reviews.md`); the others take 
 
 Beside it is `kit-artwork`, which finds the picture of the song playing ("The artwork program",
 below). That one is behind a socket of the account's and reads what a player names, so a change to
-it goes to both outside readers.
+it goes to both outside readers. So does one to `rouge-menus`, which reads the apps' menus for the
+desktop and takes a name on the session bus ("The menus program").
 
 ## The protocol
 
@@ -769,6 +770,62 @@ the helper's asking of it.
 **Not checked there:** a real sandboxed player, the real decoder, and the unit's limits. They need
 the image.
 
+## The menus program
+
+`rouge-menus` (`menus/`) is the one program of the desktop that talks to the apps' menus (T741). The design is
+[docs/proposals/app-commands-on-the-desktop.md](../docs/proposals/app-commands-on-the-desktop.md). The shell starts it
+as a child on a pipe, tells it of the window in front as the compositor's feed has it, and draws what it answers. Its
+lines, in and out, are at the top of `menus/src/lib.rs`.
+
+- **Whose menu it is** (`menus/src/whose.rs`). An app names a bus address for its menus, and any program can name another's.
+  So nothing is read or called at an address before the bus has said which process holds that connection, and that it is
+  the window's: the same process or, for an app in a sandbox, the same running instance of it. Only that connection's own
+  name is used, which the bus never gives again; when another connection takes the name that the app gave, it is looked up
+  anew. In doubt there is no menu, and the log says which app and why.
+- **A binding** is one window brought together with one menu, and has a number in every line, both ways. Another
+  address, another owner of the name or another window in front is another binding. What the shell says of an older
+  one is not done, and a press is answered `refused`: the same item's number may mean another command there.
+- **Two connections, two names.** Menus are read and pressed on the connection that has `com.rougeos.Menus`, from the start of the
+  program. Our own apps answer its owner alone. It refuses every call, from whomever: only Flatpak's proxy keeps a sandboxed app from
+  calling it, by the rights in that app's manifest. The registrar has the other connection, so that
+  a program which calls it without end holds up no menu.
+- **The registrar** (`menus/src/registrar.rs`), `com.canonical.AppMenu.Registrar`, by which Qt 5 and Electron say that
+  they have a menu. It is taken only when the shell asks, since those apps then take the menu out of their windows.
+  A caller touches only its own entries, and nobody can read any. It is one task that takes one message at a time, in the
+  bus's order: it finds out whose connection it is, does what is asked, and answers, before it reads the next. Nothing of a message is
+  kept, and no call is refused for another program's.
+  If the bus does not say in time whose a connection is, what it registered is kept all the same, and so is what the shell kept
+  of it: told to the shell, taken back and forgotten like any other, and shown for no window. The bus is asked again after 1, 2, 4 and 8 s.
+- **What is trusted:** the bus itself, and the person's own programs. A program outside a sandbox can take either name before this one does,
+  as with every name on this bus. Then the log says so: without the first there are no menus of our own apps, and without the
+  second none of Qt 5's and Electron's. Once taken, nobody can take one over.
+- **What a program may register:** 32 menus on each of 8 connections, however many it has. One that finds no room gets an
+  error, keeps nobody else out, and can come again when its program gives up a place.
+- **Which window a registered menu is for** nobody says: the number an app gives is its own count. So it is used only while
+  the window in front is its program's only main window, and that program registered one menu.
+- **What an app sends** is held to limits (`menus/src/menu.rs`): 2,000 items a reading, 5 levels, 255 characters a title,
+  1 MB an answer. A menu below the fifth level is shown as a gray item. Control and direction characters are taken out,
+  and none of it goes in a log.
+- **An app that does not answer** in a second is `silent`, and holds up nothing: the menu of the window in front is a task
+  of its own, which ends as another window comes to the front. Whatever opening a menu takes, it takes a second in all, and the whole
+  menu for the launcher three, with what there is by then. Of an app that says more than 20 changes in a second, the rest
+  is read once, a second later.
+- **What did not work is tried again** after 1, 2, 4 and 8 seconds, and then no more: the first reading of a menu, since an app may be on
+  the bus before its menu is, the subscription to its changes, and a question that the bus did not answer in time.
+- **A menu that the person opened** is closed in the app whatever happens: also if the app was slow, if it could not
+  be read, or if another window came to the front.
+- **A press** is sent once, to the window in front only, and never again. One that surely was not sent is answered `refused`.
+- **It ends** with its input, and with the bus. What a connection has registered is told to the shell within a second of a
+  change, a line for each connection, and the shell gives those lines to the program it starts next, since Qt 5 registers only once.
+  They are in before the first call is read. Only the bus's word that a connection has gone deletes one: while the bus says nothing it is asked
+  again, and in the end the line stays with the shell.
+
+`fake-menus/` is the same program with stand-in control groups, and a stand-in app with menus. Neither is ever shipped.
+`tests/menus.py` checks each point above, with a window that names another program's menu first.
+
+**It is not in the image yet.** It comes with the shell's part, the menus in the bar and the launcher. Not checked here:
+an app in a real sandbox (T2367), and Qt and Electron themselves, whose menus were read in a trial before this was written.
+
 ## How it is built and checked
 
 A Cargo workspace of its own, with its own `Cargo.lock`: none of its crates enters kit's
@@ -788,6 +845,7 @@ python3 tests/apps.py target/release        # the apps family, on folders made f
 python3 tests/status_icons.py target/release # the status icons, against stand-in apps on a private bus
 python3 tests/storage.py target/release     # the storage family, on files written as the service writes them
 python3 tests/artwork.py target/release     # the artwork program, and the helper asking it
+python3 tests/menus.py target/release       # the menus program, against stand-in apps
 python3 tests/licences.py --metadata        # the crates against the list below
 ```
 
