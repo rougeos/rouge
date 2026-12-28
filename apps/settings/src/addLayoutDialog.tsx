@@ -33,7 +33,7 @@ export interface AddLayoutDialogProps {
 const Found = tiwi(Column)`
   w-full
   h-[240px]
-  p-1
+  overflow-hidden
   rounded-lg
   corner-continuous
   border-[0.5px]
