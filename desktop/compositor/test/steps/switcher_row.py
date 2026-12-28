@@ -44,8 +44,12 @@ def step(hc, renderer, target, work):
                 row("feed-write " + (json.dumps(line, separators=(",", ":")) + "\n").encode().hex())
                 time.sleep(0.05)
 
-            def made():
-                return row(f"layer {NS} overlay 400 200 00ff00")
+            def made(w=400, h=200):
+                # It asks for the keyboard, and must not have it.
+                return row(f"layer {NS} overlay {w} {h} 00ff00 keyboard=exclusive")
+
+            def buttons():
+                return [p("pointer").split()[3] for p in (a, b)]
 
             def gone():
                 row(f"layer-destroy {NS}")
@@ -82,7 +86,7 @@ def step(hc, renderer, target, work):
             says(switcher="drawn", n=first["n"])
             time.sleep(0.1)
             say(shown() and middle() == GREEN, f"said drawn: seen, in the middle: {shown()}, {middle()}")
-            say(on() is None, f"nobody has the keyboard under it: {on()}")
+            say(on() is None and row("kfocus") == "kfocus none", f"nobody has the keyboard under it: {on()}, the row's {row('kfocus')}")
             says(switcher="choose", n=first["n"], at=0)
             say(shown(), "a choice with no press on it is not taken")
             key(TAB)
@@ -121,32 +125,31 @@ def step(hc, renderer, target, work):
             gone()
 
             # The pointer: a press on it, then the choice.
-            here = on()
+            # Beside it: a row small enough that a window shows around it.
+            def corner():
+                w = next(w for w in windows() if w["focused"])
+                return w["app_id"], w["x"] + 5, w["y"] + 5
+
+            here, x, y = corner()
             key(META, "press")
             key(TAB)
-            made()
-            now = told()
-            says(switcher="drawn", n=now["n"])
+            made(100, 60)
+            says(switcher="drawn", n=told()["n"])
             time.sleep(PAST)
-            click(*centre)
-            say(shown() and on() is None, f"a press on it ends nothing: {report()}")
-            says(switcher="choose", n=now["n"], at=2)
-            time.sleep(0.1)
-            say(on() == now["apps"][2]["id"] and not shown(), f"and the app it names is chosen: {on()} of {[x['id'] for x in now['apps']]}")
+            heard = buttons()
+            click(x, y)
+            say(not shown() and on() == here and buttons() == heard, f"a press beside it ends the choice and does nothing else: {on()}, {here}, {heard}, {buttons()}")
             key(META, "release")
             gone()
 
-            here = on()
+            # And before it is seen a press is the app's, as without it.
+            here, x, y = corner()
             key(META, "press")
             key(TAB)
-            made()
-            says(switcher="drawn", n=told()["n"])
-            time.sleep(PAST)
-            heard = a("pointer"), b("pointer")
-            click(20, hc.SIZE[1] - 20)
-            say(not shown() and on() == here and (a("pointer"), b("pointer")) == heard, f"a press beside it ends the choice and does nothing else: {on()}, {here}")
+            heard = buttons()
+            click(x, y)
+            say(told() is None and on() == here and buttons() != heard, f"a press before it is seen ends the choice and reaches the app: {on()}, {heard}, {buttons()}")
             key(META, "release")
-            gone()
 
             # An app with a window left that was sent behind comes before one never used.
             many = open_app("many")
