@@ -174,6 +174,8 @@ def once_drawn(a, service):
         word = ask(a, service)
         a.inspect.act(show)
         a.inspect.idle(10)
+        # A window of its own draws its first frame in its own time.
+        wait_for(lambda: drawn(a) == "yes")
         was = drawn(a)
         a.inspect.act(act)
         a.inspect.idle(10)
