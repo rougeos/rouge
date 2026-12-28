@@ -3,7 +3,9 @@ import { useEffect, useState } from "react";
 import { entry, setAutocorrectStandIn, setKnobs, useKnobs, variants } from "@rouge-kit/canvas";
 import { tiwi } from "@rouge-kit/style";
 import { search } from "@rouge-kit/icons";
+import { usePassword } from "@rouge-kit/react";
 import { TextInput, type TextInputProps } from "./textInput.tsx";
+import { PasswordInput } from "./passwordInput.tsx";
 import { TextArea } from "./textArea.tsx";
 import { SearchField } from "./searchField.tsx";
 import { Switch } from "./switch.tsx";
@@ -29,7 +31,7 @@ const states: Record<string, { forceState?: "focus"[]; isDisabled?: boolean; val
 const INPUTS: Record<string, Partial<TextInputProps>> = {
   Base: { variant: "base" },
   Light: { variant: "light" },
-  Invalid: { isInvalid: true },
+  Refused: { error: "Name already in use." },
   "Leading icon": { leading: search },
   "Clear button": { isClearable: true },
 };
@@ -70,6 +72,12 @@ const RENAMES: { readonly title: string; readonly name: string }[] = [
 
 const Labeled = tiwi(Column)`
   gap-1
+`;
+
+const PasswordForm = tiwi(Column)`
+  items-start
+  gap-2
+  w-[220px]
 `;
 
 const SizeRow = tiwi.view`
@@ -140,7 +148,7 @@ const NarrowArea = tiwi.view`
 
 const GrowNote = tiwi.text`
   text-xs
-  text-tertiary
+  text-secondary
   whitespace-normal
   w-[1160px]
 `;
@@ -205,7 +213,7 @@ const SelectionCell = tiwi(Column)`
 
 const SelectionHint = tiwi.text`
   text-xs
-  text-tertiary
+  text-secondary
   whitespace-normal
   mb-1
 `;
@@ -245,7 +253,7 @@ const AutocorrectNote = tiwi(Column)`
 
 const NoteLine = tiwi.text`
   text-xs
-  text-tertiary
+  text-secondary
   whitespace-normal
 `;
 
@@ -299,13 +307,33 @@ export const TextInputs = entry("Text input", () => (
       (row, s) => (
         <Labeled>
           <Text $tone="secondary">Title</Text>
-          <TextInput label="Title" placeholder="Untitled report" variant={row.variant} isInvalid={row.isInvalid} leading={row.leading} isClearable={row.isClearable} forceState={s.forceState} isDisabled={s.isDisabled} value={s.value} />
+          <TextInput label="Title" placeholder="Untitled report" variant={row.variant} error={row.error} leading={row.leading} isClearable={row.isClearable} forceState={s.forceState} isDisabled={s.isDisabled} value={s.value} />
         </Labeled>
       ),
       { columnWidth: 150 },
     )}
   </Preview>
 ), { group: "Components/Text input", size: "content" });
+
+export const PasswordInputs = entry("Password input", () => {
+  const next = usePassword();
+  const again = usePassword({ repeats: next });
+  const other = usePassword();
+  return (
+    <Preview>
+      <PasswordForm>
+        <Text $tone="secondary">New Password</Text>
+        <PasswordInput label="New Password" password={next} />
+        <Text $tone="secondary">Repeat New Password</Text>
+        <PasswordInput label="Repeat New Password" password={again} error={!again.isEmpty && !again.isSame ? "These passwords are not the same." : undefined} />
+        <Text $tone="secondary">{next.isEmpty ? "Nothing typed" : again.isSame ? "The same twice" : "Not the same yet"}</Text>
+        <Button isDisabled={next.isEmpty} onPress={() => { next.clear(); again.clear(); next.focus(); }}>Clear Both</Button>
+        <Text $tone="secondary">Disabled</Text>
+        <PasswordInput label="Disabled" placeholder="Password" password={other} isDisabled />
+      </PasswordForm>
+    </Preview>
+  );
+}, { group: "Components/Text input", size: "content" });
 
 export const InputSizes = entry("Text input sizes, beside buttons", () => (
   <Preview>
@@ -329,7 +357,7 @@ export const TextCaret = entry("Text caret", () => (
     <CaretFields>
       <CaretField><TextInput label="Title" size="small" defaultValue="Small, 12 pt" /></CaretField>
       <CaretField><TextInput label="Title" defaultValue="Regular, 13 pt" /></CaretField>
-      <CaretField><TextInput label="Title" size="large" defaultValue="Large, 14 pt" /></CaretField>
+      <CaretField><TextInput label="Title" size="large" defaultValue="Large, 13 pt" /></CaretField>
       <CaretField><TextArea label="Notes" defaultValue={"A text area,\nand a line below"} /></CaretField>
     </CaretFields>
   </CaretStage>
@@ -348,7 +376,7 @@ export const TextAreas = entry("Text area", () => (
       <WideArea><TextArea label="Message" placeholder="Write a message" /></WideArea>
       <WideArea><TextArea label="Message" value={"Lines of text that wrap inside the field, to show its line height and its padding against the frame."} forceState={["focus"]} /></WideArea>
       <NarrowArea><TextArea label="Notes" placeholder="Notes" isDisabled /></NarrowArea>
-      <NarrowArea><TextArea label="Notes" value="Not saved: too long." isInvalid /></NarrowArea>
+      <NarrowArea><TextArea label="Notes" value="Not saved: too long." error="Shorter, please: 12 letters at most." /></NarrowArea>
     </Areas>
   </Preview>
 ), { group: "Components/Text area", size: "content" });

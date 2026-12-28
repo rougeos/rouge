@@ -9,10 +9,13 @@
 // it, and the field takes the focus back in the same commit. A window that goes inactive does not
 // leave the field (the renderer keeps the window's focus), nor does a scroll that takes its row out
 // of view.
+//
+// A draft that cannot be used has its reason under the field (`error`, fieldReason.tsx).
 import { useLayoutEffect, useRef, useState, type FC } from "react";
 import type { Text } from "@rouge-kit/intl";
 import { native, type HostNode, type KeyDownEvent } from "@rouge-kit/react";
 import { tiwi } from "@rouge-kit/style";
+import { FieldReason } from "./fieldReason.tsx";
 import { fieldInset, type ControlMetrics } from "./scale.ts";
 
 //
@@ -33,12 +36,16 @@ export interface CellFieldProps {
   /** What the field opens with, and the part of it that is selected: read once. */
   readonly text: string;
   readonly initialSelection?: { readonly start: number; readonly end: number };
-  readonly isInvalid?: boolean;
+  /** Why the draft cannot be used. */
+  readonly error?: Text;
+  /** The field's row is out of view: its reason hides with it. */
+  readonly isAway: boolean;
   /** Drawn as focused, without taking the focus (a table drawn as focused in a preview). */
   readonly isPreview: boolean;
   readonly metrics: ControlMetrics;
   readonly height: number;
-  readonly testID?: string;
+  /** Also the key that the reason is placed by. */
+  readonly testID: string;
   readonly onChange?: (text: string) => void;
   /** Return, or the focus left the field. */
   readonly onCommit: (text: string) => void;
@@ -69,6 +76,7 @@ const Field = tiwi.input`
   ${{
     invalid: `
       border-danger
+      ring-danger/50
       caret-danger
     `,
   }}
@@ -79,12 +87,13 @@ const Field = tiwi.input`
 //
 
 export const CellField: FC<CellFieldProps> = props => {
-  const { label, text, initialSelection, isInvalid, isPreview, metrics, height, testID, onChange, onCommit, onCancel, onFocusLost } = props;
+  const { label, text, initialSelection, error, isAway, isPreview, metrics, height, testID, onChange, onCommit, onCancel, onFocusLost } = props;
   const field = useRef<HostNode>(null);
   const draft = useRef(text);
   const hasFocus = useRef(false);
   const isLeft = useRef(false);
-  const [, setLeaves] = useState(0);
+  const [tries, setTries] = useState(0);
+  const isInvalid = error !== undefined;
   const lost = useRef(onFocusLost);
   lost.current = onFocusLost;
 
@@ -110,38 +119,45 @@ export const CellField: FC<CellFieldProps> = props => {
   });
 
   return (
-    <Field
-      ref={field}
-      $invalid={isInvalid}
-      style={{ h: height, pl: SIDE, pr: SIDE, radius: RADIUS, size: metrics.text, lh: metrics.line, ...fieldInset({ ...metrics, height }) }}
-      role="textbox"
-      aria-label={label}
-      aria-invalid={isInvalid}
-      defaultValue={text}
-      initialSelection={initialSelection}
-      spelling="off"
-      keys={["Escape"]}
-      forceState={isPreview ? ["focus"] : undefined}
-      testID={testID}
-      onChangeText={(next: string) => {
-        draft.current = next;
-        onChange?.(next);
-      }}
-      onSubmit={onCommit}
-      onKeyDown={(e: KeyDownEvent) => {
-        if (e.key === "Escape") {
-          onCancel();
-        }
-      }}
-      onFocus={() => {
-        hasFocus.current = true;
-      }}
-      onBlur={() => {
-        hasFocus.current = false;
-        isLeft.current = true;
-        onCommit(draft.current);
-        setLeaves(n => n + 1);
-      }}
-    />
+    <>
+      <Field
+        ref={field}
+        $invalid={isInvalid}
+        style={{ h: height, pl: SIDE, pr: SIDE, radius: RADIUS, size: metrics.text, lh: metrics.line, ...fieldInset({ ...metrics, height }) }}
+        role="textbox"
+        aria-label={label}
+        aria-description={error}
+        aria-invalid={isInvalid}
+        defaultValue={text}
+        initialSelection={initialSelection}
+        spelling="off"
+        keys={["Escape"]}
+        forceState={isPreview ? ["focus"] : undefined}
+        testID={testID}
+        onChangeText={(next: string) => {
+          draft.current = next;
+          onChange?.(next);
+        }}
+        onSubmit={(next: string) => {
+          onCommit(next);
+          setTries(n => n + 1);
+        }}
+        onKeyDown={(e: KeyDownEvent) => {
+          if (e.key === "Escape") {
+            onCancel();
+          }
+        }}
+        onFocus={() => {
+          hasFocus.current = true;
+        }}
+        onBlur={() => {
+          hasFocus.current = false;
+          isLeft.current = true;
+          onCommit(draft.current);
+          setTries(n => n + 1);
+        }}
+      />
+      {error !== undefined ? <FieldReason anchor={testID} text={error} metrics={metrics} said={tries + 1} isShown={!isAway} /> : undefined}
+    </>
   );
 };

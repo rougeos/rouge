@@ -13,8 +13,8 @@ kind: manual
 sources:
 - kind: git_repo
   url: github:rougeos/linux-apple.git
-  track: rouge-apple-7.4-rev4
-  ref: rouge-apple-7.4.0-rev4-0-g3afeb0f3d66d00562533bc00061a569defaf2edc
+  track: rouge-apple-7.4-rev7
+  ref: rouge-apple-7.4.0-rev7-0-g005b00ff71d2d7164ca659a59a543c6911d17971
 - kind: git_repo
   url: gitlab:freedesktop-sdk/freedesktop-sdk.git
   ref: freedesktop-sdk-26.08.6-0-gc5c56bafc5ffd18a979e91622533d0b6bc1b9406
@@ -114,6 +114,9 @@ config:
       grep -qx 'CONFIG_USB_UAS=m' "${cfg}"
       grep -qx 'CONFIG_APPLE_SEP=m' "${cfg}"
       grep -qx 'CONFIG_APPLE_AOP=y' "${cfg}"
+      grep -qx 'CONFIG_ZRAM=m' "${cfg}"
+      grep -qx 'CONFIG_ZRAM_BACKEND_ZSTD=y' "${cfg}"
+      grep -qx 'CONFIG_ZRAM_BACKEND_WKDM=y' "${cfg}"
       for pruned in ARCH_QCOM ARCH_ROCKCHIP ARCH_TEGRA ARCH_MEDIATEK ARCH_EXYNOS \
                     DRM_AMDGPU DRM_NOUVEAU DRM_RADEON DRM_PANFROST DRM_MSM \
                     HYPERV XEN CHROME_PLATFORMS MELLANOX_PLATFORM \

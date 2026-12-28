@@ -146,6 +146,7 @@ Run `python3 tools/decisions` before you commit a record. It names each record w
 | [D193](D193-the-mac-work-lives-in-this-repository.md) | The Mac hardware work lives in this repository, its kernel patches in a folder under the GPL; notes on Apple's interfaces stay in a private repository | refined | 2026-12-21 |
 | [D195](D195-the-mac-kernel-lives-in-a-fork-of-our-own.md) | The Mac variant's kernel lives in a fork of our own, with our patches as commits there; this repository stays MIT only | decided | 2026-12-21 |
 | [D300](D300-power-brightness-defaults.md) | Automatic brightness and keyboard backlight defaults | decided | 2026-12-24 |
+| [D301](D301-apple-silicon-x86-containers-deferred.md) | Defer x86_64 container translation on Apple Silicon Macs | decided | 2026-12-26 |
 | [D405](D405-only-the-protection-service-unlocks-the-speakers.md) | On the Mac variant only the sound protection service may unlock the speakers, by a small check in our kernel fork | decided | 2026-12-23 |
 
 ### Users, files and state
@@ -176,6 +177,40 @@ Run `python3 tools/decisions` before you commit a record. It names each record w
 | [D404](D404-a-folders-shrink-is-made-cheap-and-leaves-the-sign-out.md) | A folder's resizing is kept and made cheap, the giving back leaves the sign-out, and the limit by quota keeps being tested | decided | 2026-12-23 |
 | [D407](D407-the-standard-folders-of-a-person.md) | A new account has Documents, Downloads and Projects, with capitalized English names on disk | decided | 2026-12-23 |
 | [D528](D528-first-setup-handoff.md) | Hand off first setup at sign-in | decided | 2026-12-24 |
+| [D529](D529-files-transfer-requests.md) | Record transfer requests before copying or moving files | decided | 2026-12-26 |
+| [D530](D530-files-window-views.md) | Remember the Files view and sidebar width per window | decided | 2026-12-26 |
+| [D531](D531-files-visible-selection.md) | Keep a highlight by name and kind within an open Files window | decided | 2026-12-26 |
+| [D532](D532-open-latest-matching-document.md) | Open the latest matching document in the chosen folder | decided | 2026-12-26 |
+| [D533](D533-files-thumbnail-eviction.md) | Evict older Files thumbnails by space used | decided | 2026-12-26 |
+| [D534](D534-app-data-account-switch.md) | Allow changes to app data by account | decided | 2026-12-26 |
+| [D535](D535-authorized-recovery-copy.md) | Let a recovery copy finish from the file already opened | decided | 2026-12-26 |
+| [D536](D536-folder-copy-name.md) | Give a copied folder its requested name from the start | decided | 2026-12-26 |
+| [D537](D537-productivity-suite.md) | Add word processing, spreadsheets and presentations to the first-party apps | decided | 2026-12-26 |
+| [D538](D538-store-sqlite-index.md) | Reuse the Store’s search index across launches | decided | 2026-12-26 |
+| [D539](D539-store-screenshots.md) | Serve Store screenshots through the registry | decided | 2026-12-26 |
+| [D540](D540-store-update-now.md) | Let people start app updates while using the computer | decided | 2026-12-26 |
+| [D541](D541-task-manager-quit-scope.md) | Quit one running copy or the whole app group | decided | 2026-12-26 |
+| [D542](D542-preview-document-windows.md) | Open another document in a new Preview window | decided | 2026-12-26 |
+| [D543](D543-notes-defer-recovery-file.md) | Defer a second recovery file for Notes | decided | 2026-12-26 |
+| [D544](D544-standalone-apps.md) | Publish Cosmos and Apple ecosystem support as standalone apps | decided | 2026-12-26 |
+| [D545](D545-refuse-temporary-home-writes.md) | Start by refusing writes at the top of a temporary Home | superseded | 2026-12-27 |
+| [D546](D546-files-folder-sort.md) | Remember a folder’s sort order for future visits | decided | 2026-12-27 |
+| [D547](D547-quick-look-pdf-pages.md) | Read every page of a PDF in Files Quick Look | decided | 2026-12-27 |
+| [D548](D548-files-verified-move.md) | Remove the unchanged original after a verified move to another disk | decided | 2026-12-27 |
+| [D549](D549-files-stopped-folder.md) | Keep completed files and show the stopped result in the same transfer | decided | 2026-12-27 |
+| [D550](D550-files-transfer-window.md) | Keep all Files transfers in one window | decided | 2026-12-27 |
+| [D551](D551-first-setup-appearance.md) | Finish first setup with appearance | decided | 2026-12-27 |
+| [D552](D552-software-name.md) | Call the app for finding and managing apps Software | decided | 2026-12-27 |
+| [D553](D553-files-folder-grouping.md) | Remember grouping per folder and start Applications grouped by status | decided | 2026-12-27 |
+| [D554](D554-window-state-reserve.md) | Reserve space for app window state | decided | 2026-12-27 |
+| [D555](D555-cosmos-window.md) | Choose tab placement and the address control independently in Cosmos | decided | 2026-12-27 |
+| [D556](D556-files-new-window-folder.md) | Open a new Files window in the current folder | decided | 2026-12-27 |
+| [D557](D557-software-streaming-reader.md) | Read Software catalogs with our own streaming parser | decided | 2026-12-27 |
+| [D558](D558-files-thumbnail-budget.md) | Share up to 100 MB of Files thumbnails per account | decided | 2026-12-27 |
+| [D559](D559-files-crash-recovery.md) | Offer once to reopen windows after a confirmed Files crash | decided | 2026-12-27 |
+| [D560](D560-files-rename-visible-name.md) | Start a rename with the name shown in Files | decided | 2026-12-28 |
+| [D561](D561-files-temporary-window.md) | Offer a temporary Files window or Retry when window storage fails | decided | 2026-12-28 |
+| [D562](D562-usb-writer-hosts.md) | Prepare a PC installer on Windows, Linux and macOS | decided | 2026-12-28 |
 
 ### Apps
 
@@ -217,14 +252,64 @@ Run `python3 tools/decisions` before you commit a record. It names each record w
 | [D406](D406-app-source-native-format-keys-in-the-image.md) | First-party apps are served in Flatpak's native format as plain files on Cloudflare, and the keys that machines trust live in the OS image only | decided | 2026-12-23 |
 | [D408](D408-player-names-an-app-declares.md) | A media app may use the player names its own package declares | decided | 2026-12-23 |
 | [D410](D410-the-store-installs-without-a-system-question.md) | The App Store installs an app without a question from the system, which checks that the request comes from our signed store | decided | 2026-12-23 |
+| [D411](D411-networkmanager-now-our-own-later.md) | NetworkManager now, hidden behind a service of our own, while a manager of our own is built beside it | decided | 2026-12-27 |
 | [D412](D412-vpn-apps-in-the-sandbox.md) | VPN apps such as Tailscale run as sandboxed apps, through an interface of the system | decided | 2026-12-23 |
 | [D413](D413-nothing-runs-outside-the-sandbox-but-our-own.md) | No program runs outside the sandbox except the system's own | decided | 2026-12-23 |
+| [D414](D414-a-second-name-for-an-app.md) | An app may use names that begin with its own id, and any other only from a list in the OS | decided | 2026-12-27 |
 | [D415](D415-the-trash-beside-the-files.md) | The Trash stands beside a person's files, not inside them | decided | 2026-12-24 |
+| [D416](D416-a-version-that-does-not-start-is-left.md) | A new version that does not start is left by the computer itself | decided | 2026-12-26 |
+| [D417](D417-some-versions-may-not-be-skipped.md) | Some versions may not be skipped, and the update command takes them by itself | decided | 2026-12-26 |
+| [D418](D418-an-apps-own-secret.md) | A sandboxed app gets one secret of its own, kept beside its data | decided | 2026-12-26 |
 | [D419](D419-a-woken-thread-runs-at-once.md) | A thread that wakes runs at once, so the desktop needs no real-time priority | decided | 2026-12-25 |
 | [D420](D420-dev-mode-and-host-commands.md) | Dev environments appear once an administrator turns on dev mode, and a linked app's host commands run inside the environment | decided | 2026-12-26 |
 | [D421](D421-the-computer-keeps-its-language-keyboard-and-time-zone.md) | The computer remembers its own language, keyboard and time zone | decided | 2026-12-26 |
 | [D422](D422-a-restart-with-someone-else-signed-in.md) | A restart or a shutdown while someone else is signed in needs an administrator | decided | 2026-12-26 |
 | [D423](D423-patches-to-lgpl-and-mpl-projects-stay-here.md) | Our patches to projects under the LGPL or the MPL stay in this repository, each folder with a notice | decided | 2026-12-26 |
+| [D424](D424-a-picture-of-ours-from-before-the-kernel.md) | A picture of ours is on the screen from before the kernel starts until the desktop draws | decided | 2026-12-26 |
+| [D425](D425-one-screen-when-a-computer-cannot-start.md) | A computer that cannot start says so on one screen, in plain words, with a way to get help | decided | 2026-12-26 |
+| [D426](D426-room-for-swap-is-set-aside-at-installation.md) | Room for swap is set aside when Rouge is installed, as large as the computer's memory | decided | 2026-12-26 |
+| [D427](D427-a-closed-lid-with-a-monitor-and-the-charger.md) | A laptop stays on with its lid closed while a monitor and the charger are both connected | decided | 2026-12-26 |
+| [D428](D428-the-first-installer.md) | The first installer erases one whole disk, works from one USB stick for every PC, and leads a person through protection at start-up | decided | 2026-12-26 |
+| [D429](D429-the-public-test-image-is-signed.md) | The public test image is signed with a lasting test key, and the test PC follows it like any other computer | decided | 2026-12-26 |
+| [D430](D430-when-an-unused-computer-sleeps.md) | A computer that nobody uses sleeps after 10 minutes on battery and 30 plugged in | decided | 2026-12-26 |
+| [D431](D431-the-power-modes-are-a-service-of-our-own.md) | The power modes are a small service of our own | decided | 2026-12-26 |
+| [D432](D432-a-person-links-an-app-and-a-server-in-each-environment.md) | An app is linked to a dev environment only by the person, and each environment runs a server for our own terminal | decided | 2026-12-27 |
+| [D433](D433-organizations-set-up-and-manage-computers-easily.md) | Setting up and managing the computers of a company or a school is very easy | decided | 2026-12-27 |
+| [D434](D434-rich-parental-controls.md) | Rich parental controls for accounts that are not administrators | decided | 2026-12-27 |
+| [D435](D435-an-environments-programs-never-read-the-clipboard.md) | A program in a dev environment never reads what was copied by itself; an app with a window pastes after a press | decided | 2026-12-27 |
+| [D436](D436-accessories-are-set-up-in-settings.md) | Accessories can be customized in Settings, first those that lack good support on Linux | decided | 2026-12-27 |
+| [D437](D437-an-agent-uses-the-persons-apps-without-disturbing.md) | An agent uses the person's own apps, signed in, on a desktop of its own that nobody sees, and never disturbs the person | decided | 2026-12-27 |
+| [D438](D438-a-kernel-rule-of-ours-keeps-downloaded-programs-from-running.md) | A small rule of ours, loaded by the unchanged kernel, keeps downloaded programs from running | decided | 2026-12-27 |
+| [D439](D439-an-app-that-opens-the-camera-directly-waits-for-the-answer.md) | An app that opens the camera directly is held until the person answers, and closed when the yes is taken back | decided | 2026-12-27 |
+| [D440](D440-computers-trust-two-offline-keys.md) | Computers trust only two offline keys, and the key in GitHub is issued by one of them | decided | 2026-12-27 |
+| [D441](D441-games-a-game-mode-and-no-exception-for-anti-cheat.md) | A game mode gives the game more of the computer, and no game maker's program runs outside the sandbox | decided | 2026-12-27 |
+| [D442](D442-apps-decode-video-in-hardware.md) | An app that may use the graphics card may also use the computer's video decoder, and every video app should | decided | 2026-12-27 |
+| [D443](D443-what-the-first-dialog-asks.md) | The first dialog asks for everything an app declares, the microphone and the camera included, and warns when nobody has confirmed who publishes the app | decided | 2026-12-27 |
+| [D444](D444-our-own-translator-to-a-macs-video-decoder.md) | The piece between apps and a Mac's video decoder is a library of our own, under MIT | decided | 2026-12-27 |
+| [D445](D445-our-chromium-opens-a-macs-video-decoder.md) | Our build of Chromium decodes video in hardware on a Mac, and the change is offered to the Chromium project | decided | 2026-12-27 |
+| [D446](D446-our-store-switches-hardware-decoding-on.md) | Our store switches hardware decoding on where an app's makers left it off | decided | 2026-12-27 |
+| [D447](D447-the-development-image-has-offline-root-keys-of-its-own.md) | The development image has two offline root keys of its own, and its signing keys are made afresh | decided | 2026-12-27 |
+| [D448](D448-every-app-has-a-home-of-its-own.md) | Every app has a Home folder of its own on the disk, from the start | decided | 2026-12-27 |
+| [D449](D449-an-image-name-for-each-kind-of-computer.md) | Each kind of computer has an image name of its own | decided | 2026-12-27 |
+| [D450](D450-a-package-names-the-microphone-in-a-section-of-ours.md) | A package says that its app records in a section of ours, which other systems pass over | decided | 2026-12-27 |
+| [D451](D451-the-list-of-what-a-sandboxed-app-may-reach.md) | The full list of what an app in a sandbox may reach on the session bus is approved | decided | 2026-12-27 |
+| [D452](D452-the-microphone-does-not-give-what-the-computer-plays.md) | A yes to the microphone gives an app the microphone alone, never what the computer plays | decided | 2026-12-27 |
+| [D453](D453-a-small-server-says-whether-a-computer-is-online.md) | A computer asks a small server of ours whether it is online, and the setup may ask too | decided | 2026-12-28 |
+| [D454](D454-each-persons-apps-share-a-network-of-their-own.md) | Each person's apps share a network of their own | decided | 2026-12-28 |
+| [D455](D455-a-vpn-carries-one-persons-whole-session.md) | A VPN carries the whole session of the person who turned it on, and nobody else's | decided | 2026-12-28 |
+| [D456](D456-two-people-use-an-external-disk-together.md) | Two people use an external disk together, each after opening it at the computer | decided | 2026-12-28 |
+| [D457](D457-a-linked-app-opens-in-its-environment.md) | A linked app opens in its environment and shares it, and its first command brings the question | decided | 2026-12-28 |
+| [D458](D458-organizations-what-comes-first.md) | For organizations, Rouge aims at four things first, on computers that the organization owns and manages whole | decided | 2026-12-28 |
+| [D459](D459-three-sources-of-apps-in-one-order.md) | A new computer knows three sources of apps, Rouge's own, FlatPort and Flathub, and prefers them in that order | decided | 2026-12-28 |
+| [D460](D460-families-what-comes-first.md) | For families, Rouge aims at four things first, asks for an age group and never watches in secret | decided | 2026-12-28 |
+| [D461](D461-networkd-for-the-plumbing-our-own-choosing.md) | Our own network manager chooses, and systemd-networkd does the plumbing under it | decided | 2026-12-28 |
+| [D462](D462-who-forgets-a-network-and-whose-wifi-switch.md) | Only an administrator forgets a saved network, and each account keeps its own Wi-Fi switch | decided | 2026-12-28 |
+| [D463](D463-installing-beside-windows.md) | Beside Windows, Windows makes the room, our system starts after a short list, and 40 GB is the least | decided | 2026-12-28 |
+| [D464](D464-an-administrator-can-give-a-new-password.md) | An administrator can give a person a new password, unless that person turned on advanced protection | decided | 2026-12-28 |
+| [D465](D465-who-saved-a-network-may-forget-it.md) | Whoever saved a network may forget it, and an administrator any | decided | 2026-12-28 |
+| [D466](D466-choosing-and-losing-a-vpn.md) | Any app may offer a VPN, one is on at a time, and Settings has a page for it | decided | 2026-12-28 |
+| [D467](D467-finding-where-the-computer-is.md) | Finding where the computer is goes through a service of ours, offered at the first start | decided | 2026-12-28 |
+| [D468](D468-zigs-one-compiled-file.md) | Our build may start from the one compiled file in Zig's own source package | decided | 2026-12-28 |
 
 ### App state and integrations
 
@@ -250,16 +335,16 @@ Run `python3 tools/decisions` before you commit a record. It names each record w
 | [D515](D515-first-apps-in-parallel.md) | Start five first-party apps in parallel | decided | 2026-12-23 |
 | [D516](D516-private-home-trash.md) | Keep discarded items private from apps with general Home access | decided | 2026-12-23 |
 | [D517](D517-restoring-files-selection.md) | Restore a selection only for the same item at the same location | decided | 2026-12-23 |
-| [D518](D518-files-transfer-speeds.md) | Show transfer speeds in Files | decided | 2026-12-23 |
+| [D518](D518-files-transfer-speeds.md) | Show transfer speeds in Files | refined | 2026-12-23 |
 | [D519](D519-settings-storage.md) | Explain disk usage in Settings | refined | 2026-12-23 |
 | [D520](D520-files-app-removal.md) | Ask what to keep when an app goes to Trash | decided | 2026-12-23 |
 | [D521](D521-file-dialog-portal.md) | The shared desktop portal service handles Open and Save requests | decided | 2026-12-23 |
 | [D522](D522-preview-image-scale.md) | Preview uses one screen point per image pixel at 100% | decided | 2026-12-23 |
 | [D523](D523-task-manager-delivery.md) | Ship Task Manager with the desktop | decided | 2026-12-23 |
-| [D524](D524-files-transfer-lifetime.md) | Keep unfinished transfers visible in Files | decided | 2026-12-23 |
-| [D525](D525-show-app-data.md) | Confirm before showing app data in Files | decided | 2026-12-23 |
+| [D524](D524-files-transfer-lifetime.md) | Keep unfinished transfers visible in Files | refined | 2026-12-23 |
+| [D525](D525-show-app-data.md) | Confirm before showing app data in Files | refined | 2026-12-23 |
 | [D526](D526-storage-by-account.md) | Who can see storage totals by account | decided | 2026-12-24 |
-| [D527](D527-confirm-extension-changes.md) | Confirm a filename extension change in Files | decided | 2026-12-24 |
+| [D527](D527-confirm-extension-changes.md) | Confirm a filename extension change in Files | refined | 2026-12-24 |
 
 ### Agents and safety
 
@@ -349,7 +434,7 @@ Most of the desktop's and the UI framework's decisions are D40 to D99 and D200 t
 | [D146](D146-built-in-local-dictation.md) | Dictation is built into the OS and runs on a local model | decided | 2026-12-15 |
 | [D147](D147-systemwide-emoji-picker.md) | A system-wide emoji picker that works in every text field | decided | 2026-12-15 |
 | [D148](D148-autofill-and-password-manager.md) | Autofill: one-time codes from the messaging app, an API for third-party password managers, and our own password manager | decided | 2026-12-15 |
-| [D151](D151-global-menus.md) | Global, macOS-style menus for apps, by supporting the proposed desktop protocol early | decided | 2026-12-15 |
+| [D151](D151-global-menus.md) | Global, macOS-style menus for apps, by supporting the proposed desktop protocol early | refined | 2026-12-15 |
 | [D154](D154-localization.md) | Localization across many languages | decided | 2026-12-15 |
 | [D161](D161-screenshot-and-screen-capture.md) | A screenshot and screen capture tool, as flexible as macOS's; a window capture includes its shadow | decided | 2026-12-17 |
 | [D171](D171-monitors-do-not-flash-on-hotplug.md) | Connected monitors do not flash when another one is plugged in | decided | 2026-12-18 |
@@ -395,3 +480,38 @@ Most of the desktop's and the UI framework's decisions are D40 to D99 and D200 t
 | [D238](D238-window-edge-and-wallpaper-tint.md) | Every window has a double line at its edge, and its chrome takes a tint of the wallpaper | decided | 2026-12-23 |
 | [D242](D242-apps-and-windows-come-back.md) | After a restart, the apps and their windows come back, each behind a picture of its window until it is ready | decided | 2026-12-24 |
 | [D243](D243-every-app-may-read-two-gtk-style-files.md) | Every sandboxed app may read the account's two GTK style files, and only read them | decided | 2026-12-24 |
+| [D244](D244-every-app-may-have-its-menus-fade.md) | Every app may have its menus fade as they close, drawn by the desktop | decided | 2026-12-26 |
+| [D245](D245-a-window-opened-again-is-where-it-was.md) | A window that is opened again is where it was, always where it can be reached | decided | 2026-12-26 |
+| [D246](D246-every-app-may-say-a-window-is-a-dialog.md) | Every app may say that a window is a dialog, and lend its window to the system's dialogs | decided | 2026-12-26 |
+| [D247](D247-an-app-gets-what-was-copied-only-after-a-press.md) | An app gets what was copied only right after a press in it | decided | 2026-12-26 |
+| [D248](D248-an-app-of-ours-asks-for-a-password-and-never-has-it.md) | An app of ours asks for a password and never has it | decided | 2026-12-26 |
+| [D249](D249-a-short-click-is-seen.md) | A short click on a button is seen, and a menu blinks the item that was chosen | decided | 2026-12-26 |
+| [D250](D250-text-has-two-grays.md) | Text has two strengths, what cannot be used has one color, and words are never in the accent | decided | 2026-12-26 |
+| [D251](D251-a-large-controls-text-is-13-points.md) | The text of a large control is 13 points, as a regular one's | decided | 2026-12-26 |
+| [D252](D252-a-second-person-signs-in-beside-the-first.md) | A second person signs in beside the first, from the first version | decided | 2026-12-26 |
+| [D253](D253-emoji-are-noto-3d.md) | Emoji are Noto 3D, in two picture sizes, drawn as large as on a Mac | decided | 2026-12-27 |
+| [D254](D254-a-window-opens-and-closes-with-the-standard-motion.md) | A window opens and closes with the standard motion, every app's alike | decided | 2026-12-27 |
+| [D255](D255-web-pages-inside-apps.md) | A web page inside an app does less than one in the browser | decided | 2026-12-27 |
+| [D256](D256-notifications-stay-a-week.md) | A notification stays a week, its app can take it back, and a cleared one can be found for a little longer | decided | 2026-12-27 |
+| [D257](D257-command-or-control-for-shortcuts.md) | The key for shortcuts is Command or Control, as the person chooses | decided | 2026-12-27 |
+| [D258](D258-the-desktop-draws-from-one-database.md) | The desktop draws from one database, and the compositor stays outside it | decided | 2026-12-27 |
+| [D259](D259-an-apps-database-is-its-own.md) | An app's database is its own, and the app may change it as it needs | decided | 2026-12-27 |
+| [D260](D260-online-accounts-belong-to-the-system.md) | Online accounts belong to the system, and an adapter gets only what it needs | decided | 2026-12-27 |
+| [D261](D261-a-persons-settings-are-one-readable-file.md) | A person's settings are one readable file with what they changed | decided | 2026-12-27 |
+| [D262](D262-the-languages-of-the-first-release.md) | The languages of the first release | decided | 2026-12-27 |
+| [D263](D263-chinese-and-korean-are-typed-with-fcitx5-in-our-look.md) | Chinese and Korean are typed with fcitx5, in our look, and Control-Space switches | decided | 2026-12-28 |
+| [D264](D264-a-row-of-icons-switches-between-apps.md) | A row of icons switches between apps, and a second key between one app's windows | decided | 2026-12-28 |
+| [D265](D265-the-sound-of-a-desktop-behind-stops.md) | The sound of a desktop behind stops, and an administrator may sign its person out | decided | 2026-12-28 |
+| [D266](D266-one-menu-holds-restart-and-the-windows-close-first.md) | One menu at the bar's start holds Restart and Sign Out, and the windows close before a session ends | decided | 2026-12-28 |
+| [D267](D267-a-menu-that-turns-something-off-starts-with-a-switch.md) | A menu that turns something on or off starts with a switch | decided | 2026-12-28 |
+| [D268](D268-bluetooths-menu-connects-what-is-paired.md) | Bluetooth's menu connects what is paired, and pairing is only in Settings | decided | 2026-12-28 |
+| [D269](D269-the-first-dialogs-look.md) | The first dialog puts its warning before the switches and keeps each permission to one line | decided | 2026-12-28 |
+| [D270](D270-the-docks-look.md) | The look of the dock: roomy, able to hide by itself, with folders that open in a card | decided | 2026-12-28 |
+| [D271](D271-the-desktops-corners-are-rounded.md) | The desktop's corners are rounded by default, as a window's are | decided | 2026-12-28 |
+| [D272](D272-the-offer-to-open-apps-again-is-a-notification.md) | The offer to open the apps again is a notification | decided | 2026-12-28 |
+| [D273](D273-a-refused-value-says-why-beside-its-field.md) | A refused value has a red border, and says why in a bubble while the field has the keyboard | decided | 2026-12-28 |
+| [D274](D274-the-segmented-controls-selection-moves.md) | The selection of a segmented control moves to the chosen segment | decided | 2026-12-28 |
+| [D275](D275-a-table-row-that-holds-rows-opens-by-its-chevron.md) | A table's row that holds rows opens by its chevron, and its rows are indented | decided | 2026-12-28 |
+| [D276](D276-apps-menus-go-one-common-way.md) | Our apps give their menus to the desktop the way Qt apps do, and no app reads another's | decided | 2026-12-28 |
+| [D277](D277-command-works-in-other-makers-apps.md) | With Command chosen, apps of other makers get it too, and a new computer starts by its keyboard | decided | 2026-12-28 |
+| [D278](D278-one-set-of-spaces.md) | One set of spaces for the framework and the apps, with a recipe for each kind of place | decided | 2026-12-28 |

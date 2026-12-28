@@ -5,9 +5,8 @@ status: in-progress
 owner: t451-window-align
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T18:22Z
-blocked: waiting for the owner's answer
-waiting: the owner
+updated: 2026-12-28T13:06Z
+preview: canvas kit/t614-notch-title: Desktop: a new song's title under the notch, three speeds
 ---
 
 ## Goal
@@ -37,6 +36,34 @@ I recommend 0.3 s: it is our standard motion for a change of size, and the panel
 
 Lean: 1
 
+## Answer
+
+- 2026-12-26T09:45Z wrote: Show me what you're talking about in a preview.
+
+## Thread
+
+- 2026-12-26T09:47Z agent, state: making a small preview: the three speeds one above the other, playing by themselves
+- 2026-12-26T09:49Z agent, state: the preview is made; checking that it plays before I say so, a few minutes
+- 2026-12-26T09:53Z agent, iteration 1: Press Open Preview: the three speeds are one above the other, and the same song changes on all three at once.
+  - what it is: on a laptop with a notch, when the song changes, the black under the notch grows for 3 seconds to show the new title, then goes back up
+  - the question is only how fast the black grows and goes back: 0.15 s as today, 0.3 s (our standard for a change of size, what I recommend) or 0.5 s
+  - it plays by itself every 5 seconds; choose "When I press" to play it with Next Song instead
+  - your turn: which of the three, or another time to try
+- 2026-12-27T01:52Z owner: Can you add a slider so that I can see a specific frame of the animation?
+- 2026-12-27T01:52Z agent, state: seen
+- 2026-12-27T01:53Z agent, state: working on it: a slider that holds all three at the same moment
+- 2026-12-27T01:56Z agent, state: the slider is made; checking that its frames match the real animation, a few minutes
+- 2026-12-27T02:00Z agent, state: growing matches the real animation; one move on the way back does not yet, fixing it
+- 2026-12-27T02:08Z agent, iteration 2: There is a slider now: move it, and all three stop at the same frame.
+  - Growing or Going back chooses the way; each step is one frame of a 120 Hz screen, and its time is beside it
+  - By itself or When I press plays it again
+  - I compared its frames with pictures of the real animation, both ways: they match
+  - a correction: I told you the now-playing panel beside the notch opens in the same time as 0.3 s. It is written to take 0.3 s, but a fault makes it take 0.15 s, so 0.15 s is what you saw and judged
+  - your turn, two answers: which speed for the black (I still recommend 0.3 s, our standard for a change of size)? And should the panel take 0.3 s like the black, or stay as you saw it? I would give both the same time; I can put the panel in this preview at both speeds if you want to see it first
+- 2026-12-28T09:58Z owner: The animation isn't really correct. Just like with the now playing card, the content should come down as it blurs.
+  - And the content inside the pill should also come down with it.
+- 2026-12-28T12:56Z agent, state: working on it: the title and what is in the pill come down with the black as the blur clears, like the now playing card
+
 ## Done when
 
 - [x] The rule written and held by a test in both resolvers
@@ -57,3 +84,39 @@ Lean: 1
 - 2026-12-23T17:56Z asked: In the now playing prototype around the notch, the title of a new song opens out of the black for a moment. How fast should the black grow? Today it takes 0.15 s. It was written to take 0.5 s, and a fault in our styles hid that. The fault is repaired, and I kept 0.15 s so that nothing you have seen changes unasked. I recommend 0.3 s: it is our standard motion for a change of size, and the panel beside it opens in the same time. (1: 0.3 s, the standard motion for a change of size; 2: 0.15 s, as today; 3: 0.5 s, as it was first written; 4: Show me the three side by side first)
 - 2026-12-23T18:22Z checked: The rule written and held by a test in both resolvers
 - 2026-12-23T18:22Z checked: Every place that writes the pair listed with its motion before and after; nothing the owner judged changes unseen
+- 2026-12-26T09:45Z answered: Show me what you're talking about in a preview.
+- 2026-12-26T09:47Z The owner asks to see it: a design round on kit/t614-notch-title, a canvas entry with the three speeds playing the same change of song at once
+- 2026-12-26T09:49Z preview: canvas kit/t614-notch-title: Desktop: a new song's title under the notch, three speeds
+- 2026-12-26T09:49Z The preview is on kit/t614-notch-title at a87c4eb13: one entry, the three speeds one above the other, the same song changing on all three
+  - types clean, drawn off screen in light and dark
+  - a hosted run (gh-51930508972) plays it and reads the three frame by frame before it is posted
+- 2026-12-26T09:53Z The preview plays as meant, read frame by frame in a headless canvas (gh-51930508972), and is posted to the owner as iteration 1
+  - 0.15 s: 90% of the way after 99 ms, at rest after 211 ms
+  - 0.5 s: 90% after 323 ms, at rest after 709 ms
+  - 0.3 s: between the two; only its end was timed cleanly, 211 to 241 ms from 90% to rest, as a 0.3 s spring gives
+  - "When I press" stops it changing by itself, and Next Song plays one change
+  - the branch is for choosing only: the speed that is chosen replaces the $pace variants, then the checks and a run
+- 2026-12-27T01:53Z The owner, 2026-12-27, in the thread: "Can you add a slider so that I can see a specific frame of the animation?" Being added to the entry
+- 2026-12-27T01:56Z The slider is on the branch at 2ada0ce36: a step is a frame of a 120 Hz screen, up to 0.75 s, growing or going back, all three speeds at the same moment
+  - the renderer cannot stop a motion half-way, so each part is drawn where its own spring or curve puts it
+  - gh-52041089605 compares it with real frames caught mid-motion before it is posted
+- 2026-12-27T02:00Z The held frames against real ones (gh-52041089605)
+  - growing: every part within 0.02 points of the real motion
+  - going back: the artwork and the level beside the notch are already up in the bar where the held frame has them about 6 points lower; being measured (their move is a timed curve, the rest are springs)
+- 2026-12-27T02:05Z Found while checking the slider: the now-playing panel beside a notch opens in 0.15 s, not in the 0.3 s it is written to take (gh-52041511946: the curve is right, the fitted time 148 ms, both ways)
+  - its style (nowPlayingMover.tsx) has the time in one variant and the curve in another; each is worked out against the base alone, so the curve's carries the 0.15 s of the base's transition and overwrites the 0.3 s
+  - it was already so on 2026-12-21, when the owner judged that panel; the entry's switch for 0.2, 0.3 and 0.4 s has done nothing for the eased curves
+  - of 327 styles with variants read, this is the only one; the menu bar's own overlay is on a spring and is not touched
+  - the question of 2026-12-23 said the panel opens in the same time as 0.3 s: not true as it plays; corrected with the next iteration
+  - not repaired here: the owner judged what they saw; reported to the coordinator
+- 2026-12-27T02:08Z Iteration 2 posted: the slider, on the branch at a87b1ed99
+  - compared with the real motion in a headless canvas (gh-52041932799), both ways: sizes within 0.03 points, the title's fade the same, the artwork beside the notch within 0.01 points; seven real frames next to the held ones look the same
+  - not tried: dragging the slider by hand in the preview's window, which only the owner opens
+  - asked with it: whether the panel beside the notch takes 0.3 s or stays at 0.15 s, as it was judged (T1908 is the fault behind it)
+- 2026-12-28T12:56Z started
+- 2026-12-28T13:06Z The title comes down with the black, on the branch at e25e7d057; main is merged in, and the preview needs no new native module (main's fits)
+  - the pill's content hangs from the black's lower edge: 26 points down, as wide as the black at every moment, its blur of 6 points and its fade clearing on the black's own spring
+  - the bar's artwork and level come down 27 points into their places in the pill while they fade with a blur in 0.1 s; before, they stopped after 8
+  - back the same way; the bar's own two show again near the end, as the card's do
+  - the notch is drawn solid: what passes behind it is not seen, as on the real one
+  - three hosted jobs compare it with the held frames before it is posted

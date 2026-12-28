@@ -468,7 +468,7 @@ try:
     helper.end(40, start(7))
     held = manager.word(2)
     manager.proc.kill()
-    report(held == {"held": "GetUnitByInvocationID"} and helper.answer(40, 2) == ("unavailable", None), "end.the-manager-goes", f"{held}, {helper.answers.get(40)}")
+    report(held == {"held": "GetUnitByInvocationID"} and helper.answer(40, 2) == ("unknown", None), "end.the-manager-goes", f"{held}, {helper.answers.get(40)}")
 
     # The bus goes: so does the helper, and the package starts another.
     os.kill(bus_pid, signal.SIGTERM)

@@ -11,6 +11,9 @@
 # simply misses and is rebuilt.
 #
 #   os/tools/own-cache export OUTDIR ARCH ELEMENT... [-- extra bst options]
+#       OUTDIR.whole exists afterwards only when every ELEMENT was copied
+#       whole: an entry is saved under its exact name only then.
+#   os/tools/own-cache self-test                      (no BuildStream, no podman)
 #   os/tools/own-cache import INDIR
 #   os/tools/own-cache export-keys OUTDIR KEYS_FILE   (any project's artifacts,
 #                                                     by strong key)
@@ -20,6 +23,36 @@ set -euo pipefail
 here="$(cd "$(dirname "$0")" && pwd)"
 repo="$(dirname "$(dirname "${here}")")"
 BST_CACHE="${BST_CACHE:-${repo}/build/bst-cache}"
+
+self_test() {
+  local tmp bad=0
+  tmp="$(mktemp -d)"; trap 'rm -rf "${tmp}"' RETURN
+  mkdir -p "${tmp}/tools" "${tmp}/bin" "${tmp}/cache"
+  cp "${here}/own-cache" "${tmp}/tools/"
+  # A bst that holds STUB_CACHED of the two elements, and a copier that ends
+  # with STUB_COPY.
+  cat > "${tmp}/tools/bst" <<'STUB'
+#!/bin/sh
+# registry.example/bst2@sha256:00
+for i in $(seq 1 "${STUB_CACHED}"); do echo "cached key$i e$i.bst"; done
+STUB
+  printf '#!/bin/sh\nexit "${STUB_COPY}"\n' > "${tmp}/bin/podman"
+  chmod +x "${tmp}/tools/bst" "${tmp}/bin/podman"
+  one() { # one WHAT CACHED COPY STATUS WHOLE
+    local rc=0 whole=no
+    STUB_CACHED="$2" STUB_COPY="$3" PATH="${tmp}/bin:${PATH}" BST_CACHE="${tmp}/cache" \
+      "${tmp}/tools/own-cache" export "${tmp}/out" x86_64 e1.bst e2.bst >/dev/null || rc=$?
+    [ -e "${tmp}/out.whole" ] && whole=yes
+    if [ "${rc} ${whole}" = "$4 $5" ]; then echo "ok   $1"; else echo "FAIL $1: status ${rc}, whole ${whole}"; bad=1; fi
+  }
+  one "all cached and copied: whole" 2 0 0 yes
+  one "one not cached: not whole" 1 0 0 no
+  one "one left out by the copy: not whole, and no failure" 2 3 0 no
+  one "a copy that fails fails" 2 1 1 no
+  if [ "${bad}" = 0 ]; then echo "self-test: all passed"; else echo "self-test: FAILED"; return 1; fi
+}
+
+if [ "${1:-}" = self-test ]; then self_test; exit; fi
 cmd="$1"; dir="$2"; shift 2
 
 case "${cmd}" in
@@ -42,15 +75,21 @@ export)
     elements+=("$1"); shift
   done
   # The strong keys of the elements as they are now.
-  "${here}/bst" --option arch "${arch}" "${extra[@]}" show --deps none \
+  "${here}/bst" --option arch "${arch}" ${extra[@]+"${extra[@]}"} show --deps none \
     --format '%{state} %{full-key} %{name}' "${elements[@]}" \
     | awk '$1 == "cached" { print $2 }' > "${BST_CACHE}/own-cache-keys"
   echo "own-cache: $(wc -l < "${BST_CACHE}/own-cache-keys") of ${#elements[@]} elements cached locally"
-  rm -rf "${dir}"; mkdir -p "${dir}"
+  rm -rf "${dir}" "${dir}.whole"; mkdir -p "${dir}"
   image="$(grep -o 'registry[^}"]*@sha256:[0-9a-f]*' "${here}/bst" | head -1)"
+  rc=0
   podman run --rm -v "${BST_CACHE}:/cache" -v "$(realpath "${dir}"):/out" \
     -v "${here}/own-cache.py:/own-cache.py:ro" "${image}" \
-    python3 /own-cache.py /cache/buildstream /out/buildstream /cache/own-cache-keys
+    python3 /own-cache.py /cache/buildstream /out/buildstream /cache/own-cache-keys || rc=$?
+  # 3: something asked for was left out (own-cache.py).
+  [ "${rc}" = 0 ] || [ "${rc}" = 3 ] || exit "${rc}"
+  if [ "${rc}" = 0 ] && [ "$(grep -c . "${BST_CACHE}/own-cache-keys" || true)" -eq "${#elements[@]}" ]; then
+    : > "${dir}.whole"
+  fi
   ;;
 export-keys)
   # Artifacts given by strong key, of any project (ours or freedesktop-sdk's).
@@ -59,7 +98,7 @@ export-keys)
   image="$(grep -o 'registry[^}"]*@sha256:[0-9a-f]*' "${here}/bst" | head -1)"
   podman run --rm -v "${BST_CACHE}:/cache" -v "$(realpath "${dir}"):/out" -v "${keys}:/keys:ro" \
     -v "${here}/own-cache.py:/own-cache.py:ro" "${image}" \
-    python3 /own-cache.py /cache/buildstream /out/buildstream /keys
+    python3 /own-cache.py /cache/buildstream /out/buildstream /keys || [ $? = 3 ]
   ;;
 *) echo "usage: own-cache export|export-keys|import ..." >&2; exit 2 ;;
 esac

@@ -108,7 +108,7 @@ const ButtonFrame = tiwi.view`
 `;
 
 const Label = tiwi.text`
-  truncate
+  truncate-fade
 `;
 
 //
@@ -119,13 +119,13 @@ const Label = tiwi.text`
 export const Button: FC<ButtonProps> = props => {
   const {
     variant, size, isPill, icon, isIconFilled, label, isBare, isDisabled, isDefault, isCancel, isOpen, popup, shortcut, forceState,
-    testID, children, onPress, onTrack,
+    testID, children, onPress, onTrack, isDestructive,
   } = props;
   const joined = useContext(JoinedContext);
   const isOnMaterial = useOnMaterial();
   const m = useMetrics(useControlSize(size ?? joined?.size));
   const press: PressableInput = {
-    isDisabled, isDefault, isCancel, isOpen, popup, shortcut, forceState, testID, onPress, onTrack,
+    isDisabled, isDefault, isCancel, isDestructive, isOpen, popup, shortcut, forceState, testID, onPress, onTrack, hasPressHold: true,
     label: label ?? (typeof children === "string" || isMsg(children) ? children : undefined),
   };
   const host = usePressable(press);

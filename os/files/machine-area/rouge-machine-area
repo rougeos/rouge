@@ -4,10 +4,7 @@
 # every boot with a key only this machine's keeper of secrets can give (its
 # TPM). It holds shared/ (shared config, empty for now) and accounts/, the
 # account service's records (the account cards, spec 26), made by the
-# service. With the homed variant (ROUGE_AREA_HOMED_CARDS=1, set by
-# rouge/accounts-homed.bst) it holds cards/ instead, homed's machine-side
-# records and blob directories, bind-mounted where homed keeps them before
-# homed starts. /var is in memory on this image, so without the area every
+# service. /var is in memory on this image, so without the area every
 # account would be forgotten at reboot.
 #
 #   rouge-machine-area start | stop
@@ -68,8 +65,7 @@
 # bound to our signed boot policy (any system booted on this machine can
 # compute the secret), the TPM is not talked to over an encrypted session,
 # there are no per-user keyslots (so a keeper that refuses leaves the area
-# closed and homed not started), and a machine without a keeper gets no
-# area.
+# closed), and a machine without a keeper gets no area.
 set -eu
 # No core dumps (T362): this shell and cryptsetup hold the key that
 # machine-secret writes into a pipe, so a crash of either must leave no
@@ -479,21 +475,11 @@ start() {
     mount -o nodev,nosuid,noexec "/dev/mapper/${name}" "${area}"
     limit || warn "not every folder of the machine area has its limit (above)"
     mkdir -p "${area}/shared"
-    if [ "${ROUGE_AREA_HOMED_CARDS:-0}" = 1 ]; then
-        mkdir -p "${area}/cards/records" "${area}/cards/blobs"
-        chmod 0700 "${area}/cards" "${area}/cards/records" "${area}/cards/blobs"
-        mkdir -p /var/lib/systemd/home /var/cache/systemd/home
-        chmod 0700 /var/lib/systemd/home /var/cache/systemd/home
-        mount --bind "${area}/cards/records" /var/lib/systemd/home
-        mount --bind "${area}/cards/blobs" /var/cache/systemd/home
-    fi
     log "open: $(cryptsetup status "${name}" | awk '/ size:|loop:|device:/ {printf "%s ", $0}')"
 }
 
 stop() {
-    for m in /var/cache/systemd/home /var/lib/systemd/home "${area}"; do
-        mountpoint -q "$m" && umount "$m"
-    done
+    mountpoint -q "${area}" && umount "${area}"
     [ -e "/dev/mapper/${name}" ] && cryptsetup close "${name}"
     return 0
 }

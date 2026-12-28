@@ -1,0 +1,7 @@
+#!/bin/bash
+# Holds our copies of the kernel's structures and numbers (src/border/kernel_abi.rs) against the
+# kernel's public headers, as the system has them (Debian and Ubuntu: linux-libc-dev). They are for
+# programs, and what they say once does not change; the test needs those of Linux 6.6 or later.
+set -euo pipefail
+cd "$(dirname "$0")/.."
+cargo test --locked --test kernel_layout -- --ignored --nocapture

@@ -1,9 +1,10 @@
-# TEST IMAGE ONLY (spec 34; tasks T208, T1317): a signed-in user's graphical
-# session. rouge-session@.service opens the user's logind session through
-# our PAM service (rouge-signin, from rouge/accounts.bst) and runs the
-# compositor in it, ours (rouge/compositor.bst) by default, or anvil
-# (test/anvil.bst) when asked; rouge-session starts and ends it from a root
-# shell. The unit and its two hooks are meant for the product image (T074).
+# TEST IMAGE ONLY (spec 34; tasks T208, T1317, T1994): what a test session has
+# beside a person's (rouge/session.bst): it starts unlocked, with the control
+# socket; rouge-session starts and ends one from a root shell, with ours
+# (rouge/compositor.bst) by default or anvil (test/anvil.bst) when asked; the
+# sign-in screen comes only when asked for, and a start without a screen ends at
+# the text login.
+# License texts: none. Only our own files (MIT): that text is in the image with rouge/memory-guard.bst.
 kind: manual
 
 sources:
@@ -13,18 +14,14 @@ sources:
 build-depends:
 - freedesktop-sdk.bst:public-stacks/runtime-gnu.bst
 
-# chvt (kbd); setpriv and mountpoint (util-linux); pgrep (procps). The
-# desktop's compositor, which a session runs by default (T240, T301); anvil
-# with `rouge-session start USER --compositor anvil`.
+# procps: pgrep (rouge-session).
 depends:
 - freedesktop-sdk.bst:public-stacks/runtime-minimal.bst
-- freedesktop-sdk.bst:components/kbd.bst
 - freedesktop-sdk.bst:components/procps.bst
-- freedesktop-sdk.bst:components/systemd.bst
 - freedesktop-sdk.bst:components/util-linux-full.bst
 - freedesktop-sdk.bst:components/python3.bst
+- rouge/session.bst
 - test/anvil.bst
-- rouge/compositor.bst
 
 variables:
   strip-binaries: ''
@@ -33,12 +30,10 @@ variables:
 config:
   install-commands:
   - install -Dm755 rouge-session "%{install-root}%{bindir}/rouge-session"
-  - install -Dm755 session-up "%{install-root}%{sessiondir}/session-up"
-  - install -Dm755 session-down "%{install-root}%{sessiondir}/session-down"
   - install -Dm755 compositor "%{install-root}%{sessiondir}/compositor"
-  - install -Dm755 compositor-stopped "%{install-root}%{sessiondir}/compositor-stopped"
-  - install -Dm644 graphical-session.target.conf "%{install-root}%{indep-libdir}/systemd/user/graphical-session.target.d/50-rouge-compositor.conf"
-  - install -Dm644 rouge-session@.service "%{install-root}%{indep-libdir}/systemd/system/rouge-session@.service"
-  - install -Dm644 rouge-session-front.service "%{install-root}%{indep-libdir}/systemd/system/rouge-session-front.service"
-  - install -Dm644 rouge-graphical.target "%{install-root}%{indep-libdir}/systemd/user/rouge-graphical.target"
-  - install -Dm644 50-rouge-session.conf "%{install-root}%{indep-libdir}/systemd/logind.conf.d/50-rouge-session.conf"
+  - install -Dm644 40-rouge-test-open.conf "%{install-root}%{indep-libdir}/systemd/system/rouge-session@.service.d/40-rouge-test-open.conf"
+  - install -Dm644 51-rouge-test-screen.conf "%{install-root}%{indep-libdir}/systemd/system/getty@tty1.service.d/51-rouge-test-screen.conf"
+  # Two marks rouge-screen reads: the sign-in screen only where asked for, and
+  # the text login kept where no screen comes (T1540), the tests' way in.
+  - install -Dm644 /dev/null "%{install-root}%{libexecdir}/rouge/session/greeter-only-when-asked"
+  - install -Dm644 /dev/null "%{install-root}%{libexecdir}/rouge/session/keeps-text-login"

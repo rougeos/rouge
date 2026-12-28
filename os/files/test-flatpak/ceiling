@@ -32,10 +32,60 @@ portal org.freedesktop.portal.NetworkMonitor
 # Given (D408): a media player is seen under the names its package declares.
 own org.mpris.MediaPlayer2.*
 
+# Given (D414): a second name for these apps, each tied to its app. A name that
+# begins with an app's own id needs no line. The first ones are the Firefox
+# family's, by which a second start hands over its link; then virt-manager and
+# BleachBit; then KDE's mail, calendar and news apps with their services. A name
+# that is the id of another app that is installed is not given, line or no line.
+own-for io.gitlab.librewolf-community io.gitlab.firefox.*
+own-for io.gitlab.librewolf-community io.gitlab.librewolf.*
+own-for app.zen_browser.zen org.mozilla.zen.*
+own-for org.zotero.Zotero org.mozilla.zotero.*
+own-for net.waterfox.waterfox org.mozilla.waterfox.*
+own-for eu.betterbird.Betterbird org.mozilla.betterbird.*
+own-for one.ablaze.floorp org.mozilla.floorp.*
+own-for org.garudalinux.firedragon org.mozilla.firedragon.*
+own-for com.humatarayici.od org.mozilla.huma.*
+own-for org.virt_manager.virt-manager org.virt-manager.virt-manager
+own-for org.bleachbit.BleachBit org.gnome.Bleachbit
+own-for org.kde.merkuro org.freedesktop.Akonadi
+own-for org.kde.merkuro org.freedesktop.Akonadi.*
+own-for org.kde.merkuro org.kde.accountwizard
+own-for org.kde.merkuro org.kde.akonadiconsole.*
+own-for org.kde.merkuro org.kde.kalendarac
+own-for org.kde.merkuro org.kde.pim.*
+own-for org.kde.merkuro org.kde.pimsettingexporter
+own-for org.kde.merkuro org.kde.sieveeditor
+own-for org.kde.kontact org.freedesktop.Akonadi
+own-for org.kde.kontact org.freedesktop.Akonadi.*
+own-for org.kde.kontact org.kde.accountwizard
+own-for org.kde.kontact org.kde.akonadiconsole.*
+own-for org.kde.kontact org.kde.akregator
+own-for org.kde.kontact org.kde.kaddressbook
+own-for org.kde.kontact org.kde.kalarm
+own-for org.kde.kontact org.kde.kalendarac
+own-for org.kde.kontact org.kde.kioexec.*
+own-for org.kde.kontact org.kde.kmail
+own-for org.kde.kontact org.kde.kmail2
+own-for org.kde.kontact org.kde.korgac
+own-for org.kde.kontact org.kde.korganizer
+own-for org.kde.kontact org.kde.pim.*
+own-for org.kde.kontact org.kde.pimsettingexporter
+own-for org.kde.kontact org.kde.sieveeditor
+own-for org.kde.akregator org.freedesktop.Akonadi
+own-for org.kde.akregator org.freedesktop.Akonadi.*
+own-for org.kde.akregator org.kde.accountwizard
+own-for org.kde.akregator org.kde.kaddressbook
+own-for org.kde.akregator org.kde.pim.*
+own-for org.kde.akregator org.kde.pimsettingsexporter
+
 # Given (T761, T1188): the account's two GTK style files, to read, so that
 # GTK apps draw at the system's text size. The files, never their folders.
 filesystem xdg-config/gtk-4.0/gtk.css:ro
 filesystem xdg-config/gtk-3.0/gtk.css:ro
+
+# Given (D196): a secret of the app's own, to lock what it keeps in its folder.
+portal org.freedesktop.portal.Secret
 
 #yes
 filesystem ~/user
@@ -47,7 +97,6 @@ talk com.canonical.AppMenu.Registrar
 talk org.kde.StatusNotifierWatcher
 talk org.freedesktop.ScreenSaver
 talk org.freedesktop.FileManager1
-portal org.freedesktop.portal.Secret
 portal org.freedesktop.portal.Settings
 portal org.freedesktop.portal.Trash
 portal org.freedesktop.portal.OpenURI

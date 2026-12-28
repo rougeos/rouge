@@ -1,12 +1,11 @@
 ---
 id: T204
 title: Desktop: an app grid launcher, candidates to choose from
-status: in-progress
+status: done
 owner: app grid agent
 area: kit
 created: 2026-12-18
-updated: 2026-12-22T02:06Z
-blocked: the coordinator: no agent is at work on it. The app grid became part of the combined launcher (see T143); kept until that is built
+updated: 2026-12-27T21:33Z
 ---
 
 ## Goal
@@ -57,7 +56,7 @@ which key opens it.
 - [x] A written comparison of how the main systems do it, in kit/design, with what each gets right and wrong and what the candidates take from them
 - [x] Candidates in the canvas under Prototypes / Desktop, over the desktop prototype, with made-up apps (a few, about 40, about 150): at least a full-screen grid, a panel from the dock, and an overview where the grid and the search field are one surface;
   - folders or groups shown; light and dark; one inbox question for the owner
-- [ ] The chosen design built as a shell piece in the desktop prototype, opened and left by the keyboard and the pointer; what it needs from the base system listed for the OS coordinator
+- [x] The chosen design built as a shell piece in the desktop prototype, opened and left by the keyboard and the pointer; what it needs from the base system listed for the OS coordinator
 
 ## Log
 
@@ -110,3 +109,9 @@ which key opens it.
 - 2026-12-19T00:13Z The owner's choice (D99): one launcher, the panel over the dock with the quick launcher's search.
   - Open in D99: selection on open, recent or pinned apps, the key, sizes on other screens, folders and arranging. Built as a piece of the shell after brick 3 of specs/kit-plan.md.
 - 2026-12-22T02:06Z blocked: the coordinator: no agent is at work on it. The app grid became part of the combined launcher (see T143); kept until that is built
+- 2026-12-27T21:33Z checked: The chosen design built as a shell piece in the desktop prototype, opened and left by the keyboard and the pointer; what it needs from the base system listed for the OS coordinator
+- 2026-12-27T21:33Z done
+
+## Result
+
+The owner chose the combined launcher, and it is a piece of the desktop: opened and left by the key and the pointer, over the installed apps (T972).

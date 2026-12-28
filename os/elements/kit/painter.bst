@@ -4,7 +4,8 @@
 # controls, the title, the corners). TEST and dev images only:
 # os/files/product-absent names this element.
 #
-#   /usr/lib/rouge/apps/painter/           package.json (its declaration) and dist/app.mjs
+#   /usr/lib/rouge/apps/painter/           package.json (its declaration), dist/app.mjs and its
+#                                          translations, dist/app.locales/
 #   /usr/share/rouge/shell.d/painter.shell the compositor starts it, first (order 5)
 #
 # Built like kit/launcher.bst and from the same commit (and so the module's):
@@ -12,13 +13,14 @@
 # needs a Vulkan device (lavapipe in a VM is enough) and the design fonts,
 # which kit/node-host.bst installs. If it ends, the compositor draws its own
 # stand-in frame; three ends in 60 seconds stop it.
+# License texts: none. Our app; the framework's npm packages its bundle holds have their texts from kit/launcher.bst, which it needs.
 kind: manual
 
 sources:
 - kind: git_repo
   url: github:rougeos/rouge.git
   track: main
-  ref: 013dce3f2bf62142ca5662c84077fad779c739a7
+  ref: 1df86d3c08c873a0e3988f008cd67ac7fa64cc4a
 - kind: local
   path: files/kit-launcher
   directory: os-launcher
@@ -75,4 +77,5 @@ config:
   install-commands:
   - install -Dm644 kit/apps/shell-painter/package.json "%{install-root}%{appsdir}/painter/package.json"
   - install -Dm644 kit/apps/shell-painter/dist/app.mjs "%{install-root}%{appsdir}/painter/dist/app.mjs"
+  - install -Dm644 -t "%{install-root}%{appsdir}/painter/dist/app.locales" kit/apps/shell-painter/dist/app.locales/*.json
   - install -Dm644 painter.shell "%{install-root}%{datadir}/rouge/shell.d/painter.shell"

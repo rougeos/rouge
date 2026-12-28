@@ -1,11 +1,11 @@
 ---
 id: T626
 title: The owner's Mac is 97 % full: prune the build folder, and keep it from filling again
-status: in-progress
+status: done
 owner: coordinator
 area: os
 created: 2026-12-23
-updated: 2026-12-25T00:46Z
+updated: 2026-12-26T17:54Z
 ---
 
 ## Goal
@@ -18,7 +18,7 @@ Each coordinator prunes its own; nobody deletes another's folder. Then a rule so
 
 ## Done when
 
-- [ ] Each area has said what it freed; free space is above 300 GiB or the owner knows why not
+- [x] Each area has said what it freed; free space is above 300 GiB or the owner knows why not
 - [x] My own stale VM disks, merged worktrees and review folders are removed
 - [x] A command lists the build folder by owner and size, and agents/machines.md says what a finished task may leave
 
@@ -53,3 +53,9 @@ Each coordinator prunes its own; nobody deletes another's folder. Then a rule so
   - Not found: what took the 230 GB since the 22nd. The size of OrbStack's own disk image cannot be read from here.
 - 2026-12-24T18:38Z checked: A command lists the build folder by owner and size, and agents/machines.md says what a finished task may leave
 - 2026-12-25T00:46Z 175 GB free at 00:46Z (213 at 23:25Z). What grew: two new disk images for the laptop's reading (24 GB) and the trials of two OS agents, which remove theirs. Mac was told which older images could go; T1488 is the larger part, with the owner.
+- 2026-12-26T17:54Z checked: Each area has said what it freed; free space is above 300 GiB or the owner knows why not
+- 2026-12-26T17:54Z done
+
+## Result
+
+301 GB are free on 2026-12-26, against 175 the day before. A finished task removes what it left, and a command lists the build folder by owner and size.

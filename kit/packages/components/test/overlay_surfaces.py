@@ -41,8 +41,23 @@ What it reports, for each path:
   trigger, which moved;
 - `os.surface.exit`: a menu closed with Escape is shown leaving by the compositor (T769: a picture
   made, its `leaving`); one whose choice takes away what it is on goes at once (none made);
-- `os.surface.sandboxed`: in an app that came through a sandbox, which our compositor offers no exit,
-  a menu goes at once, and the next one opens and picks;
+- `os.<path>.field.*`: a popover with text fields opens and the app goes on (T2043). Its first
+  field takes a letter typed as soon as it is shown (`first-letter`), every letter typed while a
+  second field arrives (`steady`) and a dead key with its letter (`composed`). A press moves the
+  focus to that second field, a secure one, where it stays through twenty letters (`secret`), shown
+  to no reader or log (`secret-kept`); a press moves it on to a field in a row of what scrolls
+  (`row`) and Tab to the next (`tab`). Escape closes it with a field focused
+  (`closed`), and a popover with a field opens out of one that closes (`from-leaving`). The app is
+  told each popup's first focus once, and no loss before it (`told-once`, `told-inner`,
+  `told-buttons` where it is a button, `told-listed` where it is a list). Two fields that ask for
+  nothing take the popover's own focus and Tab's (`plain`), the window's field keeps its own
+  (`window`), a field in a row of a virtualised list takes what is typed (`virtual-row`). Focus the
+  app asks for goes where it asked (`asked`), as the popover opens too (`asked-opening`), and to
+  the first control of a part of it (`focus-first`); asked of one that closes it moves nothing
+  (`asked-gone`); and a field that asks by itself takes it as it arrives in place of the focused one
+  (`arrived`). In a surface of its own the popover with a field is drawn within a frame of one without (`open-soon`);
+- `os.surface.sandboxed`: in an app that came through a sandbox a menu is shown leaving too (D244),
+  and the next one opens and picks;
 - `os.<path>.closing`: the window closed with the menu open: the app ends cleanly;
 - `os.surface.tree`: with the menu open in its popup, each of its items is in the window's tree once,
   in the window's points, where the pointer finds it;
@@ -92,12 +107,16 @@ MENUS_BUNDLE = os.path.join(HERE, "app", "dist", "menus.mjs")
 OUT = os.path.join(KIT, "tests", "results", "overlay-surfaces")
 SCREEN = (1200, 800)
 WINDOW = "360x240"
+FIELD_WINDOW = "360x520"
 # As a part of the behaviour checks (parts/470-overlay-surfaces.sh): the checks' painter, fewer
 # tries, and what the build or main does not have yet is UNJUDGED, not FAIL.
 PART = os.environ.get("OS_PART") == "1"
 TRIES = int(os.environ.get("OS_TRIES", "5" if PART else "20"))
 PAINTER = os.environ.get("OS_PAINTER", "cpu" if PART else "gpu")
 ESC, ENTER, LEFT, RIGHT, DOWN, KEY_C = 1, 28, 105, 106, 108, 46
+TAB = 15
+# A press of this key is one letter of the field check's secret.
+SECRET_KEYS = "b" * 20
 MENU = "edge-menu"
 CONTEXT = "edge-context-menu"
 FOCUSED = 12  # AT-SPI's state of that name
@@ -136,13 +155,13 @@ def readout(a, id):
     return json.dumps(n)[:120]
 
 
-def session(work, surfaces, purpose="", bundle=BUNDLE, size=WINDOW, sandbox=None):
+def session(work, surfaces, purpose="", bundle=BUNDLE, size=WINDOW, sandbox=None, extra=None, keyboard=None):
     """Our compositor, and the app in it with the menu's path chosen. `sandbox`: the app comes through
     a socket of its own, as from a sandbox (headless-check.py, `Sandbox`)."""
     path = ("sandboxed" if sandbox else "surface" if surfaces else "window") + purpose
     rt = os.path.join(work, path)
     os.mkdir(rt, 0o700)
-    env = dict(os.environ, XDG_RUNTIME_DIR=rt, ROUGE_COMPOSITOR_TEST_INPUT="1")
+    env = dict(os.environ, XDG_RUNTIME_DIR=rt, ROUGE_COMPOSITOR_TEST_INPUT="1", **(keyboard or {}))
     env.pop("WAYLAND_DISPLAY", None)
     env.pop("NOTIFY_SOCKET", None)
     log_path = os.path.join(rt, "compositor.log")
@@ -153,7 +172,7 @@ def session(work, surfaces, purpose="", bundle=BUNDLE, size=WINDOW, sandbox=None
     if not wait_for(lambda: os.path.exists(ctl), 15):
         raise RuntimeError("compositor did not start: " + open(log_path, errors="replace").read()[-1500:])
     box = sandbox and sandbox(rt, "app", os.path.join(rt, path), engine="org.example.Sandbox", app="org.example.App", instance="1")
-    app_env = {"XDG_RUNTIME_DIR": rt, "WAYLAND_DISPLAY": box.path if box else path, "KIT_OVERLAY_TRACE": "1", "KIT_OVERLAY_SURFACES": "1" if surfaces else "0"}
+    app_env = {"XDG_RUNTIME_DIR": rt, "WAYLAND_DISPLAY": box.path if box else path, "KIT_OVERLAY_TRACE": "1", "KIT_OVERLAY_SURFACES": "1" if surfaces else "0", **(extra or {})}
     a = App(bundle=bundle, size=size, n=0, painter=PAINTER, cwd=KIT, env=app_env)
     a.surfaces, a.box = surfaces, box
     a.wait_first_frame(30)
@@ -222,6 +241,50 @@ def open_menu(a, ctl, w, again=True):
         return None, None
     f["t0"] = t0
     return float(f["wall"]) - t0, f
+
+
+def held_keys(a, ctl, w, path):
+    """A menu and a select opened by a press that stays held, in surfaces of their own, hear the keys: Escape closes them,
+    Down and Return choose. The release afterwards opens nothing again."""
+    for name, node, trigger, keys in (("menu-escape", MENU, "edge", (ESC,)), ("menu-pick", MENU, "edge", (DOWN, ENTER)),
+                                      ("select-escape", "edge-select-menu", "edge-select", (ESC,))):
+        b = find(a.tree(), trigger)["bounds"]
+        at = (w["x"] + b[0] + b[2] / 2, w["y"] + b[1] + b[3] / 2)
+        before = readout(a, "out-picked")
+        n = len(lines(a, "overlay-first-frame"))
+        ask(ctl, {"cmd": "test_button", "x": at[0], "y": at[1], "state": "press", "button": 272})
+        shown = bool(wait_for(lambda: len(lines(a, "overlay-first-frame")) > n if a.surfaces else is_open(a, node), 5, 0.005))
+        settle(a)
+        for code in keys:
+            key(ctl, code)
+        closed = bool(wait_for(lambda: not is_open(a, node), 2))
+        ask(ctl, {"cmd": "test_button", "x": at[0], "y": at[1], "state": "release", "button": 272})
+        settle(a)
+        stays = not is_open(a, node)
+        picked = readout(a, "out-picked")
+        check(f"os.{path}.held.{name}", shown and closed and stays and (ENTER not in keys or picked != before),
+              {"shown": shown, "closed": closed, "stays-closed": stays, "picked": [before, picked]})
+        close_all(a, ctl)
+
+
+def early_keys(a, ctl, w, path):
+    """Keys typed right after the press that opens a menu or a select, with no wait: they reach
+    the window, which has the keyboard until the popup's grab, and are the menu's all the same."""
+    for name, node, trigger, keys, want in (("menu-letter", MENU, "edge", (KEY_C, ENTER), "charlie"), ("menu-pick", MENU, "edge", (DOWN, ENTER), "alpha"),
+                                            ("menu-escape", MENU, "edge", (ESC,), None), ("select-escape", "edge-select-menu", "edge-select", (ESC,), None)):
+        b = find(a.tree(), trigger)["bounds"]
+        before = readout(a, "out-picked")
+        n = len(lines(a, "overlay-first-frame"))
+        click(ctl, w["x"] + b[0] + b[2] / 2, w["y"] + b[1] + b[3] / 2)
+        for code in keys:
+            key(ctl, code)
+        # Shown, or closed before it was.
+        wait_for(lambda: len(lines(a, "overlay-first-frame")) > n, 1, 0.005)
+        closed = bool(wait_for(lambda: not is_open(a, node), 2))
+        settle(a)
+        picked = readout(a, "out-picked")
+        check(f"os.{path}.early.{name}", closed and not is_open(a, node) and picked == (want or before), {"closed": closed, "picked": [before, picked]})
+        close_all(a, ctl)
 
 
 def steps(a, f):
@@ -794,6 +857,11 @@ def run(work, surfaces, offsets):
             else:
                 check(f"os.{path}.exit", shows == [("escape", True, 1), ("cut", True, 0)] and readout(a, "out-picked") == "cut",
                       {"closed, pictures made": shows, "picked": readout(a, "out-picked"), "compositor": ask(ctl, {"cmd": "leaving"}).get("leaving")})
+        # Keys while the press that opened a menu is still held, in its own surface (T1584).
+        if surfaces:
+            close_menu(a, ctl)
+            held_keys(a, ctl, w, path)
+            early_keys(a, ctl, w, path)
         open_menu(a, ctl, w)
 
         # The window closed with the menu open: the app ends, cleanly.
@@ -811,8 +879,8 @@ def run(work, surfaces, offsets):
 
 
 def sandboxed(work):
-    """A menu in a popup, in an app that our compositor offers no exit for one: it goes at once, and
-    the app goes on."""
+    """A menu in a popup, in an app that came through a sandbox: our compositor shows it leaving as
+    any other's, once, and the app goes on."""
     source = os.path.join(KIT, "..", "desktop", "compositor", "test", "headless-check.py")
     spec = importlib.util.spec_from_file_location("headless_check", source)
     helpers = importlib.util.module_from_spec(spec)
@@ -823,8 +891,8 @@ def sandboxed(work):
         ms, _ = open_menu(a, ctl, w)
         key(ctl, ESC)
         closed = bool(wait_for(lambda: not is_open(a), 3))
-        told = ask(ctl, {"cmd": "leaving"}).get("leaving")
         settle(a)
+        told = ask(ctl, {"cmd": "leaving"}).get("leaving")
         open_menu(a, ctl, w)
         key(ctl, DOWN)
         settle(a)
@@ -833,7 +901,7 @@ def sandboxed(work):
         if not told:
             print("UNJUDGED os.surface.sandboxed: the compositor has no exit for a popup", flush=True)
             return
-        check("os.surface.sandboxed", bool(w.get("sandbox")) and ms is not None and closed and picked and told["leaving"] == [] and told["stats"]["made"] == 0,
+        check("os.surface.sandboxed", bool(w.get("sandbox")) and ms is not None and closed and picked and told["stats"]["made"] == 1,
               {"sandbox": w.get("sandbox"), "opened": ms is not None, "closed": closed, "then picked": picked, "compositor": told, "log": lines(a, "kit:")[-3:]})
     finally:
         end(comp, log, log_path, a, "sandboxed")
@@ -972,6 +1040,222 @@ def read(work, surfaces):
         end(comp, log, log_path, a, path + "-read")
 
 
+ENTER = 28
+# A frame at 60 Hz: more than this over a popover without a field is a wait for a frame.
+ONE_FRAME_MS = 16.7
+
+
+def popover_fields(work, surfaces):
+    """A popover with text fields (APP_FIELD), on a layout with dead keys: each field takes what is
+    typed into it, from its first letter, through a change of the content, and composed."""
+    path = "surface" if surfaces else "window"
+    # A window tall enough for the popover drawn in it.
+    comp, log, log_path, ctl, a = session(work, surfaces, purpose="-field", extra={"APP_FIELD": "1"}, size=FIELD_WINDOW,
+                                          keyboard={"XKB_DEFAULT_LAYOUT": "us", "XKB_DEFAULT_VARIANT": "intl"})
+    try:
+        w = window(ctl)
+
+        def bounds(node):
+            return (find(a.tree(), node) or {}).get("bounds") if a.p.poll() is None else None
+
+        def press(node):
+            at = wait_for(lambda: bounds(node), 5, 0.05)
+            if at:
+                settle(a)
+                at = bounds(node)
+                click(ctl, w["x"] + at[0] + at[2] / 2, w["y"] + at[1] + at[3] / 2)
+                settle(a)
+            return at
+
+        def heard(want):
+            wait_for(lambda: a.p.poll() is None and readout(a, "out-typed") == want, 3)
+            return readout(a, "out-typed") if a.p.poll() is None else None
+
+        def said(name, want, **seen):
+            got = heard(want)
+            check(f"os.{path}.field.{name}", got == want, {"heard": got, "want": want, "app-ended": a.p.poll(), **seen})
+            return got == want
+
+        # The first letter, as soon as the popover's first frame is out: nothing is pressed in it,
+        # and nothing is waited for.
+        b = bounds("edge")
+        n = len(lines(a, "overlay-first-frame"))
+        click(ctl, w["x"] + b[0] + b[2] / 2, w["y"] + b[1] + b[3] / 2)
+        shown = bool(wait_for(lambda: len(lines(a, "overlay-first-frame")) > n, 5, 0.005))
+        key(ctl, 30)
+        said("first-letter", "a", shown=shown)
+        if a.p.poll() is not None:
+            return
+        # The app hears the first field take the focus once, and never lose it on the way.
+        settle(a)
+        told = readout(a, "out-told")
+        check(f"os.{path}.field.told-once", told == "+", {"told": told})
+        # Typed without a pause while the second field arrives and the content is laid out again.
+        before = bounds("field-late")
+        typed = readout(a, "out-typed")
+        for _ in range(60):
+            key(ctl, 30)
+            typed += "a"
+            time.sleep(0.05)
+        after = wait_for(lambda: bounds("field-late"), 5, 0.05)
+        got = heard(typed)
+        check(f"os.{path}.field.steady", before is None and after is not None and got == typed,
+              {"heard": got, "want": typed, "late_before": before, "late_after": after, "app-ended": a.p.poll()})
+        # A dead key and a letter: one composed character.
+        key(ctl, 40)
+        key(ctl, 18)
+        said("composed", typed + "\u00e9")
+        at = press("field-late")
+        for _ in SECRET_KEYS:
+            key(ctl, 48)
+        # Each letter gives the popup its element again: the focus stays where the press put it.
+        if said("secret", f"secret:{len(SECRET_KEYS)}:true", bounds=at):
+            node = json.dumps(find(a.tree(), "field-late"))
+            traced = [l for l in open(a.err_path, errors="replace") if SECRET_KEYS in l]
+            check(f"os.{path}.field.secret-kept", SECRET_KEYS not in node and not traced, {"in-tree": SECRET_KEYS in node, "lines": len(traced)})
+        at = press("field-row-1")
+        key(ctl, KEY_C)
+        said("row", "c", bounds=at)
+        key(ctl, TAB)
+        key(ctl, 48)
+        said("tab", "b")
+        # Focus the app asks for: what is typed goes to that field, and to no other.
+        press("focus-asked")
+        key(ctl, KEY_C)
+        got = wait_for(lambda: readout(a, "out-asked") == "some", 3)
+        check(f"os.{path}.field.asked", bool(got) and readout(a, "out-typed") == "b",
+              {"asked": readout(a, "out-asked"), "others": readout(a, "out-typed")})
+        # Closed with a field focused, and a popover with a field opened out of one that leaves
+        # as it opens.
+        key(ctl, ESC)
+        closed = bool(wait_for(lambda: bounds("field-first") is None, 3))
+        check(f"os.{path}.field.closed", closed and a.p.poll() is None, {"closed": closed, "app-ended": a.p.poll()})
+        press("outer")
+        had = wait_for(lambda: bounds("field-outer"), 5, 0.05)
+        press("open-inner")
+        inner = wait_for(lambda: bounds("field-inner"), 5, 0.05)
+        left = bool(wait_for(lambda: bounds("field-outer") is None, 3))
+        key(ctl, 30)
+        got = wait_for(lambda: a.p.poll() is None and readout(a, "out-inner") == "a", 3)
+        check(f"os.{path}.field.from-leaving", bool(had and inner and left and got),
+              {"outer": had, "inner": inner, "outer-left": left, "heard": bool(got), "app-ended": a.p.poll()})
+        told = readout(a, "out-inner-told")
+        check(f"os.{path}.field.told-inner", told == "+", {"told": told})
+        key(ctl, ESC)
+        wait_for(lambda: bounds("field-inner") is None, 3)
+        settle(a)
+        # Two fields that ask for nothing: the popover's own first focus, then Tab, each held
+        # through twenty letters.
+        def plain(want):
+            wait_for(lambda: a.p.poll() is None and readout(a, "out-plain") == want, 3)
+            return readout(a, "out-plain")
+
+        press("plain")
+        wait_for(lambda: bounds("field-two"), 5, 0.05)
+        settle(a)
+        got = []
+        for name in ("one", "two"):
+            for _ in SECRET_KEYS:
+                key(ctl, 48)
+            got.append(plain(f"{name}:{SECRET_KEYS}"))
+            key(ctl, TAB)
+        check(f"os.{path}.field.plain", got == [f"one:{SECRET_KEYS}", f"two:{SECRET_KEYS}"], {"heard": got, "app-ended": a.p.poll()})
+        key(ctl, ESC)
+        wait_for(lambda: bounds("field-two") is None, 3)
+        settle(a)
+        # A popover whose first focus is a button, and one whose is a list: told once each.
+        for name, inside in (("buttons", "in-buttons"), ("listed", "listed-list")):
+            press(name)
+            there = wait_for(lambda: bounds(inside), 5, 0.05)
+            settle(a)
+            told = readout(a, f"out-{name}-told") if a.p.poll() is None else None
+            check(f"os.{path}.field.told-{name}", bool(there) and told == "+", {"told": told, "app-ended": a.p.poll()})
+            if a.p.poll() is not None:
+                return
+            key(ctl, ESC)
+            wait_for(lambda: bounds(inside) is None, 3)
+            settle(a)
+        # A field in a row of a virtualised list, the row's own kept through twenty letters.
+        press("rowed")
+        wait_for(lambda: bounds("field-inrow-1"), 5, 0.05)
+        at = press("field-inrow-1")
+        for _ in SECRET_KEYS:
+            key(ctl, 48)
+        got = wait_for(lambda: a.p.poll() is None and readout(a, "out-rowed") == f"1:{SECRET_KEYS}", 3)
+        check(f"os.{path}.field.virtual-row", bool(got), {"heard": readout(a, "out-rowed") if a.p.poll() is None else None, "bounds": at, "app-ended": a.p.poll()})
+        key(ctl, ESC)
+        wait_for(lambda: bounds("field-inrow-1") is None, 3)
+        settle(a)
+        # The window's own field, through twenty redraws of the window and a popover opened and
+        # closed over it.
+        press("field-window")
+        for _ in SECRET_KEYS:
+            key(ctl, 48)
+        press("bare")
+        key(ctl, ESC)
+        settle(a)
+        press("field-window")
+        key(ctl, 48)
+        got = wait_for(lambda: readout(a, "out-window") == SECRET_KEYS + "b", 3)
+        check(f"os.{path}.field.window", bool(got), {"heard": readout(a, "out-window"), "app-ended": a.p.poll()})
+        # Asked by the app as the popover opens, over the field that asks by itself.
+        press("asking")
+        wait_for(lambda: bounds("asking-third"), 5, 0.05)
+        settle(a)
+        key(ctl, 48)
+        got = wait_for(lambda: a.p.poll() is None and readout(a, "out-early") == "some", 3)
+        check(f"os.{path}.field.asked-opening", bool(got) and readout(a, "out-asking") == "",
+              {"asked": bool(got), "others": readout(a, "out-asking") if a.p.poll() is None else None, "app-ended": a.p.poll()})
+        # The first control of a part of it, with an answer.
+        press("ask-third")
+        key(ctl, 48)
+        got = wait_for(lambda: a.p.poll() is None and readout(a, "out-asking") == "third:b", 3)
+        check(f"os.{path}.field.focus-first", bool(got) and readout(a, "out-found") == "true",
+              {"heard": readout(a, "out-asking"), "found": readout(a, "out-found"), "app-ended": a.p.poll()})
+        # Asked of a popover that closes with the same press: nothing moves, and the app goes on.
+        press("ask-closing")
+        gone = bool(wait_for(lambda: bounds("asking-first") is None, 3))
+        settle(a)
+        check(f"os.{path}.field.asked-gone", gone and a.p.poll() is None, {"gone": gone, "app-ended": a.p.poll()})
+        # A field that asks by itself and arrives in place of the one that had the focus.
+        press("arriving")
+        wait_for(lambda: bounds("before"), 5, 0.05)
+        settle(a)
+        key(ctl, ENTER)
+        there = wait_for(lambda: bounds("arrived"), 5, 0.05)
+        settle(a)
+        key(ctl, 48)
+        got = wait_for(lambda: a.p.poll() is None and readout(a, "out-arrived") == "arrived:b", 3)
+        check(f"os.{path}.field.arrived", bool(got), {"there": there, "heard": readout(a, "out-arrived") if a.p.poll() is None else None, "app-ended": a.p.poll()})
+        key(ctl, ESC)
+        wait_for(lambda: bounds("arrived") is None, 3)
+        settle(a)
+        # From the press to the popover's first frame, with a field (it waits for a poll) and without.
+        times = {}
+        for name, trigger, node in (("with-field", "edge", "field-first"), ("without", "bare", None)):
+            times[name] = []
+            for _ in range(TRIES):
+                b = bounds(trigger)
+                n = len(lines(a, "overlay-first-frame"))
+                t0 = time.time() * 1000
+                click(ctl, w["x"] + b[0] + b[2] / 2, w["y"] + b[1] + b[3] / 2)
+                if wait_for(lambda: len(lines(a, "overlay-first-frame")) > n, 5, 0.005):
+                    f = fields(lines(a, "overlay-first-frame")[n])
+                    if "wall" in f:
+                        times[name].append(round(float(f["wall"]) - t0, 1))
+                settle(a)
+                key(ctl, ESC)
+                settle(a)
+        print(f"MEASURE os.{path}.field.open: ms from the press to the first frame, with a field {times['with-field']}, without {times['without']}", flush=True)
+        # A popover with a field is there with the next frame, not with the window's next one.
+        if surfaces:
+            medians = [sorted(times[n])[len(times[n]) // 2] if times[n] else None for n in ("with-field", "without")]
+            check("os.surface.field.open-soon", None not in medians and medians[0] - medians[1] < ONE_FRAME_MS,
+                  {"with-field": medians[0], "without": medians[1], "app-ended": a.p.poll()})
+    finally:
+        end(comp, log, log_path, a, path + "-field")
+
+
 def main():
     if not os.access(COMPOSITOR, os.X_OK):
         print(f"UNJUDGED os: SKIPPED, no compositor at {os.path.relpath(COMPOSITOR, KIT)} (KIT_COMPOSITOR)", flush=True)
@@ -984,6 +1268,11 @@ def main():
                 results.append(run(work, surfaces, offsets))
             except Exception as e:  # one path failing still reports the other
                 check(f"os.{'surface' if surfaces else 'window'}.run", False, {"error": str(e)[:600]})
+        for surfaces in (False, True):
+            try:
+                popover_fields(work, surfaces)
+            except Exception as e:
+                check(f"os.{'surface' if surfaces else 'window'}.field.run", False, {"error": str(e)[:600]})
         if any(r["path"] == "surface" and "window" in r and r.get("press_to_frame_ms") for r in results):
             try:
                 sandboxed(work)

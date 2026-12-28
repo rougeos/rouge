@@ -6,7 +6,8 @@
 //! `..._FAULT` (the first frame with something over the window is handed on without it),
 //! `..._NO_ASK` (the app's way is open whoever is in front), `..._REFUSE=FILE` (with the file
 //! there, the next picture's commit fails, and it is removed) and `..._REMADE=FILE` (the same way,
-//! the advice is made anew, as at a session's return).
+//! the advice is made anew, as at a session's return). `..._SEE` is for test/screens-check.py: a
+//! line for each frame handed to a screen, with how much of it is not the lock cover's plain color.
 
 use std::{path::Path, time::Duration};
 
@@ -16,10 +17,25 @@ use smithay::{
     wayland::shell::wlr_layer::Layer,
 };
 
-use crate::state::Comp;
+use crate::{state::Comp, test_hooks::{self, Hook}};
 
-pub fn is_set(order: &str) -> bool {
-    std::env::var_os(format!("ROUGE_SCANOUT_CHECK_{order}")).is_some()
+pub fn is_set(order: Hook) -> bool {
+    test_hooks::var_os(order).is_some()
+}
+
+/// A frame for the screen `name`, as it is handed over: the part of its pixels, in a hundred,
+/// that are not the cover's color (the padlock and the field are a few), and whether "locked"
+/// is said then.
+pub fn seen(name: &str, said: bool, rgba: Result<Vec<u8>, String>) {
+    let cover = crate::lock::COLOR.map(|c| (c * 255.0).round() as u8);
+    match rgba {
+        Ok(rgba) => {
+            let (pixels, _) = rgba.as_chunks::<4>();
+            let other = pixels.iter().filter(|p| (0..3).any(|k| p[k].abs_diff(cover[k]) > 3)).count();
+            eprintln!("SEEN {name} other={} said={}", other * 100 / pixels.len().max(1), u8::from(said));
+        }
+        Err(e) => eprintln!("SEEN {name} unread: {e}"),
+    }
 }
 
 #[derive(Default)]
@@ -42,7 +58,7 @@ impl Check {
         let first = !self.over.is_empty() && !self.was_over;
         self.was_over = !self.over.is_empty();
         if first
-            && is_set("FAULT")
+            && is_set(Hook::ScanoutFault)
             && let Some(at) = elems.iter().position(|e| Some(e.id()) == self.root.as_ref())
         {
             eprintln!("the check's fault: {at} elements left out");
@@ -54,7 +70,7 @@ impl Check {
     pub fn queued(&mut self, direct: bool) -> bool {
         self.n += 1;
         let refuse = direct
-            && std::env::var_os("ROUGE_SCANOUT_CHECK_REFUSE").is_some_and(|f| Path::new(&f).exists() && std::fs::remove_file(f).is_ok());
+            && test_hooks::var_os(Hook::ScanoutRefuse).is_some_and(|f| Path::new(&f).exists() && std::fs::remove_file(f).is_ok());
         let how = if refuse { "refused" } else { "queued" };
         eprintln!("SCAN {how} n={} direct={} over={} commit={}", self.n, u8::from(direct), self.over.join("+"), self.commit);
         refuse
@@ -88,12 +104,12 @@ impl Comp {
             if PopupManager::popups_for_surface(root).any(|(p, _)| with_renderer_surface_state(p.wl_surface(), |s| s.buffer().is_some()).unwrap_or(false)) {
                 over.push("popup".to_string());
             }
-            if self.space.elements().next_back() != Some(&window) {
+            if self.windows_in_sight().next_back() != Some(&window) {
                 over.push("window".to_string());
             }
             commit = with_renderer_surface_state(root, |s| format!("{:?}", s.current_commit())).unwrap_or_default().replace(' ', "");
         }
-        if std::env::var_os("ROUGE_SCANOUT_CHECK_REMADE").is_some_and(|f| std::fs::remove_file(f).is_ok()) {
+        if test_hooks::var_os(Hook::ScanoutRemade).is_some_and(|f| std::fs::remove_file(f).is_ok()) {
             self.scanout.screen_changed();
         }
         self.scanout.check.over = over;

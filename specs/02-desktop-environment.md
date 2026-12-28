@@ -208,6 +208,18 @@ What keeps one part from harming the others:
 
 The design is [kit/docs/proposals/desktop-program.md](../kit/docs/proposals/desktop-program.md).
 
+### 2.8 What the desktop gives every app by itself
+
+An app starts with no permission ([D184](../decisions/D184-app-permissions-start-from-block-everything.md)), and the owner rules on each thing that every app gets. The first list is [D240](../decisions/D240-what-every-app-may-do-on-the-desktop.md). Ruled since then:
+
+- **What was copied:** only within five seconds of a key or a click in that app, the click that brings its window to the front included ([D247](../decisions/D247-an-app-gets-what-was-copied-only-after-a-press.md); being built, T781).
+- **Its dialogs** stay above its windows, and it may lend a window of its own to the system's Open and Save dialogs ([D246](../decisions/D246-every-app-may-say-a-window-is-a-dialog.md)).
+- **Its menus** may fade as they close; the desktop draws that ([D244](../decisions/D244-every-app-may-have-its-menus-fade.md)).
+- **Its windows** open where they were, always where they can be reached ([D245](../decisions/D245-a-window-opened-again-is-where-it-was.md)).
+- **Its windows open and close with the standard motion** ([D254](../decisions/D254-a-window-opens-and-closes-with-the-standard-motion.md), 2026-12-27, T1116): from 96% of the size and transparent in a quarter of a second, and back in a fifth. An app does nothing for it, and does not animate its own window then.
+
+The list the compositor goes by, one line for each protocol, is `desktop/compositor/src/globals.rs`.
+
 ## 3. UI toolkit for the shell and first-party apps
 
 ### 3.1 Why software rendering dominates the choice
@@ -337,6 +349,8 @@ The industry is converging on a hybrid:
 9. **Permissions.** By default an agent sees and drives only its own desktop. Reading or driving the user's desktop, or a window the user hands over, is a grant the user gives. The tree can contain secrets: password fields are marked as protected in AccessKit and their values are never served.
 
 ## 5. Virtual invisible desktops for agents
+
+The person's own apps, signed in, on a desktop of the agent's that nobody sees, are decided since 2026-12-27 ([D437](../decisions/D437-an-agent-uses-the-persons-apps-without-disturbing.md)). They are windows of the person's own compositor ([38](38-agents-use-apps.md), part e; T1927). What follows is about the other kind: the screen of an agent's closed environment, with empty copies of apps.
 
 ### 5.1 Two designs
 
@@ -1516,7 +1530,7 @@ The base is built from source on freedesktop-sdk (D18), so the desktop can link 
 
 - fontconfig and FreeType
 - Vulkan loader and Mesa Vulkan drivers, with lavapipe as the software fallback
-- Fonts covering Latin, Arabic, Hebrew, CJK, Devanagari, Thai and colour emoji (Noto was used)
+- Fonts covering Latin, Arabic, Hebrew, CJK, Devanagari, Thai and colour emoji (Noto was used; the emoji font is Noto 3D, D253)
 - AT-SPI (at-spi2-core) for screen readers and for bridging third-party apps
 - An input-method framework; the proofs used fcitx5 with its Chinese add-ons
 - SQLite, unless the framework bundles its own
@@ -1553,7 +1567,7 @@ Decisions D21 to D31 (2026-12-10) add work for the compositor and shell that the
 - The system is multi-user. The OS is verified but not encrypted; each user's folder is encrypted and unlocked by that user's password at our own sign-in screen, the only prompt after power-on.
 - The sign-in screen is ours: a compositor session that runs before any user's folder is unlocked. The proposed route is that it talks to systemd-homed directly.
 - It can read only the machine's shared store (D30), so its own settings, such as display layout, keyboard layout and language, must come from there or from defaults.
-- Fast user switching: more than one user session alive at once, with the display handed between them, and a lock screen per session.
+- Fast user switching: more than one user session alive at once, with the display handed between them, and a lock screen per session. It is in the first version (D252).
 - Accessibility must work at the sign-in screen before anyone has signed in: a screen-reader shortcut, large text and high contrast. Orca and a speech synthesizer are not in the base SDK (section 11).
 
 **Added by D106 and D111 to D114 (2026-12-11)**
@@ -1607,7 +1621,33 @@ pixman is its default on a software device, because this stage only copies buffe
 
 **The shell's processes (the coordinator's design, 2026-12-19; tasks T241 and T242).** The desktop's own pieces (background, menu bar, dock, overlays, notifications, the launcher) are apps built on our framework that draw layer-shell surfaces, each in a process separate from the compositor, so that a fault in one of them cannot take the compositor or the windows down. They are told apart from ordinary apps by how they connect, not by what they claim to be: the compositor starts each shell process itself, on a connection it creates and hands over as a descriptor, and offers layer-shell, and any later privileged protocol, on those connections only. No path exists that another process could open, and no process number, executable or name is checked. The compositor starts a shell process again when it dies, a few times a minute at most. This is a design of the desktop's coordinator, not a decision of the owner's; it follows the owner's principle that no single app can crash or take over the desktop (`specs/15-desktop-guarantees.md`).
 
-**Decided (2026-12-21, D207 and D210): notifications, and the menu bar's status items.** A notification's banner appears at the top end of the screen, under the status items. Notifications are kept in a column at the screen's end, on the menu bar's own black, opened from the clock: the rounded area of the desktop is cropped from its end edge to make room, and nothing in it moves. A notice's close control and its actions show only under the pointer or with the keyboard's focus in it, as buttons, never behind a menu; Escape, or a press anywhere on the desktop, closes the column, and that press reaches no app. The status items open their own menus, as on the classic Mac, and a Control Center behind one icon gathers tiles for Bluetooth, brightness, night light, Do Not Disturb and accessibility, with larger controls for the network, the sound and the battery; it is the quick controls at the top of the same column. The design: `kit/design/notifications.md` (sections 13 and 14) and `kit/design/status-items.md`; the records: [D207](../decisions/D207-notifications-top-end-and-a-column-on-black.md), [D210](../decisions/D210-status-items-classic-plus-a-control-center.md).
+**Decided (2026-12-21, D207 and D210): notifications, and the menu bar's status items.** A notification's banner appears at the top end of the screen, under the status items. Notifications are kept in a column at the screen's end, on the menu bar's own black, opened from the clock: the rounded area of the desktop is cropped from its end edge to make room, and nothing in it moves. The column is 392 pt wide, and each notice has a box of its own in it, laid out as its banner is. A notice's close control and its actions show in its corners, only under the pointer or with the keyboard's focus in it, as buttons, never behind a menu; Escape, or a press anywhere on the desktop, closes the column, and that press reaches no app. The status items open their own menus, as on the classic Mac, and a Control Center at the top of that column, opened by the clock and with no icon of its own (refined 2026-12-26), gathers tiles for Bluetooth, brightness, night light, Do Not Disturb and accessibility, with larger controls for the network, the sound and the battery. The column, its notices and the banners appear and leave on the standard motion, with a blur. The design: `kit/design/notifications.md` (section 15) and `kit/design/status-items.md`; the records: [D207](../decisions/D207-notifications-top-end-and-a-column-on-black.md), [D210](../decisions/D210-status-items-classic-plus-a-control-center.md).
+
+**Decided (2026-12-27, D256): how long a notification stays.** One that nobody clears goes by itself after a week. An app takes its own back when they no longer matter. One that was cleared can be found for a little longer, unless its app has taken it back; where and how long is not designed yet (T2072). The record: [D256](../decisions/D256-notifications-stay-a-week.md).
+
+**Decided (2026-12-27, D257): Command or Control.** The key for shortcuts is Command, as on a Mac, or Control, as on Windows: one choice of the person's for the whole desktop. Who chooses Command on a PC's keyboard uses the Windows key for it. The choice is built for our own apps (T1796). The record: [D257](../decisions/D257-command-or-control-for-shortcuts.md).
+
+**Decided (2026-12-28, D263): typing Chinese and Korean.** fcitx5 does it, a program of others that runs beside our compositor, if everything it shows can be drawn in our look. Simplified and Traditional Chinese can both be typed. Control-Space switches between typing methods, as does the key made for it on a Korean keyboard, and the menu bar shows the current one while there is more than one. The Chinese word list is the one that comes with fcitx5. It is being built (T1922). The record: [D263](../decisions/D263-chinese-and-korean-are-typed-with-fcitx5-in-our-look.md).
+
+**Decided (2026-12-28, D264): switching between apps and windows.** Command-Tab goes between the open apps, shown as a row of large icons with the name of the chosen one. Command with the key above Tab goes between the windows of the app in front. With Control as the key for shortcuts, Alt takes the place of Command, and both do the same. Nothing is built (T2208). The record: [D264](../decisions/D264-a-row-of-icons-switches-between-apps.md).
+
+**Decided (2026-12-28, D265): the desktop of somebody who is behind.** Its sound stops when somebody else comes to the front: music pauses, other sounds are silent. An administrator can sign that person out, with their own password. Nothing is built (T1939). The record: [D265](../decisions/D265-the-sound-of-a-desktop-behind-stops.md).
+
+**Decided (2026-12-28, D266): the menu at the bar's start, and how a session ends.** The mark at the far left opens the commands for the computer: About This Computer and Settings; Sleep, Restart and Shut Down; Lock Screen and Sign Out. Control-Escape opens it from anywhere. It asks only when something is unfinished, and before a session ends every window is closed as if by its close button, so that an app can ask about unsaved work. It is being built (T2200). The record: [D266](../decisions/D266-one-menu-holds-restart-and-the-windows-close-first.md).
+
+**Decided (2026-12-28, D267): a menu that turns something on or off starts with a switch.** The Wi-Fi menu begins with its name and a switch, and stays open when the switch is turned. Bluetooth's menu is made the same way. The record: [D267](../decisions/D267-a-menu-that-turns-something-off-starts-with-a-switch.md).
+
+**Decided (2026-12-28, D268): Bluetooth's menu.** It has a switch first and the paired devices below, where a press connects or disconnects. No row adds a device: pairing is only in Settings. Before the only keyboard stops working, the menu asks. The record: [D268](../decisions/D268-bluetooths-menu-connects-what-is-paired.md).
+
+**Decided (2026-12-28, D270): the look of the dock.** Icons of 48 points with 12 between them and on every side; it can hide by itself; the name over an icon is always the app's; a pinned folder opens as a card as wide as its files, two to four, or as a standard menu. A prototype, not built (T780). The record: [D270](../decisions/D270-the-docks-look.md).
+
+**Decided (2026-12-28, D271): the desktop's corners.** The area under the menu bar has rounded corners, 18 points with continuous curvature, on by default. Full screen is to have them too; until that is built (T1639) a window that fills the screen is whole. The lock's cover and the sign-in screen are drawn whole. The record: [D271](../decisions/D271-the-desktops-corners-are-rounded.md).
+
+**Decided (2026-12-28, D272): the offer to open the apps again.** When the apps did not come back by themselves (D242), a notification like any other offers them, with Open and Not Now. The record: [D272](../decisions/D272-the-offer-to-open-apps-again-is-a-notification.md).
+
+**Decided (2026-12-28, D276): how apps' menus reach the desktop.** By DBusMenu, for our apps and others; no protocol of our own. No app reads or presses another's menu, and a menu changes while its window is open. Designed, not built (T741). The record: [D276](../decisions/D276-apps-menus-go-one-common-way.md).
+
+**Decided (2026-12-28, D277): Command in other makers' apps.** A new computer starts by its keyboard and the setup asks nothing. With Command chosen, the desktop hands other apps the Control form, unless the app's package says that it follows the choice. Our Terminal always copies and pastes with Control-C (with a selection) and Control-V. No list of exceptions for now. The record: [D277](../decisions/D277-command-works-in-other-makers-apps.md).
 
 **How the compositor learns its shell pieces (the coordinator's design, 2026-12-19; task T253).** The first run of the background on our image started it with an argument written into the unit by hand (T242). Three ways were weighed: arguments in the unit (it works today, but changing the desktop's pieces means editing a unit); a folder of small declarations that the compositor reads; and the compositor reading each app's own declaration (which would tie the compositor to the framework's package format and make it look for installed apps). The design is the folder: one small file a piece (a name, the command, an order), installed under the image's `/usr/share` by the element that installs the piece and made at build time from the app's own declaration, so that a piece is still defined in one place; the machine's administrator can add, replace or remove a piece in `/etc` without touching the unit; nothing under the user's control is read, because an installed app may be granted the user's folder, and a declaration there would turn that app into a program with the shell's rights at the next sign-in (a user replacing a piece of the desktop is a later feature, through a setting the system mediates); a folder or file that is not root's, or that others can write, is skipped; a file that cannot be read is logged and skipped; `--shell` stays for tests. Like the paragraph above, this is a design of the desktop's coordinator, not a decision of the owner's.
 

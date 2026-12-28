@@ -1,12 +1,11 @@
 ---
 id: T248
 title: TPM binding: whether to include what the boot stub loads beside the signed image (PCR 12, 13)
-status: in-progress
+status: done
 owner: t246-signers
 area: os
 created: 2026-12-19
-updated: 2026-12-25T12:24Z
-blocked: The owner's answer to T246: both go into the same decision record.
+updated: 2026-12-27T03:22Z
 ---
 
 ## Goal
@@ -19,7 +18,7 @@ Left open by T218
 
 ## Done when
 
-- [ ] A proposal with the cost at each update and what recovery looks like, and the owner's or the coordinator's decision recorded
+- [x] A proposal with the cost at each update and what recovery looks like, and the owner's or the coordinator's decision recorded
 
 ## Log
 
@@ -36,3 +35,14 @@ Left open by T218
   - It comes after a recovery way exists, so that a planted file can never lock a person out for good.
   - It is written into spec 21 and a decision record together with T246, whose question is with the owner.
 - 2026-12-25T12:24Z blocked: The owner's answer to T246: both go into the same decision record.
+- 2026-12-27T03:22Z unblocked
+- 2026-12-27T03:22Z checked: A proposal with the cost at each update and what recovery looks like, and the owner's or the coordinator's decision recorded
+- 2026-12-27T03:22Z done
+
+## Result
+
+Both are included in a binding, at the value a clean start gives them, once a binding is built (Q138). Written in spec 21, section 6.6.
+
+- It costs nothing at an update, since our images load nothing beside the signed one.
+- A planted file would keep the secrets shut; a unit of the verified system removes it and restarts, saying which.
+- A way to recover comes before any binding.

@@ -5,7 +5,7 @@ status: in-progress
 owner: Apps measurement agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-24T12:46Z
+updated: 2026-12-26T23:29Z
 blocked: OS has the comparison. Waiting for T853 and independent timing of the controlled workloads on the installed image.
 parent: T506
 ---
@@ -52,3 +52,4 @@ Only report counts, differences and timing. Keep app identities and private info
   - For T853 use a fresh subscription and a known new app to bound the second reading. Require independent evidence of consecutive polls. If the service does not have that evidence, report CPU as inconclusive. The trial’s minimum pause of 0.9 s is an assumption.
 - 2026-12-24T07:27Z OS ran the icon probe on the test PC with the image library at desktop b6fe0bf4. The 16 by 16 image stayed associated through sorting and no row remained after exit. This checks the icon path. The resource comparison still needs T853.
 - 2026-12-24T12:46Z T1449 verified consecutive poll boundaries on arm64 using a private reader with the installed sources. One silent active poll mattered. All seven eligible CPU rates fit the measured ranges. The broadest was 0.0565 core wide. All eight memory readings matched their surrounding gauges.
+- 2026-12-26T23:29Z T1840 showed why the sign-in peak needs an independent measurement. Ten generated apps with different peaks delivered identical readings. Adding staggered maxima also overstated the simultaneous peak. OS will use the account’s memory.peak for that interval. The installed Task Manager comparison remains separate.

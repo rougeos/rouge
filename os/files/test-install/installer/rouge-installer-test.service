@@ -1,0 +1,21 @@
+# TEST stick only (task T1561, os/tests/updates.py I9): the stick has no shell,
+# so the test gives its script as the system credential rouge.test (SMBIOS).
+# Without that credential nothing runs. The product takes no credential from
+# outside (os/docs/sealing.md) and does not carry this unit.
+[Unit]
+Description=Installer's test (TEST image only)
+ConditionKernelCommandLine=rouge.installer=1
+ConditionCredential=rouge.test
+After=rouge-installer.socket
+
+[Service]
+Type=oneshot
+ImportCredential=rouge.test
+ExecStart=/usr/bin/python3 -I %d/rouge.test
+StandardOutput=tty
+StandardError=tty
+TTYPath=/dev/console
+TimeoutStartSec=infinity
+# No io_uring (spec 26): nothing here needs it.
+SystemCallFilter=~@aio
+SystemCallArchitectures=native

@@ -12,7 +12,7 @@
 //!  "bind": {"id": E, "label": E, "text": E, "checked": E, "selected": E, "expanded": E, "shown": E, "glyph": E, "filled": E, "pixels": E, "disabled": E,
 //!           "actionsDisabled": [E, null]},
 //!  "styles": [{"by": E, "cases": {"true": {...}, "false": {...}}}],
-//!  "on": {"press": 3, "longPress": 4, "actions": [5]},
+//!  "on": {"press": 3, "longPress": 4, "context": 6, "actions": [5]},
 //!  "children": [ ... ]}
 //! ```
 //!
@@ -294,6 +294,8 @@ pub struct TNode {
     pub on_press: Option<u32>,
     /// Action number to report when a press is held still on the node.
     pub on_long_press: Option<u32>,
+    /// Action number to report on a secondary press on the node.
+    pub on_context: Option<u32>,
     /// Action numbers to report for the node's named actions, in the order of their names in
     /// `props.actions`.
     pub on_actions: Vec<u32>,
@@ -421,6 +423,7 @@ impl TNode {
             styles,
             on_press: action("press"),
             on_long_press: action("longPress"),
+            on_context: action("context"),
             on_actions: w.on.get("actions").and_then(Value::as_array).into_iter().flatten().filter_map(Value::as_u64).map(|n| n as u32).collect(),
             children: w.children.iter().map(|c| TNode::read(c, unread)).collect::<Result<_, _>>()?,
         })
@@ -504,6 +507,9 @@ impl TNode {
         }
         if self.on_long_press.is_some() {
             p.ev |= crate::protocol::listen::LONG_PRESS;
+        }
+        if self.on_context.is_some() {
+            p.ev |= crate::protocol::listen::CONTEXT;
         }
         Some(p)
     }

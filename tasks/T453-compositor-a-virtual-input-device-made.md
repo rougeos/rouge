@@ -2,10 +2,10 @@
 id: T453
 title: Compositor: a virtual input device made by an app is never taken as the seat's keyboard or pointer (D199)
 status: queued
-owner: unassigned
+owner: kit-coordinator
 area: kit
 created: 2026-12-22
-updated: 2026-12-23T23:01Z
+updated: 2026-12-28T02:39Z
 ---
 
 ## Goal
@@ -27,3 +27,4 @@ Not urgent: no brick waits on it, and nothing can create such a device in a sand
 ## Log
 
 - 2026-12-23T23:01Z Looked at for tonight, left for later: nothing waits on it until an app can be approved for input devices (Q175). Since T838 no program of the signed-in person can make a virtual keyboard or mouse on the image, so today there is none to take.
+- 2026-12-28T02:39Z assigned: kit-coordinator

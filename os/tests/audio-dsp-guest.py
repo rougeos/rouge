@@ -9,7 +9,7 @@ Prints one JSON object on its last line:
     {"results": [[id, passed, evidence], ...], "carry": {}}
 
 Every result passes only when all of its mandatory checks ran and held
-(Verdicts, matching os/tests/service-guest.py): a check not reached, a
+(Verdicts, os/tests/guest_lib.py): a check not reached, a
 command that failed, or an exception fails it.
 """
 import glob
@@ -19,46 +19,18 @@ import re
 import shutil
 import stat
 import subprocess
+import sys
 import time
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import guest_lib  # noqa: E402
+from guest_lib import Verdicts, _owner  # noqa: E402
 
 BIN = "/usr/libexec/rouge-audio-dsp/rouge-audio-dsp"
 UNIT = "rouge-audio-dsp.service"
 USER = "rouge-audio-dsp"
 UID = 853
 NOLOGIN = ("", "-", "/usr/bin/nologin", "/usr/sbin/nologin", "/sbin/nologin", "/bin/false", "/usr/bin/false")
-
-
-class Verdicts:
-    """Mandatory checks per result: a result passes only if each was noted
-    and held."""
-
-    def __init__(self, required):
-        self.required = required
-        self.done = {tid: {} for tid in required}
-        self.ev = {tid: [] for tid in required}
-
-    def note(self, tid, key, good, line):
-        good = bool(good)
-        self.done[tid][key] = self.done[tid].get(key, True) and good
-        self.ev[tid].append(("" if good else "FAIL: ") + f"[{key}] " + str(line))
-        return good
-
-    def passed(self, tid):
-        missing = [k for k in self.required[tid] if k not in self.done[tid]]
-        if missing:
-            self.ev[tid].append(f"FAIL: checks not reached: {missing}")
-        return not missing and all(self.done[tid].values())
-
-    def results(self, order, needs=None):
-        out, ok = [], {}
-        for tid in order:
-            ok[tid] = self.passed(tid)
-            for dep in (needs or {}).get(tid, []):
-                if not ok.get(dep, False):
-                    ok[tid] = False
-                    self.ev[tid].append(f"FAIL: its control {dep} failed")
-            out.append([tid, ok[tid], "\n".join(self.ev[tid])])
-        return out
 
 
 def run_cmd(argv, timeout=60):
@@ -70,13 +42,6 @@ def run_cmd(argv, timeout=60):
     except OSError as e:
         return 127, "", f"{argv}: {e}"
     return r.returncode, r.stdout.strip(), r.stderr.strip()
-
-
-def _owner(pid):
-    try:
-        return os.stat(f"/proc/{pid}").st_uid
-    except OSError:
-        return None
 
 
 def read_machine_id():
@@ -524,4 +489,5 @@ def main():
 
 
 if __name__ == "__main__":
+    guest_lib.test_machine_only()
     main()

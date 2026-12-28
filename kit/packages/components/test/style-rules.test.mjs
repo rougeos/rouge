@@ -61,8 +61,8 @@ test("every rounded template of ours chooses continuous corners", () => {
 });
 
 // The one focus treatment (src/focus.ts): every template that styles focus writes exactly one of
-// the two shared ring strings, and no other focus style except the ones listed here.
-const { FOCUS_RING, FIELD_FOCUS_RING, ROW_FOCUS_RING } = await import("../src/focus.ts").catch(() => ({}));
+// the shared ring strings, and no other focus style except the ones listed here.
+const { FOCUS_RING, FIELD_FOCUS_RING, ROW_FOCUS_RING, ROW_MENU_RING } = await import("../src/focus.ts").catch(() => ({}));
 const FOCUS_ALLOWED = new Set([
   // The light field (fill-2 at rest) takes the field's surface when focused, under the ring.
   "focus:bg-surface-2",
@@ -72,7 +72,7 @@ const FOCUS_ALLOWED = new Set([
 const HAIRLINE_RINGS = new Set(["Frame", "Content"]);
 
 test("one focus ring for every component", () => {
-  assert.ok(FOCUS_RING && FIELD_FOCUS_RING && ROW_FOCUS_RING, "src/focus.ts exports FOCUS_RING, FIELD_FOCUS_RING and ROW_FOCUS_RING");
+  assert.ok(FOCUS_RING && FIELD_FOCUS_RING && ROW_FOCUS_RING && ROW_MENU_RING, "src/focus.ts exports FOCUS_RING, FIELD_FOCUS_RING, ROW_FOCUS_RING and ROW_MENU_RING");
   // A shared string counts where it stands as whole classes (FOCUS_RING is inside ROW_FOCUS_RING),
   // on one line or one class a line (the converted files, kit/docs/component-style.md).
   const has = (text, r) => new RegExp(`(?<![\\w:-])${r.replace(/[.*+?^${}()|[\]\\/]/g, "\\$&").replace(/ /g, "\\s+")}(?![\\w-])`).test(text);
@@ -85,13 +85,22 @@ test("one focus ring for every component", () => {
       // not a focus style.
       const ringClasses = (t.text.match(/(?<![\w:-])ring-[^\s"'`]+/g) ?? []).filter((c) => !(HAIRLINE_RINGS.has(t.name) && /^ring-(\[0\.5px\]|line-\d)$/.test(c)));
       if (!focusClasses.length && !ringClasses.length) continue;
-      const one = [FOCUS_RING, FIELD_FOCUS_RING, ROW_FOCUS_RING].filter((r) => has(t.text, r));
+      const one = [FOCUS_RING, FIELD_FOCUS_RING, ROW_FOCUS_RING, ROW_MENU_RING].filter((r) => has(t.text, r));
       const expected = one.length === 1 ? one[0].split(" ") : [];
-      const extra = [...focusClasses, ...ringClasses].filter((c) => !expected.includes(c) && !(t.name === "Field" && c === "ring-danger/50") && !((t.name === "Segment" || t.name === "Member" || t.name === "List" || t.name === "Rows" || t.name === "Middle") && c === "ring-inset"));
+      const extra = [...focusClasses, ...ringClasses].filter((c) => !expected.includes(c) && !((t.name === "Field" || t.name === "Area") && c === "ring-danger/50") && !((t.name === "Segment" || t.name === "Member" || t.name === "List" || t.name === "Rows" || t.name === "Middle" || t.name === "Opening") && c === "ring-inset"));
       if (one.length !== 1 || extra.length) bad.push(`${relative(kit, f)}: ${t.name} (${one.length ? "" : "no shared ring; "}${extra.join(" ")})`);
     }
   }
   assert.deepEqual(bad, [], `focus styles other than the shared ring:\n${bad.join("\n")}`);
+});
+
+// A refused value has one look (T1900; components.md, "Text input"): the danger border and ring on every
+// field we draw, and the reason in the one bubble (fieldReason.tsx).
+test("every field shows a refused value the same way", () => {
+  const drawn = files(components).filter((f) => !f.endsWith(".canvas.tsx")).map((f) => ({ name: relative(kit, f), text: readFileSync(f, "utf8") })).filter((f) => /= tiwi\.input`/.test(f.text));
+  assert.ok(drawn.length >= 3, `only ${drawn.length} fields found: ${drawn.map((f) => f.name)}`);
+  const bad = drawn.filter((f) => !/\n    invalid: `\n      border-danger\n      ring-danger\/50\n      caret-danger\n    `,/.test(f.text) || !/<FieldReason /.test(f.text) || !/aria-description=\{error\}/.test(f.text));
+  assert.deepEqual(bad.map((f) => f.name), []);
 });
 
 // One control scale (src/scale.ts): the controls take their height, radius, text and padding
@@ -141,7 +150,7 @@ test("controls take their metrics from the one control scale", () => {
       if (!SCALED.has(t.name)) continue;
       if (/\bsize:\s*\{/.test(t.text)) bad.push(`${relative(kit, f)}: ${t.name} has size variants`);
       for (const c of t.text.split(/[\s"'`{}]+/)) {
-        if (/^(h|size|min-h|text)-(?!primary|secondary|tertiary|on-|danger|white)[\w.\[\]-]+$/.test(c) || /^rounded-(?!full$|box$)/.test(c) || /^px-/.test(c)) bad.push(`${relative(kit, f)}: ${t.name} sets ${c}`);
+        if (/^(h|size|min-h|text)-(?!primary|secondary|disabled|on-|danger|white)[\w.\[\]-]+$/.test(c) || /^rounded-(?!full$|box$)/.test(c) || /^px-/.test(c)) bad.push(`${relative(kit, f)}: ${t.name} sets ${c}`);
       }
     }
   }

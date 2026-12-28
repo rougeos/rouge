@@ -1,0 +1,240 @@
+# A person's account, and the other accounts of the computer: what a program
+# that runs as a person may read and ask, first of all Settings (T1813). This
+# file is the truth for names and types. examples.jsonl beside it has one line
+# for each call, each way it can end and each kind of file, with its `stage`
+# where that is not the first. Stages 1 to 3 are built, and SetAppDataChanges but
+# for its stage 5.
+#
+# Reading:  /run/rouge/accounts-list/<uid>.json, one List, replaced whole.
+# Asking:   /run/rouge/accounts-ask, one call a connection. Only Confirm comes
+#           second, on the connection of its NewRecoveryKey.
+#
+# The file comes before the reply. When a call replies, the file says already
+# what the call did, or something newer. So show what the file says, never what
+# a reply said. The one exception is RemoveOwn, which replies as it begins.
+#
+# Who may call: a person's programs outside a sandbox; root and services may
+# not. The kernel says who calls. Anybody else, and a person who is no
+# administrator and asks for more than their own account, is Refused
+# `not_allowed` before anything else of the call is looked at.
+#
+# A call ends in one of these ways:
+#   done: the reply
+#   not done: Refused, NotYet or BadRequest. Nothing has changed.
+#   not known: NotKnown, or a connection that closes without a reply. Read the
+#     file, and send nothing again by itself. The person may press again: a
+#     first press that did count makes the second one `changed` or `taken`.
+# Wait as long as the connection stands, with no time limit of your own. A wait
+# for somebody else's turn ends in `busy` after 10 seconds. A removal can take
+# minutes.
+#
+# A password is a parameter of the call itself, never inside a type: base64, with
+# its padding, of what was typed. Every parameter named password, or with a name
+# that ends in _password, is one, and no other is. No file ever holds one.
+# `password` is always the caller's own; their recovery key does in its place,
+# but not in SetPassword. One that is empty, longer than 1024 bytes or not UTF-8
+# is Refused `value`. A call that carries a password has no backslash in it; one
+# that has is BadRequest, unread.
+#
+# A revision is a whole number from 0 to 2^53 - 1.
+#
+# New fields, words, reasons and errors may come. In the file and in a reply,
+# pass over a field you do not know, and take a reason you do not know for the
+# plain meaning of its error. The service does not do the same: a call with a
+# field that it does not know is BadRequest, so that nothing the caller wished
+# for is passed over in silence.
+#
+# Limits: a call has at most 8192 bytes, and a person at most 4 connections at
+# once; one more is closed without a word. A field without a value is left out,
+# never null.
+#
+# It is built in stages, and each call names its own. One of a later stage is
+# NotYet until it is there.
+interface com.rougeos.Accounts
+
+
+# ---- The file: /run/rouge/accounts-list/<uid>.json ----
+
+# One for each account that is signed in, readable by that account alone.
+#
+# No file: not known. Take the old rows away. There is none while the service
+# starts or is stopped, when the reader's own record or rights cannot be read,
+# and when a new file could not be written.
+#
+# It is replaced whenever anything in it changes. That can be with every
+# revision as it was: `may` and `complete` have none. So take the file as a
+# whole, and do not go by the revisions alone.
+type List (
+  # 1. With another number, take the file for "not known".
+  version: int,
+
+  # false: an account's record could not be read, so somebody may be missing.
+  # Always true for a reader who is no administrator.
+  complete: bool,
+
+  # An administrator gets everybody, anyone else their own account alone. By
+  # sign-in name. Exactly one has `own` true.
+  accounts: []Account
+)
+
+type Account (
+  # It stays with the account for life and is never given again. A sign-in name
+  # can be.
+  account: string,
+
+  # Goes up with each change of this account. Send the one the person was
+  # looking at.
+  revision: int,
+
+  # The reader's own.
+  own: bool,
+
+  # The sign-in name. It never changes.
+  name: string,
+
+  # Absent: not known until this person signs in the next time, as for an account
+  # that came back with its folder. Then nothing is known of their languages,
+  # formats and keyboard either, and `name` is all there is to call them by.
+  display_name: ?string,
+
+  administrator: bool,
+
+  # Whether Files lets them change their own app data (Show App Data). Off for a
+  # new account. Who may change this is said by `may`, not here.
+  app_data_changes: bool,
+
+  # From the first step of a sign-in to the last of a sign-out. Absent: not
+  # known.
+  signed_in: ?bool,
+
+  # What the reader may do with this account: change (Change), password
+  # (SetPassword), recovery_key (NewRecoveryKey), remove (RemoveOwn for one's
+  # own, Remove for another), administrator (SetAdministrator), app_data_changes
+  # (SetAppDataChanges): to switch it to what it is not now. On the reader's own
+  # row also: add (Add), a new account. A word is there only once its call is
+  # built.
+  may: []string,
+
+  # ---- Of the reader's own account only ----
+
+  # What is saved, such as fr_CH.UTF-8. Absent: the computer's holds. A new one
+  # holds from the next sign-in: LANG says which one holds now.
+  language: ?string,
+
+  # The languages after it that they read, in order. Absent: none.
+  more_languages: ?[]string,
+
+  # The locale of numbers, dates and paper, such as de_CH.UTF-8. Absent: that of
+  # the language. Both hold from the next sign-in, as the language does.
+  formats: ?string,
+
+  # What is saved. Absent: the computer's holds. A new one holds at once.
+  keyboard: ?Keyboard,
+
+  # false: nobody has confirmed yet that they have the key. Absent until stage
+  # 4.
+  recovery_key_seen: ?bool
+)
+
+# As the computer's own is named: layout ch with variant fr. Two layouts are
+# "us,ch", and their variants ",fr": never more variants than layouts. The
+# plain layout has variant "".
+type Keyboard (
+  layout: string,
+  variant: string
+)
+
+
+# ---- One's own account ----
+
+# No call here names the account, so none can be about somebody else.
+
+# Stage 1. Only what is named changes. What is so already stays, and with
+# nothing else named the revision does too.
+# display_name: 1 to 256 characters, none a control character or a colon.
+# language: "" for the computer's again.
+# more_languages: at most 8, [] for none. They come after a language of one's
+# own: without one, the refusal (value) names language, whichever was sent.
+# formats: "" for those of the language.
+# keyboard: layout "" and variant "" for the computer's again.
+# Of a language and a keyboard only the form is checked, not whether this
+# computer has them.
+method Change(revision: int, display_name: ?string, language: ?string, more_languages: ?[]string, formats: ?string, keyboard: ?Keyboard) -> (revision: int)
+
+# Stage 2. new_password: 1 to 256 bytes, and not of a recovery key's form.
+method SetPassword(revision: int, password: string, new_password: string) -> (revision: int)
+
+# Stage 2. Removes the account and everything in it. The reply comes when all
+# is checked and before the session ends, so it says that the removal has begun.
+method RemoveOwn(revision: int, password: string) -> ()
+
+# Stage 4. The key to show, once. Nothing has changed until Confirm on the same
+# connection, and nothing will if that closes: the new key counts, and the old
+# one ends, at Confirm.
+method NewRecoveryKey(revision: int, password: string) -> (recovery_key: string)
+
+# Stage 4. The person has the key.
+method Confirm() -> (revision: int)
+
+
+# ---- The app data switch ----
+
+# An administrator sets it for any account, their own too. Anybody else can only
+# switch their own off: to switch it on, or about another account, they are
+# Refused `not_allowed`.
+# No password. What is so already stays, and the revision with it, whichever the
+# call says. To switch it on, the revision has to be the row's, so an old press
+# never undoes a later one that switched it off. To switch it off, any will do.
+# Stage 5: anybody may ask to switch their own on. The desktop then asks for an
+# administrator's password, which no call here ever carries, and this call ends
+# when that is over: done, or Refused `declined`. Close the connection to take
+# the question away.
+method SetAppDataChanges(account: string, revision: int, app_data_changes: bool) -> (revision: int)
+
+
+# ---- An administrator's ----
+
+# Stage 4. `name` is the sign-in name. first_password is no proof: it opens the
+# new account the first time, and has the form of a new_password.
+method Add(password: string, name: string, display_name: string, first_password: string, administrator: bool) -> (account: string)
+
+# Stage 3. Another person's account and everything in it; the caller's own is
+# Refused `value`, `account`. signed_in: whether the page said that they are
+# signed in, and that their session ends with this.
+method Remove(password: string, account: string, revision: int, signed_in: bool) -> ()
+
+# Stage 3. Of any account, the caller's own too.
+method SetAdministrator(password: string, account: string, revision: int, administrator: bool) -> (revision: int)
+
+
+# ---- Every other end ----
+
+# Certainly not done.
+#   not_allowed: in a sandbox, not a person's program, or not (any more) an
+#     administrator
+#   changed: the account has changed or is gone: read the file again
+#   wrong: `password` is not right; the next try in `seconds`, 0 for at once
+#   early: `password` was not looked at; the next try in `seconds`
+#   declined: no administrator said yes to the desktop's question (stage 5)
+#   last_administrator: the computer needs one
+#   signed_in: they are signed in, and the call said they were not
+#   value: `field` cannot be like that
+#   taken: `field` belongs to another account
+#   space: no room on the disk for the new account (Add)
+#   memory: not enough now to take the call, or to check a password
+#   busy: somebody else's turn, for 10 seconds
+#   repair: the account's password slot is damaged
+#   failed: an error; the journal says which
+# field: with value and taken, the parameter's own name, such as new_password.
+# seconds: with wrong and early.
+error Refused (reason: string, field: ?string, seconds: ?int)
+
+# It is not known whether it was done.
+error NotKnown ()
+
+# A call of a later stage. Nothing of it was read but its name.
+error NotYet ()
+
+# Not a call of this interface, not written as above, or too long. Nothing was
+# done.
+error BadRequest ()

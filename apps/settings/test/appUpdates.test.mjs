@@ -70,7 +70,7 @@ async function fixture(t) {
   }
 
   const update = (watch, fields, jobs = []) => act(async () => {
-    watch.progress({ jobs, ...fields });
+    watch.progress({ jobs, open_mark: "one", ...fields });
     await readings.next();
   });
 

@@ -1,5 +1,7 @@
 // What the operations of this package share: an open directory, and the name of one entry of it.
 import { types } from "node:util";
+import type { NativeHold } from "@rouge-kit/react/platform";
+import { HeldItem } from "./holdEntries.ts";
 import type { OpenFile } from "./openFile.ts";
 
 /** The name of one entry of a directory: text, or its exact bytes (a Linux name need not be text). */
@@ -20,16 +22,26 @@ export function directoryDescriptor(directory: OpenDirectory, caller: string): n
 
 /** Which item is meant, where another can have come under its name. */
 export interface ItemOptions {
-  /** Its identity, as `identifyEntries` or its record in the Trash gave it. */
-  readonly item?: Uint8Array;
+  /** The item as `holdEntries` holds it, or its identity, as `identifyEntries` or its record in the
+   *  Trash gave it. */
+  readonly item?: Uint8Array | HeldItem;
 }
 
-/** The identity asked for, if any; anything else would be read as none asked for. */
-export function itemBytes({ item }: ItemOptions, caller: string): Uint8Array | undefined {
-  if (item !== undefined && !types.isUint8Array(item)) {
-    throw new TypeError(`${caller}: expected item as a Uint8Array`);
+/** The item asked for, if any, as the native module takes it: its identity, or the hold of it.
+ *  Anything else would be read as none asked for. */
+export function meantItem(
+  { item }: ItemOptions, caller: string,
+): { readonly identity?: Uint8Array; readonly hold?: NativeHold; readonly index?: number } {
+  if (item === undefined) {
+    return {};
   }
-  return item;
+  if (item instanceof HeldItem) {
+    return { hold: item.hold, index: item.index };
+  }
+  if (!types.isUint8Array(item)) {
+    throw new TypeError(`${caller}: expected item as a Uint8Array or a HeldItem`);
+  }
+  return { identity: item };
 }
 
 /** A name's bytes; undefined for text that has none of its own (half of a surrogate pair, which

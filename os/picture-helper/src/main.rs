@@ -11,11 +11,11 @@ use std::os::fd::{AsRawFd, FromRawFd, OwnedFd};
 use std::os::unix::fs::{FileExt, OpenOptionsExt};
 use std::time::{Duration, Instant};
 
-use picture_helper::answer::{error_line, picture_line, Record, Status};
+use picture_helper::answer::{are_sizes, error_line, picture_line, sizes_line, Record, Status, MAX_SIZES};
 use picture_helper::inside::arguments;
 use picture_helper::kind::{Kind, HEAD};
 use picture_helper::request::{Request, MAX_SECONDS};
-use picture_helper::sandbox::{check_flatpak, Refusal, Sandbox};
+use picture_helper::sandbox::{check_flatpak, may_have_a_name, Refusal, Sandbox};
 use picture_helper::size::{Ask, MAX_PIXELS};
 
 const OUTPUT: i32 = 1;
@@ -48,10 +48,10 @@ fn prepare() -> Result<(), Refusal> {
         let mut none: libc::sigset_t = std::mem::zeroed();
         libc::sigemptyset(&mut none);
         libc::sigprocmask(libc::SIG_SETMASK, &none, std::ptr::null_mut());
-        // The decoders' own numbers, 3 and 4, taken so that nothing else gets them.
+        // The decoders' own numbers, 3 and 4, and the one bwrap mounts from, 5, taken so that nothing else gets them.
         let closed = libc::close_range(3, u32::MAX, 0) == 0;
-        let taken = [3, 4].map(|fd| libc::open(c"/dev/null".as_ptr(), libc::O_RDWR | libc::O_CLOEXEC) == fd);
-        if !closed || taken != [true; 2] {
+        let taken = [3, 4, 5].map(|fd| libc::open(c"/dev/null".as_ptr(), libc::O_RDWR | libc::O_CLOEXEC) == fd);
+        if !closed || taken != [true; 3] {
             return Err((Status::CannotConfine, format!("the open files: {}", Error::last_os_error())));
         }
         // More of the pixels at a time, if the output is a pipe.
@@ -69,7 +69,12 @@ fn answer(start: Instant, pages: &mut u32) -> Result<(String, *const u8, usize),
     let limit = Duration::from_secs(request.seconds as u64);
     end_at(start + limit + AFTER);
 
-    let (file, kind) = open(&request)?;
+    let (file, kind, named) = open(&request)?;
+    if request.ask == Ask::Sizes && kind != Kind::Pdf {
+        return Err((Status::Unsupported, format!("--sizes is for a PDF, not {}", kind.name())));
+    }
+    // Only Poppler reads less of a file that it can open by a name.
+    let named = named && kind == Kind::Pdf;
     let cannot = |why: String| (Status::CannotConfine, why);
     if request.in_flatpak {
         check_flatpak().map_err(cannot)?;
@@ -92,7 +97,7 @@ fn answer(start: Instant, pages: &mut u32) -> Result<(String, *const u8, usize),
     let sandbox = Sandbox { folder, in_flatpak: request.in_flatpak, deadline: start + limit };
     let pixels = memory(request.ask).map_err(|e| (Status::TooLarge, format!("memory for the pixels: {e}")))?;
     let args = arguments(request.ask, request.page, request.max_source, kind, request.in_flatpak);
-    let run = |decoder| sandbox.run(decoder, &args, &file, &pixels, OUTPUT);
+    let run = |decoder| sandbox.run(decoder, &args, &file, named, &pixels, OUTPUT);
     let mut record = run(match kind {
         Kind::Jpeg => "jpeg",
         Kind::Pdf => "page",
@@ -102,6 +107,9 @@ fn answer(start: Instant, pages: &mut u32) -> Result<(String, *const u8, usize),
         record = run("library")?;
     }
     *pages = record.pages;
+    if request.ask == Ask::Sizes {
+        return all_sizes(&record, &pixels);
+    }
     // A picture has one page.
     let counted = kind == Kind::Pdf || *pages == 1;
     match record.status {
@@ -114,10 +122,30 @@ fn answer(start: Instant, pages: &mut u32) -> Result<(String, *const u8, usize),
     Ok((picture_line(kind, request.page, &record), at, length))
 }
 
+/// The line of `--sizes` and what follows it, from what the decoder wrote: a copy of it, checked,
+/// which the decoder can no longer change.
+fn all_sizes(record: &Record, room: &OwnedFd) -> Result<(String, *const u8, usize), Refusal> {
+    let wrong = || (Status::Failed, "the decoder's answer makes no sense".to_string());
+    let count = record.pages.min(MAX_SIZES);
+    if record.status != Status::Ok || count == 0 || record.width != count || record.height != 0 {
+        return Err(wrong());
+    }
+    let mut sizes = vec![0; count as usize * 8];
+    let room = File::from(room.try_clone().map_err(|e| (Status::Failed, e.to_string()))?);
+    room.read_exact_at(&mut sizes, 0).map_err(|_| wrong())?;
+    if !are_sizes(&sizes) {
+        return Err(wrong());
+    }
+    let sizes = sizes.leak();
+    Ok((sizes_line(record.pages, count), sizes.as_ptr(), sizes.len()))
+}
+
 /// The decoder is not believed: the caller's buffer is as large as what was asked for.
 fn makes_sense(r: &Record, request: &Request) -> bool {
     let size = match request.ask {
         Ask::Facts => r.width == 0 && r.height == 0,
+        // Judged by `all_sizes`.
+        Ask::Sizes => false,
         Ask::Fill(w, h) => (r.width, r.height) == (w, h),
         Ask::Fit(w, h) => {
             (1..=w).contains(&r.width) && (1..=h).contains(&r.height) && r.width as u64 * r.height as u64 <= MAX_PIXELS
@@ -128,8 +156,8 @@ fn makes_sense(r: &Record, request: &Request) -> bool {
 }
 
 /// Standard input, opened again for reading, so that neither the caller's place in it nor its
-/// rights are shared with a decoder; and what it is.
-fn open(request: &Request) -> Result<(OwnedFd, Kind), Refusal> {
+/// rights are shared with a decoder; what it is, and whether it can be given a name.
+fn open(request: &Request) -> Result<(OwnedFd, Kind, bool), Refusal> {
     let bad = |why: &str| (Status::BadRequest, why.to_string());
     let (flags, seals) = unsafe { (libc::fcntl(0, libc::F_GETFL), libc::fcntl(0, libc::F_GET_SEALS)) };
     let mut about: libc::stat = unsafe { std::mem::zeroed() };
@@ -149,7 +177,7 @@ fn open(request: &Request) -> Result<(OwnedFd, Kind), Refusal> {
     let known = file.read_exact_at(&mut head, 0).ok().and_then(|()| Kind::of(&head));
     let taken = known.filter(|k| request.kinds.as_ref().is_none_or(|kinds| kinds.contains(k)));
     match (taken, known) {
-        (Some(kind), _) => Ok((file.into(), kind)),
+        (Some(kind), _) => Ok((file.into(), kind, may_have_a_name(seals, about.st_nlink as u64))),
         (None, Some(kind)) => Err((Status::Unsupported, format!("{} is not among --kinds", kind.name()))),
         (None, None) => Err((Status::Unsupported, "not a kind this program knows".into())),
     }
@@ -160,6 +188,8 @@ fn memory(ask: Ask) -> std::io::Result<OwnedFd> {
     let pixels = match ask {
         Ask::Fit(w, h) | Ask::Fill(w, h) => (w as u64 * h as u64).min(MAX_PIXELS),
         Ask::Facts => 0,
+        // In pixels of 4 bytes, two for a page.
+        Ask::Sizes => MAX_SIZES as u64 * 2,
     };
     let check = |result: i32| if result < 0 { Err(Error::last_os_error()) } else { Ok(result) };
     unsafe {

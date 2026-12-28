@@ -4,6 +4,9 @@
 
 #![forbid(unsafe_code)]
 
+#[macro_use(log)]
+extern crate rouge_peer;
+
 pub mod engine;
 pub mod logind;
 pub mod policy;

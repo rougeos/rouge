@@ -4,6 +4,7 @@
 import { tiwi } from "@rouge-kit/style";
 import type { FC, ReactNode } from "react";
 import type { JoinedAt } from "./joined-context.ts";
+import { useOnMaterial } from "./material-context.ts";
 import type { PressableHost } from "./usePressable.ts";
 
 //
@@ -53,7 +54,10 @@ const Member = tiwi.view`
       active:bg-fill-4
       dark:active:bg-fill-3
     `,
-    dim: "inactive:text-tertiary",
+    dim: {
+      chrome: "inactive:text-secondary",
+      material: "inactive:text-secondary-material",
+    },
   }}
 `;
 
@@ -88,8 +92,9 @@ const PressEdge = tiwi.view`
  *  columns beside it (none at the shape's ends). */
 export const JoinedMember: FC<JoinedMemberProps> = props => {
   const { at, isDim, isSelected, style, host, children } = props;
+  const isOnMaterial = useOnMaterial();
   return (
-    <Member $dim={isDim} $selected={isSelected} style={style} {...host}>
+    <Member $dim={!isDim ? undefined : isOnMaterial ? "material" : "chrome"} $selected={isSelected} style={style} {...host}>
       {at === "middle" || at === "last" ? <PressEdge role="none" $side="start" $selected={isSelected} /> : undefined}
       {at === "middle" || at === "first" ? <PressEdge role="none" $side="end" $selected={isSelected} /> : undefined}
       {children}

@@ -1,12 +1,12 @@
 ---
 id: D151
 title: Global, macOS-style menus for apps, by supporting the proposed desktop protocol early
-status: decided
+status: refined
 date: 2026-12-15
 decided_by: owner
 supersedes: []
 superseded_by: []
-refined_by: []
+refined_by: [D276]
 refines: [D63]
 specs:
   - specs/00-vision.md
@@ -52,6 +52,10 @@ The orchestrator's observations.
 - **Third-party apps will mostly not have global menus** at first. GTK, Qt and Electron apps each need their toolkit to speak the protocol. A desktop where our apps use the top bar and others keep in-window menus is inconsistent; the shell has to handle an app with no exported menu gracefully.
 - **If the layout is a user's choice, every built-in app has to work both ways:** menus in a global bar, or inside the window. That is a requirement on the app framework ([specs/13-app-framework.md](../specs/13-app-framework.md)): an app declares its commands once and the framework presents them either way.
 - **Agents benefit.** A menu exported as structured data is a list of an app's commands that an agent can read and invoke without looking at pixels, which fits the agent-first desktop.
+
+## Refinement, 2026-12-28: DBusMenu, not the proposed standard
+
+Our apps send their menus by DBusMenu, as Qt apps do; the proposed standard may be taken up once it is final ([D276](D276-apps-menus-go-one-common-way.md)).
 
 ## Relation to other decisions
 

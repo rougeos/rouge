@@ -21,7 +21,7 @@ use smithay::{
     backend::allocator::dmabuf::Dmabuf,
     reexports::{
         calloop::{Interest, Mode, PostAction, RegistrationToken, generic::Generic},
-        wayland_server::{Client, Resource, protocol::wl_surface::WlSurface},
+        wayland_server::{Client, Resource, backend::ClientId, protocol::wl_surface::WlSurface},
     },
     wayland::{
         compositor::{Barrier, BufferAssignment, CompositorHandler, SurfaceAttributes, add_blocker, with_states},
@@ -69,6 +69,11 @@ pub struct Held {
 }
 
 impl Held {
+    /// Whether a commit of a client waits for its picture.
+    pub fn has(&self, client: &ClientId) -> bool {
+        self.all.iter().any(|o| o.client.id() == *client)
+    }
+
     pub fn report(&self) -> serde_json::Value {
         serde_json::json!({"made": self.made, "woken": self.woken, "at_pass": self.at_pass, "now": self.all.iter().map(|o| o.commits).sum::<u32>()})
     }

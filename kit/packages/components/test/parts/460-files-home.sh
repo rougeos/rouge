@@ -1,4 +1,5 @@
-# Files in a generated Home. The second entry drives a reopen in the same process (T552).
+# Files in a generated Home. The second entry drives a reopen in the same process (T552), and the last
+# check restarts it under our compositor, which has it bring its window back (T426).
 part files-home 1
 build() {
   (cd "$kit/../apps/files" && timeout 120 npm run build &&
@@ -6,5 +7,6 @@ build() {
 }
 run() {
   timeout 120 python3 ../apps/files/test/check.py &&
-    timeout 120 python3 ../apps/files/test/reopen.py
+    timeout 120 python3 ../apps/files/test/reopen.py &&
+    timeout 120 python3 ../apps/files/test/back.py
 }
