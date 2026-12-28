@@ -104,6 +104,9 @@ If the file has `shared_open` in `can`, two or more people can have a disk open.
 - **A copy is finished** when its data has been written out (`fsync`), not when the last piece was handed over.
 - **A copy to a slow stick goes as fast as the stick.** No more than 16 MiB wait in memory for one disk, so the progress of a copy is true but for those, and the `fsync` and the eject after it are short. Two are left out: a USB disk with 10 Gb/s and more, which is fast enough without, and Btrfs, for which the kernel counts apart. There a copy can still seem to end early, so do not leave out the `fsync`.
 - **A disk is nobody's own.** Somebody else at the computer can open it too, and sees who else has it open.
+- **The disk of a Windows computer can be `hibernated`.** With `read_only: hibernated`, a Windows on that disk is asleep, and changes made here would be lost when it wakes, maybe with more. That is so after its "Hibernate", and after its "Shut down" too unless Fast Startup is off. Files can be opened and copied from it. Say what ends it: start that Windows and choose Restart, or shut it down with the Shift key held.
+- **On NTFS, some older files can only be read by the next person.** What one person saves, the next one can change. But a file or folder saved by an image from before this rule (T2459), or on another Linux, can carry the number of its owner. Somebody else can open, copy and rename it, and not change it or put anything into it. The copy is theirs. Say so, and offer to save a copy.
+- **On NTFS, a name with a colon is refused.** Other names that Windows does not allow, such as `what?.txt`, are saved as they are.
 - **After a sign-out** that person's volumes are closed by the service. The sign-out does not wait for that, so the next person may find the disk `closing`.
 - **After a sleep** it depends on the port. Where it kept its power, the disk is the same one and stays open. Where it lost it, an open disk is gone and comes back as a new attachment, and `vanished` says `during_sleep`. Seen so far: the first on one real computer, with a virtual USB drive (`s2idle`); the second in a virtual machine. Not tried: a laptop, or a real stick on a port that loses its power.
 - **When the service starts again,** `ejected` and `vanished` begin empty, and an open volume gets another `opening`. If the one before it ended in the middle of an opening or an eject, or after an eject that has not ended `done`, the next eject of that disk can say `failed` once though nothing is missing: one `failed` too many is better than one too few.
@@ -115,7 +118,7 @@ If the file has `shared_open` in `can`, two or more people can have a disk open.
 - A disk in a Thunderbolt or USB4 case is not listed: the disk service under ours counts it as inside the computer. One line in the udev rule would change that. It is left out until there is such a device to try it on.
 - An SD card in the computer's own reader has no count of errors in the kernel. `done` rests on the flush alone there. When a flush fails, the kernel says it once: the card counts as "not known" from then on, and its ejects end `failed` until a volume is opened anew.
 - A card in some USB readers looks like a stick. An eject then switches its reader off, and the reader has to be plugged in again.
-- Not tried with real devices yet: card readers, optical drives, a stick on a port that loses its power in sleep. Not tried at all: NTFS, ext4, XFS and Btrfs.
+- Not tried with real devices yet: card readers, optical drives, a stick on a port that loses its power in sleep, a disk that Windows has written. NTFS, ext4 and Btrfs were opened in a virtual machine only.
 - **A share is never in the disks' `state.json`.** A folder on a server has a file of its own (T104). The desktop's portal looks at the volumes named here on the thread that serves everybody, which is right for a disk and would hold up every app for a server that does not answer (seen, T2381).
 
 ## Who may do what
@@ -126,7 +129,7 @@ Only root and `rouge-disks` may speak to udisks, the disk service under ours. Ea
 | --- | --- |
 | `rouge-disks.conf` (bus) | every program reads the labels and folders of everybody's disks |
 | `60-rouge-disks.rules` (polkit) | the service may open nothing |
-| `mount_options.conf` | a request may ask for a volume from which programs run |
+| `mount_options.conf` | a request may ask for a volume from which programs run; on NTFS, names with other letters are read wrong, and the next person cannot change what somebody has saved |
 | `59-rouge-disks.rules` (udev) | an eject of a hard disk in a USB case, one without partitions, can end `failed` with nothing lost: udev asks the disk inside for its name at each event |
 | `75-rouge-disks.rules` (udev) | the service cannot read a disk, a folder's name comes back, after a sleep the kernel can take another disk for the same one, and a copy to a slow stick seems to have ended long before it is there |
 

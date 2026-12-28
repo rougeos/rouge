@@ -63,7 +63,7 @@ macro_rules! words {
 words! {
     Kind { Stick, Disk, Card, Optical }
     VolumeState { Closed, Opening, Open, Closing, Encrypted, NotReadable, Failed }
-    ReadOnly { Switch, FileSystem, NotClean, Fault }
+    ReadOnly { Switch, FileSystem, NotClean, Hibernated, Fault }
     AskedBy { Person, SignOut, Shutdown }
     Ended { Done, Busy, Gone, Failed }
     Power { Off, On }
@@ -423,7 +423,7 @@ mod tests {
         check! {
             Kind: Stick Disk Card Optical;
             VolumeState: Closed Opening Open Closing Encrypted NotReadable Failed;
-            ReadOnly: Switch FileSystem NotClean Fault;
+            ReadOnly: Switch FileSystem NotClean Hibernated Fault;
             AskedBy: Person SignOut Shutdown;
             Ended: Done Busy Gone Failed;
             Power: Off On;
