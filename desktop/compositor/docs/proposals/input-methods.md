@@ -14,7 +14,7 @@ How sure each claim is: **[M]** tried by us ([section 15](#15-what-was-tried-and
 - **If it hangs or ends,** the keys go straight to the app after a quarter of a second at most, and what was on the screen stays.
 - **For everyone else nothing changes:** nothing runs, and apps are offered nothing for it.
 
-Two questions are for the owner, in [section 14](#14-for-the-owner): the Chinese word list, and the key marked 한/영.
+The owner has answered the page's two questions ([section 14](#14-for-the-owner)): the Chinese word list is fcitx5's own, and the key marked 한/영 switches too.
 
 ## 2. Who talks with whom
 
@@ -374,7 +374,7 @@ I built fcitx5's two files from it with fcitx5's own tools. It works [M]:
 | 0 | The base builds the packages (section 16). It can start now | They run in the test image, and type from a script | large |
 | 1 | Text input in the compositor, with a small engine of ours for the test; accents for those who need them | In GTK 3, GTK 4, Qt 6, Firefox, Chromium and our own field: unfinished and finished text, order at three speeds, password fields, accents as before | large |
 | 2 | fcitx5 on its line, in its limits | Stopped, killed and sending nonsense in the middle of a word; the limits seen from inside; nothing typed in any log | medium |
-| 3 | Korean: Control-Space, the item, the menu | A person's day: apps, lock, a password, a game, two people | medium |
+| 3 | Korean: Control-Space and the key marked 한/영, the item, the menu | A person's day: apps, lock, a password, a game, two people | medium |
 | 4 | The list of words, after its design round; pinyin | Its place at each edge, on two screens at two scales, with no caret given; an old list pressed; read aloud by the screen reader | large |
 | 5 | Settings and first setup | Add, remove, switch, forget learned words | medium |
 | 6 | Zhuyin, and Traditional from pinyin | As 4, with these | small |
@@ -385,7 +385,7 @@ After piece 3 a person types Korean; after 4 Chinese. Someone who types each eve
 
 ## 14. For the owner
 
-Two questions. Each has my pick first.
+Two questions, each with my pick first. **The owner took both picks** (2026-12-28: "Both as you picked"): the list comes with piece 4, the key with piece 3.
 
 **The word list for Chinese**
 
