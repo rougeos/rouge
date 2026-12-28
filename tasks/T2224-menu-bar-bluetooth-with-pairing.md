@@ -5,7 +5,7 @@ status: in-progress
 owner: t2224-client
 area: kit
 created: 2026-12-27
-updated: 2026-12-28T03:09Z
+updated: 2026-12-28T04:57Z
 parent: T193
 ---
 
@@ -43,3 +43,13 @@ It begins with a study and a design page: the way to the service under it is the
 - 2026-12-28T03:07Z started
 - 2026-12-28T03:08Z t2224-client read the interface, the page and what exists; a plan for the client went to kit-coordinator. No code yet.
 - 2026-12-28T03:09Z The client's plan is read and answered: the state, the calls and adding a device come first; the names wait for the disks' landing (T2035).
+- 2026-12-28T03:31Z t2224-client, on kit/t2224-client (749a6e18b, not landed):
+  - the client (state, devices while read, four calls), adding a device with useAddDevice, a stand-in (in memory and behind a socket), the base's trial test/bluetoothTrial.mjs.
+  - On the Mac: tsc, 25 tests of the two new files passed; 11 faults each seen red; the trial passed against the stand-in.
+  - Hosted job gh-52217495974 under way. Names and catalogs wait for kit/t2035-disks on main.
+- 2026-12-28T03:35Z Hosted gh-52217495974 on 749a6e18b: tsc ok; the package's tests 370 pass, 0 fail, 1 skipped; the Bluetooth tests 25 of 25 in each of five rounds. Reported to kit-coordinator. Not landed. Names (step 5) wait for kit/t2035-disks on main.
+- 2026-12-28T04:19Z t2224-client: main merged (disks on it), the names of Bluetooth devices added in the eight languages, disks' call ending moved to serviceEnd.ts; head 4cd9700a2. Hosted gh-52223278296 under way.
+- 2026-12-28T04:21Z Hosted gh-52223278296 on 4cd9700a2: tsc ok; the package's tests 402 pass, 0 fail, 1 skipped; intl check clean in the seven catalogs (15 drafts each); the desktop's languages test passed. Reported to kit-coordinator. Not landed.
+- 2026-12-28T04:24Z The client is accepted and joined onto the next build's tree (the fiftieth). Left: the trial for a built system as one file, then the menu's half after the owner's answer on the network menu.
+- 2026-12-28T04:29Z t2224-client: the base's trial is one file (87,335 bytes, sha256 cf8f2bbc33c6400ddacc61b5d8466e7b3f2cda8e9296d55ea173e76d5136120d). Hosted gh-52224159050: three runs without --pair and three with it against the stand-in, each PASS: 0 failed; no local path in the file. Sent to kit-coordinator. Not run on an image.
+- 2026-12-28T04:57Z On main with the fiftieth (fe2995bd9): the client, its stand-in and the shared parts. Left here: the menu, after the owner's answer on the network menu.

@@ -1,12 +1,11 @@
 ---
 id: T590
 title: A window's first frame waits for the app's first content
-status: in-progress
+status: done
 owner: t486-app-lifetime
 area: kit
 created: 2026-12-23
-updated: 2026-12-27T21:45Z
-blocked: The opening time on a real graphics card: read with T2213's pack on the test PC.
+updated: 2026-12-28T03:50Z
 ---
 
 ## Goal
@@ -35,7 +34,7 @@ Lean: 1
 
 - [x] A short design, read by the coordinator: what the first presentation waits for, its bound, what an app can and need not say, the cases of a close and of a second launch during the wait
 - [x] A check that fails on main: the first frame presented of a started app holds its first content, on both painters and on macOS; a slow app's window is shown at the bound
-- [ ] The time from start to the first frame with content is no later than main's second frame, measured
+- [x] The time from start to the first frame with content is no later than main's second frame, measured
 - [x] changes.md says it; the apps coordinator is told
 
 ## Log
@@ -190,3 +189,11 @@ Lean: 1
 - 2026-12-23T09:53Z The apps side measured Files on main with this (T703, 2eda27a39): in 24 of 24 cold starts the first frame shown already holds the folder's list with the right rows; before, 1 of 36.
   - A second window of the same process: 24 of 24 as well. Measured without a graphics card, on arm64; the time on real hardware is the laptop trial's.
 - 2026-12-27T21:45Z blocked: The opening time on a real graphics card: read with T2213's pack on the test PC.
+- 2026-12-28T03:50Z unblocked
+- 2026-12-28T03:50Z checked: The time from start to the first frame with content is no later than main's second frame, measured
+- 2026-12-28T03:50Z Read on a real computer from the base's fifteenth image, 20 starts of Files: the first frame shown holds the folder's list in every one, and it comes one refresh of the screen after that content is ready. A frame drawn before the content could not have made a second one come sooner.
+- 2026-12-28T03:50Z done
+
+## Result
+
+A window's first frame holds the app's first content, on Linux and on macOS, with a bound for a slow app. On a real computer that frame comes one refresh after the content is ready.

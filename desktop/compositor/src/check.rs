@@ -278,6 +278,12 @@ impl Comp {
         }
         let took = since_boot().saturating_sub(asked.at);
         tracing::info!("the password check: {answer:?} after {:.1} s", took.as_secs_f64());
+        // (In whole seconds, and never too early.)
+        let next = |seconds: u64| (seconds > 0).then(|| since_boot().as_secs().saturating_add(seconds).saturating_add(1));
+        self.lock.until = match answer {
+            Answer::Wrong { seconds } | Answer::Early { seconds } => next(seconds),
+            _ => None,
+        };
         let sign = match answer {
             // The limit's own timer stands still in a sleep.
             _ if took >= self.check.limit => Sign::Cannot,

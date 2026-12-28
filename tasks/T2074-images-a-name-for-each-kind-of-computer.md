@@ -5,11 +5,8 @@ status: queued
 owner: os-coordinator
 area: os
 created: 2026-12-27
-updated: 2026-12-28T03:06Z
-blocked: waiting for the owner's answer
-waiting: the owner
+updated: 2026-12-28T05:43Z
 parent: T1877
-priority: high
 ---
 
 ## Goal
@@ -50,6 +47,10 @@ If you say yes, I change it before the Mac's first image goes out. No Mac follow
 
 Lean: 1
 
+## Answer
+
+- 2026-12-28T05:40Z option 1: Yes: a name for each kind of computer, with rouge-apple-dev first (Recommended)
+
 ## Done when
 
 - [ ] The owner has chosen
@@ -59,3 +60,5 @@ Lean: 1
 
 - 2026-12-27T13:42Z asked: Should each kind of computer have an image name of its own? An image's address has two parts: a name, and a mark behind a colon. Today we publish `rouge-dev`, for PCs and for ARM computers in general. For the Mac I had planned the same name with a mark: `rouge-dev:apple`. You asked why it is not `rouge-apple-dev`. My answer: I took the way with the least to set up, and I now think a name of its own is better. What speaks for a name for each kind (`rouge`, `rouge-nvidia`, `rouge-apple`, and for development `rouge-dev`, `rouge-apple-dev`): - It is safer. A computer checks our signature before it takes an update, and the signature covers the name but not the mark. With names, a Mac refuses an image that was made for a PC. With marks, both pass as "one of ours". - Versions stay simple: `rouge-apple-dev:1.2026…` in place of `rouge-dev:apple-1.2026…`. - It is the pattern we already planned for Nvidia, where `rouge-nvidia` is a name of its own. What speaks against it: - Each new name is one more page on GitHub, and one more line in the list of names a computer trusts. - A new name may start as private. Then you would have to make it public once, with one click. What makes no difference: - Download size. Parts that two images share are recognized by their content, whatever the name. Going from `rouge` to `rouge-nvidia` fetches only the parts that differ: 84 of 94 were the same when we measured it. - Cost. Public images are free on GitHub. Nvidia needs no development image of its own: `rouge-dev` for PCs already carries Nvidia's driver. If you say yes, I change it before the Mac's first image goes out. No Mac follows the old name yet, so nothing has to move. (1: Yes: a name for each kind of computer, with rouge-apple-dev first (Recommended); 2: No: one name with a mark behind it, as planned (rouge-dev:apple))
 - 2026-12-28T03:06Z priority: high
+- 2026-12-28T05:40Z answered: option 1 (Yes: a name for each kind of computer, with rouge-apple-dev first (Recommended))
+- 2026-12-28T05:43Z priority: cleared

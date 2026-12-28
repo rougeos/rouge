@@ -5,7 +5,7 @@ status: queued
 owner: os-coordinator
 area: os
 created: 2026-12-26
-updated: 2026-12-28T00:05Z
+updated: 2026-12-28T04:47Z
 ---
 
 ## Goal
@@ -35,3 +35,5 @@ It brings small releases of systemd (261.6), the portal's front end (1.22.2, whi
 - 2026-12-28T00:05Z Correction to the entry above, on the pull that ended with "Expected pipeid for FinishPipe".
   - "Some ten thousand pulls" was not counted: known is only that it was seen twice, in parts I and IC of the update tests.
   - The updater tries again on its timer's next run, 8 to 10 hours later, not at once. What an installation does after it was not tried.
+- 2026-12-28T04:47Z systemd 261.6, which comes with the next base version, makes /run read-only for a service with ProtectSystem=strict (upstream pull request 44736). A service that relied on writing there fails from then on.
+- 2026-12-28T04:47Z To read in that full run: every service's log for a refused write under /run, ours and others'. G22 judges our own units.

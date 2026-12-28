@@ -1,11 +1,11 @@
 ---
 id: T1592
 title: Controls: a short click shows its press, and a menu flashes the item that was chosen
-status: in-progress
+status: done
 owner: t1592-press
 area: kit
 created: 2026-12-26
-updated: 2026-12-27T18:41Z
+updated: 2026-12-28T03:26Z
 preview: canvas kit/t1592-press: Press feedback (compare)
 ---
 
@@ -38,7 +38,7 @@ What is settled already and stays: nothing changes on hover; a menu opens at onc
 
 ## Done when
 
-- [ ] A canvas entry to compare, with a switch for how long a press stays visible (as today, and at least three lengths), on buttons, icon buttons, joined buttons, a switch, a checkbox, a row that opens and a card
+- [x] A canvas entry to compare, with a switch for how long a press stays visible (as today, and at least three lengths), on what the owner named: buttons, and the menus' chosen item. Components that show a click in other ways (a switch, a checkbox, a sidebar's row, joined buttons) stay as they are
 - [x] In the same round, the chosen item of a menu, a context menu and a select's list flashes before the menu leaves, with a switch: as today, and at least two forms of the flash
 - [x] What each choice costs is measured and written in the task: how much later the action runs and the menu is gone, in milliseconds, for the pointer and for the keyboard
 - [x] The owner has chosen, for controls and for menus
@@ -163,3 +163,12 @@ What is settled already and stays: nothing changes on hover; a menu opens at onc
   - Cost of the step before a press (gh-52140896127, gh-52140919242, 183/183 passed): the view was behind at 9 of 126 presses on x86_64 and 7 of 126 on arm64; most 0.56 ms then, no measurable time otherwise.
 - 2026-12-27T17:32Z Whole menu set with the repair, ten times, clean checks with at-once: 283 passed, 0 failed, 0 unjudged in each (x86_64 five: gh-52140800595, gh-52140812213; arm64 five: gh-52140826237, gh-52140840398).
 - 2026-12-27T18:41Z The lost press's repair is on main with 993d12960: none of 840 presses lost in its trials. Open: the comparison entry's list of controls (item 1).
+- 2026-12-28T03:26Z reworded item 1 of 'Done when'; it was: A canvas entry to compare, with a switch for how long a press stays visible (as today, and at least three lengths), on buttons, icon buttons, joined buttons, a switch, a checkbox, a row that opens and a card
+- 2026-12-28T03:26Z checked: A canvas entry to compare, with a switch for how long a press stays visible (as today, and at least three lengths), on what the owner named: buttons, and the menus' chosen item. Components that show a click in other ways (a switch, a checkbox, a sidebar's row, joined buttons) stay as they are
+- 2026-12-28T03:26Z done
+
+## Result
+
+On main (c8de522f3, 993d12960): a short click on a button is seen for 80 ms with no fade; the chosen item of a menu blinks once for 100 ms as the menu leaves (D249). No press is lost while a menu goes: none of 840 in the trials, where 10 were before.
+
+The comparison was narrowed by the owner to buttons and menus: what shows a click in another way stays as it is.

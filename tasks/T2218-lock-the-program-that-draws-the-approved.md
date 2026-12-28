@@ -5,7 +5,7 @@ status: in-progress
 owner: t2218-lock-program
 area: kit
 created: 2026-12-27
-updated: 2026-12-28T03:15Z
+updated: 2026-12-28T04:59Z
 parent: T1276
 ---
 
@@ -103,3 +103,27 @@ The shared pieces of the lock screen's look come from the setup's draft (T1945).
 - 2026-12-28T02:56Z The second hand-in of the line is read and accepted by the coordinator. A fresh reader takes a short second look at the repairs; then it lands by itself.
 - 2026-12-28T03:15Z The line: the points of the last reading are in, each with its case; the menus' check finds every line that it reads again.
   - At work: the clean run on both types, the menus' check twelve times, and each point's fault put back.
+- 2026-12-28T03:45Z The menus' check with the new bound: 0 of 12 runs red (gh-52215438767), 12 of 12 before it.
+  - The points' cases: each is red with its fault put back. One was green for the wrong reason at first, since its probe drew nothing; it draws now, and has 80 frames in a second against 4 with the fault.
+  - At work: the kit's and the desktop's whole workflows on both types.
+- 2026-12-28T04:11Z The line is green and handed over: the kit's whole workflow 52217478113 and the desktop's 52218725880, on every type.
+  - It lands after T2261, which it takes one word from.
+  - Next: the pictures of a wake once more, up to the time being back, and then the report on the program.
+- 2026-12-28T04:17Z Main with T2261 is merged into the line and into the program's branch.
+  - A monitor that left while dark and is kept: the program is told first of a screen that is there, and the sleep and the dark do not wait for the one that is away.
+  - The four steps run on both types at 3940d397f (line 35f919a83): gh-52223003473, gh-52223015935. The faults run beside them.
+- 2026-12-28T04:26Z The third part, the program, is handed in for reading: 4c90346cc, over the line at ddde57891.
+  - The kit's whole run was green at 17d7fcca6; it has not been repeated since main was merged.
+  - The line's four steps pass on both types at 35f919a83. Its new unit case did not compile there; the repair is in ddde57891, and the build that lands the line checks it.
+  - The pictures are with the coordinator.
+- 2026-12-28T04:44Z The third hand-in, the program itself, is read whole and accepted (kit/t2218-lock-program 4c90346cc), with no points.
+  - Its pictures match the approved ones, in light and dark; the minute is right after a sleep.
+  - The compositor's line to it is in the fiftieth build, whose desktop run is green on both processor types.
+  - Next: the program joins the build after that, with a whole run of its own. Then the image's element.
+  - Not seen yet: a graphics card, a real sleep on a computer, right-to-left text.
+- 2026-12-28T04:52Z The program is accepted at 4c90346cc. It goes on a new branch as one commit once the line is on main.
+  - Meanwhile: the text of what the image's element needs, and a command for one look on the test computer, which is being rehearsed in a hosted job.
+- 2026-12-28T04:57Z The compositor's side of the line is on main with the fiftieth (fe2995bd9). Nothing starts a lock program yet. Next: the program itself, on a new branch from main, for the build after this one.
+- 2026-12-28T04:59Z On main's fiftieth build the program is one signed commit, 1db16fc5e on kit/t2218-lock-program-2.
+  - One conflict, a list of exports, both sides kept. Types pass, and the plain Node tests of the program, the command line tool and the languages.
+  - gh-52228094152 runs the unit tests, the texts, the interface and the parts lock, shell-feed and several-windows.
