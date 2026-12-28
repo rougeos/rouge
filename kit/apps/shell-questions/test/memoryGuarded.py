@@ -1,0 +1,151 @@
+#!/usr/bin/env python3
+"""The question when memory runs out, with our compositor and a stand-in for the base's guard (T2487, T1485):
+the whole way from what the guard says to the order that it gets.
+
+- the question is in the middle of the main screen, which is dimmed around it, and no picture of the screen is
+  dimmed without the question in it;
+- a press in the first half second orders nothing, and one after it does;
+- Force Quit ends every unit of the app that it stands beside, and Resume lets all go on;
+- it is away behind the lock, and there again after it;
+- when the desktop's program ends while it stands, the next one shows it and takes the person's order.
+
+What the program alone does is memory.py's; what an app that is paused is sent is the compositor's own check
+(test/steps/paused.py), whose guard this is.
+
+    python3 apps/shell-questions/test/memoryGuarded.py
+
+Each check prints PASS or FAIL with what it saw; the exit status is the number of failures."""
+import os, signal, sys, time
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+KIT = os.path.abspath(os.path.join(HERE, "..", "..", ".."))
+for folder in ((KIT, "tests", "lib"), (KIT, "packages", "components", "test"), (KIT, "apps", "shell-launcher", "test"), (KIT, "..", "desktop", "compositor", "test", "steps")):
+    sys.path.insert(0, os.path.join(*folder))
+from checks import check, failures  # noqa: E402
+from painter import COMPOSITOR, near, pixel, wait_for  # noqa: E402
+from paused import Guard  # noqa: E402
+from launcher import BUNDLE, SCREEN, Desktop, ask_ok  # noqa: E402
+
+SPACE = 57
+SIZE = (672, 640)
+LEFT, TOP = (SCREEN[0] - SIZE[0]) // 2, (SCREEN[1] - SIZE[1]) // 2
+MIB = 1 << 20
+DRAW, MAIL = "org.example.Draw", "org.example.Mail"
+# (id, the unit, its app, its memory.) Two of them are of one app.
+UNITS = ((11, "app-org.example.Mail-1.scope", MAIL, 900 * MIB), (12, "app-org.example.Draw-1.scope", DRAW, 700 * MIB), (13, "app-org.example.Draw-2.scope", DRAW, 500 * MIB))
+END, GO_ON = "com.rougeos.MemoryGuard.End", "com.rougeos.MemoryGuard.Resume"
+# A place on the bare desktop, and one inside the dialog wherever its height ends.
+OUTSIDE, INSIDE = (40, SCREEN[1] - 40), (SCREEN[0] // 2, SCREEN[1] // 2 - 24)
+
+
+class Guarded:
+    def __init__(self):
+        env = {}
+
+        def prepare(desktop):
+            desktop.install(DRAW, "Draw")
+            desktop.install(MAIL, "Mail")
+            env["ROUGE_COMPOSITOR_TEST_MEMORY"] = desktop.at("guard")
+            self.guard = Guard(desktop.at("guard"))
+
+        self.d = Desktop(BUNDLE, prepare=prepare, compositor_env=env)
+
+    def question(self):
+        return self.d.node("memory-question")
+
+    def is_seen(self):
+        """The question is drawn, and the screen is dimmed for it."""
+        return bool(wait_for(lambda: self.question() and self.dims(), 10, 0.02))
+
+    def dims(self):
+        return not near(pixel(self.d.picture(), *OUTSIDE), self.plain, 8)
+
+    def press(self, id):
+        x, y, w, h = self.d.node(id)["bounds"]
+        ask_ok(self.d.ctl, {"cmd": "test_click", "x": round(LEFT + x + w / 2), "y": round(TOP + y + h / 2)})
+
+
+def said(calls):
+    """The method and the id of each call."""
+    return [(c["method"], (c.get("parameters") or {}).get("id")) for c in calls if c]
+
+
+def the_whole_way():
+    g = Guarded()
+    d, guard = g.d, g.guard
+    try:
+        up = bool(wait_for(lambda: d.node("menu-bar-clock"), 30)) and bool(d.is_ready()) and bool(guard.watched(10))
+        check("memory-guarded.the-piece-names-its-surface", up and "memory = com.rougeos.Shell.memory" in d.piece, {"up": up, "piece": d.piece[1:]})
+        guard.tell()
+        time.sleep(0.5)
+        g.plain = pixel(d.picture(), *OUTSIDE)
+
+        # Each picture of the screen from the guard's word on, five times over.
+        bare, times = 0, []
+        for _ in range(5):
+            at = time.monotonic()
+            guard.tell(*UNITS, enough=False)
+            while time.monotonic() - at < 10:
+                rows = d.picture()
+                if not near(pixel(rows, *OUTSIDE), g.plain, 8):
+                    if near(pixel(rows, *INSIDE), pixel(rows, *OUTSIDE), 8):
+                        bare += 1
+                        continue
+                    times.append(round((time.monotonic() - at) * 1000))
+                    break
+            time.sleep(0.2)
+            guard.tell()
+            wait_for(lambda: g.question() is None and not g.dims(), 5, 0.02)
+        check("memory-guarded.dimmed-only-with-the-question", len(times) == 5 and bare == 0, {"dimmed without it": bare, "ms to the first picture with it": times})
+
+        guard.tell(*UNITS, enough=False)
+        seen = g.is_seen()
+        g.press("memory-question-confirm")
+        early = guard.orders(within=1)
+        time.sleep(0.6)
+        g.press("memory-end-app " + DRAW)
+        ends = said(guard.orders(None, None))
+        check("memory-guarded.a-press-at-once-orders-nothing", seen and not early, {"seen": seen, "orders": early})
+        # (Pressed where a surface in the middle of the screen has the button.)
+        check("memory-guarded.force-quit-ends-every-unit-of-the-app", ends == [(END, 12), (END, 13)], {"calls": ends})
+        ending = bool(wait_for(lambda: "disabled" in ((d.node("memory-end-app " + DRAW) or {}).get("states") or []), 3))
+        guard.tell(UNITS[0], enough=True)
+        gone = bool(wait_for(lambda: d.node("memory-app-app " + DRAW) is None, 3))
+        check("memory-guarded.it-says-that-the-app-ends", ending and gone and g.question() is not None, {"ending": ending, "gone": gone})
+
+        ask_ok(d.ctl, {"cmd": "lock"})
+        away = bool(wait_for(lambda: g.question() is None, 5, 0.02))
+        ask_ok(d.ctl, {"cmd": "unlock"})
+        back = g.is_seen()
+        check("memory-guarded.away-behind-the-lock", away and back, {"away": away, "back": back})
+
+        first = d.pid()
+        os.kill(first, signal.SIGKILL)
+        other = bool(wait_for(lambda: d.pid() != first, 20))
+        again = other and bool(wait_for(lambda: g.question(), 30)) and g.is_seen()
+        time.sleep(0.8)
+        d.key(SPACE)
+        calls = said(guard.orders(None))
+        check("memory-guarded.the-next-program-takes-the-order", again and calls == [(GO_ON, None)], {"another": other, "seen": again, "calls": calls})
+        guard.tell()
+        check("memory-guarded.goes-when-all-goes-on", bool(wait_for(lambda: g.question() is None and not g.dims(), 5, 0.02)), {"question": g.question() is not None})
+    finally:
+        d.stop("memory-guarded")
+
+
+def main():
+    if not os.path.exists(BUNDLE):
+        check("memory-guarded.app", False, f"no bundle at {os.path.relpath(BUNDLE, KIT)} (behaviour.sh builds it)")
+    elif not os.access(COMPOSITOR, os.X_OK):
+        if os.path.exists(os.path.join(KIT, "target", "compositor", "required")):
+            check("memory-guarded.compositor", False, f"no compositor at {os.path.relpath(COMPOSITOR, KIT)}, and this run must have one (arm64 in the workflow)")
+        else:
+            print(f"UNJUDGED memory-guarded: SKIPPED, no compositor at {os.path.relpath(COMPOSITOR, KIT)} (KIT_COMPOSITOR)", flush=True)
+    else:
+        the_whole_way()
+    print(f"{len(failures)} failures", flush=True)
+    return len(failures)
+
+
+if __name__ == "__main__":
+    sys.exit(main())
