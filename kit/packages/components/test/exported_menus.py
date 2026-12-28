@@ -182,8 +182,9 @@ def exported(work, env, address):
         ticks = [text[2][0][1].get("toggle-state") for text in texts]
         a, b = (0, 1) if ticks == [1, 0] else (1, 0)
         edit = of[a].layout(of[a].titles()["Edit"], 1)
-        bold = {"label": "Bold", "shortcut": [["Super", "B"]], "toggle-type": "checkmark", "toggle-state": 1}
-        erase = {"label": "Erase__All", "shortcut": [["Shift", "Super", "Backspace"]], "enabled": False}
+        # (Control: nothing here says that the key with the logo is Command, as our desktop does.)
+        bold = {"label": "Bold", "shortcut": [["Control", "B"]], "toggle-type": "checkmark", "toggle-state": 1}
+        erase = {"label": "Erase__All", "shortcut": [["Shift", "Control", "Backspace"]], "enabled": False}
         text = texts[a][2]
         whole = of[a].layout(0, -1)
         recent = whole[2][0][2][2]
