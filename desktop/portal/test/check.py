@@ -64,9 +64,11 @@ class Bus:
         self.folder, self.file = self.config / "desktop", self.config / "desktop/appearance.json"
         # Of the external disks: the base system makes the first folder, rouge-disks the person's in it.
         self.disks = work / "disks/1000"
-        for folder in (self.config, work / "services", work / "portals", work / "run", work / "disks"):
+        for folder in (self.config, work / "services", work / "portals", work / "run", work / "run/rouge-portal", work / "disks"):
             folder.mkdir(parents=True)
         (work / "run").chmod(0o700)
+        # As the unit's RuntimeDirectory= makes it.
+        (work / "run/rouge-portal").chmod(0o700)
         self.log = work / "log"
         # A shell between the bus and each program, for its log and its peak of memory.
         self.service(NAME, f"exec {program} --folder {self.folder} --disks {self.disks}")
