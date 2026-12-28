@@ -1,7 +1,8 @@
 // The same six apps in every place of the desktop that shows an app's icon (T2330): the launcher, the
 // dock, the row of apps, the banners, the question at a first start, a table's rows and Software. Each is the
 // place's own component over a fake of what it reads; nothing here draws an icon. The canvas shows the
-// entry in light and in dark.
+// entries in light and in dark. The question has an entry of its own: with its six cards in the same one,
+// the first visit took longer than the canvas's limit for a switch (T2462).
 import type { FC } from "react";
 import { AppTile } from "../../../../apps/app-store/src/appTile.tsx";
 import { entry } from "@rouge-kit/canvas";
@@ -144,24 +145,6 @@ const Places: FC = () => (
             <DockBar size="regular" isHiding={false} testID="dock" onHide={nothing} />
           </Dock>
         </Place>
-        <Place>
-          <Name>The question at a first start</Name>
-          <Grid>
-            {APPS.map(name => (
-              <QuestionCard
-                key={name}
-                view={{
-                  question: { number: name, kind: "first", id: idOf(name), name, nameFrom: "source", source: "Rouge", maker: "ours", risks: [], isRunning: false, permissions: [] },
-                  isAsked: false, isDefault: false, allowed: new Set(), isFailed: false, drawing: 1,
-                }}
-                onChange={nothing}
-                onAnswer={nothing}
-                onRefuse={nothing}
-                onClose={nothing}
-              />
-            ))}
-          </Grid>
-        </Place>
       </Column>
       <Column className="gap-6">
         <Place>
@@ -181,11 +164,35 @@ const Places: FC = () => (
   </Fakes>
 );
 
+const Asked: FC = () => (
+  <Fakes fakes={FAKES}>
+    <Sheet>
+      <Grid>
+        {APPS.map(name => (
+          <QuestionCard
+            key={name}
+            view={{
+              question: { number: name, kind: "first", id: idOf(name), name, nameFrom: "source", source: "Rouge", maker: "ours", risks: [], isRunning: false, permissions: [] },
+              isAsked: false, isDefault: false, allowed: new Set(), isFailed: false, drawing: 1,
+            }}
+            onChange={nothing}
+            onAnswer={nothing}
+            onRefuse={nothing}
+            onClose={nothing}
+          />
+        ))}
+      </Grid>
+    </Sheet>
+  </Fakes>
+);
+
 //
 // Entries.
 //
 
 export const SixApps = entry("Six apps in every place", () => <Places />, { group: "Desktop/App icons", size: "content" });
+
+export const SixAppsAsked = entry("Six apps: the question at a first start", () => <Asked />, { group: "Desktop/App icons", size: "content" });
 
 /** Software's tile for an app whose catalog has no picture, beside one that has. */
 export const NoIcon = entry("Software: an app with no icon", () => (
