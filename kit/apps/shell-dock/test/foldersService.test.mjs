@@ -258,6 +258,18 @@ test("the socket is the person's alone, takes the place of an old one, and goes 
   assert.deepEqual(ended, []);
 });
 
+test("one that ends as it starts leaves nothing", async t => {
+  const root = newFolder(), socket = join(root, "com.rougeos.Dock"), made = threadsMade(t);
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  for (let i = 0; i < 5; i++) {
+    const service = serveFolders({ socket, home: root, folders: [], onKeep: assert.fail, onEnded: assert.fail });
+    const isOver = new Promise(resolve => made[i].on("exit", resolve));
+    service.end();
+    await isOver;
+    assert.deepEqual(readdirSync(root), []);
+  }
+});
+
 test("where no socket can be made it says why", async t => {
   const said = [];
   const root = newFolder();

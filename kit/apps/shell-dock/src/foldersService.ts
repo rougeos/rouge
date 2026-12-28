@@ -395,6 +395,7 @@ function serve(port: MessagePort, { socket: place, home, first, bounds, name }: 
       followers.forEach(to => write(to, { parameters: { folders: list }, continues: true }, false));
     } else {
       try {
+        rmSync(made, { force: true }); // Where it ends as it starts.
         // Another program's may be there by now.
         if (mine !== undefined && lstatSync(place).ino === mine) {
           unlinkSync(place);

@@ -113,38 +113,39 @@ function settle(turn: number, answer: Answer | undefined): void {
 /** The thread itself. It runs from its own text, so it names nothing of this file. */
 function serve(port: MessagePort, most: number): void {
   const { isUtf8 } = process.getBuiltinModule("node:buffer");
-  const { lstatSync, readdirSync, readFileSync, readlinkSync, statSync } = process.getBuiltinModule("node:fs");
+  const { lstatSync, readdirSync, readFileSync, readlinkSync, realpathSync, statSync } = process.getBuiltinModule("node:fs");
   const { resolve } = process.getBuiltinModule("node:path").posix;
   const HIDDEN = 0x2e, SLASH = Buffer.from("/");
   /** The kinds of file system that this computer keeps itself. A look at another may never come back: its
    *  server can be gone. */
   const OWN = ["bcachefs", "btrfs", "erofs", "exfat", "ext2", "ext3", "ext4", "f2fs", "iso9660", "ntfs3", "overlay", "squashfs", "tmpfs", "udf", "vfat", "xfs", "zfs"];
 
-  /** Whether a path, a character a byte, is on another's file system that is mounted below `top` or beside it,
-   *  as the system lists them: the disk is not asked. */
-  const awayFrom = (top: string): (path: string) => boolean => {
-    let lines: readonly string[] = [];
-    try {
-      lines = readFileSync("/proc/self/mountinfo", "latin1").split("\n");
-    } catch {
-      // A Mac has no such list.
-    }
+  /** Whether a path is on another's file system that is mounted below `top` or beside it, as the system lists
+   *  them: the disk is not asked. The list has each place with no link in it, and `top` can have one. */
+  const awayFrom = (top: Buffer): (path: Buffer) => boolean => {
+    const named = top.toString("latin1"), real = realpathSync(top, "latin1");
+    // A Mac has no such list.
+    const lines = process.platform === "linux" ? readFileSync("/proc/self/mountinfo", "latin1").split("\n") : [];
     const under = (path: string, folder: string) => folder === "/" || `${path}/`.startsWith(`${folder}/`);
     const away = lines.flatMap(line => {
       const fields = line.split(" "), at = fields[4]?.replace(/\\([0-7]{3})/g, (_, digits: string) => String.fromCharCode(parseInt(digits, 8)));
-      return at === undefined || OWN.includes(fields[fields.indexOf("-") + 1] ?? "") || under(top, at) ? [] : [at];
+      return at === undefined || OWN.includes(fields[fields.indexOf("-") + 1] ?? "") || under(real, at) ? [] : [at];
     });
-    return path => away.some(at => under(path, at));
+    return path => {
+      const text = path.toString("latin1"), place = under(text, named) ? real + text.slice(named.length) : text;
+      return away.some(at => under(place, at));
+    };
   };
 
   const look = (folders: readonly Uint8Array[]): Omit<Answer, "turn"> => {
     const at = Buffer.from(folders.at(-1)!);
     const way: string[] = [];
-    const isAway = awayFrom(Buffer.from(folders[0]!).toString("latin1"));
+    let isAway: (path: Buffer) => boolean;
     let names: Buffer[];
     try {
+      isAway = awayFrom(Buffer.from(folders[0]!));
       for (const [i, folder] of folders.entries()) {
-        if (isAway(Buffer.from(folder).toString("latin1"))) {
+        if (isAway(Buffer.from(folder))) {
           return { reading: { kind: "missing" }, way };
         }
         // Below the first, a link is no folder: it may lead anywhere.
@@ -163,7 +164,7 @@ function serve(port: MessagePort, most: number): void {
      *  the look can hold up this thread, and no other. */
     const leadsToFolder = (from: Buffer, link: Buffer): boolean => {
       try {
-        return isAway(resolve(from.toString("latin1"), readlinkSync(link, "latin1"))) || statSync(link).isDirectory();
+        return isAway(Buffer.from(resolve(from.toString("latin1"), readlinkSync(link, "latin1")), "latin1")) || statSync(link).isDirectory();
       } catch {
         return false; // a link to nothing
       }
@@ -174,7 +175,7 @@ function serve(port: MessagePort, most: number): void {
         continue;
       }
       const whole = Buffer.concat([at, SLASH, name]);
-      if (isAway(whole.toString("latin1"))) {
+      if (isAway(whole)) {
         found.push({ name, path: whole, ino: 0, isFolder: true, isLink: false, bornMs: 0, changedMs: 0 });
         continue;
       }
@@ -222,9 +223,11 @@ export function followFolder(path: string | Uint8Array, onReading: (reading: Fol
   let watchers: FSWatcher[] = [];
   /** The folders that are watched, as they were last seen: others can take their place. */
   let watched: string | undefined;
-  /** One of them may be another by now, or its watch is over. */
+  /** One of them may be another by now, or its watch is over: what is being read may be of the one before. */
+  let isOld = false;
   const anew = () => {
-    watched = "";
+    watched = undefined;
+    isOld = true;
     changed();
   };
   let isOver = false, isReading = false, hasChanged = false, lastAt = -Infinity;
@@ -265,6 +268,7 @@ export function followFolder(path: string | Uint8Array, onReading: (reading: Fol
     timer = undefined;
     isReading = true;
     hasChanged = false;
+    isOld = false;
     lastAt = performance.now();
     const answer = await ask(folders);
     isReading = false;
@@ -272,7 +276,7 @@ export function followFolder(path: string | Uint8Array, onReading: (reading: Fol
       return;
     }
     const way = answer?.way.join(" ");
-    if (answer && way !== watched) {
+    if (answer && !isOld && way !== watched) {
       watched = way;
       startWatches(answer.way.length);
       // Read again: something may have changed before it was watched.

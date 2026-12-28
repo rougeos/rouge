@@ -141,6 +141,27 @@ test("one that takes its place before it was first read is followed itself", asy
   await until(holds("one"));
 });
 
+test("one that is replaced while it is read is not watched before it is read again", async t => {
+  await sleep(5500); // The reader of the tests before is over then.
+  const fs = process.getBuiltinModule("node:fs"), made = threadsMade(t), did = [], watches = new Map();
+  t.mock.method(fs, "watch", (path, _, onChange) => {
+    did.push("watch");
+    watches.set(path.toString(), onChange);
+    return { on: () => {}, close: () => {} };
+  });
+  const { root, told } = await followed(t, () => {}, { below: inHome });
+  const { postMessage } = made[0];
+  // The first was asked already.
+  made[0].postMessage = function (...given) {
+    did.push("read");
+    if (did.filter(what => what === "read").length === 1) watches.get(join(root, "Work"))("rename", Buffer.from("2026"));
+    return postMessage.apply(this, given);
+  };
+  await sleep(2500);
+  assert.ok(told.length >= 3, `${told.length} readings`);
+  assert.deepEqual(did.slice(0, 11), [...Array(4).fill("watch"), "read", "read", ...Array(4).fill("watch"), "read"]);
+});
+
 test("a reader that ends by itself holds nothing up", async t => {
   const made = threadsMade(t);
   // The one of the tests before is over after a while.
@@ -173,17 +194,23 @@ test("what is mounted from elsewhere is not looked at, nor watched", { skip: pro
     watched.push(path.toString());
     return watch(path, ...more);
   });
-  const follow = path => new Promise(resolve => {
+  const follow = (path, top = "/dev") => new Promise(resolve => {
     const folder = followFolder(path, reading => {
       folder.end();
       resolve(reading);
-    }, "/dev");
+    }, top);
   });
   assert.deepEqual(await follow("/dev/pts"), { kind: "missing" });
   await sleep(100);
   assert.deepEqual(watched.filter(path => path.startsWith("/dev/pts")), []);
   const { items } = await follow("/dev");
   assert.deepEqual(items.filter(({ name }) => name === "pts").map(({ isFolder, changedMs }) => [isFolder, changedMs]), [[true, 0]], "in a folder it is one more, as far as is known");
+  // The person's Home may lead there by a link, and the system lists where it leads.
+  const root = mkdtempSync(join(tmpdir(), "kit-dock-folder-")), home = join(root, "home");
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  symlinkSync("/dev", home);
+  assert.deepEqual(await follow(`${home}/pts`, home), { kind: "missing" });
+  assert.deepEqual((await follow(home, home)).items.find(({ name }) => name === "pts")?.changedMs, 0);
 });
 
 test("a folder that may not be read says so", { skip: process.getuid() === 0 && "root reads everything" }, async t => {
