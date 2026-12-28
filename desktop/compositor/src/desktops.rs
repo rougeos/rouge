@@ -269,7 +269,7 @@ impl Comp {
     }
 
     /// The same. `first`: the window there that comes forward, in place of its front one.
-    fn show_desktop(&mut self, to: DesktopId, first: Option<&Window>, going: Going) -> Result<(), &'static str> {
+    pub(crate) fn show_desktop(&mut self, to: DesktopId, first: Option<&Window>, going: Going) -> Result<(), &'static str> {
         let found = self.screens.ids().find_map(|s| Some((s, self.screens[s].row.position(to)?)));
         let Some((screen, position)) = found else { return Err("no such desktop") };
         let from = self.screens[screen].row.in_sight();

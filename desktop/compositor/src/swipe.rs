@@ -151,6 +151,7 @@ impl Comp {
         if !(3..=4).contains(&fingers) || self.lock.is_shut() || self.unused.only_lights || !self.row_is_free() {
             return;
         }
+        self.switcher_cancel();
         let screen = self.pointer_screen();
         let at = self.row_held(screen);
         self.swipe = Some(Swipe { device: device.to_owned(), screen, stroke: Stroke::new(at, self.reach(screen).1) });

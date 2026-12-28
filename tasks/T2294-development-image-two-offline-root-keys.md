@@ -5,7 +5,8 @@ status: in-progress
 owner: dev-keys
 area: os
 created: 2026-12-28
-updated: 2026-12-28T06:32Z
+updated: 2026-12-28T08:12Z
+blocked: The script and the move are written, read and accepted. They wait for two runs of the image names (T2074), whose ARM parts are still being built; then the script goes to main with the seventeenth, and the owner gets the one step that is theirs.
 parent: T1546
 ---
 
@@ -45,3 +46,4 @@ The owner runs one script once, in a terminal without an agent. Agents write it 
 - 2026-12-28T06:32Z The script for the owner is read whole, and its rehearsal ran through on the Mac with throwaway keys.
   - Images get roots of their own, which the computer's start-up never trusts: a key that signs images cannot start a computer.
   - It lands with the seventeenth joint branch. Until then the owner has nothing to do.
+- 2026-12-28T08:12Z blocked: The script and the move are written, read and accepted. They wait for two runs of the image names (T2074), whose ARM parts are still being built; then the script goes to main with the seventeenth, and the owner gets the one step that is theirs.
