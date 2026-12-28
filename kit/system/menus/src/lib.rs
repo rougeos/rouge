@@ -34,13 +34,11 @@
 //! a log, errors included.
 //!
 //! Nothing here waits for the bus but a press that is sent: whoever holds a name is asked for in a
-//! task, and each menu has a reader of its own (reader.rs). So no app holds up another's.
+//! task, and each menu has a reader of its own (`kit_system::menus`). So no app holds up another's.
 //!
 //! **Two connections.** The menus are read and pressed on one that has the name [`READER`], which no app in a
 //! sandbox can take and which our own apps answer alone. It answers nobody. The registrar has another, since a
 //! socket is read in order: whatever calls it without end holds up no menu here.
-mod menu;
-mod reader;
 mod registrar;
 mod whose;
 
@@ -51,6 +49,7 @@ use std::time::Duration;
 
 use futures_lite::StreamExt;
 use futures_lite::future::or;
+use kit_system::menus::{ANSWER, Address, Ask, Begins, Menu, PAUSES, Task};
 use kit_system::{input, lines};
 use serde_json::{Value as Json, json};
 use tokio::sync::mpsc::{Sender, channel};
@@ -59,7 +58,6 @@ use zbus::fdo::{RequestNameFlags, RequestNameReply};
 use zbus::message::Type;
 use zbus::{Connection, MatchRule, MessageStream};
 
-use reader::{Address, Ask, Menu, Task};
 use registrar::{Kept, Registered, Registrar};
 use whose::{Client, GroupOf, Who};
 
@@ -71,10 +69,6 @@ const GATHER: Duration = Duration::from_millis(50);
 const TELL: Duration = Duration::from_secs(1);
 /// The different lines of the log: an app can change what is wrong as often as it likes.
 const REASONS: usize = 100;
-/// How long an app has to answer, and the bus.
-const ANSWER: Duration = Duration::from_secs(1);
-/// What did not work is tried again after each of these, and then no more.
-const PAUSES: [Duration; 4] = [Duration::from_secs(1), Duration::from_secs(2), Duration::from_secs(4), Duration::from_secs(8)];
 /// What waits to be heard.
 const WAITING: usize = 64;
 /// The desktop's name for our own apps: whoever has it may read and press their menus.
@@ -435,7 +429,7 @@ impl Desk {
         let Some(front) = self.front.as_mut().filter(|front| front.binding == binding && front.looking.is_some()) else { return };
         front.looking = None;
         match found {
-            Ok(address) => front.menu = Some(Menu::read(self.conn.clone(), address, front.line())),
+            Ok(address) => front.menu = Some(Menu::read(self.conn.clone(), address, Begins::Closed, front.line(), Arc::new(lines::send))),
             Err(why) => self.nothing(Some(why)),
         }
     }

@@ -8,6 +8,7 @@ publish.workspace = true
 
 [dependencies]
 rouge-menus = { path = "../menus" }
+kit-system = { path = "../helper" }
 kit-system-fake-artwork = { path = "../fake-artwork" }
 futures-lite.workspace = true
 serde_json.workspace = true

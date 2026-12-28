@@ -149,6 +149,7 @@ is no menu gets an error from the app's own object, and nobody else's.
 | --- | --- | --- |
 | Items in one reading | 2,000: the top titles, one open menu, or the whole for the launcher | the rest is not read |
 | Depth | 5 | a menu below it is a gray item |
+| An item's number | one item in a reply; 0 is the top's | the later item is left out |
 | A title | 255 characters | cut |
 | One reply | 1 MB; each property is read by its type, and the others passed over unopened. The bus library has it in memory by then, so the bus's own limit bounds that | dropped |
 | Icons | not drawn at first; later PNG, 16 KB, 64 px | left out |
@@ -158,8 +159,8 @@ is no menu gets an error from the app's own object, and nobody else's.
 | Registered by one program | 32 on a connection, 8 connections; 256 connections in all | refused |
 
 An app that does not answer: the bar shows its name, and the launcher shows everything else at once. An open menu
-with nothing after 1 s, whatever was asked in it, says "Not answering". A first reading that failed is tried again after 1, 2,
-4 and 8 seconds. Titles are stripped of control and direction characters as window titles
+with nothing after 1 s, whatever was asked in it, says "Not answering". A reading that failed is tried again after 1, 2,
+4 and 8 seconds, whatever the app says meanwhile, and then as the app says that it changed something, 8 seconds apart at least. Titles are stripped of control and direction characters as window titles
 are (feed.rs), drawn isolated, and **never written to a log**, errors included.
 
 ## Code and licenses

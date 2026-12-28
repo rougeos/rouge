@@ -279,6 +279,7 @@ name = "kit-system-fake-menus"
 version = "0.0.1"
 dependencies = [
  "futures-lite",
+ "kit-system",
  "kit-system-fake-artwork",
  "rouge-menus",
  "serde_json",
