@@ -218,6 +218,35 @@ test("a slow child gets focus on entry only, and an ancestor survives a missing 
   assert.equal(cache.readers("Drafts"), 0);
 });
 
+test("Rename holds the active column until the edited item disappears", async t => {
+  const folders = () => ({ entries: [{ name: "Work", kind: "directory" }] });
+  const cache = listings([["", folders()], ["Work", folders()], ["Work/Work", folders()]]);
+  const prepareRename = t.mock.fn(async () => assert.fail);
+  cache.edits = { prepareRename };
+  const ui = await mount(t, cache, { path: "Work", selected: ["Work"] });
+  await act(() => ui.toolbar().actions.onRename());
+  assert.equal(ui.column(0).edit, undefined);
+  assert.equal(ui.column(1).edit.item, "Work");
+  assert.equal(ui.column(2).edit, undefined);
+  await ui.command(Open, false);
+  await ui.command(SelectAll, false);
+  await ui.arrow(1, "ArrowLeft");
+  await ui.arrow(1, "ArrowRight");
+  assert.equal(ui.state().path, "Work");
+  assert.equal(ui.toolbar().canGoBack, false);
+  await act(() => ui.host("files-columns-1-edit").onChangeText("Draft"));
+  await ui.select(0, "Work");
+  assert.equal(ui.column(1).edit.text, "Draft");
+  await cache.publish("Work", { entries: [] });
+  assert.equal(prepareRename.mock.calls[0].arguments[3].aborted, true);
+  assert.equal(ui.column(1).edit, undefined);
+  assert.deepEqual(ui.column(1).selected, []);
+  assert.deepEqual(ui.columns(), ["Home", "Work"]);
+  await ui.arrow(1, "ArrowLeft");
+  assert.equal(ui.state().path, "");
+  assert.deepEqual(ui.state().selected, ["Work"]);
+});
+
 test("neighbor visits reject changed listings and preserve distinct byte names", async t => {
   const [raw, literal] = byteNames([{ name: Buffer.of(255) }, { name: Buffer.from("\\xFF") }]);
   const home = { entries: [{ name: "Work", kind: "directory" }] };
