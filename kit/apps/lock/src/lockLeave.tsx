@@ -61,6 +61,10 @@ const Title = tiwi(Text)`
   font-semibold
 `;
 
+const Sentence = tiwi(Text)`
+  whitespace-normal
+`;
+
 const Buttons = tiwi(Row)`
   justify-end
   gap-2
@@ -86,7 +90,7 @@ export const LockLeave: FC<LockLeaveProps> = props => {
       {isAsking ? (
         <>
           <Title>{isRestart ? t`Restart?` : t`Shut Down?`}</Title>
-          <Text>{t`Open apps will be closed.`}</Text>
+          <Sentence>{t`Open apps will be closed.`}</Sentence>
           <Buttons role="none">
             <PressableContext.Provider value={{ hasKeys: choice === "no" }}>
               <Button testID="lock-leave-no" onPress={() => answer(false)}>{t`Cancel`}</Button>
@@ -97,11 +101,11 @@ export const LockLeave: FC<LockLeaveProps> = props => {
           </Buttons>
         </>
       ) : leave.is === "goes" ? (
-        <Text>{isRestart ? t`Restarting…` : t`Shutting down…`}</Text>
+        <Sentence>{isRestart ? t`Restarting…` : t`Shutting down…`}</Sentence>
       ) : (
         <>
-          <Text>{sentence(leave)}</Text>
-          {leave.hasClosed ? <Text>{t`Some apps may have been closed.`}</Text> : undefined}
+          <Sentence>{sentence(leave)}</Sentence>
+          {leave.hasClosed ? <Sentence>{t`Some apps may have been closed.`}</Sentence> : undefined}
         </>
       )}
     </Card>

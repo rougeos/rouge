@@ -44,8 +44,8 @@
     "ADctrKOY": {
       "source": "Restart?",
       "where": [
-        "src/lockLeave.tsx:85",
-        "src/lockLeave.tsx:88"
+        "src/lockLeave.tsx:89",
+        "src/lockLeave.tsx:92"
       ],
       "state": "draft",
       "translation": "要重新启动吗？"
@@ -53,8 +53,8 @@
     "4cRu0Drf": {
       "source": "Shut Down?",
       "where": [
-        "src/lockLeave.tsx:85",
-        "src/lockLeave.tsx:88"
+        "src/lockLeave.tsx:89",
+        "src/lockLeave.tsx:92"
       ],
       "state": "draft",
       "translation": "要关机吗？"
@@ -62,7 +62,7 @@
     "Sq_3-RoA": {
       "source": "Open apps will be closed.",
       "where": [
-        "src/lockLeave.tsx:89"
+        "src/lockLeave.tsx:93"
       ],
       "state": "draft",
       "translation": "打开的 App 将会关闭。"
@@ -70,7 +70,7 @@
     "dEgA5A3C": {
       "source": "Cancel",
       "where": [
-        "src/lockLeave.tsx:92"
+        "src/lockLeave.tsx:96"
       ],
       "state": "draft",
       "translation": "取消"
@@ -78,7 +78,7 @@
     "6z9W13KB": {
       "source": "Restart",
       "where": [
-        "src/lockLeave.tsx:95",
+        "src/lockLeave.tsx:99",
         "src/lockStatus.tsx:64"
       ],
       "state": "draft",
@@ -87,7 +87,7 @@
     "ptoeFx-w": {
       "source": "Shut Down",
       "where": [
-        "src/lockLeave.tsx:95",
+        "src/lockLeave.tsx:99",
         "src/lockStatus.tsx:65"
       ],
       "state": "draft",
@@ -96,7 +96,7 @@
     "fvg2KTA4": {
       "source": "Restarting…",
       "where": [
-        "src/lockLeave.tsx:100"
+        "src/lockLeave.tsx:104"
       ],
       "state": "draft",
       "translation": "正在重新启动…"
@@ -104,7 +104,7 @@
     "XfjWYGc4": {
       "source": "Shutting down…",
       "where": [
-        "src/lockLeave.tsx:100"
+        "src/lockLeave.tsx:104"
       ],
       "state": "draft",
       "translation": "正在关机…"
@@ -112,7 +112,7 @@
     "c-BHuTSt": {
       "source": "Some apps may have been closed.",
       "where": [
-        "src/lockLeave.tsx:104"
+        "src/lockLeave.tsx:108"
       ],
       "state": "draft",
       "translation": "部分 App 可能已关闭。"
@@ -280,7 +280,7 @@
     "TVjQaWt2": {
       "source": "Lock Screen",
       "where": [
-        "src/lockScreen.tsx:61"
+        "src/lockScreen.tsx:62"
       ],
       "state": "draft",
       "translation": "锁定屏幕"
@@ -288,7 +288,7 @@
     "YQsxQBYC": {
       "source": "{$time}, {$date}",
       "where": [
-        "src/lockScreen.tsx:67"
+        "src/lockScreen.tsx:68"
       ],
       "state": "draft",
       "translation": "{$time}，{$date}"
