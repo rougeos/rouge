@@ -52,13 +52,13 @@ fn run() -> io::Result<()> {
     let user_mac = mac(&key, &mac_text(c.uid, c.count));
     let out = serde_json::json!({ "reply": c, "user_mac": user_mac });
     state::save(&dir, "last.json", out.to_string().as_bytes(), LAST_MAX).map_err(io::Error::other)?;
-    println!("rouge-example-user: count {} for uid {}", c.count, c.uid);
+    _ = std::io::Write::write_fmt(&mut std::io::stdout(), format_args!("rouge-example-user: count {} for uid {}\n", c.count, c.uid));
     Ok(())
 }
 
 fn main() {
     if let Err(e) = run() {
-        eprintln!("rouge-example-user: {e}");
+        rouge_peer::log!("rouge-example-user: {e}");
         std::process::exit(1);
     }
 }

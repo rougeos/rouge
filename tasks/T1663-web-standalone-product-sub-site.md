@@ -1,0 +1,124 @@
+---
+id: T1663
+title: Web: standalone product sub-site architecture (Cosmos and Apple ecosystem support)
+status: in-progress
+owner: web subsites agent
+area: branding
+created: 2026-12-26
+updated: 2026-12-27T15:32Z
+waiting: the owner
+preview: web branding/t1663-cosmos-v4: /cosmos
+---
+
+## Goal
+
+Design and build reusable standalone sub-website support inside web/ for apps we publish independently — starting with Cosmos (our standalone browser, D69) and our Apple ecosystem support app — and scaling to future standalone apps (D92).
+
+The owner asked (2026-12-26): "Also: we'll publish some apps standalone. One will be the browser, Cosmos, another will be the Apple ecosystem support. So we'll need dedicated sub-websites for these (in a way that still belongs to the same identity, and makes it easy to find the main page, but still have their own color identify and work as standalone landing pages to download these other apps)."
+
+Each sub-site shares the Rouge visual family (surfaces, hairlines, Inter/Fira Code typography, Base UI + Tiwi components, mobile-first layout, light/dark modes, day-one localization) with a clear path back to the main OS site, while carrying its own product accent palette (data-product token overrides) and working as a standalone download landing page (supporting both path routes and future custom subdomain/domain routing on the same Cloudflare Worker).
+
+## Thread
+
+- 2026-12-26T14:16Z agent, iteration 1: Cosmos standalone browser sub-site (/cosmos) ready for design and copy review:
+  - Built on our reusable ProductShell with Cosmos's own cobalt accent identity (data-product="cosmos"), quiet Rouge family breadcrumb back to /, interactive Sidebar vs. Top-tabs layout switcher, platform selector card, and witty Apple-style section taglines.
+  - Click Open Preview to check Desktop (1280), Mobile (390), Light and Dark, and leave feedback right here.
+- 2026-12-26T16:46Z agent, iteration 2: Redesigned /cosmos around a working browser preview. The download section shows the current release status for each platform.
+  - Switch between Sidebar Mode and Top Tabs Mode, try Split View and search for a tab. The four highlights also support swiping.
+  - Your turn: review the page at desktop and mobile widths in light and dark, and note any changes here.
+- 2026-12-27T13:14Z owner: This is the first page I see that actually presents something that actually doesn't look like complete slop.
+  - The topbar needs a lot of work. Looks like nothing right now.
+  - Why is everything in future tense? We're describing a product, not a future product.
+  - Content is very superficial, and very random, no storytelling. The titles are also very weak. Tabs with a view makes 0 sense.
+  - The cosmos icon is pretty good. We might update the app icon to go in that direction.
+  - App preview is very basic and looks bad. But we'll soon have actual mockups to use as reference.
+  - Try to really fully understand the value prop of what we're trying to do with this browser, ask more questions if needed. Current version is very surface level.
+- 2026-12-27T13:14Z agent, state: Heard — digging into the browser specs and preparing focused product-value questions before redesigning the topbar, switching to confident present tense, and rewriting Cosmos around real storytelling.
+- 2026-12-27T13:15Z agent: Thank you — super helpful feedback, and glad the Cosmos icon direction landed well! I read D555, T2058, and specs/cosmos-comparison.md so we can rebuild /cosmos in confident present tense with a real product topbar and genuine storytelling. Before we rewrite, four quick questions so we nail Cosmos's real value prop:
+  - (1) Primary story / hook: With Arc sunsetting and D555 positioning Cosmos as both an Arc and Chrome replacement, should the hero lead with 'a browser that fits the way you already browse' (independent tab placement + address bar or command palette + profile swiping), lean explicitly into being the open, lasting home for people who loved Arc and Chrome without ad-tech or forced AI clutter, or is there a specific core thesis you want Cosmos known for?
+  - (2) Beyond layouts and profile swiping, what are the 2-3 killer reasons someone on macOS or Windows should download Cosmos standalone? (e.g., native GPU-rendered speed and calm craft, Chrome extensions + DevTools, private sync with a self-hosted option, built-in ad/tracker blocking, quick-preview links, or agent integration — tell us what actually matters most and what to leave out.)
+  - (3) Standalone topbar direction: For /cosmos (and future /tether), would you like an Apple-style sticky frosted product sub-bar — Cosmos icon + wordmark on the left, clean section links in the middle, a primary Download button on the right, and a subtle Rouge family bar / back-link above it?
+  - (4) Preview timing: Should we go ahead and craft the new topbar, present-tense storytelling, and sections now (leaving clean slots for the real Cosmos captures), or wait until your T2058 design round settles Cosmos's visual look so we can wire real Retina captures straight in?
+- 2026-12-27T13:19Z owner: 1. We don't need to acknowledge arc, it should stand on its own merits. It's the browser for beginners and power users alike. Designed to work like you do.
+  - 2. Better, faster to use UI. Better bookmark management. Flexible layout. Built-in agents integration (will come later when we release the agents app, but we can design the marketing materials with this in mind, you can look at the cosmos branches in Studio to understand the vision).
+  - 3. Apple-like is good, as long as it's space efficient.
+  - 4. Start now.
+- 2026-12-27T13:19Z agent, state: Heard — studying the Cosmos vision now and starting the Iteration 3 rebuild on branding/t1663-cosmos-v3 (space-efficient Apple-style product topbar, confident present tense, real storytelling around beginners & power users, faster UI, better bookmark management, flexible layout, and built-in agents integration).
+- 2026-12-27T13:51Z agent, iteration 3: Rebuilt /cosmos on branch branding/t1663-cosmos-v3 (4488801d3, web.yml green) around your answers and passed it through an independent Claude Opus visual/copy gate before posting.
+  - What changed:
+  - Space-efficient Apple-style product topbar: single 56 px desktop / 52 px mobile frosted sticky bar with the sculpted cobalt Cosmos icon + wordmark, quiet <- Rouge back-link, centered Overview / Layout / Bookmarks / Agents links, compact 3-icon appearance switch, and cobalt Download pill CTA.
+  - Confident present tense throughout, standing on Cosmos's own merits without mentioning Arc: 'Designed to work like you do.'
+  - One cohesive Dolomites trip story threaded across all four value pillars:
+  - 1. Flexible Layout ('Move tabs. Keep your place.') — interactive 4-way layout (left/top tabs x address bar/command palette) + Personal/Studio profile switching.
+  - 2. Better Bookmarks ('Bookmarks with a memory.') — interactive 3-step story showing a Favorite keeping both your front page and your place in a story.
+  - 3. Built-In Agents ('Help beside the page.') — split view pairing a train timetable with an Agent side panel, sidebar Working/Ready indicators, and Stop control.
+  - 4. Faster Native UI ('Fast feels calm.') — GPU speed, Chromium extensions, keyboard palette, self-hostable sync, beginner-friendly defaults, MIT open source.
+  - Kept the exact sculpted cobalt Cosmos icon you liked and wired the Rouge family banner with real Retina Files capture (ready to swap in real T2058 Cosmos captures once that design settles).
+  - Open Preview to inspect desktop/mobile and light/dark, and tell us what to tune next!
+- 2026-12-27T14:01Z owner: That's a little better. But you're coming back to me too quickly. I'm not a feedback machine. This is still not a pro level website.
+  - Go back to the drawing board. Look at more reference, find web design skills, ask for agent reviews. Work for an hour or two, and then show me the result.
+- 2026-12-27T14:02Z agent, state: Heard loud and clear — stepping back from quick turnarounds to run a full studio design sprint (deep live reference study + Mobbin research, art direction blueprint, multi-round independent visual critiques and polish passes) before bringing a genuinely pro-level /cosmos back to you.
+- 2026-12-27T15:32Z agent, iteration 4: Rebuilt /cosmos from the ground up around real browser craft, confident present-tense storytelling, and a full desktop/mobile visual pass.
+  - What changed in this round:
+  - Upgraded 48px frosted topbar with the Cosmos glass mark, quiet return link to Rouge, section anchors with active underline, theme toggle, and cobalt Get Cosmos action — adapting cleanly when crossing into the obsidian Agents chapter.
+  - Interactive hero browser window: toggle Left tabs vs. Top tabs, Address bar vs. Command palette, and Personal / Work / Studio profiles directly inside a live editorial article (Kettle & Crumb).
+  - Four-layout workbench section showing the independent layout axes side by side, plus tactile three-step Bookmarks storytelling (Save it -> Wander -> Come back) with real editorial photography.
+  - Obsidian Agents chapter (Skerry Ferries timetable vs. booking email) showing live permission controls (Ask again / Stop), per-tab status pill, and symmetrical row highlighting.
+  - Clean 1:1 Rouge family preview using our alpha-transparent continuous-corner Files capture, followed by a hairline specs grid.
+  - Open Preview on this task to test light, dark, desktop, and mobile, and leave any notes here.
+
+## Done when
+
+- [x] Reusable ProductShell / data-product accent-theme mechanism in web/ with shared Rouge family navigation back to the main OS site
+- [ ] Cosmos browser sub-site design round and standalone download landing page reviewed with the owner via live preview
+- [ ] Apple ecosystem support sub-site design round and standalone download landing page reviewed with the owner via live preview (with trademark/clean-room copy review)
+- [ ] Checked by the branding coordinator and landed on main
+
+## Log
+
+- 2026-12-26T13:42Z started
+- 2026-12-26T13:42Z Started reusable ProductShell, data-product accent theme system, and initial Cosmos standalone sub-site draft on branding/t1663-standalone-subsites.
+- 2026-12-26T13:52Z checked: Reusable ProductShell / data-product accent-theme mechanism in web/ with shared Rouge family navigation back to the main OS site
+- 2026-12-26T13:52Z Completed stage 1 of standalone product sub-site architecture and initial Cosmos landing page on branding/t1663-standalone-subsites (commit 7f1ed12df):
+  - Added web/src/products.ts registry with resolveProductFromPath and subdomain helper, plus scoped [data-product="cosmos"] cobalt-blue light-dark accent overrides in web/src/styles/app.css (all 103 shared @theme tokens untouched).
+  - Added reusable ProductShell, ProductHeader (family breadcrumb back to /, accent mark, Base UI Collapsible mobile menu), ProductFooter (cross-links to / and /rfds/D69), ProductDownloadCard (Base UI Tabs platform status selector), and CosmosLayoutPreview (interactive sidebar vs top-tabs switcher) rendered on /cosmos.
+  - Verified check:tokens (103/103), typecheck, production build, lock-check (31 packages), live vite preview SSR across /, /cosmos, /guide, /rfds, and GitHub Actions web.yml run 51957017868 (success). Ready for coordinator review and live preview design round.
+- 2026-12-26T13:54Z Coordinator reviewed branding/t1663-standalone-subsites (7f1ed12df, CI green in 29s): clean reusable ProductShell/ProductHeader/ProductFooter/ProductDownloadCard, scoped data-product="cosmos" cobalt accent overrides (all 103 shared tokens intact), interactive sidebar-vs-top-tabs preview, and witty human copy passing web/docs/voice-and-copy.md. Queued for live preview design round on /cosmos once kit T1651 lands on main.
+- 2026-12-26T14:15Z preview: web branding/t1663-standalone-subsites: /cosmos
+- 2026-12-26T16:04Z Owner review (2026-12-26): Iteration 1 looked like a plain Vite starter template instead of Apple WWDC 2022-2023 craft. Holding for a ground-up visual rethink with monumental display typography, alternating studio dark/light bands, edge-bleed asymmetric bento compositions, and richly rendered interactive Cosmos browser visuals.
+- 2026-12-26T16:11Z Resuming Stage 1 for the new Cosmos design round. The local branch now starts from the newer main checkout without the previous draft.
+  - Keeping the current help pages, screenshot checks and shared tokens intact while rebuilding the product route.
+- 2026-12-26T16:21Z Added host and path mapping for the standalone shell and the scoped product navigation. Prepared original local WebP artwork for the interactive journal and design study.
+- 2026-12-26T16:35Z Initial production build and typecheck passed. Preview returned HTTP 200 for Cosmos and the family pages.
+  - Inspected light and dark renders at 390 and 1280 pixels. Found toolbar overflow, label overlap and two contrast issues to correct.
+- 2026-12-26T16:40Z Adjusted the hero lighting and Split View control and moved the platform labels clear of the windows.
+  - Inspected both themes at 390, 768 and 1440 pixels. The built Worker served the product at its configured example host and returned the family link to the main host.
+- 2026-12-26T16:46Z All six help tests, check:tokens (103/103), check:shots (4 assets), typecheck and production build passed. No className assignments or prop spreads in 16 touched TSX files.
+  - The loopback preview returned 200 for /cosmos, /, /guide, /rfds, /rfds/D69 and /help. Tested both appearance choices, tab search, space and layout changes, Split View, carousel controls, platform tabs, reduced motion and family navigation offscreen.
+- 2026-12-26T16:46Z Signed commit d2ea77da8 on branding/t1663-standalone-subsites. Working tree clean. The Cosmos design awaits owner review. The Apple ecosystem app remains a separate stage.
+- 2026-12-26T16:48Z preview: web branding/t1663-cosmos-v2: /cosmos
+- 2026-12-26T16:48Z Coordinator audited redesigned /cosmos (d2ea77da8) in Electron across 1440px and 390px in both light and dark modes (zero horizontal overflow), verified human copy and witty taglines, pushed to branding/t1663-cosmos-v2, and updated Open Preview target.
+- 2026-12-27T13:15Z Owner reviewed branding/t1663-cosmos-v2 (2026-12-27): first page that doesn't look like slop and liked the sculpted Cosmos icon ('We might update the app icon to go in that direction').
+  - Changes needed: (1) topbar needs a full redesign (looks like nothing right now), (2) write in confident present tense describing a real product rather than future tense, (3) replace superficial/random copy and weak titles ('Tabs with a view') with real storytelling grounded in Cosmos's true value prop, and (4) replace the basic app preview with real Cosmos mockups/captures once T2058 settles.
+  - Read D555, T2058, and specs/cosmos-comparison.md; asked 4 focused product-value questions in thread before rebuilding /cosmos.
+- 2026-12-27T13:19Z Owner answered T1663 positioning questions (2026-12-27):
+  - Stand on its own merits (do not reference Arc): 'It's the browser for beginners and power users alike. Designed to work like you do.'
+  - Core value pillars: better, faster-to-use UI; better bookmark management; flexible layout; built-in agents integration (design marketing materials with this in mind).
+  - Topbar: Apple-like sticky product sub-bar, kept space-efficient.
+  - Timing: start Iteration 3 now.
+- 2026-12-27T13:23Z Started iteration 3 on branding/t1663-cosmos-v3. D555 and the T2058 window trial guide the four layouts, separate profile histories and Favorite home example.
+- 2026-12-27T13:33Z Implemented the single-row header, interactive window and trip story, platform selector and family banner. The six help tests, 102 shared tokens, four shot assets, typecheck and production build passed. Starting offscreen review in both themes.
+- 2026-12-27T13:39Z The offscreen audit passed the layout, profile history, palette search, bookmark, agent, platform and appearance interactions in both themes. Header heights were 56 and 52 pixels with no horizontal overflow at 1440, 1024 or 390 pixels.
+  - Corrected foreground contrast on the photographic stages. Refining narrow tab labels, the hut guide and the lighting under the controls.
+- 2026-12-27T13:45Z Reran all five web checks after the visual fixes. All passed, including the 102 shared tokens and four shot assets.
+  - Inspected 68 final Electron captures. Both themes passed navigation, preview, profile history, Favorite, agent, platform and appearance checks at 1440, 1024 and 390 pixels. No horizontal overflow. Header height is 56 pixels on desktop and 52 on mobile.
+  - The v2 icon matches byte for byte. The disclosure, copy, JSX and whitespace scans passed.
+- 2026-12-27T13:46Z Iteration 3 signed locally as c8a66f193379a478b5331b61b96615b278142bfa on branding/t1663-cosmos-v3. Verified the commit signature and clean worktree.
+  - The browser uses interactive sample pages pending the window mockups. The family banner uses the real Files capture. The coordinator has the local audit set for the live preview. No push or thread post.
+- 2026-12-27T13:51Z preview: web branding/t1663-cosmos-v3: /cosmos
+- 2026-12-27T14:02Z Owner reviewed branding/t1663-cosmos-v3 (2026-12-27): 'That's a little better. But you're coming back to me too quickly. I'm not a feedback machine. This is still not a pro level website. Go back to the drawing board. Look at more reference, find web design skills, ask for agent reviews. Work for an hour or two, and then show me the result.'
+  - Starting a multi-phase studio sprint on branding/t1663-cosmos-v4: (1) live rendered study of world-class browser/product sites + Mobbin sections + pro web craft research, (2) Claude Opus + Neon copywriting & storytelling script, (3) Principal Art Director visual blueprint eliminating repetitive gradient boxes and rainbow icon tiles, (4) clean implementation, and (5) 2-3 ruthless multi-agent visual critique & polish rounds until independent critics rate it >=9/10 before ever posting back to Tasks.
+- 2026-12-27T15:32Z preview: web branding/t1663-cosmos-v4: /cosmos
+- 2026-12-27T15:32Z Completed full studio rebuild of /cosmos on branding/t1663-cosmos-v4 (commits 14e273e4f, a5b570c36, 2c6a3fc49, 67755726e).
+  - Passed multi-round independent visual critiques across desktop (1440px light/dark) and mobile (390px 2x) captures with zero console errors, zero 404s, and zero horizontal overflow.
+  - GitHub Actions web.yml green on run 52130663904 (26s).

@@ -3,6 +3,7 @@
 # rule and program that make the driver's device nodes when it loads
 # (60-rouge-nvidia.rules, nvidia-device-nodes; task T234). Our own files:
 # Nvidia's are not changed (D156). Part of nvidia/stack.bst.
+# License texts: none. Only our own files (MIT): that text is in the image with rouge/memory-guard.bst.
 kind: manual
 
 sources:

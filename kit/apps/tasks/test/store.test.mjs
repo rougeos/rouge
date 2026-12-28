@@ -74,6 +74,32 @@ test("filter by status (broken files always shown) and search by title, owner, i
   assert.deepEqual(groups(rows(db, "f", "all", "zebra")), []);
 });
 
+test("priority tasks stand first in their group and in the inbox, and move as the flag changes (T2285)", () => {
+  const db = fresh();
+  loadFiles(db, "f", FIXTURE_FILES);
+  const groupsBefore = groups(rows(db, "f"));
+  const inboxBefore = groups(rows(db, "f", "all", "", "inbox"));
+  const flag = (start, isSet) => {
+    const file = Object.keys(FIXTURE_FILES).find((f) => f.startsWith(start));
+    const text = isSet ? FIXTURE_FILES[file].replace("\n---\n", "\npriority: high\n---\n") : FIXTURE_FILES[file];
+    applyChanges(db, "f", [{ file, text }]);
+  };
+  // Two from the middle and end of those in progress, the newest question, and a done one.
+  for (const t of ["T005", "T006", "T010", "T001"]) flag(t, true);
+  assert.deepEqual(groups(rows(db, "f")), [
+    "broken:T015-notes-from-the-review.md",
+    "in-progress:T006", "in-progress:T005", "in-progress:T016", "in-progress:T004", "in-progress:T008",
+    "queued?:T010", "queued:T013", "queued?:T009", "queued?:T012", "queued:T011", "queued:T007",
+    "done:T014", "done:T002", "done:T003", "done:T001",
+  ]);
+  assert.equal(groups(rows(db, "f", "all", "", "inbox"))[0], "queued?:T010");
+  assert.deepEqual(groups(rows(db, "f", "all", "", "area:kit")).filter((r) => r.startsWith("in-progress"))[0], "in-progress:T006");
+  assert.deepEqual(rows(db, "f").filter((r) => r.priority).map((r) => r.tid), ["T006", "T005", "T010"]);
+  for (const t of ["T005", "T006", "T010", "T001"]) flag(t, false);
+  assert.deepEqual(groups(rows(db, "f")), groupsBefore);
+  assert.deepEqual(groups(rows(db, "f", "all", "", "inbox")), inboxBefore);
+});
+
 test("the inbox, the areas and their counts (D78)", () => {
   const db = fresh();
   loadFiles(db, "f", FIXTURE_FILES);

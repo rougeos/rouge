@@ -1,11 +1,11 @@
 ---
 id: T203
 title: Desktop: notifications and the notification center, candidates to choose from
-status: in-progress
+status: done
 owner: overlays agent
 area: kit
 created: 2026-12-18
-updated: 2026-12-26T08:42Z
+updated: 2026-12-26T12:35Z
 preview: canvas kit/t203-round3: Desktop: notifications and controls on black; Desktop: Control Center, a menu open
 ---
 
@@ -193,7 +193,7 @@ Lean: 1
   - the banner (single, several, with actions, long text, with a picture, critical) and the center (at the end of the screen, and under the middle of the bar; empty, a few, many, grouped by app),
   - light and dark,
   - and one inbox question for the owner
-- [ ] The chosen design built as a shell piece in the desktop prototype; what it needs from the base system and from apps listed for the OS coordinator
+- [x] The real piece of the shell, with what it needs from the base and from apps, is a task of its own: T1599
 
 ## Log
 
@@ -560,3 +560,73 @@ Lean: 1
   - Compared with the approved pictures: identical to the pixel, light and dark, but for reworded captions.
   - The entries lose "(compare)" from their names; the preview of this task follows.
   - Found: "Desktop: Control Center, a menu open" stops the off-screen render. A tile alone with its menu open does it too; the library's own menu entries render. Looked at again after main is merged, which has reworked menus (T760, T769).
+- 2026-12-26T08:47Z Main is merged at the twenty-fifth build (4b14802da, pushed, no run yet).
+  - Two conflicts, both in the prototype: the area takes both sides (the lock screen's wallpaper and hidden bar from main, the crop on the standard motion from here).
+  - The battery comes from the icon set (T619); the copy made for this round is gone.
+  - The list of motion exceptions holds one thing for the desktop, the 40 ms delay, with the owner's words as its reason; its check passes, and so does the type check.
+  - The checks are rewritten for the approved design (3ca838c4f). Their first try did not start, by a fault in my own script; they run again on the merged tree now, before the whole run.
+- 2026-12-26T08:49Z The documents and the two records are written on the branch, not landed; the coordinator reads the records first.
+  - kit/design/notifications.md, section 15: the design as approved, with its values, what is checked and what is open.
+  - D207 and D210: a refinement of 2026-12-26 each, with the owner's words of 08:24Z and 08:30Z whole, and that the reading of 23 December ("the standard has none") was a mistake.
+  - kit/docs/motion.md: the column, the notices and the banners are on the set; a blur may go with the fade; a box on motion-resize that holds nothing needs a width of its own.
+  - The glass that keeps a sharp edge while a banner blurs is T1598.
+- 2026-12-26T08:49Z Found why "Desktop: Control Center, a menu open" stopped the off-screen render: a fault of the entry, not of the framework.
+  - A menu shown open in an entry belongs in the library's Preview, which makes it neither modal nor the system's own menu. The entry left it out, so the open menu held the canvas and it could not go on to the next entry.
+  - Wrapped now, as the library's own menu entries are; to be seen in the next pictures.
+- 2026-12-26T08:53Z The checks of the approved design pass on the merged tree (0c1931847, build machine): 42 of the column and the Control Center, two rounds, none failed or unjudged; the older candidates' checks pass too.
+  - Measured there: the edge on 0.4 s and 0.3 s, the content, a notice and a banner on 0.25 s and 0.2 s with a blur of at most 12 pt, and the content 52 ms behind the edge (40 asked; the check allows 20 either way, a frame or so).
+  - Each new motion check was seen failing with its fault put in: no blur, a delay of 120 ms, a banners' area with no width of its own.
+  - Found on the way: a tile's chevron did not answer to the name it was given; mended.
+  - Next: the pictures from a hosted runner, the menus shown open among them, then the whole run.
+- 2026-12-26T09:00Z Before the whole run (71d68a51d, pushed, no run yet):
+  - The coordinator read section 15 and the refinements of D207 and D210 and accepted them as they stand (08:58Z); the index rows and the paragraph in specs/02 are the coordinator's, in the landing commit.
+  - The menus shown open render now, on Linux too, where the entry had stopped as on the Mac.
+  - The workflow's picture check, run on the pictures beforehand, found the two live entries' notes running past their stage. They are short now and point to section 15.
+  - The JavaScript checks of the unit job pass on the Mac.
+  - Every prototype is being rendered with the workflow's own picture checks on a hosted runner; the whole run starts when that is clean.
+- 2026-12-26T09:08Z The whole kit run is started on the merged tree: run 51925960047 at 71d68a51d, arm64. No push to the branch until it has ended.
+  - Before it: all 123 prototype entries rendered on a hosted runner, 0 failed, and the workflow's picture checks printed no failure.
+  - Not covered: x86_64 and macOS (no Rust changed), and a look at the merged tree on the Mac, where main has no native module for this Rust yet.
+- 2026-12-26T09:30Z The whole run ended red on one check (run 51925960047, 71d68a51d): conformance, first-frame.entries, on "…, a 1280 by 800 screen". Every other arm64 job passed, the six behaviour shards among them.
+  - The fault is real and mine: a desktop that appears with its column already open played the column's entrance, from an empty black to the whole. Before this round such a column was there at once; that was lost when the entrance became a class.
+  - Every still entry with the column open has it. Only this one was caught, as the others' column lies outside the window the check looks at (1280 by 800).
+  - Mended in a3603f79c: open as the desktop appears, it is there at once; opened later, it comes in as approved. Nothing of the approved design changes.
+  - Being tried now, with a larger window too, and with the fault put back.
+- 2026-12-26T09:33Z Correction: a3603f79c does not mend the first-frame fault; the entry before this one said it did, before the trial had run.
+  - Tried on the build machine: the check still fails on the 1280 by 800 entry. With a window that shows the whole screen, all six entries that open with the column fail, with the commit and without it.
+  - The behaviour checks pass on that head; they do not look at this.
+  - No whole run is started. Next: why the commit changes nothing.
+- 2026-12-26T09:38Z The first-frame fault is mended in 89569e060, tried on the build machine this time.
+  - The cause: the hook that told "there from the start" from "came later" set its answer just after the first render. That goes out straight after the element itself, and when no frame was drawn in between, the entrance still played. It was a race.
+  - Now it is known at the first render. The check passes for all twelve entries it judges here, twice as it is and twice with a window that shows the whole screen. With the old hook put back, the six entries that open with the column fail.
+  - The notices in the column used the same hook, so they may have played an entrance of their own inside the column's, in what the owner saw too. My first check for it could not tell (it read the same with the fault and without); the second is being tried.
+  - No whole run is started yet.
+- 2026-12-26T09:43Z The notices in the column: nothing the owner saw changes.
+  - With the old hook, opened by a press, they came with the column as a whole, as they do now (read on the drawn frames). Only a desktop that appears with its column open was wrong.
+  - The new check for it fails when every notice is given an entrance of its own: 29 pt of blur too much. Its reading of the opacity could not see that, so it now looks both ways; that form is being tried.
+- 2026-12-26T09:46Z The whole run is started on 4171e1bb9 (arm64, by hand).
+  - Before it, on the build machine: first frames 12 of 12, behaviour 51 checks in each of two rounds, no failure.
+  - The new check for the notices catches its fault by the blur alone; the opacity it also reads does not show it.
+- 2026-12-26T09:47Z The run on 4171e1bb9 is cancelled: reading the diff, I found that the mend had taken something approved away.
+  - In a column opened empty, "No Notifications" went without its fade when a notice arrived.
+  - Repaired in cf56d28ff, with a check of its own; being tried on the build machine, with the fault put back too.
+- 2026-12-26T09:52Z The whole run is started again: 51930871681 on b40f2a917 (arm64, by hand).
+  - Before it, on the build machine: 52 behaviour checks in each of two rounds, no failure, none unjudged; the first frames 12 of 12 on the commit before, and only a check's own code changed since.
+  - The new check for the empty column's text fails when its exit is taken away.
+- 2026-12-26T10:12Z The whole run is green: 51930871681 on b40f2a917 (arm64, by hand). Ready for the coordinator to read and land.
+  - Four of the motion checks were not judged there, as the runner drew too few frames: the content coming, its 40 ms, the content going, and the empty column's text going.
+  - On the build machine, the same commit, all four pass in two rounds, with nothing unjudged.
+  - The first three were unjudged in the first whole run too, so a hosted runner may never judge them.
+  - Not run: x86_64 and macOS. Not done: a look at the merged tree in a window on the Mac.
+- 2026-12-26T11:52Z On main as 046c8cabb, landed by the coordinator: every file of the branch is there as it was at b40f2a917.
+  - 5d3396bb5, on main after it, changes how two of the motion checks judge a slow runner. It is not mine; I have read its message and not run it.
+  - Nothing is left at work on this branch. The task stays open for the coordinator to close.
+- 2026-12-26T12:35Z reworded item 3 of 'Done when'; it was: The chosen design built as a shell piece in the desktop prototype; what it needs from the base system and from apps listed for the OS coordinator
+- 2026-12-26T12:35Z checked: The real piece of the shell, with what it needs from the base and from apps, is a task of its own: T1599
+- 2026-12-26T12:35Z done
+
+## Result
+
+The design is on main in 046c8cabb, as the owner shipped it on 2026-12-26: the notifications and the Control Center in one column, opened from the clock, with the blur as it comes and goes; main's runs 51943043124 (kit) and 51943045957 with 51945192492 (desktop) read job by job, and what was red in the kit run has its own tasks (T1633, T1640, T1641).
+- It is a prototype in the canvas. The real one is T1599.
+- The standard entrance and exit with and without a blur, for every app, is T1596; the sharp edge of a banner's glass is T1598.

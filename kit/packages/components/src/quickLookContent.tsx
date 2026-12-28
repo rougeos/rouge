@@ -71,7 +71,7 @@ const Name = tiwi.text`
   ms-1.5
   text-sm
   font-semibold
-  truncate
+  truncate-fade
   min-w-0
   flex-1
 `;
@@ -93,7 +93,7 @@ const Stage = tiwi.view`
   gap-3
   w-full
   h-[325px]
-  text-tertiary
+  text-secondary
 `;
 
 const Picture = tiwi(Image)`
@@ -102,7 +102,7 @@ const Picture = tiwi(Image)`
 `;
 
 const Reason = tiwi.text`
-  text-sm
+  text-xs
   text-secondary
 `;
 

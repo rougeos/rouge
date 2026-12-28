@@ -133,7 +133,8 @@ const Readout = tiwi.text`
 // A check's choice (material.py): the divided layout, whose frame is not the window's material;
 // `jump`, the window with a panel of material that jumps (JumpRoot); `glide`, the same moved on a
 // curve (GlideGap); `colors`, the window behind
-// (ColorsRoot); `bare`, a panel of material and nothing else painted (BareRoot).
+// (ColorsRoot); `bare`, a panel of material and nothing else painted (BareRoot); and shape.py's
+// `titled`, the window with its title in the bar and no toolbar.
 const MODE = process.env.APP_WINDOW_LAYOUT ?? "unified";
 const LAYOUT = MODE === "divided" ? "divided" : "unified";
 
@@ -141,6 +142,8 @@ const AppWindow: FC = () => {
   const [size, setSize] = useState<ControlSize>("large");
   const [presses, setPresses] = useState(0);
   const [search, setSearch] = useState("");
+
+  if (MODE === "titled") return <WindowFrame title="Window" isAppWindow testID="win" />;
 
   if (MODE === "colors") {
     return (

@@ -1,0 +1,637 @@
+//! The whole service but for its socket, beside a `rouge-answers` and a
+//! `rouge-apps` that are played here. Its times are short.
+
+use super::*;
+use serde_json::{json, Value};
+use std::collections::HashMap;
+use std::io::{BufRead, BufReader, Read, Write};
+use std::os::unix::net::UnixListener;
+use std::path::Path;
+use std::sync::mpsc::{channel, Receiver, RecvTimeoutError, Sender};
+use std::sync::Arc;
+
+const MS: Duration = Duration::from_millis(1);
+const LONG: Duration = Duration::from_secs(20);
+const APP: &str = "org.example.App";
+
+/// A build, by its number.
+fn commit(n: usize) -> String {
+    format!("{n:064x}")
+}
+
+/// What the others know, and how `rouge-answers` behaves.
+#[derive(Default)]
+struct Known {
+    /// Of each app, the words that were answered, and what was asked about.
+    answers: HashMap<String, (HashMap<String, bool>, Option<Value>)>,
+    about: HashMap<String, Value>,
+    fails: bool,
+    /// How long a Save takes.
+    slow: Duration,
+    /// Every Save, as it came.
+    saved: Vec<Value>,
+    /// How often what is kept was read.
+    reads: usize,
+    /// The next reply of this method waits: it says so, and goes when it is
+    /// told to.
+    held: Option<(&'static str, Sender<()>, Receiver<()>)>,
+}
+
+struct World {
+    service: Arc<Service>,
+    known: Arc<Mutex<Known>>,
+    dir: PathBuf,
+}
+
+impl Drop for World {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_dir_all(&self.dir);
+    }
+}
+
+fn serve(socket: &Path, answer: impl Fn(&str, &Value) -> Value + Send + 'static) {
+    let listener = UnixListener::bind(socket).unwrap();
+    std::thread::spawn(move || {
+        for mut s in listener.incoming().flatten() {
+            let Ok(call) = read_message(&mut s, 1 << 16, LONG) else { continue };
+            let call: Value = serde_json::from_slice(&call).unwrap();
+            let _ = write_message(&mut s, answer(call["method"].as_str().unwrap(), &call["parameters"]).to_string().as_bytes(), LONG);
+        }
+    });
+}
+
+/// Holds a reply that is made already, if the test wants that.
+fn hold(known: &Mutex<Known>, method: &str) {
+    let held = known.lock().unwrap().held.take_if(|h| method.ends_with(h.0));
+    if let Some((_, is_made, go)) = held {
+        is_made.send(()).unwrap();
+        go.recv().unwrap();
+    }
+}
+
+fn answers(known: &Mutex<Known>, method: &str, p: &Value) -> Value {
+    let slow = known.lock().unwrap().slow;
+    if method.ends_with("Save") {
+        std::thread::sleep(slow);
+    }
+    let mut known = known.lock().unwrap();
+    if known.fails {
+        return json!({"error": "com.rougeos.Answers.Failed", "parameters": {}});
+    }
+    let app = p["app"].as_str().unwrap().to_string();
+    match method.rsplit('.').next().unwrap() {
+        "Read" => {
+            known.reads += 1;
+            let (words, asked) = known.answers.get(&app).cloned().unwrap_or_default();
+            let state = |w: &str| words.get(w).map_or("unanswered", |yes| if *yes { "yes" } else { "no" });
+            let words: Vec<Value> = ["notifications", "files"].iter().map(|w| json!({"word": w, "state": state(w), "may_ask": true})).collect();
+            let mut said = json!({"id": app, "words": words});
+            if let Some(asked) = asked {
+                said["asked"] = asked;
+            }
+            json!({"parameters": {"apps": [said], "revision": 1}})
+        }
+        "Save" => {
+            known.saved.push(p.clone());
+            let (words, asked) = known.answers.entry(app).or_default();
+            if asked.as_ref().is_some_and(|a| a["installation"] != p["asked"]["installation"]) {
+                words.clear();
+            }
+            *asked = Some(p["asked"].clone());
+            for a in p["answers"].as_array().unwrap() {
+                words.insert(a["word"].as_str().unwrap().into(), a["yes"].as_bool().unwrap());
+            }
+            json!({"parameters": {}})
+        }
+        other => panic!("{other}"),
+    }
+}
+
+impl World {
+    fn new(name: &str, times: Times) -> World {
+        let dir = std::env::temp_dir().join(format!("rouge-permissions-{name}-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let known = Arc::new(Mutex::new(Known::default()));
+        let others = Others { answers: dir.join("answers"), apps: dir.join("apps") };
+        let of = known.clone();
+        serve(&others.answers, move |method, p| {
+            let reply = answers(&of, method, p);
+            hold(&of, method);
+            reply
+        });
+        let of = known.clone();
+        serve(&others.apps, move |method, p| {
+            assert_eq!(method, "com.rougeos.Apps.About");
+            hold(&of, method);
+            match of.lock().unwrap().about.get(p["id"].as_str().unwrap()) {
+                Some(about) => json!({"parameters": about}),
+                None => json!({"error": "com.rougeos.Apps.UnknownApp", "parameters": {}}),
+            }
+        });
+        let service = Service {
+            questions: Mutex::new(Questions::new(times, "1".into(), Instant::now())),
+            changed: Condvar::new(),
+            others,
+            starts: AtomicUsize::new(0),
+            repeat: 100 * MS,
+            uid: 0,
+        };
+        let world = World { service: Arc::new(service), known, dir };
+        world.is_from(APP, true);
+        world
+    }
+
+    /// Time enough for a dialog.
+    fn calm(name: &str) -> World {
+        World::new(name, Times { to_be_shown: LONG, in_line: LONG })
+    }
+
+    fn is_from(&self, app: &str, is_confirmed: bool) {
+        let mut about = json!({"id": app, "name": "The App", "name_from": "source", "source": "flathub", "title": "Flathub", "maker": "not_confirmed", "running": false, "new_field": 1});
+        if is_confirmed {
+            about["maker"] = "confirmed".into();
+            about["publisher"] = "example.org".into();
+        }
+        self.known.lock().unwrap().about.insert(app.into(), about);
+    }
+
+    /// The person was asked about this app: an older build of the install that
+    /// `start` is about, or another install.
+    fn was_asked(&self, words: &[(&str, bool)], installation: &str) {
+        let asked = json!({"installation": installation, "commit": commit(0)});
+        let words = words.iter().map(|(w, yes)| (w.to_string(), *yes)).collect();
+        self.known.lock().unwrap().answers.insert(APP.into(), (words, Some(asked)));
+    }
+
+    /// The next reply of this method waits. What it hears once it is made, and
+    /// what lets it go.
+    fn hold(&self, method: &'static str) -> (Receiver<()>, Sender<()>) {
+        let ((made, is_made), (go, may_go)) = (channel(), channel());
+        self.known.lock().unwrap().held = Some((method, made, may_go));
+        (is_made, go)
+    }
+
+    /// Until no start is served any more.
+    fn no_starts(&self) {
+        let end = Instant::now() + LONG;
+        while self.service.starts.load(Ordering::SeqCst) > 0 {
+            assert!(Instant::now() < end);
+            std::thread::sleep(10 * MS);
+        }
+    }
+
+    fn saved(&self) -> Vec<Value> {
+        self.known.lock().unwrap().saved.clone()
+    }
+
+    fn call(&self, method: &str, parameters: Value, more: bool) -> Caller {
+        let (mut ours, mut its) = UnixStream::pair().unwrap();
+        let call = json!({"method": format!("com.rougeos.Permissions.{method}"), "parameters": parameters, "more": more});
+        ours.write_all(format!("{call}\0").as_bytes()).unwrap();
+        let service = self.service.clone();
+        std::thread::spawn(move || service.answer(&mut its));
+        let (say, heard) = channel();
+        let reader = BufReader::new(ours.try_clone().unwrap());
+        std::thread::spawn(move || {
+            for m in reader.split(0).map_while(Result::ok) {
+                if say.send(serde_json::from_slice(&m).unwrap()).is_err() {
+                    return;
+                }
+            }
+        });
+        Caller { s: ours, heard }
+    }
+
+    fn one(&self, method: &str, parameters: Value) -> Value {
+        self.call(method, parameters, false).next()
+    }
+
+    fn start(&self, change: impl Fn(&mut Start)) -> Caller {
+        let mut start = messages::tests::start(APP);
+        change(&mut start);
+        let mut parameters = json!({"app": start.app, "words": start.words, "asked": start.asked, "may_ask": start.may_ask});
+        if let Some(token) = start.token {
+            parameters["token"] = token.into();
+        }
+        self.call("Start", parameters, true)
+    }
+
+    /// The question that a dialog is told of next.
+    fn question(dialog: &Caller) -> Value {
+        let said = dialog.next();
+        assert_eq!(said["continues"], true);
+        said["parameters"]["question"].clone()
+    }
+
+    fn show(&self, q: &Value) {
+        assert_eq!(self.one("Shown", json!({"number": q["number"]})), done());
+    }
+}
+
+fn done() -> Value {
+    json!({"parameters": {}})
+}
+
+fn error(name: &str) -> Value {
+    json!({"error": format!("com.rougeos.Permissions.{name}"), "parameters": {}})
+}
+
+/// The other end of one call, and what it hears.
+struct Caller {
+    s: UnixStream,
+    heard: Receiver<Value>,
+}
+
+impl Caller {
+    fn next(&self) -> Value {
+        self.heard.recv_timeout(LONG).unwrap()
+    }
+
+    /// The last word of a start, after any number of `waiting`.
+    fn end(&self) -> (Value, usize) {
+        for n in 0.. {
+            let m = self.next();
+            if m != json!({"parameters": {"now": "waiting"}, "continues": true}) {
+                assert_eq!(self.heard.recv_timeout(LONG), Err(RecvTimeoutError::Disconnected), "it is the last word");
+                return (m["parameters"].clone(), n);
+            }
+        }
+        unreachable!()
+    }
+
+    fn goes(&self) {
+        assert_eq!(self.end().0, json!({"now": "go"}));
+    }
+
+    fn stops(&self, why: &str) {
+        assert_eq!(self.end().0, json!({"now": "stop", "why": why}));
+    }
+
+    fn leave(self) {
+        self.s.shutdown(std::net::Shutdown::Both).unwrap();
+    }
+}
+
+fn said(files: bool, notifications: bool) -> Value {
+    json!([{"word": "files", "yes": files}, {"word": "notifications", "yes": notifications}])
+}
+
+#[test]
+fn a_first_start_and_its_answer() {
+    let w = World::calm("first");
+    let dialog = w.call("Watch", json!({}), true);
+    assert_eq!(World::question(&dialog), Value::Null);
+    let start = w.start(|s| s.token = Some("token".into()));
+    let q = World::question(&dialog);
+    assert_eq!(
+        q,
+        json!({
+            "number": "1-1", "kind": "first", "id": APP, "name": "The App", "name_from": "source", "source": "Flathub", "maker": "confirmed",
+            "publisher": "example.org", "risks": [], "running": false, "token": "token",
+            "permissions": [{"word": "files", "on": true}, {"word": "notifications", "on": true}],
+        })
+    );
+    assert_eq!(w.one("Watch", json!({}))["parameters"]["question"], q, "one that only looks takes no place");
+    let number = &q["number"];
+    assert_eq!(w.one("Answer", json!({"number": number, "answers": said(true, true)})), error("Gone"), "nobody saw it yet");
+    w.show(&q);
+    // A word that it does not have, and a call that is about none.
+    assert_eq!(w.one("Answer", json!({"number": number, "answers": [{"word": "camera", "yes": true}]})), error("BadRequest"));
+    assert_eq!(w.one("Answer", json!({"number": "1-9", "answers": said(true, true)})), error("Gone"));
+    assert_eq!(w.saved(), Vec::<Value>::new());
+    // What the dialog leaves out is a no.
+    assert_eq!(w.one("Answer", json!({"number": number, "answers": [{"word": "files", "yes": true}]})), done());
+    start.goes();
+    assert_eq!(World::question(&dialog), Value::Null);
+    let asked = messages::tests::start(APP).asked;
+    assert_eq!(w.saved(), [json!({"app": APP, "origin": "first", "answers": said(true, false), "asked": asked})]);
+    assert_eq!(w.one("Answer", json!({"number": number, "answers": said(true, true)})), error("Gone"));
+    // The next build asks for nothing new.
+    w.start(|s| s.asked.commit = commit(1)).goes();
+    assert_eq!((w.saved().len(), &w.saved()[1]["answers"], &w.saved()[1]["asked"]["commit"]), (2, &json!([]), &json!(commit(1))));
+}
+
+#[test]
+fn closed_without_an_answer() {
+    let w = World::calm("closed");
+    let dialog = w.call("Watch", json!({}), true);
+    World::question(&dialog);
+    let close = |kind: &str, words: Value| {
+        let q = World::question(&dialog);
+        assert_eq!((&q["kind"], &q["permissions"]), (&json!(kind), &words));
+        w.show(&q);
+        assert_eq!(w.one("Close", json!({"number": q["number"]})), done());
+        assert_eq!(World::question(&dialog), Value::Null);
+    };
+    let on = |word: &str| json!({"word": word, "on": true});
+    let start = w.start(|_| {});
+    close("first", json!([on("files"), on("notifications")]));
+    start.stops("closed");
+    // An update that asks for more: only what is new, and it starts without.
+    w.was_asked(&[("notifications", false)], "1f-2");
+    let start = w.start(|_| {});
+    close("update", json!([on("files")]));
+    start.goes();
+    // What was said about an install that is gone says nothing.
+    w.was_asked(&[("notifications", true), ("files", true)], "1f-1");
+    let start = w.start(|_| {});
+    close("first", json!([on("files"), on("notifications")]));
+    start.stops("closed");
+    assert_eq!(w.saved(), Vec::<Value>::new());
+}
+
+#[test]
+fn nobody_to_ask() {
+    let w = World::new("nobody", Times { to_be_shown: 700 * MS, in_line: LONG });
+    // Without a dialog, and with one that does not show it.
+    for with_dialog in [false, true] {
+        let dialog = with_dialog.then(|| w.call("Watch", json!({}), true));
+        let begun = Instant::now();
+        let (last, waited) = w.start(|_| {}).end();
+        assert_eq!(last, json!({"now": "stop", "why": "nobody-to-ask"}));
+        assert!(begun.elapsed() >= 600 * MS && waited > 0, "{:?}, {waited}", begun.elapsed());
+        drop(dialog);
+    }
+    w.was_asked(&[("files", true)], "1f-2");
+    w.start(|_| {}).goes();
+    assert_eq!(w.saved(), Vec::<Value>::new());
+}
+
+#[test]
+fn a_start_that_must_not_ask() {
+    let w = World::calm("must-not");
+    let dialog = w.call("Watch", json!({}), true);
+    World::question(&dialog);
+    w.start(|s| s.may_ask = false).stops("nobody-to-ask");
+    w.was_asked(&[("files", true)], "1f-2");
+    w.start(|s| s.may_ask = false).goes();
+    assert_eq!(w.saved(), Vec::<Value>::new(), "the next press asks");
+    // Nothing to ask is nothing to wait for; a risk is.
+    w.known.lock().unwrap().answers.clear();
+    w.is_from(APP, false);
+    let none = |s: &mut Start| (s.may_ask, s.words) = (false, vec![]);
+    w.start(none).stops("nobody-to-ask");
+    w.is_from(APP, true);
+    w.start(none).goes();
+    assert_eq!(w.saved().len(), 1);
+    assert_eq!(dialog.heard.recv_timeout(300 * MS), Err(RecvTimeoutError::Timeout), "no question was made");
+}
+
+#[test]
+fn a_risk_alone_is_a_question() {
+    let w = World::calm("risk");
+    w.is_from(APP, false);
+    let dialog = w.call("Watch", json!({}), true);
+    World::question(&dialog);
+    let none = |s: &mut Start| s.words = vec![];
+    let start = w.start(none);
+    let q = World::question(&dialog);
+    assert_eq!((&q["permissions"], &q["risks"], &q["maker"]), (&json!([]), &json!(["maker-not-confirmed"]), &json!("not_confirmed")));
+    w.show(&q);
+    assert_eq!(w.one("Answer", json!({"number": q["number"], "answers": []})), done());
+    start.goes();
+    assert_eq!(World::question(&dialog), Value::Null);
+    // It is told once.
+    w.start(|s| (s.words, s.asked.commit) = (vec![], commit(1))).goes();
+    // Who it is from is not known at all: that is a risk, and no switch is on.
+    w.known.lock().unwrap().about.clear();
+    w.known.lock().unwrap().answers.clear();
+    let start = w.start(|_| {});
+    let q = World::question(&dialog);
+    assert_eq!((&q["name"], &q["name_from"], &q["risks"]), (&json!(APP), &json!("app"), &json!(["maker-not-confirmed", "unknown-source"])));
+    assert_eq!(q["permissions"], json!([{"word": "files", "on": false}, {"word": "notifications", "on": false}]));
+    start.leave();
+    assert_eq!(World::question(&dialog), Value::Null, "it goes with who waits for it");
+}
+
+#[test]
+fn answers_that_cannot_be_read_or_kept() {
+    let w = World::calm("unread");
+    let dialog = w.call("Watch", json!({}), true);
+    World::question(&dialog);
+    let start = w.start(|_| {});
+    let q = World::question(&dialog);
+    w.show(&q);
+    w.known.lock().unwrap().fails = true;
+    let answer = || w.one("Answer", json!({"number": q["number"], "answers": said(true, true)}));
+    assert_eq!(answer(), error("Failed"));
+    // Flatpak starts it with nothing.
+    w.start(|_| {}).goes();
+    w.known.lock().unwrap().fails = false;
+    assert_eq!(answer(), done(), "the question still stood");
+    start.goes();
+    std::fs::remove_file(w.dir.join("answers")).unwrap();
+    w.start(|_| {}).goes();
+}
+
+#[test]
+fn two_starts_of_one_app() {
+    let w = World::calm("two");
+    let starts = [w.start(|_| {}), w.start(|_| {})];
+    let end = Instant::now() + LONG;
+    while w.service.starts.load(Ordering::SeqCst) < 2 || w.one("Watch", json!({}))["parameters"]["question"].is_null() {
+        assert!(Instant::now() < end);
+    }
+    let dialog = w.call("Watch", json!({}), true);
+    let q = World::question(&dialog);
+    w.show(&q);
+    std::thread::sleep(200 * MS);
+    assert_eq!(w.one("Answer", json!({"number": q["number"], "answers": said(true, true)})), done());
+    starts.iter().for_each(Caller::goes);
+    assert_eq!(World::question(&dialog), Value::Null);
+    assert_eq!(w.saved().len(), 1);
+}
+
+#[test]
+fn a_new_dialog_takes_the_place_of_the_old() {
+    let w = World::calm("dialogs");
+    let old = w.call("Watch", json!({}), true);
+    World::question(&old);
+    let start = w.start(|_| {});
+    let q = World::question(&old);
+    w.show(&q);
+    let new = w.call("Watch", json!({}), true);
+    assert_eq!(World::question(&new), q);
+    assert_eq!(old.heard.recv_timeout(LONG), Err(RecvTimeoutError::Disconnected));
+    assert_eq!(w.one("Close", json!({"number": q["number"]})), error("Gone"), "the new one has not shown it");
+    w.show(&q);
+    assert_eq!(w.one("Close", json!({"number": q["number"]})), done());
+    start.stops("closed");
+}
+
+/// The other build's question was made before the answer, or its start read
+/// what is kept before: either way the person is not asked twice.
+#[test]
+fn two_builds_of_one_app() {
+    let w = World::calm("builds");
+    let dialog = w.call("Watch", json!({}), true);
+    World::question(&dialog);
+    let one = w.start(|_| {});
+    let q = World::question(&dialog);
+    w.show(&q);
+    let others = [1, 2].map(|n| w.start(|s| s.asked.commit = commit(n)));
+    let end = Instant::now() + LONG;
+    while w.service.starts.load(Ordering::SeqCst) < 3 {
+        assert!(Instant::now() < end);
+    }
+    std::thread::sleep(200 * MS);
+    // One more reads what is kept while the answer is on its way.
+    w.known.lock().unwrap().slow = 300 * MS;
+    let answer = w.call("Answer", json!({"number": q["number"], "answers": said(true, false)}), false);
+    std::thread::sleep(100 * MS);
+    let late = w.start(|s| s.asked.commit = commit(3));
+    assert_eq!(answer.next(), done());
+    w.known.lock().unwrap().slow = Duration::ZERO;
+    one.goes();
+    others.iter().for_each(Caller::goes);
+    late.goes();
+    assert_eq!(World::question(&dialog), Value::Null);
+    let with_words = w.saved().iter().filter(|s| s["answers"] != json!([])).count();
+    assert_eq!((w.saved().len(), with_words), (4, 1));
+}
+
+/// What was said about no install is no answer for this one.
+#[test]
+fn an_answer_that_names_no_install() {
+    let w = World::calm("no-install");
+    let words = [("files".to_string(), true), ("notifications".to_string(), true)];
+    w.known.lock().unwrap().answers.insert(APP.into(), (words.into(), None));
+    w.start(|s| s.may_ask = false).stops("nobody-to-ask");
+    let dialog = w.call("Watch", json!({}), true);
+    World::question(&dialog);
+    let start = w.start(|_| {});
+    let q = World::question(&dialog);
+    assert_eq!((&q["kind"], q["permissions"].as_array().unwrap().len()), (&json!("first"), 2));
+    w.show(&q);
+    assert_eq!(w.one("Answer", json!({"number": q["number"], "answers": said(false, true)})), done());
+    start.goes();
+    assert_eq!(w.saved()[0]["answers"], said(false, true));
+}
+
+/// Nothing is decided on what was read before an answer came.
+#[test]
+fn an_answer_while_it_is_read() {
+    let w = World::calm("while-read");
+    let dialog = w.call("Watch", json!({}), true);
+    World::question(&dialog);
+    let first = w.start(|_| {});
+    let q = World::question(&dialog);
+    w.show(&q);
+    let (is_made, go) = w.hold("Read");
+    let late = w.start(|s| s.may_ask = false);
+    is_made.recv_timeout(LONG).unwrap();
+    // As `keep` does it: the played service has one caller at a time.
+    let number = q["number"].as_str().unwrap();
+    assert!(w.service.questions().answered(number, Instant::now()).is_some());
+    w.was_asked(&[("files", true), ("notifications", true)], "1f-2");
+    w.service.questions().saved(number, true, Instant::now());
+    go.send(()).unwrap();
+    late.goes();
+    first.goes();
+}
+
+/// One that leaves while it is asked who the app is from.
+#[test]
+fn nothing_more_is_read_for_one_that_left() {
+    let w = World::calm("left");
+    let (is_made, go) = w.hold("About");
+    let start = w.start(|_| {});
+    is_made.recv_timeout(LONG).unwrap();
+    start.leave();
+    w.no_starts();
+    go.send(()).unwrap();
+    assert_eq!(w.known.lock().unwrap().reads, 1);
+}
+
+/// That there was nothing to ask is kept slowly.
+#[test]
+fn a_start_hears_that_it_waits_while_that_is_kept() {
+    let w = World::calm("slow-save");
+    w.known.lock().unwrap().slow = 2500 * MS;
+    let (last, waited) = w.start(|s| s.words = vec![]).end();
+    assert_eq!((last, w.saved().len()), (json!({"now": "go"}), 1));
+    assert!(waited >= 3, "{waited}");
+}
+
+/// It says nothing until one of its few places is free, and lets nobody in, or
+/// is not there: the start that waits is still told so, and may leave.
+#[test]
+fn an_other_that_has_no_place() {
+    let dir = std::env::temp_dir().join(format!("rouge-permissions-place-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    let others = Others { answers: dir.join("answers"), apps: dir.join("apps") };
+    let begun = Instant::now();
+    assert!(others.kept(APP, &mut || true).unwrap_err().contains("NotFound"));
+    assert!(begun.elapsed() < 1000 * MS, "nothing to wait for");
+
+    let listener = UnixListener::bind(&others.answers).unwrap();
+    // SAFETY: a listening socket's own descriptor; none waits but one.
+    assert_eq!(unsafe { libc::listen(listener.as_raw_fd(), 0) }, 0);
+    let first = UnixStream::connect(&others.answers).unwrap();
+    let (mut asked, begun) = (0, Instant::now());
+    let mut go_on = || {
+        asked += 1;
+        asked < 5
+    };
+    assert!(others.kept(APP, &mut go_on).unwrap_err().contains("nobody waits"));
+    assert!(asked == 5 && begun.elapsed() < 2000 * MS, "{asked} times in {:?}", begun.elapsed());
+    // Once there is a place it is asked.
+    let known = Arc::new(Mutex::new(Known::default()));
+    std::thread::spawn(move || {
+        std::thread::sleep(300 * MS);
+        drop(first);
+        for mut s in listener.incoming().flatten() {
+            let Ok(call) = read_message(&mut s, 1 << 16, LONG) else { continue };
+            let call: Value = serde_json::from_slice(&call).unwrap();
+            let _ = write_message(&mut s, answers(&known, call["method"].as_str().unwrap(), &call["parameters"]).to_string().as_bytes(), LONG);
+        }
+    });
+    assert_eq!(others.kept(APP, &mut || true), Ok(Kept::default()));
+
+    // A socket that nobody listens at any more, for a moment.
+    drop(UnixListener::bind(&others.apps).unwrap());
+    let begun = Instant::now();
+    assert!(others.about(APP, &mut || begun.elapsed() < 300 * MS).unwrap_err().contains("nobody waits"));
+    let (apps, again) = (others.apps.clone(), dir.join("again"));
+    std::thread::spawn(move || {
+        std::thread::sleep(300 * MS);
+        let about = json!({"parameters": {"name": "The App", "source": "x", "maker": "ours", "running": true}});
+        serve(&again, move |_, _| about.clone());
+        std::fs::rename(&again, &apps).unwrap();
+    });
+    assert!(others.about(APP, &mut || true).unwrap().running);
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// Only what is confirmed is said of where an app is from.
+#[test]
+fn who_an_app_is_from() {
+    let start = messages::tests::start(APP);
+    let need = Need { is_first: true, words: vec!["files".into()] };
+    let about = |maker, title: Option<&str>| {
+        let about = About { name: Some("The App".into()), name_from: Some(NameFrom::Source), title: title.map(String::from), maker, publisher: Some("example.org".into()), running: false };
+        let q = question(&start, &need, Some(about));
+        (q.source, q.publisher, q.risks, q.permissions[0].on)
+    };
+    let publisher = Some("example.org".to_string());
+    assert_eq!(about(Maker::Confirmed, Some("Flathub")), ("Flathub".into(), publisher.clone(), vec![], true));
+    assert_eq!(about(Maker::NotConfirmed, Some("Flathub")), ("Flathub".into(), None, vec!["maker-not-confirmed"], false));
+    assert_eq!(about(Maker::Ours, Some("Rouge")), ("Rouge".into(), None, vec![], true));
+    assert_eq!(about(Maker::Confirmed, None), (String::new(), publisher, vec!["unknown-source"], true));
+}
+
+/// Starts leave room for the dialog, and one too many is told nothing.
+#[test]
+fn as_many_starts_as_there_is_room_for() {
+    let w = World::calm("many");
+    let waits: Vec<Caller> = (0..STARTS).map(|n| w.start(|s| s.asked.commit = commit(n))).collect();
+    waits.iter().for_each(|c| drop(c.next()));
+    let mut s = w.start(|_| {}).s;
+    let mut heard = Vec::new();
+    s.read_to_end(&mut heard).unwrap();
+    assert_eq!(heard, b"");
+    waits.into_iter().for_each(Caller::leave);
+    w.no_starts();
+}

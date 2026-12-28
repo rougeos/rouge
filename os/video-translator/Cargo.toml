@@ -1,0 +1,39 @@
+[package]
+name = "video-translator"
+version = "0.1.0"
+edition = "2021"
+license = "MIT"
+description = "Answers players that ask for hardware decoding through VA-API, with a video decoder that speaks the kernel's stateless interface (README.md)"
+publish = false
+
+[lib]
+name = "video_translator"
+path = "src/lib.rs"
+# The first is what players load; the second is for the tests and the fuzz targets.
+crate-type = ["cdylib", "rlib"]
+
+[features]
+# All for the tests on the virtual decoder. It takes slices one by one and whole pictures, and shows
+# only the first slice of a whole one. These two choose which it gets.
+by-slice = []
+by-picture = []
+# As few places for pictures as can do.
+few-places = []
+# The first film's decoder stops answering, and its closing never ends.
+silent = []
+# Writes down what the player sends, one file a film, in the folder VIDEO_TRANSLATOR_RECORD.
+record = []
+# The offset to a slice's data without the bytes added against start codes, as GStreamer has it: so the
+# test sees that nothing else differs (README.md, "Shown by a real decoder").
+offset-as-read = []
+
+[dependencies]
+libc = "0.2"
+
+[profile.release]
+opt-level = "s"
+lto = true
+codegen-units = 1
+strip = true
+# Not "abort": this runs inside the player, and a fault of ours must end as an error there.
+panic = "unwind"

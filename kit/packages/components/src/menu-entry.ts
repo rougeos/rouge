@@ -22,6 +22,19 @@ export type MenuEntry =
 export type MenuItem = Extract<MenuEntry, { value: string }>;
 export const isMenuItem = (e: MenuEntry): e is MenuItem => "value" in e;
 
+/** The heading each row stands under, by the row's value (T1912): a section ends at the next heading
+ *  or at a separator, and a row in none has no heading. */
+export function headingsOf(entries: readonly MenuEntry[]): ReadonlyMap<string, string> {
+  const headings = new Map<string, string>();
+  let heading: string | undefined;
+  for (const e of entries) {
+    if ("group" in e) heading = e.group;
+    else if ("separator" in e) heading = undefined;
+    else if (heading !== undefined) headings.set(e.value, heading);
+  }
+  return headings;
+}
+
 /** The size of every menu's rows, from the control scale (scale.ts): a row is as tall as a
  *  control of that size and has its text (regular: 24 pt, 13 / 18). One size for every menu,
  *  context menu, submenu and menu bar menu (the owner, 2026-12-18, T125). */

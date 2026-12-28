@@ -5,7 +5,7 @@ status: in-progress
 owner: mac-coordinator
 area: mac
 created: 2026-12-23
-updated: 2026-12-24T06:16Z
+updated: 2026-12-27T15:07Z
 ---
 
 ## Goal
@@ -45,3 +45,4 @@ Tracks every applicable hardware feature on M1 (47 features, starting with J313)
   - video: fail -> partial (/dev/video16 apple-avd active from sealed avd-fw)
   - auto-brightness: partial (rouge-power=active, awaiting T474 ALS calibration)
   - Updated rouge-hil.py to detect live /run/user/*/rouge-power/power socket (27/27 unit tests pass).
+- 2026-12-27T15:07Z Ran full read-only rouge-hil.py matrix sweep on bare-metal M1 booted on rouge-apple-7.4.0-rev6 (main f7dd48d36): 0 regressions across all 38 automated PASS probes (0 failed units, T261 bundle.bin SHA-256 verified). Refreshed hardware/apple/hil/matrix/status/j313.json and SUPPORT.md to 7.4.0-rouge-apple (f7dd48d36).

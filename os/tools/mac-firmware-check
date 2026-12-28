@@ -1,0 +1,354 @@
+#!/usr/bin/env python3
+"""The Mac's image holds no firmware of Apple's or of its radio chips' maker
+(D186, task T1877), checked on the image that is about to be pushed.
+
+    os/tools/mac-firmware-check allowed sdk=DIR... avd=DIR > LIST
+    os/tools/mac-firmware-check check ROOT LIST
+    os/tools/mac-firmware-check self-test
+
+`allowed` writes down, by path and digest, the firmware that the image's
+sources of it hold: DIR is a checkout of one of freedesktop-sdk's firmware
+elements (sdk: linux-firmware, sof-firmware, wireless-regdb-bin) or of our own
+build of the video decoder's firmware (avd, variants/apple/avd-fw.bst).
+
+`check` reads ROOT, the sealed image's files (mounted), and LIST. It fails
+when:
+  - a file under usr/lib/firmware is not byte for byte the file LIST has at
+    that path, or is under brcm/ or cypress/ (the radios' maker, left out of
+    this image: rouge/firmware.bst), or is under apple/ and is not one of our
+    own avd-fw files; or a link there leads out of the folder or nowhere;
+  - anywhere in the image there is a file named as the radios' firmware is, or
+    one that starts as Apple's firmware containers do (IM4P, IMG4);
+  - the initramfs inside the image's kernel file (the UKI) holds a firmware
+    file that is not one the image holds.
+Anything that cannot be read, a missing folder, an image with no UKI and an
+empty LIST fail too.
+"""
+import hashlib
+import importlib.machinery
+import importlib.util
+import os
+import re
+import stat
+import subprocess
+import sys
+import tempfile
+
+HERE = os.path.dirname(os.path.realpath(__file__))
+FW = "usr/lib/firmware"
+MAKER_DIRS = ("brcm", "cypress")
+# Ours, built from source (variants/apple/avd-fw.bst): the only files that may
+# be under apple/.
+OURS = re.compile(r"apple/avd-fw-v\d-t\d\.bin\Z")
+# How the radios' firmware and Apple's containers are named, compressed or not.
+NAMED = re.compile(r"(^(brcmfmac|brcmbt|cyfmac)[^/]*\.(bin|txt|ptb|sig)|\.(clm_blob|txcap_blob|hcd|im4p|img4)"
+                   r"|\.apple,[^/]*)(\.(zst|xz|gz))?\Z", re.I)
+
+
+class Fault(Exception):
+    pass
+
+
+def digest(path):
+    h = hashlib.sha256()
+    with open(path, "rb") as f:
+        for block in iter(lambda: f.read(1 << 20), b""):
+            h.update(block)
+    return h.hexdigest()
+
+
+def apple_container(head):
+    """An Image4 file or payload: a DER sequence that names itself first."""
+    return head[:1] == b"\x30" and (b"\x16\x04IM4P" in head[:32] or b"\x16\x04IMG4" in head[:32])
+
+
+def walk(root):
+    """(relative path, os.lstat) of everything under `root`, links not
+    followed; any folder that cannot be listed is a Fault."""
+    def fail(e):
+        raise Fault(f"cannot read {e.filename}: {e.strerror}")
+    for folder, dirs, files in os.walk(root, onerror=fail):
+        for name in sorted(dirs + files):
+            path = os.path.join(folder, name)
+            yield os.path.relpath(path, root), os.lstat(path)
+
+
+def read_allowed(path):
+    """{source: {path under usr/lib/firmware: digest}}."""
+    out = {"sdk": {}, "avd": {}}
+    with open(path) as f:
+        for line in f:
+            parts = line.rstrip("\n").split(" ", 2)
+            if len(parts) != 3 or parts[0] not in out or not re.fullmatch(r"[0-9a-f]{64}", parts[1]):
+                raise Fault(f"not a line of the list: {line[:120]!r}")
+            out[parts[0]][parts[2]] = parts[1]
+    if not out["sdk"] or not out["avd"]:
+        raise Fault("the list of allowed firmware lacks freedesktop-sdk's files or ours")
+    return out
+
+
+def allowed(sources):
+    lines = []
+    for item in sources:
+        source, _, folder = item.partition("=")
+        if source not in ("sdk", "avd") or not folder:
+            raise Fault(f"not sdk=DIR or avd=DIR: {item}")
+        top = os.path.join(folder, FW)
+        found = [(p, s) for p, s in walk(top) if stat.S_ISREG(s.st_mode)]
+        if not found:
+            raise Fault(f"{folder} holds no firmware")
+        lines += [f"{source} {digest(os.path.join(top, p))} {p}" for p, _ in found]
+    return lines
+
+
+def link_fault(root, rel):
+    """Why the link usr/lib/firmware/REL does not end at a file or folder
+    inside the firmware folder; None when it does."""
+    path = f"{FW}/{rel}"
+    for _ in range(20):
+        full = os.path.join(root, path)
+        parts = path.split("/")
+        for i in range(1, len(parts) + 1):
+            head = "/".join(parts[:i])
+            if os.path.islink(os.path.join(root, head)):
+                target = os.readlink(os.path.join(root, head))
+                if target.startswith("/"):
+                    target = target.lstrip("/")
+                    target = "usr/" + target if target.startswith("lib/") else target
+                else:
+                    target = os.path.join(os.path.dirname(head), target)
+                path = os.path.normpath(os.path.join(target, *parts[i:]))
+                break
+        else:
+            if not path.startswith(FW + "/"):
+                return f"leads out of the firmware folder, to /{path}"
+            return None if os.path.exists(full) else "leads nowhere"
+    return "is a chain of links with no end"
+
+
+def newc(data, pos=0):
+    """(name, mode, content) of each entry of the cpio archive at `pos`;
+    returns (entries, position after it)."""
+    out = []
+    while True:
+        head = data[pos:pos + 110]
+        if len(head) != 110 or head[:6] not in (b"070701", b"070702"):
+            raise Fault(f"the initramfs has no cpio header at {pos}")
+        mode, size, length = int(head[14:22], 16), int(head[54:62], 16), int(head[94:102], 16)
+        name = data[pos + 110:pos + 110 + length - 1].decode(errors="replace")
+        pos = (pos + 110 + length + 3) & ~3
+        if name == "TRAILER!!!":
+            return out, pos
+        body = data[pos:pos + size]
+        if len(body) != size:
+            raise Fault(f"the initramfs ends inside {name}")
+        out.append((name, mode, body))
+        pos = (pos + size + 3) & ~3
+
+
+def initramfs_entries(data):
+    """Every entry of every archive of an initramfs (plain or zstd)."""
+    pos, out, seen = 0, [], 0
+    while pos < len(data):
+        if data[pos] == 0:
+            pos += 1
+            continue
+        if data[pos:pos + 4] == b"\x28\xb5\x2f\xfd":
+            r = subprocess.run(["zstd", "-dc"], input=data[pos:], capture_output=True)
+            if r.returncode:
+                raise Fault("the initramfs cannot be decompressed")
+            return out + initramfs_entries(r.stdout)
+        entries, pos = newc(data, pos)
+        out += entries
+        seen += 1
+    if not seen and data.strip(b"\0"):
+        raise Fault("the initramfs is in a form that is not read here")
+    return out
+
+
+def pe_sections():
+    """os/tools/initramfs-check's reading of a UKI's sections."""
+    loader = importlib.machinery.SourceFileLoader("initramfs_check", os.path.join(HERE, "initramfs-check"))
+    module = importlib.util.module_from_spec(importlib.util.spec_from_loader("initramfs_check", loader))
+    loader.exec_module(module)
+    return module.pe_sections
+
+
+def uki_initramfs(path):
+    with open(path, "rb") as f:
+        data = f.read()
+    found = [data[start:start + size] for name, start, size in pe_sections()(data) or () if name == ".initrd"]
+    if not found:
+        raise Fault(f"{path} is not a UKI with an initramfs")
+    return b"".join(found)
+
+
+def check(root, listed):
+    """(faults, what was looked at)."""
+    faults = []
+    top = os.path.join(root, FW)
+    if os.path.islink(top) or not os.path.isdir(top):
+        raise Fault(f"the image has no folder {FW}")
+    held = {}
+    for rel, st in walk(top):
+        first = rel.split("/")[0]
+        if first in MAKER_DIRS:
+            if rel == first:
+                faults.append(f"{FW}/{rel}: the radios' maker's folder")
+        elif stat.S_ISLNK(st.st_mode):
+            why = link_fault(root, rel)
+            if why:
+                faults.append(f"{FW}/{rel}: {why}")
+        elif stat.S_ISREG(st.st_mode):
+            got = held[rel] = digest(os.path.join(top, rel))
+            source = "avd" if first == "apple" else "sdk"
+            if first == "apple" and not OURS.match(rel):
+                faults.append(f"{FW}/{rel}: under apple/ and not one of our own files")
+            elif listed[source].get(rel) != got:
+                faults.append(f"{FW}/{rel}: not the file that "
+                              f"{'our build' if source == 'avd' else 'freedesktop-sdk'} has at this path")
+        elif not stat.S_ISDIR(st.st_mode):
+            faults.append(f"{FW}/{rel}: not a file, a folder or a link")
+    files = 0
+    for rel, st in walk(root):
+        if not stat.S_ISREG(st.st_mode):
+            continue
+        files += 1
+        name = os.path.basename(rel)
+        if NAMED.search(name):
+            faults.append(f"{rel}: named as firmware of Apple's or of its radio chips' maker")
+        with open(os.path.join(root, rel), "rb") as f:
+            if apple_container(f.read(32)):
+                faults.append(f"{rel}: an Apple firmware container (IM4P or IMG4)")
+    ukis = []
+    boot = os.path.join(root, "boot", "EFI", "Linux")
+    if os.path.isdir(boot):
+        ukis = sorted(os.path.join(boot, n) for n in os.listdir(boot) if n.endswith(".efi"))
+    if not ukis:
+        raise Fault("the image has no UKI in boot/EFI/Linux")
+    early = 0
+    for uki in ukis:
+        for name, mode, body in initramfs_entries(uki_initramfs(uki)):
+            path = os.path.normpath(name).lstrip("/")
+            path = "usr/" + path if path.startswith("lib/") else path
+            if NAMED.search(os.path.basename(path)) or apple_container(body[:32]):
+                faults.append(f"initramfs: {path}: firmware of Apple's or of its radio chips' maker")
+            elif path.startswith(FW + "/") and stat.S_ISREG(mode):
+                early += 1
+                if held.get(path[len(FW) + 1:]) != hashlib.sha256(body).hexdigest():
+                    faults.append(f"initramfs: {path}: not a firmware file of the image")
+    return faults, f"{len(held)} firmware files, {files} files of the image, {len(ukis)} UKI with {early} firmware files"
+
+
+def self_test():
+    fails = 0
+
+    def expect(name, got, want):
+        nonlocal fails
+        fails += got != want
+        print(f"{'ok  ' if got == want else 'FAIL'} {name}" + ("" if got == want else f": {got!r}, want {want!r}"))
+
+    def put(root, rel, data):
+        path = os.path.join(root, rel)
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        with open(path, "wb") as f:
+            f.write(data)
+
+    def cpio(entries):
+        out = b""
+        for name, mode, body in entries + [("TRAILER!!!", 0, b"")]:
+            n = name.encode() + b"\0"
+            out += b"070701" + b"".join(b"%08x" % v for v in (0, mode, 0, 0, 1, 0, len(body), 0, 0, 0, 0, len(n), 0))
+            out += n + b"\0" * (-(110 + len(n)) % 4) + body + b"\0" * (-len(body) % 4)
+        return out
+
+    def uki(initrd):
+        """The smallest file that reads as a UKI with that initramfs."""
+        head = bytearray(b"MZ" + bytes(62))
+        head[0x3C:0x40] = (64).to_bytes(4, "little")
+        coff = b"PE\0\0" + bytes(2) + (1).to_bytes(2, "little") + bytes(12) + (0).to_bytes(2, "little") + bytes(2)
+        start = 64 + len(coff) + 40
+        size = len(initrd).to_bytes(4, "little")
+        section = b".initrd\0" + size + bytes(4) + size + start.to_bytes(4, "little") + bytes(16)
+        return bytes(head) + coff + section + initrd
+
+    good = {"qcom/a.bin": b"sdk a", "apple/avd-fw-v3-t0.bin": b"ours"}
+    with tempfile.TemporaryDirectory() as d:
+        put(d, f"src/{FW}/qcom/a.bin", b"sdk a")
+        put(d, f"src/{FW}/brcm/brcmfmac4377b0-pcie.bin", b"maker's")
+        put(d, f"ours/{FW}/apple/avd-fw-v3-t0.bin", b"ours")
+        put(d, "list", "".join(l + "\n" for l in allowed([f"sdk={d}/src", f"avd={d}/ours"])).encode())
+        listed = read_allowed(f"{d}/list")
+
+        def image(name, extra=(), links=(), early=(("usr/lib/firmware/qcom/a.bin", stat.S_IFREG, b"sdk a"),), ukis=True):
+            root = f"{d}/{name}"
+            for rel, data in good.items():
+                put(root, f"{FW}/{rel}", data)
+            put(root, "usr/lib/modules/k/brcmfmac.ko.zst", b"a driver is no firmware")
+            for rel, data in extra:
+                put(root, rel, data)
+            for rel, target in links:
+                os.makedirs(os.path.dirname(os.path.join(root, rel)), exist_ok=True)
+                os.symlink(target, os.path.join(root, rel))
+            if ukis:
+                put(root, "boot/EFI/Linux/k.efi", uki(cpio(list(early))))
+            return root
+
+        def judged(root):
+            try:
+                return len(check(root, listed)[0])
+            except Fault as e:
+                return str(e)
+
+        expect("a clean image passes", judged(image("good", links=[(f"{FW}/qcom/b.bin", "a.bin")])), 0)
+        for n, (what, kw) in enumerate((
+                ("the maker's folder", {"extra": [(f"{FW}/brcm/x.bin", b"sdk a")]}),
+                ("a file that is not freedesktop-sdk's", {"extra": [(f"{FW}/qcom/new.bin", b"?")]}),
+                ("a changed file", {"extra": [(f"{FW}/qcom/a.bin", b"other")], "early": ()}),
+                ("another file under apple/", {"extra": [(f"{FW}/apple/aop.bin", b"ours")]}),
+                ("our name with other bytes", {"extra": [(f"{FW}/apple/avd-fw-v3-t0.bin", b"other")]}),
+                ("a radio's file elsewhere", {"extra": [("usr/share/x/brcmfmac4378-pcie.bin.zst", b"?")]}),
+                ("a name of the vendor partition", {"extra": [("var/fw.apple,j313.txt", b"?")]}),
+                ("an Apple container under any name",
+                 {"extra": [("usr/share/x/data", b"\x30\x83\x01\x00\x00\x16\x04IM4P" + bytes(20))]}),
+                ("a link out of the folder", {"links": [(f"{FW}/qcom/o.bin", "/etc/x")]}),
+                ("a link to nothing", {"links": [(f"{FW}/qcom/o.bin", "gone.bin")]}),
+                ("firmware only in the initramfs",
+                 {"early": [("usr/lib/firmware/qcom/z.bin", stat.S_IFREG, b"?")]}),
+                ("a radio's file in the initramfs",
+                 {"early": [("usr/lib/firmware/brcm/brcmfmac-x.bin", stat.S_IFREG, b"?")]}))):
+            expect(what + " fails", judged(image(f"bad{n}", **kw)), 1)
+        expect("no UKI fails", judged(image("nouki", ukis=False)), "the image has no UKI in boot/EFI/Linux")
+        put(d, "half", b"sdk " + b"0" * 64 + b" a\n")
+        try:
+            read_allowed(f"{d}/half")
+            expect("a list with one source only fails", "passed", "failed")
+        except Fault:
+            expect("a list with one source only fails", "failed", "failed")
+    print(f"mac-firmware-check self-test: {fails} failed")
+    return 1 if fails else 0
+
+
+def main(argv):
+    try:
+        if argv[1:2] == ["self-test"]:
+            return self_test()
+        if argv[1:2] == ["allowed"] and len(argv) > 2:
+            print("\n".join(allowed(argv[2:])))
+            return 0
+        if argv[1:2] == ["check"] and len(argv) == 4:
+            faults, looked = check(argv[2], read_allowed(argv[3]))
+            print(f"mac-firmware-check: looked at {looked}")
+            for f in faults[:100]:
+                print("  " + f)
+            print(f"mac-firmware-check: {f'{len(faults)} fault(s)' if faults else 'pass'}")
+            return 1 if faults else 0
+        print(__doc__.split("\n\n")[1], file=sys.stderr)
+        return 2
+    except (Fault, OSError) as e:
+        print(f"mac-firmware-check: {e}", file=sys.stderr)
+        return 1
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv))

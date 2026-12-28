@@ -41,6 +41,9 @@ macro_rules! eprintln {
 mod web;
 mod apps;
 mod file_requests;
+mod password_calls;
+mod show_requests;
+mod sqlite_keep_log;
 mod filters;
 #[cfg(feature = "test-hooks")]
 mod test_surface;
@@ -53,9 +56,25 @@ fn backend() -> &'static impl Backend {
     &kit_backend_rune::BACKEND
 }
 
+/// JavaScript thread: whether the logo key is Command here: on our desktop, unless the person chose
+/// Control (`commandkey` tells a change).
+#[napi]
+pub fn is_command_logo() -> bool {
+    is_our_desktop() && !kit_core::backend::is_control_chosen()
+}
+
+/// Whether this is a desktop that has a key for shortcuts of the person's choice
+/// (`kit_core::backend::is_command_logo`). The environment is read once, for the window and for the
+/// app's code.
+fn is_our_desktop() -> bool {
+    static IS: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *IS.get_or_init(|| kit_core::backend::is_command_logo(std::env::var("XDG_CURRENT_DESKTOP").ok().as_deref()))
+}
+
 fn window(title: String, width: f64, height: f64, args: Vec<String>) -> WindowSpec {
     WindowSpec {
         title,
+        is_command_logo: is_our_desktop(),
         width: width as f32,
         height: height as f32,
         // The launcher sets it from the app's declaration (`kit.minSize`).
@@ -70,9 +89,17 @@ fn window(title: String, width: f64, height: f64, args: Vec<String>) -> WindowSp
         shell: std::env::var("KIT_SHELL").is_ok_and(|v| v == "1"),
         runs_without_window: std::env::var("KIT_RUNS_WITHOUT_WINDOW").is_ok_and(|v| v == "1"),
         starts_windowless: std::env::var("KIT_WINDOWLESS").is_ok_and(|v| v == "1"),
+        ends_when_hung: std::env::var("KIT_ENDS_WHEN_HUNG").is_ok_and(|v| v == "1") && std::env::var_os("WAYLAND_SOCKET").is_some(),
         // Our checks' only (docs/environment.md); the launcher keeps it from the app's code.
         test_shows_before_content: std::env::var("KIT_TEST_SHOW_BEFORE_CONTENT").is_ok_and(|v| v == "1"),
     }
+}
+
+/// Main thread, first thing after the module is loaded: the Vulkan loader closes no driver from
+/// here on (kit_backend_rune::keep_graphics_drivers, T1887).
+#[napi]
+pub fn keep_graphics_drivers() {
+    kit_backend_rune::keep_graphics_drivers()
 }
 
 /// Main thread: open the window and run the drawing loop until it closes. Blocks.
@@ -230,10 +257,13 @@ pub fn request(json: String) -> Result<String> {
 /// drawing thread is: on macOS at the interactive quality of service, ahead of background work
 /// (a worker thread starts at the default class, which shares the cores with every build and
 /// indexer on the machine; the drawing thread is raised by the backend). On Linux it asks for short
-/// turns, as the drawing thread does (kit_core::turns).
+/// turns, as the drawing thread does, and is given a fast core while the app is in front
+/// (kit_core::turns).
 fn interactive_thread() {
     #[cfg(target_os = "linux")]
     kit_core::turns::ask_for_short_turns();
+    #[cfg(target_os = "linux")]
+    kit_core::turns::javascript_runs_here();
     #[cfg(target_os = "macos")]
     {
         unsafe extern "C" {
@@ -405,6 +435,14 @@ fn answer(claim: kit_core::backend::Claim) -> Result<String> {
 #[napi]
 pub fn closing_done() {
     backend().closing_done()
+}
+
+/// JavaScript thread: a write of a database begins (`true`) or is over; a process that is ending
+/// waits for it (kit_core::apps::writing). Here rather than a request: it must be known while the
+/// write holds this thread.
+#[napi]
+pub fn writing(begins: bool) {
+    kit_core::apps::writing(begins)
 }
 
 /// Marks an inherited descriptor close-on-exec (`FD_CLOEXEC`), so that no program the process

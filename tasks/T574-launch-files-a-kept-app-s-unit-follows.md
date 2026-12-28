@@ -1,12 +1,11 @@
 ---
 id: T574
 title: Launch files: a kept app's unit follows the graphical session, and survives a compositor that restarts
-status: in-progress
+status: done
 owner: t310-lock
 area: kit
 created: 2026-12-22
-updated: 2026-12-24T00:24Z
-blocked: The OS side's trial on an image (T1032): the second item under Done when. Kit's part is on main.
+updated: 2026-12-26T12:36Z
 ---
 
 ## Goal
@@ -20,7 +19,7 @@ With PartOf= and the unit's start limit (3 starts in 60 s), a compositor that di
 ## Done when
 
 - [x] The generated unit of an app that runs without a window is ordered after the graphical session and stops with it; the image's drop-in for Files is no longer needed (told to the OS coordinator)
-- [ ] A check: the compositor restarted four times in a minute, then a launch of the app opens its window
+- [x] A check: the compositor restarted four times in a minute, then a launch of the app opens its window
 - [x] Checked by the coordinator and on main
 
 ## Log
@@ -49,3 +48,15 @@ With PartOf= and the unit's start limit (3 starts in 60 s), a compositor that di
 - 2026-12-23T22:44Z checked: Checked by the coordinator and on main
 - 2026-12-23T22:44Z On main in 169a6aa28. The second item is a trial on an image, asked of the OS side (T1032).
 - 2026-12-24T00:24Z blocked: The OS side's trial on an image (T1032): the second item under Done when. Kit's part is on main.
+- 2026-12-26T12:32Z checked: A check: the compositor restarted four times in a minute, then a launch of the app opens its window
+- 2026-12-26T12:32Z The second item is met by the image's own test, G8's step on the session (T1032).
+  - It kills the compositor four times and judges that this took under 60 s, that Files came back each time, and that a launch then opened its window. Without the unit's two lines the same reading has to fail.
+  - I read the test's code on main and one run of it: base run 51504923165, where the job with G8 is green (x86_64). On aarch64 no such job runs on the hosted runners.
+  - Nothing is left here on my side: the task is the coordinator's to close.
+- 2026-12-26T12:32Z blocked: The coordinator closes it: every item under Done when is met, the last by the image's own test (T1032).
+- 2026-12-26T12:36Z done
+
+## Result
+
+An app that runs without a window follows the graphical session: its unit starts after the session, stops with it, and survives a desktop that is restarted.
+- Read on the image by the base system's own test: four ends of the desktop in under a minute, Files back each time, then a launch that opens its window (base run 51504923165, x86_64; no such test runs on arm64).

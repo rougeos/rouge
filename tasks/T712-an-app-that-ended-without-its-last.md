@@ -5,7 +5,8 @@ status: in-progress
 owner: t486-app-lifetime
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T12:54Z
+updated: 2026-12-28T01:38Z
+blocked: A second occurrence. The closing check prints what the app and the framework said, so the next one names its cause. Since 1df86d3c0 an app that is told to end finishes its writes first (T2231), which may be the cause or not: nothing shows it.
 ---
 
 ## Goal
@@ -31,3 +32,4 @@ An app has a bounded last moment when its last window closes (T432): 200 ms. So 
 - 2026-12-23T11:14Z On main as 3d21dd20 (run 51307499335). The closing check now prints what the app and the framework said, so the next failure names its cause. The canvas's own closing line passes on both processors: 62 and 63 ms.
   - The second item stays open: the one failure in 63 runs has not come back.
 - 2026-12-23T12:54Z Nothing at work here: the change is on main (3d21dd205), and the task waits for a second occurrence, whose trace will say more than the first did.
+- 2026-12-28T01:38Z blocked: A second occurrence. The closing check prints what the app and the framework said, so the next one names its cause. Since 1df86d3c0 an app that is told to end finishes its writes first (T2231), which may be the cause or not: nothing shows it.

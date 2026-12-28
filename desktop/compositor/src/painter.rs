@@ -105,11 +105,12 @@ const HELLO_WINDOW: Duration = Duration::from_secs(10);
 /// Pieces shown at once. More are drawn by the fallback: the windows
 /// furthest behind first (frames.rs, `frames_prepare`).
 pub const WANTED_MAX: usize = 48;
-/// The largest shadow piece, in pixels a side (the protocol's bound): the
-/// design's reach at scale 2 fits every radius (329 pixels at 18, a kit
-/// app's, whose corners run 23 points), at scale 3 one up to 20 points; a
-/// larger radius there, or a larger scale, has the shadow made in code
-/// (frames.rs, `shadow_key`).
+/// The largest shadow piece, in pixels a side (the protocol's bound). At
+/// scale 2 the active window's takes 509, with enough of the window in it
+/// for the design's strength and room for its blur to end, and the others'
+/// 329 at radius 18, a kit app's. At scale 3 the design's reach fits one up
+/// to 20 points; a larger radius there, or a larger scale, has the shadow
+/// made in code (frames.rs, `shadow_key`).
 pub const SHADOW_SIDE_MAX: u32 = 512;
 /// The largest piece but the spinner's sheet, in bytes: a shadow of 512x512
 /// or a title of 2048x128.
@@ -171,7 +172,8 @@ fn state_ok(kind: u32, state: u32) -> bool {
         SHADOW => (1..=RADIUS_MAX).contains(&(state >> 1)),
         CORNER_MASK => (1..=RADIUS_MAX).contains(&state),
         CURSOR => state < 256,
-        SPINNER => state == 0,
+        // 0 the pointer's, 1 the one over a stuck window.
+        SPINNER => state <= 1,
         _ => false,
     }
 }
@@ -1249,7 +1251,8 @@ mod tests {
         assert!(Key::new(SPINNER, 0, 1023, 1023, 120, l, "").is_none(), "over the bound");
         assert!(Key::new(SPINNER, 0, 1001, 1012, 120, l, "").is_none(), "not square");
         assert!(Key::new(SPINNER, 0, 100, 100, 120, l, "").is_none(), "not a multiple of 11");
-        assert!(Key::new(SPINNER, 1, 11, 11, 120, l, "").is_none(), "state 1");
+        assert!(Key::new(SPINNER, 1, 11, 11, 120, l, "").is_some(), "over a window");
+        assert!(Key::new(SPINNER, 2, 11, 11, 120, l, "").is_none(), "state 2");
         assert!(Key::new(SPINNER, 0, 11, 11, 120, l, "x").is_none(), "text");
         assert_eq!(Key::new(SPINNER, 0, 1012, 1012, 120, l, "").unwrap().bytes(), SPINNER_MAX);
     }

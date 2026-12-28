@@ -5,7 +5,7 @@ status: in-progress
 owner: Apps coordinator
 area: apps
 created: 2026-12-23
-updated: 2026-12-24T12:36Z
+updated: 2026-12-28T06:20Z
 blocked: T508 design review and checking the installed window from main remain. T1349 verified the controller on both architectures.
 parent: T508
 ---
@@ -87,3 +87,13 @@ Show when an update is installed while the earlier version is still running. Kee
 - 2026-12-24T11:40Z Both disposable accounts passed the T1349 controller trial on OS 0f501fc3e and Kit 076c9059f. On x86_64 the driver counted the Store trial among all 61 successful checks. On arm64 the app reported build 1 and three jobs completed with the last inventory empty.
 - 2026-12-24T11:40Z blocked: T508 design review and checking the installed window from main remain. T1349 verified the controller on both architectures.
 - 2026-12-24T12:36Z T1443 measured List after normal exit on two private arm64 guests. The first completed readings at 52 and 63 ms agreed that the old version was gone. The completed job continued to describe the update. T1445 checks the open page.
+- 2026-12-27T20:24Z T2166 landed in 37362e621. All 188 Software tests passed on each Linux architecture. Include an installed page with an update round but no job for that app when checking the approved window.
+- 2026-12-28T01:51Z T2275 found a deferred shared update can finish after the automatic group without a named app. Check both Updates and an installed app page before using the wider T1662 flags. The same shared download may serve more than one app.
+- 2026-12-28T01:51Z T2277 covers shared changes from deferred jobs and named operations on another app. OS confirmed that installing another app can change the shared engine with only the new app named.
+- 2026-12-28T02:04Z T2277 caught five missed refreshes with the current code. All 198 tests passed with the repair on each Linux architecture. The change is on a branch pending Kit review.
+- 2026-12-28T02:21Z OS T1662 is testing the individual Update button when only the engine has a newer build. In the trial contract an extension or a missing language can make an update available. The app page already uses the service flag even when the app build is the same.
+  - Check one old and one new copy together, then close the old copy. Only the affected app should have asked for a restart. Also check a framework update which affects several apps. These are installed checks after integration.
+- 2026-12-28T02:22Z OS confirmed that removing another app affects no remaining app’s components. When wiring the shared inventory, coalesce completed changes into a local List for all visible installed details and Updates. Keep the online lookup of an uninstalled offer independent and preserve the checks for missing receipts.
+- 2026-12-28T03:10Z T2277 landed at 352ad4178. I confirmed that the Software tree on main matches the one in Kit run 52210602832. Check the installed window after a shared repair, with the previous browser build still running and after reopening.
+- 2026-12-28T06:20Z The owner approved the Updates flow in T508 at 06:14 UTC on 28 December. During implementation, animate items moving between lists and show icons from the local cache synchronously across page changes.
+  - Check that completion moves the item once into Recently Updated, that returning to the list shows no icon flash, and that reduced motion keeps the final order.

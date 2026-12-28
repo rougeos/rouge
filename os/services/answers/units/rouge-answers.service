@@ -1,0 +1,78 @@
+# Each person's answers to what an app may do (os/services/answers/README.md).
+# The skeleton's unit (os/docs/service.md).
+[Unit]
+Description=People's answers to what an app may do
+Requires=rouge-answers.socket
+After=rouge-answers.socket
+# The answers are in the machine area: no area (no TPM), no service, and
+# nothing written on /var, which is in memory.
+Requires=rouge-machine-area.service
+After=rouge-machine-area.service
+AssertPathIsMountPoint=/var/lib/rouge/area
+# Without this line, five quick failures leave the service and its socket
+# down until the next start of the machine.
+StartLimitIntervalSec=0
+
+[Service]
+ExecStart=/usr/libexec/rouge-answers/rouge-answers
+# Its own system user, with a fixed number (os/files/services/users).
+User=rouge-answers
+Group=rouge-answers
+# The answers, on the disk.
+StateDirectory=rouge/area/services/rouge-answers
+StateDirectoryMode=0700
+UMask=0077
+# No capability at all.
+CapabilityBoundingSet=
+AmbientCapabilities=
+NoNewPrivileges=yes
+# The file system: read-only but for that folder and the one that says that
+# something changed; no users' folders (it learns from /sys which file system a
+# person's folder is); a /tmp of its own; no devices.
+ProtectSystem=strict
+ReadOnlyPaths=/run
+# The base's (os/files/answers-rights), and not a RuntimeDirectory=, which comes
+# with the service: whoever watches it would have nothing to watch before.
+# Without it the answers are kept all the same (-).
+ReadWritePaths=-/run/rouge/answers
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+DevicePolicy=closed
+# No network, no other IPC, no keyrings of others. It asks the account service
+# for a name by its Unix socket.
+PrivateNetwork=yes
+IPAddressDeny=any
+RestrictAddressFamilies=AF_UNIX
+PrivateIPC=yes
+RemoveIPC=yes
+KeyringMode=private
+# The kernel's knobs, modules, logs, clock, host name, control groups.
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+# Only processes in /proc. Not ProtectProc=invisible: the caller check reads
+# the caller's /proc/PID/cgroup, which that hides.
+ProcSubset=pid
+RestrictNamespaces=yes
+RestrictRealtime=yes
+LockPersonality=yes
+MemoryDenyWriteExecute=yes
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+SystemCallFilter=~@privileged @resources @aio
+SystemCallErrorNumber=EPERM
+LimitCORE=0
+# Its numbers: 37 threads, made at the start (the accepting one, and PER_UID +
+# TOTAL = 4 + 32 that serve), with one heap for all of them. Memory: a peak of
+# 20 MiB with 32 calls at once of eight people at every limit, nobody reading
+# the answers (37 MiB with a heap for each thread; aarch64).
+Environment=MALLOC_ARENA_MAX=1
+MemoryMax=64M
+MemorySwapMax=0
+TasksMax=37
+Restart=on-failure
+RestartSec=1

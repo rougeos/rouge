@@ -73,7 +73,7 @@ pub fn opaque() -> Vec<Opaque> {
             json!([
                 "button", "checkbox", "switch", "list", "listitem", "heading", "link", "tab", "tablist", "tabpanel", "textbox", "status", "dialog",
                 "window", "toolbar", "region", "main", "navigation", "alert", "separator", "img", "image", "radio", "option", "listbox", "radiogroup",
-                "slider", "menu", "menuitem", "tooltip", "tree", "treeitem", "grid", "table", "treegrid", "row", "columnheader", "gridcell", "cell", "none"
+                "slider", "progressbar", "menu", "menuitem", "tooltip", "tree", "treeitem", "grid", "table", "treegrid", "row", "columnheader", "gridcell", "cell", "none"
             ]),
             |v| json!({"role": v}),
             &[(ROLE, "    pub fn parse(s: &str) -> Role {")],
@@ -223,9 +223,11 @@ pub fn batches() -> Vec<Value> {
             ["ed", 5, "copy"],
             ["ed", 5, "paste"],
             ["ed", 5, "selectAll"],
+            ["cp", 5],
             ["rv", 4],
             ["ff", 1, 7],
             ["fp", 1, 8],
+            ["pi", 1, 9],
             ["rd", 8, 0, 2, [{"id": "r1"}]],
             ["sv", "width", 120.5],
             ["cm", {"menus": []}],
@@ -259,6 +261,7 @@ pub fn requests() -> Vec<Value> {
         }),
         json!({"op": "system-menu", "id": 8, "root": 9, "at": [12.0, 34.5], "entries": []}),
         json!({"op": "activationToken", "req": 3}),
+        json!({"op": "heldWindows", "req": 4}),
         json!({"op": "unfinished", "summary": "Copying", "window": "transfer"}),
         json!({"op": "quit", "asks": true}),
         json!({"op": "launched", "ask": 3, "root": 7}),
@@ -283,7 +286,7 @@ pub fn templates() -> Vec<Value> {
             "bind": {"id": f("id"), "label": f("a.b"), "checked": f("c"), "selected": f("s"), "expanded": f("e"), "shown": {"not": f("h")}, "disabled": f("d"),
                 "actionsDisabled": [f("x"), null]},
             "styles": [{"by": {"eq": [f("s"), {"lit": true}]}, "cases": {"true": {"gap": 8.0}}}],
-            "on": {"press": 3, "longPress": 4, "actions": [5]},
+            "on": {"press": 3, "longPress": 4, "context": 6, "actions": [5]},
             "children": [
                 {"kind": "text", "bind": {"text": {"cat": [fmt("bytes"), fmt("date"), fmt("time"), fmt("datetime"), fmt("number"), fmt("relative")]}}},
                 {"kind": "text", "bind": {"text": {"plural": f("n"), "one": "# file", "other": "# files"}}},
@@ -297,10 +300,10 @@ pub fn templates() -> Vec<Value> {
 /// Every event, with every word a field of it may hold. The fields that are left out at times are
 /// in one example and not in another.
 pub fn events() -> Vec<Event> {
-    let mods = PressMods { shift: true, cmd: true, alt: true, count: 2, early: Some("shown") };
+    let mods = PressMods { shift: true, cmd: true, alt: true, count: 2, early: Some("shown"), activating: true };
     let none = PressMods { count: 1, ..PressMods::default() };
     let zoom = |phase| Event::Zoom { id: 7, scale: 1.5, x: 1.5, y: 2.5, phase, wheel: true };
-    let track = |phase| Event::Track { id: 7, phase, x: 1.5, y: 2.5, w: 30.5, h: 40.5, dx: 5.5, dy: 6.5, canceled: false, input: 9, early: (phase == "up").then_some("focus") };
+    let track = |phase| Event::Track { id: 7, phase, x: 1.5, y: 2.5, w: 30.5, h: 40.5, dx: 5.5, dy: 6.5, canceled: false, input: 9, early: (phase == "up").then_some("focus"), activating: phase != "move" };
     let drag = |phase| Event::Drag { id: 7, phase, placed: [1.5, 2.5], room: [30.5, 40.5], canceled: false, input: 9 };
     let adjust = |step, limit, value| Event::Adjust { id: 7, step, limit, value };
     let mut all = vec![
@@ -313,6 +316,8 @@ pub fn events() -> Vec<Event> {
         Event::Action { id: 7, n: 1, early: Some("shown") },
         Event::Action { id: 7, n: 1, early: None },
         Event::Input { id: 7, v: "a".into(), seq: 3 },
+        Event::Password { id: 7, empty: true, same: false, expired: true },
+        Event::Password { id: 7, empty: false, same: true, expired: false },
         Event::Submit { id: 7, v: "a".into(), seq: 3, early: Some("shown") },
         Event::Submit { id: 7, v: "a".into(), seq: 3, early: None },
         Event::Focus { id: 7, on: true },
@@ -327,12 +332,14 @@ pub fn events() -> Vec<Event> {
         zoom("end"),
         Event::Range { id: 7, first: 1, last: 20 },
         Event::Rows { id: 7, first: 1, last: 20, req: 4 },
-        Event::Row { id: 7, key: "r1".into(), action: 3, mods },
-        Event::Row { id: 7, key: "r1".into(), action: 3, mods: none },
+        Event::Row { id: 7, key: "r1".into(), action: 3, mods, at: None },
+        Event::Row { id: 7, key: "r1".into(), action: 3, mods: none, at: None },
+        Event::Row { id: 7, key: "r1".into(), action: 3, mods: none, at: Some([1.5, 2.5]) },
         Event::FocusedFirst { ask: 7, found: true },
         Event::FocusPlace { ask: 8, rect: Some([1.5, 2.5, 3.5, 4.5]), visible: Some([1.5, 2.5, 3.5, 4.5]) },
         Event::FocusPlace { ask: 8, rect: None, visible: None },
         Event::Presented { seq: 3, ms: 1.5 },
+        Event::PresentedIn { ask: 9, shown: true },
         Event::Error { message: "bad batch".into() },
         Event::Ping { seq: 3 },
         Event::Key { key: "a".into(), shift: true, cmd: true, alt: true, ctrl: true, repeat: true, root: None, early: Some("repeat") },
@@ -347,10 +354,14 @@ pub fn events() -> Vec<Event> {
         Event::QuitRequest,
         Event::ActivationToken { req: 3, environment: kit_core::launch::token_environment(Some("t")) },
         Event::ActivationToken { req: 3, environment: kit_core::launch::token_environment(None) },
+        Event::HeldWindows { req: 4, windows: Some(vec!["a".into()]) },
+        Event::HeldWindows { req: 4, windows: None },
         Event::CutText { req: 5, text: Some("a.pdf".into()), rect: Some([1.5, 2.5, 3.5, 4.5]) },
         Event::CutText { req: 5, text: None, rect: None },
+        Event::CommandKey,
         Event::DisplayScale { scale: 1.5, root: None },
         Event::DisplayScale { scale: 1.5, root: Some(7) },
+        Event::MotionReduced { on: true },
         Event::WindowResized { width: 640.5, height: 480.5, root: None },
         Event::WindowResized { width: 640.5, height: 480.5, root: Some(7) },
         Event::WindowShown { root: 7, ms: 1765.5, shown: "display" },
@@ -382,15 +393,17 @@ pub fn events() -> Vec<Event> {
     all.extend(
         [
             Launch::Activate,
+            Launch::Restore { windows: vec!["a".into()] },
             Launch::Open { paths: vec!["/a".into()] },
             Launch::Open { paths: vec![OsString::from_vec(b"/a\xff".to_vec())] },
             Launch::Link { uri: "one:a".into() },
             Launch::Action { name: "new".into(), input: Some("a".into()) },
             Launch::Action { name: "new".into(), input: None },
         ]
-        .map(|launch| Event::Launch { launch, ask: None }),
+        .map(|launch| Event::Launch { launch, ask: None, is_by_press: false }),
     );
-    all.push(Event::Launch { launch: Launch::Open { paths: vec!["/a".into()] }, ask: Some(3) });
+    all.push(Event::Launch { launch: Launch::Open { paths: vec!["/a".into()] }, ask: Some(3), is_by_press: false });
+    all.push(Event::Launch { launch: Launch::Activate, ask: None, is_by_press: true });
     all
 }
 
@@ -411,6 +424,6 @@ fn every_word(e: FieldEdit, h: Hold, r: ClosingReason, k: FailKind, l: Launch) {
         FailKind::NotFound | FailKind::Unreadable | FailKind::Unsupported | FailKind::Corrupt | FailKind::TooLarge => {}
     }
     match l {
-        Launch::Activate | Launch::Open { .. } | Launch::Link { .. } | Launch::Action { .. } => {}
+        Launch::Activate | Launch::Restore { .. } | Launch::Open { .. } | Launch::Link { .. } | Launch::Action { .. } => {}
     }
 }

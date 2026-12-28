@@ -9,9 +9,12 @@ from the keyboard, which the frames confirm). The two pictures differ by the rin
 drawn:
   - gray look (list, table, sidebar): they differ (the ring on the keyboard's row);
   - accent look (list, table, sidebar): they are the same (the accent shows the focus);
+  - a list and a table that name no look: the same too, the accent being their own;
   - accent, nothing selected: focused from the keyboard against not focused, they differ: no row
     shows the focus, so the list keeps the ring around itself it had before this change (the
     renderer's default one, not the focus-ring token: put to the owner).
+A press on a row of a list and a table without the focus draws the row at once in the accent, in no
+frame in the gray of a list without it.
 The pictures go to $KIT_PICTURES_OUT when it is set. Used by behaviour.py (the `tables` part)."""
 import os
 import shutil
@@ -25,6 +28,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 CASES = [  # (id, kind, ring expected)
     ("fl-fill", "list", True), ("ft-fill", "table", True), ("fs-fill", "sidebar", True),
     ("fl-accent", "list", False), ("ft-accent", "table", False), ("fs-accent", "sidebar", False),
+    ("fl-default", "list", False), ("ft-default", "table", False),
 ]
 LISTS = [c[0] for c in CASES] + ["fl-none"]
 
@@ -81,6 +85,19 @@ def checks(a, check, out):
                 check(name, vis and sel and d > 20, {"keyboard_focus": vis, "same_row_selected": sel, "pixels_differ": d, "expect": "a ring"})
             else:
                 check(name, vis and sel and d == 0, {"keyboard_focus": vis, "same_row_selected": sel, "pixels_differ": d, "expect": "no ring"})
+        for id in ("fl-default", "ft-default"):
+            a.action("away", "focus")
+            time.sleep(0.3)
+            x, y = centre(a, f"{id}-r2")
+            pointer("move", int(x), int(y))
+            time.sleep(0.2)
+            pressed = rings.shades(a, lambda: pointer("click"), f"{id}-r2")
+            gray = rings.shades(a, lambda: a.action("away", "focus"), f"{id}-r2")
+            check(f"ring.selection-look.{id}.press-is-the-accent-at-once.{mode}",
+                  len(pressed) == 2 and len(gray) == 2 and gray[0] == pressed[1] != gray[1], {"pressed": pressed, "the focus leaves": gray})
+            x, y = centre(a, f"{id}-r1")
+            pointer("move", int(x), int(y))
+            pointer("click")
         # Nothing selected: not focused, then focused from the keyboard (Tab from the button
         # before it in the order, by focusing the list and going back and forth).
         a.action("away", "focus")
@@ -108,7 +125,7 @@ def checks(a, check, out):
 
 
 def run(check):
-    a = App(bundle=os.path.join(HERE, "app", "dist", "focusring.mjs"), size="760x420", env={"KIT_WATCH_DRAWN": ",".join(LISTS)})
+    a = App(bundle=os.path.join(HERE, "app", "dist", "focusring.mjs"), size="900x420", env={"KIT_WATCH_DRAWN": ",".join([*LISTS, "fl-default-r2", "ft-default-r2"])})
     try:
         a.wait_first_frame()
         a.wait_sockets()

@@ -21,7 +21,7 @@ Research date: 2026-12-10. Facts were checked on the web on that date and are ci
 
 **Decided (D21): every app the user installs is a Flatpak.** There is one way to install an app, and it is the store. Dev environments and agent environments are containers ([05](05-agent-runtime.md)); they are a different product surface, not a second app model (section 2).
 
-**Decided (D413, 2026-12-23): no program runs outside a sandbox except the system's own.** A downloaded AppImage or executable file does not start, and nothing is built to make one work. Not enforced yet: how is Q170.
+**Decided (D413, 2026-12-23): no program runs outside a sandbox except the system's own.** A downloaded AppImage or executable file does not start, and nothing is built to make one work. A small rule that the kernel loads will enforce it (D438). At first that rule only writes down what it would stop (Q170).
 
 **Decided (D203, 2026-12-21): our own apps.** D21 covers what the user installs. The desktop's own pieces, Settings and Files ship in the OS image and are not Flatpaks; they are not installed, not in the store and not removable, and update with the OS. Such a system app runs as the user with no privilege of its own (anything privileged goes through a service that checks its caller), parses no content the user did not write inside its own process (a sandboxed helper does), and has the unit protections that cost nothing on by default (the base system's conditions, agreed 2026-12-19). Its folder is still `~/apps/<id>/`, and its data goes in `~/apps/<id>/data/`, the place a Flatpak app's data is put (section 4.4), so that an app keeps its data whichever way it ships; the app creates that folder itself at its first start. Most of our apps ship individually as signed Flatpaks from our registry (T118). They share a signed framework Flatpak with Node, the native module, launcher and fonts. The base system proposes its form, name, registry format and signing process (T245), using the image's Node element (T231).
 
@@ -173,7 +173,7 @@ A second patch, `os/patches/flatpak/0002-do-not-pass-host-home-paths.patch` (T09
 
 The open upstream pull request flatpak#6230 (a configured default data directory, `<dir>/<id>`) was read for where the code changes; its layout was not taken. The root helper (route B) was not built.
 
-**Built (T756, D513).** With patch 0005 an installed app has six folders in `~/apps/<id>/`, each a mount of its own:
+**Built (T756, D513).** With patch 0005 an installed app has seven folders in `~/apps/<id>/`, each a mount of its own:
 
 | Folder | The app finds it as |
 | --- | --- |
@@ -183,10 +183,11 @@ The open upstream pull request flatpak#6230 (a configured default data directory
 | `sandbox` | the files it shares with a sub-sandbox |
 | `cache` | `XDG_CACHE_HOME` |
 | `tmp` | `TMPDIR` and `/var/tmp` |
+| `reserved` | `ROUGE_RESERVED_DIR` |
 
-`cache` and `tmp` are btrfs subvolumes, so history and backups leave them out. `tmp` is emptied at sign-in and loses files untouched for 30 days. `/tmp` stays private and in memory.
+`cache`, `tmp` and `reserved` are btrfs subvolumes, so history and backups leave them out. `reserved` is also marked no-copy-on-write, to hold room set aside for the small database that remembers windows ([D554](../decisions/D554-window-state-reserve.md)). `tmp` is emptied at sign-in and loses files untouched for 30 days. `/tmp` stays private and in memory.
 
-An app of the image has `data`, `cache` and `tmp` there too, made and named to it by the image's launcher at each start; its settings and state stay the session's. It has no sandbox, so the folders are a convention and not a barrier. The rules for both kinds of app are in [os/docs/apps.md](../os/docs/apps.md#the-folders-of-an-app).
+An app of the image has `data`, `cache`, `tmp` and `reserved` there too, made and named to it by the image's launcher at each start; its settings and state stay the session's. It has no sandbox, so the folders are a convention and not a barrier. The rules for both kinds of app are in [os/docs/apps.md](../os/docs/apps.md#the-folders-of-an-app).
 
 ### 4.5 Host session XDG locations
 
@@ -227,6 +228,7 @@ Built so far: the part that reads (T807).
 - Given without a question: Wayland, the graphics card, sound playback, the network, the network's status.
 - On the person's yes: sound recording, notifications (in the first-launch dialog, and once more alone if refused there), the user's folder (yes or no; single files through the file chooser). An app's own home is inside its sandbox.
 - Refused: the raw PipeWire socket (for now), changing the network's settings, debugging other processes (it may come back inside dev environments), the person's SSH agent, GPG agent and shared keyring (an app keeps its keys in its own sandbox).
+- The computer's video decoder comes with the graphics card, without a question ([D442](../decisions/D442-apps-decode-video-in-hardware.md), 2026-12-27; T1737, not built). On a Mac it is a device of its own. The goal is that every video app uses it, on every kind of computer (T2071). What VLC and mpv need between them and that device is a library of our own ([D444](../decisions/D444-our-own-translator-to-a-macs-video-decoder.md), T2078, not built). Where an app's makers left hardware decoding off, our store switches it on at the install, and a person's own setting wins ([D446](../decisions/D446-our-store-switches-hardware-decoding-on.md), T2083, not built).
 - Devices: "all devices" becomes the graphics card only; a specific input device after the person has approved that device in a dialog of the system's (Q175); storage through the file chooser or a special permission.
 - What an app sees about the machine with no permission (the network card's address, the model, the disks, the machine's ID) is hidden wherever it is not needed.
 - X11 apps are to work by the first release, through an X server for them; not built, and its form is open.
@@ -236,10 +238,12 @@ Built so far: the part that reads (T807).
 **Decided since (D196, the owner, the same day), the five points that were left:**
 
 - Media players' names (D408, the owner, 2026-12-23): an app may publish its media controls under the player names its own package declares, one name or a family of them, and never under all of them. Whoever shows a player shows the app behind it, found from the process that holds the name.
-- Other bus names: a short list that we serve ourselves (the lean: the app menu, the tray, media keys, "do not sleep", "show this file in the file manager", the portals) and nothing else; an app that names anything else starts and loses that one feature. The owner reviews the full list before it is final (Q179).
+- A second name on the bus (D414, the owner, 2026-12-27): at once when it begins with the app's own id, as LibreOffice's does; any other from a short list in the OS that ties it to one app. The computer's password store, a sound card for itself and all of KDE's names at once stay refused.
+- Other bus names ([D451](../decisions/D451-the-list-of-what-a-sandboxed-app-may-reach.md), the owner, 2026-12-27, who reviewed the full list): the app menu, the status icons and "show in folder", and nothing else beside the portals. An app that names anything else starts and loses that one feature. Nothing answers the three yet (T2300, T2301, T2302).
 - X11 apps: one X server per app, so that X11 apps cannot read each other's keys and windows.
 - Secrets: the per-app secret store is kept (the system gives each app a key of its own). Smart cards will be needed at some point. A synchronized keychain, "an equivalent of iCloud Keychain", is to exist, and apps may store data in it if they want (Q180).
-- The settings portal (the appearance: light or dark, the accent colour, fonts) is given. The coordinator reviews exactly what it hands out and brings anything doubtful to the owner (Q179). Moving a file the app already has to the trash is read by the coordinator as given, to be confirmed in the same review.
+  - **Decided ([D418](../decisions/D418-an-apps-own-secret.md)), built in the test and development images (T1536):** the per-app secret store is the Secret portal. An app gets 64 bytes of its own, kept in `~/apps/<id>/secret` where the app cannot see the file, and locks its own saved sign-ins with them ([os/services/secrets](../os/services/secrets/README.md)).
+- The settings portal (the appearance: light or dark, the accent colour, fonts) is given; what it hands out was read on the image. An app may move a file to the trash that it could already change or delete (D451).
 - The first-launch dialog's switches: where each starts depends partly on where the app comes from (the store, signed by us as verified), and dangerous permissions could start off. "Everything defaults to yes for now" (D143) no longer holds as a rule.
 
 None of it is enforced yet (Q171). Asked again on T277: other bus names, one X server or one per app, smart cards and the per-app secret store, the settings portal and the trash, and whether the first-launch dialog's switches start on or off.
@@ -266,14 +270,16 @@ So two of these are each a complete way out of the sandbox, the session bus and 
 
 **Decided (D143).** The record is [D143](../decisions/D143-one-permission-dialog-at-first-launch.md); the owner calls it something to try.
 
-- The first time an app is launched, one dialog shows where the app comes from, whether there is a potential risk, and every permission it requests. The user can block each one. Where each switch starts depends partly on where the app comes from, and dangerous permissions could start off (D196, which replaces "everything defaults to yes for now"; which sources and which permissions: Q141, Q142).
+- The first time an app is launched, one dialog shows where the app comes from, whether there is a potential risk, and every permission it requests. The user can block each one. The switches start on when the app's publisher is confirmed and off when not; the microphone, the camera and the location always start off (D196, D443).
+- It asks for everything the app's package declares, the microphone and the camera included ([D443](../decisions/D443-what-the-first-dialog-asks.md)). Flatpak has no word for either, so a package says it in a section of ours, `[X-Rouge-Permissions]`, with the reason ([D450](../decisions/D450-a-package-names-the-microphone-in-a-section-of-ours.md)). Other systems pass over that section, so the package stays an ordinary Flatpak. The system carries a list of the well-known apps that do not say it. An app in neither asks once, when it first wants one.
+- It warns when nobody has confirmed who publishes the app. An app that asks for nothing opens without a dialog, unless there is a risk to tell (D443).
 - After that the app causes no permission dialogs: what was allowed is allowed, what was blocked is refused without asking. Two exceptions, by rule:
   - an update that requests new permissions shows the dialog again, with the new ones;
   - an app may ask once more, by itself and at the moment it needs it, for one permission that was blocked.
 - "Files" is one yes/no switch for the app's access to the `user` folder (D26's default). It replaces the "files only through the picker" switch in the table above.
 - The microphone must be blockable on its own.
 - The file picker is outside all of this: opening a file or folder the user chose is the user's own act.
-- **An app may state why it wants each permission, and the dialog shows the reason beside it when the app gives one (D204, owner, 2026-12-21: "Yes, when provided").** Where the reason lives in the app's metadata, and how the dialog marks it as the app's own words, are part of Q141.
+- **An app may state why it wants each permission, and the dialog shows the reason beside it when the app gives one (D204, owner, 2026-12-21: "Yes, when provided").** The reason stands in the package's section of ours (D450). How the dialog marks it as the app's own words is part of T1734.
 - Apps verified in our own registry (D144) are treated differently in the dialog and in the store. How is open (Q142). Possible, not decided: Flathub's own mark shown as a lower tier.
 
 The owner's reason is to interrupt the user once, between macOS's repeated prompts and Flatpak's default of granting whatever the manifest declares.
@@ -282,9 +288,9 @@ The owner's reason is to interrupt the user once, between macOS's repeated promp
 
 - **Two kinds of permission feed one list.** Static permissions come from the app's manifest; blocking one becomes a per-app override, recorded in `app.toml` (section 4.2). Portal permissions (camera, location, screen capture, background) are normally asked at the moment of use; here the answer is written into the portal permission store at first launch, so the portal has nothing to ask. The single second request is the one case where our portal backend shows a prompt, and the system keeps the count per app and permission.
 - **The launch is ours to intercept.** The dialog runs before the app's sandbox starts, from the launcher, when `app.toml` has no recorded answer or the installed version requests more than the record holds.
-- **The microphone.** Microphone and sound output share one socket on current Flatpak (section 3), so blocking the microphone alone needs work of ours: Flatpak's planned microphone portal carried early, a per-app rule in PipeWire, or a patch. To compare.
+- **The microphone.** Microphone and sound output share one socket on current Flatpak (section 3), so blocking the microphone alone needs work of ours (T2299): a rule in WirePlumber, the part beside the sound server that connects each app's sound to a device. Without a yes the app sees no microphone. The sound server itself is not patched, and the app calls nothing of ours (D450).
 - **What can be listed.** Only what a manifest declares or a portal mediates.
-- **The risk line.** What counts as a potential risk is not defined (Q141). Verified status in our registry (D144) is one input; Flathub's own "verified" mark only says the developer controls the app ID (section 3).
+- **The risk line.** A risk is told when nobody has confirmed who publishes the app (D443). An app from our own registry is confirmed by its signature; Flathub's own "verified" mark says that the developer controls the app ID (section 3).
 - **Later changes** are made in Settings (the permission UI, section 1).
 
 ### What D26 costs, and what limits the damage

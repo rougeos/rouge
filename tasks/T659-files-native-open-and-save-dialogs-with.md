@@ -5,11 +5,9 @@ status: in-progress
 owner: Files actions agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-24T12:28Z
-blocked: Waiting for feedback on the Attach and Save design. The real granting path depends on the portal.
-waiting: the owner
+updated: 2026-12-28T06:22Z
 parent: T651
-preview: canvas kit/t1079-save-preview: Save in Downloads; Save in Nested Folders; Save a Long Name; Save in a Byte Folder; Save in a Literal Folder; Save in Mixed Scripts; Attach a Picture; Save a Picture
+preview: canvas kit/t659-save-layout: Save in Downloads; Simple Save; Attach a Picture; Save with Quick Look; Save in Nested Folders; Save a Long Name; Save in a Byte Folder; Save in a Literal Folder; Save in Mixed Scripts; Save a Picture
 ---
 
 ## Goal
@@ -37,10 +35,35 @@ A person should be able to attach a picture in another app, try several pictures
   - Save in Nested Folders and Save a Long Name show how the destination wraps. The Byte and Literal examples use two different folders whose names used to look identical.
   - The pictures and Mail draft are samples. No real files change. I checked the layouts offscreen. First launch may take a little longer for workspace setup.
   - Is it clear which file you’re looking at and exactly where the new one will go?
+- 2026-12-26T10:35Z owner: I don't love the positioning and layout of the file text input at the bottom. I think we can do better. Also, let's challenge whether the bottom is the best place for this vs another panel to the right for example. Also, not sure we need to show the full path. Also, let's have a mini (simple) version of the dialogs like exists on mac.
+- 2026-12-26T12:02Z agent, state: I’ll compare a simpler Save dialog and a right-side name panel with the bottom field. The folder needs to be recognizable without the full path taking over the dialog.
+- 2026-12-26T14:03Z agent, iteration 5: Compare Save in Downloads with Save Below the List. Both start on the same picture, with Cover.svg in Save As. I prefer the right panel because the filename and folder stay together while you browse, though less of the list fits.
+  - Simple Save and Simple Attach open small. Browse expands them. Where shows the folder and adds its parent for nested folders. Use the info button for the full path.
+  - These are sample files. Which layout should we keep for the expanded dialog, and would you start compact?
+- 2026-12-27T12:44Z owner: - I don't think we need the mini dialog for "open". Only for save.
+  - For the simple save, why do we have that space between the controls and the buttons?
+  - Also, not sure we need that info tooltip to the right of the folder.
+  - I think we'll still go for save below the list, but let's try only starting the controls under the content panel. In the full mode, no need to show the "Where" select.
+  - Also in the full mode, not sure we need the subtitle under the window title. We need to support a Files window mode with no subtitle.
+- 2026-12-27T12:45Z agent, state: I’ll keep Open full size, tighten Simple Save and try the Save controls directly beneath the file list. I’ll check what caused the gap and try the full dialog without Where or the subtitle.
+- 2026-12-27T12:47Z agent, state: The old 228-point window pushed the buttons to its bottom edge. That left about 58 points blank under Where. I’m removing the spacer and checking the crowded cases with a long folder name and a validation message.
+- 2026-12-27T12:53Z agent, iteration 6: Save now starts under the file list. Open always uses the full window. Both full dialogs show the destination in the title without a subtitle or a Where selector.
+  - In Simple Save the fixed spacer and info button are gone. Try Browse, Quick Look and the inward arrows to return to the compact form.
+  - your turn: Does the row feel right there, and is the destination clear from the title alone?
+- 2026-12-28T05:29Z owner: Ok, that works. A few things:
+  - 1. What is the Save As font size? I hope it's 13, like all our fonts.
+  - 2. In the simple save, the space between the middle (content) controls and the buttons should be the same as with the title.
+  - 3. "Choose a picture" looks like very small text. Are you sure it's 13? Also are you sure the button font size has been updated to the new main standard of 13?
+- 2026-12-28T05:34Z agent, state: I checked the preview you saw. “Save As”, “Where”, the filename and the buttons were all 14 pt. “Choose a picture” was 13 pt and a lighter gray. I’ll bring the others to 13 pt and match the space above and below the two fields.
+- 2026-12-28T05:37Z agent, iteration 7: In Simple Save, both gaps now measure 16 pt, including when there’s an error under the filename.
+  - Save As, Where, the filename and the buttons now use 13 pt. In Attach a Picture, “Choose a picture” is still 13 pt in the lighter gray. Compare it with Cancel beside it.
+  - Do the spacing and the hint look right now?
+- 2026-12-28T06:08Z owner: Ok. Good enough for now. Ship it.
+- 2026-12-28T06:16Z agent, state: I’ll move the approved layout into the current Files code and check what still separates it from a real app’s Open and Save requests.
 
 ## Done when
 
-- [ ] Review Open and Save designs with the owner in Files. Confirm a location, change selection, use Quick Look, dismiss it, cancel and confirm an explicit replacement.
+- [x] Review Open and Save designs with the owner in Files. Confirm a location, change selection, use Quick Look, dismiss it, cancel and confirm an explicit replacement.
 - [ ] Coordinate the caller contract, independent chooser lifetime, window parenting and portal integration with Kit and OS. Ask the owner in Tasks before committing to major architecture choices.
 - [ ] Check on both architectures with an ordinary Files window, cold and warm starts, a missing caller, a failed preview and two independent requests. With a sandboxed caller, only confirmation can grant new access.
 
@@ -200,3 +223,85 @@ A person should be able to attach a picture in another app, try several pictures
 - 2026-12-24T11:23Z T1414 at 00bf00a32 keeps the draft and avoids selecting an unrelated folder after New Folder. The Linux arm64 controller trial fixed all three replacements without changing any of the other 51 cases. Native chooser use remains unchecked.
 - 2026-12-24T12:28Z T1440 connected the real Files handler to Kit’s native transport on a private Linux test bus with a test caller. Both orders of Open and Save preserved the surviving request after Close. The same ID received a new window key.
   - Preparing remained distinct from waiting for a person. No window appeared or access changed. The visible dialog still awaits the current design review.
+- 2026-12-26T13:49Z started: Reviewing the generated folder examples, including lookalike and mixed-script names.
+- 2026-12-26T13:49Z unblocked: Comparing a right panel, a more compact field below the list and a simple dialog in response to the owner’s review.
+- 2026-12-26T13:51Z The prior preview contains ten local design files and two local Kit overlays. I copied the examples to a separate design branch on the signed T650 panel. The earlier worktree stays intact.
+  - I’ll compare the right panel, simpler bottom row and compact Save and Attach. The ordinary destination will show the folder, with the full path on request. Nested examples keep parent context for names that look alike.
+- 2026-12-26T13:56Z The first drawing showed that combining parent and folder in one pop-up cut off the folder name in Mixed Scripts. Where now shows the folder itself and a separate parent line appears only for nested destinations. The information button opens the complete path, including the draft name.
+- 2026-12-26T13:58Z The compact Save and Attach samples now sit in the center. Both layout comparisons start with the same picture selected and Quick Look closed. Save with Quick Look shows the independent draft and preview together. A separate drawing with a popover initially open could not load the canvas entry. I’m checking its drawing in preview mode while keeping the live control unchanged.
+- 2026-12-26T14:01Z The local design on kit/t659-save-layout at d62f9134b is ready for review. It keeps the original eight entries and adds Save Below the List, Simple Save, Simple Attach and Save with Quick Look.
+  - The two comparisons start on 01 Dawn.svg with Cover.svg in Save As and no open preview. Both compact dialogs can expand. The nested parent and full path use the same escaped labels as before.
+  - Scoped types passed. All 12 samples drew in light and dark at regular and narrow widths. Four private drawings use Kit Preview for the path, long name, Replace and invalid input. No live keys, portal, real changes or verification suite. The current preview is unchanged.
+- 2026-12-26T14:03Z Owner on 26 December 2026
+  - “I don't love the positioning and layout of the file text input at the bottom. I think we can do better. Also, let's challenge whether the bottom is the best place for this vs another panel to the right for example. Also, not sure we need to show the full path. Also, let's have a mini (simple) version of the dialogs like exists on mac.”
+- 2026-12-26T14:03Z Reviewed the signed design and the drawings for both layouts, the two compact dialogs, the nested folder, Quick Look, full path and Replace. The side panel leaves a single Name column in the narrow list. Full path and Replace were drawn from preset states. The examples use generated files.
+- 2026-12-26T14:03Z preview: canvas kit/t659-save-layout: Save in Downloads; Save Below the List; Simple Save; Simple Attach; Save with Quick Look; Save in Nested Folders; Save a Long Name; Save in a Byte Folder; Save in a Literal Folder; Save in Mixed Scripts; Attach a Picture; Save a Picture
+- 2026-12-26T16:05Z Agreed on Kit T1718 for editable Open requests. Only a request offering a choice shows it. Files checks whether the whole current selection is writable for display. The service checks the grant. A refused folder leaves the dialog open for another selection.
+  - Advertise the choice only when the dialog can both draw it and return the answer. The current design review remains open.
+- 2026-12-26T17:57Z A same-name replacement can outlive the earlier reading in Open (T1741). Keep the original selection evidence until confirmation. Check the whole selection again and leave the access decision to the portal. T1746 covers Linux.
+- 2026-12-27T12:45Z The owner, 27 December 2026
+  - “I don't think we need the mini dialog for "open". Only for save.”
+  - “I think we'll still go for save below the list, but let's try only starting the controls under the content panel. In the full mode, no need to show the "Where" select.”
+  - “Also in the full mode, not sure we need the subtitle under the window title. We need to support a Files window mode with no subtitle.”
+- 2026-12-27T12:45Z The compact dialog uses a fixed height and a flexible spacer above the buttons. Try letting the form set the height so space for an error appears only when there is one.
+  - Keep the folder identifiable when removing Where and the subtitle. Keep ordinary Files windows unchanged.
+- 2026-12-27T12:47Z The previous Simple Save drawing had about 58 points between Where and the buttons. The full example began the filename under the sidebar.
+  - Updated the preview branch with the two standalone T1616 canvas changes so the examples can be selected from the page menu.
+- 2026-12-27T12:47Z The compact Save layout reserves a fixed height and fills the remaining space with a spacer. I am trying a form that follows its contents and moving the full Save row into the file list column.
+- 2026-12-27T12:49Z The sample now has one full Open layout. In full Save the sidebar runs to the bottom and the name and buttons sit beneath the list. A nested folder shows its parent and leaf in the title or in the compact folder choice.
+- 2026-12-27T12:49Z Reviewed the first revised drawings. The full filename row starts at the list edge. The compact gap fell from about 58 points to 16.
+  - The compact replacement prompt clips the warning and an invalid name moves the Save As label down. Correct both before posting.
+- 2026-12-27T12:50Z I drew the 10 entries and 6 private presets offscreen at both sizes in both appearances.
+  - The compact form is 440 × 186 with equal 16 pt gaps and grows by 22 pt for an error. The first drawings cut off a replacement warning and moved Save As lower than the input on errors.
+  - The revised drawings align the label and give the compact frame 288 pt height during confirmation. Both short and 224-character names leave the warning and both buttons visible. These are design drawings with generated data.
+- 2026-12-27T12:53Z preview: canvas kit/t659-save-layout: Save in Downloads; Simple Save; Attach a Picture; Save with Quick Look; Save in Nested Folders; Save a Long Name; Save in a Byte Folder; Save in a Literal Folder; Save in Mixed Scripts; Save a Picture
+- 2026-12-27T12:53Z Reviewed the revised drawings in both appearances, including the narrow window. The warning and both buttons fit with a 224-character name, and Save As stays aligned when an error appears.
+  - The local sample is 124beb3b9. Regular Files still shows its subtitle. Check interaction, translations and live access after design approval.
+- 2026-12-27T12:53Z blocked: Waiting for the owner to review iteration 6 in Open Preview.
+- 2026-12-27T16:45Z T2132 identified an open requirement for saving over an existing file on an external disk. The choice must stay with the confirmed item and parent through the system handoff. Asked Kit how to convey that when only a held item can identify it. The design round is unchanged.
+- 2026-12-27T16:54Z Kit queued T2137 after T2045 to let pinChoice compare the held parent and selected items at confirmation. A same-name replacement should require a fresh choice. A missing identity alone does not reject Replace.
+  - This check ends at confirmation. The later portal handoff cannot compare identities on FAT or exFAT. My previous note described the desired coverage too broadly. The design review remains unchanged.
+- 2026-12-27T19:05Z Kit T2137 now has a candidate that accepts held items at pinChoice. Check how Files retains and releases the chosen folder and items while a dialog is open. Desktop 44 and a real eject remain pending.
+- 2026-12-27T19:16Z T2172 kept the selected files through confirmation. The prototype used one simulated volume. Combine with T2053 so removal of a disk does not discard the Save name, stop other dialogs or carry a Replace prompt into a new opening.
+- 2026-12-27T19:26Z In the T2174 trial an unavailable destination cleared the selection and Replace prompt but kept the name for another destination. A failure just after dismissal lost it.
+  - Check the point where Files hands over the choice before deciding when to close the window. Iteration 6 is unchanged.
+- 2026-12-27T19:34Z T2176 recovered the typed name at dismissal while Files still owned the request. The restored dialog had no selected destination or Replace confirmation. A new choice was required.
+  - Once the choice goes to Kit a failed portal check ends the request. Never retry it automatically. The design preview is unchanged.
+- 2026-12-27T20:25Z Kit 016fd8dc2 now accepts the folder and item holds at confirmation. The current Files server does not supply them yet. Use T2172 when connecting a verified external volume. The design remains unchanged.
+- 2026-12-27T21:18Z T2197 found that Simple Save can list two Documents destinations after a shortcut is removed. Compare the current folder with all menu choices before shortening their names. Keep translated parent names consistent in the title and Replace.
+  - The mock Attach action loses the folder. Save can still target Home when a folder there is highlighted. The Files request controller keeps the path and treats confirmation on a folder as navigation. Iteration 6 is unchanged.
+- 2026-12-27T21:24Z T2198 has a private draft for the next round. Both Attach routes return the selected picture with its folder. The proposed Open Folder action enters a highlighted directory and retains the typed name.
+  - The drawings show the two distinct Mail returns at 680 points and name the folder in Replace. Check focus, compact mode and the translated cases from T2197 before adopting. Iteration 6 is unchanged.
+- 2026-12-28T02:13Z Check the same D407 roles and the T2197 duplicate names through Attach, Save and Replace in each D262 language. Keep the selected paths exact after a language change. Wait for design approval before interaction checks.
+- 2026-12-28T03:06Z priority: high
+- 2026-12-28T05:34Z started: The owner likes the current layout and asked for matching gaps and a check on which text is 13 pt. I’ll update this preview and measure the result.
+- 2026-12-28T05:34Z unblocked: Checking the chooser typography and Simple Save spacing.
+- 2026-12-28T05:34Z The owner in T659 on 2026-12-27
+  - “Ok, that works. A few things:
+  - 1. What is the Save As font size? I hope it's 13, like all our fonts.
+  - 2. In the simple save, the space between the middle (content) controls and the buttons should be the same as with the title.
+  - 3. "Choose a picture" looks like very small text. Are you sure it's 13? Also are you sure the button font size has been updated to the new main standard of 13?”
+- 2026-12-28T05:35Z Iteration 6 left 27 pt between the title line and Save As, but 16 pt between Where and the buttons. The same difference shows with a validation message.
+  - The centered title has 11 pt below it within the bar. I’ll take those 11 pt off the form’s top inset.
+- 2026-12-28T05:35Z Updated Save As, Where, the returned destination and the attachment name to 13 pt. “Choose a picture” was already 13 pt. The path separator now uses the secondary gray from T862.
+  - Simple Save now allows 440 × 175 pt, or 197 pt high with the one-line error. The 5 pt top inset brings both gaps to 16 pt by layout. Replace keeps its 288 pt height. Offscreen review follows.
+- 2026-12-28T05:36Z The preview now uses the same control scale and focused canvas as main (e2b4d35d0). The worktree keeps its Quick Look design. The first offscreen check paused before starting at memory pressure level 2.
+- 2026-12-28T05:37Z The lead coordinator confirmed normal headroom for a serial check. Use the existing native module, one small render at a time, with no new worktree or rebuild.
+- 2026-12-28T05:37Z Signed the local design as 7f3332264. The scoped type check passed. Rendered ten chooser examples and six extra states at both widths in light and dark. All 64 drawings completed serially once memory pressure returned to normal.
+  - The title line to Save As and Where to the buttons both measure 16 pt with or without the one-line validation error. Simple Save is 440 × 175 pt, or 440 × 197 pt with the error. I inspected Simple Save, Attach, full Save, Quick Look and the long replacement question.
+  - The label token is 13 pt and the control scale matches main. The gray hint was already 13 pt. No live requests, synthetic input, CI or changes to real files.
+- 2026-12-28T05:37Z blocked: Waiting for the owner to review the spacing and 13 pt text in Simple Save and Attach a Picture, iteration 7.
+- 2026-12-28T06:16Z unblocked: The owner approved iteration 7 on 28 December 2026 UTC. “Ok. Good enough for now. Ship it.”
+- 2026-12-28T06:16Z The owner, 28 December 2026 UTC, on the design in iteration 7
+  - “Ok. Good enough for now. Ship it.”
+  - Starting the integration review with the current Files and Kit code. Keep the preview available.
+- 2026-12-28T06:20Z Iteration 7 has a separate preview. On kit/t659-integration we are connecting the approved layouts to the request server, folder rows and selection checks on main.
+  - The live window can grow for Browse but lowering the minimum does not bring Simple Save back to 440 × 175 pt. Asked Kit for support in T2309.
+  - Use the existing Quick Look until T650 settles its own review. Folder grants, access choice, removable media and the installed portal check still need their own proof.
+- 2026-12-28T06:20Z checked: Review Open and Save designs with the owner in Files. Confirm a location, change selection, use Quick Look, dismiss it, cancel and confirm an explicit replacement.
+- 2026-12-28T06:20Z priority: cleared
+- 2026-12-28T06:21Z Quick Look needs a chooser mode with no Open action. I checked QuickLookContent on main. Its Open button is unconditional. Requested the optional action under Kit T102 before enabling it in the dialog.
+- 2026-12-28T06:22Z Integration started on kit/t659-integration from main ae0673324. The approved iteration 7 layout will use the existing dialog, navigation and pinning controllers.
+  - The Files entry point stays unchanged until an editable request can show its access choice. Kit omits this field for a server without access support.
+  - T2309 covers shrinking the same live window when leaving Browse. T102 covers the chooser variant of Quick Look.
+- 2026-12-28T06:22Z D239 and T1718 settle when to offer the access choice. The next design review covers just that choice in Open and the two failure notices from T935. Ordinary Attach and both Save layouts keep the approved design.

@@ -11,14 +11,14 @@
 //
 // - `{"focus":{"app_id":"com.rougeos.Tasks","title":"Tasks"}}` or `{"focus":null}` (T431). The line
 //   names the focused toplevel window, never a surface of the shell; a popup changes nothing; a
-//   dialog is a window of its own and is named with the app id it set. A slow reader is not
+//   dialog is a window of its own and is named with its own app id. A slow reader is not
 //   blocked: only the latest state waits for it.
 // - For the piece that takes the system keys (`takesSystemKeys`, `keys = system`; T555), the
 //   state line also says `"capsLock"` (true while Caps Lock is on), and each system key pressed
 //   is a line of its own, `{"key":"volumeUp","repeat":false}`: an event, not a state, so every one
 //   comes, in order. A held level repeats (`"repeat":true`), from the compositor. Read here are
-//   Caps Lock, the volume's three keys and the four of the lights (T1262); the other keys change
-//   nothing until their levels come (kit/docs/proposals/bar-center-piece.md).
+//   Caps Lock, the volume's three keys and the four of the lights (T1262), and the three media keys
+//   (T555); the other keys change nothing until their levels come (kit/docs/proposals/bar-center-piece.md).
 // - For the piece that has the launcher (`launcherSurface`, `launcher = …`; T972), the state line
 //   also says `"launcher":"closed"` or `"opened"`, from the first on: the compositor keeps its panel
 //   off the screen until its key. `"launcherOpenings":3` beside it is how often it was on the screen:
@@ -26,11 +26,31 @@
 //   its own, when the key found no panel ready. The program can say one thing back,
 //   `{"launcher":"open","opening":3}` (`askForLauncher`), and only once it has read `"closed"`.
 //
+// - For the piece that starts the last session's apps again (`restoresApps`, T426), the state line
+//   also says `"restore":{"start":["org.example.Mail"],…}`: the apps to start now, in that order. Each
+//   stays there until the program says `{"restore":"started","id":"…"}` or `"failed"`.
+//
+// - For the piece that has the column (`area`, T1731), the state line also says
+//   `"area":{"end":392,"backs":2}`: how far the desktop's end edge is in, and how many asks are over.
+//   `"why"` says what gave the edge back. The program says `{"area":"in","end":392}`,
+//   `{"area":"back"}` and, for all that the compositor moves, `{"motion":"reduced"}` or `"full"`. A
+//   compositor that says no `area` cannot do any of it, and is told nothing. Its state line also
+//   says `"locked"`: whether the screen is locked (T1781). And
+//   `"desktops":{"all":[1,3],"inSight":3}` (T629): the desktops of the bar's screen, from left to
+//   right, by numbers that are never used again. The program says `{"desktop":3}` to go to one.
+// - For the piece with `awake = yes` (`showsAwakeApps`; T868), the state line also says
+//   `"awake":[{"id":"org.example.Video","stopped":false}]`, the apps that keep the screen on or would
+//   if they were not stopped, and `"awakeUntil"` while the person's own hour runs, in milliseconds
+//   since 1970. The program says `{"awake":"stop","id":"…"}`, `{"awake":"allow","id":"…"}` and
+//   `{"awake":"hold","seconds":3600}` (0 ends the hour), and shows only what comes back. A compositor
+//   that says no `awake` is told nothing.
+//
 // A field not known here is ignored, never an error: later versions add to the lines.
 //
-// What the feed says of a window (its app id, its title) is that window's claim, set by its
-// client: shown, never trusted (focusedAppName.tsx). A window mapped again comes back with an
-// empty app id until its client sets it: that is no app, and nothing is shown.
+// The app id of a sandboxed app is its sandbox's (T2065). What else the feed says of a window (its
+// title, and the app id of a program in no sandbox) is that window's claim, set by its client: shown,
+// never trusted (focusedAppName.tsx). An empty app id is no app, and nothing is shown: a window mapped
+// again has it until its client sets one, and an app whose sandbox gave none has it for good.
 //
 // Without a feed (the canvas, macOS, a process the compositor did not start), there is no focused
 // window, no Caps Lock and no key. A feed of another version is said once and not
@@ -49,16 +69,44 @@ import { log, shellFeed } from "@rouge-kit/react/platform";
 //
 
 /** A system key the desktop acts on, by its name on the feed. */
-export type SystemKey = "volumeUp" | "volumeDown" | "mute" | "brightnessUp" | "brightnessDown" | "keyboardLightUp" | "keyboardLightDown";
+export type SystemKey = "volumeUp" | "volumeDown" | "mute" | "brightnessUp" | "brightnessDown" | "keyboardLightUp" | "keyboardLightDown" | "play" | "next" | "previous";
 
 /** How the launcher's panel stands: on the screen or off it. */
 export type LauncherState = "opened" | "closed";
+
+/** An app that keeps the screen on, or would if the person had not stopped it. */
+export interface AwakeApp {
+  readonly id: string;
+  readonly isStopped: boolean;
+}
+
+/** What keeps the screen on. */
+export interface Awake {
+  readonly apps: readonly AwakeApp[];
+  /** When the person's own hour ends, in milliseconds since 1970; undefined while none runs. */
+  readonly until: number | undefined;
+}
+
+/** The desktop's end edge: how far in it is (0: not), how many asks for it are over, and what gave
+ *  it back where the program did not (`asked` where it did). */
+export interface DesktopArea {
+  readonly end: number;
+  readonly backs: number;
+  readonly why: string | undefined;
+}
+
+/** The desktops of the bar's screen, from left to right, each by its number, and the one shown. */
+export interface DesktopRow {
+  readonly all: readonly number[];
+  readonly inSight: number;
+}
 
 /** What became of it, or that its key found none ready. */
 export type LauncherEvent = LauncherState | "wanted";
 
 export interface FocusedApp {
-  /** The window's app id, as its client set it (ours are reverse-DNS: `com.rougeos.Tasks`). */
+  /** The app's id: its sandbox's, or what the window of a program in no sandbox says
+   *  (ours are reverse-DNS: `com.rougeos.Tasks`). */
   readonly appId: string;
   /** The window's title; empty when it has none. */
   readonly title: string;
@@ -72,7 +120,7 @@ export interface FocusedApp {
 const FEED_VERSION = 1;
 
 /** The keys the desktop acts on; a key line naming another is skipped. */
-const SYSTEM_KEYS: ReadonlySet<string> = new Set<SystemKey>(["volumeUp", "volumeDown", "mute", "brightnessUp", "brightnessDown", "keyboardLightUp", "keyboardLightDown"]);
+const SYSTEM_KEYS: ReadonlySet<string> = new Set<SystemKey>(["volumeUp", "volumeDown", "mute", "brightnessUp", "brightnessDown", "keyboardLightUp", "keyboardLightDown", "play", "next", "previous"]);
 
 /** More than this without a line end is not a line of the feed: it is dropped, and said once. */
 const MOST_PENDING = 64 * 1024;
@@ -85,6 +133,18 @@ const focusListeners = new Set<(app: FocusedApp | undefined) => void>();
 const capsLockListeners = new Set<(isOn: boolean | undefined) => void>();
 const keyListeners = new Set<(key: SystemKey, isRepeat: boolean) => void>();
 const launcherListeners = new Set<(event: LauncherEvent) => void>();
+const areaListeners = new Set<(area: DesktopArea | undefined) => void>();
+const restoreListeners = new Set<(start: readonly string[]) => void>();
+let appsToStart: readonly string[] = [];
+let area: DesktopArea | undefined;
+const desktopListeners = new Set<(row: DesktopRow | undefined) => void>();
+let desktops: DesktopRow | undefined;
+const lockedListeners = new Set<(isLocked: boolean) => void>();
+let locked: boolean | undefined;
+const canLockListeners = new Set<(canLock: boolean) => void>();
+let canLock: boolean | undefined;
+const awakeListeners = new Set<(awake: Awake | undefined) => void>();
+let awake: Awake | undefined;
 let focus: FocusedApp | undefined;
 let capsLock: boolean | undefined;
 let launcher: LauncherState | undefined;
@@ -113,6 +173,85 @@ function publishLauncher(state: LauncherState, openings: number | undefined): vo
   launcher = state;
   launcherOpenings = openings;
   events.forEach((event) => launcherListeners.forEach((listener) => listener(event)));
+}
+
+function publishAppsToStart(start: readonly string[]): void {
+  if (start.length === appsToStart.length && start.every((id, i) => id === appsToStart[i])) {
+    return;
+  }
+  appsToStart = start;
+  restoreListeners.forEach((listener) => listener(start));
+}
+
+function publishCanLock(value: boolean): void {
+  if (value === canLock) {
+    return;
+  }
+  canLock = value;
+  canLockListeners.forEach((listener) => listener(value));
+}
+
+function publishLocked(isLocked: boolean): void {
+  if (isLocked === locked) {
+    return;
+  }
+  locked = isLocked;
+  lockedListeners.forEach((listener) => listener(isLocked));
+}
+
+function publishArea(next: DesktopArea | undefined): void {
+  if (next?.end === area?.end && next?.backs === area?.backs && next?.why === area?.why) {
+    return;
+  }
+  area = next;
+  areaListeners.forEach((listener) => listener(next));
+}
+
+function publishDesktops(next: DesktopRow | undefined): void {
+  if (next?.inSight === desktops?.inSight && next?.all.join() === desktops?.all.join()) {
+    return;
+  }
+  desktops = next;
+  desktopListeners.forEach((listener) => listener(next));
+}
+
+/** The desktops a line names, or undefined for one that is not understood. */
+function desktopsOf(value: unknown): DesktopRow | undefined {
+  const { all, inSight } = (value !== null && typeof value === "object" ? value : {}) as { all?: unknown; inSight?: unknown };
+  const isRow = Array.isArray(all) && all.every((n) => typeof n === "number") && typeof inSight === "number" && all.includes(inSight);
+  return isRow ? { all, inSight } : undefined;
+}
+
+function publishAwake(next: Awake | undefined): void {
+  if (JSON.stringify(next) === JSON.stringify(awake)) {
+    return;
+  }
+  awake = next;
+  awakeListeners.forEach((listener) => listener(next));
+}
+
+/** What a line says keeps the screen on, or undefined for one that says nothing of it. */
+function awakeOf(value: unknown, until: unknown): Awake | undefined {
+  if (!Array.isArray(value)) {
+    return undefined;
+  }
+  const apps = value.flatMap((app: unknown) => {
+    const { id, stopped } = (app !== null && typeof app === "object" ? app : {}) as { id?: unknown; stopped?: unknown };
+    return typeof id === "string" ? [{ id, isStopped: stopped === true }] : [];
+  });
+  return { apps, until: typeof until === "number" ? until : undefined };
+}
+
+/** The area a line names, or undefined for one that is not understood. */
+function areaOf(value: unknown): DesktopArea | undefined {
+  const { end, backs, why } = (value !== null && typeof value === "object" ? value : {}) as { end?: unknown; backs?: unknown; why?: unknown };
+  return typeof end === "number" && typeof backs === "number" ? { end, backs, why: typeof why === "string" ? why : undefined } : undefined;
+}
+
+/** The apps a line says are to be started; none for one that is not understood. */
+function appsToStartOf(value: unknown): readonly string[] {
+  const start = value !== null && typeof value === "object" ? (value as { start?: unknown }).start : undefined;
+  return Array.isArray(start) ? start.filter((id): id is string => typeof id === "string") : [];
 }
 
 /** The focus a line names, or undefined for a line that names none or is not understood. */
@@ -166,8 +305,14 @@ function openFeed(): void {
     if (version !== FEED_VERSION) {
       return;
     }
+    // A state line, which every one of them names the focus: a compositor that says no `locked` in
+    // it has nothing of the column's to keep behind a lock. Before the area: what the lock closes is
+    // not seen.
     if ("focus" in message) {
+      publishLocked(message.locked === true);
+      publishCanLock(message.canLock === true);
       publishFocus(focusOf(message.focus));
+      publishAwake(awakeOf(message.awake, message.awakeUntil));
     }
     if (typeof message.capsLock === "boolean") {
       publishCapsLock(message.capsLock);
@@ -176,6 +321,15 @@ function openFeed(): void {
       const key = message.key as SystemKey;
       const isRepeat = message.repeat === true;
       keyListeners.forEach((listener) => listener(key, isRepeat));
+    }
+    if ("restore" in message) {
+      publishAppsToStart(appsToStartOf(message.restore));
+    }
+    if ("area" in message) {
+      publishArea(areaOf(message.area));
+    }
+    if ("desktops" in message) {
+      publishDesktops(desktopsOf(message.desktops));
     }
     if (message.launcher === "wanted") {
       launcherListeners.forEach((listener) => listener("wanted"));
@@ -198,6 +352,11 @@ function openFeed(): void {
     log("[shell-feed] the compositor's feed ended: nothing of it is shown");
     publishFocus(undefined);
     publishCapsLock(undefined);
+    publishArea(undefined);
+    publishDesktops(undefined);
+    publishAwake(undefined);
+    publishAppsToStart([]);
+    publishCanLock(false);
   });
 }
 
@@ -255,4 +414,140 @@ export function askForLauncher(opening: number | undefined): void {
   } catch (e) {
     log(`[shell-feed] the launcher could not be asked for: ${(e as Error).message}`);
   }
+}
+
+/** The apps of the last session that are to be started now, and each change of the list; returns the
+ *  way to stop. */
+export function watchAppsToStart(listener: (start: readonly string[]) => void): { readonly now: readonly string[]; readonly stop: () => void } {
+  openFeed();
+  restoreListeners.add(listener);
+  return { now: appsToStart, stop: () => restoreListeners.delete(listener) };
+}
+
+/** Says of an app that was to be started that it runs, or that it could not be or has ended. */
+export function sayOfApp(word: "started" | "failed", id: string): void {
+  const fd = shellFeed();
+  if (fd === undefined) {
+    return;
+  }
+  try {
+    writeSync(fd, `${JSON.stringify({ restore: word, id })}\n`);
+  } catch (e) {
+    log(`[shell-feed] the compositor could not be told of an app of the last session: ${(e as Error).message}`);
+  }
+}
+
+/** The desktop's end edge now (undefined: the compositor cannot move it), and each change of it;
+ *  returns the way to stop. */
+export function watchDesktopArea(listener: (area: DesktopArea | undefined) => void): { readonly now: DesktopArea | undefined; readonly stop: () => void } {
+  openFeed();
+  areaListeners.add(listener);
+  return { now: area, stop: () => areaListeners.delete(listener) };
+}
+
+/** The desktops of the bar's screen (undefined: the compositor has one and no more), and each change
+ *  of them; returns the way to stop. */
+export function watchDesktops(listener: (row: DesktopRow | undefined) => void): { readonly now: DesktopRow | undefined; readonly stop: () => void } {
+  openFeed();
+  desktopListeners.add(listener);
+  return { now: desktops, stop: () => desktopListeners.delete(listener) };
+}
+
+/** Whether the screen is locked (undefined: not said yet), and each change of it; returns the way
+ *  to stop. Without a feed there is no lock. */
+export function watchLocked(listener: (isLocked: boolean) => void): { readonly now: boolean | undefined; readonly stop: () => void } {
+  openFeed();
+  lockedListeners.add(listener);
+  return { now: shellFeed() === undefined ? false : locked, stop: () => lockedListeners.delete(listener) };
+}
+
+/** Whether an order to lock is taken now: a password can be checked, and this program is the one
+ *  whose file says `may_lock` (undefined: not said yet); and each change of it. Returns the way to
+ *  stop. Without a feed there is no lock. */
+export function watchCanLock(listener: (canLock: boolean) => void): { readonly now: boolean | undefined; readonly stop: () => void } {
+  openFeed();
+  canLockListeners.add(listener);
+  return { now: shellFeed() === undefined ? false : canLock, stop: () => canLockListeners.delete(listener) };
+}
+
+/** Orders the screen locked, for a press of the person's on this program's menu (the compositor takes
+ *  one order a press, and only such). Says whether the order was sent: where it cannot be taken it
+ *  is not. `watchLocked` says when it is. */
+export function askForLock(): boolean {
+  const fd = shellFeed();
+  if (fd === undefined || canLock !== true) {
+    return false;
+  }
+  try {
+    writeSync(fd, `${JSON.stringify({ lock: "now" })}\n`);
+    return true;
+  } catch (e) {
+    log(`[shell-feed] the screen could not be locked: ${(e as Error).message}`);
+    return false;
+  }
+}
+
+/** What keeps the screen on now (undefined: not known, and nothing can be done about it), and each
+ *  change of it; returns the way to stop. */
+export function watchAwake(listener: (awake: Awake | undefined) => void): { readonly now: Awake | undefined; readonly stop: () => void } {
+  openFeed();
+  awakeListeners.add(listener);
+  return { now: awake, stop: () => awakeListeners.delete(listener) };
+}
+
+/** Says a line about what keeps the screen on to a compositor that has said `awake`; to any other,
+ *  nothing. */
+function sayOfAwake(line: object): void {
+  const fd = shellFeed();
+  if (fd === undefined || awake === undefined) {
+    return;
+  }
+  try {
+    writeSync(fd, `${JSON.stringify(line)}\n`);
+  } catch (e) {
+    log(`[shell-feed] the compositor could not be told what may keep the screen on: ${(e as Error).message}`);
+  }
+}
+
+/** Stops an app from keeping the screen on, or allows it again. */
+export function sayOfAwakeApp(word: "stop" | "allow", id: string): void {
+  sayOfAwake({ awake: word, id });
+}
+
+/** Keeps the screen on for the person for `seconds`, an hour at most; 0 ends it. */
+export function askToStayAwake(seconds: number): void {
+  sayOfAwake({ awake: "hold", seconds });
+}
+
+/** Says a line to a compositor that has said `area`; to any other, nothing: a line it does not know
+ *  ends what it hears from the program. */
+function sayOfArea(line: object): void {
+  const fd = shellFeed();
+  if (fd === undefined || area === undefined) {
+    return;
+  }
+  try {
+    writeSync(fd, `${JSON.stringify(line)}\n`);
+  } catch (e) {
+    log(`[shell-feed] the compositor could not be told of the desktop: ${(e as Error).message}`);
+  }
+}
+
+/** Asks for the desktop's end edge to be `end` points in, or back (undefined). What became of it
+ *  comes to `watchDesktopArea`. */
+export function askForDesktopEdge(end: number | undefined): void {
+  sayOfArea(end === undefined ? { area: "back" } : { area: "in", end });
+}
+
+/** Asks for a desktop of the row that the compositor told, by its number. What is shown comes to
+ *  `watchDesktops`. */
+export function askForDesktop(desktop: number): void {
+  if (desktops !== undefined) {
+    sayOfArea({ desktop });
+  }
+}
+
+/** Says whether motion is reduced, for all that the compositor moves. */
+export function sayMotion(isReduced: boolean): void {
+  sayOfArea({ motion: isReduced ? "reduced" : "full" });
 }

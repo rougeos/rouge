@@ -5,7 +5,7 @@ status: in-progress
 owner: t1593-sidebar-rows
 area: kit
 created: 2026-12-26
-updated: 2026-12-26T08:32Z
+updated: 2026-12-27T01:19Z
 waiting: the owner
 preview: canvas kit/t1593-sidebar-rows: Sidebar items (compare); Sidebar items, narrow (compare)
 ---
@@ -25,6 +25,13 @@ The look to start from is the one of Messages, which the owner has approved. A d
 - 2026-12-26T08:32Z agent, iteration 1: One row for sidebar items with a title and a preview: the same spacing in Messages, Notes and Mail, with or without a picture. Mail adds a second line, the start of the body.
   - Compare Today with Standard. In Messages, unread rows' text moved one pixel to line up with the rest.
   - your turn: is this the row, for all three? (Say if Mail should have one line only, or Notes two.)
+- 2026-12-27T01:18Z owner: I think the first row can be a little more bold.
+  - For the case without avatar: I think the text can have bigger padding on the left.
+- 2026-12-27T01:18Z agent, state: seen
+- 2026-12-27T01:19Z agent, state: working on both: bolder title, more room on the left without a picture
+- 2026-12-27T01:19Z agent, iteration 2: The first line of each row is a little bolder (medium), in all three. Without a picture, the text starts 6 pt further in; the right edge is as before.
+  - Also fixed: the switches at the top did not rebuild the rows in the window, so Today and the line counts looked wrong there. Close the preview and open it again.
+  - your turn: better? Are the weight and the left space right?
 
 ## Done when
 
@@ -44,3 +51,7 @@ The look to start from is the one of Messages, which the owner has approved. A d
 - 2026-12-26T08:32Z preview: canvas kit/t1593-sidebar-rows: Sidebar items (compare); Sidebar items, narrow (compare)
 - 2026-12-26T08:32Z Iteration 1 posted (branch kit/t1593-sidebar-rows, c42801215), entries 'Sidebar items (compare)' and its narrow form.
   - Not in this round: at 200 pt wide, Messages names are cut short ('Maya Ok...'), as they are today.
+- 2026-12-27T01:19Z Owner, 2026-12-27 01:18Z, in the thread:
+  - "I think the first row can be a little more bold."
+  - "For the case without avatar: I think the text can have bigger padding on the left."
+  - Iteration 2: title weight medium; rows without a picture or icon start 12 pt inside the highlight instead of 6. The entry's lists are made again on a switch (a list makes its row once).

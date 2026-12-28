@@ -122,6 +122,9 @@ with the same fields.
   - One update that changes two surfaces may reach the screen a frame apart. Two things that must
     move together belong in one surface.
   - They are all drawn on one thread: one that takes long to draw holds up the others.
+- **The desktop's banners** are a surface of their own (`banners`, `apps/shell-notices`, T1781): `aboveAll`,
+  so above a full-screen window, never the keyboard, `pointer="regions"`, and there is none while there is no
+  banner.
 - **The desktop's parts share one program** (D236, T809;
   [proposals/desktop-program.md](proposals/desktop-program.md)): `apps/shell`, whose `src/main.tsx`
   has one line a part, the menu bar first. A part is a component of a package of its own that
@@ -184,7 +187,9 @@ Limits of this first version:
 - Its material is opaque, in the material's own tone: the compositor's blur does not cover popups
   yet (T530).
 - A tooltip, and a dialog placed against nothing, still draw inside the surface, clipped to it.
-- No key opens a menu of the bar yet: a popup takes the keyboard on a press only.
+- With the keyboard on a menu's trigger in a surface, Space opens the menu and gives it the
+  keyboard. The bar never has the keyboard and no key brings it there, so its menus open by a press
+  only.
 
 ## The material
 
@@ -293,15 +298,16 @@ const fd = shellFeed(); // a number, or undefined: no feed (not declared, anothe
 ```
 
 Read it once in a controller, open it once (`new Socket({ fd, readable: true, writable: false })`
-from `node:net`) and keep it for the life of the process. What it says is the compositor's, but an
-app id and a title in it are the focused app's own claim: draw them as text that cannot change
-its neighbours' direction, and never act on them.
+from `node:net`) and keep it for the life of the process. What it says is the compositor's, but a
+title in it is the focused app's own claim, and so is the app id of a program in no sandbox: draw
+them as text that cannot change its neighbours' direction, and never act on them. An app in a
+sandbox has the id that its sandbox gave, or an empty one (T2065).
 
 While windows ask for attention (T511), the same line names their apps:
 `"attention":[{"app_id":"com.rougeos.Tasks"}]`. Such a window opened, or asked to come forward,
 without the person having asked for it, and may be covered whole. Each line with a `focus` is the
 whole state: with no `attention` in it, none asks. The development strip reads it in
-`apps/dev-strip/src/useAskingApps.ts`.
+`apps/dev-strip/src/useAskingApps.ts`, and shows each app's name from `apps.names`.
 
 The one piece that also declares `takesSystemKeys` (the menu bar; `keys = system` in its piece
 file, T555) gets more on the same feed: its state line says `"capsLock"` (true while Caps Lock is
@@ -310,6 +316,13 @@ on), and each system key is a line of its own, `{"key":"volumeUp","repeat":false
 `keyboardLightUp`, `keyboardLightDown`, `play`, `next` and `previous`; a key line is an event,
 not a state, so every one comes, in order, and a held level repeats from the compositor
 (`"repeat":true`). While a piece takes them, no app gets those keys.
+
+The one piece that also declares `locksScreen` (the menu bar; `may_lock = yes` in its piece file,
+T1516) has `"canLock"` in its state line: `true` while a person's order to lock the screen is taken,
+`false` while no password can be checked. It gives that order with one line on the same descriptor,
+`{"lock":"now"}`. The order counts only when the person's last press went to that piece, and once for
+each press, so it is sent as the menu's line is chosen, not later. A screen reader's action is no such
+press yet. What is typed at the lock is never on the feed, and Caps Lock is told once the screen opens.
 
 The parts of the desktop's one program (`apps/shell`) read the feed through one package,
 `@rouge-kit/shell-feed` (`apps/shell-feed`), which opens it once for the process: `watchFocus`,
@@ -344,6 +357,31 @@ surface's `name`; its piece file then says `launcher = <the app's id>.<name>`.
 - A launcher that fails is a `<Part>` that comes back when it is asked for:
   `comesBackOn={comeBack => …}` is called as the program starts, and `comeBack` mounts the part at
   once if it is away or left out (`apps/shell/src/onLauncherWanted.ts`).
+
+## The desktops' row
+
+A screen can have several desktops (T629, desktop/compositor/docs/proposals/several-desktops.md). The piece
+that declares `areaSurface` (below) is told of those of the bar's screen in its state line:
+`"desktops":{"all":[1,3],"inSight":3}`, from left to right, each by a number that is never used again. It
+says `{"desktop":3}` to go to one, at the person's press. The menu bar shows a dot for each while there are
+several (`useDesktops`, apps/shell-menubar).
+
+## The desktop's edge and the column
+
+The compositor can move the desktop's end edge in and show one surface of one piece beside it: the
+Control Center (T1731, T1732; desktop/compositor/README.md). The piece declares `areaSurface`, the
+surface's `name`; its piece file then says `area = <the app's id>.<name>`.
+
+- The surface is mounted and drawn from the program's start, on the end edge, as wide as the column.
+  The compositor keeps it off the screen until the edge is in. It draws no background: the black
+  behind it is the compositor's.
+- `watchDesktopArea(listener)` of `@rouge-kit/shell-feed` tells how far in the edge is (`end`), how
+  many asks are over (`backs`) and why it was given back (`why`); `now` is how it stands. Undefined:
+  this compositor cannot move the edge, so make no surface and offer nothing that opens one.
+- `askForDesktopEdge(points)` asks for it in, `askForDesktopEdge(undefined)` for it back. Show the
+  content when `end` says the edge is in, never at your own ask: an ask can wait or be refused.
+- `sayMotion(isReduced)` says whether the compositor moves at all, at the start and at each change.
+- The column's own controller is `apps/shell-controls/src/useDesktopEdge.ts`.
 
 ## What a piece hands its children
 
@@ -446,6 +484,12 @@ Declared once, in the `kit` section of the app's `package.json`:
   and of Caps Lock on that feed (the menu bar; above). `kit-react shell-piece` writes
   `keys = system`. The first piece in start order that asks has them; another starts without
   them. The default is `false`.
+- **`locksScreen`**: with `readsShellFeed`, `true` for the one piece whose menu locks the screen (the
+  menu bar; above). `kit-react shell-piece` writes `may_lock = yes`. The first piece in start order
+  that asks has it. The default is `false`.
+- **`restoresApps`**: with `readsShellFeed`, `true` for the one piece that starts the apps of the
+  last session again ([restoring-apps.md](proposals/restoring-apps.md)). `kit-react shell-piece`
+  writes `restores = yes`. The default is `false`.
 - **`launcherSurface`**: with `readsShellFeed` and an `id`, the name of the piece's surface that is
   the launcher's panel (above). `kit-react shell-piece` writes `launcher = <id>.<name>`. The first
   piece in start order that asks has it. There is none by default.

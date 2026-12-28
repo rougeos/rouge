@@ -48,8 +48,20 @@ export function folderRows(
     return previous.result;
   }
 
-  const needle = search.toLocaleLowerCase();
-  const rows = snapshot?.entries.filter(entry => !needle || (entry.label ?? entry.name).toLocaleLowerCase().includes(needle)) ?? [];
+  let rows: FolderEntry[];
+  if (snapshot && search) {
+    // Only capital I can need special casing in an entirely ASCII name.
+    const language = new Intl.Locale(collator.resolvedOptions().locale).language;
+    const usesPlainI = "I".toLocaleLowerCase(language) === "i";
+    const fold = (text: string) => (usesPlainI || !text.includes("I")) && !/\P{ASCII}/u.test(text)
+      ? text.toLowerCase()
+      : text.normalize("NFC").toLocaleLowerCase(language).normalize("NFC");
+    // Normalize only for comparison. Two spellings can name different files.
+    const needle = fold(search);
+    rows = snapshot.entries.filter(entry => fold(entry.label ?? entry.name).includes(needle));
+  } else {
+    rows = snapshot?.entries.slice() ?? [];
+  }
   const sign = direction === "ascending" ? 1 : -1;
   rows.sort((a, b) => {
     const isFolderA = a.kind === "directory";

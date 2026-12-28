@@ -2,10 +2,10 @@
 id: T498
 title: Settings — Connect the approved Settings layout to a live system setting
 status: in-progress
-owner: apps-t498
+owner: apps-coordinator
 area: apps
 created: 2026-12-22
-updated: 2026-12-24T08:57Z
+updated: 2026-12-28T06:07Z
 blocked: The T372 design, approved screen integration and a clean installed app following real UPower changes still need verification.
 parent: T118
 ---
@@ -78,3 +78,60 @@ Kit is designing the layout in T372. Start with one real setting or status, such
   - A working switch on a supported installed system remains unverified.
 - 2026-12-24T07:41Z Kit T1137 is on main at 057d1b9e4. T1319 connects the controller. Screen integration stays with the approved design. The service on main still needs testing on a machine with a sensor.
 - 2026-12-24T08:57Z Automatic brightness landed in 9f0b7bebd. T1319 covers the controller. T372 still needs design review before integration and an installed Settings window.
+- 2026-12-26T12:49Z D430 sets the computer’s idle sleep defaults to 10 minutes on battery and 30 minutes plugged in. Settings needs a control for each power source. Both apply to every account. OS will provide the interface. Closing the lid follows a separate rule.
+- 2026-12-26T12:52Z Clarification from OS on D430. Sharing the two settings across accounts is a proposal. Never is decided only for plugged in. For battery, offer times unless the owner settles otherwise in T090.
+- 2026-12-26T18:14Z T1751 follows the sleep times supplied by T090. The Watch method returns both durations at once and again after a change. Only Settings consumes this API, so keep its description in the app.
+- 2026-12-26T22:56Z Reviewed OS T1813 against T372. The proposed first stage covers the account list, display name, language and keyboard. An ordinary account needs only its own row. Asked OS to clarify removal when sign-in state is missing and how all readers hear of a change in rights.
+  - The design currently offers to show a recovery key again. Propose New Recovery Key… in the next design round, explaining when the old one stops working. OS will ask the owner who sees a new account’s first key. First setup stays under D528.
+- 2026-12-26T22:58Z OS confirmed the first stage of T1813 will replace each affected account list on a change of rights or coverage even if the target account revision is unchanged. Each row describes the reader’s current rights. Withhold removal of another account until the sign-in state is known.
+  - T1826 checks these changes in two windows. The app data switch in T1607 has separate rules.
+- 2026-12-26T23:58Z Kit T1809 will distinguish a request that was never sent (unavailable) from one sent without a confirmed result (unknown). T1853 compares both in appearance and automatic brightness. Show the value read back and keep an unknown result distinct.
+- 2026-12-26T23:58Z Read Kit’s password field proposal T1825 at 4ab9ea818 against T1813. The handles cover Change Password, Add and the administrator switch. Asked Kit to clear dependent fields when the account or rights change, and to apply the same checks on Return as on a button press.
+  - The proposed five-minute expiry and initial omission of reveal work for these callers. The proposed key display must keep confirmation tied to one attempt. Who sees a new account’s first key remains open.
+- 2026-12-27T00:00Z T1853 distinguished lost replies from unsent changes through both controllers on Kit 3b47780c0. A later matching value does not establish whose change it was. Read refusal.kind directly in the proposed appearance caller. The earlier brightness reading remains visible while the subscription stays silent.
+- 2026-12-27T00:00Z D248 and the agreed field interface landed in 3b29930af. The first design can use a stand-in for the handles. Kit T1825 still has to implement the field and delivery, with outside reviews for both. No account change has run in Settings.
+- 2026-12-27T00:09Z T1856 used only empty and matching flags. Changes of rights in another window could invalidate an action without changing the chosen row’s revision. Recheck current access at submission. Keep any answer tied to the original visit. The private trial also retired drafts on unrelated readings. Revisit that before adopting it.
+- 2026-12-27T02:16Z D436 calls for common controls to appear when a supported accessory connects. Leave room in the T372 layout. Device and feature selection await OS T1911. The current design round and first live setting stay unchanged.
+- 2026-12-27T07:03Z OS T1813 has the account list and ordinary changes on its tenth combined branch. Account removal and password changes remain in development. T1990 checks the Settings feedback with simulated answers.
+  - An early reply means the service did not check the input. The service supplies the wait in seconds, separate from lock and sign-in. A successful reply to removal of one’s own account says only that removal has begun. Kit owns the field and the wire format (D248).
+- 2026-12-27T07:30Z I checked the OS T1813 draft 70aec8497. The page must use the current allowed actions and handle a low memory refusal on any call. A successful reply to removal of the current account is the start. Leave the window up while the session ends. The last administrator cannot remove that account.
+  - The second stage still awaits OS review and delivery. Kit’s public network reader already distinguishes an absent service and an unknown reading (T898, T1897).
+- 2026-12-27T07:33Z OS T1937 plans to add an optional withdrawal detail to the system update report. Existing fields stay unchanged. The current Settings sources do not parse that report directly. Check the shape with Kit when work on the system update page starts.
+- 2026-12-27T08:57Z The account list and Change landed in cea48e6ac (T1813). A person can request changes to their own display name, language and keyboard. Password changes and account removal are still pending on main. Keep the installed Settings checks open.
+- 2026-12-27T10:01Z T2021 checked the existing Kit reader and a simulated Settings list against the third stage of T1813. Show the sign-in name if the display name is missing. A recovered account can still have actions.
+  - When one administrator became the last, their own row lost removal and the administrator action at the same revision. Derive controls from each new list. Check the published examples after the OS and Kit updates.
+- 2026-12-27T15:30Z OS published 90c7e62ba with network management and SetPassword and RemoveOwn for the signed-in account. I checked both method signatures in the published source. Other-account removal and administrator changes are in the next build. Access from installed Settings remains to be checked.
+- 2026-12-27T16:29Z The account service on main at fc0859799 now supports Remove and SetAdministrator. Its new lists and the Kit examples match byte for byte. Add, NewRecoveryKey and Confirm remain unavailable.
+  - Check the controls against these lists independently of design review. Wait for the published image before testing a real service.
+- 2026-12-27T16:44Z I compared the two stage-three examples on main. Only the allowed actions changed on the signed-in row at revision 7. Refresh the controls from each new list. Keep a recovered account visible by its sign-in name.
+  - One published entry permits removal with unknown sign-in state. The remove call requires the warning the person saw. Do not treat an unknown state as signed out. Verify notification delivery and stale confirmations on the installed system before relying on them.
+- 2026-12-27T16:50Z Once memory pressure eased I repeated the Kit reader run. All 14 examples and both windows matched the original trace byte for byte. The explicit reread does not establish how quickly automatic updates arrive.
+- 2026-12-27T17:11Z OS accepted the stale press case for T1607. Send the account ID, displayed revision and desired value. A stale request to enable editing returns changed. Read again and require a fresh press. A newer revision alone cannot prevent disabling.
+  - Show the saved state separately from whether the person can change it. Serialize requests and reread after a lost reply. The administrator prompt belongs to the desktop. The OS change is in development.
+- 2026-12-27T17:24Z T2145 passed all 23 generated cases. I checked the proposed call against a72bd1006. Keep an old success with its operation. A switch reading alone cannot settle a lost reply.
+  - Kit T2144 has the OS examples. The installed service and desktop confirmation remain separate checks.
+- 2026-12-27T17:28Z D443 leaves the first permission request to the desktop. For a confirmed new installation, try showing when permissions will be requested in place of switches. Only give that explanation if the app requests access.
+  - An unreadable or missing service is not proof of a first start. Asked OS and Kit which reading confirms the state. The proposed wording is open.
+- 2026-12-27T17:38Z OS corrected the first permission dialog guidance after checking both interfaces. The saved answer can belong to an earlier install. The two services identify different folders. Neither the list of permission names nor the old answer identifies a first start.
+  - Use Apps.Access for requested permissions and keep first start unknown until OS supplies a current installation reading. Do not show the first start explanation on that evidence alone.
+- 2026-12-27T17:40Z OS proposed first_start in Apps.Access for the current installation, including reinstalls that kept data. It can be false when the service is switched off. Treat first_start_missing, neither field and a failed request as unknown.
+  - Requested asks from the same service. A present empty list means no permission is declared. Until the list exists, avoid promising a dialog or duplicating the mapping from Flatpak. Both fields await delivery.
+- 2026-12-27T17:48Z T2152 confirmed a successful change only describes the setting. Files learned of it later in a separate process. Do not claim all editing has stopped in other windows when an off request succeeds. A delayed earlier success did not displace a later on reading.
+- 2026-12-27T19:07Z The T2170 candidate reads the preferred language order and regional formats. When a saved language has alternatives, OS requires clearing the alternatives in the same edit to return to the computer language. Check this with the existing Settings form and keep a regional format change separate.
+- 2026-12-27T19:16Z T2173 passed 18 generated service cases and 27 earlier form checks using b4426fca6. If the computer language conflicts with a saved order, let the person review and explicitly clear it. Keep regional formats unless the person also changes them.
+  - After a late save, compare the latest draft with the new saved order. Even putting the original order back may be a new edit. Check the actual session after sign-in before showing a saved language as active.
+- 2026-12-27T20:54Z OS group 14 landed in 8cfe21dde. I compared the account list and service with the candidate used for T2173. Both files match.
+  - Use the account ID, displayed revision and chosen value for app data changes. The non-administrator confirmation still needs the Kit dialog. The language and format changes still need a sign-in check on the published image.
+- 2026-12-28T01:14Z T2205 landed the shared screen lock delay in Kit. T2267 will exercise it with a disposable provider while T372 remains in review.
+- 2026-12-28T01:20Z T2267 verified the automatic screen lock controller against a disposable provider. Only a successful reading with no choice means the ten-minute default. Preserve explicit durations, even outside the menu, and Never. Disable edits while the reading is missing.
+  - The native helper and installed behavior remain to check after the design round.
+- 2026-12-28T01:33Z Kit plans to export ScreenSettings and ScreenWrite from the system package in its next integration. Keep inferring the type until the public exports land.
+- 2026-12-28T01:38Z I checked 814e05b7c in the Kit integration. The system package now re-exports ScreenSettings and ScreenWrite there. Use them after it lands.
+- 2026-12-28T02:19Z In T372 the Reset App button has no handler. When connecting the app settings page, include a reset question and protect the final reset action with the same destructive confirmation as Uninstall (T2281).
+- 2026-12-28T02:51Z The Settings design handoff for T372 keeps regular controls and Section groups. Battery appears as Power without a battery. Storage includes Backup. Check the installed brightness control with T1137. The review remains open.
+- 2026-12-28T02:51Z assigned: apps-coordinator
+- 2026-12-28T03:11Z Confirmed the public ScreenSettings and ScreenWrite exports beside screenLock.settings on main at 3631de379. Use them for the T2267 controller when connecting the approved form. The installed lock and reset checks remain open.
+- 2026-12-28T05:56Z D450 (T2079) keeps microphone and camera separate. Kit’s InstalledAccess already reads asks and isFirstStart. The image’s Answers list currently has only notifications and files. Keep Settings driven by Access for the installed copy and Answers for saved choices.
+  - When the OS reports capture requests, compare an app that records with one that only plays sound. Check the first launch after reinstall and withdrawing access while recording. The live check still needs T1733, T2299 and the approved T372 design.
+- 2026-12-28T06:07Z The sixteenth base merge 8277486f4 includes session language and region (T172) and desktop 47 with automatic lock (T2205). When the Settings controls are connected, check a newly opened app in the same session and after signing in again. The new language and formats take effect at the next sign-in.
+  - Check the ten-minute default, an explicit interval and reset on the installed system. A successful save alone cannot demonstrate the screen locked.

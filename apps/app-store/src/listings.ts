@@ -26,6 +26,8 @@ interface Icon {
 }
 
 export interface Listing extends Omit<CatalogEntry, "artwork"> {
+  /** The catalog and bundle primary key when read from the search index. */
+  readonly indexKey?: string;
   /** Uncontested scale-one leaves in the source's icon folders. The files may be missing. */
   readonly artwork: readonly Icon[];
   readonly source: string;
@@ -33,6 +35,22 @@ export interface Listing extends Omit<CatalogEntry, "artwork"> {
   readonly origin: AppSource;
   readonly id: string;
   readonly branch: string;
+}
+
+// After a source changes, List can still point to the old supplier's
+// catalog until Refresh succeeds, even when the catalog mark never changes.
+export function catalogMarks(source: AppSource) {
+  if (!source.isOn || source.mark.kind !== "value" || source.catalogue.kind !== "value") return undefined;
+  const { mark, sourceMark } = source.catalogue.value;
+  if (mark.kind !== "value" || sourceMark.kind !== "value" || sourceMark.value !== source.mark.value) return undefined;
+  return { source: sourceMark.value, catalog: mark.value };
+}
+
+// The same source name can later lead to a different address, even
+// for an offer with the same app ID, branch and commit.
+export function catalogSelection(row: Listing) {
+  const marks = catalogMarks(row.origin);
+  return marks && { id: row.id, offer: { source: row.source }, sourceMark: marks.source };
 }
 
 // Take the cached name directly from the declaration. Keep claims
@@ -52,10 +70,10 @@ function declaredIcons(entry: CatalogEntry, owners: Map<string, string | undefin
 
 /** Pass the source from the List that started the read. A replacement can have
  *  the same path, timestamp and branches, but gets a new source object. */
-export function prepareListings(source: AppSource, architecture: string, entries: readonly CatalogEntry[]) {
+export function resolveListings(source: AppSource, architecture: string, entries: readonly CatalogEntry[]) {
   const apps = new Map<string, Map<string, Listing | undefined>>();
   const owners = new Map<string, string | undefined>();
-  if (source.isOn && source.catalogue.kind === "value") {
+  if (catalogMarks(source)) {
     for (const entry of entries) {
       const [kind, id, arch, branch, extra] = entry.bundle.split("/");
       if (kind !== "app" || !id || !arch || arch !== architecture || !branch || extra !== undefined || /\s/.test(entry.bundle)) {
@@ -101,27 +119,37 @@ export function prepareListings(source: AppSource, architecture: string, entries
     }
   }
 
+  return { apps, rows };
+}
+
+export function prepareListings(source: AppSource, architecture: string, entries: readonly CatalogEntry[]) {
+  const { apps, rows } = resolveListings(source, architecture, entries);
   return {
     rowsFor(store: StoreInventoryController): readonly Listing[] {
       return !store.isStale && store.inventory?.sources.includes(source) ? rows : [];
     },
     offeredFor(store: StoreInventoryController): Listing | undefined {
-      const page = store.page;
-      if (store.isStale || page?.source !== source || page.offered?.kind !== "done") {
-        return undefined;
-      }
-      // Look owns the branch and commit. Neither the search row nor the
-      // installed copy says which build is offered now.
-      const offer = page.offered.value;
-      // Look gives all three fields the same reason for a missing catalog
-      // or entry. A matching entry without a version says "not-given".
-      const { name, developer, version } = offer;
-      if (version.kind === "missing" && (version.reason === "no-catalogue" || version.reason === "not-listed") &&
-          name.kind === "missing" && name.reason === version.reason &&
-          developer.kind === "missing" && developer.reason === version.reason) return undefined;
-      return apps.get(offer.id)?.get(offer.branch);
+      const offer = listedOffer(store, source);
+      return offer && apps.get(offer.id)?.get(offer.branch);
     },
   };
+}
+
+export function listedOffer(store: StoreInventoryController, source: AppSource) {
+  const page = store.page;
+  if (store.isStale || page?.source !== source || page.offered?.kind !== "done") {
+    return undefined;
+  }
+  // Look owns the branch and commit. Neither the search row nor the
+  // installed copy says which build is offered now.
+  const offer = page.offered.value;
+  // Look gives all three fields the same reason for a missing catalog
+  // or entry. A matching entry without a version says "not-given".
+  const { name, developer, version } = offer;
+  if (version.kind === "missing" && (version.reason === "no-catalogue" || version.reason === "not-listed") &&
+      name.kind === "missing" && name.reason === version.reason &&
+      developer.kind === "missing" && developer.reason === version.reason) return undefined;
+  return offer;
 }
 
 /** Prepare once when the catalogs or language change, outside rendering.
@@ -182,12 +210,17 @@ function fold(text: string, locale?: string) {
   return text.normalize("NFC").toLocaleLowerCase(locale).normalize("NFC");
 }
 
-function searchKeys(rows: readonly Listing[], locale?: string) {
+export function searchKeys(rows: readonly Listing[], locale?: string) {
   return rows.map(row => ({
     row,
     name: fold(row.name || row.id, locale),
     words: fold([row.name, row.id, row.summary, row.publisher, row.description, row.categoryLabel].join(" "), locale),
   }));
+}
+
+export function searchTerms(query: string, locale?: string) {
+  const needle = fold(query, locale).trim();
+  return { needle, terms: needle ? needle.split(/\s+/) : [] };
 }
 
 function searchRows(
@@ -205,11 +238,10 @@ function searchRows(
       if (!isCurrent(current)) {
         return [];
       }
-      const needle = fold(query, locale).trim();
+      const { needle, terms } = searchTerms(query, locale);
       if (!needle) {
         return rows;
       }
-      const terms = needle.split(/\s+/);
       const prefix: Listing[] = [];
       const other: Listing[] = [];
       for (const item of search) {

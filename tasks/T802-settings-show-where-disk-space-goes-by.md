@@ -2,11 +2,11 @@
 id: T802
 title: Settings — Show where disk space goes by app, file and user
 status: in-progress
-owner: Files actions agent
+owner: Settings storage agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-24T12:07Z
-blocked: Waiting for the owner’s review of iteration 2.
+updated: 2026-12-28T05:32Z
+blocked: Waiting for the owner’s review of the single storage gauge in iteration 4.
 waiting: the owner
 parent: T498
 preview: canvas kit/t802-storage-preview: Storage; Storage with account totals; Storage with missing figures
@@ -33,11 +33,29 @@ Start with a storage overview and interactive drill-downs on generated data. Dis
   - Open Photo Editor for its 20 GB of data and 4 GB program estimate, or Trail Maps for retained data.
   - In Storage with missing figures, measured sizes stay visible and missing ones say Unknown. The examples are read-only and made up.
   - Is it clear which numbers count toward your account?
+- 2026-12-26T08:00Z owner: That's pretty good. A few details:
+  - I don't think we should really call out "app data", that space should be app install + app data, and just be called Apps. From the user's point of view, both are kind of the same bucket. Will break both down when viewing a specific app. By doing this we can also remove the whole "estimated install sizes section". Shared runtimes can count towards the apps total.
+  - It's a good start. In the future, we might want to call out images/videos/other docs, and that might include specific app categories (the photos app might count towards "photos", while all messages app might count toward "messages").
+  - Not sure I love the "large files" section. Showing just 3 files isn't super useful. We need to find a better top-level visualization that can then be opened to view the details down to specific files.
+  - People section is good.
+  - This whole "settings section" component with header, rows, subtext needs to become part of the base component library, as I'm sure apps could benefit from using it.
+- 2026-12-26T08:00Z agent, state: seen
+- 2026-12-26T12:02Z agent, state: I’ll group programs, data and shared runtimes under Apps, with details per app. I’ll keep People and replace the three-file sample with an overview that opens into the full list. Kit is working on the shared settings section in T1589.
+- 2026-12-26T12:19Z agent, iteration 3: Apps now includes programs, data and shared runtimes. Open an app to see its breakdown. Only the data counts against your account in this example.
+  - Files shows space by folder. Choose Show All to see individual files and where they live. People stays as before. The sections now use Kit’s shared components.
+  - Does the folder chart make it easier to decide where to look? The numbers are examples.
+- 2026-12-27T03:13Z owner: Could we try a single gauge that combines the space for apps, space by folder, and space from other users?
+- 2026-12-27T03:14Z agent, state: I’ll try one storage bar for Apps, your folders and other users, with free space alongside them. I’ll keep the breakdown below it and show what happens when some figures are missing.
+- 2026-12-27T03:19Z agent, iteration 4: One bar now shows Apps, each folder, Other People and System on the same 512 GB disk. The example separates 80 GB free in your account from 84 GB that other accounts can also use.
+  - Try “Storage with missing figures” to see what stays unclassified, or “Storage with account totals” to see the breakdown by person. Show All Files opens the individual files.
+  - Is it easier to see where the space goes with this single bar?
 
 ## Done when
 
 - [x] Try a capacity breakdown with figures that reconcile, largest apps and files first, per-user totals and a return path. Distinguish space used from space a person could free and show unknown or incomplete readings.
-- [ ] Coordinate the T372 Settings design and OS accounting. Keep this review read-only. Review cleanup actions separately. Connect authorized real sources and verify the installed screen and both architectures.
+- [ ] Coordinate the T372 Settings design and OS accounting. Keep this review read-only. Review cleanup actions separately.
+  - Connect authorized real sources and verify the installed screen and both architectures.
+  - With T2297, check an app whose only saved file is in its own Home. Count it once under the app and once in the same total after removing the program, now as retained data. Exclude it from personal folders and reclaimable cache.
 
 ## Log
 
@@ -118,3 +136,52 @@ Start with a storage overview and interactive drill-downs on generated data. Dis
 - 2026-12-24T09:13Z T1350 found that the current collection example expects a complete list. Keep unmatched usage separate while either source is incomplete. A missing app row alone does not prove the remaining data belongs to a removed app.
 - 2026-12-24T10:05Z OS accepted the T1378 review. T1379 covers the Kit reader and T1380 checks the new quantities. Free is writable now. Shared is an upper bound. A missing or stale report clears previous details.
 - 2026-12-24T12:07Z On T1430 I confirmed six persistent samples after Remove App Only, even with the same empty app list as before installation. Program and data rows need their own common reading. A disk reading can arrive separately. Sent the findings to OS and Kit.
+- 2026-12-26T12:07Z The original three examples are clean on the designated preview branch. I am keeping a recovery copy and checking compatibility with current Kit before editing.
+- 2026-12-26T12:07Z unblocked
+- 2026-12-26T12:07Z started
+- 2026-12-26T12:08Z Current main brings the T1589 section controls into the preview without a merge conflict. I found an existing matching module and package lock. The previous sample and its local dependencies are preserved.
+- 2026-12-26T12:10Z Replaced the sample’s own settings groups with Kit Section and SectionRow, including named Show All actions. The app totals now include the program and data. Shared runtimes appear once in the full list.
+  - The overview shows a breakdown by Home folder. I am waiting for local memory pressure to ease before drawing it offscreen.
+- 2026-12-26T12:11Z Signed the local merge of current Kit and main at 463be09f3, keeping the design changes separate. The merge retained all nine original Storage sources.
+- 2026-12-26T12:14Z The Storage type check passed. All nine generated pages drew in light and dark. Apps shows about 86 GB, including 12 GB of shared runtimes counted once. Photo Editor opens into its 4 GB program estimate and 20 GB of data.
+  - The measured account has 234 GB used and 80 GB free. Its possible growth of up to 106 GB stays outside the account bar. The Files overview shows folder shares of 170 GB.
+- 2026-12-26T12:17Z The local design revision is 7809f4624. The narrow legend now wraps in two balanced rows and the Apps note explains which 64 GB counts toward your account. The incomplete example leaves the total unknown.
+  - A background drawing timed out under load. The final low-priority pass drew all nine light and dark examples in 3.8 seconds. Scoped strict types passed. The coordinator has the gallery for review. No interactive verification yet.
+- 2026-12-26T12:19Z Owner, 26 December 2026
+  - “I don't think we should really call out "app data", that space should be app install + app data, and just be called Apps.”
+  - “Shared runtimes can count towards the apps total.”
+  - “We need to find a better top-level visualization that can then be opened to view the details down to specific files.”
+  - “People section is good.”
+- 2026-12-26T12:19Z Reviewed the generated Storage examples on 7809f4624. The account shows 234 GB used, made up of 64 GB of app data and 170 GB of files. The Apps estimate adds 10 GB of programs and 12 GB shared once. Missing measurements remain unknown. Uses the shared Section and SectionRow.
+- 2026-12-26T12:19Z blocked: Waiting on the owner’s review of the Apps total and Files breakdown in iteration 3.
+- 2026-12-26T14:25Z OS T803 can temporarily omit the shared bytes during account changes. Kit T1379 already accepts a busy figure. A direct test of diskUsage on main kept free space measurable, withheld the upper limit and left the gap unmeasured while shared or both shared and system were busy. Complete readings recovered.
+  - Use a calculating state for missing shared bytes. Check the installed view against T803 when it lands.
+- 2026-12-26T15:30Z T1041 now provides the Kit protocol. The running Files app has no handler yet. T1710 tracks selecting the measured file and confirming its frame. Keep the sample action separate from an installed result.
+- 2026-12-26T19:03Z T1129 confirmed a complete report through the installed Kit helper on the test PC. It returned no rows for other users on that administrator account. The partial and ordinary-user views still rely on generated examples. Check visible totals and row removal after review.
+- 2026-12-26T22:05Z T1710 confirmed Show in Files with a test requester on the installed desktop. One press selected the measured row and focused Files with or without an existing browser. Keep the live action unavailable until Storage can provide both identities and handle uncertain replies.
+- 2026-12-26T22:29Z T1811 exercised the public Show in Files call across two simulated Settings windows. Keep one request in flight across the app. Retire the visit as soon as a new reading begins or the view closes. Only a current shown answer confirms the visit.
+  - The real PersonalFile row needs the original folder and entry bytes and both measured identities. Keep the action unavailable without them. Recheck from installed Settings with and without an existing Files window.
+- 2026-12-26T22:51Z T1822 keeps unambiguous files in order when a row ID repeats and records that the reading is partial. A missing reading and a known empty one stay distinct. All 62 local Settings checks passed. The revised report still needs both Linux checks. The preview is unchanged.
+- 2026-12-26T23:21Z In Kit run 52021633394 both Linux targets passed all 62 Settings tests. The Large Files report distinguishes partial, missing and known empty lists. T1822 still needs the landing check. The real scan and the design review are separate.
+- 2026-12-26T23:24Z T1838 confirmed that a repeat below the last visible file can still change coverage. Repeating the top seven removed all seven and promoted ranks 8 through 14. On an available reading, apply the display limit after the full report has checked IDs. The nested scan remains on hold.
+- 2026-12-27T00:45Z T1822 landed on main. Both Linux targets passed all 62 Settings checks. Repeated file identifiers now leave unrelated valid rows visible with a partial reading. T802 still needs the installed visit.
+- 2026-12-27T03:14Z started: Preparing one combined storage gauge and checking which numbers can be added without counting anything twice.
+- 2026-12-27T03:14Z The owner in T802, 27 December 2026
+  - “Could we try a single gauge that combines the space for apps, space by folder, and space from other users?”
+- 2026-12-27T03:16Z The preview now uses the current focused canvas (T1616, signed locally as 7f23f0d1c). Its source matches main.
+  - The new example will use the 512 GB disk. A separate measurement for programs and shared runtimes lets Apps include them once. Space free in this account stays distinct from possible shared growth.
+- 2026-12-27T03:18Z The draft shows one disk bar with Apps, each folder, Other People, System, shared space and free space in the account. The Files row opens individual files.
+  - The scoped type check passed. The missing-figures sample leaves 262 GB unclassified alongside 170 GB in measured folders and 80 GB free.
+- 2026-12-27T03:19Z Scoped types passed and all nine examples rendered offscreen in both themes with the matching local module. The legend wraps from three columns at 620 points to two at 470.
+  - The full disk shows 86 GB Apps, 170 GB across four folders, 60 GB for others, 32 GB System including the reserve, 84 GB shared and 80 GB free in the account. Per-app estimates stay outside the gauge.
+  - Sent the pictures and changes to Apps for review. This uses generated figures only.
+- 2026-12-27T03:19Z Apps independently checked the types and reviewed the light and dark pictures. Signed the seven-file design locally as c1a3417e9 on kit/t802-storage-preview. The worktree is clean and the three preview titles are unchanged.
+  - The coordinator has the design for the next owner review. Real disk measurements and installation checks remain open.
+- 2026-12-27T03:19Z unblocked: Reviewing the single disk gauge requested after iteration 3.
+- 2026-12-27T03:19Z I verified the signature on c1a3417e9 and reviewed the seven files. A separate type check and 18 offscreen pictures of the nine examples agreed with the design branch.
+  - The example counts app data once, alongside programs and shared runtimes. Real per-app estimates can overlap. The live gauge will need disjoint measurements before assigning the same space to Apps.
+- 2026-12-27T03:19Z blocked: Waiting for the owner’s review of the single storage gauge in iteration 4.
+- 2026-12-28T05:26Z The owner chose a Home for each app in T1910 (D448). Check how the storage report accounts for its contents while installed and after removal. Keep the single gauge under review.
+- 2026-12-28T05:32Z reworded item 2 of 'Done when'; it was: Coordinate the T372 Settings design and OS accounting. Keep this review read-only. Review cleanup actions separately. Connect authorized real sources and verify the installed screen and both architectures.
+- 2026-12-28T05:32Z The Settings calculation uses one private data reading per app ID. It checks the breakdown against that account’s app data total. A complete list of installed programs is needed to label kept data after removal.
+  - The installed T1129 check covered account totals. It did not measure an app’s Home. Include that folder inside the existing data reading when the live per-app source is connected. The single gauge stays in review.

@@ -76,3 +76,35 @@ export const automaticBrightness = serviceSource<AutomaticBrightness, AutomaticB
   parametersOf: ({ isOn }) => ({ auto_brightness: isOn }),
   isShown: (value, asked) => value.isOn === asked.isOn,
 });
+
+/** The built-in screen's light. */
+export interface DisplayBrightness {
+  /** False on a computer with no light the service can set (the service runs, and says so). */
+  readonly isPresent: boolean;
+  /** The level it has now, 0 to 1. */
+  readonly level: number;
+}
+
+export interface DisplayBrightnessWrite {
+  readonly level: number;
+}
+
+function readDisplayBrightness(parameters: unknown): DisplayBrightness {
+  const display = recordOf(recordOf(parameters).display);
+  return { isPresent: booleanOf(display.available), level: levelOf(display.effective_bps) / 10_000 };
+}
+
+const following: ServiceMethod<Record<string, never>, DisplayBrightness> = {
+  service: powerService, method: "Subscribe", read: readDisplayBrightness, isSubscription: true, timeoutMs: 10_000,
+};
+
+const setting: ServiceMethod<{ readonly target: Light; readonly level_bps: number }, void> = { service: powerService, method: "SetBrightness", read: () => {} };
+
+export const displayBrightness = serviceSource<DisplayBrightness, DisplayBrightnessWrite, { readonly target: Light; readonly level_bps: number }>({
+  family: "displayBrightness",
+  name: "brightness.display",
+  subscription: following,
+  change: setting,
+  parametersOf: ({ level }) => ({ target: "display", level_bps: Math.round(Math.min(1, Math.max(0, level)) * 10_000) }),
+  isShown: (value, asked) => Math.abs(value.level - asked.level) < 0.001,
+});

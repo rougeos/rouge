@@ -1,11 +1,11 @@
 ---
 id: T402
 title: A place for a person's secrets (online account tokens): none in the image yet
-status: in-progress
+status: done
 owner: coordinator
 area: os
 created: 2026-12-22
-updated: 2026-12-25T08:26Z
+updated: 2026-12-26T17:54Z
 ---
 
 ## Goal
@@ -20,8 +20,8 @@ Not started. It waits for T398's proposal to say what is stored and who reads it
 
 ## Done when
 
-- [ ] What must be stored and who reads it, from the apps' proposal (T398)
-- [ ] The options with their costs put to the owner, and the choice recorded as a decision
+- [x] What must be stored and who reads it, from the apps' proposal (T398)
+- [x] The options with their costs put to the owner, and the choice recorded as a decision
 
 ## Log
 
@@ -44,3 +44,13 @@ Not started. It waits for T398's proposal to say what is stored and who reads it
   - An existing keyring was not taken: it brings a second password-protected store, with its own unlock question, into a folder that is encrypted already.
   - The tokens of our own online accounts do not go there. They stay with the account service that is to be designed, as a file only it reads. Whether they come back with a restored backup is asked then.
   - Chromium-based apps do not use the portal's bytes for new data yet. Their data is protected by the person's encrypted folder and by the sandbox.
+- 2026-12-26T10:17Z blocked: Its answer is built as T1536, the store for apps' secrets, on base/app-secrets with a green run. It lands after the second outside reading (T1487), and this task closes with it.
+- 2026-12-26T13:31Z blocked: Its answer is T1536, the store for apps' secrets, whose last run is under way. This task closes with that landing.
+- 2026-12-26T17:54Z checked: What must be stored and who reads it, from the apps' proposal (T398)
+- 2026-12-26T17:54Z checked: The options with their costs put to the owner, and the choice recorded as a decision
+- 2026-12-26T17:54Z unblocked
+- 2026-12-26T17:54Z done
+
+## Result
+
+Answered by D418 and built as T1536: each app that asks gets a secret of its own, in the image since 2026-12-26. The tokens of our own online accounts stay with the account service still to be designed.

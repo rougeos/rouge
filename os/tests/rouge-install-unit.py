@@ -6,8 +6,17 @@ os/files/test-install/rouge-install. Run by the lint jobs.
 """
 import importlib.machinery
 import importlib.util
+import errno
+import hashlib
+import json
 import os
+import re
+import shutil
+import signal
+import subprocess
 import sys
+import tempfile
+import types
 
 here = os.path.dirname(os.path.abspath(__file__))
 path = sys.argv[1] if len(sys.argv) > 1 else os.path.join(here, "..", "files", "test-install", "rouge-install")
@@ -35,6 +44,29 @@ def refused(name, fn, want):
 
 
 GOOD = "ghcr.io/rougeos/rouge-lab:lab"
+
+# -- the signature (task T1546) ------------------------------------------------------
+files_ = os.path.join(here, "..", "files")
+policy = os.path.join(files_, "image-policy", "policy.json")
+with open(os.path.join(files_, "test-install", "installer", "follow"), encoding="utf-8") as f:
+    followed = f.read().split()[-1]
+repository = followed.rsplit(":", 1)[0]
+check("what the stick's installation follows is asked for a signature",
+      ri.signature_asked(followed, [policy]) and ri.signature_asked(f"{repository}@sha256:{'a' * 64}", [policy]), followed)
+with open(os.path.join(files_, "image-policy", "40-rouge-TEST-dev.yaml"), encoding="utf-8") as f:
+    attached = f"  {repository}:\n    use-sigstore-attachments: true\n" in f.read()
+check("and its signatures are fetched", attached, repository)
+check("another repository is not asked", not ri.signature_asked("ghcr.io/rougeos/rouge-lab:lab", [policy])
+      and not ri.signature_asked(f"{repository}-other:latest", [policy]))
+check("the first policy file there is decides", ri.signature_asked(followed, ["/nonexistent", policy]))
+check("no policy to read asks for none", not ri.signature_asked(followed, ["/nonexistent"]))
+with tempfile.TemporaryDirectory() as d:
+    wide = os.path.join(d, "policy.json")
+    with open(wide, "w") as f:
+        f.write('{"default": [{"type": "signedBy"}], "transports": {"docker": '
+                '{"h.example/open": [{"type": "insecureAcceptAnything"}]}}}')
+    check("the narrowest scope that names it, else the default",
+          not ri.signature_asked("h.example/open/a:b", [wide]) and ri.signature_asked("h.example/shut/a", [wide]))
 
 # -- the command line --------------------------------------------------------------
 o = ri.parse_args(["--follow", GOOD, "/dev/sdb"])
@@ -134,6 +166,7 @@ trees = {
     "mmcblk0": sysdev("platform/fe320000.mmc/mmc_host/mmc0/mmc0:0001/block", "mmcblk0", parent="../../../mmc0:0001",
                       partitions=["mmcblk0p1"]),
     "4kn": sysdev(SATA.replace("0:0:0:0", "1:0:0:0"), "sdc", parent="../../../1:0:0:0", sector=4096),
+    "520": sysdev(SATA.replace("0:0:0:0", "2:0:0:0"), "sdd", parent="../../../2:0:0:0", sector=520),
 }
 refuse_trees = {
     "dm-0": (sysdev("virtual/block", "dm-0", slaves=[f"{SATA}/sdb/sdb2"], extra=["dm"]), "device-mapper"),
@@ -167,36 +200,60 @@ def disk(s, **kw):
 
 
 RUN = {"sda"}
-for name in ("sdb", "nvme0n1", "nvme1n1", "vdb", "mmcblk0"):
+for name in ("sdb", "nvme0n1", "nvme1n1", "vdb", "mmcblk0", "4kn"):
     ok, why = ri.check_target(disk(trees[name]), RUN)
     check(f"a plain disk may be erased: {name}", ok, why)
 for name, (s, want) in refuse_trees.items():
     ok, why = ri.check_target(disk(s), RUN)
     check(f"refused, not a plain disk: {name}", not ok and want in why, why)
-ok, why = ri.check_target(disk(trees["4kn"]), RUN)
-check("refused: 4096-byte logical sectors (not supported yet)", not ok and "4096-byte" in why and "not supported yet" in why, why)
+ok, why = ri.check_target(disk(trees["520"]), RUN)
+check("refused: logical sectors of another size than 512 or 4096 bytes", not ok and "520-byte" in why, why)
 ok, why = ri.check_target(disk(trees["sdb"], sector=None), RUN)
 check("refused: the sector size cannot be read", not ok and "sector" in why, why)
 
 SDB = trees["sdb"]
+# The command's own way to the refusal, with no size of swap asked for: the
+# kind of the target is told, though nothing else can be asked of it. (The
+# facts are what describe returns for these: it ends at the kind.)
+kept = ri.describe, ri.running_disks, ri.check_image, ri.memory_bytes
+ri.running_disks, ri.check_image, ri.memory_bytes = lambda: {"sda"}, lambda o, arch: {}, lambda: 16 << 30
+for what, s_, want in (("a partition", refuse_trees["a partition"][0], "is a partition"),
+                       ("a loop device", refuse_trees["loop0"][0], "is a loop device"),
+                       ("a device-mapper device", refuse_trees["dm-0"][0], "is a device-mapper device")):
+    ri.describe = lambda path, s_=s_: ri.block_facts(s_)
+    try:
+        ri.plan_for({"disk": "/dev/x", "swap": None}, "x86_64")
+        why = "allowed"
+    except Exception as e:  # noqa: BLE001
+        why = ri.why_refused(e, "/dev/x")[0]
+    check(f"the command says why it refuses {what}", want in why, why)
+ri.describe, ri.running_disks, ri.check_image, ri.memory_bytes = kept
+# A tool that does not answer while the disk is described ends in no facts,
+# not in a failure that would hide the reason.
+kept_sh = ri.sh
+
+
+def hangs(*a, **k):
+    raise ri.ToolHung("sfdisk did not answer")
+
+
+ri.sh = hangs
+check("a table that sfdisk does not answer about is one that cannot be read", ri.read_table("/dev/x") is None)
+ri.sh = kept_sh
 check("exactly 24 GiB may be erased", ri.check_target(disk(SDB, size=24 << 30), RUN)[0])
 for name, t, running, want in (
         ("the running disk unknown: refused", disk(SDB), set(), "cannot be told"),
         ("the disk the system runs from", disk(SDB), {"sdb"}, "runs from"),
         ("no sequence number", disk(SDB, diskseq=None), RUN, "sequence"),
-        ("one byte under 24 GiB", disk(SDB, size=(24 << 30) - 1), RUN, "T262"),
+        ("one byte under 24 GiB", disk(SDB, size=(24 << 30) - 1), RUN, "24 GiB"),
         ("a retail 24 GB disk", disk(SDB, size=24_000_000_000), RUN, "24 GiB"),
         ("held by device mapper", disk(SDB, holders={"dm-0"}), RUN, "in use by dm-0"),
         ("mounted", disk(SDB, mounted={"sdb1 on /mnt"}), RUN, "mounted"),
         ("swap", disk(SDB, swap={"/dev/sdb2"}), RUN, "swap"),
         ("a device of a mounted btrfs", disk(SDB, btrfs_members={"sdb2 (btrfs x)"}), RUN, "mounted btrfs"),
         ("backing a loop device", disk(SDB, loop_backing={"loop3"}), RUN, "loop"),
-        ("signatures unreadable", disk(SDB, signatures={"sdb": ["gpt"], "sdb1": None}), RUN, "cannot be read"),
-        ("signatures unreadable: names the command that clears them", disk(SDB, signatures={"sdb": ["gpt"], "sdb1": None},
-                                                                            partitions={"sdb1": {"number": 1}}), RUN,
-         "wipefs --all /dev/disk/by-diskseq/12-part1"),
-        ("the disk's own signatures unreadable", disk(SDB, signatures={"sdb": None}), RUN,
-         "wipefs --all /dev/disk/by-diskseq/12"),
+        ("signatures nothing can read", disk(SDB, signatures={"sdb": ["gpt"], "sdb1": None}), RUN, "cannot be read: check"),
+        ("the disk's own signatures, when nothing can read them", disk(SDB, signatures={"sdb": None}), RUN, "cannot be read: check"),
         ("an LVM physical volume", disk(SDB, signatures={"sdb": ["gpt"], "sdb1": ["LVM2_member"]}), RUN, "LVM"),
         ("a RAID member", disk(SDB, signatures={"sdb": ["linux_raid_member"]}), RUN, "RAID"),
         ("a LUKS volume", disk(SDB, signatures={"sdb1": ["crypto_LUKS"]}), RUN, "LUKS"),
@@ -209,6 +266,32 @@ for name, t, running, want in (
          "exclusively")):
     ok, why = ri.check_target(t, running)
     check(f"refused: {name}", not ok and want in why, why)
+
+# -- a disk whose installation was cut -------------------------------------------
+def cut_table(**over):
+    """The partitions and types an unfinished installation of ours has."""
+    parts = {"sdb1": {"number": 1, "label": "EFI-SYSTEM"}, "sdb2": {"number": 2, "label": ri.UNFINISHED}}
+    return {"partitions": over.get("parts", parts), "types": over.get("types", {1: ri.ESP_TYPE, 2: ri.UNFINISHED_TYPE})}
+
+
+CUT = cut_table()
+check("an installation that did not finish is told", ri.unfinished(disk(SDB, **CUT)))
+swapped = cut_table(parts={**CUT["partitions"], "sdb3": {"number": 3, "label": "swap"}},
+                    types={**CUT["types"], 3: ri.SWAP_TYPE})
+check("with its swap too", ri.unfinished(disk(SDB, **swapped)))
+check("a finished one is not", not ri.unfinished(disk(SDB, **cut_table(
+    parts={**CUT["partitions"], "sdb2": {"number": 2, "label": "root"}}, types={**CUT["types"], 2: ri.ROOT_TYPES["x86_64"]}))))
+for what, over in (("one partition of that name alone", {"parts": {"sdb2": {"number": 2, "label": ri.UNFINISHED}},
+                                                        "types": {2: ri.UNFINISHED_TYPE}}),
+                   ("the name with another type", {"types": {1: ri.ESP_TYPE, 2: ri.ROOT_TYPES["x86_64"]}}),
+                   ("a table that cannot be read", {"types": None}),
+                   ("a further partition", {"parts": {**CUT["partitions"], "sdb3": {"number": 3, "label": "data"}},
+                                            "types": {**CUT["types"], 3: ri.UNFINISHED_TYPE}})):
+    check(f"a stranger's disk is not taken for ours: {what}", not ri.unfinished(disk(SDB, **cut_table(**over))))
+ok, why = ri.check_target(disk(SDB, btrfs_devices={"sdb2": None}, **CUT), RUN)
+check("half a btrfs on it may be erased", ok, why)
+ok, why = ri.check_target(disk(SDB, signatures={"sdb1": ["linux_raid_member"]}, **CUT), RUN)
+check("and what it had not erased yet", ok, why)
 
 # -- the whole description taken again after the confirmation ---------------------
 D = disk(SDB, devnum=2064, serial="S1", wwn="0x5", model="M", links=["/dev/disk/by-id/ata-M_S1"], transport="ata",
@@ -280,7 +363,9 @@ for k, v, name in (("diskseq", 13, "re-plugged: a new sequence number"), ("devnu
 check("not the same disk: gone", not ri.same_disk(A, None)[0])
 
 # -- the new partitions -----------------------------------------------------------
-plan = ri.plan_table("x86_64")
+plan = ri.plan_table("x86_64", root_name="root")
+check("a new table names its root unfinished", ri.plan_table("x86_64")[1][2] == "rouge-incomplete")
+check("no swap by default", len(plan) == 2)
 table = {"label": "gpt", "sectorsize": 512, "lastlba": 67108830, "partitions": [
     {"node": "/dev/sdb1", "start": 2048, "size": 2097152, "type": ri.ESP_TYPE, "name": "EFI-SYSTEM"},
     {"node": "/dev/sdb2", "start": 2099200, "size": 65007616, "type": ri.ROOT_TYPES["x86_64"], "name": "root"}]}
@@ -304,6 +389,243 @@ for name, mut in (
     mut(t2, k2)
     ok, why = ri.check_new_table(plan, t2, k2, "sdb")
     check(f"not the partitions written: {name}", not ok, why)
+
+# -- with swap, last ------------------------------------------------------------
+GIB = 1 << 30
+splan = ri.plan_table("x86_64", 2 * GIB)
+check("swap is the third and last, of its own type", [p[2] for p in splan] == ["EFI-SYSTEM", "rouge-incomplete", "swap"]
+      and splan[2][1] == ri.SWAP_TYPE and ri.SWAP_TYPE != "0657FD6D-A4AB-43C4-84E5-0933C84B4F4F", splan)
+script = ri.table_script(splan, 32 * GIB, 512)
+rows = [dict(kv.strip().split("=") for kv in l.split(",")) for l in script.splitlines()[1:]]
+end = ri.root_end({"lastlba": 32 * GIB // 512 - 34, "sectorsize": 512})
+check("the script's partitions follow one another and end where the disk does",
+      int(rows[0]["start"]) + int(rows[0]["size"]) == int(rows[1]["start"])
+      and int(rows[1]["start"]) + int(rows[1]["size"]) == int(rows[2]["start"])
+      and int(rows[2]["start"]) + int(rows[2]["size"]) - 1 == end and int(rows[2]["size"]) == 2 * GIB // 512, script)
+root = dict(kv.strip().split("=") for kv in ri.table_script(ri.plan_table("x86_64"), 32 * GIB, 512).splitlines()[2].split(","))
+check("without swap too every start and size is said",
+      root["start"] == str(2048 + ri.ESP_BYTES // 512) and int(root["start"]) + int(root["size"]) - 1 == end, root)
+# The same on a disk with 4096-byte sectors, whose last usable sector sfdisk
+# gave as 6815738 for 6815744 sectors (26 GiB, on a loop device).
+rows4 = [dict(kv.strip().split("=") for kv in l.split(",")) for l in ri.table_script(splan, 26 * GIB, 4096).splitlines()[1:]]
+table4 = {"label": "gpt", "sectorsize": 4096, "lastlba": 6815738, "partitions": [
+    {"start": int(r["start"]), "size": int(r["size"]), "type": r["type"], "name": r["name"]} for r in rows4]}
+kernel4 = {n: {"number": n, "start": p["start"] * 8, "size": p["size"] * 8, "parent": "sdc"}
+           for n, p in enumerate(table4["partitions"], 1)}
+ok, why = ri.check_new_table(splan, table4, kernel4, "sdc")
+check("4096-byte sectors: the script's partitions are the ones expected, the first at 1 MiB",
+      ok and rows4[0]["start"] == "256" and rows4[0]["size"] == "262144", (why, rows4))
+check("an unfinished root has a type no system takes for its root", ri.plan_table("x86_64")[1][1] == ri.UNFINISHED_TYPE
+      and ri.UNFINISHED_TYPE not in ri.ROOT_TYPES.values() and ri.plan_table("aarch64", root_name="root")[1][1]
+      == ri.ROOT_TYPES["aarch64"])
+DUMP = ('label: gpt\ndevice: /dev/sdb\n\n'
+        f'/dev/sdb1 : start= 2048, size= 2097152, type={ri.ESP_TYPE}, uuid=A, name="EFI-SYSTEM"\n'
+        f'/dev/sdb2 : start= 2099200, size= 100, type={ri.UNFINISHED_TYPE}, uuid=B, name="rouge-incomplete"\n')
+whole = ri.finished_script(DUMP, "x86_64")
+check("the last write gives the root its type and name together, and changes nothing else",
+      whole == DUMP.replace(ri.UNFINISHED_TYPE, ri.ROOT_TYPES["x86_64"]).replace('"rouge-incomplete"', '"root"'), whole)
+for what, dump in (("no unfinished root", whole), ("two of them", DUMP + DUMP.splitlines()[-1] + "\n")):
+    try:
+        ri.finished_script(dump, "x86_64")
+        kept = False
+    except ri.ToolFailed:
+        kept = True
+    check(f"a dump that is not the one written is not written back: {what}", kept)
+stable = {"label": "gpt", "sectorsize": 512, "lastlba": 32 * GIB // 512 - 34, "partitions": [
+    {"start": int(r["start"]), "size": int(r["size"]), "type": r["type"], "name": r["name"]} for r in rows]}
+skernel = {n: {"number": n, "start": p["start"], "size": p["size"], "parent": "sdb"} for n, p in enumerate(stable["partitions"], 1)}
+ok, why = ri.check_new_table(splan, stable, skernel, "sdb")
+check("the partitions written, with swap", ok, why)
+for name, mut in (("swap ends before the disk's end", lambda t, k: (t["partitions"][2].update(size=t["partitions"][2]["size"] - 2048),
+                                                                   k[3].update(size=k[3]["size"] - 2048))),
+                  ("a gap between root and swap", lambda t, k: (t["partitions"][1].update(size=t["partitions"][1]["size"] - 2048),
+                                                                k[2].update(size=k[2]["size"] - 2048)))):
+    t2, k2 = copy.deepcopy(stable), copy.deepcopy(skernel)
+    mut(t2, k2)
+    ok, why = ri.check_new_table(splan, t2, k2, "sdb")
+    check(f"not the partitions written: {name}", not ok, why)
+ok, why = ri.check_target(disk(SDB, size=24 * GIB), RUN, 2 * GIB)
+check("swap raises the smallest disk", not ok and "2 GiB of swap" in why, why)
+check("--swap in bytes", ri.parse_args(["--follow", GOOD, "--swap", "16", "/dev/sdb"])["swap"] == 16 * GIB)
+check("no --swap leaves the size to the disk and the memory", ri.parse_args(["--follow", GOOD, "/dev/sdb"])["swap"] is None)
+# MemTotal as computers report it: a little under what is installed.
+for memory, want in ((4, 8), (7.6, 8), (8, 8), (11.4, 12), (15.4, 16), (16, 16), (31.3, 32), (32, 32), (62.8, 32)):
+    got = ri.swap_for(int(memory * GIB), 512 * 10 ** 9)
+    check(f"swap for {memory} GiB of memory", got == want * GIB, got / GIB)
+check("memory a byte over a whole number goes up", ri.swap_for(16 * GIB + 1, 512 * 10 ** 9) == 17 * GIB)
+check("none on a disk just under the limit", ri.swap_for(16 * GIB, 120 * 10 ** 9 - 512) == 0)
+check("some on a disk at the limit", ri.swap_for(16 * GIB, 120 * 10 ** 9) == 16 * GIB)
+check("and on one sold as 128 GB", ri.swap_for(64 * GIB, 128_035_676_160) == 32 * GIB)
+check("none on a 64 GB disk", ri.swap_for(64 * GIB, 64 * 10 ** 9) == 0)
+# With today's sizes every disk past the limit holds both; were the system's
+# smallest size to grow, the swap gives way.
+# The size the screens ask for (task T1759), as disks are sold.
+GB = 10 ** 9
+for what, size, sold, ok, told_ in (
+        ("a 60 GB disk where 64 GB is asked for", 60_022_480_896, 64 * GB, False, 64 * GB),
+        ("flash sold as 64 GB", 62 * GB, 64 * GB, True, None), ("5 % less", 60_800_000_000, 64 * GB, True, None),
+        ("a sector under 5 % less", 60_800_000_000 - 512, 64 * GB, False, 64 * GB),
+        ("a 64 GB disk", 64_023_257_088, 64 * GB, True, None),
+        ("24 GiB on the TEST image", 24 * GIB, 24 * GIB, True, None),
+        ("a sector under 24 GiB there: no 5 % off the engine's own", 24 * GIB - 512, 24 * GIB, False, 24 * GIB),
+        ("a file that says less than the engine", 20 * GB, 10 * GB, False, 24 * GIB)):
+    got, why = ri.check_target(disk(SDB, size=size), RUN, sold=sold)
+    check(f"the smallest disk: {what}", got == ok and (ok or why.names == {"needed_bytes": str(told_), "size_bytes": str(size)}), why)
+check("and in words", "at least 64 GB," in ri.check_target(disk(SDB, size=60 * GB), RUN, sold=64 * GB)[1])
+kept_min, ri.MIN_BYTES = ri.MIN_BYTES, 100 * GIB
+check("a disk that cannot hold both gets no swap", ri.swap_for(32 * GIB, 128 * 10 ** 9) == 0
+      and ri.check_target(disk(SDB, size=128 * 10 ** 9), RUN, ri.swap_for(32 * GIB, 128 * 10 ** 9))[0])
+ri.MIN_BYTES = kept_min
+for bad in ("0", "1.5", "129", "8G"):
+    refused(f"--swap {bad}", lambda bad=bad: ri.parse_args(["--follow", GOOD, "--swap", bad, "/dev/sdb"]), "--swap takes")
+check("--without-chip", ri.parse_args(["--follow", GOOD, "--without-chip", "/dev/sdb"])["without_chip"])
+
+# -- the security chip: the keeper's answer decides, then its derive, twice ------
+chip = tempfile.mkdtemp(prefix="ri-chip-")
+
+
+def fake(name, body):
+    p = os.path.join(chip, name)
+    with open(p, "w") as f:
+        f.write("#!/bin/sh\n" + body)
+    os.chmod(p, 0o755)
+    return p
+
+
+# The rule for a variant's keeper is machine-secret's own (its tests are in
+# test_machine_secret.py): an image without one has none.
+ri.MACHINE_SECRET = os.path.join(files_, "machine-area", "machine-secret")
+check("no variant, no keeper of its own", ri.variant_keeper() is None)
+kept_rule = ri.variant_keeper
+ri.variant_keeper = lambda: None
+ri.AREA_LOCK = os.path.join(chip, "lock")
+ASKED = os.path.join(chip, "asked")
+KEY32 = "k" * 32
+
+
+def keeper(probe="echo tpm2", derive=f"printf %s {KEY32}"):
+    return f'case "$1" in\nprobe) {probe} ;;\nderive) printf "%s\\n" "$2" >> {ASKED}; {derive} ;;\nesac\n'
+
+
+def chip_case(name, body, without, want):
+    ri.TOOL["keeper"] = fake("keeper", body)
+    if os.path.exists(ASKED):
+        os.unlink(ASKED)
+    detail = ""
+    try:
+        ri.check_chip(without)
+        got = None
+    except ri.Refuse as e:
+        got, detail = str(e), e.detail or ""
+    check(name, got == want, got)
+    check(f"{name}: what the keeper printed is not in the detail", "kkkk" not in detail, detail)
+    return open(ASKED).read().splitlines() if os.path.exists(ASKED) else []
+
+
+labels = chip_case("a chip the keeper gets a key from", keeper(), False, None)
+check("derived twice with one label", len(labels) == 2 and labels[0] == labels[1], labels)
+check("a label of the check's own", bool(labels) and "never a key" in labels[0]
+      and not labels[0].startswith("rouge machine-area"), labels)
+check("another label each run", chip_case("again", keeper(), False, None)[:1] != labels[:1])
+chip_case("no chip: refused", keeper("exit 1"), False, ri.NO_CHIP)
+chip_case("no chip, --without-chip: goes on", keeper("exit 1"), True, None)
+chip_case("a chip that does not answer", keeper("exit 2"), False, ri.BAD_CHIP)
+chip_case("a chip that does not answer, --without-chip: still refused", keeper("exit 2"), True, ri.BAD_CHIP)
+chip_case("a chip that will not make a key", keeper(derive="echo 'the owner password is wrong' >&2; exit 1"),
+          False, ri.BAD_CHIP)
+chip_case("a derive that fails after printing", keeper(derive=f"printf %s {KEY32}; exit 1"), False, ri.BAD_CHIP)
+chip_case("an answer that is short", keeper(derive="printf kkkkkkkk"), False, ri.BAD_CHIP)
+chip_case("two answers that differ", keeper(derive=f"printf '%032d' $(/usr/bin/wc -l < {ASKED})"), False, ri.BAD_CHIP)
+# A hardware variant's own keeper: asked first, with its folder, and only its
+# "not on this computer" leads on to the TPM's.
+def own_case(name, own, tpm, want, without=False):
+    state = os.path.join(chip, "state")
+    ri.variant_keeper = lambda: (fake("own", f'[ "$ROUGE_KEEPER_STATE" = {state} ] || exit 9\n' + own), state)
+    return chip_case(name, tpm, without, want)
+
+
+none_asked = "exit 7\n"
+labels = own_case("a variant's keeper that works: the TPM is not asked", keeper(), none_asked, None)
+check("it derives twice with one label of the check's own", len(labels) == 2 and labels[0] == labels[1]
+      and "never a key" in labels[0], labels)
+own_case("a variant's keeper that is broken: the TPM is not asked", keeper("exit 2"), keeper(), ri.BAD_KEEPER)
+own_case("nor with --without-chip", keeper("exit 2"), keeper(), ri.BAD_KEEPER, without=True)
+own_case("a variant's keeper that gives no key", keeper(derive="exit 1"), keeper(), ri.BAD_KEEPER)
+own_case("neither is there", keeper("exit 1"), keeper("exit 1"), ri.NO_CHIP)
+labels = own_case("a variant's keeper not on this computer: the TPM is asked", keeper("exit 1"),
+                  'test -z "$ROUGE_KEEPER_STATE" || exit 9\n' + keeper(), None)
+check("and it is the TPM's that derives", len(labels) == 2, labels)
+ri.variant_keeper = lambda: None
+import fcntl
+import threading
+ri.TOOL["keeper"] = fake("keeper", keeper())
+os.unlink(ASKED)
+held = os.open(ri.AREA_LOCK, os.O_WRONLY | os.O_CREAT, 0o600)
+fcntl.flock(held, fcntl.LOCK_EX)
+try:
+    TOOL_ = dict(ri.TOOL)
+    kept_own, ri.variant_keeper = ri.variant_keeper, lambda: None
+    kept_sh, ri.sh = ri.sh, lambda *a, **kw: ri.Ran(2, "", "")
+    said = []
+    for beside, windows in ((False, False), (True, False), (False, True), (True, True)):
+        try:
+            ri.check_chip(False, beside, windows)
+        except ri.Refuse as e:
+            said.append(str(e))
+finally:
+    ri.sh, ri.variant_keeper = kept_sh, kept_own
+check("beside another system, clearing the chip is not advised without its price",
+      said[0] == ri.BAD_CHIP and said[1].startswith(ri.BAD_CHIP) and "recovery key first" in said[1], said)
+check("with a drive that Windows encrypted, clearing the chip is never advised",
+      said[2] == said[3] == ri.CHIP_OF_WINDOWS and "Do not clear it" in said[2] and "clear it in" not in said[2], said)
+waiting = threading.Thread(target=ri.check_chip, args=(False,))
+waiting.start()
+waiting.join(1.5)
+check("nothing is derived while the machine area's lock is held", waiting.is_alive() and not os.path.exists(ASKED))
+os.close(held)
+waiting.join(30)
+check("and it is once the lock is free", not waiting.is_alive() and os.path.exists(ASKED))
+# A variant's keeper that is half made is refused, never passed over; a whole
+# one is found, with its folder made (on the stick nothing of its path is there).
+half = os.path.join(chip, "variants", "somemac")
+os.makedirs(half)
+with open(os.path.join(half, "machine-secret"), "w") as f:
+    f.write("#!/bin/sh\n")
+os.chmod(f"{half}/machine-secret", 0o755)
+with open(ri.MACHINE_SECRET) as f:
+    rule = f.read()
+for was, now in (('VARIANTS_EXEC = "/usr/libexec/rouge/variants"', f'VARIANTS_EXEC = "{chip}/variants"'),
+                 ('VARIANTS_CONF = "/usr/lib/rouge/variants"', f'VARIANTS_CONF = "{chip}/variants"'),
+                 ('STATE_ROOT = "/var/lib/rouge/machine/keeper"', f'STATE_ROOT = "{chip}/area/machine/keeper"'),
+                 ("st.st_uid != 0", f"st.st_uid != {os.getuid()}")):
+    assert was in rule, was
+    rule = rule.replace(was, now)
+ri.MACHINE_SECRET = os.path.join(chip, "machine-secret")
+with open(ri.MACHINE_SECRET, "w") as f:
+    f.write(rule)
+refused("a variant's keeper that nothing names", kept_rule, ri.BAD_KEEPER)
+with open(f"{half}/machine-secret.conf", "w") as f:
+    f.write(f"{half}/machine-secret\n")
+found = kept_rule()
+check("a variant's keeper that is whole is found, with a folder of its own",
+      found == (f"{half}/machine-secret", f"{chip}/area/machine/keeper/somemac") and os.path.isdir(found[1]), found)
+
+# -- signatures blkid does not name ---------------------------------------------
+def signed(blkid, wipefs):
+    ri.TOOL.update({"blkid": fake("blkid", blkid), "wipefs": fake("wipefs", wipefs)})
+    return ri.signatures("/dev/x")
+
+
+TWO = """echo '{"signatures": [{"type": "vfat"}, {"type": "linux_raid_member"}, {"type": "vfat"}]}'\n"""
+for name, rc in (("nothing named (util-linux 2.42 on contradicting signatures)", 2), ("an ambiguous result", 8)):
+    got = signed(f"exit {rc}\n", TWO)
+    check(f"{name}: every signature wipefs finds", got == ["linux_raid_member", "vfat"], got)
+got = signed("echo PART_ENTRY_SCHEME=gpt\n", "exit 0\n")
+check("a blank partition: none", got == [], got)
+got = signed("echo TYPE=ext4\n", "exit 1\n")
+check("what blkid names is taken", got == ["ext4"], got)
+got = signed("exit 4\n", "exit 1\n")
+check("neither can read it", got is None, got)
 
 # -- text from the disk -------------------------------------------------------------
 check("bidi and control characters are not shown", ri.printable("disk\u202eevil\x1b[2J") == "disk?evil?[2J")
@@ -337,6 +659,1828 @@ for name, fn in (("say()", lambda: ri.say("still installing")),
 ri.SIGNALS.update(hold=False, held=[])
 sys.stderr, sys.stdout = saved
 check("nothing raises when the terminal answers EIO", not raised, "; ".join(raised))
+
+# -- the three parts main() and the service both call ------------------------------
+class Heard:
+    def __init__(self):
+        self.lines = []
+
+    def say(self, msg):
+        self.lines.append(msg)
+
+    def out(self, msg=""):
+        self.lines.append(msg)
+
+    def step(self, name):
+        self.lines.append(f"step {name}")
+
+
+kept_report, kept_install, kept_journal = ri.REPORT, ri.Install, ri.journal
+ri.REPORT, ri.journal = Heard(), lambda msg: None
+ri.say("x")
+ri.out("y")
+check("say and out go to REPORT", ri.REPORT.lines == ["x", "y"], ri.REPORT.lines)
+
+
+class FakeInstall:
+    fail = None
+    phase_at_failure = "nothing written"
+
+    def __init__(self, *a):
+        self.doing, self.work, self.phase, self.unmounted = "erase the disk", None, "nothing written", False
+        self.lock = None
+
+    def run(self):
+        ri.SIGNALS["hold"] = True
+        if self.fail:
+            ri.SIGNALS["writing"] = self.phase_at_failure != "nothing written"
+            self.phase = self.phase_at_failure
+            raise self.fail
+        return 1.0, 2.0, "v" * 64
+
+    def unmount_all(self):
+        return []
+
+
+ri.Install = FakeInstall
+ri.INSTALL_LOCK = os.path.join(tempfile.mkdtemp(prefix="ri-lock-"), "lock")
+
+
+def ran(fail=None, phase="nothing written"):
+    FakeInstall.fail, FakeInstall.phase_at_failure = fail, phase
+    r = ri.execute({"name": "sdb"}, {}, [], "x86_64", {})
+    check("signals are no longer held after the run", ri.SIGNALS["hold"] is False)
+    return r
+
+
+r = ran()
+check("a whole run", r["failed"] is False and r["verity"] == "v" * 64 and r["image_seconds"] == 1.0, r)
+r = ran(ri.Refuse("the disk is gone"))
+check("own reason, before a write", r["failed"] and r["why"] == "the disk is gone" and r["nothing_written"], r)
+r = ran(ri.ToolFailed("sfdisk failed", detail="secret words of a tool"), "partitioned; file systems being made")
+check("a tool's failure says what could not be done", r["why"] == "it could not erase the disk"
+      and not r["nothing_written"], r)
+r = ran(ri.Stopped(), "partitioned; file systems being made")
+check("a stop is a failure that says it was one", r["failed"] and r["stopped"] and not r["nothing_written"], r)
+ri.REPORT, ri.Install, ri.journal = kept_report, kept_install, kept_journal
+
+# -- the run itself, with every tool a stand-in --
+import json
+import tempfile
+
+
+LAYER = "sha256:" + hashlib.sha256(b"a layer").hexdigest()
+CONFIG = json.dumps({"architecture": "amd64", "config": {"Labels": {"containers.bootc": "1"}},
+                     "rootfs": {"diff_ids": [LAYER]}}).encode()
+OWN = {"stored": f"localhost/bootc-sha256:{'a' * 64}", "called": "this system's own (x)", "verity": "v" * 64,
+       "config": hashlib.sha256(CONFIG).hexdigest(), "digest": None}
+
+
+def drive(tool=lambda name, args: None, flush=lambda named: None, patches=(), given=None, esp=None, image=None,
+          windows=None, asked=()):
+    """execute() over the real Install: the tools and the disk are stand-ins.
+    tool(name, args) may raise for a call; flush(named) for a flush, named
+    saying whether the last write has been tried. given: the partitions given,
+    and esp: a folder that stands for what is on the start-up partition.
+    windows: the states of the Windows drives there are by then, by their
+    disks' numbers, and asked: what was confirmed of them.
+    -> (result or the exception that came out, what happened)."""
+    box = tempfile.mkdtemp(prefix="ri-run-")
+    seen, named = [], [False]
+
+    def sh(name, *args, inp=None, **kw):
+        seen.append((name, args))
+        if name == "sfdisk" and inp is not None and "finished" in inp:
+            named[0] = True
+        out = ""
+        if name == "skopeo":
+            out = "{}"
+        if name == "btrfs" and "create" in args:
+            os.mkdir(args[-1])
+        if name == "btrfs" and "delete" in args:
+            shutil.rmtree(args[-1])
+        if name == "unshare":
+            os.makedirs(f"{args[-1]}/state/deploy/{'v' * 64}")
+        # Only ever under this run's own folder: the stand-ins' other paths are
+        # real ones of the machine that runs the test.
+        if name == "umount" and args[-1].startswith(box + "/") and os.path.isdir(args[-1]):
+            # What was on the file system is not in the folder once it is gone.
+            for entry in os.scandir(args[-1]):
+                shutil.rmtree(entry.path) if entry.is_dir() else os.unlink(entry.path)
+        if name == "sfdisk" and "--json" in args:
+            out = json.dumps({"partitiontable": {"partitions": [{"name": "EFI-SYSTEM"}, {"name": "root"}]}})
+        if name == "bootc" and "inspect" in args:
+            out = CONFIG + b"\n"
+        return ri.Ran(0, tool(name, args) or out, b"" if kw.get("binary") else "")
+
+    def layer(d, out):
+        seen.append(("bootc", ("layer", d)))
+        tool("bootc", ("layer", d))
+        out.write(b"a layer")
+
+    def described(path):
+        seen.append(("describe", ()))
+        return {}
+
+    real = {n: getattr(os, n, None) for n in ("unshare", "open", "close", "fsync", "makedirs")}
+
+    def opened(p, *a, **kw):
+        return -7 if str(p).startswith("/dev/disk/") else real["open"](p, *a, **kw)
+
+    def fsync(fd):
+        if fd != -7:
+            return real["fsync"](fd)
+        flush(named[0])
+
+    os.unshare, os.open, os.fsync = lambda flags: None, opened, fsync
+    if not hasattr(os, "CLONE_NEWNS"):
+        os.CLONE_NEWNS = 0x20000
+    os.close = lambda fd: None if fd == -7 else real["close"](fd)
+    os.makedirs = lambda p, *a, **kw: None if p == "/var/lib/containers/storage" else real["makedirs"](p, *a, **kw)
+    kept = {n: getattr(ri, n) for n in ("sh", "describe", "same_description", "take_lock", "finished_script",
+                                        "table_script", "check_image_info", "REPORT", "journal", "TOOL",
+                                        "take_given", "mounted_at", "only_one", "can_start", "stored_layer", "windows_here")}
+    patched = {n: getattr(ri.Install, n) for n, _ in patches}
+    methods = {n: getattr(ri.Install, n, None) for n in ("same", "table", "part", "discard", "wipe_signatures",
+                                                          "written_back", "kernel_reads", "node")}
+    ri.sh, ri.describe, ri.REPORT, ri.journal = sh, described, Heard(), lambda msg: None
+    ri.stored_layer = layer
+    ri.windows_here = lambda: seen.append(("windows", ())) or {n: (f"sd{n}", states.split()) for n, states in (windows or {}).items()}
+    ri.TOOL = {n: n for n in ri.TOOLS}
+    ri.same_description = lambda a, b: (True, None)
+    ri.take_lock = lambda fd, what: seen.append(("lock", ()))
+    ri.finished_script = lambda dump, arch: "finished"
+    ri.table_script = lambda *a: "new table"
+    ri.check_image_info = lambda *a: (True, None)
+    kept_mkdtemp, tempfile.mkdtemp = tempfile.mkdtemp, lambda **kw: box
+    for n in methods:
+        setattr(ri.Install, n, lambda self, *a: None)
+    ri.Install.part = lambda self, n: f"{box}/part{n}"
+    ri.Install.node = lambda self, n, devnum: f"{box}/part{n}"
+    ri.take_given = lambda t, into, arch: (True, None)
+    ri.only_one = lambda: seen.append(("alone", ())) or real["open"](os.devnull, os.O_RDONLY)
+    ri.can_start = lambda esp, arch: True
+    ri.mounted_at = lambda node, fstype, options, see: (seen.append(("look", (node, options))), see(esp))[1]
+    for n, f in patches:
+        setattr(ri.Install, n, f)
+    try:
+        t = {"name": "sdb", "diskseq": 7, "size": 64 << 30, "sector": 512}
+        o = {"swap": 0, "self": True, "follow": "x", "proxy": None, "windows": asked}
+        if given:
+            t.update(given=given, partitions={p["name"]: {"devnum": 0} for p in given.values()})
+            o["into"] = {role: p["id"] for role, p in given.items()}
+        try:
+            r = ri.execute(t, o, [], "x86_64", image or OWN)
+        except BaseException as e:  # noqa: BLE001
+            r = e
+    finally:
+        tempfile.mkdtemp = kept_mkdtemp
+        for n, f in real.items():
+            setattr(os, n, f)
+        for n, f in kept.items():
+            setattr(ri, n, f)
+        for n, f in {**patched, **methods}.items():
+            if f is None:
+                delattr(ri.Install, n)
+            else:
+                setattr(ri.Install, n, f)
+        shutil.rmtree(box, ignore_errors=True)
+    return r, seen
+
+
+def failing(*when):
+    """A tool() that raises what it is given for the calls it is told of."""
+    def tool(name, args):
+        for match, error in when:
+            if match(name, args):
+                raise error
+    return tool
+
+
+def told(r, **want):
+    return isinstance(r, dict) and all(r.get(k) == v for k, v in want.items())
+
+
+r, seen = drive()
+check("the run with stand-ins ends well", told(r, failed=False), r)
+at = [n for n, _ in seen]
+check("no other installation runs beside it", at[0] == "alone", at[:5])
+check("the lock is taken before the disk is described", "lock" in at and at.index("lock") < at.index("describe"), at[:5])
+
+# What Windows encrypted on the disks that stay is looked at once more (task
+# T2185): 7 is the disk to erase.
+check("the other disks are looked at under the lock, before the first write", "windows" in at
+      and at.index("lock") < at.index("windows") < at.index("describe"), at[:6])
+for what, there, asked in (("a disk with one came since the question", {8: "active"}, []),
+                           ("another than the one confirmed", {9: "active"}, [[8, "windows_active"]]),
+                           ("a paused one is on again", {8: "active paused"}, []),
+                           ("one that has lost its recovery key", {8: "no_key"}, [[8, "windows_active"]]),
+                           ("a disk that does not answer any more", {8: "unknown"}, [])):
+    r, seen = drive(windows=there, asked=asked)
+    check(f"Windows, {what}: nothing is written", told(r, failed=True, nothing_written=True, code="disk_changed")
+          and "begin again" in r["why"] and not any(n in ("sfdisk", "wipefs", "mkfs.btrfs") for n, _ in seen), r)
+for what, there, asked in (("what was confirmed", {8: "active"}, [[8, "windows_active"]]),
+                           ("the confirmed disk was taken away", {}, [[8, "windows_active"]]),
+                           ("a new disk without one, and one that is paused", {8: "", 9: "paused"}, []),
+                           ("one on the disk to erase", {7: "active"}, [])):
+    r, _ = drive(windows=there, asked=asked)
+    check(f"Windows, {what}: it goes on", told(r, failed=False), r)
+
+mkfs = (lambda n, a: n == "mkfs.btrfs", ri.ToolFailed("mkfs.btrfs failed"))
+r, seen = drive(failing(mkfs))
+check("a failure after the erase is not told as an untouched disk", told(r, failed=True, nothing_written=False), r)
+for what, error in (("hangs", ri.ToolHung("umount did not end")), ("is stopped", ri.Stopped())):
+    r, seen = drive(failing((lambda n, a: n == "btrfs" and "create" in a, ri.ToolFailed("btrfs failed")),
+                            (lambda n, a: n == "umount", error)))
+    check(f"nor when the clean-up {what}", told(r, failed=True, nothing_written=False), r)
+r, seen = drive(failing((lambda n, a: n == "sfdisk" and "--wipe" in a, ri.ToolFailed("sfdisk failed"))))
+check("the first write itself counts as begun", told(r, failed=True, nothing_written=False), r)
+
+lost = (lambda n, a: n == "sfdisk" and "--wipe" in a)
+
+
+def rename_fails():
+    count = []
+
+    def tool(name, args):
+        if lost(name, args):
+            count.append(1)
+            if len(count) == 2:
+                raise ri.ToolFailed("sfdisk failed")
+    return tool
+
+
+def no_flush(named):
+    if named:
+        raise OSError(5, "Input/output error")
+
+
+r, seen = drive(rename_fails())
+check("sfdisk failing after the name is on the disk is a whole installation", told(r, failed=False), r)
+r, seen = drive(rename_fails(), flush=no_flush)
+check("but not where that name cannot be flushed", told(r, failed=True, nothing_written=False), r)
+
+r, seen = drive(patches=[("wipe_signatures", lambda self: None)])
+args = next(a for n, a in seen if n == "mkfs.btrfs")
+check("mkfs.btrfs discards nothing of its own", "--nodiscard" in args, args)
+
+
+class Discarding:
+    t = {"name": "sdb"}
+
+    def same(self):
+        pass
+
+
+def discard(still):
+    hung = ri.ToolHung("blkdiscard did not end")
+    hung.still_there = still
+
+    def sh(*a, **kw):
+        raise hung
+    kept = ri.sh, ri.read, ri.journal, ri.REPORT
+    ri.sh, ri.read, ri.journal, ri.REPORT = sh, lambda p: "4096", lambda msg: None, Heard()
+    try:
+        kept_install.discard(Discarding(), ["/dev/x1", "/dev/x2"])
+        return None
+    except ri.Refuse as e:
+        return str(e)
+    finally:
+        ri.sh, ri.read, ri.journal, ri.REPORT = kept
+
+
+check("a discard that was ended: the installation goes on", discard(False) is None, discard(False))
+check("a discard that cannot be ended fails the installation", "discard" in (discard(True) or ""), discard(True))
+check("why before the first write: own", ri.why_refused(ri.Refuse("no", detail="d"), "/dev/x") == ("no", "d"))
+check("why: no such disk", ri.why_refused(FileNotFoundError(2, "x", "/dev/x"), "/dev/x")[0].startswith("there is no /dev/x"))
+check("why: anything else is one sentence", ri.why_refused(ri.ToolFailed("t", detail="d"), "/dev/x")[0]
+      .startswith("the computer or the disk could not be checked"))
+src = open(path).read()
+for step in ("erasing", "formatting", "copying", "installing", "verifying", "finishing"):
+    # Twice in the code: on a whole disk, and in given partitions.
+    check(f"the run says it is {step}", src.count(f'REPORT.step("{step}")') == {"formatting": 2}.get(step, 1))
+
+# -- into given partitions (task T1876) --------------------------------------------
+E_ID, R_ID, S_ID = (f"{n}0000000-aaaa-bbbb-cccc-0123456789ab" for n in "123")
+INTO = ["--follow", GOOD, "--into-esp", E_ID, "--into-root", R_ID, "/dev/sdb"]
+check("the partitions given, by role", ri.parse_args(INTO)["into"] == {"esp": E_ID.upper(), "root": R_ID.upper()})
+check("and one for swap", ri.parse_args(["--into-swap", S_ID, *INTO])["into"]["swap"] == S_ID.upper())
+check("none given: the whole disk", ri.parse_args(["--follow", GOOD, "/dev/sdb"])["into"] is None)
+for what, args, want in (("only the root", INTO[:2] + INTO[4:], "given together"),
+                         ("only the start-up partition", INTO[:4] + INTO[6:], "given together"),
+                         ("a swap partition alone", ["--into-swap", S_ID, "--follow", GOOD, "/dev/sdb"], "given together"),
+                         ("one partition twice", INTO[:5] + [E_ID, "/dev/sdb"], "given twice"),
+                         ("a role twice", ["--into-root", S_ID, *INTO], "--into-root given twice"),
+                         ("a partition's name for its id", INTO[:5] + ["sdb2", "/dev/sdb"], "unique id"),
+                         ("a size of swap", ["--swap", "4", *INTO], "--into-swap")):
+    refused(f"given partitions: {what}", lambda args=args: ri.parse_args(args), want)
+
+
+def given(esp=None, root=None, swap=None, types=None, arch="x86_64", sector=512):
+    """A disk that holds another system beside the given partitions 1
+    (start-up), 6 (root) and 7 (swap), as the facts differ, looked into."""
+    t = {"name": "sdb", "sector": sector, "partitions": {}, "btrfs_devices": {"sdb6": 1}, "given": {
+        "esp": {"id": E_ID, "name": "sdb1", "number": 1, "size": ri.ESP_BYTES, "type": ri.ESP_TYPE, "holds": ["vfat"],
+                "held_back": False, "label": None, "version": "FAT32", "blank": None, "damage": None, "ours": False,
+                "there": [], "room": 900 << 20, **(esp or {})},
+        "root": {"id": R_ID, "name": "sdb6", "number": 6, "size": 23 * GIB, "type": ri.ROOT_TYPES[arch], "holds": [],
+                 "held_back": False, "label": None, "version": None, "blank": True, "has_os": None, "note": None,
+                 **(root or {})}}}
+    types = {1: ri.ESP_TYPE, 2: "E3C9E316-0B5C-4DB8-817D-F92DF00215AE", 3: "EBD0A0A2-B9E5-4433-87C0-68B6B72699C7",
+             6: ri.ROOT_TYPES[arch], **(types or {})}
+    if swap is not None:
+        types[7] = ri.SWAP_TYPE
+        t["given"]["swap"] = {"id": S_ID, "name": "sdb7", "number": 7, "size": 4 * GIB, "type": ri.SWAP_TYPE,
+                              "holds": [], "held_back": False, "label": None, "version": None, **swap}
+    # Out of order and with gaps, as a disk that was divided again can be.
+    at, rows = 1 << 20, []
+    for n in sorted(types, reverse=True):
+        size = {1: ri.ESP_BYTES, 6: 23 * GIB, 7: 4 * GIB}.get(n, 16 << 20)
+        ident = {1: E_ID, 6: R_ID, 7: S_ID}.get(n, f"{n:08}-0000-0000-0000-000000000000")
+        rows.append({"number": n, "start": at // sector, "size": size // sector, "type": types[n], "uuid": ident, "attrs": ""})
+        t["partitions"][f"sdb{n}"] = {"number": n, "start": at // 512, "size": size // 512}
+        at += size + (1 << 20)
+    if t["given"]["esp"]["holds"] == []:
+        t["given"]["esp"].update({"blank": True, **(esp or {})})
+    for p in t["given"].values():
+        p.setdefault("start", next(r["start"] * sector for r in rows if r["number"] == p["number"]))
+    t["table"] = {"label": "gpt", "sectorsize": sector, "partitions": rows}
+    t["types"] = {r["number"]: r["type"] for r in rows}
+    return t
+
+
+def allowed(t, arch="x86_64"):
+    ok, why = ri.check_given(t, arch)
+    return ri.check_inside(t["given"]) if ok else (ok, why)
+
+
+LEFT = {"holds": ["btrfs"], "label": ri.UNFINISHED, "has_os": False, "note": E_ID}
+WHOLE = {"holds": ["btrfs"], "label": "root", "has_os": True}
+OURS = list(ri.ESP_PLACES)
+for what, facts in (("an empty root beside another system's files", {}),
+                    ("an empty start-up partition", {"esp": {"holds": [], "version": None}}),
+                    ("a swap partition too", {"swap": {}}),
+                    ("on aarch64", {"arch": "aarch64"}),
+                    ("/home and /var of another system on the disk", {"types": {4: "933AC7E1-2EB4-4F13-B844-0E14E2AEF915",
+                                                                               5: "4D21B016-B534-45C2-A9FB-5C16E091FD2D"}}),
+                    ("another architecture's root on the disk", {"types": {4: ri.ROOT_TYPES["aarch64"]}}),
+                    ("a root whose installation did not finish", {"root": LEFT}),
+                    ("the same with our loader there", {"root": LEFT, "esp": {"there": OURS[:3]}}),
+                    ("an unfinished root that names no start-up partition yet", {"root": {**LEFT, "note": None}}),
+                    ("a disk with 4096-byte sectors", {"sector": 4096}),
+                    ("empty partitions that are not blank", {"root": {"blank": False}, "esp": {"holds": [], "version": None,
+                                                                                               "blank": False}}),
+                    ("an empty root, and what says that it is ours", {"esp": {"there": OURS, "ours": True}})):
+    ok, why = allowed(given(**facts), facts.get("arch", "x86_64"))
+    check(f"given partitions: {what}", ok, why)
+for what, facts, code in (
+        ("no such partition", {"root": {"name": None}}, "no_partition"),
+        ("a root of another type", {"root": {"type": ri.ROOT_TYPES["aarch64"]}}, "wrong_type"),
+        ("a start-up partition of another type", {"esp": {"type": ri.ROOT_TYPES["x86_64"]}}, "wrong_type"),
+        ("another system's swap", {"swap": {"type": "0657FD6D-A4AB-43C4-84E5-0933C84B4F4F"}}, "wrong_type"),
+        ("one that cannot be read", {"root": {"holds": None}}, "unreadable"),
+        ("a second start-up partition", {"types": {4: ri.ESP_TYPE}}, "found_by_type"),
+        ("a second root", {"types": {4: ri.ROOT_TYPES["x86_64"]}}, "found_by_type"),
+        *((f"on the disk, {name}", {"types": {4: kind}}, "found_by_type") for kind, name in ri.FOUND_BY_TYPE.items()),
+        ("a small root", {"root": {"size": 23 * GIB - 512}}, "too_small"),
+        ("a root that no start would find", {"root": {"held_back": True}}, "no_auto"),
+        ("a start-up partition like that", {"esp": {"held_back": True}}, "no_auto"),
+        ("an installed system", {"root": WHOLE}, "installed"),
+        ("the state between the two last writes: a whole system", {"root": {**LEFT, "has_os": True}}, "installed"),
+        ("another btrfs", {"root": {"holds": ["btrfs"], "label": "fedora"}}, "not_empty"),
+        ("another file system", {"root": {"holds": ["ntfs"]}}, "not_empty"),
+        ("a second signature beside ours", {"root": {**LEFT, "holds": ["btrfs", "ext4"], "has_os": None}}, "not_empty"),
+        ("another file system by our unfinished name", {"root": {**LEFT, "holds": ["ext4"], "has_os": None}}, "not_empty"),
+        ("a root that says nothing and cannot be read", {"root": {"blank": None}}, "unreadable"),
+        ("an unfinished root that cannot be read", {"root": {**LEFT, "has_os": None}}, "unreadable"),
+        ("a swap partition in use as one", {"swap": {"holds": ["swap"]}}, "not_empty"),
+        ("a start-up partition in FAT16", {"esp": {"version": "FAT16"}}, "not_fat32"),
+        ("one that is not FAT", {"esp": {"holds": ["ext4"], "version": "1.0"}}, "not_fat32"),
+        ("one that cannot be mounted", {"esp": {"room": None}}, "unreadable"),
+        ("one that is damaged", {"esp": {"damage": "/vendorfw/firmware.tar"}}, "damaged"),
+        ("one with little room", {"esp": {"room": ri.ESP_ROOM - 1}}, "esp_room"),
+        ("another system's loader", {"esp": {"there": ["EFI/BOOT/BOOTX64.EFI"]}}, "other_loader"),
+        ("another system's, made with the same tools", {"esp": {"there": OURS}}, "other_loader"),
+        ("an unfinished root that names another start-up partition", {"root": {**LEFT, "note": S_ID}, "esp": {"there": OURS}},
+         "other_loader"),
+        ("one that names none", {"root": {**LEFT, "note": None}, "esp": {"there": OURS}}, "other_loader"),
+        ("another system's loader, beside a system of ours", {"root": WHOLE, "esp": {"there": OURS}}, "installed")):
+    t = given(**facts)
+    ok, why = allowed(t)
+    check(f"given partitions, refused: {what}", not ok and why.code == code, why)
+    if code == "installed":
+        check("  and no command is given for it", "wipefs" not in why and "anew" in why, why)
+check("the attributes that keep a partition from its use, as sfdisk writes them",
+      all(map(ri.held_back, ("GUID:63", "GUID:60", "GUID:60,63", "LegacyBIOSBootable GUID:63")))
+      and not any(map(ri.held_back, ("", "GUID:59", "RequiredPartition"))))
+
+# The table on the disk is the one that the kernel's partitions come from.
+for sector in (512, 4096):
+    def changed(what, code, change, sector=sector):
+        t = given(sector=sector)
+        rows = {p["number"]: p for p in t["table"]["partitions"]}
+        change(t, rows)
+        ok, why = ri.check_given(t, "x86_64")
+        check(f"given partitions, refused ({sector}-byte sectors): {what}", not ok and why.code == code, why)
+
+    changed("the root starts elsewhere in the table", "table_differs", lambda t, r: r[6].update(start=r[6]["start"] + 8))
+    changed("it has another size there", "table_differs", lambda t, r: r[6].update(size=r[6]["size"] - 8))
+    changed("two partitions have changed numbers", "table_differs", lambda t, r: (r[6].update(number=3), r[3].update(number=6)))
+    changed("another partition starts elsewhere", "table_differs", lambda t, r: r[2].update(start=r[2]["start"] + 1))
+    changed("one more in the table", "table_differs", lambda t, r: t["partitions"].pop("sdb2"))
+    changed("one more in the kernel", "table_differs", lambda t, r: t["table"]["partitions"].remove(r[2]))
+    changed("one number twice", "table_differs", lambda t, r: r[3].update(number=2))
+    changed("sectors of another size", "table_differs", lambda t, r: t["table"].update(sectorsize=4608 - sector))
+    changed("an id twice", "id_twice", lambda t, r: r[2].update(uuid=R_ID))
+    changed("no table that can be read", "unreadable", lambda t, r: t.update(table=None, types=None))
+    changed("a table that is not GPT", "not_gpt", lambda t, r: t["table"].update(label="dos"))
+
+    def overlap(t, r):
+        # The kernel has it so too: every partition of a pair is where the table says.
+        r[3]["start"] = r[2]["start"] + 1
+        t["partitions"]["sdb3"]["start"] = r[3]["start"] * sector // 512
+    changed("two that overlap", "overlap", overlap)
+
+# The wrong disk: it says which partitions it has not, whether it has others,
+# an empty table or none. Only one that cannot be read asks for its connection.
+OTHERS = given(swap={})["table"]
+OTHERS["partitions"] = [r for r in OTHERS["partitions"] if r["number"] in (2, 3)]
+for what, table, known in (("no table", None, {}), ("an empty table", {**OTHERS, "partitions": []}, {}),
+                           ("other partitions", OTHERS, {r["number"]: r["type"] for r in OTHERS["partitions"]}),
+                           ("a table that cannot be read", None, None)):
+    t = {**given(swap={}), "table": table, "types": known}
+    t["partitions"] = {n: p for n, p in t["partitions"].items() if table and p["number"] in known}
+    kept_sh, ri.sh = ri.sh, lambda *a, **kw: ri.Ran(2, "", "")
+    t["given"] = ri.describe_given({**t, "diskseq": 7, "signatures": {}}, {"esp": E_ID, "root": R_ID, "swap": S_ID})
+    ri.sh = kept_sh
+    ok, why = ri.check_given(t, "x86_64")
+    check(f"given partitions, a disk with {what}", not ok and (
+        why.code == "unreadable" and "check the disk's connection" in why if known is None else
+        why.code == "no_partition" and "does not hold these partitions" in why and "connection" not in why
+        and all(i in why for i in (E_ID, R_ID, S_ID))), why)
+t = given()
+t["given"]["root"]["name"] = None
+why = ri.check_given(t, "x86_64")[1]
+check("only the partitions that are missing are named", R_ID in why and E_ID not in why, why)
+t = given()
+t["table"]["partitions"][-1]["uuid"] = t["table"]["partitions"][-2]["uuid"] = ""
+check("partitions without an id are not one id twice", ri.table_fault(t) is None, ri.table_fault(t))
+for count in (2, None):
+    t = given(root=LEFT)
+    t["btrfs_devices"] = {"sdb6": count}
+    ok, why = ri.check_given(t, "x86_64")
+    check(f"given partitions, refused before any mount: a btrfs of {count} devices", not ok and why.code == "member", why)
+
+# The table as sfdisk writes it: no word of partitions where there are none,
+# and nothing for what a partition does not have.
+SFDISK = {"label": "gpt", "sectorsize": 4096, "partitions": [
+    {"node": "/dev/disk/by-diskseq/9-part12", "start": 256, "size": 512, "type": ri.ESP_TYPE.lower(), "uuid": None, "attrs": None},
+    {"node": "/dev/disk/by-diskseq/9-part3", "start": 768, "size": 512, "type": ri.SWAP_TYPE, "uuid": S_ID.lower(),
+     "attrs": "GUID:63"}]}
+kept_sh = ri.sh
+try:
+    ri.sh = lambda *a, **kw: ri.Ran(0, json.dumps({"partitiontable": SFDISK}), "")
+    got = ri.read_table("/dev/x")
+    ri.sh = lambda *a, **kw: ri.Ran(0, '{"partitiontable": {"label": "gpt", "sectorsize": 512}}', "")
+    empty = ri.read_table("/dev/x")
+finally:
+    ri.sh = kept_sh
+check("a table as sfdisk writes it, nulls too", [(p["number"], p["type"], p["uuid"], p["attrs"]) for p in got["partitions"]] == [
+    (12, ri.ESP_TYPE, "", ""), (3, ri.SWAP_TYPE, S_ID.upper(), "GUID:63")], got)
+check("a table with no partitions is one that was read", empty == {"label": "gpt", "sectorsize": 512, "partitions": []}, empty)
+
+before = given()
+now = {**before, "partitions": {n: dict(p) for n, p in before["partitions"].items()}}
+check("the same partitions in the same places: the same disk", ri.same_disk(before, now)[0], ri.same_disk(before, now))
+now["partitions"]["sdb6"]["start"] += 8
+check("a given partition elsewhere: another disk", not ri.same_disk(before, now)[0])
+del now["partitions"]["sdb6"]
+check("and one that is gone", not ri.same_disk(before, now)[0])
+plain = disk(trees["sdb"], signatures={"sdb": ["gpt"], "sdb3": None}, btrfs_devices={"sdb4": 2}, size=20 * GIB)
+check("what other partitions hold is no reason where only given ones are written",
+      ri.check_target(plain, RUN, 0, False, True)[0] and not ri.check_target(plain, RUN)[0])
+for sig, code in ((["isw_raid_member"], "member"), (["LVM2_member"], "member"), (None, "unreadable")):
+    ok, why = ri.check_target({**plain, "signatures": {"sdb": sig}}, RUN, 0, False, True)
+    check(f"but what the disk itself is part of is ({sig})", not ok and why.code == code, why)
+plain["mounted"] = {"sdb3 on /mnt"}
+check("and one of them in use", not ri.check_target(plain, RUN, 0, False, True)[0])
+
+# What is on a start-up partition, and what an installation of ours leaves of
+# it. FAT tells no upper case from lower.
+card = tempfile.mkdtemp(prefix="ri-esp-")
+
+
+def on_esp(*names):
+    shutil.rmtree(card)
+    for name in names:
+        os.makedirs(os.path.dirname(f"{card}/{name}"), exist_ok=True)
+        with open(f"{card}/{name}", "wb") as f:
+            f.write(name.encode() * 1000)
+
+
+def boot_image(ident, more=b""):
+    """The head of a PE file with an .osrel section of a system called ident."""
+    text = f'NAME="x"\nID={ident}\nVERSION_ID=1\n'.encode()
+    head = bytearray(b"MZ" + bytes(0x3a) + (0x80).to_bytes(4, "little") + bytes(0x40))
+    head += b"PE\0\0" + bytes(2) + (2).to_bytes(2, "little") + bytes(12) + (0xf0).to_bytes(2, "little") + bytes(2 + 0xf0)
+    for name, size, at in ((b".text", 9, 0x400), (b".osrel", len(text), 0x600)):
+        head += name.ljust(8, b"\0") + size.to_bytes(4, "little") + bytes(8) + at.to_bytes(4, "little") + bytes(16)
+    return bytes(head.ljust(0x600, b"\0")) + text + more
+
+
+THEIRS = ("vendorfw/firmware.tar", "EFI/Other/boot.efi", "loaders.txt")
+IMAGE = "EFI/Linux/bootc/bootc_composefs-0a.efi"
+# What an installation of ours leaves: file -> what is in it.
+LEAVES = {"loader/loader.conf": b"timeout 0\n", "loader/entries/bootc_x-1.conf": f"title x\nuki /{IMAGE}\n".encode(),
+          "loader/entries.srel": b"type1\n", "EFI/systemd/systemd-bootx64.efi": b"loader", "EFI/BOOT/BOOTX64.EFI": b"loader",
+          "loader/rouge/setup.json": b"{}", IMAGE: boot_image("rouge")}
+# And what goes with the screen of a computer that cannot start (T1540): the
+# program as each start keeps it, a copy that was cut, an installation's words.
+SCREENS = {ri.SCREEN_AT: boot_image(ri.SCREEN_ID), f"{ri.SCREEN_AT}.new": b"MZ", ri.SCREEN_WORDS: b"installation\n"}
+LEAVES.update(SCREENS)
+
+
+def on_card(files):
+    on_esp(*THEIRS)
+    for name, data in files.items():
+        os.makedirs(os.path.dirname(f"{card}/{name}"), exist_ok=True)
+        with open(f"{card}/{name}", "wb") as f:
+            f.write(data)
+
+
+ri.OS_RELEASE = os.path.join(tempfile.mkdtemp(prefix="ri-os-"), "os-release")
+with open(ri.OS_RELEASE, "w") as f:
+    f.write('NAME="Rouge"\nID=rouge\n')
+on_card(LEAVES)
+at, rest = ri.under(card, ri.ESP_PLACES)
+check("our places on a start-up partition, and the rest", len(at) == len(LEAVES)
+      and sorted(os.path.relpath(f, card) for f in rest) == sorted(THEIRS), (at, rest))
+check("in any case of letters", len(ri.under(card, [p.upper() for p in ri.ESP_PLACES])[0]) == len(LEAVES))
+seen_ = ri.see_esp(card)
+s_ = os.statvfs(card)
+check("the room counts what is ours as gone", seen_["room"] > s_.f_bavail * s_.f_frsize - (64 << 20)
+      and seen_["there"] == ["loader", "EFI/BOOT/BOOTX64.EFI", "EFI/systemd", "EFI/rouge", f"{ri.SCREEN_AT}.new",
+                             ri.SCREEN_AT, ri.ESP_OURS], seen_)
+check("a boot image says whose it is", ri.boot_image_id(f"{card}/{IMAGE}") == "rouge", ri.boot_image_id(f"{card}/{IMAGE}"))
+check("another file says nothing", ri.boot_image_id(f"{card}/loaders.txt") is None)
+for what, files, want in (
+        ("what an installation of ours left", LEAVES, True),
+        ("its boot images alone, as a cut in the clearing leaves them", {IMAGE: LEAVES[IMAGE]}, True),
+        ("another system's, in the same folders", {**LEAVES, IMAGE: boot_image("other")}, False),
+        ("a second image there of another system", {**LEAVES, "EFI/Linux/bootc/b.efi": boot_image("other")}, False),
+        ("another file among our boot images", {**LEAVES, "EFI/Linux/bootc/note.txt": b"x"}, False),
+        ("another system's image beside our folder", {**LEAVES, "EFI/Linux/other.efi": boot_image("rouge")}, False),
+        ("an entry of another system", {**LEAVES, "loader/entries/other.conf": b"linux /vmlinuz\n"}, False),
+        ("an entry for no image", {**LEAVES, "loader/entries/other.conf": b"title x\n"}, False),
+        ("another loader where the firmware looks", {**LEAVES, "EFI/BOOT/BOOTX64.EFI": b"another"}, False),
+        ("no boot image", {n: d for n, d in LEAVES.items() if n != IMAGE}, False),
+        ("an installation from before the screen", {n: d for n, d in LEAVES.items() if n not in SCREENS}, True),
+        ("the screen and its words, as a cut before the image leaves them", SCREENS, True),
+        ("a loader beside them that names nothing", {**SCREENS, "EFI/systemd/systemd-bootx64.efi": b"loader",
+                                                     "EFI/BOOT/BOOTX64.EFI": b"loader"}, True),
+        ("the words alone", {ri.SCREEN_WORDS: b"installation\n"}, True),
+        ("a cut copy of the screen alone", {f"{ri.SCREEN_AT}.new": b""}, True),
+        ("a loader beside those two", {ri.SCREEN_WORDS: b"", f"{ri.SCREEN_AT}.new": b"", "loader/loader.conf": b""}, False),
+        ("another program by the screen's name", {**LEAVES, ri.SCREEN_AT: boot_image("other")}, False),
+        ("our own image by the screen's name", {**LEAVES, ri.SCREEN_AT: boot_image("rouge")}, False),
+        ("the screen among our boot images", {**LEAVES, "EFI/Linux/bootc/s.efi": boot_image(ri.SCREEN_ID)}, False),
+        ("another file beside the words", {**LEAVES, "EFI/rouge/grubx64.efi": b"MZ"}, False),
+        ("another file in that folder, and nothing else", {"EFI/rouge/grubx64.efi": b"MZ"}, False),
+        ("an entry for the screen", {**LEAVES, "loader/entries/s.conf": f"efi /{ri.SCREEN_AT}\n".encode()}, False),
+        ("our folder with nothing that can be read in it", {"EFI/Linux/bootc/x.efi": b""}, False)):
+    on_card(files)
+    check(f"ours by what it says: {what}: {want}", ri.see_esp(card)["ours"] is want)
+# A cut in the clearing, at each place: what is left is known by what it says,
+# also where the root was made anew since and names nothing.
+for what, files in (("a whole installation", LEAVES), ("the screen alone", SCREENS)):
+    for n in range(len(ri.ESP_PLACES) + 1):
+        on_card(files)
+        for place in ri.ESP_PLACES[:n]:
+            shutil.rmtree(f"{card}/{place}") if os.path.isdir(f"{card}/{place}") else os.path.lexists(
+                f"{card}/{place}") and os.unlink(f"{card}/{place}")
+        got = ri.see_esp(card)
+        check(f"ours after a cut in the clearing of {what}, {n} places gone", got["ours"] or not got["there"], got)
+check("a computer's own boot pieces are none of ours", not [
+    n for n in ("m1n1/boot.bin", "m1n1/boot-7-0011223344556677.bin", "vendorfw/firmware.cpio")
+    for p_ in ri.ESP_PLACES if (n.lower() + "/").startswith(p_.lower() + "/")])
+on_card(LEAVES)
+check("a start-up partition that a start goes through", ri.can_start(card, "x86_64"))
+check("not on another architecture", not ri.can_start(card, "aarch64"))
+for gone in ("EFI/BOOT/BOOTX64.EFI", "loader/entries/bootc_x-1.conf", IMAGE):
+    on_card({n: d for n, d in LEAVES.items() if n != gone})
+    check(f"nor without {gone}, whatever else is there", not ri.can_start(card, "x86_64"))
+if os.geteuid():
+    os.chmod(f"{card}/vendorfw", 0)
+    for what, ask in (("the files that stay", lambda: ri.under(card, ())), ("the boot files", lambda: ri.boot_files(card))):
+        try:
+            ask()
+            raised = False
+        except OSError:
+            raised = True
+        check(f"a folder that cannot be read is an error: {what}", raised)
+    os.chmod(f"{card}/vendorfw", 0o755)
+
+# What fsck.vfat says: a mark, and damage.
+DIRTY = """fsck.fat 4.2 (2021-01-31)
+There are differences between boot sector and its backup.
+This is mostly harmless. Differences: (offset:original/backup)
+  65:01/00
+  Not automatically fixing this.
+Dirty bit is set. Fs was not properly unmounted and some data may be corrupt.
+ Automatically removing dirty bit.
+%s
+Leaving filesystem unchanged.
+/dev/disk/by-diskseq/7-part1: 6 files, 1029/130811 clusters
+"""
+SHARED_ = "%s  and\n%s\n  share clusters.\n  Truncating second to 0 bytes.\n"
+for what, status, said, want in (
+        ("a clean one", 0, "", None), ("one that was not unmounted", 1, DIRTY % "", None),
+        ("one whose own summary is old", 1, DIRTY % "Free cluster summary wrong (1 vs. really 2)\n  Auto-correcting.", None),
+        ("a cut file of ours", 1, DIRTY % f"/{IMAGE}\n  File size is 9 bytes, cluster chain length is 0 bytes.\n"
+                                           "  Truncating file to 0 bytes.", None),
+        ("a file that stays", 1, DIRTY % "/m1n1/boot.bin\n  File size is 9 bytes, cluster chain length is 0 bytes.", "/m1n1/boot.bin"),
+        ("one of ours that shares its place with one that stays", 1, DIRTY % (SHARED_ % ("/loader/a", "/m1n1/boot.bin")),
+         "/m1n1/boot.bin"),
+        ("the same the other way round", 1, DIRTY % (SHARED_ % ("/m1n1/boot.bin", "/loader/a")), "/m1n1/boot.bin  and"),
+        ("two of ours", 1, DIRTY % (SHARED_ % ("/loader/a", "/loader/b")), None),
+        ("words that are not known", 1, DIRTY % "Cluster 9 out of range (9 > 8). Setting to EOF.",
+         "Cluster 9 out of range (9 > 8). Setting to EOF."),
+        ("both tables broken", 1, DIRTY % "FATs differ and both appear to be corrupt.", "FATs differ and both appear to be corrupt."),
+        ("no end", 1, "fsck.fat 4.2 (2021-01-31)\n", "its check did not end"), ("a check that fails", 8, "", "its check did not end")):
+    got = ri.fat_damage(status, said)
+    check(f"the start-up partition's file system: {what}", got == want, got)
+
+# A root, from its top.
+top = tempfile.mkdtemp(prefix="ri-top-")
+check("no system in a root", ri.see_root(top) == {"has_os": False, "note": None}, ri.see_root(top))
+os.mkdir(f"{top}/{ri.OS_SUBVOL}")
+with open(f"{top}/{ri.ESP_NOTE}", "w") as f:
+    f.write(E_ID + "\n")
+check("a system, and the start-up partition named", ri.see_root(top) == {"has_os": True, "note": E_ID}, ri.see_root(top))
+
+
+def looked(answer=None, mounts=None, holds=("btrfs",)):
+    """The root's facts after look_into, with a lookup that answers so."""
+    kept = ri.sh, ri.journal, ri.mounted_at, ri.zeros, os.lstat
+    asked = []
+
+    def mounted(node, fstype, options, see):
+        asked.append((node, fstype, options))
+        if mounts:
+            raise mounts
+        return see(top)
+
+    def lstat(p, *a, **kw):
+        if answer and str(p).endswith(ri.OS_SUBVOL):
+            raise answer
+        return kept[4](p, *a, **kw)
+    ri.sh, ri.journal, ri.mounted_at, ri.zeros, os.lstat = (lambda *a, **kw: ri.Ran(0, "", "")), (lambda m: None), mounted, (
+        lambda *a, **kw: True), lstat
+    try:
+        t = {**given(root={"holds": list(holds), "label": ri.UNFINISHED}, esp={"holds": []}), "diskseq": 7}
+        ri.look_into(t)
+        return t, asked
+    finally:
+        ri.sh, ri.journal, ri.mounted_at, ri.zeros, os.lstat = kept
+
+
+t, asked = looked()
+check("a root is looked into from its own top, without its log", asked == [
+    ("/dev/disk/by-diskseq/7-part6", "btrfs", "ro,subvolid=5,rescue=nologreplay")], asked)
+check("a system there is seen", t["given"]["root"]["has_os"] is True, t["given"]["root"])
+t, _ = looked(FileNotFoundError(2, "x"))
+check("no such file: there is none", t["given"]["root"]["has_os"] is False)
+for what, error in (("a lookup that fails", {"answer": OSError(5, "Input/output error")}),
+                    ("a mount that fails", {"mounts": ri.ToolFailed("mount failed")})):
+    t, _ = looked(**error)
+    ok, why = ri.check_inside(t["given"])
+    check(f"{what} never says that there is none", t["given"]["root"]["has_os"] is None and not ok and why.code == "unreadable", why)
+t, _ = looked(holds=())
+check("an empty start-up partition has room for its own file system taken off",
+      t["given"]["esp"]["room"] == ri.ESP_BYTES - ri.FAT_ITSELF and t["given"]["esp"]["blank"] is True, t["given"]["esp"])
+t["given"]["esp"]["room"] = ri.ESP_ROOM - ri.FAT_ITSELF
+check("so one of 512 MiB is refused at once, not after a cut", ri.check_inside(t["given"])[1].code == "esp_room")
+shutil.rmtree(top)
+
+
+# A mount for a look: the first error is told, and nothing is lost.
+def mounting(see=lambda f: "seen", **fails):
+    """mounted_at() with programs that fail as told -> (result or error, journal, folder left)."""
+    folder, lines = tempfile.mkdtemp(prefix="ri-mount-"), []
+    kept = ri.sh, ri.journal, tempfile.mkdtemp
+
+    def sh(name, *args, check=True, **kw):
+        if name in fails:
+            if name == "umount":
+                open(f"{folder}/busy", "w").close()
+            if check:
+                raise fails[name]
+        return ri.Ran(1 if name in fails else 0, "", "")
+    ri.sh, ri.journal, tempfile.mkdtemp = sh, lines.append, lambda **kw: folder
+    try:
+        r = ri.mounted_at("/dev/x", "vfat", "ro", see)
+    except BaseException as e:  # noqa: BLE001
+        r = e
+    finally:
+        ri.sh, ri.journal, tempfile.mkdtemp = kept
+    left = os.path.isdir(folder)
+    shutil.rmtree(folder, ignore_errors=True)
+    return r, lines, left
+
+
+def broken(folder):
+    raise OSError(5, "Input/output error")
+
+
+r, lines, left = mounting()
+check("a look at a mounted file system", r == "seen" and not lines and not left, (r, lines, left))
+r, lines, left = mounting(broken)
+check("its error is told, and nothing stays", isinstance(r, OSError) and r.errno == 5 and not left, (r, lines, left))
+r, lines, left = mounting(broken, umount=ri.ToolFailed("busy"))
+check("the first error is told, and what stays mounted noted", isinstance(r, OSError) and r.errno == 5 and lines and left, (r, lines))
+r, lines, left = mounting(umount=ri.ToolFailed("busy"))
+check("one that stays mounted after a good look is an error", isinstance(r, ri.ToolFailed) and lines, (r, lines))
+r, lines, left = mounting(mount=ri.ToolFailed("mount failed"))
+check("a mount that fails leaves no folder", isinstance(r, ri.ToolFailed) and not left and not lines, (r, lines, left))
+two_ = kept_install.__new__(kept_install)
+two_.mounts, kept_sh = ["/a", "/b", "/c"], ri.sh
+ri.sh = lambda name, *a, **kw: ri.Ran(1 if a[-1] == "/b" else 0, "", "busy")
+errors = two_.unmount_all()
+check("a mount that stays is kept, to be tried again", len(errors) == 1 and two_.mounts == ["/b"], (errors, two_.mounts))
+ri.sh = kept_sh
+
+# One installation at a time.
+one = ri.only_one()
+refused("a second installation on this computer", ri.only_one, "another installation is running")
+os.close(one)
+one = ri.only_one()
+os.close(one)
+
+# The question.
+import contextlib
+import re
+import io
+
+
+LISTED = "NAME SIZE TYPE FSTYPE LABEL\nsdb 64G disk\nsdb1 1G part vfat\nsdb2 16M part\nsdb6 23G part\nsdb7 4G part\n"
+
+
+def question(listed=LISTED, **facts):
+    t = {**given(**facts), "size": 64 << 30, "diskseq": 7, "model": "", "serial": "", "wwn": "", "transport": "", "links": []}
+    text, kept_sh = io.StringIO(), ri.sh
+    ri.sh = lambda *a, **kw: ri.Ran(0, listed, "")
+    try:
+        with contextlib.redirect_stdout(text):
+            ri.show(t, {"shown": "x"}, "y", [])
+    finally:
+        ri.sh = kept_sh
+    return t, text.getvalue()
+
+
+t, text = question(swap={})
+check("the question names each partition, by name and id", all(w in text for w in (
+    "/dev/sdb6", R_ID, "/dev/sdb1", E_ID, "/dev/sdb7", S_ID, "leaves the rest", "its files stay", "nothing is written to it"))
+      and "whole disk" not in text, text)
+check("and lists the disk's others as what stays", re.search(r"STAYS as it is:\n +NAME.*\n +sdb2 .*\n  the image", text), text)
+check("or says that there is none", "(no other partition)" in question(LISTED.replace("sdb2 16M part\n", ""), swap={})[1])
+check("and takes the root partition's name for a yes", ri.target_name(t) == "sdb6" and ri.target_name({"name": "sdb"}) == "sdb")
+check("nothing recognised, and nothing there", "recognised in it, and whatever" in text and "not empty" not in text, text)
+check("nothing recognised, but not empty", "recognised in it, but it is not empty, and whatever it holds is erased"
+      in question(root={"blank": False})[1])
+check("where the partition is", "from 0.0 GiB on" in text and re.search(r"sdb6, 23.0 GiB, from \d+\.\d GiB on", text), text)
+t, text = question(root=LEFT, esp={"there": ["loader", ri.ESP_OURS]})
+check("the question names what is replaced on the start-up partition",
+      "but for loader, EFI/Linux/bootc" in text and "did not finish" in text, text)
+_, text = question(esp={"there": ["loader", ri.ESP_OURS], "ours": True})
+check("beside an empty root, it says that a system may still start from there",
+      "a system that starts from loader, EFI/Linux/bootc is replaced; if one still in use starts from this partition, stop here\n"
+      in text and "earlier installation" not in text and "did not finish" not in text, text)
+check("and nothing of it where our places are free", "stop here" not in question()[1])
+check("the same beside a root whose installation had another start-up partition",
+      "stop here" in question(root={**LEFT, "note": S_ID}, esp={"there": ["loader"], "ours": True})[1])
+
+# The run.
+two = given()["given"]
+on_card(LEAVES)
+steps = []
+
+
+def watch(name, args):
+    if name == "btrfs" and args[:2] in (("filesystem", "sync"), ("filesystem", "label")):
+        steps.append((args[1], sorted(os.listdir(args[2]))))
+    elif name in ("wipefs", "blkdiscard", "mkfs.btrfs", "unshare"):
+        steps.append((name, []))
+
+
+r, seen = drive(watch, given=two, esp=card, flush=lambda named: steps.append(("flush", [])),
+                patches=[("discard", lambda self, parts: steps.append(("discard", [])))])
+check("the run into given partitions ends well", told(r, failed=False), r)
+check("it never writes a table, nor signatures or a discard on the disk", not [
+    a for n, a in seen if n == "sfdisk" or a and n in ("wipefs", "blkdiscard", "mkfs.btrfs", "mkfs.vfat")
+    and not a[-1].endswith(("/part1", "/part6"))], seen)
+check("a start-up partition that holds files is not made anew", "mkfs.vfat" not in [n for n, _ in seen])
+check("only what is ours is gone from it", sorted(os.path.relpath(os.path.join(d, f), card)
+                                                  for d, _, fs in os.walk(card) for f in fs) == sorted(THEIRS))
+args = next(a for n, a in seen if n == "mkfs.btrfs")
+check("the root says from its first write that it is unfinished", args[args.index("-L") + 1] == ri.UNFINISHED, args)
+names = [n for n, _ in steps]
+at = names.index("wipefs")
+check("the root's mark goes first, is flushed, and then the disk is told", names[at:at + 4] == ["wipefs", "flush", "discard", "mkfs.btrfs"], names)
+check("then it names its start-up partition, before anything is installed",
+      steps[at + 4] == ("sync", [ri.ESP_NOTE]) and names[at + 5] == "flush" and at + 5 < names.index("unshare"), steps)
+check("the system gets its name, then the label changes, then a flush", names[-4:] == ["sync", "label", "sync", "flush"]
+      and ri.OS_SUBVOL in steps[-4][1] and ri.UNFINISHED_SUBVOL not in steps[-4][1] and ri.ESP_NOTE in steps[-3][1]
+      and ri.ESP_NOTE not in steps[-2][1], steps[-5:])
+check("nothing before that has the name", not [t for n, t in steps[:-4] if ri.OS_SUBVOL in t])
+esp_gone = next(i for i, (n, a) in enumerate(seen) if n == "look")
+check("the start-up partition is cleared before the root is erased",
+      esp_gone < next(i for i, (n, a) in enumerate(seen) if n == "wipefs"))
+
+inst = ri.Install({"name": "sdb", "diskseq": 7}, {}, [], "x86_64", {})
+inst.flush, kept_sh, ri.sh = (lambda: None), ri.sh, lambda *a, **kw: ri.Ran(0, "", "")
+on_card(LEAVES)
+inst.clear_esp(card)
+ri.sh = kept_sh
+check("what stays is noted before anything goes", sorted(inst.kept) == sorted(THEIRS), inst.kept)
+
+# The screen of a computer that cannot start, and its words.
+signed = os.path.join(tempfile.mkdtemp(prefix="ri-screen-"), "signed")
+with open(signed, "wb") as f:
+    f.write(SCREENS[ri.SCREEN_AT])
+
+
+def with_screen(**kw):
+    """drive(), with a signed screen -> (result, what happened, and when the
+    screen was written: what stood in the root's top)."""
+    kept, tops = ri.write_screen, []
+
+    def write(esp):
+        tops.append(sorted(os.listdir(f"{os.path.dirname(esp)}/top")))
+        kept(esp, signed)
+        check("the screen is whole under its name, with its words", sorted(
+            os.path.relpath(f, esp) for f in ri.under(esp, ())[1]) == [ri.SCREEN_AT, ri.SCREEN_WORDS])
+    ri.write_screen = write
+    try:
+        r, seen = drive(**kw)
+    finally:
+        ri.write_screen = kept
+    return r, seen, tops
+
+
+def mounts_of(seen, part):
+    return [a for n, a in seen if n == "mount" and a[-2].endswith(part)]
+
+
+on_card(LEAVES)
+r, seen, tops = with_screen(given=two, esp=card)
+check("in given partitions the screen is written once the root names its start-up partition", told(r, failed=False)
+      and tops == [[ri.ESP_NOTE]], (r, tops))
+names = [n + " " + " ".join(a[:2]) for n, a in seen]
+check("  and that name is on the disk by then", names.index("btrfs filesystem sync") < names.index("mount -t vfat"), names)
+check("every mount of the start-up partition is one of a stranger's", mounts_of(seen, "/part1") and all(
+    a[:3] == ("-t", "vfat", "-o") and ri.STRANGE in a[3] for a in mounts_of(seen, "/part1")), seen)
+r, seen, tops = with_screen()
+check("on a whole disk it is written before anything is on the root", told(r, failed=False) and tops == [[]]
+      and [a[-2][-6:] for n, a in seen if n == "mount" and "/part" in a[-2]][:2] == ["/part1", "/part2"], (r, tops))
+check("  and its words go after the last write", [n for n, a in seen if n == "sfdisk" or n == "mount" and
+                                                    a[-2].endswith("/part1")][-2:] == ["sfdisk", "mount"], seen)
+check("the start-up partition's mounts are the same there", all(ri.STRANGE in a[3] for a in mounts_of(seen, "/part1")), seen)
+
+
+def read_back(given_, after=lambda: None, files=LEAVES):
+    """written_back() on what stands in card -> (what it raised, the tools it ran)."""
+    inst, ran = kept_install.__new__(kept_install), []
+    inst.given, inst.arch, inst.mounts, inst.kept, inst.same = given_, "x86_64", [], {}, lambda: None
+    on_card(files)
+    inst.kept = ri.digests(card, [f"{card}/{n}" for n in THEIRS])
+    after()
+    kept_sh = ri.sh
+    ri.sh = lambda name, *a, **kw: (ran.append((name, a, os.path.exists(f"{card}/{ri.SCREEN_WORDS}"))),
+                                    ri.Ran(0, "", ""))[1]
+    try:
+        inst.written_back("/top", card, "/dev/part1")
+        return None, ran
+    except (ri.Refuse, OSError) as e:
+        return e, ran
+    finally:
+        ri.sh = kept_sh
+
+
+e, ran = read_back(two)
+gone_at = next(i for i, (n, a, words) in enumerate(ran) if n == "mount" and "ro" in a[3].split(","))
+check("in given partitions the words go before the last look at what was written", e is None
+      and not os.path.exists(f"{card}/{ri.SCREEN_WORDS}") and os.path.exists(f"{card}/{ri.SCREEN_AT}")
+      and [w for n, a, w in ran if n == "sync"] == [False] and not ran[gone_at][2], (e, ran))
+e, ran = read_back(None)
+check("on a whole disk they stay until its name is written", e is None and os.path.exists(f"{card}/{ri.SCREEN_WORDS}"), e)
+kept_drop, ri.drop_words = ri.drop_words, lambda esp: broken(None)
+e, _ = read_back(two)
+ri.drop_words = kept_drop
+check("words that cannot be removed: never a finished system that says it did not finish", isinstance(e, OSError), e)
+e, _ = read_back(two, lambda: os.unlink(f"{card}/{THEIRS[0]}"))
+check("a file of the other system that is gone is told", isinstance(e, ri.Refuse) and "stay there" in str(e), e)
+e, _ = read_back(two, files={n: d for n, d in LEAVES.items() if n not in SCREENS})
+check("an image without a screen is installed all the same", e is None, e)
+on_card(LEAVES)
+
+label = (lambda n, a: n == "btrfs" and a[1] == "label", ri.ToolFailed("btrfs failed"))
+r, seen = drive(failing(label), given=two, esp=card)
+check("a label that does not change is no failed installation", told(r, failed=False), r)
+
+
+def sync_fails(name, args):
+    # The sync after the rename, not the ones before it.
+    if name == "btrfs" and args[:2] == ("filesystem", "sync") and os.path.isdir(f"{args[2]}/{ri.OS_SUBVOL}"):
+        raise ri.ToolFailed("btrfs failed")
+
+
+def disk_says(answer):
+    def named(self, p2):
+        self.unmount_all()
+        if isinstance(answer, Exception):
+            raise answer
+        return answer
+    return [("named_os", named)]
+
+
+r, seen = drive(sync_fails, given=two, esp=card, patches=disk_says(True))
+check("a last sync that fails: whole, where the disk has the name", told(r, failed=False), r)
+r, seen = drive(sync_fails, given=two, esp=card, patches=disk_says(False))
+check("  not installed, where it has not", told(r, failed=True, code=None, why="it could not finish the installation"), r)
+r, seen = drive(sync_fails, given=two, esp=card, patches=disk_says(ri.NotKnown("x")))
+check("  not known, where the disk does not say", told(r, failed=True, code="not_known", why=ri.NotKnown.sentence), r)
+r, seen = drive(sync_fails, given=two, esp=card)
+check("  and the disk is asked for the name itself, with nothing of it mounted", told(r, failed=True, code=None)
+      and [n for n, _ in seen if n in ("umount", "blockdev", "look")][-3:] == ["umount", "blockdev", "look"]
+      and [a[1] for n, a in seen if n == "look"][-1] == ri.FROM_TOP, (r, seen[-6:]))
+check("the screens are told no word that they have not", "not_known" not in ri.TOLD)
+kept_rmdir = os.rmdir
+
+
+def busy(p, *a, **kw):
+    if str(p).endswith("/target"):
+        raise OSError(16, "Device or resource busy", p)
+    return kept_rmdir(p, *a, **kw)
+
+
+try:
+    os.rmdir = busy
+    r, seen = drive(given=two, esp=card)
+finally:
+    os.rmdir = kept_rmdir
+check("a folder that cannot be removed at the end is no failed installation", told(r, failed=False), r)
+r, seen = drive(failing(mkfs), given=two, esp=card)
+check("a failure in given partitions is not told as nothing written", told(r, failed=True, nothing_written=False), r)
+r, seen = drive(given=two, esp=card, patches=[("make_ready", lambda self: broken(None))])
+check("nor does anything say that the disk is erased", told(r, failed=True, why="it could not make the partitions ready"), r)
+ri.SIGNALS.update(writing=True, held=[15])
+r, seen = drive(given=two, esp=card, patches=[("same", lambda self: broken(None))])
+check("what an earlier run in this process left is forgotten", told(r, failed=True, nothing_written=True)
+      and ri.SIGNALS["held"] == [], (r, ri.SIGNALS))
+two["esp"].update(holds=[], version=None)
+r, seen = drive(given=two)
+check("an empty start-up partition gets its file system", told(r, failed=False)
+      and [a[-1][-6:] for n, a in seen if n == "mkfs.vfat"] == ["/part1"], (r, seen))
+
+# -- the service's verdicts ------------------------------------------------------
+import json
+import time as clock
+
+
+def disk(sigs=None, parts=None, btrfs=None, labels=None, **more):
+    """A description of a plain 64 GiB disk. sigs: node -> signature types."""
+    sigs = sigs or {}
+    names = [n for n in sigs if n != "sdb"] or []
+    t = {"name": "sdb", "is_partition": False, "plain": True, "kind": "disk", "sector": 512, "diskseq": 7,
+         "size": 64 << 30, "holders": set(), "mounted": set(), "swap": set(), "btrfs_members": set(),
+         "loop_backing": set(), "signatures": dict(sigs), "btrfs_devices": btrfs or {},
+         "exclusive": {n: True for n in ["sdb", *names]},
+         "partitions": {n: {"number": int(n[3:]), "label": (labels or {}).get(n, ""), "size": 2048} for n in names},
+         "types": {i + 1: t for i, t in enumerate(TYPES)}}
+    t.update(more)
+    return t
+
+
+kept = dict(ri.TOOL), ri.journal
+heard = []
+ri.journal = heard.append
+tools = tempfile.mkdtemp(prefix="ri-verdict-")
+
+
+def tool(name, body):
+    p = os.path.join(tools, name)
+    with open(p, "w") as f:
+        f.write("#!/bin/sh\n" + body)
+    os.chmod(p, 0o755)
+    ri.TOOL[name] = p
+
+
+TYPES = []
+
+
+def table(*types):
+    """The partition types the disks described from here on have."""
+    TYPES[:] = types
+
+
+def pvs(answers):
+    """answers: the end of a node's path -> "vg|count"."""
+    cases = "".join(f"*{n}) echo '  {a}' ;;\n" for n, a in answers.items())
+    tool("lvm", f'for last; do :; done\ncase "$last" in\n{cases}*) exit 5 ;;\nesac\n')
+
+
+real_super = ri.btrfs_super
+
+
+def supers(answers):
+    ri.btrfs_super = lambda node: next((v for n, v in answers.items() if node.endswith(n)), None)
+
+
+def says(name, t, want, holds=None, code=None, sentence=None, kind=None):
+    v, got_holds, why = ri.verdict(t, {"sda"})
+    got = (v, got_holds, getattr(why, "code", None), str(why) if why else None, getattr(why, "names", None))
+    good = v == want and (holds is None or got_holds == holds) and got[2] == code
+    good = good and (sentence is None or got[3] == sentence) and (kind is None or got[4].get("kind") == kind)
+    check(name, good, got)
+
+
+# Which places read as zeros: a path's end -> false. Everything else is zeros.
+written = set()
+ends_asked = {}
+
+
+def fake_zeros(path, size, ends=True):
+    ends_asked[path] = ends
+    return not any(path.endswith(w) for w in written)
+
+
+real_zeros, ri.zeros = ri.zeros, fake_zeros
+U1, U2 = "11111111-1111-1111-1111-111111111111", "22222222-2222-2222-2222-222222222222"
+table()
+says("an empty disk", disk({"sdb": []}), "erase", [])
+check("with no signature the two ends are read too", ends_asked["/dev/disk/by-diskseq/7"] is True, ends_asked)
+says("a table with no partition", disk({"sdb": ["gpt"]}), "erase", [])
+check("where a table lives is not read", ends_asked["/dev/disk/by-diskseq/7"] is False, ends_asked)
+says("a table with no partition whose types could not be read", disk({"sdb": ["gpt"]}, types=None),
+     "not_offered", [], code="unreadable")
+says("a write-protected disk", disk({"sdb": []}, ro=True), "not_offered", [], code="read_only")
+says("a table that has never had one", disk({"sdb": ["gpt"]}, types={}), "erase", [])
+written = {"/7"}
+says("no signature, but something written", disk({"sdb": []}), "erase_named", ["unknown"])
+says("a table with no partition, but something written", disk({"sdb": ["gpt"]}), "erase_named", ["unknown"])
+written = set()
+says("our unfinished installation", disk({"sdb": ["gpt"], "sdb1": [], "sdb2": ["btrfs"]}, **cut_table()), "erase", [])
+says("a stranger's partition of our unfinished name hides nothing",
+     disk({"sdb": ["gpt"], "sdb1": ["ntfs"], "sdb2": ["ext4"]}, labels={"sdb2": ri.UNFINISHED}), "erase_named",
+     ["windows", "linux"])
+says("a table that cannot be read", disk({"sdb": ["gpt"], "sdb1": ["ext4"]}, types=None), "not_offered", [], "unreadable")
+says("an empty partition", disk({"sdb": ["gpt"], "sdb1": []}), "erase", [])
+written = {"part1"}
+says("a partition with no signature but data", disk({"sdb": ["gpt"], "sdb1": []}), "erase_named", ["unknown"])
+says("LUKS beside an unknown partition", disk({"sdb": ["gpt"], "sdb1": [], "sdb2": ["crypto_LUKS"]}), "erase_named",
+     ["encrypted", "unknown"])
+written = set()
+table(ri.WINDOWS_RESERVED)
+says("Windows", disk({"sdb": ["gpt"], "sdb1": ["vfat"], "sdb3": ["ntfs"]}), "erase_named", ["windows"])
+says("BitLocker", disk({"sdb": ["gpt"], "sdb3": ["BitLocker"]}), "erase_named", ["windows"])
+says("LUKS beside Windows", disk({"sdb": ["gpt"], "sdb3": ["ntfs"], "sdb4": ["crypto_LUKS"]}), "erase_named",
+     ["windows", "encrypted"])
+table()
+says("Linux", disk({"sdb": ["gpt"], "sdb2": ["ext4"], "sdb3": ["swap"]}), "erase_named", ["linux"])
+says("Windows beside Linux", disk({"sdb": ["gpt"], "sdb1": ["ntfs"], "sdb2": ["ext4"]}), "erase_named",
+     ["windows", "linux"])
+says("files", disk({"sdb": ["gpt"], "sdb1": ["exfat"]}), "erase_named", ["files"])
+# An MBR disk with an extended partition, as blkid prints it (read on a loop
+# device, 2026-12-25): the extended one's node is two sectors long and says
+# "dos", the logical ones start at 5.
+table("83", "5", "7")
+for name, logical, want in (("NTFS", "ntfs", ["windows", "linux"]), ("a FAT", "vfat", ["linux"])):
+    mbr = disk({"sdb": ["dos"], "sdb1": ["ext4"], "sdb2": ["dos"], "sdb5": [logical]})
+    mbr["partitions"]["sdb2"]["size"] = 2
+    ends_asked.clear()
+    says(f"MBR with a logical partition holding {name}", mbr, "erase_named", want)
+    check(f"the extended partition is not sampled ({name})", not ends_asked, ends_asked)
+table()
+says("Windows and files", disk({"sdb": ["gpt"], "sdb1": ["ntfs"], "sdb2": ["exfat"]}), "erase_named",
+     ["windows", "files"])
+says("only a FAT", disk({"sdb": ["gpt"], "sdb1": ["vfat"]}), "erase_named", ["files"])
+says("closed LUKS", disk({"sdb": ["gpt"], "sdb2": ["ext4"], "sdb3": ["crypto_LUKS"]}), "erase_named",
+     ["linux", "encrypted"])
+check("the sentence names the first two", ri.holds_sentence(["windows", "linux", "files"])
+      == "This disk holds Windows or files from Windows and Linux or files from Linux; all of it will be erased.",
+      ri.holds_sentence(["windows", "linux", "files"]))
+pvs({"part2": "abc|1"})
+says("LVM, one volume", disk({"sdb": ["gpt"], "sdb2": ["LVM2_member"]}), "erase_named", ["lvm"])
+pvs({"part2": "abc|2"})
+says("LVM, one of two", disk({"sdb": ["gpt"], "sdb2": ["LVM2_member"]}), "erase_shared", ["lvm"], "set", ri.SHARED, "lvm")
+pvs({"part2": "abc|2", "part3": "abc|2"})
+says("LVM, both on this disk", disk({"sdb": ["gpt"], "sdb2": ["LVM2_member"], "sdb3": ["LVM2_member"]}),
+     "erase_named", ["lvm"])
+pvs({"part2": "|"})
+says("an LVM volume in no group", disk({"sdb": ["gpt"], "sdb2": ["LVM2_member"]}), "erase_named", ["lvm"])
+pvs({})
+says("LVM that lvm cannot read", disk({"sdb": ["gpt"], "sdb2": ["LVM2_member"]}), "erase_shared", ["lvm"], "set",
+     ri.SHARED, "lvm")
+supers({"part1": (U1, 1)})
+says("btrfs, one device", disk({"sdb": ["gpt"], "sdb1": ["btrfs"]}, btrfs={"sdb1": 1}), "erase_named", ["linux"])
+supers({"part1": (U1, 2)})
+says("btrfs, one of two", disk({"sdb": ["gpt"], "sdb1": ["btrfs"]}, btrfs={"sdb1": 2}), "erase_shared", ["linux"], "set",
+     kind="btrfs")
+supers({"part1": (U1, 2), "part2": (U1, 2)})
+says("btrfs, both on this disk", disk({"sdb": ["gpt"], "sdb1": ["btrfs"], "sdb2": ["btrfs"]},
+                                      btrfs={"sdb1": 2, "sdb2": 2}), "erase_named")
+supers({"part1": (U1, 2), "part2": (U2, 2)})
+says("two sets, one device of each", disk({"sdb": ["gpt"], "sdb1": ["btrfs"], "sdb2": ["btrfs"]},
+                                          btrfs={"sdb1": 2, "sdb2": 2}), "erase_shared", ["linux"], "set")
+for sig, kind in (("linux_raid_member", "raid"), ("zfs_member", "zfs"), ("bcache", "other"), ("x_member", "other")):
+    says(f"{sig}: a set, not counted", disk({"sdb": ["gpt"], "sdb1": [sig]}), "erase_shared", [],
+         "set_raid" if kind == "raid" else "set", ri.SHARED_UNCOUNTED if kind == "raid" else ri.SHARED, kind)
+says("a set beside Windows", disk({"sdb": ["gpt"], "sdb1": ["ntfs"], "sdb2": ["linux_raid_member"]}), "erase_shared",
+     ["windows"], "set_raid", kind="raid")
+says("RAID on the disk itself", disk({"sdb": ["linux_raid_member"]}), "erase_shared", [], "set_raid", kind="raid")
+for part_type in sorted(ri.WINDOWS_SETS):
+    table(part_type)
+    says(f"a Windows set by partition type {part_type}", disk({"sdb": ["gpt"], "sdb1": []}), "erase_shared", [],
+         "set", ri.SHARED, "windows")
+table()
+for sig in ("isw_raid_member", "ddf_raid_member", "nvidia_raid_member"):
+    says(f"firmware RAID ({sig})", disk({"sdb": [sig]}), "not_offered", [], "firmware_raid")
+check("firmware RAID: the way out and its price", "take the set apart" in str(ri.verdict(
+    disk({"sdb": ["isw_raid_member"]}), {"sda"})[2]) and "lost" in str(ri.verdict(disk({"sdb": ["isw_raid_member"]}),
+                                                                                  {"sda"})[2]))
+says("too small", disk({"sdb": []}, size=16 << 30), "not_offered", [], "too_small")
+check("too small says the size needed", ri.verdict(disk({"sdb": []}, size=16 << 30), {"sda"})[2].names
+      == {"needed_bytes": str(ri.MIN_BYTES), "size_bytes": str(16 << 30)})
+check("the stick itself", ri.verdict(disk({"sdb": []}), {"sdb"})[2].code == "running")
+says("in use", disk({"sdb": []}, holders={"md0"}), "not_offered", [], "in_use")
+says("unreadable", disk({"sdb": None}), "not_offered", [], "unreadable")
+
+
+def cannot_read(path, size, ends=True):
+    raise OSError(5, "Input/output error")
+
+
+ri.zeros = cannot_read
+says("a disk that does not read", disk({"sdb": []}), "not_offered", [], "unreadable")
+ri.zeros = real_zeros
+
+# The samples themselves, on files.
+sample = os.path.join(tools, "sample")
+
+
+def written_at(offset, size=200 << 20, ends=True):
+    with open(sample, "wb") as f:
+        f.truncate(size)
+        if offset is not None:
+            f.seek(offset)
+            f.write(b"x")
+    return ri.zeros(sample, size, ends)
+
+
+check("a file of zeros", written_at(None))
+check("a byte at the start", not written_at(100))
+check("a byte at the end", not written_at((200 << 20) - 1))
+check("a byte at the first place between", not written_at(1 << 20))
+check("the ends left out", written_at(100, ends=False) and written_at((200 << 20) - 1, ends=False))
+check("a small file", not written_at(5000, size=1 << 20) and written_at(None, size=4096))
+check("the command still refuses a set", ri.check_target(disk({"sdb": ["linux_raid_member"]}), {"sda"})[1].code == "member")
+check("and a btrfs of two", ri.check_target(disk({"sdb": ["gpt"], "sdb1": ["btrfs"]}, btrfs={"sdb1": 2}),
+                                            {"sda"})[1].code == "member")
+ri.READ_SECONDS = 1
+tool("lvm", "/bin/sleep 20\n")
+began = clock.time()
+says("a tool that hangs", disk({"sdb": ["gpt"], "sdb2": ["LVM2_member"]}), "not_offered", [], "unreadable",
+     "This disk cannot be read.")
+check("and does not hold the rest up", clock.time() - began < 10, clock.time() - began)
+tool("blkid", "/bin/sleep 20\n")
+try:
+    ri.signatures("/dev/x")
+    check("a hung blkid ends", False)
+except ri.ToolHung:
+    check("a hung blkid ends", True)
+ri.READ_SECONDS = 30
+ri.TOOL.clear()
+ri.TOOL.update(kept[0])
+ri.journal = kept[1]
+
+# Too little memory: refused before anything else is looked at.
+meminfo = os.path.join(tools, "meminfo")
+ri.MEMINFO = meminfo
+for kb, refused in ((500000, True), (956000, False)):
+    with open(meminfo, "w") as f:
+        f.write(f"MemTotal:    {kb} kB\n")
+    try:
+        ri.check_memory()
+        got = None
+    except ri.Refuse as e:
+        got = str(e)
+    check(f"{kb} kB of memory: {'refused' if refused else 'enough'}", got == (ri.LOW_MEMORY if refused else None), got)
+kept_resolve, ri.resolve_tools = ri.resolve_tools, lambda names: (_ for _ in ()).throw(AssertionError("looked further"))
+with open(meminfo, "w") as f:
+    f.write("MemTotal:    500000 kB\n")
+try:
+    ri.check_computer({"keys": [], "without_chip": False})
+    got = None
+except (ri.Refuse, AssertionError) as e:
+    got = str(e)
+check("check_computer asks for the memory", got == ri.LOW_MEMORY, got)
+ri.resolve_tools = kept_resolve
+
+# -- the drives that Windows encrypted (task T2185) ---------------------------------
+sys.path.insert(0, here)
+from windows_drive import windows_drive
+
+with tempfile.TemporaryDirectory() as d:
+    def state_of(pieces, size=16 << 20):
+        p = os.path.join(d, "drive")
+        with open(p, "wb") as f:
+            f.truncate(size)
+            for at, data in pieces.items():
+                f.seek(at)
+                f.write(data)
+        return ri.windows_state(p)
+
+    CLEAR, CHIP, PIN, STARTUP, RECOVERY, PASSWORD = 0, 0x100, 0x500, 0x200, 0x800, 0x2000
+    for what, ways, want in (
+            ("its protection is on", (CHIP, RECOVERY), "active"), ("on, with a PIN", (PIN, RECOVERY), "active"),
+            ("on, opened by a file on a stick", (STARTUP, RECOVERY), "active"),
+            ("on, by something not known", (0x4000, RECOVERY), "active"),
+            ("on, without a recovery key", (CHIP,), "no_key"),
+            ("paused", (CHIP, RECOVERY, CLEAR), "paused"), ("encrypted and never armed", (CLEAR,), "paused"),
+            ("opened by a password", (PASSWORD, RECOVERY), None),
+            ("opened by a password or a file on a stick", (PASSWORD, STARTUP), None),
+            ("a password beside a way that is not known", (PASSWORD, RECOVERY, 0x4000), "active"),
+            ("the same, without a recovery key", (PASSWORD, 0x600), "no_key"),
+            ("opened by nothing", (), "unknown")):
+        got = state_of(windows_drive(*ways))
+        check(f"a Windows drive: {what}", got == want, got)
+    for n in range(3):
+        got = state_of(windows_drive(CHIP, RECOVERY, CLEAR, damaged=(n,)))
+        check(f"a Windows drive: copy {n + 1} of its header damaged", got == "unknown", got)
+    on, off = windows_drive(CHIP, RECOVERY), windows_drive(CHIP, RECOVERY, CLEAR)
+    check("a Windows drive: copies that disagree", state_of({**off, 2 << 20: on[2 << 20]}) == "unknown")
+    check("a Windows drive that ends too early", state_of({at: on[at] for at in (0, 1 << 20)}, 2 << 20) == "unknown")
+    got = [state_of(windows_drive(CHIP, RECOVERY, *more, to_go=to_go, second_id=second_id))
+           for to_go in (False, True) for second_id in (False, True) for more in ((), (CLEAR,))]
+    check("a Windows drive with a stick's kind of header (To Go), or with the second id: read the same",
+          got == ["active", "paused"] * 4, got)
+    check("and a damaged one is not passed over", state_of(windows_drive(CHIP, to_go=True, second_id=True, damaged=(0,))) == "unknown")
+    togo = bytearray(windows_drive(CHIP, to_go=True)[0])
+    togo[424] ^= 1
+    for what, first in (("an ordinary FAT of an old Windows", bytes(togo)), ("NTFS", b"\xebR\x90NTFS    "), ("nothing", b"")):
+        check(f"no Windows drive: {what}", state_of({0: first}) is None)
+    check("an empty device", state_of({}, 0) is None)
+
+    # What a stranger may have written: places, sizes and lengths that lie.
+    def lies(at, data, seal=True):
+        copy = bytearray(on[1 << 20])
+        copy[at:at + len(data)] = data
+        size = int.from_bytes(copy[8:10], "little") << 4
+        if seal and size + 8 <= len(copy):
+            copy[size + 4:size + 8] = ri.binascii.crc32(copy[:size]).to_bytes(4, "little")
+        return {0: on[0], **{n << 20: bytes(copy) for n in (1, 2, 3)}}
+
+    check("the made-up lies are sealed well", state_of(lies(0, b"")) == "active")
+    for what, pieces in (
+            ("a place beyond the end", {**on, 0: on[0][:176] + b"\xff" * 24 + on[0][200:]}),
+            ("a place of zero", {**on, 0: on[0][:176] + bytes(24) + on[0][200:]}),
+            ("a size of zero", lies(8, b"\0\0")), ("the largest size", lies(8, b"\xff\xff")),
+            ("entries longer than the copy", lies(64, b"\xff\xff\xff\xff")), ("entries of no length", lies(64, b"\0\0\0\0")),
+            ("an entry longer than the rest", lies(112, b"\xff\xff")), ("an entry too short", lies(112, b"\1\0")),
+            ("a wrong checksum", lies(146, b"\0\0", seal=False)), ("another version", lies(10, b"\1\0"))):
+        got = state_of(pieces)
+        check(f"a Windows drive with {what}", got == "unknown", got)
+
+    # The disk of a drive, from sysfs: the most pressing of its partitions.
+    kept = ri.read, ri.windows_state, os.listdir, os.path.exists, ri.journal
+    states, sizes = {}, {"size": "8"}
+    ri.journal = lambda msg: None
+    ri.read = lambda p: {"size": sizes["size"], "diskseq": "5", "partition": p[-11]}[p.rsplit("/", 1)[1]]
+    os.listdir = lambda p: ["sdb1", "sdb2", "queue"]
+    os.path.exists = lambda p: p.endswith(("sdb1/partition", "sdb2/partition"))
+
+    def drive_state(node):
+        asked.append(node)
+        found = states.get(node.removeprefix("/dev/disk/by-diskseq/5"))
+        if isinstance(found, OSError):
+            raise found
+        if found == "hangs":
+            clock.sleep(1)
+        return found
+
+    ri.windows_state, asked, kept_seconds = drive_state, [], ri.READ_SECONDS
+    try:
+        got, one_unread = [], []
+        for states in ({}, {"-part1": "paused"}, {"-part1": "paused", "-part2": "active"}, {"": "unknown", "-part2": "paused"},
+                       {"-part1": "active", "-part2": "no_key"}, {"-part2": OSError(5, "a read error")}):
+            got.append(ri.windows_on("sdb"))
+        for states in ({"": "paused", "-part1": OSError(5, "a read error"), "-part2": "no_key"},
+                       {"": OSError(2, "no such link"), "-part2": "paused"}):
+            one_unread.append(ri.windows_on("sdb"))
+        ri.READ_SECONDS = 0.2
+        asked.clear()
+        states = {"": "paused", "-part1": "hangs", "-part2": "active"}
+        hanging = ri.windows_on("sdb"), list(asked)
+        sizes["size"] = "0"
+        got.append(ri.windows_on("sdb"))
+    finally:
+        ri.read, ri.windows_state, os.listdir, os.path.exists, ri.journal = kept
+        ri.READ_SECONDS = kept_seconds
+    check("one partition that cannot be read takes nothing from what the others said",
+          one_unread == [["no_key", "unknown", "paused"], ["unknown", "paused"]], one_unread)
+    check("a disk that does not answer: what was found before is kept, and nothing more is asked of it",
+          hanging[0] == ["unknown", "paused"] and hanging[1][-1].endswith("-part1"), hanging)
+    check("a disk's states: of all its drives, the most pressing first, and one that cannot be read is not passed over",
+          got == [[], ["paused"], ["active", "paused"], ["unknown", "paused"], ["no_key", "active"], ["unknown"], []], got)
+
+# Every disk by its sequence number; one that goes away meanwhile is none.
+kept = os.listdir, ri.windows_on, ri.read, ri.journal
+os.listdir, ri.journal = lambda p: ["loop0", "sda", "sdb", "sdc"], lambda msg: None
+ri.windows_on = lambda n: {"sda": [], "sdb": ["unknown"], "sdc": ["active"]}[n]
+
+
+def disk_numbers(p):
+    if "/sdb/" in p:
+        raise FileNotFoundError(2, "gone", p)
+    return {"sda": "4", "sdc": "6"}[p.split("/")[4]]
+
+
+ri.read = disk_numbers
+try:
+    got = ri.windows_here()
+finally:
+    os.listdir, ri.windows_on, ri.read, ri.journal = kept
+check("the disks there are, by their numbers", got == {4: ("sda", []), 6: ("sdc", ["active"])}, got)
+
+# The superblock of a btrfs, read from its own fields: the label, which whoever
+# made the disk chose, says nothing.
+import struct
+import uuid as uuids
+
+
+def superblock(devices, label=b"", magic=b"_BHRfS_M"):
+    b = bytearray(4096)
+    b[0x20:0x30] = uuids.UUID(U1).bytes
+    b[0x40:0x48] = magic
+    b[0x88:0x90] = struct.pack("<Q", devices)
+    b[0x12b:0x12b + len(label)] = label
+    with open(sample, "wb") as f:
+        f.truncate(1 << 20)
+        f.seek(64 << 10)
+        f.write(b)
+    return real_super(sample)
+
+
+check("a btrfs of two devices, whatever its label says", superblock(2, b"\nnum_devices\t\t1\n") == (U1, 2),
+      superblock(2, b"\nnum_devices\t\t1\n"))
+check("not a btrfs superblock", superblock(1, magic=b"nothing!") is None)
+
+# A reading that does not end is left behind and said to be, once.
+import threading
+release = threading.Event()
+kept_seconds, ri.READ_SECONDS = ri.READ_SECONDS, 0.3
+del ri.LEFT[:]
+try:
+    ri.limited("/x", release.wait)
+    hung = False
+except ri.ToolHung:
+    hung = True
+check("a reading that does not end is ended for the caller", hung and len(ri.LEFT) == 1 and ri.LEFT[0][1](), ri.LEFT)
+release.set()
+clock.sleep(0.2)
+check("and known to be gone when it has", not ri.LEFT[0][1]())
+ri.READ_SECONDS = 0.3
+fd = os.open(sample, os.O_RDONLY)
+other = os.open(sample, os.O_RDONLY)
+ri.take_lock(fd, "x")
+try:
+    ri.take_lock(other, "x")
+    waited = False
+except ri.ToolHung:
+    waited = True
+check("a lock that stays taken is not waited for for ever", waited)
+os.close(fd), os.close(other)
+ri.READ_SECONDS = kept_seconds
+
+with tempfile.TemporaryDirectory() as esp:
+    os.makedirs(f"{esp}/EFI/Linux")
+    with open(f"{esp}/EFI/Linux/a.efi", "wb") as f:
+        f.write(b"image")
+    before = ri.boot_files(esp)
+    with open(f"{esp}/EFI/Linux/a.efi", "wb") as f:
+        f.write(b"imagf")
+    check("a boot file that reads back differently is seen", list(before) == ["EFI/Linux/a.efi"]
+          and ri.boot_files(esp) != before, before)
+
+# -- the metadata's room -----------------------------------------------------------
+def room(code, out, err=""):
+    ran, said, kept = [], [], (ri.sh, ri.say)
+    ri.sh = lambda *a, **k: ran.append(a) or ri.Ran(code if a[0] == "rouge-metadata-room" else 0, out, err)
+    ri.say = said.append
+    try:
+        ri.make_metadata_room("/top")
+    finally:
+        ri.sh, ri.say = kept
+    return ran, " ".join(said)
+
+
+ran, said = room(0, "metadata room: 512 of 512 MiB held, 512 MiB of it now")
+check("the room is made after the deleted subvolume is cleaned",
+      ran == [("btrfs", "subvolume", "sync", "/top"), ("rouge-metadata-room", "/top")], ran)
+check("the room made", "512 of 512" in said and "not made" not in said, said)
+try:
+    room(3, "metadata room: 256 of 512 MiB held")
+    short = None
+except ri.RoomShort as e:
+    short = e
+check("a room not all there fails the installation", short and "bookkeeping" in str(short)
+      and "256 of 512" in short.detail, short)
+ran, said = room(1, "", "metadata room: no such thing")
+check("any other failure is said and the installation goes on", "not made here" in said and "no such thing" in said, said)
+r, seen = drive(patches=[("table", lambda self, *a: None)],
+                tool=failing((lambda n, a: n == "rouge-metadata-room", ri.RoomShort("short"))))
+check("and is told in its own words", told(r, failed=True, code="room_short", nothing_written=False)
+      and r["why"] == ri.RoomShort.sentence, r)
+
+# The systems of a stick (tasks T1759, T2016): taken from the stick's store, by
+# the digests that hang on the signed command line, and by nothing else.
+r, seen = drive()
+check("a stick's system is installed from the folder made of the store's layers", told(r, failed=False)
+      and any(n == "unshare" and "--source-imgref=oci:/var/tmp/stored" in a for n, a in seen)
+      and [a for n, a in seen if n == "bootc" and "layer" in a] == [("layer", LAYER)], r)
+r, _ = drive(image={**OWN, "verity": "w" * 64})
+check("an installed system with another digest is a failure", told(r, failed=True, nothing_written=False, code=None), r)
+wrong = json.dumps({"rootfs": {"diff_ids": ["sha256:" + "0" * 64]}}).encode()
+for what, tool in (("a layer that is damaged", failing((lambda n, a: "layer" in a, ri.StickDamaged("EIO")))),
+                   ("another config than the one checked", lambda n, a: wrong if n == "bootc" and "inspect" in a else None)):
+    r, seen = drive(tool=tool)
+    check(f"{what}: the stick is damaged, said as before the erase", told(r, failed=True, nothing_written=False, code="source")
+          and r["why"].startswith(ri.STICK_DAMAGED) and not any(n == "unshare" for n, _ in seen), r)
+for what, number, code in (("a full disk", errno.ENOSPC, "room_short"), ("a disk that fails", errno.EIO, None)):
+    r, _ = drive(tool=failing((lambda n, a: "layer" in a, OSError(number, os.strerror(number)))))
+    check(f"{what} is not told as a damaged stick", told(r, failed=True, nothing_written=False, code=code)
+          and ri.STICK_DAMAGED not in r["why"], r)
+
+with tempfile.TemporaryDirectory() as d:
+    kept = ri.TOOL, ri.STICK_SECONDS, ri.READ_SECONDS
+    big = bytes(range(256)) * (3 << 12)         # 3 MiB: more than one piece
+    BIG = "sha256:" + hashlib.sha256(big).hexdigest()
+    with open(os.path.join(d, "layer"), "wb") as f:
+        f.write(big)
+
+    def layer(script, name=BIG, out=None):
+        """What stored_layer makes of a bootc that is this script: (the bytes
+        told, or what it raised)."""
+        ri.TOOL = {"bootc": os.path.join(d, "bootc")}
+        with open(ri.TOOL["bootc"], "w") as f:
+            f.write(f"#!/bin/sh\nPATH=/usr/bin:/bin\ncd {d}\n{script}\n")
+        os.chmod(ri.TOOL["bootc"], 0o755)
+        told = []
+        try:
+            ri.stored_layer(name, out, told.append)
+        except Exception as e:  # noqa: BLE001
+            return e
+        return sum(told)
+
+    check("a layer is read whole and counted", layer("cat layer") == len(big), layer("cat layer"))
+    with open(os.path.join(d, "copy"), "w+b") as f:
+        got = layer("cat layer", out=f)
+        f.seek(0)
+        check("and written where it is asked for", got == len(big) and f.read() == big, got)
+    ri.STICK_SECONDS = ri.READ_SECONDS = 1
+    TALK = "i=0; while [ $i -lt 4000 ]; do echo 'a warning that goes on for a while' >&2; i=$((i + 1)); done; "
+    got = layer(TALK + "cat layer")
+    check("a bootc that says a great deal is not stopped by it", got == len(big), got)
+    got = layer(TALK + "echo EIO >&2; exit 1")
+    check("and its last words are kept", isinstance(got, ri.StickDamaged) and got.detail.endswith("EIO") and len(got.detail) < 700, got)
+    for what, script, name in (("that comes back changed", "cat layer", "sha256:" + "0" * 64),
+                               ("that ends early", "head -c 1000 layer; echo EIO >&2; exit 1", BIG),
+                               ("whose reading fails at its end", "cat layer; exit 1", BIG),
+                               ("that stops coming", "head -c 1000 layer; sleep 30", BIG),
+                               ("whose tool does not end", "cat layer; exec >&-; sleep 30", BIG)):
+        got = layer(script, name)
+        check(f"a layer {what} is the stick's fault", isinstance(got, ri.StickDamaged) and "not found" not in got.detail, got)
+    got = layer("cat layer; kill -9 $$")
+    check("a tool that was killed is not", isinstance(got, ri.ToolFailed) and not isinstance(got, ri.Told), got)
+    kept_popen = subprocess.Popen
+    for what, number, want in (("the stick does not give", errno.EIO, ri.StickDamaged), ("is gone", errno.ENOENT, ri.StickDamaged),
+                               ("finds no memory", errno.ENOMEM, ri.ToolFailed)):
+        subprocess.Popen = lambda *a, **kw: (_ for _ in ()).throw(OSError(number, os.strerror(number)))
+        got = []
+        for ask in (lambda: layer("cat layer"), lambda: ri.stored_data("config", "x", "0")[0]):
+            try:
+                got.append(ask())
+            except (ri.Refuse, OSError) as e:
+                got.append(e)
+        subprocess.Popen = kept_popen
+        check(f"a bootc that {what}: {want.__name__}", type(got[0]) is want
+              and (type(got[1]) is want if want is ri.ToolFailed else got[1] is None), got)
+    if os.path.exists("/dev/full"):
+        with open("/dev/full", "wb", buffering=0) as f:
+            got = layer("cat layer", out=f)
+            check("nor is a disk that is full", isinstance(got, OSError) and got.errno == errno.ENOSPC, got)
+    ri.TOOL, ri.STICK_SECONDS, ri.READ_SECONDS = kept
+
+
+def read_stored(sizes=ri.Ran(0, '{"size": 7, "verity": "x"}', ""), damaged=None):
+    """Two systems that share a layer, read: (what came out, the layers read,
+    what was told)."""
+    configs = {n: json.dumps({"rootfs": {"diff_ids": ds}}).encode() for n, ds in (("@own", ["a", "both"]), ("other", ["both", "b"]))}
+    kept, read, told = (ri.sh, ri.stored_layer), [], []
+
+    def layer(d, tell):
+        read.append(d)
+        if d == damaged:
+            raise ri.StickDamaged(d)
+        tell(3)
+        tell(4)
+
+    ri.sh = lambda *a, **kw: ri.Ran(0, configs[a[-1]] + b"\n", b"") if "inspect" in a else sizes
+    ri.stored_layer = layer
+    try:
+        got = ri.read_stored([(n, "v", hashlib.sha256(c).hexdigest(), n) for n, c in configs.items()], lambda *a: told.append(a))
+    except ri.Refuse as e:
+        got = e
+    finally:
+        ri.sh, ri.stored_layer = kept
+    return got, read, told
+
+
+got, read, told_ = read_stored()
+check("two systems are read whole, a layer that they share once", got == 21 and read == ["a", "both", "b"]
+      and told_ == [(n, 21) for n in (0, 3, 7, 10, 14, 17, 21)], (got, read, told_))
+got, read, _ = read_stored(damaged="both")
+check("one damaged layer is enough", isinstance(got, ri.StickDamaged) and read == ["a", "both"], (got, read))
+got, read, _ = read_stored(sizes=ri.Ran(1, "", "no such layer"))
+check("so is one whose size cannot be told", isinstance(got, ri.StickDamaged) and "no such layer" in got.detail and not read, got)
+got, read, _ = read_stored(sizes=ri.Ran(-9, "", ""))
+check("but not where the kernel ended bootc", type(got) is ri.ToolFailed and not read, got)
+
+with tempfile.TemporaryDirectory() as d:
+    kept = ri.CMDLINE, ri.sh, ri.PCI, ri.journal
+    ri.CMDLINE, D1, D2, asked = os.path.join(d, "cmdline"), "1" * 128, "2" * 128, []
+
+    def second(line, verity=ri.Ran(0, "1" * 128 + "\n", ""), config=CONFIG, status=0, other="nvidia", booted=None,
+               manifest=b""):
+        def sh(name, *a, **kw):
+            if a[0] == "status":
+                return booted
+            if "inspect" in a:
+                return ri.Ran(status, (manifest if "--manifest" in a else config) + b"\n", b"none")
+            asked.append(a[-1])
+            return verity
+
+        with open(ri.CMDLINE, "w") as f:
+            f.write(line + "\n")
+        ri.sh = sh
+        try:
+            return ri.check_image({"stored": other, "self": other is None}, "x86_64")
+        except ri.Refuse as e:
+            return str(e)
+
+    def configured(**change):
+        data = json.dumps({**json.loads(CONFIG), **change}).encode()
+        return {"line": f"rouge.installer.nvidia={D1}:{hashlib.sha256(data).hexdigest()}", "config": data}
+
+    WORD = f"rouge.installer.nvidia={D1}:{OWN['config']}"
+    LINE = f"composefs.digest=v1-sha512-12:{D2} rouge.installer=1 {WORD}"
+    got = second(LINE)
+    check("the second system is known by the command line's two digests", got["verity"] == D1 and got["stored"] == "nvidia"
+          and got["config"] == OWN["config"], got)
+    for what, case in (("another system in the store", {"line": LINE, "verity": ri.Ran(0, D2 + "\n", "")}),
+                       ("one that cannot be worked out", {"line": LINE, "verity": ri.Ran(1, "", "no such")}),
+                       ("none in the store", {"line": LINE, "config": b"", "status": 1}),
+                       ("another config in the store", {"line": LINE, "config": wrong}),
+                       ("one for other computers", configured(architecture="arm64")),
+                       ("no image of a system", configured(config={})),
+                       ("none on the command line", {"line": "rouge.installer=1"}),
+                       ("two on the command line", {"line": f"{LINE} {WORD}"}),
+                       ("only one digest on the command line", {"line": f"rouge.installer.nvidia={D1}"}),
+                       ("no digest on the command line", {"line": "rouge.installer.nvidia=x"})):
+        got = second(**case)
+        check(f"refused: {what}", got == ri.STICK_DAMAGED, got)
+
+    # The system that runs: bootc names its manifest, which names the config,
+    # and the signed command line gives the composefs digest.
+    MANIFEST = json.dumps({"config": {"digest": f"sha256:{OWN['config']}"}}).encode()
+    AT = f"sha256:{hashlib.sha256(MANIFEST).hexdigest()}"
+
+    def status(image="ghcr.io/x/y:z", digest=AT, code=0):
+        return ri.Ran(code, json.dumps({"status": {"booted": {"image": {"image": {"image": image}, "imageDigest": digest}}}}), "")
+
+    own = {"line": f"composefs.digest=v1-sha512-12:{D1} rouge.installer=1", "other": None, "booted": status(), "manifest": MANIFEST}
+    asked.clear()
+    got = second(**own)
+    check("the system that runs is known by the command line's digest and its manifest's", got["verity"] == D1
+          and got["config"] == OWN["config"] and got["stored"] == f"localhost/bootc-{AT}" and asked == [got["stored"]]
+          and "this system's own (ghcr.io/x/y:z)" in got["shown"], (got, asked))
+    CANNOT = "this system's own image cannot be read"
+    for what, change, want in (
+            ("another system in the store", {"verity": ri.Ran(0, D2 + "\n", "")}, ri.STICK_DAMAGED),
+            ("another manifest in the store", {"manifest": wrong}, ri.STICK_DAMAGED),
+            ("another config in the store", {"config": wrong}, ri.STICK_DAMAGED),
+            ("nothing in the store", {"status": 1}, ri.STICK_DAMAGED),
+            ("no digest on the command line", {"line": "rouge.installer=1"}, CANNOT),
+            ("two digests on the command line", {"line": f"{own['line']} composefs.digest=v1-sha512-12:{D2}"}, CANNOT),
+            ("a digest of another kind", {"line": f"composefs.digest={D1}"}, CANNOT),
+            ("a system without an image", {"booted": ri.Ran(0, '{"status": {"booted": null}}', "")}, CANNOT),
+            ("a name for a digest", {"booted": status(digest="latest")}, CANNOT),
+            ("bootc's failure", {"booted": status(code=1)}, CANNOT)):
+        got = second(**{**own, **change})
+        check(f"the system that runs, refused: {what}", str(got).startswith(want), got)
+
+    said = []
+    ri.PCI, ri.journal = os.path.join(d, "pci"), said.append
+    check("no list of devices: no card, and it is said", ri.nvidia_card() is None and len(said) == 1, said)
+    INTEL, OLD, NEW = ("0x030000", "0x8086", "0x9a49"), ("0x030000", "0x10de", "0x1df6"), ("0x030000", "0x10de", "0x1e02")
+    for what, devices, want in (
+            ("no graphics card", [("0x010802", "0x144d", "0xa80a")], None), ("Intel's", [INTEL], None),
+            ("an old one of Nvidia's", [OLD], None), ("the first that the driver supports", [NEW], "1E02"),
+            ("a laptop's second one", [INTEL, ("0x030200", "0x10de", "0x2820")], "2820"),
+            ("an old and a new one", [OLD, NEW], "1E02"),
+            ("the sound of a new one alone", [("0x040300", "0x10de", "0x22ba")], None),
+            ("a new one after a device that cannot be read", [None, NEW], "1E02"),
+            ("a number that is none", [("0x030000", "0x10de", "?")], None)):
+        shutil.rmtree(ri.PCI, ignore_errors=True)
+        said.clear()
+        for n, values in enumerate(devices):
+            os.makedirs(f"{ri.PCI}/0000:0{n}:00.0")
+            for name, value in zip(("class", "vendor", "device"), values or ()):
+                with open(f"{ri.PCI}/0000:0{n}:00.0/{name}", "w") as f:
+                    f.write(value + "\n")
+        got = ri.nvidia_card()
+        check(f"the graphics card: {what}", got == want and len(said) == (None in devices or "?" in str(devices)), (got, said))
+with open(os.path.join(here, "..", "elements", "nvidia", "userspace.bst")) as f:
+    edge = re.findall(r'^ *edge="([0-9A-F]{4}) ([0-9A-F]{4})"$', f.read(), re.M)
+check("the driver's list, as its build holds it, parts at this rule",
+      len(edge) == 1 and int(edge[0][0], 16) < ri.NVIDIA_FIRST <= int(edge[0][1], 16), edge)
+ri.CMDLINE, ri.sh, ri.PCI, ri.journal = kept
+
+with tempfile.TemporaryDirectory() as d:
+    signed, esp = os.path.join(d, "signed"), os.path.join(d, "esp")
+    os.mkdir(esp)
+    ri.write_screen(esp, signed)
+    check("no signed screen, nothing written", os.listdir(esp) == [], os.listdir(esp))
+    with open(signed, "wb") as f:
+        f.write(b"MZ screen")
+    ri.write_screen(esp, signed)
+    with open(f"{esp}/EFI/Linux/rouge-cannot-start.efi", "rb") as f, open(f"{esp}/EFI/rouge/cannot-start.words") as w:
+        check("the screen and the installation's words", f.read() == b"MZ screen" and w.read() == "installation\n")
+    said = []
+    kept, ri.journal = ri.journal, said.append
+    try:
+        ri.write_screen(signed, signed)
+    finally:
+        ri.journal = kept
+    check("where it cannot be written it is said, and nothing else", "could not be written" in " ".join(said), said)
+
+# -- an image the policy refuses (task T1783) --------------------------------------
+# The whole command: what runs is recorded, and nothing of it may write.
+ran, executed, said = [], [], Heard()
+digest = "sha256:" + "a" * 64
+
+
+def reading(name, *args, **kw):
+    ran.append(name)
+    if "--raw" in args:
+        return ri.Ran(0, b'{"config": {}}', b"")
+    return ri.Ran(0, json.dumps({"Digest": "sha256:" + hashlib.sha256(b'{"config": {}}').hexdigest(),
+                                 "Architecture": "amd64", "Labels": {"containers.bootc": "1"}}), "")
+
+
+names = ("sh", "describe", "running_disks", "check_computer", "policy_refusal", "execute", "confirm", "memory_bytes",
+         "REPORT", "journal", "check_target", "TOOL", "windows_here", "on_terminal", "show")
+kept = {n: getattr(ri, n) for n in names}
+kept_os = os.geteuid, os.uname, {s: signal.getsignal(s) for s in (signal.SIGINT, signal.SIGTERM, signal.SIGHUP)}
+ri.sh, ri.REPORT, ri.journal = reading, said, lambda msg: None
+ri.describe, ri.running_disks = lambda path: {"name": "sdb", "diskseq": 2, "size": 64 << 30}, lambda: {"sda"}
+ri.check_target, ri.TOOL = lambda *a: (True, ""), {"skopeo": "skopeo"}
+ri.check_computer, ri.memory_bytes = lambda o, windows: [], lambda: 16 << 30
+ri.windows_here = lambda: {1: ("sda", []), 2: ("sdb", [])}
+ri.confirm = ri.execute = lambda *a: executed.append(a)
+ri.policy_refusal = lambda ref, proxy=None: "A signature was required, but no signature exists"
+os.geteuid, os.uname = lambda: 0, lambda: types.SimpleNamespace(machine="x86_64")
+asked, ends = [], {}
+try:
+    status = ri.main(["--follow", GOOD, "/dev/sdb"])
+    first = status, set(ran), list(executed), list(said.lines)
+
+    # Drives that Windows encrypted, on the disk to erase (sdb) or on another.
+    def whole(windows, answer="yes", result=None, chip=True):
+        """The command, on a computer with such drives: (its status, the last
+        line it said, whether it came to the question about the disk, and to
+        the installation)."""
+        said.lines.clear(), executed.clear(), asked.clear()
+        ri.windows_here = lambda: {n: (name, windows.get(name, "").split()) for n, name in enumerate(("sda", "sdb", "sdc", "sdd"), 1)}
+        ri.policy_refusal = lambda ref, proxy=None: None
+        ri.check_computer = lambda o, w: [] if chip else (_ for _ in ()).throw(ri.Refuse(ri.CHIP_OF_WINDOWS if w else ri.BAD_CHIP))
+        ri.on_terminal, ri.show = lambda: None, lambda *a: None
+        ri.confirm = lambda t: asked.append("the disk")
+        ri.execute = lambda *a: executed.append(a) or {"seconds": 1, "image_seconds": 1, "install_seconds": 1, "verity": "v",
+                                                       "code": None, "why": "it broke", "failed": False,
+                                                       "nothing_written": False, **(result or {})}
+        ri.input = lambda question: asked.append(question) or answer
+        code = ri.main(["--follow", GOOD, "/dev/sdb"])
+        return code, said.lines[-1], "the disk" in asked, bool(executed)
+
+    kept_describe, ri.describe = ri.describe, lambda path: {"name": "sdb", "diskseq": 2, "size": 64 << 30, "serial": "S"}
+    for state in ("active", "no_key", "unknown"):
+        ends[state] = whole({"sdc": state}, "no"), list(asked), list(said.lines), whole({"sdc": state}), list(asked)
+    ends["confirmed"] = [whole({"sdc": "active", "sdd": state}) and executed[0][1].get("windows") for state in ("no_key", "paused", "")]
+    ends["erased"] = whole({"sdb": "active"}), list(asked)
+    ends["two"] = whole({"sdc": "active", "sdd": "unknown"}), list(asked)
+    ends["paused elsewhere"] = [whole({"sdc": "paused"}, **more)[:2] for more in (
+        {}, {"chip": False}, {"result": {"failed": True}}, {"result": {"failed": True, "nothing_written": True}})]
+    ends["one on, one paused"] = [whole(w, "no") for w in ({"sdc": "active", "sdd": "paused"}, {"sdc": "active paused"})]
+    ends["paused here"] = [whole({"sdb": "paused"}, **more)[1] for more in (
+        {}, {"chip": False}, {"result": {"failed": True}}, {"result": {"failed": True, "nothing_written": True}})]
+    ends["chip"] = whole({"sdb": "active"}, chip=False)[1], whole({}, chip=False)[1]
+    status, ran, executed, said.lines = first
+    ri.describe = kept_describe
+finally:
+    vars(ri).pop("input", None)
+    os.geteuid, os.uname = kept_os[0], kept_os[1]
+    for s, h in kept_os[2].items():
+        signal.signal(s, h)
+    for n, f in kept.items():
+        setattr(ri, n, f)
+check("a refused image stops the command before the question and the disk is left untouched",
+      status == 1 and not executed and set(ran) == {"skopeo"} and len(said.lines) == 1
+      and "signature" in said.lines[0] and said.lines[0].endswith("nothing written"), (status, ran, executed, said.lines))
+
+for state, ((code, last, disk_asked, installed), questions, lines, (_, _, _, went_on), again) in (
+        (k, v) for k, v in ends.items() if k in ("active", "no_key", "unknown")):
+    check(f"a Windows drive on another disk, {state}: stops with nothing written, and says what to do first",
+          code == 1 and last.endswith("nothing written") and not disk_asked and not installed and len(questions) == 1
+          and "sdc" in questions[0] and "unplug it" in "".join(lines) and "manage-bde -protectors -disable" in "".join(lines), (code, last, questions))
+    check(f"and yes goes on, {state}", went_on and again[-1] == "the disk"
+          and ("recovery key" in again[0]) == (state != "no_key"), again)
+    words = "".join(lines)
+    check(f"it speaks of every drive, and of a restart, {state}", "manage-bde -status" in words and "the same with D:" in words
+          and "Restart" in words and ("-add -recoverypassword" in words) == (state == "no_key")
+          and ("account.microsoft.com" in words) == (state != "no_key"), words)
+check("the installation gets what was confirmed", ends["confirmed"] == [
+    [[3, "windows_active"], [4, "windows_no_key"]], [[3, "windows_active"]], [[3, "windows_active"]]], ends["confirmed"])
+check("a Windows drive on the disk to erase: no further question", ends["erased"][0][3] and ends["erased"][1] == ["the disk"], ends["erased"])
+check("two such disks: a question for each", [q[-20:] for q in ends["two"][1]] == [q[-20:] for q in ends["two"][1][:2]] + ["the disk"]
+      and "sdc" in ends["two"][1][0] and "sdd" in ends["two"][1][1], ends["two"])
+check("a paused one on another disk: every ending says last to start Windows once",
+      [e[1] for e in ends["paused elsewhere"]] == [ri.START_WINDOWS] * 4 and [e[0] for e in ends["paused elsewhere"]] == [0, 1, 1, 1],
+      ends["paused elsewhere"])
+check("the stop for one drive says it too, for the other, on another disk or the same",
+      [e[:2] for e in ends["one on, one paused"]] == [(1, ri.START_WINDOWS)] * 2, ends["one on, one paused"])
+check("a paused one on the disk to erase: only where nothing was written",
+      [e == ri.START_WINDOWS for e in ends["paused here"]] == [False, True, False, True], ends["paused here"])
+ri.input, asked_ = lambda q: asked_.append(q) or "", []
+kept_report, ri.REPORT = ri.REPORT, Heard()
+try:
+    ri.confirm_windows({2: ("sdb", ["active"])}, {"name": "sdb", "diskseq": 2, "given": {"root": {}}})
+    got = None
+except ri.Refuse as e:
+    got = str(e)
+finally:
+    del ri.input
+    ri.REPORT = kept_report
+check("into given partitions: the Windows drive on the same disk stays, so it stops", "/dev/sdb" in (got or "") and len(asked_) == 1, got)
+check("the command's word on a chip that does not work", "Do not clear it" in ends["chip"][0] and "clear it in" in ends["chip"][1], ends["chip"])
+
+# The question itself, with the real skopeo and a policy of the test's own.
+# Before 1.14 its image proxy asks the system's policy only, never --policy's
+# (skopeo's "Use globalOptions.getPolicyContext", 2023): Ubuntu 24.04's is
+# 1.13. An installed image's refusal is I1's (updates.py).
+version = (0, 0)
+if sys.platform == "linux" and shutil.which("skopeo"):
+    said_ = subprocess.run([shutil.which("skopeo"), "--version"], capture_output=True, text=True).stdout
+    found = re.search(r"version (\d+)\.(\d+)", said_)
+    version = (int(found[1]), int(found[2])) if found else (0, 0)
+if version >= (1, 14):
+    with tempfile.TemporaryDirectory() as d:
+        config = b'{"architecture": "amd64", "os": "linux", "rootfs": {"type": "layers", "diff_ids": []}}'
+        with open(os.path.join(d, hashlib.sha256(config).hexdigest()), "wb") as f:
+            f.write(config)
+        with open(os.path.join(d, "manifest.json"), "w") as f:
+            json.dump({"schemaVersion": 2, "mediaType": "application/vnd.oci.image.manifest.v1+json", "layers": [],
+                       "config": {"mediaType": "application/vnd.oci.image.config.v1+json", "size": len(config),
+                                  "digest": "sha256:" + hashlib.sha256(config).hexdigest()}}, f)
+        with open(os.path.join(d, "version"), "w") as f:
+            f.write("Directory Transport Version: 1.1\n")
+        kept_tool = dict(ri.TOOL)
+        answers = {}
+        for rule in ("reject", "insecureAcceptAnything"):
+            with open(os.path.join(d, f"{rule}.json"), "w") as f:
+                json.dump({"default": [{"type": rule}]}, f)
+            tool = os.path.join(d, f"skopeo-{rule}")
+            with open(tool, "w") as f:
+                f.write(f'#!/bin/sh\nexec {shutil.which("skopeo")} --policy {d}/{rule}.json "$@"\n')
+            os.chmod(tool, 0o755)
+            ri.TOOL["skopeo"] = tool
+            answers[rule] = ri.policy_refusal(f"dir:{d}")
+        ri.TOOL.clear()
+        ri.TOOL.update(kept_tool)
+    check("skopeo's image proxy refuses what the policy refuses", "rejected" in str(answers["reject"]), answers)
+    check("and takes what it accepts", answers["insecureAcceptAnything"] is None, answers)
+else:
+    print(f"skip  the policy asked of the real skopeo (Linux, 1.14 or later; here {version[0]}.{version[1]})")
 
 print(f"{fails} failed")
 sys.exit(1 if fails else 0)

@@ -1,15 +1,15 @@
 import { useMemo, type FC } from "react";
 import { CommandScope, CommandWindow, useCommandRegistry } from "@rouge-kit/commands";
-import { Column, Row, Sidebar, WindowContent, WindowFrame, type SidebarSection, type TableSort } from "@rouge-kit/components";
+import { Column, Row, Sidebar, WindowContent, WindowFrame, type SidebarSection } from "@rouge-kit/components";
 import { download, fileText, house, monitor } from "@rouge-kit/icons";
 import { plural, t } from "@rouge-kit/intl";
 import { tiwi } from "@rouge-kit/style";
-import { FILES_KEYMAP } from "./commands.ts";
+import { FILES_KEYMAP, FILES_MENUS } from "./commands.ts";
 import { FilesTable } from "./filesTable.tsx";
 import { FilesToolbar } from "./filesToolbar.tsx";
-import { folderRows } from "./folderRows.ts";
 import { useFolder } from "./useFolder.ts";
-import { useNavigation } from "./useNavigation.ts";
+import { useListSort } from "./useListSort.ts";
+import { useNavigation, type VisitHandler } from "./useNavigation.ts";
 import { useWindowState } from "./useWindowState.ts";
 import { visibleSelection } from "./windowState.ts";
 
@@ -30,8 +30,11 @@ const FAVORITE_NAMES = Array.from(FAVORITES.keys());
 
 export interface FilesProps {
   readonly isAppWindow?: boolean;
+  readonly initialColumn?: "modified" | "size";
+  readonly width?: number;
   readonly testID: string;
-  readonly onVisit?: (go: (path: string) => void) => void;
+  readonly onVisit?: VisitHandler;
+  readonly onSearch?: () => void;
 }
 
 //
@@ -55,14 +58,13 @@ const SidePane = tiwi(Column)`
 //
 
 export const Files: FC<FilesProps> = props => {
-  const { isAppWindow, testID, onVisit } = props;
-  const registry = useCommandRegistry(FILES_KEYMAP);
+  const { isAppWindow, initialColumn, width = 980, testID, onVisit, onSearch } = props;
+  const registry = useCommandRegistry(FILES_KEYMAP, isAppWindow ? FILES_MENUS : undefined);
   const view = useWindowState();
-  const { state, update } = view;
-  const { path, direction } = state;
-  const { search, canGoBack, canGoForward, hasParent, go, select, openFolder, step, parent, setSearch } =
-    useNavigation(view, onVisit);
-  const sort = useMemo<TableSort>(() => ({ column: "name", direction }), [direction]);
+  const { state } = view;
+  const { path } = state;
+  const { contentKey, search, canGoBack, canGoForward, hasParent, go, select, openFolder, step, parent, setSearch } =
+    useNavigation(view, onVisit, onSearch);
   const { snapshot: home } = useFolder("", FAVORITE_NAMES);
   const { snapshot, preload, byteTitle } = useFolder(path);
   const name = path.split("/").at(-1) ?? "";
@@ -78,13 +80,17 @@ export const Files: FC<FilesProps> = props => {
     }];
   }, [home]);
 
-  const { rows, byName } = useMemo(() => folderRows(snapshot, direction, search), [snapshot, direction, search]);
+  const { sort, changeSort, rows, byName, details, status } = useListSort(view, snapshot, search, initialColumn);
   const shown = visibleSelection(state, byName);
 
   const selectedCount = shown.length;
   const count = rows.length;
   const subtitle = snapshot === undefined ? t`Opening…`
     : snapshot.error ? t`Unavailable`
+    : status === "size" ? t`Sorting by size…`
+    : status === "modified" ? t`Sorting by date…`
+    : status === "stopped" ? t`Sort stopped. Showing name order.`
+    : status === "partial" ? t`Some details unavailable`
     : selectedCount ? t`${plural(selectedCount, { one: "# item selected", other: "# items selected" })}`
     : t`${plural(count, { one: "# item", other: "# items" })}`;
 
@@ -93,7 +99,7 @@ export const Files: FC<FilesProps> = props => {
       <WindowFrame
         title={title}
         isAppWindow={isAppWindow}
-        width={980}
+        width={width}
         height={600}
         toolbar={
           <FilesToolbar
@@ -128,8 +134,12 @@ export const Files: FC<FilesProps> = props => {
             <CommandScope name="table" isFocusScope className="grow">
               <FilesTable
                 path={path}
+                contentKey={contentKey}
                 title={title}
+                snapshot={snapshot}
                 rows={rows}
+                details={details}
+                byName={byName}
                 selected={shown}
                 sort={sort}
                 emptyText={snapshot === undefined ? t`Opening folder…` : snapshot.error ? t`Can’t open this folder`
@@ -141,7 +151,7 @@ export const Files: FC<FilesProps> = props => {
                     preload(path ? `${path}/${keys[0]}` : keys[0]);
                   }
                 }}
-                onSort={next => update({ direction: next.direction })}
+                onSort={changeSort}
                 onOpen={key => openFolder(key, snapshot)}
               />
             </CommandScope>

@@ -66,20 +66,26 @@ pub enum Step {
     Double,
     /// The last doubling, into the material's picture.
     Last,
+    /// A window on its way in, drawn into a picture of its own (entering.rs).
+    Window,
     /// The shrink way's picture.
     Picture,
+    /// A desktop's, while the row moves (row.rs).
+    Card,
     /// The output's own pass.
     Frame,
     /// The whole pass in one query (`Mode::One`).
     One,
 }
 
-const STEPS: [(Step, &str); 7] = [
+const STEPS: [(Step, &str); 9] = [
     (Step::Behind, "behind"),
     (Step::Halve, "halve"),
     (Step::Double, "double"),
     (Step::Last, "last"),
+    (Step::Window, "window"),
     (Step::Picture, "picture"),
+    (Step::Card, "card"),
     (Step::Frame, "frame"),
     (Step::One, "one"),
 ];
@@ -208,7 +214,7 @@ impl Traces {
 /// What `calls` keeps from one pass to the next, as a material's blur does.
 #[derive(Default)]
 pub struct Load {
-    pub chain: Option<(smithay::utils::Size<i32, smithay::utils::Physical>, Vec<smithay::backend::renderer::gles::GlesTexture>)>,
+    pub chain: crate::blur::Sets<Vec<smithay::backend::renderer::gles::GlesTexture>>,
     pub picture: Option<smithay::backend::renderer::gles::GlesTexture>,
 }
 
@@ -231,13 +237,13 @@ impl Series {
         self.0.push_back(v);
     }
 
-    /// null with no reading: the median, the 90th and 99th of a hundred, the largest, and how many.
+    /// null with no reading: the median, the 90th, 95th and 99th of a hundred, the largest, and how many.
     fn report(&self) -> serde_json::Value {
         let mut v: Vec<f64> = self.0.iter().copied().collect();
         v.sort_by(f64::total_cmp);
         let Some(&max) = v.last() else { return serde_json::Value::Null };
         let at = |p: usize| v[(v.len() * p).div_ceil(100).max(1) - 1];
-        serde_json::json!({"median": at(50), "p90": at(90), "p99": at(99), "max": max, "n": v.len()})
+        serde_json::json!({"median": at(50), "p90": at(90), "p95": at(95), "p99": at(99), "max": max, "n": v.len()})
     }
 }
 

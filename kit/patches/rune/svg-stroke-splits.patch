@@ -1,0 +1,97 @@
+Subject: [PATCH] svg: a stroke splits its curves a bounded number of times
+
+PathStroker counts the splits of a stroke's curves: 4,096, and 64 more for each verb of the path.
+A stroke that would need more is not made, and stroke says so by its result. Curves on a surface
+take tens of splits each, so ordinary strokes do not change.
+---
+ changelog/unreleased/2026-12-27-svg-stroke-splits.md |  1 +
+ crates/rune-svg/src/path_stroke/stroker.rs           | 10 ++++++++++
+ crates/rune-svg/src/path_stroke/stroker/curves.rs    | 12 ++++++++++++
+ 3 files changed, 23 insertions(+)
+
+diff --git a/changelog/unreleased/2026-12-27-svg-stroke-splits.md b/changelog/unreleased/2026-12-27-svg-stroke-splits.md
+new file mode 100644
+index 000000000..de4c1601d
+--- /dev/null
++++ b/changelog/unreleased/2026-12-27-svg-stroke-splits.md
+@@ -0,0 +1 @@
++- **A stroke's curves are split a bounded number of times.** The room grows with the path, far past what shapes on a surface take; a stroke that needs more is not drawn.
+diff --git a/crates/rune-svg/src/path_stroke/stroker.rs b/crates/rune-svg/src/path_stroke/stroker.rs
+index cbf163075..53965c5c6 100644
+--- a/crates/rune-svg/src/path_stroke/stroker.rs
++++ b/crates/rune-svg/src/path_stroke/stroker.rs
+@@ -123,6 +123,8 @@ pub struct PathStroker {
+     pub(super) recursion_depth: i32,
+     pub(super) found_tangents: bool,
+     join_completed: bool,
++    /// The curve splits this stroke may still make.
++    pub(super) splits_left: usize,
+ }
+ 
+ impl Default for PathStroker {
+@@ -159,6 +161,7 @@ impl PathStroker {
+             recursion_depth: 0,
+             found_tangents: false,
+             join_completed: false,
++            splits_left: 0,
+         }
+     }
+ 
+@@ -273,6 +276,9 @@ impl PathStroker {
+         self.recursion_depth = 0;
+         self.found_tangents = false;
+         self.join_completed = false;
++        // Far past what curves on a surface take (tens each): room by the path's length.
++        // One more than may be used: none left at the end means the limit was passed.
++        self.splits_left = path.verbs.len().saturating_mul(64).saturating_add(4097);
+ 
+         let mut iter = path.segments();
+         iter.set_auto_close(true);
+@@ -299,6 +305,10 @@ impl PathStroker {
+         }
+ 
+         self.finish_contour(false);
++        if self.splits_left == 0 {
++            out.clear();
++            return false;
++        }
+         self.outer.finish_into(out)
+     }
+ 
+diff --git a/crates/rune-svg/src/path_stroke/stroker/curves.rs b/crates/rune-svg/src/path_stroke/stroker/curves.rs
+index 15f8c874c..830fdae87 100644
+--- a/crates/rune-svg/src/path_stroke/stroker/curves.rs
++++ b/crates/rune-svg/src/path_stroke/stroker/curves.rs
+@@ -248,6 +248,10 @@ impl PathStroker {
+             return false;
+         }
+ 
++        if self.splits_left == 0 {
++            return false;
++        }
++        self.splits_left -= 1;
+         self.recursion_depth += 1;
+         if self.recursion_depth > RECURSIVE_LIMITS[QUAD_RECURSIVE_LIMIT] {
+             self.add_degenerate_line(quad_points);
+@@ -307,6 +311,10 @@ impl PathStroker {
+             return false;
+         }
+ 
++        if self.splits_left == 0 {
++            return false;
++        }
++        self.splits_left -= 1;
+         self.recursion_depth += 1;
+         if self.recursion_depth > RECURSIVE_LIMITS[CONIC_RECURSIVE_LIMIT] {
+             self.add_degenerate_line(quad_points);
+@@ -379,6 +387,10 @@ impl PathStroker {
+             return false;
+         }
+ 
++        if self.splits_left == 0 {
++            return false;
++        }
++        self.splits_left -= 1;
+         self.recursion_depth += 1;
+         if self.recursion_depth > RECURSIVE_LIMITS[self.found_tangents as usize] {
+             self.add_degenerate_line(quad_points);

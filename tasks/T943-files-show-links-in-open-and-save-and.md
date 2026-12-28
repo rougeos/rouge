@@ -5,7 +5,7 @@ status: in-progress
 owner: Files dialogs agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-23T23:18Z
+updated: 2026-12-27T00:14Z
 blocked: Waiting for the T659 chooser design and the real window check with T935 and T941.
 parent: T659
 ---
@@ -122,3 +122,7 @@ Files currently knows that a row is a link. The row alone does not say what it p
 - 2026-12-23T22:49Z On main at 1e4a7a1d2 the controller disables file links and checks the destination again on entry. Reviewed the 61-case native trials, including loops and missing files, and the navigation test in unit job 158994356154. Back and Forward preserve the draft. Keep visible location, actual Table interaction and review in T659 outstanding.
 - 2026-12-23T23:18Z The controller in 1e4a7a1d2 passed both Linux targets in 51450202634. Compared all 442 passing Files tests and 65 Home and lifetime cases on each architecture. The real window still needs to show the destination while keeping the Save draft.
 - 2026-12-23T23:18Z blocked: Waiting for the T659 chooser design and the real window check with T935 and T941.
+- 2026-12-26T23:34Z The T1842 replay found a chooser fault independent of the launch change. One refresh could use up the wait before lookup. A second refresh just before the result then left a valid link disabled. The private correction waits at each check and rejects a changed listing.
+- 2026-12-26T23:54Z In T1851 both dialogs used a separate lookup at activation. With the T1846 fix the folder opened after two unchanged refreshes. A changed answer cleared the old choice. A later redirect left the chooser in the folder it had just checked. Save kept the edited name.
+  - The real chooser window, native lookup and grant still need an installed check after design review.
+- 2026-12-27T00:14Z T1860 confirmed the existing Save controller discards an earlier Replace approval when the person changes only the spelling of Café. The 30 simulated dialogs covered changes during lookup, a pending final check and a delayed folder update. The native chooser still needs checking.

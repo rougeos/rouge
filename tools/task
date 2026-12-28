@@ -23,7 +23,9 @@ try:
 except ImportError:  # not on a POSIX system: fall back to exclusive creation only
     fcntl = None
 
-FIELDS = ["id", "title", "status", "owner", "area", "created", "updated", "blocked", "waiting", "parent", "preview"]
+FIELDS = ["id", "title", "status", "owner", "area", "created", "updated", "blocked", "waiting", "parent", "preview",
+          # last, so that a copy of this tool from before the field still writes the others in order
+          "priority"]
 REQUIRED = ["id", "title", "status", "owner", "area", "created", "updated"]
 STATUSES = ["queued", "in-progress", "done"]
 SECTIONS = ["Goal", "Choice", "Answer", "Thread", "Done when", "Log", "Result"]
@@ -35,6 +37,8 @@ AREAS_FILE = "areas.md"
 AREA_LINE_RE = re.compile(r"^- ([a-z0-9][a-z0-9-]*): ([^;]+?); coordinator: (.+?)\s*$")
 AREA_RE = re.compile(r"^[a-z0-9][a-z0-9-]*$")
 DONE_BY = ("orchestrator", "coordinator")
+PRIORITY = "high"
+PRIORITY_BY = "lead-coordinator"
 OPTION_RE = re.compile(r"^(\d+)\. (.+)$")
 LEAN_RE = re.compile(r"^Lean: (\d+)$")
 ANSWER_RE = re.compile(r"^- (\S+) (?:option (\d+): (.+)|wrote: (.+))$")
@@ -43,9 +47,13 @@ ANSWER_RE = re.compile(r"^- (\S+) (?:option (\d+): (.+)|wrote: (.+))$")
 THREAD_RE = re.compile(r"^- (\S+) (owner|agent)(?:, (state|iteration (\d+)))?: (\S.*)$")
 # The 'preview' field: what the Tasks app's button opens (specs/14-task-board.md, "Previews").
 #   canvas <branch>: <entry title>[; <entry title>...]   the focused canvas, from the branch's worktree
+#   web <branch>: <route>                                 the website, run from the branch's worktree
 #   page <short name>                                     a web page; its address is kept off the file
 PREVIEW_CANVAS_RE = re.compile(r"^canvas ([A-Za-z0-9][A-Za-z0-9._/-]*): (\S.*)$")
+PREVIEW_WEB_RE = re.compile(r"^web ([A-Za-z0-9][A-Za-z0-9._/-]*): (.*)\Z")
 PREVIEW_PAGE_RE = re.compile(r"^page (\S.*)$")
+# A web preview's route: a path and nothing else, since a program takes it as it is.
+ROUTE_RE = re.compile(r"/[A-Za-z0-9._~/-]*")
 BRANCH_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._/-]*$")
 
 NAME_RE = re.compile(r"^T(\d+)(?:-[A-Za-z0-9][A-Za-z0-9-]*)?\.md$")
@@ -99,6 +107,12 @@ def is_waiting(t):
     if t.get("waiting") == OWNER:
         return True
     return bool(t.get("blocked")) and (t.get("owner") or "").strip().lower() == OWNER
+
+
+def is_priority(t):
+    """Whether a task is on the critical path, so it is listed first. A done task keeps the field as
+    history and is listed with the others."""
+    return t.get("priority") == PRIORITY and t.get("status") != "done"
 
 
 # ---------------------------------------------------------------- time
@@ -1149,6 +1163,34 @@ def cmd_assign(folder, args):
     return 0
 
 
+def cmd_priority(folder, args):
+    if args.by != PRIORITY_BY:
+        raise TaskError(
+            f"only the lead coordinator sets or clears priority; ask {PRIORITY_BY} over agentcom. "
+            f"The lead coordinator adds --by {PRIORITY_BY}"
+        )
+    said = []
+
+    def change(t):
+        tid = t.get("id") or t.name
+        if args.clear:
+            if t.get("priority") is None:
+                said.append(f"{tid} has no priority; nothing written")
+                return False
+            t.remove("priority")
+            said.append(f"{tid} priority cleared")
+        else:
+            if t.get("priority") == PRIORITY:
+                said.append(f"{tid} already has priority; nothing written")
+                return False
+            t.set("priority", PRIORITY)
+            said.append(f"{tid} priority {PRIORITY}")
+        t.append_to_section("Log", [log_line(f"priority: {'cleared' if args.clear else PRIORITY}")])
+    update(folder, args.id, change)
+    print(said[0])
+    return 0
+
+
 def cmd_answer(folder, args):
     if args.option is None and args.text is None:
         raise TaskError("give --option N, --text TEXT, or both")
@@ -1188,22 +1230,39 @@ def cmd_answer(folder, args):
 # ---------------------------------------------------------------- previews
 
 
+def is_branch_name(branch):
+    """Of one that BRANCH_RE's characters make."""
+    return not (".." in branch or branch.endswith((".lock", "/", ".")) or "//" in branch)
+
+
+def is_route(route):
+    return bool(ROUTE_RE.fullmatch(route)) and ".." not in route and "//" not in route
+
+
 def preview_parts(value):
-    """The 'preview' field as ('canvas', branch, [titles]) or ('page', name, []), or a problem
-    as a string."""
+    """The 'preview' field as ('canvas', branch, [titles]), ('web', branch, route) or
+    ('page', name, []), or a problem as a string."""
     m = PREVIEW_CANVAS_RE.match(value or "")
     if m:
         branch = m.group(1)
-        if ".." in branch or branch.endswith((".lock", "/", ".")) or "//" in branch:
+        if not is_branch_name(branch):
             return f"preview: {branch!r} is not a branch's name"
         titles = [t.strip() for t in m.group(2).split(";")]
         if not all(titles):
             return "preview: an entry's title is empty"
         return ("canvas", branch, titles)
+    m = PREVIEW_WEB_RE.match(value or "")
+    if m:
+        branch, route = m.groups()
+        if not is_branch_name(branch):
+            return f"preview: {branch!r} is not a branch's name"
+        if not is_route(route):
+            return f"preview: {route!r} is not a route"
+        return ("web", branch, route)
     m = PREVIEW_PAGE_RE.match(value or "")
     if m:
         return ("page", m.group(1).strip(), [])
-    return f"preview {value!r} is not 'canvas <branch>: <entry title>' or 'page <name>'"
+    return f"preview {value!r} is not 'canvas <branch>: <entry title>', 'web <branch>: <route>' or 'page <name>'"
 
 
 def preview_store(folder):
@@ -1263,7 +1322,7 @@ def cmd_preview(folder, args):
         # For the preview script: the task's target as JSON (a page with its address, from the
         # untracked store), or an error when it has none.
         import json
-        if args.branch or args.page or args.clear or args.entry or args.url:
+        if args.branch or args.page or args.clear or args.entry or args.url or args.route is not None:
             raise TaskError("--print takes no other option")
         t = read_task(find_task(folder, args.id))
         value = t.get("preview")
@@ -1275,6 +1334,8 @@ def cmd_preview(folder, args):
         out = {"id": t.get("id"), "title": t.get("title"), "kind": parts[0]}
         if parts[0] == "canvas":
             out.update(branch=parts[1], entries=parts[2])
+        elif parts[0] == "web":
+            out.update(branch=parts[1], route=parts[2])
         else:
             url = read_store(preview_store(folder)).get(t.get("id"), {}).get("url")
             out.update(name=parts[1], url=check_url(url) if url else None)
@@ -1282,7 +1343,9 @@ def cmd_preview(folder, args):
         return 0
     kinds = sum(bool(x) for x in (args.branch, args.page, args.clear))
     if kinds != 1:
-        raise TaskError("give --branch with --entry (a canvas), --page with --url (a web page), or --clear")
+        raise TaskError("give --branch with --entry (a canvas) or --route (the website), --page with --url (a web page), or --clear")
+    if args.route is not None and not args.branch:
+        raise TaskError("--route goes with --branch")
     tid_path = find_task(folder, args.id)
     tid = os.path.basename(tid_path).split("-")[0].removesuffix(".md")
     store = preview_store(folder)
@@ -1300,11 +1363,18 @@ def cmd_preview(folder, args):
     if args.branch:
         if args.url:
             raise TaskError("--url goes with --page")
-        if not BRANCH_RE.match(args.branch) or preview_parts(f"canvas {args.branch}: x")[0] != "canvas":
+        if not BRANCH_RE.fullmatch(args.branch) or not is_branch_name(args.branch):
             raise TaskError(f"--branch {args.branch!r} is not a branch's name")
+    if args.branch and args.route is not None:
+        if args.entry:
+            raise TaskError("--entry (a canvas) and --route (the website) do not go together")
+        if not is_route(args.route):
+            raise TaskError(f"--route {args.route!r} is not a route: one '/', then letters, digits and . _ ~ / - only, with no '..' or '//'")
+        value = f"web {args.branch}: {args.route}"
+    elif args.branch:
         titles = [one_line(e, "an --entry") for e in (args.entry or [])]
         if not titles:
-            raise TaskError("--branch needs at least one --entry (an entry's title, or Group/Title)")
+            raise TaskError("--branch needs at least one --entry (an entry's title, or Group/Title) or a --route")
         if any(";" in e for e in titles):
             raise TaskError("an entry's title may not hold ';' (it separates the titles)")
         value = f"canvas {args.branch}: " + "; ".join(titles)
@@ -1544,13 +1614,14 @@ def cmd_thread(folder, args):
         time.sleep(1.0)
 
 
-def last_log(t):
-    """(time, text) of the task's last log line, or ('', '')."""
+def last_log(t, is_work_only=False):
+    """(time, text) of the task's last log line, or ('', ''). With is_work_only, the lines of the
+    priority flag are passed over: they are not work on the task."""
     lines, start, end = t.section("Log")
     if start is not None:
         for i in range(end - 1, start, -1):
             m = re.match(r"^- (\S+) (.*?)\s*$", lines[i])
-            if m:
+            if m and not (is_work_only and m.group(2).startswith("priority:")):
                 return m.group(1), m.group(2)
     return "", ""
 
@@ -1563,19 +1634,23 @@ def needs_coordinator(t):
         return None
     if (t.get("owner") or "").strip().lower() == UNASSIGNED:
         return "new"
-    if last_log(t)[1].startswith("answered:"):
+    if last_log(t, is_work_only=True)[1].startswith("answered:"):
         return "answered"
     return None
 
 
-def refresh_cache(folder, cache):
+def refresh_cache(folder, cache, only=None, *, drop_done_body=False):
     """Brings `cache` up to date with the folder. It maps a file name to (its stat, the task read
     from it): a file is read again only when its size or time changed, and one that cannot be read
-    (caught while being written, or broken) keeps what was read of it before. Returns False when a
-    file could not be read, so the caller looks again soon."""
+    (caught while being written, or broken) keeps what was read of it before. `only` is the task
+    numbers to read, or None for the whole board: a process that follows one task for hours need
+    not hold the other thousands (T1880). Returns False when a file could not be read, so the
+    caller looks again soon."""
     ok = True
     seen = set()
-    for _, name in task_files(folder):
+    for num, name in task_files(folder):
+        if only is not None and num not in only:
+            continue
         seen.add(name)
         path = os.path.join(folder, name)
         try:
@@ -1587,7 +1662,12 @@ def refresh_cache(folder, cache):
         if old and old[0] == key:
             continue
         try:
-            cache[name] = (key, read_task(path))
+            task = read_task(path)
+            # listen_events uses just the fields of a finished task. Reopening
+            # changes the file, so the next read brings its whole body back.
+            if drop_done_body and task.get("status") == "done":
+                task.body = ""
+            cache[name] = (key, task)
         except (TaskError, OSError):
             # Read again a second later; a file still unreadable then, and unchanged, is broken
             # (validate says why) and is not read again until it changes.
@@ -1616,7 +1696,7 @@ def scan_needs(folder, area, cache):
             continue
         why = needs_coordinator(t)
         if why:
-            mark = f"answered {last_log(t)[0]}" if why == "answered" else "new"
+            mark = f"answered {last_log(t, is_work_only=True)[0]}" if why == "answered" else "new"
             needs[t.get("id") or name] = (why, mark, t.get("title") or "")
     return needs, ok
 
@@ -1694,7 +1774,8 @@ def cmd_inbox(folder, areas=None, as_json=False):
         print(json.dumps(rows, indent=1))
         return 0
     for r in rows:
-        print(f"{r['id']}  {r['area']}  {r['since']}  {r['title']}" + (f": {r['question']}" if r["question"] else ""))
+        mark = "(priority) " if r["priority"] else ""
+        print(f"{r['id']}  {r['area']}  {r['since']}  {mark}{r['title']}" + (f": {r['question']}" if r["question"] else ""))
     return 0
 
 
@@ -1706,7 +1787,7 @@ def cmd_inbox_command(folder, args):
 def cmd_list(folder, args):
     if args.waiting:
         return cmd_inbox(folder)
-    rows = []
+    first, rows = [], []
     for _, name in task_files(folder):
         path = os.path.join(folder, name)
         try:
@@ -1717,8 +1798,14 @@ def cmd_list(folder, args):
         if args.status and t.get("status") != args.status:
             continue
         mark = " (blocked)" if t.get("blocked") else ""
-        rows.append((t.get("id") or "?", (t.get("status") or "?") + mark, t.get("owner") or "",
-                     t.get("area") or "", t.get("updated") or "", t.get("title") or ""))
+        title = t.get("title") or ""
+        if is_priority(t):
+            to, title = first, f"(priority) {title}"
+        else:
+            to = rows
+        to.append((t.get("id") or "?", (t.get("status") or "?") + mark, t.get("owner") or "",
+                   t.get("area") or "", t.get("updated") or "", title))
+    rows = first + rows
     if not rows:
         return 0
     widths = [max(len(r[i]) for r in rows) for i in range(5)]
@@ -1772,7 +1859,7 @@ def is_coordinators(owner):
 def last_activity(t):
     """The time of the task's last sign of work: its last log entry or the agent's last entry in
     its thread, whichever is later; else its `updated` field."""
-    found = [last_log(t)[0]] + [e[0] for e in thread_entries(t) if e[1] == "agent"][-1:]
+    found = [last_log(t, is_work_only=True)[0]] + [e[0] for e in thread_entries(t) if e[1] == "agent"][-1:]
     found = [s for s in found if stamp_time(s)]
     return max(found) if found else (t.get("updated") or "")
 
@@ -1920,8 +2007,9 @@ def inbox_rows(folder, areas=None):
             "options": [choice[1][n] for n in sorted(choice[1])] if good else [],
             "lean": choice[2] if good else None,
             "round": bool(thread_entries(t)),
+            "priority": PRIORITY if is_priority(t) else None,
         })
-    rows.sort(key=lambda r: (r["since"], r["id"]))
+    rows.sort(key=lambda r: (r["priority"] is None, r["since"], r["id"]))
     return rows
 
 
@@ -2402,6 +2490,7 @@ def cmd_listen(folder, args):
 
     deadline = None if args.timeout is None else time.monotonic() + args.timeout
     cache = {}
+    only = None if areas else {normalize_id(tid) for tid in task_ids}
     key, ok, last_pass = None, True, 0.0
 
     def folder_key():
@@ -2425,7 +2514,7 @@ def cmd_listen(folder, args):
                     # read differs from it, and is read at the next pass.
                     key = now_key
                     try:
-                        ok = refresh_cache(folder, cache)
+                        ok = refresh_cache(folder, cache, only, drop_done_body=True)
                     except OSError:
                         ok = False
                 last_pass = time.monotonic()
@@ -2527,6 +2616,9 @@ def validate_task(folder, name, ids, areas=None):
     waiting = t.get("waiting")
     if waiting is not None and waiting != OWNER:
         problems.append(f"waiting {waiting!r} is not '{OWNER}'")
+    priority = t.get("priority")
+    if priority is not None and priority != PRIORITY:
+        problems.append(f"priority {priority!r} is not '{PRIORITY}' (remove the field when it is normal)")
     parent = t.get("parent")
     if parent:
         if not ID_RE.match(parent):
@@ -2743,6 +2835,11 @@ def main(argv=None):
     s.add_argument("result", nargs="?")
     s.add_argument("--by", default="")
 
+    s = sub.add_parser("priority", help="mark a task as critical, so it is listed first (the lead coordinator only)")
+    s.add_argument("id")
+    s.add_argument("--clear", action="store_true", help="make it normal again")
+    s.add_argument("--by", default="")
+
     for name in ("ask", "choose"):
         s = sub.add_parser(name, help="ask the owner: a question, or a choice with --option; puts the task in the inbox")
         s.add_argument("id")
@@ -2773,14 +2870,16 @@ def main(argv=None):
     g.add_argument("--item", nargs=2, metavar=("N", "TEXT"),
                    help="an open item of 'Done when', counted from 1 as `check` counts; further lines become items under it")
 
-    s = sub.add_parser("preview", help="what the Tasks app's button opens: a canvas entry from a branch, or a web page",
+    s = sub.add_parser("preview", help="what the Tasks app's button opens: a canvas entry or the website from a branch, or a web page",
                        description="Sets the task's preview (specs/14-task-board.md, 'Previews'). The Tasks app shows a button that opens it. "
                                    "A canvas preview is the focused canvas: only the named entries, run from the branch's worktree on this "
-                                   "machine, with hot reload and the task's thread beside them. A page is opened in the browser; its address "
+                                   "machine, with hot reload and the task's thread beside them. A web preview is the website of the "
+                                   "branch at a route (web/dev/preview-mac). A page is opened in the browser; its address "
                                    "is kept in build/preview/targets.json of the main checkout, never in the task file.")
     s.add_argument("id")
-    s.add_argument("--branch", help="the work branch whose worktree runs the canvas (kit/<name>)")
+    s.add_argument("--branch", help="the work branch whose worktree runs the canvas or the website")
     s.add_argument("--entry", action="append", metavar="TITLE", help="an entry's title, or Group/Title (repeat for several)")
+    s.add_argument("--route", help="the website's page to open, such as / or /docs (with --branch, instead of --entry)")
     s.add_argument("--page", metavar="NAME", help="a web page: a short name shown on the button")
     s.add_argument("--url", help="the page's https address (kept off the task file)")
     s.add_argument("--clear", action="store_true", help="remove the preview")
@@ -2818,7 +2917,7 @@ def main(argv=None):
     s.add_argument("--json", action="store_true", help="one JSON object a line per event")
     s.add_argument("--who", action="store_true", help="list the listeners: name, what each listens to, and whether it is alive")
 
-    s = sub.add_parser("inbox", help="what waits on the owner, oldest first")
+    s = sub.add_parser("inbox", help="what waits on the owner: priority tasks first, then oldest first")
     s.add_argument("--area", action="append", metavar="A", help="only this area (repeat)")
     s.add_argument("--json", action="store_true")
 
@@ -2855,7 +2954,7 @@ def main(argv=None):
         p.error(f"thread {args.action}: " + ("give the text" if args.text is None else "takes no text"))
     commands = {
         "new": cmd_new, "start": cmd_start, "log": cmd_log, "block": cmd_block,
-        "unblock": cmd_unblock, "check": cmd_check, "done": cmd_done, "list": cmd_list,
+        "unblock": cmd_unblock, "check": cmd_check, "done": cmd_done, "list": cmd_list, "priority": cmd_priority,
         "path": cmd_path, "show": cmd_show, "validate": cmd_validate,
         "ask": cmd_ask, "choose": cmd_ask, "answer": cmd_answer, "assign": cmd_assign, "watch": cmd_watch,
         "reflow": cmd_reflow, "reword": cmd_reword, "preview": cmd_preview, "thread": cmd_thread,

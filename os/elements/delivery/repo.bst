@@ -17,6 +17,7 @@
 # Written by the image's own Flatpak. The commits' time is fixed, so that the
 # same files give the same commits; publishing commits them again with the
 # time of the publication.
+# License texts: none. It enters no image (a test of the delivery).
 kind: manual
 
 build-depends:

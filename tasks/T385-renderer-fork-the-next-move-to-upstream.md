@@ -5,7 +5,7 @@ status: in-progress
 owner: kit coordinator (queued, not started)
 area: kit
 created: 2026-12-22
-updated: 2026-12-25T07:35Z
+updated: 2026-12-27T04:26Z
 blocked: Starts on 4 January 2027, as the owner chose. A security repair of upstream's before that is taken alone, at once.
 ---
 
@@ -73,3 +73,8 @@ Lean: 1
 - 2026-12-25T07:35Z blocked: Starts on 4 January 2027, as the owner chose. A security repair of upstream's before that is taken alone, at once.
 - 2026-12-25T07:35Z answered: option 1 (In January as planned, 4 to 18 January; security repairs at once); At some point we'll probably fork and do our own thing, optimized for our own needs. For for now I think it still makes sense to track their work. We'll rebase in Jan then. (Said in the chat with the Kit coordinator, 2026-12-24, who wrote it down here.)
 - 2026-12-25T07:35Z blocked: Starts on 4 January 2027, as the owner chose. A security repair of upstream's before that is taken alone, at once.
+- 2026-12-27T04:26Z The owner asked in the chat, 2026-12-27: "How has rune moved these past few days? Evaluate whether it's time for a new rebase."
+  - Read again: upstream's main line has not moved since the reading of the 24th. Its head is still fe9b5cfd5 of 2026-12-23, 23:24 UTC.
+  - What grew is its list of faults: 301 new reports and 112 proposed repairs since then, none merged. 168 of the reports come from one account.
+  - One report (#12344) measures the new tree 23 to 40 % slower when switching between long lists. That is one user's measurement; we have not repeated it.
+  - Answer: not now. The window of 4 to 18 January stays, and only once the backlog is merged and has been quiet for some days. T1950 looks for the few reports that touch code we run today.

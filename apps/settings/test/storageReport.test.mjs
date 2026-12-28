@@ -55,13 +55,51 @@ test("divide only the account even if the disk has assigned every byte", () => {
 });
 
 test("rank by allocated size, retaining sparse files and repeated names without summing shared blocks", () => {
-  const { files } = storageReport(report);
+  const { files, fileCoverage } = storageReport(report);
+  assert.deepEqual(fileCoverage, { kind: "whole" });
   assert.deepEqual(files.map(row => row.bytes / GB), [31, 28, 14, 9, 7, 3]);
   assert.equal(files[1].logicalSize, 120 * GB);
   assert.equal(files[0].name, files[2].name);
   assert.notEqual(files[0].id, files[2].id);
   const shared = report.files.map(file => ({ ...file, bytes: 80 * GB }));
   assert.equal(storageReport({ ...report, files: shared }).account.files, 170 * GB);
+});
+
+test("file coverage distinguishes an empty reading from partial, unavailable and rejected rows", () => {
+  for (const [files, expected] of [
+    [[], { kind: "whole" }],
+    [whole([]), { kind: "whole" }],
+    [partial([]), { kind: "partial", reason: "interrupted" }],
+    [unavailable, unavailable],
+    [undefined, { kind: "unavailable", reason: "not-known" }],
+    [whole([{ ...report.files[0], bytes: -1 }]), { kind: "partial", reason: "invalid-rows" }],
+  ]) {
+    const result = storageReport({ ...report, files });
+    assert.deepEqual(result.files, []);
+    assert.deepEqual(result.fileCoverage, expected);
+    assert.equal(result.account.files, account.files);
+  }
+});
+
+test("file coverage excludes every ambiguous ID before validating sizes and keeps the other references", () => {
+  const [large, duplicate, sparse, sameName, repeated] = report.files;
+  const zero = { ...large, id: "zero", bytes: 0, logicalSize: 0 };
+  const rows = [
+    sameName, duplicate, zero, repeated, sparse, { ...duplicate, bytes: -1 }, large, repeated,
+    { ...large, id: "oversize", bytes: account.capacity }, { ...large, id: "invalid", logicalSize: 0.5 },
+  ];
+  const baseline = storageReport(report);
+  for (const [files, reason] of [
+    [rows, "invalid-rows"], [whole(rows.toReversed()), "invalid-rows"], [partial(rows), "interrupted"],
+  ]) {
+    const input = { ...report, files };
+    const before = structuredClone(input);
+    const result = storageReport(input);
+    assert.deepEqual(result.files, [large, sparse, sameName, zero]);
+    for (const row of result.files) assert.ok(rows.includes(row));
+    assert.deepEqual(result, { ...baseline, files: result.files, fileCoverage: { kind: "partial", reason } });
+    assert.deepEqual(input, before);
+  }
 });
 
 test("show only supplied account totals and reject contradictory or duplicate accounts", () => {

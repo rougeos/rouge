@@ -106,10 +106,10 @@
 use std::cell::{Cell, RefCell};
 
 use smithay::{
-    desktop::{PopupKeyboardGrab, PopupKind, PopupManager, PopupPointerGrab, Window, layer_map_for_output},
+    desktop::{PopupKind, PopupManager, Window, layer_map_for_output},
     input::pointer::CursorImageStatus,
     output::{Mode, Output, Scale},
-    reexports::wayland_server::protocol::wl_surface::WlSurface,
+    reexports::wayland_server::{Resource, protocol::wl_surface::WlSurface},
     utils::{Logical, Point, Rectangle, Size},
     wayland::{
         compositor::{SurfaceData, get_parent, send_surface_state, with_states},
@@ -456,7 +456,7 @@ pub fn whole(scale: f64) -> i32 {
 fn each_surface(c: &Comp, mut f: impl FnMut(&WlSurface, &SurfaceData, f64)) {
     // Smithay's `with_surfaces` of a window and of a layer surface walks
     // its subsurfaces and its popups.
-    for w in c.space.elements().chain(c.unmapped.iter()) {
+    for w in c.windows().chain(c.unmapped.iter()) {
         let drawn = c.draw_scale(c.window_screen(w)) * crate::app_scale::of_window(w);
         w.with_surfaces(|s, d| f(s, d, drawn));
     }
@@ -470,6 +470,12 @@ fn each_surface(c: &Comp, mut f: impl FnMut(&WlSurface, &SurfaceData, f64)) {
     if let Some(l) = c.launcher.kept() {
         let drawn = c.draw_scale(c.main_screen());
         l.with_surfaces(|s, d| f(s, d, drawn));
+    }
+    // The locked screen's, drawn in the output's own pixels as the cover is (lock_program.rs).
+    for screen in c.screens.ids() {
+        for l in c.lock_program.on(&c.screens[screen].output) {
+            l.with_surfaces(|s, d| f(s, d, c.scale(screen)));
+        }
     }
     if let CursorImageStatus::Surface(s) = &c.cursor_status {
         let own = c.scale(c.pointer_screen());
@@ -581,11 +587,15 @@ impl Comp {
     /// The scale a surface is drawn at: the cursor's (its surface and its
     /// subsurfaces), in the output's pass, at the output's scale; any other
     /// at `draw_scale` (in the shrink way, the whole number the picture is
-    /// composed at), times its app's factor (app_scale.rs). 9 of the outside reading of T352. The surface's
+    /// composed at), times its app's factor (app_scale.rs). The locked screen's
+    /// are the output's too (lock_program.rs). 9 of the outside reading of T352. The surface's
     /// parents are walked up to `CURSOR_NODES` (a deeper one is no cursor
     /// that is drawn: `render::cursor_surface_ok`).
     pub fn scale_for(&self, surface: &WlSurface) -> f64 {
         let screen = self.surface_screen(surface);
+        if surface.client().is_some_and(|c| crate::shell::draws_lock(&c)) {
+            return self.scale(screen);
+        }
         if let CursorImageStatus::Surface(c) = &self.cursor_status {
             let mut s = surface.clone();
             for _ in 0..=crate::render::CURSOR_NODES {
@@ -654,10 +664,10 @@ impl Comp {
         let under = self.screen_at(at);
         let corner = self.output_rect(under).loc;
         // Whose each window is, while every screen is where it was.
-        let windows_on: Vec<(Window, ScreenId)> = self.space.elements().map(|w| (w.clone(), self.window_screen(w))).collect();
+        let windows_on: Vec<(Window, ScreenId)> = self.windows().map(|w| (w.clone(), self.window_screen(w))).collect();
         let before = self.usable_rect(screen);
         // Which windows nobody has moved or resized since they were placed.
-        let placed: Vec<(Window, bool)> = self.space.elements().filter(|w| self.window_screen(w) == screen).map(|w| (w.clone(), crate::state::untouched(w))).collect();
+        let placed: Vec<(Window, bool)> = self.windows().filter(|w| self.window_screen(w) == screen).map(|w| (w.clone(), crate::state::untouched(w))).collect();
 
         self.screens[screen].output.change_current_state(mode, None, Some(Scale::Fractional(new)), None);
         self.line_up_screens(&windows_on);
@@ -698,8 +708,9 @@ impl Comp {
         // maximized and fullscreen windows fitted to it (one configure each,
         // bounds included).
         self.launcher_lay();
+        self.lock_program_lay();
         layer_map_for_output(&self.screens[screen].output).arrange();
-        let windows: Vec<Window> = self.space.elements().chain(self.unmapped.iter()).cloned().collect();
+        let windows: Vec<Window> = self.windows().chain(self.unmapped.iter()).cloned().collect();
         for w in &windows {
             self.tell_room(w, Size::default());
         }
@@ -719,32 +730,25 @@ impl Comp {
     /// Before the windows of `screen` move: a move or a resize held by the pointer ends (the app
     /// is told it resizes no more), and the menus on it close. A drag of something goes on.
     pub(crate) fn end_under_way(&mut self, screen: ScreenId, why: &str, now: smithay::backend::input::InputTime) {
+        self.end_menus_on(screen, why);
         // A move or resize counts from where the pointer and the window were in points.
         let pointer = self.seat.get_pointer().unwrap();
-        let keyboard = self.seat.get_keyboard().unwrap();
-        let menu = keyboard.with_grab(|_, g| g.is::<PopupKeyboardGrab<Comp>>()).unwrap_or(false);
-        let held = pointer
-            .with_grab(|_, g| g.is::<crate::grabs::MoveGrab>() || g.is::<crate::grabs::ResizeGrab>() || g.is::<PopupPointerGrab<Comp>>())
-            .unwrap_or(false);
-        if held {
+        if pointer.with_grab(|_, g| g.is::<crate::grabs::MoveGrab>() || g.is::<crate::grabs::ResizeGrab>()).unwrap_or(false) {
             pointer.unset_grab(self, smithay::utils::SERIAL_COUNTER.next_serial(), now);
         }
-        // Popups are dismissed: their place was chosen at the old size. A
-        // popup grab ends here, not when the client answers popup_done
-        // (B2): the keyboard goes back to the popup's window. (The pointer
-        // grab's end may have put it on the root already, also on a bar that
-        // never takes it.)
+    }
+
+    /// The menus and the other popups on `screen` close. A menu ends as at the lock (`end_menus`), with its
+    /// grab, and not when the client answers popup_done (B2): the keyboard goes back to the popup's window.
+    /// One on another screen stays, and so does its grab.
+    pub(crate) fn end_menus_on(&mut self, screen: ScreenId, why: &str) {
+        let menu = self.client_grab.as_ref().and_then(|g| Some((g.serial, g.popup.clone()?, g.popup_root.clone()?)));
+        if let Some((serial, grab, root)) = menu
+            && self.surface_screen(&root) == screen
+        {
+            self.end_menus(serial, grab);
+        }
         self.dismiss_popups(Some(screen), why);
-        // A menu on another screen stays, and so does its grab.
-        let is_menu_elsewhere = self.client_grab.as_ref().and_then(|g| g.popup_root.as_ref()).is_some_and(|r| self.surface_screen(r) != screen);
-        if menu && !is_menu_elsewhere {
-            keyboard.unset_grab(self);
-            let (root, had) = self.client_grab.as_ref().map_or((None, None), |g| (g.popup_root.clone(), g.had.clone()));
-            self.keyboard_after_menu(root, had);
-        }
-        if !is_menu_elsewhere && self.client_grab.as_ref().is_some_and(|g| g.popup_root.is_some()) {
-            self.client_grab = None;
-        }
     }
 
     /// Windows of a screen whose usable area was `before`, put into the room there is now, from
@@ -839,8 +843,10 @@ impl Comp {
 
     /// Every popup dismissed (the lock), or every one on a screen (`only`: a change of its scale).
     pub(crate) fn dismiss_popups(&mut self, only: Option<ScreenId>, by: &str) {
+        // A finished popup first: it is off the seat's grab only through this (finished.rs).
+        self.finished_goes();
         let is_meant = |screen| only.is_none_or(|o| o == screen);
-        let windows = self.space.elements().chain(self.unmapped.iter()).filter(|w| is_meant(self.window_screen(w)));
+        let windows = self.windows().chain(self.unmapped.iter()).filter(|w| is_meant(self.window_screen(w)));
         let mut roots: Vec<WlSurface> = windows.filter_map(|w| w.toplevel().map(|t| t.wl_surface().clone())).collect();
         for screen in self.screens.ids().filter(|s| is_meant(*s)) {
             roots.extend(layer_map_for_output(&self.screens[screen].output).layers().map(|l| l.wl_surface().clone()));
@@ -881,7 +887,7 @@ impl Comp {
             crate::mode::configure(tl, true);
         }
         // (A window is under its dialogs, so its turn comes before theirs.)
-        let windows: Vec<Window> = self.space.elements().filter(|w| self.window_screen(w) == screen).cloned().collect();
+        let windows: Vec<Window> = self.windows().filter(|w| self.window_screen(w) == screen).cloned().collect();
         let mut changed: Vec<Window> = windows.iter().filter(|w| crate::mode::mode_of(w) == crate::mode::Mode::Maximized).cloned().collect();
         for w in windows {
             let is_returned = crate::state::is_returned(&w);

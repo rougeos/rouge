@@ -11,14 +11,21 @@ license = "MIT"
 publish = false
 description = "The desktop's portal backend: one session service, one module an interface"
 
-# Each feature is named, and nothing else is on. All five are in kit/system's lock file, at the
+# Each feature is named, and nothing else is on. The first five are in kit/system's lock file, at the
 # same versions (README.md, "Crates").
 [dependencies]
 zbus = { version = "5", default-features = false, features = ["tokio"] }
 tokio = { version = "1", default-features = false, features = ["net", "rt", "sync", "time"] }
 serde = { version = "1", default-features = false, features = ["std"] }
 serde_json = { version = "1", default-features = false, features = ["std"] }
-rustix = { version = "1", default-features = false, features = ["std", "fs"] }
+rustix = { version = "1", default-features = false, features = ["std", "event", "fs", "process"] }
+# Who is at the other end of a socket (os/peer). It needs only `libc`, which the lock file has.
+rouge-peer = { path = "../../os/peer" }
+
+[features]
+# For checks on a machine without login sessions, where `rouge-peer` refuses everybody: the socket of
+# `rouge-portal-notices` takes any caller. The system is never built with it.
+any-caller = []
 
 # What an app sends reaches this program: nothing in it may panic, wrap or read past an end.
 [lints.rust]

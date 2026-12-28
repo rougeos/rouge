@@ -6,7 +6,7 @@ import { fileURLToPath } from "node:url";
 import { FolderCache } from "../src/folderCache.ts";
 import { folderIndex, folderRows } from "../src/folderRows.ts";
 
-test("unfiltered rows share only the last matching snapshot, direction and collator", () => {
+test("unfiltered rows share only the last matching snapshot, direction and collator", t => {
   const entries = Object.freeze([
     { name: "Photo 10", kind: "file" },
     { name: "\0ff", label: "Photo 2", kind: "file" },
@@ -30,10 +30,49 @@ test("unfiltered rows share only the last matching snapshot, direction and colla
   assert.equal(folderRows(snapshot, "descending", ""), reversed);
   assert.notEqual(folderRows(snapshot, "ascending", ""), original);
   const lexical = new Intl.Collator("en", { numeric: false });
+  t.mock.method(lexical, "resolvedOptions", () => assert.fail("unfiltered rows need no search language"));
   const byText = folderRows(snapshot, "ascending", "", lexical);
   assert.equal(byText.rows[2], entries[0]);
   assert.equal(folderRows(snapshot, "ascending", "", lexical), byText);
   assert.notEqual(folderRows({ entries }, "ascending", "", lexical), byText);
+});
+
+test("search uses the sort language for both the displayed name and the query", () => {
+  const tr = new Intl.Collator("tr-TR");
+  const en = new Intl.Collator("en-US");
+  const file = { name: "IRIS", kind: "file" };
+  const labeled = { name: "Work", label: "ırıs", kind: "directory" };
+  const snapshot = { entries: [file, labeled] };
+  const original = folderRows(snapshot, "ascending", "", tr);
+  for (const query of ["IRIS", "ırıs"]) {
+    const result = folderRows(snapshot, "ascending", query, tr);
+    assert.deepEqual(result.rows, [labeled, file]);
+    assert.equal(result.byName.get("Work"), labeled);
+    assert.equal(result.byName.has("ırıs"), false);
+  }
+  assert.deepEqual(folderRows(snapshot, "ascending", "iris", tr).rows, []);
+  assert.deepEqual(folderRows(snapshot, "ascending", "iris", en).rows, [file]);
+  assert.deepEqual(folderRows(snapshot, "ascending", "work", en).rows, []);
+  assert.equal(folderRows(snapshot, "ascending", "", tr), original);
+});
+
+test("equivalent spellings match together but keep their accents and distinct selection keys", () => {
+  const first = { name: "Café", kind: "file" };
+  const second = { name: "Cafe\u0301", kind: "file" };
+  const other = { name: "Cafè", kind: "file" };
+  const snapshot = { entries: [second, first, other] };
+  const en = new Intl.Collator("en", { sensitivity: "base" });
+  for (const query of ["CAFÉ", "CAFE\u0301"]) {
+    const result = folderRows(snapshot, "ascending", query, en);
+    assert.deepEqual(result.rows, [second, first]);
+    assert.equal(result.byName.get(first.name), first);
+    assert.equal(result.byName.get(second.name), second);
+  }
+  assert.deepEqual(folderRows(snapshot, "ascending", "Cafe", en).rows, []);
+  const replacement = { ...second };
+  const next = folderRows({ entries: [replacement] }, "ascending", "Café", en);
+  assert.equal(next.byName.get(second.name), replacement);
+  assert.equal(next.byName.has(first.name), false);
 });
 
 test("a selection can borrow the exact-name index before or after sorting without ordering a folder", () => {

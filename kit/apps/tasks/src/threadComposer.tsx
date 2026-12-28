@@ -45,7 +45,7 @@ const Note = tiwi.text`
   w-0
   whitespace-normal
   text-xs
-  text-tertiary
+  text-secondary
 `;
 
 const Problem = tiwi(Row)`

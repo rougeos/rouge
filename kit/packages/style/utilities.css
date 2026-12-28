@@ -14,8 +14,8 @@
    token of the same name in theme.css (--motion-*); -out for the way away. */
 @utility motion-appear { --ui-spring: 0.25 0; }
 @utility motion-appear-out { --ui-spring: 0.2 0; }
-@utility motion-move { --ui-spring: 0.4 0; }
-@utility motion-move-out { --ui-spring: 0.3 0; }
+@utility motion-move { --ui-spring: 0.4 0 travel; }
+@utility motion-move-out { --ui-spring: 0.3 0 travel; }
 @utility motion-resize { --ui-spring: 0.3 0; }
 @utility motion-state { --ui-spring: 0.2 0; }
 @utility motion-follow { --ui-spring: 0.3 0; }
@@ -36,6 +36,9 @@
    is 40 milliseconds, as duration-* counts them. It takes its place at once, is not seen while it
    waits, then plays the whole entrance on its own motion. Nothing without an enter-* above. */
 @utility enter-delay-* { --ui-enter-delay: calc(--value(integer) * 1ms); --ui-enter-delay: --value([*]); }
+/* How long a removed element stays as it was before its exit starts, its loops running and no
+   input reaching it: exit-delay-100, counted as enter-delay-* is. Nothing without an exit-*. */
+@utility exit-delay-* { --ui-exit-delay: calc(--value(integer) * 1ms); --ui-exit-delay: --value([*]); }
 @utility exit-fade { --ui-exit: fade; }
 @utility exit-scale { --ui-exit: scale; }
 @utility exit-slide-up { --ui-exit: slide-up; }
@@ -51,6 +54,15 @@
 @utility enter-scale-* { --ui-enter: scale --value(integer); }
 @utility exit-scale-* { --ui-exit: scale --value(integer); }
 @utility enter-zoom-* { --ui-enter: zoom --value(integer); }
+/* The standard entrance and exit (D229, docs/motion.md): Appear's fade from and back to 96% of the
+   size, on the core's own times, 0.25 s in and 0.2 s out; with -blur, blurring by its size as it
+   fades. Their times are the core's, so an element that has a spring of its own (motion-resize)
+   plays them on that instead: put the spring on what is around it. The blur is one value for an
+   element: with one of the two on -blur both ways blur, so both take it. */
+@utility enter-standard { --ui-enter: scale; }
+@utility exit-standard { --ui-exit: scale; }
+@utility enter-standard-blur { --ui-enter: scale; --ui-blur-fade: auto; }
+@utility exit-standard-blur { --ui-exit: scale; --ui-blur-fade: auto; }
 
 /* A counter's roll (enter-roll-up: in from below by the element's own height; exit-roll-up: out
    upward by it; the leaving one fades before the entering one shows). The direction of a change
@@ -85,7 +97,13 @@
 /* Renderer-owned loops. Tailwind's animate-pulse, -ping and -bounce are keyframes we do not draw
    as written; these are our own loops of the same period. Slides move by x y fractions of the
    element's own size, every N s. (animate-spin is drawn exactly and stays.) */
+/* The spinner: one turn every N s; where motion is reduced it does not turn but fades in place
+   (T1609). */
+@utility loop-turn { --ui-loop: turn 0.96; }
 @utility loop-pulse { --ui-loop: pulse 2; }
+/* A chosen menu row's one blink (T1592): unseen for 50 ms, then seen. Once, from the frame that
+   adds it, and also where motion is reduced: nothing travels. */
+@utility loop-blink { --ui-loop: blink 0.1; }
 @utility loop-ping { --ui-loop: ping 1; }
 @utility loop-bounce { --ui-loop: bounce 1; }
 @utility loop-drift { --ui-loop: slide 4 1.2 0.25; }

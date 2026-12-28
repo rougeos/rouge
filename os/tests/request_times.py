@@ -11,10 +11,38 @@ killed the service under it, cut the power) is left out by name and counted.
         the parts' request-times.json, beside those of a run of main; all
         the times go to standard error, as one list, for the next run's table
 
+Beside each time over its limit a part also says what the disk under the
+test machines did in the same seconds (task T1947): a thread of the test on
+the runner writes 4 KiB and calls fsync every half second, on the file system
+of the machines' disks. It changes no limit and no verdict.
+
+A part also says how fast its machine was (task T1679), so that a slow
+product is not taken for a slow machine: the seconds a fixed piece of
+computing took before and after the part's tests, and the share of the time
+between them that the machine's own host took away (steal). It changes no
+limit and no verdict.
+
 Tests without a machine: test_request_times.py.
 """
 import json
+import os
 import sys
+import threading
+import time
+
+# The fixed piece of computing: this many turns of a loop, one thread.
+TURNS = 3_000_000
+# What it takes on a hosted runner, in seconds: the middle of 70 readings in 35
+# parts of two runs, 2026-12-26, all between 0.09 and 0.19.
+USUAL = 0.15
+# The reading at the start of the part under way.
+BEFORE = None
+
+# The disk's probe: the pause between two writes, and the seconds before a
+# request whose writes count with it (a disk that stood still just before is
+# what a request's first write waits for).
+PROBE_EVERY = 0.5
+PROBE_BEFORE = 3
 
 # (kind, condition): the limit in seconds, and what was measured: 13 runs,
 # 2026-12-20 to 2026-12-24, on GitHub's x86_64 runners. A condition is
@@ -32,17 +60,30 @@ GIVEN = "an emptied folder given back"
 MANY = "many passwords at once"
 LIMITS = {
     ("create", ""): (7, "4.7 s, beside heavy writing; half are under 3.7 s"),
+    # The first account, once its recovery key is confirmed (T863).
+    ("confirm", ""): (3, "not measured on a runner yet"),
     ("signin", ""): (5, "2.0 s, on a partition of 1 TB; half are under 1.1 s"),
     ("passwd", ""): (8, "6.1 s, beside heavy writing; half are under 5.1 s"),
     ("repair", ""): (10, "3.9 s"),
     ("signout", ""): (5, "1.5 s, of a person who was writing without a pause; half are under 0.2 s"),
     ("signout-all", ""): (10, "3.7 s: it waits for the requests under way"),
     ("update", ""): (3, "0.9 s"),
+    # A person's own program asks for what an update does (T1813).
+    ("change", ""): (3, "0.3 s"),
+    # And for what a password change does.
+    ("set-password", ""): (8, "5.3 s"),
+    # A sign-out and a wipe in one.
+    ("remove-own", ""): (3, "0.24 s"),
+    ("remove", ""): (3, "0.31 s"),
+    ("set-administrator", ""): (3, "0.08 s"),
+    ("set-app-data-changes", ""): (3, "0.04 s"),
     ("wipe", ""): (3, "0.2 s"),
     ("room", ""): (10, "it moves space out of the open folders"),
     ("admin", ""): (2, "0.03 s"),
     ("list", ""): (2, "a few ms"),
     ("status", ""): (2, "a few ms"),
+    # Asked by the screen rules (T1757).
+    ("computer-state", ""): (2, "not measured on a runner yet"),
     ("space", ""): (2, "0.07 s"),
     ("ping", ""): (2, "under 1 ms"),
     ("reconcile", ""): (2, "0.02 s"),
@@ -54,6 +95,9 @@ LIMITS = {
     # It waits for the first one, which may be a password change.
     ("signout", SAME): (10, "5.3 s"),
     ("update", SAME): (10, "1.0 s"),
+    # It waits for its turn for 10 s at most; one that says "busy" then is not
+    # in the log.
+    ("change", SAME): (12, "10 s and its own time"),
     # Measured with T1135's change (runs 51488384999, 51491865146 and
     # 51491879444). Creations are made one after another, and the second waits
     # for the first. Passwords are checked at the same time, on the same four
@@ -77,6 +121,127 @@ LIMITS = {
 }
 
 
+def compute(turns=TURNS):
+    """The seconds the fixed piece of computing takes now."""
+    t0 = time.perf_counter()
+    x = 0
+    for i in range(turns):
+        x = (x * 31 + i) & 0xffffff
+    return time.perf_counter() - t0
+
+
+def ticks(path="/proc/stat"):
+    """(taken away, all) of the processors' time since the start, in ticks;
+    None where there is none to read."""
+    try:
+        with open(path) as f:
+            n = [int(x) for x in f.readline().split()[1:]]
+        # user nice system idle iowait irq softirq steal; guest time is in user.
+        return n[7], sum(n[:8])
+    except (OSError, ValueError, IndexError):
+        return None
+
+
+def host_begin():
+    """A part's tests begin: read the machine."""
+    global BEFORE
+    BEFORE = (compute(), ticks())
+
+
+def host_end():
+    """A part's tests are over: how fast the machine was, None without a
+    reading at their start."""
+    if BEFORE is None:
+        return None
+    (seconds, t0), t1 = BEFORE, ticks()
+    steal = None
+    if t0 and t1 and t1[1] > t0[1]:
+        steal = round(100 * (t1[0] - t0[0]) / (t1[1] - t0[1]), 1)
+    return {"before": round(seconds, 3), "after": round(compute(), 3), "steal": steal}
+
+
+def speed(host):
+    """What `host` says of the machine, in words."""
+    steal = "" if host["steal"] is None else f", {host['steal']} % of its time taken away"
+    return f"the machine's fixed computing took {max(host['before'], host['after']) / USUAL:.1f} times its usual time{steal}"
+
+
+class Disk:
+    """Small writes to the file system of `folder`, each with its fsync, while
+    a part runs: what the disk did in the seconds of a request. Nothing here
+    raises: what could not be read is said."""
+
+    def __init__(self, folder, every=PROBE_EVERY):
+        self.path, self.every = os.path.join(folder, "disk-probe"), every
+        # (began, seconds): began by the runner's clock, seconds by one that
+        # nothing sets back. `busy`: the write under way, as (began, then).
+        self.writes, self.busy, self.fault = [], None, None
+        self.over = threading.Event()
+        self.thread = threading.Thread(target=self.run, daemon=True)
+
+    def start(self):
+        try:
+            self.thread.start()
+        except RuntimeError as e:
+            self.fault = str(e)
+        return self
+
+    def stop(self):
+        """A write that the disk still holds is not waited for."""
+        self.over.set()
+        if self.thread.ident is not None:
+            self.thread.join(2)
+
+    def run(self):
+        fd = None
+        try:
+            fd = os.open(self.path, os.O_WRONLY | os.O_CREAT, 0o600)
+            while not self.over.is_set():
+                began, then = time.time(), time.monotonic()
+                self.busy = (began, then)
+                os.pwrite(fd, b"\0" * 4096, 0)
+                os.fsync(fd)
+                self.writes.append((began, time.monotonic() - then))
+                self.busy = None
+                self.over.wait(self.every)
+        except OSError as e:
+            self.fault, self.busy = str(e), None
+        finally:
+            if fd is not None:
+                os.close(fd)
+
+    def seen(self):
+        """(began, seconds, still under way) of every write so far."""
+        busy = self.busy
+        done = [(began, seconds, False) for began, seconds in list(self.writes)]
+        if busy and not (done and done[-1][0] == busy[0]):
+            done.append((busy[0], time.monotonic() - busy[1], True))
+        return done
+
+    def unread(self):
+        return f" ({self.fault})" if self.fault else ""
+
+    def beside(self, r):
+        """What the disk did beside the request `r`, in words."""
+        if r.get("at") is None:
+            return "the disk: not known, the request's time is not matched to the runner's clock"
+        a, b = r["at"] - PROBE_BEFORE, r["at"] + r["seconds"]
+        found = [w for w in self.seen() if w[0] <= b and w[0] + w[1] >= a]
+        if not found:
+            return f"the disk: not known, no small write was made in those seconds{self.unread()}"
+        _, seconds, open_ = max(found, key=lambda w: w[1])
+        return (f"the slowest of {len(found)} small writes to the disk in those seconds and {PROBE_BEFORE} s before took "
+                f"{'over ' if open_ else ''}{seconds:.3f} s")
+
+    def summary(self):
+        """One line for the whole part."""
+        s = sorted(w[1] for w in self.seen())
+        if not s:
+            return f"the disk under the test machines: not known{self.unread()}"
+        return (f"the disk under the test machines: {len(s)} small writes, the middle one {s[len(s) // 2]:.3f} s, "
+                f"the slowest {s[-1]:.3f} s" + (f"; then the probe stopped{self.unread()}" if self.fault else ""))
+
+
 class Box:
     """The requests of one machine, over its boots."""
 
@@ -90,8 +255,11 @@ class Box:
         """A new boot: the log and the notes start again."""
         self.next, self.begun, self.notes, self.boot = 0, {}, [], self.boot + 1
 
-    def add(self, res):
-        """What the guest read (accounts-guest.py, `cmd_requests`)."""
+    def add(self, res, read=None):
+        """What the guest read (accounts-guest.py, `cmd_requests`). `read`:
+        the runner's time when its answer came, which places each request on
+        the runner's clock (`at`), good to the time the answer took."""
+        ahead = read - res["now"] / 1e9 if read is not None and "now" in res else None
         self.next = res["next"]
         self.notes = res["notes"]
         self.begun.update({b[0]: b for b in res["begun"]})
@@ -100,6 +268,8 @@ class Box:
             self.begun.pop(t, None)
             self.requests.append({"part": self.name, "boot": self.boot, "t": t, "op": op, "user": user, "ok": ok,
                                   "seconds": seconds, "error": error, "step": step})
+            if ahead is not None:
+                self.requests[-1]["at"] = round(t / 1e9 + ahead, 3)
         for r in self.requests:
             if r["boot"] == self.boot:
                 r.update(noted(self.notes, r["t"], r["op"], r["user"], ended=True))
@@ -156,9 +326,11 @@ def middle_slowest(s):
     return f"{s[len(s) // 2]:>8.2f} {s[-1]:>8.2f}" if s else f"{'-':>8} {'-':>8}"
 
 
-def judge(requests, faults=(), limits=None, main=None):
+def judge(requests, faults=(), limits=None, main=None, host=None, disk=None):
     """(what is wrong, the table's lines). Nothing collected is wrong too.
-    `main`: the requests of a run of main, shown beside these, not judged."""
+    `main`: the requests of a run of main, shown beside these, not judged.
+    `host`: how fast the machine was (host_end), said once and beside each
+    time over its limit. `disk`: the part's Disk, the same way."""
     limits = LIMITS if limits is None else limits
     bad, rows = list(faults), {}
     for r in requests:
@@ -185,7 +357,14 @@ def judge(requests, faults=(), limits=None, main=None):
             if r.get("out") is None and r["seconds"] > most:
                 bad.append(f"{name} of {r['user']}: {r['seconds']:.1f} s, over its limit of {most} s ({r['part']}, boot {r['boot']}"
                            + (f", refused: {r['error']}" if not r["ok"] else "") + ")"
-                           + (f", {r['step'][1]:.1f} s of it {r['step'][0]}" if r.get("step") else ""))
+                           + (f", {r['step'][1]:.1f} s of it {r['step'][0]}" if r.get("step") else "")
+                           + (f"; {r['beside']}" if r.get("beside") else "")
+                           + (f"; {speed(host)}" if host else "")
+                           + (f"; {disk.beside(r)}" if disk else ""))
+    if host:
+        lines.append(speed(host))
+    if disk:
+        lines.append(disk.summary())
     return bad, lines
 
 

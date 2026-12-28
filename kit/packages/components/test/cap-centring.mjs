@@ -27,7 +27,9 @@ const TOL = { 2: 0.25, 1: 0.3 };
 // centre is 0.63 pt low, as T207 found for the small field; no whole pixel centres it closer than
 // 0.37 high or 0.63 low, and 0.37 high would be out of tolerance at scale 2. Regular (13 in 24):
 // the laid-out baseline is 0.125 pt below the drawn one, which reads 0.27 low as before D98.
-const KNOWN = Object.fromEntries(WHAT.flatMap((w) => [[`1 size-small-${w}`, 0.65], [`1 size-regular-${w}`, 0.45]]));
+// Large writes the same 13 pt on the same 16 pt line, starting on a whole point of its 28 (T1601),
+// and reads as regular does.
+const KNOWN = Object.fromEntries(WHAT.flatMap((w) => [[`1 size-small-${w}`, 0.65], [`1 size-regular-${w}`, 0.45], [`1 size-large-${w}`, 0.45]]));
 const here = dirname(fileURLToPath(import.meta.url));
 // A headless canvas of its own, wide enough for the entry's rows (the default window is 1000 pt).
 const rec = await startHeadless({ folders: [join(here, "..")], size: "1600x900" });

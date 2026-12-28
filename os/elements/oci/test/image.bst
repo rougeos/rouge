@@ -5,6 +5,7 @@
 # given to the machine when its disk or VM is made, with the test account
 # dev signed in. It must never be published or installed on a real machine,
 # except the lab's machines and developers' VMs (lab/README.md).
+# License texts: none. It packs what the other elements installed, with their texts.
 kind: script
 
 (@):
@@ -44,3 +45,5 @@ variables:
   - variant == "apple":
       variant-id: test-apple
       variant-name: TEST and development, Apple Silicon, root on the consoles, SSH by key
+      # linux-firmware's brcm/ and cypress/ are left out (rouge/firmware.bst).
+      firmware-check-options: --absent brcm/ --absent cypress/

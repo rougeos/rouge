@@ -10,7 +10,7 @@
 //
 //   - the fill of the light text button, the icon button (filled and bare) and the joined buttons
 //     (the first member's part) at rest, pressed, on, open, disabled (the whole control faded by
-//     opacity-disabled: 40% in light, 65% in dark) and with keyboard focus; within 3 levels;
+//     opacity-disabled, 40%) and with keyboard focus; within 3 levels;
 //   - in dark, pressed brighter than rest, by 15 levels at least (a press brightens in dark);
 //   - in light, a shadow under each control at rest: the first device pixel under its bottom
 //     edge 6 levels darker than the background at least;
@@ -51,7 +51,7 @@ const TOKENS = {
   light: { rest: 255, pressed: 230, onPressed: 217, segment: 255 },
   dark: { rest: 0.25, pressed: 0.35, onPressed: 0.45, segment: 0.2 },
 };
-const DISABLED = { light: 0.4, dark: 0.65 };
+const DISABLED = 0.4;
 // A joined member's own press over the shape: fill-3 in light (black 10%), fill-2 in dark (white 12%).
 const MEMBER = { light: { k: 0, a: 0.1 }, dark: { k: 255, a: 0.12 } };
 const over = (bg, top, a) => bg + (top - bg) * a;
@@ -82,7 +82,7 @@ for (const mode of ["light", "dark"]) {
     const solid = (v) => (mode === "light" ? t[v] : over(bg, 255, t[v]));
     const rest = solid("rest");
     // A joined member fades its ink only: the shape stays whole (joinedButtons.tsx).
-    if (state === "disabled") return kind === "joined" ? rest : over(bg, rest, DISABLED[mode]);
+    if (state === "disabled") return kind === "joined" ? rest : over(bg, rest, DISABLED);
     if (state === "rest" || state === "focus" || (state === "on" && kind === "edit")) return rest;
     if (kind === "joined") return over(rest, MEMBER[mode].k, MEMBER[mode].a);
     return solid("pressed");

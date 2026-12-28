@@ -1,0 +1,87 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'self'; style-src 'self'; script-src 'self'; img-src 'self' data:;"
+    />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Rouge Web Preview</title>
+    <link rel="stylesheet" href="./shell.css" />
+  </head>
+  <body>
+    <header class="topbar" role="toolbar" aria-label="Preview controls">
+      <div class="topbar-meta">
+        <span id="meta-task" class="pill pill-task">T000</span>
+        <span id="meta-branch" class="meta-branch" title=""></span>
+        <span class="meta-sep" aria-hidden="true">/</span>
+        <code id="meta-route" class="pill pill-route">/</code>
+      </div>
+
+      <div class="topbar-controls">
+        <div class="segmented" role="group" aria-label="Viewport size" id="viewport-group">
+          <button type="button" class="seg-btn is-active" data-viewport="full">Full</button>
+          <button type="button" class="seg-btn" data-viewport="desktop">Desktop (1280)</button>
+          <button type="button" class="seg-btn" data-viewport="mobile">Mobile (390)</button>
+        </div>
+
+        <div class="segmented" role="group" aria-label="Appearance" id="theme-group">
+          <button type="button" class="seg-btn is-active" data-theme="system">System</button>
+          <button type="button" class="seg-btn" data-theme="light">Light</button>
+          <button type="button" class="seg-btn" data-theme="dark">Dark</button>
+        </div>
+
+        <div class="action-group">
+          <button type="button" class="tool-btn" id="btn-reload" title="Reload preview (⌘R)">Reload</button>
+          <button type="button" class="tool-btn" id="btn-devtools" title="Toggle WebView DevTools">DevTools</button>
+          <button type="button" class="tool-btn is-active" id="btn-thread" aria-pressed="true" title="Toggle Task Thread panel">
+            Thread
+            <span id="thread-count" class="count-badge" hidden>0</span>
+          </button>
+        </div>
+      </div>
+    </header>
+
+    <main class="workspace">
+      <section class="preview-stage" id="preview-stage" data-viewport="full" aria-label="Website preview">
+        <div class="status-banner" id="server-banner" hidden></div>
+        <div class="viewport-frame" id="viewport-frame">
+          <webview
+            id="preview-webview"
+            partition="persist:preview"
+            webpreferences="contextIsolation=yes,nodeIntegration=no,sandbox=yes"
+          ></webview>
+        </div>
+      </section>
+
+      <aside class="thread-pane" id="thread-pane" aria-label="Task thread">
+        <div class="thread-header">
+          <div class="thread-heading">
+            <h2>Thread</h2>
+            <span id="thread-iteration" class="thread-iter-badge" hidden></span>
+          </div>
+          <span id="thread-live-dot" class="live-indicator" title="Watching task file">Live</span>
+        </div>
+
+        <div class="thread-list" id="thread-list" role="list"></div>
+
+        <form class="thread-composer" id="thread-form">
+          <div class="composer-error" id="composer-error" hidden></div>
+          <textarea
+            id="thread-input"
+            rows="3"
+            placeholder="Leave feedback in the task thread…"
+            aria-label="Reply in task thread"
+          ></textarea>
+          <div class="composer-footer">
+            <span class="composer-hint">⌘↩ to send</span>
+            <button type="submit" class="send-btn" id="btn-send">Send</button>
+          </div>
+        </form>
+      </aside>
+    </main>
+
+    <script type="module" src="./shell.mjs"></script>
+  </body>
+</html>

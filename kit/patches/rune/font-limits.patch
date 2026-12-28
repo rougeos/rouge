@@ -1,0 +1,166 @@
+Subject: [PATCH] font: limits on what one font may make a program hold
+
+A collection has 1,024 faces at most and a font 64 variation axes; the kerning lookups that a font's
+features name are 65,536 at most, counted before they are made unique. A color glyph holds 16 layers
+above its own at once and asks for 256 in all; one that wants more is not drawn. Real fonts stay far
+below each.
+---
+ changelog/unreleased/2026-12-27-font-limits.md |  1 +
+ crates/rune-font/src/kern.rs                   |  5 +++++
+ crates/rune-font/src/sfnt.rs                   |  8 ++++++++
+ crates/rune-font/src/var.rs                    |  7 +++++++
+ crates/rune-text-raster/src/raster/colr.rs     | 20 ++++++++++++++++++--
+ 5 files changed, 39 insertions(+), 2 deletions(-)
+
+diff --git a/changelog/unreleased/2026-12-27-font-limits.md b/changelog/unreleased/2026-12-27-font-limits.md
+new file mode 100644
+index 000000000..bc113a55a
+--- /dev/null
++++ b/changelog/unreleased/2026-12-27-font-limits.md
+@@ -0,0 +1 @@
++- **Limits on what one font may hold:** 1,024 faces in a collection, 64 variation axes, 65,536 kerning lookups named by its features, and for a color glyph 16 layers at once and 256 in all.
+diff --git a/crates/rune-font/src/kern.rs b/crates/rune-font/src/kern.rs
+index ba3a6582a..5c4cbbcb7 100644
+--- a/crates/rune-font/src/kern.rs
++++ b/crates/rune-font/src/kern.rs
+@@ -14,6 +14,7 @@ const LOOKUP_EXTENSION_POS: u16 = 9;
+ pub(crate) const MAX_LEGACY_KERN_SUBTABLES: u32 = 64;
+ const MAX_GPOS_KERN_SUBTABLES: usize = 1024;
+ const MAX_GPOS_KERN_SKIPPED: usize = 65_536;
++const MAX_GPOS_KERN_LOOKUP_REFS: usize = 65_536;
+ 
+ /// Zero-copy legacy `kern` table reader (OpenType version 0 and Apple AAT version 1, format 0).
+ #[derive(Clone, Copy, Debug)]
+@@ -418,6 +419,10 @@ fn collect_feature_if_kern(
+     };
+     let max_entries = feat.len().saturating_sub(4) / 2;
+     let take = lc.min(max_entries);
++    // The list is bounded before it is made unique.
++    if out.len().saturating_add(take) > MAX_GPOS_KERN_LOOKUP_REFS {
++        return Err(FontError::InvalidTable(tags::GPOS));
++    }
+     try_reserve(out, take)?;
+     for i in 0..take {
+         if let Some(li) = u16_at(feat, 4 + i * 2) {
+diff --git a/crates/rune-font/src/sfnt.rs b/crates/rune-font/src/sfnt.rs
+index 3a8d98d7a..266fd3b7b 100644
+--- a/crates/rune-font/src/sfnt.rs
++++ b/crates/rune-font/src/sfnt.rs
+@@ -45,6 +45,9 @@ const fn is_sfnt_version(version: u32) -> bool {
+     matches!(version, SFNT_TRUETYPE | SFNT_OPENTYPE | SFNT_TRUE)
+ }
+ 
++/// The faces a `.ttc` may hold.
++const MAX_COLLECTION_FACES: u32 = 1024;
++
+ /// Returns the number of font faces stored in a standalone SFNT file or `ttcf` collection.
+ pub fn face_count(data: &[u8]) -> Result<u32, FontError> {
+     let tag = u32_at(data, 0).ok_or(FontError::UnexpectedEof)?;
+@@ -67,6 +70,11 @@ pub fn face_count(data: &[u8]) -> Result<u32, FontError> {
+     if count == 0 {
+         return Err(FontError::InvalidSignature);
+     }
++    // Every face is read and remembered when fonts are scanned; the largest real collections
++    // hold a few hundred.
++    if count > MAX_COLLECTION_FACES {
++        return Err(FontError::UnsupportedFormat);
++    }
+     let table_bytes = (count as usize)
+         .checked_mul(4)
+         .ok_or(FontError::Overflow)?;
+diff --git a/crates/rune-font/src/var.rs b/crates/rune-font/src/var.rs
+index 13524b4c4..a16477f13 100644
+--- a/crates/rune-font/src/var.rs
++++ b/crates/rune-font/src/var.rs
+@@ -109,6 +109,9 @@ impl NamedInstanceRef<'_> {
+     }
+ }
+ 
++/// The variation axes a font may declare.
++const MAX_AXES: u16 = 64;
++
+ /// Zero-copy `fvar` (font variations) table reader.
+ #[derive(Clone, Copy, Debug)]
+ pub struct Fvar<'a> {
+@@ -139,6 +142,10 @@ impl<'a> Fvar<'a> {
+         if axis_size < 20 {
+             return Err(err);
+         }
++        // Each axis is kept for every face of every scanned font; real fonts have a handful.
++        if axis_count > MAX_AXES {
++            return Err(err);
++        }
+         let min_inst = 4usize
+             .checked_add((axis_count as usize).checked_mul(4).ok_or(FontError::Overflow)?)
+             .ok_or(FontError::Overflow)?;
+diff --git a/crates/rune-text-raster/src/raster/colr.rs b/crates/rune-text-raster/src/raster/colr.rs
+index fbcbaf080..a1fabfce9 100644
+--- a/crates/rune-text-raster/src/raster/colr.rs
++++ b/crates/rune-text-raster/src/raster/colr.rs
+@@ -70,8 +70,10 @@ pub fn rasterize_rgba(
+         clips: vec![Clip { cover: vec![1.0; (w * h) as usize], bounds: [0, 0, w as usize, h as usize], full: true }],
+         scratch: Scratch::new(),
+         layers: vec![(vec![[0.0; 4]; (w * h) as usize], CompositeMode::SrcOver)],
++        pushed: 0,
++        is_over: false,
+     };
+-    if !colr.paint(gid, &coords, &mut painter).ok()? {
++    if !colr.paint(gid, &coords, &mut painter).ok()? || painter.is_over {
+         return None;
+     }
+     // The layers hold premultiplied colour, and `Pixels` takes straight alpha.
+@@ -79,6 +81,10 @@ pub fn rasterize_rgba(
+     Some((rgba, Placement { left, top, width: w, height: h }))
+ }
+ 
++/// The layers a glyph may hold at once, above its own, and ask for in all: an emoji holds a few.
++const MAX_LAYERS_HELD: usize = 16;
++const MAX_LAYERS_A_GLYPH: u32 = 256;
++
+ /// Palette 0 raw BGRA bytes, read where a paint asks for a colour: Segoe UI Emoji's has thousands
+ /// of entries and a glyph uses a handful.
+ struct Palette<'a> {
+@@ -129,6 +135,10 @@ struct Painter<'a, 'c> {
+     clips: Vec<Clip>,
+     /// Premultiplied RGBA layers, each with the mode it merges down with.
+     layers: Vec<(Vec<[f32; 4]>, CompositeMode)>,
++    /// The layers asked for so far.
++    pushed: u32,
++    /// The glyph asked for more layers than it may: it is not drawn, and nothing more is painted.
++    is_over: bool,
+     /// Analytic mask rasterizer scratch buffers, kept across a glyph's masks.
+     scratch: Scratch,
+ }
+@@ -419,6 +429,7 @@ impl ColorPainter for Painter<'_, '_> {
+     }
+ 
+     fn fill(&mut self, brush: Brush<'_>) {
++        if self.is_over { return; }
+         let Some(inv) = invert(&self.transform()) else { return };
+         let w = self.w as usize;
+         let (Some(clip), Some((layer, _))) = (self.clips.last(), self.layers.last_mut()) else { return };
+@@ -427,6 +438,7 @@ impl ColorPainter for Painter<'_, '_> {
+ 
+     /// Most of an emoji's paints: a glyph's shape filled, its mask used once and not kept as a clip.
+     fn fill_glyph(&mut self, glyph_id: GlyphId, brush_transform: Option<Transform>, brush: Brush<'_>) {
++        if self.is_over { return; }
+         let path = self.glyph_path(glyph_id);
+         let clip = self.mask(&path);
+         let t = brush_transform.map_or(self.transform(), |b| concat(&self.transform(), &b));
+@@ -437,11 +449,15 @@ impl ColorPainter for Painter<'_, '_> {
+     }
+ 
+     fn push_layer(&mut self, composite_mode: CompositeMode) {
++        // A layer is the whole glyph's size, up to 16 MiB.
++        self.pushed = self.pushed.saturating_add(1);
++        self.is_over |= self.layers.len() > MAX_LAYERS_HELD || self.pushed > MAX_LAYERS_A_GLYPH;
++        if self.is_over { return; }
+         self.layers.push((vec![[0.0; 4]; (self.w * self.h) as usize], composite_mode));
+     }
+ 
+     fn pop_layer(&mut self) {
+-        if self.layers.len() < 2 { return; }
++        if self.is_over || self.layers.len() < 2 { return; }
+         let Some((top, mode)) = self.layers.pop() else { return };
+         let Some((under, _)) = self.layers.last_mut() else { return };
+         for (d, s) in under.iter_mut().zip(&top) {

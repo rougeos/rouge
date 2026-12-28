@@ -24,4 +24,4 @@ export KIT_FONT_SCRIPTS="Thai=$kit/kit/fonts/RougeSystemThai.ttf:Hang=$kit/kit/f
 export KIT_AUTOCORRECT_DIR="$kit/share/autocorrect"
 # As the image's launcher, which says why.
 [ -n "${MALLOC_ARENA_MAX+set}" ] || export MALLOC_ARENA_MAX=2
-exec "$kit/bin/node" "$kit/kit/kit-react.mjs" start --app "$app" "$@"
+exec "$kit/bin/node" --disable-sigusr1 "$kit/kit/kit-react.mjs" start --app "$app" "$@"

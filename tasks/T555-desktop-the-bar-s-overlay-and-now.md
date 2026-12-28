@@ -1,13 +1,12 @@
 ---
 id: T555
 title: Desktop: the bar's overlay and now playing as a real shell piece
-status: in-progress
-owner: overlays agent
+status: done
+owner: t555-bar-housing
 area: kit
 created: 2026-12-22
-updated: 2026-12-24T00:57Z
-waiting: the owner
-preview: canvas kit/t555-now-playing: Menu bar: try now playing; Menu bar: the volume in the panel's place; Menu bar: now playing panel; Menu bar: now playing; Menu bar: on the laptop's screen
+updated: 2026-12-28T03:25Z
+preview: canvas kit/t555-now-playing: Menu bar: try now playing
 ---
 
 ## Goal
@@ -68,12 +67,21 @@ What is not known yet and comes first, as a short written design: where each val
   - what differs: the artwork is left of the housing with no title, and a new song's title drops out under it for 3 seconds (press Next song); the right side is empty until the live level comes
   - try: rest on the artwork, then Volume up or Caps Lock while the panel is out; Plain is iteration 3, unchanged
   - your turn: yes, or what to change
+- 2026-12-26T11:06Z owner: - Let's align the height of the menu bar exactly to the notch height. Not sure we need to waste extra pixels under it.
+  - Let's add a non-animated visualizer so that I can see what it will look like with it added. Also: how are we doing on the work to get the live visualizer working?
+- 2026-12-26T11:16Z agent: How the live visualizer is doing: it had not been started. The song itself, the volume, Caps Lock and the brightness came first. It has its own task now, T1614, and an agent starts on it today. The still version you asked for comes in this thread, with the menu bar exactly as tall as the camera housing.
+- 2026-12-26T13:01Z agent: The next iteration is on its way: the bar exactly as tall as the camera housing, and a still visualizer to look at in both bars. It comes later than I said: the agent that had this work had ended and I did not notice. A new one has it now.
+- 2026-12-26T13:06Z agent, iteration 5: The bar around the camera is now exactly as tall as the camera housing, with nothing under it. There is a still visualizer in both bars: the Visualizer switch shows it quiet, middle and loud, and the Bar switch goes between the two bars. When the music is paused it rests as four small dots.
+  - Close the preview and open it again if it is already open, then look at both bars.
+  - your turn: Is the height right, and do the bars belong there?
+- 2026-12-27T03:43Z owner: Yes. Good.
+- 2026-12-27T03:44Z agent: Thank you: the height and the bars are settled. What comes now is the checks, then landing.
 
 ## Done when
 
 - [x] A short design: each value's source, what is asked of the OS coordinator as tasks, who takes the keys, how the center's surface grows; read by the coordinator before anything is built
-- [ ] The overlay shows on a running session when the volume or the brightness changes, with the motion and the rules of the prototype (exclusive with the expanded now playing)
-- [ ] Now playing shows a real player's title and artist; the visualizer follows when its feed exists
+- [x] The overlay shows on a running session when the volume or the brightness changes, with the motion and the rules of the prototype (exclusive with the expanded now playing)
+- [x] Now playing shows a real player's title and artist; the visualizer follows when its feed exists
 
 ## Log
 
@@ -333,3 +341,34 @@ What is not known yet and comes first, as a short written design: where each val
   - Not seen: the pointer's own hover, and nothing on Linux.
   - The pictures are with the coordinator; the post waits for a yes.
 - 2026-12-24T00:57Z Iteration 4 posted, on the coordinator's yes to its pictures. It waits for the owner.
+- 2026-12-26T13:01Z assigned: t555-bar-housing
+- 2026-12-26T13:01Z started
+- 2026-12-26T13:01Z Iteration 5 taken over by t555-bar-housing: bar exactly as tall as the camera housing, a still visualizer, a Visualizer switch in the try entry.
+- 2026-12-26T13:05Z Iteration 5 on kit/t555-now-playing (main merged in): the housing bar is 34 pt like the housing (was 36); still level bars (white, 4 bars) after the title or after the housing; Visualizer Off/Quiet/Middle/Loud in the try entry. Type check clean; looked at off-screen pictures. No checks or workflow run (design round).
+- 2026-12-26T13:06Z preview: canvas kit/t555-now-playing: Menu bar: try now playing
+- 2026-12-26T15:55Z From the Mac coordinator: the base already tells the housing's exact height on the laptop, in whole panel pixels, in a file that every program can read, and nothing where there is no housing (T598). So the bar can take its height from the machine once the owner has settled this round.
+- 2026-12-27T03:44Z The design is right: the owner on iteration 5, in the thread (2026-12-27, 03:43Z): "Yes. Good."
+  - Entry: "Desktop/Menu bar", "Menu bar: try now playing"; kit/t555-now-playing at 01c0a6189.
+  - Values: the bar around a housing is exactly as tall as the housing (34 pt in the canvas, made up); the level is 4 bars 3 pt wide with 2 pt between, 3 to 14 pt tall, white at 90% (60% of that while paused, as dots).
+  - Not yet done: checks and the workflow run.
+- 2026-12-27T03:44Z Verification, on the coordinator's go (2026-12-27): merge main, checks in the menu bar's part with a fault for each, hosted jobs on both processor types.
+- 2026-12-27T03:48Z Checks written (apps/shell-menubar/test/nowPlaying.py, test/app/level.tsx), pushed at 70c342f47. Hosted menu bar jobs on both processor types: gh-52052772126 (arm64), gh-52052788758 (x86_64).
+- 2026-12-27T04:03Z First hosted run of the checks: two faults of the check itself (nodes inside a button are not in the tree; the surface and the band share a name), both mended. Clean plus 13 faults now running on both processor types: gh-52054254379, gh-52054268300 (head 8538688eb).
+- 2026-12-27T04:22Z The two fault jobs stopped before the clean pass: the fault script used the canvas tool to build. Mended; full part and faults running again on both processor types (gh-52056192362, gh-52056212567, gh-52056231298, gh-52056247209).
+- 2026-12-27T04:47Z Ready to land: kit/t555-now-playing at e9006de55.
+  - Menu bar part green on arm64 and x86_64 (gh-52056212567, gh-52056247209); now playing check 18 of 18 at the head (gh-52058122672, gh-52058135665).
+  - 13 faults, each seen to turn its line red (gh-52056192362, gh-52056231298, and the song-change one on the last two).
+  - Not run: the whole workflow. Not done: the running bar taking the housing's height from the machine (T598).
+- 2026-12-27T07:09Z checked: Now playing shows a real player's title and artist; the visualizer follows when its feed exists
+- 2026-12-27T07:09Z What plays is on main as c4cf5b951, with the desktop's thirty-eighth build: the bar as tall as the camera housing, the level bars at rest, the panel.
+  - The whole run is green on both processor types, with the new part of the check (18 lines).
+  - The live level bars are T1614, which can start now.
+- 2026-12-28T02:39Z Back in the queue: nobody works on it. Left is the overlay for volume and brightness on a running session.
+- 2026-12-28T03:25Z checked: The overlay shows on a running session when the volume or the brightness changes, with the motion and the rules of the prototype (exclusive with the expanded now playing)
+- 2026-12-28T03:25Z done
+
+## Result
+
+All three parts are on main. The overlay for the volume, the two brightnesses and Caps Lock came with 057e8c85b (T1262) and takes the now playing panel's place while it shows; the menu bar's checks hold it on both processor types, held keys and a missing service included (kit run 52210602832). What plays came with c4cf5b951.
+
+This task had been put back in the queue on 2026-12-28 for an overlay that was there already.

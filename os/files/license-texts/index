@@ -1,0 +1,51 @@
+# License texts for what is inside a program and brings none with it (T1738). The elements that
+# build a program run `collect` with this file (os/files/license-texts/collect); kit's check of the
+# list of notices reads it too (kit/tests/ci/notices.py). Fields are separated by '|'. A text is what
+# the crate or its source says and nothing else: no copyright line is made up.
+#
+# crate|NAME|VERSION|LICENSE|COPYRIGHT LINE
+#     A crate with no license file of its own. The texts are texts/<id> for each id of LICENSE; an
+#     empty copyright line is written as "The crate's source has no copyright line."
+# source|GIT URL|COMMIT|LICENSE|COPYRIGHT LINE
+#     The license file at the top of a git source, given to each of its crates. The commit is the one
+#     the lock files hold: a new pin reads that file again (kit/patches/rune/README.md).
+# part|ID|GIT URL|COMMIT|LICENSE|COPYRIGHT LINE
+#     Another project's part inside a git source.
+# below|NAME|PATH
+#     A text a crate keeps in a folder below, or under another name.
+# protocol|PATH
+#     A protocol description of this repository with its terms in its head.
+
+crate|drm-fourcc|2.2.0|MIT|
+crate|gbm-sys|0.4.0|MIT|
+crate|gl_generator|0.14.0|Apache-2.0|Copyright 2015 Brendan Zabarauskas and the gl-rs developers
+crate|khronos_api|3.1.0|Apache-2.0|
+crate|libseat|0.2.4|MIT|
+crate|libseat-sys|0.2.0|MIT|
+crate|napi|3.17.0|MIT|
+crate|napi-build|2.7.0|MIT|
+crate|napi-derive|3.8.0|MIT|
+crate|napi-derive-backend|9.0.0|MIT|
+crate|napi-sys|3.4.1|MIT|
+crate|pixman|0.2.1|MIT|
+crate|pixman-sys|0.1.0|MIT|
+crate|profiling|1.0.18|MIT OR Apache-2.0|
+crate|profiling-procmacros|1.0.18|MIT OR Apache-2.0|
+
+source|https://github.com/rougeos/rune|72a15706bcd4e205783258f26584de979e5f1cb8|MIT|Copyright (c) 2026 Anomaly
+
+part|chromium-pointers|https://github.com/rougeos/rune|72a15706bcd4e205783258f26584de979e5f1cb8|BSD-3-Clause-Chromium|Copyright 2015 The Chromium Authors
+part|chromium-accessibility|https://github.com/rougeos/rune|72a15706bcd4e205783258f26584de979e5f1cb8|BSD-3-Clause-Chromium|Copyright 2018 The Chromium Authors.
+part|accesskit|https://github.com/rougeos/rune|72a15706bcd4e205783258f26584de979e5f1cb8|MIT OR Apache-2.0|Copyright 2022–2026 The AccessKit Authors.
+part|kurbo|https://github.com/rougeos/rune|72a15706bcd4e205783258f26584de979e5f1cb8|MIT OR Apache-2.0|Copyright 2018 The kurbo Authors.
+part|unicode-tables|https://github.com/rougeos/rune|72a15706bcd4e205783258f26584de979e5f1cb8|Unicode-3.0|Copyright © 1991-2025 Unicode, Inc. All rights reserved.
+part|x11-keysyms|https://github.com/rougeos/rune|72a15706bcd4e205783258f26584de979e5f1cb8|MIT|Copyright The Open Group / X.Org contributors
+part|xkeysym|https://github.com/rougeos/rune|72a15706bcd4e205783258f26584de979e5f1cb8|MIT|Copyright 2022-2023 John Nunley
+
+below|rune-a11y|THIRD_PARTY_NOTICES.md
+below|rune-text-fonts|assets/Inter-LICENSE.txt
+below|regex-syntax|src/unicode_tables/LICENSE-UNICODE
+below|tracing-core|src/spin/LICENSE
+below|wayland-protocols|protocols/COPYING
+
+protocol|desktop/compositor/protocols/xdg-session-management-v1.xml

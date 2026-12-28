@@ -58,8 +58,28 @@ The owner gave no reason beyond the words above; option 2's own description says
 - The Control Center's layout (three are in the canvas; wide tiles in two columns proposed).
 - Whether the power commands go in a system menu at the bar's start, as option 1 described.
 
+## Refinement, 2026-12-26: no icon of its own, and the design as approved
+
+The Control Center was worked out with the owner in the canvas together with the notifications' column (task T203, D207). The owner closed the round on 2026-12-26 with two remarks. The first, at 08:24Z, on how the column's content appears:
+
+> In terms of standard animation I was talking about the motion. I do want the blur.
+
+The second, at 08:30Z, on the whole:
+
+> Yes, let's add the blur to the notices and banners too. And let's actually expand the standard animation library to have entrance/exit standard animations with and without blur so that other apps can benefit. Rest of design is good. Let's ship that for not. We'll iterate for details later.
+
+**What this settles:**
+
+- **The clock opens it; the bar has no icon for it.** The owner, 2026-12-21: "Let's have a combined center + clock button.", and 2026-12-23: "Let's try with just the time at the top, without the control center icon." This replaces "behind one icon in the bar" in the decision and "one column, two ways in" in how it was read. The Control Center is the top of the one column the clock opens, above the notifications.
+- **A tile's menu is its status item's menu.** The owner, 2026-12-21: "For the Wifi/Bluetooth/etc menus, we'll just use the same dropdowns/popovers that we'll use for the status icons. This way we don't introduce different UI."
+- **The layout is wide tiles in two columns**, each with its name and its state. A tile that is busy moves nothing.
+- **The brightness and the volume are the system overlay turned over**: the pill in the accent, its icon and its line in black ("The inverted overlays work.", 2026-12-21).
+- **It appears with the column, on the standard motion with a blur.** On 2026-12-23 the owner's remark that the panel's animations were not the standard ones was read as a word against the blur too, because the standard has none. That was a mistake: the remark was about the motion.
+
+Of "Still open" above, the icon and the layout are settled. The first set of items and tiles, and where the power commands go, stay open.
+
 ## Links
 
-- `kit/design/status-items.md` (the inventory and the question, section 6) and `kit/design/notifications.md`, section 14 (the Control Center).
-- The canvas, Prototypes / Desktop: "Desktop: Control Center (compare)" and the two entries after it; "Desktop: notifications and controls on black (compare)".
+- `kit/design/status-items.md` (the inventory and the question, section 6) and `kit/design/notifications.md`, sections 14 and 15 (the Control Center, and the design as approved).
+- The canvas, Prototypes / Desktop: "Desktop: Control Center" and the two entries after it; "Desktop: notifications and controls on black".
 - Tasks T193 and T203. D207, the column on black.

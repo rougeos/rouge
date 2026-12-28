@@ -145,5 +145,13 @@ class KargsD(unittest.TestCase):
                          {"/usr/lib/bootc/install/00.toml": ["systemd.import_credentials=yes"]})
 
 
+class QuietStart(unittest.TestCase):
+    def test_words_in_order_with_their_overrides(self):
+        args = kargs.split("rw console=tty0 quiet loglevel=3 vt.global_cursor_default=0 debug loglevel=7")
+        self.assertEqual(kargs.quiet_start(args),
+                         ["quiet", "loglevel=3", "vt.global_cursor_default=0", "loglevel=7"])
+        self.assertEqual(kargs.quiet_start(kargs.split("console=ttyS0 console=tty0")), [])
+
+
 if __name__ == "__main__":
     unittest.main()

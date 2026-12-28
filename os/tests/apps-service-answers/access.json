@@ -46,7 +46,11 @@
             "part": []
           }
         ]
-      }
+      },
+      "first_start": false,
+      "asks": [
+        "files"
+      ]
     }
   }
 ]

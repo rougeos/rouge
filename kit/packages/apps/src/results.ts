@@ -109,6 +109,9 @@ export interface KindApps extends AppsOfKind {
   /** "PDF document", in the session's language: safe to show. None for the web and mail, which the page names
    *  itself, and for a kind that the system has no name for. */
   readonly name: string | undefined;
+  /** The language `name` is in, as a BCP 47 tag (`pt-BR`, `sr-Latn`), which need not be the interface's: compare
+   *  and search the name by its rules. Absent where the system's file did not say, and with no name. */
+  readonly nameLanguage?: string;
   /** The endings of such files' names, without the dot: `["jpg", "jpeg"]`. Empty for a link and a folder. */
   readonly extensions: readonly string[];
 }
@@ -185,9 +188,9 @@ export function appsResult(answer: AppsAnswer): AppsResult {
 }
 
 /** The native module's answer for a kind. */
-export function kindApps({ group, name, extensions, found }: KindAnswer): KindApps {
+export function kindApps({ group, name, nameLanguage, extensions, found }: KindAnswer): KindApps {
   const { kind, ...apps } = resultOf(found) as { kind: "apps" } & AppsOfKind;
-  return { ...apps, group, name: name ?? undefined, extensions };
+  return { ...apps, group, name: name ?? undefined, ...(nameLanguage != null && { nameLanguage }), extensions };
 }
 
 /** The answer as one of the results: only the fields its kind has. */

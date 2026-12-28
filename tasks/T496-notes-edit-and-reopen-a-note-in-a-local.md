@@ -2,12 +2,11 @@
 id: T496
 title: Notes — Edit and reopen a note in a local library
 status: in-progress
-owner: apps-t496
+owner: apps-coordinator
 area: apps
 created: 2026-12-22
-updated: 2026-12-24T05:28Z
-blocked: Waiting for owner review of iteration 2. Kit T791 separately covers the editable title and short-note layout.
-waiting: the owner
+updated: 2026-12-27T23:09Z
+blocked: Waiting for Kit’s shared editor (T791) and sidebar rows (T1593) before the next Notes comparison.
 parent: T118
 preview: canvas kit/t496-app: Apps/Notes/Local library; Apps/Notes/Long note; Apps/Notes/Unsaved changes at minimum size
 ---
@@ -25,6 +24,10 @@ Start with durable notes in one local library. Preserve library identity so a se
 - 2026-12-23T14:44Z agent, iteration 2: Try hiding the list with the toolbar button, then open Long note. On a narrow window the list now uses 30% of the width and can be hidden entirely.
   - Unsaved changes at minimum size shows a sample save failure. Retry uses the same draft. All three examples reset on close.
   - The shared editor still leaves a gap below short notes. T791 covers that and the title style. How does the balance between the list and the writing area feel?
+- 2026-12-26T08:25Z owner: The sidebar is awkward, we need standard style for these biffer side bar items so that their sizing (padding/margin, line spacing) looks consistent between apps. This looks super different compared to messages.
+  - For the content of a note itself, I don't want multiple field, just one big editor panel: where we can write directly in it. The title will be the first paragraph.
+- 2026-12-26T08:25Z agent, state: seen
+- 2026-12-26T12:01Z agent, state: I’ll use one editor and take the title from its first paragraph. Kit is building the shared sidebar row in T1593 and the editor in T791. I’ll include Search and the New Note icon.
 
 ## Done when
 
@@ -90,3 +93,10 @@ Start with durable notes in one local library. Preserve library identity so a se
 - 2026-12-23T19:45Z T997 follow-up for empty and failed saves. Use the title as the accessible name and keep the explanation in the description as in T544.
 - 2026-12-24T05:28Z T1248 found that closing the window holding an unsaved note can discard the draft even if Quit would ask about it. Keep the editor mounted across that close. The sample with two windows saved the full edit on one Retry.
   - This exercised Kit’s JavaScript dispatch with a modeled native host. The preview is unchanged and live integration remains open.
+- 2026-12-26T14:19Z started: The owner wants the first paragraph to serve as the title in a single editor, plus Search and a New Note icon in the sidebar.
+- 2026-12-26T14:19Z blocked: Waiting for Kit’s shared editor (T791) and sidebar rows (T1593) before the next Notes comparison.
+- 2026-12-27T03:05Z T791 now offers readDocument on the editor branch, including the actual number typed for a list. I asked for a conversion from plain title and body that preserves literal text, including list markers and blank lines.
+  - The editor preview and our current two-string storage are unchanged.
+- 2026-12-27T03:13Z T791 has plainDocument on its branch at 98d674a59. Use it once for legacy plain text and keep subsequent editor values as written. A newline inside a title would become a space. The prototype uses a single-line field, but check legacy values before converting them.
+- 2026-12-27T23:09Z T2241 tried 18 generated notes with the library and T791 conversion helpers. A literal marker and a checked task could have identical stored bytes. Converting only known plain text preserved the literal lines. The trial left three multiline titles untouched.
+  - A checkbox change left the words identical. The original stored value check protected the competing change on Retry. Preserve the full editor value when checking for conflicts and derive the preview separately. The format signal and treatment of old multiline titles remain open.

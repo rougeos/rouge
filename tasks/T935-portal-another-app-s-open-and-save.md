@@ -5,9 +5,8 @@ status: in-progress
 owner: t378-toolkit-look
 area: kit
 created: 2026-12-23
-updated: 2026-12-26T02:18Z
-blocked: waiting for the owner's answer
-waiting: the owner
+updated: 2026-12-26T18:02Z
+blocked: the base system's part, the notice on the screen (T1599) and the dialog in Files (T659); then the last item, on the image
 ---
 
 ## Goal
@@ -33,11 +32,23 @@ When a program asks for a file, our own window opens and you choose. Two things 
 
 Lean: 1
 
+## Answer
+
+- 2026-12-26T09:37Z wrote: A. Yes, but could we offer both readonly and read-write dialogs? And maybe even provide a choice to the user within the dialog? (With the default being what the app requested). B. Yes for desktop showing a reason.
+
+## Thread
+
+- 2026-12-26T09:38Z agent: Yes, both can be done. The dialog gets one small choice, Read and Save or Read Only, for files and for folders. It opens on what the app asked for, and you can change it before you press Open.
+  - If the window cannot open, the desktop says so in one short notice that names the app and Files.
+  - Next is a page on how the parts talk to each other, then the look of the choice comes to you as a round of its own.
+
 ## Done when
 
 - [x] A design page in desktop/portal/docs, read by Apps, by the coordinator, then by both outside readers
 - [x] The backend's half, with a stand-in for Files: open one, open several, open a folder, save, save several; canceled, closed, and a Files that stalls or ends
 - [ ] With the real Files: a GTK app, a Qt app, Firefox and a sandboxed app open and save a file, on the image
+  - Before an image offers the dialogs: the desktop says on the screen why one could not open, "Files is not responding" (the coordinator, 2026-12-26, on the owner's answer B)
+  - Before an image offers the dialogs: the framework's half knows the word for the choice of rights, and folders; until then it refuses every Open of a sandboxed app (the coordinator, 2026-12-26)
 - [x] Both outside readers on the code before it merges
 
 ## Log
@@ -205,3 +216,79 @@ Lean: 1
   - The old check: the first line red in 72 of 72, the second ("and serves them") in 37 of 72. The repaired check: 72 clean rounds, 2,376 lines, none red.
   - So the second line only follows from the first; the dialogs themselves have no fault here. The repair is in the next build.
 - 2026-12-26T02:18Z On main in 1b313a631: the dialogs check waits until the program has heard who shows the dialog, before its Files quits; kit run 51878237684 and desktop run 51878240395, read job by job.
+- 2026-12-26T09:37Z answered: A. Yes, but could we offer both readonly and read-write dialogs? And maybe even provide a choice to the user within the dialog? (With the default being what the app requested). B. Yes for desktop showing a reason.
+- 2026-12-26T09:38Z The coordinator, on the owner's answer: a picked folder may be read and saved into, but not the whole home folder; the person may choose reading only in the dialog, with what the app asked for as the default; the desktop says why when the dialog cannot open.
+  - It refines D239, which had turned a box for reading only down; the record follows with the page.
+  - Next: the page says what an app can ask for in one request, what passes between the service and Files, and who shows the notice until the desktop has notifications of its own (T1599). Then the service's half.
+- 2026-12-26T09:38Z Started on the owner's answer: the page first (#10842), then the service's half
+  - read in the front end's source (1.22.1 and its main branch): an app has no word for reading only in a request; the backend's answer does carry the right to write
+- 2026-12-26T09:41Z The page has the owner's answer: section 13, 5a6454208 on kit/t935-access (Markdown only, nothing built)
+  - an app has no word to ask for reading only, so the default comes from its entry, or for our own framework's apps from a word of ours that goes through the portal's extra menus
+  - one key between the service and Files, both ways; no control for an app that only shows files, nor for one outside a sandbox
+  - a folder given for reading only is held to it at every depth, and picking it again changes the right (read in the portal's source, not tried)
+  - the notice: a line in the journal until the desktop's notifications exist (T1599)
+  - with the kit coordinator for reading, before any code
+- 2026-12-26T09:51Z Section 13 is read and accepted by the coordinator (#10852). The service's half is being written now, with the stand-in for Files
+  - our own word through the extra menus is not in this version
+  - the notice on the screen is a condition of this task: no image offers the dialogs before it, unless the owner says so
+  - the two added sentences go to the owner with the control's round (T659)
+  - to look at while building: an app's entry that is slow to read must not leave an editor without saving for no visible reason
+- 2026-12-26T09:55Z Two faults found in section 13 while reading for the code, both told to the coordinator before anything is built
+  - the person's Home is `~/user` in the account's folder (D25), and the page's rule for folders spoke of the account's folder alone: it would have let the whole of Home be picked, and the settings beside it. The rule now says what may be given (inside `~/user`, and mounted disks) and refuses the rest
+  - reading only cannot hold an app that already reaches the person's folder, which today is every installed app. Proposed: no choice in the dialog for such an app, since nothing would keep it
+- 2026-12-26T09:56Z reworded item 3 of 'Done when'; it was: With the real Files: a GTK app, a Qt app, Firefox and a sandboxed app open and save a file, on the image
+- 2026-12-26T10:08Z The service's half of folders and of the choice between saving and reading only is built on the branch (430577d12, simpler since)
+  - hosted run gh-51931954581: 17 steps with the stand-in for Files, the real front end among them, 70 unit tests and clippy, all green
+  - the step with dead and slow disks runs in a Linux machine next, and 30 deliberate faults are on a hosted runner
+  - the app's entry is read before Files is asked, 5 seconds at most; the journal names the app that then can only read
+- 2026-12-26T10:20Z reworded item 3 of 'Done when'; it was:
+  - With the real Files: a GTK app, a Qt app, Firefox and a sandboxed app open and save a file, on the image
+  - Before an image offers the dialogs: the desktop says on the screen why one could not open, "Files is not responding" (the coordinator, 2026-12-26, on the owner's answer B)
+- 2026-12-26T10:20Z The coordinator accepts the rule for folders and the rest of the four points (#10894)
+  - an app that has the person's folder anyway gets no choice in the dialog; the service asks Flatpak, which was measured: 5 ms, some 10 MB, and it works under the lines of the service's unit
+  - asked for in addition: an app that may only read the person's folder has the choice, and can save what it is given through the dialog
+  - a folder that cannot be given is explained in the dialog, not shown as a dead button (for Files)
+- 2026-12-26T10:25Z The checks are seen to fail, and the rights are tried with the real document portal
+  - 24 deliberate faults on a hosted runner (gh-51932553008) and 6 with slow and dead disks in a Linux machine: each one is seen, the code as it is has none
+  - document portal 1.22.2 and Flatpak 1.18.6, called as the front end calls them: a folder given for reading only is held to it at every depth, and picking again changes the right both ways
+  - an app that has the person's folder gets the plain path even when the answer says reading only, so the dialog rightly offers it no choice; one that may only read there can save what it is given
+  - the question to Flatpak is on the branch (1ecaae6a2), its own faults are running (gh-51934348798)
+- 2026-12-26T10:43Z The service's half is whole on the branch (f2623194b), the full desktop run is going (51936230077)
+  - hosted run gh-51935300158: 17 steps, 70 unit tests and clippy green; the step with slow and dead disks green in a Linux machine
+  - one fault of my own found on the way by a check: the journal named only the first of two apps with the same trouble within ten seconds. Now each app is named, and a program that makes up a hundred ids gets a line or two
+  - 39 deliberate faults in all, each one seen
+- 2026-12-26T11:00Z The full desktop run 51936230077 on f2623194b is green (arm64): 288 checks of the dialogs, with folders, rights, dead disks and the real front end
+  - the coordinator has accepted the service's half for the two outside readers, who start after 22:24Z today
+  - until their findings come the branch does not move
+- 2026-12-26T12:40Z blocked: waiting for the two outside readers of the service's half, whom the coordinator starts after 22:24Z on 2026-12-26
+- 2026-12-26T14:34Z Both outside readers have the service's half (f2623194b) now. Their points come to the agent through the coordinator, after each is checked in the source.
+- 2026-12-26T14:51Z unblocked
+- 2026-12-26T14:51Z Both outside readers are done with the service's half; the coordinator has checked their points in the source
+  - the repairs come as few commits on the same branch, each with a case that is seen red without it
+  - first a few questions are answered from the sources and by a trial, then the code
+- 2026-12-26T15:05Z The service's repairs after the outside reading are on the branch (2525cdc2b), checks running
+  - a request beside another one, whose app's entry is still being read, now also goes to the next Files when one quits
+  - a Files that has given its name away keeps its two seconds for what it has
+  - Flatpak's answer counts only when it ends well, and a hanging one is ended after the five seconds, so the next app has its turn
+  - a save asks whether the person can read the folder; an empty HOME counts as none
+  - the page has three sentences more: errors behind Ending, the person's own entries, why the choice of rights holds in every folder
+- 2026-12-26T15:31Z The repairs are whole at d334f0ff3; the full desktop run is started
+  - 75 unit tests, all 19 steps of the dialogs' check and clippy green on a hosted runner (gh-51967562004), the step with dead disks green in a Linux machine
+  - each repair has a case that fails without it: the program from before fails the new steps, and 24 deliberate faults are seen
+  - one more order is covered: a Files that loses its name before it says that it quits no longer ends a request whose app's entry is still being read
+  - not seen: anything on the image
+- 2026-12-26T15:31Z A number corrected: the deliberate faults of this round are 22, not 24, each seen
+- 2026-12-26T15:33Z The repairs after the outside readings are read by me in the source and accepted (kit/t935-access d334f0ff3); the hosted job 51967562004 is green, the full desktop run on that head is under way.
+  - Next: main is merged in, then it goes into the twenty-ninth build.
+- 2026-12-26T15:49Z The full desktop run is green on d334f0ff3 (51968523037, arm64): portal 485 checks, 306 of them the file dialogs'; no failure in any job
+  - main is merged, head 48cd1d550; no file was changed by both
+  - on the image one line now offers the dialogs, FileChooser in rouge.portal: the base system's rouge-portals.conf takes each portal from the first service that lists it. Page and README say so
+  - running on the merged head: the portal's check, and the step with both halves
+- 2026-12-26T15:55Z The merged head 48cd1d550 is read and taken into the twenty-ninth build. Its own changes are two sentences and the line on which file offers the dialogs.
+- 2026-12-26T15:57Z The merged head 48cd1d550 is green (hosted job gh-51970649026, arm64): the portal's whole check, and both halves together with main's framework; it is with the coordinator for the joint tree
+- 2026-12-26T15:57Z blocked: waiting for the coordinator to take the service's half (48cd1d550) into the joint tree; the last item then waits for the framework's half of folders and rights, the notice on the screen (T1599) and the dialog in Files (T659)
+- 2026-12-26T16:56Z The service's half is on main in a577f74ed: what the person chose, for reading alone or for saving, reaches the app and nothing more does. Whole runs: desktop 51973559755, the portal's part 485 checks, no failure. The dialogs are still offered to nobody: that waits for the other half (T1718), for T1701, and for Files' own work.
+- 2026-12-26T18:02Z Both of our halves are on main: the service with the rights in a sandbox (a577f74ed, the twenty-ninth build), and the framework's folders and choice of reading only (T1718, 9bbce30d8, the thirtieth).
+  - What is left is the last item, on the image with the real Files. It needs the base system's part, the notice on the screen (T1599) and the dialog in Files (T659).
+  - Nothing to do here until those are in.
+- 2026-12-26T18:02Z blocked: the base system's part, the notice on the screen (T1599) and the dialog in Files (T659); then the last item, on the image

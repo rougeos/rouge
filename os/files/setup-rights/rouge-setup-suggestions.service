@@ -1,0 +1,50 @@
+# What the installer's stick was told, offered to the first start's setup (task
+# T1757; os/docs/setup.md). The file is on the new disk's ESP, which nothing
+# protects: root copies it (ExecStartPre=+), and the user rouge-setup, which
+# alone reads the result, parses it.
+[Unit]
+Description=Suggestions for the setup of a new computer
+After=local-fs.target
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+User=rouge-setup
+Group=rouge-setup
+UMask=0027
+RuntimeDirectory=rouge/setup rouge-setup-fetched
+RuntimeDirectoryMode=0750
+ExecStartPre=+/usr/libexec/rouge/setup-state fetch
+ExecStart=/usr/libexec/rouge/setup-state suggest
+# For the mount and for the parsing each, 8 s in all: the setup starts without
+# suggestions after that.
+TimeoutStartSec=4s
+CapabilityBoundingSet=
+NoNewPrivileges=yes
+ProtectSystem=strict
+# The run folder is read-only but for what the unit names.
+ReadOnlyPaths=/run
+ProtectHome=yes
+PrivateTmp=yes
+# No PrivateDevices=: the unit's device rules hold its ExecStartPre=+ too, which
+# mounts the ESP. The parser's user can open no disk.
+PrivateNetwork=yes
+RestrictAddressFamilies=AF_UNIX
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+RestrictNamespaces=yes
+RestrictRealtime=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+MemoryDenyWriteExecute=yes
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+SystemCallFilter=~@privileged @resources @aio
+SystemCallErrorNumber=EPERM
+MemoryMax=64M
+MemorySwapMax=0
+TasksMax=4
