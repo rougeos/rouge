@@ -211,6 +211,9 @@ def run(work):
         frames, p = drawn_frames(), program()
         # (What it draws is under the desktop, and in no frame of the compositor's: so its wakes are counted.)
         woke = wakes(pid_of_program(), 5)
+        # As on the image: the session has the accessibility service, which the program looks for.
+        address = subprocess.run(["gdbus", "call", "--session", "--dest", "org.a11y.Bus", "--object-path", "/org/a11y/bus", "--method", "org.a11y.Bus.GetAddress"], capture_output=True, text=True)
+        check("lock.has-the-accessibility-bus", "unix:" in address.stdout, {"it is at": address.stdout.strip() or address.stderr.strip()})
         check("lock.rests-while-open", lock()["stage"] == "open" and p["shown"] == 0 and drawn_frames() == frames and program()["told"] == p["told"] and woke < 40,
               {"stage": lock()["stage"], "program": p, "frames": drawn_frames() - frames, "wakes in 5 s": woke})
 
@@ -239,8 +242,9 @@ def run(work):
         left = 60 - time.time() % 60
         time.sleep(1.5 if left > 7 else left + 1.5)
         frames = drawn_frames()
-        time.sleep(4)
-        check("lock.draws-nothing-when-left-alone", drawn_frames() == frames, {"frames": drawn_frames() - frames, "into the minute": round(time.time() % 60, 1)})
+        woke = wakes(pid_of_program(), 4)
+        check("lock.draws-nothing-when-left-alone", drawn_frames() == frames and woke < 32,
+              {"frames": drawn_frames() - frames, "wakes in 4 s": woke, "into the minute": round(time.time() % 60, 1)})
 
         # The button for Return.
         def click(x, y):

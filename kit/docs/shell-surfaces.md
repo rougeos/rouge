@@ -419,8 +419,8 @@ The launcher closes this piece to the person's other programs before the app sta
 ## What a piece hands its children
 
 A piece is started with descriptors that are its own: its display connection (`WAYLAND_SOCKET`)
-and, for a piece that reads it, the feed, or for the one that draws the locked screen, its line. No program the piece starts (an app it opens, a helper)
-may hold them or find their numbers (T431). The launcher sees to it first, right after the native
+and, for a piece that reads it, the feed, or for the one that draws the locked screen, its line.
+No program the piece starts (an app it opens, a helper) may hold them or find their numbers (T431). The launcher sees to it first, right after the native
 module is loaded (only the app's declaration is read before, a file), in the main thread, before
 the app's code or anything else could start a program. Nothing fails open:
 
@@ -576,7 +576,8 @@ Each is a present limit of what is built, not a principle:
   once declaring `readsShellFeed` and once not. A child it starts, as the app starts and once its
   surface is shown, holds neither descriptor and has neither variable; the piece holds them
   close-on-exec; only the piece that declares it reads the feed's lines through `shellFeed()`, and
-  the other one no longer holds the feed. A piece that draws nothing: its children, before and
+  the other one no longer holds the feed. The same of the locked screen's line, for a piece that
+  declares `drawsLock` and one that does not. A piece that draws nothing: its children, before and
   after it asks to serve as the painter, have neither; it connects from the descriptor the
   launcher kept (refused under sway at the painter's interface) and holds it no more after. A
   feed's number that is not a socket is said and left open; a native module without
