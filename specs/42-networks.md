@@ -281,7 +281,7 @@ We can do only what networkd can do, until we replace that piece. Our interface 
 - **Know that a cable was plugged in at another place.** It asks for its old address first, is refused, and starts anew, which takes a moment.
 - **Hear a refusal at once.** When it renews an address it first asks its own server alone, and listens at its own address alone. A refusal is sent to everybody, so it is not heard. After seven eighths of the address's time it asks every server, hears the refusal, and has another address.
 - **Come back from being killed without a trace.** It makes its addresses anew: IPv4 is silent for about 1.4 s, IPv6 for about 3 s. Downloads go on: two of them lived through 20 kills.
-  - Most of the time without IPv4 is networkd looking whether another computer has the address already. That stays: without it, two computers can end up with the same address and neither works properly (C5).
+  - Most of the time without IPv4 is networkd looking whether another computer has the address already. Measured: with that look the address is gone for 0.7 to 0.9 s, without it for under 0.01 s. The look stays: without it, two computers can end up with the same address and neither works properly (C5).
 
 ### What was weighed against it
 

@@ -22,11 +22,16 @@ RouteMetric=190
 UseMTU=yes
 UseDomains=yes
 # The computer's name is its owner's to choose (D33), and so is its clock.
+# What is sent of it is what was sent before: a name that was chosen, and
+# neither the image's name nor "localhost". Of a name with a dot the whole is
+# sent over IPv4 too, where it was the first part.
 UseHostname=no
 UseTimezone=no
 UseNTP=no
 
 [DHCPv6]
+# No prefix for other computers is asked for, as before.
+UseDelegatedPrefix=no
 UseDomains=yes
 UseHostname=no
 UseNTP=no

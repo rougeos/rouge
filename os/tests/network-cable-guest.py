@@ -360,6 +360,54 @@ def part_families():
     until("", lambda: page()[0] == 1 and addresses("cable1", 6), 15, 0.2)
     got, six = page(), addresses("cable1", 6)
     check("families", "IPv6 announced and dead: the page opens within 5 s", got[0] == 1 and got[1] < 5 and six, f"{got[1]:.1f} s, {six}")
+    between_the_two()
+
+
+def far_behind():
+    """The far host behind the router, and not on it: the router then refuses a
+    packet from a cable-only address (beyond the scope of the address), as a
+    real one does."""
+    far, via = "rouge-test-netfar", ("ip", "netns", "exec", "rouge-test-netfar")
+    sh("ip", "netns", "add", far)
+    nets.inside(1, "ip", "link", "add", "to-far", "type", "veth", "peer", "name", "to-router", "netns", far)
+    for a in (f"{nets.FAR4}/32", f"{nets.FAR6}/128"):
+        nets.inside(1, "ip", "address", "del", a, "dev", "lo")
+    nets.inside(1, "sh", "-ec", "echo 1 > /proc/sys/net/ipv4/ip_forward; ip address add 10.98.0.1/30 dev to-far; ip address add fd98::1/64 dev to-far nodad; ip link set to-far up")
+    sh(*via, "sh", "-ec", f"ip link set lo up; ip link set to-router up; ip address add 10.98.0.2/30 dev to-router; ip address add fd98::2/64 dev to-router nodad; "
+       f"ip address add {nets.FAR4}/32 dev lo; ip address add {nets.FAR6}/128 dev lo nodad; ip route add default via 10.98.0.1; ip -6 route add default via fd98::1")
+    nets.inside(1, "ip", "route", "add", f"{nets.FAR4}/32", "via", "10.98.0.2")
+    nets.inside(1, "ip", "-6", "route", "add", f"{nets.FAR6}/128", "via", "fd98::2")
+    serve = ("import importlib.util, sys, threading\n"
+             "s = importlib.util.spec_from_file_location('n', sys.argv[1]); n = importlib.util.module_from_spec(s); s.loader.exec_module(n)\n"
+             "t = [threading.Thread(target=n.pages, args=(1, a)) for a in (n.FAR4, n.FAR6)]\n"
+             "[x.start() for x in t]\n")
+    sh("systemd-run", "--quiet", "--collect", f"--unit={far}", *via, sys.executable, "-I", "-c", serve, nets.ME)
+    for a in (nets.FAR4, f"[{nets.FAR6}]"):
+        until(f"the far host answers at {a}", lambda: nets.inside(1, "curl", "-s", "--max-time", "1", f"http://{a}/", check=False) == "network 1", 10)
+
+
+def between_the_two():
+    """A page that is asked for when IPv4 is there and IPv6 is not yet: the
+    router has announced itself and there is a route by it, and the computer's
+    IPv6 address is still being tried out. A program that tries IPv6 then comes
+    from the cable-only address, which no router passes on."""
+    begin()
+    far_behind()
+    seen, opened = [], True
+    for _ in range(8):
+        again()
+        until("", lambda: addresses("cable1", 4) and all(sh("ip", f"-{f}", "route", "show", "default", "dev", "cable1") for f in (4, 6)), 15, 0.02)
+        if addresses("cable1", 6):
+            continue
+        t = now()
+        r = subprocess.run(["curl", "-sv", "--max-time", "5", "-w", "from %{local_ip}", "http://page.example/"], capture_output=True, text=True)
+        took = now() - t
+        opened = opened and r.stdout.startswith("network 1\n") and took < 5
+        if f"Trying [{nets.FAR6}]" in r.stderr:
+            seen.append(f"IPv6 tried, then {took:.2f} s, {r.stdout.split(maxsplit=2)[-1] if r.stdout else r.returncode}")
+        if len(seen) == 3:
+            break
+    check("families", "IPv4 there and IPv6 not yet: a page opens within 5 s, by falling back", seen and opened, "; ".join(seen) or "no page was asked for in between")
 
 
 # ---- C8 ----
