@@ -5,7 +5,10 @@ status: queued
 owner: os-coordinator
 area: os
 created: 2026-12-26
-updated: 2026-12-26T20:18Z
+updated: 2026-12-28T09:05Z
+blocked: waiting for the owner's answer
+waiting: the owner
+priority: high
 ---
 
 ## Goal
@@ -17,6 +20,33 @@ Relayed by the agent that builds the catalogue, as the owner's wish; the owner h
 Its keys stay apart from ours. The folder that our own source trusts (`/usr/share/ostree/trusted.gpg.d`) never holds them, so that a key of the catalogue can never sign one of Rouge's own apps.
 
 It waits for the catalogue to be online at an address that lasts.
+
+## Choice
+
+FlatPort as a second built-in place to get apps: please confirm, and one choice.
+
+The agent that builds FlatPort told us today that you want it built into Rouge, with its two keys in the system. This decides which apps every Rouge computer trusts, so I need it from you and not from an agent.
+
+What it means: today a new computer knows one place for other makers' apps, Flathub. With this it knows two, and nobody has to add anything. The keys are how a computer checks that an app really comes from FlatPort and was not changed on the way.
+
+What I checked today: the address answers, it holds 37 apps, and a computer accepts its list with either key and refuses it with any other. No app in it uses one of our own names.
+
+a) Is FlatPort built in, and on for everyone from the start?
+- Recommended: yes. Its keys stay apart from ours, so they can never sign one of Rouge's own apps. A key that is lost or stolen is replaced by a system update.
+
+b) Some apps are in both places: LibreOffice, Obsidian, Bitwarden and Brave, for example. Which one does a person get when they press Install?
+- Recommended: FlatPort's, since those are adapted and tried for this system. The app's page says where it comes from and still offers Flathub's.
+- What it costs: when Flathub has an urgent fix first, a person has it only once FlatPort has it too.
+- An app that is installed already stays with the place it came from.
+
+Already decided by you (D443): apps from FlatPort count as confirmed, so they start without the warning about an unknown publisher.
+
+1. Both as recommended
+2. Built in, but Flathub's copy first where both have an app
+3. Not built in yet
+4. I answer point by point
+
+Lean: 1
 
 ## Done when
 
@@ -31,3 +61,8 @@ It waits for the catalogue to be online at an address that lasts.
   - Fourteen start. One needs X11 (T919). One is packed wrongly by its maker.
   - What some of them ask for and do not get, without failing: a place for passwords (now on main, T1536), an icon in the menu bar, notifications through the portal, and the drawing tablet's protocol.
 - 2026-12-26T20:18Z To build with it: when the address behind a source's name changes, the person is asked, and updates from that source wait until they answered. Today an installed app follows the name wherever it leads (from Apps' question T1773).
+- 2026-12-28T09:04Z asked: FlatPort as a second built-in place to get apps: please confirm, and one choice. The agent that builds FlatPort told us today that you want it built into Rouge, with its two keys in the system. This decides which apps every Rouge computer trusts, so I need it from you and not from an agent. What it means: today a new computer knows one place for other makers' apps, Flathub. With this it knows two, and nobody has to add anything. The keys are how a computer checks that an app really comes from FlatPort and was not changed on the way. What I checked today: the address answers, it holds 37 apps, and a computer accepts its list with either key and refuses it with any other. No app in it uses one of our own names. a) Is FlatPort built in, and on for everyone from the start? - Recommended: yes. Its keys stay apart from ours, so they can never sign one of Rouge's own apps. A key that is lost or stolen is replaced by a system update. b) Some apps are in both places: LibreOffice, Obsidian, Bitwarden and Brave, for example. Which one does a person get when they press Install? - Recommended: FlatPort's, since those are adapted and tried for this system. The app's page says where it comes from and still offers Flathub's. - What it costs: when Flathub has an urgent fix first, a person has it only once FlatPort has it too. - An app that is installed already stays with the place it came from. Already decided by you (D443): apps from FlatPort count as confirmed, so they start without the warning about an unknown publisher. (1: Both as recommended; 2: Built in, but Flathub's copy first where both have an app; 3: Not built in yet; 4: I answer point by point)
+- 2026-12-28T09:05Z The catalogue is online and was checked from a clean folder: its index is accepted with either of its two keys, refused with a stranger's, and holds nothing under our own names.
+  - The owner is asked to confirm it, and which copy comes first when Flathub has the same app.
+  - A third key, kept offline, is being considered for it. The keys go into the image only once that is settled, so that they go in once.
+- 2026-12-28T09:05Z priority: high

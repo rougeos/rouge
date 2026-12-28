@@ -179,3 +179,15 @@ test("a built app reads its language's file, and only a declared one from the se
   assert.equal(start({}), "Open");
   assert.equal(packagesOf([join(dir, "src", "main.ts")]).length, 1);
 });
+
+test("a permission's reason is a text of the app: extracted with its place, and counted by check (T2304)", () => {
+  const dir = pkg({ "a.ts": source("Open") }, { languages: ["de"], permissions: { microphone: { reason: "To record {notes}" } } });
+  extract(dir, ["de"]);
+  const entry = file(dir).messages["kit.permissions.microphone.reason"];
+  assert.equal(entry.source, "To record \\{notes\\}");
+  assert.deepEqual(entry.where, ["package.json: kit.permissions.microphone.reason"]);
+  assert.match(entry.note, /at most 120 characters/);
+  const { problems, count } = checkLanguage(codeMessages(dir), dir, "de");
+  assert.equal(count, 2);
+  assert.deepEqual(problems.map((p) => [p.kind, p.id === "kit.permissions.microphone.reason"]).sort(), [["missing", false], ["missing", true]]);
+});

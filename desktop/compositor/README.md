@@ -31,6 +31,20 @@ shares no build with the renderer.
     (volume, the screen's and the keyboard's light, the media keys) go to that piece's feed, not to
     a client, and the compositor repeats a held level itself at the same delay and rate (T555).
     While a piece has the launcher, Command-Space shows its panel and reaches no client (T972).
+  - **Command-Tab goes between apps** (T2208, D264; `src/switcher.rs`; `switcher`), the one used last
+    first. A tap goes back to the app before. While Command is held each Tab steps on (held down it
+    repeats, and stops at the ends), Shift-Tab and Left step back, Escape or period leave things as
+    they were, and the release switches. The app comes with its windows, on their desktop.
+    Command with the key above Tab goes at once to the next window of the app in front, with Shift
+    the other way. A person who chose Control for shortcuts has Alt in place of Command, and
+    Windows-Tab goes between apps too.
+    - No client gets any of these keys, also not one that fills the screen or has stopped answering.
+      While an app is being chosen nobody has the keyboard. A client that had it has seen Command go
+      down and then been told that the keyboard left.
+    - Not while the screen is locked, at the sign-in screen, or while a question of the system has
+      the keyboard. A press of a button, a swipe, the lock, a dark screen or another session ends a
+      choice with nothing switched.
+    - Nothing of it is written to the log. The row of icons that shows the choice is not built yet.
   - **The keyboard's layout** (T1774, `src/layout.rs`) is the person's own, else the computer's. The
     person's is `/run/rouge/keyboard/<uid>.json`, `{"layout":"ch","variant":"fr"}` (D421; the base
     system writes it, 4 KiB at most), read at the start and at each change. The computer's is
@@ -572,11 +586,9 @@ shares no build with the renderer.
     [docs/proposals/several-people.md](docs/proposals/several-people.md) has the change from one to another, what a
     desktop behind may do and costs, and the pieces in order;
     [between-people-line.md](docs/proposals/between-people-line.md) what the compositor and the account service say.
-- **The password** (T1516; `src/password.rs`, `src/check.rs`; the page's sections 5 and 6). What is typed under the
-  lock opens it, once the account service has said that it is right.
-  - **Typing**: a dot for each character, 13 at most. Backspace takes the last one, Escape all, Return asks. In a session of
-    class `greeter` (`XDG_SESSION_CLASS`, read once at the start) there is no field until there has been a check once: the
-    padlock stands alone and what is typed is not kept. Dead keys
+- **The password** (T1516; `src/password.rs`, `src/check.rs`, `src/accounts_line.rs`; the page's sections 5 and 6).
+  What is typed under the lock opens it, once the account service has said that it is right.
+  - **Typing**: a dot for each character, 13 at most. Backspace takes the last one, Escape all, Return asks. Dead keys
     and Compose sequences give what the system's own table says for the session's language, or `en_US.UTF-8`'s where
     it has none for that. A file of the person's own (`~/.XCompose`) does not count here, as the sign-in screen cannot
     read it. What is typed and then left alone goes after 60 s. It is 1,024 bytes long at most: a character with no
@@ -591,6 +603,29 @@ shares no build with the renderer.
     process of the person may read it or attach to it, as the libraries that a key passes through zero nothing.
     **It leaves no core dump there either**, and a debugger, a profiler and a count of its memory (`smaps`) need
     root. Without a screen it stays open.
+- **The sign-in screen** (T2326; `src/greet.rs`; the page's sections 3, 4 and 9). In a session of class `greeter`
+  (`XDG_SESSION_CLASS`, read once at the start) the lock asks the account service for the list of people and for a
+  sign-in, on `/run/rouge/greet`, and never for a check. Nothing there opens the screen: the service starts the
+  person's session behind it, brings that forward, and ends this one.
+  - **Who is chosen** is known to the compositor alone: whoever signed in last, or else the first of the list. Left and
+    Right choose the one before or after, while nothing is typed, and Escape the one it began with. Where the chosen
+    person leaves the list, what was typed goes and nobody is chosen until the next arrow.
+  - **There is a field** only where somebody can sign in: somebody is chosen, and at least one person is not just being
+    signed out. Else the padlock stands alone and what is typed is not kept. A service that goes later leaves the
+    field, with its sign.
+  - **A sign-in that is given up** (Escape, a sleep, the limit) ends its connection, and the service takes back what it
+    did, if it has not begun to bring the session forward. Another session in front does not end it.
+  - **Its limits**: 45 s to the service's first step, then one for each step, which comes once: 130 s for the check and
+    the folder, 100 s for the desktop's start, 63 s for its first frame. They are a little over the service's own limits
+    together, so only a service that stands still comes to the end of one.
+  - **The name** of the chosen person is over the field, in small letters of our own (`src/letters.rs`): a sign-in name
+    has 38 characters to choose from. `<` and `>` beside it say that Left and Right choose somebody. No name goes into
+    the log or on the control socket.
+  - **The lock's program** is told the people, who is chosen, the step of a sign-in and why the last one came to nothing,
+    and may choose somebody after a press on it (`docs/proposals/lock-line.md`).
+  - **Nobody else is served**: of the shell's pieces only the one that draws the locked screen is started, and there is no
+    Wayland socket, no name for one in the service manager's environment, and no socket for the session's end.
+  - Keys are the computer's own layout, for everyone.
   - **The check**: a connection to `/run/rouge/accounts-check`, opened at the start and kept
     ([spec 26](../../specs/26-account-service.md), 18.4). There is a check once the service has said
     `{"answer":"ready"}` on it. A lost connection is opened again after 1 s, then after twice as long each time, up
@@ -2158,6 +2193,11 @@ What a client can and cannot do today:
   - It ends when another app gets the keyboard, also if the pressed app never had it, and when the
     screen is locked. It does not end while nobody has the keyboard, as for a moment when a dialog
     closes in which Paste was chosen.
+  - **But for one copy made just before switching apps** (T2208). An app pressed less than a second
+    before Command-Tab may copy once more, for a second at most, though the keyboard has left it,
+    until the person presses a key or a button in another app. So Command-C with Command-Tab at its
+    heels copies, also in an app that is slow about it. The app that has the keyboard copies
+    meanwhile as ever, and the last copy stands.
   - An empty answer is no error: the descriptor is closed with nothing written. Toolkits keep it for as
     long as the offer is the same one, so the app is offered the copy again just before its next press.
   - The compositor holds the copy (the library gives an app's copy on by itself). The app that made it is

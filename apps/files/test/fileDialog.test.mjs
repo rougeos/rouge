@@ -18,7 +18,9 @@ test("a Files session serves the chooser without a browser or a saved window", {
   await mkdir(join(home, "Documents"), { recursive: true });
   await mkdir(join(home, "Projects/Documents"), { recursive: true });
   await writeFile(join(home, "note.txt"), "note");
+  await writeFile(join(home, "other.txt"), "other");
   await writeFile(join(home, "Documents/Card.pdf"), "card");
+  await writeFile(join(home, "Documents/Map.png"), "picture");
   t.after(() => rm(dir, { recursive: true, force: true }));
   const bundle = join(dir, "dialogs.mjs");
   await build({
@@ -70,7 +72,7 @@ test("a Files session serves the chooser without a browser or a saved window", {
   const windows = new FilesWindows(db);
   const identified = byte => ({ kind: "identified", identity: Buffer.of(byte) });
   const identify = async (_, names) => ({ directory: identified(1), entries: names.map(() => identified(2)) });
-  await startFiles(home, db, undefined, identify, undefined, undefined, adapter => {
+  const { cache } = await startFiles(home, db, undefined, identify, undefined, undefined, adapter => {
     assert.equal(ops.length, 0);
     server = adapter;
     return () => { stopped = true; };
@@ -94,11 +96,14 @@ test("a Files session serves the chooser without a browser or a saved window", {
   };
   const save = server.choose({ ...base, id: "one", kind: "save", folder: join(home, "Documents"), name: "Card.pdf" }, turn);
 
-  const enabled = suffix => {
-    const id = control(suffix);
-    const latest = ops.findLast(op => op[1] === id && (op[0] === "c" || (op[0] === "u" && "disabled" in op[2])));
-    return latest && !(latest[0] === "c" ? latest[3] : latest[2]).disabled;
+  const property = (id, key) => {
+    const latest = ops.findLast(op => op[1] === id && (op[0] === "c" || (op[0] === "u" && key in op[2])));
+    return latest && (latest[0] === "c" ? latest[3] : latest[2])[key];
   };
+  const enabled = suffix => control(suffix) && !property(control(suffix), "disabled");
+  const key = (root, key) => send({ t: "keydown", root, id: control("table"), key });
+  const lookingAt = name => property(control("quick-look-name"), "text") === name;
+  const removed = id => ops.some(op => op[0] === "d" && op[2] === id);
   const text = string => ops.some(op => {
     const props = op[0] === "u" ? op[2] : op[0] === "c" ? op[3] : undefined;
     return props?.text?.replace(/[\u2066-\u2069]/gu, "") === string;
@@ -133,6 +138,21 @@ test("a Files session serves the chooser without a browser or a saved window", {
   shown(openRoot);
   send({ t: "row", root: openRoot, id: row("note.txt")[1], key: "note.txt", action: 0 });
   await until(() => enabled("open"));
+
+  // Space and the panel arrows compare one of several attachments. No
+  // action in the panel may launch another app or change the pinned set.
+  send({ t: "row", root: openRoot, id: row("other.txt")[1], key: "other.txt", action: 0, cmd: true });
+  await until(() => text("2 items selected"));
+  key(openRoot, " ");
+  await until(() => lookingAt("note.txt"));
+  const firstPanel = control("quick-look-room");
+  assert.equal(control("quick-look-open"), undefined);
+  assert.ok(!property(control("cancel"), "cancel_action"));
+  key(openRoot, "ArrowDown");
+  await until(() => lookingAt("other.txt"));
+  press(openRoot, control("quick-look-previous"));
+  await until(() => lookingAt("note.txt"));
+  assert.deepEqual(pins, []);
   press(saveRoot, saveID);
   await until(() => control("replace-confirm"));
   assert.ok(text("“Card.pdf” already exists in Home / Documents. Replacing it will erase its current contents."));
@@ -144,9 +164,14 @@ test("a Files session serves the chooser without a browser or a saved window", {
   assert.deepEqual(server.active(), [{ id: "two", isWaitingForPerson: true }]);
   assert.equal(Buffer.from(pins[0].folder).toString(), join(home, "Documents"));
   assert.equal(Buffer.from(pins[0].items[0].name).toString(), "Card.pdf");
+  assert.equal(removed(firstPanel), false);
+  send({ t: "key", root: openRoot, key: "Escape" });
+  await until(() => removed(firstPanel));
+  assert.equal(property(control("cancel"), "cancel_action"), true);
+  assert.deepEqual(server.active(), [{ id: "two", isWaitingForPerson: true }]);
   press(openRoot, control("open"));
   assert.deepEqual(await open, { kind: "chosen", choice, filter: undefined });
-  assert.equal(Buffer.from(pins[1].items[0].name).toString(), "note.txt");
+  assert.deepEqual(pins[1].items.map(item => Buffer.from(item.name).toString()), ["note.txt", "other.txt"]);
   assert.deepEqual(windows.keys(), []);
 
   // Browse and simplify on the same native surface, with a live folder
@@ -158,7 +183,32 @@ test("a Files session serves the chooser without a browser or a saved window", {
   const browse = control("browse");
   press(third, browse);
   await until(() => control("toolbar-simplify") && row("Documents"));
+  // Save follows one selection without editing the name. Space, the
+  // overlay dismissal and a lost file selection each close only the panel.
+  send({ t: "row", root: third, id: row("note.txt")[1], key: "note.txt", action: 0 });
+  await until(() => enabled("toolbar-quick-look"));
+  press(third, control("toolbar-quick-look"));
+  await until(() => control("quick-look-room") !== firstPanel && lookingAt("note.txt"));
+  const secondPanel = control("quick-look-room");
+  assert.equal(control("quick-look-open"), undefined);
+  key(third, "ArrowDown");
+  await until(() => lookingAt("other.txt"));
+  assert.ok(row("other.txt")[4].some(item => item.key === "other.txt" && item.isSelected));
+  assert.ok(!property(control("cancel"), "cancel_action"));
+  key(third, " ");
+  await until(() => removed(secondPanel));
+  key(third, " ");
+  await until(() => control("quick-look-room") !== secondPanel);
+  const nextPanel = control("quick-look-room");
+  send({ t: "dismiss", root: third, id: nextPanel });
+  await until(() => removed(nextPanel));
+  assert.equal(property(control("cancel"), "cancel_action"), true);
+  key(third, " ");
+  await until(() => control("quick-look-room") !== nextPanel);
+  const lastPanel = control("quick-look-room");
   send({ t: "row", root: third, id: row("Documents")[1], key: "Documents", action: 0 });
+  await until(() => removed(lastPanel));
+  assert.equal(pins.length, 2);
   await until(() => row("Documents")[4].some(item => item.key === "Documents" && item.isSelected));
   assert.ok(text("Open Folder"));
   press(third, control("toolbar-simplify"));
@@ -181,6 +231,36 @@ test("a Files session serves the chooser without a browser or a saved window", {
   assert.deepEqual(server.active(), []);
   assert.deepEqual(windows.keys(), []);
 
+  // A read arriving after navigation must be closed, even if the same
+  // picture is selected again on Back and the request id has been reused.
+  const late = Promise.withResolvers();
+  const acquire = t.mock.method(cache, "openForQuickLook", () => late.promise);
+  const again = server.choose({ ...base, id: "two", kind: "open", picks: "files", allowsSeveral: false,
+    folder: join(home, "Documents") }, turn);
+  await until(() => row("Map.png"));
+  const fifth = roots()[4][1];
+  shown(fifth);
+  send({ t: "row", root: fifth, id: row("Map.png")[1], key: "Map.png", action: 0 });
+  await until(() => enabled("toolbar-quick-look"));
+  assert.equal(acquire.mock.callCount(), 0);
+  key(fifth, " ");
+  await until(() => acquire.mock.callCount() === 1);
+  const [folder, entry, signal] = acquire.mock.calls[0].arguments;
+  assert.deepEqual([folder, entry.name], ["Documents", "Map.png"]);
+  const pending = control("quick-look-room");
+  send({ t: "key", root: fifth, key: "ArrowUp", cmd: true });
+  await until(() => signal.aborted && removed(pending));
+  const beforeBack = row("Map.png");
+  press(fifth, control("toolbar-back"));
+  await until(() => row("Map.png") !== beforeBack && row("Map.png")[4].some(item => item.key === "Map.png" && item.isSelected));
+  const close = t.mock.fn(async () => {});
+  late.resolve({ close });
+  await until(() => close.mock.callCount() === 1);
+  assert.equal(control("quick-look-room"), pending);
+  assert.equal(acquire.mock.callCount(), 1);
+  press(fifth, control("cancel"));
+  assert.deepEqual(await again, { kind: "canceled" });
+  assert.equal(pins.length, 3);
   send({ t: "closing", reason: "quit" });
   assert.equal(stopped, true);
 });

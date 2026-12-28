@@ -132,16 +132,21 @@ The cover needs a way to another person too. Its look is not designed.
 
 - **On a session's cover** a small sign beside the padlock, drawn by the compositor. A press on it, or Tab and then
   Return, asks for the greeter.
-- **On the greeter's cover** one person at a time, first the one who was picked: color, picture and name, which the
-  service hands over as ready pixels, since the compositor draws no text. The arrows or the sign go to the next. For
+- **On the greeter's cover** one person at a time, first the one who was picked: the sign-in name, in small letters of
+  ours (T2326). Nothing that a service hands over is drawn there. The arrows or the sign go to the next. For
   somebody who is signed in Return brings their own locked screen; for others the field is there. That is the least that
   lets anybody in.
 
 ### "Locked", said to the login service
 
-The login service keeps a hint for each session, `LockedHint` (D). Our compositor does not set it today (R). It is for
+The login service keeps a hint for each session, `LockedHint` (D). Our compositor sets it (R, T2313). It is for
 whoever wants to know. A change rests on the compositor's own word: the request above, or, where nobody asks, "locked"
 as the answer to "lock". And a compositor that leaves the front locks itself in any case (R).
+
+**It can be late, and never decides anything.** The compositor hands each word to a thread of its own and waits for
+nothing. So in both directions the hint is behind by the length of a call on the bus: a frame of the desktop may be on
+the screen before the login service has heard that the lock opened. A login service that does not answer is asked again
+on a new connection after 10 s and told the newest word, as is one that starts again.
 
 | | The hint |
 | --- | --- |
@@ -149,6 +154,11 @@ as the answer to "lock". And a compositor that leaves the front locks itself in 
 | **Taken back** | At "right" or "open", before the first frame with anything of the desktop. By nothing else |
 | **A screen is plugged in** | While locked the hint stays: the new screen's first frame is the cover, in the commit that lights it. While locking it waits for that frame too |
 | **The compositor dies** | The hint goes with its login session. The new session counts as not locked until its own first locked frame was shown |
+| **The greeter** | Nothing is said: the login service takes no such hint from a session of the greeter's class |
+
+**A restarted compositor has nothing of the old hint to set right.** The session's unit opens PAM anew, so a restart
+after a crash is in a **new** login session with a new id ([spec 34](../../../../specs/34-session.md), section 3), and
+the hint is a session's.
 
 ### A copy of the locked screen
 

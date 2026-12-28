@@ -40,7 +40,7 @@ use smithay::reexports::calloop::{
 };
 use tokio::sync::mpsc::UnboundedSender;
 
-use crate::{lock::since_boot, state::Comp};
+use crate::{lock::since_boot, login::Say, state::Comp};
 
 const FILE: &str = "/run/rouge/sleep/idle-after";
 /// How long our unit waits for a sign of life while nobody is there, and how often it gets one.
@@ -53,7 +53,7 @@ const SLEPT: Duration = Duration::from_millis(100);
 
 pub struct Away {
     /// To the login service (login.rs): whether nobody is there.
-    login: Option<UnboundedSender<bool>>,
+    login: Option<UnboundedSender<Say>>,
     /// The next sign of life, and the time between two (shorter for the check).
     alive: Option<RegistrationToken>,
     pub alive_every: Duration,
@@ -153,7 +153,7 @@ fn watch(folder: &Path) -> io::Result<OwnedFd> {
 
 impl Comp {
     /// `file`: instead of the base system's (the check's).
-    pub fn away_start(&mut self, login: UnboundedSender<bool>, file: Option<OsString>) {
+    pub fn away_start(&mut self, login: UnboundedSender<Say>, file: Option<OsString>) {
         self.away.login = Some(login);
         self.away.input(self.start.elapsed());
         // One before us may have ended while it said that nobody is there.
@@ -210,7 +210,7 @@ impl Comp {
                 }
             }
         }
-        _ = login.send(is_nobody);
+        _ = login.send(Say::Nobody(is_nobody));
         if !is_nobody && let Some(token) = self.away.alive.take() {
             self.handle.remove(token);
             self.unit_says(&[("WATCHDOG_USEC", "0")]);

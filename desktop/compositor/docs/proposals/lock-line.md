@@ -39,6 +39,23 @@ First `{"lock":1}`, the version. Then the whole state each time it changes, with
 | `check` | `ready`, `checking`, `wrong`, `wait`, `cannot`. `wait` with no `until`: the service is still busy with another check |
 | `until` | When the next password can be tried, in seconds since the machine started, sleeps included. It needs no line for each second, nor for its end: a time that is past is a wait that is over |
 
+At the sign-in screen, and only there, a state has four more (T2326):
+
+| Word | Meaning |
+| --- | --- |
+| `people` | Everyone with an account, in the list's order: `user` (the sign-in name), `name` (the full name, or null), `state` as the account service says it (`active`: signed in; `closing`: just being signed out), `unsaved` (the last sign-out could not save everything) |
+| `chosen` | The `user` whose password the field takes. Null: nobody, and then there is no field. There is none either while everyone is `closing` |
+| `step` | Of a sign-in that runs, once the service has said it: `checking`, `starting` (the password was right, the desktop starts), `showing`. Else null |
+| `why` | Beside `cannot` and `wait`, where there is a reason: the service's (`memory`, `space`, `closing`, `image`, `repair`, `account`, `error`, `request`), or `desktop` for one that did not start. Else null |
+
+`check` keeps its five words there.
+
+**The whole list is in each state,** and each key that is typed makes one. An ordinary name takes some 100 bytes, so a
+hundred people make a state of 10 KB, and the thousand that a computer can have make 100 KB. The longest names there can
+be make 1.2 MB. The compositor waits for nothing here: what the program's socket does not take at once ends the program,
+and the cover has the screen. The socket holds some 200 KB with the kernel's own setting (calculated, not measured). So
+the program reads each state as it comes, before it draws, and takes only the newest.
+
 While the screen is open, nothing that is typed is in it, so typing in an app sends no line.
 
 Two more lines come while it has a menu: `{"key":"down"}` (also `up`, `left`, `right`, `tab`,
@@ -51,9 +68,10 @@ needs a second one, and at worst one Return is lost to a menu that nobody sees.
 | --- | --- |
 | `{"drawn":7}` | Its pictures of state 7 are committed, on every output |
 | `{"submit":"now"}` | Return. After a press on it, once for each press, and not with an empty field |
+| `{"choose":"tom"}` | This person is chosen, by the sign-in name. After a press on it, once for each press, and only one of `people`. It empties the field and gives up a sign-in that runs |
 | `{"menu":"open"}`, `{"menu":"closed"}` | `open` after a press on it, once for each press; else it is answered with `closed` |
 
-A press is good for 1 s, counted again from its release, and until the next key. Neither word counts
+A press is good for 1 s, counted again from its release, and until the next key. None of these words counts
 while the cover is seen instead of the program, and a press on it is over as the cover comes: a button
 held on it is let go for it. Any other line, a line with no end, or a `drawn` of a state not told yet
 ends the program.
@@ -99,4 +117,4 @@ As the page's table has it, with these numbers:
   character, a sleep. Until then its clock may be old.
 - A menu's letters: one that is typed goes to the password, so a menu has no type to select.
 - Which key goes from the field to the bar (T2219).
-- "This person is chosen", in the greeter, is not built.
+- "This person is chosen" on a person's own locked screen does nothing yet (T2315).

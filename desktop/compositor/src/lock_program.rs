@@ -12,10 +12,13 @@
 //! - **Its line** is a socket of its own (`ENV`), a JSON object a line. It is told the version,
 //!   `{"lock":1}`, and then the whole state each time that changes, with a number (`Told`). No letter
 //!   is ever in it, only how many there are, and no more than the field shows (`lock::DOTS_MAX`).
+//!   At the sign-in screen the state has four fields more (greet.rs, `Who`): the `people`, who is
+//!   `chosen`, the `step` of a sign-in that runs, and `why` the last one came to nothing.
 //! - **It says** `{"drawn":N}` once its pictures of the state N are committed, on every output;
-//!   `{"submit":"now"}`, which is Return; `{"menu":"open"}` and `{"menu":"closed"}`. The second and
-//!   the third count after a press that it was sent, one for each press (`PRESS_LIFE`). It has no
-//!   word that opens the screen. Anything else that it says ends it.
+//!   `{"submit":"now"}`, which is Return; `{"choose":"tom"}`, by the sign-in name; `{"menu":"open"}`
+//!   and `{"menu":"closed"}`. The second to the fourth count after a press that it was sent, one for
+//!   each press (`PRESS_LIFE`). It has no word that opens the screen. Anything else that it says ends
+//!   it. A choice does nothing yet on a person's own locked screen (T2315).
 //! - **At rest** (`rests`: the screen is open, the computer goes to sleep, another session is in
 //!   front, no screen is lit or they are about to go dark) it is to draw its finished picture without the time, and nothing after
 //!   that. So the first frame of a lock is its picture, already there, and what a sleep or the dark leaves
@@ -64,6 +67,7 @@ use smithay::{
 
 use crate::{
     feed,
+    greet::Who,
     launcher::{is_configured, tell_size},
     lock::{Sign, Stage},
     password::Did,
@@ -104,14 +108,20 @@ struct Told {
     /// started, its sleeps included: it needs no other line while that comes,
     /// nor when it is past.
     until: Option<u64>,
+    /// At the sign-in screen.
+    who: Option<Who>,
 }
 
 impl Told {
     fn line(&self, n: u64) -> serde_json::Value {
-        json!({
+        let mut line = json!({
             "n": n, "stage": self.stage.name(), "rests": self.rests, "screens": self.screens,
             "typed": self.typed, "caps": self.is_caps, "layout": self.layout, "check": self.check, "until": self.until,
-        })
+        });
+        if let Some(who) = &self.who {
+            who.add_to(&mut line);
+        }
+        line
     }
 }
 
@@ -121,6 +131,7 @@ impl Told {
 enum Say {
     Drawn(u64),
     Submit(Now),
+    Choose(String),
     Menu(Menu),
 }
 
@@ -402,6 +413,11 @@ impl Comp {
                     _ => self.lock_program.fault = Some("has drawn what it was not told"),
                 },
                 Say::Submit(Now::Now) => self.lock_program_submits(),
+                Say::Choose(user) => {
+                    if self.lock_program_may_ask() && self.lock.is_greeter {
+                        self.greet_pick(&user);
+                    }
+                }
                 Say::Menu(Menu::Closed) => self.lock_program.has_menu = false,
                 Say::Menu(Menu::Open) => {
                     self.lock_program.has_menu = true;
@@ -509,7 +525,7 @@ impl Comp {
         let screens = std::iter::once(main).chain(others).map(|s| self.screens[s].output.name()).collect();
         let layout = self.layouts.name.clone();
         if stage == Stage::Open {
-            return Told { stage, rests: true, screens, typed: 0, is_caps: false, layout, check: "ready", until: None };
+            return Told { stage, rests: true, screens, typed: 0, is_caps: false, layout, check: "ready", until: None, who: None };
         }
         let (typed, sign) = self.lock.typed();
         let check = match sign {
@@ -526,7 +542,7 @@ impl Comp {
             Some(told) => (told.is_caps, told.layout.clone()),
             None => (false, layout),
         };
-        Told { stage, rests: self.lock.rests() || self.unused.rests(), screens, typed, is_caps, layout, check, until: self.lock.until }
+        Told { stage, rests: self.lock.rests() || self.unused.rests(), screens, typed, is_caps, layout, check, until: self.lock.until, who: self.greet_who() }
     }
 
     fn lock_program_unwatch(&mut self) {
@@ -759,16 +775,17 @@ mod tests {
     fn it_has_no_word_but_these() {
         assert_eq!(heard(r#"{"drawn":7}"#), Some(vec![Say::Drawn(7)]));
         assert_eq!(heard(r#"{"submit":"now"}"#), Some(vec![Say::Submit(Now::Now)]));
+        assert_eq!(heard(r#"{"choose":"tom"}"#), Some(vec![Say::Choose("tom".into())]));
         assert_eq!(heard(r#"{"menu":"open"}"#), Some(vec![Say::Menu(Menu::Open)]));
         assert_eq!(heard(r#"{"menu":"closed"}"#), Some(vec![Say::Menu(Menu::Closed)]));
-        for bad in [r#"{"drawn":-1}"#, r#"{"drawn":"7"}"#, r#"{"submit":"open"}"#, r#""submit""#, r#"{"unlock":"now"}"#, r#"{"stage":"open"}"#, r#"{"drawn":7,"unlock":"now"}"#, "{}", "", "7"] {
+        for bad in [r#"{"drawn":-1}"#, r#"{"drawn":"7"}"#, r#"{"submit":"open"}"#, r#""submit""#, r#"{"choose":7}"#, r#"{"choose":null}"#, r#"{"unlock":"now"}"#, r#"{"stage":"open"}"#, r#"{"drawn":7,"unlock":"now"}"#, "{}", "", "7"] {
             assert_eq!(heard(bad), None, "{bad}");
         }
     }
 
     #[test]
     fn a_state_says_how_many_and_never_what() {
-        let told = Told { stage: Stage::Locked, rests: false, screens: vec!["eDP-1".into(), "DP-2".into()], typed: 4, is_caps: true, layout: "German".into(), check: "wrong", until: Some(90) };
+        let told = Told { stage: Stage::Locked, rests: false, screens: vec!["eDP-1".into(), "DP-2".into()], typed: 4, is_caps: true, layout: "German".into(), check: "wrong", until: Some(90), who: None };
         let is = json!({"n": 3, "stage": "locked", "rests": false, "screens": ["eDP-1", "DP-2"], "typed": 4, "caps": true, "layout": "German", "check": "wrong", "until": 90});
         assert_eq!(told.line(3), is);
     }
@@ -883,7 +900,7 @@ mod tests {
         let (mut p, _theirs) = program();
         let l = p.line.as_mut().unwrap();
         assert!(!l.is_at_rest(), "told nothing");
-        let of = |rests| Told { stage: Stage::Locked, rests, screens: Vec::new(), typed: 0, is_caps: false, layout: String::new(), check: "ready", until: None };
+        let of = |rests| Told { stage: Stage::Locked, rests, screens: Vec::new(), typed: 0, is_caps: false, layout: String::new(), check: "ready", until: None, who: None };
         (l.told, l.n, l.rest, l.drawn) = (Some(of(true)), 7, 6, 5);
         assert!(!l.is_at_rest(), "it has drawn what was before it");
         l.drawn = 6;

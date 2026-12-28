@@ -4714,6 +4714,8 @@ class LoginBus:
         self.is_sleeping, self.refuses_sleep, self.sleep_delay = False, False, 0
         # So many words of another one come before each answer, and so many calls get none.
         self.before = self.unanswered = 0
+        # When it was told whether our screen is locked, and what; and so many of those calls get no answer.
+        self.locked, self.unanswered_locked = [], 0
         # When it was told whether nobody is there, and what.
         self.hints = []
         self.writes = threading.Lock()
@@ -4809,6 +4811,12 @@ class LoginBus:
                 reply(2, [(5, "u", serial), (7, "s", ":1.2")], "h", struct.pack("<I", 0), [theirs])
                 os.close(theirs)
                 (self.sleep_lines if is_sleep else self.lines).append(ours)
+            elif member == "SetLockedHint" and b"/org/freedesktop/login1/session/auto\0" in rest[:size]:
+                self.locked.append((time.monotonic(), bool(struct.unpack("<I", rest[-4:])[0])))
+                if self.unanswered_locked:
+                    self.unanswered_locked -= 1
+                else:
+                    reply(2, back)
             elif member == "SetIdleHint" and b"/org/freedesktop/login1/session/auto\0" in rest[:size]:
                 self.hints.append((time.monotonic(), bool(struct.unpack("<I", rest[-4:])[0])))
                 reply(3 if self.refuses else 2, [*back, *([(4, "s", "org.freedesktop.DBus.Error.NotSupported")] if self.refuses else [])])
@@ -25746,13 +25754,23 @@ class Accounts:
     password after the other, and one that has begun runs to its end, whoever has
     gone. A test changes how it does: `admits`; `takes`, the seconds of a check;
     `says`, instead of its answer: a line, or None for silence, or b"" to close;
-    `first`, what it says to the next one it answers, `ready` alone after that."""
+    `first`, what it says to the next one it answers, `ready` alone after that.
+
+    With `people` it is the sign-in screen's socket (os/accounts/src/greet.rs): four
+    connections at once, one request on each, and no check. `people` and `last` are
+    the list, and a change of them is said. `tries` has each sign-in: whose, with
+    what, and how it ended (`GONE`: given up, so taken back). `starts` and `brings`
+    are the seconds of its two later steps; once the session is brought forward the
+    try goes on, whoever has gone. `repeats`: a step that it says again and again."""
 
     ARRIVE, TURN = 10, 10  # check.rs, turns.rs
     READY = b'{"answer":"ready"}\n'
+    GONE = "given up"
 
-    def __init__(self, path, right):
-        self.path, self.right = path, right
+    def __init__(self, path, right, people=None):
+        self.path, self.right, self.people = path, right, people
+        self.last, self.tries, self.starts, self.brings, self.repeats = None, [], 0.0, 0.0, None
+        self.most, self.longest = (1, 64) if people is None else (4, 256)
         self.admits, self.takes, self.says, self.first = True, 0.0, "its answer", self.READY
         self.ready, self.turn = threading.Event(), threading.Lock()
         self.ready.set()
@@ -25781,7 +25799,7 @@ class Accounts:
             except OSError:
                 return
             self.came += 1
-            if not self.admits or not all(map(self.has_gone, self.conns)):
+            if not self.admits or sum(not self.has_gone(c) for c in self.conns) >= self.most:
                 s.close()
                 continue
             self.conns.append(s)
@@ -25821,18 +25839,22 @@ class Accounts:
         if not line:
             return False
         end = time.monotonic() + self.ARRIVE
-        while line[-1:] != b"\n" and len(line) < 64:
+        while line[-1:] != b"\n" and len(line) < self.longest:
             line += read(1)
         refused = b'{"answer":"unavailable","reason":"request"}\n'
         try:
             asks = json.loads(line)
-            n = asks["length"] if asks["op"] == "check" else 0
+            if self.people is not None and asks["op"] == "list":
+                return self.lists(s)
+            n = asks["length"] if asks["op"] == ("check" if self.people is None else "signin") else 0
         except (ValueError, KeyError, TypeError):
             n = 0
         if line[-1:] != b"\n" or type(n) is not int or not 1 <= n <= 1024:
             s.sendall(refused)
             return False
         raw = read(n)
+        if self.people is not None:
+            return self.signs_in(s, asks["user"], raw)
         self.asked.append(raw)
         try:
             text = unicodedata.normalize("NFC", "".join(" " if unicodedata.category(c) == "Zs" else c for c in raw.decode()))
@@ -25855,6 +25877,51 @@ class Accounts:
             return bool(s.recv(1))
         s.sendall(says)
         return bool(says)
+
+    def lists(self, s):
+        said = None
+        while not self.has_gone(s):
+            now = json.dumps({"accounts": self.people, "last": self.last}, ensure_ascii=False)
+            if now != said:
+                s.sendall(now.encode() + b"\n")
+                said = now
+            time.sleep(0.02)
+        return False
+
+    def signs_in(self, s, user, raw):
+        t = types.SimpleNamespace(user=user, raw=raw, ended=None)
+        self.tries.append(t)
+
+        def goes(step, seconds, can_be_taken_back=True):
+            s.sendall(b'{"step":"%s"}\n' % step.encode())
+            end = time.monotonic() + seconds
+            while time.monotonic() < end:
+                if can_be_taken_back and self.has_gone(s):
+                    raise ConnectionError
+                time.sleep(0.01)
+
+        says = self.says
+        if says == "its answer":
+            says = b'{"answer":"done"}\n' if raw.decode() == self.right else b'{"answer":"wrong","seconds":0}\n'
+        try:
+            goes("checking", self.takes)
+            if says and (b'"done"' in says or b'"failed"' in says):
+                goes("starting", self.starts)
+            while self.repeats:
+                goes(self.repeats, 0.2)
+            if says and b'"done"' in says:
+                goes("showing", self.brings, can_be_taken_back=False)
+            if says is None:
+                s.settimeout(None)
+                s.recv(1)
+                raise ConnectionError
+        except OSError:
+            t.ended = self.GONE
+            return False
+        t.ended = says
+        with contextlib.suppress(OSError):
+            s.sendall(says)
+        return False
 
 
 # The keys of a password, by their place on a US keyboard.
@@ -26767,44 +26834,9 @@ def lock_password(renderer, target, work):
         text = c.logged()
         say("the password check: Right" in text and " TRACE " in text and right[:6] not in text and right[6:] not in text, "the log at its loudest has the answer, and nothing that was typed")
 
-    # T1755: the sign-in screen (a session of class greeter) has no field until
-    # there has been somebody to ask; a person's lock has it then too, with its sign.
-    greeter = lambda ok, what: check(ok, f"{renderer}: {what} (T1755)")
-    picture = lambda c: png_rgba(ask(c.ctl, {"cmd": "picture"})["png"])[2]
-    with lock_with(renderer, target, rt, "wayland-lock-greeter", right, {"XDG_SESSION_CLASS": "greeter"}, permit=None, service=False) as c:
-        first = picture(c)
-        below = first[len(first) // 2 + FIELD_DOWN - 1:]
-        bare = all(bytes(r) == bytes(first[0][:4]) * (len(r) // 4) for r in below)
-        greeter(bare and padlock_seen(first) and beside_cover(first) is None, f"a sign-in screen with nobody to ask: the padlock alone, no field: {field_seen(first)}")
-        c.type("vexq")
-        press(c.ctl, BACKSPACE, ENTER)
-        c.type("vex")
-        # (Drawn at the next frame.)
-        time.sleep(0.3)
-        greeter(picture(c) == first, f"nor after keys and Return: {field_seen(picture(c))}")
-        accounts = Accounts(os.path.join(rt, "wayland-lock-greeter.accounts"), right)
-        try:
-            greeter(c.shows((0, None), 15), f"the service comes: the field is there, and of what was typed not even a count: {c.seen()}")
-            accounts.stop()
-            greeter(c.shows((0, "cannot")), f"the service gone again: the field stays, with its sign, as any lock: {c.seen()}")
-            accounts.start()
-            greeter(c.shows((0, None), 15), f"and back again: {c.seen()}")
-            c.type(right)
-            press(c.ctl, ENTER)
-            greeter(stage_is(c.ctl, "open") and accounts.asked == [right.encode()], f"and it opens as any lock: {c.stage()}, asked {len(accounts.asked)} times")
-        finally:
-            accounts.stop()
-    # A service that has taken the connection and says nothing: neither a check nor a lost one.
-    with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as quiet:
-        quiet.bind(os.path.join(rt, "wayland-lock-quiet.accounts"))
-        quiet.listen(1)
-        quiet.settimeout(5)
-        with lock_with(renderer, target, rt, "wayland-lock-quiet", right, {"XDG_SESSION_CLASS": "greeter"}, permit=None, service=False) as c:
-            first = picture(c)
-            with quiet.accept()[0]:
-                greeter(field_seen(first) is None and padlock_seen(first), f"a service that says nothing: no field from the first picture on: {field_seen(first)}")
+    # (The sign-in screen, where nobody has signed in yet: test/steps/greeter.py.)
     with lock_with(renderer, target, rt, "wayland-lock-person", right, {"XDG_SESSION_CLASS": "user"}, permit=None, service=False) as c:
-        greeter(c.shows((0, "cannot")), f"a person's own lock with nobody to ask: the field with its sign: {c.seen()}")
+        check(c.shows((0, "cannot")), f"{renderer}: a person's own lock with nobody to ask: the field with its sign: {c.seen()} (T1755)")
 
     if renderer == "gles":
         return
