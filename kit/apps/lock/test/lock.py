@@ -9,7 +9,7 @@ this program; this one holds the program:
 - each letter is a dot, and the compositor's own field is not seen; the button for Return, pressed with
   the pointer, asks for the check once, and a press beside it does nothing;
 - a key for the volume is followed by its pill, black, at the top of the main display, which goes by itself
-  and is not in the picture that nobody sees (T2219);
+  and is not in the picture as somebody sees it again (T2219);
 - a wrong password is said; Caps Lock too; a wait is said while it runs and somebody sees it, and it ends
   with no word from the compositor;
 - locked, lit and left alone on battery, nothing is drawn;
@@ -385,8 +385,9 @@ def run(work):
         went = wait_for(lambda: pill(picture("volume-gone")) == no_pill, 5, 0.05)
         check("lock.the-volumes-key-shows-its-pill", bool(whole) and not near(no_pill["black"], (0, 0, 0), 3) and time_beside > 300 and bool(went) and program()["told"] == n,
               {"before": no_pill, "black at": begins[:1], "whole at": [at for at, _ in whole][:1], "of pictures": len(shots), "the last": pill(shots[-1][1]), "white where the time is": time_beside, "gone": bool(went), "states meanwhile": program()["told"] - n})
-        # At rest, and seen again while the pill would still be there. It is on its way out within a tenth of a
-        # second, so that the pictures are taken first and read afterwards, and any black counts.
+        # Another session in front, and ours again while the pill would still be there. Behind, nothing need be
+        # composed (T2314), so it is the first picture at the return that counts. A pill in it would be on its way out
+        # within a tenth of a second, so that the picture is taken first and read afterwards, and any black counts.
         def black(png):
             rows = png_rows(png, top + 44)
             return sum(near(pixel(rows, x, y), (0, 0, 0), 3) for x in range(W // 2 - 120, W // 2 + 120, 4) for y in range(0, top + 44, 2))
@@ -395,17 +396,16 @@ def run(work):
             told(cmd="test_key", code=VOLUME_UP)
             came = wait_for(lambda: black(picture()) > 500, 5, 0.01)
             told(cmd="test_lock", event="away")
-            rested = wait_for(lambda: program()["told"] > n and is_composed(), 5, 0.001)
-            unseen = [picture("volume-unseen"), picture(), picture()]
+            rested = wait_for(lambda: program()["told"] > n, 5, 0.001)
             told(cmd="test_lock", event="front")
             back = wait_for(lambda: is_seen() and is_composed(), 5, 0.001)
-            seen_again, took = picture("volume-seen-again"), time.monotonic() - since
+            seen_again, took = [picture("volume-seen-again"), picture(), picture()], time.monotonic() - since
             if took < 1.4:
                 break
             wait_for(lambda: black(picture()) == 0, 5, 0.05)
-        blacks = [black(png) for png in (*unseen, seen_again)]
-        check("lock.no-pill-while-nobody-sees-it", bool(came) and bool(rested) and bool(back) and blacks == [0] * 4 and took < 1.4,
-              {"before": bool(came), "at rest": bool(rested), "black at rest, and seen again": blacks, "seconds": round(took, 2)})
+        blacks = [black(png) for png in seen_again]
+        check("lock.no-pill-as-it-is-seen-again", bool(came) and bool(rested) and bool(back) and blacks == [0] * 3 and took < 1.4,
+              {"before": bool(came), "at rest": bool(rested), "black as it is seen again": blacks, "seconds": round(took, 2)})
 
         # A display more, and gone.
         check("lock.another-display-has-the-background-alone", *another_display("second"))
