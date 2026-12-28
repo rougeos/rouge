@@ -318,9 +318,9 @@ cache_elements() {
   echo rouge/power-modes.bst
   # The picture helper (task T675): TEST/dev image only; one crate.
   echo rouge/picture-helper.bst
-  # Our apps in the image (tasks T519, T2387, os/docs/apps.md): Files, the list
-  # of system apps and Settings, TEST/dev image only for now; small, so in this entry.
-  printf '%s\n' apps/files.bst apps/system-apps.bst apps/settings.bst
+  # Our apps in the image (tasks T519, T2387, T853, os/docs/apps.md): Files, the list
+  # of system apps, Settings and Task Manager, TEST/dev image only for now; small, so in this entry.
+  printf '%s\n' apps/files.bst apps/system-apps.bst apps/settings.bst apps/task-manager.bst
   # The framework's Flatpak extension and a TEST app in one repository (task
   # T245), in no image. Only the repository: the elements it is made of
   # are copies of files kept elsewhere, needed again only to make it again.
