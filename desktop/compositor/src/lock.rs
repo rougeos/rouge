@@ -105,7 +105,7 @@ const OTHERS_DOWN: f64 = FIELD_DOWN + FIELD.1 + 24.0;
 const DOT: f64 = 4.0;
 const DOTS_IN: f64 = 22.0;
 const DOTS_APART: f64 = 14.0;
-const DOTS_MAX: usize = 13;
+pub const DOTS_MAX: usize = 13;
 
 /// How long what was typed is kept with no key after it.
 pub const TYPED_LIFE: Duration = Duration::from_secs(60);
@@ -311,6 +311,8 @@ pub struct Lock {
     away: u8,
     /// Whether a frame has the whole cover, and nothing of the desktop.
     covered: Frames,
+    /// And whether the question for an administrator is in it (administrator.rs).
+    question: Frames,
     /// Whether what is over the cover in it may stay on the screen while nobody
     /// draws (lock_program.rs).
     calm: Frames,
@@ -480,6 +482,7 @@ impl Lock {
             there: ScreenId::FIRST.bit(),
             away: 0,
             covered: Frames::default(),
+            question: Frames::default(),
             calm: Frames::default(),
             was_said: false,
             is_hinted: false,
@@ -721,6 +724,22 @@ impl Lock {
     pub fn queued(&mut self, screen: ScreenId) {
         self.covered.queued(screen);
         self.calm.queued(screen);
+        self.question.queued(screen);
+    }
+
+    /// Whether the scene that is made now has the question for an administrator in it.
+    pub fn question_is_made(&mut self, is_made: bool) {
+        self.question.made = is_made;
+    }
+
+    /// Whether the question for an administrator is on that screen.
+    pub fn question_is_seen(&self, screen: ScreenId) -> bool {
+        self.question.seen & screen.bit() != 0
+    }
+
+    /// Another one: no frame has it yet.
+    pub fn question_comes(&mut self) {
+        self.question = Frames::default();
     }
 
     /// The scene made last is what `screen` shows already. A frame before it may
@@ -729,6 +748,8 @@ impl Lock {
     pub fn unchanged(&mut self, screen: ScreenId) {
         self.calm.queued(screen);
         self.calm.on_screen(screen);
+        self.question.queued(screen);
+        self.question.on_screen(screen);
         self.say();
     }
 
@@ -736,6 +757,7 @@ impl Lock {
     pub fn on_screen(&mut self, screen: ScreenId) {
         self.covered.on_screen(screen);
         self.calm.on_screen(screen);
+        self.question.on_screen(screen);
         self.has_frame = true;
         self.say();
     }
@@ -824,6 +846,10 @@ impl Comp {
     /// Something happens to the lock. Never from inside a grab, or while a key is
     /// looked at (state.rs, `key_input`).
     pub fn lock_on(&mut self, event: Event, by: &str) {
+        // Before anything else: a question for an administrator does not outlast these, also where it stays open.
+        if matches!(event, Event::Sleep | Event::Away | Event::Order) {
+            self.asking_locks(by);
+        }
         // A session that started open locks at a sleep where it could be opened again.
         if event == Event::Sleep && self.lock.start == Start::Open && !self.lock.is_shut() && !self.can_lock() {
             tracing::warn!("the screen stays open at a sleep: the password cannot be checked now, so nothing could open it again");
@@ -1122,13 +1148,13 @@ impl Comp {
 
     /// What was typed goes `TYPED_LIFE` after the last key. A check that runs has
     /// a limit of its own. False: there is no such clock, and nothing typed.
-    fn typed_clock(&mut self) -> bool {
+    pub fn typed_clock(&mut self) -> bool {
         if let Some(t) = self.lock.typed_clock.take() {
             self.handle.remove(t);
         }
         let timer = self.handle.insert_source(Timer::from_duration(self.lock.typed_life), |_, _, state| {
             state.lock.typed_clock = None;
-            if !state.check.runs() {
+            if !state.check.is_busy() {
                 state.password.wipe();
                 state.lock_field();
             }
@@ -1206,16 +1232,19 @@ impl Comp {
     /// It is locked: the keyboard, the pointer and all that a client holds of
     /// the person's input are taken, and what a press gave counts no more. The
     /// keyboard's way is shut by now (`Comp::give_keyboard`), so that what ends
-    /// here gives it to nobody.
-    fn take_from_all(&mut self, had: Option<WlSurface>) {
-        let by = "the screen is locked";
+    /// here gives it to nobody. (The same as a question for an administrator comes.)
+    pub fn take_from_all(&mut self, had: Option<WlSurface>) {
+        let (by, edge) = match self.lock.is_shut() {
+            true => ("the screen is locked", crate::edge::Why::Lock),
+            false => ("a question for an administrator stands", crate::edge::Why::Keyboard),
+        };
         self.app_menu_over(false);
         self.switcher_cancel();
         self.copy_late_ends();
         self.opening_ends();
         self.launcher_forget();
         self.launcher_close(by);
-        self.edge_back(crate::edge::Why::Lock);
+        self.edge_back(edge);
         self.rows_rest();
         // The keyboard's part of a menu before the pointer's, whose own end
         // would put the keyboard on the menu's window (`end_menus`).
@@ -1278,7 +1307,7 @@ impl Comp {
 
     /// It is open: the keyboard to the surface that takes it exclusively, else
     /// to the window that had it, and the pointer to what is under it.
-    fn give_back_to_all(&mut self) {
+    pub fn give_back_to_all(&mut self) {
         self.lock_program_leaves();
         if let Some(l) = self.exclusive_layer() {
             self.focus_layer(&l);

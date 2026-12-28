@@ -1074,7 +1074,7 @@ fn handle_request(state: &mut Comp, req: Request) -> (Value, Option<Vec<u8>>) {
             json!({"ok": true, "lock": state.lock.report()})
         }
         Request::Unlock => json!({"ok": false, "error": "not here: only a password opens it"}),
-        Request::LockState => json!({"ok": true, "lock": state.lock.report(), "program": state.lock_program.report(), "between": state.between.report()}),
+        Request::LockState => json!({"ok": true, "lock": state.lock.report(), "program": state.lock_program.report(), "question": state.asking_report(), "between": state.between.report()}),
         Request::Material => json!({
             "ok": true, "drawn": state.material_global.drawn, "stats": state.backend.material_stats(),
             "fill": state.backend.material_fills(), "tint": state.tint.by.map(|[r, g, b]| format!("#{r:02x}{g:02x}{b:02x}")),

@@ -388,7 +388,7 @@ impl Comp {
     /// Whether nobody may be given the keyboard but who has it. The surface beside
     /// the desktop's area (edge.rs) makes way for the panel.
     fn launcher_is_kept_out(&self) -> bool {
-        self.lock.is_shut() || self.exclusive_over_edge().is_some()
+        self.input_is_taken() || self.exclusive_over_edge().is_some()
     }
 
     /// A surface committed. True if it is the panel's and kept off the screen:

@@ -112,6 +112,11 @@ impl Checks {
         self.line.runs() == Some(For::Lock) || self.greet.runs()
     }
 
+    /// Whether any request with a password runs, a question's too.
+    pub fn is_busy(&self) -> bool {
+        self.line.runs().is_some() || self.greet.runs()
+    }
+
     pub fn limit(&self, of: Duration) -> Duration {
         self.test_limit.unwrap_or(of)
     }
@@ -204,9 +209,13 @@ impl Comp {
         if self.lock.is_greeter {
             return self.greet_ends(why);
         }
-        if self.accounts_over(HOLDER).is_none() {
-            return;
+        if self.accounts_over(HOLDER).is_some() {
+            self.check_closes(why);
         }
+    }
+
+    /// The connection ends, and with it whatever it would still say. The next is opened.
+    pub fn check_closes(&mut self, why: &str) {
         tracing::info!("the password check is given up: {why}");
         self.check.line.close();
         self.between_line_ends();

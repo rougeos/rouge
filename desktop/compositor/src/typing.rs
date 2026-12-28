@@ -546,7 +546,7 @@ impl Comp {
     /// The words to choose from, for whoever shows them: only while the field that they were typed for is the
     /// one in use, and none once it is a password's or the screen is locked.
     pub fn typing_offers(&self) -> Option<&Words> {
-        let words = Some(&self.typing.words).filter(|w| !w.rows.is_empty() && !self.lock.is_shut())?;
+        let words = Some(&self.typing.words).filter(|w| !w.rows.is_empty() && !self.input_is_taken())?;
         let field = self.text_field().filter(|f| f.number == self.typing.field)?;
         (!field.kind.is_secret && !self.question_has_keyboard()).then_some(words)
     }
@@ -889,7 +889,7 @@ impl Comp {
             Entry::Typing(method) => Some(method),
         };
         let typing = &mut self.typing;
-        if to.is_some_and(|to| !typing.methods.contains(&to)) || !typing.has_choice() || self.lock.is_shut() {
+        if to.is_some_and(|to| !typing.methods.contains(&to)) || !typing.has_choice() || self.input_is_taken() {
             return;
         }
         if to != typing.on {

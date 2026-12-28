@@ -304,7 +304,7 @@ impl Comp {
     /// A scroll from the seat, sent to the client under the pointer as one
     /// axis frame.
     pub fn scroll_input(&mut self, mut s: Scroll) {
-        if self.lock.is_shut() {
+        if self.input_is_taken() {
             return;
         }
         // What began on a dark screen only lit it (unused.rs): of the fingers', all up to their lift.
@@ -395,7 +395,7 @@ impl Comp {
     pub fn gesture_input(&mut self, device: &str, kind: Kind, step: Step, time: InputTime) {
         // What was in progress ended with the lock, and its end, when it comes,
         // ends nothing.
-        if self.lock.is_shut() {
+        if self.input_is_taken() {
             return;
         }
         // What began on a dark screen only lit it (unused.rs): all of it, up to its end.

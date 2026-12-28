@@ -63,7 +63,7 @@ impl Comp {
 
     /// The bar's surface to open the menu from, if the key may open it now.
     fn menu_surface(&self) -> Option<WlSurface> {
-        if self.lock.is_shut() || self.exclusive_layer().is_some() || self.drag.is_some() || !self.buttons_down.is_empty() {
+        if self.input_is_taken() || self.exclusive_layer().is_some() || self.drag.is_some() || !self.buttons_down.is_empty() {
             return None;
         }
         if self.seat.get_keyboard().unwrap().is_grabbed() {

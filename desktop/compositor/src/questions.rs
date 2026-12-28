@@ -67,7 +67,7 @@ struct Up {
 }
 
 /// How long it has to have been there before a press on it can be a yes.
-const SETTLED: Duration = Duration::from_millis(500);
+pub const SETTLED: Duration = Duration::from_millis(500);
 
 #[derive(Default)]
 pub struct Questions {
@@ -152,7 +152,7 @@ impl Comp {
     }
 
     fn question_may_show(&self) -> bool {
-        !self.lock.is_shut() && self.lock.is_in_front() && self.switching().is_none()
+        !self.input_is_taken() && self.lock.is_in_front() && self.switching().is_none()
     }
 
     /// What the piece's state line says.
