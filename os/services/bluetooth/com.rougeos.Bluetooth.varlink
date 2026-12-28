@@ -23,10 +23,10 @@
 # where pairing happens. Lean: in a small window of the desktop's, from the
 # menu; Settings shows the same later. The calls are the same either way.
 #
-# No reply, no log line and no file that others can read holds a device's name
-# or address. The service keeps the address, with the account that paired it,
-# in a folder that is its own alone. A device's address is never given to a
-# caller.
+# No log line and no file that others can read holds a device's name or
+# address. Watch and Add give names to those who may call; no reply gives an
+# address. The service keeps the address, with the account that paired it,
+# in a folder that is its own alone.
 #
 # New fields, words, reasons and errors may come. Pass over a field you do not
 # know. Take a reason you do not know for the plain meaning of its error, and a
@@ -84,7 +84,9 @@ type Link (not_connected, connecting, connected)
 
 # Who paired it. me: the caller. another: another account. unknown: from the
 # setup of the computer, from before, by root, or by an account that is gone;
-# it counts as another's. No name, no number of an account.
+# it counts as another's. No name, no number of an account. An account that is
+# removed while somebody else is at the screen may read `another` until the
+# next change of person there.
 type PairedBy (me, another, unknown)
 
 type Device (
@@ -118,7 +120,8 @@ type Device (
   is_last_pointer: bool,
   paired_by: PairedBy,
   # What the caller may do with it: connect, disconnect, forget. `forget`: for
-  # whoever paired it, and for an administrator.
+  # whoever paired it, and for an administrator. In Watch, who is an
+  # administrator is as it was when that call began; Forget asks anew.
   may: []string
 )
 
@@ -262,6 +265,7 @@ method Search(session: string) -> ()
 # The call was not accepted, and nothing was done.
 #   not_allowed: not the person at the screen, or in a sandbox, or a kind that
 #     the setup of a new computer may not add, or `may` does not have the word
+#     (for Forget by somebody else: not_administrator)
 #   locked: the screen is locked
 #   changed: no such device, found, session or question, or not any more
 #   not_administrator: only an administrator may, for a device that somebody

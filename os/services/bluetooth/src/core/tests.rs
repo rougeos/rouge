@@ -59,6 +59,13 @@ struct World {
     is_slow_to_cancel: bool,
     /// Calls that are refused, by member.
     refuses: Vec<&'static str>,
+    /// A Pair whose end was still to come when another was asked for.
+    old_pairing: Option<zbus::Message>,
+    /// The Pair that waits now succeeds; the old one fails.
+    to_succeed: bool,
+    to_fail_old: bool,
+    /// Pair says that the device is paired already.
+    is_paired_already: bool,
 }
 
 fn at(device: &str) -> String {
@@ -193,6 +200,12 @@ impl World {
                 server.reply(&header, &()).await.unwrap();
             }
             "Pair" => {
+                if self.is_paired_already {
+                    self.devices.get_mut(&path).unwrap().is_paired = true;
+                    server.reply_error(&header, "org.bluez.Error.AlreadyExists", &"").await.unwrap();
+                    return;
+                }
+                self.old_pairing = self.pairing.take().map(|p| p.0);
                 self.noted_at_pair = std::fs::read_to_string(&self.notes).ok();
                 let serial = self.ask(server, "RequestConfirmation", &path, 42).await;
                 self.pairing = Some((message.clone(), path, serial));
@@ -234,6 +247,15 @@ async fn stand_in(mut world: World, mut to_do: Tasks<Task>) -> Connection {
                 task = to_do.recv() => {
                     let Some(task) = task else { return };
                     task(&mut world);
+                    if std::mem::take(&mut world.to_succeed) {
+                        let (call, device, _) = world.pairing.take().unwrap();
+                        world.devices.get_mut(&device).unwrap().is_paired = true;
+                        server.reply(&call.header(), &()).await.unwrap();
+                    }
+                    if std::mem::take(&mut world.to_fail_old) {
+                        let call = world.old_pairing.take().unwrap();
+                        server.reply_error(&call.header(), "org.bluez.Error.AuthenticationFailed", &"").await.unwrap();
+                    }
                     if let Some(device) = world.to_ask.take() {
                         world.stranger = Some(world.ask(&server, "RequestConfirmation", &device, 1).await);
                     }
@@ -612,7 +634,9 @@ impl Bed {
 
     /// Paired by root's own tool: past the service.
     fn pair_as_root_does(&self) {
-        self.change(|w| w.devices.get_mut(&at("h")).unwrap().is_paired = true);
+        self.change(|w| {
+            w.devices.insert(at("h"), headphones(true));
+        });
         self.hub.orders.send(Order::Watching { tell: sync_channel(1).0 }).unwrap();
     }
 
@@ -687,7 +711,9 @@ fn a_device_forgotten_and_paired_again_has_another_name() {
     bed.pair_headphones();
     let first = bed.device(PairedBy::Me);
     // Somebody else forgets it and pairs it, between the page and the call.
-    bed.change(|w| w.devices.get_mut(&at("h")).unwrap().is_paired = false);
+    bed.change(|w| {
+        w.devices.remove(&at("h"));
+    });
     bed.until("gone", |t| t.person.as_ref().filter(|w| w.devices.is_empty()).map(drop));
     bed.comes(true);
     bed.pair_as_root_does();
@@ -703,7 +729,6 @@ fn a_note_with_no_pairing_behind_it_goes() {
     // The service was stopped between the note and the pairing.
     let bed = bed("cut", None, |w| {
         std::fs::write(&w.notes, ANNS_NOTE).unwrap();
-        w.devices.insert(at("h"), headphones(false));
     });
     bed.until("the note is gone", |_| (bed.notes() == "{}").then_some(()));
     bed.pair_as_root_does();
@@ -723,4 +748,88 @@ fn a_pairing_that_fails_leaves_no_note() {
     bed.call(Call::Cancel { session }).unwrap();
     bed.added("its end", |a| a.ended.clone());
     assert_eq!(bed.notes(), "{}");
+}
+
+/// An Add, and the headphones' pairing up to its question.
+fn to_question(bed: &Bed) -> String {
+    let session = bed.add();
+    let found = bed.added("the headphones", |a| a.found.first().map(|f| f.found.clone()));
+    bed.call(Call::Pair { session: session.clone(), found }).unwrap();
+    bed.added("a question", |a| a.pairing.as_ref()?.question.clone());
+    session
+}
+
+/// Closes the Add while BlueZ's Pair goes on.
+fn leaves_with_the_pairing_under_way(bed: &Bed, session: String) {
+    bed.change(|w| w.is_slow_to_cancel = true);
+    bed.hub.orders.send(Order::Closed { session }).unwrap();
+    bed.until("gone", |t| t.add.is_none().then_some(()));
+}
+
+#[test]
+fn a_pairing_that_ends_late_is_still_of_who_began_it() {
+    let bed = bed("late", None, |w| {
+        w.devices.insert(at("h"), headphones(false));
+    });
+    let session = to_question(&bed);
+    leaves_with_the_pairing_under_way(&bed, session);
+    assert_eq!(bed.notes(), ANNS_NOTE);
+    bed.change(|w| w.to_succeed = true);
+    bed.device(PairedBy::Me);
+    assert_eq!(bed.notes(), ANNS_NOTE);
+}
+
+#[test]
+fn an_old_failure_leaves_a_newer_note() {
+    let bed = bed("old", None, |w| {
+        w.devices.insert(at("h"), headphones(false));
+    });
+    let session = to_question(&bed);
+    leaves_with_the_pairing_under_way(&bed, session);
+    to_question(&bed);
+    bed.change(|w| w.to_succeed = true);
+    bed.device(PairedBy::Me);
+    bed.change(|w| w.to_fail_old = true);
+    std::thread::sleep(Duration::from_millis(200));
+    assert_eq!(bed.notes(), ANNS_NOTE);
+}
+
+#[test]
+fn paired_already_keeps_the_note() {
+    let bed = bed("already", None, |w| {
+        w.devices.insert(at("h"), headphones(false));
+        w.is_paired_already = true;
+    });
+    let session = bed.add();
+    let found = bed.added("the headphones", |a| a.found.first().map(|f| f.found.clone()));
+    bed.call(Call::Pair { session, found }).unwrap();
+    assert_eq!(bed.added("its end", |a| a.ended.clone()).end, End::Paired);
+    bed.device(PairedBy::Me);
+}
+
+#[test]
+fn without_the_account_nothing_is_paired_until_it_is_told() {
+    let bed = bed("untold", None, |w| {
+        w.devices.insert(at("h"), headphones(false));
+    });
+    // The account service does not answer for Bob.
+    std::fs::rename(bed.folder.join("accounts"), bed.folder.join("away")).unwrap();
+    bed.comes(true);
+    bed.until("Bob", |t| t.screen.as_ref().filter(|s| s.uid == 1001).map(drop));
+    let bob = Who::Program(1001);
+    let (tell, told) = sync_channel(1);
+    bed.hub.orders.send(Order::Add { who: bob, from: HERS, tell }).unwrap();
+    let session = told.recv_timeout(Duration::from_secs(5)).unwrap().unwrap();
+    let found = bed.added("the headphones", |a| a.found.first().map(|f| f.found.clone()));
+    let pair = |bed: &Bed| {
+        let (tell, told) = sync_channel(1);
+        let call = Call::Pair { session: session.clone(), found: found.clone() };
+        bed.hub.orders.send(Order::Call { who: bob, from: HERS, call, by_administrator: false, tell }).unwrap();
+        told.recv_timeout(Duration::from_secs(5)).unwrap()
+    };
+    assert_eq!(pair(&bed), Err(Fault::Unavailable(Unavailable::Failed)));
+    assert!(bed.world(|w| w.pairing.is_none()) && bed.notes().is_empty());
+    std::fs::rename(bed.folder.join("away"), bed.folder.join("accounts")).unwrap();
+    std::thread::sleep(ACCOUNT_RETRY);
+    assert_eq!(pair(&bed), Ok(()));
 }
