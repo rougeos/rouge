@@ -17,7 +17,7 @@ const UNDER_BAR = 32 + 8;
 
 function sentence({ what, is }: Leave): Label {
   if (is === "work") {
-    return t`Apps have unsaved work. Unlock the screen first.`;
+    return t`Some apps are still open. Unlock the screen first.`;
   }
   if (is === "people") {
     return t`Other people are signed in. Unlock the screen first.`;

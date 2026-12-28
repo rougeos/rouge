@@ -298,8 +298,8 @@ let question: QuestionFeed | undefined;
 let focus: FocusedApp | undefined;
 const endingListeners = new Set<(ending: Ending) => void>();
 const endRefusedListeners = new Set<() => void>();
-const leaveListeners = new Set<(order: LeaveOrder) => void>();
-const joinListeners = new Set<(network: string) => void>();
+const leaveListeners = new Set<(order: LeaveOrder, number: number) => void>();
+const joinListeners = new Set<(network: string, number: number) => void>();
 let ending: Ending = { canEnd: false, left: undefined };
 let capsLock: boolean | undefined;
 let launcher: LauncherState | undefined;
@@ -625,12 +625,13 @@ function openFeed(): void {
       endRefusedListeners.forEach((listener) => listener());
     }
     const order = LEAVE_ORDERS.find((o) => o === message.leave);
-    if (order !== undefined) {
-      leaveListeners.forEach((listener) => listener(order));
+    const { n } = message;
+    if (order !== undefined && typeof n === "number") {
+      leaveListeners.forEach((listener) => listener(order, n));
     }
-    if (typeof message.join === "string") {
-      const network = message.join;
-      joinListeners.forEach((listener) => listener(network));
+    const { join } = message;
+    if (typeof join === "string" && typeof n === "number") {
+      joinListeners.forEach((listener) => listener(join, n));
     }
     if ("switcher" in message) {
       publishSwitcher(switcherOf(message.switcher));
@@ -834,29 +835,30 @@ export function sayOfOffer(word: "open" | "dismiss"): void {
   }
 }
 
-/** Each thing that the person starts at the locked screen (T2219); returns the way to stop. */
-export function watchLeave(listener: (order: LeaveOrder) => void): () => void {
+/** Each thing that the person starts at the locked screen, with the order's number (T2219); returns the way to
+ *  stop. */
+export function watchLeave(listener: (order: LeaveOrder, number: number) => void): () => void {
   openFeed();
   leaveListeners.add(listener);
   return () => leaveListeners.delete(listener);
 }
 
-/** Says why the last of them came to nothing. Only after one: a compositor that knows none is told nothing. */
-export function sayLeaves(why: LeaveRefusal): void {
-  sayBack("the locked screen could not be told why the computer stays on", { leaves: why });
+/** Says why the one of that number came to nothing. Once another has begun it is passed over. */
+export function sayLeaves(why: LeaveRefusal, number: number): void {
+  sayBack("the locked screen could not be told why the computer stays on", { leaves: why, n: number });
 }
 
-/** Each saved network that the person presses on at the locked screen, by its `savedId` (T2219); returns the
- *  way to stop. */
-export function watchJoin(listener: (network: string) => void): () => void {
+/** Each saved network that the person presses on at the locked screen, by its `savedId`, with the order's number
+ *  (T2219); returns the way to stop. */
+export function watchJoin(listener: (network: string, number: number) => void): () => void {
   openFeed();
   joinListeners.add(listener);
   return () => joinListeners.delete(listener);
 }
 
-/** Says what became of the last of them. Only after one, as `sayLeaves`. */
-export function sayJoins(end: JoinEnd): void {
-  sayBack("the locked screen could not be told of its network", { joins: end });
+/** Says what became of the one of that number, as `sayLeaves`. */
+export function sayJoins(end: JoinEnd, number: number): void {
+  sayBack("the locked screen could not be told of its network", { joins: end, n: number });
 }
 
 /** Says of an app that was to be started that it runs, or that it could not be or has ended. */
@@ -952,15 +954,15 @@ export function watchEndRefused(listener: () => void): () => void {
   return () => endRefusedListeners.delete(listener);
 }
 
-/** `begins` and `later` need a press of the person's on this program; `back` takes the order back.
- *  Says whether the line was sent. */
-export function orderEnd(word: "begins" | "later" | "back"): boolean {
+/** `begins` and `later` need a press of the person's on this program; `back` takes the order back. `number`: the
+ *  end is for what was started at the locked screen, which needs no press. Says whether the line was sent. */
+export function orderEnd(word: "begins" | "later" | "back", number?: number): boolean {
   const fd = shellFeed();
   if (fd === undefined || !ending.canEnd) {
     return false;
   }
   try {
-    writeSync(fd, `${JSON.stringify({ end: word })}\n`);
+    writeSync(fd, `${JSON.stringify({ end: word, n: number })}\n`);
     return true;
   } catch (e) {
     log(`[shell-feed] the end could not be ordered: ${(e as Error).message}`);

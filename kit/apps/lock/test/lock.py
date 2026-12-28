@@ -135,11 +135,11 @@ for line in feed.makefile():
         with open(__file__ + ".leave", "a") as f:
             f.write(said["leave"] + "\\n")
         if said["leave"] in WHY:
-            feed.sendall(b'{"leaves":"%s"}\\n' % WHY[said["leave"]].encode())
+            feed.sendall(b'{"leaves":"%s","n":%d}\\n' % (WHY[said["leave"]].encode(), said["n"]))
     if "join" in said:
         with open(__file__ + ".join", "a") as f:
             f.write(said["join"] + "\\n")
-        feed.sendall(b'{"joins":"failed"}\\n')
+        feed.sendall(b'{"joins":"failed","n":%d}\\n' % said["n"])
 """
 VOLUME_UP, TAB, DOWN = 115, 15, 108
 # What the program reads of the network (packages/system/src/network.ts), here a file of the check's.
@@ -316,7 +316,7 @@ def run(work, built):
             rows = png_rows(picture(name))
         finally:
             os.kill(pid, signal.SIGCONT)
-        saw = {"cover": is_cover(rows), "time": time_in(rows), "message": message_in(rows), "dots": cover_dots(rows) if is_cover(rows) else dots_in(rows)}
+        saw = {"cover": is_cover(rows), "time": time_in(rows), "message": message_in(rows), "dots": cover_dots(rows) if is_cover(rows) else dots_in(rows), "menu": white(rows, 76, 126, W - 120, W - 50)}
         return rested, made, is_new and saw
 
     try:
@@ -552,6 +552,23 @@ def run(work, built):
         os.remove(os.path.join(work, "network", "state.json"))
         os.rmdir(os.path.join(work, "network"))
         check("lock.joins-a-saved-network", bool(asked_for) and bool(said) and bool(over) and comes(lambda b: b == plain) and accounts.asked == [], {"asked for": joins(), "said that it was not": bool(said), "gone at a key": bool(over)})
+        # With nothing marked in it Return closes it too, and the next one is the password's again.
+        click(W - 34 - 17, 50)
+        opened = lists()
+        key(ENTER)
+        closed = bare("pointer-return")
+        typed(PASSWORD[:3])
+        key(ENTER)
+        asked = wait_for(lambda: accounts.asked == [PASSWORD[:3]], 5)
+        check("lock.return-closes-a-menu-with-nothing-marked", bool(opened) and closed is not None and bool(asked), {"opened": bool(opened), "closed": closed, "then asked": len(accounts.asked)})
+        # (Answered: while one is checked the bar has no keys.)
+        wait_for(lambda: message_in(png_rows(picture())) > 60, 5)
+        accounts.asked.clear()
+        # One that is open as nobody sees the screen any more is not in the picture that it is seen again with.
+        key(TAB, ENTER)
+        opened = lists()
+        rested, _, first = behind("unseen-menu")
+        check("lock.no-menu-as-it-is-seen-again", bool(opened) and rested and bool(first) and not first["cover"] and first["menu"] < 20 and bare() is not None, {"opened": bool(opened), "at rest": rested, "the first after it": first})
         # None of it costs the password anything.
         typed(PASSWORD[:3])
         key(TAB)

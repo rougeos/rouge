@@ -5,13 +5,7 @@ import { sayJoins, watchJoin } from "@rouge-kit/shell-feed";
 import { network } from "@rouge-kit/system";
 
 export const joinAtLock = (): void => {
-  let latest = 0;
-  watchJoin(id => {
-    const press = ++latest;
-    void network.joinSaved(id).then(result => {
-      if (press === latest) {
-        sayJoins(isJoinFailure(result) ? "failed" : "done");
-      }
-    });
+  watchJoin((id, number) => {
+    void network.joinSaved(id).then(result => sayJoins(isJoinFailure(result) ? "failed" : "done", number));
   });
 };

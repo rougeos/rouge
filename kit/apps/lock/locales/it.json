@@ -19,18 +19,18 @@
       "state": "draft",
       "translation": "({$user})"
     },
-    "oPoynRdL": {
-      "source": "Apps have unsaved work. Unlock the screen first.",
+    "kqX_TGv3": {
+      "source": "Some apps are still open. Unlock the screen first.",
       "where": [
-        "src/lockLeave.tsx:19"
+        "src/lockLeave.tsx:20"
       ],
       "state": "draft",
-      "translation": "Alcune app hanno modifiche non salvate. Sblocca prima lo schermo."
+      "translation": "Alcune app sono ancora aperte. Sblocca prima lo schermo."
     },
     "OPRGkqKw": {
       "source": "Other people are signed in. Unlock the screen first.",
       "where": [
-        "src/lockLeave.tsx:22"
+        "src/lockLeave.tsx:23"
       ],
       "state": "draft",
       "translation": "Altre persone hanno effettuato l’accesso. Sblocca prima lo schermo."
@@ -38,7 +38,7 @@
     "9yqusutl": {
       "source": "The computer could not go to sleep.",
       "where": [
-        "src/lockLeave.tsx:24"
+        "src/lockLeave.tsx:25"
       ],
       "state": "draft",
       "translation": "Impossibile mettere il computer in stop."
@@ -46,7 +46,7 @@
     "aYZy0131": {
       "source": "The computer could not be restarted.",
       "where": [
-        "src/lockLeave.tsx:25"
+        "src/lockLeave.tsx:26"
       ],
       "state": "draft",
       "translation": "Impossibile riavviare il computer."
@@ -54,16 +54,24 @@
     "xVRuq6_o": {
       "source": "The computer could not be shut down.",
       "where": [
-        "src/lockLeave.tsx:26"
+        "src/lockLeave.tsx:27"
       ],
       "state": "draft",
       "translation": "Impossibile spegnere il computer."
     },
+    "bTcgQgXA": {
+      "source": "The network could not be joined.",
+      "where": [
+        "src/lockLeave.tsx:90"
+      ],
+      "state": "draft",
+      "translation": "Impossibile connettersi alla rete."
+    },
     "ADctrKOY": {
       "source": "Restart?",
       "where": [
-        "src/lockLeave.tsx:89",
-        "src/lockLeave.tsx:92"
+        "src/lockLeave.tsx:96",
+        "src/lockLeave.tsx:99"
       ],
       "state": "draft",
       "translation": "Riavviare?"
@@ -71,8 +79,8 @@
     "4cRu0Drf": {
       "source": "Shut Down?",
       "where": [
-        "src/lockLeave.tsx:89",
-        "src/lockLeave.tsx:92"
+        "src/lockLeave.tsx:96",
+        "src/lockLeave.tsx:99"
       ],
       "state": "draft",
       "translation": "Spegnere?"
@@ -80,7 +88,7 @@
     "Sq_3-RoA": {
       "source": "Open apps will be closed.",
       "where": [
-        "src/lockLeave.tsx:93"
+        "src/lockLeave.tsx:100"
       ],
       "state": "draft",
       "translation": "Le app aperte verranno chiuse."
@@ -88,7 +96,7 @@
     "dEgA5A3C": {
       "source": "Cancel",
       "where": [
-        "src/lockLeave.tsx:96"
+        "src/lockLeave.tsx:103"
       ],
       "state": "draft",
       "translation": "Annulla"
@@ -96,8 +104,8 @@
     "6z9W13KB": {
       "source": "Restart",
       "where": [
-        "src/lockLeave.tsx:99",
-        "src/lockStatus.tsx:78"
+        "src/lockLeave.tsx:106",
+        "src/lockStatus.tsx:119"
       ],
       "state": "draft",
       "translation": "Riavvia"
@@ -105,8 +113,8 @@
     "ptoeFx-w": {
       "source": "Shut Down",
       "where": [
-        "src/lockLeave.tsx:99",
-        "src/lockStatus.tsx:79"
+        "src/lockLeave.tsx:106",
+        "src/lockStatus.tsx:120"
       ],
       "state": "draft",
       "translation": "Spegni"
@@ -114,7 +122,7 @@
     "fvg2KTA4": {
       "source": "Restarting…",
       "where": [
-        "src/lockLeave.tsx:104"
+        "src/lockLeave.tsx:111"
       ],
       "state": "draft",
       "translation": "Riavvio…"
@@ -122,7 +130,7 @@
     "XfjWYGc4": {
       "source": "Shutting down…",
       "where": [
-        "src/lockLeave.tsx:104"
+        "src/lockLeave.tsx:111"
       ],
       "state": "draft",
       "translation": "Spegnimento…"
@@ -130,7 +138,7 @@
     "c-BHuTSt": {
       "source": "Some apps may have been closed.",
       "where": [
-        "src/lockLeave.tsx:108"
+        "src/lockLeave.tsx:115"
       ],
       "state": "draft",
       "translation": "Alcune app potrebbero essere state chiuse."
@@ -473,7 +481,7 @@
     "7rM91dac": {
       "source": "Battery {$level}%, charging",
       "where": [
-        "src/lockStatus.tsx:24"
+        "src/lockStatus.tsx:29"
       ],
       "state": "draft",
       "translation": "Batteria {$level}%, in carica"
@@ -481,7 +489,7 @@
     "P9EkMFNh": {
       "source": "Battery {$level}%, on power",
       "where": [
-        "src/lockStatus.tsx:25"
+        "src/lockStatus.tsx:30"
       ],
       "state": "draft",
       "translation": "Batteria {$level}%, collegata"
@@ -489,7 +497,7 @@
     "3p1k0obZ": {
       "source": "Battery {$level}%",
       "where": [
-        "src/lockStatus.tsx:26"
+        "src/lockStatus.tsx:31"
       ],
       "state": "draft",
       "translation": "Batteria {$level}%"
@@ -497,15 +505,39 @@
     "h98u9N0x": {
       "source": "{$level}%",
       "where": [
-        "src/lockStatus.tsx:28"
+        "src/lockStatus.tsx:33"
       ],
       "state": "draft",
       "translation": "{$level}%"
     },
+    "wb3v6BP7": {
+      "source": "Looking for Networks…",
+      "where": [
+        "src/lockStatus.tsx:39"
+      ],
+      "state": "draft",
+      "translation": "Ricerca di reti…"
+    },
+    "rdIJQoTR": {
+      "source": "No Known Networks",
+      "where": [
+        "src/lockStatus.tsx:39"
+      ],
+      "state": "draft",
+      "translation": "Nessuna rete conosciuta"
+    },
+    "gWnCL-T-": {
+      "source": "Wi-Fi: Connecting…",
+      "where": [
+        "src/lockStatus.tsx:50"
+      ],
+      "state": "draft",
+      "translation": "Wi-Fi: connessione…"
+    },
     "xrb3FG7l": {
       "source": "Ethernet: Connected",
       "where": [
-        "src/lockStatus.tsx:32"
+        "src/lockStatus.tsx:51"
       ],
       "state": "draft",
       "translation": "Ethernet: connesso"
@@ -513,7 +545,7 @@
     "eTvNmg3k": {
       "source": "Wi-Fi: Connected",
       "where": [
-        "src/lockStatus.tsx:33"
+        "src/lockStatus.tsx:52"
       ],
       "state": "draft",
       "translation": "Wi-Fi: connesso"
@@ -521,7 +553,7 @@
     "eGHsyvTn": {
       "source": "Wi-Fi: Off",
       "where": [
-        "src/lockStatus.tsx:34"
+        "src/lockStatus.tsx:53"
       ],
       "state": "draft",
       "translation": "Wi-Fi: disattivato"
@@ -529,15 +561,23 @@
     "kzelo34L": {
       "source": "Wi-Fi: Not Connected",
       "where": [
-        "src/lockStatus.tsx:35"
+        "src/lockStatus.tsx:54"
       ],
       "state": "draft",
       "translation": "Wi-Fi: non connesso"
     },
+    "Z1Sf1UJI": {
+      "source": "Wi-Fi",
+      "where": [
+        "src/lockStatus.tsx:105"
+      ],
+      "state": "draft",
+      "translation": "Wi-Fi"
+    },
     "DmwYzpAN": {
       "source": "Keyboard Layout: {$layout}",
       "where": [
-        "src/lockStatus.tsx:73"
+        "src/lockStatus.tsx:114"
       ],
       "state": "draft",
       "translation": "Layout di tastiera: {$layout}"
@@ -545,7 +585,7 @@
     "NHfDC5II": {
       "source": "Power",
       "where": [
-        "src/lockStatus.tsx:75"
+        "src/lockStatus.tsx:116"
       ],
       "state": "draft",
       "translation": "Alimentazione"
@@ -553,7 +593,7 @@
     "57mYwImI": {
       "source": "Sleep",
       "where": [
-        "src/lockStatus.tsx:77"
+        "src/lockStatus.tsx:118"
       ],
       "state": "draft",
       "translation": "Stop"
@@ -561,7 +601,7 @@
     "D-NlUCFN": {
       "source": "System",
       "where": [
-        "src/lockStatus.tsx:95"
+        "src/lockStatus.tsx:129"
       ],
       "state": "draft",
       "translation": "Sistema"

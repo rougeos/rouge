@@ -17,7 +17,7 @@ const STAND_INS = {
     export const said = [];
     export let chosen;
     export const watchJoin = listener => { chosen = listener; };
-    export const sayJoins = end => said.push(end);`,
+    export const sayJoins = (end, number) => said.push(end + " " + number);`,
   "@rouge-kit/system": `
     export const asked = [];
     export const network = { joinSaved: id => new Promise(end => asked.push({ id, end })) };`,
@@ -42,7 +42,7 @@ m.joinAtLock();
 /** What is said of joins that are asked for in this order and end in the order given. */
 async function said(ids, ...ends) {
   m.said.length = m.asked.length = 0;
-  ids.forEach(id => m.chosen(id));
+  ids.forEach((id, i) => m.chosen(id, i + 1));
   assert.deepEqual(m.asked.map(a => a.id), ids);
   for (const [i, result] of ends) {
     m.asked[i].end(result);
@@ -52,15 +52,14 @@ async function said(ids, ...ends) {
 }
 
 test("a network is asked for by its id, and one word says what became of it", async () => {
-  assert.deepEqual(await said(["a1"], [0, { kind: "done", isSaved: true }]), ["done"]);
+  assert.deepEqual(await said(["a1"], [0, { kind: "done", isSaved: true }]), ["done 1"]);
   for (const result of [{ kind: "notJoined", reason: "notFound" }, { kind: "notJoined", reason: "wrongPassword" }, { kind: "refused", reason: "notAllowed" }, { kind: "unavailable", reason: "notRunning" }]) {
-    assert.deepEqual(await said(["a1"], [0, result]), ["failed"], JSON.stringify(result));
+    assert.deepEqual(await said(["a1"], [0, result]), ["failed 1"], JSON.stringify(result));
   }
   // What is so is in the network's state, which the sign shows.
-  assert.deepEqual(await said(["a1"], [0, { kind: "notKnown" }]), ["done"]);
+  assert.deepEqual(await said(["a1"], [0, { kind: "notKnown" }]), ["done 1"]);
 });
 
-test("of two, only what became of the last is said", async () => {
-  assert.deepEqual(await said(["a1", "b2"], [0, { kind: "notJoined", reason: "replaced" }]), []);
-  assert.deepEqual(await said(["a1", "b2"], [0, { kind: "notJoined", reason: "notFound" }], [1, { kind: "done", isSaved: true }]), ["done"]);
+test("of two, each word has the number of its own", async () => {
+  assert.deepEqual(await said(["a1", "b2"], [1, { kind: "done", isSaved: true }], [0, { kind: "notJoined", reason: "replaced" }]), ["done 2", "done 1"]);
 });

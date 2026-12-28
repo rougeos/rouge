@@ -1,14 +1,15 @@
 """From the password's field to the bar of the locked screen and back, by the keys (T2219; lock_program.rs).
 Tab goes there, and the program that draws the locked screen is then told of the arrows, of Tab and of Return.
 It costs the password nothing: the first character that is typed goes to the field, and so does the Return
-after it. Return in the bar is a press on the program, for one thing. No letter is ever on its line.
+after it. Return in the bar is a press on the program, for one thing. Each key that it is told of has to be
+answered as a state has. No letter is ever on its line.
 
 The check is that program. It draws nothing of its own to tell, so with gles it returns at once."""
 import json
 import os
 import time
 
-SECONDS = (7, 0)  # pixman and gles
+SECONDS = (10, 0)  # pixman and gles
 
 TAB, LEFT, RIGHT, SHIFT = 15, 105, 106, 42
 CLOSED, MENU_CLOSED = {"bar": "closed"}, {"menu": "closed"}
@@ -82,6 +83,9 @@ def step(hc, renderer, target, work):
         say(ok and len(asked()) == n and typed(3), f"Return in the bar is said, and asks for no password: {got}, {len(asked()) - n}")
         ok, got = hears(lambda: d.says({"menu": "open"}))
         say(ok and hc.wait_for(lambda: has("menu"), 2), f"it is a press: a menu may open: {got}")
+        d.says({"start": "restart"})
+        time.sleep(0.2)
+        say("leave" not in d.answers(), f"and nothing in it is chosen by the same Return: {d.told().get('leave')}")
         ok, got = hears(press(hc.ESCAPE), MENU_CLOSED)
         say(ok and has("bar") and typed(3), f"Escape closes the menu, and is back in the bar: {got}")
         ok, got = hears(lambda: d.says({"menu": "open"}), MENU_CLOSED)
@@ -115,6 +119,37 @@ def step(hc, renderer, target, work):
         until(lambda t: t["rests"], "its rest")
         hc.told_to(c.ctl, {"cmd": "test_lock", "event": "front"})
         until(lambda t: not t["rests"] and c.program()["shown"] == 1, "the end of its rest")
+
+        # The button chooses in the menu that it opened as it is let go, whichever comes first here.
+        button = lambda state: hc.told_to(c.ctl, {"cmd": "test_button", "x": 40, "y": 300, "state": state})
+        asks = lambda: bool(hc.wait_for(lambda: d.answers().get("leave", {}).get("is") == "asks", 1, 0.02))
+        button("press")
+        d.says({"menu": "open"})
+        hc.wait_for(lambda: has("menu"), 2)
+        d.says({"start": "restart"})
+        held = asks()
+        button("release")
+        d.says({"start": "restart"})
+        say(not held and asks(), f"held down it chooses nothing, and let go it does: {held}, {d.told().get('leave')}")
+        press(hc.ESCAPE)()
+        d.says({"menu": "closed"})
+        until(lambda t: "leave" not in t and not has("menu"), "the question's end")
+        button("press")
+        button("release")
+        d.says({"menu": "open"})
+        d.says({"start": "restart"})
+        say(asks(), f"let go before the menu has said that it is open, too: {d.told().get('leave')}")
+        press(hc.ESCAPE)()
+        d.says({"menu": "closed"})
+        until(lambda t: "leave" not in t and not has("menu"), "the question's end")
+
+        # It hangs with the bar.
+        press(TAB)()
+        until(lambda t: has("bar") and has("drawn") == has("told"), "the bar")
+        press(RIGHT)()
+        late = hc.wait_for(lambda: has("late"), 3, 0.02)
+        say(late and hc.wait_for(lambda: not has("bar") and has("shown") == 0, 1), f"a key that it does not answer shows the cover, and the keys are the field's: {c.program()}")
+        until(lambda t: not has("late") and has("shown") == 1, "its answer")
 
         # The cover in its place.
         press(TAB)()
