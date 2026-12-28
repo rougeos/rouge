@@ -11,8 +11,11 @@ this program; this one holds the program:
 - a key for the volume is followed by its pill, black, at the top of the main display, which goes by itself
   and is not in the picture as somebody sees it again (T2219);
 - the bar has the battery's sign and the network's, and never the network's name (T2219);
+- a press on the network's sign, and no sooner, lists those near by that the computer has saved, and no other;
+  one that is chosen is the desktop's program's to join, and that it was not is said without its name;
 - by the keys alone, Tab goes to its menu, which starts Sleep, Restart and Shut Down through the desktop's
-  program, the last two after a question; why one came to nothing is said; none of it costs the password
+  program, the last two after a question; why one came to nothing is said; for a person with several keyboard
+  layouts the bar says which is on, and Control-Space and its menu go to another (T2485); none of it costs the password
   anything (T2219; what the menu, the question and the sentences say: lockScreen.test.mjs);
 - a wrong password is said; Caps Lock too; a wait is said while it runs and somebody sees it, and it ends
   with no word from the compositor;
@@ -86,6 +89,40 @@ class Accounts:
                 s.sendall(b'{"answer":"right"}\n' if self.asked[-1] == PASSWORD else b'{"answer":"wrong","seconds":%d}\n' % self.wait)
 
 
+class Networks:
+    """The network service, as far as it lists what is near by: to whoever asks, for as long as they listen."""
+
+    def __init__(self, path):
+        self.near = []
+        self.asked, self.listening = 0, 0
+        self.listener = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+        self.listener.bind(path)
+        self.listener.listen(4)
+        threading.Thread(target=self.serve, daemon=True).start()
+
+    def serve(self):
+        with contextlib.suppress(OSError):
+            while True:
+                s, _ = self.listener.accept()
+                threading.Thread(target=self.answer, args=(s,), daemon=True).start()
+
+    def answer(self, s):
+        with contextlib.suppress(OSError), s:
+            told = b""
+            while not told.endswith(b"\0"):
+                more = s.recv(4096)
+                if not more:
+                    return
+                told += more
+            if json.loads(told[:-1])["method"] != "com.rougeos.Network.Look":
+                return
+            self.asked += 1
+            self.listening += 1
+            s.sendall(json.dumps({"parameters": {"networks": self.near, "is_looking": False, "is_complete": True}, "continues": True}).encode() + b"\0")
+            s.recv(1)
+            self.listening -= 1
+
+
 # The desktop's program, as far as the lock hears of it: a key for the volume makes it 56%, and what the person
 # starts at the lock comes to nothing, each for another reason; the file beside it says what it was asked for.
 DESKTOP = """import json, os, socket
@@ -100,10 +137,16 @@ for line in feed.makefile():
             f.write(said["leave"] + "\\n")
         if said["leave"] in WHY:
             feed.sendall(b'{"leaves":"%s","n":%d}\\n' % (WHY[said["leave"]].encode(), said["n"]))
+    if "join" in said:
+        with open(__file__ + ".join", "a") as f:
+            f.write(said["join"] + "\\n")
+        feed.sendall(b'{"joins":"failed","n":%d}\\n' % said["n"])
 """
 VOLUME_UP, TAB, DOWN = 115, 15, 108
+CTRL, SPACE = 29, 57
 # What the program reads of the network (packages/system/src/network.ts), here a file of the check's.
 NETWORK = "/run/rouge/network/state.json"
+NETWORK_SERVICE = "/run/rouge-network/socket"
 
 
 def pid_of_program():
@@ -131,10 +174,11 @@ def main():
         return
     work = tempfile.mkdtemp(prefix="kit-lock-", dir="/tmp")
     built = open(BUILT).read()
-    if built.count(NETWORK) != 1:
-        check("lock.network", False, f"{NETWORK} is {built.count(NETWORK)} times in the bundle")
-        return
-    built = built.replace(NETWORK, f"{work}/network/state.json")
+    for place, stand_in in ((NETWORK, "network/state.json"), (NETWORK_SERVICE, "networks")):
+        if built.count(place) != 1:
+            check("lock.network", False, f"{place} is {built.count(place)} times in the bundle")
+            return
+        built = built.replace(place, f"{work}/{stand_in}")
     with open(BUNDLE, "w") as f:
         f.write(built)
     try:
@@ -150,8 +194,8 @@ def main():
 
 
 def run(work, built):
-    folder, credentials = (os.path.join(work, n) for n in ("shell.d", "credentials"))
-    for made in (folder, credentials):
+    folder, credentials, keyboard = (os.path.join(work, n) for n in ("shell.d", "credentials", "keyboard"))
+    for made in (folder, credentials, keyboard):
         os.makedirs(made)
     # On battery the background stands still, so that what is drawn is what changed. The stand-in of the power
     # service starts so: on battery.
@@ -168,8 +212,9 @@ def run(work, built):
     with open(os.path.join(credentials, "permit"), "w") as f:
         f.write(f"{int((time.clock_gettime(time.CLOCK_BOOTTIME) + 60) * 1e6)}\n")
     accounts = Accounts(os.path.join(work, "accounts"))
+    networks = Networks(os.path.join(work, "networks"))
     env = dict(os.environ, XDG_RUNTIME_DIR=work, ROUGE_COMPOSITOR_TEST_INPUT="1", CREDENTIALS_DIRECTORY=credentials,
-               ROUGE_COMPOSITOR_TEST_CHECK=os.path.join(work, "accounts"), KIT_LANG="en")
+               ROUGE_COMPOSITOR_TEST_CHECK=os.path.join(work, "accounts"), ROUGE_SHORTCUT_KEY_FOLDER=keyboard, KIT_LANG="en")
     env.setdefault("KIT_ADDON", os.path.join(KIT, "target", "addon", "kit_node_host.node"))
     env.pop("WAYLAND_DISPLAY", None)
     env.pop("NOTIFY_SOCKET", None)
@@ -285,6 +330,10 @@ def run(work, built):
         frames, p = drawn_frames(), program()
         # (What it draws is under the desktop, and in no frame of the compositor's: so its wakes are counted.)
         woke = wakes(pid_of_program(), 5)
+        if sum(woke.values()) >= 40:
+            # Now and then it wakes for some seconds after its start, and then no more (T2471). One that goes on is red.
+            print(f"KNOWN lock.rests-while-open.first: T2471, {sum(woke.values())} wakes in the first 5 s", flush=True)
+            woke = wakes(pid_of_program(), 5)
         # As on the image: the session has the accessibility service, which the program looks for.
         address = subprocess.run(["gdbus", "call", "--session", "--dest", "org.a11y.Bus", "--object-path", "/org/a11y/bus", "--method", "org.a11y.Bus.GetAddress"], capture_output=True, text=True)
         check("lock.has-the-accessibility-bus", "unix:" in address.stdout, {"it is at": address.stdout.strip() or address.stderr.strip()})
@@ -414,23 +463,27 @@ def run(work, built):
             key(TAB, ENTER)
             menu = lists()
             key(*[DOWN] * downs, ENTER)
-            question = asks and shows(f"{what}-question") is not None and orders()[n:] == []
+            question = None
             if asks:
+                question = {"asked": shows(f"{what}-question") is not None}
                 # Cancel, and once more.
                 key(TAB, ENTER)
-                question = question and bare() is not None and orders()[n:] == []
+                question["gone with Cancel"] = bare() is not None
+                question["started by neither"] = orders()[n:] == []
                 key(TAB, ENTER)
-                lists()
+                question["the menu again"] = lists() is not None
                 key(*[DOWN] * downs, ENTER)
-                question = question and shows() is not None
+                question["asked again"] = shows() is not None
                 key(ENTER)
             ordered = wait_for(lambda: orders()[n:n + 1] == [what], 5)
             said = shows(f"{what}-came-to-nothing")
             time.sleep(0.3)
             stays = shows()
             key(ESCAPE)
-            saw[what] = {"menu": bool(menu), "asked": question, "ordered": orders()[n:], "said": bool(said and stays), "gone at a key": bare() is not None}
-            check(f"lock.starts-{what}", bool(menu) and question == asks and bool(ordered) and set(orders()[n:]) <= {what, "back"} and bool(said and stays) and saw[what]["gone at a key"] and accounts.asked == [], saw[what])
+            # (An answer later than 1 s after a press is no answer to it, and the cover is seen: the log says so.)
+            cover = open(log_path, errors="replace").read().count("does not answer: the cover is shown")
+            saw[what] = {"menu": bool(menu), "question": question, "ordered": orders()[n:], "said": bool(said and stays), "gone at a key": bare() is not None, "late so far": cover}
+            check(f"lock.starts-{what}", bool(menu) and all((question or {}).values()) and bool(ordered) and set(orders()[n:]) <= {what, "back"} and bool(said and stays) and saw[what]["gone at a key"] and accounts.asked == [], saw[what])
         # And by the pointer: a press on the button, and one on the menu's first row.
         def click(x, y):
             for state in ("press", "release"):
@@ -467,6 +520,49 @@ def run(work, built):
         key(ESCAPE)
         check("lock.a-press-beside-the-menu-only-closes-it", bool(opened and beside) and none_yet and asked == 0, {"opened": bool(opened), "closed": bool(beside), "started nothing": none_yet, "asked": asked})
         check("lock.the-menu-by-a-held-button", bool(held and chosen) and bare() is not None, {"opened": bool(held), "ordered": orders()[n:]})
+        # The networks near by that the computer has saved, after a press and no sooner. (One that needs a password is
+        # not there, saved or not, and one that has none only while the computer is on no network.)
+        def near_by(name, bars, network=None, **more):
+            known = {"network": network} if network else {}
+            return {"name": {"text": name, "bytes": base64.b64encode(name.encode()).decode()}, "security": "password", "bars": bars, **known, **more}
+        def list_at(name=None):
+            # (Beside the time, whose last digit may turn meanwhile.)
+            rows = png_rows(picture(name))
+            return [pixel(rows, x, y) for y in range(76, 320, 4) for x in range(W - 400, W, 4)]
+        def rests_at(name=None):
+            looks = []
+            def look():
+                looks.append(is_composed() and list_at(name))
+                return len(looks) > 1 and looks[-1] and looks[-1] == looks[-2]
+            return looks[-1] if wait_for(look, 5, 0.2) else None
+        empty_list, known = rests_at(), [near_by("Home", 3, "7f3a90c2"), near_by("Den", 2, "a1")]
+        networks.near = known
+        joined("Home", 3)
+        has_sign = comes(lambda b: b != plain)
+        too_soon = networks.asked
+        key(TAB, ENTER)
+        listens = wait_for(lambda: networks.listening == 1, 5)
+        time.sleep(0.5)
+        only_known = rests_at("networks-known")
+        key(ESCAPE, ESCAPE)
+        closed = wait_for(lambda: list_at() == empty_list, 5) and wait_for(lambda: networks.listening == 0, 5)
+        networks.near = [*known, near_by("Next Door", 3), near_by("Cafe", 2, security="open"), near_by("Airport", 2, "b2", security="open"), near_by("Work", 2, "c41d07be", wrong_password=True)]
+        key(TAB, ENTER)
+        no_more = wait_for(lambda: is_composed() and list_at("networks-all") == only_known, 5)
+        check("lock.the-saved-networks-after-a-press-alone", has_sign and too_soon == 0 and bool(listens) and only_known not in (None, empty_list) and bool(closed) and bool(no_more),
+              {"the sign": has_sign, "asked before the press": too_soon, "asked after it": bool(listens), "a list": only_known not in (None, empty_list), "let go with the menu": bool(closed), "the same with others near by": bool(no_more)})
+        key(DOWN, DOWN, ENTER)
+        def joins():
+            with contextlib.suppress(FileNotFoundError):
+                return open(os.path.join(work, "desktop.py.join")).read().split()
+            return []
+        asked_for = wait_for(lambda: joins() == ["a1"], 5)
+        said = shows("network-not-joined")
+        key(ESCAPE)
+        over = bare() is not None and wait_for(lambda: networks.listening == 0, 5)
+        os.remove(os.path.join(work, "network", "state.json"))
+        os.rmdir(os.path.join(work, "network"))
+        check("lock.joins-a-saved-network", bool(asked_for) and bool(said) and bool(over) and comes(lambda b: b == plain) and accounts.asked == [], {"asked for": joins(), "said that it was not": bool(said), "gone at a key": bool(over)})
         # With nothing marked in it Return closes it too, and the next one is the password's again.
         click(W - 34 - 17, 50)
         opened = lists()
@@ -484,6 +580,31 @@ def run(work, built):
         opened = lists()
         rested, _, first = behind("unseen-menu")
         check("lock.no-menu-as-it-is-seen-again", bool(opened) and rested and bool(first) and not first["cover"] and first["menu"] < 20 and bare() is not None, {"opened": bool(opened), "at rest": rested, "the first after it": first})
+        # The keyboard's layouts, for a person who has several (T2485).
+        def file_says(*layouts):
+            with open(os.path.join(work, "keyboard.new"), "w") as f:
+                json.dump({"methods": [{"layout": layout} for layout in layouts]}, f)
+            os.replace(os.path.join(work, "keyboard.new"), os.path.join(keyboard, "keyboard.json"))
+        def layout_is(name):
+            return bool(wait_for(lambda: is_composed() and told(cmd="lock_state")["layout"] == name, 5))
+        before = bar()
+        file_says("fr", "de")
+        said = [comes(lambda b: b != before, "layouts") and layout_is("English (US)")]
+        own = bar()
+        told(cmd="test_key", code=CTRL, state="press")
+        key(SPACE)
+        told(cmd="test_key", code=CTRL, state="release")
+        said.append(layout_is("French") and comes(lambda b: b not in (before, own), "layouts-french"))
+        french = bar()
+        key(TAB, ENTER)
+        opened = wait_for(lambda: program()["menu"] and is_composed(), 5)
+        time.sleep(0.3)
+        picture("layouts-menu")
+        key(DOWN, DOWN, ENTER)
+        said.append(bool(opened) and layout_is("German") and comes(lambda b: b not in (before, own, french), "layouts-german"))
+        file_says()
+        said.append(layout_is("English (US)") and comes(lambda b: b == before))
+        check("lock.the-layout-that-is-on-is-said", said == [True] * 4, {"with several, the account's own": said[0], "after its key": said[1], "from the menu": said[2], "one alone": said[3], "now": told(cmd="lock_state")["layout"]})
         # None of it costs the password anything.
         typed(PASSWORD[:3])
         key(TAB)

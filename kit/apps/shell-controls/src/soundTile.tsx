@@ -3,7 +3,7 @@
 import { useState, type FC, type Ref } from "react";
 import type { HostNode } from "@rouge-kit/react";
 import { t } from "@rouge-kit/intl";
-import { isolated } from "@rouge-kit/system";
+import { soundDeviceName } from "@rouge-kit/system";
 import { QuickTile } from "./quickTile.tsx";
 import { soundEntries, soundPick } from "./soundMenu.ts";
 import { soundGlyph } from "./soundModel.ts";
@@ -34,8 +34,7 @@ export const SoundTile: FC<SoundTileProps> = props => {
   }
   const status = !output ? t`No Output`
     : output.isMuted ? t`Muted`
-    : output.name ? isolated(output.name)
-    : t`On`;
+    : soundDeviceName(output) ?? t`On`;
 
   return (
     <QuickTile

@@ -171,6 +171,21 @@ impl Backend {
         }
     }
 
+    /// The small picture of a window: `part` of the one its fade has (pictures.rs).
+    pub fn small_picture(&mut self, from: &crate::leaving::Picture, part: smithay::utils::Rectangle<f64, smithay::utils::Buffer>, side: i32) -> Result<crate::leaving::Picture, String> {
+        use crate::{leaving::Picture, pictures::{shrink_gles, shrink_pixman}};
+        match (self, from) {
+            (Backend::Headless(Headless { gfx: HeadlessGfx::Gles { renderer: r, .. }, .. }), Picture::Gles(tex)) => shrink_gles(r, tex, part, side),
+            (Backend::Headless(Headless { gfx: HeadlessGfx::Pixman { renderer: r }, .. }), Picture::Pixman(tex)) => shrink_pixman(r, tex, part, side),
+            (Backend::Udev(u), from) => match (&mut u.renderer, from) {
+                (ScreenRenderer::Gles(r), Picture::Gles(tex)) => shrink_gles(r, tex, part, side),
+                (ScreenRenderer::Pixman(r), Picture::Pixman(tex)) => shrink_pixman(r, tex, part, side),
+                _ => Err("another renderer made it".into()),
+            },
+            _ => Err("another renderer made it".into()),
+        }
+    }
+
     /// Whether the processor draws.
     pub fn is_pixman(&self) -> bool {
         match self {
@@ -433,6 +448,39 @@ impl Backend {
             Backend::Headless(Headless { gfx: HeadlessGfx::Pixman { .. }, .. }) => shrink.blur_pixman.stats.clone(),
             Backend::Udev(u) if matches!(u.renderer, ScreenRenderer::Pixman(_)) => shrink.blur_pixman.stats.clone(),
             _ => shrink.blur_gles.stats.clone(),
+        }
+    }
+
+    /// What is held of the desktop to draw a move of the lock from (render.rs): how many pictures.
+    pub fn move_pictures(&self) -> usize {
+        match self {
+            Backend::Headless(h) => h.heads.iter().map(|(_, head)| head.shrink.move_pictures()).sum(),
+            Backend::Udev(u) => u.heads.iter().map(|head| head.shrink.move_pictures()).sum(),
+        }
+    }
+
+    /// That goes, now and not with the next frame, of which there may be none; but on `kept`, that are
+    /// drawn from the desktop's picture without a move too.
+    pub fn move_lets_go(&mut self, kept: &[ScreenId]) {
+        let renderer = match self {
+            Backend::Headless(h) => {
+                h.heads.iter_mut().for_each(|(id, head)| head.shrink.lets_go(kept.contains(id)));
+                match &mut h.gfx {
+                    HeadlessGfx::Gles { renderer, .. } => renderer,
+                    HeadlessGfx::Pixman { .. } => return,
+                }
+            }
+            Backend::Udev(u) => {
+                u.heads.iter_mut().for_each(|head| head.shrink.lets_go(kept.contains(&head.id)));
+                match &mut u.renderer {
+                    ScreenRenderer::Gles(renderer) => renderer,
+                    ScreenRenderer::Pixman(_) => return,
+                }
+            }
+        };
+        // (A picture on the card is only marked as gone until then.)
+        if let Err(e) = renderer.cleanup_texture_cache() {
+            tracing::warn!("the pictures of the lock's move are freed with the next frame: {e:?}");
         }
     }
 
@@ -809,6 +857,7 @@ impl Comp {
                 tracing::warn!("layer surface: {e}");
             }
         }
+        crate::kept_room::settle(&mut layer_map_for_output(&main_output), &self.shell);
         // Those to its right close the gap, and then its windows come to the main one.
         let kept: Vec<(Window, ScreenId)> = windows_on.into_iter().filter(|(_, on)| *on != screen).collect();
         self.line_up_screens(&kept);
@@ -852,6 +901,7 @@ impl Comp {
             self.handle.remove(token.0);
         }
         self.lock.screen_goes(screen);
+        self.keep_awake_look();
         self.let_go_head(screen, true);
         self.ready_unseen("no screen is lit");
         let tick = Timer::from_duration(crate::render::FRAME_THROTTLE);
@@ -1240,12 +1290,32 @@ impl Comp {
 
     /// The output as RGBA8 rows from the top: what was composed last
     /// (headless), or the scene drawn again in full with the screen's
-    /// renderer (on a screen, whose buffers belong to KMS).
-    pub fn picture(&mut self, screen: ScreenId) -> Result<(u32, u32, Vec<u8>), String> {
+    /// renderer (on a screen, whose buffers belong to KMS). `is_captured`: drawn
+    /// again, as something that takes pictures of the screen may have it.
+    pub fn picture(&mut self, screen: ScreenId, is_captured: bool) -> Result<(u32, u32, Vec<u8>), String> {
         let scale = self.screens[screen].output.current_scale().fractional_scale();
         let pointer = self.scene_pointer(screen);
-        let input = scene_input!(self, screen, pointer);
+        let mut input = scene_input!(self, screen, pointer);
+        if is_captured && let Some(cover) = self.lock.cover_captured(scale) {
+            (input.cover, input.lock, input.moved, input.pointer) = (Some(cover), None, None, None);
+        }
         match &mut self.backend {
+            Backend::Headless(h) if is_captured => {
+                let head = head_of(&mut h.heads, screen);
+                let size = head.size;
+                let data = match &mut h.gfx {
+                    HeadlessGfx::Gles { renderer, .. } => {
+                        let c = compose_gles(renderer, &input, &mut head.shrink, false);
+                        snapshot::<_, GlesRenderbuffer>(renderer, size, scale, &c.elems)
+                    }
+                    HeadlessGfx::Pixman { renderer } => {
+                        // SAFETY: as below, on a screen.
+                        let c = unsafe { compose_pixman(renderer, &input, &mut head.shrink, false) };
+                        snapshot::<_, pixman::Image<'static, 'static>>(renderer, size, scale, &c.elems)
+                    }
+                };
+                Ok((size.w as u32, size.h as u32, data?))
+            }
             Backend::Headless(h) => {
                 let head = head_of(&mut h.heads, screen);
                 let size = head.size;

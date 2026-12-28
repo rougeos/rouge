@@ -17,7 +17,7 @@ NAMES = {115: "volumeUp", 114: "volumeDown", 113: "mute", 248: "micMute", 225: "
          230: "keyboardLightUp", 229: "keyboardLightDown", 164: "play", 163: "next", 165: "previous"}
 UP, MUTE, DIM, BACKLIGHT, PLAY = 115, 113, 224, 230, 164
 # All that a line to the program that draws the locked screen may have in it.
-STATE = {"n", "stage", "rests", "screens", "typed", "caps", "layout", "check", "until", "keys"}
+STATE = {"n", "stage", "rests", "moves", "screens", "typed", "caps", "layout", "check", "until", "keys"}
 LEVEL = {"level", "at", "muted"}
 
 
@@ -122,7 +122,7 @@ def step(hc, renderer, target, work):
         stall.join()
         time.sleep(0.2)
         say(words()[n:] == [] and c.program()["shown"] == 0, f"nor as its picture goes: {words()[n:]}, {c.program()['shown']}")
-        d.p("layer-map one %d %d 2040a0 argb" % hc.SIZE)
+        d.p("layer-map one %d %d 2040a0 argb opaque" % hc.SIZE)
         until(lambda t: c.program()["shown"] == 1, "its picture")
 
         # Right after the lock, and right before it. (Caps Lock twice: the next state waits for some milliseconds.)

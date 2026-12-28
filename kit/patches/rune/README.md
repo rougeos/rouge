@@ -25,8 +25,7 @@ git -C $R clean -fdq
 git -C $R apply $PWD/patches/rune/proposed/NAME.patch
 C=$PWD/../build/rune-proposed.toml
 { echo '[patch."https://github.com/rougeos/rune"]'
-  for c in rune rune-core rune-dbus rune-edit rune-gpu rune-image rune-kit-core rune-media-av rune-media-surface \
-           rune-present rune-render-core rune-render-fx rune-text rune-transfer rune-window; do
+  for c in $(grep -oE '^rune[a-z-]* = \{ git' Cargo.toml | cut -d' ' -f1); do   # every one, or two copies meet
     echo "$c = { path = \"$R/crates/$c\" }"; done; } > $C
 CARGO_BUILD_JOBS=6 cargo build -q --release -p kit-node-host --config $C > ../build/rune-proposed.log 2>&1 \
   || { grep -E "^error" -A 14 ../build/rune-proposed.log | head -120; exit 1; }
@@ -415,6 +414,7 @@ Patches added after this base, with the checks their authors named (not reverted
 | A virtual grid holds the item that is named when its columns change (`virtual-grid-kept-item.patch`, `749c9af0`, in the pin from `6dc0e9b9`) | unit test `what_the_person_was_at_keeps_its_height_in_the_view` (`kit-backend-rune`), red without it | T2395 |
 | A cell of a virtual grid has a row and a column for a reader (`virtual-grid-cell-places.patch`, `d0c59187`, in the pin from `6dc0e9b9`) | behaviour `icon-grid` (`icon-grid.reader`), red without it | T2395 |
 | A clamp with a kept tail fills the lines before its last (`middle-tail-clamp-last-line.patch`, `e5120854`, in the pin from `f17fb003`): a long name over two lines is cut in the second | behaviour `truncate-middle`, its cases of two lines: the first line whole, the cut in the second | T861 |
+| A clamp with a kept tail breaks its earlier lines at words (`middle-tail-clamp-breaks-at-words.patch`): the cut is on the last line | behaviour `truncate-middle` (`tm.*.words.*`), red without it | T1603 |
 | A due input timer draws its frame in a window at rest (`input-timers-at-rest.patch`, `978875d4`, in the pin from `f17fb003`): a press held still is told on time with nothing else moving | behaviour `long-press`, on both painters | T872 |
 | A press under a text area's last line goes to the end of the text (`press-under-the-text.patch`, `443d4036`, in the pin from `f17fb003`) | behaviour `text-foot.*` | T901 |
 | A centered caret at a line's start hangs into the field's padding (`caret-into-padding.patch`, `6ae5ec77`, in the pin from `f17fb003`): it stands on its insertion point there too | behaviour `caret-place.*`, which fails at every line's start without it | T821 |
@@ -465,6 +465,7 @@ Patches added after this base, with the checks their authors named (not reverted
 | A layer surface that is on no screen says so (`layer-surface-off-screen.patch`, `852aa258`, in the pin from `f69051a1`) | behaviour `dock` (`dock.a-screen-reader-is-told-that-it-is-away`), red without it | T2450 |
 | A field in a popup copies and pastes (`clipboard-in-popups.patch`, `572bdc92`, in the pin from `f69051a1`) | behaviour `wifi-question` (`*.paste.what-an-app-copied`) and `paste-surfaces` (`paste.*.popover.*`), red without it | T2429 |
 | A layer surface says what is live in it as it comes (`surface-says-what-is-live-as-it-comes.patch`, `f69051a1`, in the pin from `f69051a1`) | behaviour `notices` (`notices.heard.the-first`), `questions` (`questions.heard.one-that-comes-by-itself`, `.nothing-of-one-that-goes-at-once`) and `several-surfaces` (`several.display.its-words-once`), red without it | T2431 |
+| With Control or the logo key, a layout without Latin letters is read as the American one (`commands-without-latin-letters.patch`, `91a69c6a`, in the pin from `91a69c6a`) | behaviour `place-keys`, red without it | T1797 |
 
 ## Worth offering upstream
 
@@ -552,6 +553,7 @@ This is the renderer's part of the running list of patches that their own projec
 | A virtual grid holds the item that is named when its columns change (`virtual-grid-kept-item.patch`, `749c9af0`) | yes | it always holds the first visible one, so the keyboard's item can leave the view |
 | A cell of a virtual grid has a row and a column for a reader (`virtual-grid-cell-places.patch`, `d0c59187`) | yes | a grid's cells have no place for a reader today |
 | A clamp with a kept tail fills the lines before its last (`middle-tail-clamp-last-line.patch`, `e5120854`) | yes | a search that takes for granted what does not hold; no change of interface |
+| A clamp with a kept tail breaks its earlier lines at words (`middle-tail-clamp-breaks-at-words.patch`) | yes | the longest beginning can end a line with the ellipsis; no change of interface |
 | A due input timer draws its frame in a window at rest (`input-timers-at-rest.patch`, `978875d4`) | yes | a plain fault: a hold or a key sequence's timeout does not fire in a window at rest |
 | The caret stays in view when its viewport gets shorter (`caret-in-view-when-shorter.patch`, `da108480`) | yes | a case its own rule leaves out |
 | A press under the last line goes to the end of the text (`press-under-the-text.patch`, `443d4036`) | yes, with the rule stated | a choice of behaviour, as most text areas do |
@@ -603,6 +605,7 @@ This is the renderer's part of the running list of patches that their own projec
 | A layer surface that is on no screen says so (`layer-surface-off-screen.patch`, `852aa258`) | yes | a plain gap: a surface that its compositor took off the screen is read as showing |
 | A field in a popup copies and pastes (`clipboard-in-popups.patch`, `572bdc92`) | yes | a plain fault: a popup's runtime asks for the clipboard and nobody answers |
 | A layer surface says what is live in it as it comes (`surface-says-what-is-live-as-it-comes.patch`, `f69051a1`) | yes | a surface that is shown for what it says, as a notification is, is never heard |
+| With Control or the logo key, a layout without Latin letters is read as the American one (`commands-without-latin-letters.patch`, `91a69c6a`) | yes | Ctrl+Q was not Ctrl+Q in Greek, Hebrew or Bulgarian, whose Q key types an ASCII mark |
 
 ## The patches
 
@@ -3597,7 +3600,7 @@ size.
   surface that takes its place meanwhile, as on another display, waits only for what is left of the
   second, and says nothing after it.
 - **Off the screen** by then (`layer-surface-off-screen.patch`): it does not say what it came with, then or later,
-  and says what is new as always. Known by reading alone: no check sees it yet.
+  and says what is new as always (`several.off-the-screen.only-what-is-new`).
 - **Unchanged**: a window, which a client reads as it opens; a popup; and a client that starts while the
   surface stands, which is told nothing by itself.
 - **macOS**: unchanged, as the code is Linux's alone. By reading, the adapter there announces no live
@@ -3608,3 +3611,42 @@ size.
   `several.display.its-words-once`, `description.window-opens`.
 - **Upstream**: not reported.
 - **In the pin** since 2026-12-28: `f69051a1` (in `f69051a1`, tag `pin-2026-12-28f`), on `572bdc92`.
+
+### With Control or the logo key, a layout without Latin letters is read as the American one (T1797)
+
+- **What**: `commands-without-latin-letters.patch`, in `rune-window`'s keymap state, which windows,
+  layer surfaces and popups all ask. While Control or the logo key is held and AltGr is not, a key of the
+  letters, digits and marks is the American layout's in its place, if the layout in force types no more than
+  one Latin letter with no modifier.
+- **Why**: only a key that types a character outside ASCII was read so, and only with the primary key held. The
+  Q key types ";" in Greek, "/" in Hebrew and "," in Bulgarian, so it was not Ctrl+Q; and where the logo key is
+  Command, Control with a letter came as the Cyrillic or Greek one. macOS does it for Command, and GNOME's
+  compositor for its own shortcuts.
+- **Why at most one letter**: of the 594 layouts and variants of the system's list (2026-12-28), 227 type none, the
+  Bengali, Gujarati and Punjabi ones a stray "z", and every other at least 18.
+- **Unchanged**: a layout with Latin letters; what is typed without the two keys, or with AltGr; the text of a
+  window's physical key event and the key's unmodified character, which nothing of ours reads. The renderer's own
+  shortcut tables do: there Greek Q is Ctrl+Q and still Ctrl+; as well.
+- **To take it out**: nothing in the framework names it.
+- **Tests**: none in the renderer. In the framework: behaviour `place-keys`, red without it.
+- **Upstream**: a candidate, not reported.
+- **In the pin** since 2026-12-28: `91a69c6a` (tag `pin-2026-12-28g`), on `f69051a1`.
+
+### Text: a clamp with a kept tail breaks its earlier lines at words (T1603)
+
+- **What**: `middle-tail-clamp-breaks-at-words.patch`, `clamp_middle_tail` and the string it lays
+  out. A head that ends in the last line of the whole text is laid out first with no break after
+  that line's start (the text's own `no_wrap_ranges`), and taken where that start stays; so the
+  lines before the last are those of the whole text and the cut is on the last. It replaces the
+  second start of the search that `middle-tail-clamp-last-line.patch` added. What is drawn has the
+  same letters as before.
+- **Why**: the longest beginning that fits can leave part of the last line on the line before,
+  since a line may break after an ellipsis and at a space in the kept tail: "Rental agree…" /
+  "d copy.pdf" for "Rental agreement, signed copy.pdf".
+- **Where the longest beginning stays**: not even one letter of the last line fits with the kept
+  tail, or the tail starts before that line (with ten wide letters, a narrow box).
+- **Cost**: at most one more layout for a text cut this way, and the search from there.
+- **Custom text layouts** (`clamp_middle_tail_custom`) are not changed; our backend has none.
+- **Tests**: none in the renderer. Behaviour `truncate-middle`, `tm.*.words.*`.
+- **Upstream**: a candidate, with the clamp patch before it.
+- **In the pin** since 2026-12-28: `59caf08a` (tag `pin-2026-12-28h`), on `91a69c6a`.

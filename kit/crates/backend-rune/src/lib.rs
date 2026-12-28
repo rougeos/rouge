@@ -61,6 +61,8 @@ mod min_size;
 mod motion;
 mod motion_reduced;
 mod multiline;
+#[cfg(target_os = "linux")]
+mod opaque;
 mod overlay;
 mod own_svg;
 mod paint;
@@ -110,6 +112,8 @@ mod view;
 mod view_size;
 mod window;
 mod window_names;
+#[cfg(target_os = "linux")]
+mod window_pictures;
 mod windows;
 #[cfg(target_os = "linux")]
 mod work_line;
@@ -507,6 +511,7 @@ pub use graphics_drivers::keep_graphics_drivers;
 pub use own_svg::draw_own_svg;
 
 fn run_loop(w: WindowSpec) {
+    kit_core::surface::set_painter(kit_core::surface::Painter::NotYet);
     // First: a start that hangs is ended too.
     #[cfg(target_os = "linux")]
     if w.ends_when_hung {
@@ -627,6 +632,8 @@ impl Backend for RuneBackend {
         // SAFETY: set before the thread that reads it starts; nothing else reads the
         // environment concurrently at this point of start-up.
         unsafe { std::env::set_var("RUNE_ANY_THREAD", "1") };
+        // Before the app's first page, which may ask before the drawing thread runs.
+        kit_core::surface::set_painter(kit_core::surface::Painter::NotYet);
         std::thread::Builder::new()
             .name("kit-ui".into())
             .spawn(move || {

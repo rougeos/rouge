@@ -86,7 +86,7 @@ const KEPT = {
   // The now-playing panel and its notch version, settled in T313, with the choices its entries offer.
   "kit/apps/prototypes/desktop/nowPlaying.ts": ["bounce: 0", "bounce: 0", "bounce: 0.15"],
   "kit/apps/prototypes/desktop/nowPlayingMover.tsx": [
-    "duration-200", "duration-300", "duration-[400ms]",
+    "duration-150",
     "ease-[cubic-bezier(0.22,0.61,0.36,1)]", "ease-[cubic-bezier(0.65,-0.001,0.35,1)]", "ease-[cubic-bezier(0.8,-0.001,0.2,1)]", "ease-[cubic-bezier(0.9,-0.001,0.1,1)]",
     "spring={…}", "transition",
   ],
@@ -120,8 +120,9 @@ const KEPT = {
   // The lock screen's leaving at sign-in and its coming back at a lock, as long as its page's knob
   // says (T232, T310): one spring, given to the screen, its clock, its interface and the desktop
   // behind, which move as one. It plays only where no curve is chosen; the curve the owner settled is
-  // the package's (SIGN_IN).
-  "kit/packages/lock-look/src/leavingScreen.tsx": ["spring={…}", "spring={…}", "spring={…}"],
+  // the package's (SIGN_IN). The date is an element of its own beside the time, with the
+  // same spring (T2220).
+  "kit/packages/lock-look/src/leavingScreen.tsx": ["spring={…}", "spring={…}", "spring={…}", "spring={…}"],
   "kit/packages/lock-look/src/desktopTransition.tsx": ["spring={…}"],
   // "Signed in" under the field comes and goes with the person above it, whose CrossFade takes 300 ms;
   // the owner judged the two together (T310). As it does, the note fades with a blur, at its size.
@@ -129,6 +130,9 @@ const KEPT = {
   // A minimized window's picture in the dock's prototype, which comes as the window reaches its place
   // (T780). The owner, 2026-12-26: "Minimizing works great." Its motion has a round of its own (T1941).
   "kit/apps/prototypes/dock/windowMiniature.tsx": ["enter-delay-250", "enter-scale"],
+  // The time and the date as somebody sees the locked screen again: a fade where they are, in the 300 ms
+  // that the gold's scene brings them in (T2220; design/lock-screen.md, section 4).
+  "kit/apps/lock/src/lockScreen.tsx": ["duration-300", "enter-fade"],
   // The window animations, a page of kinds and curves to choose from (T146, T183).
   "kit/apps/prototypes/windows/motion.ts": ["bounce: 0", "bounce: 0.1", "bounce: 0.15", "bounce: 0.3"],
 };

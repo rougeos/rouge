@@ -193,9 +193,9 @@
 //!   configures                                   "configures N": the toplevel's configures seen in all
 //!   serial                                       "serial N": the last button or key event's serial
 //!                                                (`popup ... grab last` uses it)
-//!   layer NAME LAYER W H RRGGBB (NAME is the namespace) [anchor=tblr] [exclusive=N] [margin=N|T,R,B,L] [keyboard=none|ondemand|exclusive] [first] [zone-later=MS] [screen=N] [argb]
+//!   layer NAME LAYER W H RRGGBB (NAME is the namespace) [anchor=tblr] [exclusive=N] [margin=N|T,R,B,L] [keyboard=none|ondemand|exclusive] [first] [zone-later=MS] [screen=N] [argb] [opaque]
 //!                                                (zone-later: the first commit without the zone, which comes MS after the configure with the buffer, as kit's does)
-//!                                                (argb: its picture has an alpha channel, all opaque)
+//!                                                (argb: its picture has an alpha channel, all opaque; opaque: it says so)
 //!                                                a layer surface (background, bottom, top, overlay);
 //!                                                answers "configured W H"; first: its first buffer's
 //!                                                commit asks a frame callback and presentation feedback
@@ -208,10 +208,10 @@
 //!   layer-keyboard NAME none|ondemand|exclusive  which keyboard it asks for, committed
 //!   layer-ask NAME [W H]                         that size asked for, or nothing new, committed with no buffer:
 //!                                                "configured W H", or "none" in 300 ms
-//!   layer-draw NAME W H RRGGBB                   a new picture, and that size asked for with it; a frame callback
+//!   layer-draw NAME W H RRGGBB [argb] [opaque]   a new picture, and that size asked for with it; a frame callback
 //!   layer-level NAME LAYER                       moved to another layer, committed
 //!   layer-unmap NAME                             its picture taken away: "configured" if that is answered with one, "none"
-//!   layer-map NAME W H RRGGBB [argb]             shown again, as a new one: "configured W H", or "none" in 2 s
+//!   layer-map NAME W H RRGGBB [argb] [opaque]    shown again, as a new one: "configured W H", or "none" in 2 s
 //!   popup-ask NAME [under]                       a popup of it asked for: "done N configured B", and destroyed
 //!                                                (under: and one of that popup)
 //!   layer-input NAME X Y W H                     its input region, committed
@@ -274,6 +274,11 @@
 //!   material win|popup|layer:NAME fill-flood N   N set_fill of as many colors, no commit
 //!   material win|popup rects X Y W H R [...]     set_rects on the surface's material object (made on first
 //!                                                use; nothing committed): "ok" or "dead ..."
+//!   pictures LAYER places N...                   rouge_window_pictures_v1's set_places on that layer surface, with
+//!                                                these int32 as they are, thirteen a place (nothing committed)
+//!   pictures LAYER commit | second | destroy | gone
+//!                                                commit the surface; a second object for it; destroy the
+//!                                                object; the surface destroyed, then a set_places
 //!   material win|popup ints N...                 set_rects with these int32 as they are (not whole rects)
 //!   material win|popup none | commit | second | destroy | flood N | gone
 //!                                                an empty set; commit the surface; a second object for it;
@@ -298,6 +303,7 @@
 //!                                                itself, also while the compositor's loop is held (T830)
 //!   redraw                                       draw the window again at its size and the scale told now
 //!   layer-size                                   "size W H": the last layer surface configure's size
+//!   layers-told                                  "told N": how many of them came since the last `layers-told`
 //!   buffer-scale N                               set_buffer_scale(N) and commit (no new buffer): "ok" or "dead ..."
 //!   viewport W H                                 a `fractional` window's viewport destination, committed: "ok" or "dead ..."
 //!   scale-order                                  "scale configure ...": the scale events (preferred buffer scale,
@@ -487,6 +493,22 @@ mod menus_proto {
     wayland_scanner::generate_client_code!("protocols/kde-appmenu.xml");
 }
 use menus_proto::{org_kde_kwin_appmenu::OrgKdeKwinAppmenu, org_kde_kwin_appmenu_manager::OrgKdeKwinAppmenuManager};
+
+#[allow(non_upper_case_globals, non_camel_case_types, dead_code, unused_imports, clippy::all)]
+mod pictures_proto {
+    use wayland_client;
+    use wayland_client::protocol::*;
+    pub mod __interfaces {
+        use wayland_client::backend as wayland_backend;
+        use wayland_client::protocol::__interfaces::*;
+        wayland_scanner::generate_interfaces!("protocols/rouge-window-pictures-v1.xml");
+    }
+    use self::__interfaces::*;
+    wayland_scanner::generate_client_code!("protocols/rouge-window-pictures-v1.xml");
+}
+use pictures_proto::{rouge_window_pictures_manager_v1::RougeWindowPicturesManagerV1, rouge_window_pictures_v1::RougeWindowPicturesV1};
+
+const _PICTURES_PROTOCOL: &[u8] = include_bytes!("../protocols/rouge-window-pictures-v1.xml");
 
 const _MENUS_PROTOCOL: &[u8] = include_bytes!("../protocols/kde-appmenu.xml");
 
@@ -733,6 +755,8 @@ struct State {
     kept_output: Option<WlOutput>,
     /// The last layer surface configure's size.
     layer_size: Option<(u32, u32)>,
+    /// How many of them came, for `layers-told`.
+    layers_told: u32,
     /// The last wl_surface.preferred_buffer_scale and fractional scale
     /// (120ths) told; 0: none.
     told_buffer: i32,
@@ -751,6 +775,8 @@ struct State {
     material_win: Option<RougeMaterialV1>,
     material_popup: Option<RougeMaterialV1>,
     material_layers: std::collections::HashMap<String, RougeMaterialV1>,
+    /// rouge_window_pictures_v1 (`pictures`), by the layer's name.
+    pictures: std::collections::HashMap<String, RougeWindowPicturesV1>,
     /// Scale events and toplevel configures, in order (`order`).
     events: Vec<&'static str>,
     /// The drag icon and what keeps its drag alive (`drag-icon`).
@@ -2448,6 +2474,34 @@ fn main() {
                     Err(e) => format!("dead {e}"),
                 }
             }
+            ["pictures", name, rest @ ..] => {
+                let mgr: RougeWindowPicturesManagerV1 = cx.globals.bind(&cx.qh, 1..=1, ()).expect("window pictures manager");
+                let bytes = |v: &[i32]| v.iter().flat_map(|n| n.to_ne_bytes()).collect::<Vec<u8>>();
+                match rest {
+                    ["commit"] => layers[*name].0.commit(),
+                    ["second"] => {
+                        mgr.get_window_pictures(&layers[*name].0, &cx.qh, ());
+                    }
+                    ["destroy"] => cx.state.pictures.remove(*name).unwrap().destroy(),
+                    ["gone"] => {
+                        let (surface, layer) = layers.remove(*name).unwrap();
+                        layer.destroy();
+                        surface.destroy();
+                        cx.state.pictures[*name].set_places(Vec::new());
+                    }
+                    ["places", nums @ ..] => {
+                        let n: Vec<i32> = nums.iter().map(|v| v.parse().unwrap()).collect();
+                        let surface = &layers[*name].0;
+                        cx.state.pictures.entry(name.to_string()).or_insert_with(|| mgr.get_window_pictures(surface, &cx.qh, ())).set_places(bytes(&n));
+                    }
+                    _ => panic!("bad pictures command"),
+                }
+                mgr.destroy();
+                match cx.queue.roundtrip(&mut cx.state) {
+                    Ok(_) => "ok".into(),
+                    Err(e) => format!("dead {e}"),
+                }
+            }
             ["shape", rest @ ..] => {
                 let wn = win.as_mut().unwrap();
                 let mgr: RougeWindowShapeManagerV1 = cx.globals.bind(&cx.qh, 1..=4, ()).expect("shape manager");
@@ -3400,6 +3454,10 @@ fn main() {
                     Err(e) => format!("dead ({e})"),
                 }
             }
+            ["layers-told"] => {
+                cx.roundtrip();
+                format!("told {}", std::mem::take(&mut cx.state.layers_told))
+            }
             ["layer-size"] => {
                 cx.dispatch_for(Duration::from_millis(50));
                 let (w, h) = cx.state.layer_size.unwrap_or((0, 0));
@@ -3890,6 +3948,7 @@ fn main() {
                     }
                     let (bw, bh) = (if cw > 0 { cw } else { w } as i32, if ch > 0 { ch } else { h } as i32);
                     let buf = cx.layer_buffer(bw, bh, rgb, opts);
+                    cx.layer_opaque(&surface, opts);
                     surface.attach(Some(&buf), 0, 0);
                     surface.damage_buffer(0, 0, bw, bh);
                     cx.state.layer_commit_at = Some(Instant::now());
@@ -3969,10 +4028,11 @@ fn main() {
                 cx.roundtrip();
                 "ok".into()
             }
-            ["layer-draw", name, w, h, rgb] => {
+            ["layer-draw", name, w, h, rgb, opts @ ..] => {
                 let (w, h, rgb): (i32, i32, u32) = (w.parse().unwrap(), h.parse().unwrap(), u32::from_str_radix(rgb, 16).unwrap());
-                let buf = cx.buffer(w, h, rgb);
+                let buf = cx.layer_buffer(w, h, rgb, opts);
                 let (s, l) = &layers[*name];
+                cx.layer_opaque(s, opts);
                 l.set_size(w as u32, h as u32);
                 s.attach(Some(&buf), 0, 0);
                 s.damage_buffer(0, 0, w, h);
@@ -4035,6 +4095,7 @@ fn main() {
                 let told = cx.state.layer_size;
                 if told.is_some() {
                     let buf = cx.layer_buffer(w, h, rgb, opts);
+                    cx.layer_opaque(s, opts);
                     s.attach(Some(&buf), 0, 0);
                     s.damage_buffer(0, 0, w, h);
                     s.commit();
@@ -4690,6 +4751,18 @@ impl Ctx {
         }
     }
 
+    /// Whether it says that nothing is seen through it (`opaque`), with its next commit.
+    fn layer_opaque(&self, s: &WlSurface, opts: &[&str]) {
+        let all = opts.contains(&"opaque").then(|| self.compositor.create_region(&self.qh, ()));
+        if let Some(all) = &all {
+            all.add(0, 0, i32::MAX, i32::MAX);
+        }
+        s.set_opaque_region(all.as_ref());
+        if let Some(all) = all {
+            all.destroy();
+        }
+    }
+
     fn buffer(&self, w: i32, h: i32, rgb: u32) -> WlBuffer {
         let stride = w * 4;
         let len = (stride * h) as usize;
@@ -4986,6 +5059,8 @@ impl Dispatch<WpFractionalScaleV1, ()> for State {
 delegate_noop!(State: ignore WlShm);
 delegate_noop!(State: ignore WlOutput);
 delegate_noop!(State: WlShmPool);
+delegate_noop!(State: RougeWindowPicturesManagerV1);
+delegate_noop!(State: RougeWindowPicturesV1);
 impl Dispatch<WlBuffer, ()> for State {
     fn event(st: &mut Self, _: &WlBuffer, ev: wayland_client::protocol::wl_buffer::Event, _: &(), _: &Connection, _: &QueueHandle<Self>) {
         if let wayland_client::protocol::wl_buffer::Event::Release = ev {
@@ -5079,6 +5154,7 @@ impl Dispatch<ZwlrLayerSurfaceV1, ()> for State {
             zwlr_layer_surface_v1::Event::Configure { serial, width, height } => {
                 ls.ack_configure(serial);
                 st.layer_size = Some((width, height));
+                st.layers_told += 1;
             }
             zwlr_layer_surface_v1::Event::Closed => st.layers_closed += 1,
             _ => {}

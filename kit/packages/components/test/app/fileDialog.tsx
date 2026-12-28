@@ -43,7 +43,10 @@ interface Listing {
 const REFUSALS = {
   changed: "This folder has changed. Choose it again.",
   folderUnavailable: "This folder is not there any more.",
+  nameRefused: "This disk does not take such a name.",
   noAnswer: "The disk does not answer. Try again.",
+  noRoom: "There is not enough room on the disk to save over this file.",
+  roomUnknown: "The disk does not say whether it has room to save over this file.",
   notAllowed: "Apps can’t be given this folder. Choose one inside it.",
 } satisfies Record<Exclude<PinResult["kind"], "pinned" | "superseded">, string>;
 
