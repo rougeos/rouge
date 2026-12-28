@@ -1,11 +1,11 @@
 ---
 id: T2337
 title: Table: a row draws an app's icon as every other place does
-status: in-progress
+status: done
 owner: kit-coordinator
 area: kit
 created: 2026-12-28
-updated: 2026-12-28T15:39Z
+updated: 2026-12-28T17:17Z
 parent: T2330
 ---
 
@@ -36,3 +36,9 @@ Asked for by the apps' coordinator on 2026-12-28. The proposed form: a column sa
 - 2026-12-28T15:36Z checked: A row keeps its own picture after sorting while a picture is still being read
 - 2026-12-28T15:36Z checked: The task manager's first column can use it: a group of windows with its app's icon, one without an icon, and a launch with a clock
 - 2026-12-28T15:39Z Merged kit/joint-63 (c096ddacb, T772) at 69f770a2c: an app's icon now fades with tile, shadow and plate in an absent or disabled row (a node test; the fault is caught). Hosted run gh-52328103749 out: types, all tests, table parts, pictures.
+- 2026-12-28T16:11Z Ready, head 69f770a2c (kit/joint-63 c096ddacb merged). Table parts 445 PASS, 0 FAIL, 0 UNJUDGED and pictures (gh-52328103749); types ok, 3295 tests, 3288 pass, 0 fail, 7 skipped (gh-52332653791). isPictureIcon: only the Table canvas' absent-rows entry uses it for apps' icons; proposed to remove it once that entry uses app.
+- 2026-12-28T17:17Z done
+
+## Result
+
+On main with the 64th build (642944739). A table's row draws an app's icon as every other place does.

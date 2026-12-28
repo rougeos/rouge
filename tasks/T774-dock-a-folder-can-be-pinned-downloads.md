@@ -5,7 +5,7 @@ status: in-progress
 owner: t061-frost
 area: kit
 created: 2026-12-23
-updated: 2026-12-28T15:57Z
+updated: 2026-12-28T16:24Z
 ---
 
 ## Goal
@@ -40,3 +40,6 @@ It should open at once: Files already keeps folders ready and has the pictures o
   - The reader stands with its tests (8 pass on the Mac, one needs Linux): a thread of its own with calls that wait, so that a folder that does not answer holds neither the desktop nor Node's file threads. The thread ends 5 s after its last reading.
   - Not decided, and shipped with the coordinator's lean until the owner has seen it: Downloads is in the dock from the start.
 - 2026-12-28T15:57Z started
+- 2026-12-28T16:24Z The first step runs: a press opens Downloads as a card over the dock, or as a standard menu of the 11 newest files; Open Folder, Show as Grid, Show as List and Remove from Dock are in its menu.
+  - Seen in pictures of the running desktop (gh-52335002625). One fault found there and repaired: as a list, a press opened the card behind the menu too.
+  - Its check with 1,000 files is running (gh-52336162407).
