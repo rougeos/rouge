@@ -24,7 +24,7 @@ from kitapp import App, find, centre, pointer  # noqa: E402
 from atspi import Client  # noqa: E402
 from checks import check, failures  # noqa: E402
 from driving import click, key, wait_for  # noqa: E402
-from reading import bounds, out, node, text_in, walk  # noqa: E402
+from reading import bounds, out, node, walk  # noqa: E402
 
 BUNDLE = os.path.join(HERE, "app", "dist", "menuSwitch.mjs")
 ROW = "menu-menu-switch"
@@ -165,10 +165,12 @@ def read_checks():
     a = started()
     try:
         client = Client(a.p.pid)
+        # The Switch beside the menu first: an open menu hides it from a reader.
+        time.sleep(1.0)
+        plain = client.find("Plain")
         click(a, "menu")
         time.sleep(1.0)
         row = client.find("Wi-Fi")
-        plain = client.find("Plain")
         shown = node(a, ROW)
         check("menu-switch.role", row and plain and row["role"] == plain["role"] and CHECKED in row["states"]
               and shown.get("role") == "switch" and "checked" in shown.get("states", []),
@@ -187,9 +189,7 @@ def look_checks():
     a = started()
     try:
         click(a, "menu")
-        title = text_in(node(a, ROW), "Wi-Fi")
-        note = text_in(node(a, "menu-menu-note"), "A note")
-        item = text_in(node(a, "menu-menu-one"), "One")
+        title, note, item = [node(a, f"menu-menu-{v}-label").get("bounds") for v in ("switch", "note", "one")]
         check("menu-switch.note", title and note and item and abs(note[0] - title[0]) < 0.6 and item[0] > title[0] + 10, [title, note, item])
     finally:
         a.stop()
