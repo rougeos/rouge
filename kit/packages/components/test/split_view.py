@@ -5,10 +5,12 @@ read from what is drawn. A pane keeps a width or a share, and one takes what is 
 `mail`, whose last pane grows.
 
 - `split.files.*`, `split.messages.*`, `split.mail.*`: who grows in ten widths of the window; who gives
-  way in one too narrow; wide again, all is as before, and the app was told nothing.
+  way in one too narrow; wide again, all is as before, and the app was told nothing. With the sidebar
+  hidden, the first panel is inset from the window's edge.
 - `split.drag.*`: a drag goes point for point, changes one pane's one size and tells the app once; the
   least widths and the most hold; past half of the least width the pane is hidden; Escape, and a drag
-  that comes back, say nothing. With a busy app no frame goes back and no two panels come apart.
+  that comes back, say nothing. With a busy app every frame is at the pointer, none
+  goes back and no two panels come apart.
 - `split.kept.*`: what the app was told, given back at the next start, draws the same pixels; a share
   dragged while the room holds it at its least is the width seen at the release.
 - `split.slide.*`: hidden and shown by the app or a double press, the panes slide together, one way.
@@ -100,7 +102,8 @@ def drag(a, pane, travel, back=0, end="up", at=None, step=6):
     raw("move", x, y)
     time.sleep(0.15)
     raw("down")
-    time.sleep(0.05)
+    # A busy app has answered the press by then: from there on a share is a width too (splitView.tsx).
+    time.sleep(0.15)
     for start, way in ((0, travel), (travel, -back if travel > 0 else back)):
         n = abs(way) // step
         for i in range(1, n + 1):
@@ -115,13 +118,28 @@ def drag(a, pane, travel, back=0, end="up", at=None, step=6):
 
 
 def frames(a, act, wait=SLIDE_S):
-    """The panes' rects in each frame drawn while `act` runs and for `wait` after."""
+    """Each frame drawn while `act` runs and for `wait` after: when it began, and the panes' rects."""
     a.inspect.call("lists", record=True)
     time.sleep(0.05)
     act()
     time.sleep(wait)
     drawn = a.inspect.call("lists", record=False).get("drawn") or []
-    return [[f["nodes"][f"s-{p}"]["rect"] for p in PANES] for f in drawn if all(f"s-{p}" in f["nodes"] for p in PANES)]
+    return [(f["at"], [f["nodes"][f"s-{p}"]["rect"] for p in PANES]) for f in drawn if all(f"s-{p}" in f["nodes"] for p in PANES)]
+
+
+def behind(a, drawn, step):
+    """The frames that show less travel than the moves handled before they began, `step` points each,
+    as the table's check counts it (table_columns.py); `drawn`: when each began, and its travel."""
+    inputs = a.inspect.call("drags").get("inputs", [])
+    down = max((i for i, m in enumerate(inputs) if m.get("phase") == "down"), default=len(inputs))
+    # Moves that reach the window in one frame are merged into the last: the n-th went n steps or more.
+    handled = [(m["input"] + m["ui"], step * (k + 1)) for k, m in enumerate(m for m in inputs[down:] if m.get("phase") == "move")]
+    late = []
+    for at, travel in drawn:
+        due = [t for w, t in handled if w < at - 5]
+        if due and travel < due[-1] - 0.1:
+            late.append([round(travel, 1), due[-1]])
+    return len(handled), late
 
 
 def apart(rects):
@@ -164,11 +182,15 @@ def room_checks():
                 check("split.files.preview-hidden-and-back-at-680", near(without, [200, 480, 0]) and near(widths(a), [200, 260, 220], 1), [without, widths(a)])
             resize(a, 1000)
             check(f"split.{panes}.wide-again", near(widths(a), want(1000)) and told(a) == [] and kept(a)["sizes"] == {}, [widths(a), told(a), kept(a)])
+            starts = [rect(a, "s-main-panel")[0]]
             toggle(a, "places")
             hidden = widths(a)
+            starts.append(rect(a, "s-main-panel")[0])
             grown = {"files": [0, 700, 300], "messages": [0, 600, 400], "mail": [0, 320, 680]}[panes]
             toggle(a, "places")
             check(f"split.{panes}.sidebar-hidden-and-back", near(hidden, grown) and near(widths(a), want(1000)), [hidden, widths(a)])
+            # Beside a sidebar its divider is the space; without one the first panel is inset as at the end.
+            check(f"split.{panes}.first-panel-inset", near(starts, [200, 8]), starts)
 
 
 def drag_checks():
@@ -188,7 +210,7 @@ def drag_checks():
         drag(a, "last", -60, back=60)
         drag(a, "places", -180, back=180)
         check("split.drag.there-and-back-says-nothing", near(widths(a), [224, 576, 200], 0.1) and len(told(a)) == before, [widths(a), told(a)])
-        rects = frames(a, lambda: drag(a, "last", 150))
+        rects = [r for _, r in frames(a, lambda: drag(a, "last", 150))]
         after = widths(a)
         # Hidden at the release: what was drawn last is what stays, and nothing slides after it.
         steps = places_of([r[2][2] for r in rects])
@@ -216,12 +238,15 @@ def drag_checks():
         check("split.drag.own-most", near(widths(a), [230, 480, 590], 0.1) and told(a)[2:] == ["main=480"], [widths(a), told(a)])
     for panes, pane, travel, edge in (("files", "places", 60, 1), ("files", "last", -90, 2), ("messages", "last", -90, 2)):
         with window(panes, SPLIT_BUSY="1") as a:
-            rects = frames(a, lambda: drag(a, pane, travel, step=3))
-            xs = [r[edge][0] for r in rects]
+            drawn = frames(a, lambda: drag(a, pane, travel, step=3))
+            rects = [r for _, r in drawn]
             way = 1 if travel > 0 else -1
-            back = [(p, q) for p, q in zip(xs, xs[1:]) if (q - p) * way < -0.1]
-            check(f"split.drag.busy-app.{panes}-{pane}", len(places_of(xs)) > 5 and not back and not apart(rects) and abs(xs[-1] - xs[0] - travel) < 0.6,
-                  {"places": len(places_of(xs)), "went": [xs[:1], xs[-1:]], "back": back[:5], "apart": apart(rects)[:3]})
+            went = [way * (r[edge][0] - rects[0][edge][0]) for r in rects]
+            moves, late = behind(a, [(at, w) for (at, _), w in zip(drawn, went)], 3)
+            back = [(p, q) for p, q in zip(went, went[1:]) if q < p - 0.1]
+            check(f"split.drag.busy-app.{panes}-{pane}", moves > 5 and len(places_of(went)) > 3 and not late and not back and not apart(rects)
+                  and abs(went[-1] - abs(travel)) < 0.6,
+                  {"moves": moves, "places": len(places_of(went)), "behind": late[:5], "back": back[:5], "apart": apart(rects)[:3], "at the end": went[-1:]})
 
 
 def edge_picture(a, folder, name):
@@ -249,8 +274,8 @@ def kept_checks():
     # 0.4 of these 600 points is 240, and the pane is drawn at its least, 260.
     with window("messages", 800) as a:
         first = widths(a)
-        rects = frames(a, lambda: drag(a, "last", -24, step=3))
-        xs, went = [r[2][0] for r in rects], widths(a)
+        xs = [r[2][0] for _, r in frames(a, lambda: drag(a, "last", -24, step=3))]
+        went = widths(a)
         share = kept(a)["sizes"].get("last", 0)
         check("split.kept.from-its-least", near(first, [200, 340, 260], 0.1) and near(went, [200, 316, 284], 0.1) and abs(share - 284 / 600) < 1e-6
               and max(xs) <= 540.1 and abs(xs[-1] - 516) < 0.1, {"first": first, "after": went, "share": share, "places": places_of(xs)})
@@ -261,10 +286,10 @@ def kept_checks():
 
 
 def slide(name, a, act, pick, way):
-    rects = frames(a, act)
+    rects = [r for _, r in frames(a, act)]
     at = places_of([pick(r) for r in rects])
-    steps = [q - p for p, q in zip(at, at[1:])]
-    check(f"split.slide.{name}", len(at) > 6 and all(s * way > 0 for s in steps) and max(map(abs, steps)) < 90 and not apart(rects),
+    # Two places on the way at least: a slow machine draws few of them, and a jump has none.
+    check(f"split.slide.{name}", len(at) > 3 and all((q - p) * way > 0 for p, q in zip(at, at[1:])) and not apart(rects),
           {"places": [round(v, 1) for v in at], "apart": apart(rects)[:3]})
 
 

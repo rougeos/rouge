@@ -115,6 +115,8 @@ interface SampleProps {
 
 interface FilesSampleProps {
   readonly width: number;
+  /** With the panes that can be hidden hidden. */
+  readonly isAlone?: boolean;
 }
 
 interface TalkProps {
@@ -244,7 +246,7 @@ const Sample: FC<SampleProps> = props => {
   const { title, subtitle, width, maxWidth, panes } = props;
   const [windowWidth, setWindowWidth] = useState(width);
   const [sizes, setSizes] = useState<Record<string, number>>({});
-  const [hidden, setHidden] = useState<Record<string, boolean>>({});
+  const [hidden, setHidden] = useState<Record<string, boolean>>(() => Object.fromEntries(panes.map((p) => [p.id, !!p.isCollapsed])));
   const shown = panes.map((p): SplitViewPane => {
     if (p.width !== undefined) {
       return { ...p, width: sizes[p.id] ?? p.width, isCollapsed: hidden[p.id] };
@@ -289,17 +291,17 @@ const Sample: FC<SampleProps> = props => {
 };
 
 const FilesSample: FC<FilesSampleProps> = props => {
-  const { width } = props;
+  const { width, isAlone } = props;
   const [selected, setSelected] = useState("Garden plan.pdf");
   const item = ITEMS.find((i) => i.name === selected);
   return (
     <Sample title="Documents" subtitle={`${ITEMS.length} items`} width={width} maxWidth={980} panes={[
-      { id: "favorites", label: "Sidebar", width: 200, minWidth: 160, isSidebar: true, isCollapsible: true, content: <Sidebar label="Places" sections={PLACES} defaultSelected="documents" /> },
+      { id: "favorites", label: "Sidebar", width: 200, minWidth: 160, isSidebar: true, isCollapsible: true, isCollapsed: isAlone, content: <Sidebar label="Places" sections={PLACES} defaultSelected="documents" /> },
       { id: "files", label: "Files", minWidth: 260, content: (
         <Table label="Documents" rows={ITEMS} rowKey={(i) => i.name} columns={COLUMNS} rowHeight={26} selected={[selected]} shouldBounce shouldAutoFocus
           onSelectionChange={(keys) => setSelected(keys[0] ?? "")} />
       ) },
-      { id: "preview", label: "Preview", width: 360, minWidth: 200, isCollapsible: true, content: (
+      { id: "preview", label: "Preview", width: 360, minWidth: 200, isCollapsible: true, isCollapsed: isAlone, content: (
         <Preview>
           {item ? <Icon icon={item.icon} size={64} /> : undefined}
           <PreviewName>{item?.name ?? "No selection"}</PreviewName>
@@ -342,3 +344,4 @@ export const FilesPanels = entry("Panels: Files with a preview", () => <FilesSam
 export const MessagesPanels = entry("Panels: Messages with a thread", () => <MessagesSample />, { group, keywords, padding: 24, size: [1120, 660], background: "sunken" });
 export const MailPanels = entry("Panels: Mail", () => <MailSample />, { group, keywords, padding: 24, size: [1120, 660], background: "sunken" });
 export const NarrowPanels = entry("Panels: a narrow window", () => <FilesSample width={680} />, { group, keywords, padding: 24, size: [1040, 660], background: "sunken" });
+export const AlonePanel = entry("Panels: one shown, the others hidden", () => <FilesSample width={980} isAlone />, { group, keywords, padding: 24, size: [1040, 660], background: "sunken" });
