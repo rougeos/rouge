@@ -154,10 +154,10 @@ switch (list.kind) {
   front.
 - **Pictures and previews:** their helpers take an open file. For a share, the process reads the file into memory first, up to a
   limit, and gives that. A PDF of 500 MB cannot go this way. Until the limit is measured, a large file has no preview and says so.
-- **Rename and Move stay off on a share** (Apps, by D505): the kernel's client asks the server for a rename that replaces, so another
-  person's file could be lost. A way in steps, with a second name for the same file, is in the trial. What Apps prefers is a rename that the
-  server itself refuses when the name is taken; that needs a change in the kernel's client. Files says why it is off, and offers a
-  copy where that is safe.
+- **Rename and Move stay off on a share** (Apps, by D505, 2026-12-28). D505 asks for one step in which the server itself refuses a name
+  that is taken. The kernel's client asks for a rename that replaces, so another person's file could be lost; to change that is on
+  T104's list. A rename in several steps, by a second name for the same file, was tried and refused: others see the names between the
+  steps, and a break can leave both. Files says why it is off, and offers a copy where that is safe.
 
 ## 6. In a sandbox, and outside
 
@@ -232,7 +232,6 @@ The base system runs it on the image, whose kernel is newer.
 
 | Question | Whose |
 | --- | --- |
-| Whether a rename in steps is good enough for D505, with the trial's results | Apps |
 | How an app in a sandbox learns that a file is on a share (section 7, 9) | the base |
 | How large a file on a share may be for a preview | Kit and Files, by measurement |
 | The numbers: 30 s, four calls, 64 in line, 1 MB | Kit, by measurement |
