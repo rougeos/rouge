@@ -514,3 +514,4 @@ Most of the desktop's and the UI framework's decisions are D40 to D99 and D200 t
 | [D275](D275-a-table-row-that-holds-rows-opens-by-its-chevron.md) | A table's row that holds rows opens by its chevron, and its rows are indented | decided | 2026-12-28 |
 | [D276](D276-apps-menus-go-one-common-way.md) | Our apps give their menus to the desktop the way Qt apps do, and no app reads another's | decided | 2026-12-28 |
 | [D277](D277-command-works-in-other-makers-apps.md) | With Command chosen, apps of other makers get it too, and a new computer starts by its keyboard | decided | 2026-12-28 |
+| [D278](D278-one-set-of-spaces.md) | One set of spaces for the framework and the apps, with a recipe for each kind of place | decided | 2026-12-28 |
