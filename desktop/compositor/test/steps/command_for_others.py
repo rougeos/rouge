@@ -49,11 +49,11 @@ def step(hc, renderer, target, work):
         for code in reversed(codes):
             key(code, "release")
 
-    def window(app=None, engine="org.flatpak"):
+    def window(app=None, engine="org.flatpak", instance=None):
         """A window that has the keyboard, of the sandboxed app `app`, or of no sandbox."""
         env = cenv
         if app:
-            box = hc.Sandbox(rt, f"box-{len(boxes)}", os.path.join(rt, name), engine=engine, app=app, instance=str(len(boxes)))
+            box = hc.Sandbox(rt, f"box-{len(boxes)}", os.path.join(rt, name), engine=engine, app=app, instance=instance or str(len(boxes)))
             boxes.append(box)
             env = dict(cenv, WAYLAND_DISPLAY=box.path)
         p = hc.Probe(target, env)
@@ -120,7 +120,8 @@ def step(hc, renderer, target, work):
         person = window()
         got = held(person, COMMAND), sent(person, C)
         say(got == (COMMAND, COMMAND), f"a program in no sandbox is told Command: {got}")
-        other = window("org.test.Plain", engine="org.example.Sandbox")
+        # The id and the instance of the first window: what was read of that one is not this one's.
+        other = window("org.test.Plain", engine="org.example.Sandbox", instance="0")
         got = held(other, COMMAND), sent(other, C)
         say(got == (COMMAND, COMMAND), f"an app of another sandbox is told Command, whatever id it has: {got}")
         unknown = window("org.test.Absent")
