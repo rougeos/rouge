@@ -61,7 +61,9 @@ class Program:
         """Its own file for a card. NET: the beginning of its IPv4 and IPv6
         addresses, once it has them, for the rule that leads back out by it."""
         table = 10000 + slot
-        text = (f"[Match]\nName=\nName={card}\n\n[DHCPv4]\nRouteMetric={rank}\n\n[IPv6AcceptRA]\nRouteMetric={rank}:{rank + 1}:{rank + 2}\n"
+        # The test's cables are one end of a veth pair each, which the image's
+        # files leave alone: Type= and Kind= are emptied here, for them.
+        text = (f"[Match]\nName=\nType=\nKind=\nName={card}\n\n[DHCPv4]\nRouteMetric={rank}\n\n[IPv6AcceptRA]\nRouteMetric={rank}:{rank + 1}:{rank + 2}\n"
                 f"\n[Route]\nGateway=_dhcp4\nTable={table}\n\n[Route]\nGateway=_ipv6ra\nTable={table}\n")
         for of in net or ():
             text += f"\n[RoutingPolicyRule]\nFrom={of}\nTable={table}\nPriority={20000 + slot}\n"
