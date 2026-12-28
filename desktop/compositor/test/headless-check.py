@@ -14123,7 +14123,13 @@ def app_scaled(renderer, target, work):
             own = lambda v: near(v / k)
             fill = lambda v: ceil(v / k - 1e-6)
             buf = lambda v: int(v * told / 120 + 0.5)
-            pic = lambda: png_rgba(ask(ctl, {"cmd": "picture"})["png"])[2]
+
+            def pic():
+                # A picture is the last frame drawn, and the next one may wait for the
+                # refresh: a popup just answered for is not in it yet (T2413).
+                caught_up(ctl, pr)
+                return png_rgba(ask(ctl, {"cmd": "picture"})["png"])[2]
+
             win = lambda: window(ctl) or {}
             corner = lambda: ask(ctl, {"cmd": "test_motion", "x": out[0] - 1, "y": out[1] - 1})
 
