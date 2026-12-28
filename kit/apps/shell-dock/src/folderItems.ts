@@ -162,7 +162,8 @@ function startThread(): Worker {
       again = undefined;
       tell();
     }, BROKEN_MS);
-    [...followed.values()].forEach(({ onReading }) => onReading({ kind: "unreadable" }));
+    // One may be let go by what another is told.
+    [...followed.keys()].forEach(id => followed.get(id)?.onReading({ kind: "unreadable" }));
   });
   return started;
 }
