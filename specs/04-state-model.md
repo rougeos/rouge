@@ -372,7 +372,7 @@ Pick: **signed records.** homed needs a signing key regardless, so a list would 
 - Recommendation: 1 plus 2. Option 2 needs the account cards; without them a blind user must use the shortcut after every reboot.
 - Dependencies: Orca and a speech synthesizer are not in freedesktop-sdk (07 section 11), and the sign-in screen's session needs audio output. Paired Bluetooth headphones are available there, since every device is shared (D35).
 
-**H7. What may run before anyone signs in (decided, D113).** With a saved Wi-Fi network in range or a cable, the machine can be online before sign-in. Allowed: time sync; checking for, downloading and staging OS updates. The proposal also listed connectivity checks; D113 names only time sync and OS updates, so whether they are allowed is open (section 15). Nothing belonging to a user runs: no agents, no sync, no VPN, no app updates (apps are inside users' folders, D34). Firmware metadata refresh can wait for a signed-in user. The machine listens on no network ports in the product image.
+**H7. What may run before anyone signs in (decided, D113).** With a saved Wi-Fi network in range or a cable, the machine can be online before sign-in. Allowed: time sync; checking for, downloading and staging OS updates. Whether the network wants a sign-in page is asked only for the setup of a new computer, where a person has just picked the network; the sign-in screen asks nothing ([D453](../decisions/D453-a-small-server-says-whether-a-computer-is-online.md)). Nothing belonging to a user runs: no agents, no sync, no VPN, no app updates (apps are inside users' folders, D34). Firmware metadata refresh can wait for a signed-in user. The machine listens on no network ports in the product image.
 
 ## 8. Implementation routes (verified December 2026)
 
@@ -697,5 +697,5 @@ Questions 1 to 4 and 9 were decided on 2026-12-11 and are kept for the record.
 
 11. **Wiping one's own account (D112):** **decided (D128):** it is removal: the account and all its data are deleted, without affecting other accounts or the Wi-Fi and Bluetooth settings. **Decided (D131):** the last administrator cannot wipe their own account until another account is an administrator; a machine no administrator can open is reinstalled from installation media, a route that is not designed yet; wiping leaves the user's off-machine backups alone.
 12. **No administrator can sign in (D112):** the machine cannot then be factory-reset from the OS. The remaining route is reinstalling from installation media, which is not designed.
-13. **Connectivity checks before sign-in (D113):** allowed or not?
+13. **Connectivity checks before sign-in (D113):** allowed or not? **Decided (D453):** for the setup of a new computer yes, at the sign-in screen no.
 14. **Recovery keys (D120):** until a cloud service exists, how the user keeps their recovery key, and what setup asks of them.

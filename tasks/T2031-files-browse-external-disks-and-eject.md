@@ -5,7 +5,7 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-27
-updated: 2026-12-28T07:57Z
+updated: 2026-12-28T08:20Z
 blocked: Waiting for the sidebar review (T2032), disk policy and safety signal (T2034, T2036, T2305), chooser handoff (T2035) and an image with desktop 50 or later.
 parent: T117
 ---
@@ -219,3 +219,9 @@ Start with a focused design round and the interface with the system. Check the i
   - An unknown rest value after soon could be mistaken for a cancelled close if treated as absent. Asked Kit and OS to reconcile their rules and check that this sequence followed by closed never restores a live reader.
   - A reason for a busy disk can change without a new safety number. Refresh the reason without changing what the sidebar says about safe removal.
 - 2026-12-28T07:57Z OS and Kit agreed to treat unfamiliar rest values as a request to release the idle reader once. Wait for deliberate use to reopen it, even if the next reading has no rest field. Kit will cover both that sequence and a subsequent closed state in T2325.
+- 2026-12-28T07:58Z Kit proposed canRest, untilRest(), untilClosing() and again() in T2325. Confirmed the fit for the idle reader. It owns the root and retires its snapshots before closing the folder.
+  - Asked Kit to check two details after a folder closes. Active document and copy holds must survive. A later unknown rest value must prevent automatic recovery even when the field subsequently clears. The OS example is in e7ebf6e73.
+- 2026-12-28T08:01Z T2325 clarified ownership. An active copy or document opens a separate root with canRest enabled, keeps it through idle warnings and releases it on close or eject. Sharing the browser root would drop the active hold.
+  - Kit plans to watch a retired root through the first state after soon. If the client sees an unfamiliar value, it remembers that opening until deliberate use. A state that disappears between reads cannot be observed. Check both cases on the client once available.
+- 2026-12-28T08:20Z OS found that dropping kernel caches let a virtual drive close under a running recipient. Its delayed save failed. A grant with no first read failed even without memory pressure. Five ordinary delayed saves had passed. The service will keep automatic closing off until the portal supplies its own hold (T2305, T2325).
+  - Agreed to bring a warning to the T111 design review before explicit eject when a running app received a file. The grant alone does not prove a file is still open. Asked for two recipients on one drive, Cancel followed by a save and a failed eject followed by a save.

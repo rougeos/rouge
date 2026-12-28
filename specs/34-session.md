@@ -124,7 +124,7 @@ A copy of 200 photos should not be cut in half because its person signs out with
 - **An app takes a line when work begins:** `Inhibit("shutdown", <its name>, <the work, in the person's language>, "block-weak")` on `org.freedesktop.login1`. The answer is a file descriptor; closing it takes the line away, and so does the end of the app, a crash included.
 - **The desktop reads the list before a sign-out, a restart or a shutdown** (`ListInhibitors`): the kind, the text, the person and the process of each line. It takes the lines of the kind `shutdown` that belong to the person who is leaving, and shows one question: finish first, or end now.
 - **Which app it is comes from the process, never from the name in the line.** An app of the image and an installed app each run in a unit named after the app; the name in the line is whatever its writer chose.
-- **A line must never hold the person** at the screen, once they choose to end. This is not true yet. The login service ignores such a line only for its own account: with a line of another account, a restart or a shutdown asks for an administrator's password, and any ordinary program may take a full `block`, which holds its own person too. A rule in the image cannot repair it, because the login service does not say whose line is in the way, and the system's own must hold (firmware being written). So the desktop will not ask the login service: it makes one call to the base, which is built on a branch (T878).
+- **A line must never hold the person** at the screen, once they choose to end. The login service alone does not give this. It ignores such a line only for its own account: with a line of another account, a restart or a shutdown asks for an administrator's password, and any ordinary program may take a full `block`, which holds its own person too. A rule in the image cannot repair it, because the login service does not say whose line is in the way, and the system's own must hold (firmware being written). So the desktop does not ask the login service: it makes one call to a service of the base's, [rouge-leave](../os/services/leave/README.md) (T878), which passes the lines of people's programs and never the system's.
 - **With another person signed in,** a restart or a shutdown asks for an administrator's password, or a fingerprint where the computer can check one ([D422](../decisions/D422-a-restart-with-someone-else-signed-in.md)). The question names who is signed in, not what they are doing.
 - **The end itself is as above:** SIGTERM, then by force after 5 s, for every app; a unit that states a longer limit of its own has at most 30 s.
 - **The text is public.** Any program of any account can read every line. It says what the work is and how many, never the name of a file, a folder, a disk or a person.
@@ -134,15 +134,17 @@ Tried on the image on 2026-12-23: a program in an app's own unit (`app-<id>.serv
 
 Open: a sandboxed app cannot reach the login service. It could ask through the desktop portal's `Inhibit`, whose backend is ours to write (T341); whether a sandboxed app may ask the person to wait is the owner's to rule on. The dialog and the framework's side are the desktop's (T858).
 
-### Closing what cannot say it is unsaved (T933, proposed, not built)
+### Closing what cannot say it is unsaved (T933, agreed, not built)
 
 An app that is not ours cannot take a line that says it has something unsaved, and the end is SIGTERM. So the desktop asks its windows to close first, and the app asks its own question. The compositor does the asking, on one order of its feed, since it has the windows. Our own apps save their state and are not asked.
 
 The order with the base's call:
 
-- **`com.rougeos.Leave.Prepare(what: "signOut" | "restart" | "shutDown")`**, on a connection that stays open. It looks at all that the call looks at and does nothing: `ready`, or `Held`, `AdministratorNeeded`, `NotAllowed`, `Failed` (`unknown`, `refused`). `asking` with `continues` comes first where it asks for the administrator's password, then `ready`. A state we do not know means wait.
-- **Every refusal is shown before anything has closed,** so "Nothing has been closed" is true there.
+- **`com.rougeos.Leave.Prepare(what: "signOut" | "restart" | "shutDown")`**, on a connection that stays open. It looks at all that the call looks at and does nothing: `ready`, or `Held`, `AdministratorNeeded`, `NotAllowed`, `Failed` (`unknown`, `refused`). Later, when the service asks for the administrator's password itself, a reply `asking` with `continues` comes first, then `ready`. A state we do not know means wait.
+- **Every refusal of `Prepare` is shown before anything has closed,** so "Nothing has been closed" is true there.
 - **Then** the question about unfinished work, if there is any; then the windows; then `Restart()` (the call that was named) on that same connection, with the answers we know.
+- **The call looks at everything anew,** so `Held`, `AdministratorNeeded` and `Failed` can still come after the windows have closed: somebody signed in meanwhile, or a firmware update began. The person is told why, and never that nothing was closed. What has closed stays closed.
+- **The connection can end without a word,** also when another program of the same person prepares a call. Before the call was sent, that is as Cancel. After it was sent and before `begun`, nobody knows: the desktop waits as for a first call without a reply, and never sends it again by itself.
 
 The windows:
 

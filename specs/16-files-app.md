@@ -71,11 +71,15 @@ If `rest` has an unfamiliar value, release the idle reader once and wait for del
 
 Refresh the reason a disk is busy even when `since` stays the same. Recent writes can stop while the disk remains in use.
 
-An open document can need the drive between reads. Preview reopens a PDF for each page. A sandboxed app with a document grant can close its file and save a minute later. Keep the volume in use while a receiving app is running. Check that the portal releases its hold when the last such app exits.
+An open document can need the drive between reads. Preview reopens a PDF for each page. A sandboxed app with a document grant can close its file and save a minute later. Keep a separate folder handle for each active copy or document so retiring an idle listing cannot cancel that work.
+
+In the OS trial, a delayed save failed after the kernel dropped cached data. A file granted but never read could lose its mount even without memory pressure. Keep automatic closing off until the portal itself holds the volume from the first grant to a running app. Check two recipients. Closing one app must leave the other protected until it too exits.
 
 Check a drive still mounted in a development environment after the desktop closes its view. A second mount blocks “Safe to unplug” even after an explicit eject. If the service cannot account for every view, the status stays unknown. On a slow drive, measure copy progress and the final wait for writes separately (T2323).
 
 **When eject is blocked (T111, T2305).** Release idle previews, watchers and search work first. They must never reopen the disk behind a removal notice. Files passes the connection identity and the eject request to the desktop. Files learns only whether the disk was ejected, the person cancelled or the operation failed.
+
+**Proposed for review in T111.** Before requesting eject, the desktop warns if a running app received a file from the drive and might still need to save. A grant alone does not prove the file is open or prevent the person from continuing. Cancelling here must preserve access without sending an eject request.
 
 Under D173 the desktop alone names the apps still using the drive. It offers to show an app, ask one or all to quit normally and eject, or cancel. An unknown holder, another account or a system task never gets an app quit action. Forced quit remains an open suggestion outside this flow.
 
