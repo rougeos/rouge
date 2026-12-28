@@ -35,7 +35,7 @@ import re
 import sys
 import time
 
-SECONDS = (60, 70)
+SECONDS = (68, 68)
 
 # A file is a JSON object that says how it is answered. (No f-string: its own braces stay.)
 STAND_IN = """#!PYTHON -I
@@ -303,6 +303,7 @@ def step(hc, renderer, target, work):
         say(w and w["pictures"] == [[W, H], [420, 300]], f"a size that goes while another's picture is made takes its own with it: {w and w['pictures']}")
         d.until(lambda w: w["loads"] == 4)
         d.do("test_screen_set", output="HEADLESS-1", width=440, height=500)
+        d.do("test_motion", x=440 - 60, y=40)
         w = d.until(lambda w: w["failures"] == 1)
         time.sleep(0.4)
         now, e = d.wall(), off(d, picture(140, via=(W, H)), "HEADLESS-1")
@@ -312,17 +313,18 @@ def step(hc, renderer, target, work):
 
     # What the file says is heard late here. The choice fails while the file names another, and nobody hears of that one.
     with Desk("back", env={"ROUGE_COMPOSITOR_TEST_SHORTCUT_KEY_MS": "1500"}) as d:
-        def fails_unheard(blue):
+        def fails_unheard(blue, then=None):
             asked = len(d.notes())
             name = d.choose(blue, error="damaged", wait=0.3)
             hc.wait_for(lambda: len(d.notes()) > asked, 8, 0.02)
+            # The helper has read it by now, so this is for the next time it is asked for.
+            if then:
+                with open(os.path.join(d.copies, name), "w") as f:
+                    json.dump(then, f)
             d.write(json.dumps({"picture": "00000000000000b2"}))
             time.sleep(0.6)
             return name
-        name = fails_unheard(40)
-        with open(os.path.join(d.copies, name), "w") as f:
-            json.dump({"blue": 40, "size": WIDE}, f)
-        d.write(json.dumps({"picture": name}))
+        d.write(json.dumps({"picture": fails_unheard(40, {"blue": 40, "size": WIDE})}))
         w = d.until(lambda w: w["loads"] == 1)
         time.sleep(0.2)
         say(w and w["failures"] == 0 and hc.pixel(d.rows()[2], 5, 5)[2] == 40, f"the file back at a choice that has failed meanwhile: it is made after all: {d.wall()}")
