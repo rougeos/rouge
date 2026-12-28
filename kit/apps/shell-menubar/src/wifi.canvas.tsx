@@ -4,9 +4,10 @@
 import { useState, type FC } from "react";
 import { entry } from "@rouge-kit/canvas";
 import { Preview } from "@rouge-kit/components";
-import { fake, Fakes } from "@rouge-kit/react";
+import { fake, Fakes, usePassword } from "@rouge-kit/react";
 import { useWifi, type WifiController } from "@rouge-kit/shell-controls/useWifi";
 import type { WifiRow } from "@rouge-kit/shell-controls/wifiModel";
+import { WifiPassword } from "@rouge-kit/shell-controls/wifiPassword";
 import { WifiTile } from "@rouge-kit/shell-controls/wifiTile";
 import { tiwi } from "@rouge-kit/style";
 import { WifiStatus } from "./wifiStatus.tsx";
@@ -55,6 +56,12 @@ function useTurnable(given: WifiController): WifiController {
 
 interface CaseProps {
   readonly controller: WifiController;
+}
+
+interface AskedProps {
+  readonly isJoining: boolean;
+  readonly isWrong: boolean;
+  readonly hasShowSwitch: boolean;
 }
 
 //
@@ -109,6 +116,32 @@ const Case: FC<CaseProps> = props => {
   );
 };
 
+// The question for a password at the bar's item, its menu gone.
+const Asked: FC<AskedProps> = props => {
+  const { isJoining, isWrong, hasShowSwitch } = props;
+  const password = usePassword();
+  return (
+    <Preview>
+      <Fakes fakes={[fake(useWifi, () => NOT_JOINED)]}>
+        <Bar role="none">
+          <WifiStatus />
+        </Bar>
+        <WifiPassword
+          name="Neighbors"
+          password={password}
+          anchor="menu-bar-wifi"
+          isJoining={isJoining}
+          isWrong={isWrong}
+          hasShowSwitch={hasShowSwitch}
+          testID="wifi-password"
+          onJoin={() => undefined}
+          onCancel={() => undefined}
+        />
+      </Fakes>
+    </Preview>
+  );
+};
+
 //
 // Entries.
 //
@@ -136,3 +169,13 @@ export const HeldOff = entry("Off by a switch", () => <Case controller={{ ...ON,
 export const Cable = entry("Connected by cable", () => <Case controller={{ ...NOT_JOINED, shown: { kind: "cable" } }} />, OPTIONS);
 
 export const Unknown = entry("Status not known, no item", () => <Case controller={{ ...ON, shown: { kind: "unknown" }, isOn: undefined, rows: [] }} />, OPTIONS);
+
+const ASKED = { ...OPTIONS, size: [420, 320] as [number, number] };
+
+export const AskedPlain = entry("Password, without Show Password", () => <Asked isJoining={false} isWrong={false} hasShowSwitch={false} />, ASKED);
+
+export const AskedShow = entry("Password, with Show Password", () => <Asked isJoining={false} isWrong={false} hasShowSwitch />, ASKED);
+
+export const AskedJoining = entry("Password, joining", () => <Asked isJoining isWrong={false} hasShowSwitch />, ASKED);
+
+export const AskedWrong = entry("Password, wrong", () => <Asked isJoining={false} isWrong hasShowSwitch />, ASKED);
