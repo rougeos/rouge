@@ -214,7 +214,7 @@ With the translucent window, the rest is the frame's own cost: about 42 ms to en
 A template list's rows are dragged into another order (`TemplateList`'s `reorder`; `Sidebar`'s
 `onReorder` and `isMovable`; T2060). It is not a `draggable`: rows are recycled while the list
 scrolls, so the gesture is on what holds the rows and takes the press from a row once it has
-travelled 4 pt, after which the row is not pressed and the selection stays.
+travelled 4 pt in any direction (two boxes, one for each axis the renderer claims by), after which the row is not pressed and the selection stays.
 
 All that is seen is drawn on the interface thread: the row's copy raised under the pointer, following
 up and down only; the rows under it closed; and the other rows moved aside, so that the room is where

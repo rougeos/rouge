@@ -269,10 +269,15 @@ pub(crate) fn draggable_rows(h: &Host, e: El, is_boxed: bool, id: NodeId, inh: &
         let (_, _, viewport, outer) = e.wrap_scroll_area((file!(), line!(), column!()));
         outer.child(viewport)
     };
-    let around = around
-        .on_drag(move |h: &mut Host, d: &mut rune::Drag, tx: &mut rune::Tx| crate::reorder::input(h, id, est, d, tx))
-        .drag_threshold(crate::reorder::THRESHOLD)
-        .claims_drag_axis(false);
+    let takes = move |e: El, is_horizontal: bool| {
+        e.on_drag(move |h: &mut Host, d: &mut rune::Drag, tx: &mut rune::Tx| crate::reorder::input(h, id, est, d, tx))
+            .drag_threshold(crate::reorder::THRESHOLD)
+            .claims_drag_axis(is_horizontal)
+    };
+    // The renderer's claim is of one axis, and a press that first travels along the other is given up
+    // for good: a second box around the first takes those that set off sideways.
+    let (_, _, viewport, outer) = takes(around, false).wrap_scroll_area((file!(), line!(), column!()));
+    let around = takes(outer.child(viewport), true);
     let Some(d) = crate::reorder::drawn(h, id) else { return around };
     let Some(copy) = copy_of(h, id, &d.block, inh, env) else { return around };
     let lift = lift.map(|c| build(h, c, inh, env, None));

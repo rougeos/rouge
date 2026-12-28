@@ -4,6 +4,7 @@ pointer and keyboard in test/app/reorderSidebar.tsx.
 
 - a release between two rows asks the app once for that place; a row goes with its children; the
   selection stays on its row;
+- a press that first travels sideways takes its row as one that goes down does;
 - a release where the row already is, far beside the list, over another section or after Escape asks
   nothing, and the window is then as it was; a press of 2 points selects;
 - a row that is not movable is not taken, and nothing goes before it;
@@ -43,14 +44,13 @@ def at(a, row, dx=0, dy=0):
     return int(window["x"] + x + w / 2 + dx), int(window["y"] + y + h / 2 + dy)
 
 
-def take(a, row, to, steps=8):
-    """Presses on `row` and drags to the screen point `to`, and holds. It sets off downwards: a press
-    that first travels sideways takes no row, and a check of where it then went would check nothing."""
+def take(a, row, to, steps=8, first=(0, 6)):
+    """Presses on `row`, travels `first`, drags on to the screen point `to`, and holds."""
     x, y = at(a, row)
     tx, ty = to
     pointer("move", x, y)
     pointer("down")
-    y += 6
+    x, y = x + first[0], y + first[1]
     pointer("move", x, y)
     time.sleep(0.03)
     for i in range(1, steps + 1):
@@ -103,6 +103,15 @@ def moves(a, folder):
     drop(a)
     now = state(a)
     check("row-reorder-sidebar.parent.goes-with-its-children", now["asked"] == "documents>backup" and now["order"] == "projects downloads documents backup" and bool(find(a.tree(), "sb-invoices")), now)
+
+
+def sideways(a, folder):
+    """A hand that sets off towards the content takes the row too."""
+    reset(a)
+    take(a, "downloads", at(a, "projects", dy=-10), first=(12, 0))
+    drop(a)
+    now = state(a)
+    check("row-reorder-sidebar.sideways.takes-the-row", now["asked"] == "downloads>projects" and now["selected"] == "projects", now)
 
 
 def fixed(a, folder):
@@ -239,7 +248,7 @@ def main():
         a.wait_sockets()
         a.inspect.idle(5)
         with tempfile.TemporaryDirectory() as folder:
-            for part in (moves, fixed, nothing, changed, edge):
+            for part in (moves, sideways, fixed, nothing, changed, edge):
                 try:
                     part(a, folder)
                 except Exception as e:  # noqa: BLE001
