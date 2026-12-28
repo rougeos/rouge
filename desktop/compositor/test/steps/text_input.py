@@ -1,7 +1,7 @@
 """Text that the desktop puts in an app's field, on the app's side (T1922, piece 1a; src/text_input.rs)."""
 import os
 
-SECONDS = (5, 6)  # pixman and gles on a hosted runner, as the check prints them
+SECONDS = (2, 3)  # pixman and gles on a hosted runner, as the check prints them
 
 INPUT = {"ROUGE_COMPOSITOR_TEST_INPUT": "1"}
 PER_CLIENT = 32
@@ -131,7 +131,8 @@ def step(hc, renderer, target, work):
             f"another window of the app has the keyboard: each is told, and the field is void: {r}, {field()}")
         a.probe("d close two")
         r = a.told()
-        say(r.split() == each("enter", mine, "main") and field() is None, f"that window has gone, and the first is asked anew: {r}, {field()}")
+        say(r.split() == each("leave", mine, "other") + each("enter", mine, "main") and field() is None,
+            f"that window has gone, and the first is asked anew: {r}, {field()}")
         hc.ask(ctl, {"cmd": "test_click", "x": win["x"] + 50, "y": win["y"] + 50})
         menu = a.probe("popup 40 40 ff0000 grab last")
         r = a.told()
