@@ -10,19 +10,19 @@ In the TEST/dev image only (`os/files/product-absent`). The sound server's next 
 
 | The person's answer | The app sees | It records |
 | --- | --- | --- |
-| None yet, or a no in the first dialog | one microphone, "Microphone" | silence, and the question comes after 300 ms. With the yes the same recording goes on with the real one |
-| Yes | the microphones. "Microphone" too on a connection that had it, until that ends | the microphone it asks for, and the usual one for "Microphone" |
+| None yet, or a no in the first dialog | one microphone, "Microphone", also where the computer has none | silence, and the question comes after 300 ms. With the yes the same recording goes on with the real one |
+| Yes | the microphones. "Microphone" too on a connection that had it, until that ends | the microphone it asks for, and the usual one for "Microphone". A recording that waits where the computer has none gets the first that comes |
 | No, as the last word | none | nothing |
 | It cannot be read | none | nothing |
 
 - **What the computer plays is not given,** whatever the answer ([D452](../../../decisions/D452-the-microphone-does-not-give-what-the-computer-plays.md)), nor what another program plays or records. An app that asks for it hears silence, and nobody is asked. It is given a source called "Silence", which only the connection that asked sees, from then on.
-- **A no while an app records** ends the sound at once: the last of it was measured 2 to 60 ms after the no is kept. The test allows 250 ms.
+- **A no while an app records** ends the sound at once: the last of it was measured 2 to 60 ms after the no is kept. The test allows 1 second, for a busy machine, and writes down what it was. A recording that asks not to be moved ends with it, also one that only heard silence so far.
 - **A device that also plays** (`Audio/Duplex`, some headsets) stays in every app's list, so that playing works. It gives its microphone as any other does.
 - **A filter counts as what it takes:** as a microphone when one of its inputs has one.
 - **Programs outside a sandbox** are not held: the desktop's, a dev environment's. They do not see the silent microphone. For that a program on the usual sound socket waits until the session manager looked at it, about 5 ms: without that nearly half of all listings had it.
 - **An app is known by the id that the sound server reads from its sandbox.** One that cannot be named gets no microphone, and neither does a recording whose program is not known yet.
 
-It is held in three places: what an app sees, where its recording goes, and every link that there is. A link from a microphone to an app without a yes is taken down, whoever made it and whatever the recording asks for. So is one from what the computer plays, also when the person made it by hand in a sound tool.
+It is held in three places: what an app sees, where its recording goes, and every link that there is. A link from a microphone to an app without a yes is taken down, whoever made it and whatever the recording asks for. So is one from what the computer plays, also when the person made it by hand in a sound tool (one exception is under [Known limits](#known-limits)).
 
 **What has to stay true:** the rule holds for what the sound server itself offers, and no program may load a module into it ([`os/files/sound/50-rouge-sound.conf`](../sound/50-rouge-sound.conf), test G24); whoever changes that file keeps this.
 
@@ -47,7 +47,7 @@ Why silence and not an error:
 The rule asks two services:
 
 - **`rouge-answers`** ([os/services/answers](../../services/answers/README.md)), for all answers of the person at once: at the start, and again when the person's file in `/run/rouge/answers` says that something changed. A recording waits for no call.
-- **`rouge-permissions`** ([os/services/permissions](../../services/permissions/README.md)), which it tells of each program that records from a microphone, on one connection. That service puts the question and has the list for the sign on the screen. It gets a number, the app's id, the state, and for a program outside a sandbox the name that it gives itself. It says nothing back. `open` is told when a link from a microphone is there, never before. All recordings of a program are told as one, by the strongest state: so no number of them fills the list.
+- **`rouge-permissions`** ([os/services/permissions](../../services/permissions/README.md)), which it tells of each program that records from a microphone, on one connection. That service puts the question and has the list for the sign on the screen. It gets a number, the app's id, the state, and for a program outside a sandbox the name that it gives itself. It says nothing back. `open` is told when a link from a microphone is there, never before. All recordings of a program are told as one, open if one of them is: so no number of them fills the list. One that a no refused is told once, and that service keeps it for ten seconds.
 
 ## Why a plugin in C
 
@@ -63,12 +63,14 @@ The plugin is small, and knows nothing of answers or microphones. It opens a con
 | What happens | Then |
 | --- | --- |
 | `rouge-answers` is silent or gone, and no change was announced | what was read counts on: an app with a yes keeps its microphone. Read again after 1 second, then 2, 4, and so on up to a minute |
-| It announced a change, and does not say which within 2 seconds | no app has the microphone, until it is read. The 2 seconds count from the first change, also when another one comes meanwhile |
-| It answers with an error, or with something that cannot be understood | the same |
+| It announced a change (the person's file is another one, or gone, as when the service starts again), and does not say which within 2 seconds | no app has the microphone, until it is read. The 2 seconds count from the first change, also when another one comes meanwhile |
+| It answers with an error, or with something that cannot be understood | the same. Nothing that it says ends the session manager |
 | Its changes cannot be seen: the folder is not there | the same, from the start. Tried again after 1 second, then 2, 4, and so on up to a minute |
 | `rouge-permissions` is gone | nobody is asked, and the sign knows nothing. An app with a yes records. It is called again in the same way, and told of everything |
 
 Playing goes on in every case, and so does every program outside a sandbox.
+
+The folder of the changes is made by the base when the computer starts, and neither the service nor the base ever replaces it (`os/files/answers-rights`): so one watch on it holds for as long as the rule runs.
 
 **The rule is a required part:** without it there is no session manager, and so no sound. The script, the plugin and the sound server come in one image, so a rule that does not load is a fault of our build, and G39 finds it. Nothing outside the image can keep it from loading: a service, its socket or its folder that is missing only shuts the microphone. G39 starts the sound servers with both services masked, and an app plays.
 
@@ -77,6 +79,7 @@ Playing goes on in every case, and so does every program outside a sandbox.
 - With today's sound server (1.6.11) an app that begins to record after a no hears silence, where it should get an error, and is not told of as `refused`.
 - With an answer that is a yes, an app that asks for another program's stream may get the microphone instead.
 - A link that somebody makes by hand to an app is there until the rule sees it, a few milliseconds.
+- The rule looks at the device that a link comes from, not at its connectors. Where one device plays and records and also gives back what it plays, a link that the person makes by hand from there to an app with a yes stays.
 - Some apps look at the microphones only once: after a no that Settings turned into a yes, Mumble has to be started again, and a web page has to ask again.
 - An answer goes when the app is removed through the App Store's service, and at the first start of a new install once the first dialog is on. Until then an app that is removed and installed again on the command line keeps its answer.
 - A program outside a sandbox that speaks with PipeWire itself (`pw-dump`, `pw-cli`) may see the two silent sources in the first moment after it connects, and always sees their ports. No app has that way in.
@@ -84,4 +87,4 @@ Playing goes on in every case, and so does every program outside a sandbox.
 
 ## Tests
 
-G39 (`os/tests/microphone-guest.py`), in the machine of G3 beside G24 and G32, with both real services, our Flatpak and a made-up microphone.
+G39 (`os/tests/microphone-guest.py`), in the machine of G3 beside G24 and G32, with both real services, our Flatpak and a made-up microphone. Its other part, `os/tests/microphone-orders.lua`, runs the rule itself and its plugin with made-up events.

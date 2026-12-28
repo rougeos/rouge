@@ -164,11 +164,13 @@ call_heard (Call *c, const guint8 *piece, gsize n)
     g_byte_array_append (c->said, piece, length);
     if (!end)
       break;
-    g_autoptr (RougeLocalCall) self = g_object_ref (c->plugin);
-    g_autofree gchar *text = g_utf8_make_valid ((const gchar *) c->said->data, c->said->len);
-    g_byte_array_set_size (c->said, 0);
-    if (*text)
+    /* An empty one says nothing. */
+    if (c->said->len > 0) {
+      g_autoptr (RougeLocalCall) self = g_object_ref (c->plugin);
+      g_autofree gchar *text = g_utf8_make_valid ((const gchar *) c->said->data, c->said->len);
+      g_byte_array_set_size (c->said, 0);
       g_signal_emit (self, signals[HEARD], 0, c->number, text);
+    }
     piece += length + 1;
     n -= length + 1;
   }

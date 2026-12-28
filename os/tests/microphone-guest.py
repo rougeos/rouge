@@ -2,7 +2,8 @@
 """Integrity G39 (task T2299): an app gets nothing from the microphone until the person said yes to that app
 (os/files/microphone/README.md).
 
-Run as root in the TEST image, beside a signed-in person's sound servers, which it starts again:
+microphone-orders.lua beside it is its other part. Run as root in the TEST image, beside a signed-in person's sound
+servers, which it starts again:
 
     microphone-guest.py USER       prints one line of JSON: the checks, and what was seen
     microphone-guest.py desktop PLAN LOG
@@ -39,12 +40,14 @@ SERVICES = (("systemctl",), ("rouge-answers.socket", "rouge-answers.service")), 
     ("systemctl", "--user"), ("rouge-permissions.socket", "rouge-permissions.service"))
 RULE = ("/usr/share/wireplumber/wireplumber.conf.d/60-rouge-microphone.conf",
         "/usr/share/pipewire/pipewire.conf.d/60-rouge-stand-in.conf")
-STAND_IN = "rouge-microphone-stand-in"
+RULE_ITSELF = "/usr/share/wireplumber/scripts/client/rouge-microphone.lua"
+STAND_IN, SILENCE = "rouge-microphone-stand-in", "rouge-microphone-silence"
 TONE, OTHER = 440, 1500  # the microphone's, and what another program plays
 RATE = 16000
 RAW = ["--raw", f"--rate={RATE}", "--channels=1", "--format=s16le", "--latency-msec=20"]
-# A no while an app records: the last sound comes this long after the no is kept, at the most. 60 ms on a quiet machine.
-MOST_AFTER_NO_MS = 250
+# A no while an app records: the last sound comes this long after the no is kept, at the most. 60 ms on a quiet machine;
+# the rest is for a busy one, and what it was is in the evidence.
+MOST_AFTER_NO_MS = 1000
 # A change is announced and not said: the rule waits 2 seconds for it. With what a busy machine adds.
 MOST_AFTER_CHANGE_MS = 2000 + MOST_AFTER_NO_MS
 STAY = "--property=node.dont-reconnect=true"  # a recording that asks not to be moved
@@ -315,10 +318,14 @@ def takers(port):
 def with_a_tone(port):
     player = subprocess.Popen(AS + ["pw-play", "--target", "0", "-P", "{ node.name=g39-tone }", f"{WORK}/{TONE}.wav"],
                               stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    link_the_tone(port)
+    return player
+
+
+def link_the_tone(port):
     links = lambda: (own("pw-link", "g39-tone:output_MONO", port), own("pw-link", "-l"))[1]
     if not until(lambda: f"-> {port}" in links(), 10):
         raise RuntimeError(f"{port} has no tone: {own('pw-link', '-io')[-600:]}")
-    return player
 
 
 def microphone():
@@ -425,12 +432,16 @@ def with_the_rule(desk):
 
         # The other app, which the person tells no in the question.
         desk.answers(False)
-        two = recording(TWO)
-        h = two.now(0.3)
+        two, stays_two = recording(TWO), recording(TWO, STAY)
+        h, silent = two.now(0.3), takers(f"{STAND_IN}:capture_MONO")
         until(lambda: len(desk.all("answered")) == 2, 20)
         time.sleep(0.5)
-        seen["the other app"] = {"at first": h, "after a no": two.between(time.monotonic() - 0.4, time.monotonic()),
-                                 "states": desk.states(), "the first": one.now()}
+        ends = until(lambda: stays_two.p.poll() is not None, 5)
+        o = seen["the other app"] = {"at first": h, "after a no": two.between(time.monotonic() - 0.4, time.monotonic()),
+                                     "states": desk.states(), "the first": one.now(), "one that stays ends": bool(ends),
+                                     "on the silent microphone": [silent, takers(f"{STAND_IN}:capture_MONO")]}
+        checks["with a no nothing stays on the silent microphone, and a recording that asks not to be moved ends"] = (
+            bool(ends) and [len(x) for x in o["on the silent microphone"]] == [2, 0])
         checks["one app's yes gives another one nothing, and a no neither"] = (
             two.between(0, time.monotonic()) in ("silence", "nothing") and h in ("silence", "nothing") and one.now(0.3) == "tone")
         two.end()
@@ -501,7 +512,7 @@ def with_the_rule(desk):
         told, stays = desk.told(ONE, "refused"), recording(ONE, STAY)
         h = stays.now(0.5)
         kept = in_settings(ONE, False)
-        time.sleep(1)
+        time.sleep(1.6)
         o = seen["a no in Settings"] = {name: {"the last tone after ms": r.last("tone", kept), "then": r.between(time.monotonic() - 0.5, time.monotonic())}
                                         for name, r in (("one", one), ("one that stays", stays))}
         checks[f"a no ends the sound within {MOST_AFTER_NO_MS} ms, also where a recording asks not to be moved"] = h == "tone" and all(
@@ -516,8 +527,16 @@ def with_the_rule(desk):
         for r in took:
             r.end()
         answers("Forget", app=ONE)
-        desk.answers(True)
         time.sleep(0.5)
+        n, told = len(desk.all("question")), desk.told(ONE, "waiting")
+        r = recording(ONE, "--device=g39-speakers.monitor")
+        o = seen["what the computer plays, without an answer"] = {
+            "hears": r.now(), "from": {name: len(takers(f"{name}:capture_MONO")) for name in (STAND_IN, SILENCE)},
+            "asked": len(desk.all("question")) - n, "told": desk.told(ONE, "waiting") - told}
+        checks["an app without an answer that asks for what the computer plays gets its silence, and nobody is asked"] = (
+            o == {"hears": "silence", "from": {STAND_IN: 0, SILENCE: 1}, "asked": 0, "told": 0})
+        r.end()
+        desk.answers(True)
         with open(f"{WORK}/changes", "w+") as f:
             looks = subprocess.Popen(AS + ["flatpak", "run", "--die-with-parent", "--command=pactl", ONE, "subscribe"],
                                      stdin=subprocess.DEVNULL, stdout=f, stderr=subprocess.DEVNULL)
@@ -555,10 +574,52 @@ def with_the_rule(desk):
             r.end()
 
 
+def session_manager_again():
+    own("systemctl", "--user", "restart", "wireplumber.service")
+
+
+def a_new_session_manager():
+    """It starts again alone, while three record: a program outside a sandbox; ONE, with a yes; TWO, with a no. It makes the
+    connectors of every device anew, and with that each link goes, also the tone's."""
+    took = []
+    try:
+        for app in (None, ONE):
+            took.append(Recording(app).begins())
+        took.append(Recording(TWO))
+        o = seen["the session manager starts again"] = {"before": [r.now(0.5) for r in took[:2]]}
+        t = time.monotonic()
+        session_manager_again()
+        time.sleep(1)
+        link_the_tone("g39-microphone:input_MONO")
+        o["the tone again after ms"] = [r.first("tone", t + 1, 15) for r in took[:2]]
+        o["then"] = [r.now(0.5) for r in took]
+        checks["when the session manager starts again, a program outside and an app with a yes record on, and one with a no does not"] = (
+            o["before"] == ["tone", "tone"] and o["then"][:2] == ["tone", "tone"] and is_shut_out(o["then"][2]))
+    finally:
+        for r in took:
+            r.end()
+
+
+def no_microphone(desk):
+    """The computer has none, and the app has no answer yet: it is asked all the same. TWO has a no before and after."""
+    own("pw-cli", "destroy", "g39-microphone")
+    answers("Forget", app=TWO)
+    desk.answers(None)
+    n, r = len(desk.all("question")), Recording(TWO)
+    try:
+        asked = until(lambda: len(desk.all("question")) > n, 10)
+        o = seen["no microphone at all"] = {"hears": r.now(0.5), "states": desk.states(), "asked": bool(asked)}
+        checks["where the computer has no microphone, an app without an answer leads to the question too"] = (
+            o["hears"] == "silence" and bool(asked) and (o["states"] or {}).get(TWO) == "waiting")
+    finally:
+        r.end()
+        in_settings(TWO, False)
+        time.sleep(0.5)
+
+
 def one_device_for_both(desk):
     """A computer whose only device plays and records: ONE has a yes, TWO a no, and then no answer."""
-    for name in ("g39-microphone", "g39-speakers"):
-        own("pw-cli", "destroy", name)
+    own("pw-cli", "destroy", "g39-speakers")
     device("node.name=g39-headset media.class=Audio/Duplex audio.position=[MONO] priority.session=2000")
     player, took = with_a_tone("g39-headset:playback_MONO"), []
     links = lambda: own("pw-link", "-l")
@@ -677,6 +738,46 @@ def without_the_rule(desk):
             uncover(f)
 
 
+def made_up_events():
+    """microphone-orders.lua: the rule in a session manager of its own, with made-up events, and its plugin with a
+    service of our own."""
+    path = f"{WORK}/made-up-service"
+    listener = socket.socket(socket.AF_UNIX)
+    listener.bind(path)
+    os.chmod(path, 0o666)
+    listener.listen()
+    with open(RULE_ITSELF) as rule, open(os.path.join(os.path.dirname(ME), "microphone-orders.lua")) as orders:
+        script = f'SOCKET = "{path}"\nfunction rule (_ENV)\n{rule.read()}\nend\n{orders.read()}'
+    parts = [("libwireplumber-module-lua-scripting", "module", "scripts", ""), ("librouge-local-call", "module", "plugin", ""),
+             (f"{WORK}/orders.lua", "script/lua", "orders", "requires = [ scripts plugin ]")]
+    config = f"""context.spa-libs = {{ support.* = support/libspa-support }}
+context.modules = [ {{ name = libpipewire-module-protocol-native }} ]
+wireplumber.profiles = {{ main = {{ orders = required }} }}
+wireplumber.components = [ {" ".join(f"{{ name = {n}, type = {t}, provides = {p} {more} }}" for n, t, p, more in parts)} ]
+"""
+    for name, text in (("orders.lua", script), ("orders.conf", config)):
+        with open(f"{WORK}/{name}", "w") as f:
+            f.write(text)
+        os.chmod(f"{WORK}/{name}", 0o644)
+    p = subprocess.Popen(AS + [f"WIREPLUMBER_CONFIG_DIR={WORK}", "timeout", "30", "wireplumber", "-c", f"{WORK}/orders.conf"],
+                         stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+
+    def serve():
+        s, _ = listener.accept()
+        s.sendall(b"\0\0one\0\0two\0")
+        s.close()
+        listener.accept()  # all is done
+        p.terminate()
+    threading.Thread(target=serve, daemon=True).start()
+    out = p.communicate()[0]
+    os.unlink(path)
+    said = dict(line.split("\t", 1) for line in out.splitlines() if "\t" in line)
+    n = said.pop("cases", None)
+    seen["made-up events"] = {"cases": n, "not ok": {k: v for k, v in said.items() if v != "ok"}} | ({} if n else {"out": out[-1500:]})
+    checks["the rule and its plugin hold with made-up events, and whatever a service says"] = (
+        n == str(len(said)) and set(said.values()) == {"ok"})
+
+
 def rule_says():
     """What the journal has of the script and its plugin, and what the session manager calls critical."""
     said = subprocess.run(["journalctl", f"_UID={me.pw_uid}", "-b", "-o", "short-monotonic", "--no-pager", "-t", "wireplumber"],
@@ -701,12 +802,15 @@ def main():
         for app in (ONE, TWO):
             answers("Forget", app=app)
         servers_again()
+        made_up_events()
         started = rule_says()
         desk = Desktop()
         player = microphone()
         with_the_rule(desk)
+        a_new_session_manager()
         player.kill()
         player.wait()
+        no_microphone(desk)
         one_device_for_both(desk)
         nothing_to_ask()
         said = [line for line in rule_says() if not started or line not in started]

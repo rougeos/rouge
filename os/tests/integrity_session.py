@@ -731,7 +731,8 @@ def g32_portal_connections(v, user, checks, ev):
 
 def g39_microphone(v, user, checks, ev):
     """G39: os/tests/microphone-guest.py, in G3's machine after G32."""
-    push_file(v, os.path.join(os.path.dirname(os.path.abspath(__file__)), "microphone-guest.py"), "/run/g3/microphone-guest.py")
+    for name in ("microphone-guest.py", "microphone-orders.lua"):
+        push_file(v, os.path.join(os.path.dirname(os.path.abspath(__file__)), name), f"/run/g3/{name}")
     _, o = v.run(f"python3 -I /run/g3/microphone-guest.py {user} 2>&1 | tail -1", timeout=400)
     try:
         r = json.loads(o.strip().splitlines()[-1])
@@ -866,25 +867,29 @@ except (ValueError, KeyError, TypeError):
     ev32, checks32 = [], {}
     title39 = "An app gets nothing from the microphone until the person said yes to that app"
     crit39 = ("os/tests/microphone-guest.py, as root beside the person's sound servers (task T2299, os/files/microphone). The "
-              "microphone is made up and plays a tone, and what is judged is what was recorded. The image's ceiling has an ask line: "
-              "without one the desktop's dialog does not listen, and nobody would be asked. Two Flatpak apps with the sound "
-              "permission; the person's answers are given to rouge-permissions as the desktop gives them, and to rouge-answers as "
-              "Settings does. Without an answer an app sees one microphone and hears silence, and the question about the microphone "
-              "alone comes with the app's own reason; three looks of a tenth of a second are told each and ask nothing. With the yes "
-              "the same recording has the tone, also one that asks not to be moved, the app sees the real microphone alone, and the "
-              "other app still has none. After a no an app hears and sees nothing, is not asked about again, and plays. What the "
-              "computer plays is silence for an app after a yes and after a no. While rouge-answers does not come up, an app with a "
-              "yes, pacat outside a sandbox and playing go on. Then a change is announced that it does not say: the rule calls it, "
-              "the last tone comes within 2.25 s, and playing and pacat outside go on; once it is said the tone is back. A no in "
-              "Settings ends the sound within 250 ms, also of a recording that asks not to be moved, is told as refused for ten "
-              "seconds, and a yes there gives the tone. A connection that was shown the silent microphone keeps it with the yes, "
-              "loses it with a no, and a new one does not see it. pacat and pw-record (which the desktop uses) outside a "
-              "sandbox hear the tone. With one device that both plays and records, apps play with every answer and record with a "
-              "yes, and a link made by hand from it to an app without one is taken down. With both services masked and the folder "
-              "of the changes away the sound servers start, an app plays and hears nothing, and pacat outside hears the tone; when "
-              "they are back the yes counts. The rule and its plugin wrote no fault, and warned of what was away. Then the rule is "
-              "covered in the same machine, and both apps, one without an answer and one with a no, must hear the tone: else this "
-              "test shows nothing. The sound servers run as the image has them again.")
+              "microphone is made up and plays a tone, and what is judged is what was recorded. The image's ceiling has an ask "
+              "line: without one the desktop's dialog does not listen, and nobody would be asked. Two Flatpak apps with the "
+              "sound permission; the person's answers are given to rouge-permissions as the desktop gives them, and to "
+              "rouge-answers as Settings does. Without an answer an app sees one microphone and hears silence, and the question "
+              "about the microphone alone comes with the app's own reason; three looks of a tenth of a second are told each and "
+              "ask nothing. With the yes the same recording has the tone, also one that asks not to be moved, the app sees the "
+              "real microphone alone, and the other app still has none. After a no an app hears and sees nothing, is not asked "
+              "about again, and plays. What the computer plays is silence for an app after a yes, after a no and without an "
+              "answer, and asking for it asks the person nothing. Where the computer has no microphone the question comes too. "
+              "When the session manager starts again, a program outside and an app with a yes have the tone again, and one with "
+              "a no does not. While rouge-answers does not come up, an app with a yes, pacat outside a sandbox and playing go "
+              "on. Then a change is announced that it does not say: the rule calls it, the last tone comes within 3 s, and "
+              "playing and pacat outside go on; once it is said the tone is back. A no in Settings ends the sound within 1 s "
+              "(what it was is written down), also of a recording that asks not to be moved, is told as refused for ten seconds, "
+              "and a yes there gives the tone. A connection that was shown the silent microphone keeps it with the yes, loses it "
+              "with a no, and a new one does not see it. pacat and pw-record (which the desktop uses) outside a sandbox hear the "
+              "tone. With one device that both plays and records, apps play with every answer and record with a yes, and a link "
+              "made by hand from it to an app without one is taken down. The rule itself and its plugin hold with made-up events "
+              "too (microphone-orders.lua). With both services masked and the folder of the changes away the sound servers "
+              "start, an app plays and hears nothing, and pacat outside hears the tone; when they are back the yes counts. The "
+              "rule and its plugin wrote no fault, and warned of what was away. Then the rule is covered in the same machine, "
+              "and both apps, one without an answer and one with a no, must hear the tone: else this test shows nothing. The "
+              "sound servers run as the image has them again.")
     ev39, checks39 = [], {}
     title24 = "An app gets from the sound server what it needs to play and to record"
     crit24 = ("From inside a Flatpak app with the sound permission alone (org.rouge.Test.Sound): the server answers; "
@@ -1738,7 +1743,7 @@ except (ValueError, KeyError, TypeError):
     record("G5", title5, crit5, ok5, f"checks: {rchecks}\n" + "\n".join(ev5))
     ok32 = verdict(checks32, lost and len(checks32) < 9) if lost else all(checks32.values()) and len(checks32) == 9
     record("G32", title32, crit32, ok32, f"checks: {checks32}\n" + "\n".join(ev32))
-    ok39 = verdict(checks39, lost and len(checks39) < 31) if lost else all(checks39.values()) and len(checks39) == 31
+    ok39 = verdict(checks39, lost and len(checks39) < 36) if lost else all(checks39.values()) and len(checks39) == 36
     record("G39", title39, crit39, ok39, f"checks: {checks39}\n" + "\n".join(ev39))
     ok24 = verdict(checks24, lost and len(checks24) < 10) if lost else all(checks24.values()) and len(checks24) == 10
     record("G24", title24, crit24, ok24, f"checks: {checks24}\n" + "\n".join(ev24))

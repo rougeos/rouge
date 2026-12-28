@@ -127,7 +127,8 @@ type Use (
 method Uses() -> (uses: []Use)
 
 # One recording, for Tell. The rule tells all that a program records at a time as
-# one, by the strongest state.
+# one, by the strongest state. One that a no refused is told once, under a number
+# of its own, and needs no end.
 type Recording (
   # The caller's own for it, until it ends.
   number: int,
