@@ -43,6 +43,20 @@ FILES = [
     "/usr/share/libhangul/hanja/hanja.txt",
     "/usr/share/libhangul/hanja/mssymbol.txt",
 ]
+# Files with the same names in their paths that freedesktop-sdk's own elements put into every image,
+# by their whole paths, so that any other new one is still seen. They are not this test's to judge: one
+# that goes away fails nothing.
+OTHERS = {
+    # components/fcitx5-gtk.bst, in freedesktop-sdk's platform.bst: GTK 3's input module for fcitx5.
+    "/usr/bin/fcitx5-gtk3-immodule-probing": "fcitx5-gtk",
+    "{lib}/libFcitx5GClient.so.2": "fcitx5-gtk",
+    "{lib}/libFcitx5GClient.so.5.1.7": "fcitx5-gtk",
+    "{lib}/gtk-3.0/3.0.0/immodules/im-fcitx5.so": "fcitx5-gtk",
+    "/usr/share/licenses/freedesktop-sdk/fcitx5-gtk/LICENSES/LGPL-2.1-or-later.txt": "fcitx5-gtk",
+    # components/apparmor-profiles.bst: what a profile may include for a program that types through fcitx.
+    "/etc/apparmor.d/abstractions/fcitx": "apparmor-profiles",
+    "/etc/apparmor.d/abstractions/fcitx-strict": "apparmor-profiles",
+}
 LICENSES = "/usr/share/licenses/rouge-typing"
 TEXTS = ["fcitx5/LGPL-2.1-or-later.txt", "fcitx5-hangul/LGPL-2.1-or-later.txt",
          "fcitx5-hangul/symbol-BSD-3-Clause.txt", "libhangul/COPYING", "libhangul/hanja-BSD-3-Clause.txt",
@@ -362,6 +376,7 @@ def person(folder):
 def held(lib):
     """What the image holds."""
     want = sorted(f.format(lib=lib) for f in FILES)
+    others = {f.format(lib=lib) for f in OTHERS}
     named = re.compile(r"fcitx|libhangul", re.IGNORECASE)
     found, texts = [], []
     for top in ("/usr", "/etc", "/var"):
@@ -371,7 +386,7 @@ def held(lib):
                 path = os.path.join(folder, name)
                 if path.startswith(LICENSES + "/"):
                     texts.append(path[len(LICENSES) + 1:])
-                elif named.search(path):
+                elif named.search(path) and path not in others:
                     found.append(path)
     checks = {
         "the files are the list's and no other": sorted(found) == want,
