@@ -284,6 +284,7 @@ impl Comp {
         self.switcher_cancel();
         self.undim();
         self.unused.is_off = true;
+        self.memory_rests();
         tracing::info!("dark");
         self.held_dark();
         self.backend.set_screens_on(false);
@@ -294,13 +295,14 @@ impl Comp {
         self.stop_waiting();
         self.lock_program_is_back();
         if !std::mem::take(&mut self.unused.is_off) {
-            return;
+            return self.memory_waits();
         }
         tracing::info!("lit");
         self.backend.set_screens_on(true);
         self.backend.redraw_all();
         self.schedule_redraw();
         self.held_lit();
+        self.memory_waits();
     }
 
     /// The person did something (idle.rs, `person_input`).
