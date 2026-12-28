@@ -571,8 +571,8 @@ shares no build with the renderer.
   - **Several people signed in at once** (T1939, D252): designed, nothing of it built.
     [docs/proposals/several-people.md](docs/proposals/several-people.md) has the change from one to another, what a
     desktop behind may do and costs, and the pieces in order.
-- **The password** (T1516; `src/password.rs`, `src/check.rs`; the page's sections 5 and 6). What is typed under the
-  lock opens it, once the account service has said that it is right.
+- **The password** (T1516; `src/password.rs`, `src/check.rs`, `src/accounts_line.rs`; the page's sections 5 and 6).
+  What is typed under the lock opens it, once the account service has said that it is right.
   - **Typing**: a dot for each character, 13 at most. Backspace takes the last one, Escape all, Return asks. In a session of
     class `greeter` (`XDG_SESSION_CLASS`, read once at the start) there is no field until there has been a check once: the
     padlock stands alone and what is typed is not kept. Dead keys

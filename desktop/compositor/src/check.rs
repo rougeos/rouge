@@ -3,41 +3,28 @@
 //! os/accounts/src/check.rs, and the words between them are spec 26, section
 //! 18.4.
 //!
-//! - **The connection** is opened at the start and kept. The service answers the
-//!   leader of a login session alone, which is this process, and one connection
-//!   of it. Connecting is the one step that can wait, so it has a thread of its
-//!   own, which ends with it and never sees a password. All else is in the event
-//!   loop, and waits for nothing.
+//! - **The connection** is opened at the start and kept (accounts_line.rs). The
+//!   service answers the leader of a login session alone, which is this process,
+//!   and one connection of it.
 //! - **There is a check** once the service has said so on the connection
 //!   (`Answer::Ready`). A caller that it does not answer is closed without a
 //!   word. The order to lock is taken only while there is one (lock.rs).
 //! - **One request at a time.** It is sent by password.rs, from the block that was
 //!   typed into.
 //! - **A check that is given up ends its connection:** by Escape, a sleep, another
-//!   session in front, or after `LIMIT`. So its answer has nowhere to come in. A
-//!   connection has a number, and what is still in the loop's hands of one that
-//!   has gone is told by it.
-//! - **A connection that is lost** is opened again, after a pause that grows.
+//!   session in front, or after `LIMIT`. So its answer has nowhere to come in.
 //!
 //! The log has what was answered, and never what was asked.
 
-use std::{
-    fmt::Display,
-    io::{self, Read},
-    net::Shutdown,
-    os::unix::net::UnixStream,
-    path::PathBuf,
-    time::Duration,
-};
+use std::{fmt::Display, path::PathBuf, time::Duration};
 
 use smithay::reexports::calloop::{
-    Interest, Mode, PostAction, RegistrationToken,
-    channel::{self, Sender},
-    generic::Generic,
+    RegistrationToken,
     timer::{TimeoutAction, Timer},
 };
 
 use crate::{
+    accounts_line::{AccountsLine, Holder, TURN},
     lock::{Event, Sign, since_boot},
     state::Comp,
 };
@@ -49,14 +36,7 @@ pub const SOCKET: &str = "/run/rouge/accounts-check";
 /// begun, so this is the only limit: its 10 s for a turn, the longest check seen
 /// (30 s), and 5 s to spare.
 const LIMIT: Duration = Duration::from_secs(45);
-/// The pause before a lost connection is opened again: the first, twice as long
-/// each time, and the longest.
-const PAUSE: Duration = Duration::from_secs(1);
-const PAUSE_MAX: Duration = Duration::from_secs(60);
-/// The longest line of the service's.
-const HEARD_MAX: usize = 256;
-/// Why a connection ends on which the service says what nobody asked for.
-const TURN: &str = "the service spoke out of turn";
+const HOLDER: Holder = Holder { line: |state| &mut state.check.line, said: Comp::check_said, lost: Comp::check_lost };
 
 /// What the service says, one line each.
 #[derive(Debug, PartialEq, serde::Deserialize)]
@@ -74,27 +54,6 @@ enum Answer {
     Unavailable { reason: String },
 }
 
-/// The connection.
-#[derive(Default)]
-enum Line {
-    #[default]
-    Closed,
-    /// Its thread is at work.
-    Opening,
-    Open(Open),
-    /// Lost, and opened again when this timer ends.
-    Lost(RegistrationToken),
-}
-
-struct Open {
-    number: u64,
-    stream: UnixStream,
-    /// The service has said that it answers.
-    is_ready: bool,
-    /// The line not yet whole.
-    heard: Vec<u8>,
-}
-
 /// The check that runs.
 struct Asked {
     /// On the clock that goes on in a sleep.
@@ -105,16 +64,8 @@ struct Asked {
 }
 
 pub struct Checks {
-    /// Where to connect, and the way in for the connections that were opened.
-    /// None: there is nobody to ask here.
-    service: Option<(PathBuf, Sender<io::Result<UnixStream>>)>,
-    line: Line,
-    /// The last connection's.
-    number: u64,
+    line: AccountsLine,
     asked: Option<Asked>,
-    pause: Duration,
-    /// The last connection was lost, or could not be made.
-    is_lost: bool,
     /// There has been a check since this start.
     was_ready: bool,
     /// `LIMIT`, or the check's (main.rs).
@@ -123,14 +74,14 @@ pub struct Checks {
 
 impl Default for Checks {
     fn default() -> Self {
-        Checks { service: None, line: Line::Closed, number: 0, asked: None, pause: PAUSE, is_lost: false, was_ready: false, limit: LIMIT }
+        Checks { line: AccountsLine::default(), asked: None, was_ready: false, limit: LIMIT }
     }
 }
 
 impl Checks {
     /// Whether a password can be checked now.
     pub fn is_ready(&self) -> bool {
-        matches!(&self.line, Line::Open(open) if open.is_ready)
+        self.line.is_ready()
     }
 
     /// Whether there has been one since this start.
@@ -145,127 +96,25 @@ impl Checks {
 
     /// Whether the last connection was lost, with no other yet.
     pub fn is_lost(&self) -> bool {
-        self.is_lost
-    }
-
-    /// The connection of that number, if it is still the one.
-    fn open(&mut self, number: u64) -> Option<&mut Open> {
-        match &mut self.line {
-            Line::Open(open) if open.number == number => Some(open),
-            _ => None,
-        }
-    }
-
-    /// The connection ends now: the service reads its end, and the event loop's
-    /// own copy of it wakes and goes.
-    fn close(&mut self) {
-        if let Line::Open(open) = &self.line {
-            let _ = open.stream.shutdown(Shutdown::Both);
-            self.line = Line::Closed;
-        }
+        self.line.is_lost()
     }
 }
 
 impl Comp {
     /// Connects to the service at `socket`, at the start.
     pub fn check_start(&mut self, socket: PathBuf) {
-        let (sender, opened) = channel::channel();
-        let source = self.handle.insert_source(opened, |event, _, state| {
-            if let channel::Event::Msg(opened) = event {
-                state.check_opened(opened);
-            }
-        });
-        match source {
-            Ok(_) => {
-                self.check.service = Some((socket, sender));
-                self.check_open();
-            }
+        match self.accounts_start(HOLDER, socket) {
+            Ok(()) => self.accounts_open(HOLDER),
             Err(e) => tracing::warn!("no password can be checked: {e}"),
         }
     }
 
-    /// Opens a connection, unless that is under way or done.
-    fn check_open(&mut self) {
-        let Some((socket, sender)) = self.check.service.clone() else { return };
-        match std::mem::replace(&mut self.check.line, Line::Opening) {
-            Line::Closed => {}
-            Line::Lost(timer) => self.handle.remove(timer),
-            line @ (Line::Opening | Line::Open(_)) => {
-                self.check.line = line;
-                return;
-            }
-        }
-        let thread = std::thread::Builder::new().name("check".into()).spawn(move || {
-            let _ = sender.send(UnixStream::connect(socket));
-        });
-        if let Err(e) = thread {
-            self.check_lost(&e);
-        }
-    }
-
-    /// What came of it.
-    fn check_opened(&mut self, opened: io::Result<UnixStream>) {
-        self.check.number += 1;
-        let number = self.check.number;
-        let open = opened.and_then(|stream| {
-            stream.set_nonblocking(true)?;
-            let ear = Generic::new(stream.try_clone()?, Interest::READ, Mode::Level);
-            self.handle
-                // It ends itself, once its connection is not the one any more.
-                .insert_source(ear, move |_, _, state| Ok(if state.check_hear(number) { PostAction::Continue } else { PostAction::Remove }))
-                .map_err(|e| io::Error::other(e.to_string()))?;
-            Ok(Open { number, stream, is_ready: false, heard: Vec::new() })
-        });
-        match open {
-            Ok(open) => self.check.line = Line::Open(open),
-            Err(e) => self.check_lost(&e),
-        }
-    }
-
-    /// Reads what the service said on that connection; whether it is read
-    /// further.
-    fn check_hear(&mut self, number: u64) -> bool {
-        let Some(open) = self.check.open(number) else { return false };
-        let mut chunk = [0; HEARD_MAX];
-        match (&open.stream).read(&mut chunk) {
-            Ok(0) => {
-                self.check_lost(&"the service closed the connection");
-                return false;
-            }
-            Ok(n) => open.heard.extend_from_slice(&chunk[..n]),
-            Err(e) if matches!(e.kind(), io::ErrorKind::WouldBlock | io::ErrorKind::Interrupted) => return true,
-            Err(e) => {
-                self.check_lost(&e);
-                return false;
-            }
-        }
-        // What a line does may end the connection, and what came after it with
-        // that.
-        while let Some(open) = self.check.open(number) {
-            let end = open.heard.iter().position(|b| *b == b'\n');
-            if end.unwrap_or(open.heard.len()) > HEARD_MAX {
-                self.check_lost(&"the service said a line that is too long");
-                return false;
-            }
-            let Some(end) = end else { return true };
-            let line: Vec<u8> = open.heard.drain(..=end).collect();
-            let said = serde_json::from_slice(&line).map_err(|_| "the service said something else").and_then(|a| self.check_said(a));
-            if let Err(why) = said {
-                self.check_lost(&why);
-            }
-        }
-        false
-    }
-
-    /// One line of the service's. Err: it is not its turn for that.
-    fn check_said(&mut self, answer: Answer) -> Result<(), &'static str> {
+    /// One line of the service's. Err: it is none of these, or not its turn for it.
+    fn check_said(&mut self, line: &[u8]) -> Result<(), &'static str> {
+        let answer: Answer = serde_json::from_slice(line).map_err(|_| "the service said something else")?;
         if answer == Answer::Ready {
-            match &mut self.check.line {
-                Line::Open(open) if !open.is_ready => open.is_ready = true,
-                _ => return Err(TURN),
-            }
+            self.check.line.answers()?;
             self.check.was_ready = true;
-            (self.check.pause, self.check.is_lost) = (PAUSE, false);
             tracing::info!("the password can be checked");
             self.check_send();
             self.feed_can_lock();
@@ -302,7 +151,7 @@ impl Comp {
     /// Return was pressed: what was typed is checked. It is sent now, or as soon
     /// as there is a connection.
     pub fn check_ask(&mut self) {
-        if self.check.service.is_none() {
+        if !self.check.line.has_service() {
             self.password.wipe();
             return self.lock_says(Sign::Cannot);
         }
@@ -323,27 +172,22 @@ impl Comp {
             }
         };
         self.check.asked = Some(Asked { at: since_boot(), is_sent: false, limit });
-        self.check_open();
+        self.accounts_open(HOLDER);
         self.check_send();
     }
 
     /// Sends what was typed, if a check waits for that and there is one to ask.
     fn check_send(&mut self) {
-        let Line::Open(open) = &self.check.line else { return };
-        let Some(asked) = self.check.asked.as_mut().filter(|a| !a.is_sent && open.is_ready) else { return };
+        let is_ready = self.check.is_ready();
+        let Some(asked) = self.check.asked.as_mut().filter(|a| !a.is_sent && is_ready) else { return };
         // The limit's own timer stands still in a sleep, and may come after this.
         if since_boot().saturating_sub(asked.at) >= self.check.limit {
             self.check_over();
             return self.lock_says(Sign::Cannot);
         }
-        // What the service has said by now is no answer to this.
-        let is_silent = open.heard.is_empty() && (&open.stream).read(&mut [0]).is_err_and(|e| e.kind() == io::ErrorKind::WouldBlock);
-        if !is_silent {
-            return self.check_lost(&TURN);
-        }
-        asked.is_sent = self.password.send(&open.stream);
-        if !asked.is_sent {
-            self.check_lost(&"the request was not taken whole");
+        match self.check.line.ask("{\"op\":\"check\"", &mut self.password) {
+            Ok(()) => asked.is_sent = true,
+            Err(why) => self.check_lost(&why),
         }
     }
 
@@ -366,33 +210,17 @@ impl Comp {
             return;
         }
         tracing::info!("the password check is given up: {why}");
-        self.check.close();
-        self.check_open();
+        self.check.line.close();
+        self.accounts_open(HOLDER);
         self.feed_can_lock();
     }
 
     /// There is no connection, or none any more. It is tried again.
     fn check_lost(&mut self, why: &dyn Display) {
-        self.check.close();
-        if !std::mem::replace(&mut self.check.is_lost, true) {
+        if self.accounts_lost(HOLDER) {
             tracing::warn!("the password cannot be checked now, and the screen is not locked by hand meanwhile: {why}");
         }
         let was_asked = self.check_over();
-        let pause = self.check.pause;
-        self.check.pause = (pause * 2).min(PAUSE_MAX);
-        let timer = self.handle.insert_source(Timer::from_duration(pause), |_, _, state| {
-            state.check.line = Line::Closed;
-            state.check_open();
-            TimeoutAction::Drop
-        });
-        self.check.line = match timer {
-            Ok(t) => Line::Lost(t),
-            // The next Return opens it.
-            Err(e) => {
-                tracing::warn!("the account service is not asked again by itself: {e}");
-                Line::Closed
-            }
-        };
         self.feed_can_lock();
         // The person sees what came of the try, also once there is another connection.
         if was_asked {
@@ -406,17 +234,6 @@ impl Comp {
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    /// What the loop still has of a connection that has gone is not taken for the
-    /// next one's.
-    #[test]
-    fn a_connection_is_known_by_its_number() {
-        let (stream, _theirs) = UnixStream::pair().unwrap();
-        let mut checks = Checks { line: Line::Open(Open { number: 2, stream, is_ready: false, heard: Vec::new() }), ..Default::default() };
-        assert!(checks.open(2).is_some() && checks.open(1).is_none());
-        checks.close();
-        assert!(checks.open(2).is_none());
-    }
 
     #[test]
     fn the_words_of_the_contract() {

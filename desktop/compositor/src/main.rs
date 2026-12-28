@@ -7,6 +7,7 @@
 // lints, still says what nothing at all reaches.
 #![cfg_attr(not(feature = "test-hooks"), allow(dead_code))]
 
+mod accounts_line;
 mod activation;
 mod app_scale;
 mod apps;
