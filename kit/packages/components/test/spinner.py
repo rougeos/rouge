@@ -233,8 +233,8 @@ def shares(a, folder):
     # to the whole before it is done.
     for to in (58, 99.6):
         a.action(f"to-{to}")
-        a.inspect.present()
-        known.append(find(a.tree(), "share").get("value"))
+        # The press is answered before the new share is drawn: wait for the value to change.
+        known.append(until(lambda: find(a.tree(), "share").get("value"), lambda v: v != known[-1]))
     check("spinner.kind", unknown == ["status", None] and known == ["progressbar", "42", "58", "99"], {"unknown": unknown, "known": known})
 
     at = {42: taken[-1]}
