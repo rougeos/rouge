@@ -5,7 +5,8 @@ status: in-progress
 owner: coordinator
 area: os
 created: 2026-12-21
-updated: 2026-12-28T06:40Z
+updated: 2026-12-28T07:28Z
+blocked: Built and in the seventeenth joint branch. Waits for that branch's run on an image, then it lands.
 ---
 
 ## Goal
@@ -105,3 +106,7 @@ Lean: 1
   - G18 also checks the old name is not the app's, with a granted start as its control.
   - Local checks pass (check-sources 35 ok, 3 need Linux; lint; service-check self-test; the test's scripts tried against a real bus proxy). Waiting for the run.
 - 2026-12-28T06:40Z Run 52236176878: sources lint green; both image jobs still building after 38 minutes; the play group follows.
+- 2026-12-28T07:24Z Run 52236176878 green, group play whole (20 rows PASS, G18 with its control: without the grant the old name is not found, with it it is).
+  - Added after it, [skip ci]: the lint holds the product's list to the test list, run by check-sources (36 passed, 3 need Linux).
+- 2026-12-28T07:28Z Read whole and merged into the seventeenth's branch. Group play is green on an image (run 52236176878): an app is told that nobody has the old name for keeping the screen on, and the portal works. A check now holds the product's list to the test list.
+- 2026-12-28T07:28Z blocked: Built and in the seventeenth joint branch. Waits for that branch's run on an image, then it lands.

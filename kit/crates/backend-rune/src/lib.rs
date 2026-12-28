@@ -19,6 +19,7 @@ macro_rules! eprintln {
 }
 
 mod activation;
+mod arc;
 mod autocorrect;
 #[cfg(target_os = "linux")]
 mod bus;

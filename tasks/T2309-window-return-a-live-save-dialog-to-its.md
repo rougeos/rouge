@@ -5,7 +5,7 @@ status: in-progress
 owner: t2309-dialog-size
 area: kit
 created: 2026-12-28
-updated: 2026-12-28T06:26Z
+updated: 2026-12-28T06:40Z
 parent: T659
 ---
 
@@ -27,3 +27,4 @@ How should Files ask for that change while preserving the caller, its modal rela
 - 2026-12-28T06:25Z assigned: t2309-dialog-size
 - 2026-12-28T06:25Z started
 - 2026-12-28T06:26Z Piece 1: Quick Look takes no onOpen as 'no Open button' (kit/t2309-dialog-size). Node test 25 pass; with Open always drawn the new one fails. Types pass.
+- 2026-12-28T06:40Z Step 1 (numbers, and the dialog's place in our compositor) written and pushed to kit/t2309-dialog-size. Not built yet: a hosted job next.
