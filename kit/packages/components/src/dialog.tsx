@@ -141,8 +141,8 @@ const Title = tiwi.text`
   truncate-fade
 `;
 
-// The gaps round a description on its line of 19 (T1612): 10 under the title, 14 to what follows,
-// 18 above the buttons. With no description the body is 12 under the title.
+// The gaps round a description on its line of 19 (T1612): 10 under the title, 12 to what follows,
+// a dialog's edge (20) above the buttons. With no description the body is 12 under the title.
 //
 // What is between the title and the buttons. At rest at an end it has no fade there, so a dialog
 // that fits is drawn with none.
@@ -150,9 +150,9 @@ const Middle = tiwi.scroll`
   flex
   flex-col
   shrink
-  gap-3.5
+  gap-fields
   px-dialog
-  pb-4.5
+  pb-dialog
   focus-visible:ring-2
   ring-focus-ring
   ring-inset
@@ -194,7 +194,7 @@ const Actions = tiwi.view`
   mx-dialog
 
   ${{
-    spaced: "mt-4.5",
+    spaced: "mt-dialog",
     // The second choice alone on its line stands at the left.
     second: "justify-start",
   }}

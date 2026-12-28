@@ -48,8 +48,6 @@ const NOT_MOVED = {
   "apps/tasks/src/markdown.tsx": { "ps-10": 1, "ps-15": 1, "ps-20": 1 },
   "apps/tasks/src/reportSection.tsx": { "pt-px": 1 },
   // Off the set on purpose, and staying.
-  // The gaps round a dialog's description on its line of 19, as the owner chose them (T1612).
-  "packages/components/src/dialog.tsx": { "gap-3.5": 1, "pb-4.5": 1, "mt-4.5": 1 },
   // The window controls on the corner's diagonal; a title a point lower.
   "packages/components/src/windowFrame.tsx": { "ps-[13px]": 1, "pe-[13px]": 1, "pt-px": 1 },
   // The room Quick Look leaves above and below itself in a window (T2324).
