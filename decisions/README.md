@@ -508,3 +508,4 @@ Most of the desktop's and the UI framework's decisions are D40 to D99 and D200 t
 | [D269](D269-the-first-dialogs-look.md) | The first dialog puts its warning before the switches and keeps each permission to one line | decided | 2026-12-28 |
 | [D270](D270-the-docks-look.md) | The look of the dock: roomy, able to hide by itself, with folders that open in a card | decided | 2026-12-28 |
 | [D271](D271-the-desktops-corners-are-rounded.md) | The desktop's corners are rounded by default, as a window's are | decided | 2026-12-28 |
+| [D272](D272-the-offer-to-open-apps-again-is-a-notification.md) | The offer to open the apps again is a notification | decided | 2026-12-28 |
