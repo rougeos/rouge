@@ -5,7 +5,7 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-27
-updated: 2026-12-28T01:47Z
+updated: 2026-12-28T02:04Z
 blocked: Awaiting the sidebar review (T2032), mounting and access choices (T2036 and T2034) and Kit’s connection to the disk service (T2035).
 parent: T117
 ---
@@ -157,3 +157,7 @@ Start with a focused design round and the interface with the system. Check the i
 - 2026-12-28T01:47Z The fifteenth base change 46115f82d brings the disk service and examples to main. Kit’s held items and named sidebar actions are also on main. The published image and the Files connection still need checking.
   - On that image give a newly inserted disk about a second before reporting it unreadable. A failed eject followed by was_writing=no gives no assurance about the data. Check both again on the sixteenth image.
 - 2026-12-28T01:47Z blocked: Awaiting the sidebar review (T2032), mounting and access choices (T2036 and T2034) and Kit’s connection to the disk service (T2035).
+- 2026-12-28T02:01Z Kit proposed an authorized folder and a closing signal for each opening. I asked for the eject number on replies as well as state. A notice from an earlier successful eject can outlive another attempt in a powered reader.
+  - Keep uncertain writes distinct from confirmed ones. A busy result needs a fresh signal for each surviving opening. The proposal still needs checking on the installed system.
+- 2026-12-28T02:02Z Kit accepted the closing signal as a call on the opened volume. Read it anew for each hold. Check the current disk list again when drawing any safe removal notice. A completed eject alone cannot say whether the disk is safe now.
+- 2026-12-28T02:04Z Kit confirmed that each numbered outcome and record will carry its eject number. Disk and volume numbers stay separate for matching labels. The file list will share its localized size formatter with the disk rows.

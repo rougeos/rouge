@@ -5,7 +5,7 @@ status: in-progress
 owner: Apps coordinator
 area: apps
 created: 2026-12-23
-updated: 2026-12-28T01:51Z
+updated: 2026-12-28T02:04Z
 blocked: T508 design review and checking the installed window from main remain. T1349 verified the controller on both architectures.
 parent: T508
 ---
@@ -90,3 +90,4 @@ Show when an update is installed while the earlier version is still running. Kee
 - 2026-12-27T20:24Z T2166 landed in 37362e621. All 188 Software tests passed on each Linux architecture. Include an installed page with an update round but no job for that app when checking the approved window.
 - 2026-12-28T01:51Z T2275 found a deferred shared update can finish after the automatic group without a named app. Check both Updates and an installed app page before using the wider T1662 flags. The same shared download may serve more than one app.
 - 2026-12-28T01:51Z T2277 covers shared changes from deferred jobs and named operations on another app. OS confirmed that installing another app can change the shared engine with only the new app named.
+- 2026-12-28T02:04Z T2277 caught five missed refreshes with the current code. All 198 tests passed with the repair on each Linux architecture. The change is on a branch pending Kit review.
