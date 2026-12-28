@@ -111,7 +111,7 @@ if (process.argv[2] === "area") {
   });
 } else if (process.argv[2] === "leaves") {
   globalThis.__kitShellFeed = 3;
-  const { orderEnd, sayLeaves, watchLeave } = await import("../src/index.ts");
+  const { orderEnd, sayJoins, sayLeaves, watchJoin, watchLeave } = await import("../src/index.ts");
   watchLeave((order, number) => {
     process.stdout.write(`SAW ${JSON.stringify([order, number])}\n`);
     if (order === "restart") {
@@ -119,6 +119,10 @@ if (process.argv[2] === "area") {
       orderEnd("begins");
       sayLeaves("work", number);
     }
+  });
+  watchJoin((network, number) => {
+    process.stdout.write(`SAW ${JSON.stringify([network, number])}\n`);
+    sayJoins("failed", number);
   });
 } else if (process.argv[2] === "program") {
   globalThis.__kitShellFeed = 3;
@@ -170,10 +174,13 @@ if (process.argv[2] === "area") {
       { leave: "back", n: 7 },
       { leave: "signOut", n: 8 },
       { leave: "sleep" },
+      { join: "a1", n: 9 },
+      { join: "b2" },
+      { join: 7, n: 10 },
     ].map((l) => `${JSON.stringify(l)}\n`);
     const { saw, back } = await seen(lines, "leaves");
-    assert.deepEqual(saw, [["restart", 7], ["back", 7]]);
-    assert.equal(back, '{"end":"begins","n":7}\n{"end":"begins"}\n{"leaves":"work","n":7}\n');
+    assert.deepEqual(saw, [["restart", 7], ["back", 7], ["a1", 9]]);
+    assert.equal(back, '{"end":"begins","n":7}\n{"end":"begins"}\n{"leaves":"work","n":7}\n{"joins":"failed","n":9}\n');
   });
 
   test("the state, the keys and the launcher's panel come in order; what is not known is skipped", async () => {

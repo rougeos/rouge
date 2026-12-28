@@ -141,6 +141,11 @@ if (process.argv[2] === "program") {
     assert.deepEqual([saw.length, said], [1, '{"drawn":1}\n']);
   });
 
+  test("what became of a network that was chosen here is told, and no other word of it (T2219)", async () => {
+    const { saw } = await run([line({ lock: 1 }), ...[{}, { join: "goes" }, { join: "failed" }, { join: "Harbor" }, { join: null }].map((more, i) => line({ ...STATE, n: i + 1, ...more }))]);
+    assert.deepEqual(saw.map(s => s.join), [undefined, "goes", "failed", undefined, undefined]);
+  });
+
   test("of another version nothing is read, and it is said once", async () => {
     const { saw, said, log } = await run([line({ lock: 2 }) + line(STATE) + line({ ...STATE, n: 2 })]);
     assert.deepEqual([saw, said], [[], ""]);

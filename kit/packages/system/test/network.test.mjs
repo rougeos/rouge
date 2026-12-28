@@ -174,6 +174,16 @@ test("what is sent is what the examples send", async (t) => {
   assert.deepEqual(calls, ["join-open", "join-saved", "leave", "set-wifi-on", "set-wifi-off", "look"].map((name) => EXAMPLES[name].request));
 });
 
+test("a saved network is joined by its id alone", async (t) => {
+  const calls = [];
+  const { network } = await start(t, { onCall: (call) => {
+    calls.push({ method: `com.rougeos.Network.${call.method}`, parameters: call.parameters });
+    call.answer({ network: "7f3a90c2" });
+  } });
+  assert.equal((await network.joinSaved("7f3a90c2")).kind, "done");
+  assert.deepEqual(calls, [EXAMPLES["join-saved"].request]);
+});
+
 test("a join that needs a password, or cannot be made, sends nothing", async (t) => {
   const fake = await start(t);
   const { join: joinIt } = fake.network;
