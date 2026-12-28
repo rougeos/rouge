@@ -75,6 +75,11 @@ start)
     # udev sets the node's mode a moment after the kernel made it: the last word is ours.
     if [ -e "$node" ] && sudo udevadm settle --timeout=30 && sudo chmod a+rw "$node"; then
       card=(--device "$node:/dev/kit-card")
+      # A trial of this branch, never for main: the card also where a program looks for one.
+      card+=(--device "$node:/dev/dri/card0")
+      for r in /sys/class/drm/renderD*; do
+        case "$(readlink -f "$r")" in */vgem/*) sudo chmod a+rw "/dev/dri/${r##*/}" && card+=(--device "/dev/dri/${r##*/}:/dev/dri/renderD128") ;; esac
+      done
     else
       echo "::warning::box: no virtual card (vgem) here: kit-web's check of a card's picture will fail"
     fi
