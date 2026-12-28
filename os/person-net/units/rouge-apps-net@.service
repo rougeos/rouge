@@ -14,10 +14,12 @@ Restart=always
 RestartSec=1
 # No socket of this unit goes through the loopback interface, which is the way
 # to every address of this computer: an app reaches nothing of it through us.
-# The program looks that this holds at each start, and else gives no network.
+# The program looks that this and the next hold at each start, and else gives
+# no network.
 RestrictNetworkInterfaces=~lo
 # Nor multicast and broadcast, which come back to who listens on this computer
-# by the interface they are sent on.
+# by the interface they are sent on. (The broadcast of a home network has an
+# address like any other: pasta never asks the kernel to send one.)
 IPAddressDeny=224.0.0.0/4 255.255.255.255 ff00::/8
 # What one person's traffic may take (os/person-net/README.md).
 MemoryHigh=384M

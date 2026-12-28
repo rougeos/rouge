@@ -2276,9 +2276,11 @@ def t_person_net():
             "knows; one app runs across the network's coming, going and changing, with a long transfer unchanged; neither the "
             "app nor a child it has made by the portal's Spawn can change an address, a route or a rule. A container "
             "of Podman's service is in the same network and reaches nothing of the computer either. The holder ended, "
-            "an app and a container that run keep their network. The computer starting with no network, the helper ended, "
-            "the computer's rules flushed, a helper without its restriction, no holder and every fault of the "
-            "launcher's file end in no network or no start, never in the computer's network. With IPv6 alone an IPv4 "
+            "an app and a container that run keep their network; stopped by hand, it makes a new one, which the helper "
+            "takes up. The computer starting with no network, the helper or pasta alone ended, the computer's rules "
+            "flushed, a helper without either of its restrictions, no holder or one that does not answer, and every "
+            "fault of the launcher's file end in no network or no start, never in the computer's network, and no "
+            "start waits longer than its bound. A person without subordinate numbers has a network. With IPv6 alone an IPv4 "
             "connection fails at once")
     here = os.path.dirname(os.path.abspath(__file__))
     ev, checks = [], {}

@@ -1,11 +1,9 @@
 //! Whoever goes into the person's network: the helper that joins it to the
 //! computer's, Podman, and the sandboxes of apps.
 
-use crate::sys::{self, Namespaces, Res};
+use crate::sys::{self, hear, say, Child, Namespaces, Res};
 use std::ffi::OsString;
-use std::fs::File;
-use std::io::{self, Read, Write};
-use std::net::UdpSocket;
+use std::net::{Ipv4Addr, SocketAddr, UdpSocket};
 use std::os::fd::AsRawFd;
 use std::os::unix::fs::{MetadataExt, OpenOptionsExt};
 use std::os::unix::net::UnixStream;
@@ -26,29 +24,31 @@ fn connect(uid: u32) -> Res<UnixStream> {
     if m.uid() != uid || m.mode() & 0o022 != 0 {
         return Err(format!("{path} is not the person's own folder"));
     }
-    UnixStream::connect(format!("/proc/self/fd/{}/socket", folder.as_raw_fd())).map_err(|e| format!("{path}/socket: {e}"))
+    sys::connect_unix(format!("/proc/self/fd/{}/socket", folder.as_raw_fd()).as_ref()).map_err(|e| format!("{path}/socket: {e}"))
 }
 
 /// The namespaces from the holder, checked, and the connection, which ends
 /// when the holder does. A holder that is starting is waited for on the
 /// socket itself; where there is no socket yet, it is tried again, less and
-/// less often, up to `limit` (none: for ever).
+/// less often. All of it is over after `limit` (none: never).
 fn ask(uid: u32, limit: Option<Duration>) -> Res<(Namespaces, UnixStream)> {
-    let start = Instant::now();
+    let end = limit.map(|l| Instant::now() + l);
+    let left = || end.map(|e| e.saturating_duration_since(Instant::now()));
     let mut pause = Duration::from_millis(20);
     loop {
-        let left = limit.map(|l| l.saturating_sub(start.elapsed()).max(Duration::from_millis(100)));
         let got = connect(uid).and_then(|s| {
-            s.set_read_timeout(left).map_err(|e| format!("socket: {e}"))?;
-            let [user, net, mounts, inner] = sys::receive_files::<4>(s.as_raw_fd())?;
-            let ns = Namespaces { user: user.into(), net: net.into(), mounts: mounts.into(), inner: inner.into() };
+            let ms = left().map_or(-1, |l| l.as_millis() as i32);
+            if sys::poll(&[(s.as_raw_fd(), libc::POLLIN)], ms)?[0] == 0 {
+                return Err("the holder does not answer".into());
+            }
+            let [user, net, mounts, inner] = sys::receive_files(s.as_raw_fd())?.map(Into::into);
+            let ns = Namespaces { user, net, mounts, inner };
             ns.check(uid)?;
             Ok((ns, s))
         });
         match got {
-            Ok(got) => return Ok(got),
-            Err(e) if limit.is_some_and(|l| start.elapsed() >= l) => return Err(e),
-            Err(_) => std::thread::sleep(pause),
+            Err(_) if left() != Some(Duration::ZERO) => std::thread::sleep(left().map_or(pause, |l| l.min(pause))),
+            got => return got,
         }
         pause = (pause * 2).min(Duration::from_secs(1));
     }
@@ -108,59 +108,50 @@ pub fn podman(mut args: Vec<OsString>) -> Res<()> {
         .env("_CONTAINERS_ROOTLESS_GID", gid.to_string()))
 }
 
-/// Whether this unit is kept from sending through the loopback interface to
-/// `address`. Only "not permitted" says so. `None`: the computer has no such
-/// address at all.
-fn kept_off(address: &str) -> Res<Option<()>> {
-    let listener = match UdpSocket::bind(address) {
-        Ok(s) => s,
-        Err(e) if address.starts_with('[') && matches!(e.raw_os_error(), Some(libc::EADDRNOTAVAIL | libc::EAFNOSUPPORT)) => {
-            return Ok(None)
+/// Whether this unit is kept from sending to `to`. Only "not permitted" says
+/// so. Where there is no way to it, no app gets there either; the loopback
+/// interface is on every computer.
+fn kept_off(to: SocketAddr) -> Res<()> {
+    let any = if to.is_ipv4() { "0.0.0.0:0" } else { "[::]:0" };
+    let sent = UdpSocket::bind(any).and_then(|s| {
+        s.set_broadcast(true)?;
+        s.send_to(b"here?", to)
+    });
+    match sent.map_err(|e| (e.raw_os_error(), e)) {
+        Err((Some(libc::EPERM), _)) => Ok(()),
+        Err((Some(libc::ENETUNREACH | libc::EHOSTUNREACH | libc::EADDRNOTAVAIL | libc::EAFNOSUPPORT), _))
+            if to.ip() != Ipv4Addr::LOCALHOST =>
+        {
+            Ok(())
         }
-        Err(e) => return Err(format!("test socket {address}: {e}")),
-    };
-    let at = listener.local_addr().map_err(|e| format!("test socket: {e}"))?;
-    let sender = UdpSocket::bind(address).map_err(|e| format!("test socket {address}: {e}"))?;
-    match sender.send_to(b"here?", at) {
-        Err(e) if e.kind() == io::ErrorKind::PermissionDenied => Ok(Some(())),
-        Err(e) => Err(format!("cannot tell whether this unit is kept off {address}: {e}: no network")),
-        Ok(_) => Err(format!("this unit is not kept off the computer's own addresses ({address}): no network")),
+        Err((_, e)) => Err(format!("cannot tell whether this unit is kept off {to}: {e}: no network")),
+        Ok(_) => Err(format!("this unit is not kept off the computer's own programs ({to}): no network")),
     }
 }
 
-/// A process of ours in H that holds the network open, for as long as the
-/// helper lives. pasta closes what it inherits and opens the network's path
-/// after it has joined H, from where it may look into a process that is in H,
-/// not into this one.
-fn keeper(ns: &Namespaces) -> Res<i32> {
-    let (mut here, mut there) = UnixStream::pair().map_err(|e| format!("socketpair: {e}"))?;
-    let pid = sys::fork()?;
-    if pid == 0 {
-        drop(here);
-        match sys::setns(&ns.user, libc::CLONE_NEWUSER) {
-            Ok(()) => {
-                sys::child();
-                if there.write_all(b"k").is_err() {
-                    std::process::exit(1);
-                }
-                loop {
-                    unsafe { libc::pause() };
-                }
-            }
-            Err(e) => {
-                sys::journal(3, &e);
-                std::process::exit(1);
-            }
+/// A process of ours in H that holds the network open until pasta has it.
+/// pasta closes what it inherits and opens the network's path after it has
+/// joined H, from where it may look into a process that is in H, not into
+/// this one. It ends once pasta's interface is there.
+fn keeper(ns: &Namespaces, holder: &UnixStream) -> Res<Child> {
+    let mut child = Child::new(|line| {
+        sys::setns(&ns.user, libc::CLONE_NEWUSER)?;
+        for not_needed in [ns.user.as_raw_fd(), ns.mounts.as_raw_fd(), ns.inner.as_raw_fd(), holder.as_raw_fd()] {
+            unsafe { libc::close(not_needed) };
         }
-    }
-    drop(there);
-    here.read_exact(&mut [0]).map_err(|_| "no way into the person's namespace".to_string())?;
-    Ok(pid)
+        sys::setns(&ns.net, libc::CLONE_NEWNET)?;
+        sys::open_to_look();
+        say(line, b"k")?;
+        while unsafe { libc::if_nametoindex(INSIDE.as_ptr()) } == 0 && sys::poll(&[(line.as_raw_fd(), libc::POLLIN)], 50)?[0] == 0 {}
+        Ok(())
+    })?;
+    hear::<1>(&mut child.line).map_err(|_| "no way into the person's namespace")?;
+    Ok(child)
 }
 
-fn inode(f: &File) -> Res<u64> {
-    f.metadata().map(|m| m.ino()).map_err(|e| format!("namespace: {e}"))
-}
+/// The network's interface inside, whatever the computer's is called, and
+/// when it has none.
+const INSIDE: &std::ffi::CStr = c"eth0";
 
 /// The helper: pasta, between the person's network and the computer's. Its
 /// unit keeps every socket of it off the interface that all traffic to this
@@ -170,17 +161,17 @@ pub fn helper() -> Res<()> {
     if !sys::is_person(uid) {
         return Err("the helper runs as a person".into());
     }
-    for address in ["127.0.0.1:0", "[::1]:0"] {
-        kept_off(address)?;
+    for to in ["127.0.0.1:9", "[::1]:9", "224.0.0.251:9", "255.255.255.255:9", "[ff05::c]:9"] {
+        kept_off(to.parse().expect("an address"))?;
     }
     // No limit: the helper starts beside the person's manager.
     let (ns, holder) = ask(uid, None)?;
-    let keeper = keeper(&ns)?;
+    let keeper = keeper(&ns, &holder)?;
     let mut pasta = Command::new("/usr/bin/pasta")
         .args(["--config-net", "-q", "-f"])
-        // The name inside, whatever the computer's interface is called, and
-        // when it has none.
-        .args(["-I", "eth0"])
+        // It has the network open and needs no path to it: the keeper ends.
+        .arg("--no-netns-quit")
+        .args(["-I", INSIDE.to_str().expect("a name")])
         // The largest packet, pasta's own default. pasta hands on what is in
         // a packet, not the packet, and none that is a piece of one: with a
         // smaller size a larger datagram is lost, and downloads are slower.
@@ -196,10 +187,10 @@ pub fn helper() -> Res<()> {
         .arg("--userns")
         .arg(format!("/proc/{}/fd/{}", std::process::id(), ns.user.as_raw_fd()))
         .arg("--netns")
-        .arg(format!("/proc/{keeper}/fd/{}", ns.net.as_raw_fd()))
+        .arg(format!("/proc/{}/fd/{}", keeper.pid, ns.net.as_raw_fd()))
         .spawn()
         .map_err(|e| format!("pasta: {e}"))?;
-    let ended = follow(uid, &ns, holder, &mut pasta);
+    let ended = follow(uid, &ns, holder, keeper, &mut pasta);
     let _ = pasta.kill();
     let _ = pasta.wait();
     ended
@@ -207,25 +198,29 @@ pub fn helper() -> Res<()> {
 
 /// Waits for pasta. A holder that ends and comes back with the same network
 /// changes nothing; another network ends this helper, to be started again.
-fn follow(uid: u32, ns: &Namespaces, holder: UnixStream, pasta: &mut std::process::Child) -> Res<()> {
+fn follow(uid: u32, ns: &Namespaces, holder: UnixStream, keeper: Child, pasta: &mut std::process::Child) -> Res<()> {
     let pasta_ends = sys::pidfd(pasta.id() as i32)?;
-    let mut holder = Some(holder);
+    let (mut holder, mut keeper) = (Some(holder), Some(keeper));
     loop {
-        let mut watched = vec![(pasta_ends.as_raw_fd(), libc::POLLIN)];
-        watched.extend(holder.iter().map(|s| (s.as_raw_fd(), libc::POLLIN)));
+        let line = |s: Option<&UnixStream>| (s.map_or(-1, |s| s.as_raw_fd()), libc::POLLIN);
+        let watched = [(pasta_ends.as_raw_fd(), libc::POLLIN), line(holder.as_ref()), line(keeper.as_ref().map(|k| &k.line))];
         let got = sys::poll(&watched, if holder.is_some() { -1 } else { 1000 })?;
         if got[0] != 0 {
             return Err(format!("pasta ended: {:?}", pasta.try_wait()));
         }
-        if holder.is_some() {
-            if got[1] != 0 {
-                holder = None;
+        if got[2] != 0 {
+            keeper = None;
+        }
+        if got[1] != 0 {
+            holder = None;
+        } else if holder.is_none() {
+            // One short try a second.
+            if let Ok((now, s)) = ask(uid, Some(Duration::from_millis(200))) {
+                if !sys::same(&now.net, &ns.net)? {
+                    return Err("the person has another network now".into());
+                }
+                holder = Some(s);
             }
-        } else if let Ok((now, s)) = ask(uid, Some(Duration::from_secs(5))) {
-            if inode(&now.net)? != inode(&ns.net)? {
-                return Err("the person has another network now".into());
-            }
-            holder = Some(s);
         }
     }
 }

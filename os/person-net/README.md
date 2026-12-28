@@ -20,12 +20,14 @@ mount namespace, so Podman takes it for its own namespace and makes none. **M**
 is inside H, and the person has their own number there again. An app is started
 through H and the network into M: it has no right over a network that H owns.
 
-No process lives in them. The holder keeps them open, sends the open files over
-its socket (`/run/user/UID/rouge-person-net/socket`), and leaves them with the
-person's service manager (its file descriptor store). A holder that ends and
-comes back takes them up again: the same network, so running apps and
-containers keep theirs. Whoever receives them checks that they are this
-person's and belong together.
+No process is needed to keep them. The holder has them open, sends the open
+files over its socket (`/run/user/UID/rouge-person-net/socket`), and leaves
+the four of them, and nothing else, with the person's service manager (its file
+descriptor store). A holder that ends and comes back takes them up again: the
+same network, so running apps and containers keep theirs. Whoever receives them
+checks that each is of its kind, that they are this person's and that they
+belong together. The sockets that names are asked on are made new at each start
+of the holder, in the network that was kept.
 
 No process of Podman's holds any of this: `podman system migrate` and the end
 of Podman's pause process leave the network as it is.
@@ -33,10 +35,19 @@ of Podman's pause process leave the network as it is.
 ## The helper
 
 Its unit keeps every socket of it off the loopback interface, which is the way
-to every address of this computer. At each start the program sends itself a
-datagram that way: only "not permitted" will do, and anything else is no
-network. The unit also keeps multicast and broadcast from leaving, which would
-come back to this computer's listeners.
+to every address of this computer. The unit also keeps multicast and
+`255.255.255.255` from leaving, which would come back to this computer's
+listeners. At each start the program tries both: only "not permitted" will do,
+or that there is no way there at all, and anything else is no network. A
+broadcast to one home network has an address like any other, and no rule stops
+it: it does not leave because `pasta` never asks the kernel to send one, and
+G35 looks that it stays so.
+
+While `pasta` opens the network, for a moment, a process of ours is inside it.
+
+The limits of this unit are against apps, not against the person: it runs as
+them, so a program of theirs outside every sandbox may do to it what the kernel
+lets one program of an account do to another.
 
 A packet inside may have 65520 bytes, the most that `pasta` takes. It hands on
 what is in a packet, not the packet, so the size inside says nothing about the
@@ -66,16 +77,19 @@ of its own (memory, tasks, open files), as it runs outside the person's slice.
 
 ## When something is missing
 
-- **No holder:** after 5 seconds an app starts with a network of its own with
-  nothing in it, and the journal says why. A call to Podman waits: its service
-  gives up after 30 seconds, and the manager starts it again while the call is
-  still there, until the holder answers.
+- **No holder, or one that does not answer:** after 5 seconds an app starts with
+  a network of its own with nothing in it, and the journal says why. A call to
+  Podman waits: its service gives up after 30 seconds, and the manager starts it
+  again while the call is still there, until the holder answers.
 - **The helper down:** no network for those seconds; then new connections work
   again in the same running app.
-- **The holder ends:** nothing changes for what runs. It is started again, and
-  takes up the same network.
+- **The holder ends:** what runs keeps its network. For the second until it is
+  back, a name fails at once and the program asks again.
+- **The holder is stopped by hand** (`systemctl --user stop`): its network is let
+  go. The next start makes a new one; what still runs in the old one has none.
 - **No subordinate IDs**, or the tools that give them refuse: the network is
-  there, containers are not, and the journal says so.
+  there, and the journal says so. A container that needs more than one ID may
+  fail.
 
 ## Not covered
 
@@ -83,11 +97,16 @@ of its own (memory, tasks, open files), as it runs outside the person's slice.
 - Multicast and broadcast: an app cannot search the home network (casting,
   finding a printer or a player by itself). What it is given by name or address
   it reaches.
-- A datagram that a program marks as not to be split is split on the line all
-  the same when it is over 1500 bytes, where a program outside gets an error at
-  once. It arrives where the pieces do, and is lost where they are dropped.
-- Where a line further on takes less than 1500 bytes, a datagram that is larger
-  than it takes is lost, as `pasta` drops pieces.
+- A datagram that is larger than the computer's own line takes (1500 bytes on
+  most, less on some VPNs) is split there, also when the program marks it as not
+  to be split; a program outside gets an error at once. It arrives where the
+  pieces do, and is lost where a network on the way drops them. `pasta` passes no
+  word back about the size that fits, so a program that looks for it finds none.
+- An upload over 1 Gbit/s swings: from 64 to 923 MiB/s with the largest packet,
+  while the processor is idle (measured on arm64, over no real line). The cause
+  is not known. A line of 1 Gbit/s is filled.
+- What answers on an address that is not this computer's own is reached, also
+  when a program here is behind it: a VPN's name server, say.
 - A UDP stream that runs while the computer's address changes (a call) goes on
   from the old address and gets nothing back until the program opens a new one.
 - `podman` typed outside any environment (a development image only, D413)

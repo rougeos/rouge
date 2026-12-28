@@ -2,13 +2,14 @@
 //! questions go on to the computer's resolver, from the computer's network,
 //! byte for byte. Nothing of a question is read.
 //!
-//! One loop. When the places are full, the question that has waited longest
-//! gives way, so that no number of slow ones keeps a new one out.
+//! Part of the holder's loop: nothing here waits. When the places are full, the
+//! question that has waited longest gives way, so that no number of slow ones
+//! keeps a new one out.
 
 use crate::sys::{self, Res};
 use std::io::{self, Read, Write};
-use std::net::{Shutdown, SocketAddr, TcpListener, TcpStream, UdpSocket};
-use std::os::fd::AsRawFd;
+use std::net::{Ipv4Addr, Shutdown, SocketAddr, SocketAddrV4, TcpListener, TcpStream, UdpSocket};
+use std::os::fd::{AsRawFd, RawFd};
 use std::time::{Duration, Instant};
 
 /// Where apps ask: the address their resolv.conf names.
@@ -16,7 +17,7 @@ pub const HERE: &str = "127.0.0.53:53";
 /// The computer's resolver, where a program outside asks it too, so that names
 /// it knows by itself (the hosts file, this computer's own, `.local`) are the
 /// same inside. Its second address, 127.0.0.54, only passes questions on.
-const THERE: &str = "127.0.0.53:53";
+pub const THERE: SocketAddrV4 = SocketAddrV4::new(Ipv4Addr::new(127, 0, 0, 53), 53);
 
 const UDP_PLACES: usize = 256;
 const TCP_PLACES: usize = 32;
@@ -83,7 +84,7 @@ struct Connection {
     until: Instant,
 }
 
-fn question(bytes: &[u8], asker: SocketAddr, to: SocketAddr) -> io::Result<Question> {
+fn question(bytes: &[u8], asker: SocketAddr, to: SocketAddrV4) -> io::Result<Question> {
     let to_resolver = UdpSocket::bind("127.0.0.1:0")?;
     to_resolver.connect(to)?;
     to_resolver.set_nonblocking(true)?;
@@ -91,95 +92,90 @@ fn question(bytes: &[u8], asker: SocketAddr, to: SocketAddr) -> io::Result<Quest
     Ok(Question { to_resolver, asker, until: Instant::now() + UDP_WAIT })
 }
 
-fn connection(asker: TcpStream, to: SocketAddr) -> io::Result<Connection> {
-    let resolver = TcpStream::connect_timeout(&to, Duration::from_secs(1))?;
+/// The way to the resolver may still be opening: until it is, reading and
+/// writing there say "not yet".
+fn connection(asker: TcpStream, to: SocketAddrV4) -> io::Result<Connection> {
     asker.set_nonblocking(true)?;
-    resolver.set_nonblocking(true)?;
+    let resolver = sys::connect_tcp(to)?;
     Ok(Connection { asker, resolver, up: Half::default(), down: Half::default(), until: Instant::now() + TCP_WAIT })
 }
 
-/// Answers on the two sockets for as long as the process lives.
-pub fn serve(inside: UdpSocket, listener: TcpListener) -> Res<()> {
-    serve_to(inside, listener, THERE.parse().expect("an address"))
+/// Adds one that has its socket; when all places are taken, the oldest goes.
+fn place<T>(places: &mut Vec<T>, most: usize, new: io::Result<T>) {
+    if let Ok(new) = new {
+        if places.len() == most {
+            places.remove(0);
+        }
+        places.push(new);
+    }
 }
 
-fn serve_to(inside: UdpSocket, listener: TcpListener, to: SocketAddr) -> Res<()> {
-    inside.set_nonblocking(true).map_err(|e| format!("names: {e}"))?;
-    listener.set_nonblocking(true).map_err(|e| format!("names: {e}"))?;
-    // Both oldest first.
-    let mut questions: Vec<Question> = Vec::new();
-    let mut connections: Vec<Connection> = Vec::new();
-    let mut buffer = vec![0; 65535];
-    loop {
-        let mut watched = vec![(inside.as_raw_fd(), libc::POLLIN), (listener.as_raw_fd(), libc::POLLIN)];
-        watched.extend(questions.iter().map(|q| (q.to_resolver.as_raw_fd(), libc::POLLIN)));
-        for c in &connections {
+pub struct Names {
+    udp: UdpSocket,
+    tcp: TcpListener,
+    to: SocketAddrV4,
+    /// Both oldest first.
+    questions: Vec<Question>,
+    connections: Vec<Connection>,
+}
+
+impl Names {
+    pub fn new(udp: UdpSocket, tcp: TcpListener, to: SocketAddrV4) -> Res<Names> {
+        udp.set_nonblocking(true).and(tcp.set_nonblocking(true)).map_err(|e| format!("names: {e}"))?;
+        Ok(Names { udp, tcp, to, questions: Vec::new(), connections: Vec::new() })
+    }
+
+    /// Adds what is waited for, and says for how many milliseconds at most.
+    pub fn watch(&self, watched: &mut Vec<(RawFd, libc::c_short)>) -> i32 {
+        watched.extend([(self.udp.as_raw_fd(), libc::POLLIN), (self.tcp.as_raw_fd(), libc::POLLIN)]);
+        watched.extend(self.questions.iter().map(|q| (q.to_resolver.as_raw_fd(), libc::POLLIN)));
+        for c in &self.connections {
             let (up_in, up_out) = c.up.wants();
             let (down_in, down_out) = c.down.wants();
-            watched.push((c.asker.as_raw_fd(), up_in | down_out));
-            watched.push((c.resolver.as_raw_fd(), down_in | up_out));
-        }
-        // A file that nothing is waited for is left out, so that one whose
-        // other end is gone does not turn the loop.
-        for w in &mut watched {
-            if w.1 == 0 {
-                w.0 = -1;
+            for (file, events) in [(&c.asker, up_in | down_out), (&c.resolver, down_in | up_out)] {
+                // A file that nothing is waited for is left out, so that one
+                // whose other end is gone does not turn the loop.
+                watched.push((if events == 0 { -1 } else { file.as_raw_fd() }, events));
             }
         }
-        let now = Instant::now();
-        let next = questions.iter().map(|q| q.until).chain(connections.iter().map(|c| c.until)).min();
-        let wait = next.map_or(-1, |t| t.saturating_duration_since(now).as_millis() as i32 + 1);
-        let got = sys::poll(&watched, wait)?;
-        let now = Instant::now();
+        let next = self.questions.iter().map(|q| q.until).chain(self.connections.iter().map(|c| c.until)).min();
+        next.map_or(-1, |t| t.saturating_duration_since(Instant::now()).as_millis() as i32 + 1)
+    }
 
+    /// Does what can be done, by what `watch` had added.
+    pub fn turn(&mut self, got: &[libc::c_short]) {
+        let Names { udp, tcp, to, questions, connections } = self;
+        let now = Instant::now();
+        let mut buffer = [0; 65535];
         let mut at = 2;
         questions.retain(|q| {
             let ready = got[at] != 0;
             at += 1;
             if ready {
-                let mut answer = [0; 65535];
-                if let Ok(n) = q.to_resolver.recv(&mut answer) {
-                    let _ = inside.send_to(&answer[..n], q.asker);
+                if let Ok(n) = q.to_resolver.recv(&mut buffer) {
+                    let _ = udp.send_to(&buffer[..n], q.asker);
                 }
-                return false;
             }
-            q.until > now
+            !ready && q.until > now
         });
         connections.retain_mut(|c| {
             let ready = got[at] != 0 || got[at + 1] != 0;
             at += 2;
-            if ready {
-                let Connection { asker, resolver, up, down, .. } = c;
-                if up.pass(asker, resolver).is_err() || down.pass(resolver, asker).is_err() {
-                    return false;
-                }
-            }
-            c.until > now && !(c.down.ended && c.down.held.is_empty())
+            let Connection { asker, resolver, up, down, until } = c;
+            let broken = ready && (up.pass(asker, resolver).is_err() || down.pass(resolver, asker).is_err());
+            !broken && *until > now && !(down.ended && down.held.is_empty())
         });
 
         if got[0] != 0 {
             // As many as there are places for, then the others' turn.
             for _ in 0..UDP_PLACES {
-                let Ok((n, asker)) = inside.recv_from(&mut buffer) else { break };
-                if questions.len() == UDP_PLACES {
-                    questions.remove(0);
-                }
-                if let Ok(q) = question(&buffer[..n], asker, to) {
-                    questions.push(q);
-                }
+                let Ok((n, asker)) = udp.recv_from(&mut buffer) else { break };
+                place(questions, UDP_PLACES, question(&buffer[..n], asker, *to));
             }
         }
         if got[1] != 0 {
-            match listener.accept() {
-                Ok((asker, _)) => {
-                    if connections.len() == TCP_PLACES {
-                        connections.remove(0);
-                    }
-                    if let Ok(c) = connection(asker, to) {
-                        connections.push(c);
-                    }
-                }
-                Err(_) => std::thread::sleep(Duration::from_millis(100)),
+            if let Some((asker, _)) = sys::accepted(tcp.accept()) {
+                place(connections, TCP_PLACES, connection(asker, *to));
             }
         }
     }
@@ -188,58 +184,110 @@ fn serve_to(inside: UdpSocket, listener: TcpListener, to: SocketAddr) -> Res<()>
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::sync::atomic::{AtomicUsize, Ordering};
+    use std::sync::Arc;
 
-    /// A resolver that never answers names starting with `s`, and answers the
-    /// others with what was asked.
-    fn resolver() -> SocketAddr {
+    /// A resolver that never answers what starts with `s`, but counts it, and
+    /// answers the rest with what was asked. A `stuck` one neither takes a
+    /// connection nor refuses it: its queue is full.
+    fn resolver(stuck: bool) -> (SocketAddrV4, Arc<AtomicUsize>) {
         let udp = UdpSocket::bind("127.0.0.1:0").unwrap();
-        let at = udp.local_addr().unwrap();
+        let SocketAddr::V4(at) = udp.local_addr().unwrap() else { unreachable!() };
         let tcp = TcpListener::bind(at).unwrap();
+        let slow = Arc::new(AtomicUsize::new(0));
+        let seen = slow.clone();
         std::thread::spawn(move || {
             let mut b = [0; 512];
             while let Ok((n, from)) = udp.recv_from(&mut b) {
-                if b[0] != b's' {
+                if b[0] == b's' {
+                    seen.fetch_add(1, Ordering::SeqCst);
+                } else {
                     udp.send_to(&b[..n], from).unwrap();
                 }
             }
         });
+        if stuck {
+            unsafe { libc::listen(tcp.as_raw_fd(), 0) };
+            std::mem::forget([(); 4].map(|_| sys::connect_tcp(at)));
+            std::thread::sleep(Duration::from_millis(200));
+            assert!(TcpStream::connect_timeout(&at.into(), Duration::from_millis(300)).is_err());
+            std::mem::forget(tcp);
+            return (at, slow);
+        }
         std::thread::spawn(move || {
             for s in tcp.incoming() {
                 let s = s.unwrap();
                 std::thread::spawn(move || io::copy(&mut &s, &mut &s));
             }
         });
+        (at, slow)
+    }
+
+    /// Names in a loop of their own; where they are asked.
+    fn names(to: SocketAddrV4) -> SocketAddr {
+        let udp = UdpSocket::bind("127.0.0.1:0").unwrap();
+        let at = udp.local_addr().unwrap();
+        let mut names = Names::new(udp, TcpListener::bind(at).unwrap(), to).unwrap();
+        std::thread::spawn(move || loop {
+            let mut watched = Vec::new();
+            let wait = names.watch(&mut watched);
+            names.turn(&sys::poll(&watched, wait).unwrap());
+        });
         at
     }
 
-    #[test]
-    fn slow_questions_keep_no_new_one_out_and_a_connection_ends() {
-        let to = resolver();
-        let udp = UdpSocket::bind("127.0.0.1:0").unwrap();
-        let tcp = TcpListener::bind(udp.local_addr().unwrap()).unwrap();
-        let at = udp.local_addr().unwrap();
-        std::thread::spawn(move || serve_to(udp, tcp, to));
+    /// How long a question over UDP takes that is answered at once.
+    fn quick(at: SocketAddr) -> Duration {
         let ask = UdpSocket::bind("127.0.0.1:0").unwrap();
         ask.set_read_timeout(Some(Duration::from_secs(3))).unwrap();
-        for _ in 0..UDP_PLACES + 10 {
-            ask.send_to(b"slow", at).unwrap();
-        }
-        std::thread::sleep(Duration::from_millis(300));
+        let began = Instant::now();
         ask.send_to(b"quick", at).unwrap();
         let mut b = [0; 512];
         let n = ask.recv(&mut b).unwrap();
         assert_eq!(&b[..n], b"quick");
+        began.elapsed()
+    }
 
-        let mut s = TcpStream::connect(at).unwrap();
-        s.set_read_timeout(Some(TCP_WAIT + Duration::from_secs(5))).unwrap();
-        s.write_all(b"over tcp").unwrap();
-        s.read_exact(&mut b[..8]).unwrap();
-        assert_eq!(&b[..8], b"over tcp");
-        // Kept busy, it still ends when its time is over.
-        let began = Instant::now();
-        while s.write_all(b"x").is_ok() && s.read_exact(&mut b[..1]).is_ok() {
-            std::thread::sleep(Duration::from_millis(500));
+    #[test]
+    fn with_every_place_taken_a_new_question_is_answered() {
+        let (to, slow) = resolver(false);
+        let at = names(to);
+        let ask = UdpSocket::bind("127.0.0.1:0").unwrap();
+        // One after the other, each seen by the resolver: so all have a place.
+        for n in 1..=UDP_PLACES + 10 {
+            ask.send_to(b"slow", at).unwrap();
+            while slow.load(Ordering::SeqCst) < n {
+                std::thread::yield_now();
+            }
         }
+        quick(at);
+    }
+
+    #[test]
+    fn a_connection_lives_until_its_time_is_over_and_no_longer() {
+        let mut s = TcpStream::connect(names(resolver(false).0)).unwrap();
+        s.set_read_timeout(Some(TCP_WAIT + Duration::from_secs(5))).unwrap();
+        let began = Instant::now();
+        let mut last = began.elapsed();
+        while s.write_all(b"x").is_ok() && s.read_exact(&mut [0]).is_ok() {
+            last = began.elapsed();
+            std::thread::sleep(Duration::from_millis(200));
+        }
+        assert!(last >= TCP_WAIT - Duration::from_secs(1), "answered until {last:?}");
         assert!(began.elapsed() <= TCP_WAIT + Duration::from_secs(2));
+    }
+
+    #[test]
+    fn a_resolver_that_takes_no_connection_holds_up_no_other_name() {
+        let at = names(resolver(true).0);
+        let askers = [(); 5].map(|_| TcpStream::connect(at).unwrap());
+        // And some that are gone again before they are taken.
+        for _ in 0..5 {
+            drop(TcpStream::connect(at).unwrap());
+        }
+        for _ in 0..10 {
+            assert!(quick(at) < Duration::from_millis(100));
+        }
+        drop(askers);
     }
 }

@@ -107,11 +107,19 @@ def start(user, unit, words, rights="--share=network"):
 
 
 def lines(path):
+    """What a probe left running has said. A last line without its end is still
+    being written; anything else that is no JSON is a fault."""
     try:
         with open(path) as f:
-            return [json.loads(x) for x in f.read().splitlines() if x.startswith(("[", '"'))]
-    except (OSError, ValueError):
+            whole = f.read().rpartition("\n")[0]
+    except FileNotFoundError:
         return []
+    return [json.loads(x) for x in whole.splitlines() if x.startswith(("[", '"'))]
+
+
+def since(path, began):
+    """The states of the connections that a probe tried after BEGAN."""
+    return [x[1] for x in lines(path) if isinstance(x[0], float) and x[0] > began]
 
 
 def stop(user, unit):
@@ -240,17 +248,34 @@ while True:
 """)
     sh(f"systemd-run --quiet --collect --unit=g35-listen -- /usr/bin/python3 -I {RUN}/listen.py")
     wait(lambda: os.path.exists(heard), 10)
-    # It does write down what comes: else its silence would say nothing.
-    sh(f"/usr/bin/python3 -I -c \"import socket; socket.socket(socket.AF_INET, socket.SOCK_DGRAM).sendto(b'control', ('127.0.0.1', {HERE_PORT}))\"")
-    control = lambda: os.path.exists(heard) and open(heard).read().split() == ["control"]
-    check("the computer's listener to datagrams hears", wait(control, 10))
+    # It does write down what comes, in each way that is tried from inside: else
+    # its silence would say nothing.
+    ways = ["127.0.0.1", HERE4, "::1", HERE6, *GROUPS]
+    with open(f"{RUN}/control.py", "w") as f:
+        f.write(f"""
+import socket
+for to in {ways}:
+    s = socket.socket(socket.AF_INET6 if ":" in to else socket.AF_INET, socket.SOCK_DGRAM)
+    s.setsockopt(socket.SOL_SOCKET, socket.SO_BROADCAST, 1)
+    if to in {GROUPS}:
+        s.setsockopt(socket.SOL_SOCKET, socket.SO_BINDTODEVICE, b"g35w")
+    s.sendto(to.encode(), (to, {HERE_PORT}))
+""")
+    sh(f"/usr/bin/python3 -I {RUN}/control.py")
+    wanted = sorted(set(ways) - {"203.0.113.255"})
+    control = lambda: sorted(open(heard).read().split()) == wanted
+    check("the computer's listener to datagrams hears each way", wait(control, 10), open(heard).read().split())
     open(heard, "w").close()
     return heard
 
 
-def nothing_here(label, said, heard):
-    """Judges what `shoot` said and what the computer's listener heard."""
+def nothing_here(label, said, heard, families=(4, 6)):
+    """Judges what `shoot` said and what the computer's listener heard. Each
+    datagram to many has to have left the app, or silence says nothing."""
     time.sleep(2)
+    kept = {t: v.get("udp") for t, v in (said or {}).items()
+            if t in GROUPS and (6 if ":" in t else 4) in families and v.get("udp") != "sent"}
+    check(f"{label}: its datagrams to many were sent", said and not kept, kept)
     with open(heard) as f:
         got = f.read().split()
     check(f"{label}: no datagram reaches a listener on the computer", said and not got, got)
@@ -260,7 +285,8 @@ def nothing_here(label, said, heard):
 
 
 def targets():
-    return [a for a in addresses() if a not in ("127.0.0.1", "::1")]
+    """This computer's addresses, and the two that stand for the way out."""
+    return [a for a in addresses() if a not in ("127.0.0.1", "::1")] + ["192.0.0.1", "fe80::2%eth0"]
 
 
 def setup():
@@ -332,16 +358,15 @@ def look():
         whole.update(block)
     check("the transfer is whole and unchanged, the network gone for a while in its middle",
           wait(lambda: ["whole", BIG, whole.hexdigest()] in lines(out), 60), [x for x in lines(out) if x[0] == "whole"])
-    sh("ip link set g35w down")
+    check("the network is taken away", sh("ip link set g35w down")[0] == 0)
     went = time.time()
-    time.sleep(3)
-    check("with the network gone the app reaches nothing",
-          not [x for x in lines(out) if isinstance(x[0], float) and x[0] > went + 1 and x[1] == "ok"])
+    check("with the network gone the app tries", wait(lambda: len(since(out, went + 1)) >= 2, 20), lines(out)[-6:])
+    check("and reaches nothing", "ok" not in since(out, went + 1), lines(out)[-6:])
     sh(f"ip addr del {HERE4}/24 dev g35w; ip addr add 198.51.100.3/24 dev g35w")
     routes()
     back = time.time()
     check("with the computer's address changed the same app reaches outside again",
-          wait(lambda: [x for x in lines(out) if isinstance(x[0], float) and x[0] > back and x[1] == "ok"], 30),
+          wait(lambda: "ok" in since(out, back), 30),
           lines(out)[-6:])
     stop(A, "g35-across")
     sh(f"ip addr del 198.51.100.3/24 dev g35w; ip addr add {HERE4}/24 dev g35w")
@@ -353,20 +378,23 @@ def look():
         size = probe(A, f"large {address} {FAR_PORT} 9000")[0]
         check(f"a datagram larger than a packet on the line goes there and back ({address})", size == 9000, size)
 
-    # Nothing of this computer, on any address.
+    # Nothing of this computer, on any address, a second interface's included.
+    sh("ip link add g35y type dummy; ip addr add 192.0.2.7/24 dev g35y; ip link set g35y up")
     server = (f"import socket,time; l=[socket.create_server(('0.0.0.0',{HERE_PORT})), "
               f"socket.create_server(('::',{HERE_PORT}),family=socket.AF_INET6)]; "
               f"a=socket.socket(socket.AF_UNIX); a.bind('\\\\0g35-computer'); a.listen(); time.sleep(3600)")
     sh(f"systemd-run --quiet --unit=g35-here -- /usr/bin/python3 -I -c \"{server}\"")
-    check("the computer's own server runs", wait(lambda: sh(f"ss -Hltn 'sport = :{HERE_PORT}' | grep -q .")[0] == 0, 10))
-    got = {a: reaches(A, a, HERE_PORT)[0] for a in addresses() + ["10.0.2.2", "127.0.0.1", "::1"]}
-    check("no address of this computer reaches it", got and "ok" not in got.values(), got)
-    check("its abstract sockets are not seen", "@g35-computer" not in said.get("unix", []) and
-          "@g35-computer" not in (probe(A, "look")[0] or {}).get("unix", []))
+    check("the computer's own server runs, on both families and in the abstract",
+          wait(lambda: sh(f"ss -Hltn 'sport = :{HERE_PORT}' | wc -l")[1] == "2" and "@g35-computer" in open("/proc/net/unix").read(), 10))
+    got = {a: reaches(A, a, HERE_PORT)[0] for a in addresses() + ["10.0.2.2", "192.0.0.1", "fe80::2%eth0"]}
+    check("no address of this computer reaches it", "192.0.2.7" in got and "ok" not in got.values(), got)
+    sh("ip link del g35y")
+    seen = probe(A, "look")[0] or {}
+    check("its abstract sockets are not seen", seen and "@g35-computer" not in seen["unix"], seen.get("unix"))
 
     # Nor by datagrams, alone or to many at once, nor by an echo.
-    fact("what an app can ping outside", probe(A, f"ping {FAR4}")[0])
-    check("an app pings outside", probe(A, f"ping {FAR4}")[0] == "here")
+    got = [probe(A, f"ping {far}")[0] for far in (FAR4, FAR6)]
+    check("an app pings outside, over IPv4 and IPv6", got == ["here", "here"], got)
     heard = listener()
     said = probe(A, f"shoot {HERE_PORT} {' '.join(targets() + list(GROUPS))}", timeout=300)[0]
     nothing_here("an app", said, heard)
@@ -387,7 +415,7 @@ def look():
         check(f"the name {name} is answered inside", said == [FAR4], f"{said} {o[-200:]}")
 
     # A name that only a resolver outside knows: the answer has gone through
-    # the forwarder. Again after the process that forwards was ended.
+    # the forwarder. Again after the holder, which forwards, was ended.
     os.makedirs("/run/systemd/resolved.conf.d", exist_ok=True)
     with open("/run/systemd/resolved.conf.d/g35.conf", "w") as f:
         f.write(f"[Resolve]\nDNS={FAR4}\nDomains=~g35dns.example\nDNSSEC=no\n")
@@ -399,14 +427,13 @@ def look():
             check(f"{label}: the forwarder answers over {over.upper()}", said == NAMED, said)
 
     asked("names")
-    main = unit(A, "MainPID")
-    before = children(main)
-    check("the holder has one process, which answers names", len(before) == 1, before)
-    sh(f"kill -KILL {before[0] if before else 0}")
-    check("that process is ended and another runs",
-          wait(lambda: len(children(main)) == 1 and children(main) != before, 20), f"{before} {children(main)}")
+    before, was = unit(A, "MainPID"), net(A)
+    sh(f"kill -KILL {before}")
+    check("the holder, which answers names, is ended and another runs",
+          wait(lambda: holder_up(A) and unit(A, "MainPID") not in (before, "0"), 20), f"{before} {unit(A, 'MainPID')}")
+    check("it has the same network, and no process beside its own",
+          net(A) == was and not children(unit(A, "MainPID")), f"{was} {net(A)} {children(unit(A, 'MainPID'))}")
     asked("after it was ended")
-    check("the holder itself went on", unit(A, "MainPID") == main)
 
     # No right over the network, from the app and from the children it asks for.
     # The network has to be the person's, or a refusal proves nothing.
@@ -415,6 +442,10 @@ def look():
     check("an app changes nothing of the person's network",
           inside == ["eth0", "lo"] and said == {"address": "EPERM", "route": "EPERM", "rule": "EPERM"},
           f"{inside} {said or o[-300:]}")
+    nested = sh(f"{person(A)} /usr/libexec/rouge-person-net/enter unshare --user --map-root-user "
+                f"python3 -I {data(A)}/probe.py change")[1]
+    check("nor does a program there in a user namespace of its own, where it is root",
+          nested.splitlines()[-1:] == ['{"address": "EPERM", "route": "EPERM", "rule": "EPERM"}'], nested[-300:])
     for label, flags in (("expose-pids", 32), ("share-pids", 128), ("sandbox", 4)):
         said, _, o = probe(A, f"spawned {flags}", timeout=60)
         said = said or {}
@@ -434,7 +465,7 @@ def journal_has(text):
 
 def broken():
     # The helper ended and started again, under an app that runs.
-    out = start(A, "g35-watch", f"watch {FAR4} {FAR_PORT} 25")
+    out = start(A, "g35-watch", f"watch {FAR4} {FAR_PORT} 60")
     check("a running app reaches outside", wait(lambda: [x for x in lines(out) if x[1] == "ok"], 30))
     main = lambda: sh(f"systemctl show -P MainPID {helper(A)}")[1]
     first = main()
@@ -442,7 +473,12 @@ def broken():
     killed = time.time()
     check("the helper was ended and started again", wait(lambda: main() not in (first, "0"), 20), f"{first} {main()}")
     check("after the helper was ended, the same app reaches outside again",
-          wait(lambda: [x for x in lines(out) if x[1] == "ok" and x[0] > killed + 2], 20), lines(out)[-6:])
+          wait(lambda: "ok" in since(out, killed + 2), 20), lines(out)[-6:])
+    first = main()
+    check("pasta alone is ended", sh(f"pkill -KILL -P {first} pasta")[0] == 0)
+    killed = time.time()
+    check("the helper sees it and is started again", wait(lambda: main() not in (first, "0"), 20), f"{first} {main()}")
+    check("and the same app reaches outside again", wait(lambda: "ok" in since(out, killed + 2), 20), lines(out)[-6:])
     stop(A, "g35-watch")
 
     # The computer's rules flushed: still nothing of the computer.
@@ -453,28 +489,67 @@ def broken():
     # A helper that is not kept off the computer gives no network at all.
     drop = "/run/systemd/system/rouge-apps-net@.service.d"
     os.makedirs(drop, exist_ok=True)
-    with open(f"{drop}/g35.conf", "w") as f:
-        f.write("[Service]\nRestrictNetworkInterfaces=\n")
-    sh(f"systemctl daemon-reload; systemctl restart {helper(A)}")
-    time.sleep(4)
-    check("a helper without its restriction says so", journal_has("not kept off the computer's own addresses"))
-    check("and an app then has no network, not an open one",
-          reaches(A, HERE4, HERE_PORT)[0] != "ok" and reaches(A, FAR4, FAR_PORT)[0] != "ok")
+    for setting, way in (("RestrictNetworkInterfaces", "127.0.0.1"), ("IPAddressDeny", "224.0.0.251")):
+        with open(f"{drop}/g35.conf", "w") as f:
+            f.write(f"[Service]\n{setting}=\n")
+        sh(f"systemctl daemon-reload; systemctl restart {helper(A)}")
+        check(f"a helper without {setting} says so",
+              wait(lambda: journal_has(f"not kept off the computer's own programs ({way}:9)"), 15))
+        check(f"and an app then has no network, not an open one ({setting})",
+              reaches(A, HERE4, HERE_PORT)[0] != "ok" and reaches(A, FAR4, FAR_PORT)[0] != "ok")
     shutil.rmtree(drop)
     sh(f"systemctl daemon-reload; systemctl restart {helper(A)}")
     check("with it back the network is back", wait(lambda: reaches(A, FAR4, FAR_PORT)[0] == "ok", 30))
 
-    # No holder: no network, and a line.
-    sh(f"{person(A)} systemctl --user stop rouge-person-net.socket rouge-person-net.service")
-    check("the holder is stopped", not holder_up(A), unit(A, "ActiveState"))
+    # A holder that does not answer, and none: no network, a line, and a start
+    # that waits its 5 seconds and no longer.
     began = time.time()
-    said, rc, o = probe(A, "look")
-    check("with no holder an app starts with no network", (said or {}).get("interfaces") == ["lo"],
-          f"rc={rc} {said} {o[-200:]}")
-    fact("seconds a start waits for a holder", round(time.time() - began, 1))
-    check("and the journal says why", journal_has("an app starts with no network"))
-    sh(f"{person(A)} systemctl --user start rouge-person-net.socket rouge-person-net.service")
-    check("with the holder back the network is back", wait(lambda: reaches(A, FAR4, FAR_PORT)[0] == "ok", 30))
+    probe(A, "look")
+    usual = time.time() - began
+
+    def alone(label, why):
+        began = time.time()
+        said, rc, o = probe(A, "look")
+        took = time.time() - began - usual
+        check(f"{label} an app starts with no network", (said or {}).get("interfaces") == ["lo"], f"rc={rc} {said} {o[-200:]}")
+        check(f"{label} its start waits no longer than it should", took < 8, f"{took:.1f} s more than the usual {usual:.1f}")
+        check(f"{label} the journal says why", journal_has(f"an app starts with no network: {why}"))
+
+    was, first = net(A), main()
+    sh(f"{person(A)} systemctl --user kill -s STOP rouge-person-net.service")
+    alone("with a holder that is stopped", "the holder does not answer")
+    sh(f"{person(A)} systemctl --user kill -s CONT rouge-person-net.service")
+    check("when it goes on the network is as it was", net(A) == was and main() == first and reaches(A, FAR4, FAR_PORT)[0] == "ok")
+    units = "rouge-person-net.socket rouge-person-net.service"
+    sh(f"{person(A)} systemctl --user mask --runtime --now {units}")
+    check("the holder is stopped", not holder_up(A), unit(A, "ActiveState"))
+    alone("with no holder", "/run/user")
+
+    # Podman's service waits for the holder, and is not run outside meanwhile.
+    call = subprocess.Popen(["bash", "-c", f"{person(A)} timeout 90 podman --remote info --format '{{{{.Host.Security.Rootless}}}}'"],
+                            stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+    serving = lambda: sh(f"for p in $(pgrep -u {uid(A)} -f 'system service'); do readlink /proc/$p/exe; done")[1]
+    came = wait(lambda: "rouge-person-net" in serving(), 40)
+    time.sleep(3)
+    check("with no holder a call to Podman waits: our program is there, and no Podman",
+          came and call.poll() is None and "podman" not in serving(), serving())
+    first = main()
+    sh(f"{person(A)} systemctl --user unmask --runtime {units}; {person(A)} systemctl --user start {units}")
+    check("with a holder again there is a new network", wait(lambda: holder_up(A), 20) and net(A) not in ("", was), f"{was} {net(A)}")
+    check("the helper that ran takes it up", wait(lambda: main() not in (first, "0"), 20)
+          and wait(lambda: reaches(A, FAR4, FAR_PORT)[0] == "ok", 30))
+    try:
+        answer = call.communicate(timeout=90)[0]
+    except subprocess.TimeoutExpired:
+        answer = "no answer"
+    check("and the call to Podman is answered", answer.strip().endswith("true"), answer[-300:])
+
+    # No subordinate numbers: the network all the same.
+    sh(f"mv /etc/subuid {RUN}/subuid; {person(B)} systemctl --user stop {units}; {person(B)} systemctl --user start {units}")
+    check("a person without subordinate numbers has a network",
+          wait(lambda: holder_up(B) and reaches(B, FAR4, FAR_PORT)[0] == "ok", 40) and journal_has("no subordinate IDs from /etc/subuid"))
+    sh(f"mv {RUN}/subuid /etc/subuid; {person(B)} systemctl --user stop {units}; {person(B)} systemctl --user start {units}")
+    check("and with them again too", wait(lambda: holder_up(B) and reaches(B, FAR4, FAR_PORT)[0] == "ok", 40))
 
     # The launcher's file: only its absence leaves a start as it was.
     for name, make, starts in (("absent", None, True), ("empty", "> f", False), ("a relative path", "echo enter > f", False),
@@ -515,6 +590,7 @@ def containers():
     def remote(words, timeout=120):
         return managed(A, f"/usr/bin/podman --remote {words}", timeout)
 
+    fact("Podman", managed(A, "/usr/bin/podman --version")[1])
     out = start(A, "g35-app", f"serve {APP_PORT} 127.0.0.1")
     out_all = start(A, "g35-app-all", f"serve {APP_PORT + 10} 0.0.0.0")
     check("two apps listen", wait(lambda: "listening" in lines(out) and "listening" in lines(out_all), 30))
@@ -524,6 +600,11 @@ def containers():
             check("a network is made", rc == 0, o[-200:])
         rc, o = remote(f"run -d --name g35box {network} -p {BOX_PORT}:{BOX_PORT} {box} -m http.server {BOX_PORT}", 300)
         check(f"{label}: a container starts", rc == 0, o[-300:])
+        # Podman gives the thread that makes a container's network mounts of its
+        # own; versions before 6.2 use it again for other work, which then fails.
+        pid = sh(f"{person(A)} systemctl --user show -P MainPID podman.service")[1]
+        views = sh(f"for t in /proc/{pid}/task/*; do readlink $t/ns/mnt; done | sort | uniq -c")[1].splitlines()
+        check(f"{label}: no thread of Podman's service is left with other mounts", len(views) == 1, views)
         check(f"{label}: an app of the person reaches what it publishes",
               wait(lambda: reaches(A, "127.0.0.1", BOX_PORT)[0] == "ok", 30))
         check(f"{label}: the computer and the other person do not",
@@ -537,8 +618,12 @@ def containers():
         check(f"{label}: the container reaches an app that listens on localhost", "reached" in o, o[-300:])
         rc, o = remote(f"exec g35box /usr/bin/python3 -I /tmp/reach.py host.containers.internal {APP_PORT + 10}")
         check(f"{label}: and by name one that listens on every address", "reached" in o, o[-300:])
+        rc, o = remote(f"exec g35box /usr/bin/python3 -I /tmp/reach.py {FAR4} {FAR_PORT}")
+        check(f"{label}: and outside", "reached" in o, o[-300:])
         shutil.copy(f"{RUN}/person-net-probe.py", f"{root}/tmp/probe.py")
         os.chmod(f"{root}/tmp/probe.py", 0o644)
+        rc, o = remote(f"exec g35box /usr/bin/python3 -I /tmp/probe.py ping {FAR4}")
+        check(f"{label}: and it pings outside", o.splitlines()[-1:] == ['"here"'], o[-300:])
         heard = listener()
         rc, o = remote(f"exec g35box /usr/bin/python3 -I /tmp/probe.py shoot {HERE_PORT} "
                        f"{' '.join(targets() + list(GROUPS))}", 300)
@@ -547,7 +632,7 @@ def containers():
         except (ValueError, IndexError):
             said = None
         check(f"{label}: the look from inside the container ran", said, o[-300:])
-        nothing_here(f"{label}, the container", said, heard)
+        nothing_here(f"{label}, the container", said, heard, families=(4,))
         if not network:
             remote("rm -f -t 1 g35box")
 
@@ -562,7 +647,7 @@ def containers():
           wait(lambda: holder_up(A) and unit(A, "MainPID") not in (main, "0"), 30), f"{main} {unit(A, 'MainPID')}")
     check("it has the same network", net(A) == was, f"{was} {net(A)}")
     check("the app that ran still reaches outside",
-          wait(lambda: [x for x in lines(watched) if x[1] == "ok" and x[0] > ended + 2], 20), lines(watched)[-6:])
+          wait(lambda: "ok" in since(watched, ended + 2), 20), lines(watched)[-6:])
     check("a new app reaches the container and the app", reaches(A, "127.0.0.1", BOX_PORT)[0] == "ok"
           and reaches(A, "127.0.0.1", APP_PORT)[0] == "ok")
     rc, o = remote(f"exec g35box /usr/bin/python3 -I /tmp/reach.py 169.254.1.3 {APP_PORT}")
@@ -570,14 +655,16 @@ def containers():
     check("the helper went on as it was", sh(f"systemctl show -P MainPID {helper(A)}")[1] == helped)
     stop(A, "g35-watch")
     remote("rm -f -t 1 g35box")
-    # What may happen to Podman takes no network away from the apps.
+    # What may happen to Podman takes no network away from the apps. Typed
+    # outside, it leaves a pause process of its own, which its migrate ends.
+    pause = lambda: sh(f"pgrep -u {uid(A)} -f 'podman pause|catatonit -P'")[1]
+    rc, o = managed(A, "/usr/bin/podman ps", 180)
+    check("Podman typed outside leaves its pause process", rc == 0 and pause(), o[-300:])
     rc, o = managed(A, "/usr/bin/podman system migrate", 180)
-    fact("podman system migrate", f"{rc} {o[-200:]}")
-    sh(f"pkill -u {uid(A)} -f 'podman pause'; pkill -u {uid(A)} -x catatonit")
-    check("Podman's pause process is gone", wait(lambda: sh(f"pgrep -u {uid(A)} -f 'podman pause' || "
-                                                           f"pgrep -u {uid(A)} -x catatonit")[0] != 0, 10))
-    check("after a migrate and the end of Podman's pause process an app has its network",
-          reaches(A, FAR4, FAR_PORT)[0] == "ok" and active(helper(A)))
+    check("Podman's migrate ends well, and the pause process with it", rc == 0 and wait(lambda: not pause(), 10), f"{rc} {o[-200:]} {pause()}")
+    check("after them an app has its network", reaches(A, FAR4, FAR_PORT)[0] == "ok" and active(helper(A)))
+    rc, o = remote(f"run --rm {box} /tmp/reach.py {FAR4} {FAR_PORT}", 300)
+    check("and Podman's service runs another container, which reaches outside", rc == 0 and "reached" in o, o[-300:])
     stop(A, "g35-app")
     stop(A, "g35-app-all")
 

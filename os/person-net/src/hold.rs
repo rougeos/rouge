@@ -9,27 +9,17 @@
 //! No process lives in any of them: the holder keeps them open, gives them to
 //! whoever asks on its socket, and leaves them with the person's service
 //! manager (the file descriptor store), so that a holder that ends and comes
-//! back has the same network. Beside it, one child answers names.
+//! back has the same network. In the same loop it answers names.
 
-use crate::names;
-use crate::sys::{self, ok, Namespaces, Res};
+use crate::names::{self, Names};
+use crate::sys::{self, hear, ok, say, Child, Namespaces, Res};
+use std::collections::HashMap;
 use std::fs::File;
-use std::io::{Read, Write};
 use std::net::{TcpListener, UdpSocket};
 use std::os::fd::{AsRawFd, FromRawFd, OwnedFd, RawFd};
 use std::os::linux::net::SocketAddrExt;
 use std::os::unix::net::{SocketAddr, UnixDatagram, UnixListener, UnixStream};
 use std::process::Command;
-use std::time::Duration;
-
-/// Everything that is kept, by the names it has in the store.
-const KEPT: [&str; 6] = ["user", "net", "mounts", "inner", "udp", "tcp"];
-
-struct Kept {
-    namespaces: Namespaces,
-    udp: UdpSocket,
-    tcp: TcpListener,
-}
 
 /// The ranges that /etc/subuid or /etc/subgid gives this account, as lines of
 /// a map (inside, outside, count), with the account itself as 0.
@@ -88,27 +78,17 @@ fn write_maps(pid: i32, uid: u32, gid: u32) -> Res<()> {
     Ok(())
 }
 
-fn say(to: &mut UnixStream, bytes: &[u8]) -> Res<()> {
-    to.write_all(bytes).map_err(|e| format!("to the other process: {e}"))
-}
-
-fn hear<const N: usize>(from: &mut UnixStream) -> Res<[u8; N]> {
-    let mut b = [0; N];
-    from.read_exact(&mut b).map_err(|_| "the other process ended".to_string())?;
-    Ok(b)
-}
-
-fn wait_for_ever() -> ! {
-    loop {
-        unsafe { libc::pause() };
-    }
+/// Until the other process lets this one go, or has ended.
+fn stay(line: &mut UnixStream) -> Res<()> {
+    let _ = hear::<1>(line);
+    Ok(())
 }
 
 /// In a process of its own, which becomes H: makes the network, the mounts
 /// and M, and stays until the holder has opened them.
 fn in_h(main: &mut UnixStream, uid: u32, gid: u32) -> Res<()> {
     sys::unshare(libc::CLONE_NEWUSER)?;
-    sys::child();
+    sys::open_to_look();
     say(main, b"u")?;
     hear::<1>(main)?; // the maps are written
     sys::unshare(libc::CLONE_NEWNS | libc::CLONE_NEWNET)?;
@@ -119,36 +99,18 @@ fn in_h(main: &mut UnixStream, uid: u32, gid: u32) -> Res<()> {
     // A new network lets nobody ping. The person's own group may, as on any
     // computer.
     std::fs::write("/proc/sys/net/ipv4/ping_group_range", "0 0").map_err(|e| format!("ping_group_range: {e}"))?;
-    let udp = UdpSocket::bind(names::HERE).map_err(|e| format!("names (UDP): {e}"))?;
-    let tcp = TcpListener::bind(names::HERE).map_err(|e| format!("names (TCP): {e}"))?;
-    sys::send_files(main.as_raw_fd(), b"s", &[udp.as_raw_fd(), tcp.as_raw_fd()])?;
-    drop((udp, tcp));
-
-    let (mut here, mut there) = UnixStream::pair().map_err(|e| format!("socketpair: {e}"))?;
-    let m = sys::fork()?;
-    if m == 0 {
-        drop(here);
-        let made = (|| -> Res<()> {
-            sys::unshare(libc::CLONE_NEWUSER)?;
-            sys::child();
-            let write = |file: &str, text: String| {
-                std::fs::write(format!("/proc/self/{file}"), text).map_err(|e| format!("{file}: {e}"))
-            };
-            write("setgroups", "deny".into())?;
-            write("uid_map", format!("{uid} 0 1"))?;
-            write("gid_map", format!("{gid} 0 1"))?;
-            say(&mut there, b"m")
-        })();
-        if let Err(e) = made {
-            sys::journal(3, &e);
-            std::process::exit(1);
+    let mut m = Child::new(|line| {
+        sys::unshare(libc::CLONE_NEWUSER)?;
+        sys::open_to_look();
+        for (file, text) in [("setgroups", "deny".into()), ("uid_map", format!("{uid} 0 1")), ("gid_map", format!("{gid} 0 1"))] {
+            std::fs::write(format!("/proc/self/{file}"), text).map_err(|e| format!("{file}: {e}"))?;
         }
-        wait_for_ever();
-    }
-    drop(there);
-    hear::<1>(&mut here)?;
-    say(main, &m.to_le_bytes())?;
-    wait_for_ever();
+        say(line, b"m")?;
+        stay(line)
+    })?;
+    hear::<1>(&mut m.line)?;
+    say(main, &m.pid.to_le_bytes())?;
+    stay(main)
 }
 
 /// Turns the loopback interface of this network on.
@@ -165,36 +127,31 @@ fn loopback_up() -> Res<()> {
     Ok(())
 }
 
-/// A new network.
-fn make(uid: u32, gid: u32) -> Res<Kept> {
-    let (mut here, mut there) = UnixStream::pair().map_err(|e| format!("socketpair: {e}"))?;
-    let h = sys::fork()?;
-    if h == 0 {
-        drop(here);
-        if let Err(e) = in_h(&mut there, uid, gid) {
-            sys::journal(3, &e);
-        }
-        std::process::exit(1);
-    }
-    drop(there);
-    let made = (|| -> Res<Kept> {
-        hear::<1>(&mut here)?;
-        write_maps(h, uid, gid)?;
-        say(&mut here, b"w")?;
-        let [udp, tcp] = sys::receive_files::<2>(here.as_raw_fd())?;
-        let m = i32::from_le_bytes(hear::<4>(&mut here)?);
-        let open = |pid: i32, ns: &str| File::open(format!("/proc/{pid}/ns/{ns}")).map_err(|e| format!("{ns}: {e}"));
-        Ok(Kept {
-            namespaces: Namespaces { user: open(h, "user")?, net: open(h, "net")?, mounts: open(h, "mnt")?, inner: open(m, "user")? },
-            udp: udp.into(),
-            tcp: tcp.into(),
-        })
-    })();
-    // Both processes end; what is open stays.
-    sys::kill_and_reap(h);
-    let kept = made?;
-    kept.namespaces.check(uid)?;
-    Ok(kept)
+/// A new network. Both processes end here; what is open stays.
+fn make(uid: u32, gid: u32) -> Res<Namespaces> {
+    let mut h = Child::new(|line| in_h(line, uid, gid))?;
+    hear::<1>(&mut h.line)?;
+    write_maps(h.pid, uid, gid)?;
+    say(&mut h.line, b"w")?;
+    let m = i32::from_le_bytes(hear::<4>(&mut h.line)?);
+    let open = |pid: i32, ns: &str| File::open(format!("/proc/{pid}/ns/{ns}")).map_err(|e| format!("{ns}: {e}"));
+    let ns = Namespaces { user: open(h.pid, "user")?, net: open(h.pid, "net")?, mounts: open(h.pid, "mnt")?, inner: open(m, "user")? };
+    ns.check(uid)?;
+    Ok(ns)
+}
+
+/// The two sockets inside the network on which names are asked for, made by a
+/// child that goes in for it.
+fn listeners(ns: &Namespaces) -> Res<(UdpSocket, TcpListener)> {
+    let child = Child::new(|line| {
+        sys::setns(&ns.user, libc::CLONE_NEWUSER)?;
+        sys::setns(&ns.net, libc::CLONE_NEWNET)?;
+        let udp = UdpSocket::bind(names::HERE).map_err(|e| format!("names (UDP): {e}"))?;
+        let tcp = TcpListener::bind(names::HERE).map_err(|e| format!("names (TCP): {e}"))?;
+        sys::send_files(line.as_raw_fd(), b"s", &[udp.as_raw_fd(), tcp.as_raw_fd()])
+    })?;
+    let [udp, tcp] = sys::receive_files(child.line.as_raw_fd())?;
+    Ok((udp.into(), tcp.into()))
 }
 
 /// The files that the service manager hands to this start, by name.
@@ -204,6 +161,7 @@ fn handed() -> Vec<(String, OwnedFd)> {
     let names = std::env::var("LISTEN_FDNAMES").unwrap_or_default();
     names
         .split(':')
+        .chain(std::iter::repeat(""))
         .zip(3..3 + count)
         .map(|(name, fd)| {
             unsafe { libc::fcntl(fd, libc::F_SETFD, libc::FD_CLOEXEC) };
@@ -225,48 +183,14 @@ fn notify(text: &str, files: &[RawFd]) -> Res<()> {
     sys::send_files(s.as_raw_fd(), text.as_bytes(), files)
 }
 
-/// What the manager kept from the holder before, if all of it is there.
-fn restore(uid: u32, files: &mut Vec<(String, OwnedFd)>) -> Option<Kept> {
-    let mut take = |name: &str| {
-        let at = files.iter().position(|(n, _)| n == name)?;
-        Some(files.swap_remove(at).1)
-    };
-    let [user, net, mounts, inner, udp, tcp] = KEPT.map(&mut take);
-    let kept = Kept {
-        namespaces: Namespaces { user: user?.into(), net: net?.into(), mounts: mounts?.into(), inner: inner?.into() },
-        udp: udp?.into(),
-        tcp: tcp?.into(),
-    };
-    match kept.namespaces.check(uid) {
-        Ok(()) => Some(kept),
-        Err(e) => {
-            sys::journal(3, &format!("what was kept is not taken: {e}"));
-            None
-        }
-    }
-}
-
-fn store(kept: &Kept) -> Res<()> {
-    let n = &kept.namespaces;
-    let files = [n.user.as_raw_fd(), n.net.as_raw_fd(), n.mounts.as_raw_fd(), n.inner.as_raw_fd(), kept.udp.as_raw_fd(), kept.tcp.as_raw_fd()];
-    for (name, file) in KEPT.iter().zip(files) {
-        notify(&format!("FDSTORE=1\nFDNAME={name}\nFDPOLL=0"), &[file])?;
-    }
-    Ok(())
-}
-
-/// Forks the process that answers names; its pidfd.
-fn answer(kept: &Kept) -> Res<(i32, OwnedFd)> {
-    let pid = sys::fork()?;
-    if pid == 0 {
-        sys::child();
-        let (Ok(udp), Ok(tcp)) = (kept.udp.try_clone(), kept.tcp.try_clone()) else { std::process::exit(1) };
-        if let Err(e) = names::serve(udp, tcp) {
-            sys::journal(3, &e);
-        }
-        std::process::exit(1);
-    }
-    Ok((pid, sys::pidfd(pid)?))
+/// What the manager kept from the holder before: the four, each once.
+fn restore(uid: u32, files: Vec<(String, OwnedFd)>) -> Res<Namespaces> {
+    let whole = files.len() == 4;
+    let mut files: HashMap<String, OwnedFd> = files.into_iter().collect();
+    let mut take = |name| files.remove(name).filter(|_| whole).map(File::from).ok_or("not the four namespaces, each once");
+    let ns = Namespaces { user: take("user")?, net: take("net")?, mounts: take("mounts")?, inner: take("inner")? };
+    ns.check(uid)?;
+    Ok(ns)
 }
 
 /// How many who asked stay connected, to learn that the holder has ended.
@@ -280,67 +204,55 @@ pub fn hold() -> Res<()> {
     let mut files = handed();
     let at = files.iter().position(|(n, _)| n == "listen").ok_or("no socket from the service manager")?;
     let listener = UnixListener::from(files.swap_remove(at).1);
-    let kept = match restore(uid, &mut files) {
-        Some(kept) => kept,
-        None => {
-            // What is left of an incomplete store is dropped first.
-            for name in KEPT {
+    listener.set_nonblocking(true).map_err(|e| format!("socket: {e}"))?;
+    let kept: Vec<String> = files.iter().map(|(n, _)| n.clone()).collect();
+    let ns = match restore(uid, files) {
+        Ok(ns) => ns,
+        Err(e) => {
+            if !kept.is_empty() {
+                sys::journal(3, &format!("what was kept is not taken: {e}"));
+            }
+            for name in kept {
                 notify(&format!("FDSTOREREMOVE=1\nFDNAME={name}"), &[])?;
             }
-            let kept = make(uid, gid)?;
-            store(&kept)?;
-            kept
+            let ns = make(uid, gid)?;
+            for (name, file) in [("user", &ns.user), ("net", &ns.net), ("mounts", &ns.mounts), ("inner", &ns.inner)] {
+                notify(&format!("FDSTORE=1\nFDNAME={name}\nFDPOLL=0"), &[file.as_raw_fd()])?;
+            }
+            ns
         }
     };
-    let n = &kept.namespaces;
-    let gives = [n.user.as_raw_fd(), n.net.as_raw_fd(), n.mounts.as_raw_fd(), n.inner.as_raw_fd()];
+    let gives = [&ns.user, &ns.net, &ns.mounts, &ns.inner].map(|f| f.as_raw_fd());
 
-    let mut names_child: Option<(i32, OwnedFd)> = None;
-    let mut wait = 1;
+    let mut names: Option<Names> = None;
     let mut staying: Vec<UnixStream> = Vec::new();
     notify("READY=1", &[])?;
     loop {
-        if names_child.is_none() {
-            match answer(&kept) {
-                Ok(child) => names_child = Some(child),
-                Err(e) => sys::journal(3, &format!("names are not answered, tried again: {e}")),
+        if names.is_none() {
+            // The network is given out all the same, and this tried again.
+            match listeners(&ns).and_then(|(udp, tcp)| Names::new(udp, tcp, names::THERE)) {
+                Ok(n) => names = Some(n),
+                Err(e) => sys::journal(3, &format!("names are not answered: {e}")),
             }
         }
         let mut watched = vec![(listener.as_raw_fd(), libc::POLLIN)];
-        watched.extend(names_child.iter().map(|(_, fd)| (fd.as_raw_fd(), libc::POLLIN)));
-        let first = watched.len();
         watched.extend(staying.iter().map(|s| (s.as_raw_fd(), libc::POLLIN)));
-        let timeout = if names_child.is_none() { wait * 1000 } else { -1 };
-        let got = sys::poll(&watched, timeout)?;
-        if names_child.is_none() {
-            wait = (wait * 2).min(60);
+        let first = watched.len();
+        let wait = names.as_ref().map_or(10_000, |n| n.watch(&mut watched));
+        let got = sys::poll(&watched, wait)?;
+        if let Some(n) = &mut names {
+            n.turn(&got[first..]);
         }
         // Who has closed, or says anything, is let go.
-        let mut at = first;
-        staying.retain(|_| {
-            at += 1;
-            got[at - 1] == 0
-        });
-        if let Some((pid, _)) = names_child.as_ref().filter(|_| got[1] != 0) {
-            unsafe { libc::waitpid(*pid, std::ptr::null_mut(), 0) };
-            sys::journal(3, "the process that answers names ended; starting it again");
-            names_child = None;
-            std::thread::sleep(Duration::from_secs(1));
-        }
+        let mut said = got[1..first].iter();
+        staying.retain(|_| said.next() == Some(&0));
         if got[0] != 0 {
-            match listener.accept() {
-                Ok((s, _)) => match sys::send_files(s.as_raw_fd(), b"1", &gives) {
-                    Ok(()) => {
-                        if staying.len() == STAYING {
-                            staying.remove(0);
-                        }
-                        staying.push(s);
-                    }
+            if let Some((s, _)) = sys::accepted(listener.accept()) {
+                match sys::send_files(s.as_raw_fd(), b"1", &gives) {
+                    // Those who stay are never put out for one who comes and goes.
+                    Ok(()) if staying.len() < STAYING => staying.push(s),
+                    Ok(()) => {}
                     Err(e) => sys::journal(4, &e),
-                },
-                Err(e) => {
-                    sys::journal(3, &format!("accept: {e}"));
-                    std::thread::sleep(Duration::from_secs(1));
                 }
             }
         }

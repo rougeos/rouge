@@ -1,10 +1,13 @@
 //! The few calls of the kernel's that std has no word for.
 
 use std::fs::File;
-use std::io;
+use std::io::{self, Read, Write};
+use std::net::{SocketAddrV4, TcpStream};
 use std::os::fd::{AsRawFd, FromRawFd, OwnedFd, RawFd};
+use std::os::unix::ffi::OsStrExt;
 use std::os::unix::fs::MetadataExt;
-use std::os::unix::net::UnixDatagram;
+use std::os::unix::net::{UnixDatagram, UnixStream};
+use std::path::Path;
 
 pub type Res<T> = Result<T, String>;
 
@@ -68,26 +71,102 @@ pub fn poll(files: &[(RawFd, libc::c_short)], ms: i32) -> Res<Vec<libc::c_short>
     }
 }
 
-/// Forks. The caller has one thread.
-pub fn fork() -> Res<i32> {
-    ok("fork", unsafe { libc::fork() } as i64).map(|p| p as i32)
+/// A child that does one piece of work and ends. It is ended and reaped, if it
+/// has not, when this is dropped.
+pub struct Child {
+    pub pid: i32,
+    /// The other end of the socket that the work is given.
+    pub line: UnixStream,
 }
 
-pub fn kill_and_reap(pid: i32) {
-    unsafe {
-        libc::kill(pid, libc::SIGKILL);
-        libc::waitpid(pid, std::ptr::null_mut(), 0);
+impl Child {
+    /// The caller has one thread.
+    pub fn new(work: impl FnOnce(&mut UnixStream) -> Res<()>) -> Res<Child> {
+        let (line, mut theirs) = UnixStream::pair().map_err(|e| format!("socketpair: {e}"))?;
+        let pid = ok("fork", unsafe { libc::fork() } as i64)? as i32;
+        if pid == 0 {
+            drop(line);
+            let done = work(&mut theirs);
+            if let Err(e) = &done {
+                journal(3, e);
+            }
+            std::process::exit(done.is_err() as i32);
+        }
+        Ok(Child { pid, line })
     }
 }
 
-/// A child dies with its parent, and stays one that its owner may look at
-/// (a change of user namespace would otherwise take that away, with the
-/// files of /proc/self). Called after the last such change.
-pub fn child() {
-    unsafe {
-        libc::prctl(libc::PR_SET_PDEATHSIG, libc::SIGKILL);
-        libc::prctl(libc::PR_SET_DUMPABLE, 1);
+impl Drop for Child {
+    fn drop(&mut self) {
+        unsafe {
+            libc::kill(self.pid, libc::SIGKILL);
+            libc::waitpid(self.pid, std::ptr::null_mut(), 0);
+        }
     }
+}
+
+pub fn say(to: &mut UnixStream, bytes: &[u8]) -> Res<()> {
+    to.write_all(bytes).map_err(|e| format!("to the other process: {e}"))
+}
+
+pub fn hear<const N: usize>(from: &mut UnixStream) -> Res<[u8; N]> {
+    let mut b = [0; N];
+    from.read_exact(&mut b).map_err(|_| "the other process ended".to_string())?;
+    Ok(b)
+}
+
+/// Lets the other processes of this account look into this one (the files of
+/// /proc/PID), which a change of user namespace takes away.
+pub fn open_to_look() {
+    unsafe { libc::prctl(libc::PR_SET_DUMPABLE, 1) };
+}
+
+/// A stream socket on its way to `address`. Nothing waits for it to arrive.
+fn connecting<A>(family: libc::c_int, address: &A) -> io::Result<OwnedFd> {
+    unsafe {
+        let fd = libc::socket(family, libc::SOCK_STREAM | libc::SOCK_NONBLOCK | libc::SOCK_CLOEXEC, 0);
+        if fd < 0 {
+            return Err(io::Error::last_os_error());
+        }
+        let fd = OwnedFd::from_raw_fd(fd);
+        if libc::connect(fd.as_raw_fd(), (address as *const A).cast(), std::mem::size_of::<A>() as _) < 0 {
+            let e = io::Error::last_os_error();
+            if e.raw_os_error() != Some(libc::EINPROGRESS) {
+                return Err(e);
+            }
+        }
+        Ok(fd)
+    }
+}
+
+pub fn connect_tcp(to: SocketAddrV4) -> io::Result<TcpStream> {
+    let sin_addr = libc::in_addr { s_addr: u32::from(*to.ip()).to_be() };
+    let a = libc::sockaddr_in { sin_family: libc::AF_INET as _, sin_port: to.port().to_be(), sin_addr, sin_zero: [0; 8] };
+    connecting(libc::AF_INET, &a).map(TcpStream::from)
+}
+
+pub fn connect_unix(path: &Path) -> io::Result<UnixStream> {
+    let mut a: libc::sockaddr_un = unsafe { std::mem::zeroed() };
+    a.sun_family = libc::AF_UNIX as _;
+    let bytes = path.as_os_str().as_bytes();
+    if bytes.len() >= a.sun_path.len() {
+        return Err(io::ErrorKind::InvalidInput.into());
+    }
+    for (to, from) in a.sun_path.iter_mut().zip(bytes) {
+        *to = *from as _;
+    }
+    connecting(libc::AF_UNIX, &a).map(UnixStream::from)
+}
+
+/// What an accept gave. A client that is gone again is no matter; where this
+/// computer has no room, a short pause.
+pub fn accepted<T>(got: io::Result<T>) -> Option<T> {
+    got.map_err(|e| {
+        if !matches!(e.kind(), io::ErrorKind::WouldBlock | io::ErrorKind::Interrupted | io::ErrorKind::ConnectionAborted) {
+            std::thread::sleep(std::time::Duration::from_millis(100));
+        }
+    })
+    .ok()
 }
 
 #[repr(C, align(8))]
@@ -135,11 +214,14 @@ pub fn receive_files<const N: usize>(from: RawFd) -> Res<[OwnedFd; N]> {
         }
         let c = libc::CMSG_FIRSTHDR(&msg);
         let mut got = Vec::new();
-        if !c.is_null() && (*c).cmsg_type == libc::SCM_RIGHTS {
+        if !c.is_null() && (*c).cmsg_level == libc::SOL_SOCKET && (*c).cmsg_type == libc::SCM_RIGHTS {
             let n = ((*c).cmsg_len as usize - libc::CMSG_LEN(0) as usize) / std::mem::size_of::<RawFd>();
             for i in 0..n {
                 got.push(OwnedFd::from_raw_fd(libc::CMSG_DATA(c).cast::<RawFd>().add(i).read_unaligned()));
             }
+        }
+        if msg.msg_flags & libc::MSG_CTRUNC != 0 {
+            got.clear();
         }
         got.try_into().map_err(|_| "not the files that were to come".into())
     }
@@ -147,6 +229,7 @@ pub fn receive_files<const N: usize>(from: RawFd) -> Res<[OwnedFd; N]> {
 
 const NS_GET_USERNS: u32 = 0xb701;
 const NS_GET_PARENT: u32 = 0xb702;
+const NS_GET_NSTYPE: u32 = 0xb703;
 const NS_GET_OWNER_UID: u32 = 0xb704;
 
 fn related(ns: &impl AsRawFd, request: u32) -> Res<File> {
@@ -154,7 +237,7 @@ fn related(ns: &impl AsRawFd, request: u32) -> Res<File> {
     Ok(unsafe { File::from_raw_fd(fd as RawFd) })
 }
 
-fn same(a: &File, b: &File) -> Res<bool> {
+pub fn same(a: &File, b: &File) -> Res<bool> {
     let of = |f: &File| f.metadata().map(|m| (m.dev(), m.ino())).map_err(|e| format!("namespace: {e}"));
     Ok(of(a)? == of(b)?)
 }
@@ -172,6 +255,16 @@ impl Namespaces {
     /// person's that is not ours, its own network and mounts, and a user
     /// namespace of theirs inside it.
     pub fn check(&self, uid: u32) -> Res<()> {
+        for (ns, kind) in [
+            (&self.user, libc::CLONE_NEWUSER),
+            (&self.net, libc::CLONE_NEWNET),
+            (&self.mounts, libc::CLONE_NEWNS),
+            (&self.inner, libc::CLONE_NEWUSER),
+        ] {
+            if ok("NS_GET_NSTYPE", unsafe { libc::ioctl(ns.as_raw_fd(), NS_GET_NSTYPE as _) } as i64)? != kind as i64 {
+                return Err("a namespace is not of the kind it is given for".into());
+            }
+        }
         for ns in [&self.user, &self.inner] {
             let mut owner: libc::uid_t = u32::MAX;
             ok("NS_GET_OWNER_UID", unsafe { libc::ioctl(ns.as_raw_fd(), NS_GET_OWNER_UID as _, &mut owner) } as i64)?;
