@@ -54,7 +54,7 @@ export const SessionQuestionDialog: FC = () => {
   }
 
   const { end } = question;
-  const asked = select(end, { restart: "Restart the Computer?", shutDown: "Shut Down the Computer?", other: `Sign Out ${personName}?` });
+  const asked = t`${select(end, { restart: "Restart the Computer?", shutDown: "Shut Down the Computer?", other: `Sign Out ${personName}?` })}`;
 
   if (question.kind === "unfinished") {
     const { apps } = question;
@@ -69,17 +69,17 @@ export const SessionQuestionDialog: FC = () => {
       unfinished = t.string`${plural(count, { one: "# app is", other: "# apps are" })} not finished yet.`;
     }
     // Whole sentences, one after the other; each has a name for the translator (D217).
-    const wait = String(select(end, {
+    const wait = t.string`${select(end, {
       restart: "The computer can wait and restart by itself.",
       shutDown: "The computer can wait and shut down by itself.",
       other: "The computer can wait and sign you out by itself.",
-    }));
+    })}`;
     return (
       <Dialog
         title={asked}
         description={t`${unfinished} ${wait}`}
         confirmLabel={t`Wait`}
-        alternate={{ label: select(end, { restart: "Restart Anyway", shutDown: "Shut Down Anyway", other: "Sign Out Anyway" }), onPress: endAnyway }}
+        alternate={{ label: t`${select(end, { restart: "Restart Anyway", shutDown: "Shut Down Anyway", other: "Sign Out Anyway" })}`, onPress: endAnyway }}
         testID="session-question"
         onConfirm={confirm}
         onCancel={cancel}
@@ -96,18 +96,19 @@ export const SessionQuestionDialog: FC = () => {
   if (question.kind === "signedIn") {
     const { people, administrators } = question;
     const names = people.join(", ");
-    const signedIn = String(plural(people.length + question.more, { one: `${names} is signed in.`, other: `${names} are signed in.` }));
-    const needed = String(select(end, {
+    const count = people.length + question.more;
+    const signedIn = t.string`${plural(count, { one: `${names} is signed in.`, other: `${names} are signed in.` })}`;
+    const needed = t.string`${select(end, {
       shutDown: "A shutdown needs an administrator’s password.",
       other: "A restart needs an administrator’s password.",
-    }));
-    const then = String(select(end, { shutDown: "The computer shuts down once the windows are closed.", other: "The computer restarts once the windows are closed." }));
+    })}`;
+    const then = t.string`${select(end, { shutDown: "The computer shuts down once the windows are closed.", other: "The computer restarts once the windows are closed." })}`;
     const administrator = chosen ?? administrators[0] ?? "";
     return (
       <Dialog
         title={asked}
         description={t`${signedIn} ${needed} ${then}`}
-        confirmLabel={select(end, { shutDown: "Shut Down", other: "Restart" })}
+        confirmLabel={t`${select(end, { shutDown: "Shut Down", other: "Restart" })}`}
         testID="session-question"
         onConfirm={confirm}
         onCancel={cancel}
@@ -125,12 +126,12 @@ export const SessionQuestionDialog: FC = () => {
   let title;
   let description;
   if (question.kind === "held") {
-    title = select(end, { restart: "Cannot Restart Yet", shutDown: "Cannot Shut Down Yet", other: "You Cannot Be Signed Out Yet" });
+    title = t`${select(end, { restart: "Cannot Restart Yet", shutDown: "Cannot Shut Down Yet", other: "You Cannot Be Signed Out Yet" })}`;
     // The holder's own words, on their own: nothing of ours is joined to them.
     const why = question.lines[0]?.why ?? "";
     description = why ? why.replace(/[^.!?…]$/u, "$&.") : t`The system has to finish something first.`;
   } else {
-    title = select(end, { restart: "Could Not Restart", shutDown: "Could Not Shut Down", other: "You Could Not Be Signed Out" });
+    title = t`${select(end, { restart: "Could Not Restart", shutDown: "Could Not Shut Down", other: "You Could Not Be Signed Out" })}`;
     // True while nothing is asked to close before the call.
     description = t`Nothing has been closed.`;
   }

@@ -2,7 +2,7 @@
 // service or the service manager has taken it, and the programs are ending.
 import type { FC } from "react";
 import { Column, Spinner } from "@rouge-kit/components";
-import { select } from "@rouge-kit/intl";
+import { select, t } from "@rouge-kit/intl";
 import { tiwi } from "@rouge-kit/style";
 import { useSessionEnd } from "./useSessionEnd.ts";
 
@@ -33,7 +33,7 @@ export const SessionCover: FC = () => {
   if (!begun) {
     return undefined;
   }
-  const message = select(begun, { restart: "Restarting…", shutDown: "Shutting Down…", other: "Signing Out…" });
+  const message = t.string`${select(begun, { restart: "Restarting…", shutDown: "Shutting Down…", other: "Signing Out…" })}`;
 
   return (
     <Cover role="status" aria-label={message} takesPointer>
