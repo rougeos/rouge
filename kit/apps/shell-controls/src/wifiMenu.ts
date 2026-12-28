@@ -5,6 +5,7 @@ import { wifi, wifiHigh, wifiLow, wifiOff, wifiZero, type FilledIcon } from "@ro
 import { t } from "@rouge-kit/intl";
 import type { MenuEntry } from "@rouge-kit/components";
 import type { NetworkBars } from "@rouge-kit/system";
+import { menuNote } from "./menuNote.ts";
 import type { WifiController } from "./useWifi.ts";
 import { canJoin, type WifiShown } from "./wifiModel.ts";
 
@@ -20,25 +21,22 @@ export function wifiGlyph(shown: WifiShown, isOn: boolean | undefined): FilledIc
   return isOn === false ? wifiOff : wifiZero;
 }
 
-/** A line that says something and takes no press. */
-const line = (value: string, label: string): MenuEntry => ({ value, label, isDisabled: true });
-
 export function wifiEntries(controller: WifiController): MenuEntry[] {
   const { shown, isOn, rows, failure } = controller;
   if (shown.kind === "unknown") {
-    return [line("unknown", t.string`Network Status Not Available`)];
+    return [menuNote("unknown", t.string`Network Status Not Available`)];
   }
   // A switch in the computer's own hardware holds Wi-Fi off, whatever was chosen here.
   const isHeldOff = shown.kind === "heldOff";
-  const notes: MenuEntry[] = isHeldOff ? [line("held-off", t.string`Turned Off by a Switch`)] : [];
+  const notes: MenuEntry[] = isHeldOff ? [menuNote("held-off", t.string`Turned Off by a Switch`)] : [];
   if (failure?.kind === "join") {
     const { name } = failure;
-    notes.push(line("failure", t.string`Couldn’t Join ${name}`));
+    notes.push(menuNote("failure", t.string`Couldn’t Join ${name}`));
   } else if (failure?.kind === "switch") {
-    notes.push(line("failure", failure.isOn ? t.string`Couldn’t Turn Wi-Fi On` : t.string`Couldn’t Turn Wi-Fi Off`));
+    notes.push(menuNote("failure", failure.isOn ? t.string`Couldn’t Turn Wi-Fi On` : t.string`Couldn’t Turn Wi-Fi Off`));
   }
   if (isOn && shown.kind === "joined" && shown.internet !== "usual") {
-    notes.push(line("internet", shown.internet === "none" ? t.string`No Internet Connection` : t.string`Sign In Required`));
+    notes.push(menuNote("internet", shown.internet === "none" ? t.string`No Internet Connection` : t.string`Sign In Required`));
   }
   return [
     { value: "switch", label: t`Wi-Fi`, isSwitchedOn: !isHeldOff && !!isOn, isDisabled: isHeldOff },

@@ -53,9 +53,13 @@ export interface WifiRow {
   readonly isGone: boolean;
 }
 
-/** Whether a press can join it: nothing here sends a password. */
+/** Whether a press asks for its password first: one that is not saved, or whose saved one did not work. */
+export const needsPassword = (row: WifiRow): boolean =>
+  !row.isGone && row.security === "password" && (row.savedId === undefined || row.hasWrongPassword);
+
+/** Whether a press can join it, or asks for what it takes to. */
 export const canJoin = (row: WifiRow): boolean =>
-  !row.isGone && !row.hasWrongPassword && (row.savedId !== undefined || row.security === "open");
+  needsPassword(row) || (!row.isGone && !row.hasWrongPassword && (row.savedId !== undefined || row.security === "open"));
 
 const keyOf = (network: { readonly name: NetworkName; readonly security: string }) => `${network.security}:${network.name.bytes}`;
 

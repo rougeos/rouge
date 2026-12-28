@@ -35,6 +35,8 @@ pub(crate) struct Signals {
     /// The pointer's last press in the window as it went down, and the one before it.
     down: Option<Down>,
     down_before: Option<Down>,
+    /// When Return or Space last went down on a shell surface, until its press is told.
+    key_down: std::cell::Cell<Option<Instant>>,
 }
 
 /// An input as it began.
@@ -146,6 +148,34 @@ pub(crate) fn early(h: &Host, tx: &Tx, presses: u32) -> Option<&'static str> {
     let early = if tx.key_repeat() { Some("repeat") } else { h.signals.early(node, down) };
     crate::trace_window("input", &format!(r#""node":{node},"presses":{presses},"began":{:.1},"early":"{}""#, wall(down.at), early.unwrap_or("no")));
     early
+}
+
+/// When the input of a press being handled went down, in ms since 1970: the pointer's going down,
+/// Return's or Space's for a press by a key, and for assistive technology now. Told on a shell
+/// surface alone, where `early` says nothing. `presses` as for [`early`].
+pub(crate) fn began(h: &Host, tx: &Tx, presses: u32) -> Option<u64> {
+    if !crate::shell::active() {
+        return None;
+    }
+    let at = arrived(tx);
+    let at = if presses == 0 { h.signals.key_down.take().unwrap_or(at) } else { h.signals.began(presses, at).at };
+    Some(wall(at) as u64)
+}
+
+/// When a key that is being handled went down, as [`began`] tells of a press.
+pub(crate) fn key_began(tx: &Tx) -> Option<u64> {
+    crate::shell::active().then(|| wall(arrived(tx)) as u64)
+}
+
+/// Notes when Return and Space go down, for [`began`]: a press by one may be told as it is let go.
+pub(crate) fn notes_keys(root: El) -> El {
+    root.on_key_preview(|h: &mut Host, k: &rune::KeyEvent, tx: &mut Tx| {
+        if !tx.key_repeat() && matches!(&k.key, rune::Key::Enter) | matches!(&k.key, rune::Key::Text(t) if t == " ") {
+            h.signals.key_down.set(Some(arrived(tx)));
+        }
+        tx.live_only();
+        false
+    })
 }
 
 /// After a batch: the window of `h` has something to draw for its node. The first frame with it is

@@ -1,14 +1,14 @@
 rouge-flatpak-ceiling 1
 # The TEST image's Flatpak ceiling (os/docs/flatpak-ceiling.md, task T277):
-# the most any app may be granted. It follows the owner's rulings (D190);
-# what is not here is refused. Every line below is in force on the TEST
-# image, those in the two blocks too: the blocks are marks for
-# os/tools/flatpak-ceiling-lint, which refuses both on a product image.
-#   "#open" ... "#end": asked again, not ruled yet; kept so that apps work
-#     on the TEST image meanwhile.
+# the most any app may be granted. It follows the owner's rulings (D190,
+# D196, D451); what is not here is refused. Every line below is in force on
+# the TEST image, those in the block too: the block is a mark for
+# os/tools/flatpak-ceiling-lint, which refuses it on a product image.
 #   "#yes" ... "#end": on a product image, given only on the person's yes
 #     (through the app's grant file); here, given to every app, since no
 #     dialog can say yes yet.
+# A product image's list is os/files/flatpak-ceiling/ceiling; no image
+# carries it yet.
 # Each app owns its own id and its own MPRIS name
 # (org.mpris.MediaPlayer2.<id>) without a line here. The one line on MPRIS
 # lets an app own the other player names its package declares, one by one:
@@ -92,11 +92,15 @@ filesystem ~/user
 portal org.freedesktop.portal.Notification
 #end
 
-#open
+# Given (D451, the full list): the three names a session program may answer
+# for an app; D196 asked for a short list of them.
 talk com.canonical.AppMenu.Registrar
 talk org.kde.StatusNotifierWatcher
-talk org.freedesktop.ScreenSaver
 talk org.freedesktop.FileManager1
+
+# Given (D451; D196 for the settings and the trash): the desktop portal's other
+# interfaces. The portal asks the person where one needs a yes (camera, screen,
+# location, USB devices).
 portal org.freedesktop.portal.Settings
 portal org.freedesktop.portal.Trash
 portal org.freedesktop.portal.OpenURI
@@ -107,7 +111,6 @@ portal org.freedesktop.portal.Account
 portal org.freedesktop.portal.ProxyResolver
 portal org.freedesktop.portal.MemoryMonitor
 portal org.freedesktop.portal.PowerProfileMonitor
-portal org.freedesktop.portal.GameMode
 portal org.freedesktop.portal.Realtime
 portal org.freedesktop.portal.DynamicLauncher
 portal org.freedesktop.portal.GlobalShortcuts
@@ -121,4 +124,3 @@ portal org.freedesktop.portal.InputCapture
 portal org.freedesktop.portal.Clipboard
 portal org.freedesktop.portal.Background
 portal org.freedesktop.portal.Usb
-#end

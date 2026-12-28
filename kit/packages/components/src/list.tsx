@@ -222,9 +222,8 @@ const CutNames = tiwi(CutTextTooltip)`
   w-full
 `;
 
-// The rows start 3 pt in from the list's ends (a content inset, py-[3px]), and the scroll bar's
-// knob at rest is level with the first row and the last (the bar follows a list's content inset;
-// T128). In a sidebar the rows fade toward both ends, as the Sidebar's do (T691).
+// The rows start 3 pt in from the list's ends (a content inset, py-[3px]). Nothing lies over
+// those 3 pt, so the scroll bar goes on to the list's ends (T2336). In a sidebar the rows fade toward both ends, as the Sidebar's do (T691).
 const Scroller = tiwi(TemplateList<Rec>)`
   grow
   min-h-0

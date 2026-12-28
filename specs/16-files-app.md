@@ -17,11 +17,11 @@ Decided elsewhere and binding here: the file manager shows a user's `user` folde
 
 **Decided on 2026-12-23 ([D514](../decisions/D514-files-folder-views.md), T775).** Offer large icons, list and columns. Files arranges the icons. There is no free placement or saved position for individual icons.
 
-**Design round (T775).** Try a single view switch in the toolbar. Keep the current folder, search, sort and selection as the person switches. Identify the selected item by its exact filename key, including when two display names look alike. Switching the presentation should leave Back and Forward intact.
+**Approved design (T775, iteration 6, 2026-12-28).** Use one view switch in the toolbar. Keep the current folder, search, sort, selection and Back and Forward history when switching views. Identify the selected item by its exact filename key, including when two display names look alike. Use the Line folder drawing for now. The richer artwork is a separate review (T1907).
 
-- **Large icons.** Try a grid in sort order that fits as many items on each row as the window allows. Keep the selected item in view on resize. Request thumbnails only for visible items and keep an ordinary icon when a picture is unavailable (Kit T777).
+- **Large icons.** Fit as many items on each row as the window allows, in sort order. Highlight the icon and name separately. The selected name’s background is 24 pt high for one line, matching a List row, and 40 pt for two. Clearing the selection leaves the icons in place. Keep the selected item in view on resize. Give pictures rounded corners and a fine border. Request thumbnails only for visible items and keep an ordinary icon when a picture is unavailable (Kit T777).
 - **List.** Keep the current table. The owner confirmed the existing 16 pt thumbnail size is useful in this view (T524). A thumbnail uses the icon slot without changing row height.
-- **Columns.** Try adjacent lists along the current folder path without a heading over each list. Selecting a folder shows its name in the window title and its contents to the right. Selecting a file keeps the containing folder in the title. Selecting a sibling replaces the columns that belonged to the previous selection (T776).
+- **Columns.** Show adjacent lists along the current folder path, with space above and below the rows and no heading over each list. Selecting a folder shows its name in the window title and its contents to the right. Selecting a file keeps the containing folder in the title. Selecting a sibling replaces the columns that belonged to the previous selection (T776).
 
 **Decided in [D530](../decisions/D530-files-window-views.md) (T786, T875).** Keep one view while navigating within a window. Store the view and sidebar width in that window’s SQLite row. A newly created window copies these two choices from the most recently used window. Restoring an existing window uses its own saved choices. There is no per-folder view preference. [Sort order](#folder-sort-options) is saved separately for each folder.
 
@@ -481,7 +481,11 @@ In the T988 trial on arm64 Linux, all 64 first requests with a busy queue starte
 
 In each workload, six of the 64 progressive images took longer than 100 ms. With both thumbnail slots busy, switching to a progressive photo took a median 0.8 ms to start the read. The median time from starting the decoder to receiving its first byte was 88.5 ms. OS T907 covers decoding and Kit T908 covers input and drawing.
 
-**Decided in [D547](../decisions/D547-quick-look-pdf-pages.md) (T1062).** Quick Look in Files can show every page of a PDF. Start with the first page, request later pages as needed and keep Left and Right available to switch files. Ignore late page replies after changing documents or closing the panel. The interaction for paging belongs to Kit T102, separate from the image motion review in T650.
+**Decided in [D547](../decisions/D547-quick-look-pdf-pages.md) (T1062).** Quick Look in Files can show every page of a PDF. Start with the first page and request later pages as needed. Ignore late page replies after changing documents or closing the panel.
+
+**PDF controls chosen by the owner (T102 and T1938, 2026-12-28).** Keep pages up to 520 pt wide for now, with no extra margin around the document. A button shows or hides page thumbnails beside the rounded panel. Remember that choice. Page Up and Page Down turn pages. Left and Right still switch files.
+
+**Under review in T102.** In the third preview each page and thumbnail keeps its own proportions. A landscape page fills the available page width without gray bands above or below it. The review of picture motion and the neutral close button stays in T650.
 
 In T1057 an isolated Quick Look trial used the same reader as Preview to decode the first page of a PDF. The existing panel declines PDFs before opening them. The trial returned the correct page for all 128 generated selections. On arm64 Linux the first page took a median 20 ms for a vector document and 129 ms for one starting with a 12 MP photo. With two thumbnail readers busy, the medians were 17 ms and 133 ms. These times end before drawing.
 

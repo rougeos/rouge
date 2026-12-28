@@ -108,7 +108,7 @@ pub struct ScreenState {
     /// The usable area last written to the log (T351: a session's start is
     /// read from these lines).
     pub usable_logged: Option<Rectangle<i32, Logical>>,
-    /// The desktop's rounded corners (corners.rs): off until set. The pictures are this
+    /// The desktop's rounded corners (corners.rs): on until set otherwise. The pictures are this
     /// screen's; the setting in it is the desktop's, so one set is owed to every screen.
     pub desktop_corners: crate::corners::DesktopCorners,
     /// The arrow drawn where the theme gives none, at this screen's whole scale (cursor.rs).

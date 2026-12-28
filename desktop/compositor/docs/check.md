@@ -36,8 +36,8 @@ control socket only, it checks:
 
 1. An idle compositor draws its first frame and then none for a second.
 2. A small client's window is listed with its title, app id and size, and has the keyboard.
-3. The picture holds the window's color where the window is listed, and the background around
-   it.
+3. The picture holds the window's color where the window is listed, the background around it, and
+   black in the screen's four corners, which the desktop rounds with nothing asked (T431).
 4. With the window open and idle, no frame is drawn.
 5. The window goes with its client.
 6. A control client that asks for pictures and reads nothing does not stop the desktop: another
@@ -154,7 +154,7 @@ one shown; one refused picture, one late picture and one the store has no room f
 set shown and as the first set) each leave the set to come in whole but for that one, and a piece
 shown afterwards is painted; a late picture is used when it comes, a refused one is asked for once,
 also when it leaves the screen and comes back; with 120 titles asked and none answered a button is
-painted at once; with 42 titled windows (55 pieces, over the 48 asked for) the front window and the
+painted at once; with 42 titled windows (51 pieces, over the 48 asked for) the front window and the
 pointer are painted (`painter_front`); a painter that destroys its link
 and binds again, and a replaced painter that binds again, are each `already_bound` (the new
 painter's set comes in untouched); with 40 pieces shown and the first 32 answers failed, the last
@@ -207,8 +207,8 @@ window looks like is read from one that is see-through from its first buffer.
 
 Then server frames (task T120, stage 3), by picture and by `windows`, with the test painter's
 styled pieces (each kind and state its own color, `--styled`): a probe that asks server side gets
-a frame with its bar above its content, and one that asks client side gets none; the bar's three
-pieces, three buttons on the left and the title where expected; the shadow around the bar and the
+a frame with its bar above its content, and one that asks client side gets none; the bar's
+ground, three buttons on the left and the title where expected; the shadow around the bar and the
 content (24 points and no further) and the frame's four corners rounded; the inactive pieces when
 the focus is elsewhere, the inactive shadow reaching 12 points, and the active ones again; a drag on the bar moves the window and the app sees no
 press; a drag just outside the right edge, and on the bar's top edge, resize; a double press on
@@ -218,11 +218,15 @@ nothing and does nothing; a held button shows its
 pressed piece and a release outside it does nothing; the close button sends close; a window whose
 app does not answer is moved and zoomed by its frame, and its close is only logged; the painter
 killed changes nothing on screen; at scale 2 the pieces are where expected; with no painter the
-frame is the fallback (a plain bar, gray buttons, no title), visibly paler when another window
+frame is the fallback (gray buttons, no title), its buttons visibly paler when another window
 has the focus; a window asking through KDE's protocol gets the same frame, and none when it asks
 for client side; a window that is hidden and shown again has the frame that its app asked for
 last, by either protocol, also while it was hidden or maximized meanwhile; and the frame time with six
 server-framed windows, with the same bounds and judged the same way.
+What the bar is behind them has a step of its own (T828, `bar_grounds`), over plain colors: our
+windows' fill over the blur, light, dark and tinted, with neither the window's content nor its
+shadow in it; the opaque color with the blur off, failing and past its caps, where 32 apps' own
+materials keep theirs; what is under the window showing through; the corners; and no blur at rest.
 Then a window's shape (task T120, stage 4, `shapes`), by picture and by `windows` (its `shape`
 field): set without a commit changes nothing, and at the commit the radius, drag region and
 controls are current; the buttons at the place asked; the corners cut and the shadow around; a
@@ -600,7 +604,9 @@ stand-in for libinput's calls).
 Then the desktop's rounded corners (T431, `desktop_corners`), under a bar that reserves the top
 edge, over a background and a strip at the bottom, on both renderers at 1, 1.75 and 2 and at 1.75
 the shrink way:
-- off by default, and set back to 0 or `"default"`, the picture is the one before, byte for byte;
+- with nothing set, all four are round at the windows' 18 points, in the first frame already, and on a
+  screen added later; `"default"` is those 18 points again; set back to 0, the picture is the one
+  without them, byte for byte;
 - on, every pixel of each corner's square is the picture with them off times the curve's coverage
   (a copy of `corners.rs`'s in the check), within 3 of 255 (64 in the shrink way, which smooths;
   there, on pixman, only the top-left corner is judged and the others measured, see the known
@@ -608,7 +614,12 @@ the shrink way:
 - `"top"` rounds the top two only; bad values are refused and change nothing;
 - at 1: a maximized window is cut, and a press in the black reaches it; with them on, the pointer
   moved is not a whole frame (`damaged_px`); the scene drawn in full (`bench`) costs at most
-  1.2 ms more with them on (MEASURE); a full-screen window is whole, and `drawn` says false.
+  1.2 ms more with them on (MEASURE); a full-screen window is whole, and `drawn` says false; the
+  lock's cover is whole, and the desktop it opens onto has them.
+
+The other steps have the corners too, as the desktop does. The ones that judge what a window, a layer or
+the wallpaper itself has in the screen's corners start without them (`start`'s `corners=False`, and
+`no_corners`, which says why): the corners' black lies over just those pixels.
 
 Then the wallpaper (T810, `wallpaper`), on both renderers at 1, at 1.75 and at 1.75 the shrink
 way. The other steps run with `--wallpaper none`, so that one known color is behind their windows.

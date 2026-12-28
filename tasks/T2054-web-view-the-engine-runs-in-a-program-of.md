@@ -5,7 +5,7 @@ status: in-progress
 owner: t2054-engine-program
 area: kit
 created: 2026-12-27
-updated: 2026-12-28T12:47Z
+updated: 2026-12-28T13:19Z
 ---
 
 ## Goal
@@ -193,3 +193,4 @@ Nothing of Chromium is compiled here. If pictures or keys arrive clearly later t
 - 2026-12-28T12:36Z The Mac job of the last piece has run (gh-52294340994). Its result and a question on how to go on are with kit-coordinator; nothing of the piece is handed in or pushed.
 - 2026-12-28T12:47Z Handed over. kit/t2054-in-process-out at 51fc09a07 is pushed and ready to land; its whole run is 52278449760.
   - Left: landing it, one question on the last piece that is with kit-coordinator, and the design round of the notice when it is called for. No job is running.
+- 2026-12-28T13:19Z In the 59th build (kit/joint-59a); both whole runs started.

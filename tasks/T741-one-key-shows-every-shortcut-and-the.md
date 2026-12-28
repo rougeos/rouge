@@ -5,7 +5,7 @@ status: in-progress
 owner: t741-commands
 area: kit
 created: 2026-12-23
-updated: 2026-12-28T12:47Z
+updated: 2026-12-28T13:32Z
 preview: canvas kit/t741-round-2: Launcher: an app's commands
 ---
 
@@ -170,3 +170,18 @@ Lean: 1
 - 2026-12-28T12:47Z Design page: kit/t741-dbusmenu 12da8c4fa, docs only, not read by the coordinator yet; it lands together with the refinement of D151.
   - Leans on its two questions: a program that was given talk to another app's name can read that app's menu: accepted, and said when it is given; menus of GTK apps later (T2300)
   - The protocol's file is taken from upstream under its MIT header. The first piece to build is a trial: do Qt and Electron give a window's menu address to a compositor that is not KDE's?
+- 2026-12-28T12:56Z started
+- 2026-12-28T12:56Z Resumed. Round 2 merges main (807a5e13d) now, and the trial of the menu address starts beside it
+- 2026-12-28T13:00Z Round 2 has main in it (d5bca1910, kit/t741-round-2): the launcher's two workarounds are gone and four new texts have drafts in seven languages. Hosted jobs run beside each other: gh-52300054288 (the padding, with the framework's repair taken out as the fault), gh-52300082435 (the focus, the same), and one for types, unit tests and pictures. The page's two questions are settled on kit/t741-dbusmenu (32312a8e4)
+- 2026-12-28T13:10Z The menu-address trial has run (gh-52300846117, kit/t741-appmenu-trial, not for landing; our compositor with KDE's interface, 11 rows, both controls seen): Qt 6 tells our compositor its window's menu address by itself, with nothing of KDE's installed, once the registrar's name is owned
+  - Qt 5 does so only with KDE's theme; without it, it calls the registrar with a window number
+  - Electron takes the interface and gives no address, but calls the registrar with a menu path. So "Electron publishes nothing" (2026-12-27) was wrong: that trial's registrar answered no calls. A second round reads that menu
+  - The launcher's two workarounds are gone and the framework carries both: padding 0 of 96 failed, 18 with the repair taken out (gh-52300054288); focus 0 of 5, 4 with it taken out (gh-52300082435)
+  - Round 2 is on main f2a40ee49 now, at e7d9e5a7c. A color name that main had removed was still in the canvas entry; repaired
+- 2026-12-28T13:12Z Round 2 at e7d9e5a7c: its hosted parts are green (gh-52300054288, gh-52300082435, gh-52301331713 with types, unit tests, scrolling and 14 pictures at each scale, looked at); the one whole kit run is 52302199675. The trial's second round is gh-52302166218
+- 2026-12-28T13:26Z The trial's rounds two and three (gh-52302166218, gh-52303264126): Electron 45 does give its whole menu to the registrar, by the same dbusmenu as Qt, when the library libdbusmenu-glib is there; without it, it keeps its menu in its window
+  - Both Qt apps and Electron take the menu out of their window once the registrar's name is owned (seen in pictures), so the name is owned only once our bar shows menus
+  - The whole kit run of round 2 (52302199675) goes on
+- 2026-12-28T13:32Z The trial is complete (rounds gh-52300846117, gh-52302166218, gh-52303264126, gh-52304457198): under our compositor, Qt 6, Qt 5 and Electron apps all give their menus, read and pressed over the bus. Qt 6 names its window to the compositor; Qt 5 and Electron come only by the registrar. The table is on the page, kit/t741-dbusmenu 23e47dedc
+  - Whole run 52302199675 (e7d9e5a7c): every arm64 job green but unit, red for one line, a test's list that named the launcher's old file; repaired
+  - The new whole run is on e30d4ab19, which holds that repair and the page

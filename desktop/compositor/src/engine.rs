@@ -6,7 +6,8 @@
 //!   another process is closed unread. Which process that is, the kernel says of the connection itself
 //!   (`is_ours`).
 //! - **Nothing here waits for it,** nor for whatever else is at the socket's place, nor for its end. In one
-//!   turn of the event loop a connection is read once, and what is left waits for the next.
+//!   turn of the event loop a connection is read once, and what is left waits for the next. Once it has ended
+//!   all that is left is read.
 //! - **Every start has a number.** What the loop still has of an earlier one is told by it and dropped.
 //! - **One way to end:** the `Engine` is dropped, and with it the process, the connections, the socket and
 //!   what the loop has of them. That it ended by itself, said what can't be used or was not ready in time
@@ -65,6 +66,14 @@ pub struct Engine {
     /// What the loop has of it besides: its end, and the time that it has to be ready.
     end: Option<RegistrationToken>,
     clock: Option<RegistrationToken>,
+}
+
+/// What one read of a connection found.
+#[derive(PartialEq)]
+enum Found {
+    Something,
+    Nothing,
+    End,
 }
 
 struct Conn {
@@ -151,10 +160,7 @@ impl Engine {
         };
         let insert = |e: smithay::reexports::calloop::Error| std::io::Error::other(e.to_string());
         let end = handle.insert_source(Generic::new(process, Interest::READ, Mode::Level), move |_, _, state| {
-            // (Once it has connected, the end of a connection says so, after the last that it sent.)
-            if state.typing.engine(number).is_some_and(|engine| engine.conns.is_empty()) {
-                state.typing_ended("its program has gone");
-            }
+            state.engine_ends(number, "its program has gone");
             Ok(PostAction::Remove)
         });
         engine.end = Some(end.map_err(|e| insert(e.error))?);
@@ -197,7 +203,9 @@ impl Engine {
         let number = self.number;
         let ear = Generic::new(stream.try_clone()?, Interest::READ, Mode::Level);
         let reads = self.handle.insert_source(ear, move |_, _, state| {
-            state.engine_hears(number, conn);
+            if state.engine_hears(number, conn) == Found::End {
+                state.engine_ends(number, "its connection has closed");
+            }
             Ok(PostAction::Continue)
         });
         self.conns.push(Conn { stream, reads: reads.map_err(|e| std::io::Error::other(e.error.to_string()))?, writes: None });
@@ -218,16 +226,16 @@ impl Engine {
         self.line.forgets();
     }
 
-    /// Reads once. `told`: what came of it, up to an end too.
-    fn hears(&mut self, conn: usize, told: &mut Vec<Told>) -> Result<(), String> {
+    /// Reads once. `told`: what came of it, up to what can't be read too.
+    fn hears(&mut self, conn: usize, told: &mut Vec<Told>) -> Result<Found, String> {
         let mut chunk = [0; CHUNK];
         match (&self.conns[conn].stream).read(&mut chunk) {
-            Ok(0) => Err("its connection has closed".into()),
+            Ok(0) => Ok(Found::End),
             Ok(n) => {
                 self.line.hears(conn, &chunk[..n], told)?;
-                self.writes()
+                self.writes().map(|()| Found::Something)
             }
-            Err(e) if matches!(e.kind(), ErrorKind::WouldBlock | ErrorKind::Interrupted) => Ok(()),
+            Err(e) if matches!(e.kind(), ErrorKind::WouldBlock | ErrorKind::Interrupted) => Ok(Found::Nothing),
             Err(e) => Err(format!("its connection can't be read: {e}")),
         }
     }
@@ -294,9 +302,9 @@ fn is_ours(stream: &UnixStream, parent: u32) -> bool {
 }
 
 impl Comp {
-    /// One of its connections has something to read, or has closed.
-    fn engine_hears(&mut self, number: u32, conn: usize) {
-        let Some(engine) = self.typing.engine(number) else { return };
+    /// One of its connections may have something to read.
+    fn engine_hears(&mut self, number: u32, conn: usize) -> Found {
+        let Some(engine) = self.typing.engine(number) else { return Found::Nothing };
         let mut told = Vec::new();
         let heard = engine.hears(conn, &mut told);
         for told in told {
@@ -311,11 +319,24 @@ impl Comp {
                 Told::Answered(answer) => self.typing_answered(answer),
             }
         }
-        // (An answer may have ended it already.)
-        if let Err(why) = heard
-            && self.typing.engine(number).is_some()
-        {
-            self.typing_ended(&why);
+        heard.unwrap_or_else(|why| {
+            // (An answer may have ended it already.)
+            if self.typing.engine(number).is_some() {
+                self.typing_ended(&why);
+            }
+            Found::Nothing
+        })
+    }
+
+    /// It has ended, or one of its connections has. What it said before that still counts, on the other one
+    /// too: that is read first. (`Line` lets it say so much and no more.)
+    fn engine_ends(&mut self, number: u32, why: &str) {
+        let conns = self.typing.engine(number).map_or(0, |engine| engine.conns.len());
+        for conn in 0..conns {
+            while self.engine_hears(number, conn) == Found::Something {}
+        }
+        if self.typing.engine(number).is_some() {
+            self.typing_ended(why);
         }
     }
 }

@@ -17,6 +17,12 @@ kit=$(dirname "$(dirname "$(readlink -f "$0")")")
 for v in $(compgen -e); do
   case "$v" in NODE_*|KIT_SYSTEM_HELPER|KIT_SYSTEM_TOOLS) unset "$v" ;; esac
 done
+# The web engine's program, in an extension of its own that only an app with a
+# web view names (T1662). Never the person's variables: they would name another
+# program, or give the engine switches of theirs.
+unset KIT_WEB_ENGINE KIT_WEB_ENGINE_ERRORS KIT_WEB_FLAGS KIT_WEB_DATA
+web=$(dirname "$kit")/web-engine/kit-web-engine
+[ ! -x "$web" ] || export KIT_WEB_ENGINE="$web"
 export KIT_ADDON="$kit/kit/kit_node_host.node"
 export KIT_FONT_INTERFACE="$kit/kit/fonts/InterVariable.ttf:$kit/kit/fonts/InterVariable-Italic.ttf"
 export KIT_FONT_CODE="$kit/kit/fonts/FiraCode-VF.ttf"

@@ -2,11 +2,10 @@
 id: T776
 title: Files — Browse a folder hierarchy in adjacent columns
 status: in-progress
-owner: Preview window agent
+owner: Files columns agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-23T16:40Z
-blocked: The combined T775 design awaits owner approval. Keyboard and focus behavior, navigation through changed folders, rendering and both Linux checks remain open.
+updated: 2026-12-28T13:00Z
 parent: T775
 ---
 
@@ -53,3 +52,7 @@ Keep every column tied to the same directory and navigation model as list and ic
 - 2026-12-23T16:40Z The current T777 candidate 985fe5e3f on 107c9540d resolved both type errors. The complete generated canvas and its imports passed strict TypeScript with the existing two scratch diffs applied unchanged.
   - IconGrid, Table and List explicitly request accent selection. Grid arrows and neighboring column keys live in separate view branches. No rendering or behavior checks, no changes to the registered sample.
 - 2026-12-23T16:40Z blocked: The combined T775 design awaits owner approval. Keyboard and focus behavior, navigation through changed folders, rendering and both Linux checks remain open.
+- 2026-12-28T12:58Z unblocked: T775 iteration 6 is approved. Connect Columns to the live folder cache on kit/t775-integration.
+- 2026-12-28T12:58Z started: Integrating approved Columns with the live active listing, neighboring folder cache and keyboard navigation in the shared T775 worktree.
+- 2026-12-28T13:00Z The approved panes use Kit List, which has selection and keyboard controls but no inline editor. Coordinated the temporary List view for Rename with the browser integration.
+  - The active pane will take the browser’s rows and exact byte title. Only neighboring panes use useFolderColumn. File details use the same thumbnail queue as List and Large Icons.
