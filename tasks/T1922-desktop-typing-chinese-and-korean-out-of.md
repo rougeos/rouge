@@ -5,7 +5,7 @@ status: in-progress
 owner: t1922-typing-build
 area: kit
 created: 2026-12-27
-updated: 2026-12-28T19:57Z
+updated: 2026-12-28T20:29Z
 parent: T193
 ---
 
@@ -289,3 +289,10 @@ Lean: 1
   - Typing Korean, the switch and the item in the bar. Its hosted jobs are green (52369390381, 52369416802, 52369443996, 52369470581); the whole desktop run 52371210262 is under way.
   - The list of words for the 67th is handed over to be read: kit/t1922-words-list at 858dffd67. All 14 faults were seen, three of them only after the step was repaired (52367695498, 52367725817, 52369715753). A new list is there 9 to 12 ms after its letter, the first of a session after 0.5 to 0.7 s.
   - Settings, kit/t1922-settings: the list of methods and forgetting the learned words are written with keyboard.settings. 7 of the 8 faults of the compositor's part were seen (52370806807); the eighth ended the step instead of turning its line red, which is repaired and runs again. The helper's 4 were seen (52370157610).
+- 2026-12-28T20:02Z The list of words (kit/t1922-words-list 858dffd67) is read by the coordinator and accepted for the 67th build, with the menu's look for now.
+- 2026-12-28T20:29Z The landing branch's first whole run (52371210262) had three red points, and is repaired at c6228d813
+  - Two were the memory point of the chosen wallpaper (T1528), on both processors. Nobody held the picture: the C library keeps one or two of the software renderer's for the next one, by where small pieces came to lie. With each large piece given back at once the memory is flat on this branch and on the 65th (52374235635, 52374265033).
+  - The step now sets that for this one point, and its limit went from 40 to 16 MB, so that one picture that we keep is red (52377266599). Agreed with the coordinator.
+  - The third, the signs of life at rest on x86_64 (T2425), is being repeated on this head and on the 65th.
+  - The second whole run, 52379081477, is under way.
+  - For the 67th: the list of words was read by the coordinator and accepted. A word is drawn on one line now, and has a width that it doesn't pass (52375592462). What Settings writes is done, all of its 12 faults seen (52370806807, 52373402465, 52373501021).

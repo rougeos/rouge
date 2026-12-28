@@ -5,7 +5,7 @@ status: in-progress
 owner: t1528-wallpaper
 area: kit
 created: 2026-12-27
-updated: 2026-12-28T19:47Z
+updated: 2026-12-28T20:35Z
 parent: T1276
 ---
 
@@ -41,3 +41,13 @@ It needs the lock program first.
   - The program's half is written, not run yet: it grows and blurs with the stage and stays whole, the flakes' flight turns round where it is, the time comes in over 0.3 s.
   - The compositor tells it with each state whether there is a move at all (moves: not with reduced motion, nor without a graphics card).
   - Where the screen locks with no move (a sleep, another session), no picture of a move is shown: the cover is, until the program has drawn itself in place. A sleep waits 0.3 s for that at most.
+- 2026-12-28T20:26Z Compositor's half: the step lock_moves is green on both renderers (gh-52371955678: 46 lines with a graphics card's renderer, 45 without). Faults 1 to 6 put back were each caught by the line named before (gh-52373968084).
+  - The program's half moves as it ships (apps/lock/test/moves.py, gh-52376911279: 13 lines green; the 14th was red by the check's own limit, changed and running again).
+  - The gold with the move was drawn on a Mac's graphics card, since the hosted Linux machines draw it plain: 23 canvas entries without an error, two of them new (half way, and as the next lock begins).
+  - The 65th's tree is merged into the branch, with no conflict.
+  - Running: the other faults and the wide run.
+- 2026-12-28T20:35Z The wide run (gh-52374016448: clippy, the plain build, 585 unit tests, 41 steps): 2429 lines green, 5 red.
+  - Two of the five were a fault of mine: without a graphics card the program has no move, so its picture at rest is in its place already. It was thrown away all the same, and dark screens waited 2 s. It is kept now.
+  - On the way a second one was found: where the cover was shown already, no frame said that it may stay, so with a program that does not answer the screens went dark 2 s late and a sleep was not let go within a second. Repaired, with a check of its own.
+  - The other three were checks that did not know the new word or the opening's new look.
+  - Faults 8 to 14 were caught. 7, 15 and 16 were not: the check could not see them. It is changed, and runs again with them (gh-52380383782).

@@ -5,7 +5,7 @@ status: in-progress
 owner: t2060-lists
 area: kit
 created: 2026-12-28
-updated: 2026-12-28T19:58Z
+updated: 2026-12-28T20:22Z
 ---
 
 ## Goal
@@ -42,3 +42,4 @@ It is likely the same in each field that the desktop draws itself, as the passwo
 - 2026-12-28T19:00Z Proof on the pin, head b00b9967b (on kit/joint-65 59e0c1a5d): paste-surfaces 16/0 and launcher 56/0 on arm64 (gh-52360674881) and x86_64 (gh-52360697679), typecheck clean. Red without the patch: gh-52346766023 (arm64). The popover's field is the next pin's.
 - 2026-12-28T19:56Z On main with the 65th build (3d698d72c). Paste works in the launcher's field, through the renderer that this build uses. Left: the field in a popover, as the one for a network's password, where it still does nothing.
 - 2026-12-28T19:58Z Popover's clipboard written: fork branch kit/t2429-popup-clipboard (79949ad1, on 6dc0e9b9), kit branch kit/t2429-popup-65 on main with the patch in proposed/ and the checks. Green/red on arm64: gh-52371166536 (28/0, 13/0) and gh-52371177762 (8 and 2 red on the pin). Proof on the new head running.
+- 2026-12-28T20:22Z Popover patch proven on main (cddf428b06): paste-surfaces 28/0 and wifi-question 13/0, typecheck clean, arm64 gh-52375585082 and x86_64 gh-52375594843. Red without it on arm64 gh-52371177762. Waits for the coordinator's reading, then the next pin.

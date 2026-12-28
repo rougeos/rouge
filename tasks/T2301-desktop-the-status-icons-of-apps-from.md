@@ -5,7 +5,7 @@ status: in-progress
 owner: t2301-status-icons
 area: kit
 created: 2026-12-28
-updated: 2026-12-28T19:56Z
+updated: 2026-12-28T20:05Z
 ---
 
 ## Goal
@@ -150,3 +150,7 @@ It belongs to the rule that no app runs in the background unseen (D85), and to t
   - Here: types, translations, and the tests of the bar, the desktop's program and its feed pass. Five of packages/system fail in this worktree alone, where the password module is there twice; the job decides on those.
 - 2026-12-28T19:45Z Agreed with T741: it writes the shared type of a menu's row and its reading in @rouge-kit/system now, for the launcher; this task uses them. The function from rows to our menu's entries stays here.
 - 2026-12-28T19:56Z On main with the 65th build (3d698d72c). The icons with no place are in a menu of their own. Left: icons kept over a restart, the app's own menu, a trial with real apps on an image.
+- 2026-12-28T20:04Z The head for the 66th is fa32205f73: the accepted one with the 65th merged. Job gh-52369916502, all as expected.
+  - clippy, 180 unit tests, types, 615 package tests, status_icons.py 84/0, app_states 42/0, apps-left 8/0, app-icons 16/0, menubar 68/0, bar-walk 11/0, system-menu-key 12/0, sound-menu 12/0, 66 canvas entries with 0 failed, both faults of the trial caught.
+  - Not run: x86_64, and the image with real apps.
+- 2026-12-28T20:05Z Joined to the tree of the 66th build (fa32205f73): icons that stay over a new start of the bar, and the trial that only writes to the journal.

@@ -5,7 +5,7 @@ status: in-progress
 owner: t2411-drag-stop
 area: kit
 created: 2026-12-26
-updated: 2026-12-28T19:54Z
+updated: 2026-12-28T20:32Z
 parent: T217
 ---
 
@@ -48,3 +48,13 @@ What was read in the library for it is in specs/35, section 3. It belongs beside
   - Second cause: the check counted commits of the console on another card. It now counts the compositor's only.
   - Third cause: the check expected one rounding of the cover's color, and the two renderers have one each.
   - The trial runs again, with a fifteenth fault for the word.
+- 2026-12-28T20:01Z Fourth trial on a virtual card (52373162873): 77 checks pass, 2 fail; the word's own check is green (19 of 19).
+  - The three causes of the third trial are gone.
+  - The 2 that failed are the check's own: the setup's program was closed as the reading ended, so its last commit had no look after it. Corrected.
+  - The work is cut anew from the main of the 65th as `kit/t1631-early`, three commits: the picture, `READY=1` by itself, the check.
+  - A fifth trial runs on that branch (52374482200), with 15 faults after the check.
+- 2026-12-28T20:32Z Fifth trial on a virtual card (52374482200), on `kit/t1631-early`: green, and all 15 faults red.
+  - The picture's check: 79 pass, 0 fail, in 43 s. The word's check: 29 pass, 0 fail.
+  - Each fault turned rows of its own part red: an empty first commit, the picture one pixel off, connectors reset at the start, `READY=1` or `STATUS=shown` too early, a setup that never ends, a start that waits for the file, and the rest.
+  - The whole desktop check runs on the branch's head on both processors (52377389373).
+  - Still open: a start seen on a real computer, with an image that has this in it.

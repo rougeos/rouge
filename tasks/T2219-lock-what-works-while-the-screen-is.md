@@ -5,7 +5,7 @@ status: in-progress
 owner: t2219-lock-works
 area: kit
 created: 2026-12-27
-updated: 2026-12-28T19:56Z
+updated: 2026-12-28T20:24Z
 parent: T1276
 ---
 
@@ -105,3 +105,7 @@ It needs the lock program first.
   - Restart and Shut Down at the sign-in screen are a piece of their own after it.
   - The order: the head of pieces 2 and 3 first.
 - 2026-12-28T19:56Z On main with the 65th build (3d698d72c). The locked screen's volume and brightness keys show their pill. Left: battery, network, keyboard layout, sleep, restart and shut down on it.
+- 2026-12-28T20:01Z Pieces 2 and 3 (kit/t2219-bar): both outside readings received and judged by the coordinator; one round of repairs, for the 67th.
+- 2026-12-28T20:02Z Pieces 2 and 3: both outside readings received, judged; one round.
+  - They go into the 67th joint branch, with heads at 09:00Z. The merge with main is made (482078805e). The piece that joins a network stands on kit/t2219-network and waits for it.
+- 2026-12-28T20:24Z The one round of repairs is built on kit/t2219-bar (b86d255a9); it compiles, 580 unit tests and clippy are green, its steps and faults run now. The network's piece has the round merged in (kit/t2219-network), with its texts, plain tests and documents; its first compile runs.

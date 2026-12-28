@@ -5,7 +5,7 @@ status: in-progress
 owner: t741-commands
 area: kit
 created: 2026-12-23
-updated: 2026-12-28T19:56Z
+updated: 2026-12-28T20:40Z
 blocked: waiting for the owner's answer
 waiting: the owner
 preview: canvas kit/t741-round-2: Launcher: an app's commands
@@ -302,3 +302,30 @@ Lean: 1
   - Still running: the export's parts on arm64 and x86_64. Then one whole kit run with x86_64.
   - Build order 6 has begun on kit/t741-launcher-commands: the launcher finds the commands of the app in front, for our own apps.
 - 2026-12-28T19:56Z On main with the 65th build (3d698d72c). The compositor's half: which program a window's menus belong to. Left: the reader of the apps' menus, for the 66th.
+- 2026-12-28T20:01Z Build order 6 is written and pushed (3e01deff2 on kit/t741-launcher-commands): the launcher finds the commands of the app in front, for our own apps
+  - Its unit tests and the types pass on the Mac; its own check on a real desktop runs on a hosted runner now.
+  - The landing branch's parts for the 66th: our apps' menus 22 of 22, on arm64. Three older parts were red in that hosted job, whose build left out the checks' hooks: they run again with them, beside the tree of the 65th.
+- 2026-12-28T20:10Z Measured which window a registered menu is for, with Qt 5.15 and Electron 45 and two to four windows (a trial that does not land; hosted gh-52374808047, 9 stories each)
+  - Nobody says it, and no order is always right. The number that the app gives is wrong when windows are shown in another order than they were made, and when one is hidden and shown again.
+  - The order in which the menus were last registered was right for Electron in every story, and for Qt 5 where every window has a menu and none is hidden: Qt 5 tells nothing of a window without a menu, and keeps the menu of a hidden one.
+  - Nothing guesses yet: an app of several windows shows no menu, as designed. Next: the coordinator reads this.
+- 2026-12-28T20:17Z The measurement is read by the coordinator. Nothing guesses: a command for the wrong window can lose somebody's work.
+  - One more small trial for Electron, only measuring: whether the menus of an app's windows are the same, and on which window a command then acts.
+- 2026-12-28T20:24Z The landing branch for the 66th, a70224aed: the three parts that were red pass twice, 281 checks each time (gh-52374282741), as on the 65th's tree beside it (gh-52374256215). The red job had built the module without the checks' hooks
+  - With kit/system on both architectures and our apps' menus green, its one whole run with x86_64 is started.
+- 2026-12-28T20:25Z Measured an Electron app with one menu for the whole app and two windows (a trial that does not land; hosted gh-52377690884, Electron 45.8.2)
+  - Its two menus are the same, row for row, also after a tick was changed in one of them. Only the items' numbers differ.
+  - What is chosen acts on the window in front, whichever window's menu it was chosen in: 8 of 8 presses, and Close closed the one in front.
+  - Not judged: Minimize and Close in the menu that Electron gives by itself, where the trial could not tell what became of them.
+- 2026-12-28T20:26Z Decided by the coordinator, after the trial with Electron: where all menus of an Electron app are the same, any of them is shown, since a command acts on the window in front.
+  - Not for Qt 5, where a command acts on the window that its menu is of. Where the kind cannot be told, an app of several windows shows no menu, as now.
+  - The list of shortcuts in the launcher is a piece of its own, after this one.
+- 2026-12-28T20:31Z The launcher finds the commands of the app in front on the real desktop, with the Files app too (hosted gh-52376029218: "new" finds New Window, its place and its keys). Its check, its faults and pictures run again after repairs of the check itself
+  - The menus' reader has a memory limit of its own, 64 MB: its whole check passes with 12 (gh-52374581265).
+  - Next step, agreed with the coordinator: the list of shortcuts in the launcher, as a piece of its own. Each of the two keys goes to its own panel from the other one too, as the owner wants it, so the compositor gets the second key and a word for the launcher.
+- 2026-12-28T20:40Z Electron apps with several windows keep their menus in their windows for now, decided by the coordinator after a measurement (hosted gh-52377690884 and gh-52379701265)
+  - Tried with Electron 45.8.2 and two windows. Electron says that it has a menu for each window, and does not say which window a menu belongs to.
+  - An app with one menu for all its windows sends two equal menus, and an item of either acts on the window in front.
+  - An app that makes a menu for each window can send two equal menus too, and there an item acts on its own window, also if that is behind: "Close This" closed the window behind.
+  - Nothing that the app sends tells the two kinds apart. An app with one window keeps its menu.
+  - What would lift it: a word from the app which window a menu belongs to.

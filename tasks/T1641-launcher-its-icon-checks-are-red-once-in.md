@@ -5,7 +5,7 @@ status: done
 owner: t2386-drawn-icons
 area: kit
 created: 2026-12-26
-updated: 2026-12-28T19:57Z
+updated: 2026-12-28T20:09Z
 ---
 
 ## Goal
@@ -108,6 +108,8 @@ Either the check is too strict for a slow machine, or a person now and then sees
 - 2026-12-28T19:56Z checked: The launcher or the check is repaired, and the line still fails when the icons are not read ahead
 - 2026-12-28T19:56Z done
 - 2026-12-28T19:57Z done
+- 2026-12-28T20:09Z The launcher's part whole, with the repaired count (db2d05561, hosted arm64): 20 of 20 green, 50 passed and 0 failed each (gh-52369368521 and gh-52370003723, ten each).
+  - Not explained and still to be watched: `in-the-first-picture-of-the-results` was red once in 131 runs, from 24 to 26 December, before the row of apps read ahead. 36 tries at nine waits had every icon. If it comes again, it is a task of its own, with that run's picture.
 
 ## Result
 

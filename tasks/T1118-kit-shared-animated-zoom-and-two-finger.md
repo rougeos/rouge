@@ -5,7 +5,7 @@ status: in-progress
 owner: t1118-zoom
 area: kit
 created: 2026-12-23
-updated: 2026-12-28T19:56Z
+updated: 2026-12-28T20:34Z
 parent: T643
 preview: canvas kit/t1118-zoom-view: Zoom view: a large picture; Zoom view: a page; Zoom view: a small picture
 ---
@@ -284,3 +284,10 @@ Give apps a shared Kit primitive using T1025 and T134. Keep zoom about the gestu
 - 2026-12-28T19:42Z Both first-frame commits (61306b267, a9fe9aba1) are in the 65th's joint tree. On the second, zoom's part ended on arm64 (gh-52368943847) and x86_64 (gh-52368969440); the results are in the lines after this one if either was red.
 - 2026-12-28T19:42Z Both of those jobs are green: 52 of 52 on arm64 and on x86_64, and all five ways are drawn as they go.
 - 2026-12-28T19:56Z On main with the 65th build (3d698d72c). The shared zoom view is in the library. Left: the apps take it up, and a real touchpad.
+- 2026-12-28T20:18Z The third part of the landing's brief is done: main's macOS module is made (run 52373670617), and T2395's grid was heard with it; the words are in T2395's log.
+- 2026-12-28T20:23Z The next renderer pin is being put together on pin-2026-12-28e: a layer surface on no screen (T2450), then a popup's clipboard (T2429). T2431 goes on top if it is final by 01:00Z.
+  - A hosted job builds the 66th's tree with the first two and runs the backend's tests, the menus and the accessibility checks.
+- 2026-12-28T20:34Z The 66th's renderer pin: three patches are joined on the fork, not tagged yet (T2450's surface off the screen, T2429's clipboard of a popup, T2431's words of a surface as it comes).
+  - The first two built and were green on kit/joint-66: the backend's 140 tests, menus and assistive 68 lines (gh-52378346991, arm64).
+  - All three are tried in gh-52380096989 and gh-52380106881.
+  - T2431's rule for a surface that is off the screen as its second ends is known by reading alone; its line comes with the 67th.

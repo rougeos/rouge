@@ -5,7 +5,7 @@ status: done
 owner: t2382-name-edit
 area: kit
 created: 2026-12-28
-updated: 2026-12-28T19:56Z
+updated: 2026-12-28T20:06Z
 parent: T775
 preview: canvas kit/t2382-item-edit: Icon grid: a name being edited
 ---
@@ -70,6 +70,7 @@ IconGrid at d5282ec21 and the current List have no way to give a row or tile the
 - 2026-12-28T19:56Z checked: Give Apps a supported way to edit one name in IconGrid and List. Show an error beside the same item and select the requested part of the name.
 - 2026-12-28T19:56Z checked: Check Return, Escape, focus after a rename and the edited item moving or disappearing. Keep other users of both controls unchanged.
 - 2026-12-28T19:56Z done
+- 2026-12-28T20:06Z Correction to what I logged and told the coordinator: my hosted runs of this task were arm64, not x86_64.
 
 ## Result
 

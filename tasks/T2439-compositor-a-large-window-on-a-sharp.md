@@ -5,7 +5,7 @@ status: in-progress
 owner: t2390-dock-windows
 area: kit
 created: 2026-12-28
-updated: 2026-12-28T19:52Z
+updated: 2026-12-28T20:25Z
 parent: T2390
 ---
 
@@ -44,3 +44,4 @@ Found on 2026-12-28 while T1941's way into the dock was measured.
 - 2026-12-28T19:51Z checked: On a screen at scale 2 a large window goes into the dock and comes back with the same motion as a small one, seen in a check that is red without the repair
 - 2026-12-28T19:51Z checked: The memory that its picture takes stays within a bound, said in the README
 - 2026-12-28T19:52Z Read and accepted for the 66th build: while it moves, a very large window is a picture at half its size, on a computer that draws in software alone. Its check on the other processor is to come.
+- 2026-12-28T20:25Z On x86_64, at 2919b6a4a8: passed (gh-52376556022). Clippy clean, large_window 25, window_enter 52, window_exit 91, row_windows 45, dock_windows 59, materials 162, none failed; the control without a fault is green and the fault is caught. Both processors are green now.

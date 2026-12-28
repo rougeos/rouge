@@ -5,7 +5,7 @@ status: in-progress
 owner: t2414-reader-press
 area: kit
 created: 2026-12-28
-updated: 2026-12-28T19:56Z
+updated: 2026-12-28T20:31Z
 parent: T2414
 ---
 
@@ -39,3 +39,13 @@ It is a design for the owner, for later: no new round while the inbox is as full
 - 2026-12-28T19:45Z The key, the compositor's half with the column in it: gh-52370436113 passed (580 unit tests, 16 lines of the new step, clippy; arm64). The same on the head 99b77adca6 on x86_64 runs as gh-52371626425.
   - The head of kit/t2431-said is 0da0c66b81; the entry before this one has it with a word too many.
 - 2026-12-28T19:56Z The compositor's half of the key passed on x86_64 as well, on the head 99b77adca6: gh-52371626425 (580 unit tests, 16 lines of the step, clippy).
+- 2026-12-28T20:04Z The key, its first round with the whole desktop (gh-52370415232, arm64): the question's five lines, the banners' three and the column's pass; questions 48, notices 49, column 35, launcher 56, shell-menus 30.
+  - One line was red, questions.heard.once, as expected: the check pressed the card and not the window. With the check repaired it passes on kit/t2431-said (20261228-194251-fed0, still running its faults).
+  - Running on the head 99b77adca6: arm64 and x86_64 gh-52374970764 gh-52375004127 , and with Orca gh-52375033025.
+- 2026-12-28T20:08Z Point 1 with Orca (gh-52372988024, kit/t2431-said 0da0c66b81) passes. Orca says 'A question is waiting.' for a question that nobody asked for and for the microphone's notice, and 'Mail: Mia', then 'Mail: Ben', for two notifications. The keyboard stays with the window each time.
+- 2026-12-28T20:31Z Point 1 handed in: the renderer's commit 82d648949 on our fork (kit/t2431-surface-says-live) for the next pin, the kit's half on kit/t2431-said 0da0c66b81.
+  - arm64 gh-52371241816 and x86_64 gh-52371256717 pass, eight parts each. Faults 20261228-194251-fed0: 13 put in, all caught; 12 as named. The 13th turned one line more red than I had named, and runs again with both names (20261228-203042-bff5).
+  - The commit's unit test is not compiled or run.
+- 2026-12-28T20:31Z The key on kit/t2431-key 99b77adca6 passes on arm64 (gh-52374970764) and x86_64 (gh-52375004127): questions 49, notices 49, column 35, launcher 56, shell-menus 30.
+  - With Orca (gh-52375033025): the key goes to the question, to the newest banner and to the column, each is read, and the key again or Escape gives the keyboard back.
+  - Its 21 faults run as 20261228-203044-8701.

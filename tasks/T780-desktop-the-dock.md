@@ -5,7 +5,7 @@ status: in-progress
 owner: t061-frost
 area: kit
 created: 2026-12-23
-updated: 2026-12-28T19:55Z
+updated: 2026-12-28T20:13Z
 preview: canvas kit/t780-dock: Dock: choose; Dock: the folder card with few files; Dock: the folder card
 ---
 
@@ -518,3 +518,7 @@ Lean: 1
   - Not checked: an app in a real sandbox, a built image, Files itself, a share whose server is gone.
 - 2026-12-28T19:55Z Piece 8 on the merged head 4d5ecba19b, read: compositor 534 lines on each processor (gh-52369435273, gh-52369461437); dock 53, folders 20, menubar 68, switcher 12, launcher 56 on each (gh-52369489147, gh-52369506268), one KNOWN on arm64 (T577).
   - Being looked at in T2450: at a scale that the screen gets while the dock is away, its picture 1.5 s after it comes is not the later one.
+- 2026-12-28T20:08Z Keep in Dock, at the merged head of kit/t780-keep-folder (e6e168fc4c), on aarch64: passed (gh-52372632962).
+  - Plain tests 19, 22, 14, 8, 9 and 1; keep-folder 13, folders 20, dock 53; none failed.
+  - The six faults of the last repairs are each caught, and the runs without one are green. The x86_64 run is still going.
+- 2026-12-28T20:13Z Keep in Dock on x86_64, at the merged head (e6e168fc4c): passed (gh-52373198038), with the same counts as on aarch64. With that both processors are green for what goes into the 66th build.

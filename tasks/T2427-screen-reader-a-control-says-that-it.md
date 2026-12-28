@@ -1,11 +1,11 @@
 ---
 id: T2427
 title: Screen reader: a control says that it opens something, and whether it is open
-status: in-progress
+status: done
 owner: t2200-system-menu
 area: kit
 created: 2026-12-28
-updated: 2026-12-28T19:56Z
+updated: 2026-12-28T20:01Z
 parent: T1790
 ---
 
@@ -22,7 +22,7 @@ The repair is a few lines in our fork of the renderer, as a patch for the next m
 - [x] On Linux a screen reader is told of a control that it opens a menu or a popover, and of a menu button, a select and a tree row whether it is open
 - [x] The change is told as it opens and closes, not only at the next reading
 - [x] A check reads both over the accessibility bus, each seen red with its fault; the stored trees are brought up to date
-- [ ] macOS says what it said before
+- [x] macOS says what it said before
 
 ## Log
 
@@ -48,3 +48,13 @@ The repair is a few lines in our fork of the renderer, as a patch for the next m
 - 2026-12-28T18:41Z The renderer's patch of this task is in the pin for the 65th: tag pin-2026-12-28e, commit 6dc0e9b9 of the fork, on branch kit/t1118-pin (59e0c1a5d). Not on main yet.
 - 2026-12-28T19:19Z In the 65th's joint tree (kit/joint-65), on main with that build, about 22:30Z. The compositor's run of that tree is green on both processors.
 - 2026-12-28T19:56Z On main with the 65th build (3d698d72c). In the renderer that this build uses. Left: macOS says what it said before.
+- 2026-12-28T19:59Z checked: macOS says what it said before
+- 2026-12-28T19:59Z On main with the 65th build (3d698d72c), the renderer's patch with the pin.
+  - macOS, read from the pin's whole run (52360570981, 59e0c1a5d): both macOS jobs passed. Its checks of what a screen reader is told of a list, a table and a sidebar pass, 12 of 12 lines, names and descriptions with them.
+  - The limit: no check on macOS reads whether a control says that it opens something or is open. That it is as before there rests on the patch, which touches the Linux files alone.
+- 2026-12-28T19:59Z A number corrected: the macOS lines for a list, a table and a sidebar are 13 of 13, not 12. The names and descriptions are lines of their own ('description'), and they pass too.
+- 2026-12-28T20:01Z done
+
+## Result
+
+On main with the 65th build (3d698d72c). On Linux a screen reader hears that a control opens something, and whether it is open. The patch touches the Linux files alone; no check on macOS reads this.

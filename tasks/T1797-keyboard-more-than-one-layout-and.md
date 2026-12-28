@@ -5,7 +5,7 @@ status: in-progress
 owner: t2395-grid-frame
 area: kit
 created: 2026-12-26
-updated: 2026-12-28T19:41Z
+updated: 2026-12-28T20:14Z
 ---
 
 ## Goal
@@ -42,3 +42,7 @@ With such a layout alone, a shortcut that names a Latin letter finds none. Contr
 - 2026-12-28T19:41Z The compositor's part is seen (gh-52369520374): 579 unit tests and the 39 lines of its two headless steps pass, with nothing unjudged. With the older rule for the period put back, one unit test and one headless line are red, as named beforehand.
   - The renderer's jobs did not build, for a reason that is not the patch: the README's recipe for a proposed patch lists 15 crates and the manifest names 19 since the 65th, so two copies of some met. The recipe takes its list from the manifest now.
   - Started again: the new part with its neighbors (gh-52370930172), five faults (gh-52370940357), what our apps hear before and after (gh-52370950536).
+- 2026-12-28T20:14Z Seen with the patch over the pin: with Russian, Greek, Hebrew and Arabic, each of 137 presses (every printing key with Command, with Shift too, with Control) is heard as on an American layout, in a window and in a piece of the shell; 31 to 52 of them were not before. German and French are the same as before there. With Control chosen the four are right too (94 presses); its German and French have no before yet (gh-52370950536).
+  - Twelve neighboring parts pass, 589 lines, none unjudged, and every package's tests, 3,428 of 3,435 with 7 skipped (gh-52370930172).
+  - The new part had 4 red lines of 40, by the look of it the check's own mistakes: two pressed Control-Shift-K in a field, and two expected AltGr to type a ruble sign in Russian, where it types nothing. Of the faults, four lines did not turn red as named: one Hebrew line, as Shift types Latin capitals there, and the three about AltGr, for the same Control-Shift-K.
+  - The check uses Control-J now. It runs again with its five faults (gh-52376716186), and what was missing of the measurement (gh-52376727366).

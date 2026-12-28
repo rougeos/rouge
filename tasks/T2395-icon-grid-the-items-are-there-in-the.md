@@ -5,7 +5,7 @@ status: done
 owner: t2395-grid-frame
 area: kit
 created: 2026-12-28
-updated: 2026-12-28T19:57Z
+updated: 2026-12-28T20:18Z
 parent: T777
 ---
 
@@ -135,6 +135,21 @@ To do: the framework's core lays the lines out itself, from the items' width and
 - 2026-12-28T19:56Z checked: A window that is made wider or narrower moves its icons in the same frame, with no frame of an old arrangement
 - 2026-12-28T19:57Z checked: The icon grid's entries are judged by the first-frame check like all others
 - 2026-12-28T19:57Z done
+- 2026-12-28T20:10Z The icon grid heard with VoiceOver in the macOS test machine, with main's module (3d698d72c, run 52373670617). Steps 1 to 5 are as expected.
+  - Going in: "In Files, table, Row 3 of 18 Travel, Travel". Right: "Archive of Everything From the Old Laptop, Unsorted" and nothing after. Down: "Night Sky.png".
+  - VO-Down and VO-Up: "Damaged Scan.png", then "Night Sky.png"; the selection stays. Eight VO-Down in a row name each item in order, over the ends of two lines.
+  - VO-Space selects the item it had just said. The actions menu says "Actions menu, 1 item", then "Open"; Open opens it ("last opened: scan").
+  - Step 6, with 12,000 files, runs.
+- 2026-12-28T20:18Z Step 6 with VoiceOver is as expected too, so all six are. "In Files, table, Row 3 of 12,000 Travel, Travel", then 40 items down and 40 up: each name in turn, none skipped, none twice.
+  - The grid scrolls with it both ways: after each of the 80 steps the item was whole in view, by its bounds.
+  - Seen besides: VO-Space selects without a word about it, and opens an item that is selected already. The file that is still being copied is said by its name alone.
+  - Judged by VoiceOver's captions; its sound and its frame were not.
+- 2026-12-28T20:18Z Heard with VoiceOver on main's module (3d698d72c), all six steps, by t1118-zoom in the macOS VM; the words were read from its captions.
+  - It says what the change note says: Row 3 of 18 on the way in, then each item by its name alone. The arrows go line by line, VoiceOver's own keys item by item. With 12,000 files, 40 steps down and 40 up skipped none and said none twice.
+  - Not on the list, and left as it is: a file still being copied is said by its name alone, with nothing about it being unavailable. Not judged: the shape of VoiceOver's frame, and sound.
+- 2026-12-28T20:18Z Heard with VoiceOver on the macOS test machine, all six steps, with main's module (run 52373670617). Nothing of what would be wrong was heard.
+  - In a folder of 12,000 files 40 steps down and 40 back name each item once.
+  - A file still being copied is said by its name alone: a task of its own.
 
 ## Result
 

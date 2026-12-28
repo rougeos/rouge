@@ -5,7 +5,7 @@ status: in-progress
 owner: t2200-system-menu
 area: kit
 created: 2026-12-27
-updated: 2026-12-28T18:57Z
+updated: 2026-12-28T20:35Z
 blocked: Waits for the trial on the image with the 64th build (tonight), and for the owner's look at the menu.
 preview: canvas kit/t2200-menu: System menu and the end of a session
 ---
@@ -64,8 +64,8 @@ Lean: 1
 
 ## Done when
 
-- [ ] The desktop's program can sign out, restart, shut down, sleep and lock, each by one call of ours, with a stand-in for the checks; every answer of the base's service has its own case
-- [ ] The owner has said yes to what the menu holds, to the question before a session ends (T933) and to the key that opens it (T1790)
+- [x] The desktop's program can sign out, restart, shut down, sleep and lock, each by one call of ours, with a stand-in for the checks; every answer of the base's service has its own case
+- [x] The owner has said yes to what the menu holds, to the question before a session ends (T933) and to the key that opens it (T1790)
 - [ ] On an image: each row of the menu does what it says, by the pointer and by the keyboard alone, and a screen reader hears each by its name
 
 ## Log
@@ -192,3 +192,21 @@ Lean: 1
 - 2026-12-28T15:40Z Clippy of the system helper's workspace passes on d3579367f (gh-52328065099). The coordinator has read and accepted that head for the 64th (#16269); T2200 closes with that landing.
 - 2026-12-28T17:17Z On main with the 64th build (642944739). An app that was not opened says so in its dock item's menu and by a mark. Left: the trial on an image and the owner's look.
 - 2026-12-28T18:57Z blocked: Waits for the trial on the image with the 64th build (tonight), and for the owner's look at the menu.
+- 2026-12-28T20:02Z checked: The desktop's program can sign out, restart, shut down, sleep and lock, each by one call of ours, with a stand-in for the checks; every answer of the base's service has its own case
+- 2026-12-28T20:02Z checked: The owner has said yes to what the menu holds, to the question before a session ends (T933) and to the key that opens it (T1790)
+- 2026-12-28T20:02Z Items 1 and 2 are true by now, and ticked on the coordinator's word to say which are and why.
+  - Item 1, run again on main (0c0f2577d and after): `leaveService.test` 12 of 12. "Each call asks its own method, once", "each error of the service's has its own end", "after begun, each last reason is heard", and the cases with no service and no answer. `sessionEnd.test` 14 of 14 for what the desktop does with each, `sleepComputer.test` 3, `systemMenu.test` 7. Lock is one word to the compositor (`askForLock`).
+  - Item 2: the owner in this thread, 2026-12-28T06:18Z: "Good. Ship it!", to an iteration that asked about the menu, the question before a session ends and the key.
+  - Item 3 begins: one script for an image, first under QEMU. It presses each row but Restart, Shut Down and Sleep, by the pointer and by the keys, reads what a screen reader is told, and answers the question with No.
+- 2026-12-28T20:02Z started
+- 2026-12-28T20:08Z The trial is written: kit/t2200-image-trial, `os/tests/system-menu-guest.py`, one program that takes an account's name and password and needs no hand.
+  - It makes a keyboard and a pointer of its own, so the same file runs in a test machine and on the test computer.
+  - Two sessions, by the keys and by the pointer: the rows and what a screen reader is told of each, Settings, Lock Screen and the password, the question before Sign Out answered with Cancel, and Sign Out.
+  - A new test, G43, runs it in a machine and chooses Restart at the end.
+  - Not run yet: it waits for the image of base run 52366193308 (the 64th).
+- 2026-12-28T20:09Z G43 runs against the 64th's image: https://github.com/rougeos/rouge/actions/runs/52375777456 (57b8de8ea).
+- 2026-12-28T20:22Z First run of G43 (52375777456): nothing of the menu was tried. My program asked the person's bus before the session had started it.
+  - Repaired: the accessibility bus is told by a file of the trial's own, for its time only, that a screen reader reads. A step that ends early no longer keeps the next ones from being tried. Second run started.
+- 2026-12-28T20:35Z Second run of G43 (52378178353, a7fcad1aa) on the 64th's image, by the keys and by the pointer alike:
+  - The menu opens, a screen reader finds the six rows and is told of each in turn by its name, Escape closes it, and Settings opens with the keyboard. Escape gives the keyboard back to the window.
+  - Lock Screen is not known: my program read the lock's answer in the wrong place, so it stopped there. The question and Sign Out were not reached. Repaired, third run started.

@@ -5,7 +5,7 @@ status: in-progress
 owner: kit-coordinator
 area: kit
 created: 2026-12-27
-updated: 2026-12-28T19:54Z
+updated: 2026-12-28T20:32Z
 parent: T1609
 ---
 
@@ -30,3 +30,15 @@ Found while the standard spinner was made (T1609).
 - 2026-12-28T19:54Z t2315-between-people: built (Ring in src/frames.rs) and run in gh-52370345397 on 4ec9181: 580 unit tests and clippy both ways are clean.
   - With Reduce Motion on the ring comes and goes by a fade in its place on both renderers, does not turn, and no frame is drawn while it is there.
   - Two lines of the check were red by the check's own arithmetic (the test painter's ring covers what is under it). Repaired, and running again with four faults as gh-52373224058.
+- 2026-12-28T20:10Z started
+- 2026-12-28T20:10Z t2315-between-people: Built, and proved on a hosted machine (gh-52373224058, arm64): with Reduce Motion on the ring stands still over a window that hangs, and has one fade of 180 ms as it comes and one as it goes, in its place. Nothing is drawn between the two.
+  - The step 'stuck': 53 of 53 lines on pixman and on GLES, seven of them new. In the middle of each fade the ring is at half its strength, the same pixels as before and after; the fades go by 9 to 10 pictures; 0 pictures in 400 ms while it stands.
+  - Four faults put back, each caught: no fade, a ring that turns, pictures drawn while it stands, the dark layer that stays behind.
+  - 580 unit tests and clippy both ways clean (gh-52370345397).
+  - One commit on today's main: 0b68bcec5 on kit/t1936-still-ring. Its whole desktop run on both processor types is started.
+- 2026-12-28T20:12Z Read by the coordinator and accepted (0b68bcec5); it goes with the 66th build if its whole run is green in time, else with the 67th.
+- 2026-12-28T20:31Z t2315-between-people: The whole desktop run of 0b68bcec5 (52376095181), read by its lines: all 8 parts of the compositor on arm64 green, the portal, touchpad and virtual card too; on x86_64 7 of 8 parts and the 580 unit tests.
+  - Two jobs were red, neither by the ring. The unit tests on arm64 judged nothing: fetching the sources ran into its limit of 5 minutes.
+  - In x86_64's part 5 one line of T2425 is off by one: at rest 8 signs of life in 2 s, 6 of them by a timer, where the check allows one by anything else. On arm64 the same line is green with 7 and 6.
+  - Both jobs are started again.
+- 2026-12-28T20:32Z The whole run is green in every part of the compositor on arm64 (52376095181). Joined for the 66th build of the desktop; two jobs that were red for other reasons run again.

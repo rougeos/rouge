@@ -1,11 +1,11 @@
 ---
 id: T160
 title: Cursors: the 8 kinds that still show the plain arrow
-status: queued
-owner: kit coordinator
+status: in-progress
+owner: t160-cursors
 area: kit
 created: 2026-12-18
-updated: 2026-12-23T19:35Z
+updated: 2026-12-28T20:33Z
 parent: T101
 ---
 
@@ -41,3 +41,6 @@ The owner, 2026-12-18: the set is "good enough for a v1. We'll tweak again after
   - The owner, 2026-12-18: the set is "good enough for a v1. We'll tweak again after we get some miles on it."
 - 2026-12-23T19:35Z reworded item 1 of 'Done when'; it was: The remaining kinds drawn by the rules of the set, hot spots set, on the review page beside the references; the owner has looked
 - 2026-12-23T19:35Z reworded the title; it was: Cursors: the 19 kinds not drawn yet
+- 2026-12-28T20:33Z assigned: t160-cursors
+- 2026-12-28T20:33Z started
+- 2026-12-28T20:33Z Read the rules and the 17. Starting the 8 drawings in branch kit/t160-cursors.
