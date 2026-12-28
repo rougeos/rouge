@@ -3468,3 +3468,17 @@ size.
   `packages/components/test/zoom_jump.py`.
 - **Upstream**: not reported; it has no free pan.
 - **In the pin** since 2026-12-28: `f110fd92` (tag `pin-2026-12-28d`).
+
+### On Linux a control says that it opens something, and whether it is open (T2427)
+
+- **What**: `proposed/linux-says-what-opens.patch`, in `rune-a11y`'s Linux bridge. A node with a popup has
+  AT-SPI's `HAS_POPUP`. One that says whether it is expanded has `EXPANDABLE`, and `EXPANDED` while it is.
+- **Why**: the bridge passed on neither, so a menu's button was a button and nothing more to a screen reader,
+  and a tree's row did not say that there is something inside.
+- **So**: each change is told as it happens, once, as the other states are.
+- **Unchanged**: a node that says neither, a leaf in a tree for example, has none of the three. macOS and
+  Windows have their own ways, which the patch does not touch.
+- **Tests**: none in the renderer. In the framework: behaviour `assistive` (`assistive.opens.*`), and the
+  stored trees in `tests/data/a11y`, which fail without it.
+- **Upstream**: a candidate, not reported.
+- **Status**: written against `f110fd92` (tag `pin-2026-12-28d`), for the pin's next move.
