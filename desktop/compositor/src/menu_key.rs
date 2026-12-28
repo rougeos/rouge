@@ -70,7 +70,7 @@ impl Comp {
         let i = self.shell.iter().position(|p| p.menu.is_some())?;
         let namespace = self.shell[i].menu.as_deref();
         let first = self.pointer_screen();
-        let mut screens: Vec<_> = self.screens.ids().into_iter().collect();
+        let mut screens: Vec<_> = self.screens.ids().collect();
         screens.sort_by_key(|s| *s != first);
         screens.into_iter().filter(|s| !self.mode_front_fullscreen(*s)).find_map(|s| {
             let map = layer_map_for_output(&self.screens[s].output);

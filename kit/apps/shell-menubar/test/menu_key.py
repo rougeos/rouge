@@ -44,15 +44,17 @@ def run(work):
     rt, home, folder = (os.path.join(work, d) for d in ("run", "home", "shell.d"))
     for d in (rt, home, folder):
         os.mkdir(d, 0o700)
-    with open(os.path.join(folder, "shell.shell"), "w") as f:
-        f.write(f"command = {NODE} {CLI} start --app {PROGRAM} --bundle {PROGRAM}/dist/app.mjs\n"
-                "order = 20\nreserves = yes\nfeed = yes\nmay_lock = yes\nmenu = com.rougeos.Shell.menu-bar\n")
     inspect = inspect_path(os.path.join(RUN, "inspect-menu-key-bar.sock"))
+    addon = os.environ.get("KIT_ADDON") or os.path.join(KIT, "target", "addon", "kit_node_host.node")
+    with open(os.path.join(folder, "shell.shell"), "w") as f:
+        # A piece's program gets few variables of the compositor's (src/shell.rs, PASSED), so the two
+        # this check needs are given in its command.
+        f.write(f"command = /usr/bin/env KIT_INSPECT={inspect} KIT_ADDON={addon} {NODE} {CLI} start --app {PROGRAM} --bundle {PROGRAM}/dist/app.mjs\n"
+                "order = 20\nreserves = yes\nfeed = yes\nmay_lock = yes\nmenu = com.rougeos.Shell.menu-bar\n")
     name = "menu-key"
-    env = dict(os.environ, XDG_RUNTIME_DIR=rt, HOME=home, KIT_INSPECT=inspect, ROUGE_COMPOSITOR_TEST_INPUT="1")
+    env = dict(os.environ, XDG_RUNTIME_DIR=rt, HOME=home, ROUGE_COMPOSITOR_TEST_INPUT="1")
     env.pop("WAYLAND_DISPLAY", None)
     env.pop("NOTIFY_SOCKET", None)
-    env.setdefault("KIT_ADDON", os.path.join(KIT, "target", "addon", "kit_node_host.node"))
     log_path = os.path.join(rt, "compositor.log")
     log = open(log_path, "w")
     comp = subprocess.Popen([COMPOSITOR, "--headless", "--size", f"{SCREEN[0]}x{SCREEN[1]}", "--scale", "1", "--renderer", "pixman",
