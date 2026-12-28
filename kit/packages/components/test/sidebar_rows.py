@@ -26,6 +26,7 @@ from verdicts import check, failures  # noqa: E402
 from kitapp import App  # noqa: E402
 from caret import read_png  # noqa: E402
 
+WIDTH = 820
 SHOTS = os.path.join(KIT, "tests", "results", "sidebar-rows")
 BUNDLE = os.path.join(HERE, "app", "dist", "sidebarRows.mjs")
 
@@ -49,7 +50,7 @@ class Row:
 
         def placed(e):
             left, top, width, height = e["rect"]
-            return {"id": e["id"], "left": left - x, "end": x + self.width - left - width, "top": top - y, "width": width, "height": height, "font": e.get("font") or {}}
+            return {"rect": e["rect"], "left": left - x, "end": x + self.width - left - width, "top": top - y, "width": width, "height": height, "font": e.get("font") or {}}
 
         texts = [placed(e) for e in els if "font" in e and inside(e)]
         self.title = next((t for t in texts if t["font"]["size"] == 13), None)
@@ -69,13 +70,15 @@ class Row:
         return f"{self.width}x{self.height} title {said(self.title)}, accessory {said(self.accessory)}, subtitle {said(self.subtitle)}, detail {said(self.detail)}, count {said(self.capsule)}"
 
 
-def ink(a, text, name):
-    """The color of a text as drawn: the pixel of its box farthest from the box's corner."""
-    path = os.path.join(SHOTS, f"{name}.png")
-    a.inspect.call("snapshot", path=path, id=text["id"])
-    rows = read_png(path)[2]
-    ground = rows[0][0]
-    return max((p for row in rows for p in row), key=lambda p: sum(abs(p[i] - ground[i]) for i in range(3)))[:3]
+def ink(picture, text):
+    """The color of a text as drawn: the pixel of its box, in a picture of the window, farthest
+    from the box's corner."""
+    wide, _, rows = picture[:3]
+    scale = wide / WIDTH
+    left, top, width, height = (round(v * scale) for v in text["rect"])
+    box = [row[left:left + width] for row in rows[top:top + height]]
+    ground = box[0][0]
+    return max((p for row in box for p in row), key=lambda p: sum(abs(p[i] - ground[i]) for i in range(3)))[:3]
 
 
 def alike(p, q):
@@ -100,7 +103,10 @@ def run(a):
         look = "dark" if dark else "light"
         a.inspect.call("appearance", dark=dark)
         a.inspect.idle(5)
-        seen = {f"{row}.{part}": ink(a, getattr(r, part), f"{look}-{row}-{part}")
+        path = os.path.join(SHOTS, f"{look}.png")
+        a.inspect.call("snapshot", path=path)
+        picture = read_png(path)
+        seen = {f"{row}.{part}": ink(picture, getattr(r, part))
                 for row, r in (("selected", d), ("rest", e)) for part in ("title", "accessory", "subtitle") if getattr(r, part)}
         check(f"sidebar-rows.details.ink.{look}",
               len(seen) == 6 and alike(seen["selected.subtitle"], seen["selected.accessory"]) and alike(seen["rest.subtitle"], seen["rest.title"])
@@ -119,7 +125,7 @@ def main():
     if not os.path.exists(BUNDLE):
         check("sidebar-rows.app", False, f"no bundle at {os.path.relpath(BUNDLE, KIT)} (its part builds it)")
         return len(failures)
-    a = App(bundle=BUNDLE, size="820x560", painter="cpu")
+    a = App(bundle=BUNDLE, size=f"{WIDTH}x560", painter="cpu")
     try:
         a.wait_first_frame()
         a.wait_sockets()
