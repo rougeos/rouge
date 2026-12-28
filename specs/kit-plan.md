@@ -19,7 +19,7 @@ This page stays short enough to read whole: a line goes out in the commit that c
 - the approved look of the locked screen (T2218); today it is a plain cover with a field
 - a dock (T780, with the owner) and minimizing a window (T1941, with the owner)
 - choosing a Wi-Fi network in the menu bar with a password (T1897, with the owner), the menus for sound, battery and Bluetooth (T2222, T2223, T2224)
-- typing Chinese and Korean (T1922, with the owner)
+- typing Chinese and Korean (T1922: decided, not begun)
 - a settings app (T372's design is with the owner; the apps' coordinator builds it)
 
 ## The builds
@@ -31,7 +31,7 @@ What goes to `main` goes together in one tree that has had its whole run.
 - **The forty-ninth, on `main` (2026-12-28, daccc5323):** external disks for apps: what is there, open, eject (T2035); a monitor that leaves while the screen is dark keeps its windows (T2261); an app that is kept running and crashes again and again, shown against a real service manager (T714); a short run for a change to our apps alone, which the apps' coordinator lands (T2287); priority in the Tasks app (T2285). It is the desktop of the base's seventeenth image.
 - **The fiftieth, on `main` (2026-12-28, fe2995bd9):** what an app asks of a popover in a surface of its own reaches it (T2217); the calls for Bluetooth, with a stand-in (T2224); the compositor's line to the program that draws the locked screen (T2218); the image's module is compiled with the image's own set of parts in the checks (T2213); a check's stand-in app no longer answers for a window it has closed. Its repair is 409b169fc.
 - **The next one:** the program that draws the locked screen (T2218), read and accepted; the web engine's program on macOS (T2054); web pages drawn at the screen's own scale on Linux (T1688), then the first press on a page in a window behind another (T2239); what the desktop's own program does at rest (T2289): the cause is read on a real computer, the repair begins with the column.
-- **Beside them:** a copy that was once not there in an app's second window (T2293).
+- **Beside them:** a copy that was once not there in an app's second window (T2293): Copy in a menu and the pointer off it at once lost it every time; the repair is in the renderer and being checked.
 - **How trees are put together from now on (the lead coordinator, 2026-12-27):** three to five pieces, started when three are ready or the oldest has waited an hour; a red piece leaves at once. What unblocks the owner's or another part's work goes before polish, and no new design round starts while the owner's inbox is as full as it is.
 
 ## Next, in order
@@ -41,7 +41,7 @@ What goes to `main` goes together in one tree that has had its whole run.
 3. **The bar's own menus:** the network's (T1897) sets the look; then sound (T2222), battery (T2223) and Bluetooth (T2224; the base's service is there, T2246), and the window for a network's sign-in page (T2161).
 4. **External disks** (T2035): the calls and the state for Files are on `main`; Files' half is T2031; then the message that names who holds a disk (T111).
 5. **The web engine on macOS** (T2054), then what the browser needs of the component (T2184, T2186, T2228, T2239) and a page's scale on Linux (T1688).
-6. **Typing Chinese and Korean** (T1922), once the owner has answered: text input for other makers' apps comes with it (T332).
+6. **Typing Chinese and Korean** (T1922; decided, D263): first a trial of what the owner's condition asks, that all fcitx5 shows is drawn by us, with the compositor's part of the protocols; then Korean, Simplified Chinese, the menu bar's item and Settings, Traditional Chinese. Text input for other makers' apps comes with it (T332).
 7. **Several people signed in at once** (T1939, D252), after the lock's own drawing. The page's first two pieces are this area's.
 8. **Showing the screen to an app** (T2057 is the base's; ours are the sign, T110, and the picture of one window), and **an agent's own desktop** (T1927, T1952), both after the owner's answers.
 9. **Games:** holding the pointer (T1672, with the owner), then what the desktop does while a game is in front (T1961).

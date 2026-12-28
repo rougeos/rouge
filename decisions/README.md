@@ -475,3 +475,4 @@ Most of the desktop's and the UI framework's decisions are D40 to D99 and D200 t
 | [D260](D260-online-accounts-belong-to-the-system.md) | Online accounts belong to the system, and an adapter gets only what it needs | decided | 2026-12-27 |
 | [D261](D261-a-persons-settings-are-one-readable-file.md) | A person's settings are one readable file with what they changed | decided | 2026-12-27 |
 | [D262](D262-the-languages-of-the-first-release.md) | The languages of the first release | decided | 2026-12-27 |
+| [D263](D263-chinese-and-korean-are-typed-with-fcitx5-in-our-look.md) | Chinese and Korean are typed with fcitx5, in our look, and Control-Space switches | decided | 2026-12-28 |
