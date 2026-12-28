@@ -232,7 +232,7 @@ pub struct SceneInput<'a> {
     /// While a row of desktops moves, what the pointer takes along (carried.rs): over it, and on none.
     pub carried: Option<crate::carried::Carried>,
     /// The window with the keyboard's focus (its popups' included): its
-    /// materials take part before others' (schedule.rs, `taking_part`).
+    /// materials take part before others' (schedule.rs, `admit`).
     pub focused: Option<Window>,
     /// The popups that have gone and are still seen (leaving.rs).
     pub gone: &'a [crate::leaving::Gone],
@@ -2420,6 +2420,7 @@ where
         let bbox = bbox.merge(Rectangle::new(origin + popups.loc, popups.size));
         let reach = frame
             .map(|f| f.bar.iter().fold(f.shadow.as_ref().map_or(bbox, |s| bbox.merge(s.bounds(scale))), |b, (_, _, at)| b.merge(*at)))
+            .map(|b| frame.and_then(|f| f.ground.as_ref()).map_or(b, |g| b.merge(g.bar)))
             .map(|b| frame.and_then(|f| f.backdrop.as_ref()).map_or(b, |(r, _)| b.merge(*r)))
             .unwrap_or(bbox);
         let leaves = w.toplevel().is_some_and(|t| s.gone.iter().any(|g| g.root == *t.wl_surface()));
@@ -2529,8 +2530,9 @@ pub fn popup_px(base: Point<i32, Physical>, from: Point<i32, Logical>, scale: f6
 
 /// A framed window, front to back: its popups (one that has gone and is
 /// still seen over the one it opened from, or under them all; leaving.rs),
-/// its bar, a stuck window's spinner, its corners, a stuck window's dark layer, its surfaces cut to
-/// its body (or whole), its shadow.
+/// the light line on its edge, its bar's buttons and title, a stuck window's
+/// spinner, its bar's ground, a stuck window's dark layer, its surfaces cut
+/// to its body (or whole), its shadow.
 #[allow(clippy::too_many_arguments)]
 pub fn window_framed<R>(
     r: &mut R,
@@ -2624,34 +2626,61 @@ pub fn window_framed<R>(
     // The window's fill (whatever the blur does, and fullscreen too: the
     // client painted nothing there; fill.rs), its material, then its shadow
     // behind it, which its backdrop leaves out (blur.rs, `skip`).
-    let shadow_behind = |r: &mut R, out: &mut Vec<OutElem<R>>, m: Option<crate::blur::MaterialElement<R::TextureId>>| {
+    // By the pixel, not in points: a line at the window's edge stays sharp
+    // and on it at a fractional scale (T622).
+    let around = |r: &mut R, out: &mut Vec<OutElem<R>>, picture: &Option<crate::frames::NineSlice>, kind: &str| -> usize {
+        let before = out.len();
+        for (buf, id, src, geo) in picture.iter().flat_map(|p| p.place(placed(p.around))) {
+            let size = geo.size.to_f64().to_logical(scale).to_i32_ceil();
+            match MemoryRenderBufferRenderElement::from_buffer(r, geo.loc.to_f64(), &buf, None, Some(src), Some(size), Kind::Unspecified) {
+                Ok(e) => out.push(OutElems::Snapped(Snapped { inner: e, geo, id: Some(id) })),
+                Err(e) => tracing::warn!("{kind}: {e:?}"),
+            }
+        }
+        tag_for(s.cost, &out[before..], kind);
+        out.len() - before
+    };
+    // What is behind the bar's buttons, in front of the app's surfaces (no
+    // app paints over it): our own windows' fill and blur, of the bar, cut
+    // by the whole frame's outline. Its material's place in the list, whose
+    // backdrop leaves out all that is the window's.
+    let ground = |out: &mut Vec<OutElem<R>>| -> Option<usize> {
+        let g = f.ground.as_ref()?;
+        let outline = g.outline.map(|(rect, radius)| crate::blur::PxPart::new(placed(rect), [(radius as f64 * scale) as f32; 4]));
+        let parts = vec![crate::blur::PxPart::new(placed(g.bar), [0.0; 4])];
+        let (over_blur, opaque) = crate::fill::bar_tones(g.is_dark);
+        let (tone, unblurred) = if material { (over_blur, Some(opaque)) } else { (opaque, None) };
+        out.extend(crate::fill::FillElement::new(surface, Some(tone), parts.clone(), outline, tint).map(|fill| OutElems::Fill(fill.of_bar(unblurred))));
+        let mut m = crate::blur::MaterialElement::new(surface, parts, outline).filter(|_| material)?.of_bar();
+        m.grabbed = grabbed;
+        out.push(OutElems::Material(m));
+        Some(out.len() - 1)
+    };
+    let shadow_behind = |r: &mut R, out: &mut Vec<OutElem<R>>, m: Option<crate::blur::MaterialElement<R::TextureId>>, ground: Option<usize>| {
         out.extend(crate::fill::FillElement::new(surface, crate::material::fill_of(surface), parts(), outline, tint).map(OutElems::Fill));
         let at = m.map(|m| {
             out.push(OutElems::Material(m));
             out.len() - 1
         });
-        let before = out.len();
-        // By the pixel, not in points: its line beside the window's edge
-        // stays sharp and on it at a fractional scale (T622).
-        for (buf, id, src, geo) in f.shadow.iter().flat_map(|s| s.place(placed(s.around))) {
-            let size = geo.size.to_f64().to_logical(scale).to_i32_ceil();
-            match MemoryRenderBufferRenderElement::from_buffer(r, geo.loc.to_f64(), &buf, None, Some(src), Some(size), Kind::Unspecified) {
-                Ok(e) => out.push(OutElems::Snapped(Snapped { inner: e, geo, id: Some(id) })),
-                Err(e) => tracing::warn!("shadow: {e:?}"),
-            }
-        }
-        let n = out.len() - before;
-        tag_for(s.cost, &out[before..], "shadow");
+        let n = around(r, out, &f.shadow, "shadow");
         if let Some(OutElems::Material(m)) = at.and_then(|i| out.get_mut(i)) {
             m.skip = n;
         }
+        if let Some(i) = ground {
+            let n = out.len() - 1 - i;
+            if let OutElems::Material(m) = &mut out[i] {
+                m.skip = n;
+            }
+        }
     };
+    around(r, out, &f.rim, "rim");
     let before = out.len();
     memory(r, out, &f.bar);
     if let Some(s) = &f.spinner {
         memory(r, out, std::slice::from_ref(s));
     }
     tag_for(s.cost, &out[before..], "title bar");
+    let ground = ground(out);
     let tree = |r: &mut R| -> Vec<AppSurface<R>> {
         render_elements_from_surface_tree(r, surface, render_loc, drawn, 1.0, Kind::Unspecified).into_iter().map(|e| AppSurface::new(e, at.k)).collect()
     };
@@ -2717,7 +2746,7 @@ pub fn window_framed<R>(
             }
         }
         tag_for(s.cost, &out[before..], "window");
-        shadow_behind(r, out, behind());
+        shadow_behind(r, out, behind(), ground);
         if let Some((at, buf)) = &f.backdrop {
             let geo = placed(*at);
             out.push(OutElems::SnappedSolid(Snapped { inner: SolidColorRenderElement::from_buffer(buf, geo.loc, scale, 1.0, Kind::Unspecified), geo, id: None }));
@@ -2735,7 +2764,7 @@ pub fn window_framed<R>(
         None => out.extend(tree(r).into_iter().map(|e| OutElems::Surface(Counted::new(app, e)))),
     }
     tag_for(s.cost, &out[before..], "window");
-    shadow_behind(r, out, behind());
+    shadow_behind(r, out, behind(), ground);
     if let Some((at, buf)) = &f.backdrop {
         let geo = placed(*at);
         out.push(OutElems::SnappedSolid(Snapped { inner: SolidColorRenderElement::from_buffer(buf, geo.loc, scale, 1.0, Kind::Unspecified), geo, id: None }));
@@ -2883,8 +2912,8 @@ pub struct FrameLog {
     /// Copies into the stuck windows' shared spinner cell (frames.rs): at
     /// most one a frame.
     pub spinner_copies: u64,
-    /// Pictures of windows' shadows made for it (frames.rs, `Shadows`).
-    pub shadows_made: u64,
+    /// Pictures of windows' shadows and rims made for it (frames.rs, `SlicedPictures`).
+    pub sliced_made: u64,
     /// Wake-ups for covered surfaces' overdue frame callbacks
     /// (`arm_overdue`).
     pub overdue_wakes: u64,
