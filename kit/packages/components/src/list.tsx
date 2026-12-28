@@ -759,8 +759,8 @@ export const List: FC<ListProps> = props => {
         ) : (
           <CutNames isEnabled={titleCut === "middle"} testID={testID}>
             <Scroller
-              // A template writes its row once: another form of row is another list.
-              key={`${rowHeight}-${isOnTitle}-${isPlain}`}
+              // A template writes its row once: another form of a sidebar's row is another list.
+              key={isSidebarRow ? `${rowHeight}-${isPlain}` : "rows"}
               items={records}
               keyField="key"
               rowHeight={rowHeight}

@@ -43,6 +43,11 @@ const Pane = tiwi.view`
   bg-chrome
 `;
 
+const Items = tiwi(List)`
+  grow
+  min-h-0
+`;
+
 const Search = tiwi.view`
   shrink-0
   px-2.5
@@ -63,12 +68,11 @@ export const SidebarPane: FC<SidebarPaneProps> = props => {
       <Name>{name}</Name>
       <Pane role="none" style={{ w: width }}>
         <Search role="none"><SearchField value={search} onChange={setSearch} size="large" testID={`${testID}-search`} /></Search>
-        <List
+        <Items
           label={name}
           items={items}
           selected={[picked]}
           isInSidebar
-          className="grow min-h-0"
           testID={testID}
           onSelectionChange={ids => setPicked(ids[0] ?? picked)}
         />
