@@ -113,7 +113,7 @@ const Content: FC<ContentProps> = props => {
 };
 
 const App: FC = () => (process.env.SEVERAL_IDS ?? "a").split(",").map((id) => (
-  <Window key={id} id={id} title={`Window ${id}`} initialSize={{ width: 420, height: 300 }}>
+  <Window key={id} id={id} title={`Window ${id}`} initialSize={{ width: 420, height: 300 }} onClose={() => {}}>
     <Content id={id} />
   </Window>
 ));
