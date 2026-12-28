@@ -355,6 +355,16 @@ def t_cable_slow():
                    "three; within 10 s of the server's 40 s, and within 70 s of its 3 min. No address is made up before", checks, said, "late", "slow")
 
 
+def t_cable_late(tid):
+    """C1A to C1D: five of the 20 late ports that C1 asks for before the cable
+    is the default. Run only by name, the four side by side."""
+    with vm(overlay(tid), tid) as v:
+        v.login(300)
+        checks, said = cable_parts(v, "late-of-five")
+        v.poweroff()
+    network_record(tid, "A switch that opens its port after 30 s: five of C1's 20", "Joined within 6 s of the port's opening, five of five", checks, said, "late")
+
+
 def t_cable_odd():
     """NC4, NC11: the same with odd and damaged answers, and with networkd
     killed under load."""

@@ -255,6 +255,20 @@ GROUPS = {
         # load (records NC4, NC10b and NC11): one start.
         "NC4",
     ],
+    # C1 asks for 20 late ports before the cable is the default: four starts of
+    # five, side by side (T2345). By name only, as [integrity:C1A,C1B,C1C,C1D].
+    "network-cable-late-a": [
+        "C1A",
+    ],
+    "network-cable-late-b": [
+        "C1B",
+    ],
+    "network-cable-late-c": [
+        "C1C",
+    ],
+    "network-cable-late-d": [
+        "C1D",
+    ],
     "network-online": [
         # Whether a network wants a sign-in page (T751), against a network of
         # the test's own (records NW19 to NW23): one start.
@@ -289,8 +303,9 @@ GROUPS = {
 NEEDS = {"P0": "product", "PN": "nvidia", "PD": "product", "PC": "product", "U1": "imageb", "U3": "imageb imageold", "DL1": "apprepo"}
 
 # Tests that run only when they are asked for by their name or their group's:
-# they measure and judge nothing, so a full run has no use for them.
-BY_NAME = {"NW0"}
+# NW0 measures and judges nothing, and C1A to C1D are made once, not at every
+# build.
+BY_NAME = {"NW0", "C1A", "C1B", "C1C", "C1D"}
 
 # The results a test must give, where one that is missing would otherwise go
 # unseen: the verdict fails without it (T1308).

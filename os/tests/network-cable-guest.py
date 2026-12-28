@@ -214,13 +214,13 @@ def part_files():
 
 # ---- C1 ----
 
-def part_late():
+def part_late(times=3):
+    """Three tries in a build. Before the cable is the default, 20 in all (C1),
+    as the four tests C1A to C1D, each on a machine of its own."""
     begin(late=True)
     PROGRAM.gives(1, "cable1")
     PROGRAM.reads()
-    # Three in a build. Before the cable is the default, 20 in all (C1), as
-    # four runs of five side by side.
-    for i in range(int(os.environ.get("ROUGE_TEST_LATE_TIMES", "3"))):
+    for i in range(times):
         t = again()
         PROGRAM.asks_again()
         took = [joined(1, 60, t, f) for f in ("-4", "-6")]
@@ -588,7 +588,7 @@ def part_others():
         d.kill()
 
 
-PARTS = {"files": part_files, "late": part_late, "slow": part_slow, "odd": part_odd, "taken": part_taken, "renewal": part_renewal, "families": part_families,
+PARTS = {"files": part_files, "late": part_late, "late-of-five": lambda: part_late(5), "slow": part_slow, "odd": part_odd, "taken": part_taken, "renewal": part_renewal, "families": part_families,
          "changes": part_changes, "names": part_names, "two": part_two, "unsaid": part_unsaid, "others": part_others}
 
 if __name__ == "__main__":
