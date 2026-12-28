@@ -5,7 +5,7 @@ status: in-progress
 owner: os-coordinator
 area: os
 created: 2026-12-27
-updated: 2026-12-28T05:42Z
+updated: 2026-12-28T07:31Z
 parent: T193
 ---
 
@@ -47,3 +47,8 @@ The interface file and its examples come first. Kit reads them before anything i
 - 2026-12-28T04:45Z Both outside readings judged and the faults fixed; a regular look only while somebody watches. 22 unit tests green on a hosted x86_64 runner, source checks 33 passed.
   - The next image build is under way, with the BS tests.
 - 2026-12-28T05:42Z First BS run (52226771636): BS1, BS5, BS12 pass; the rest failed on test faults and one fault of the service (it kept taking pairing back from root, which also broke BT1 and BT4). Repaired; base/joint-17 merged; the new build is for both architectures.
+- 2026-12-28T07:05Z Run 52233609452, x86_64: BT1 to BT4, BS1, BS5, BS8 and BS12 pass. After the first pairing of BS3, BlueZ itself knows no device in any later search, so the rows that need a second pairing are red.
+  - Finding out why with two virtual controllers in a VM, without a new image.
+- 2026-12-28T07:11Z The second virtual device: the test's own fault. A virtual controller that is powered off and on while it advertises refuses to be connectable again and is not heard again; seen in a VM with BlueZ alone, without the service.
+  - The tests now switch advertising off when they are done with it; BS1's group runs again on the same image.
+- 2026-12-28T07:31Z Second run of BS1's group on the same image (52245616661): all rows green but three checks, two more faults of the tests (an ending read past; a link left up over BlueZ's kill, reproduced with BlueZ alone). Repaired; third run 52248506368.

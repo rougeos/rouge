@@ -6,7 +6,7 @@ import { useContext, type FC } from "react";
 import { batteryLevel } from "@rouge-kit/icons";
 import { Icon, IconContext } from "@rouge-kit/components";
 import { t } from "@rouge-kit/intl";
-import { useBattery } from "./useBattery.ts";
+import { useBattery } from "@rouge-kit/system/battery";
 
 //
 // Component.

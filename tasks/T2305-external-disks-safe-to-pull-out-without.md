@@ -5,7 +5,7 @@ status: in-progress
 owner: t2034-external-disks
 area: os
 created: 2026-12-28
-updated: 2026-12-28T06:12Z
+updated: 2026-12-28T07:56Z
 parent: T2034
 ---
 
@@ -43,3 +43,45 @@ First a design with a trial, at most one page: when a drive at rest can honestly
   - "Safe" is said of the whole drive, and withdrawn before a new use begins, other signed-in people included.
   - After an app has quit in the ordinary way the eject is tried again on the same drive only; a cancelled save stops it.
   - Names and the question to quit are in the desktop's own dialog, not in Files (D173).
+- 2026-12-28T06:18Z First answer, asked by Apps: a disk that nobody has opened may be pulled out
+  - A stick with eight partitions (FAT, exFAT, ext4, Btrfs, XFS, an encrypted one, swap, NTFS) stayed plugged in for a minute with nobody opening it: nothing was written, and every byte is the same afterwards
+  - Two programs asked for two volumes of one disk at the same moment, thirty times: the file had called the disk in use before each of the 60 openings
+  - The file has no word for it yet: closed volumes alone do not say it (an eject may have failed before)
+- 2026-12-28T06:20Z A drive that nobody opened can be pulled out: shown by reading it back, byte for byte the same after a minute in the port
+  - Decided by the coordinator: the word for the whole drive (safe, not safe now, not known) lands first and alone; the rest of this task then makes it true more often
+  - The form of that word is with the coordinator, to be agreed with Kit and Apps; nothing is built before
+  - Beside it, the measuring for the page goes on
+- 2026-12-28T06:30Z The first piece is a word for each disk, "can be taken out now": safe, not safe, not known. Its form is with Apps and Kit. It is built once they have agreed.
+  - Safe is said only while nothing on the disk is open and everything is written, and it is taken back before anything is opened.
+  - After an eject or an opening that failed it is not known, and never shown as safe.
+- 2026-12-28T06:32Z Apps has agreed to the form of the word. Kit's answer is awaited. Apps asks that the trial also measures an opening by another app, and the switch back to a desktop that was behind.
+- 2026-12-28T06:32Z Pulling a virtual stick without an eject, so far (200 small files and one of 40 MiB just written)
+  - exFAT, five seconds later: every file is missing, and the check of the stick finds nothing wrong
+  - NTFS, five seconds later: every file is missing, and the check calls the stick damaged
+  - FAT: every file is there, but the stick is marked as not closed properly
+  - Closed first, as at an eject: FAT and exFAT have everything and are clean
+  - Apps has agreed to the word for the whole drive; Kit's answer is awaited, and nothing is pushed before
+- 2026-12-28T06:35Z Kit and Apps have agreed to the word for the whole drive. It is built on base/disks-at-rest, with a standing check that the file withdraws it before anything is opened
+- 2026-12-28T06:53Z The word for a whole disk is built and pushed to base/disks-at-rest (2a40adc4a). Run 52243018643 tries G29 alone.
+  - Each disk in a person's file says `safe`, `not_safe` or `not_known`, as Kit and Apps agreed.
+  - Tried in a virtual machine on virtual sticks, with the right build and with two wrong ones.
+  - The right build gave every wanted answer.
+  - A build that calls a disk safe once all its volumes are closed was wrong in each case for it: after an eject that failed (for the same person, for somebody who signs in later, after a new start), after an opening that failed, and after a failed eject of a disk nobody had opened.
+  - A build that opens first and writes the file after was wrong where the opening is held for a moment.
+  - Unit tests: 64 of 64 on the right build; 24 and 46 of 64 on the wrong ones.
+- 2026-12-28T07:34Z Trials for the page, on virtual sticks in a virtual machine:
+  - The word in time: of 30 openings by another program than the one that reads, the file was late 0 times. It said `not_safe` before the volume was open, each time.
+  - Back at a desktop that was behind while the disk was opened: right 10 of 10 times, never `safe` though open.
+  - A volume that the service closes when it is at rest: nothing missing and a clean check on all five kinds tried (FAT, exFAT, NTFS, ext4, Btrfs). One that stays open and is only written out: nothing missing either, but FAT and ext4 are not clean, and nobody hears of the next write in time.
+  - A slow stick, 128 MiB at 2 MiB a second, exFAT: the copy says that it has finished at once, with all of it still on its way for 64 seconds. With a limit on what may wait for one disk, the copy ends when the stick has it.
+  - Who holds a volume can be found with a person's own rights for an app in a sandbox, one of our apps and an environment. For a part of the system it can only be said that it is one.
+- 2026-12-28T07:38Z The page on a drive at rest is accepted by the coordinator and is with Apps and Kit. Seen in trials with virtual sticks:
+  - Pulled 5 s after a copy "ended", a stick had lost everything on exFAT, NTFS and ext4, and part on Btrfs. Closed, it lost nothing on any of five file systems.
+  - Proposed: the service closes a volume that nobody has used for 5 s, and Files opens it again at the next click.
+  - Who uses a drive is found within a few hundredths of a second; the names stay in the desktop's own program.
+  - A copy to a slow stick that ends when it is on the stick is a task of its own (T2323).
+- 2026-12-28T07:41Z Apps and Kit agree to a drive that closes by itself when nobody uses it. Settled with them:
+  - The service says first that a volume is about to rest, so that Files lets go of it; if something else uses it, the rest is given up without a word to anybody.
+  - A file that a running app was given keeps the drive open, also while the app has nothing open. So a document that is saved a minute later is saved.
+  - The interface's words come first, then the service (OS), the client and the portal's rule (Kit), and Files (Apps).
+- 2026-12-28T07:56Z The words of the interface for a drive at rest are settled with Kit and Apps (branch base/disks-rest-words). The first piece's run is right in all but two rows: two sticks with one name are numbered 2 and 3 instead of 1 and 2. That is looked at first.

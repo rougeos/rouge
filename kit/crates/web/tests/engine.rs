@@ -1,7 +1,7 @@
 //! The framework's side of the engine's program against the stand-in (src/bin/kit-web-stand-in.rs):
 //! real processes, a real line, and a surface that only counts. What the stand-in's addresses mean is
 //! written at its top.
-#![cfg(target_os = "linux")]
+#![cfg(any(target_os = "linux", target_os = "macos"))]
 
 use std::collections::VecDeque;
 use std::io::{BufRead, BufReader, Write};
@@ -98,14 +98,20 @@ impl SurfaceHost for Screen {
 
 impl SurfaceHold for Hold {
     fn present(&self, layer: Layer, frame: Frame<'_>, lent: Option<Lent>) {
-        let FrameHandle::Bgra { data, .. } = frame.handle else { panic!("the stand-in has no graphics card") };
+        let blue = match frame.handle {
+            FrameHandle::Bgra { data, .. } => data[0],
+            #[cfg(target_os = "macos")]
+            // SAFETY: a live surface, lent for this call.
+            FrameHandle::IoSurface(surface) => unsafe { kit_web::line::Surface::hold(surface) }.rows(|rows| rows[0]).unwrap(),
+            _ => panic!("the stand-in has no graphics card"),
+        };
         let mut back = Vec::new();
         self.change(|s| {
             if layer == Layer::Popup {
                 s.lists += 1;
                 return back.push(lent);
             }
-            (s.pictures, s.blue, s.size) = (s.pictures + 1, data[0], (frame.width, frame.height));
+            (s.pictures, s.blue, s.size) = (s.pictures + 1, blue, (frame.width, frame.height));
             s.kept.push_back(lent);
             while s.kept.len() > s.keeps {
                 back.extend(s.kept.pop_front());
@@ -268,10 +274,14 @@ fn signal(pid: i32, signal: i32) {
     assert_eq!(unsafe { libc::kill(pid, signal) }, 0);
 }
 
-/// Ended, also when nobody has asked for its result yet.
+/// What the process does: `T` stopped, `Z` ended and nobody has asked for its result yet. None when it is gone.
+fn stands(pid: i32) -> Option<char> {
+    let said = Command::new("ps").args(["-o", "state=", "-p", &pid.to_string()]).output().unwrap();
+    String::from_utf8_lossy(&said.stdout).trim().chars().next()
+}
+
 fn is_gone(pid: i32) -> bool {
-    let Ok(stat) = std::fs::read_to_string(format!("/proc/{pid}/stat")) else { return true };
-    stat.rsplit(')').next().is_some_and(|rest| rest.trim_start().starts_with('Z'))
+    stands(pid).is_none_or(|s| s == 'Z')
 }
 
 /// How long it took. A process cannot be waited for by one that did not start it, so this looks.
@@ -405,6 +415,29 @@ fn a_program_that_does_not_start_is_a_page_that_stopped() {
     let mut p = open(&engine, "");
     p.stands(Standing::Stopped, "no program");
     p.stops_again("and says so again");
+}
+
+/// It says that it is there once it has started, and until then it is not asked whether it still is.
+#[test]
+fn an_engine_that_starts_slowly_has_the_time_to() {
+    let engine = engine_named("slow-to-start");
+    let start = Instant::now();
+    let mut p = open(&engine, "");
+    p.until("loaded", |p| {
+        assert!(p.state.standing == Standing::Live, "after {:?}", start.elapsed());
+        !p.state.is_loading && p.shown(|s| s.pictures) > 0
+    });
+    assert!(start.elapsed() > ANSWER);
+    engine.quit();
+}
+
+/// What another part of the app starts at the same moment may take the room at the door (`line::ports`).
+#[cfg(target_os = "macos")]
+#[test]
+fn a_program_that_found_no_room_is_started_once_more() {
+    let engine = engine_named("crowded");
+    open(&engine, "").loaded();
+    engine.quit();
 }
 
 #[test]
@@ -649,18 +682,44 @@ fn the_engine_ends_after_the_last_page() {
     engine.quit();
 }
 
+/// Somebody in the app is told of its faults, of every kind, or nobody is.
+#[cfg(target_os = "macos")]
+fn looks_after_faults(is_on: bool) {
+    unsafe extern "C" {
+        static mach_task_self_: u32;
+        fn mach_port_allocate(task: u32, right: u32, name: *mut u32) -> i32;
+        fn mach_port_insert_right(task: u32, name: u32, right: u32, how: u32) -> i32;
+        fn task_set_exception_ports(task: u32, kinds: u32, port: u32, how: i32, state: i32) -> i32;
+    }
+    let mut port = 0;
+    // SAFETY: a new port of this process, with a right to send to it, for its own faults. EXCEPTION_DEFAULT, 1.
+    unsafe {
+        if is_on {
+            assert_eq!((mach_port_allocate(mach_task_self_, 1, &raw mut port), mach_port_insert_right(mach_task_self_, port, port, 20)), (0, 0));
+        }
+        assert_eq!(task_set_exception_ports(mach_task_self_, (1 << 14) - 2, port, 1, 0), 0);
+    }
+}
+
 #[test]
 fn the_engine_gets_nothing_else_of_the_apps() {
     // A file that someone in the app left open for every program it starts.
     // SAFETY: a call with a path that lives through it.
-    assert!(unsafe { libc::open(c"/proc/self/status".as_ptr(), libc::O_RDONLY) } > 2);
+    assert!(unsafe { libc::open(c"/etc/hosts".as_ptr(), libc::O_RDONLY) } > 2);
+    #[cfg(target_os = "macos")]
+    looks_after_faults(true);
     let engine = engine();
     let mut p = open(&engine, "itself");
     p.until("what it got", |p| p.state.title.starts_with("leads"));
+    #[cfg(target_os = "macos")]
+    looks_after_faults(false);
     let title = &p.state.title;
-    let [leads, variables, files] = title.split("; ").collect::<Vec<_>>()[..] else { panic!("{title}") };
-    assert_eq!(leads, "leads true");
+    let [leads, variables, files, faults] = title.split("; ").collect::<Vec<_>>()[..] else { panic!("{title}") };
+    assert_eq!((leads, faults), ("leads true", "faults 0"));
+    #[cfg(target_os = "linux")]
     let known = ["HOME", "XDG_CONFIG_HOME", "XDG_CACHE_HOME", "XDG_DATA_DIRS", "LANG", "LC_ALL", "LC_CTYPE", "TZ", "XDG_RUNTIME_DIR", "WAYLAND_DISPLAY", "LD_LIBRARY_PATH", "KIT_WEB_FLAGS"];
+    #[cfg(target_os = "macos")]
+    let known = ["HOME", "TMPDIR", "LANG", "LC_ALL", "LC_CTYPE", "TZ", "__CF_USER_TEXT_ENCODING", "KIT_WEB_FLAGS"];
     assert!(std::env::var_os("CARGO").is_some(), "there is something here that must not go along");
     for name in variables.split(' ').skip(1).filter(|n| !n.is_empty()) {
         assert!(known.contains(&name), "{name} went along");
@@ -669,7 +728,8 @@ fn the_engine_gets_nothing_else_of_the_apps() {
         let own = file == "/dev/null" || file.starts_with("socket:") || file.starts_with("anon_inode:") || file.ends_with("/fd");
         assert!(own, "{file} went along");
     }
-    assert_eq!(files.matches("socket:").count(), 1, "{files}");
+    // Its end of the line, which is no file on a Mac.
+    assert_eq!(files.matches("socket:").count(), usize::from(cfg!(target_os = "linux")), "{files}");
     engine.quit();
 }
 
@@ -773,10 +833,10 @@ fn an_app_that_ends() {
             signal(pid, libc::SIGSTOP);
             // The signal is sent now, and each thread stops when it gets to it. When an app goes, the
             // kernel ends the groups it leaves behind that are stopped, and only those.
-            let is_stopped = |thread: std::io::Result<std::fs::DirEntry>| std::fs::read_to_string(thread.unwrap().path().join("stat")).unwrap().contains(") T ");
-            while !std::fs::read_dir(format!("/proc/{pid}/task")).unwrap().all(is_stopped) {
-                std::thread::sleep(Duration::from_millis(5));
-            }
+            let mut status = 0;
+            // SAFETY: waits for a child of this process, and writes `status`.
+            assert_eq!(unsafe { libc::waitpid(pid, &raw mut status, libc::WUNTRACED) }, pid);
+            assert!(libc::WIFSTOPPED(status));
         }
         _ => {}
     }

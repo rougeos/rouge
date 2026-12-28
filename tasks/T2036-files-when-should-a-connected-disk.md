@@ -5,8 +5,8 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-27
-updated: 2026-12-28T06:24Z
-blocked: Waiting for T2305 to measure whether an idle drive can safely be unplugged without Eject. Bring the tradeoff back with those results and the T2032 review.
+updated: 2026-12-28T07:41Z
+blocked: Waiting for T2305 to check slow drives and extra mounts, and for the T2032 sidebar review. Revisit connection and power loss with those results.
 parent: T2031
 ---
 
@@ -41,6 +41,9 @@ Lean: 3
 - 2026-12-28T06:11Z agent: On a Mac you can usually use the drive right away, then you eject it. Windows normally uses Quick removal, which lets you skip Eject once work is finished. The tradeoff is slower writes. Windows also offers a faster mode that requires Eject. KDE lets you choose which drives to open automatically.
   - Opening right away helps photo importers find the drive. Waiting for a click leaves an unused drive alone. Neither tells you when it’s safe to pull the cable.
   - I’d make that visible on the drive itself, release idle previews automatically and name any app that still needs it. You could switch to that app or ask it to quit, save your work and let the system retry. We’re testing whether an idle drive can become safe on its own. No choice needed yet.
+- 2026-12-28T07:41Z agent: We tried pulling virtual drives five seconds after a copy appeared to finish. On three file systems all 201 files disappeared. Closing the drive first preserved every file on all five.
+  - We’ll try keeping the folder visible while the system finishes writing and closes the drive for you. The sidebar would say “Safe to unplug” only after the whole drive is ready. Your next click would reopen it. That took about a tenth to a quarter of a second on a fast virtual drive.
+  - We still need to check slow drives and cases where another app keeps the drive busy. The first-click and wake choices remain open.
 
 ## Done when
 
@@ -78,3 +81,11 @@ Lean: 3
 - 2026-12-28T06:17Z blocked: Waiting for T2305 to measure whether an idle drive can safely be unplugged without Eject. Bring the tradeoff back with those results and the T2032 review.
 - 2026-12-28T06:24Z T2305 reported the first unused-drive trial. After a minute with none of its eight partitions opened, the virtual disk matched its original bytes. In 30 pairs of simultaneous opens, the service recorded in-use before all 60 opens.
   - Still to check are the delay visible in Files before an open, a failed eject and idle removal after actual writes. The installed service has no safe status for an unused drive yet.
+- 2026-12-28T06:32Z Apps agreed to the proposed T2305 signal for the whole disk. The system can report safe, not safe or unknown. Only an explicit safe result for this connection and its current use qualifies. This is a proposal, not a capability of the installed service.
+  - Files should clear the label as soon as it requests an open. Check the time to the first changed frame when another app opens the disk or a person resumes a session. Sharing the disk across accounts awaits the owner in T2034.
+- 2026-12-28T06:36Z T2305 disconnected a virtual drive five seconds after writing 200 small files and one 40 MiB file. All 201 were missing on exFAT and NTFS. The exFAT check still found no filesystem fault. FAT retained the files and was marked unclean. Closing first preserved all files and left FAT and exFAT clean.
+  - OS and Kit agreed on the three removal states. T2305 will check that the signal changes before an open and fails if that order is reversed. This is due no earlier than the eighteenth image. Wait for the post-write idle and performance results before deciding on automation.
+- 2026-12-28T07:41Z OS tested 201 files on virtual drives. Pulling five seconds after copying lost all 201 on exFAT, NTFS and ext4 and 34 on Btrfs. FAT kept the files. Closing first kept every file and left all five file systems clean.
+  - On a fast virtual drive, opening again took 90 to 250 ms. The whole drive was ready 5 to 11 seconds after copying. On slow exFAT the T2323 trial moved about 64 seconds of waiting from Eject to the copy itself.
+  - Apps accepts trying an idle close after five seconds with an explicit opt-in. Only the service can confirm the whole disk is safe. Asked OS to test a development environment that still has access after the host closes the volume. The choices on connection and after power loss remain open.
+- 2026-12-28T07:41Z blocked: Waiting for T2305 to check slow drives and extra mounts, and for the T2032 sidebar review. Revisit connection and power loss with those results.

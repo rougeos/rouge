@@ -2,12 +2,14 @@
 id: T659
 title: Files — Native Open and Save dialogs with Quick Look
 status: in-progress
-owner: Files actions agent
+owner: apps-coordinator
 area: apps
 created: 2026-12-23
-updated: 2026-12-28T06:22Z
+updated: 2026-12-28T07:52Z
+blocked: Waiting for review of access iteration 8, Kit sizing fixes (T2309, T2324) and an installed caller trial. The sandboxed route also needs T1701 and T935.
+waiting: the owner
 parent: T651
-preview: canvas kit/t659-save-layout: Save in Downloads; Simple Save; Attach a Picture; Save with Quick Look; Save in Nested Folders; Save a Long Name; Save in a Byte Folder; Save in a Literal Folder; Save in Mixed Scripts; Save a Picture
+preview: canvas kit/t659-save-layout: Open with Access; Open with Read Only; Open a Read-Only Selection; Save in Downloads; Simple Save; Attach a Picture; Save with Quick Look; Save in Nested Folders; Save a Long Name; Save in a Byte Folder; Save in a Literal Folder; Save in Mixed Scripts; Save a Picture
 ---
 
 ## Goal
@@ -60,6 +62,11 @@ A person should be able to attach a picture in another app, try several pictures
   - Do the spacing and the hint look right now?
 - 2026-12-28T06:08Z owner: Ok. Good enough for now. Ship it.
 - 2026-12-28T06:16Z agent, state: I’ll move the approved layout into the current Files code and check what still separates it from a real app’s Open and Save requests.
+- 2026-12-28T06:29Z agent, iteration 8: Your approved layouts are unchanged. The first three examples show the access choice you asked for in T935. These use sample pictures.
+  - Open with Access starts on Read and Save. Choose Read Only, then Open to see what the app would receive. Open with Read Only starts with the other default.
+  - In Open a Read-Only Selection, one file is read-only, so the whole selection is. Select 01 Dawn.svg alone to get the choice back.
+  - Kit also proposes two desktop messages if something fails. “Firefox wanted to save a file, but Files is not responding. Try again.” and “Firefox did not get the file you chose. Try again.”
+  - Do the access choice and these two messages read clearly?
 
 ## Done when
 
@@ -305,3 +312,55 @@ A person should be able to attach a picture in another app, try several pictures
   - The Files entry point stays unchanged until an editable request can show its access choice. Kit omits this field for a server without access support.
   - T2309 covers shrinking the same live window when leaving Browse. T102 covers the chooser variant of Quick Look.
 - 2026-12-28T06:22Z D239 and T1718 settle when to offer the access choice. The next design review covers just that choice in Open and the two failure notices from T935. Ordinary Attach and both Save layouts keep the approved design.
+- 2026-12-28T06:27Z Kit has the optional Quick Look action in f623685d0 on its T2309 branch. It still needs to land on main. Simple Save must compare the visible labels before adding text direction marks. A redirected Documents shortcut and a local folder named Documents otherwise appear identical.
+- 2026-12-28T06:27Z The integration worktree now has a request-backed Open and Save window, the shared Files table columns and toolbar, and four canvas entries on the real screen. Browser startup is unchanged unless a caller explicitly injects the dialog server.
+  - Scoped TypeScript passed. Checking real Kit JavaScript input and concurrent window lifetimes next.
+- 2026-12-28T06:29Z preview: canvas kit/t659-save-layout: Open with Access; Open with Read Only; Open a Read-Only Selection; Save in Downloads; Simple Save; Attach a Picture; Save with Quick Look; Save in Nested Folders; Save a Long Name; Save in a Byte Folder; Save in a Literal Folder; Save in Mixed Scripts; Save a Picture
+- 2026-12-28T06:29Z The T935 access choice is in the first three entries at 474a3ccb8. I inspected both defaults and the locked mixed selection in the focused drawings. The 20 images from iteration 7 match byte for byte. Focused types and whitespace passed. The preview uses sample data and grants nothing.
+  - I also drew the four integration entries in both themes. The compact form is 440 × 175 pt. The nested suggestion shows the full folder above the name. No portal has been enabled.
+- 2026-12-28T06:30Z The real Kit JavaScript input path now passed an overlapping Open and Save, guarded Replace, immediate Cancel, and Browse back to Simple on one surface.
+  - The recording host injected identity and pin answers. The test read real directories under build, differentiated Documents from a redirected role, showed the full suggested path and checked the exact returned names.
+  - Five scoped Node suites passed 192 cases and skipped 19. Scoped TypeScript, Files component checks and both draft catalogs passed. Native Linux and the system portal remain unverified.
+- 2026-12-28T06:32Z OS expects the eighteenth joint image to be the first opportunity to try the Kit service with a test caller if it includes the Files changes. The seventeenth has already pinned desktop 49.
+  - A sandboxed caller also needs the portal front end in T1701. There is no date for that check. Keep T935 disabled until the full path can be verified.
+- 2026-12-28T06:34Z Reviewed, signed and pushed 05c40ffe3 on kit/t659-integration for both architecture checks. It contains only the approved layouts, the request host and its checks. The access examples remain local on kit/t659-save-layout.
+  - The shipped entry point remains off. Quick Look in the chooser and shrinking from Browse need the Kit changes in T2309. The test caller still needs an installed check.
+- 2026-12-28T06:36Z Kit confirmed the optional Quick Look action for its next build. T2309 will let Files change the size of the same parented window and preserve the size the person chose in Browse. First use explicit dimensions, then measured height when Kit supports it.
+  - Until the app notification path in T1599 is available on an image, show errors in the dialog. The sandboxed route still needs T1701 and T935. Branch run 52240483935 is in progress.
+- 2026-12-28T06:39Z assigned: apps-coordinator
+- 2026-12-28T06:39Z The clean-install screen jobs passed in 2m08s on arm64 and 2m22s on x86_64. These render the examples and check Files at Home. Unit results are still pending. The installed dialog and portal checks remain separate.
+- 2026-12-28T06:41Z Run 52240483935 on 05c40ffe3 passed the Apps-only path. Unit took 5m36s on arm64 and 5m21s on x86_64. Both clean-install screen jobs also passed.
+  - Merged to main in f20008fe4. The Files tree matches the checked branch exactly. The entry point leaves desktop requests disabled. A full main run and an installed trial remain.
+- 2026-12-28T06:42Z Full main run 52241466661 is queued behind 52239163671. Set a single bounded wake on the run. Keep the integration and preview worktrees while T659 remains active.
+- 2026-12-28T06:42Z blocked: Waiting for review of the access choice and failure messages in iteration 8. Quick Look and live window sizing need Kit T2309. The installed check needs an image with the dialog, then T1701 and T935 for a sandboxed caller.
+- 2026-12-28T06:57Z Kit split T2309 across builds. Desktop 52 is testing Quick Look without Open. Live window sizing follows in the next build, with explicit dimensions before measured height.
+  - Check the preview separately from resizing. Returning to Browse must restore the size the person chose without changing the parent window.
+- 2026-12-28T07:15Z Desktop 52 on main includes the optional Open button in Quick Look (T102, d0c72f341). Integrating the existing preview into the approved dialog on kit/t659-integration without an Open action.
+  - The access examples remain in review on their own branch. Live window sizing is still with Kit in T2309. Keep the desktop request entry point off.
+- 2026-12-28T07:16Z unblocked: Quick Look is available on main. Proceed with its integration while iteration 8 waits for review.
+- 2026-12-28T07:19Z The recording host exercised Space, cycling through attachments with the full selection, Escape while a separate Save completes and retaining a typed save name. Checking the combined change now.
+  - T102 has a 132 pt top offset and 369 pt of content for a 360 pt minimum chooser. Asked Kit to cover the short parent and distinguish the live overlay from the inline preview.
+- 2026-12-28T07:21Z Measured Quick Look inside the canvas with a missing preview. At 980 × 600, the panel fits. At 680 × 360, it measures 520 × 371 inside a 508 × 264 table. The failure message falls outside the window. Sent the measurements to Kit for T102. The live overlay still needs a separate check.
+- 2026-12-28T07:21Z Main run 52241466661 waited about 24 minutes behind 52239163671, which passed. After 17 minutes running, 25 jobs passed, 12 were running, one was queued and ten skipped. No failure reported.
+  - The first wake timed out because it included the queue. Check the remaining jobs against the time the run actually started.
+- 2026-12-28T07:26Z Main run 52241466661 passed the Apps jobs on both architectures. The x86_64 system audio test reached zero in 0.24 s against a 0.30–0.70 s range. Kit, desktop and workflows were unchanged since green 52239163671. Sent Kit the failing job and will compare 52245872965. The last macOS job is still running.
+- 2026-12-28T07:26Z Reviewed and signed fac25cde4 on kit/t659-integration. Space and the eye open Quick Look without an Open action. Comparing selected files preserves the group and a typed Save name. Escape closes the preview first.
+  - The focused run passed 237 tests with 30 platform skips. All eight style checks passed. The coordinator replay passed 203 with 18 platform skips. Types, layout rules and translations passed.
+  - Drew the examples offscreen on desktop 52. Simple Save matched the previous light and dark images. The small parent in T102 and the installed panel still need checks. Waiting for the desktop 52 builds to supply both architectures for the Apps run.
+- 2026-12-28T07:29Z blocked: Waiting for desktop 52 builds in 52245872965 to run the Apps checks on fac25cde4. A bounded watch will wake Apps. Kit has the small window case (T102) and live sizing (T2309). Iteration 8 still needs review. The installed check needs a caller and a matching image, with T1701 and T935 for sandbox access.
+- 2026-12-28T07:32Z Compared both sound test logs against 52239163671. The ten levels were identical in all four traces. The earlier run took 0.41 s on x86_64 and 0.45 s on arm64. This one took 0.24 s on x86_64 and 0.41 s on arm64.
+  - The helper uses the number of samples. The test measures elapsed time from the reader. Asked Kit to check the timing and coordinate a retry without displacing desktop 52.
+- 2026-12-28T07:34Z Final verdict for 52241466661 at f20008fe4 was success at 07:31:37 UTC. Of 48 jobs, 37 passed, ten skipped and one failed. Both macOS jobs passed. The only change from 52239163671 was the x86_64 audio timing failure.
+  - The full workflow allows that job to fail. T2322 tracks the discrepancy with Kit. Both Linux architectures passed the checks that read Apps. No failure points to the Open and Save host.
+- 2026-12-28T07:39Z Desktop 52 run 52245872965 finished both builds and both compositor jobs. Thirty-one jobs in progress when read. Sending fac25cde4 for both Apps checks. Iteration 8 stays on its separate preview branch.
+- 2026-12-28T07:40Z Short run 52249657768 started on fac25cde4. Both Apps jobs on both architectures were running together. Kit accepted the clipping defect as T2324. It covers the inline and live panels at 680 × 360 and 980 × 600. No Files workaround.
+  - Kit traced the timing failure in T2322 to the recording tool catching up after a stall. A change to the test is in the next build. Kit advises against retrying the earlier run.
+- 2026-12-28T07:40Z blocked: Waiting for the Apps run 52249657768, review of iteration 8 and the installed trial. Kit tracks short windows in T2324 and live sizing in T2309.
+- 2026-12-28T07:46Z unblocked: Run 52249657768 passed on fac25cde4. The plan and all four Apps checks passed on Kit 52. Reviewing the merge with access iteration 8 kept separate.
+- 2026-12-28T07:46Z Merged fac25cde4 to main in bad9cdfec. The eight Files paths match the reviewed tree. Access iteration 8 stays on kit/t659-save-layout at 474a3ccb8.
+  - The Apps screen checks took 2m31s on x86_64 and 2m10s on arm64. The unit checks took 5m17s and 5m38s respectively. Run 52249657768 used the short path. The installed trial remains open.
+- 2026-12-28T07:47Z Run 52250656173 queued behind desktop 52 for the full check of bad9cdfec. The watch covers the queue and the run. Checked the Kit reply on T2322. I will compare the x86_64 unit-rust result in 52245872965.
+  - The two offscreen captures remain available to Kit for T2324. The worktree tool retained the integration folder while T659 is active.
+- 2026-12-28T07:52Z Both unit-rust jobs in Kit 52 run 52245872965 passed. The T1614 audio fall took 0.41 s in x86_64 job 161576704778 and arm64 job 161575896313. Both produced the same ten readings as the earlier failure at 0.24 s.
+  - Neither the meter nor its timing check changed between those runs. This agrees with Kit’s finding about the recording simulator. Their change to the test will be checked separately in T2322. No retry of 52241466661.
+- 2026-12-28T07:52Z blocked: Waiting for review of access iteration 8, Kit sizing fixes (T2309, T2324) and an installed caller trial. The sandboxed route also needs T1701 and T935.

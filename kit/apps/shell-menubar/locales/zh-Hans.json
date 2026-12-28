@@ -240,7 +240,7 @@
     "H09FjAtE": {
       "source": "Menu bar",
       "where": [
-        "src/topBar.tsx:88"
+        "src/topBar.tsx:89"
       ],
       "state": "draft",
       "translation": "菜单栏"
@@ -248,10 +248,66 @@
     "uAQUqIoZ": {
       "source": "Status",
       "where": [
-        "src/topBar.tsx:95"
+        "src/topBar.tsx:96"
       ],
       "state": "draft",
       "translation": "状态"
+    },
+    "v05deFvr": {
+      "source": "Network: connected by cable",
+      "where": [
+        "src/wifiStatus.tsx:69"
+      ],
+      "state": "draft",
+      "translation": "网络：已通过网线连接"
+    },
+    "sOfJHcSj": {
+      "source": "Wi-Fi off",
+      "where": [
+        "src/wifiStatus.tsx:70"
+      ],
+      "state": "draft",
+      "translation": "Wi-Fi 已关闭"
+    },
+    "8iyPGIh2": {
+      "source": "Wi-Fi, not connected",
+      "where": [
+        "src/wifiStatus.tsx:71"
+      ],
+      "state": "draft",
+      "translation": "Wi-Fi，未连接"
+    },
+    "bJdN6Lfs": {
+      "source": "Wi-Fi, connecting to {$name}",
+      "where": [
+        "src/wifiStatus.tsx:72"
+      ],
+      "state": "draft",
+      "translation": "Wi-Fi，正在连接 {$name}"
+    },
+    "EpsxGw6j": {
+      "source": "Wi-Fi {$name}, no internet connection",
+      "where": [
+        "src/wifiStatus.tsx:73"
+      ],
+      "state": "draft",
+      "translation": "Wi-Fi {$name}，无互联网连接"
+    },
+    "LumNVG5h": {
+      "source": "Wi-Fi {$name}, sign in required",
+      "where": [
+        "src/wifiStatus.tsx:74"
+      ],
+      "state": "draft",
+      "translation": "Wi-Fi {$name}，需要登录"
+    },
+    "GDOlnowZ": {
+      "source": "Wi-Fi {$name}",
+      "where": [
+        "src/wifiStatus.tsx:75"
+      ],
+      "state": "draft",
+      "translation": "Wi-Fi {$name}"
     }
   }
 }

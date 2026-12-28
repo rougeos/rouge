@@ -55,9 +55,31 @@ Downloads starts as a removable favorite for the account’s standard Downloads 
 | The system confirms the whole drive can come out | Say “Safe to unplug”. Withdraw it before another use. |
 | The service is unavailable, an eject failed or the outcome is unknown | Explain what is uncertain and offer a check or a retry. Keep any warning about earlier writes separate from the current status. |
 
-**Today** only a confirmed eject qualifies. **Under study in T2305** the system could close idle volumes after writing everything out and confirm safety without an explicit eject. The service would need to invalidate that confirmation before any new use, including by another signed-in person. A delayed answer must still match this connection and its latest use. No timer, missing activity or empty list of apps can substitute for that confirmation.
+**Today** only a confirmed eject qualifies. **Under study in T2305** the system could close idle volumes after writing everything out and confirm safety without an explicit eject. No timer, missing activity or empty list of apps can substitute for that confirmation.
 
-**When eject is blocked (T111, T2305).** Release idle previews, watchers and search work first. They must never reopen the disk behind a removal notice. Files passes the connection identity and the eject request to the desktop. Under D173 the desktop alone names the remaining apps. List each one, offer to show it, ask it to quit normally or cancel. An app with unsaved changes brings its save question forward. Cancelling stops the retry. After all holders release the drive, try a fresh eject on the same connection and check the current result. A forced quit remains an open suggestion. An unknown holder, another account or a system task never gets an app quit action.
+**Agreed interface, awaiting integration (T2305).** Kit will expose the service’s `taking_out` field as `takingOut` for the whole disk. Only `now: "safe"` for the current connection and its latest `since` number can authorize the label. The service advances the number on a change or restart and withdraws safety before any account opens a volume. An open for reading also counts as `notSafe`. A missing, unfamiliar or stale value and a lost service all count as `notKnown`.
+
+Clear the label when Files asks to open a volume. Discard stale replies and refresh the state on resuming a session. For an open from another app, measure the delay from the service changing its report to Files redrawing the sidebar. A disk that leaves the list still needs its own matching eject result.
+
+**Idle close trial (T2031, T2035, T2036, T2305, T2325).** OS, Kit and Apps agreed to try closing an idle volume after five seconds if every opener opted in. This is a separate question from when to open a newly connected drive or one that lost power during sleep (Q542). The trial has three steps.
+
+1. When an open volume reports `rest: soon`, release its idle folder handles, watchers and previews. Other volumes stay usable. Active copies, document grants and pending handoffs keep the volume open. An idle close never asks an app to quit.
+2. If the service abandons the close, `rest` clears and the volume stays open with the same opening and folder. Kit can reacquire the root once with `again()`. Check the attachment, volume, opening and folder before and after. Create a fresh reader. Skip the service’s `Open` call.
+3. If the volume closes with `rest: closed`, keep the folder’s relative path and a list for display only, in memory for this account, attachment and volume. Discard the live selection, old grants and pending actions. On deliberate use, open once and check the new listing before acting. A watcher, search or preview cannot reopen it. Clear the list on removal, lost access or uncertain identity.
+
+If `rest` has an unfamiliar value, release the idle reader once and wait for deliberate use. Even if the field disappears next, do not reacquire the reader automatically. The service schedules attempts at least five seconds apart for the same opening. Elapsed time alone cannot confirm the outcome.
+
+Refresh the reason a disk is busy even when `since` stays the same. Recent writes can stop while the disk remains in use.
+
+An open document can need the drive between reads. Preview reopens a PDF for each page. A sandboxed app with a document grant can close its file and save a minute later. Keep the volume in use while a receiving app is running. Check that the portal releases its hold when the last such app exits.
+
+Check a drive still mounted in a development environment after the desktop closes its view. A second mount blocks “Safe to unplug” even after an explicit eject. If the service cannot account for every view, the status stays unknown. On a slow drive, measure copy progress and the final wait for writes separately (T2323).
+
+**When eject is blocked (T111, T2305).** Release idle previews, watchers and search work first. They must never reopen the disk behind a removal notice. Files passes the connection identity and the eject request to the desktop. Files learns only whether the disk was ejected, the person cancelled or the operation failed.
+
+Under D173 the desktop alone names the apps still using the drive. It offers to show an app, ask one or all to quit normally and eject, or cancel. An unknown holder, another account or a system task never gets an app quit action. Forced quit remains an open suggestion outside this flow.
+
+If an app has unsaved changes, its save question comes to the front. Cancel there ends the entire eject request without retry, even when Files itself is saving. Otherwise, once all holders release the drive, the desktop retries eject on the same connection and checks the result.
 
 **Integration plan (OS T2034, Kit T2035).** The system reports which disks this account can use. Each connection has a new identity. Each mount of a volume gets a fresh identity and folder, even when the disk has stayed connected. Files gets that folder from the current system state. Kit checks the mount before and after opening the root folder. Files starts at that open folder for browsing, the chooser and each end of a transfer. Kit T2045 opens a folder beneath it without crossing onto another volume. A retry starts from that same root. A fresh document at the chosen name in the same folder can qualify under D532. A different mount cannot. [D504](../decisions/D504-files-refused-folder-requests.md) still applies when another app asks Files to show an arbitrary path outside Home.
 
@@ -85,7 +107,7 @@ For a lost Open reply, check the volume and its opening. For a lost Eject reply,
 
 A refusal with reason `closing` can mean the system is shutting down or restarting. For Open it can also mean the disk is being ejected. An Open request still in the queue when it expires or its caller disappears will never start. Check the current state for an opening already in progress.
 
-**Sleep and wake (T2034).** When a USB disk stays connected and its port keeps power, keep its open folders and selections. If the port loses power or the disk disconnects, treat any returning disk as newly connected. Retire old selections, document access and queued actions. Never resume a write on the new mount.
+**Sleep and wake (T2034).** Keep the open folders and selections only if the USB disk stays connected, its port keeps power and the volume has the same live opening. If the port loses power or the disk disconnects, treat any returning disk as newly connected. Retire old selections, document access and queued actions. Never resume a write on the new mount.
 
 A failed eject with `after_sleep` means the computer slept with the volume open and the system cannot confirm that all writes finished. Data loss is unconfirmed. If the same disk is present, suggest opening a volume and ejecting again. Repeating Eject alone keeps returning `failed` until a volume has been reopened. Keep that choice with the person.
 
@@ -351,6 +373,8 @@ The owner proposed an Apps location on 2026-12-23 (Q31, T771). Try a sidebar ent
 **Decided in [D525](../decisions/D525-show-app-data.md) (T778).** Choosing Show App Data opens a warning for the selected app. Only after confirmation may the person browse and copy out their saved data, settings and state. This includes data kept after removal. The view is read-only by default. An advanced setting for administrators can enable writing. Keep the warning in both modes.
 
 Under [D448](../decisions/D448-every-app-has-a-home-of-its-own.md), include the app’s own Home in that view. A single document there counts as saved data even if the other folders are empty. After Remove App Only, the person can still find the app under Uninstalled and copy the document out. The T771 preview calls the folder App Home.
+
+**Integration in progress (T2297, T771).** App Home is the `home` folder in the app’s private data. Omit the empty mount points named `apps`, `config` and `user` at its root. Keep ordinary folders with the same names elsewhere. When the system moves a file or link aside to make room for a folder, show it under its saved name, such as `Notes.set-aside` or `Notes.set-aside-2`.
 
 Installation and permission records, caches and temporary files stay outside this view. The rule applies in Files. Other apps keep their existing access, including the Home limit on Open and Save. Reset, removal and deleting retained data remain separate actions.
 

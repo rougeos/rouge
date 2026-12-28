@@ -478,3 +478,32 @@ test("the hook looks for as long as a view is on screen", async (t) => {
   await until(() => fake.lookers() === 0, "the look to end");
   assert.deepEqual(fake.calls(), ["Look"]);
 });
+
+test("a view that stops showing the list stops the look, and showing it again asks once", async (t) => {
+  let end;
+  const fake = await start(t, { seen: [HOME], onCall: (call, serve) => (end ? end(call) : void serve()) });
+  const shown = {};
+  const View = ({ isLooking }) => {
+    shown.nearby = useNearbyNetworks(fake.network, isLooking).nearby;
+    return null;
+  };
+  const view = (isLooking) => React.createElement(View, { isLooking });
+  let tree;
+  await act(async () => { tree = render(view(false)); });
+  assert.deepEqual(fake.calls(), []);
+  assert.equal(shown.nearby.kind, "asking");
+  end = fails("Unavailable", "off");
+  await act(async () => tree.update(view(true)));
+  await act(() => until(() => shown.nearby.kind === "ended", "the end"));
+  // Drawn again, it does not ask again by itself.
+  await act(async () => tree.update(view(true)));
+  assert.equal(fake.calls().length, 1);
+  end = undefined;
+  await act(async () => tree.update(view(false)));
+  await act(async () => tree.update(view(true)));
+  await act(() => until(() => shown.nearby.kind === "list", "the list"));
+  assert.deepEqual(fake.calls(), ["Look", "Look"]);
+  await act(async () => tree.update(view(false)));
+  await until(() => fake.lookers() === 0, "the look to end");
+  await act(async () => tree.unmount());
+});
