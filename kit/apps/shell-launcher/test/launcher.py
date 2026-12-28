@@ -764,6 +764,8 @@ def long_names():
             return
         d.is_ready()
         blurred(d, False)
+        # The pointer out of the panel: over a cell it would be taken for a name's ink.
+        ask_ok(d.ctl, {"cmd": "test_motion", "x": 60, "y": 400})
         d.chord()
         time.sleep(0.6)
         rows, surface = d.picture(), d.node("launcher")["bounds"]
@@ -794,6 +796,10 @@ def long_names():
 
         saved = os.environ.get("KIT_JOB_FILES")
         if saved:
+            # With the selection on a name of two lines, the first of the third line.
+            for _ in range(3):
+                d.key(DOWN)
+                time.sleep(0.1)
             for look in ("light", "dark"):
                 d.app.call("appearance", dark=look == "dark")
                 time.sleep(1.5)
