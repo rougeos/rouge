@@ -188,7 +188,7 @@ Several of these lines are an odd number of points, so in a control of even heig
 
 ## Spacing and sizing
 
-The spacing unit is 4 px (Tailwind's), used in quarter steps: 1, 2, 3, 4, 5, 6, 8, 10, 12, 13, 14, 16, 24, 32, 40 px all appear. Sizes that matter:
+Which space goes where, and the set it is taken from, is in [spacing.md](../docs/spacing.md) (T454); the table below holds measures, some of which predate it and move to it family by family. Sizes that matter:
 
 | What | Measure |
 | --- | --- |
