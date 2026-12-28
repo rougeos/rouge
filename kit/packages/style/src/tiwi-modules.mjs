@@ -5,7 +5,7 @@ import { readFileSync, statSync, existsSync } from "node:fs";
 import { createRequire } from "node:module";
 import { dirname, resolve as resolvePath } from "node:path";
 import { parseSync } from "oxc-parser";
-import { TIWI_MODULE, walk, tiwiTags, styledTag, baseClassesOf } from "./tiwi-syntax.mjs";
+import { TIWI_MODULE, walk, tiwiTags, styledTag, baseClassesOf, variantsOf } from "./tiwi-syntax.mjs";
 
 function langOf(id) {
   return id.endsWith(".tsx") ? "tsx" : id.endsWith(".ts") || id.endsWith(".mts") ? "ts" : id.endsWith(".jsx") ? "jsx" : "js";
@@ -58,7 +58,7 @@ export function createModuleIndex() {
       if (node.type === "VariableDeclarator" && node.id.type === "Identifier" && node.init?.type === "TaggedTemplateExpression") {
         const info = styledTag(node.init.tag, tags);
         if (info) {
-          mod.defs.set(node.id.name, { own: baseClassesOf(node.init), base: info.base });
+          mod.defs.set(node.id.name, { own: baseClassesOf(node.init), variants: variantsOf(node.init), base: info.base });
           return false;
         }
       }
@@ -70,7 +70,8 @@ export function createModuleIndex() {
 
   /**
    * The full base classes of `name` as seen from `file` (its own and its bases', outermost
-   * first), or null when it is not a styled component we can see. `deps` collects files read.
+   * first) and its variants and theirs, as `{ ctx, variants }`, or null when it is not a styled
+   * component we can see. `deps` collects files read.
    */
   function contextOf(file, name, deps, depth = 0) {
     if (depth > 20) return null;
@@ -79,7 +80,7 @@ export function createModuleIndex() {
     const def = mod.defs.get(name);
     if (def) {
       const inner = def.base ? contextOf(file, def.base, deps, depth + 1) : [];
-      return [...(inner ?? []), ...def.own];
+      return { ctx: [...(inner?.ctx ?? []), ...def.own], variants: [...(inner?.variants ?? []), ...def.variants] };
     }
     const imp = mod.imports.get(name);
     if (imp) {
