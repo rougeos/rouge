@@ -12,6 +12,7 @@ OUT = os.environ.get("KIT_CI_LOGS") or os.path.join(zj.KIT, "tests", "results")
 BEGAN, CHANGED, ENDED = 1, 2, 4
 KEYS = {"f": 3, "1": 18, "2": 19, "5": 23, "3": 20, "r": 15, "p": 35, "j": 38}
 bf.BUNDLE, bf.SIZE = zj.BUNDLE, "648x450"
+os.makedirs(os.path.join(zj.KIT, "build"), exist_ok=True)
 TOOLS = tempfile.mkdtemp(prefix="zoom-tools-", dir=os.path.join(zj.KIT, "build"))
 
 
