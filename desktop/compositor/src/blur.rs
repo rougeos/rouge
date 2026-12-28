@@ -31,6 +31,13 @@
 //!   exception, decided in each frame alone: wholly covered by one opaque
 //!   rectangle of one element in front (`covered`), it is skipped, unless a
 //!   material between the two reads it for its own blur (`wanted`).
+//! - **Followed** (`Follow`, rouge_material_v1's `set_tint`, the shell's alone): what fades, scales
+//!   and moves within a surface. The blur is made and kept as any other over the parts told, which may
+//!   be the whole surface, and then cut by the surface's own pixels, by the picture of it that this very
+//!   frame draws (`CutOf`): at a pixel of the opacity a, with t the tint's at rest, its share is
+//!   a·(1 − t) / (t·(1 − a)), 1 from t on (`share_of`). So a part painted at a strength k (its tint
+//!   and what is over it) is k of the part at rest and 1 − k of what is behind, sharp: what a fade is.
+//!   It is cut again whenever the surface draws, without blurring again. Nothing of it is opaque.
 //! - **Kept**: each admitted surface's blurred picture, with its own damage.
 //!   It is made again only when what is behind it changed within its box and
 //!   the region its blur reads (`region_of`): an element there new, gone, moved, or
@@ -92,6 +99,7 @@ use std::{
     collections::{BTreeMap, HashMap, HashSet},
     fmt::Write as _,
     hash::{Hash, Hasher},
+    num::NonZeroU8,
     sync::atomic::{AtomicBool, AtomicUsize, Ordering},
     time::{Duration, Instant},
 };
@@ -538,6 +546,43 @@ pub struct MaterialElement<T> {
     /// 1 the focused window's and its popups', 2 any other, 3 a bar's. Set
     /// where the scene is built, never by a client.
     pub rank: u8,
+    follows: Option<Follow>,
+}
+
+/// A blur seen as far as its surface paints its material's tint (the module's "Followed"): the
+/// surface's element in the scene, and the tint's opacity at rest.
+#[derive(Clone)]
+struct Follow {
+    surface: Id,
+    tint: NonZeroU8,
+}
+
+/// What a followed blur was cut from, but for the blur itself: its box, the tint, and the surface's
+/// picture as it is in the frame (its commit, and its place from the box's corner).
+#[derive(Clone, PartialEq, Debug)]
+struct CutOf {
+    at: Rect,
+    tint: NonZeroU8,
+    commit: CommitCounter,
+    surface: Rect,
+}
+
+/// A followed blur's picture, cut.
+struct Cut<T> {
+    tex: T,
+    of: CutOf,
+}
+
+/// The blur's share, in 255ths, where a surface's own pixel has the opacity `a`, with a tint of
+/// `tint` at rest (both in 255ths).
+fn share_of(a: u8, tint: NonZeroU8) -> u8 {
+    let (a, t) = (u32::from(a), u32::from(tint.get()));
+    if a >= t {
+        return 255;
+    }
+    // Below t, so below 255: neither is 0. At most 255, as it grows with a.
+    let (over, under) = (255 * a * (255 - t), t * (255 - a));
+    ((over + under / 2) / under) as u8
 }
 
 impl<T> MaterialElement<T> {
@@ -571,6 +616,7 @@ impl<T> MaterialElement<T> {
             skip: 0,
             grabbed: false,
             rank: if surface.client().is_some_and(|c| crate::shell::is_shell(&c)) { 0 } else { 2 },
+            follows: crate::material::tint_of(surface).map(|tint| Follow { surface: Id::from_wayland_resource(surface), tint }),
         })
     }
 
@@ -669,6 +715,12 @@ where
         let damage = once(damage.iter().filter_map(|r| clip(shift(*r, dst.loc), at)).collect());
         if damage.is_empty() {
             return Ok(());
+        }
+        if self.follows.is_some() {
+            // Cut already.
+            let back = Point::from((at.loc.x.saturating_neg(), at.loc.y.saturating_neg()));
+            let damage: Vec<Rect> = damage.iter().map(|r| shift(*r, back)).collect();
+            return Frame::render_texture_from_to(frame, tex, Rectangle::from_size(tex.size().to_f64()), at, &damage, &[], Transform::Normal, 1.0);
         }
         let clip = |v: &[Rect]| -> Vec<Rect> { v.iter().map(|r| shift(*r, d)).flat_map(|r| damage.iter().filter_map(move |x| clip(*x, r))).collect() };
         let inside = clip(&self.inside);
@@ -1102,6 +1154,8 @@ struct Entry<T> {
     resized_at: Option<Instant>,
     tex: Option<T>,
     bytes: usize,
+    /// Of a followed one: that picture, cut.
+    cut: Option<Cut<T>>,
     bag: DamageBag<i32, Physical>,
     /// Its last blurs' times (ms), the newest last, at most `TIMES`.
     times: Vec<f64>,
@@ -1124,6 +1178,7 @@ impl<T> Entry<T> {
             resized_at: None,
             tex: None,
             bytes: 0,
+            cut: None,
             bag: DamageBag::default(),
             times: Vec::new(),
             drawn: 0,
@@ -1446,12 +1501,15 @@ impl<T> Cache<T> {
     }
 
     /// A surface's material given the picture the last frame drew it with (leaving.rs); false when
-    /// it was drawn without, or has another shape since. `m` is as `MaterialElement::new` makes it,
+    /// it was drawn without, or has another shape since, or follows its surface. `m` is as `MaterialElement::new` makes it,
     /// `out` the pass's pixels.
     pub(crate) fn as_drawn(&self, m: &mut MaterialElement<T>, scale: f64, out: Size<i32, Physical>) -> bool
     where
         T: Clone,
     {
+        if m.follows.is_some() {
+            return false;
+        }
         m.enter(guard_of(out, scale));
         let (Some((seen, at)), Some(e)) = (place(m, Rectangle::from_size(out)), self.entries.get(&m.key)) else { return false };
         let mask = e.made.mask.as_ref().map(|_| Mask::of(at, &m.parts, m.outline.as_ref(), &seen));
@@ -1545,7 +1603,8 @@ impl<T> Cache<T> {
         self.stats.working_bytes = self.scratch.bytes();
         self.stats.kept = self.entries.values().filter(|e| e.tex.is_some()).count();
         self.stats.wide = self.entries.values().filter(|e| e.wide_for(t0).is_some()).count();
-        self.stats.bytes = self.entries.values().fold(self.scratch.bytes(), |s, e| s.saturating_add(e.bytes));
+        let cut = |e: &Entry<T>| e.cut.as_ref().map_or(0, |c| charged(c.of.at));
+        self.stats.bytes = self.entries.values().fold(self.scratch.bytes(), |s, e| s.saturating_add(e.bytes).saturating_add(cut(e)));
         self.stats.last_prepass_ms = t0.elapsed().as_secs_f64() * 1000.0;
     }
 }
@@ -1797,6 +1856,7 @@ fn look_of<T>(m: &MaterialElement<T>, at: Rect) -> u64 {
         }
     }
     m.outline.is_some().hash(&mut h);
+    m.follows.as_ref().map(|f| f.tint).hash(&mut h);
     hash_rect(&mut h, at);
     h.finish()
 }
@@ -1854,6 +1914,7 @@ pub fn prepass_gles(r: &mut GlesRenderer, elems: &mut [OutElem<GlesRenderer>], s
             blur_gles(r, behind, job, &mut scratch.gles_chain, &mut scratch.queue, old, stats)
         },
         |r, scratch, stats, elems| flush(r, elems, scale, scratch, stats),
+        |r, job, old| cut_gles(r, job, old),
     );
     share(elems, scale);
 }
@@ -1862,7 +1923,7 @@ pub fn prepass_gles(r: &mut GlesRenderer, elems: &mut [OutElem<GlesRenderer>], s
 pub fn prepass_pixman(r: &mut PixmanRenderer, elems: &mut [OutElem<PixmanRenderer>], scale: f64, out: Size<i32, Physical>, cache: &mut Cache<PixmanTexture>) {
     share(elems, scale);
     let fill = |r: &mut PixmanRenderer, elems: &mut [OutElem<PixmanRenderer>], fills: &mut _| crate::fill::prepass_pixman(r, elems, scale, out, fills);
-    prepass(r, elems, scale, out, cache, true, fill, |r, scratch, _, stats, behind, job| blur_pixman(r, behind, job, &mut scratch.pixman, stats), |_, _, _, _| Vec::new());
+    prepass(r, elems, scale, out, cache, true, fill, |r, scratch, _, stats, behind, job| blur_pixman(r, behind, job, &mut scratch.pixman, stats), |_, _, _, _| Vec::new(), |r, job, _| cut_pixman(r, job));
     share(elems, scale);
 }
 
@@ -1874,6 +1935,21 @@ struct Own {
     geo: Rect,
     grabbed: bool,
     look: u64,
+    follows: Option<Follow>,
+}
+
+/// A followed blur to be cut: the blur's picture and what it covers (the pass's pixels), the
+/// surface's element, and the blur's parts.
+struct CutJob<'a, R: Renderer + smithay::backend::renderer::ImportAll + ImportMem + crate::render::RoundDraw + MaterialDraw>
+where
+    R::TextureId: Clone + Texture + Send + 'static,
+{
+    blurred: &'a R::TextureId,
+    covers: Rect,
+    surface: &'a OutElem<R>,
+    parts: &'a [PxPart],
+    of: &'a CutOf,
+    scale: f64,
 }
 
 /// The prepass: each material's geometry cut to the guarded output (`enter`), admission
@@ -1887,7 +1963,7 @@ struct Own {
 /// (`Cache::settle` there), which the admission says: the few frames in which that changes for
 /// one run it again.
 #[allow(clippy::too_many_arguments)]
-fn prepass<R, F, S>(
+fn prepass<R, F, S, C>(
     r: &mut R,
     elems: &mut [OutElem<R>],
     scale: f64,
@@ -1897,6 +1973,7 @@ fn prepass<R, F, S>(
     fill: impl Fn(&mut R, &mut [OutElem<R>], &mut crate::fill::Cache<R::TextureId>),
     mut blur: F,
     mut shared: S,
+    mut cut: C,
 ) where
     R: Renderer + smithay::backend::renderer::ImportAll + ImportMem + crate::render::RoundDraw + MaterialDraw,
     R::TextureId: Clone + Texture + Send + 'static,
@@ -1905,6 +1982,8 @@ fn prepass<R, F, S>(
     // Writes the pictures of the blurs that wait, if any: gives the elements of those that got
     // none, and why.
     S: FnMut(&mut R, &mut Scratch, &mut Stats, &[OutElem<R>]) -> Vec<(usize, String)>,
+    // Given the picture kept before (to be written again): a followed blur cut by its surface.
+    C: FnMut(&mut R, &CutJob<'_, R>, Option<R::TextureId>) -> Result<R::TextureId, String>,
     F: FnMut(&mut R, &mut Scratch, Option<R::TextureId>, &mut Stats, &[OutElem<R>], &Job<'_>) -> Result<(R::TextureId, Rect), String>,
 {
     fill(r, elems, &mut cache.fills);
@@ -2017,7 +2096,7 @@ fn prepass<R, F, S>(
     }
     let own = |elems: &[OutElem<R>], i: usize, at: Rect| -> Option<Own> {
         let OutElems::Material(m) = &elems[i] else { return None };
-        Some(Own { key: m.key.clone(), parts: m.parts.clone(), outline: m.outline, geo: m.geo, grabbed: m.grabbed, look: look_of(m, at) })
+        Some(Own { key: m.key.clone(), parts: m.parts.clone(), outline: m.outline, geo: m.geo, grabbed: m.grabbed, look: look_of(m, at), follows: m.follows.clone() })
     };
     if keys.is_empty() {
         // None admitted: the passes' scratch pictures go too.
@@ -2101,7 +2180,8 @@ fn prepass<R, F, S>(
                 }
                 broken.extend(lost);
             }
-            let waits = may_wait && !cache.scratch.is_sharing_off;
+            // (One that is followed is read at once, to be cut.)
+            let waits = may_wait && !cache.scratch.is_sharing_off && o.follows.is_none();
             let job = Job { waits: waits.then_some(i), region: made.region, at: made.at, seen: &seen, parts: &o.parts, outline: o.outline.as_ref(), inside: ins.as_deref(), scale, fail: cache.fail, is_last_drawn: cache.is_last_drawn, stops_at_two: cache.stops_at_two };
             let tm = Instant::now();
             let res = blur(r, &mut cache.scratch, old, &mut cache.stats, &elems[start(elems, i)..], &job);
@@ -2142,7 +2222,31 @@ fn prepass<R, F, S>(
             }
         }
         entry.last = entry.tex.is_some().then_some(at);
-        let drew = drawing(o.look, entry.tex.is_some());
+        if let Some(f) = &o.follows {
+            // By its surface's picture of this frame: the element that is drawn over it.
+            let surface = elems[..i].iter().rfind(|e| *e.id() == f.surface);
+            let back = Point::from((at.loc.x.saturating_neg(), at.loc.y.saturating_neg()));
+            let of = surface.map(|e| CutOf { at, tint: f.tint, commit: e.current_commit(), surface: shift(e.geometry(Scale::from(scale)), back) });
+            if blurred || entry.cut.as_ref().map(|c| &c.of) != of.as_ref() {
+                let old = entry.cut.take().map(|c| c.tex);
+                if let (Some(blurred), Some(surface), Some(of)) = (&entry.tex, surface, of) {
+                    let covers = if masked { at } else { entry.covers };
+                    match cut(r, &CutJob { blurred, covers, surface, parts: &o.parts, of: &of, scale }, old) {
+                        Ok(tex) => entry.cut = Some(Cut { tex, of }),
+                        Err(e) => {
+                            failed = true;
+                            cache.stats.failed = cache.stats.failed.saturating_add(1);
+                            if !cache.fail_said {
+                                cache.fail_said = true;
+                                tracing::warn!("material: a blur could not be cut by its surface ({e}); drawn without in this frame");
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        let is_drawn = if o.follows.is_some() { entry.cut.is_some() } else { entry.tex.is_some() };
+        let drew = drawing(o.look, is_drawn);
         if blurred || drew != entry.drawn {
             // Where it was and where it is, each within the output: a material's place may
             // lie past it (a window dragged partly off, a popup the client placed so).
@@ -2154,6 +2258,7 @@ fn prepass<R, F, S>(
         entry.geo = Some(o.geo);
         entry.drawn = drew;
         let (tex, inside_px, edges_px, opaque) = match &entry.tex {
+            _ if o.follows.is_some() => (entry.cut.as_ref().map(|c| (c.tex.clone(), at)), Vec::new(), Vec::new(), Vec::new()),
             Some(tx) => {
                 let (ins, edges_px) = pieces(&o.parts, o.outline.as_ref());
                 let opaque = opaque_of(&ins, &seen, o.geo);
@@ -2278,6 +2383,7 @@ struct Programs {
     within: Option<(Step, Step)>,
     cut: GlesTexProgram,
     sat: GlesTexProgram,
+    share: GlesTexProgram,
     /// What the filter asks the driver for once and keeps: the framebuffer it draws through
     /// and the quad's corners. They go with the context.
     fbo: ffi::types::GLuint,
@@ -2511,6 +2617,18 @@ void main() {
     vec4 color = vec4(clamp(mix(vec3(l), t.rgb, sat), 0.0, 1.0), t.a) * alpha * share * tone;
 "#;
 
+/// A surface's picture as the share of the blur behind it (`share_of`), `rest` its tint's opacity.
+const SHARE: &str = r#"
+uniform float rest;
+void main() {
+    float a = texture2D(tex, v_coords).a * alpha;
+#if defined(NO_ALPHA)
+    a = alpha;
+#endif
+    // A quarter of a step of 8 bits: a at rest is at rest.
+    vec4 color = vec4(a > rest - 0.001 ? 1.0 : a * (1.0 - rest) / (rest * (1.0 - a)));
+"#;
+
 /// The picture as it is, its saturation raised by `sat` (`LAST`'s matrix).
 const SAT: &str = r#"
 uniform float sat;
@@ -2552,6 +2670,7 @@ pub(crate) fn programs(r: &mut GlesRenderer) -> bool {
             )
             .map_err(|e| e.to_string())?;
         let sat = r.compile_custom_texture_shader(shader(SAT), &[UniformName::new("sat", UniformType::_1f)]).map_err(|e| e.to_string())?;
+        let share = r.compile_custom_texture_shader(shader(SHARE), &[UniformName::new("rest", UniformType::_1f)]).map_err(|e| e.to_string())?;
         let (fbo, quad, most) = r
             .with_context(|gl| {
                 let (mut fbo, mut quad, mut most) = (0, 0, 0);
@@ -2567,7 +2686,7 @@ pub(crate) fn programs(r: &mut GlesRenderer) -> bool {
                 }
             })
             .map_err(|e| e.to_string())?;
-        Ok(Programs { down, up, last, within, cut, sat, fbo, quad, most })
+        Ok(Programs { down, up, last, within, cut, sat, share, fbo, quad, most })
     })();
     match made {
         Ok(p) => {
@@ -2857,6 +2976,44 @@ fn blur_gles(
         alone(r, behind, scale, &pending, chain, stats)?;
     }
     Ok((out, covers))
+}
+
+/// A followed blur cut on the card: the surface alone is drawn as its share (`SHARE`), then the
+/// blur over it, times what is there.
+fn cut_gles(r: &mut GlesRenderer, job: &CutJob<'_, GlesRenderer>, old: Option<GlesTexture>) -> Result<GlesTexture, String> {
+    let (at, size) = (job.of.at, job.of.at.size);
+    let whole = Rectangle::from_size(size);
+    let back = Point::from((at.loc.x.saturating_neg(), at.loc.y.saturating_neg()));
+    let share = r.egl_context().user_data().get::<Programs>().ok_or("no programs")?.share.clone();
+    let kept = old.and_then(|mut t| (t.size() == Size::from((size.w, size.h)) && t.is_unique_reference()).then_some(t));
+    let mut out = match kept {
+        Some(t) => t,
+        None => Offscreen::<GlesTexture>::create_buffer(r, Fourcc::Abgr8888, (size.w, size.h).into()).map_err(|e| format!("{e:?}"))?,
+    };
+    let parts: Vec<PxPart> = job.parts.iter().map(|p| p.shifted(back)).collect();
+    let blend = |frame: &mut GlesFrame<'_, '_>, from, onto| {
+        // SAFETY: the context is current; the library's own way of blending is put back after ours.
+        frame.with_context(|gl| unsafe { gl.BlendFunc(from, onto) })
+    };
+    let mut target = r.bind(&mut out).map_err(|e| format!("{e:?}"))?;
+    let mut frame = r.render(&mut target, size, Transform::Normal).map_err(|e| format!("{e:?}"))?;
+    let drawn = frame.clear(Color32F::TRANSPARENT, &[whole]).and_then(|()| {
+        let place = job.of.surface;
+        let seen = clip(whole, place).map(|v| shift(v, Point::from((place.loc.x.saturating_neg(), place.loc.y.saturating_neg()))));
+        frame.override_default_tex_program(share, vec![Uniform::new("rest", f32::from(job.of.tint.get()) / 255.0)]);
+        let drawn = RenderElement::<GlesRenderer>::draw(job.surface, &mut frame, job.surface.src(), place, seen.as_slice(), &[], None);
+        frame.clear_tex_program_override();
+        drawn?;
+        blend(&mut frame, ffi::DST_ALPHA, ffi::ZERO)?;
+        let drawn = GlesRenderer::draw_material(&mut frame, job.blurred, shift(job.covers, back), &[whole], &[], &[whole], &parts, None);
+        blend(&mut frame, ffi::ONE, ffi::ONE_MINUS_SRC_ALPHA)?;
+        drawn
+    });
+    let finished = frame.finish().map_err(|e| format!("{e:?}"));
+    drawn.map_err(|e| format!("{e:?}"))?;
+    finished?;
+    drop(target);
+    Ok(out)
 }
 
 /// Draws one blur with its own set of working pictures.
@@ -3215,6 +3372,28 @@ fn blur_pixman(
     Ok((tex, at))
 }
 
+/// A followed blur cut on the CPU (`share_of`): the surface alone and the blur's picture, each drawn
+/// into a picture of the box and read back.
+fn cut_pixman(r: &mut PixmanRenderer, job: &CutJob<'_, PixmanRenderer>) -> Result<PixmanTexture, String> {
+    let (at, size) = (job.of.at, job.of.at.size);
+    let whole = Rectangle::from_size(size);
+    let mut img = Offscreen::<smithay::reexports::pixman::Image<'static, 'static>>::create_buffer(r, Fourcc::Abgr8888, (size.w, size.h).into()).map_err(|e| format!("{e:?}"))?;
+    let mut target = r.bind(&mut img).map_err(|e| format!("{e:?}"))?;
+    draw_onto::<PixmanRenderer>(r, &mut target, std::slice::from_ref(job.surface), at, job.scale, [0.0; 4])?;
+    let surface = crate::render::read_back(r, &target, size)?;
+    let back = Point::from((at.loc.x.saturating_neg(), at.loc.y.saturating_neg()));
+    let mut frame = r.render(&mut target, size, Transform::Normal).map_err(|e| format!("{e:?}"))?;
+    let drawn = frame.clear(Color32F::TRANSPARENT, &[whole]).and_then(|()| {
+        let src = Rectangle::from_size(job.blurred.size().to_f64());
+        frame.render_texture_from_to(job.blurred, src, shift(job.covers, back), &[whole], &[], Transform::Normal, 1.0)
+    });
+    frame.finish().map_err(|e| format!("{e:?}"))?;
+    drawn.map_err(|e| format!("{e:?}"))?;
+    let mut pic = crate::render::read_back(r, &target, size)?;
+    cpu::cut(&mut pic, &surface, &std::array::from_fn(|a| share_of(a as u8, job.of.tint)));
+    r.import_memory(&pic, Fourcc::Abgr8888, (size.w, size.h).into(), false).map_err(|e| format!("{e:?}"))
+}
+
 /// The blur on the CPU, for pixman: plain functions over RGBA8 rows.
 pub mod cpu {
     use super::{PxPart, Rect};
@@ -3405,6 +3584,14 @@ pub mod cpu {
                     *o = [one(r), one(g), one(b), (s * 255.0 + 0.5) as u8];
                 }
             }
+        }
+    }
+
+    /// Each pixel of `pic` multiplied by the share (in 255ths) of the opacity that `surface` has there.
+    pub fn cut(pic: &mut [u8], surface: &[u8], shares: &[u8; 256]) {
+        for (p, s) in pic.as_chunks_mut::<4>().0.iter_mut().zip(surface.as_chunks::<4>().0) {
+            let share = u32::from(shares[usize::from(s[3])]);
+            *p = p.map(|v| ((u32::from(v) * share + 127) / 255) as u8);
         }
     }
 
@@ -3681,6 +3868,32 @@ mod tests {
 
     /// Where something behind changed, and nowhere else: one that moved, went, came, drew, or
     /// changed its order with another.
+    /// A tint painted at a strength of k is k of it at rest and 1 − k of what is behind, sharp:
+    /// c·k + (1 − a)·(q·B + (1 − q)·S) is k·(c + (1 − t)·B) + (1 − k)·S, for any blur B and
+    /// backdrop S. Within what the steps of 8 bits leave.
+    #[test]
+    fn a_followed_blur_fades_as_its_tint() {
+        for t in [1u8, 100, 214, 217, 254, 255] {
+            let tint = NonZeroU8::new(t).unwrap();
+            assert_eq!((share_of(0, tint), share_of(t, tint), share_of(255, tint)), (0, 255, 255));
+            for a in 0..=t {
+                let (rest, k, over) = (f32::from(t) / 255.0, f32::from(a) / f32::from(t), f32::from(a) / 255.0);
+                let q = f32::from(share_of(a, tint)) / 255.0;
+                // The blur's weight, and the backdrop's.
+                let (blur, sharp) = ((1.0 - over) * q, (1.0 - over) * (1.0 - q));
+                assert!((blur - k * (1.0 - rest)).abs() < 1.0 / 255.0 && (sharp - (1.0 - k)).abs() < 1.0 / 255.0, "tint {t}, painted {a}: {blur}, {sharp}");
+            }
+        }
+    }
+
+    #[test]
+    fn a_picture_is_cut_by_the_surfaces_opacity() {
+        let shares = std::array::from_fn(|a| share_of(a as u8, NonZeroU8::new(214).unwrap()));
+        let mut pic = [[200, 100, 50, 255]; 3].concat();
+        cpu::cut(&mut pic, &[[9, 9, 9, 214], [0, 0, 0, 0], [7, 7, 7, 107]].concat(), &shares);
+        assert_eq!(pic, [[200, 100, 50, 255], [0; 4], [27, 14, 7, 35]].concat());
+    }
+
     #[test]
     fn a_change_behind_has_its_place() {
         let region = at(0, 0, 1000, 1000);
