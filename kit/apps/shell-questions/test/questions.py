@@ -524,8 +524,12 @@ def without_the_keyboard():
             return came, said(e.lines)
 
         def elsewhere():
+            """A click on the window where no card lies over it."""
             at = next(w for w in q.windows() if w["id"] == mine[0])
-            q.click(at["x"] + at["width"] // 2, at["y"] + at["height"] - 20)
+            left, top, wide, high = (q.d.node("question-card") or {"bounds": [0, 0, 0, 0]})["bounds"]
+            free = lambda x, y: not (left <= x <= left + wide and top <= y <= top + high)
+            # (6 points in: nearer to its edge a press resizes the window.)
+            q.click(*next((x, y) for y in range(at["y"] + at["height"] - 20, at["y"] + 60, -20) for x in (at["x"] + at["width"] // 2, at["x"] + 6, at["x"] + at["width"] - 6) if free(x, y)))
 
         asked = told("0", q.token())
         # Pressed elsewhere, it has another surface from then on, with no keyboard by itself.
