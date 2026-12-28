@@ -4,7 +4,7 @@ import { CommandIconButton, IconButton, JoinedButtons, SearchField, Toolbar, Too
 import { chevronLeft, chevronRight, eye, folderPlus, minimize2, penLine } from "@rouge-kit/icons";
 import { t, type Text } from "@rouge-kit/intl";
 import { tiwi } from "@rouge-kit/style";
-import { EnclosingFolder, NewFolder, Rename } from "./commands.ts";
+import { EnclosingFolder, NewFolder, NewWindow, Rename } from "./commands.ts";
 
 //
 // Props.
@@ -20,6 +20,7 @@ export interface FilesToolbarProps {
   readonly actions?: {
     readonly canCreate: boolean;
     readonly canRename: boolean;
+    readonly onNewWindow: (() => void) | undefined;
     readonly onNewFolder: () => void;
     readonly onRename: () => void;
   };
@@ -55,6 +56,7 @@ export const FilesToolbar: FC<FilesToolbarProps> = props => {
   useCommandHandler(Back, () => onStep(-1), { isEnabled: canGoBack });
   useCommandHandler(Forward, () => onStep(1), { isEnabled: canGoForward });
   useCommandHandler(EnclosingFolder, onParent, { isEnabled: hasParent });
+  useCommandHandler(NewWindow, () => actions?.onNewWindow?.(), { isEnabled: !!actions?.onNewWindow });
   useCommandHandler(NewFolder, () => actions?.onNewFolder(), { isEnabled: !!actions?.canCreate });
   useCommandHandler(Rename, () => actions?.onRename(), { isEnabled: !!actions?.canRename });
   const back = useCommand(Back);
