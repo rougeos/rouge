@@ -596,26 +596,34 @@ impl Inspector for RuneInspector {
         // renderer's own idle does not see them), then the frames their arrival asked for. And
         // it includes the app: every event it was sent answered, every batch applied, and no
         // input held for that answer (busy.rs, the input hold), within the timeout: the
-        // renderer's own idle sees none of them, and a held click is still to come.
+        // renderer's own idle sees none of them, and a held click is still to come. Every event,
+        // not only the input's: what is drawn to a measured size (`useViewSize`) is not in the
+        // window until the app has answered the event that told it the size (T2448).
         let end = std::time::Instant::now() + Duration::from_secs_f64(timeout_s);
-        // A held input let go sends the app its event: then the app is waited for again.
-        for _ in 0..3 {
+        let mut asked: Option<Instant> = None;
+        loop {
             answers(end);
             self.wait_windows_idle(surface, end)?;
-            if (crate::busy::input_outstanding() == (0, 0) && !crate::busy::input_waiting()) || std::time::Instant::now() >= end {
-                break;
+            let (events, batches) = crate::busy::outstanding();
+            let loading = crate::image::loading();
+            let held = crate::busy::input_waiting() || crate::busy::input_outstanding() != (0, 0);
+            if (events, batches) == (0, 0) && !loading && !held {
+                return Ok(());
             }
-        }
-        if !crate::image::loading() {
-            return Ok(());
-        }
-        while crate::image::loading() {
-            if std::time::Instant::now() >= end {
-                return Err(format!("not idle after {timeout_s} s: a picture is still loading"));
+            if Instant::now() >= end {
+                return match (loading, events) {
+                    (true, _) => Err(format!("not idle after {timeout_s} s: a picture is still loading")),
+                    (false, 0) => Ok(()),
+                    (false, _) => Err(format!("not idle after {timeout_s} s: the app has not answered {events} events")),
+                };
             }
-            std::thread::sleep(Duration::from_millis(20));
+            // Asked, so that the wait is the app's answer time and not the watchdog's pace.
+            if events > 0 && asked.is_none_or(|t| t.elapsed() >= Duration::from_millis(50)) {
+                crate::busy::ask();
+                asked = Some(Instant::now());
+            }
+            std::thread::sleep(Duration::from_millis(2));
         }
-        self.wait_windows_idle(surface, end)
     }
 
     fn drawn(&self, ids: &[String], surface: Option<&str>) -> Result<Vec<Option<Drawn>>, String> {
