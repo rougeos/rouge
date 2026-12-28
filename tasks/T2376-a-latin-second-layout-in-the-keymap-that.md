@@ -1,11 +1,11 @@
 ---
 id: T2376
 title: A Latin second layout in the keymap that apps get
-status: queued
-owner: kit-coordinator
+status: in-progress
+owner: t2395-grid-frame
 area: kit
 created: 2026-12-28
-updated: 2026-12-28T12:13Z
+updated: 2026-12-28T22:43Z
 parent: T1796
 ---
 
@@ -31,3 +31,26 @@ The compositor gives apps a keymap with one layout. With a Russian one, Control-
   - What others do, from public pages (search summaries, not confirmed by opening them):
   - macOS: non-Latin layouts generally type Latin while Command is held, as an Apple engineer says at developer.apple.com/forums/thread/810390.
   - Linux: the fault is reported against several toolkits where only the non-Latin layout is loaded; desktops commonly keep a US layout as a second group (from memory, not checked).
+- 2026-12-28T21:57Z assigned: t2395-grid-frame
+- 2026-12-28T21:57Z Taken up next by the agent of T1797's shortcuts, together with several layouts (T2485): both decide what is in the keymap that apps get.
+- 2026-12-28T21:58Z started
+- 2026-12-28T21:58Z Read first: apps have no keymap of their own. There is one for the seat, and a change of it goes to every program that has a keyboard. So the person's other layouts are not to be in it.
+  - Proposed to the agent of several layouts (T2485): a switch is a new keymap with the layout in force alone as its first group, and the American layout as a second group that nobody types with, only where the first has no Latin letters.
+  - Tried now, before anything is built: T1796's trial again, with that second group given by the seat's own setting, for Russian and Greek.
+- 2026-12-28T22:07Z Agreed with the agent of several layouts: the keymap holds the layout in force alone, and the American layout as a second group only where that one has no Latin letters. The first is theirs, the second ours, both made in one function of the compositor.
+  - The trial of the second group on other makers' programs is gh-52394284950. How long a switch of keymap takes in each toolkit is measured in the job after it.
+- 2026-12-28T22:22Z The trial of a second, American group (gh-52394284950), nine programs in Russian and five in Greek, none left out: it is enough for all but one.
+  - GTK 3, GTK 4, Qt 6, Firefox, Chromium and Kate: select all, copy, cut and paste work with Control, and what is typed stays Russian or Greek.
+  - Konsole and Xfce's terminal do as with the American layout: Control-C interrupts, Control-Shift-C and Control-Shift-V copy and paste.
+  - foot: Control-C interrupts as it should, but Control-Shift-C interrupts too where it copies with the American layout, and Control-Shift-V types a control character.
+  - Tried next, for foot: the American layout as the first group and the person's as the second, which is typed with (gh-52398214474).
+  - Command was not tried yet: other makers' apps are told it as Control.
+- 2026-12-28T22:22Z gh-52398214474 was stopped: it hooked into a line that the trial's branch does not have. The same trial, repaired: gh-52398262605.
+- 2026-12-28T22:29Z Started beside the trial: how long GTK, Qt, Firefox and Chromium take to read a new keymap, and whether a key pressed right after a switch is typed in the new layout (gh-52399328203).
+- 2026-12-28T22:39Z The order of the groups is settled by a trial (gh-52398262605): the American layout first, the person's second and locked. All nine programs then do as with the American layout, in Russian, foot too, and what is typed stays Russian.
+  - With the person's layout first, foot's keys for copying interrupted the running program.
+  - Now built in the compositor, on the 67th's joint tree: only a layout without Latin letters gets the second group.
+- 2026-12-28T22:39Z Decided: a layout without Latin letters gets the American one as a first group, and the person's own as the second, which is the one in force.
+  - In the trial with Russian, nine programs of other makers then copied, cut and pasted by their shortcuts, and the terminals interrupted with Control-C. The other order interrupted the running program in one terminal on a copy.
+  - Not tried yet: Greek, Hebrew, the Command key and X11 programs.
+- 2026-12-28T22:43Z started

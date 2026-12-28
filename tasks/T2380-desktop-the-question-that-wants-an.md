@@ -1,11 +1,11 @@
 ---
 id: T2380
 title: Desktop: the question that wants an administrator's password
-status: queued
-owner: kit-coordinator
+status: in-progress
+owner: t1922-typing-build
 area: kit
 created: 2026-12-28
-updated: 2026-12-28T12:57Z
+updated: 2026-12-28T22:47Z
 parent: T878
 ---
 
@@ -25,3 +25,15 @@ It is built after the change between two people (T2315), on the same connection.
 - [ ] Built in the compositor against a stand-in for the account service: every answer and every ending of the agreed lines, each seen red once
 - [ ] No program of the desktop and no app gets a letter of the password, and none can answer or draw over the question
 - [ ] Tried on an image with the real account service
+
+## Log
+
+- 2026-12-28T22:32Z assigned: t1922-typing-build
+- 2026-12-28T22:36Z started: Planning. The lines with the account service are final. The plan went to kit-coordinator by message: who draws and who reads the keys, every way it can end, the limits, the stand-in, five pieces. No code yet.
+- 2026-12-28T22:37Z The plan is accepted by the coordinator; five pieces, for the 68th build at the earliest.
+  - The compositor alone reads the password, as at the lock, and the lock's program draws the question. No new program, and no app and no program of the desktop hears a letter.
+  - Until the last piece the account service is told that the desktop does not know the question yet, so each piece can land alone.
+- 2026-12-28T22:47Z The plan is accepted. Piece 1 is on kit/t2380-words 327badeec6: the words of the question and what follows from each, nothing shown yet, and the service still told version 1.
+  - gh-52401736424: unit tests, clippy, four steps.
+  - gh-52401760309: ten faults put back, each to be seen red.
+  - Both run now.

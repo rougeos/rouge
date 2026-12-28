@@ -5,7 +5,7 @@ status: in-progress
 owner: t741-commands
 area: kit
 created: 2026-12-23
-updated: 2026-12-28T20:57Z
+updated: 2026-12-28T22:49Z
 blocked: waiting for the owner's answer
 waiting: the owner
 preview: canvas kit/t741-round-2: Launcher: an app's commands
@@ -334,3 +334,17 @@ Lean: 1
 - 2026-12-28T20:57Z The whole run of the landing branch was red with two lines, both of checks: a count of readings with no room for one more, and the disks' check on real mounts, which took a box without what had been installed in it
   - Repaired in cfa93e990c, with a third case that was red on a slow x86_64 machine. The whole run with x86_64 runs again on it.
   - The launcher's commands: their part passed three times on both processors. The compositor's part of the list of shortcuts passes on both renderers.
+- 2026-12-28T21:25Z The landing branch's second whole run was red in one unit test: a component of the menus' test app did not take its props as the rule says. It was red in the first run too, and was missed there
+  - Repaired in fd8444b690. Its whole unit suite runs as a hosted job first, then the whole run with x86_64.
+  - The list of shortcuts: its check found that Command-Space right after the list showed the list for a moment. The program now says which picture is there, and the compositor waits for that one.
+- 2026-12-28T21:27Z The first piece is on the joint tree of the 66th build (fd8444b690): an app's menus are told to the desktop, and read by a program of its own. The launcher shows them with the next piece.
+- 2026-12-28T21:46Z The launcher's commands: the first outside reading is received and with the author. Repairs come first, so this part is likely for the 68th build.
+- 2026-12-28T21:48Z Both outside readings of the launcher's commands are received and with the author.
+- 2026-12-28T22:03Z Order 6 (kit/t741-launcher-commands, 4583318cc1): both outside readings were received and judged, and the repairs are written
+  - Rules that come out of it: an app's menus are read once for each opening of the launcher. Its commands go at once when they can run no more, and an app whose name begins with the letters is never left out for a command
+  - Hosted jobs run on both processors, then the whole run. It holds the 66th's joint tree
+- 2026-12-28T22:08Z Order 6: both readings were received and judged, their repairs are 4583318cc1. The framework's focus fault found with the list of shortcuts is T2486, on its own branch from kit/joint-67
+- 2026-12-28T22:37Z Order 6: all its hosted jobs are read and green on both processors: menus.py 99 lines three times (gh-52395053387, gh-52395069467), the launcher's part 19 lines three times (gh-52395084787, gh-52395099538), and 21 faults put in, all caught (gh-52395114572, gh-52395129640)
+  - One of these faults made the check stop halfway: it goes on now
+  - The whole run with x86_64 is started on 5d6a0f3359
+- 2026-12-28T22:49Z On main with the desktop's sixty-sixth build (a936014a4), 2026-12-28.

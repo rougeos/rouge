@@ -5,8 +5,9 @@ status: in-progress
 owner: t2219-lock-works
 area: kit
 created: 2026-12-27
-updated: 2026-12-28T20:58Z
+updated: 2026-12-28T22:49Z
 parent: T1276
+preview: canvas kit/t2219-network: The networks that it knows; The network could not be joined; The question before a restart; No restart: apps are still open
 ---
 
 ## Goal
@@ -112,3 +113,14 @@ It needs the lock program first.
 - 2026-12-28T20:50Z The round: 16 faults of the compositor's part put back, 14 seen by their named lines so far, two checks repaired and running again. One more fault found by the new check and repaired: a menu that was open as the screen was left stood in the first picture afterwards (bed1ee672). The wakes of the lock's program after its start are a task of their own now (T2471). The network's piece: compositor and Kit lines green, 9 faults of 10 seen.
 - 2026-12-28T20:56Z Pieces 2 and 3 are ready for the 67th: kit/t2219-bar, da618e856. Compositor 1206/0 on arm64 and 586/0 on x86_64, lock with sign-in and between 75/0 on both. 16 of 16 faults of the compositor's part seen.
 - 2026-12-28T20:58Z The bar and what it starts (kit/t2219-bar da618e856): the changed parts are read by the coordinator and right. Joined for the 66th build of the desktop. The network's piece follows with the 67th.
+- 2026-12-28T21:35Z The deciding run of the 66th build stopped once in this piece's check, at the line that a forbidden word ends the program: the check itself could not bear that its stand-in was ended while it was being asked. The desktop did as it should. Repaired in the check, and the window system's checks run again.
+- 2026-12-28T21:37Z Piece 4, joining a saved network, is ready for the outside readers: kit/t2219-network, 8ace02b28.
+  - Compositor 1223/0 on arm64 and 603/0 on x86_64; lock with sign-in and between 77/0 on both. All 15 faults put back were seen.
+  - One plain test of packages/system is red in the x86_64 job, on the branch below this one too: it reads the job's own library folder.
+- 2026-12-28T21:39Z preview: canvas kit/t2219-network: The networks that it knows; The network could not be joined; The question before a restart; No restart: apps are still open
+- 2026-12-28T21:40Z Merged with the 66th's joint tree (kit/t2219-network, f50da2c14); the whole runs on both processors go. The preview shows the open menu of networks and the three sentences.
+  - The keyboard layout's row waits for several layouts in the compositor (T1797, first item).
+- 2026-12-28T21:49Z The network menu at the lock: both outside readings are received and with the author. Decided meanwhile: a saved network without a password is offered at the lock only while the computer is connected to nothing.
+- 2026-12-28T22:06Z Network at the lock: both outside readings received, judged; one round, 1923a373b0. The whole runs of the merge before it (f50da2c14b) are green on both processors.
+  - Now running at 1923a373b0: the compositor and the Kit parts on both processors, and the round's faults (gh-52395537725, gh-52395548678, gh-52395559541, gh-52395572761, gh-52395588562, gh-52395600121).
+- 2026-12-28T22:49Z On main with the desktop's sixty-sixth build (a936014a4), 2026-12-28.

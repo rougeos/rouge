@@ -1,11 +1,11 @@
 ---
 id: T868
 title: Desktop: an app keeps the screen on while its window is seen, and the menu bar says which
-status: queued
-owner: t868-tile
+status: in-progress
+owner: t2315-between-people
 area: kit
 created: 2026-12-23
-updated: 2026-12-28T02:39Z
+updated: 2026-12-28T22:28Z
 preview: canvas kit/t868-sign: Control Center: screen kept on (to try); Control Center: screen kept on
 ---
 
@@ -190,3 +190,10 @@ A closed lid, or choosing Sleep, always wins.
 - 2026-12-27T06:07Z checked: The Control Center's Keep Awake tile names the app that keeps the screen on, as the owner chose in the design round in place of a sign in the menu bar (D241), and is checked
 - 2026-12-27T06:07Z On main since the thirty-seventh (4f569dfb7), both types green (52063484842, 52063482435). Open: the check for a minimized window and one behind the lock, and a browser's video on the laptop.
 - 2026-12-28T02:39Z Back in the queue: nobody works on it. Left are the check for a minimized and a locked-away window, and a browser's video on the laptop.
+- 2026-12-28T22:07Z assigned: t2315-between-people
+- 2026-12-28T22:08Z started
+- 2026-12-28T22:10Z The two last checks of ours are taken up on kit/t868-unseen, from kit/joint-67: a minimized window, one behind the locked screen, and one of a session that is behind another person's.
+  - Read so far: a request ends only where a frame was drawn without the window. The last screen that goes draws no frame any more, so a film on it may hold the lock and the sleep back. The check is written first, and run on the code as it is.
+- 2026-12-28T22:28Z kit/t868-unseen, first hosted job read (gh-52396757301, on 7993b99644): the new step awake_unseen passes, 21 lines with the software renderer and 4 with the card's; 621 unit tests, clippy both ways, and twelve steps near it (493 lines) are green.
+  - Its part on the code before the change judged nothing: the runner does not have that commit, and the new code ran twice. It runs again with the faults (gh-52399217552).
+  - What the step has, for both ways of asking: minimized, behind the locked screen, behind a lock that no screen shows yet, in a session behind another, with the last screen gone; and a dark screen. In each the screen's time starts again as the window goes, and the login service hears that nobody is there.

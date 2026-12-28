@@ -9,7 +9,7 @@
   "counts": {
     "events": 55,
     "examples": 113,
-    "fields": 325,
+    "fields": 329,
     "kinds": 13,
     "listen": 20,
     "operations": 25,
@@ -307,6 +307,10 @@
       "side": "overlay::Side",
       "within": "text or null"
     },
+    "props::AssistiveRefusal": {
+      "with_keyboard": "text, needed",
+      "without": "text, needed"
+    },
     "props::Bind": {
       "extend": "bool",
       "i": "[number, number], needed",
@@ -334,6 +338,7 @@
       "active_descendant": "text or null",
       "appearance": "props::Appearance or null",
       "assistive_hidden": "bool",
+      "assistive_refusal": "props::AssistiveRefusal or null",
       "autofocus": "bool",
       "bind": "list of props::Bind or null",
       "cancel_action": "bool",
@@ -394,6 +399,7 @@
       "press_selects": "bool",
       "range": "props::RangeValue or null",
       "reader_focus": "bool",
+      "recovery_key": "u32 or null",
       "return_submits": "bool",
       "reveal": "props::Reveal or null",
       "revealed": "bool",

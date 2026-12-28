@@ -5,7 +5,7 @@ status: in-progress
 owner: t2414-reader-press
 area: kit
 created: 2026-12-28
-updated: 2026-12-28T19:52Z
+updated: 2026-12-28T22:49Z
 parent: T1733
 ---
 
@@ -60,3 +60,5 @@ It holds up an image for people, not tonight's development image.
   - Now "Not saved. Try again.", drawn and heard first on the question and the notice when an answer was not saved. Proposed beside it: "It may not have been saved. Try again.", since it is not always known.
 - 2026-12-28T19:52Z Handed in for the 66th: kit/t2414-landing d778daca58, on the 65th's joint branch (1c167502b).
   - Questions 40, shell-menus 30 and description 11 passed on arm64 (gh-52369381039) and x86_64 (gh-52369408202); types, node tests and catalogs in gh-52369437883. The faults ran on the branch before the merge, not again on it.
+- 2026-12-28T21:32Z On the 66th's joint tree (kit/joint-66) since 19:52Z, accepted by the coordinator. Nothing is left to do here from my side until it is on main. The way to the question by a key is T2431, whose final round is running.
+- 2026-12-28T22:49Z On main with the desktop's sixty-sixth build (a936014a4), 2026-12-28. What is left is what an image shows.

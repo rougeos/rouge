@@ -15,11 +15,15 @@ The [lead coordinator](../agents/coordinators.md#lead-coordinator) has the owner
 
 ## Integration and review
 
-Bring Settings to the test PC (T498, T2387). Open Power and Sound from the launcher, check the readings against the desktop controls and confirm that missing hardware and an unavailable service look different. Ship working pages while the visual review in T372 continues.
+Settings opens on the test PC from the launcher, dock and system menu (T2387). On a clean install, change a live setting and compare Power and Sound with the desktop controls (T498). Check that missing hardware and an unavailable service look different. Ship working pages while the visual review in T372 continues.
 
-Review the Keyboard page with Kit (T1922), including how people add, order and switch typing methods and forget learned words. Once Storage is available (T802), open it from both low-space warnings (T1781, T2479). Try with Settings closed and already open.
+Use Kit’s shared sound names in Settings with desktop 68 (T2492, T2477). Translate the device kind and optional number together. Preserve the full device name if the kind is missing or unknown. Keep the selection by `node.name`. On an image with both changes, compare the menu and Settings with two outputs of the same kind and a device actually named “Speakers”.
 
-For Settings accounts, let the signed-in person change their own password (T2446, T498). Kit keeps the text of all three fields private (T1825). Check the available actions on each account with Kit (T2406, T2424). Adding a person, getting a new recovery key and turning on advanced protection wait for the system to show and confirm a key in T1984.
+Review Keyboard with Kit (T1922, T2481). Use Kit’s translated layout names and check how people add, order and switch typing methods and forget learned words. Once Storage is available (T802), open it from both low-space warnings (T1781, T2479). Try with Settings closed and already open.
+
+Desktop 66 lets the signed-in person change their password (T2446). On image 23, try a disposable account, sign out and check that only the new password works (T2447). Check which actions each account allows (T2406, T2424). Show Dev Mode only for the signed-in person when the service offers it (T2458). Distinguish an unknown state from Off.
+
+Try Kit’s protected recovery key display against the installed service (T1984) for adding a person, replacing a key and turning on advanced protection. Confirm only after the whole key has appeared. Dismissing the page must end the offer.
 
 For Files New Window (T1709), select a different file in each of two overlapping windows. Compare the selections and which window is in front before sign-out and after sign-in. Keep the preview’s File button out of the toolbar. Check desktop menu invocation with Kit in T2369.
 
@@ -27,7 +31,7 @@ Give each Files window its visible folder name in the dock and window switcher (
 
 Review **Keep in Dock** on the same folder in the Files list and sidebar (T2417). The preview uses a temporary list. Once the wording is settled, connect both menus to the dock’s list (T774, T780). Ship the dock’s removal command with the Files action that can put a folder back. Removing a shortcut must leave the folder and Favorites intact.
 
-Check the [approved folder views](16-files-app.md#folder-views) in the live Files window (T775). Use one selection and search across Large Icons (T777), List and Columns (T776). Check editing names in place (T2382), resizing and two windows restoring different views (T786). Until T2382, rename temporarily uses List and then returns to the previous view.
+Check the [approved folder views](16-files-app.md#folder-views) in the live Files window (T775). Use one selection and search across Large Icons (T777), List and Columns (T776). Check editing names in place (T2382), resizing and two windows restoring different views (T786). Check that Rename keeps the current view and returns keyboard focus to the selected item.
 
 Use Kit’s folder and file drawings in all three views (T1126, T1907, T2386). Check the first frame, selection in active and inactive windows, and that real thumbnails take precedence.
 
@@ -51,7 +55,7 @@ Use Kit’s shared field error (T1900) for refused names in New Folder and both 
 
 The eighteenth joint image is the first candidate for a test app to request a dialog from Files through Kit (T659). Verify which desktop it includes before testing. Sandboxed callers also need the portal front end in T1701.
 
-When checking app permissions (T498, T503), compare the installed app’s requests with the switches in Settings. Check microphone and camera separately once the OS reports them under [D450](../decisions/D450-a-package-names-the-microphone-in-a-section-of-ours.md). A playback-only app is the comparison case.
+When checking app permissions (T498, T503), compare the installed app’s requests with the switches in Settings. In the [microphone trial](17-first-party-apps.md#app-permissions-in-settings) for image 23, check the first recording, withdrawal during a call, another attempt after restoring access, and removal and reinstallation. A playback-only app should never prompt. Check the [D450](../decisions/D450-a-package-names-the-microphone-in-a-section-of-ours.md) launch question and camera separately when available.
 
 The sixteenth base image uses desktop 47. Check window restoration across a restart (T1678), automatic locking and the language and region that apps receive after signing in again (T498).
 

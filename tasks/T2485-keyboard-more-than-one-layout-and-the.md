@@ -1,0 +1,50 @@
+---
+id: T2485
+title: Keyboard: more than one layout, and the way from one to the next
+status: in-progress
+owner: t2219-lock-works
+area: kit
+created: 2026-12-28
+updated: 2026-12-28T22:42Z
+parent: T1797
+---
+
+## Goal
+
+A person who writes Russian and English, or French on a Swiss keyboard and Greek, needs two layouts. Today the account has one, and the list of typing methods passes over a second.
+
+The key that goes to the next one, the menu bar's item and the list in the account's settings are there already for Korean and Chinese (T1922). A layout is one more kind of row in them.
+
+## Done when
+
+- [ ] A person with two or more layouts in the list goes from one to the next with the key and with the bar's item that typing methods have, and every app follows
+- [ ] Layouts and typing methods stand in one list, in the person's order
+- [ ] A password at the locked screen is typed in the account's own layout until the person changes it there, and the screen says which one is on
+- [ ] Shortcuts stay where they are, by the letter or by the key's place, whichever layout is on
+- [ ] What it costs an app of another maker, seen in one of each toolkit
+
+## Log
+
+- 2026-12-28T21:46Z started
+- 2026-12-28T22:13Z Plan for several layouts, half a page (T2485). Nothing is built yet.
+  - **How a switch is done:** a new keymap, with the layout in force alone. t2395-grid-frame and I agree on it (T2376).
+  - The other way is one keymap with all of them as groups, and a switch locks another group. GNOME, KDE and sway do that, as far as I know them. It sends less, but tells every app which layouts the person has.
+  - An app reads the new keymap as it does today when the account's layout changes. What that takes GTK, Qt and Chromium, and an X program through Xwayland, is not measured: t2395-grid-frame times it in the job for T2376.
+  - Each keymap is compiled once, when the list is read, and not at the switch.
+  - **Shortcuts by the key's place (T1797) and the Latin group (T2376)** go by the layout in force. Both are made where a keymap is made, so a switch brings them along.
+  - **One layout for the whole desktop,** not one for each window: as typing methods today.
+  - **The list** is the one that there is, `"methods"` of the desktop's keyboard file: `{"layout":"ch","variant":"fr"}` beside `{"typing":"korean"}`, in the person's order. The account's own comes first and is not written there.
+  - The bar is told each with its code, variant and name, and names the one that is chosen by both: `ch` and `ch(fr)` are two.
+  - Under Korean or Chinese the account's own layout holds, as today.
+  - One that cannot be compiled is passed over, with one line in the log.
+  - **The switch** is the key and the bar's item that typing methods have. A word is finished first, and what waits for an answer goes out in the layout that it was typed in.
+  - **At the lock** the account's own holds from the first moment, however it was before. The bar's sign says which one is on, with a menu of the layouts alone, and no typing method.
+  - It holds until the person changes it there, and the next lock begins with the account's own again. What is typed already stays as it is.
+  - After the way in, what was on before the lock is on again, as with typing methods.
+  - **In pieces, each of which can land alone:**
+  - 1. The compositor: layouts in the list, the switch, what the bar is told; the lock with the account's own.
+  - 2. The bar's rows, and Settings' way to add one.
+  - 3. The lock's sign and its menu, T2219's last row.
+- 2026-12-28T22:42Z Piece 1, the compositor, is written as a draft on kit/joint-67 (branch kit/t2485-layouts, 3813f10b8e). Nothing of it is seen yet: its first run is gh-52401354080.
+  - The coordinator has settled two things: Control-Space switches at the lock too, among the layouts alone, and the lock's sign is there with two or more.
+  - A switch costs other makers' apps 1 to 11 ms more for the next key, measured by t2395-grid-frame on arm64 (gh-52399328203). None of 60 letters was typed in the old layout.

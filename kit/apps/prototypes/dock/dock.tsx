@@ -158,7 +158,7 @@ export const Dock: FC<DockProps> = props => {
         onPress={() => state.pressApp(app.id)}
         onMenu={pickApp(app.id, windows)}
       >
-        <DockPicture path={app.icon} tile={tile} />
+        <DockPicture of={app.icon} tile={tile} />
       </DockItem>
     );
   };

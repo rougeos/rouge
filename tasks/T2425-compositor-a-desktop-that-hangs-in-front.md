@@ -5,7 +5,8 @@ status: in-progress
 owner: t2411-drag-stop
 area: kit
 created: 2026-12-28
-updated: 2026-12-28T19:56Z
+updated: 2026-12-28T21:36Z
+blocked: The base's twenty-second image, which has this build: a real sleep, and its test of a compositor that hangs (T2442).
 parent: T114
 ---
 
@@ -74,3 +75,4 @@ The time must be long enough that slow work never sets it off: a slow disk, a gr
   - Not ticked, and why: the first item, as a real sleep and a graphics chip's reset are not measured; the third and fourth, as 'ended, started again, locked' is shown by the base's test (T2442, G42).
 - 2026-12-28T19:19Z In the 65th's joint tree (kit/joint-65), on main with that build, about 22:30Z. The compositor's run of that tree is green on both processors.
 - 2026-12-28T19:56Z On main with the 65th build (3d698d72c). Left: a real sleep, the base's test and its limit of starts (T2442).
+- 2026-12-28T21:36Z blocked: The base's twenty-second image, which has this build: a real sleep, and its test of a compositor that hangs (T2442).

@@ -5,7 +5,7 @@ status: in-progress
 owner: t2413-popup-check
 area: kit
 created: 2026-12-28
-updated: 2026-12-28T20:39Z
+updated: 2026-12-28T22:07Z
 ---
 
 ## Goal
@@ -23,9 +23,9 @@ What I read in the code, not proven: `settle` in `kit/packages/canvas/node/snaps
 
 ## Done when
 
-- [ ] The cause is known by a trial, not by reading
-- [ ] Both pictures of the three entries are whole in three runs in a row, with either look first
-- [ ] The fault is put back and a check goes red
+- [x] The cause is known by a trial, not by reading
+- [x] Both pictures of the three entries are whole in three runs in a row, with either look first
+- [x] The fault is put back and a check goes red
 
 ## Log
 
@@ -46,3 +46,15 @@ What I read in the code, not proven: `settle` in `kit/packages/canvas/node/snaps
 - 2026-12-28T20:02Z The rest of the cause seen (gh-52371806695, 4 of 60 fresh runs faint): the app's JavaScript answers a ping while a size event is still held for its next turn (reconciler.ts, merged events), so idle reads nothing outstanding before the bar is drawn to its width. Repaired in the client (a ping behind a held event is answered after its commit), with a Node test seen red before the repair. Committed on kit/t2448-snapshot-rest (63b1ed77cc); being measured over 100 fresh runs (gh-52374626265).
 - 2026-12-28T20:26Z With the client's repair: 0 faint in 100 fresh runs (40 of them under load), six runs of the five entries alike, canvas.late-entry red with the idle repair undone (gh-52374626265). One read with 30 ms put in showed no faint picture either, so the second read is taken out again (a6ce1d45d7). Verifying that head with light and with dark first (gh-52378795933), and the whole kit run has been started by the push.
 - 2026-12-28T20:39Z Not done: with one read, one picture of 60 in the final run was still faint (forty files, light, second of three runs, gh-52378795933), a middle entry, not the first. 110 fresh first pictures were whole. Comparing one read with two over 40 runs of all five entries each.
+- 2026-12-28T21:03Z Measured (gh-52381125570), 25 runs of the five entries, each variant twice: one read, 5 of 300 pictures not whole; two reads, 0 of 300. The second read is back (7b720fd1d3). The kit run of the previous head was red in one first-frame sample (the icon grid's name being edited, 1 of 292, one 14 by 29 box); not judged yet, the new head's run will tell.
+- 2026-12-28T21:31Z The kit run of 7b720fd1d3 showed two things. held_stream.py: idle timed out, as a list that scrolls itself always has events unanswered; idle now waits for the input and for the sizes told, not for every event. The first-frame red (icon grid's name being edited) is what T2395 repaired on main after my base; main is merged. New head pushed: the kit run and 80 fresh first pictures plus six runs are on.
+- 2026-12-28T22:05Z Done, for landing: kit/t2448-snapshot-rest at e5f709ec19.
+  - Kit run 52389767188 green on the head, macOS included.
+  - 110 fresh first pictures whole (40 light first, 40 dark first, 30 under load); all ten pictures of the five entries alike over three runs of each order (gh-52389773855).
+  - canvas.late-entry red with the wait for sizes removed, green as committed (gh-52394470663); held-ping.test.mjs was red before the client's repair.
+  - Not verified: x86_64. A commit that a passive effect makes after the app has answered is not waited for by itself, only by the second read.
+- 2026-12-28T22:05Z checked: The cause is known by a trial, not by reading
+- 2026-12-28T22:05Z checked: Both pictures of the three entries are whole in three runs in a row, with either look first
+- 2026-12-28T22:05Z checked: The fault is put back and a check goes red
+- 2026-12-28T22:06Z For landing: the net change is d6bdb97705..e5f709ec19 (9 files in kit/), which applies cleanly to kit/joint-66.
+- 2026-12-28T22:07Z On the tree of the 67th build (e5f709ec19), read by the coordinator. Its x86_64 run is that build's own.

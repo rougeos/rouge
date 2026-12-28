@@ -2,10 +2,10 @@
 id: T1866
 title: Menu bar: the clock can miss a minute's turn while the bar starts
 status: in-progress
-owner: kit-coordinator
+owner: t061-frost
 area: kit
 created: 2026-12-27
-updated: 2026-12-27T00:45Z
+updated: 2026-12-28T22:39Z
 parent: T430
 ---
 
@@ -31,3 +31,7 @@ Known beside it, and written in `minute.ts`: after a sleep the clock may show th
 - 2026-12-27T00:45Z checked: A minute that turns between the bar's first drawing and its listening is not missed: seen red with the old code and green with the repair, on both processor types
 - 2026-12-27T00:45Z checked: The check's second bar has a home folder of its own, so that it does not wait for the first one's database
 - 2026-12-27T00:45Z Read red without the repair and green with it, twice each, on arm64 (52030758610) and x86_64 (52030765202); the clock's change alone is enough, the second home folder takes away the five seconds' wait. On main in c2607f420. What is left is the clock right after a wake.
+- 2026-12-28T22:32Z assigned: t061-frost
+- 2026-12-28T22:34Z started
+- 2026-12-28T22:39Z The compositor's word of a wake reached no program of the desktop: it is now a count in the state line of the piece that has the bar ("wakes"), as the coordinator agreed.
+  - The menu bar's clock looks again at each, and its timer for the next minute is set anew. On kit/t1866-wake, 8202a8d401. Its checks run on hosted runners now.

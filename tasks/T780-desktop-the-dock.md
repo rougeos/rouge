@@ -5,7 +5,7 @@ status: in-progress
 owner: t061-frost
 area: kit
 created: 2026-12-23
-updated: 2026-12-28T20:13Z
+updated: 2026-12-28T22:49Z
 preview: canvas kit/t780-dock: Dock: choose; Dock: the folder card with few files; Dock: the folder card
 ---
 
@@ -522,3 +522,9 @@ Lean: 1
   - Plain tests 19, 22, 14, 8, 9 and 1; keep-folder 13, folders 20, dock 53; none failed.
   - The six faults of the last repairs are each caught, and the runs without one are green. The x86_64 run is still going.
 - 2026-12-28T20:13Z Keep in Dock on x86_64, at the merged head (e6e168fc4c): passed (gh-52373198038), with the same counts as on aarch64. With that both processors are green for what goes into the 66th build.
+- 2026-12-28T21:53Z The dock that hides and its repairs (T2450) are on the tree of the 66th build; the strip under an item and the quick coming after another scale (T2469, T2470) on that of the 67th. The windows' pictures in the dock are being worked on in T2393. This task stays open for the parts that wait for the owner's look.
+- 2026-12-28T21:53Z Piece 8 (the dock that hides) is on the tree of the 66th. The work since then is in tasks of its own:
+  - T2450, a screen reader is told that a hidden dock is away: in the 66th.
+  - T2469, the strip under an item is that item's, and T2470, a hidden dock comes at once after another scale: both proved, for the 67th (kit/t2469-strip, 28b611ec30).
+  - Open in the dock itself: T1941, a window that is minimized while the dock is away.
+- 2026-12-28T22:49Z On main with the desktop's sixty-sixth build (a936014a4), 2026-12-28.

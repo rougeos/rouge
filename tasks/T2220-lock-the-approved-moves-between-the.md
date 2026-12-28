@@ -5,7 +5,7 @@ status: in-progress
 owner: t1528-wallpaper
 area: kit
 created: 2026-12-27
-updated: 2026-12-28T20:35Z
+updated: 2026-12-28T22:36Z
 parent: T1276
 ---
 
@@ -51,3 +51,23 @@ It needs the lock program first.
   - On the way a second one was found: where the cover was shown already, no frame said that it may stay, so with a program that does not answer the screens went dark 2 s late and a sleep was not let go within a second. Repaired, with a check of its own.
   - The other three were checks that did not know the new word or the opening's new look.
   - Faults 8 to 14 were caught. 7, 15 and 16 were not: the check could not see them. It is changed, and runs again with them (gh-52380383782).
+- 2026-12-28T21:04Z The program's half is proven at b74c418a4b (gh-52382662315): the parts lock-moves (14 lines), lock (21), between (11) and sign-in (32) are green, and each of its 8 faults was caught.
+  - The two repairs of the compositor are green too (gh-52380383782): with a program that does not answer a sleep is let go after 0.30 s.
+  - The design page says what the moves are on the desktop itself. Left to read: the last faults and the wide run.
+- 2026-12-28T21:28Z Both halves are proven on arm64 (told to the coordinator, #17253). The wide run at b74c418a4b is green: 43 steps, 2665 lines, 585 unit tests, clippy and the plain build (gh-52382679804).
+  - 27 faults were put back and each was caught (the last ones: gh-52382642610).
+  - Open: the blur's time and the frames' times on both real machines, x86_64, the whole workflows, and the merge of the 66th.
+  - Running: one more line for reduced motion, with its fault.
+- 2026-12-28T21:32Z The 66th's joint tree (dbd8ac108b) is merged into the branch, at 254b45ae5e: the bar, the menu and what is started from the locked screen stay as they are, and `moves` is one word beside them.
+  - Checks of the merged tree run: the lock's steps (gh-52389901464), the program's parts and tests (gh-52389916749), and the pack that reads the blur's time on a card (gh-52389934325).
+  - Next: the prompt for the two outside reviews, then a whole desktop run and a whole kit run.
+- 2026-12-28T21:35Z With reduced motion the program is told of no move: checked by its own line now, and red with the fault put back (gh-52389290838, at 3da1fce3dd: 95 lines green on both renderers, fault 23 caught by that line).
+  - That makes 28 faults, each caught by the line named for it beforehand.
+- 2026-12-28T21:46Z Both outside readings are received and with the author. It goes in when each point is judged and the runs are green.
+- 2026-12-28T22:01Z Merged with main (dbd8ac108b), and green there on arm64: the compositor's lint, 624 unit tests and 23 steps of the lock (gh-52389901464), the kit's parts lock-moves, lock, between, sign-in and lock-screen on both renderers (gh-52389916749), and a pack that measures a move's frames on a real card (gh-52389934325). Both outside readings received, judged; the repairs are in c0782ae82a and 874af1e995, their runs are under way.
+  - 35d16fc671: the cover is weaker under the program's picture only where the surface says that nothing is seen through it; `isOpaque` of a <ShellSurface> says so, and the locked screen sets it. Its runs: gh-52394644649, gh-52394668284, gh-52394684579.
+- 2026-12-28T22:24Z ce10dea019: the cover's guard and `isOpaque` with their checks, on arm64: the compositor's lint and 624 unit tests, 15 steps of the lock on both renderers, the kit's parts lock-moves, lock, lock-screen and shell (gh-52394644649, gh-52394668284, gh-52396846847).
+  - Of the faults put back all were caught but two, whose check ended before it could say so. The check is repaired and runs again (gh-52398619689).
+  - The whole kit run and the whole desktop run of the branch are started.
+- 2026-12-28T22:36Z gh-52398619689 at ce10dea019: `lock_moves` 109 PASS on both renderers, and the last two faults are caught, so all of them now are.
+  - With `isOpaque` a whole frame of the locked screen at rest, 3840x2160, takes 46.5 ms and not 67.3 on a hosted machine's software painter.

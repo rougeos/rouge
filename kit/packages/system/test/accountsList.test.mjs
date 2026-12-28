@@ -18,10 +18,15 @@ const LISTS = Object.fromEntries(readFileSync(COPY, "utf8").trim().split("\n")
   .map((line) => JSON.parse(line)).filter((line) => line.list).map((line) => [line.name, line.list]));
 
 // The base's examples for a new password from an administrator and for advanced protection, until its
-// service is on main and they are in accounts-examples.jsonl (branch base/account-reset).
+// service is on main and they are in accounts-examples.jsonl (branch base/account-reset), and those for
+// dev mode's switch (branch base/dev-mode), which are of stage 7.
 const NEXT = readFileSync(new URL("accounts-next-examples.jsonl", import.meta.url), "utf8").trim().split("\n").map((line) => JSON.parse(line));
 const NEXT_LISTS = Object.fromEntries(NEXT.filter((line) => line.list).map((line) => [line.name, line.list]));
-const ADMINISTRATOR = LISTS["list-administrator"];
+/** A list as it was before dev mode's switch, which the base's file has from its stage 7 on. */
+const beforeDevMode = (list) => ({
+  ...list, accounts: list.accounts.map(({ dev_mode, may, ...row }) => ({ ...row, may: may.filter((word) => word !== "dev_mode") })),
+});
+const ADMINISTRATOR = beforeDevMode(LISTS["list-administrator"]);
 const [ANN, BEN, EVE] = ADMINISTRATOR.accounts;
 const listOfRows = (...accounts) => ({ version: 1, complete: true, accounts });
 const readList = (list) => readAccountList(JSON.stringify(list));
@@ -86,9 +91,13 @@ test("the copy of the examples is the base's", { skip: !existsSync(OWN) }, () =>
 });
 
 test("the copy of the examples of what is ahead is the base's", { skip: !existsSync(OWN) }, (t) => {
-  const own = readFileSync(OWN, "utf8").trim().split("\n").map((line) => JSON.parse(line)).filter((line) => line.stage === 6);
+  const own = readFileSync(OWN, "utf8").trim().split("\n").map((line) => JSON.parse(line)).filter((line) => line.stage >= 6);
   if (own.length === 0) return t.skip("the base on this branch has no stage 6 yet");
-  assert.deepEqual(NEXT, own);
+  // Stage 7 also adds its switch to the administrator's row of earlier lists, which the lines kept here
+  // from before it do not have.
+  const without = (line) => (line.stage === 7 || !line.list ? line : { ...line, list: beforeDevMode(line.list) });
+  const byName = (lines) => Object.fromEntries(lines.filter((line) => own.some((one) => one.stage === line.stage)).map((line) => [line.name, without(line)]));
+  assert.deepEqual(byName(NEXT), byName(own));
 });
 
 test("the fields read are those of the base's interface", { skip: !existsSync(INTERFACE) }, () => {
@@ -103,7 +112,9 @@ test("the fields read are those of the base's interface", { skip: !existsSync(IN
     assert.deepEqual(Object.keys(types.Who.fields), ["name", "display_name"]);
     assert.deepEqual(Object.keys(types.EventCount.fields), ["what", "count", "last"]);
   }
-  assert.deepEqual(Object.keys(types.Account.fields).filter((name) => !ahead.includes(name)), [
+  // Ahead by itself: the switch of dev mode.
+  if (types.Account.fields.dev_mode) assert.deepEqual(types.Account.fields.dev_mode.optional, { name: "bool" });
+  assert.deepEqual(Object.keys(types.Account.fields).filter((name) => !ahead.includes(name) && name !== "dev_mode"), [
     "account", "revision", "own", "name", "display_name", "administrator", "app_data_changes", "signed_in", "may",
     "language", "more_languages", "formats", "keyboard", "known_to_administrator",
   ]);
@@ -115,7 +126,7 @@ test("the fields read are those of the base's interface", { skip: !existsSync(IN
 
 test("every list of the examples is read, and no word of theirs is dropped", () => {
   assert.ok(Object.keys(LISTS).length >= 18);
-  assert.equal(Object.keys(NEXT_LISTS).length, 9);
+  assert.equal(Object.keys(NEXT_LISTS).length, 11);
   for (const [name, list] of Object.entries({ ...LISTS, ...NEXT_LISTS })) {
     const { own, others, canAdd, isComplete } = readList(list);
     assert.equal(others.length, list.accounts.length - 1, name);
@@ -130,6 +141,7 @@ test("every list of the examples is read, and no word of theirs is dropped", () 
       assert.equal(account.needsSignIn, row.needs_sign_in ?? false, name);
     }
     assert.equal(own.hasAdvancedProtection, saved.advanced_protection, name);
+    assert.equal(own.hasDevMode, saved.dev_mode, name);
     assert.equal(own.events.length, saved.events?.length ?? 0, name);
     assert.equal(own.eventCounts.length, saved.event_counts?.length ?? 0, name);
     assert.ok([...own.events, ...own.eventCounts].every((event) => event.what !== "unknown"), name);
@@ -140,14 +152,14 @@ test("every list of the examples is read, and no word of theirs is dropped", () 
 });
 
 test("a list as an app gets it", () => {
-  const { own, others, isComplete, canAdd } = readList(LISTS["list-administrator-stage-4"]);
+  const { own, others, isComplete, canAdd } = readList(beforeDevMode(LISTS["list-administrator-stage-4"]));
   assert.deepEqual(own, {
     id: "4f0c6a52-9d1e-4b7a-8c35-2e6f1b90d7a1", revision: 7, signInName: "ann", displayName: "Ann", isAdministrator: true,
     hasAppDataChanges: false, maySwitchAppDataChanges: true, isSignedIn: true,
     may: ["change", "setPassword", "newRecoveryKey", "remove", "setAdministrator", "setAppDataChanges"],
     language: undefined, moreLanguages: [], formats: undefined, keyboard: undefined,
     isPasswordKnownToAdministrator: false, isRecoveryKeyKnownToAdministrator: false,
-    needsSignIn: false, hasAdvancedProtection: undefined, events: [], eventCounts: [], resetWaitsFor: undefined,
+    needsSignIn: false, hasAdvancedProtection: undefined, hasDevMode: undefined, events: [], eventCounts: [], resetWaitsFor: undefined,
   });
   assert.deepEqual(others[0], {
     id: "c83e17d4-05b2-4f96-a1ce-7d42f6830b5c", revision: 3, signInName: "ben", displayName: "Ben", isAdministrator: false,
@@ -182,6 +194,16 @@ test("what an administrator knows of the reader's own account is read, the passw
   assert.deepEqual(read(["unknown"]), [undefined, undefined], "list-own-keys-not-known, list-own-not-known-yet");
   assert.deepEqual(read(["password", "unknown"]), [true, undefined]);
   assert.deepEqual(read(["new-word"]), [undefined, undefined], "never taken for no entry");
+});
+
+test("dev mode is on, off or not said, and only one's own row has it", () => {
+  const on = readList(NEXT_LISTS["list-administrator-dev-mode-on"]);
+  assert.deepEqual([on.own.hasDevMode, on.own.may.includes("setDevMode")], [true, true]);
+  assert.ok(on.others.every((one) => !("hasDevMode" in one) && !one.may.includes("setDevMode")));
+  assert.equal(readList(NEXT_LISTS["list-administrator-dev-mode-off"]).own.hasDevMode, false);
+  // An older system's row says nothing: that account has no dev mode, and no switch.
+  const older = readList(ADMINISTRATOR).own;
+  assert.deepEqual([older.hasDevMode, older.may.includes("setDevMode")], [undefined, false]);
 });
 
 test("a new password and advanced protection, as the examples have them", () => {
@@ -293,7 +315,7 @@ test("a field and a word that are not known are passed over", () => {
   assert.deepEqual(list.own.may, ["change"]);
   // As a later stage may add them: the row stays, the reader's own and another's.
   const later = readList({ ...listOfRows(
-    { ...ANN, dev_mode: true, may: ["dev_mode", "change"] }, { ...BEN, dev_mode: false, may: ["dev_mode", "remove"] },
+    { ...ANN, night_mode: true, may: ["night_mode", "change"] }, { ...BEN, night_mode: false, may: ["night_mode", "remove"] },
   ), stage: 7 });
   assert.deepEqual([later.own.may, later.others.map((one) => [one.id, one.may])], [["change"], [[BEN.account, ["remove"]]]]);
 });

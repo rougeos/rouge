@@ -1,11 +1,11 @@
 ---
 id: T361
 title: Compositor: windows after a change of scale (back to their place; whole pixels at a fractional scale)
-status: in-progress
+status: done
 owner: t2315-between-people
 area: kit
 created: 2026-12-21
-updated: 2026-12-28T21:00Z
+updated: 2026-12-28T22:49Z
 ---
 
 ## Goal
@@ -102,3 +102,13 @@ Not in this task: where a new window opens (the placement rule itself), and whet
   - The whole desktop run (52381197222, on 3b8f38c7b) is green on both processor types: 8 of 8 parts and 10,293 lines on each, 583 unit tests, no red line.
   - On the added line, 31bf0beab (gh-52381428176, arm64): the kit's lock 21, sign-in 32 and between 11 lines, none red; 583 unit tests, clippy both ways clean, 'side by side' 37 of 37 on both renderers.
   - Seen on hosted machines only, not on a real screen at 1.5.
+- 2026-12-28T21:20Z Joined for the 66th build of the desktop, which was still open.
+- 2026-12-28T22:00Z blocked: Done and on the tree of the 66th build; it waits for the landing alone.
+- 2026-12-28T22:48Z unblocked
+- 2026-12-28T22:49Z done
+
+## Result
+
+On main with the desktop's sixty-sixth build (a936014a4), 2026-12-28.
+
+Two windows side by side meet to the pixel at 1.25, 1.5 and 1.75, and a window finds its place again after a change of scale.

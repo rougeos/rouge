@@ -169,7 +169,7 @@
       if (!el) return;
       const s = D.sets.find((x) => x.group === "ours" && !x.demo);
       if (!s) { el.innerHTML = `<p class="note">Our set is not in this copy of the page.</p>`; return; }
-      const first = ["default", "pointer", "grab", "grabbing", "text", "crosshair", "ew-resize", "ns-resize", "nwse-resize", "nesw-resize", "copy", "not-allowed", "progress", "alias", "help", "context-menu", "wait"];
+      const first = ["default", "pointer", "grab", "grabbing", "text", "crosshair", "ew-resize", "ns-resize", "nwse-resize", "nesw-resize", "copy", "not-allowed", "progress", "alias", "help", "context-menu", "wait", "cell", "vertical-text", "move", "all-scroll", "all-resize", "zoom-in", "zoom-out", "dnd-ask"];
       const ks = [...first, ...D.kinds.filter((k) => !first.includes(k))].filter((k) => s.kinds[k]);
       const strip = (t, label, mag, what) => `<div class="scroll"><div class="strip ${t}"><span class="sc lab rowlab">${what}</span>${ks.map((k) => `<span class="sc">${cell(s, k, label, mag)}</span>`).join("")}</div></div>`;
       const demos = [s, ...D.sets.filter((x) => x.demo && x.id.startsWith(s.id + "-"))];

@@ -1,11 +1,11 @@
 ---
 id: T2314
 title: Several people: a desktop behind costs nothing
-status: in-progress
+status: done
 owner: t2315-between-people
 area: kit
 created: 2026-12-28
-updated: 2026-12-28T19:56Z
+updated: 2026-12-28T21:06Z
 parent: T1939
 ---
 
@@ -80,3 +80,8 @@ When somebody else is in front, the desktop behind draws nothing. Its apps are t
 - 2026-12-28T19:56Z On main with the 65th build (3d698d72c). A session behind another costs next to nothing: it draws nothing and wakes for nothing. The base is told.
 - 2026-12-28T19:56Z checked: On main, and the base's coordinator told
 - 2026-12-28T19:56Z t2315-between-people: On main with the 65th build of Kit (c2fc329ab, in 3d698d72c). The base's coordinator is told what the login service now hears and what a session behind costs (#17045). Nothing is left here; seen on virtual cards only, not on a real machine yet.
+- 2026-12-28T21:06Z done
+
+## Result
+
+On main with the desktop's 65th build (c2fc329ab, in 3d698d72c). A session behind another one draws nothing and wakes for nothing of its own; ten test apps behind have one timer a second between them, and none once they have stopped asking. Seen on virtual cards only, not on a real machine yet.
