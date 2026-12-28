@@ -5,7 +5,7 @@ status: in-progress
 owner: apps-transfer-finish
 area: apps
 created: 2026-12-28
-updated: 2026-12-28T00:53Z
+updated: 2026-12-28T01:33Z
 blocked: Sent 48aeb8007 to Kit for the next combined run after T2249. Read the Linux unit jobs on both architectures and compare the Files sources on main when it lands.
 parent: T856
 ---
@@ -42,3 +42,4 @@ Stay within the current retry limit. Do not retry the transfer, wait on a new ti
 - 2026-12-28T00:42Z Started the same short trial on x86_64 at 48aeb8007, run 52196801677. This checks the Files behavior independently while the next combined run is being assembled.
 - 2026-12-28T00:43Z Linux x86_64 run 52196801677 passed the same 87 checks without skips and passed the Files type check. Preparation took 30 seconds and the command two seconds. Both architectures covered the native copy process exit. The proposed change still awaits the full joint run and landing.
 - 2026-12-28T00:53Z Kit confirmed 48aeb8007 for the next combined run after T2249. A separate menus failure caused the previous combined run to restart.
+- 2026-12-28T01:33Z Compared 59421990e in Kit’s next integration with the reviewed 48aeb8007. The Files tree and patch match. The combined checks and main landing remain open.

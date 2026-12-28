@@ -5,7 +5,7 @@ status: in-progress
 owner: apps coordinator
 area: apps
 created: 2026-12-22
-updated: 2026-12-28T01:09Z
+updated: 2026-12-28T01:38Z
 blocked: Waiting for Kit to provide the proposed WebPage lifetime and navigation state through the supported sandboxed web view. The summary in T1658 is on main.
 parent: T118
 ---
@@ -91,3 +91,5 @@ Use Kit’s Chromium web view and plan for Linux, macOS and Windows (D69). Confi
 - 2026-12-28T00:36Z T2257 proved different Back histories at one URL with two live views on Linux arm64. Removing the right view left the other one usable. A Favorite should follow its own tab identity whenever multiple tabs have the same address. The trial does not cover a page whose own view closes or a different profile.
 - 2026-12-28T01:09Z T2263 removed and recreated the first of two views of the same article. The first lost its typed draft and Back history. The second kept its draft. Saving the address alone cannot resume the living tab.
   - Kit has the paired trial from 52198857677. Keep Favorites behavior open in T2064. The engine trial did not test profile storage or change either preview.
+- 2026-12-28T01:14Z Kit added the two-draft case from T2263 to T2184. Check that retaining the actual document preserves its text and Back history when its view goes away.
+- 2026-12-28T01:38Z T2271 separates the React article tests on Linux arm64 from engine checks on Linux x86_64 and macOS. Windows still needs a host and a pinned engine. T2273 repeats the live article and Back check through the same public component on x86_64.

@@ -5,7 +5,7 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-27
-updated: 2026-12-28T01:03Z
+updated: 2026-12-28T01:40Z
 blocked: Next are the T2032 design review, the mounting choice in T2036 and the system trial in T2034. Connecting Files requires the Kit volume and item interfaces in T2035 and T2037.
 parent: T117
 ---
@@ -149,3 +149,8 @@ Start with a focused design round and the interface with the system. Check the i
   - The canceled copy never ran. The trial simulated removal. It cannot establish that the disk is safe to unplug.
 - 2026-12-28T01:03Z T2262 saved an individual cancellation during the brief wait from T2259. The next copy could start on time. Both Linux trials passed 92 checks.
   - This protects the database record. Native release of the volume still needs a separate check before telling anyone it is safe to unplug.
+- 2026-12-28T01:24Z T2269 follows the copy across a gap in the observations. If Files was closed when the volume began closing, the final disk record may identify a disk without identifying the affected copy.
+- 2026-12-28T01:30Z Two T2269 histories gave identical final disk records despite closing different openings. Report the uncertainty on the disk and preserve the copy results. Neither history established a lost file.
+  - OS confirmed that a disappearance with was_writing set to no can follow a failed eject on the earlier image. Keep the warning for that attachment. Check the corrected events on the next OS integration.
+- 2026-12-28T01:40Z T2272 passed 14 simulated cases with two readers. Preserve a known failed eject for the same attachment if the removal record outlives the eject. A fresh reader cannot infer success from the old no. A same-name replacement inherited no warning.
+  - The updated G29 expects uncertainty when failure comes first. The installed system, real devices and notice delivery remain unverified.

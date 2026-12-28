@@ -1,11 +1,11 @@
 ---
 id: T2209
 title: Desktop: the menu bar, launcher and notifications in the person's language
-status: in-progress
+status: done
 owner: t2209-desktop-languages
 area: kit
 created: 2026-12-27
-updated: 2026-12-28T00:23Z
+updated: 2026-12-28T01:02Z
 parent: T165
 ---
 
@@ -17,9 +17,9 @@ This is stage 4 of `kit/docs/proposals/localization.md` for the desktop's own pi
 
 ## Done when
 
-- [ ] The menu bar, its menus, the Control Center, the notifications, the launcher and the locked screen's words come from catalogs, each text written localized in place
+- [x] The menu bar, its menus, the Control Center, the notifications, the launcher and the locked screen's words come from catalogs, each text written localized in place
 - [x] Drafts for the seven languages beside English, each marked as a draft until a person who speaks it has read it
-- [ ] The desktop starts in the person's language and shows dates, times and counts its way; seen in pictures in German, Korean and Simplified Chinese with nothing cut or overlapping
+- [x] The desktop starts in the person's language and shows dates, times and counts its way; seen in pictures in German, Korean and Simplified Chinese with nothing cut or overlapping
 - [x] A check fails when a text of the desktop has no entry in a catalog
 
 ## Log
@@ -48,3 +48,12 @@ This is stage 4 of `kit/docs/proposals/localization.md` for the desktop's own pi
   - The forty-sixth merged; the web view's texts have the five missing languages; the missing-text check covers every framework package, and was seen to fail on those texts first.
   - Hosted job gh-52193321902 passed: 2763 tests, 0 failed, types, dark pictures in German and Simplified Chinese; the ones looked at show nothing cut by the product.
   - An earlier try, gh-52188057631, was stopped at the 45-minute limit with no output from any step after the build; cause not known.
+- 2026-12-28T01:02Z checked: The menu bar, its menus, the Control Center, the notifications, the launcher and the locked screen's words come from catalogs, each text written localized in place
+- 2026-12-28T01:02Z checked: The desktop starts in the person's language and shows dates, times and counts its way; seen in pictures in German, Korean and Simplified Chinese with nothing cut or overlapping
+- 2026-12-28T01:02Z done
+
+## Result
+
+On main with 1df86d3c0. The menu bar and its menus, the Control Center, the notifications, the launcher and the locked screen's words come from catalogs, in the first release's eight languages; dates and times follow the person's region.
+Seen in pictures in German, Korean and Simplified Chinese, light and dark, with nothing cut or overlapping. A check fails when a text has no entry.
+The translations are drafts: no native speaker has read them. Not tried: an account's language on an image, a screen reader. That Korean lines break inside a word is T2236. The whole run 52196525433 was read job by job on both processor types and macOS, with none red; the desktop's own run 52194160182 too.
