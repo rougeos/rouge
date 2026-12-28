@@ -2,13 +2,13 @@
 // worked out from (the middle of the tile, and of the sign's face).
 import { dirname, join } from "node:path";
 import { t, type Text } from "@rouge-kit/intl";
-import { APPS, type AppId } from "../dock/dock-apps.ts";
+import { APPS } from "../dock/dock-apps.ts";
 
 //
 // Types.
 //
 
-export type OptionId = "gear" | "white" | "gray" | "faders" | "monitor";
+export type OptionId = "edge" | "deeper" | "deepest" | "blue-gray" | "slate";
 
 export interface SettingsIcon {
   readonly name: Text;
@@ -28,16 +28,13 @@ const picture = (name: string) => join(PICTURES, `${name}.svg`);
 export const TODAY: SettingsIcon = { name: t`Today`, picture: APPS.settings.icon, tile: "#b3b9c1", sign: "#f9f9fa" };
 export const FILES: SettingsIcon = { name: t`Files`, picture: APPS.files.icon, tile: "#377ef3", sign: "#f7f9ff" };
 
-export const OPTION_IDS: readonly OptionId[] = ["gear", "white", "gray", "faders", "monitor"];
+export const OPTION_IDS: readonly OptionId[] = ["edge", "deeper", "deepest", "blue-gray", "slate"];
 
+/** Today's gear, as it is, on five tiles, from the smallest change to the largest. */
 export const OPTIONS: Record<OptionId, SettingsIcon> = {
-  gear: { name: t`1 Petrol gear`, picture: picture("gear"), tile: "#2a92a5", sign: "#f6fafb" },
-  white: { name: t`2 Dark gear on white`, picture: picture("white"), tile: "#f4f7fb", sign: "#4b5058" },
-  gray: { name: t`3 Deeper gray`, picture: picture("gray"), tile: "#848d98", sign: "#f9f9fa" },
-  faders: { name: t`4 Faders`, picture: picture("faders"), tile: "#c359bd", sign: "#fdf8fc" },
-  monitor: { name: t`5 Screen`, picture: picture("monitor"), tile: "#e5557b", sign: "#fff7f8" },
+  edge: { name: t`1 A darker edge`, picture: picture("edge"), tile: "#b3b9c1", sign: TODAY.sign },
+  deeper: { name: t`2 One step deeper`, picture: picture("deeper"), tile: "#a1a9b1", sign: TODAY.sign },
+  deepest: { name: t`3 Two steps deeper`, picture: picture("deepest"), tile: "#8e96a0", sign: TODAY.sign },
+  "blue-gray": { name: t`4 Blue-gray`, picture: picture("blue-gray"), tile: "#849bb2", sign: TODAY.sign },
+  slate: { name: t`5 Slate blue`, picture: picture("slate"), tile: "#698db0", sign: TODAY.sign },
 };
-
-/** The dark tiles as they are, and with a thin lighter edge. */
-export const DARK_TILES: readonly AppId[] = ["browser", "terminal", "agents"];
-export const withEdge = (id: AppId) => picture(`${id}-edge`);

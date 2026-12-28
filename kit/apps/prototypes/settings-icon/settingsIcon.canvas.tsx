@@ -1,8 +1,7 @@
 // Settings' icon (T2310), for the owner to choose: all of them side by side over every wallpaper,
-// then a page for each in the whole dock. The last page is the dark tiles' edge.
+// then a page for each in the whole dock.
 import type { FC } from "react";
 import { entry } from "@rouge-kit/canvas";
-import { Tr } from "@rouge-kit/intl";
 import { tiwi } from "@rouge-kit/style";
 import { Column, Row } from "@rouge-kit/components";
 import { APPS, KEPT } from "../dock/dock-apps.ts";
@@ -11,7 +10,7 @@ import { WALLPAPER_IDS } from "../materials/wallpaper-tint.ts";
 import { ContrastTable } from "./contrastTable.tsx";
 import { DockStrip } from "./dockStrip.tsx";
 import { IconSizes } from "./iconSizes.tsx";
-import { DARK_TILES, FILES, OPTIONS, OPTION_IDS, TODAY, withEdge, type OptionId } from "./settings-choices.ts";
+import { FILES, OPTIONS, OPTION_IDS, TODAY, type OptionId } from "./settings-choices.ts";
 
 //
 // Constants.
@@ -51,11 +50,6 @@ const Docks = tiwi(Column)`
   gap-3
 `;
 
-const Heading = tiwi.text`
-  text-sm
-  text-secondary
-`;
-
 //
 // Component.
 //
@@ -90,37 +84,18 @@ const OneIcon: FC<OneIconProps> = props => {
   );
 };
 
-const DarkEdges: FC = () => {
-  const now = DARK_TILES.map(id => APPS[id].icon), edged = DARK_TILES.map(withEdge);
-  return (
-    <Page>
-      <Docks>
-        <Heading><Tr>As they are</Tr></Heading>
-        {WALLPAPER_IDS.map(id => <DockStrip key={id} wallpaper={id} apps={[APPS.files.icon, ...now]} folders={[]} />)}
-      </Docks>
-      <Docks>
-        <Heading><Tr>With a thin lighter edge</Tr></Heading>
-        {WALLPAPER_IDS.map(id => <DockStrip key={id} wallpaper={id} apps={[APPS.files.icon, ...edged]} folders={[]} />)}
-      </Docks>
-      <IconSizes pictures={DARK_TILES.flatMap(id => [APPS[id].icon, withEdge(id)])} />
-    </Page>
-  );
-};
-
 //
 // Entries.
 //
 
 export const All = entry("Settings icon: all side by side", () => <AllIcons />, PAGE);
 
-export const PetrolGear = entry("Settings icon: 1 Petrol gear", () => <OneIcon id="gear" />, PAGE);
+export const Edge = entry("Settings icon: 1 A darker edge", () => <OneIcon id="edge" />, PAGE);
 
-export const DarkOnWhite = entry("Settings icon: 2 Dark gear on white", () => <OneIcon id="white" />, PAGE);
+export const Deeper = entry("Settings icon: 2 One step deeper", () => <OneIcon id="deeper" />, PAGE);
 
-export const DeeperGray = entry("Settings icon: 3 Deeper gray", () => <OneIcon id="gray" />, PAGE);
+export const Deepest = entry("Settings icon: 3 Two steps deeper", () => <OneIcon id="deepest" />, PAGE);
 
-export const Faders = entry("Settings icon: 4 Faders", () => <OneIcon id="faders" />, PAGE);
+export const BlueGray = entry("Settings icon: 4 Blue-gray", () => <OneIcon id="blue-gray" />, PAGE);
 
-export const Screen = entry("Settings icon: 5 Screen", () => <OneIcon id="monitor" />, PAGE);
-
-export const Edges = entry("Browser and Terminal: a thin lighter edge", () => <DarkEdges />, PAGE);
+export const Slate = entry("Settings icon: 5 Slate blue", () => <OneIcon id="slate" />, PAGE);
