@@ -63,6 +63,7 @@ export const Launcher: FC<LauncherProps> = props => {
 | `keyboard` | `never` (default), `onPress`, `whileShown` | When it has the keyboard: never (presses on it leave the keyboard where it was); when pressed, as a window; or the whole time it is shown, no other app getting keys meanwhile. |
 | `pointer` | `all` (default), `none`, `regions` | Whether presses stop at it, go through to what is under it, or stop only at the elements inside it marked `takesPointer` (each its box) and go through elsewhere (T555). |
 | `display` | a display's name (its connector's, `HDMI-A-1`); none | The display it is on; none: the main display. One that is not there gives the main display too, with a line, until it is. |
+| `isDisplayRequired` | default false | With `display`: while there is no display of that name the surface is not shown, with a line, and it is once there is. A display that was just connected can be named to an app before its own connection knows it. |
 | `onClose` | a function | The display server took away a surface that was shown (its display went away), told once. The surface is hidden and its element stays: another `display`, or mounting it anew (another `key`), shows it again. |
 
 A `ShellSurface` takes `className`, `style` and `testID` too, and lays its children out as a view.
@@ -383,11 +384,43 @@ surface's `name`; its piece file then says `area = <the app's id>.<name>`.
 - `sayMotion(isReduced)` says whether the compositor moves at all, at the start and at each change.
 - The column's own controller is `apps/shell-controls/src/useDesktopEdge.ts`.
 
+## The locked screen
+
+One piece draws what is seen while the screen is locked (`drawsLock` in its declaration, `lock = yes` in
+its piece file; T2218): `apps/lock`. Under it is the compositor's own cover, which is drawn whenever
+the piece ends, hangs or has not answered. The password, its check and the opening are the
+compositor's alone: the piece is told how many characters are typed, never which, and has no word
+that opens the screen. Its `<ShellSurface>`s are one a display, named by the compositor, with
+`keyboard="never"`.
+
+It has no feed, but a line of its own (`ROUGE_SHELL_LOCK`, taken and closed as the feed is), whose
+words are in desktop/compositor/docs/proposals/lock-line.md. `shellLock()` of
+`@rouge-kit/react/platform` gives its number; `apps/lock/src/lockLine.ts` is the one that reads it.
+
+Each state it is told has to be answered once its pictures are with the compositor:
+
+```tsx
+useEffect(() => {
+  void surfacesHanded().then(({ isHanded }) => { if (isHanded) sayDrawn(state.number); });
+}, [state.number]);
+```
+
+`surfacesHanded()` answers when every surface of the program has given the display server the picture
+of all that was rendered before the call, seen or not. `presentedIn` waits for a picture to be on the
+screen, which one under the cover never is, so it would never answer here. `isHanded` is false when a
+surface is closed or cannot be drawn: then say nothing.
+
+An error that nothing catches ends this piece's process, in a render too, where any other piece stays
+with nothing drawn. The cover is seen meanwhile, and the compositor starts the piece again.
+
+The launcher closes this piece to the person's other programs before the app starts
+(`PR_SET_DUMPABLE`, the native `closeToOthers`), and does not start it where that fails.
+
 ## What a piece hands its children
 
 A piece is started with descriptors that are its own: its display connection (`WAYLAND_SOCKET`)
-and, for a piece that reads it, the feed. No program the piece starts (an app it opens, a helper)
-may hold them or find their numbers (T431). The launcher sees to it first, right after the native
+and, for a piece that reads it, the feed, or for the one that draws the locked screen, its line.
+No program the piece starts (an app it opens, a helper) may hold them or find their numbers (T431). The launcher sees to it first, right after the native
 module is loaded (only the app's declaration is read before, a file), in the main thread, before
 the app's code or anything else could start a program. Nothing fails open:
 
@@ -400,11 +433,11 @@ the app's code or anything else could start a program. Nothing fails open:
   line, since a piece cannot run without it;
 - a native module too old to have `closeOnExec` ends the start with one line naming it, while
   either variable is set;
-- `ROUGE_SHELL_FEED` is removed from the process's environment, and neither variable is in the
-  environment the app's thread starts with, which is what a child gets by default. Before this, a
+- `ROUGE_SHELL_FEED` and `ROUGE_SHELL_LOCK` are removed from the process's environment, and no such variable is
+  in the environment the app's thread starts with, which is what a child gets by default. Before this, a
   child had both variables (seen in `shell-feed`, 2026-12-22), and a child that is itself a
   Wayland client would have taken its own descriptor 3 for its display;
-- a feed handed to an app that does not declare `readsShellFeed` is closed, with a line: the
+- a feed handed to an app that does not declare `readsShellFeed`, or a line to one without `drawsLock`, is closed, with a line: the
   process does not hold an end it will never read;
 - for a piece that draws nothing (`hasSurfaces: false`, the painter) the renderer never connects,
   so the launcher removes `WAYLAND_SOCKET` too and keeps its number; `painter.serve` builds its
@@ -543,7 +576,8 @@ Each is a present limit of what is built, not a principle:
   once declaring `readsShellFeed` and once not. A child it starts, as the app starts and once its
   surface is shown, holds neither descriptor and has neither variable; the piece holds them
   close-on-exec; only the piece that declares it reads the feed's lines through `shellFeed()`, and
-  the other one no longer holds the feed. A piece that draws nothing: its children, before and
+  the other one no longer holds the feed. The same of the locked screen's line, for a piece that
+  declares `drawsLock` and one that does not. A piece that draws nothing: its children, before and
   after it asks to serve as the painter, have neither; it connects from the descriptor the
   launcher kept (refused under sway at the painter's interface) and holds it no more after. A
   feed's number that is not a socket is said and left open; a native module without
