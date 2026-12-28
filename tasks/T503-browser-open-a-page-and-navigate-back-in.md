@@ -5,7 +5,7 @@ status: in-progress
 owner: apps coordinator
 area: apps
 created: 2026-12-22
-updated: 2026-12-28T01:49Z
+updated: 2026-12-28T01:54Z
 blocked: Waiting for Kit to provide the proposed WebPage lifetime and navigation state through the supported sandboxed web view. The summary in T1658 is on main.
 parent: T118
 ---
@@ -96,3 +96,4 @@ Use Kit’s Chromium web view and plan for Linux, macOS and Windows (D69). Confi
 - 2026-12-28T01:46Z T2273 passed on Linux x86_64. The same public WebView and separate engine at f3d466dcd restored the first article on Back on both Linux architectures. Each article loaded once.
   - The layout, two-view and draft trials cover arm64 only. An installed browser and isolation between profiles still need checking.
 - 2026-12-28T01:49Z OS started T1662 for shared engine delivery. The first extension is for testing only. T2275 tracks how Software describes the need to reopen a browser using the previous build. T2276 prepares the link and Back check for the isolated Mac.
+- 2026-12-28T01:54Z T2276 prepared the two local pages and expected navigation states for Apple silicon. The regular Mac module lacks the web feature. The isolated trial needs the demo, web module and separate engine built together. Kit has the request.
