@@ -36,6 +36,7 @@ const QUESTIONS: (u32, u32) = (10, 40);
 const ANSWERS: (u32, u32) = (100, 400);
 /// The largest answer: what mDNS allows (RFC 6762, 17).
 const LARGEST: usize = 9000;
+const SECOND: Duration = Duration::from_secs(1);
 /// The least time from one look at the computer's networks to the next.
 const LOOKS: Duration = Duration::from_millis(100);
 /// While a socket could not be opened: the time to the next try, twice as long
@@ -276,13 +277,30 @@ fn outside(kind: Kind, six: bool, link: u32, to_all: bool) -> Res<UdpSocket> {
     })
 }
 
-/// The sockets inside, which may send under any address, and the addresses that
-/// apps have there. The person's network always has IPv6 (README, Addresses).
-fn inside(ns: &Namespaces) -> Res<([UdpSocket; 6], BTreeSet<IpAddr>)> {
+/// The sockets inside, which may send under any address. The person's network
+/// always has IPv6 (README, Addresses).
+fn inside(ns: &Namespaces) -> Res<[UdpSocket; 6]> {
+    let child = Child::new(|line| {
+        sys::setns(&ns.user, libc::CLONE_NEWUSER)?;
+        sys::setns(&ns.net, libc::CLONE_NEWNET)?;
+        let link = unsafe { libc::if_nametoindex(join::INSIDE.as_ptr()) };
+        let open = |(kind, six)| {
+            let (level, name) = if six { (libc::IPPROTO_IPV6, libc::IPV6_TRANSPARENT) } else { (libc::IPPROTO_IP, libc::IP_TRANSPARENT) };
+            socket(kind, six, link, true, |s| sys::set(s, level, name, &1))
+        };
+        let all = WAYS.into_iter().map(open).collect::<Res<Vec<_>>>()?;
+        let files: Vec<RawFd> = all.iter().map(|s| s.as_raw_fd()).collect();
+        sys::send_files(line.as_raw_fd(), b"s", &files)
+    })?;
+    Ok(sys::receive_files::<6>(child.line.as_raw_fd())?.map(Into::into))
+}
+
+/// The addresses that apps have inside. pasta gives the interface its own, the
+/// kernel one more, which both take a moment.
+fn apps(ns: &Namespaces) -> Res<BTreeSet<IpAddr>> {
     let mut child = Child::new(|line| {
         sys::setns(&ns.user, libc::CLONE_NEWUSER)?;
         sys::setns(&ns.net, libc::CLONE_NEWNET)?;
-        // pasta gives the interface its addresses, the kernel one more.
         let end = Instant::now() + Duration::from_secs(10);
         let apps = loop {
             let on_it = addresses()?.into_iter().filter(|(name, ..)| name.as_c_str() == join::INSIDE);
@@ -296,25 +314,17 @@ fn inside(ns: &Namespaces) -> Res<([UdpSocket; 6], BTreeSet<IpAddr>)> {
             }
             std::thread::sleep(Duration::from_millis(50));
         };
-        let link = unsafe { libc::if_nametoindex(join::INSIDE.as_ptr()) };
-        let open = |(kind, six)| {
-            let (level, name) = if six { (libc::IPPROTO_IPV6, libc::IPV6_TRANSPARENT) } else { (libc::IPPROTO_IP, libc::IP_TRANSPARENT) };
-            socket(kind, six, link, true, |s| sys::set(s, level, name, &1))
-        };
-        let all = WAYS.into_iter().map(open).collect::<Res<Vec<_>>>()?;
-        let files: Vec<RawFd> = all.iter().map(|s| s.as_raw_fd()).collect();
-        sys::send_files(line.as_raw_fd(), b"s", &files)?;
+        // As many as one byte can say; there are three.
+        let apps = &apps[..apps.len().min(255)];
         sys::say(line, &[apps.len() as u8])?;
         let whole = |a: IpAddr| match a {
             IpAddr::V4(a) => a.to_ipv6_mapped().octets(),
             IpAddr::V6(a) => a.octets(),
         };
-        apps.into_iter().try_for_each(|a| sys::say(line, &whole(a)))
+        apps.iter().try_for_each(|a| sys::say(line, &whole(*a)))
     })?;
-    let sockets = sys::receive_files::<6>(child.line.as_raw_fd())?.map(Into::into);
     let [n] = sys::hear(&mut child.line)?;
-    let apps = (0..n).map(|_| Ok(Ipv6Addr::from(sys::hear::<16>(&mut child.line)?).to_canonical())).collect::<Res<_>>()?;
-    Ok((sockets, apps))
+    (0..n).map(|_| Ok(Ipv6Addr::from(sys::hear::<16>(&mut child.line)?).to_canonical())).collect()
 }
 
 /// A socket on a home network: for what devices say to all, and to ask for all
@@ -339,6 +349,9 @@ struct Relay {
     /// The addresses of apps inside. What we send in to all comes to our own
     /// sockets too, and has a device's.
     apps: BTreeSet<IpAddr>,
+    /// A question from an address that is not one of them: its way, what it
+    /// says and who asked. The address may be new.
+    unknown: Option<(usize, Vec<u8>, SocketAddr)>,
     /// The interface inside.
     link: u32,
     computer: Computer,
@@ -353,13 +366,14 @@ struct Relay {
 }
 
 impl Relay {
-    fn new((inside, apps): ([UdpSocket; 6], BTreeSet<IpAddr>), now: Instant) -> Res<Relay> {
+    fn new(inside: [UdpSocket; 6], apps: BTreeSet<IpAddr>, now: Instant) -> Res<Relay> {
         let SocketAddr::V6(a) = inside[1].local_addr().map_err(|e| format!("a socket inside: {e}"))? else {
             return Err("the sockets inside are not in their order".into());
         };
         let (questions, answers) = (Limit::new(QUESTIONS, now), Limit::new(ANSWERS, now));
         let (link, computer, ears) = (a.scope_id(), Computer::default(), Vec::new());
-        Ok(Relay { inside, apps, link, computer, ears, again: None, pause: TRIES[0], questions, answers, gave_way: 0, said: None })
+        let unknown = None;
+        Ok(Relay { inside, apps, unknown, link, computer, ears, again: None, pause: TRIES[0], questions, answers, gave_way: 0, said: None })
     }
 
     /// The computer's networks as they are now. What was asked on one that is
@@ -443,7 +457,11 @@ impl Relay {
         let Some(ours) = kind.question(said, six, to_all) else { return };
         // Only an app's, and only where there is a network to ask on.
         let there = self.ears.iter().any(|e| e.way == way && e.asker.is_none());
-        if !self.apps.contains(&asker.ip()) || !there || !self.questions.allows(now) {
+        if !self.apps.contains(&asker.ip()) {
+            self.unknown = Some((way, said.to_vec(), asker));
+            return;
+        }
+        if !there || !self.questions.allows(now) {
             return;
         }
         let asker = (!to_all).then_some(asker);
@@ -501,13 +519,16 @@ pub fn relay() -> Res<()> {
     }
     let (ns, holder) = join::ask(uid, None)?;
     let mut holder = Some(holder);
-    let mut relay = Relay::new(inside(&ns)?, Instant::now())?;
+    // The addresses first: this waits until the interface has them.
+    let apps = || apps(&ns);
+    let first = apps()?;
+    let mut relay = Relay::new(inside(&ns)?, first, Instant::now())?;
     let at = Path::new("/sys/class/net");
     // Listened to before the first look, so that nothing falls between.
     let changes = changes()?;
     let mut looked = Instant::now();
     relay.look(Computer::now(at), looked);
-    let mut asked = looked;
+    let (mut asked, mut read) = (looked, looked);
     loop {
         let mut watched = vec![(changes.as_raw_fd(), libc::POLLIN), (holder.as_ref().map_or(-1, |h| h.as_raw_fd()), libc::POLLIN)];
         let first = watched.len();
@@ -526,11 +547,20 @@ pub fn relay() -> Res<()> {
         } else {
             relay.turn(&got[first..], now);
         }
+        // Once a second at most the addresses inside are read again for it.
+        if let Some((way, said, asker)) = relay.unknown.take().filter(|_| now >= read + SECOND) {
+            read = now;
+            if let Ok(now) = apps() {
+                relay.apps = now;
+            }
+            relay.ask(way, &said, asker, now);
+            relay.unknown = None;
+        }
         if let Some(line) = relay.over(now) {
             sys::journal(5, &line);
         }
         // It takes a moment when there is no holder: once a second.
-        if got[1] != 0 || holder.is_none() && now >= asked + Duration::from_secs(1) {
+        if got[1] != 0 || holder.is_none() && now >= asked + SECOND {
             asked = now;
             join::keep(uid, &ns, &mut holder, got[1] != 0)?;
         }
@@ -612,7 +642,7 @@ mod tests {
     /// interface, which every computer has.
     fn made(now: Instant) -> Relay {
         let inside = WAYS.map(|(_, six)| plain(if six { "[::]:0" } else { "0.0.0.0:0" }));
-        let mut relay = Relay::new((inside, [port(0).ip()].into()), now).unwrap();
+        let mut relay = Relay::new(inside, [port(0).ip()].into(), now).unwrap();
         let one = |way| Ear { way, link: 1, socket: plain("127.0.0.1:0"), asker: None, until: now };
         relay.ears = vec![one(0), one(2)];
         relay.computer.homes = vec![home(1, &[("127.0.0.1", 8)])];
@@ -695,7 +725,7 @@ mod tests {
     #[test]
     fn a_socket_that_is_missing_is_tried_again_less_and_less_often() {
         let start = Instant::now();
-        let mut relay = Relay::new((made(start).inside, BTreeSet::new()), start).unwrap();
+        let mut relay = Relay::new(made(start).inside, BTreeSet::new(), start).unwrap();
         // No socket opens on the interface 0.
         let on = |link| Ok(Computer { homes: vec![home(link, &[("127.0.0.1", 8)])], ..Default::default() });
         let mut now = start;
@@ -729,6 +759,10 @@ mod tests {
             relay.ask(way, said, asker, now);
         }
         assert_eq!((asked(&relay).len(), relay.questions.left), (0, QUESTIONS.1.into()));
+        // The last of them is kept, as its address may be new; nothing else is.
+        assert_eq!(relay.unknown.take(), Some((0, NAMES.to_vec(), device(40000))));
+        relay.ask(2, b"NOTIFY * HTTP/1.1\r\n\r\n", device(1900), now);
+        assert_eq!(relay.unknown, None);
         relay.ask(2, SEARCH, port(40000), now);
         assert_eq!((asked(&relay).len(), relay.questions.left), (1, (QUESTIONS.1 - 1).into()));
     }
