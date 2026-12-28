@@ -801,7 +801,7 @@ def greeter(hc, renderer, target, rt, say):
             hc.press(l.ctl, hc.ESCAPE)
             took = time.monotonic() - since
             time.sleep(0.1)
-            say(until(lambda t: is_its(), 1) and took < 1.8, f"and one Escape after {ways[0]} puts nothing aside: {is_its()}, {took:.1f} s after the first")
+            say(until(lambda t: is_its(), 1) and took < 1.8, f"and one Escape after {ways[0]} puts nothing aside: {is_its()}, {took:.1f} s after the first (from 1.8 s on, the check itself was too slow)")
 
     # A service that comes and goes.
     with screen("wayland-greeter-comes-and-goes") as (a, l):

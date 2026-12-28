@@ -11,7 +11,7 @@ import signal
 import threading
 import time
 
-SECONDS = (10, 0)  # pixman and gles
+SECONDS = (17, 0)  # pixman and gles
 
 NAMES = {115: "volumeUp", 114: "volumeDown", 113: "mute", 248: "micMute", 225: "brightnessUp", 224: "brightnessDown",
          230: "keyboardLightUp", 229: "keyboardLightDown", 164: "play", 163: "next", 165: "previous"}
