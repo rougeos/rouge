@@ -614,6 +614,9 @@ pub struct Rare {
     pub initial_selection: Option<InitialSelection>,
     /// The input asks for a password, whose text the interface is never told ([`Password`]).
     pub password: Option<Password>,
+    /// A text that draws the recovery key of this number, which the interface does not have
+    /// ([`crate::recovery_keys`]).
+    pub recovery_key: Option<u32>,
     /// The spring for this node's layout and paint changes: duration, bounce.
     pub spring: Option<[f32; 2]>,
     /// Shared-element transition id: an element leaving and one arriving with the same id

@@ -14,6 +14,7 @@
 // asked has closed. One person has at most four at once: the service closes a fifth without a word.
 import type { Password } from "@rouge-kit/react";
 import { passwordCalls, type PasswordCalls } from "@rouge-kit/react/password-call";
+import { RecoveryKey } from "@rouge-kit/react/recovery-key";
 import { ownList, type AccountKeyboard } from "./accountsList.ts";
 import { callService, callServiceHolding, type CallOptions, type ServiceMethod, type ServiceResult, type ServiceSocket } from "./serviceCall.ts";
 import { countOf, fieldsOf, textOf } from "./serviceRead.ts";
@@ -42,13 +43,13 @@ import { countOf, fieldsOf, textOf } from "./serviceRead.ts";
  *  Wrong passwords given here are counted by themselves: after three, the next try waits 1 minute, then 5,
  *  15 and on. `seconds` says how long, with `wrong` and with `early`.
  *
- *  These come from here: `noPassword`, a field is empty; `notSame`, a new password and its repetition are not
+ *  These come from here: `notShown`, `confirm` of a recovery key that has not been drawn; `noPassword`, a field is empty; `notSame`, a new password and its repetition are not
  *  the same, or there is no repetition; `noService`, there is no such service; `notSent`, it could not be
  *  asked; `other`, a refusal that this file does not know. */
 export type AccountRefusal =
   | "notAllowed" | "changed" | "declined" | "wrong" | "early" | "lastAdministrator" | "signedIn" | "value" | "taken" | "space" | "memory" | "busy"
   | "repair" | "failed" | "notYet" | "lapsed" | "protected" | "ownKeys" | "anotherAdministrator" | "ownPassword" | "needsSignIn"
-  | "noPassword" | "notSame" | "noService" | "notSent" | "other";
+  | "notShown" | "noPassword" | "notSame" | "noService" | "notSent" | "other";
 
 export type AccountNotDone =
   | {
@@ -74,18 +75,20 @@ export type AccountRemoval = { readonly kind: "done" } | AccountNotDone;
 /** `id` is the new account's, as in the list. */
 export type AccountAddition = { readonly kind: "done"; readonly id: string } | AccountNotDone;
 
-/** A new recovery key, before it counts. **Nothing has changed until `confirm`.** Show `recoveryKey`, and call
- *  `confirm` once the person says that it is kept. Call `leave` when the page that shows it goes. The key is
- *  in no state that is saved and in no log: nothing here keeps it.
+/** A new recovery key, before it counts. **Nothing has changed until `confirm`.** Show `recoveryKey` with
+ *  `RecoveryKeyText`, and call `confirm` once the person says that it is kept. Call `leave` when the page that
+ *  shows it goes.
  *
- *  **Only Settings, which comes with the system, asks for a key.** The accounts service would have it drawn by
- *  the system's own part of the window, never in an app's state; the framework has no such part yet, so the key
- *  passes through the app's program, as it does in a new computer's setup. */
+ *  The app never has the key: the framework reads it from the service's answer and draws it (T1984). It is
+ *  wiped by `confirm`'s end, by `leave`, when the offer lapses, and when what shows it leaves the tree.
+ *
+ *  **Only Settings, which comes with the system, asks for a key.** */
 export interface RecoveryKeyOffer<Done> {
   readonly kind: "key";
-  readonly recoveryKey: string;
+  readonly recoveryKey: RecoveryKey;
   /** Somebody keeps the key. It is sent once: a second call gives the end of the first. `notKnown`: it may
-   *  have been done. Read the list, and ask for nothing again by itself. */
+   *  have been done. Read the list, and ask for nothing again by itself. Before the key has been drawn it is
+   *  `notShown`, and nothing is sent: nobody can have kept a key that was never on screen. */
   readonly confirm: () => Promise<Done>;
   /** Gives the key up: nothing changes. After `confirm`, it does nothing. */
   readonly leave: () => void;
@@ -240,7 +243,12 @@ export function accountsServiceOver(
   const removeOwn = method("RemoveOwn", nothing, passwords);
   const remove = method("Remove", nothing, passwords);
   const setAdministrator = method("SetAdministrator", revisionOf, passwords);
-  const keyOf = (answer: unknown) => ({ recoveryKey: textOf(fieldsOf(answer).recovery_key) });
+  // The native part puts its number for the key in the key's place. The key itself is taken from a stand-in
+  // alone, which has no native part to send its call.
+  const keyOf = (answer: unknown) => {
+    const key = fieldsOf(answer).recovery_key;
+    return { recoveryKey: new RecoveryKey(passwords === undefined ? textOf(key) : countOf(key)) };
+  };
   const add = method("Add", keyOf, passwords);
   const newRecoveryKey = method("NewRecoveryKey", keyOf, passwords);
   const protect = method("Protect", keyOf, passwords);
@@ -257,30 +265,53 @@ export function accountsServiceOver(
 
   /** A call that answers with a recovery key, which counts from `confirmation` on the same connection. */
   const offer = async <R extends object>(
-    called: ServiceMethod<object, { readonly recoveryKey: string }>, parameters: object,
+    called: ServiceMethod<object, { readonly recoveryKey: RecoveryKey }>, parameters: object,
     confirmation: ServiceMethod<object, R>, options?: CallOptions,
   ): Promise<RecoveryKeyOffer<({ readonly kind: "done" } & R) | AccountNotDone> | AccountNotDone> => {
     const { result, held } = await callServiceHolding(called, parameters, options);
     if (result.kind !== "done" || !held) {
       const end = asEnd(result);
+      if (result.kind === "done") result.value.recoveryKey.forget();
       await afterCall();
       // Done with no connection to confirm on cannot be: the key opens nothing.
       return end.kind === "done" ? { kind: "refused", reason: "lapsed" } : end;
     }
+    const key = result.value.recoveryKey;
+    const signal = options?.signal;
     let confirmed: Promise<({ readonly kind: "done" } & R) | AccountNotDone> | undefined;
+    // The offer is its key: given up, ended by the service or no longer on screen, the key is wiped, and
+    // with the key the offer ends.
+    const forget = () => key.forget();
+    const ended = () => {
+      unsubscribe();
+      signal?.removeEventListener("abort", forget);
+      if (!confirmed) held.close();
+    };
+    const unsubscribe = key.subscribe(ended);
+    signal?.addEventListener("abort", forget);
+    // Wiped before anything listened, as by the app's code being loaded anew: nothing more will be said.
+    if (key.isForgotten) ended();
+    else if (signal?.aborted) forget();
+    void held.lapsed.then(forget);
     const confirm = async () => {
       const second = await held.send(confirmation);
       const end = second.kind === "notSent" ? { kind: "refused", reason: "lapsed" } as const : asEnd(second);
+      key.forget();
       await afterCall();
       return end;
     };
     return {
       kind: "key",
-      recoveryKey: result.value.recoveryKey,
-      confirm: () => (confirmed ??= confirm()),
+      recoveryKey: key,
+      confirm: () => {
+        if (confirmed) return confirmed;
+        if (key.isForgotten) return Promise.resolve({ kind: "refused", reason: "lapsed" });
+        if (!key.isShown) return Promise.resolve({ kind: "refused", reason: "notShown" });
+        return (confirmed = confirm());
+      },
       // Once the key is kept, the answer is waited for.
       leave: () => {
-        if (!confirmed) held.close();
+        if (!confirmed) forget();
       },
       lapsed: held.lapsed,
     };
