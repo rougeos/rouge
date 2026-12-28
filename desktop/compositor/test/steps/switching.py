@@ -264,8 +264,10 @@ def step(hc, renderer, target, work):
             control_space(times)
             went.append(method()["method"])
         field()
-        r = types(A, SPACE)
+        r, its = types(A, SPACE), started()
+        gone = hc.wait_for(lambda: all(is_gone(pid) for pid in its), 2, 0.01)
         say(went == ["korean", None, "small", None, "small", "small"] and r == ["[A]", "A "], f"with two methods a press goes back to the one before, and with Control held on through the list: {went}, then {r}")
+        say(bool(gone), "the one switched to is the one that is asked: what ran for the other is gone")
         file_says(methods=korean, shortcutKey="command")
         hc.wait_for(lambda: ask("info")["shortcut_key"] == "command", 5)
         if not method()["on"]:
