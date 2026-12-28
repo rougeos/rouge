@@ -5,7 +5,7 @@ status: done
 owner: Files actions agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-28T11:09Z
+updated: 2026-12-28T11:14Z
 parent: T117
 preview: canvas kit/t634-tip: Apps/Files/New folder and rename
 ---
@@ -278,6 +278,8 @@ The design preview must work with sample items only. The actual operations are a
 - 2026-12-28T10:59Z checked: Check the installed app from main on generated folders.
 - 2026-12-28T11:04Z All 37 jobs that decide the main run have passed, including both Linux suites. Waiting for the macOS 27 comparison that follows the macOS job. Kit has assigned T2365 to move that wait out of the queue.
 - 2026-12-28T11:09Z done
+- 2026-12-28T11:14Z Main run 52275549741 passed at 11:13:28 UTC. All 38 jobs that ran succeeded, including macOS 27. Ten jobs were skipped. The last Linux job finished at 11:00:21, 13 min 6 s before the additional comparison. T2365 covers the queue change.
+  - The merged integration worktree was removed after saving the local check logs. The preview and earlier unmerged work are preserved.
 
 ## Result
 

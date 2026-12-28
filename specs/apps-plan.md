@@ -43,6 +43,7 @@ Keep the live transfer window, sidebar, stopping a copy, skipped conflicts and c
 - Start Video with local playback (T504), then browse a Plex or Jellyfin library (T1685). Compare DOCX, XLSX and PPTX round trips before choosing defaults for the [productivity suite](17-first-party-apps.md#productivity-suite) (T1636).
 - Coordinate Terminal with developer environments (T507, T742, T826). Check interrupted sessions, Control-C with and without selected text and Control-V under both shortcut settings (T1796, T2349).
 - In Settings, check pairing and removing Bluetooth devices and forgetting saved Wi-Fi networks across accounts (T498, T2224, T2344). Coordinate the startup system and delay with OS (T2351). Follow developer mode through creating an environment and linking an app from Settings or Software (T2352, T2353, T2357).
+- Follow the [VPN and location choices](17-first-party-apps.md#vpn-and-location-in-settings) in Settings (T498). Check the selected VPN and what happens when it fails after T2143 and T1114. Coordinate the first-start location offer in T497 with OS and Kit once T2056 has the service details.
 - Coordinate the USB installer with OS (T745) and the agent manager with system actions (T746–T748). Confirm the app ID namespace before release ([D227](../decisions/D227-app-ids-under-com-rougeos.md)).
 
 ## Evidence
