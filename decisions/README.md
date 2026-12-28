@@ -506,3 +506,4 @@ Most of the desktop's and the UI framework's decisions are D40 to D99 and D200 t
 | [D267](D267-a-menu-that-turns-something-off-starts-with-a-switch.md) | A menu that turns something on or off starts with a switch | decided | 2026-12-28 |
 | [D268](D268-bluetooths-menu-connects-what-is-paired.md) | Bluetooth's menu connects what is paired, and pairing is only in Settings | decided | 2026-12-28 |
 | [D269](D269-the-first-dialogs-look.md) | The first dialog puts its warning before the switches and keeps each permission to one line | decided | 2026-12-28 |
+| [D270](D270-the-docks-look.md) | The look of the dock: roomy, able to hide by itself, with folders that open in a card | decided | 2026-12-28 |
