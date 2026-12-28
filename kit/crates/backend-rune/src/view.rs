@@ -148,6 +148,8 @@ pub(crate) fn build(h: &Host, id: NodeId, inh: &Inherited, env: Env, flow: Optio
                 ver = mix(ver, tree.nodes[&s].props.forced().press as u64 + 1);
             }
         }
+        // What stands around a scrolling element inside (corners.rs).
+        ver = mix(ver, crate::corners::hash());
         // What the window's own controls take, for the element that holds them (window.rs).
         ver = mix(ver, crate::window::version(h.slot));
         // Window-relative lengths depend on the exact size, not only on the breakpoint.
@@ -865,7 +867,10 @@ fn build_inner(h: &Host, id: NodeId, inh: &Inherited, env: Env, flow: Option<Cur
             crate::group_focus::enter(&n.key, p.forced().focus, p.focusable == Some(true), p.selected);
         }
         let mut holder = held.map(|st| crate::clip_box::holder(&n.key, &st, flow, dark));
+        let mark = crate::corners::mark();
+        crate::corners::enter(&tree, n, &st);
         for &c in &n.children {
+            crate::corners::reach(c);
             // What opens over the window is placed against the element, not against its holder.
             let is_overlay = tree.nodes.get(&c).is_some_and(|n| n.props.overlay.is_some());
             match holder.take_if(|_| !is_overlay) {
@@ -876,6 +881,7 @@ fn build_inner(h: &Host, id: NodeId, inh: &Inherited, env: Env, flow: Option<Cur
         if let Some(holder) = holder {
             e = e.child(holder)
         }
+        crate::corners::leave(mark);
         if group {
             crate::group_press::leave();
             crate::group_focus::leave();
@@ -911,9 +917,9 @@ fn build_inner(h: &Host, id: NodeId, inh: &Inherited, env: Env, flow: Option<Cur
     // takes the element's outer size and place, so it comes last.
     if crate::scroll_bar::wraps(n) {
         e = if n.kind == Kind::Scroll && p.horizontal && p.vertical {
-            crate::scroll_bar::attach_xy(e, dark, &st)
+            crate::scroll_bar::attach_xy(e, &n.key, dark, &st)
         } else {
-            crate::scroll_bar::attach(e, dark, n.kind == Kind::Scroll && p.horizontal, &st)
+            crate::scroll_bar::attach(e, &n.key, dark, n.kind == Kind::Scroll && p.horizontal, &st)
         };
         e = motion::presence_timing(e, &plan)
     }
@@ -980,7 +986,12 @@ fn child(h: &Host, parent: El, c: NodeId, inh: &Inherited, env: Env, flow: Optio
     // The overlays inside this one (a submenu in its menu) know what they are inside.
     #[cfg(feature = "overlay-surfaces")]
     crate::popups::enter(h, c, overlay, &env);
+    let mark = crate::corners::mark();
+    if overlay.is_some() {
+        crate::corners::cut();
+    }
     let built = build(h, c, inh, env, flow);
+    crate::corners::leave(mark);
     #[cfg(feature = "overlay-surfaces")]
     crate::popups::leave(overlay);
     match overlay {
@@ -1036,6 +1047,8 @@ pub fn view(h: &Host, cx: &mut Cx<Host>) -> El {
     crate::ASSISTIVE.store(cx.a11y_active(), std::sync::atomic::Ordering::Relaxed);
     h.env.set(Some(env));
     h.program.last_env.set(Some(env));
+    // A maximized window of macOS's keeps its corners.
+    crate::corners::begin(cx.is_full_screen() || (cx.is_maximized() && !cfg!(target_os = "macos")));
     crate::window::before_build(h.slot, cx);
     crate::window::read_parent(h);
     #[cfg(feature = "overlay-surfaces")]

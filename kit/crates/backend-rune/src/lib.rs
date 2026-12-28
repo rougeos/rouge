@@ -30,6 +30,7 @@ mod closing;
 #[cfg(target_os = "linux")]
 mod command_token;
 mod content_size;
+mod corners;
 mod cut_text;
 mod display_scale;
 mod drags;
