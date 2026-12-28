@@ -252,7 +252,7 @@ pub async fn run(hub: &Hub, file: StateFile, people: People) -> io::Result<()> {
     // The wired cards are networkd's on this computer: looked after beside
     // what NetworkManager does.
     if Path::new(networkd::WORD).exists() {
-        tokio::spawn(networkd::run(bus.clone()));
+        tokio::spawn(networkd::run(bus.clone(), SOCKET));
     }
     let changes = Changes::new();
     if changes.is_none() {

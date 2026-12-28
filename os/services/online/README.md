@@ -70,13 +70,15 @@ One name; one or two addresses; the last day; then the roots that the servers' c
 
 ## Whether a router answers
 
-Where the cables are networkd's ([specs/42-networks.md](../../../specs/42-networks.md), section 2.2), one connection to `/run/rouge-online/router` brings one line: `silent`, and after it each card whose default router does not answer. `rouge-network` asks every 15 s, while such a card has a carrier and an IPv4 address.
+Where the cables are networkd's ([specs/42-networks.md](../../../specs/42-networks.md), section 2.2), one connection to `/run/rouge-online/router` brings one line: `routers`, and after it `NAME=silent` or `NAME=answers` for each card whose default router the kernel has an entry for. `rouge-network` asks every 15 s, while such a card has a carrier and an IPv4 address. A card that was silent stays so until it answers, or is not named three times in a row, since the kernel throws away an entry that it looked for in vain.
 
 Nothing is sent and no socket is opened (`rouge-online-router@.service`). The kernel's table of neighbours says whether the router's hardware address was found when it was last looked for, and that is all that is read. So it does not see:
 
 - **a router that dies while nothing is sent** to it or through it: the kernel does not look for it;
 - **anything on a network with IPv6 alone:** only the IPv4 tables are read;
 - **a router that answers for its hardware address and passes nothing on.**
+
+The table does not say all that the kernel knows: a router that is still being looked for reads as silent. A word too many costs one asking, which keeps the address.
 
 ## How it is made
 

@@ -6,7 +6,7 @@
 //! What networkd says holds what strangers sent. It is read into the few
 //! fields below, the rest is passed over, and none of it is logged.
 
-use std::collections::HashSet;
+use std::collections::HashMap;
 use std::net::IpAddr;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
@@ -18,7 +18,7 @@ use tokio::net::UnixStream;
 use tokio::time::Instant;
 use zbus::{Connection, MatchRule, MessageStream};
 
-use crate::cable::{Ask, Cables, Card, SLOTS};
+use crate::cable::{Ask, Cables, Card, Look, SLOTS, Silent};
 use crate::online;
 
 /// There while this computer's cables are networkd's (the word `cable`).
@@ -34,8 +34,13 @@ const TIME: Duration = Duration::from_secs(if cfg!(test) { 1 } else { 5 });
 const MOST: usize = 1 << 20;
 /// Where the kernel says which links have a device behind them.
 const SYS: &str = "/sys/class/net";
-/// Most cards that are looked at.
+/// With more cards than this, how they are is not looked at.
 const CARDS: usize = 64;
+/// One look at all of them takes no longer.
+const LOOK: Duration = Duration::from_secs(if cfg!(test) { 3 } else { 20 });
+/// Signals that are taken as one, and that wait to be.
+const DRAIN: usize = 64;
+const QUEUE: usize = 32;
 /// Looked at again though nothing is heard, while a card has a carrier:
 /// networkd says nothing when an address takes the place of one of the same
 /// kind. With no carrier there is nothing that is not told. The routers are
@@ -43,16 +48,21 @@ const CARDS: usize = 64;
 const POLL: Duration = Duration::from_secs(15);
 /// Which routers do not answer (os/services/online).
 const ROUTER: &str = "/run/rouge-online/router";
+/// It reads two tables of the kernel's.
+const ROUTER_TIME: Duration = Duration::from_secs(2);
 /// What happens at once is several messages.
 const GATHER: Duration = Duration::from_millis(200);
 
-#[derive(Deserialize, Default)]
-#[serde(rename_all = "PascalCase", default)]
+#[derive(Deserialize)]
+#[serde(rename_all = "PascalCase")]
 struct Link {
     name: String,
     r#type: String,
+    #[serde(default)]
     kind: Option<String>,
+    #[serde(default)]
     carrier_state: String,
+    #[serde(default)]
     addresses: Vec<Address>,
 }
 
@@ -115,36 +125,65 @@ async fn call<B: serde::Serialize + zbus::zvariant::DynamicType>(bus: &Connectio
     }
 }
 
-/// The wired cards, in the order of their numbers. None: networkd does not say
-/// how each of them is, so nothing may be taken from any of them.
-///
-/// Only a link with a device behind it is asked about, so that the links of
-/// containers cost nothing. `is_test`: the veth ends of the tests too.
-pub async fn cards(bus: &Connection, sys: &Path, is_test: bool) -> Option<Vec<Card>> {
-    let links = call(bus, "ListLinks", &()).await.ok()?;
-    let mut links: Vec<(i32, String, zbus::zvariant::OwnedObjectPath)> = links.body().deserialize().ok()?;
-    links.retain(|(_, name, _)| is_name(name) && name != "lo" && (is_test || sys.join(name).join("device").exists()));
-    links.sort_by_key(|(number, ..)| *number);
-    let mut cards = Vec::new();
-    for (number, ..) in links.into_iter().take(CARDS) {
-        match call(bus, "DescribeLink", &(number,)).await {
-            Ok(reply) => {
-                let described = reply.body().deserialize::<String>().ok()?;
-                cards.extend(card(number.try_into().ok()?, &described).ok()?);
-            }
-            Err(Fault::Gone) => {}
-            Err(Fault::Unknown) => return None,
-        }
-    }
-    Some(cards)
+/// Whether a link may be a wired card, as the kernel's folder for it says:
+/// Ethernet, not wireless, and with a device behind it (`is_test`: or none).
+/// So Wi-Fi is never asked about, and never taken for a cable while udev has
+/// not named what it is.
+fn may_be_card(sys: &Path, name: &str, is_test: bool) -> std::io::Result<bool> {
+    let link = sys.join(name);
+    let kind = std::fs::read_to_string(link.join("type"))?;
+    Ok(kind.trim_end() == "1" && !link.join("wireless").try_exists()? && !link.join("phy80211").try_exists()? && (is_test || link.join("device").try_exists()?))
 }
 
-/// Whose each of the eight places is, as the files say.
-pub fn slots(files: &Path) -> [Option<String>; SLOTS] {
-    std::array::from_fn(|i| {
-        let text = std::fs::read_to_string(files.join(format!("50-rouge-cable-{}.network.d/10-rouge.conf", i + 1))).ok()?;
-        text.lines().filter_map(|l| l.strip_prefix("Name=")).rfind(|n| !n.is_empty()).map(String::from)
-    })
+/// The wired cards, in the order of their numbers. None: networkd does not say
+/// which there are, or there are too many, or it takes too long.
+pub async fn cards(bus: &Connection, sys: &Path, is_test: bool) -> Option<Look> {
+    tokio::time::timeout(LOOK, look(bus, sys, is_test)).await.ok().flatten()
+}
+
+async fn look(bus: &Connection, sys: &Path, is_test: bool) -> Option<Look> {
+    let links = call(bus, "ListLinks", &()).await.ok()?;
+    let mut links: Vec<(i32, String, zbus::zvariant::OwnedObjectPath)> = links.body().deserialize().ok()?;
+    links.sort_by_key(|(number, ..)| *number);
+    let mut found = Look::default();
+    let mut asked = Vec::new();
+    for (number, name, _) in links.into_iter().filter(|(_, name, _)| is_name(name) && name != "lo") {
+        match may_be_card(sys, &name, is_test) {
+            Ok(true) => asked.push((number, name)),
+            Ok(false) => {}
+            // It may have gone meanwhile; if not, the next look knows.
+            Err(_) => drop(found.unread.insert(name)),
+        }
+    }
+    if asked.len() > CARDS {
+        return None;
+    }
+    for (number, name) in asked {
+        let read = match call(bus, "DescribeLink", &(number,)).await {
+            Ok(reply) => reply.body().deserialize::<String>().map_err(drop).and_then(|described| card(u32::try_from(number).map_err(drop)?, &described)),
+            Err(Fault::Gone) => continue,
+            Err(Fault::Unknown) => Err(()),
+        };
+        match read {
+            Ok(card) => found.cards.extend(card),
+            Err(()) => drop(found.unread.insert(name)),
+        }
+    }
+    Some(found)
+}
+
+/// Whose each of the eight places is, as the files say. None: a file is there
+/// and cannot be read.
+pub fn slots(files: &Path) -> Option<[Option<String>; SLOTS]> {
+    let mut slots: [Option<String>; SLOTS] = Default::default();
+    for (i, slot) in slots.iter_mut().enumerate() {
+        match std::fs::read_to_string(files.join(format!("50-rouge-cable-{}.network.d/10-rouge.conf", i + 1))) {
+            Ok(text) => *slot = text.lines().filter_map(|l| l.strip_prefix("Name=")).rfind(|n| !n.is_empty()).map(String::from),
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
+            Err(_) => return None,
+        }
+    }
+    Some(slots)
 }
 
 /// Whether the program did it.
@@ -159,62 +198,95 @@ pub async fn ask(program: &Path, ask: Ask) -> bool {
     matches!(tokio::time::timeout(TIME, done).await, Ok(Ok(true)))
 }
 
-/// The cards whose router does not answer. None: not known.
-pub async fn silent(socket: &Path) -> Option<HashSet<String>> {
-    let line = online::line::<512>(socket).await?;
+/// Each card that the routers' program names, with whether its router answers.
+/// None: it did not say. A word that is none is passed over.
+pub async fn routers(socket: &Path) -> Option<HashMap<String, bool>> {
+    let line = online::line::<1024>(socket, ROUTER_TIME).await?;
     let mut words = std::str::from_utf8(&line).ok()?.strip_suffix('\n')?.split(' ');
-    (words.next() == Some("silent")).then_some(())?;
-    words.map(|name| is_name(name).then(|| name.to_string())).collect()
+    (words.next() == Some("routers")).then_some(())?;
+    let card = |word: &str| {
+        let (name, state) = word.split_once('=')?;
+        let is_there = match state {
+            "answers" => true,
+            "silent" => false,
+            _ => return None,
+        };
+        is_name(name).then(|| (name.to_string(), is_there))
+    };
+    Some(words.filter_map(card).collect())
 }
 
-/// For as long as the service runs.
-pub async fn run(bus: Connection) {
-    let rule = MatchRule::builder().msg_type(zbus::message::Type::Signal).sender(NAME).and_then(|r| r.interface("org.freedesktop.DBus.Properties"));
-    let heard = match rule {
-        Ok(rule) => MessageStream::for_match_rule(rule.build(), &bus, None).await.ok(),
+/// Where the watch looks, and whom it asks.
+struct Places {
+    sys: PathBuf,
+    files: PathBuf,
+    program: PathBuf,
+    router: PathBuf,
+    /// The veth ends of the tests are cards too.
+    is_test: bool,
+}
+
+/// For as long as the service runs. `socket`: the bus's.
+pub async fn run(bus: Connection, socket: &str) {
+    // On a connection of its own, on which nothing is asked: the library reads
+    // no more of one whose queue is full, answers and calls included.
+    let listening = match UnixStream::connect(socket).await {
+        Ok(stream) => zbus::connection::Builder::unix_stream(stream).build().await.ok(),
         Err(_) => None,
+    };
+    let rule = MatchRule::builder().msg_type(zbus::message::Type::Signal).sender(NAME).and_then(|r| r.interface("org.freedesktop.DBus.Properties"));
+    let heard = match (&listening, rule) {
+        (Some(listening), Ok(rule)) => MessageStream::for_match_rule(rule.build(), listening, Some(QUEUE)).await.ok(),
+        _ => None,
     };
     if heard.is_none() {
         rouge_peer::log!("rouge-network: not told when a cable changes: looked at every {} s", POLL.as_secs());
     }
-    watch(bus, PathBuf::from(FILES), PathBuf::from(PROGRAM), PathBuf::from(ROUTER), heard).await
+    let places = Places { sys: SYS.into(), files: FILES.into(), program: PROGRAM.into(), router: ROUTER.into(), is_test: std::env::var_os("ROUGE_CABLE_TEST").is_some() };
+    watch(bus, places, heard).await
 }
 
-async fn watch(bus: Connection, files: PathBuf, program: PathBuf, router: PathBuf, mut heard: Option<MessageStream>) {
+async fn watch(bus: Connection, places: Places, mut heard: Option<MessageStream>) {
     let mut cables = Cables::default();
-    let mut silent_now = HashSet::new();
+    let mut silent = Silent::default();
     let mut router_due = Instant::now();
+    let mut router_missed = 0;
     let mut is_told = false;
     loop {
         // None: until something is heard.
         let mut wake = heard.is_none().then(|| Instant::now() + POLL);
-        match cards(&bus, Path::new(SYS), std::env::var_os("ROUGE_CABLE_TEST").is_some()).await {
-            Some(cards) => {
+        let look = match cards(&bus, &places.sys, places.is_test).await {
+            Some(look) => slots(&places.files).map(|slots| (look, slots)),
+            None => None,
+        };
+        match look {
+            Some((look, slots)) => {
                 is_told = false;
                 // A router is watched only where one can be: IPv4, on a cable that is in.
-                let is_watched = cards.iter().any(|c| c.has_carrier && c.addresses.iter().any(IpAddr::is_ipv4));
+                let is_watched = look.cards.iter().any(|c| c.has_carrier && c.has_v4());
                 if !is_watched {
-                    silent_now.clear();
+                    silent.look(None);
                 } else if Instant::now() >= router_due {
                     router_due = Instant::now() + POLL;
-                    // Not known: as it was.
-                    if let Some(found) = silent(&router).await {
-                        silent_now = found;
+                    let found = routers(&places.router).await;
+                    router_missed = if found.is_some() { 0 } else { router_missed + 1 };
+                    if router_missed == 3 {
+                        rouge_peer::log!("rouge-network: the program that looks at the routers does not answer");
                     }
+                    silent.look(found);
                 }
-                let (asks, at) = cables.step(Instant::now(), &cards, &slots(&files), &silent_now);
-                for what in asks {
-                    let is_done = ask(&program, what).await;
-                    cables.answered(Instant::now(), what, is_done, &cards);
+                for what in cables.step(Instant::now(), &look, &slots, &silent.cards()) {
+                    let is_done = ask(&places.program, what).await;
+                    cables.answered(Instant::now(), what, is_done, &look.cards);
                 }
-                let poll = cards.iter().any(|c| c.has_carrier).then(|| Instant::now() + POLL);
-                wake = [wake, at, poll, is_watched.then_some(router_due)].into_iter().flatten().min();
+                let poll = look.cards.iter().any(|c| c.has_carrier).then(|| Instant::now() + POLL);
+                wake = [wake, cables.wake(Instant::now()), poll, is_watched.then_some(router_due)].into_iter().flatten().min();
             }
             None => {
                 wake = Some(Instant::now() + POLL);
                 if !is_told {
                     is_told = true;
-                    rouge_peer::log!("rouge-network: networkd does not say how the cables are");
+                    rouge_peer::log!("rouge-network: how the cables are cannot be read");
                 }
             }
         }
@@ -222,21 +294,33 @@ async fn watch(bus: Connection, files: PathBuf, program: PathBuf, router: PathBu
         let wake = wake.map(|at| at.max(Instant::now() + GATHER));
         let message = async {
             match &mut heard {
-                Some(stream) => stream.next().await.is_some(),
+                Some(stream) => matches!(stream.next().await, Some(Ok(_))),
                 None => std::future::pending().await,
             }
         };
         tokio::select! {
-            more = message => {
-                if !more {
+            is_heard = message => {
+                if !is_heard {
                     heard = None;
+                    continue;
                 }
                 tokio::time::sleep(GATHER).await;
-                // What came meanwhile is one look.
-                while let Some(stream) = &mut heard {
-                    if tokio::time::timeout(Duration::ZERO, stream.next()).await.is_err() {
-                        break;
+                // What came meanwhile is one look. An end or an error is the last.
+                let mut is_over = false;
+                if let Some(stream) = &mut heard {
+                    for _ in 0..DRAIN {
+                        match tokio::time::timeout(Duration::ZERO, stream.next()).await {
+                            Ok(Some(Ok(_))) => {}
+                            Ok(_) => {
+                                is_over = true;
+                                break;
+                            }
+                            Err(_) => break,
+                        }
                     }
+                }
+                if is_over {
+                    heard = None;
                 }
             }
             () = tokio::time::sleep_until(wake.unwrap_or_else(Instant::now)), if wake.is_some() => {}

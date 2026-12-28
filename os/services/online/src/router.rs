@@ -16,9 +16,15 @@ fn hex(text: &str) -> Option<u32> {
     u32::from_str_radix(text.strip_prefix("0x").unwrap_or(text), 16).ok()
 }
 
-/// `silent`, and after it the name of each card with a default router that
-/// the kernel has asked for its hardware address in vain, and with none that
-/// it has found. A router that was never asked for is not silent.
+/// Whether a name is one that the caller takes.
+fn is_name(name: &str) -> bool {
+    (1..=15).contains(&name.len()) && name != "." && name != ".." && name.bytes().all(|b| b.is_ascii_alphanumeric() || b"._-".contains(&b))
+}
+
+/// `routers`, and after it a word for each card with a default router that the
+/// kernel has an entry for: `NAME=answers` where it has found the hardware
+/// address of one, `NAME=silent` where it has looked in vain. A router that was
+/// never looked for is not named.
 pub fn line(route: &str, arp: &str) -> String {
     let entries: Vec<(Ipv4Addr, &str, bool)> = arp
         .lines()
@@ -34,7 +40,7 @@ pub fn line(route: &str, arp: &str) -> String {
         let (Some(name), Some(to), Some(by), Some(flags), Some(mask)) = (f.first(), f.get(1), f.get(2), f.get(3), f.get(7)) else {
             continue;
         };
-        if hex(to) != Some(0) || hex(mask) != Some(0) || hex(flags).is_none_or(|f| f & IS_GATEWAY == 0) {
+        if !is_name(name) || hex(to) != Some(0) || hex(mask) != Some(0) || hex(flags).is_none_or(|f| f & IS_GATEWAY == 0) {
             continue;
         }
         // The kernel writes the address as the number that its bytes make.
@@ -45,10 +51,11 @@ pub fn line(route: &str, arp: &str) -> String {
             None => cards.push((name, is_there)),
         }
     }
-    let mut line = String::from("silent");
-    for (name, _) in cards.iter().filter(|c| !c.1).take(MOST) {
+    let mut line = String::from("routers");
+    for (name, is_there) in cards.iter().take(MOST) {
         line.push(' ');
         line.push_str(name);
+        line.push_str(if *is_there { "=answers" } else { "=silent" });
     }
     line
 }
@@ -72,12 +79,12 @@ mod tests {
         let router = Ipv4Addr::new(10, 0, 0, 1);
         let routes = format!("{HEAD}{}{}", route("enp1s0", "00000000", router, "0003"), route("enp1s0", "0000000A", Ipv4Addr::UNSPECIFIED, "0001"));
         let line = |arp: String| line(&routes, &format!("IP address HW type Flags HW address Mask Device\n{arp}"));
-        assert_eq!(line(entry("10.0.0.1", "0x0", "enp1s0")), "silent enp1s0");
-        assert_eq!(line(entry("10.0.0.1", "0x2", "enp1s0")), "silent");
-        // Never asked for, another computer's entry, the same router elsewhere.
-        assert_eq!(line(String::new()), "silent");
-        assert_eq!(line(entry("10.0.0.7", "0x0", "enp1s0")), "silent");
-        assert_eq!(line(entry("10.0.0.1", "0x0", "enp2s0")), "silent");
+        assert_eq!(line(entry("10.0.0.1", "0x0", "enp1s0")), "routers enp1s0=silent");
+        assert_eq!(line(entry("10.0.0.1", "0x2", "enp1s0")), "routers enp1s0=answers");
+        // Never looked for, another computer's entry, the same router elsewhere.
+        assert_eq!(line(String::new()), "routers");
+        assert_eq!(line(entry("10.0.0.7", "0x0", "enp1s0")), "routers");
+        assert_eq!(line(entry("10.0.0.1", "0x0", "enp2s0")), "routers");
     }
 
     #[test]
@@ -85,7 +92,9 @@ mod tests {
         let (one, two) = (Ipv4Addr::new(10, 0, 0, 1), Ipv4Addr::new(10, 0, 0, 2));
         let routes = format!("{HEAD}{}{}{}", route("a", "00000000", one, "0003"), route("a", "00000000", two, "0003"), route("b", "00000000", one, "0003"));
         let arp = [entry("10.0.0.1", "0x0", "a"), entry("10.0.0.2", "0x2", "a"), entry("10.0.0.1", "0x0", "b")].concat();
-        assert_eq!(line(&routes, &arp), "silent b");
-        assert_eq!(line("junk\n\n", "junk"), "silent");
+        assert_eq!(line(&routes, &arp), "routers a=answers b=silent");
+        assert_eq!(line("junk\n\n", "junk"), "routers");
+        let odd = route("a:1", "00000000", one, "0003");
+        assert_eq!(line(&odd, &entry("10.0.0.1", "0x0", "a:1")), "routers");
     }
 }

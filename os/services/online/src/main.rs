@@ -107,7 +107,8 @@ fn main() {
     let argument = std::env::args_os().nth(1);
     if argument.as_deref() == Some("router".as_ref()) {
         // Without the tables, no line: nothing is known.
-        let read = |table: &str| std::fs::read_to_string(format!("/proc/self/net/{table}"));
+        // As bytes: a name of a link can be any.
+        let read = |table: &str| std::fs::read(format!("/proc/self/net/{table}")).map(|b| String::from_utf8_lossy(&b).into_owned());
         if let (Ok(route), Ok(arp)) = (read("route"), read("arp")) {
             say(router::line(&route, &arp));
         }

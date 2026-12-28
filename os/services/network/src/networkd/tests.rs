@@ -71,46 +71,57 @@ fn runtime() -> tokio::runtime::Runtime {
     tokio::runtime::Builder::new_current_thread().enable_all().build().unwrap()
 }
 
-#[test]
-fn a_link_that_does_not_answer_takes_no_card_its_place() {
-    runtime().block_on(async {
-        let answers = Arc::new(Mutex::new(vec![(2, described("enp1")), (3, described("enp2"))]));
-        let bus = networkd(&["enp1", "enp2"], answers.clone()).await;
-        let look = || cards(&bus, Path::new("/none"), true);
-        let mut cables = Cables::default();
-        let slots = [Some("enp1".to_string()), Some("enp2".to_string()), None, None, None, None, None, None];
-        let now = Instant::now();
-        let first = look().await.unwrap();
-        let (asks, _) = cables.step(now, &first, &slots, &HashSet::new());
-        for what in asks {
-            cables.answered(now, what, true, &first);
+/// A /sys/class/net of the test's own: Ethernet, each with a device behind it
+/// unless the name says veth.
+fn sys_of(name: &str, links: &[&str]) -> PathBuf {
+    let sys = std::env::temp_dir().join(format!("rouge-network-{name}-{}", std::process::id()));
+    for link in links {
+        std::fs::create_dir_all(sys.join(link)).unwrap();
+        std::fs::write(sys.join(link).join("type"), "1\n").unwrap();
+        if !link.starts_with("veth") {
+            std::fs::create_dir_all(sys.join(link).join("device")).unwrap();
         }
-        // It says nothing, it says no, or what it says cannot be read.
-        for answer in [None, Some(Err("org.freedesktop.DBus.Error.Failed")), Some(Ok("junk".into())), Some(Ok(" ".repeat(MOST + 1)))] {
-            answers.lock().unwrap()[1].1 = answer;
-            assert!(look().await.is_none());
-        }
-        answers.lock().unwrap()[1].1 = described("enp2");
-        let next = look().await.unwrap();
-        assert_eq!(cables.step(now, &next, &slots, &HashSet::new()).0, []);
-        // Gone is what networkd says is gone.
-        answers.lock().unwrap()[1].1 = Some(Err("org.freedesktop.resolve1.NoSuchLink"));
-        let last = look().await.unwrap();
-        assert_eq!(cables.step(now, &last, &slots, &HashSet::new()).0, [Ask::Free { slot: 2 }]);
-    });
+    }
+    sys
 }
 
 #[test]
-fn only_a_link_with_a_device_is_asked_about() {
-    let sys = std::env::temp_dir().join(format!("rouge-network-sys-{}", std::process::id()));
-    std::fs::create_dir_all(sys.join("usb0/device")).unwrap();
-    std::fs::create_dir_all(sys.join("veth0")).unwrap();
+fn a_link_that_does_not_answer_keeps_its_name_apart() {
+    let sys = sys_of("answer", &["enp1", "enp2"]);
     runtime().block_on(async {
-        // The other one would not answer, if it were asked.
+        let answers = Arc::new(Mutex::new(vec![(2, described("enp1")), (3, described("enp2"))]));
+        let bus = networkd(&["enp1", "enp2"], answers.clone()).await;
+        let seen = || async {
+            let look = cards(&bus, &sys, false).await.unwrap();
+            (look.cards.iter().map(|c| c.number).collect::<Vec<_>>(), look.unread.into_iter().collect::<Vec<_>>())
+        };
+        // It says nothing, it says no, or what it says cannot be read.
+        let odd = [None, Some(Err("org.freedesktop.DBus.Error.Failed")), Some(Ok("junk".into())), Some(Ok("{}".into())), Some(Ok(" ".repeat(MOST + 1)))];
+        for answer in odd {
+            answers.lock().unwrap()[1].1 = answer;
+            assert_eq!(seen().await, (vec![2], vec!["enp2".to_string()]));
+        }
+        // Gone is what networkd says is gone.
+        answers.lock().unwrap()[1].1 = Some(Err("org.freedesktop.resolve1.NoSuchLink"));
+        assert_eq!(seen().await, (vec![2], vec![]));
+    });
+    std::fs::remove_dir_all(sys).unwrap();
+}
+
+#[test]
+fn only_what_may_be_a_wired_card_is_asked_about() {
+    let sys = sys_of("kinds", &["veth0", "usb0", "wlan0", "wlan1", "tun0"]);
+    std::fs::create_dir_all(sys.join("wlan0/wireless")).unwrap();
+    std::fs::create_dir_all(sys.join("wlan1/phy80211")).unwrap();
+    std::fs::write(sys.join("tun0/type"), "65534\n").unwrap();
+    runtime().block_on(async {
+        // The others would not answer, if they were asked.
         let answers = Arc::new(Mutex::new(vec![(3, described("usb0"))]));
-        let bus = networkd(&["veth0", "usb0"], answers).await;
+        let bus = networkd(&["veth0", "usb0", "wlan0", "wlan1", "tun0", "gone0"], answers).await;
         let got = cards(&bus, &sys, false).await.unwrap();
-        assert_eq!(got.iter().map(|c| c.number).collect::<Vec<_>>(), [3]);
+        assert_eq!(got.cards.iter().map(|c| c.number).collect::<Vec<_>>(), [3]);
+        // Nothing is known of one that the kernel has no folder for.
+        assert_eq!(got.unread.into_iter().collect::<Vec<_>>(), ["gone0"]);
     });
     std::fs::remove_dir_all(sys).unwrap();
 }
@@ -123,10 +134,13 @@ fn whose_each_place_is() {
         std::fs::create_dir_all(&d).unwrap();
         std::fs::write(d.join("10-rouge.conf"), text).unwrap();
     }
-    let got = slots(&folder);
+    let got = slots(&folder).unwrap();
     assert_eq!(got[0].as_deref(), Some("enp1"));
     assert_eq!(got[2].as_deref(), Some("usb0"));
     assert_eq!(got.iter().flatten().count(), 2);
+    // A file that is there and cannot be read is not an empty place.
+    std::fs::create_dir_all(folder.join("50-rouge-cable-2.network.d/10-rouge.conf")).unwrap();
+    assert_eq!(slots(&folder), None);
     std::fs::remove_dir_all(folder).unwrap();
 }
 
@@ -151,19 +165,19 @@ fn only_ok_is_done() {
 }
 
 #[test]
-fn only_a_line_of_silent_cards_is_heard() {
+fn what_is_said_of_the_routers() {
     let path = std::env::temp_dir().join(format!("rouge-network-router-{}.sock", std::process::id()));
     let listener = UnixListener::bind(&path).unwrap();
-    let said = ["silent\n", "silent enp1 usb0\n", "silent enp1", "loud\n", "silent  enp1\n", "silent a/b\n", ""];
+    let said = ["routers\n", "routers a=silent b=answers\n", "routers a/b=silent c=loud d e=silent\n", "routers a=silent", "silent a\n", ""];
     let answers = std::thread::spawn(move || {
         for line in said {
             std::io::Write::write_all(&mut listener.accept().unwrap().0, line.as_bytes()).unwrap();
         }
     });
-    let set = |names: &[&str]| Some(names.iter().map(|n| n.to_string()).collect::<HashSet<_>>());
+    let found = |names: &[(&str, bool)]| Some(names.iter().map(|(n, is)| (n.to_string(), *is)).collect::<HashMap<_, _>>());
     runtime().block_on(async {
-        for expected in [set(&[]), set(&["enp1", "usb0"]), None, None, None, None, None] {
-            assert_eq!(silent(&path).await, expected);
+        for expected in [found(&[]), found(&[("a", false), ("b", true)]), found(&[("e", false)]), None, None, None] {
+            assert_eq!(routers(&path).await, expected);
         }
     });
     answers.join().unwrap();
