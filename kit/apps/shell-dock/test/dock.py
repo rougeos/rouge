@@ -15,6 +15,7 @@
   their menus offer Force Quit in place of Open, and Force Quit ends the start that runs;
 - one that quit by a fault, kept or not, or could not open, is marked and says so, until it is started again
   or Dismiss is picked in its menu; so is one whose start is refused, which never gets a unit;
+- one that the question of its first start kept closed says why, and nothing where the person closed that;
 - the name is over an icon at once, and away while the menu is there, which opens over the icon, also while
   an app opens;
 - Keep in Dock is there after a restart;
@@ -567,6 +568,23 @@ def with_a_manager():
         again = d.comes(MAIL, "Mail is opening", 2)
         unmarked = bool(wait_for(lambda: not d.is_marked(MAIL), 1, 0.05))
         check("dock.a-press-opens-it-again", again and unmarked, {"said": d.said(MAIL), "marked": not unmarked})
+
+        # As `flatpak run` ends where the question of the app's first start kept it closed (joinAppStates.ts).
+        for name, status, says in (("nobody-could-be-asked", 194, "Mail could not ask what it may do"), ("one-that-changed-meanwhile", 195, "Mail changed while you were asked about it"),
+                                   ("closed-by-the-person", 193, None)):
+            start = str(status) * 10 + "00"
+            manager.tells(MAIL, start)
+            time.sleep(0.3)
+            before = d.said(MAIL)
+            manager.tells(MAIL, start, "failed", "exit-code", 1, status)
+            told = d.comes(MAIL, says)
+            time.sleep(0.5)
+            marked = d.is_marked(MAIL)
+            check(f"dock.{name}", before == "Mail is opening" and told and d.said(MAIL) == says and marked == (says is not None),
+                  {"before": before, "said": d.said(MAIL), "marked": marked})
+            if says:
+                d.press(MAIL)
+                d.comes(MAIL, "Mail is opening", 2)
 
         # One whose start is refused: no unit ever tells of it.
         manager.step({"refuses": "StartTransientUnit"})

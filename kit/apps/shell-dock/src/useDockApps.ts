@@ -96,6 +96,8 @@ export const useDockApps = controller(function useDockApps(): DockAppsController
         case "closed":
         case "ended":
         case "unopened":
+        case "unasked":
+        case "changed":
           return start(app);
         case "running":
           onAsk(app);

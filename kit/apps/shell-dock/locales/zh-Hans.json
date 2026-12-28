@@ -97,6 +97,22 @@
       ],
       "state": "draft",
       "translation": "{$name}无法打开"
+    },
+    "eYxSSCA6": {
+      "source": "{$name} could not ask what it may do",
+      "where": [
+        "src/dockMenus.ts:61"
+      ],
+      "state": "draft",
+      "translation": "{$name}无法询问它可以做什么"
+    },
+    "gDo2rqVZ": {
+      "source": "{$name} changed while you were asked about it",
+      "where": [
+        "src/dockMenus.ts:63"
+      ],
+      "state": "draft",
+      "translation": "询问您时{$name}发生了变化"
     }
   }
 }

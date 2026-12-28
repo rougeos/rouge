@@ -57,5 +57,9 @@ function lineOf(name: string, condition: Exclude<DockCondition, "closed" | "runn
       return t.string`${name} quit unexpectedly`;
     case "unopened":
       return t.string`${name} could not open`;
+    case "unasked":
+      return t.string`${name} could not ask what it may do`;
+    case "changed":
+      return t.string`${name} changed while you were asked about it`;
   }
 }
