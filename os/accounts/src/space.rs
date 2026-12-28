@@ -6769,6 +6769,24 @@ mod root {
         rouge_peer::log!("MEASURE the service's sign-in failed: {} -> {} MiB set aside", held >> 20, now >> 20);
         assert!(now <= held + 2 * STEP, "{} MiB stayed set aside, {} MiB before", now >> 20, held >> 20);
         assert!(!folder::is_open("fc").unwrap());
+        // The next one opens it, and each part of it that can take long has its name
+        // (task T2409). In one process there is one service, so it is here.
+        std::fs::remove_file("/run/rouge/accounts/test-pause").unwrap();
+        crate::slow::every();
+        let t = Instant::now();
+        crate::own::sign_in_for_tests("fc", "correct horse battery").unwrap();
+        let (took, steps) = (t.elapsed(), crate::slow::every());
+        let named: Duration = steps.iter().map(|(_, t)| *t).sum();
+        rouge_peer::log!("MEASURE a sign-in of {:.3} s, {:.3} s of it without a name: {steps:?}", took.as_secs_f64(), took.saturating_sub(named).as_secs_f64());
+        assert!(named <= took, "a wait inside another was counted twice");
+        let names: BTreeSet<&str> = steps.iter().map(|(s, _)| *s).collect();
+        let long = ["waiting for the user's lock", "looking for a change that was cut", "closing what was left open", "making a loop device",
+                    "reading the folder's header", "checking the password", "waiting for a turn", "opening a key slot", "reading a key slot",
+                    "opening the volume", "opening the folder", "waiting for the folder's lock", "waiting for the space lock", "planning the folder's space",
+                    "mounting the folder", "giving the folder its space", "measuring the space", "making the session's files", "noting the sign-in",
+                    "writing the records", "letting a loop device go", "writing the lists of accounts"];
+        assert_eq!(long.iter().filter(|s| !names.contains(*s)).collect::<Vec<_>>(), Vec::<&&str>::new(), "without a name; there are {names:?}");
+        sign_out("fc");
     }
 
     /// A growth that a request stops while its room is being set aside grows

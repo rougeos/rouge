@@ -1,7 +1,7 @@
 //! Where the time of a request goes (task T1117). What a request can wait for
 //! is wrapped in `timed`, under a name. Every request's steps are in its `end`
 //! line in ops.log; one that took longer than the limit of its kind also gets
-//! a line in the journal, which names the longest of them.
+//! a line in the journal, which names each that took long enough to matter.
 //!
 //! Each request has a thread of its own, so the steps are kept by thread, and
 //! nothing here is shared, waits or fails.
@@ -89,6 +89,12 @@ pub fn taken() -> Steps {
     v
 }
 
+/// Every step since the last call, however short.
+#[cfg(all(test, feature = "test-hook"))]
+pub fn every() -> Steps {
+    STEPS.take()
+}
+
 /// Of threads that ran side by side and were waited for, each with the time it
 /// took, the steps of the one that took longest are this thread's.
 pub fn waited(threads: Vec<(Duration, Steps)>) {
@@ -118,10 +124,15 @@ pub fn report(op: &str, user: &str, took: Duration, steps: &Steps, limit: Option
 
 fn line(op: &str, user: &str, took: Duration, steps: &Steps, limit: Option<u64>) -> Option<String> {
     let most = limit.filter(|l| took > Duration::from_secs(*l))?;
-    // The three longest; one that would read as 0.0 s says nothing.
-    let named = || steps.iter().take(3).filter(|(_, t)| *t >= Duration::from_millis(50));
-    let other = took.saturating_sub(named().map(|(_, t)| *t).sum());
-    let parts: String = named().map(|(s, t)| format!("{s} {:.1} s, ", t.as_secs_f64())).collect();
+    // One that would read as 0.0 s says nothing alone. What has no name at all is
+    // apart from those: only that asks for another name.
+    let (long, short): (Vec<_>, Vec<_>) = steps.iter().partition(|(_, t)| *t >= Duration::from_millis(50));
+    let short: Duration = short.iter().map(|(_, t)| *t).sum();
+    let other = took.saturating_sub(steps.iter().map(|(_, t)| *t).sum());
+    let mut parts: String = long.iter().map(|(s, t)| format!("{s} {:.1} s, ", t.as_secs_f64())).collect();
+    if short >= Duration::from_millis(50) {
+        parts += &format!("short steps {:.1} s, ", short.as_secs_f64());
+    }
     // Quoted: a name typed at a sign-in prompt cannot forge a line.
     Some(format!("{op:?} {user:?}: slow, {:.1} s (limit {most} s): {parts}other {:.1} s", took.as_secs_f64(), other.as_secs_f64()))
 }
@@ -193,14 +204,17 @@ mod tests {
     }
 
     #[test]
-    fn the_three_longest_steps_are_named_and_the_rest_is_one_number() {
+    fn each_step_that_matters_is_named_and_other_is_what_has_no_name() {
         let mut steps = vec![("waiting for the space lock", s(306)), ("writing a key slot", s(21)), ("mkfs.btrfs", s(4)), ("sync", s(3))];
         assert_eq!(line("create", "ann", s(341), &steps, Some(7)).unwrap(),
-                   "\"create\" \"ann\": slow, 34.1 s (limit 7 s): waiting for the space lock 30.6 s, writing a key slot 2.1 s, mkfs.btrfs 0.4 s, other 1.0 s");
+                   "\"create\" \"ann\": slow, 34.1 s (limit 7 s): waiting for the space lock 30.6 s, writing a key slot 2.1 s, mkfs.btrfs 0.4 s, sync 0.3 s, other 0.7 s");
         assert_eq!(logged(&steps), json!({"waiting for the space lock": 30.6, "writing a key slot": 2.1, "mkfs.btrfs": 0.4, "sync": 0.3}));
         steps[1].1 = Duration::from_millis(49);
         assert_eq!(line("create", "ann", s(341), &steps, Some(7)).unwrap(),
-                   "\"create\" \"ann\": slow, 34.1 s (limit 7 s): waiting for the space lock 30.6 s, mkfs.btrfs 0.4 s, other 3.1 s");
+                   "\"create\" \"ann\": slow, 34.1 s (limit 7 s): waiting for the space lock 30.6 s, mkfs.btrfs 0.4 s, sync 0.3 s, other 2.8 s");
+        steps[3].1 = Duration::from_millis(31);
+        assert_eq!(line("create", "ann", s(341), &steps, Some(7)).unwrap(),
+                   "\"create\" \"ann\": slow, 34.1 s (limit 7 s): waiting for the space lock 30.6 s, mkfs.btrfs 0.4 s, short steps 0.1 s, other 3.0 s");
     }
 
     #[test]
