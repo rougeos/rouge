@@ -9,6 +9,8 @@
 //!   web-probe memory           the processes' memory with 1, 5 and 30 pages open
 //!   web-probe latency          a key and a pointer move to the picture that shows it, 300 of each
 //!   web-probe pages            the processes' memory with 0, 1 and 5 pages, and after the last closes
+//!   web-probe cost             one page over the whole window: what scrolling a long page, an
+//!                              animation and WebGL cost, and the memory
 //!   web-probe states           what the engine says of a page: its address, a reload while another loads,
 //!                              and more than an app takes
 //!   web-probe scales           the pictures at every screen scale, and input there (run-linux.py)
@@ -649,6 +651,94 @@ fn memory(p: &mut Probe) {
     }
 }
 
+const WEBGL: &str = r##"<!doctype html><html><body style="margin:0;background:#fff"><canvas id="c" width="800" height="600"></canvas><script>
+const c=document.getElementById('c');
+let kind='webgl2',g=c.getContext('webgl2');
+if(!g){kind='webgl';g=c.getContext('webgl')}
+if(!g){document.title='gl:none'}else{
+const d=g.getExtension('WEBGL_debug_renderer_info');
+const name=d?g.getParameter(d.UNMASKED_RENDERER_WEBGL):g.getParameter(g.RENDERER);
+const s=(t,src)=>{const h=g.createShader(t);g.shaderSource(h,src);g.compileShader(h);return h};
+const q=g.createProgram();
+g.attachShader(q,s(g.VERTEX_SHADER,'attribute vec2 a;void main(){gl_Position=vec4(a,0.,1.);}'));
+g.attachShader(q,s(g.FRAGMENT_SHADER,'precision mediump float;uniform float t;void main(){vec2 p=gl_FragCoord.xy*.02;float v=0.;for(int i=0;i<24;i++){v+=sin(p.x+t+float(i))*cos(p.y-t);p*=1.03;}gl_FragColor=vec4(.5+.02*v,.3,.6,1.);}'));
+g.linkProgram(q);g.useProgram(q);
+g.bindBuffer(g.ARRAY_BUFFER,g.createBuffer());
+g.bufferData(g.ARRAY_BUFFER,new Float32Array([-1,-1,3,-1,-1,3]),g.STATIC_DRAW);
+g.enableVertexAttribArray(0);g.vertexAttribPointer(0,2,g.FLOAT,false,0,0);
+const u=g.getUniformLocation(q,'t');
+document.title='gl:'+kind+':'+name;
+let n=0,last=performance.now();
+const f=now=>{g.uniform1f(u,now/1000);g.drawArrays(g.TRIANGLES,0,3);n++;
+if(now-last>=1000){document.title='glfps:'+Math.round(n*1000/(now-last))+(g.isContextLost()?':lost':'');n=0;last=now}
+requestAnimationFrame(f)};
+requestAnimationFrame(f)}
+</script></body></html>"##;
+
+/// One page over the whole window: what a frame and the processor cost while it scrolls, animates
+/// and draws with WebGL, and the memory.
+fn cost(p: &mut Probe) {
+    let ms = |d: Duration| d.as_secs_f64() * 1000.0;
+    std::fs::write(p.pages.join("webgl.html"), WEBGL).expect("page");
+    let id = p.id();
+    p.submit(json!([["c", id, "surface", {"id": "page", "source": "page", "tw": {"w": "full", "h": "full"}}], ["a", 1, id, 0]]));
+    let v = p.open("page", &url(p, "heavy"), false);
+    println!("cost first frame: {:?} ms", p.first_frame_ms(v, Duration::from_secs(60)));
+    std::thread::sleep(Duration::from_secs(5));
+    println!("cost heavy memory: {}", sys::footprint_tree());
+    let a = sys::cpu_tree();
+    std::thread::sleep(Duration::from_secs(5));
+    sys::print_cpu("cost heavy at rest, CPU", &a, &sys::cpu_tree(), 5.0);
+    let mods = ks::Mods::default();
+    let wheel = |dy: f32| Input::Wheel { x: 200.0, y: 300.0, dx: 0.0, dy, precise: false, phase: ks::WheelPhase::Moved, mods };
+    let _ = p.views[v].3.take_stats();
+    let a = sys::cpu_tree();
+    let start = Instant::now();
+    while start.elapsed() < Duration::from_secs(10) {
+        let dy = if (start.elapsed().as_secs() / 2).is_multiple_of(2) { -40.0 } else { 40.0 };
+        p.inject(v, wheel(dy));
+        std::thread::sleep(Duration::from_millis(16));
+    }
+    let b = sys::cpu_tree();
+    let times: Vec<Instant> = p.log(v).0.lock().unwrap().presents.iter().filter(|(t, ly, ..)| *t > start && *ly == Layer::Main).map(|x| x.0).collect();
+    let mut gaps: Vec<f64> = times.windows(2).map(|w| ms(w[1] - w[0])).collect();
+    println!("cost scrolling, frames in 10 s: {}", times.len());
+    summary("cost scrolling, from a frame to the next", &mut gaps);
+    let mut st = p.views[v].3.take_stats();
+    summary("cost scrolling, callback to submit", &mut st.to_submit_ms);
+    sys::print_cpu("cost scrolling, CPU", &a, &b, 10.0);
+    println!("cost scrolled memory: {}", sys::footprint_tree());
+    std::thread::sleep(Duration::from_secs(2));
+    let mut lat = Vec::new();
+    for i in 0..40 {
+        let t = Instant::now();
+        p.inject(v, wheel(if i < 20 { -40.0 } else { 40.0 }));
+        if let Some(f) = p.present_after(v, t, Duration::from_secs(1)) {
+            lat.push(ms(f - t));
+        }
+        std::thread::sleep(Duration::from_millis(150));
+    }
+    summary("cost one wheel step to its first frame", &mut lat);
+    for page in ["animate", "webgl"] {
+        let went = Instant::now();
+        p.views[v].1.go(&url(p, page));
+        if page == "webgl" {
+            println!("cost webgl says: {:?}", p.title_since(v, went, "gl:", Duration::from_secs(20)).map(|x| x.1));
+        }
+        std::thread::sleep(Duration::from_secs(4));
+        let t = Instant::now();
+        let a = sys::cpu_tree();
+        std::thread::sleep(Duration::from_secs(5));
+        let b = sys::cpu_tree();
+        let n = p.log(v).0.lock().unwrap().presents.iter().filter(|(at, ly, ..)| *at > t && *ly == Layer::Main).count();
+        println!("cost {page}, frames in 5 s: {n}");
+        sys::print_cpu(&format!("cost {page}, CPU"), &a, &b, 5.0);
+        println!("cost {page} memory: {}", sys::footprint_tree());
+    }
+    let titles: Vec<String> = p.log(v).0.lock().unwrap().events.iter().filter_map(|(_, e)| if let Said::Title(s) = e { s.starts_with("glfps:").then(|| s.clone()) } else { None }).collect();
+    println!("cost webgl's own rate: {:?}", &titles[titles.len().saturating_sub(4)..]);
+}
+
 /// A person's input to the picture that shows it. The waits between them differ, so that they fall
 /// everywhere between two pictures of the engine's.
 fn latency(p: &mut Probe) {
@@ -756,7 +846,7 @@ fn main() {
         let mut p = Probe { engine: Engine::new(program.into(), Box::new(move || Some(data_dir.clone()))), views: Vec::new(), seq: 0, next_id: 0, rate: 0, keeps_pixels: mode == "scales", pages: pages_dir, out, started };
         match mode.as_str() {
             "reading" => {}
-            "memory" | "pages" | "scales" => p.submit(json!([["c", 1, "view", {"tw": {"w": "full", "h": "full"}}], ["a", 0, 1, 0]])),
+            "memory" | "pages" | "scales" | "cost" => p.submit(json!([["c", 1, "view", {"tw": {"w": "full", "h": "full"}}], ["a", 0, 1, 0]])),
             _ => scene(&mut p),
         }
         let r = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| match mode.as_str() {
@@ -768,6 +858,10 @@ fn main() {
                 scales::scales(&mut p)
             }
             "latency" => latency(&mut p),
+            "cost" => {
+                p.next_id = 100;
+                cost(&mut p)
+            }
             "pages" => {
                 p.next_id = 100;
                 open_and_close(&mut p)
