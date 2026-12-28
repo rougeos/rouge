@@ -5,7 +5,7 @@ status: in-progress
 owner: t1940-trial
 area: os
 created: 2026-12-27
-updated: 2026-12-28T08:01Z
+updated: 2026-12-28T08:12Z
 blocked: The trial is done and its results are in the page. Left here: the change of who is in front by the account service alone. It waits for the desktop's word that a session is opened (the fifth piece of T1939).
 parent: T1939
 ---
@@ -70,3 +70,5 @@ What is missing:
 - 2026-12-28T07:55Z Piece 4 started: reading Kit's lines between the compositor and the account service, design only.
 - 2026-12-28T07:59Z Piece 4: the design is with the OS coordinator. No code.
 - 2026-12-28T08:01Z The design of piece 4, changing between two people, is accepted and with Kit (its T2315). Before it, the password check's socket is opened to our own sessions alone; that is at work on a branch of its own.
+- 2026-12-28T08:10Z The desktop's side says yes to the design of piece 4 and to its order, with seven remarks that are taken over. The words come first, against a stand-in on their side.
+- 2026-12-28T08:12Z The password check's socket is opened to our own sessions alone: pushed on base/check-socket (bcb16e1c4), runs under way.
