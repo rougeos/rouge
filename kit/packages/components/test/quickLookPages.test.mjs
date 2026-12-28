@@ -90,6 +90,9 @@ function document({ count = 12, scale = 2, shapes = {}, isMissing = false } = {}
       for (const page of state.pages.values()) {
         assert.ok(page.kind !== "picture" || d.held.has(page.pixels), "nothing is told with a page that has gone");
       }
+      for (const pixels of state.thumbnails.values()) {
+        assert.ok(d.held.has(pixels), "nor with a thumbnail that has gone");
+      }
       d.states.push(state);
     });
     await settle();
@@ -101,7 +104,8 @@ function document({ count = 12, scale = 2, shapes = {}, isMissing = false } = {}
     for (; n < d.asked.length; n++) await d.asked[n].gives();
     return d.asked.slice(from).map(ask => ask.page);
   };
-  d.look = async (first, last = first) => { d.reading.look({ first, last }); await settle(); };
+  /** `strip`: the thumbnails in view, where they show. */
+  d.look = async (first, last = first, strip = undefined) => { d.reading.look({ first, last }, strip); await settle(); };
   d.now = () => d.states.at(-1);
   d.numbers = () => [...d.now().pages.keys()].sort((a, b) => a - b);
   d.end = async () => {
@@ -317,7 +321,7 @@ test("a page that arrives as the showing ends is let go", async () => {
 test("the hook: a render opens nothing again, a moved view is told, and removing it closes the file", async () => {
   const d = document();
   let state;
-  const Pages = ({ first, last }) => { state = usePagesReadBy(d.item, { first, last }, d.read); return null; };
+  const Pages = ({ first, last }) => { state = usePagesReadBy(d.item, { first, last }, undefined, d.read); return null; };
   let r;
   // The effects run as an `act` ends, so what they start is waited for in one of its own.
   const render = async change => { await act(async () => change()); await act(settle); };
@@ -330,4 +334,64 @@ test("the hook: a render opens nothing again, a moved view is told, and removing
   assert.equal(d.asked.at(-1).page, 7);
   await render(() => r.unmount());
   assert.deepEqual({ held: d.held.size, open: d.open }, { held: 0, open: 0 });
+});
+
+/** Whether each request is for a thumbnail, by its size. */
+const smallOnes = d => d.asked.filter(ask => ask.size.width === 144).map(ask => ask.page);
+
+test("thumbnails: none until they show, then after the pages, those in view first, and all are let go", async () => {
+  const d = document({ count: 30 });
+  await d.start();
+  await d.readAll();
+  assert.deepEqual(smallOnes(d), []);
+  await d.look(1, 1, { first: 1, last: 5 });
+  assert.deepEqual(d.asked.at(-1).size, { width: 144, height: 192 });
+  await d.readAll();
+  assert.deepEqual(smallOnes(d), [1, 2, 3, 4, 5, 6, 7, 8, 9]);
+  assert.deepEqual([...d.now().thumbnails.keys()], [1, 2, 3, 4, 5, 6, 7, 8, 9]);
+  assert.equal(d.opened, 1, "the file is not opened again for them");
+  await d.end();
+});
+
+test("a thumbnail being read gives way to a page that comes in view, and is read after it", async () => {
+  const d = document({ count: 30 });
+  await d.start();
+  await d.readAll();
+  await d.look(1, 1, { first: 1, last: 5 });
+  const small = d.asked.at(-1);
+  assert.equal(small.size.width, 144);
+  await d.look(20, 20, { first: 1, last: 5 });
+  assert.equal(small.signal.aborted, true);
+  assert.deepEqual([d.asked.at(-1).page, d.asked.at(-1).size.width], [20, 1040]);
+  await d.readAll();
+  assert.equal(smallOnes(d).filter(page => page === small.page).length, 2);
+  assert.ok(d.now().thumbnails.has(small.page));
+  await d.end();
+});
+
+test("a thumbnail that fails is not asked for again, and its page is untouched", async () => {
+  const d = document({ count: 3 });
+  await d.start();
+  await d.readAll();
+  await d.look(1, 1, { first: 1, last: 3 });
+  await d.asked.at(-1).gives({ kind: "failed" });
+  await d.readAll();
+  assert.deepEqual(smallOnes(d), [1, 2, 3]);
+  assert.deepEqual([...d.now().thumbnails.keys()], [2, 3]);
+  assert.equal(d.now().pages.get(1).kind, "picture");
+  await d.end();
+});
+
+test("thumbnails far from those in view are let go, in a long document", async () => {
+  const d = document({ count: 400 });
+  await d.start();
+  await d.readAll();
+  for (let first = 1; first < 390; first += 9) {
+    await d.look(first, first, { first, last: first + 8 });
+    await d.readAll();
+    assert.ok(d.now().thumbnails.has(first));
+  }
+  assert.ok(d.now().thumbnails.size <= 50, String(d.now().thumbnails.size));
+  assert.ok(d.most <= PAGES_LIMIT * 1.2);
+  await d.end();
 });

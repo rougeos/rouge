@@ -965,7 +965,7 @@ export interface KeyPress {
   repeat: boolean;
 }
 interface KeyListener {
-  readonly hear: (e: KeyPress) => void;
+  readonly hear: (e: KeyPress) => boolean | void;
   readonly surface: Surface | undefined;
 }
 const keyListeners = new Set<KeyListener>();
@@ -977,7 +977,7 @@ const isFor = (own: Surface | undefined, surface: Surface | undefined) => !surfa
 /** Listen to window-level keys; returns the function that stops listening. `surface`: the window or
  *  the surface that the listener is for (`SurfaceContext`): it hears a key only when that one has the
  *  keyboard. A listener for none hears every key. */
-export function addKeyListener(hear: (e: KeyPress) => void, surface?: Surface): () => void {
+export function addKeyListener(hear: (e: KeyPress) => boolean | void, surface?: Surface): () => void {
   const listener = { hear, surface };
   keyListeners.add(listener);
   return () => {
@@ -985,18 +985,19 @@ export function addKeyListener(hear: (e: KeyPress) => void, surface?: Surface): 
   };
 }
 
-/** A key that no element of `surface` used. */
-function hearKey(e: KeyPress, surface: Surface | undefined) {
-  for (const l of [...keyListeners]) if (isFor(l.surface, surface)) l.hear(e);
+/** A key that no element of `surface` used. Returns whether a listener says it did something. */
+function hearKey(e: KeyPress, surface: Surface | undefined): boolean {
+  return [...keyListeners].filter(l => isFor(l.surface, surface)).map(l => l.hear(e)).includes(true);
 }
 
 /** Hands a key that an element took on to the window, or to the surface the element is in, as if
  *  the element had not taken it: for a key it wants only at times (a list's Space, which is
- *  type-select's while a name is typed). */
-export function passKey(e: KeyPress, element?: HostNode | null) {
+ *  type-select's while a name is typed). Returns whether it did something there: if not, the element
+ *  can still use it. */
+export function passKey(e: KeyPress, element?: HostNode | null): boolean {
   let top = element ?? undefined;
   while (top?.parent) top = top.parent;
-  hearKey(e, surfaceOf(top?.id));
+  return hearKey(e, surfaceOf(top?.id));
 }
 
 /** Where a mouse's back or forward button asks to go. */

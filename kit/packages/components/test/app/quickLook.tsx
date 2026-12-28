@@ -11,7 +11,7 @@ import { readSync, writeFileSync } from "node:fs";
 import { open } from "node:fs/promises";
 import { join } from "node:path";
 import { useEffect, useState, type FC } from "react";
-import { CloseQuickLook, CommandScope, CommandWindow, defineShortcuts, ShowQuickLook, STANDARD_SHORTCUTS, useCommandHandler, useCommandRegistry } from "@rouge-kit/commands";
+import { CloseQuickLook, CommandScope, CommandWindow, defineShortcuts, NextPage, PreviousPage, ShowQuickLook, STANDARD_SHORTCUTS, useCommandHandler, useCommandRegistry } from "@rouge-kit/commands";
 import type { readPicture } from "@rouge-kit/pictures";
 import { addKeyListener, decodedImage, fake, Fakes, render } from "@rouge-kit/react";
 import { tiwi } from "@rouge-kit/style";
@@ -28,9 +28,11 @@ const START = process.env.QL_START ?? "f0";
 const HAS_CANCEL = process.env.QL_CANCEL === "1";
 const LATE_MS = Number(process.env.QL_LATE ?? 1500);
 const COLORS = ["#c03030", "#3050c0"];
-const KEYMAP = defineShortcuts([ShowQuickLook, CloseQuickLook], {
+const KEYMAP = defineShortcuts([ShowQuickLook, CloseQuickLook, PreviousPage, NextPage], {
   "file.quickLook": STANDARD_SHORTCUTS["file.quickLook"],
   "file.closeQuickLook": STANDARD_SHORTCUTS["file.closeQuickLook"],
+  "go.previousPage": STANDARD_SHORTCUTS["go.previousPage"],
+  "go.nextPage": STANDARD_SHORTCUTS["go.nextPage"],
 });
 const handles = { open: 0, listeners: new Set<() => void>() };
 

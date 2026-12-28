@@ -5,9 +5,9 @@ import { closeSync, openSync } from "node:fs";
 import { useEffect, useMemo, useState, type FC } from "react";
 import { entry } from "@rouge-kit/canvas";
 import {
-  CloseQuickLook, CommandScope, CommandWindow, defineShortcuts, ShowQuickLook, STANDARD_SHORTCUTS, useCommandHandler, useCommandRegistry,
+  CloseQuickLook, CommandScope, CommandWindow, defineShortcuts, NextPage, PreviousPage, ShowQuickLook, STANDARD_SHORTCUTS, useCommandHandler, useCommandRegistry,
 } from "@rouge-kit/commands";
-import { decodedImage, fake, Fakes, Image, type DecodedImage } from "@rouge-kit/react";
+import { decodedImage, fake, Fakes, type DecodedImage } from "@rouge-kit/react";
 import { tiwi } from "@rouge-kit/style";
 import { fileText, image } from "@rouge-kit/icons";
 import { Column } from "./column.tsx";
@@ -15,7 +15,7 @@ import { List } from "./list.tsx";
 import { Preview } from "./preview.tsx";
 import { QuickLook, type QuickLookItem } from "./quickLook.tsx";
 import { drawSamplePage, readLockedSample, readSamplePage } from "./quickLookSamplePages.ts";
-import { LARGEST_PICTURE, THUMBNAILS_WIDTH, type QuickLookLook } from "./quickLookSize.ts";
+import { LARGEST_PICTURE, type QuickLookLook } from "./quickLookSize.ts";
 import { SegmentedControl } from "./segmentedControl.tsx";
 import { usePagesReadBy, useQuickLookPages, type QuickLookPage, type QuickLookPagesController } from "./useQuickLookPages.ts";
 import { useQuickLookPicture, type QuickLookPictureController } from "./useQuickLookPicture.ts";
@@ -105,6 +105,9 @@ function documented(name: string): Sample {
   };
 }
 
+/** Kept while the canvas runs, as an app keeps it with its window's state. */
+let areThumbnailsKept = false;
+
 let made: readonly Sample[] | undefined;
 
 /** The files, their pictures drawn when an entry first asks: the canvas's start does not wait. */
@@ -124,12 +127,14 @@ const samples = () => made ??= [
 
 const sampleOf = (id: string) => samples().find(({ item }) => item.id === id);
 const DELAYS = [{ value: "0", label: "At Once" }, { value: "600", label: "0.6 s" }, { value: "3000", label: "3 s" }];
-const KEYMAP = defineShortcuts([ShowQuickLook, CloseQuickLook], {
+const KEYMAP = defineShortcuts([ShowQuickLook, CloseQuickLook, PreviousPage, NextPage], {
   "file.quickLook": STANDARD_SHORTCUTS["file.quickLook"],
   "file.closeQuickLook": STANDARD_SHORTCUTS["file.closeQuickLook"],
+  "go.previousPage": STANDARD_SHORTCUTS["go.previousPage"],
+  "go.nextPage": STANDARD_SHORTCUTS["go.nextPage"],
 });
 /** In place of the reading of a PDF. */
-const PAGES = fake(useQuickLookPages, (item, inView) => usePagesReadBy(item, inView, item.name === LOCKED ? readLockedSample : readSamplePage));
+const PAGES = fake(useQuickLookPages, (item, inView, thumbnailsInView) => usePagesReadBy(item, inView, thumbnailsInView, item.name === LOCKED ? readLockedSample : readSamplePage));
 /** A PDF with its first pages there from the first frame, for a still. */
 let drawn: QuickLookPagesController | undefined;
 const drawnPages = () => drawn ??= {
@@ -139,19 +144,14 @@ const drawnPages = () => drawn ??= {
     const made = drawSamplePage(page, 1040, 1387);
     return made.kind === "decoded" ? [[page, { kind: "picture", pixels: made.image, size: { width: 600, height: 800 } }]] : [];
   })),
+  thumbnails: new Map(Array.from({ length: 12 }, (_, at) => at + 1).flatMap((page): [number, DecodedImage][] => {
+    const made = page === 4 ? drawSamplePage(4, 144, 108) : drawSamplePage(page, 144, 192);
+    return made.kind === "decoded" ? [[page, made.image]] : [];
+  })),
   failure: undefined,
 };
-const LOCKED_PAGES: QuickLookPagesController = { count: undefined, shape: undefined, pages: new Map(), failure: "locked" };
+const LOCKED_PAGES: QuickLookPagesController = { count: undefined, shape: undefined, pages: new Map(), thumbnails: new Map(), failure: "locked" };
 const DRAWN_PAGES = fake(useQuickLookPages, item => item.name === LOCKED ? LOCKED_PAGES : drawnPages());
-/** The pages' thumbnails, as they would stand beside the column: a drawing, which takes no press. */
-let small: readonly DecodedImage[] | undefined;
-const thumbnails = () => small ??= Array.from({ length: 12 }, (_, at) => {
-  const made = at === 3 ? drawSamplePage(4, 144, 108) : drawSamplePage(at + 1, 144, 192);
-  if (made.kind !== "decoded") {
-    throw new Error(`a thumbnail's pixels are refused: ${made.kind}`);
-  }
-  return made.image;
-});
 const WAITING: QuickLookPictureController = { picture: undefined, failure: undefined };
 
 /** In place of the reading of a file: the sample's result, `delay` ms after the item is shown. */
@@ -217,42 +217,6 @@ const Note = tiwi.text`
   whitespace-normal
 `;
 
-const Strip = tiwi.scroll`
-  h-full
-  shrink-0
-  bg-surface-2
-  border-e
-  border-line-2
-`;
-
-const Thumbnails = tiwi(Column)`
-  items-center
-  gap-3
-  py-3
-`;
-
-const Thumbnail = tiwi(Column)`
-  items-center
-  gap-1
-`;
-
-const Edge = tiwi.view`
-  p-[3px]
-  rounded-md
-
-  ${{
-    place: {
-      inView: "bg-accent",
-      away: "",
-    },
-  }}
-`;
-
-const PageNumber = tiwi.text`
-  text-xs
-  text-secondary
-`;
-
 //
 // Component.
 //
@@ -260,6 +224,7 @@ const PageNumber = tiwi.text`
 const Browser: FC<BrowserProps> = props => {
   const { look, selected, testID, onSelect } = props;
   const [isLooking, setIsLooking] = useState(true);
+  const [areThumbnailsShown, setAreThumbnailsShown] = useState(areThumbnailsKept);
   const files = useMemo(() => samples().map(({ item }) => ({ id: item.id, title: item.name, icon: item.kind.startsWith("image/") ? image : fileText })), []);
   const at = samples().findIndex(({ item }) => item.id === selected);
   const shown = samples()[at];
@@ -274,9 +239,14 @@ const Browser: FC<BrowserProps> = props => {
         <QuickLook
           item={shown.item}
           look={look}
+          areThumbnailsShown={areThumbnailsShown}
           testID={`${testID}-panel`}
           onStep={by => onSelect(samples()[at + by]?.item.id ?? selected)}
           onOpen={() => {}}
+          onThumbnailsChange={areShown => {
+            areThumbnailsKept = areShown;
+            setAreThumbnailsShown(areShown);
+          }}
           onClose={() => setIsLooking(false)}
         />
       ) : undefined}
@@ -307,21 +277,6 @@ const Stepping: FC<SteppingProps> = props => {
   );
 };
 
-const PageThumbnails: FC = () => (
-  <Strip style={{ w: THUMBNAILS_WIDTH }} role="group" aria-label="Thumbnails">
-    <Thumbnails role="none">
-      {thumbnails().map((pixels, at) => (
-        <Thumbnail key={at} role="none">
-          <Edge $place={at === 0 ? "inView" : "away"} role="none">
-            <Image source={{ pixels }} fit="contain" isDecorative style={{ w: 72, h: at === 3 ? 54 : 96 }} />
-          </Edge>
-          <PageNumber>{at + 1}</PageNumber>
-        </Thumbnail>
-      ))}
-    </Thumbnails>
-  </Strip>
-);
-
 const Still: FC<StillProps> = props => {
   const { look, name, isWaiting, hasThumbnails } = props;
   const registry = useCommandRegistry(KEYMAP);
@@ -330,7 +285,7 @@ const Still: FC<StillProps> = props => {
     <CommandWindow registry={registry}>
       <Room>
         <Fakes fakes={[DRAWN_PAGES, fake(useQuickLookPicture, item => isWaiting ? WAITING : sampleOf(item.id)?.result ?? WAITING)]}>
-          <QuickLook item={sampleOf(name)!.item} look={look} thumbnails={hasThumbnails ? <PageThumbnails /> : undefined} testID="ql" onStep={() => {}} onOpen={() => {}} onClose={() => {}} />
+          <QuickLook item={sampleOf(name)!.item} look={look} areThumbnailsShown={hasThumbnails} testID="ql" onStep={() => {}} onOpen={() => {}} onThumbnailsChange={() => {}} onClose={() => {}} />
         </Fakes>
       </Room>
     </CommandWindow>
@@ -363,3 +318,4 @@ export const FlushPages = entry("Picture to the Edges: PDF", () => <Preview><Sti
 export const FlushThumbnails = entry("Picture to the Edges: PDF with Thumbnails", () => <Preview><Still look="flush" name="Garden plan.pdf" hasThumbnails /></Preview>, { ...settings, keywords: ["pages", "document"] });
 export const FlushLocked = entry("Picture to the Edges: Locked PDF", () => <Preview><Still look="flush" name={LOCKED} /></Preview>, settings);
 export const InsetPages = entry("Picture in a Panel: PDF", () => <Preview><Still look="inset" name="Garden plan.pdf" /></Preview>, { ...settings, keywords: ["pages", "document"] });
+export const InsetThumbnails = entry("Picture in a Panel: PDF with Thumbnails", () => <Preview><Still look="inset" name="Garden plan.pdf" hasThumbnails /></Preview>, { ...settings, keywords: ["pages", "document"] });

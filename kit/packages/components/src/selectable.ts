@@ -112,13 +112,17 @@ export function useSelectable(o: SelectableOptions) {
   };
 
   const typed = useRef(NOTHING_TYPED);
+  /** On to the window's commands: whether one ran. */
+  const pass = (e: KeyDownEvent) =>
+    passKey({ key: e.key, shift: e.shift, cmd: e.cmd, alt: e.alt, ctrl: e.ctrl, repeat: e.repeat }, listRef.current);
   const onKey = (e: KeyDownEvent) => {
     const mods: Mods = { shift: e.shift, cmd: e.cmd, alt: e.alt };
     switch (e.key) {
       case "Home": return void scroll("top");
       case "End": return void scroll("end");
-      case "PageUp": return void scroll("up");
-      case "PageDown": return void scroll("down");
+      // The window's first: a document shown over the list turns its pages (Quick Look).
+      case "PageUp": return void (pass(e) || scroll("up"));
+      case "PageDown": return void (pass(e) || scroll("down"));
       case "ArrowDown":
       case "ArrowUp": {
         typed.current = NOTHING_TYPED;
@@ -136,7 +140,7 @@ export function useSelectable(o: SelectableOptions) {
     const now = Date.now();
     const before = now - typed.current.at < TYPEAHEAD_MS ? typed.current.text : "";
     if (e.key === " " && !before) {
-      passKey({ key: e.key, shift: e.shift, cmd: e.cmd, alt: e.alt, ctrl: e.ctrl, repeat: e.repeat }, listRef.current);
+      pass(e);
       return;
     }
     const text = before + e.key.toLowerCase();

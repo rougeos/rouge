@@ -1,5 +1,5 @@
 // The pages of the PDF a Quick Look panel shows (T102, T1062): the first page first, then the pages
-// near what is in view, one at a time, each decoded by the base system's confined helper
+// near what is in view, then the thumbnails near those in view, one at a time, each decoded by the base system's confined helper
 // (`readPicture`). As with a picture (useQuickLookPicture.ts), a showing is one life of the hook: the
 // panel keys the part that calls it by the item's id.
 //
@@ -10,7 +10,7 @@ import { readPicture, type PictureResult } from "@rouge-kit/pictures";
 import { controller, useDisplayScale, type DecodedImage, type ImageErrorKind } from "@rouge-kit/react";
 import { useEffect, useRef, useState } from "react";
 import type { QuickLookItem } from "./quickLook.tsx";
-import { LARGEST_PAGE } from "./quickLookSize.ts";
+import { LARGEST_PAGE, LARGEST_THUMBNAIL } from "./quickLookSize.ts";
 import { FAILURES, isUnchanged, statOf, type PictureSize } from "./useQuickLookPicture.ts";
 
 //
@@ -39,24 +39,39 @@ export interface QuickLookPagesController {
   readonly shape: PictureSize | undefined;
   /** By number. Only the pages near what is in view are kept. */
   readonly pages: ReadonlyMap<number, QuickLookPage>;
+  /** The small pictures of the pages, by number, as `pages`: those that could be read, while
+   *  thumbnails are asked for. */
+  readonly thumbnails: ReadonlyMap<number, DecodedImage>;
   /** Why nothing of the file is shown. */
   readonly failure: QuickLookPageFailure | undefined;
 }
 
 /** The pages of one open file, being read until `end`. */
 export interface QuickLookPagesReading {
-  /** What is in view now. A page being read that is no longer near it is given up. */
-  readonly look: (inView: QuickLookPageRange) => void;
+  /** What is in view now, of the pages and of their thumbnails where they show. What is being read
+   *  and is no longer near it is given up, and a thumbnail also for a page in view. */
+  readonly look: (inView: QuickLookPageRange, thumbnailsInView: QuickLookPageRange | undefined) => void;
   readonly end: () => void;
+}
+
+/** What is read next. */
+interface Wanted {
+  readonly page: number;
+  readonly isThumbnail: boolean;
 }
 
 //
 // Constants.
 //
 
-const WAITING: QuickLookPagesController = { count: undefined, shape: undefined, pages: new Map(), failure: undefined };
+const WAITING: QuickLookPagesController = { count: undefined, shape: undefined, pages: new Map(), thumbnails: new Map(), failure: undefined };
 
-/** The most memory the pages of a showing take, the one being read included. The app may hold
+/** Thumbnails read before and after those in view, and how far from them one is kept. At two pixels
+ *  to a point one takes 110 KB, so those kept are about 5 MB. */
+const THUMBNAILS_AROUND = 4;
+const THUMBNAILS_KEPT = 20;
+
+/** The most memory the pages of a showing take, the one being read included and their thumbnails not. The app may hold
  *  256 MiB of pictures in all (`decodedImage`). */
 export const PAGES_LIMIT = 48 * 1024 * 1024;
 
@@ -70,13 +85,17 @@ const SHARPEST = Math.sqrt(PAGES_LIMIT / 3 / (LARGEST_PAGE.width * LARGEST_PAGE.
 // Controller.
 //
 
-export const useQuickLookPages = controller(function useQuickLookPages(item: QuickLookItem, inView: QuickLookPageRange): QuickLookPagesController {
-  return usePagesReadBy(item, inView, readPicture);
+export const useQuickLookPages = controller(function useQuickLookPages(
+  item: QuickLookItem, inView: QuickLookPageRange, thumbnailsInView: QuickLookPageRange | undefined,
+): QuickLookPagesController {
+  return usePagesReadBy(item, inView, thumbnailsInView, readPicture);
 });
 
 /** The controller with another reader in place of the system's: for the tests, and for a canvas,
  *  which have no picture helper. */
-export function usePagesReadBy(item: QuickLookItem, inView: QuickLookPageRange, read: typeof readPicture): QuickLookPagesController {
+export function usePagesReadBy(
+  item: QuickLookItem, inView: QuickLookPageRange, thumbnailsInView: QuickLookPageRange | undefined, read: typeof readPicture,
+): QuickLookPagesController {
   const [state, setState] = useState(WAITING);
   const reading = useRef<QuickLookPagesReading>(undefined);
   const scale = useRef(1);
@@ -91,7 +110,7 @@ export function usePagesReadBy(item: QuickLookItem, inView: QuickLookPageRange, 
   }, [item.id]);
 
   // After the effect above, so that a new showing is told too.
-  useEffect(() => reading.current?.look({ first: inView.first, last: inView.last }), [item.id, inView.first, inView.last]);
+  useEffect(() => reading.current?.look(inView, thumbnailsInView), [item.id, inView.first, inView.last, thumbnailsInView?.first, thumbnailsInView?.last]);
 
   return state;
 }
@@ -103,8 +122,11 @@ export function readPages(item: QuickLookItem, read: typeof readPicture, scale: 
   const { signal } = showing;
   const pages = new Map<number, QuickLookPage>();
   let { count, shape, failure } = WAITING;
+  const thumbnails = new Map<number, DecodedImage>();
+  const withoutThumbnail = new Set<number>();
   let view: QuickLookPageRange = { first: 1, last: 1 };
-  let current: { readonly page: number; readonly cancel: AbortController } | undefined;
+  let thumbnailsView: QuickLookPageRange | undefined;
+  let current: (Wanted & { readonly cancel: AbortController }) | undefined;
   let wake = () => {};
 
   const distance = (page: number) => Math.max(view.first - page, page - view.last, 0);
@@ -118,23 +140,34 @@ export function readPages(item: QuickLookItem, read: typeof readPicture, scale: 
     return [...all, view.last + 1, view.first - 1, view.last + 2].filter(page => page >= 1 && page <= of);
   };
 
+  const isNearThumbnails = (page: number, by: number) =>
+    thumbnailsView !== undefined && page >= thumbnailsView.first - by && page <= thumbnailsView.last + by;
+
   const tell = () => {
     if (!signal.aborted) {
-      onChange({ count, shape, failure, pages: new Map(pages) });
+      onChange({ count, shape, failure, pages: new Map(pages), thumbnails: new Map(thumbnails) });
     }
   };
 
   /** Told before they are let go, so that nothing is drawn with a page that has gone. */
-  const drop = (gone: readonly number[]) => {
+  const drop = (gone: readonly number[], goneThumbnails: readonly number[] = []) => {
     const pictures = gone.map(page => pages.get(page));
+    const small = goneThumbnails.map(page => thumbnails.get(page));
     gone.forEach(page => pages.delete(page));
+    goneThumbnails.forEach(page => thumbnails.delete(page));
     tell();
     pictures.forEach(page => page?.kind === "picture" && page.pixels.release());
+    small.forEach(pixels => pixels?.release());
+  };
+
+  const dropAll = () => {
+    withoutThumbnail.clear();
+    drop([...pages.keys()], [...thumbnails.keys()]);
   };
 
   const fail = (why: QuickLookPageFailure) => {
     failure = why;
-    drop([...pages.keys()]);
+    dropAll();
   };
 
   const kept = () => [...pages].flatMap(([page, is]) => is.kind === "picture" ? [{ page, bytes: is.pixels.width * is.pixels.height * BYTES_PER_PIXEL }] : []);
@@ -159,17 +192,49 @@ export function readPages(item: QuickLookItem, read: typeof readPicture, scale: 
     return true;
   };
 
-  const box = () => {
+  const box = (largest: PictureSize) => {
     const sharpness = Math.min(scale(), SHARPEST);
-    return { width: Math.floor(LARGEST_PAGE.width * sharpness), height: Math.floor(LARGEST_PAGE.height * sharpness) };
+    return { width: Math.floor(largest.width * sharpness), height: Math.floor(largest.height * sharpness) };
   };
 
-  const next = (size: PictureSize) => {
-    if (count === undefined) {
-      return 1;
+  const nextThumbnail = (of: number) => {
+    if (!thumbnailsView) {
+      return undefined;
     }
+    const all: number[] = [];
+    for (let page = thumbnailsView.first; page <= thumbnailsView.last + THUMBNAILS_AROUND; page++) {
+      all.push(page);
+    }
+    for (let page = thumbnailsView.first - 1; page >= thumbnailsView.first - THUMBNAILS_AROUND; page--) {
+      all.push(page);
+    }
+    return all.find(page => page >= 1 && page <= of && !thumbnails.has(page) && !withoutThumbnail.has(page));
+  };
+
+  const next = (): Wanted | undefined => {
+    if (count === undefined) {
+      return { page: 1, isThumbnail: false };
+    }
+    const { width, height } = box(LARGEST_PAGE);
     const page = wanted(count).find(each => !pages.has(each));
-    return page !== undefined && makeRoom(page, size.width * size.height * BYTES_PER_PIXEL) ? page : undefined;
+    if (page !== undefined && makeRoom(page, width * height * BYTES_PER_PIXEL)) {
+      return { page, isThumbnail: false };
+    }
+    const small = nextThumbnail(count);
+    return small === undefined ? undefined : { page: small, isThumbnail: true };
+  };
+
+  /** One that cannot be read stays a blank sheet: its page says why. */
+  const takeThumbnail = (page: number, result: PictureResult) => {
+    if (result.kind === "canceled") {
+      return;
+    }
+    if (result.kind === "picture") {
+      thumbnails.set(page, result.image);
+      drop([], [...thumbnails.keys()].filter(each => thumbnailsView && !isNearThumbnails(each, THUMBNAILS_KEPT)));
+      return;
+    }
+    withoutThumbnail.add(page);
   };
 
   const take = (page: number, result: PictureResult) => {
@@ -214,14 +279,15 @@ export function readPages(item: QuickLookItem, read: typeof readPicture, scale: 
     }
     let hasChanged = false;
     while (!signal.aborted && failure === undefined) {
-      const size = box();
-      const page = next(size);
-      if (page === undefined) {
+      const wants = next();
+      if (!wants) {
         await new Promise<void>(resolve => { wake = resolve; });
         continue;
       }
+      const { page, isThumbnail } = wants;
+      const size = box(isThumbnail ? LARGEST_THUMBNAIL : LARGEST_PAGE);
       const cancel = new AbortController();
-      current = { page, cancel };
+      current = { page, isThumbnail, cancel };
       const result = await read({ file, page, size, fit: "contain", formats: ["pdf"], isBackground: false, signal: cancel.signal });
       current = undefined;
       const after = await statOf(file).catch(() => undefined);
@@ -240,13 +306,17 @@ export function readPages(item: QuickLookItem, read: typeof readPicture, scale: 
         }
         hasChanged = true;
         version = after;
-        drop([...pages.keys()]);
+        dropAll();
         continue;
       }
       if (result.kind !== "canceled") {
         hasChanged = false;
       }
-      take(page, result);
+      if (isThumbnail) {
+        takeThumbnail(page, result);
+      } else {
+        take(page, result);
+      }
     }
   };
 
@@ -268,10 +338,16 @@ export function readPages(item: QuickLookItem, read: typeof readPicture, scale: 
   });
 
   return {
-    look: inView => {
+    look: (inView, thumbnailsInView) => {
       view = inView;
-      if (current && count !== undefined && !wanted(count).includes(current.page)) {
-        current.cancel.abort();
+      thumbnailsView = thumbnailsInView;
+      if (current && count !== undefined) {
+        const isWanted = current.isThumbnail
+          ? isNearThumbnails(current.page, THUMBNAILS_AROUND) && wanted(count).every(page => pages.has(page) || distance(page) > 0)
+          : wanted(count).includes(current.page);
+        if (!isWanted) {
+          current.cancel.abort();
+        }
       }
       wake();
     },
@@ -279,7 +355,7 @@ export function readPages(item: QuickLookItem, read: typeof readPicture, scale: 
       showing.abort();
       current?.cancel.abort();
       wake();
-      drop([...pages.keys()]);
+      dropAll();
     },
   };
 }

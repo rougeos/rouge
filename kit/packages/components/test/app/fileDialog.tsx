@@ -14,7 +14,7 @@
 import { useEffect, useState, useSyncExternalStore, type FC } from "react";
 import { open as openFile, readdir } from "node:fs/promises";
 import { serveFileRequests, type FileAccess, type FileAnswer, type FileRequest, type OpenRequest, type PickedItem, type PinResult, type RequestTurn } from "@rouge-kit/apps";
-import { CloseQuickLook, CommandWindow, defineShortcuts, ShowQuickLook, STANDARD_SHORTCUTS, useCommandHandler, useCommandRegistry } from "@rouge-kit/commands";
+import { CloseQuickLook, CommandWindow, defineShortcuts, NextPage, PreviousPage, ShowQuickLook, STANDARD_SHORTCUTS, useCommandHandler, useCommandRegistry } from "@rouge-kit/commands";
 import { Button, Checkbox, Column, List, QuickLook, Row, Toolbar, ToolbarTitle, WindowContent, WindowFrame, type QuickLookItem } from "@rouge-kit/components";
 import { identifyEntries, type Identity } from "@rouge-kit/fs";
 import { decodedImage, render, Window, type WindowSize } from "@rouge-kit/react";
@@ -48,9 +48,11 @@ const REFUSALS = {
 } satisfies Record<Exclude<PinResult["kind"], "pinned" | "superseded">, string>;
 
 const SIZE: WindowSize = { width: 860, height: 560 };
-const KEYMAP = defineShortcuts([ShowQuickLook, CloseQuickLook], {
+const KEYMAP = defineShortcuts([ShowQuickLook, CloseQuickLook, PreviousPage, NextPage], {
   "file.quickLook": STANDARD_SHORTCUTS["file.quickLook"],
   "file.closeQuickLook": STANDARD_SHORTCUTS["file.closeQuickLook"],
+  "go.previousPage": STANDARD_SHORTCUTS["go.previousPage"],
+  "go.nextPage": STANDARD_SHORTCUTS["go.nextPage"],
 });
 
 const drawn = (red: number) => {

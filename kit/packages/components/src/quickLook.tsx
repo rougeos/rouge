@@ -14,7 +14,7 @@ import type { OpenFile } from "@rouge-kit/fs";
 import { t, Tr } from "@rouge-kit/intl";
 import { useViewSize, type DecodedImage, type HostNode } from "@rouge-kit/react";
 import { tiwi } from "@rouge-kit/style";
-import { useEffect, useRef, useState, type FC, type ReactNode } from "react";
+import { useEffect, useRef, useState, type FC } from "react";
 import { Column } from "./column.tsx";
 import { OnMaterial } from "./material-context.ts";
 import { useInPreview } from "./preview.tsx";
@@ -24,7 +24,7 @@ import { QuickLookPagesReading } from "./quickLookPagesReading.tsx";
 import { QuickLookReading } from "./quickLookReading.tsx";
 import { quickLookPagesSizes, quickLookSizes, type QuickLookLook } from "./quickLookSize.ts";
 import { Row } from "./row.tsx";
-import type { QuickLookPageFailure, QuickLookPagesController } from "./useQuickLookPages.ts";
+import type { QuickLookPageFailure, QuickLookPageRange, QuickLookPagesController } from "./useQuickLookPages.ts";
 import type { QuickLookPictureController } from "./useQuickLookPicture.ts";
 import { WindowControl } from "./windowControl.tsx";
 
@@ -77,8 +77,9 @@ export interface QuickLookProps {
   readonly item: QuickLookItem;
   /** For the round's comparison alone (T650). `flush` when absent. */
   readonly look?: QuickLookLook;
-  /** For the round's comparison alone (T102): drawn beside a PDF's pages, `THUMBNAILS_WIDTH` wide. */
-  readonly thumbnails?: ReactNode;
+  /** A PDF's pages have their thumbnails beside them. The caller keeps this, with its window's state,
+   *  for every PDF and for the next time. */
+  readonly areThumbnailsShown?: boolean;
   readonly testID?: string;
   /** The person asked, in the panel, for the item before or after. The caller selects it, or does
    *  nothing at the end of its list. */
@@ -86,6 +87,8 @@ export interface QuickLookProps {
   /** The person asked, in the panel, to open the item it names, `item`, with its app. While the
    *  panel waits for a picture that is not the one chosen. */
   readonly onOpen: (item: QuickLookItem) => void;
+  /** The person showed or hid the thumbnails. Without it the panel has no button for them. */
+  readonly onThumbnailsChange?: (areShown: boolean) => void;
   /** Dismissed, by Escape or the panel's close button. It draws nothing from here on; the caller
    *  removes it. */
   readonly onClose: () => void;
@@ -182,14 +185,14 @@ const Status = tiwi.text`
  *  `CommandWindow` whose shortcut table has `CloseQuickLook`. In a preview it draws in place, over
  *  its container. */
 export const QuickLook: FC<QuickLookProps> = props => {
-  const { item, look = "flush", thumbnails, testID, onClose } = props;
+  const { item, look = "flush", areThumbnailsShown = false, testID, onThumbnailsChange, onClose } = props;
   const [isClosed, setIsClosed] = useState(false);
   // At once, where the state is only known at the next render: a second Escape can come before it.
   const hasClosed = useRef(false);
   const [last, setLast] = useState<QuickLookShown | undefined>(item.thumbnail && { item, result: { picture: undefined, failure: undefined } });
   const [slowId, setSlowId] = useState<string>();
   // Of the PDF with this id; any other is at its start, also one come back to.
-  const [viewOf, setViewOf] = useState<{ readonly id: string; readonly inView: QuickLookPagesView }>();
+  const [viewOf, setViewOf] = useState<{ readonly id: string; readonly inView: QuickLookPagesView; readonly thumbnailsInView: QuickLookPageRange | undefined }>();
   const roomRef = useRef<HostNode>(null);
   const room = useViewSize(roomRef);
   const isPreview = useInPreview();
@@ -225,8 +228,10 @@ export const QuickLook: FC<QuickLookProps> = props => {
   const picture = shown?.result.picture;
   const shape = shown?.result.failure ? undefined : picture?.originalSize ?? shown?.item.thumbnail;
   const pages = shown?.result.failure ? undefined : shown?.pages;
-  const inViewOf = (id: string) => viewOf?.id === id ? viewOf.inView : FIRST_VIEW;
-  const pagesSizes = room && pages?.shape && pages.count !== undefined ? quickLookPagesSizes(look, room, pages.shape, pages.count, thumbnails !== undefined) : undefined;
+  const inViewOf = (id: string) => viewOf?.id === id ? viewOf : { inView: FIRST_VIEW, thumbnailsInView: undefined };
+  // One page needs none.
+  const hasThumbnails = pages?.count !== undefined && pages.count > 1 && onThumbnailsChange ? areThumbnailsShown : undefined;
+  const pagesSizes = room && pages?.shape && pages.count !== undefined ? quickLookPagesSizes(look, room, pages.shape, pages.count, hasThumbnails === true) : undefined;
   const pictureSizes = shown && room && quickLookSizes(look, room, shape, picture !== undefined);
   const sizes = pagesSizes ? { panel: pagesSizes.panel, picture: pagesSizes.page } : pictureSizes;
   // The reading that holds the picture on screen stays while the next one goes on.
@@ -238,7 +243,8 @@ export const QuickLook: FC<QuickLookProps> = props => {
         <QuickLookPagesReading
           key={read.id}
           item={read}
-          inView={inViewOf(read.id)}
+          inView={inViewOf(read.id).inView}
+          thumbnailsInView={areThumbnailsShown ? inViewOf(read.id).thumbnailsInView : undefined}
           onRead={pages => tell({ item: read, result: { picture: undefined, failure: pages.failure }, pages })}
         />
       ) : (
@@ -252,13 +258,16 @@ export const QuickLook: FC<QuickLookProps> = props => {
                 <QuickLookContent
                   shown={shown}
                   look={look}
-                  thumbnails={thumbnails}
+                  areThumbnailsShown={hasThumbnails}
                   size={sizes.picture}
                   height={pagesSizes?.height ?? 0}
-                  inView={inViewOf(shown.item.id)}
+                  inView={inViewOf(shown.item.id).inView}
+                  thumbnailsInView={inViewOf(shown.item.id).thumbnailsInView}
                   isSlow={isSlow}
                   testID={testID}
-                  onLook={inView => setViewOf({ id: shown.item.id, inView })}
+                  onLook={inView => setViewOf(was => ({ id: shown.item.id, inView, thumbnailsInView: was?.id === shown.item.id ? was.thumbnailsInView : undefined }))}
+                  onThumbnailsLook={thumbnailsInView => setViewOf(was => ({ id: shown.item.id, inView: was?.id === shown.item.id ? was.inView : FIRST_VIEW, thumbnailsInView }))}
+                  onThumbnailsChange={areShown => onThumbnailsChange?.(areShown)}
                   onClose={close}
                 />
               </OnMaterial.Provider>

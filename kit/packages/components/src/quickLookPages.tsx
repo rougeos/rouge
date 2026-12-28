@@ -2,10 +2,11 @@
 // place of the first one's shape, since the size of a page is known only once it is read: a page of
 // another shape is fitted in it, and nothing moves as pages come. Only the pages near the view are
 // mounted: the content's height stands for the others, so the scroll bar is right from the start.
+import { NextPage, PreviousPage, useCommandHandler } from "@rouge-kit/commands";
 import { t, Tr } from "@rouge-kit/intl";
-import { Image } from "@rouge-kit/react";
+import { Image, native, type HostNode } from "@rouge-kit/react";
 import { tiwi } from "@rouge-kit/style";
-import { useEffect, useState, type FC } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type FC, type RefObject } from "react";
 import { Column } from "./column.tsx";
 import { PAGE_GAP, type Size } from "./quickLookSize.ts";
 import type { QuickLookPageFailure, QuickLookPageRange, QuickLookPagesController } from "./useQuickLookPages.ts";
@@ -16,7 +17,7 @@ import type { QuickLookPageFailure, QuickLookPageRange, QuickLookPagesController
 
 /** What is in view. */
 export interface QuickLookPagesView extends QuickLookPageRange {
-  /** The page that the middle of the view is on: the one the title bar names. */
+  /** The page the title bar names: the one most in view. */
   readonly page: number;
 }
 
@@ -37,10 +38,20 @@ const SLOW_MS = 500;
 //
 
 /** What is in view of `count` pages, each in `place` points of the column with the gap after it, at
- *  `y` points from the start in a view `height` tall. */
+ *  `y` points from the start in a view `height` tall. Of pages as much in view as each other the first
+ *  is named, but at the column's end the last, so that each one can be. */
 export function pagesInView(y: number, height: number, place: number, count: number): QuickLookPagesView {
-  const at = (point: number) => Math.min(count, Math.max(1, Math.floor((point - PAGE_GAP) / place) + 1));
-  return { first: at(y), last: at(y + height), page: at(y + height / 2) };
+  const at = (point: number) => Math.min(count, Math.max(1, Math.floor(point / place) + 1));
+  const [first, last] = [at(y), at(y + height)];
+  const seen = (page: number) => Math.min(y + height, page * place - PAGE_GAP) - Math.max(y, (page - 1) * place);
+  let page = first;
+  for (let each = first + 1; each <= last; each++) {
+    if (seen(each) >= seen(page) + 1) {
+      page = each;
+    }
+  }
+  const isAtEnd = y > 0 && y + height >= count * place - PAGE_GAP - 1;
+  return { first, last, page: isAtEnd ? count : page };
 }
 
 //
@@ -54,6 +65,8 @@ interface QuickLookPagesProps {
   readonly size: Size;
   readonly height: number;
   readonly inView: QuickLookPagesView;
+  /** The column: a page chosen elsewhere scrolls it. */
+  readonly columnRef: RefObject<HostNode | null>;
   readonly testID: string | undefined;
   readonly onLook: (inView: QuickLookPagesView) => void;
 }
@@ -105,11 +118,12 @@ const Reason = tiwi.text`
 //
 
 export const QuickLookPages: FC<QuickLookPagesProps> = props => {
-  const { name, pages, size, height, inView, testID, onLook } = props;
+  const { name, pages, size, height, inView, columnRef, testID, onLook } = props;
   const count = pages.count ?? 0;
   const place = size.height + PAGE_GAP;
   const box = { w: size.width, h: size.height };
   const [slowPage, setSlowPage] = useState<number>();
+  const at = useRef({ y: 0, place });
   const waitedFor = pages.pages.has(inView.page) ? undefined : inView.page;
 
   useEffect(() => {
@@ -118,14 +132,32 @@ export const QuickLookPages: FC<QuickLookPagesProps> = props => {
     return () => clearTimeout(timer);
   }, [waitedFor]);
 
-  // What the view holds follows from the sizes too: the first time, and when the window changes.
   const look = (y: number) => {
+    at.current = { y, place };
     const next = pagesInView(y, height, place, count);
     if (next.first !== inView.first || next.last !== inView.last || next.page !== inView.page) {
       onLook(next);
     }
   };
-  useEffect(() => look((inView.first - 1) * place), [height, place, count]);
+  // What the view holds follows from the sizes too: the first time, and when the pages are drawn at
+  // another size, for the window's or for the thumbnails beside them. The place in the page is kept.
+  useLayoutEffect(() => {
+    const was = at.current;
+    const y = Math.max(0, Math.min(was.y / was.place * place, count * place - PAGE_GAP - height));
+    if (was.place !== place && columnRef.current) {
+      native.show(columnRef.current, { offset: y });
+    }
+    look(y);
+  }, [height, place, count]);
+
+  const turnTo = (page: number) => {
+    if (columnRef.current) {
+      native.scrollTo(columnRef.current, 0, (Math.min(count, Math.max(1, page)) - 1) * place);
+    }
+  };
+  // To the start of a page: of this one first, going back from the middle of it.
+  useCommandHandler(PreviousPage, () => turnTo(Math.ceil((at.current.y - 1) / place)));
+  useCommandHandler(NextPage, () => turnTo(Math.floor((at.current.y + 1) / place) + 2));
 
   const mounted: number[] = [];
   for (let page = Math.max(1, inView.first - MOUNTED_AROUND); page <= Math.min(count, inView.last + MOUNTED_AROUND); page++) {
@@ -134,13 +166,13 @@ export const QuickLookPages: FC<QuickLookPagesProps> = props => {
   return (
     // The start is asked for: the core keeps a scroll area's place by its `testID`, so without it the
     // next PDF would show from where this one was left.
-    <Scroller role="group" aria-label={t`Pages`} initialScroll="start" testID={testID && `${testID}-pages`} onScroll={({ y }) => look(y)}>
-      <All role="none" style={{ h: count * place + PAGE_GAP }}>
+    <Scroller ref={columnRef} role="group" aria-label={t`Pages`} initialScroll="start" testID={testID && `${testID}-pages`} onScroll={({ y }) => look(y)}>
+      <All role="none" style={{ h: count * place - PAGE_GAP }}>
         {mounted.map(page => {
           const read = pages.pages.get(page);
           const label = t.string`${name}, page ${page} of ${count}`;
           return (
-            <Place key={page} role="none" style={{ abs: [0, PAGE_GAP + (page - 1) * place] }}>
+            <Place key={page} role="none" style={{ abs: [0, (page - 1) * place] }}>
               {read?.kind === "picture" ? (
                 <Picture source={{ pixels: read.pixels }} fit="contain" label={label} style={box} testID={testID && `${testID}-page-${page}`} />
               ) : (

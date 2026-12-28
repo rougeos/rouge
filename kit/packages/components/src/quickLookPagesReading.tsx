@@ -12,6 +12,8 @@ import { useQuickLookPages, type QuickLookPageRange, type QuickLookPagesControll
 interface QuickLookPagesReadingProps {
   readonly item: QuickLookItem;
   readonly inView: QuickLookPageRange;
+  /** Of the thumbnails, while they show. */
+  readonly thumbnailsInView: QuickLookPageRange | undefined;
   /** The first page is there, or why there is none; then each time the pages change. */
   readonly onRead: (pages: QuickLookPagesController) => void;
 }
@@ -21,8 +23,8 @@ interface QuickLookPagesReadingProps {
 //
 
 export const QuickLookPagesReading: FC<QuickLookPagesReadingProps> = props => {
-  const { item, inView, onRead } = props;
-  const pages = useQuickLookPages(item, inView);
+  const { item, inView, thumbnailsInView, onRead } = props;
+  const pages = useQuickLookPages(item, inView, thumbnailsInView);
 
   // Before the frame, as a picture is told.
   useLayoutEffect(() => {

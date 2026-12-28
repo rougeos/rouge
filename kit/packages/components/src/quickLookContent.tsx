@@ -1,17 +1,20 @@
 // What a Quick Look panel draws of the item it shows (quickLook.tsx): a title bar with the close
 // control, the name and the picture's size, and under it the picture, or the kind's icon and why
-// there is none.
-import { fileText, image } from "@rouge-kit/icons";
+// there is none. A PDF's thumbnails stand beside that, as a window's sidebar does.
+import { fileText, image, sidebar } from "@rouge-kit/icons";
 import { select, t, Tr } from "@rouge-kit/intl";
-import { Image } from "@rouge-kit/react";
+import { Image, native, type HostNode } from "@rouge-kit/react";
 import { tiwi } from "@rouge-kit/style";
-import { useState, type FC, type ReactNode } from "react";
+import { useRef, useState, type FC } from "react";
 import { Column } from "./column.tsx";
 import { Icon } from "./icon.tsx";
+import { Pressable } from "./pressable.tsx";
 import type { QuickLookShown } from "./quickLook.tsx";
 import { QuickLookPages, type QuickLookPagesView } from "./quickLookPages.tsx";
-import { BAR_HEIGHT, type QuickLookLook, type Size } from "./quickLookSize.ts";
+import { BAR_HEIGHT, PAGE_GAP, type QuickLookLook, type Size } from "./quickLookSize.ts";
+import { QuickLookThumbnails } from "./quickLookThumbnails.tsx";
 import { Row } from "./row.tsx";
+import type { QuickLookPageRange } from "./useQuickLookPages.ts";
 import { WindowControl } from "./windowControl.tsx";
 import { WindowTitle } from "./windowTitle.tsx";
 
@@ -22,17 +25,20 @@ import { WindowTitle } from "./windowTitle.tsx";
 interface QuickLookContentProps {
   readonly shown: QuickLookShown;
   readonly look: QuickLookLook;
-  /** Beside a PDF's pages, for the round's comparison alone (T102). */
-  readonly thumbnails: ReactNode;
+  /** The thumbnails of a PDF's pages: `undefined` where they are not offered. */
+  readonly areThumbnailsShown: boolean | undefined;
   /** The picture's, or the place of a PDF's page, in points. */
   readonly size: Size;
   /** How much of a PDF's pages is seen at once. */
   readonly height: number;
   readonly inView: QuickLookPagesView;
+  readonly thumbnailsInView: QuickLookPageRange | undefined;
   /** The picture waited for, this item's or the next one's, is taking long. */
   readonly isSlow: boolean;
   readonly testID: string | undefined;
   readonly onLook: (inView: QuickLookPagesView) => void;
+  readonly onThumbnailsLook: (inView: QuickLookPageRange) => void;
+  readonly onThumbnailsChange: (areShown: boolean) => void;
   readonly onClose: () => void;
 }
 
@@ -54,9 +60,34 @@ const Start = tiwi(Column)`
   shrink-100
 `;
 
-const Light = tiwi(Row)`
+const Controls = tiwi(Row)`
   self-start
+  items-center
+  gap-2
+`;
+
+const Light = tiwi(Row)`
   -mx-1
+`;
+
+// As a bare icon button, but it never takes the focus from the caller's list.
+const Toggle = tiwi(Pressable)`
+  flex
+  items-center
+  justify-center
+  shrink-0
+  size-6
+  rounded-[9px]
+  corner-continuous
+  text-primary
+  active:bg-fill-3
+
+  ${{
+    on: `
+      bg-fill-4
+      active:bg-fill-5
+    `,
+  }}
 `;
 
 const Spacer = tiwi.view`
@@ -96,10 +127,16 @@ const Balance = tiwi(Detail)`
   opacity-0
 `;
 
+const Body = tiwi(Row)`
+  flex-1
+  min-h-0
+  items-stretch
+`;
+
 const Stage = tiwi(Column)`
   relative
   flex-1
-  min-h-0
+  min-w-0
   items-center
   justify-center
   gap-3
@@ -118,23 +155,13 @@ const Stage = tiwi(Column)`
         bg-window-content
       `,
     },
+    // The thumbnails end at it.
+    beside: "ms-0",
   }}
 `;
 
 const Picture = tiwi(Image)`
   shrink-0
-`;
-
-const Pages = tiwi(Row)`
-  w-full
-  flex-1
-  min-h-0
-`;
-
-const Beside = tiwi(Column)`
-  h-full
-  flex-1
-  min-w-0
 `;
 
 const Reason = tiwi.text`
@@ -147,25 +174,38 @@ const Reason = tiwi.text`
 //
 
 export const QuickLookContent: FC<QuickLookContentProps> = props => {
-  const { shown, look, thumbnails, size, height, inView, isSlow, testID, onLook, onClose } = props;
+  const { shown, look, areThumbnailsShown, size, height, inView, thumbnailsInView, isSlow, testID, onLook, onThumbnailsLook, onThumbnailsChange, onClose } = props;
   const { name, kind, thumbnail } = shown.item;
   const { picture, failure } = shown.result;
   const { pages } = shown;
   const [isOver, setIsOver] = useState(false);
+  const columnRef = useRef<HostNode>(null);
   const detail = isSlow ? <Tr>Loading…</Tr>
     : picture ? <Tr>{picture.originalSize.width} × {picture.originalSize.height}</Tr>
     : pages?.count !== undefined && !failure ? <Tr>Page {inView.page} of {pages.count}</Tr>
     : undefined;
   const box = { w: size.width, h: size.height };
+  const showPage = (page: number) => {
+    if (columnRef.current) {
+      native.scrollTo(columnRef.current, 0, (page - 1) * (size.height + PAGE_GAP));
+    }
+  };
 
   return (
     <>
       <Header style={{ h: BAR_HEIGHT }} role="none">
         <Start role="none">
           <Balance $look={look} role="none">{detail}</Balance>
-          <Light role="none" onHoverChange={setIsOver}>
-            <WindowControl kind="close" label={t`Close Quick Look`} hasGlyph={isOver} testID={testID && `${testID}-close`} onPress={onClose} />
-          </Light>
+          <Controls role="none">
+            <Light role="none" onHoverChange={setIsOver}>
+              <WindowControl kind="close" label={t`Close Quick Look`} hasGlyph={isOver} testID={testID && `${testID}-close`} onPress={onClose} />
+            </Light>
+            {areThumbnailsShown === undefined ? undefined : (
+              <Toggle label={t`Thumbnails`} $on={areThumbnailsShown} isPressed={areThumbnailsShown} isFocusable={false} testID={testID && `${testID}-thumbnails-button`} onPress={() => onThumbnailsChange(!areThumbnailsShown)}>
+                <Icon icon={sidebar} size={14} stroke={1.75} />
+              </Toggle>
+            )}
+          </Controls>
         </Start>
         <Spacer role="none" />
         <Name role="none" testID={testID && `${testID}-name`}>
@@ -176,38 +216,47 @@ export const QuickLookContent: FC<QuickLookContentProps> = props => {
           {detail && <Detail $look={look} testID={testID && `${testID}-${isSlow ? "loading" : "size"}`}>{detail}</Detail>}
         </End>
       </Header>
-      <Stage $look={look} role="none">
-        {failure ? (
-          <>
-            <Icon icon={kind.startsWith("image/") ? image : fileText} size={64} stroke={1} />
-            <Reason testID={testID && `${testID}-failure`}>
-              {pages ? t`${select(failure, {
-                unsupported: "There is no preview for this file.",
-                corrupt: "This PDF is damaged.",
-                tooLarge: "This PDF is too large to preview.",
-                locked: "This PDF needs a password.",
-                other: "This file can’t be read.",
-              })}` : t`${select(failure, {
-                unsupported: "There is no preview for this file.",
-                corrupt: "This picture is damaged.",
-                tooLarge: "This picture is too large to preview.",
-                other: "This file can’t be read.",
-              })}`}
-            </Reason>
-          </>
-        ) : pages ? (
-          <Pages key={shown.item.id} role="none">
-            {thumbnails}
-            <Beside role="none">
-              <QuickLookPages name={name} pages={pages} size={size} height={height} inView={inView} testID={testID} onLook={onLook} />
-            </Beside>
-          </Pages>
-        ) : picture ? (
-          <Picture source={{ pixels: picture.pixels }} fit="cover" label={name} style={box} testID={testID && `${testID}-picture`} />
-        ) : thumbnail ? (
-          <Picture source={{ pixels: thumbnail }} fit="cover" isDecorative style={box} testID={testID && `${testID}-picture`} />
+      <Body role="none">
+        {areThumbnailsShown && pages ? (
+          <QuickLookThumbnails
+            key={shown.item.id}
+            pages={pages}
+            page={inView.page}
+            inView={thumbnailsInView}
+            height={height}
+            testID={testID}
+            onLook={onThumbnailsLook}
+            onChoose={showPage}
+          />
         ) : undefined}
-      </Stage>
+        <Stage $look={look} $beside={areThumbnailsShown && pages !== undefined} role="none">
+          {failure ? (
+            <>
+              <Icon icon={kind.startsWith("image/") ? image : fileText} size={64} stroke={1} />
+              <Reason testID={testID && `${testID}-failure`}>
+                {pages ? t`${select(failure, {
+                  unsupported: "There is no preview for this file.",
+                  corrupt: "This PDF is damaged.",
+                  tooLarge: "This PDF is too large to preview.",
+                  locked: "This PDF needs a password.",
+                  other: "This file can’t be read.",
+                })}` : t`${select(failure, {
+                  unsupported: "There is no preview for this file.",
+                  corrupt: "This picture is damaged.",
+                  tooLarge: "This picture is too large to preview.",
+                  other: "This file can’t be read.",
+                })}`}
+              </Reason>
+            </>
+          ) : pages ? (
+            <QuickLookPages key={shown.item.id} name={name} pages={pages} size={size} height={height} inView={inView} columnRef={columnRef} testID={testID} onLook={onLook} />
+          ) : picture ? (
+            <Picture source={{ pixels: picture.pixels }} fit="cover" label={name} style={box} testID={testID && `${testID}-picture`} />
+          ) : thumbnail ? (
+            <Picture source={{ pixels: thumbnail }} fit="cover" isDecorative style={box} testID={testID && `${testID}-picture`} />
+          ) : undefined}
+        </Stage>
+      </Body>
     </>
   );
 };

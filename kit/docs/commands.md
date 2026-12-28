@@ -103,7 +103,7 @@ The names, in one place:
 | `command(id, {title, input?})` | `command.ts` | A declaration. The id is lower case and dotted, at least two parts, each starting lower case and holding only letters and digits, camelCase inside a part (`file.newFolder`; D220, "Ids" below). The type checker refuses another spelling, and `command()` throws when the module loads, with the right spelling in its message; an empty title throws too. |
 | `input<T>()` | `command.ts` | Types a command's input; nothing at run time. |
 | `defineShortcuts(commands, table, alternates?)` | `shortcuts.ts` | The keymap. The table is a full record of the ids (the types require every command), the alternates, optional, a partial one. A command with an input must have `"none"` in both. It throws on a key given to a command with an input, on a duplicate or unknown id, a missing entry, a stroke it cannot read. |
-| `STANDARD_COMMANDS`, `STANDARD_SHORTCUTS`, `STANDARD_ALTERNATES` | `standard.ts` | Undo, Redo, Cut, Copy, Paste, Select All, Back, Forward, Settings, Hide, Quit, Close Window, Minimize, Zoom, with the platforms' keys; spread into an app's table. Back and Forward are the mouse's buttons too ("The mouse's back and forward buttons"). Also Quick Look (`ShowQuickLook`, Space), which an app with a list of files handles in the list's scope, and its dismissal (`CloseQuickLook`, Escape), which the `QuickLook` component handles itself. |
+| `STANDARD_COMMANDS`, `STANDARD_SHORTCUTS`, `STANDARD_ALTERNATES` | `standard.ts` | Undo, Redo, Cut, Copy, Paste, Select All, Back, Forward, Settings, Hide, Quit, Close Window, Minimize, Zoom, with the platforms' keys; spread into an app's table. Back and Forward are the mouse's buttons too ("The mouse's back and forward buttons"). Also Quick Look (`ShowQuickLook`, Space), which an app with a list of files handles in the list's scope, and its dismissal (`CloseQuickLook`, Escape), and Previous Page and Next Page (`PreviousPage`, `NextPage`, Page Up and Page Down), which the `QuickLook` component handles itself: a window that shows one needs the three in its table. |
 | `useCommandRegistry(keymap, menus?)` | `hooks.ts` | The window's registry, made once. |
 | `CommandWindow` | `commandWindow.tsx` | Puts the registry in context, sends it the window's keys while `isActive`, and publishes it to the core. |
 | `CommandScope` | `commandScope.tsx` | A scope; `isDisabled` takes it and what is under it out of play, `isModal` makes it the only part of the window that commands reach, `isFocusScope` makes it a panel that keys and the menu bar reach only while it is current ("Focus scopes"). |
@@ -303,6 +303,8 @@ How a key reaches the registry:
      Space, give it to type-select while a name is being typed (within a second of its last
      letter), and otherwise hand it on to the window with `passKey`, where it reaches the commands
      (Quick Look). A focused element of an app's own that should let Space through does the same.
+   - **Page Up and Page Down** in a list or a table go to the window's commands first, and scroll the
+     list when none ran: `passKey` returns whether one did. So a PDF shown over a list turns its pages.
 3. What no element used is the window's `key` event. `CommandWindow` gives it to the registry:
    every binding whose stroke matches and whose command has a handler is collected; one is run and
    the key is consumed; more than one is a `key-conflict` error and nothing runs; none, and the key

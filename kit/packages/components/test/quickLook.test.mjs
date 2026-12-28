@@ -31,7 +31,7 @@ await build({
       export { quickLookPagesSizes } from "./src/quickLookSize.ts";
       export { readWith } from "../pictures/src/readPicture.ts";
       export { fake, Fakes, useViewSize } from "@rouge-kit/react";
-      export { CloseQuickLook, CommandPlaceContext, CommandRegistry, defineShortcuts } from "@rouge-kit/commands";`,
+      export { CloseQuickLook, CommandPlaceContext, CommandRegistry, defineShortcuts, NextPage, PreviousPage } from "@rouge-kit/commands";`,
     resolveDir: pkg,
     loader: "ts",
   },
@@ -49,7 +49,7 @@ await build({
 });
 const m = await import(pathToFileURL(join(dir, "quickLook.mjs")).href);
 
-const KEYMAP = m.defineShortcuts([m.CloseQuickLook], { "file.closeQuickLook": "Escape" });
+const KEYMAP = m.defineShortcuts([m.CloseQuickLook, m.PreviousPage, m.NextPage], { "file.closeQuickLook": "Escape", "go.previousPage": "PageUp", "go.nextPage": "PageDown" });
 // Decoded pixels are only named by the panel: any object stands for them here.
 const THUMBNAIL = { width: 1, height: 1 };
 const ROOM = { width: 900, height: 600 };
@@ -116,11 +116,13 @@ function files() {
  *  read with `read`, or with the system's own reader for `null`. */
 function shown(item, read = reader().read) {
   const said = [];
+  let areThumbnailsShown = false;
   const registry = new m.CommandRegistry({ keymap: KEYMAP, onError: (e) => { throw new Error(e.message); } });
   // No host lays the panel out here: the room it has is given.
-  const fakes = [m.fake(m.useViewSize, () => ROOM), ...(read ? [m.fake(m.useQuickLookPicture, (it) => m.usePictureReadBy(it, read)), m.fake(m.useQuickLookPages, (it, inView) => m.usePagesReadBy(it, inView, read))] : [])];
+  const fakes = [m.fake(m.useViewSize, () => ROOM), ...(read ? [m.fake(m.useQuickLookPicture, (it) => m.usePictureReadBy(it, read)), m.fake(m.useQuickLookPages, (it, inView, small) => m.usePagesReadBy(it, inView, small, read))] : [])];
   const tree = (it) => h(m.CommandPlaceContext.Provider, { value: { registry, scope: registry.root } }, h(m.Fakes, { fakes }, it && h(m.QuickLook, {
     item: it, testID: "ql", onStep: (by) => said.push(by), onOpen: () => said.push(`open ${it.id}`), onClose: () => said.push("close"),
+    areThumbnailsShown, onThumbnailsChange: (areShown) => { areThumbnailsShown = areShown; said.push(areShown ? "thumbnails" : "no thumbnails"); },
   })));
   let r;
   act(() => { r = create(tree(item)); });
@@ -693,10 +695,10 @@ test("a PDF: the last item stays until its first page is there, then its pages a
   // `abs` is the core's name (crates/core/src/style.rs): one it does not know is ignored without a
   // word, and the pages then lie on one another.
   const tops = [1, 2, 3].map((n) => p.placeOf(`page-${n}`));
-  const { page } = m.quickLookPagesSizes("flush", ROOM, LETTER, 12);
-  assert.deepEqual(tops, [12, 24 + page.height, 36 + 2 * page.height]);
-  // The view is moved to the middle of the third page.
-  act(() => p.part("pages").props.onScroll({ x: 0, y: 2 * (page.height + 12) }));
+  const { page } = m.quickLookPagesSizes("flush", ROOM, LETTER, 12, false);
+  assert.deepEqual(tops, [0, 8 + page.height, 16 + 2 * page.height]);
+  // The view is moved to the third page.
+  act(() => p.part("pages").props.onScroll({ x: 0, y: 2 * (page.height + 8) }));
   await read();
   assert.match(p.text("size"), /^Page 3 of 12$/);
   assert.ok(p.has("page-3"));
@@ -716,6 +718,31 @@ test("a PDF: the last item stays until its first page is there, then its pages a
   assert.ok(p.has("page-1"));
   assert.equal(p.part("pages").props.initialScroll, "start");
   p.unmount();
+});
+
+test("a PDF's thumbnails: a button that says it to the caller, the page in view marked, and none for a file without pages", async () => {
+  const f = files();
+  const pages = pagesReader();
+  const pdf = f.item("report", { name: "Report.pdf", kind: "application/pdf", thumbnail: undefined });
+  const p = shown(pdf, (request) => pages(request));
+  await f.asked[0].opens("PDF", { isLong: true });
+  await read();
+  assert.ok(!p.has("thumbnails"));
+  assert.equal(p.part("thumbnails-button").props.focusable, false);
+  act(() => p.part("thumbnails-button").props.onPress());
+  assert.deepEqual(p.said, ["thumbnails"]);
+  p.show(pdf);
+  await read();
+  assert.ok(p.has("thumbnails"));
+  assert.equal(p.part("thumbnail-1").props["aria-selected"], true);
+  const { page } = m.quickLookPagesSizes("flush", ROOM, LETTER, 12, true);
+  act(() => p.part("pages").props.onScroll({ x: 0, y: 2 * (page.height + 8) }));
+  assert.deepEqual([1, 3].map((n) => p.part(`thumbnail-${n}`).props["aria-selected"]), [false, true]);
+  p.show(f.item("locked", { kind: "application/pdf", thumbnail: undefined }));
+  p.unmount();
+  const picture = shown(f.item("a"));
+  assert.ok(!picture.has("thumbnails-button"));
+  picture.unmount();
 });
 
 test("a PDF that needs a password, and a page that is damaged", async () => {
@@ -745,15 +772,19 @@ test("a PDF that needs a password, and a page that is damaged", async () => {
 });
 
 test("the pages: which are in view, and the panel's size", () => {
-  // Places of 112 points after a gap of 12, in a view of 200.
-  const at = (y, count = 12) => Object.values(m.pagesInView(y, 200, 112, count));
+  // Pages of 104 points with a gap of 8 after each, in a view of 200.
+  const at = (y, count = 12, height = 200) => Object.values(m.pagesInView(y, height, 112, count));
   assert.deepEqual(at(0), [1, 2, 1]);
-  assert.deepEqual(at(112), [1, 3, 2]);
-  assert.deepEqual(at(130), [2, 3, 2]);
+  assert.deepEqual(at(112), [2, 3, 2]);
+  assert.deepEqual(at(130), [2, 3, 3], "the one most in view");
+  assert.deepEqual(at(0, 3, 230), [1, 3, 1], "two whole ones: the first");
+  assert.deepEqual(at(98, 3, 230), [1, 3, 3], "and at the end the last");
   assert.deepEqual(at(5000), [12, 12, 12], "past the end, as a scroll that springs back");
   assert.deepEqual(at(-40), [1, 2, 1]);
   const large = { width: 1200, height: 900 };
-  assert.deepEqual(m.quickLookPagesSizes("flush", large, LETTER, 12), { page: { width: 520, height: 673 }, height: 862, panel: { width: 544, height: 900 } });
-  assert.deepEqual(m.quickLookPagesSizes("inset", large, LETTER, 1), { page: { width: 520, height: 673 }, height: 697, panel: { width: 560, height: 743 } }, "one page: no taller than it");
-  assert.deepEqual(m.quickLookPagesSizes("flush", { width: 300, height: 328 }, LETTER, 12).panel, { width: 300, height: 328 });
+  assert.deepEqual(m.quickLookPagesSizes("flush", large, LETTER, 12, false), { page: { width: 520, height: 673 }, height: 862, panel: { width: 520, height: 900 } });
+  assert.deepEqual(m.quickLookPagesSizes("flush", large, LETTER, 12, true).panel, { width: 624, height: 900 });
+  assert.deepEqual(m.quickLookPagesSizes("inset", large, LETTER, 12, true).panel, { width: 632, height: 900 });
+  assert.deepEqual(m.quickLookPagesSizes("inset", large, LETTER, 1, false), { page: { width: 520, height: 673 }, height: 673, panel: { width: 536, height: 719 } }, "one page: no taller than it");
+  assert.deepEqual(m.quickLookPagesSizes("flush", { width: 300, height: 328 }, LETTER, 12, false).panel, { width: 300, height: 328 });
 });

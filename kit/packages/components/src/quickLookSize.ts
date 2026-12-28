@@ -41,11 +41,15 @@ export const LARGEST_PICTURE: Size = { width: 520, height: 400 };
  *  text can be read; the column scrolls. */
 export const LARGEST_PAGE: Size = { width: 520, height: 1040 };
 
-/** Around the pages and between them. */
-export const PAGE_GAP = 12;
+/** Between two pages. Around them there is none but what the panel has around its content (the owner,
+ *  2026-12-28: "We don't space around the PDF more than the panel itself already provides"). */
+export const PAGE_GAP = 8;
 
-/** The thumbnails of a PDF's pages beside the column: a drawing of the design round (T102). */
-export const THUMBNAILS_WIDTH = 116;
+/** The thumbnails of a PDF's pages, beside the pages as a window's sidebar is. */
+export const THUMBNAILS_WIDTH = 104;
+
+/** The largest a thumbnail is drawn: also what it is decoded for. */
+export const LARGEST_THUMBNAIL: Size = { width: 72, height: 96 };
 
 /** The narrowest panel: room for the close control and a name. */
 const SMALLEST_WIDTH = 260;
@@ -82,13 +86,19 @@ export function quickLookSizes(look: QuickLookLook, room: Size, shape: Size | un
   };
 }
 
+/** `shape` fitted in a thumbnail's largest size. */
+export function thumbnailSize(shape: Size): Size {
+  const scale = Math.min(LARGEST_THUMBNAIL.width / shape.width, LARGEST_THUMBNAIL.height / shape.height);
+  return { width: Math.max(1, Math.round(shape.width * scale)), height: Math.max(1, Math.round(shape.height * scale)) };
+}
+
 /** The sizes for a PDF of `count` pages, the first one of `shape`, in `room`: the panel is as tall as
- *  the pages, or as the room where they do not fit. */
-export function quickLookPagesSizes(look: QuickLookLook, room: Size, shape: Size, count: number, hasThumbnails = false): QuickLookPagesSizes {
-  const beside = 2 * PAGE_GAP + (look === "inset" ? 2 * INSET : 0) + (hasThumbnails ? THUMBNAILS_WIDTH : 0);
+ *  the pages, or as the room where they do not fit. It is wider by the thumbnails, where they show. */
+export function quickLookPagesSizes(look: QuickLookLook, room: Size, shape: Size, count: number, hasThumbnails: boolean): QuickLookPagesSizes {
+  const beside = (look === "inset" ? 2 * INSET : 0) + (hasThumbnails ? THUMBNAILS_WIDTH - (look === "inset" ? INSET : 0) : 0);
   const above = BAR_HEIGHT + (look === "inset" ? INSET : 0);
   const scale = Math.min(Math.max(1, Math.min(LARGEST_PAGE.width, room.width - beside)) / shape.width, LARGEST_PAGE.height / shape.height);
   const page = { width: Math.max(1, Math.round(shape.width * scale)), height: Math.max(1, Math.round(shape.height * scale)) };
-  const height = Math.max(1, Math.min(room.height - above, count * (page.height + PAGE_GAP) + PAGE_GAP));
+  const height = Math.max(1, Math.min(room.height - above, count * (page.height + PAGE_GAP) - PAGE_GAP));
   return { page, height, panel: { width: Math.max(Math.min(SMALLEST_WIDTH, room.width), page.width + beside), height: height + above } };
 }
