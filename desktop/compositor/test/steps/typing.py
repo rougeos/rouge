@@ -342,18 +342,22 @@ def step(hc, renderer, target, work):
         hc.stop(comp, log)
 
     # The key that locks waits its turn too, and what is typed after it is the password.
-    with hc.lock_with(renderer, target, rt, "wayland-typing-lock", "right", {"ROUGE_COMPOSITOR_TEST_TEXT_INPUT": "1"}) as c:
-        ready = hc.wait_for(c.can_lock, 5) and hc.wait_for(lambda: c.win("kfocus") == "kfocus main", 5)
+    with hc.lock_with(renderer, target, rt, "wayland-typing-lock", "right") as c:
+        hc.told_to(c.ctl, {"cmd": "test_typing", "added": True})
+        w = hc.Probe(target, dict(c.cenv, PROBE_MAPS=cenv["PROBE_MAPS"]))
+        w("toplevel 300 200 3355aa")
+        ready = hc.wait_for(c.can_lock, 5) and hc.wait_for(lambda: w("kfocus") == "kfocus main", 5)
         assert ready, "the window has no keyboard, or the screen can't be locked"
-        c.win("t new 1")
+        w("t new 1")
         hc.told_to(c.ctl, {"cmd": "test_typing", "on": True, "how": {"answers_after": 240}})
-        c.win("t 0 enable commit")
-        heard(c.win)
+        w("t 0 enable commit")
+        heard(w)
         t = time.monotonic()
         c.type("a" * 20)
         hc.press(c.ctl, hc.KEYS["q"], held=(hc.CONTROL, hc.SUPER))
         c.type("xyz")
         is_locked = hc.wait_for(lambda: c.stage() != "open", 8, 0.005)
-        took, r = time.monotonic() - t, heard(c.win)
+        took, r = time.monotonic() - t, heard(w)
         say(is_locked and took < 0.7 and wrote(r).lower() == "a" * 20 and r[-1] == "gone" and c.shows((3, None)),
             f"with twenty letters before the key that locks and three behind it, the app has the twenty and the password three: after {took * 1000:.0f} ms, {r}, {c.seen()}")
+        w.close()
