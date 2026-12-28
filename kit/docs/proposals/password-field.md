@@ -109,12 +109,24 @@ ordinary memory: it is wiped, but not locked, so once swap on the disk is on (D1
 
 ## 4. The new recovery key
 
-**Recommended: it goes through JavaScript, closed in an object.** `newRecoveryKey` answers with a `RecoveryKey` that
-prints and saves as nothing, and only `<RecoveryKeyText of={key}>` opens it.
+**The native part reads the answer and keeps the key; the app has a `RecoveryKey` with a number in it** (T1984,
+2026-12-28). `<RecoveryKeyText of={key}>` draws it, from the native part's own store.
 
-- **Why not as strictly as a password:** it comes once, not at every key, and it has to be drawn and read aloud.
-- **What it costs:** the key stays in Settings' memory after its page has closed, until that memory is used again.
-- **No Copy button,** as in the setup (T1817). **The connection stays open until `Confirm`,** or until the page is left.
+This section first recommended the other way, the key through JavaScript closed in an object: it comes once, not
+at every key, and it has to be drawn and read aloud. That was changed because the accounts service's own design
+has the key drawn by the system's part of the window and never in an app's state, and a text in JavaScript can
+neither be wiped nor counted: it stays in the program's memory until that memory is used again.
+
+- **Of the calls that make a key** (`NewRecoveryKey`, `Add`, `Protect`) the native part reads the answer to its
+  end, puts a number in the key's place and gives the app that. An answer that it cannot read so is not handed on.
+- **`Confirm` only once a frame with the key was drawn.** **No Copy button,** as in the setup (T1817). **The
+  connection stays open until `Confirm`,** or until the page is left.
+- **Wiped** by the offer's end (`Confirm`, leaving, a lapse, the signal), by the part that draws it leaving the
+  tree and by the app's code being loaded anew.
+- **What it cannot do:** a screen reader is told the key, letter by letter, over the accessibility bus, where
+  another program of the session can listen; a picture of the screen has it; the renderer's layout may leave
+  copies in memory that nothing wipes.
+- **macOS and tests:** the stand-in for the service sends the key to the app, as there is no service.
 
 ## 5. What the field does not protect from
 

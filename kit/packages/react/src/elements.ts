@@ -8,6 +8,7 @@ import type { Key, ReactNode, Ref } from "react";
 import type { DecodedImage } from "./decodedImage.ts";
 import type { DragEvent, DraggableSpec } from "./drag.ts";
 import type { Password } from "./password.ts";
+import type { RecoveryKey } from "./recoveryKey.ts";
 import type { HostNode } from "./reconciler.ts";
 import type { WindowProps } from "./window.tsx";
 
@@ -578,6 +579,9 @@ export interface ImageElementProps extends BaseProps {
 /** A text element. A text element inside another is a run of the same paragraph, not a box
  *  (docs/proposals/inline-text.md): it may carry text styles and handlers, and `slot`. */
 export interface TextProps extends BaseProps {
+  /** Draws this recovery key, which the app does not have, in the place of children (T1984). Use
+   *  `RecoveryKeyText`. */
+  recoveryKey?: RecoveryKey;
   /** The run's name for its place in a message: a translated arrangement of the paragraph gives
    *  this run its words by this name. */
   slot?: string;

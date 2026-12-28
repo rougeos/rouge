@@ -274,13 +274,25 @@ fn build_inner(h: &Host, id: NodeId, inh: &Inherited, env: Env, flow: Option<Cur
             paint::apply_text(e, &st, &inh2, dark)
         }
         Kind::Text | Kind::Raw => {
-            let t = p.text.clone().unwrap_or_default();
+            // A recovery key is drawn from the framework's own store, which the tree does not have
+            // (kit_core::recovery_keys), and is not selected, whatever its classes say.
+            let t = match p.recovery_key {
+                Some(key) => {
+                    st.select = None;
+                    kit_core::recovery_keys::build(key, h.slot).map_or_else(String::new, |k| k.as_str().to_owned())
+                }
+                None => p.text.clone().unwrap_or_default(),
+            };
             crate::script_fonts::prepare(&t);
             let mut e = text(t.clone()).font(paint::text_style(&ts));
             // An underlined text: the underline in its own colour, under all of it.
             if inh2.ul == Some(true) && !t.is_empty() {
                 let ink = inh2.color.as_ref().map(|c| c.resolve(dark)).unwrap_or(theme::text(dark));
                 e = e.spans(vec![rune::Span::new(0, t.len()).underline(color(ink))]);
+            }
+            if p.recovery_key.is_some() {
+                // A screen reader says it letter by letter, in its groups.
+                e = e.label(kit_core::recovery_keys::spelled(&t).to_string());
             }
             paint::apply_text(e, &st, &inh2, dark)
         }

@@ -35,6 +35,7 @@ export { useIsMotionReduced } from "./motionReduced.ts";
 export { addFieldListener } from "./focusedField.ts";
 export { usePassword } from "./password.ts";
 export type { Password, UsePasswordOptions } from "./password.ts";
+export type { RecoveryKey } from "./recoveryKey.ts";
 export type { FieldEdit, FocusedField } from "./focusedField.ts";
 export { SurfaceContext } from "./surfaces.ts";
 export { useViewSize } from "./viewSize.ts";

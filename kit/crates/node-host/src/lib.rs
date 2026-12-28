@@ -140,6 +140,8 @@ type EventFn = ThreadsafeFunction<String, (), String, Status, false>;
 /// JavaScript thread: register the event callback and wait (up to 10 s) for the window.
 #[napi]
 pub fn connect(env: Env, on_event: Function<String, ()>) -> Result<()> {
+    // The app's program may have been loaded anew: what an earlier one asked for is nobody's now.
+    kit_core::recovery_keys::forget_all();
     if here::connect(env.raw(), on_event.value().value) {
         backend().set_sink(Arc::new(|e: Event| here::deliver(e.encode())));
         return Ok(());

@@ -20,6 +20,7 @@ import { PictureScale, setDisplayScale } from "./displayScale.ts";
 import { setMotionReduced } from "./motionReduced.ts";
 import { setFocusedField, type FieldEdit } from "./focusedField.ts";
 import { hearPassword, leavePasswordField, setPasswordField, wirePassword, type Password, type PasswordField } from "./password.ts";
+import type { RecoveryKey } from "./recoveryKey.ts";
 import { elementOf, surfaceOf, type Surface } from "./surfaces.ts";
 import { cancelRelease, releaseSoon } from "./release.ts";
 import type { TNodeWire } from "./template.ts";
@@ -899,6 +900,7 @@ export function toWire(type: string, p: Props, share = false): Props {
     const c = p.children;
     w.text = Array.isArray(c) ? c.filter((x) => x != null && x !== false).join("") : c == null || c === false ? "" : String(c);
   }
+  if (type === "text" && p.recoveryKey) Object.assign(w, p.recoveryKey.wire());
   if (p.slot != null) w.slot = String(p.slot);
   if (type === "input") {
     if (p.placeholder != null) w.placeholder = String(p.placeholder);
@@ -1822,6 +1824,8 @@ export const hostConfig: any = {
     forget(node);
     if (node.type === "image") releaseBytes(bytesOf(node.props));
     if (node.passwordField) leavePasswordField(node.passwordField);
+    // What showed a recovery key has left the tree: the key is wiped.
+    if (node.type === "text") (node.props.recoveryKey as RecoveryKey | undefined)?.forget();
     // As a rule its batch has gone, and an app whose last window has closed sends no other (T811).
     if (!flushQueued) dropBytes();
   },
@@ -1986,6 +1990,8 @@ export function render(element: ReactNode) {
       },
       reloading() {
         this.hasRetried = false;
+        // A recovery key asked for by the code that is going is wiped.
+        loadHost().forgetRecoveryKey?.();
         return () => {
           if (this.down !== "no") retry(this);
         };

@@ -1118,9 +1118,15 @@ the same call or the service refuses the edit with `reason: "value"` and `field:
 
 `setPassword` and `removeOwn` are of one's own
 account too; `remove`, `setAdministrator`, `add` and `resetPassword` are an administrator's.
-`newRecoveryKey`, `add` and `protect` answer with a `RecoveryKeyOffer`, which counts from `confirm`; until the
-framework draws the key itself (T1984), Settings offers no button that ends in one. `unprotect` turns
-advanced protection off, and `setPassword` also takes the recovery key where the password was forgotten.
+`unprotect` turns advanced protection off, and `setPassword` also takes the recovery key where the password was
+forgotten.
+
+`newRecoveryKey`, `add` and `protect` answer with a `RecoveryKeyOffer`, which counts from `confirm`. Its
+`recoveryKey` is not a text: the app never has the key. `<RecoveryKeyText of={offer.recoveryKey} />` of
+`@rouge-kit/components` draws it. Until it has been on screen, `confirm` ends as `notShown`. It is wiped by
+`confirm`, by `leave`, when the offer lapses, when the part that draws it leaves the tree (a window that closes
+takes it along) and when the app's code is loaded anew. A screen reader is told it, a picture of the screen has
+it, and copies may stay in the renderer's memory until it is used again.
 
 For the app data switch, send the account and revision the person saw and the desired value.
 
