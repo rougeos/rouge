@@ -505,3 +505,4 @@ Most of the desktop's and the UI framework's decisions are D40 to D99 and D200 t
 | [D266](D266-one-menu-holds-restart-and-the-windows-close-first.md) | One menu at the bar's start holds Restart and Sign Out, and the windows close before a session ends | decided | 2026-12-28 |
 | [D267](D267-a-menu-that-turns-something-off-starts-with-a-switch.md) | A menu that turns something on or off starts with a switch | decided | 2026-12-28 |
 | [D268](D268-bluetooths-menu-connects-what-is-paired.md) | Bluetooth's menu connects what is paired, and pairing is only in Settings | decided | 2026-12-28 |
+| [D269](D269-the-first-dialogs-look.md) | The first dialog puts its warning before the switches and keeps each permission to one line | decided | 2026-12-28 |
