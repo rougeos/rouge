@@ -1,6 +1,7 @@
 // Checkbox: a slight depth, when checked only (T1870). The owner: "Could the 3d look be mostly when
 // checked? Keep the today look for unchecked?" So an unchecked box is today's in every look, and
-// only a checked or mixed one stands out. Drawn here only; the library's controls do not change
+// only a checked or mixed one stands out. Then: "Can we try lit when checked without a shadow?" So
+// the lit box is shown as it was and with its cast shadow gone. Drawn here only; the library's controls do not change
 // before the choice. Colors written out here get a token if they stay.
 import { useState, type FC, type ReactNode } from "react";
 import { entry } from "@rouge-kit/canvas";
@@ -20,8 +21,7 @@ import { usePressable } from "./usePressable.ts";
 // Types.
 //
 
-type Look = "today" | "raised" | "lit" | "keycap" | "edge";
-type Depth = Exclude<Look, "today">;
+type Look = "today" | "lit" | "flat";
 type Kind = "check" | "radio";
 type Value = "off" | "on" | "mixed";
 
@@ -31,10 +31,8 @@ type Value = "off" | "on" | "mixed";
 
 const LOOKS: readonly { readonly look: Look; readonly name: string; readonly note: string }[] = [
   { look: "today", name: "Today", note: "Flat, unchecked and checked." },
-  { look: "raised", name: "A · Raised when checked", note: "The toolbar buttons' short shadow under a checked box." },
-  { look: "lit", name: "B · Lit when checked", note: "That shadow, and light from above: the accent is a little lighter at the top, darker at the bottom." },
-  { look: "keycap", name: "D · Keycap when checked", note: "A crisp 1 pt lip along the bottom, inside the box. A press loses it." },
-  { look: "edge", name: "E · Inner edge when checked", note: "A light top edge and a darker bottom one, both inside the box: nothing outside it changes at a click." },
+  { look: "lit", name: "Lit", note: "Light from above on a checked box: the accent is a little lighter at the top, darker at the bottom. A short shadow under it." },
+  { look: "flat", name: "Lit, no shadow", note: "The same box with no shadow under it. Its own edge and the light on it stay." },
 ];
 
 const STILLS: readonly { readonly name: string; readonly value: Value; readonly forceState?: ForcedState[]; readonly isDisabled?: boolean }[] = [
@@ -197,16 +195,6 @@ const Face = tiwi.view`
         border
         border-line-2
       `,
-      raisedOn: `
-        bg-accent
-        shadow-[0_0.5px_1.5px_rgb(0_0_0/0.3)]
-        dark:shadow-[inset_0_0.5px_0_rgb(255_255_255/0.25),0_0.5px_1px_rgb(0_0_0/0.4)]
-      `,
-      raisedOnHeld: `
-        bg-accent-active
-        shadow-[0_0.5px_1.5px_rgb(0_0_0/0.3)]
-        dark:shadow-[inset_0_0.5px_0_rgb(255_255_255/0.2),0_0.5px_1px_rgb(0_0_0/0.4)]
-      `,
       litOn: `
         bg-accent
         bg-linear-to-b
@@ -223,20 +211,13 @@ const Face = tiwi.view`
         shadow-[inset_0_0_0_0.5px_rgb(0_0_0/0.1)]
         dark:shadow-[inset_0_0.5px_0_rgb(255_255_255/0.12)]
       `,
-      keycapOn: `
+      flatOn: `
         bg-accent
-        shadow-[inset_0_-1px_0_rgb(0_0_0/0.22)]
-        dark:shadow-[inset_0_-1px_0_rgb(0_0_0/0.4),inset_0_0.5px_0_rgb(255_255_255/0.3)]
-      `,
-      keycapOnHeld: `bg-accent-active`,
-      edgeOn: `
-        bg-accent
-        shadow-[inset_0_1px_0_rgb(255_255_255/0.2),inset_0_-1px_0_rgb(0_0_0/0.18)]
-        dark:shadow-[inset_0_1px_0_rgb(255_255_255/0.22),inset_0_-1px_0_rgb(0_0_0/0.3)]
-      `,
-      edgeOnHeld: `
-        bg-accent-active
-        shadow-[inset_0_1px_1px_rgb(0_0_0/0.25)]
+        bg-linear-to-b
+        from-[rgb(255_255_255/0.08)]
+        to-[rgb(0_0_0/0.06)]
+        shadow-[inset_0_0_0_0.5px_rgb(0_0_0/0.1)]
+        dark:shadow-[inset_0_0.5px_0_rgb(255_255_255/0.3)]
       `,
     },
   }}
@@ -314,7 +295,8 @@ const DepthControl: FC<DepthControlProps> = props => {
   }
 
   const isDown = !isDisabled && (isHeld || !!forceState?.includes("press"));
-  const held = isDown ? "Held" : "";
+  // A press casts no shadow in either lit look, so both are held alike.
+  const on = isDown ? "litOnHeld" : look === "flat" ? "flatOn" : "litOn";
   const glyph = m.box - 2;
   const stroke = (3 * glyph) / 24;
   const dot = Math.round((m.box * 3) / 7 * 2) / 2;
@@ -322,7 +304,7 @@ const DepthControl: FC<DepthControlProps> = props => {
   return (
     <Button style={{ gap: m.gap, size: m.text, lh: m.line }} {...host} forceState={undefined} aria-checked={value === "mixed" ? "mixed" : value === "on"}>
       <Middle style={{ h: m.height }} role="none">
-        <Face $shape={kind === "check" ? "box" : "circle"} $face={value === "off" ? `off${held}` : `${look as Depth}On${held}`} style={{ w: m.box, h: m.box }} role="none">
+        <Face $shape={kind === "check" ? "box" : "circle"} $face={value === "off" ? isDown ? "offHeld" : "off" : on} style={{ w: m.box, h: m.box }} role="none">
           {value === "mixed" ? <Mark style={{ w: (14 * glyph) / 24 + stroke, h: stroke }} role="none" />
             : value === "off" ? undefined
             : kind === "radio" ? <Mark style={{ w: dot, h: dot }} role="none" />
