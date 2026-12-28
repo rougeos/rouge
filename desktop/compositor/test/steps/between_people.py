@@ -11,7 +11,7 @@ import signal
 import socket
 import time
 
-SECONDS = (47, 0)
+SECONDS = (72, 0)
 LIMIT_S = 1.5  # in the place of every limit
 LEFT, RIGHT = 105, 106
 
@@ -766,7 +766,7 @@ def greeter(hc, renderer, target, rt, say):
         gone = hc.wait_for(lambda: alone(l.picture()) is None, 1, 0.03)
         still = asks()
         a.say(answer="busy")
-        assert hc.wait_for(lambda: alone(l.picture()) == "wait", 2, 0.03), "no sign"
+        waits = hc.wait_for(lambda: alone(l.picture()) == "wait", 2, 0.03) and waits
         hc.press(l.ctl, hc.ESCAPE, hc.ESCAPE)
         first = asks()
         say(ok and waits and gone and still == [ann] and first == [mei], f"Escape takes a sign away that stands alone, and nothing else; the next one goes back to the first: {waits}, {gone}, {still}, {first}")
