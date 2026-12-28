@@ -26,7 +26,7 @@ use smithay::{
             RegistrationToken,
             timer::{TimeoutAction, Timer},
         },
-        wayland_server::protocol::wl_surface::WlSurface,
+        wayland_server::{Resource, protocol::wl_surface::WlSurface},
     },
     utils::{IsAlive, SERIAL_COUNTER},
 };
@@ -333,7 +333,8 @@ impl Comp {
         }
         // The others under it, in the order they were used.
         for w in its.iter().skip(1).rev().filter(|w| self.space.away(w).is_none()) {
-            self.raise_group(&self.front_of(w));
+            let front = self.front_of(w);
+            self.raise_group(&front);
         }
         self.focus_window(top);
         self.ping_window(top);
