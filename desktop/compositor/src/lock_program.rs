@@ -287,8 +287,8 @@ pub struct LockProgram {
     has_menu: bool,
     /// Tab went to its bar, and nothing was typed since.
     has_bar: bool,
-    /// When something of it was pressed or let go last (none: that is used up), and what Return did as it was
-    /// pressed.
+    /// When something of it was pressed or let go last, and what Return did as it was pressed. With no time it
+    /// opened a menu, and counts again only once it is let go.
     press: Option<(Option<Instant>, Returns)>,
     /// The last key for a level: which, when, and how many lines it still gives.
     level: Option<(Level, Instant, u8)>,
@@ -402,11 +402,12 @@ impl LockProgram {
 
     /// The press that what it asks for comes from, which is then used up: what Return did then.
     fn takes_press(&mut self) -> Option<Returns> {
-        let (at, returns) = self.press.as_mut()?;
-        at.take().filter(|at| at.elapsed() < PRESS_LIFE).map(|_| returns.clone())
+        let (at, returns) = self.press.take()?;
+        at.filter(|at| at.elapsed() < PRESS_LIFE).map(|_| returns)
     }
 
-    /// The button is let go, which counts as a press does: a menu that opened under it has used that one up.
+    /// The button is let go. A press that is used up stays so, but for the one that opened a menu: over an item
+    /// of it, the same button chooses that one as it is let go.
     fn let_go(&mut self) {
         if let Some((at, _)) = &mut self.press {
             *at = Some(Instant::now());
@@ -572,8 +573,9 @@ impl Comp {
                 Say::Menu(Menu::Closed) => self.lock_program.has_menu = false,
                 Say::Menu(Menu::Open) => {
                     self.lock_program.has_menu = true;
-                    if self.lock_program_may_ask().is_none() {
-                        self.lock_program.menu_closes();
+                    match self.lock_program_may_ask() {
+                        Some(returns) => self.lock_program.press = Some((None, returns)),
+                        None => self.lock_program.menu_closes(),
                     }
                 }
             }
@@ -1231,7 +1233,14 @@ mod tests {
         assert_eq!((p.takes_press(), p.takes_press()), (Some(ann.clone()), None));
         p.press = of(PRESS_LIFE);
         assert_eq!(p.takes_press(), None);
-        // Used up, it counts again once it is let go.
+        // Used up, it stays so as it is let go, but for one that opened a menu.
+        p.press = of(Duration::ZERO);
+        assert_eq!(p.takes_press(), Some(ann.clone()));
+        p.let_go();
+        assert_eq!(p.takes_press(), None);
+        p.press = Some((None, ann.clone()));
+        assert_eq!(p.takes_press(), None);
+        p.press = Some((None, ann.clone()));
         p.let_go();
         assert_eq!((p.takes_press(), p.takes_press()), (Some(ann.clone()), None));
         // A key after it ends it.

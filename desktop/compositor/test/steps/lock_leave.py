@@ -55,8 +55,8 @@ def step(hc, renderer, target, work):
             time.sleep(0.3)
             return is_(what, **how)
 
-        def press():
-            for state in ("press", "release"):
+        def press(*states):
+            for state in states or ("press", "release"):
                 hc.told_to(c.ctl, {"cmd": "test_button", "x": 40, "y": 300, "state": state})
 
         def starts(what):
@@ -76,6 +76,14 @@ def step(hc, renderer, target, work):
         say(is_("restart", **{"is": "asks"}) and orders() == [], f"Restart asks first: {d.told().get('leave')}, {orders()}")
         d.says({"answer": "yes"})
         say(stays("restart", **{"is": "asks"}) and orders() == [], f"and yes needs a press of its own: {d.told().get('leave')}, {orders()}")
+        hc.press(c.ctl, hc.ESCAPE)
+        is_()
+        press("press")
+        d.says({"start": "restart"})
+        is_("restart", **{"is": "asks"})
+        press("release")
+        d.says({"answer": "yes"})
+        say(stays("restart", **{"is": "asks"}) and orders() == [], f"nor does the same press count again for yes as it is let go: {d.told().get('leave')}, {orders()}")
 
         # The question is over.
         n = len([l for l in d.lines() if "key" in l])

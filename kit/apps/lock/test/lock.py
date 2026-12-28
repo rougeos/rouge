@@ -416,6 +416,23 @@ def run(work, built):
         click(W // 2, H // 2)
         key(ESCAPE)
         check("lock.the-menu-by-the-pointer", bool(menu) and bool(ordered) and bool(said) and bare() is not None, {"menu": bool(menu), "ordered": orders()[n:], "said": bool(said)})
+        # A press beside the menu closes it, and starts nothing; and a button held on the bar chooses what it is let go over.
+        n = len(orders())
+        click(W - 34 - 17, 50)
+        opened = lists()
+        click(60, H - 60)
+        beside = bare("pointer-beside")
+        told(cmd="test_button", x=W - 34 - 17, y=50, state="press")
+        held = lists("pointer-held")
+        none_yet = orders()[n:] == []
+        told(cmd="test_motion", x=W - 100, y=88)
+        time.sleep(0.2)
+        told(cmd="test_button", x=W - 100, y=88, state="release")
+        chosen = wait_for(lambda: orders()[n:n + 1] == ["sleep"], 5)
+        shows()
+        key(ESCAPE)
+        check("lock.a-press-beside-the-menu-closes-it", bool(opened and beside) and none_yet, {"opened": bool(opened), "closed": bool(beside), "started nothing": none_yet})
+        check("lock.the-menu-by-a-held-button", bool(held and chosen) and bare() is not None, {"opened": bool(held), "ordered": orders()[n:]})
         # None of it costs the password anything.
         typed(PASSWORD[:3])
         key(TAB)

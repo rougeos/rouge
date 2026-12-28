@@ -121,8 +121,9 @@ name and no number of anything is told.
 | `{"answer":"yes"}`, `{"answer":"no"}` | To that question. `yes` after a press on it, another one than that for `start` |
 | `{"bar":"closed"}` | Tab went past the bar's last stop, or `backtab` before its first: the keys are the field's again. It is not answered |
 
-A press is one of the first button. It counts once, and once more as it is let go: a menu
-opens under a held button, and the item that it is let go over is chosen. It is good for 1 s after either, and until the next key, and for
+A press is one of the first button. It counts once. Only one that opened a menu
+counts once more as it is let go: the menu opens under a held button, and the item that it is let go over is chosen.
+It is good for 1 s, counted again from its release, and until the next key, and for
 `submit` only while Return does what it did as it was pressed: the same person is chosen, and there is a field as there
 was. It is over at a sleep and as another
 session comes to the front, and so is a menu (`closed`). While no key counts, a press only brings the field, where
