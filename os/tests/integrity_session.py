@@ -5,6 +5,7 @@ import json
 import os
 import re
 import shutil
+import socket
 import tempfile
 import threading
 import time
@@ -2006,6 +2007,193 @@ def t_sign_in_look():
         v.stop()
     ev.insert(0, f"--- G44 took {time.time() - t0:.0f} s")
     record("G44", title, crit, bool(checks) and all(checks.values()), f"checks: {checks}\n" + "\n".join(ev))
+
+
+def t_two_desktops():
+    """G45 (task T1940; D252; spec 26 section 18.4): two people signed in, each
+    with the image's own desktop, and a change from one's locked screen to the
+    other's by the button there, both ways (os/tests/two-desktops-guest.py,
+    which says what is played by the test)."""
+    title = "From one person's locked screen to the other's, with two real desktops: only one's own password opens it, and nothing else is seen"
+    crit = ("Two people are signed in, each with the image's own desktop and a window of one color in it. On the locked screen of the "
+            "one in front the button for somebody else is pressed with the machine's pointer. The other's own locked screen has "
+            "its first picture within 4 s of the press, drawn by its program, with the keyboard and the pointer; both sessions are "
+            "locked by the login service's word. The password of the one who asked, typed there on the machine's keyboard, is refused, and "
+            "the other's own opens it. Then the same the other way. The machine's screen is read all the time, at least 20 times "
+            "each way: from the lock until the right password neither window is on it, and after it the other's own alone. A picture that "
+            "stands for less than the time between two readings can be missed; the longest such time is written down. PLAYED BY "
+            "THE TEST: the sign-in screen, and the name that the button's word gets, as the sign-in screen cannot be one of the two "
+            "yet. Written down: the seconds from the press to the first picture, the memory, and pictures (G45-*.png)")
+    here = os.path.dirname(os.path.abspath(__file__))
+    folder = tempfile.mkdtemp(prefix="g45-")
+    qsock = os.path.join(folder, "qmp.sock")
+    args = ["-vga", "none", "-device", "virtio-vga,xres=1280,yres=800", "-qmp", f"unix:{qsock},server=on,wait=off",
+            "-device", "qemu-xhci", "-device", "usb-kbd", "-device", "usb-tablet", *smbios_cred("rouge.test.greeter", "1")]
+    # No account and no developer's key: it would show the first start's setup.
+    for unit in ("rouge-screen.service", "rouge-screen@.service", "rouge-screen-late.service", "rouge-screen-ended.service"):
+        args += smbios_cred(f"systemd.unit-dropin.{unit}~90-g45", "[Service]\nEnvironment=ROUGE_SETUP_UNLESS=/usr\n")
+    a, b = "g27a", "g27b"
+    password = {a: "g45first12345", b: "g45second6789"}
+    color = {a: "12e84f", b: "e812c4"}
+    ev, checks, seen = [], {}, []
+    t0 = time.time()
+    v = vm(overlay("G45"), "G45", extra_args=args)
+    # One command at a time on QEMU's socket, and none of them for long: the screen is read between two of a press.
+    turn, over = threading.Lock(), threading.Event()
+
+    def qmp(f, what, **arguments):
+        with turn:
+            f.write(json.dumps({"execute": what, "arguments": arguments}) + "\n")
+            f.flush()
+            while not {"return", "error"} & (said := json.loads(f.readline())).keys():
+                pass
+        if "error" in said:
+            raise RuntimeError(f"QMP {what}: {said['error']}")
+
+    def picture(f):
+        ppm = os.path.join(folder, f"{threading.get_ident()}.ppm")
+        qmp(f, "screendump", filename=ppm)
+        with open(ppm, "rb") as x:
+            data = x.read()
+        w, h = map(int, data.split(None, 3)[1:3])
+        return w, h, data[-3 * w * h:]
+
+    def whose(px):
+        """Whose window is on it: 40 runs of 8 points in its color, which is a small part of it."""
+        return {u for u, c in color.items() if px.count(bytes.fromhex(c) * 8) >= 40}
+
+    def reads(f):
+        while not over.is_set():
+            try:
+                px = picture(f)[2]
+                seen.append((time.time(), whose(px), max(px[::301]) < 24))
+            except (OSError, RuntimeError, ValueError, IndexError):
+                pass
+            time.sleep(0.02)
+
+    def between(begin, end):
+        """What was read then: how many pictures, whose windows, how many all dark, and the longest time without one."""
+        then = [x for x in seen if begin <= x[0] <= end]
+        times = [begin, *(x[0] for x in then), end]
+        return (len(then), set().union(*(x[1] for x in then)), sum(x[2] for x in then),
+                max(y - x for x, y in zip(times, times[1:])))
+
+    def keep(f, name):
+        now = picture(f)
+        person_times.keep(now, A.out, f"G45-{name}")
+        return now
+
+    def button(px, w):
+        """The middle of the button for somebody else, beside the bar at the top right (kit/apps/lock/src/lockStatus.tsx): the bar is
+        the first long stretch of light points there, the button's ring is 32 wide and 8 before it."""
+        for x in range(w // 2, w - 24):
+            if min(px[3 * (40 * w + x):3 * (40 * w + x + 24)]) > 0x90:
+                return x - 24, 50
+        return None
+
+    def typed(f, keys):
+        for key in keys:
+            for down in (True, False):
+                qmp(f, "input-send-event", events=[{"type": "key", "data": {"down": down, "key": {"type": "qcode", "data": key}}}])
+                time.sleep(0.05)
+
+    def pressed(f, x, y, w, h):
+        # First to the middle: each desktop has a pointer of its own, and a tablet that stands where it stood says nothing.
+        for place in ((w // 2, h // 2), (x, y)):
+            qmp(f, "input-send-event", events=[{"type": "abs", "data": {"axis": n, "value": round(at * 32767 / (size - 1))}}
+                                               for n, at, size in zip("xy", place, (w, h))])
+            time.sleep(0.2)
+        for down in (True, False):
+            qmp(f, "input-send-event", events=[{"type": "btn", "data": {"down": down, "button": "left"}}])
+            time.sleep(0.05)
+
+    def phase(name, *more):
+        """Whether all of it was well."""
+        _, out = v.run(f"python3 -I /run/g27/two-desktops-guest.py {name} {' '.join(more)} 2>&1", timeout=300)
+        out = out.replace("\r", "")
+        got = {n: ok == "True" for n, ok in re.findall(r"^check (.+?): (True|False)", out, re.M)}
+        got[f"{name} {' '.join(more) if name != 'setup' else ''}".strip() + ": it ran to its end"] = bool(re.search(rf"^end {name}$", out, re.M))
+        checks.update(got)
+        ev.append(f"--- {name}  [{time.time() - t0:.0f} s]\n{out[-6000:]}")
+        print(ev[-1], flush=True)
+        return all(got.values())
+
+    def own_window(f, user, name):
+        """USER's desktop is on the screen, with their window and nobody else's."""
+        end = time.time() + 10
+        while (now := whose(picture(f)[2])) != {user} and time.time() < end:
+            time.sleep(0.1)
+        keep(f, name)
+        checks[f"{name}: {user}'s own window is on the screen, and not the other's"] = now == {user}
+        return now == {user}
+
+    def way(f, user, other):
+        """From USER's desktop to OTHER's. False: something is missing that the rest stands on."""
+        if not phase("lock", user):
+            return False
+        w, h, px = keep(f, f"{user}-locked")
+        at, begin, right = button(px, w), time.time(), None
+        ev.append(f"--- the button on {user}'s locked screen: {at}")
+        checks[f"{user}'s locked screen has the bar that the button stands beside"] = at is not None
+        if at is None:
+            return False
+        pressed(f, *at, w, h)
+        came = phase("came", user, other)
+        keep(f, f"{other}-comes")
+        if came:
+            typed(f, [*password[user], "ret"])
+            phase("refused", user, other)
+            keep(f, f"{other}-refused")
+            typed(f, password[other])
+            right = time.time()
+            typed(f, ["ret"])
+            phase("opened", user, other)
+        end = right or time.time()
+        n, windows, dark, gap = between(begin, end)
+        checks[f"{user} to {other}: neither's window is on the screen from the lock until the right password"] = n >= 20 and not windows
+        ev.append(f"--- {user} to {other}: {n} pictures read in {end - begin:.1f} s, the longest time without one {gap:.2f} s, {dark} all "
+                  f"dark; windows seen: {sorted(windows) or 'none'}")
+        if not right:
+            return False
+        is_own = own_window(f, other, f"{other}-open")
+        n, windows, _, gap = between(right, time.time())
+        checks[f"{user} to {other}: after it {user}'s window is not on the screen"] = n > 0 and user not in windows
+        ev.append(f"--- after the right password: {n} pictures, the longest time without one {gap:.2f} s; windows seen: {sorted(windows) or 'none'}")
+        return is_own
+
+    try:
+        v.start()
+        v.login(300)
+        v.run("mkdir -p /run/g27 && chmod 755 /run/g27", check=True)
+        for name in ("two-desktops-guest.py", "two-people-guest.py", "greeter-guest.py"):
+            push_file(v, os.path.join(here, name), f"/run/g27/{name}")
+        v.run("chmod 644 /run/g27/*.py", check=True)
+        with contextlib.closing(socket.socket(socket.AF_UNIX)) as s:
+            s.settimeout(30)
+            s.connect(qsock)
+            f = s.makefile("rw")
+            f.readline()
+            qmp(f, "qmp_capabilities")
+            reader = threading.Thread(target=reads, args=(f,), daemon=True)
+            try:
+                if phase("setup", *(f"{u}:{password[u]}:{color[u]}" for u in (a, b))) and own_window(f, b, "both-signed-in"):
+                    reader.start()
+                    _ = way(f, b, a) and way(f, a, b)
+            finally:
+                over.set()
+                if reader.is_alive():
+                    reader.join(30)
+        v.poweroff()
+    except (vmtest.Timeout, RuntimeError, OSError, IndexError) as e:
+        ev.append(f"--- the test ended early: {type(e).__name__}: {e}\n{tail(v)}")
+        checks["ran to its end"] = False
+    finally:
+        over.set()
+        v.stop()
+    both = [f"{x} to {y}: neither's window is on the screen from the lock until the right password" for x, y in ((a, b), (b, a))]
+    ev.insert(0, f"--- G45 took {time.time() - t0:.0f} s")
+    # Each step is tried only if the one before it was well, so the last ones have to be there.
+    record("G45", title, crit, all(x in checks for x in both) and all(checks.values()), f"checks: {checks}\n" + "\n".join(ev))
 
 
 def t_session_anvil():

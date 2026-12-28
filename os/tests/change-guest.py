@@ -12,7 +12,7 @@ So nothing here shows
 - that the locked screen is what is seen, or that nothing of the other person's is,
 - how long it takes to a desktop's real first frame,
 - where the keys go.
-Those are owed until a desktop that says these words is in the image.
+Those are G45's, with two real desktops (two-desktops-guest.py).
 
 Run as root, after two-people-guest.py has made the two people:
 `change-guest.py change`. It prints `check NAME: True|False ...` and `fact NAME: ...`.

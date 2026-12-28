@@ -232,6 +232,9 @@ GROUPS = {
     # three sessions.
     "questions": [
         "G38",
+        # From one person's locked screen to the other's, with two real desktops
+        # (T1940): one start. Here and not in people, which G42 has made long.
+        "G45",
     ],
     "memory": [
         # The memory guarantees: one boot of a 4 GiB machine, a few minutes.
