@@ -1,13 +1,13 @@
-// T2072's design round: where a cleared notification is found for a little longer. The column as
-// the desktop draws it (controlColumn.tsx) beside a stand-in of the cropped desktop, over a fake of
-// the list's controller, so that everything in it works: clear one or all, find them, press one, go
-// back, close the column by the clock and open it again. The picker under the picture switches
-// between the two places of the way in. Every value is made up. Goes with the round.
+// T2072's design round: a cleared notification is found for a day, behind a button at the end of the
+// list, beside the notifications' settings. The column as the desktop draws it (controlColumn.tsx)
+// beside a stand-in of the cropped desktop, over a fake of the list's controller, so that everything
+// in it works: clear one or all, find them, press one, go back, close the column by the clock and
+// open it again. Every value is made up. Goes with the round.
 import { useState, useSyncExternalStore, type FC } from "react";
 import { entry, knob, setKnobs, useKnobs } from "@rouge-kit/canvas";
 import { Button, Column, Row, SegmentedControl } from "@rouge-kit/components";
 import { fake, Fakes, type Fake } from "@rouge-kit/react";
-import { useDoNotDisturb, useNoticeList, type NoticeListController, type NoticeView } from "@rouge-kit/shell-notices";
+import { useDoNotDisturb, useNoticeList, type NoticeView } from "@rouge-kit/shell-notices";
 import { tiwi } from "@rouge-kit/style";
 import { ControlColumn } from "./controlColumn.tsx";
 import { useAccessibility } from "./useAccessibility.ts";
@@ -21,8 +21,8 @@ import { useVolume } from "./useVolume.ts";
 // Types.
 //
 
-type WayIn = NoticeListController["wayIn"];
-type Case = "some" | "none" | "all" | "thirty" | "long";
+type Amount = "few" | "none" | "many" | "long";
+type Cleared = "some" | "nothing";
 
 interface Kept {
   readonly view: NoticeView;
@@ -94,13 +94,16 @@ const many = (from: number, time: (i: number) => string): readonly NoticeView[] 
 const LONG_TITLE = "Quarterly planning for the harbor project moved to Thursday afternoon";
 const LONG_BODY = "Please read the three attached drafts before then, the second one in particular, since the budget in it has changed twice since the last time we met about it.";
 
-const CASES: Readonly<Record<Case, readonly Kept[]>> = {
-  some: SOME,
-  none: SOME.filter(row => row.clearedAt === undefined),
-  all: SOME.map((row, i) => cleared(row.view, 10 - i)),
+const live3 = SOME.filter(row => row.clearedAt === undefined);
+const cleared3 = SOME.filter(row => row.clearedAt !== undefined);
+
+/** The list's notices and, after them, those that were cleared. */
+const CASES: Readonly<Record<Amount, readonly Kept[]>> = {
+  few: [...live3, ...cleared3],
+  none: cleared3,
   // Thirty of each, so that both lists are longer than the screen.
-  thirty: [
-    ...many(1, i => `${9 - Math.floor(i / 12)}:${40 - (i % 12) * 3} AM`).map(live),
+  many: [
+    ...many(1, i => `${9 - Math.floor(i / 12)}:${39 - (i % 12) * 2} AM`).map(live),
     ...many(31, i => (i < 20 ? `${8 - Math.floor(i / 10)}:${50 - (i % 10) * 4} AM` : i < 28 ? "Sat" : "Thu")).map((v, i) => cleared(v, 30 - i)),
   ],
   long: [
@@ -111,23 +114,17 @@ const CASES: Readonly<Record<Case, readonly Kept[]>> = {
   ],
 };
 
-const CASE_OPTIONS: readonly { readonly value: Case; readonly label: string }[] = [
-  { value: "some", label: "Some Cleared" },
-  { value: "none", label: "Nothing Cleared" },
-  { value: "all", label: "All Cleared" },
-  { value: "thirty", label: "Thirty" },
+const AMOUNT_OPTIONS: readonly { readonly value: Amount; readonly label: string }[] = [
+  { value: "few", label: "A Few" },
+  { value: "none", label: "None" },
+  { value: "many", label: "Thirty" },
   { value: "long", label: "Long Texts" },
 ];
 
-const WAY_OPTIONS: readonly { readonly value: WayIn; readonly label: string }[] = [
-  { value: "end", label: "A: Under the List" },
-  { value: "heading", label: "B: In the Heading" },
+const CLEARED_OPTIONS: readonly { readonly value: Cleared; readonly label: string }[] = [
+  { value: "some", label: "Some Cleared" },
+  { value: "nothing", label: "Nothing Cleared" },
 ];
-
-const ABOUT: Readonly<Record<WayIn, string>> = {
-  end: "A (proposed): a row under the last notice, only when something was cleared. Nothing new above the list, and right where you are after Clear All. With many notices it is a scroll away.",
-  heading: "B: a clock button beside Clear All, only when something was cleared. In reach at any length, but an icon to learn, and there on most days.",
-};
 
 const PRESSED = "One you pressed is found there too. One that went after its week is not: nobody cleared it.";
 
@@ -136,8 +133,8 @@ const PRESSED = "One you pressed is found there too. One that went after its wee
 //
 
 interface DesktopProps {
-  readonly wayIn: WayIn;
-  readonly start: Case;
+  readonly amount: Amount;
+  readonly cleared: Cleared;
 }
 
 //
@@ -252,13 +249,12 @@ function grouped(views: readonly NoticeView[]): NoticeView[][] {
 }
 
 /** A laptop's tiles and bars, at rest, and the list over the table. */
-const fakesOf = (table: Table, wayIn: WayIn, onOpen: (notice: NoticeView) => void): readonly Fake[] => [
+const fakesOf = (table: Table, onOpen: (notice: NoticeView) => void, onSettings: () => void): readonly Fake[] => [
   fake(useNoticeList, () => {
     const rows = useSyncExternalStore(table.subscribe, table.rows);
     return {
       groups: grouped(rows.filter(row => row.clearedAt === undefined).map(row => row.view)),
       cleared: grouped(rows.filter(row => row.clearedAt !== undefined).sort((a, b) => b.clearedAt! - a.clearedAt!).map(row => row.view)),
-      wayIn,
       // A pressed one is cleared, as its app starts.
       open: notice => {
         table.clear([notice.id]);
@@ -266,6 +262,7 @@ const fakesOf = (table: Table, wayIn: WayIn, onOpen: (notice: NoticeView) => voi
       },
       clear: table.clear,
       remove: table.remove,
+      openSettings: onSettings,
     };
   }),
   fake(useDoNotDisturb, () => ({ isOn: false, set: () => undefined })),
@@ -282,8 +279,8 @@ const fakesOf = (table: Table, wayIn: WayIn, onOpen: (notice: NoticeView) => voi
 //
 
 const Desktop: FC<DesktopProps> = props => {
-  const { wayIn, start } = props;
-  const [table] = useState(() => createTable(CASES[start]));
+  const { amount, cleared: kept } = props;
+  const [table] = useState(() => createTable(CASES[amount].filter(row => kept === "some" || row.clearedAt === undefined)));
   const [isOpen, setIsOpen] = useState(true);
   const [said, setSaid] = useState<string | undefined>(undefined);
   const toggle = () => {
@@ -311,7 +308,7 @@ const Desktop: FC<DesktopProps> = props => {
           <Place role="none">
             {isOpen ? (
               <Content role="none">
-                <Fakes fakes={fakesOf(table, wayIn, notice => setSaid(`${notice.appName} opens`))}>
+                <Fakes fakes={fakesOf(table, notice => setSaid(`${notice.appName} opens`), () => setSaid("Notification Settings opens"))}>
                   <ControlColumn
                     isTakingFocus={false}
                     testID="cleared-column"
@@ -331,16 +328,15 @@ const Desktop: FC<DesktopProps> = props => {
 };
 
 const Round: FC = () => {
-  const k = useKnobs({ wayIn: knob<WayIn>("end", ["end", "heading"]), start: knob<Case>("some", ["some", "none", "all", "thirty", "long"]) });
+  const k = useKnobs({ amount: knob<Amount>("few", ["few", "none", "many", "long"]), cleared: knob<Cleared>("some", ["some", "nothing"]) });
   return (
     <Page>
       <Picker role="none">
-        <SegmentedControl label="Way in" options={WAY_OPTIONS} value={k.wayIn} size="small" testID="cleared-way" onChange={wayIn => setKnobs({ wayIn })} />
-        <SegmentedControl label="Start with" options={CASE_OPTIONS} value={k.start} size="small" testID="cleared-case" onChange={start => setKnobs({ start })} />
+        <SegmentedControl label="Notifications" options={AMOUNT_OPTIONS} value={k.amount} size="small" testID="cleared-amount" onChange={amount => setKnobs({ amount })} />
+        <SegmentedControl label="Cleared ones" options={CLEARED_OPTIONS} value={k.cleared} size="small" testID="cleared-kept" onChange={cleared => setKnobs({ cleared })} />
       </Picker>
-      <Note>{ABOUT[k.wayIn]}</Note>
       <Note>{PRESSED}</Note>
-      <Desktop key={k.start} wayIn={k.wayIn} start={k.start} />
+      <Desktop key={`${k.amount}-${k.cleared}`} amount={k.amount} cleared={k.cleared} />
     </Page>
   );
 };

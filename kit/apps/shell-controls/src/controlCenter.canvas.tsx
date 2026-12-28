@@ -110,7 +110,7 @@ const fakesOf = (machine: Machine): readonly Fake[] => [
     const [isOn, set] = useState(false);
     return { isOn, set };
   }),
-  fake(useNoticeList, () => ({ groups: [], cleared: [], open: () => undefined, clear: () => undefined, remove: () => undefined, wayIn: "end" as const })),
+  fake(useNoticeList, () => ({ groups: [], cleared: [], open: () => undefined, clear: () => undefined, remove: () => undefined, openSettings: () => undefined })),
   fake(useDarkMode, () => {
     const [isDark, setDark] = useState(machine.isDark);
     return { isDark, setDark };

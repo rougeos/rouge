@@ -18,9 +18,8 @@ export interface NoticeListController extends NoticeActions {
   readonly cleared: readonly (readonly NoticeView[])[];
   /** Removes cleared ones for good. */
   readonly remove: (ids: readonly number[]) => void;
-  /** T2072's design round alone: where the way to the cleared ones is. One goes once the owner
-   *  has chosen. */
-  readonly wayIn: "end" | "heading";
+  /** The notifications' page in Settings. */
+  readonly openSettings: () => void;
 }
 
 //
@@ -39,6 +38,7 @@ export const useNoticeList = controller(function useNoticeList(): NoticeListCont
   void startNotices();
   const views = useNoticeViews();
   const groups = useMemo(() => groupsOf(views), [views]);
-  // T2072's design round: nothing keeps cleared ones yet, so there are none here.
-  return { groups, cleared: NONE, remove: ignore, wayIn: "end", ...useNoticeActions() };
+  // T2072's design round: nothing keeps cleared ones yet, so there are none here, and the button
+  // for Settings does nothing yet.
+  return { groups, cleared: NONE, remove: ignore, openSettings: ignore, ...useNoticeActions() };
 });

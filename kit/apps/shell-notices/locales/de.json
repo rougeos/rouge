@@ -87,11 +87,10 @@
     "eNygzrNi": {
       "source": "Recently Cleared",
       "where": [
-        "src/noticeList.tsx:122",
-        "src/noticeList.tsx:132",
-        "src/noticeList.tsx:136",
-        "src/noticeList.tsx:156",
-        "src/noticeList.tsx:179"
+        "src/noticeList.tsx:138",
+        "src/noticeList.tsx:148",
+        "src/noticeList.tsx:152",
+        "src/noticeList.tsx:189"
       ],
       "state": "draft",
       "translation": "Kürzlich entfernt"
@@ -99,9 +98,9 @@
     "iDNBZe9e": {
       "source": "Notifications",
       "where": [
-        "src/noticeList.tsx:122",
-        "src/noticeList.tsx:152",
-        "src/noticeList.tsx:165"
+        "src/noticeList.tsx:138",
+        "src/noticeList.tsx:168",
+        "src/noticeList.tsx:174"
       ],
       "state": "draft",
       "translation": "Mitteilungen"
@@ -109,7 +108,7 @@
     "5y9wkBt4": {
       "source": "Back to Notifications",
       "where": [
-        "src/noticeList.tsx:131"
+        "src/noticeList.tsx:147"
       ],
       "state": "draft",
       "translation": "Zurück zu den Mitteilungen"
@@ -117,7 +116,7 @@
     "aqsDdBZY": {
       "source": "Kept for a day",
       "where": [
-        "src/noticeList.tsx:134"
+        "src/noticeList.tsx:150"
       ],
       "state": "draft",
       "translation": "Bleibt einen Tag lang"
@@ -125,7 +124,7 @@
     "RUYsn0BH": {
       "source": "Clear All",
       "where": [
-        "src/noticeList.tsx:159"
+        "src/noticeList.tsx:169"
       ],
       "state": "draft",
       "translation": "Alle entfernen"
@@ -133,10 +132,18 @@
     "hG1UlXq-": {
       "source": "No Notifications",
       "where": [
-        "src/noticeList.tsx:163"
+        "src/noticeList.tsx:172"
       ],
       "state": "draft",
       "translation": "Keine Mitteilungen"
+    },
+    "O1sru9KD": {
+      "source": "Notification Settings…",
+      "where": [
+        "src/noticeList.tsx:193"
+      ],
+      "state": "draft",
+      "translation": "Mitteilungseinstellungen…"
     },
     "l8A47N2t": {
       "source": "{$month} {$date}",

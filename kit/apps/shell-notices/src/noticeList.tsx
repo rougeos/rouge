@@ -1,13 +1,14 @@
 // The notices in the column the clock opens, under its tiles and bars. They are one stop of the
 // keyboard's focus group: the arrows move among them, and Delete clears the one that has it.
 //
-// The cleared ones of the last day are behind "Recently Cleared" (T2072): a press puts them in the
-// list's place, under a way back, and Escape goes back before it closes the column. It is not
-// remembered: the column opens on the notices.
+// The list ends with a footer: "Recently Cleared" where something was cleared in the last day, and
+// the notifications' settings. A press on the first (T2072) puts the cleared ones in the list's
+// place, under a way back, and Escape goes back before it closes the column. It is not remembered:
+// the column opens on the notices.
 import { useEffect, useRef, useState, type FC } from "react";
 import { native, type HostNode, type KeyDownEvent } from "@rouge-kit/react";
 import { Button, Column, IconButton, Row } from "@rouge-kit/components";
-import { chevronLeft, rotateCcwClock } from "@rouge-kit/icons";
+import { chevronLeft } from "@rouge-kit/icons";
 import { t } from "@rouge-kit/intl";
 import { tiwi } from "@rouge-kit/style";
 import { NoticeGroup } from "./noticeGroup.tsx";
@@ -78,8 +79,19 @@ const Empty = tiwi.text`
   text-center
 `;
 
-const WayIn = tiwi(Row)`
-  justify-center
+// The settings stay at the end side, with the way to the cleared ones or without it.
+const Footer = tiwi(Row)`
+  items-center
+  justify-between
+  gap-2
+  pt-2
+  border-t-hairline
+  border-line-1
+`;
+
+const Settings = tiwi(Row)`
+  grow
+  justify-end
 `;
 
 //
@@ -88,7 +100,7 @@ const WayIn = tiwi(Row)`
 
 export const NoticeList: FC<NoticeListProps> = props => {
   const { testID, onOpened } = props;
-  const { groups, cleared, wayIn, open, clear, remove } = useNoticeList();
+  const { groups, cleared, open, clear, remove, openSettings } = useNoticeList();
   const [isClearedWanted, setIsClearedWanted] = useState(false);
   const isShowingCleared = isClearedWanted && cleared.length > 0;
   // The last one went: back on the notices, and there to stay as the next one is cleared.
@@ -112,6 +124,10 @@ export const NoticeList: FC<NoticeListProps> = props => {
   const onBackKey = (_e: KeyDownEvent) => goBack();
   const openAndLeave = (notice: NoticeView) => {
     open(notice);
+    onOpened();
+  };
+  const openSettingsAndLeave = () => {
+    openSettings();
     onOpened();
   };
   const clearAll = () => clear(groups.flat().map(notice => notice.id));
@@ -150,14 +166,7 @@ export const NoticeList: FC<NoticeListProps> = props => {
         <>
           <Heading key="heading" role="none">
             <HeadingText role="heading">{t`Notifications`}</HeadingText>
-            <HeadingControls role="none">
-              {wayIn === "heading" && cleared.length > 0 ? (
-                <Row ref={wayInRef} role="none">
-                  <IconButton label={t`Recently Cleared`} icon={rotateCcwClock} size="small" variant="light" testID={`${testID}-cleared-open`} onPress={show} />
-                </Row>
-              ) : null}
-              {groups.length > 0 ? <Button size="small" variant="light" testID={`${testID}-clear-all`} onPress={clearAll}>{t`Clear All`}</Button> : null}
-            </HeadingControls>
+            {groups.length > 0 ? <Button size="small" variant="light" testID={`${testID}-clear-all`} onPress={clearAll}>{t`Clear All`}</Button> : null}
           </Heading>
           {groups.length === 0 ? (
             <Empty testID={`${testID}-empty`}>{t`No Notifications`}</Empty>
@@ -174,11 +183,16 @@ export const NoticeList: FC<NoticeListProps> = props => {
               ))}
             </Items>
           )}
-          {wayIn === "end" && cleared.length > 0 ? (
-            <WayIn ref={wayInRef} role="none">
-              <Button size="small" variant="light" isBare icon={rotateCcwClock} testID={`${testID}-cleared-open`} onPress={show}>{t`Recently Cleared`}</Button>
-            </WayIn>
-          ) : null}
+          <Footer role="none">
+            {cleared.length > 0 ? (
+              <Row ref={wayInRef} role="none">
+                <Button variant="light" testID={`${testID}-cleared-open`} onPress={show}>{t`Recently Cleared`}</Button>
+              </Row>
+            ) : null}
+            <Settings role="none">
+              <Button variant="light" testID={`${testID}-settings`} onPress={openSettingsAndLeave}>{t`Notification Settings…`}</Button>
+            </Settings>
+          </Footer>
         </>
       )}
     </Section>
