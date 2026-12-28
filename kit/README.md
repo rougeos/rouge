@@ -46,7 +46,7 @@ Dependencies point down. A part may depend only on parts below it.
 | `crates/node-host` | `kit-node-host`: the Node-API module the launcher loads; the core and the backend behind the protocol's calls; the thread models ([docs/threads.md](docs/threads.md)); web views behind the `web` feature. `build-addon.sh` builds it. | internal |
 | `crates/kit-macros` | `tiwi!`: components declared with Tailwind classes and typed variants, resolved when a Rust app is compiled. | developers (Rust) |
 | `crates/style-resolve` | `kit-style-resolve`: the Rust resolver of Tailwind classes behind `tiwi!`, the twin of `packages/style`'s (spec 13, section 7). | internal |
-| `crates/web`, `crates/web-cef` | `kit-web`: what the framework asks of a web engine, naming none; `kit-web-cef`: the stand-in engine (D69; [docs/web-view.md](docs/web-view.md)). A prototype. | internal |
+| `crates/web`, `crates/web-cef` | `kit-web`: what the framework asks of a web engine, naming none; `kit-web-cef`: the stand-in engine, a program of its own (D69; [docs/web-view.md](docs/web-view.md)). A prototype. | internal |
 | `crates/kit` | Where the Rust interface's runtime will go (D64). Not started: a README only. | |
 | `packages/react` | `@rouge-kit/react`: the reconciler, the intrinsic elements and their types, `VirtualList`, `TemplateList`, the runtime seam (`platform`) and the native module's path (`addon`). Depends on no package of ours. | developers |
 | `packages/cli` | `@rouge-kit/cli`: the `kit-react` command: the launcher (start), dev mode (Vite and React Fast Refresh) and production bundles; the design language's fonts (`@rouge-kit/cli/fonts`), which the canvas and the checks use too. | developers (the command) |
