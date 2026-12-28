@@ -83,7 +83,11 @@ Refresh the reason a disk is busy even when `since` stays the same. Recent write
 
 An open document can need the drive between reads. Preview reopens a PDF for each page. A sandboxed app with a document grant can close its file and save a minute later. Keep a separate folder handle for each active copy or document so retiring an idle listing cannot cancel that work.
 
-In the OS trial, a delayed save failed after the kernel dropped cached data. A file granted but never read could lose its mount even without memory pressure. Keep automatic closing off until the portal itself holds the volume from the first grant to a running app. Check two recipients. Closing one app must leave the other protected until it too exits.
+In the OS trial, a delayed save failed after the kernel dropped cached data. A file granted but never read could lose its mount even without memory pressure. The desktop portal must hold the volume from the first grant to a running app. Closing one of two recipients must leave the other protected until it too exits.
+
+For each `soon` attempt, the service needs confirmation from every desktop that has the volume open. Each desktop portal checks grants afresh with the documents portal. If nothing is held, it sends `MayRest(volume, written)` for that reading. Files never sends it. A missing, late or stale confirmation keeps the volume open. A file handed over after confirmation must still prevent the unmount.
+
+Keep automatic closing off until the service and portal pass a joint trial. Hand a file to an app through Open With, wait through the idle warning before the first read, then read and save it. Repeat with the portal delayed and again after a portal restart. After a refused eject, save on the same opening. In Preview, turn the page after the idle warning and check that closing the document releases the volume.
 
 Check a drive still mounted in a development environment after the desktop closes its view. A second mount blocks “Safe to unplug” even after an explicit eject. If the service cannot account for every view, the status stays unknown. On a slow drive, measure copy progress and the final wait for writes separately (T2323).
 
