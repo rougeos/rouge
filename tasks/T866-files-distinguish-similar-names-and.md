@@ -5,8 +5,7 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-23
-updated: 2026-12-27T05:42Z
-blocked: Kit T951 supplies the shared empty state. Check its empty and failed listing variants in Files before installed verification.
+updated: 2026-12-28T17:13Z
 parent: T854
 preview: canvas kit/t866-files-recovery-labels: Apps/Files/Similar Names; Apps/Files/Folder Access; Apps/Files/Empty Folder; Apps/Files/No Matches
 ---
@@ -93,3 +92,8 @@ Start with a fresh offscreen design. Keep the approved spacing and selection beh
 - 2026-12-27T03:07Z T1932 takes the approved middle cut into the working Name column independently of the T951 recovery and empty states. The owner confirmed the distinction between a fade and keeping both ends of file names in T1626.
 - 2026-12-27T05:42Z T1932 landed in 1fd1c7954. The three revision and extension pairs are distinct at minimum size in both appearances. The complete accessible names and selection keys survived. Both Linux targets passed the new check. Recovery states still depend on T951.
 - 2026-12-27T05:42Z checked: Keep distinct endings and full accessible names in the working List, with Large Icons and Columns covered by T775. Preserve the original bytes for operations.
+- 2026-12-28T14:33Z Kit’s T951 trial on 485c6226c passed both Files empty-state cases. Both actions fit at 480 × 270 with long text. At 150 pt the pane scrolls the focused button into view. The focus ring is still to check on the running app.
+- 2026-12-28T17:09Z unblocked: Kit 62 includes EmptyState (6c8ec37c3). Connect the approved Files recovery actions and check focus at minimum size. Use the live browser and keep Open and Save separate.
+- 2026-12-28T17:09Z Integrating on kit/t866-live from 010fed933. Kit confirmed both recovery actions fit at 480 × 270 with long text and both can be reached by Tab at 150 points high. The real folder check is still open.
+- 2026-12-28T17:11Z Table can display EmptyState below the headings. IconGrid and List accept plain empty text only. Checking focus transitions with the shared pane in Large Icons and Columns and coordinating with Kit. The browser, real-cache tests and Linux keyboard checks are being updated together.
+- 2026-12-28T17:13Z Kit opened T2440 for the other two controls. Keep all three controls in place while their buttons appear and disappear, so the next arrow key stays in the folder. Kit plans to combine them with Files in 65 if both are checked by 20:45 UTC, otherwise 66.

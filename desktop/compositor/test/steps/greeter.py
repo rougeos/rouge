@@ -384,9 +384,12 @@ def setup(hc, renderer, target, rt):
         up = p and p("layer setup top %d %d 3355aa anchor=tblr" % hc.SIZE)
         say(p and hc.wait_for(lambda: shown() == (0x33, 0x55, 0xAA), 3, 0.05), f"and is on the screen: {up}, {shown()}")
         say(os.path.exists(os.path.join(rt, name)), "a program that it starts has a socket to come to")
-        order = hc.ask(ctl, {"cmd": "lock"})
-        time.sleep(0.2)
-        say(hc.lock_state(ctl)["stage"] == "open" and not a.came, f"nobody is asked who can sign in, and it is not locked, as nothing could open it: {order}, {a.came}")
+        # (By the key: the test tool's own order asks for no way back.)
+        hc.press(ctl, hc.KEYS["q"], held=(hc.CONTROL, hc.SUPER))
+        text = lambda: open(os.path.join(rt, name + ".log"), errors="replace").read()
+        is_refused = hc.wait_for(lambda: "the screen is not locked (the key)" in text(), 3, 0.05)
+        stage = hc.lock_state(ctl)["stage"]
+        say(is_refused and stage == "open" and not a.came, f"nobody is asked who can sign in, and it is not locked, as nothing could open it: {bool(is_refused)}, {stage}, {a.came}")
     finally:
         if p:
             p.close()
