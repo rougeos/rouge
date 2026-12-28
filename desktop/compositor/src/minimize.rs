@@ -12,8 +12,9 @@
 //!   surface is on the screen. Otherwise the button is drawn switched off, nothing is minimized, and the apps are
 //!   told that the desktop has no minimizing (`wm_capabilities`).
 //! - **Who brings it back:** a press in the dock (dock.rs), the key that switches apps (switcher.rs), and a
-//!   press that leads to it from elsewhere (activation.rs). It comes to its desktop, on top there, and that
-//!   desktop comes into sight. An app whose windows are asked to close before the session ends has them
+//!   press that leads to it from elsewhere (activation.rs), if it was made after the window was minimized:
+//!   what an app still had to answer then, as with a dialog, does not undo it. It comes to its desktop, on
+//!   top there, and that desktop comes into sight. An app whose windows are asked to close before the session ends has them
 //!   back to ask its question; they go again if the end is called off (closing.rs).
 //! - **None is lost.** When the dock goes, they wait `DOCK_WAITS` for its next start, and Command-Tab
 //!   reaches them all the while. Then all come back to their desktops, behind what is there, and the
@@ -65,10 +66,15 @@ pub fn capabilities(minimizes: bool) -> impl Iterator<Item = WmCapabilities> {
 
 /// The desktop that a minimized window goes back to.
 pub fn desktop_before(w: &Window) -> Option<DesktopId> {
-    w.user_data().get::<RefCell<WinData>>()?.borrow().minimized_from
+    Some(w.user_data().get::<RefCell<WinData>>()?.borrow().minimized_from?.0)
 }
 
-fn set_desktop_before(w: &Window, to: Option<DesktopId>) {
+/// The number of the person's last press as the window was minimized (activation.rs).
+fn press_before(w: &Window) -> Option<u64> {
+    Some(w.user_data().get::<RefCell<WinData>>()?.borrow().minimized_from?.1)
+}
+
+fn set_before(w: &Window, to: Option<(DesktopId, u64)>) {
     if let Some(d) = w.user_data().get::<RefCell<WinData>>() {
         d.borrow_mut().minimized_from = to;
     }
@@ -77,6 +83,13 @@ fn set_desktop_before(w: &Window, to: Option<DesktopId>) {
 impl Comp {
     pub fn is_minimized(&self, w: &Window) -> bool {
         self.space.away(w) == Some(MINIMIZED)
+    }
+
+    /// Whether the window was minimized since the person made that press: then it leads there no more, as to
+    /// a desktop that they have left since (`go_to_window`). Command-M is such a press itself, and what its
+    /// app shows next is not what it asked for.
+    pub fn is_minimized_since(&self, w: &Window, press: u64) -> bool {
+        self.is_minimized(w) && press_before(&root_of(w)).is_some_and(|before| press <= before)
     }
 
     /// Whether a window can be minimized now, and its button is live.
@@ -100,7 +113,7 @@ impl Comp {
                 self.window_leaves(o);
             }
         }
-        set_desktop_before(&root, Some(before));
+        set_before(&root, Some((before, self.activation.presses.number())));
         self.send_away(&root, &its, MINIMIZED);
         self.minimized_changed();
     }
@@ -114,7 +127,7 @@ impl Comp {
         }
         let its = self.with_dialogs(&root);
         let to = self.desktop_of(&root);
-        set_desktop_before(&root, None);
+        set_before(&root, None);
         let is_in_sight = self.screens.ids().any(|s| self.screens[s].row.in_sight() == to);
         self.send_back(&its, Some(to).filter(|_| !is_in_sight));
         if is_behind {

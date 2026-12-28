@@ -140,8 +140,9 @@ pub struct WinData {
     /// The person's press that a token shown for it before it was itself shown was made for
     /// (desktops.rs).
     pub opened_by: Option<u64>,
-    /// It is minimized, and this is the desktop that it goes back to (minimize.rs).
-    pub minimized_from: Option<crate::desktops::DesktopId>,
+    /// It is minimized: the desktop that it goes back to, and the number of the person's last press by then
+    /// (minimize.rs).
+    pub minimized_from: Option<(crate::desktops::DesktopId, u64)>,
     /// It asks for attention: its app wanted it forward and the person did
     /// not ask for it (activation.rs). Until it has the keyboard, or is no
     /// longer shown.

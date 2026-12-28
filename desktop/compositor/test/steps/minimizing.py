@@ -144,6 +144,8 @@ def step(hc, renderer, target, work):
         a("minimize")
         got = hc.close(drawn[0], LIVE), hc.close(drawn[1], OFF), a("can-minimize"), minimized()
         say(got == (True, True, "can 0", []), f"with no dock on the screen the button is switched off, the app is told so, and neither the button, Command-M nor the app does it: {got}, {drawn}")
+        # (The cursor off the button, whose color is read.)
+        ask(cmd="test_motion", x=400, y=400)
         dock_shows()
         live = hc.wait_for(lambda: hc.close(pixel(*button(A, "minimize")), LIVE), 5)
         got = bool(live), a("can-minimize")
@@ -152,13 +154,14 @@ def step(hc, renderer, target, work):
         # By the button, and back.
         b, B = app("b", 460, 100, "aa5533")
         was = win(B)
-        middle = was["x"] + 130, was["y"] + 80
-        shown = pixel(*middle)
+        # (Beside the cursor, which is where the drag ended.)
+        inside = was["x"] + 210, was["y"] + 130
+        shown = hc.wait_for(lambda: hc.close(pixel(*inside), (0xAA, 0x55, 0x33)), 3)
         click(B, *button(B, "minimize"))
-        gone = hc.wait_for(lambda: hc.close(pixel(*middle), hc.BG), 3)
+        gone = hc.wait_for(lambda: hc.close(pixel(*inside), hc.BG), 3)
         now = win(B)
         got = now["minimized"], now["in_sight"], place(now) == place(was), b("suspended"), told()
-        say(hc.close(shown, (0xAA, 0x55, 0x33)) and gone and got == (True, False, True, "suspended 1", [B]),
+        say(shown and gone and got == (True, False, True, "suspended 1", [B]),
             f"the button takes the window off the screen, its app is told that nobody sees it, and the dock which it is: {got}")
         say(focused() == A, f"the keyboard goes to the next window: {focused()}, {A} is meant")
         bring(B)
@@ -215,7 +218,9 @@ def step(hc, renderer, target, work):
         bring(B)
         say(got == ([B], A), f"an app minimizes its own window: {got}")
 
-        # Which cannot be.
+        # Which cannot be. (Pressed in first: full screen is refused for ten seconds after the drag that placed
+        # the windows, which is also the way out of it, to one with no press since: mode.rs, QUIET.)
+        click(B, win(B)["x"] + 130, win(B)["y"] + 80)
         b("fullscreen on")
         b("frame 500")
         chord(META, M)

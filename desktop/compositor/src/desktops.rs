@@ -331,8 +331,11 @@ impl Comp {
     }
 
     /// The person's `press` leads to a window. Whether it can have the keyboard now: its desktop is in
-    /// sight, or comes. Not if they were there as they pressed, and have gone since.
+    /// sight, or comes. Not if they were there as they pressed, and have gone since, or have minimized it.
     pub fn go_to_window(&mut self, w: &Window, press: u64) -> bool {
+        if self.is_minimized_since(w, press) {
+            return false;
+        }
         self.unminimize(w, false);
         let Some(desktop) = self.space.away(w) else { return true };
         let screen = self.screens.ids().find(|s| self.screens[*s].row.position(desktop).is_some());
