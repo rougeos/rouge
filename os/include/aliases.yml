@@ -22,3 +22,6 @@ aliases:
   npm: https://registry.npmjs.org/
   # Official GNU release tarballs (build-only arm-none-eabi cross-toolchain, T603).
   gnu: https://ftp.gnu.org/gnu/
+  # The Chromium Embedded Framework's official automated builds, for tests only
+  # (delivery/cef-ready-made.bst, T1662).
+  cef: https://cef-builds.spotifycdn.com/

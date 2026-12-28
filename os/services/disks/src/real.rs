@@ -65,6 +65,10 @@ impl Base for Real {
         device::is_still(held, disk.seq) && self.device.seq(&disk.device) == Some(disk.seq)
     }
 
+    fn seq(&self, device: &str) -> Option<u64> {
+        self.device.seq(device)
+    }
+
     async fn look_again(&self, volume: &Volume) -> Result<(), Fault> {
         self.bus.look_again(&volume.path).await
     }

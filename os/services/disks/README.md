@@ -29,6 +29,8 @@ A disk is there a moment before what is on it is known. The kernel has it before
 - If a number is another one, what udisks says is of the disk before. That is never shown, however long a drive takes to read its next disc. The kernel sends an event with each new number, which ends it.
 - A disk that is shown already, with nothing open, stays as it was meanwhile. One with something open is always shown as it is.
 
+A list can miss a disk that is still there. What was under way with it ends as `gone` then, and the disk that is back in the next list starts anew, under the same number. The end of the first says nothing of what goes on with the second.
+
 What a reader of the file may rely on: `not_readable` is not a state that passes in a moment. It can be shown at once, as a volume's name can, without a wait of the reader's own. The one exception is a disk whose partitions take longer than those five seconds to be found.
 
 One thing cannot be read again: how many errors a disk had counted before a volume of it was opened to be written to. The service keeps these numbers for its next process, in `/run/rouge/disks/errors.json`, which nobody else can read. It writes them before it asks udisks to open anything, and they stay for a disk that is off the list for a while. If the next process finds a file that it cannot read, it does not know what any disk had counted, and an eject ends `failed`, never `done`, until a volume of that disk is opened anew. The file keeps 256 disks; of one that is older than those, the same holds.
@@ -38,6 +40,8 @@ An opening:
 1. The disk is held open to read. While it is, its name goes to no other disk.
 2. udisks looks at the volume again. That gives its folder a name that was never there before.
 3. udisks opens it for the person. If the folder's number is not newer than step 2, or cannot be compared, the volume is closed again and the call fails. The same is done when udisks' answer does not come. Should the closing fail too, the file says `failed` for that volume and gives no folder, though it is still mounted; an eject closes it.
+
+udisks takes a name for the volume and not the disk's number. So a card that is changed at that very moment is opened in place of the one that was meant. It is closed again at once, and the disk that has the name by then is `not_known`, until it is opened itself.
 
 Until an opening has succeeded, what was known of the disk's errors before it stays, and one that fails or cannot be followed to its end is no new account. One that was open for a moment, or may have been, and was closed again counts as written to.
 
@@ -59,7 +63,11 @@ Whether a disk can be taken out as it is, without an eject, is in every file tha
 
 - `not_safe` while a volume of it is open, being opened or being closed. The files say so before udisks is asked to open anything. When one of them cannot be written, the service ends and nothing is opened.
 - `safe` otherwise, if nothing was open for writing since it was plugged in or since the last `done`. That all its volumes are closed is not enough.
-- `not_known` in every other case: after an eject that ended `failed`, and after an opening that failed when the volume may have been open. What was open for writing is kept for the service's next process, with the errors above. So a new start does not turn `not_known` into `safe`, and somebody who signs in later, whose file has no word of that eject, reads the same. One thing is not kept: that an eject failed of a disk that nobody had opened. Nothing can be missing on that one.
+- `not_known` in every other case: after an eject that ended `failed`, and after an opening that failed when the volume may have been open. What was open for writing is kept for the service's next process, with the errors above. So is that an eject has begun, until one has ended `done`, also where nothing was open for writing. So a new start does not turn `not_known` into `safe`, and somebody who signs in later, whose file has no word of that eject, reads the same.
+
+A volume can be mounted a second time where this service does not see it, such as inside an environment with mounts of its own. udisks closes the volume then, and the file system lives on and may be written to. The kernel does not give the disk to the service alone while it does (step 3 above). So the eject ends `failed`, and the disk is `not_known` until the last of those mounts is gone and an eject has ended `done`. Tried with FAT, exFAT, NTFS, ext4 and Btrfs.
+
+btrfs can be one file system on several disks, and the kernel writes to all of them, while an opening and an eject are of one. So a volume of that kind is not offered: it is `not_readable` on each external disk while another disk with a part of it is there, an internal one too. With only one of them there, it does not open (`failed`).
 
 A sign-out closes the person's disks in the same way, tries every 3 s until they are closed or the person is back, and leaves them on. When the computer is switched off, systemd closes them, and the service only says so.
 

@@ -83,6 +83,8 @@ A program of the system that ends an app (a task manager, the dialog for a full 
 
 Not `flatpak kill`: with Chromium it left a helper process and its scope behind each of the three times it was tried on the test PC on 2026-12-25 (about 25 MB, no window, and `flatpak ps` does not list it), so the app still looks as if it ran. Stopping the units left nothing.
 
+A stop of a scope sends SIGTERM to all its processes at once. The one that carries a Flatpak app's bus messages (`xdg-dbus-proxy`, with the `bwrap` around it) ignores it (patch `os/patches/flatpak/0015`, T2292): the app can still use the bus while it ends, and the proxy goes by itself once the app has gone.
+
 ## Where its windows were
 
 Our compositor offers every app, sandboxed or not, `xdg_session_manager_v1` version 1 (`xdg-session-management`; T426, step 1). An app that names its windows through it gets each one back at the size, place and mode it had. It learns nothing of another app's. What is kept is ids, names and numbers, never a title or a path, in the compositor's own folder in the person's state folder (`~/config/xdg/state/rouge-compositor/windows.json`, part `G19`). The protocol, the limits and the file are in [the compositor's README](../../desktop/compositor/README.md). Our framework does not name its windows yet (T426, step 2).
@@ -151,6 +153,31 @@ An app's files are in `~/apps/<id>/` (T756, [D513](../../decisions/D513-app-data
 - **`flatpak uninstall --delete-data <id>`** deletes the whole folder, the record included. Without an id it does so for every folder in `~/apps` that holds a `data/` and is not an installed Flatpak. That takes in Files and any app that waits to be installed again after a restore, so nothing of ours runs it.
 - **An app that its maker renamed.** At the first start under the new id, Flatpak moves the old folder to the new name, `app.toml` included, and leaves a link at the old one. It does so only if the new folder does not exist yet. So the store must not write `app.toml` in the new folder before that start: the app would begin with no data of its own.
 - **A test account from before this change** starts its Flatpaks afresh. Their old files stay in `~/apps/<id>/data/` under `data/`, `config/`, `cache/` and `.local/`, and may be deleted by hand. Nothing moves them. Files' database does not move.
+
+## Nothing is installed for the whole machine
+
+A Flatpak is installed in a person's account (`~/config/flatpak`) and nowhere else. Flatpak's system helper, which installs for the whole machine, is not in the image: not its program, its unit, its bus name, its polkit actions and rule, nor its user. `os/elements/rouge/flatpak.bst` leaves it out, and `os/tools/flatpak-ceiling-lint no-helper` checks each image, for the sources too.
+
+- **`flatpak install <app>`** goes to the account.
+- **Sources** are the account's too. The image has none for the whole machine: with a second Flathub there, Flatpak asks which of the two is meant, or fails. The one that each account gets is `/usr/share/rouge/flatpak/remotes/flathub.flatpakrepo`.
+- **With `--system`** it ends in an error, for an administrator too: "No remote refs found", or "Permission denied" for a file. Test `F2` of `os/tests/accounts.py` checks it.
+- **`/var/lib/flatpak`** holds the image's overrides, which our Flatpak applies to every account's apps (D108). It is in memory, and new at every start.
+
+## The ids kept for the image's own apps
+
+An app installed as a Flatpak may not take an id of ours (T527, D227). The list is `/usr/share/rouge/flatpak/reserved-ids` (`os/files/flatpak/reserved-ids`), in every image: one name a line, today `com.rougeos`, which stands for itself and every name under it. Our Flatpak holds to it (`os/patches/flatpak/0007`).
+
+- **Where they come from.** An app, a platform or an extension under such an id is started only from the Flatpak installation the image carries, `/usr/share/rouge/flatpak/core`. That path is compiled in: no variable and no file in `/etc/flatpak/installations.d` moves it. The image has no such installation yet (T515), so today nothing under `com.rougeos` runs as a Flatpak.
+- **With what.** The app's platform, and the extensions of both, are looked for in that installation alone. `--app-path`, `--app-fd`, `--usr-path`, `--usr-fd` and the portal's forms of them are refused, an empty `/app` included.
+- **Installing.** Nothing under such an id is installed or updated anywhere else. It is refused as soon as the id is known, whether it comes from a source, a `.flatpakref`, a bundle or an image: before a source is added, and before it is downloaded.
+- **A new name.** A source can say that an app has a new name, and Flatpak then installs that one in its place and moves the data to it. It does neither for an id of ours, and downloads nothing: `~/apps/<id>/` stays with the image's app. A former id that is not a valid name is refused.
+- **What the person reads.** "com.rougeos.Notes is part of the system, and this is another copy of it, which was not started." A step at sign-in that removes the other copy is T515's, and is not built yet.
+- **If the list cannot be read,** every id counts as kept, so that only the image's apps start. It is read as strictly as the ceiling ([flatpak-ceiling.md](flatpak-ceiling.md), "The files"), and a list with no name in it is a fault. `os/tools/flatpak-ceiling-lint reserved` checks it in each image.
+- **When the list grows,** a computer may already have an app from elsewhere under the new name. Before our app takes that id, a step must remove the other copy and move its `~/apps/<id>/` aside, since ours would otherwise start on the other app's data (T515; not built).
+- **A developer.** `kit-react dev` is no Flatpak and does not change. A packaged build of one of our apps needs an id outside `com.rougeos`.
+- **A test** that installs an app of ours puts another list over the image's with a bind mount, as root (`os/tests/app-delivery-guest.py`). Test `F17` of `os/tests/accounts.py` checks the rule, with a stand-in for the image's installation.
+
+What the compositor and our services may rely on, and what they may not, is in [service.md](service.md), "An app of ours, by its id".
 
 ## The list of system apps
 

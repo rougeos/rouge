@@ -781,6 +781,8 @@ def t_session():
             "`rouge-session scale USER 1.5` answers scale 1.5 drawn the exact way, `... shrink` the shrink way, "
             "`... exact` the exact way again (T352), and `... 1.5x` prints the usage and exits 2, as "
             "`rouge-session scale --help` does. "
+            "A Flatpak app asks the bus again half a second after it got SIGTERM from a stop of its scope and is answered, "
+            "nothing of the scope is left within 4 s, and its xdg-dbus-proxy goes too when the app is ended by `flatpak kill` (T2292). "
             "`rouge-session stop` first has the apps end, one that runs as a service and one in a scope of its own, each by a stop "
             "of its unit and without an error (T2231); it ends the compositor and the logind session and returns to virtual terminal 1, and "
             "leaves the session's unit inactive with result success and no Wayland socket or lock in the runtime "
@@ -817,6 +819,8 @@ def t_session():
              "reads `none`, as does a session started with no file; a start that failed before ready leaves no file. (k) Three starts that hang, each ended by "
              "a stop command of 8 s more, still leave the unit failed with three runs and terminal 1 in front "
              "(T1317)")
+    crit += (". Of the names that programs of the image own on the session's bus, and the two that the desktop will, none is one that an app would own by "
+             "having it for its id (os/tests/bus-names-guest.py asks Flatpak; an id of nobody's is owned by its app)")
     user = "s1"
     pw = f"s1-{random.getrandbits(32):08x}"
     ours = "/usr/libexec/rouge-compositor"
@@ -849,7 +853,7 @@ except (ValueError, KeyError, TypeError):
               "their no takes it back. Then the sound servers run as the image has them")
     ev32, checks32 = [], {}
     title24 = "An app gets from the sound server what it needs to play and to record"
-    crit24 = ("From inside a Flatpak app with the sound permission alone (com.rougeos.test.Sound): the server answers; "
+    crit24 = ("From inside a Flatpak app with the sound permission alone (org.rouge.Test.Sound): the server answers; "
               "a silent stream plays; a recording from a null source that the test makes gets its bytes; there is no "
               "/dev/snd, which the machine itself has; loading a module is refused, to the app and to a program of the "
               "person's outside it. The machine's beeper is not a sound card, though the kernel has the driver for it.")
@@ -969,7 +973,7 @@ except (ValueError, KeyError, TypeError):
         rc0, out = rcrun("bash /run/g3/flatpak-repo.sh /run/g3/repo-dir wayland", lines=5)
         rc, out2 = rcrun(f"{U} sh -c 'flatpak remote-add --user --gpg-import=/run/g3/repo-dir/key.gpg rouge-test "
                          f"file:///run/g3/repo-dir/repo && flatpak install --user -y --noninteractive rouge-test "
-                         f"com.rougeos.test.Wayland'", timeout=900, lines=5)
+                         f"org.rouge.Test.Wayland'", timeout=900, lines=5)
         checks["Flatpak app installed"] = rc0 == 0 and rc == 0
         ev.append(f"--- test repository and install (rc {rc})\n{out}\n{out2}")
         _, before = v.run(f"ls /run/user/{uid} | grep -c '^wayland-'; {mgr} systemctl --user show-environment | grep -c WAYLAND_DISPLAY")
@@ -1122,7 +1126,7 @@ except (ValueError, KeyError, TypeError):
         ev.append(f"--- restarts in a row: {rounds}")
         # G24: what an app gets from the sound server. The device folder is made
         # by the sequencer's module, so the machine needs no sound card.
-        rc, o = rcrun(f"{U} sh -c 'flatpak install --user -y --noninteractive rouge-test com.rougeos.test.Sound'",
+        rc, o = rcrun(f"{U} sh -c 'flatpak install --user -y --noninteractive rouge-test org.rouge.Test.Sound'",
                       timeout=600, lines=3)
         checks24["the test app installed"] = rc == 0
         ev24.append(f"--- install (rc {rc})\n{o}")
@@ -1142,7 +1146,7 @@ except (ValueError, KeyError, TypeError):
             "/sys/devices/platform/pcspkr\n1\n" in o.replace("\r", "") and "\n/sys/module/snd_pcsp" not in o.replace("\r", ""))
         ev24.append(f"--- the beeper\n{o}")
         push_file(v, os.path.join(os.path.dirname(os.path.abspath(__file__)), "sound-guest.sh"), "/run/g3/sound-guest.sh")
-        rc, o = rcrun(f"timeout 60 {U} sh -c 'flatpak run --command=bash com.rougeos.test.Sound -s "
+        rc, o = rcrun(f"timeout 60 {U} sh -c 'flatpak run --command=bash org.rouge.Test.Sound -s "
                       "< /run/g3/sound-guest.sh'", timeout=90, lines=12)
         got = dict(l.split("=", 1) for l in o.splitlines() if "=" in l and not l.startswith("rc="))
         ev24.append(f"--- inside the app (rc {rc})\n{o}")
@@ -1233,10 +1237,10 @@ except (ValueError, KeyError, TypeError):
             _, _, px = screendump(qsock, "G3-session")
             draw("client", f"{U} /usr/libexec/rouge-test/graphics/rouge-gfx-client shm --color {colours['client']} "
                            f"--size {size[0]}x{size[1]} --seconds 8")
-            _, inside = v.run(f"{U} flatpak run --command=bash com.rougeos.test.Wayland -c "
+            _, inside = v.run(f"{U} flatpak run --command=bash org.rouge.Test.Wayland -c "
                               f"'echo WAYLAND_DISPLAY=$WAYLAND_DISPLAY; echo $XDG_RUNTIME_DIR/*' 2>&1 | head -12", timeout=180)
             ev.append(f"--- inside the sandbox\n{inside}")
-            draw("flatpak", f"{U} flatpak run com.rougeos.test.Wayland shm --color {colours['flatpak']} "
+            draw("flatpak", f"{U} flatpak run org.rouge.Test.Wayland shm --color {colours['flatpak']} "
                             f"--size {size[0]}x{size[1]} --seconds 8")
             # The desktop's portal service (T341) in a real session, with
             # nothing set by hand: started with it, and asked by the app.
@@ -1245,7 +1249,7 @@ except (ValueError, KeyError, TypeError):
                   "mv ~/config/desktop/.new ~/config/desktop/appearance.json'")
             time.sleep(0.5)
             _, state = v.run(f"{mgr} systemctl --user show -P ActiveState -P SubState rouge-portal.service")
-            rcp, said = rcrun(f"{U} flatpak run --command=bash com.rougeos.test.Wayland -c 'gdbus call --session --timeout 20 "
+            rcp, said = rcrun(f"{U} flatpak run --command=bash org.rouge.Test.Wayland -c 'gdbus call --session --timeout 20 "
                               "--dest org.freedesktop.portal.Desktop --object-path /org/freedesktop/portal/desktop "
                               "--method org.freedesktop.portal.Settings.ReadOne org.freedesktop.appearance color-scheme'", timeout=60, lines=3)
             checks["a Flatpak app reads the person's dark through the portal service, started with the session"] = (
@@ -1332,6 +1336,19 @@ except (ValueError, KeyError, TypeError):
         push_file(v, os.path.join(os.path.dirname(os.path.abspath(__file__)), "game-mode-guest.py"),
                   "/run/g3/game-mode-guest.py")
         game_mode_step(v, "check", user, checks31, ev31)
+
+        # A name that a program of the image owns here is no app's to own by
+        # having it for its id (os/docs/flatpak-ceiling.md; T527).
+        push_file(v, os.path.join(os.path.dirname(os.path.abspath(__file__)), "bus-names-guest.py"), "/run/g3/bus-names-guest.py")
+        rc, said = v.run(f"chmod 644 /run/g3/bus-names-guest.py; {U} python3 -I /run/g3/bus-names-guest.py", timeout=120)
+        try:
+            bus = json.loads(said.strip().splitlines()[-1])
+        except (ValueError, IndexError):
+            bus = {}
+        checks["no app can have a name that a program of the image owns on the bus"] = (
+            rc == 0 and bus.get("free") == [] and bus.get("control") is True and "org.freedesktop.systemd1" in bus.get("owned", {}))
+        ev.append(f"--- names on the bus that an app would own by its id (add each to 0003's ceiling_reserved_names): "
+                  f"{bus.get('free', said[-1500:])}\nowned: {json.dumps(bus.get('owned'))}")
 
         # G5 (a, b): the compositor killed is restarted by its unit in the same
         # logind session (a new one), graphical-session.target
@@ -1473,6 +1490,17 @@ except (ValueError, KeyError, TypeError):
             and sc[3][0] == 2
             and sc[4][0] == 2 and "ROUGE_SESSION_ENV" in sc[4][1] and "no user" not in sc[4][1])
         ev.append("--- rouge-session scale 1.5, shrink, exact, 1.5x; rouge-session scale --help\n" + "\n".join(f"(rc {rc}) {out}" for rc, out in sc))
+
+        # T2292: os/tests/helper-last-guest.sh, with the Flatpak app installed above.
+        push_file(v, os.path.join(os.path.dirname(os.path.abspath(__file__)), "helper-last-guest.sh"), "/run/g3/helper-last-guest.sh")
+        rc, out = rcrun(f"{mgr} timeout 90 bash /run/g3/helper-last-guest.sh com.rougeos.test.Wayland", timeout=120, lines=16)
+        f = dict(re.findall(r"^(\w+)=(.*)$", out, re.M))
+        checks["a Flatpak app's bus answers while it ends at the stop of its scope (T2292)"] = (
+            f.get("stop_start") == "answered" and "xdg-dbus-proxy" in f.get("stop_programs", "").split() and f.get("stop_end") == "answered")
+        checks["that scope is then empty, within 4 s"] = f.get("stop_left") == "0" and int(f.get("stop_ms") or 9999) < 4000
+        checks["the app's proxy goes too when the app is killed"] = (
+            "xdg-dbus-proxy" in f.get("kill_programs", "").split() and f.get("kill_left") == "0")
+        ev.append(f"--- the end of a Flatpak app and its proxy (rc {rc})\n{out}")
 
         # T2231: an app that runs as a service, and one that moved to a scope
         # of its own as Flatpak's do, are asked to end while they have a
@@ -1909,7 +1937,7 @@ def t_external_disks():
             "their own, and none inside the computer; somebody behind finds and opens nothing, and learns nothing. With one volume of "
             "two held, an eject is `busy` and that volume stays as it was. Who lets go at `closing` is waited for; a slow disk is "
             "written out whole before `done`, and is whole with the disk pulled out at once; whether the whole disk can be taken out is said "
-            "for it in a word, which is taken back before anything on it is opened, and is not `safe` after an eject or an opening that failed; a disk that fails to write is never `done`, nor is one "
+            "for it in a word, which is taken back before anything on it is opened, and is not `safe` after an eject or an opening that failed, nor while an environment has a mount of its own; a disk that fails to write is never `done`, nor is one "
             "that counts an error for another reason, and after a sleep the file says that this may be why; "
             "one that is pulled out meanwhile is `gone`. A call for a disk that has gone never reaches the next one, also after a sleep. "
             "After a sign-out the disk is closed and the next person can open it. Ended in the middle of an eject, the service starts "
@@ -1997,11 +2025,6 @@ def t_external_disks():
         for case in ("two", "busy", "let-go"):
             g(case)
         v.unplug("two")
-        # Whether the whole disk can be taken out.
-        for case in ("said-first", "used", "open-fails"):
-            plug("a")
-            g(case)
-            v.unplug("a")
         # Pulled out during a write, and put back.
         plug("two")
         g("writing")
@@ -2023,6 +2046,12 @@ def t_external_disks():
         plug("b")
         g("stale")
         v.unplug("b")
+        # Whether the whole disk can be taken out. (After those with the same label twice:
+        # a disk that was ejected keeps its number in the file, and the next one gets another.)
+        for case in ("said-first", "used", "inside", "open-fails"):
+            plug("a")
+            g(case)
+            v.unplug("a")
         for name, case, kw in (("a", "read-only", {"serial": "ROA01", "read_only": True}), ("odd", "odd", {}), ("plain", "plain", {}),
                                ("disc", "disc", {"read_only": True, "disc": True}), ("bad", "bad", {"bad_sector": (64 << 20) // 512})):
             plug(name, **kw)
@@ -2108,7 +2137,9 @@ def t_external_disks():
         # not said only because every volume is closed.
         "first-said": "safe, not mounted; not_safe, not mounted; not_safe, mounted", "first-open": r"ok /run/media/ann/\S+", "first-eject": off, "first-eject-file": done,
         "used-eject": r"NotEjected failed .*", "used-eject-file": "failed, asked by person, power -; " + unsure + r"p1 SAME \d+ vfat closed",
-        "used-again": off, "used-again-file": done,
+        "used-killed": unsure + r"p1 SAME \d+ vfat closed", "used-again": off, "used-again-file": done,
+        "inside-eject": r"NotEjected failed .*", "inside-eject-file": "failed, asked by person, power -; " + unsure + r"p1 SAME \d+ vfat closed",
+        "inside-writes": "goes on; not_known", "inside-over": "not_known", "inside-again": off, "inside-again-file": done,
         "fails-open": r"NotOpened .*", "fails-file": "safe; " + unsure + r"p1 SAME \d+ vfat failed", "fails-killed": unsure + r"p1 SAME \d+ vfat closed",
         "fails-since": "a higher one",
         # Pulled out, put back, and taken for another one.
@@ -2175,7 +2206,7 @@ def t_external_disks():
         **{f"{x}-eject{y}-file": done for x, y in (("back", ""), ("same", "-a"), ("same", "-b"), ("stale", "-b"), ("readonly", ""), ("odd", ""),
                                                    ("plain", ""), ("behind", ""), ("signout-bob", ""), ("sleep", ""), ("swap", ""))},
         "killed-again-file": done, "handed-with-file": done, "disc-eject-file": r"done, asked by person, power on; .*",
-        "end-unit": "active, started again 3 times", "end-memory": r"\d+ [1-3]?\d", "end-names": "0",
+        "end-unit": "active, started again 4 times", "end-memory": r"\d+ [1-3]?\d", "end-names": "0",
     }
     wrong = [f"{k}: {said.get(k)!r}, not {w}" for k, w in want.items() if not re.fullmatch(w, said.get(k) or "", re.S)]
     wrong += [f"{k}: {x}" for k, x in said.items() if k.startswith("broken ")]
