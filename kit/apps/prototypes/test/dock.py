@@ -245,13 +245,15 @@ def main():
         print("a folder with one file: the file in the middle of a card two files wide, or a card one file wide")
         for single, width in (("center", 242), ("narrow", 130)):
             a.action(f"dock-choose-single-{single}")
+            # Read first: with a card open, the tree has nothing under it.
+            icon = centre(a, "dock-folder-invoices")[0]
             click(a, "dock-folder-invoices")
             opened = wait_for(lambda: "dock-panel-invoices" in ids(a))
             away(a)
             time.sleep(1)
             x, y, w, h = node(a, "dock-panel-invoices").get("bounds")
-            middles = {i: round(centre(a, i)[0], 1) for i in ("dock-folder-invoices", "dock-panel-invoices", "dock-panel-invoices-i1")}
-            check(f"dock.one-file-{single}", opened and round(w) == width and max(middles.values()) - min(middles.values()) <= 1, {"card": [w, h], "middles": middles})
+            off = {i: round(centre(a, i)[0] - icon, 1) for i in ("dock-panel-invoices", "dock-panel-invoices-i1")}
+            check(f"dock.one-file-{single}", opened and round(w) == width and all(abs(v) <= 1 for v in off.values()), {"card": [w, h], "from the icon's middle": off})
             shot(a, f"09e-one-file-{single}")
             if single == "narrow":
                 bx, by, bw, bh = node(a, "dock-panel-invoices-files").get("bounds")
