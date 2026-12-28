@@ -5,7 +5,7 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-22
-updated: 2026-12-28T11:13Z
+updated: 2026-12-28T11:23Z
 blocked: The T372 design, approved screen integration and a clean installed app following real UPower changes still need verification.
 parent: T118
 ---
@@ -154,3 +154,6 @@ Kit is designing the layout in T372. Start with one real setting or status, such
 - 2026-12-28T11:13Z D466 adds a VPN page. Let the person choose one provider and decide whether to stay offline if it fails. Access from other devices to this person’s apps is a separate switch. Both switches start off. T1114 follows T2143.
   - D467 adds location services and a manual place when disabled. App permission is still required. OS is preparing the information to show during setup.
   - T2252 proposes paired_by and changed on a stale removal, as for Wi-Fi. T1813 requires confirmation on the original connection. If the reply is lost, refresh the list before offering to add anyone again.
+- 2026-12-28T11:23Z The T826 draft distinguishes what ends immediately on unlink from what lasts until the app closes. Commands and the engine connection stop. Explain that linked folders, including already open files, remain accessible until close. Leave closing and restarting the app to the person.
+- 2026-12-28T11:23Z Checked the proposed Add response for T1813 at 4aec6efbb. A sign-in name can be taken by an existing account or by another administrator adding it now.
+  - Say that the name is unavailable without claiming an account already exists. Check competing additions and refresh after a lost reply. This change is still on the OS branch.

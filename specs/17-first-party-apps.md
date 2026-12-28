@@ -179,7 +179,11 @@ In Terminal, Control-C copies selected text. With no selection, send Control-C t
 
 When Terminal reconnects, check which sessions are still running before attaching. A dropped connection alone says nothing about the program. The proposed service reports which sessions ended because the network restarted, the person stopped the environment or the engine failed. Terminal and Settings can explain that outcome until sign-out (T507, T826).
 
-Under [D457](../decisions/D457-a-linked-app-opens-in-its-environment.md), the app’s own icon opens the environment linked first. Explain that a linked app can also read and type in that environment’s terminals. The proposed link dialog distinguishes two steps. A person retries the command that prompted the link. Reopening the app gives it the linked folders and container engine. On unlink, explain that the running app keeps folder access until it closes (T826).
+Under [D457](../decisions/D457-a-linked-app-opens-in-its-environment.md), the app’s own icon opens the environment linked first. Explain that a linked app can also read and type in that environment’s terminals.
+
+In the proposed link dialog (T826, T2357), tell the person to retry the command that prompted the link. Reopening the app gives it the linked folders and container engine. If the app was already running when the person turned on developer mode, it needs to reopen before retrying the command too.
+
+When removing a link in Settings, explain what stops immediately and what stays available. Under the proposal, commands and the engine connection stop immediately. The running app can still access the linked folders, including files already open in them, until it closes. Leave closing the app, reopening it and retrying commands to the person.
 
 ## Task Manager
 
@@ -208,6 +212,8 @@ Checking a box leaves the words returned by `readDocument` unchanged. Comparing 
 [Software](../decisions/D552-software-name.md) appears under the icon and in the window (T1667). The app ID is `com.rougeos.Store`, matching its [icon](../kit/design/app-icons/com.rougeos.Store.svg) and the name proposed in T1903. Keep the package identifier `@rouge-apps/app-store`. The T2004 trial uses a separate test ID.
 
 T889 follows the source and app ID from the catalog to the app page. The same ID can appear in two sources. The system service supplies the catalog location and the details of a specific build.
+
+**Linking a development environment ([D432](../decisions/D432-a-person-links-an-app-and-a-server-in-each-environment.md), T851).** With developer mode on, offer a link after installing an app in the Development category or one that requests host commands. In the proposed flow (T826, T2357), Software passes the app ID, successful install job and resulting installation to the service. The desktop offers the link once per job and the service checks the installation again when the person answers. If the offer fails or the person declines, the app stays installed.
 
 **Choosing a source ([D459](../decisions/D459-three-sources-of-apps-in-one-order.md), T1600).** New consumer machines will prefer `rouge`, then `flatport`, then `flathub` for a new install. Show the source on the app page and let the person choose another available copy before pressing Install.
 
