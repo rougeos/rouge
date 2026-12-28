@@ -493,7 +493,7 @@ def main():
               {"with no lock": unlockable, "with one": lockable})
         asked, end = b"", time.monotonic() + 5
         if "Lock Screen" in lockable:
-            bar.action("menu-bar-system-lock")
+            bar.action(items(find(bar.tree(), "menu-bar-system-menu"))["Lock Screen"]["id"])
             while b'"lock"' not in asked and time.monotonic() < end:
                 if select.select([ours], [], [], 0.2)[0]:
                     asked += ours.recv(4096)
