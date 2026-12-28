@@ -3028,7 +3028,8 @@ fn cut_gles(r: &mut GlesRenderer, job: &CutJob<'_, GlesRenderer>, old: Option<Gl
     });
     let finished = frame.finish().map_err(|e| format!("{e:?}"));
     drawn.map_err(|e| format!("{e:?}"))?;
-    finished?;
+    // What draws it next is this same context, in order: no fence is waited for.
+    let _ = finished?;
     drop(target);
     Ok(out)
 }
