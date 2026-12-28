@@ -28,13 +28,10 @@ pub(crate) const MANAGER: &str = "org_kde_kwin_appmenu_manager";
 /// Of a window.
 #[derive(Default)]
 struct Of {
-    /// What it draws, and its menus as last published; none where nothing was.
-    node: Cell<Option<NodeId>>,
-    menus: RefCell<Option<Arc<Value>>>,
-    /// The bus does not have those yet.
-    is_due: Cell<bool>,
     /// It has drawn a frame.
     is_drawn: Cell<bool>,
+    /// The root it drew as its menus were published last, and those menus. None before, and again once it is released.
+    last: RefCell<Option<(Option<NodeId>, Option<Arc<Value>>)>>,
     /// Its number on the bus, once it has menus there.
     number: Cell<Option<u32>>,
     /// Dropped as the window is released or goes; what is left at the thread's end is not (shape.rs, `Held`).
@@ -49,40 +46,37 @@ fn of(slot: Slot) -> std::rc::Rc<Of> {
     WINDOWS.with(|all| all.of(slot))
 }
 
-/// After a batch, once each window has what it draws: the menus of those that draw another root now, or whose
-/// menus were published again or are gone. Also of one that is closed, as it may open again without a batch.
+/// After a batch, once each window has what it draws.
 pub(crate) fn after_batch(h: &Host) {
-    if !crate::shape::takes_menus() {
-        return;
-    }
-    for slot in windows::all() {
-        let (node, ours) = (windows::node_of(slot), of(slot));
-        let menus = h.tree().commands_kept(node.unwrap_or(ROOT));
-        let is_another_root = ours.node.replace(node) != node;
-        let before = ours.menus.replace(menus.clone());
-        if is_another_root || before.as_ref().map(Arc::as_ptr) != menus.as_ref().map(Arc::as_ptr) {
-            ours.is_due.set(true);
-            publish(slot, &ours);
-        }
+    if crate::shape::takes_menus() {
+        windows::open().into_iter().for_each(|slot| publish(slot, &of(slot), h));
     }
 }
 
 /// A frame of the window was drawn.
-pub(crate) fn frame_drawn(slot: Slot) {
+pub(crate) fn frame_drawn(slot: Slot, h: &Host) {
     if crate::shape::takes_menus() {
         let ours = of(slot);
         if !ours.is_drawn.replace(true) {
-            publish(slot, &ours);
+            publish(slot, &ours, h);
         }
     }
 }
 
-fn publish(slot: Slot, ours: &Of) {
-    if !ours.is_drawn.get() || !ours.is_due.get() || windows::native(slot).is_none() {
+/// The menus of what the window draws now, unless the bus has them.
+fn publish(slot: Slot, ours: &Of, h: &Host) {
+    if !ours.is_drawn.get() || windows::native(slot).is_none() {
         return;
     }
-    ours.is_due.set(false);
-    let menus = ours.menus.borrow().clone().unwrap_or_default();
+    let root = windows::node_of(slot);
+    let menus = h.tree().commands_kept(root.unwrap_or(ROOT));
+    // (Each publication is another document, also where it says the same.)
+    let is_last = |(of, last): &(Option<NodeId>, Option<Arc<Value>>)| *of == root && last.as_ref().map(Arc::as_ptr) == menus.as_ref().map(Arc::as_ptr);
+    if ours.last.borrow().as_ref().is_some_and(is_last) {
+        return;
+    }
+    ours.last.replace(Some((root, menus.clone())));
+    let menus = menus.unwrap_or_default();
     // An app that has no menus is not on the bus for them.
     if ours.number.get().is_none() && menus["menus"].as_array().is_none_or(Vec::is_empty) {
         return;
@@ -90,7 +84,7 @@ fn publish(slot: Slot, ours: &Of) {
     static NUMBERS: AtomicU32 = AtomicU32::new(1);
     let number = ours.number.get().unwrap_or_else(|| NUMBERS.fetch_add(1, Ordering::Relaxed));
     ours.number.set(Some(number));
-    menus::publish(number, menus::Published { root: ours.node.get(), menus });
+    menus::publish(number, menus::Published { root, menus });
 }
 
 /// The object of a window is on the bus (on the bus's thread): the compositor is told where.
@@ -133,8 +127,8 @@ pub(crate) fn released(slot: Slot) {
     let ours = of(slot);
     ours.told.borrow_mut().take();
     ours.is_drawn.set(false);
-    // (For the one that may be opened again in its place.)
-    ours.is_due.set(true);
+    // (The one that may be opened again in its place has another object.)
+    ours.last.take();
     if let Some(number) = ours.number.take() {
         menus::gone(number);
     }

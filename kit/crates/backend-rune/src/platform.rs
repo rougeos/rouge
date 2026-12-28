@@ -93,7 +93,7 @@ pub(crate) fn apply(mut app: App<Host>, p: PlatformBehavior, slot: Slot) -> App<
             #[cfg(target_os = "linux")]
             {
                 crate::window_names::frame_drawn(slot);
-                crate::menu_address::frame_drawn(slot);
+                crate::menu_address::frame_drawn(slot, &rt.state);
             }
         }
     });

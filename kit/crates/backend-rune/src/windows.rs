@@ -127,12 +127,6 @@ pub(crate) fn open() -> Vec<Slot> {
     table().windows.iter().filter(|w| w.is_open).map(|w| w.slot).collect()
 }
 
-/// Every one there is, open or not.
-#[cfg(target_os = "linux")]
-pub(crate) fn all() -> Vec<Slot> {
-    table().windows.iter().map(|w| w.slot).collect()
-}
-
 /// Those of them that show something, or are about to; every one when none does. What the inspect
 /// interface waits for.
 pub(crate) fn on_screen() -> Vec<Slot> {
