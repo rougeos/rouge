@@ -11,10 +11,12 @@ import { tiwi } from "@rouge-kit/style";
 import { AccessibilityTile } from "./accessibilityTile.tsx";
 import { pressedAids, type Aids } from "./aids.ts";
 import { ControlColumn } from "./controlColumn.tsx";
+import { KeepAwakeTile } from "./keepAwakeTile.tsx";
 import { useAccessibility } from "./useAccessibility.ts";
 import { useBatteryTile, type TileBattery } from "./useBatteryTile.ts";
 import { useDarkMode } from "./useDarkMode.ts";
 import { useDisplayBrightness } from "./useDisplayBrightness.ts";
+import { useKeepAwake, type KeepAwakeApp } from "./useKeepAwake.ts";
 import { useVolume } from "./useVolume.ts";
 import { useWifi } from "./useWifi.ts";
 
@@ -32,6 +34,8 @@ interface Machine {
   readonly volume: number | undefined;
   /** The network joined: undefined with no network service or no Wi-Fi. */
   readonly network: string | undefined;
+  /** The apps that ask for the screen to stay on. */
+  readonly awake: readonly KeepAwakeApp[];
 }
 
 //
@@ -44,20 +48,23 @@ const BATTERY: TileBattery = { isPresent: true, percentage: 82, state: "discharg
 
 const OFF: Aids = { isContrastHigh: false, isMotionReduced: false };
 
-const LAPTOP: Machine = { caption: "A laptop", isDark: true, aids: OFF, battery: BATTERY, brightness: 0.75, volume: 0.56, network: "Home" };
+const app = (name: string, isStopped = false): KeepAwakeApp => ({ id: `org.example.${name}`, name, isStopped });
+
+const LAPTOP: Machine = { caption: "A laptop", isDark: true, aids: OFF, battery: BATTERY, brightness: 0.75, volume: 0.56, awake: [], network: "Home" };
 
 const CASES: readonly Machine[] = [
   LAPTOP,
   {
     ...LAPTOP, caption: "Charging, contrast and motion on, light", isDark: false,
     aids: { isContrastHigh: true, isMotionReduced: true }, battery: { ...BATTERY, state: "charging", timeToEmpty: undefined, timeToFull: 40 * 60 },
+    awake: [app("Cinema")],
   },
   {
     ...LAPTOP, caption: "Charged, the volume muted", aids: { isContrastHigh: false, isMotionReduced: true },
-    battery: { ...BATTERY, percentage: 100, state: "full", timeToEmpty: undefined }, volume: 0,
+    battery: { ...BATTERY, percentage: 100, state: "full", timeToEmpty: undefined }, volume: 0, awake: [app("Cinema"), app("Slides")],
   },
   { ...LAPTOP, caption: "A desktop computer: no battery, no built-in screen", battery: undefined, brightness: undefined, network: undefined },
-  { caption: "No settings to read, no sound server", isDark: undefined, aids: undefined, battery: { ...BATTERY, timeToEmpty: undefined }, brightness: 0.4, volume: undefined, network: undefined },
+  { caption: "No settings to read, no sound server", isDark: undefined, aids: undefined, battery: { ...BATTERY, timeToEmpty: undefined }, brightness: 0.4, volume: undefined, awake: [app("Cinema", true)], network: undefined },
 ];
 
 //
@@ -76,7 +83,7 @@ const Pane = tiwi(Column)`
 
 const Black = tiwi.view`
   w-[392px]
-  h-[300px]
+  h-[364px]
   bg-black
   rounded-xl
 `;
@@ -133,6 +140,18 @@ const fakesOf = (machine: Machine): readonly Fake[] => [
     const [level, setLevel] = useState(machine.volume);
     return { level, setLevel };
   }),
+  fake(useKeepAwake, () => {
+    const [apps, setApps] = useState(machine.awake);
+    const [until, setUntil] = useState<number | undefined>(undefined);
+    const setStopped = (id: string, isStopped: boolean) => setApps(was => was.map(a => (a.id === id ? { ...a, isStopped } : a)));
+    const setHour = (isOn: boolean) => setUntil(isOn ? Date.now() + 3600_000 : undefined);
+    const toggle = () => {
+      const isOn = until !== undefined || apps.some(a => !a.isStopped);
+      setApps(was => was.map(a => ({ ...a, isStopped: isOn })));
+      setUntil(isOn || apps.length > 0 ? undefined : Date.now() + 3600_000);
+    };
+    return { apps, until, toggle, setStopped, setHour };
+  }),
 ];
 
 const Machines: FC = () => (
@@ -148,6 +167,16 @@ const Machines: FC = () => (
       </Pane>
     ))}
   </Layout>
+);
+
+const AwakeMenu: FC = () => (
+  <Preview>
+    <Fakes fakes={fakesOf({ ...LAPTOP, awake: [app("Cinema"), app("Slides", true)] })}>
+      <Black appearance="dark">
+        <KeepAwakeTile toggleRef={() => undefined} isMenuInitiallyOpen testID="control-center-awake" />
+      </Black>
+    </Fakes>
+  </Preview>
 );
 
 // Shown open in a preview: neither modal nor the system's own menu, so the canvas keeps its controls.
@@ -172,8 +201,10 @@ const Low: FC = () => (
 
 const OPTIONS = { group: GROUP, padding: 24, background: "sunken" as const };
 
-export const ControlCenterCases = entry("Cases", () => <Machines />, { ...OPTIONS, size: [1256, 724] });
+export const ControlCenterCases = entry("Cases", () => <Machines />, { ...OPTIONS, size: [1256, 852] });
 
 export const ControlCenterMenu = entry("Accessibility's menu", () => <Menus />, { ...OPTIONS, size: [440, 360] });
+
+export const ControlCenterAwakeMenu = entry("Keep Awake's menu", () => <AwakeMenu />, { ...OPTIONS, size: [440, 360] });
 
 export const ControlCenterLow = entry("On a low screen", () => <Low />, { ...OPTIONS, size: [440, 208] });

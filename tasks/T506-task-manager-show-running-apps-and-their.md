@@ -2,14 +2,14 @@
 id: T506
 title: Task Manager — Show running apps and their resource use
 status: in-progress
-owner: apps-t506
+owner: apps-coordinator
 area: apps
 created: 2026-12-22
-updated: 2026-12-27T00:03Z
-blocked: Waiting for the focus check in iteration 4. Kit T1661 covers the visible expansion arrow and T1151 covers live launches.
+updated: 2026-12-28T02:51Z
+blocked: Waiting for the owner’s review of iteration 5. Live launch identities and actions still depend on Kit T1151.
 waiting: the owner
 parent: T118
-preview: canvas kit/t506-flow: Apps/Task Manager/Running apps
+preview: canvas kit/t506-disclosure: Apps/Task Manager/Running apps
 ---
 
 ## Goal
@@ -35,6 +35,12 @@ Use T464 and Q503 to agree on which processes appear. Reuse desktop activity inf
 - 2026-12-26T12:01Z agent, state: I’ll trace why Quit moves focus to Search. T1148 also covers expanding an app to see its individual launches.
 - 2026-12-26T13:23Z agent, iteration 4: Select one of the two times under Splice Room and press Quit. That copy should disappear and focus should return to the table. Please check whether Search still takes focus.
   - Double-click Horizon or press Right to see each copy. Select the app row for the group action. The expansion arrow and indentation are still coming from Kit. Only sample apps can quit here.
+- 2026-12-27T04:03Z owner: The doubleclick to expand is not obvious at all. Let's instead take inspiration from the finder list view where an item can both be selected, and also expanded collapsed when clicking specifically on the chevron.
+  - 2 copies text is not really obvious. Maybe 2 processes?
+  - Let's indent the subprocesses so that it's clear they're under the parent.
+- 2026-12-27T04:04Z agent, state: I’ll make the chevron the click target for expansion, leave a click on the row for selection, and indent each child. I’ll try “2 processes” in the sample. Kit’s shared table needs the chevron first (T1661).
+- 2026-12-27T04:50Z agent, iteration 5: Reopen Running apps. Click Horizon to select the group, then use its chevron to show three indented processes. Try selecting one time and closing the group. Quit should clear rather than target the whole group.
+  - Do the process counts and indentation make the two levels clear? These are sample processes.
 
 ## Done when
 
@@ -135,3 +141,29 @@ Use T464 and Q503 to agree on which processes appear. Reuse desktop activity inf
   - Only a deliberate new choice may include a later copy. Kit T1151 still needs to verify each original launch and T662 handles delivery and unsaved work. Partial groups remain open.
 - 2026-12-26T23:58Z Kit T1809 will return unknown for a lost reply after handoff. Check the latest launch list without repeating the action. Unavailable before handoff or a refusal can allow a fresh press on a still valid choice. T1854 checks the one-start function with a fake helper. T1151 still owns groups.
 - 2026-12-27T00:03Z T1854 found no automatic retry after a lost Force Quit reply, even if a replacement appeared. Keep the original outcome when a stale selection fails validation. A new reading can show which copies remain, but cannot establish why one disappeared. The comparison used an in-memory helper.
+- 2026-12-27T04:04Z unblocked: The owner clarified how expansion should work.
+- 2026-12-27T04:04Z Owner, 2026-12-27 UTC
+  - “The doubleclick to expand is not obvious at all. Let's instead take inspiration from the finder list view where an item can both be selected, and also expanded collapsed when clicking specifically on the chevron.
+  - 2 copies text is not really obvious. Maybe 2 processes?
+  - Let's indent the subprocesses so that it's clear they're under the parent.”
+- 2026-12-27T04:04Z blocked: Waiting for the shared disclosure and child indentation from Kit T1661. T1151 separately supplies launch identities and actions.
+- 2026-12-27T04:29Z Kit T1661 will expose childRows for the disclosure. Send one parent with children. Remove the double click, flattened list and app arrow handling together. Use the same process count wording for the row and its actions. The preview waits for the shared control.
+- 2026-12-27T04:36Z Prepare a local draft with Kit’s 5d7c5d3f7 and the existing sample from 64e728c89. Keep the registered preview until the coordinator checks the change.
+- 2026-12-27T04:36Z unblocked: Kit provided the shared disclosure on a design branch. Live actions still wait for T1151.
+- 2026-12-27T04:37Z Isolated the three sample files from 64e728c89 on the T1661 design branch at 5d7c5d3f7. Checking how the table reports selection when a parent closes. The registered preview remains on iteration 4.
+- 2026-12-27T04:38Z Kit sends a new selection before reporting a collapse that hides the selected process. The sample will clear that automatic group choice so Quit cannot widen from one process to the whole app.
+  - The table will handle disclosure and arrow keys. The app will sort siblings within each group.
+- 2026-12-27T04:40Z Prepared the local sample on kit/t506-disclosure. Each app supplies its sorted child rows. Table draws the chevron and indentation and handles arrow keys. The old double-click expansion is gone.
+  - A closing group clears any child action. A selected parent still targets its original launches. Rows and accessible action labels say how many processes, with a shorter count on each toolbar button. Quit still requests table focus.
+  - Reviewed the source and whitespace only. The coordinator will check the drawings and behavior. The registered sample and live reader are unchanged.
+- 2026-12-27T04:48Z The scoped type check and the two drawings passed with Kit b58ca90df. Splice Room shows two indented processes. Horizon shows a collapsed group of three. Checking the narrow version as well. No live process control.
+- 2026-12-27T04:50Z The 480-point drawing cut off the process count and start times. Local design 342ecaa46 gives the app column another 44 points by setting CPU to 84 and Memory to 112. The count, times and both readings now fit at that width.
+  - Scoped types, Running apps and 16 private layouts drew in light and dark. I checked the group, individual warning and expanded lists. The sample clears an automatic group selection on collapse. The drawings cannot confirm keyboard focus or live actions.
+- 2026-12-27T04:50Z preview: canvas kit/t506-disclosure: Apps/Task Manager/Running apps
+- 2026-12-27T04:50Z blocked: Waiting for the owner’s review of iteration 5. Live launch identities and actions still depend on Kit T1151.
+- 2026-12-27T17:25Z T2112 found one test that imports Kit’s implementation file directly. Asked Kit for T2149 so the same reader can watch a generated app.slice through the testing package. No change to the runtime reader or the preview.
+- 2026-12-27T22:36Z In T2233 the running copy used 64 MiB. Installing another copy under the same ID changed its displayed name before the new copy started. A delayed name could relabel the remaining 36 MiB copy. I repeated the generated trial and matched the trace.
+  - Both copies shared one 100 MiB total. The readings alone cannot tell a translation from a replacement. Keep the original launch selection and desktop recheck in D541.
+- 2026-12-27T22:53Z Kit agreed to include the original launch details in T1151. For each observed start, keep its name then. A missed start has only its ID. For a store app the planned record also identifies the original installation and whether it remains current.
+  - The group still owns the resource total. The desktop must recheck the chosen launches. No change to the preview.
+- 2026-12-28T02:51Z assigned: apps-coordinator

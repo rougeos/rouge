@@ -48,6 +48,13 @@ which the VM reaches at 10.0.2.2 through QEMU's user network.
                program), I5 the smallest disk and swap, I6 no working security
                chip, I7 disks that held other systems, I8 the offline install
                started with Secure Boot on. Needs the tag follow (= a).
+  IG           with --install-beside (task T1876): I15 into given partitions of
+               a disk with 4096-byte sectors, beside another system, whose
+               bytes stay the same through a power cut, the installation, its
+               start, an update and a going back. Needs the tag follow (= two).
+               With --stick-second also I16 to I18, a stick with a second
+               system (tasks T1759, T2016): installed from it, and one flipped
+               bit found before a disk is erased.
   R (room)     with --room T1,T2,T3 (task T262), on A's disk with the test
                account dev signed in: R1 `bootc switch` to T1 alone is
                refused for space, `rouge-update --to T1` stages it and it runs
@@ -67,6 +74,10 @@ which the VM reaches at 10.0.2.2 through QEMU's user network.
                architectures: taken, LEFT set aside until LATER runs, then the
                record closed, WORKS kept and LEFT dropped; B6 the updater's own
                rollback, noticed by the next --auto, which skips LATER.
+  K (keys)     with --signers (task T1937, D440): a signing key withdrawn
+               through dbx once both versions are of the new generation, what
+               it then refuses, falling and going back, and power cuts at each
+               write.
   TS (signatures) with --signature GOOD (task T1546), on three machines:
               what is not signed by a key the images accept for their
               repository is staged neither by rouge-update (exit 4, one
@@ -86,7 +97,9 @@ the virt-firmware package (as os/tests/integrity.py).
 import argparse
 import base64
 import errno
+import hashlib
 import json
+import mmap
 import os
 import re
 import shutil
@@ -155,9 +168,9 @@ class Machine:
     """One VM on one disk, with firmware variables and a TPM that outlive
     QEMU, so that it can lose power and start again like a real machine."""
 
-    def __init__(self, tid, disk, extra_args=()):
-        self.tid, self.disk = tid, disk
-        self.extra_args = list(extra_args)
+    def __init__(self, tid, disk, extra_args=(), drive_opts="", memory=6144):
+        self.tid, self.disk, self.memory = tid, disk, memory
+        self.extra_args, self.drive_opts = list(extra_args), drive_opts
         # Lines typed on its console through LAB_TYPE since its last power
         # cycle, and before it (typing at a machine hung on a broken image
         # is the script's fallback doing its job; after the cycle the dev
@@ -177,8 +190,9 @@ class Machine:
     def start(self):
         code, _ = vmtest.firmware_x86(True)
         self.vm = vmtest.VM(self.disk, self.log, vars_file=self.vars, code=code, secure_boot=True,
-                            tpm_dir=self.tpm, memory=6144,
-                            netdev_opts=f",hostfwd=tcp:127.0.0.1:{SSH_PORT}-:22", extra_args=self.extra_args)
+                            tpm_dir=self.tpm, memory=self.memory,
+                            netdev_opts=f",hostfwd=tcp:127.0.0.1:{SSH_PORT}-:22", extra_args=self.extra_args,
+                            drive_opts=self.drive_opts)
         self.vm.start()
         self.starts += 1
         return self.vm
@@ -350,7 +364,7 @@ def t_measure(tag):
         staged = verity_in(st)
         mk = v.mark()
         v.send("\nsystemctl reboot\n")
-        p, _ = v.wait([r"\(automatic login\)"], 400, since=mk)
+        p, _ = v.wait([vmtest.LOGIN], 400, since=mk)
         if p is None:
             ok = False
             ev.append("no login after the restart")
@@ -386,6 +400,29 @@ def state_deploy(v, names):
     return "state/deploy: " + "; ".join(f"{d[:12]} ({names.get(d, '?')}, {role})" for d, role in rows), rows
 
 
+def diff_ids(tag):
+    """{layer digest: (its media type, its DiffID)} of the layout's TAG."""
+    _, man = layout_blobs(tag)
+    cfg = json.load(open(os.path.join(A.layout, "blobs", "sha256", man["config"]["digest"].split(":")[1])))
+    return {l["digest"]: (l["mediaType"], d) for l, d in zip(man["layers"], cfg["rootfs"]["diff_ids"], strict=True)}
+
+
+def only_changed(tag, held, offset):
+    """(passed, evidence) of a switch to TAG, whose layers are zstd, on a
+    machine that fetched HELD's gzip layers from the registry (task T1571):
+    of TAG's layers only some whose content HELD does not have were fetched
+    since OFFSET of the registry's log."""
+    new, old = diff_ids(tag), diff_ids(held)
+    have = {d for _, d in old.values()}
+    changed = {k for k, (_, d) in new.items() if d not in have}
+    fetched = {r["digest"] for r in registry_since(offset)
+               if r["kind"] == "blob" and r["method"] == "GET" and r["digest"] in new}
+    ok = all(t.endswith("+gzip") for t, _ in old.values()) and all(t.endswith("+zstd") for t, _ in new.values()) \
+        and 0 < len(changed) < len(new) and bool(fetched) and fetched <= changed
+    return ok, (f"{held} (gzip) -> {tag} (zstd): {len(new)} layers, {len(changed)} with other content, "
+                f"{len(fetched)} fetched, {len(fetched - changed)} of those held already: {'ok' if ok else 'FAIL'}")
+
+
 def t_sequence(spec):
     """From a fresh copy of A, `bootc switch` to each image in turn, restarting
     after each, and record what state/deploy holds at every step. A step
@@ -411,10 +448,16 @@ def t_sequence(spec):
             if free is not None:
                 low = extra.get("root_free_bytes_before")
                 extra["root_free_bytes_before"] = free if low is None else min(low, free)
+            offset = os.path.getsize(A.reglog) if os.path.exists(A.reglog) else 0
             rc, sw = v.run(f"bootc switch {REGISTRY}/rouge-test:{tag} 2>&1 | tail -15; echo rc=${{PIPESTATUS[0]}}", timeout=3600)
             took = "rc=0" in sw
             line, rows = state_deploy(v, names)
             ev.append(f"--- switch to {tag}: {'staged' if took else 'REFUSED'}; {free_line(free)}\n{sw}\n{line}")
+            if tag.endswith("-zstd"):
+                # The sequence's first image came from the registry as gzip.
+                passed, said = only_changed(tag, steps.split(",")[0], offset)
+                ok &= passed
+                ev.append(said)
             rec = {"tag": tag, "observe_only": observe, "switch_ok": took, "switch_output": sw,
                    "root_free_bytes_before": free, "state_after_switch": rows}
             if not took:
@@ -428,7 +471,7 @@ def t_sequence(spec):
             names.setdefault(staged, tag)
             mk = v.mark()
             v.send("\nsystemctl reboot\n")
-            p, _ = v.wait([r"\(automatic login\)"], 400, since=mk)
+            p, _ = v.wait([vmtest.LOGIN], 400, since=mk)
             if p is None:
                 ev.append("no login after the restart")
                 ok = False
@@ -451,7 +494,8 @@ def t_sequence(spec):
         m.stop()
     record(tid, f"Updates in sequence from A: {steps.replace(',', ', ')}",
            "Each switch stages and the image it staged runs after a restart (steps marked ? are only observed); "
-           "state/deploy recorded after each switch and restart", "pass" if ok else "fail", "\n".join(ev), **extra)
+           "state/deploy recorded after each switch and restart; a switch to a tag ending in -zstd, after the gzip "
+           "image of the first step, fetches only layers whose content that image does not have (T1571)", "pass" if ok else "fail", "\n".join(ev), **extra)
 
 
 def control(machine, ctl, stop):
@@ -812,7 +856,7 @@ def t_room_update(tag):
         if took:
             mk = v.mark()
             v.send("\nsystemctl reboot\n")
-            p, _ = v.wait([r"\(automatic login\)"], 400, since=mk)
+            p, _ = v.wait([vmtest.LOGIN], 400, since=mk)
             if p:
                 v.login(60)
                 booted = image_digest(v)
@@ -981,7 +1025,7 @@ def t_room_cut(tag):
                   f"before: partition free {sp1.get('partition_free')}, dev's folder {dev_of(sp1).get('fs_size')} "
                   f"with {dev_of(sp1).get('free')} free")
         mk = v.mark()
-        v.send(f"\n( for i in $(seq 1 3000); do pgrep -f 'filesystem resize' >/dev/null && {{ echo T262-SHRINKING; break; }}; "
+        v.send(f"\n( for i in $(seq 1 3000); do pgrep -f '^rouge-accounts resize ' >/dev/null && {{ echo T262-SHRINKING; break; }}; "
                f"sleep 0.02; done ) & rouge-update --to {REGISTRY}/rouge-test:{tag} > /run/r3.out 2>&1 &\n")
         p, _ = v.wait(r"T262-SHRINKING", 120, since=mk)
         if p is None:
@@ -1099,7 +1143,7 @@ def kept_of(st):
 def restart(v, ev, what, settled=False):
     mk = v.mark()
     v.send("\nsystemctl reboot\n")
-    p, _ = v.wait([r"\(automatic login\)"], 400, since=mk)
+    p, _ = v.wait([vmtest.LOGIN], 400, since=mk)
     if p is None:
         ev.append(f"--- {what}: no login after the restart")
         return False
@@ -1513,6 +1557,272 @@ def t_between(between, newest, later):
         record(t, title, crit, "pass" if V.passed(t) else "fail", "\n".join(V.ev[t]))
 
 
+# -- a withdrawn signing key (task T1937, D440) --------------------------------
+
+# What the programs on the EFI partition are signed with, by the image's own
+# reader; "-" where there is none.
+SIGNERS = ("e=$(bootctl --print-esp-path); for f in $e/EFI/systemd/systemd-boot*.efi $e/EFI/BOOT/BOOT*.EFI "
+           "$e/EFI/Linux/*.efi $e/EFI/Linux/bootc/*.efi; do echo \"SIGNER ${f#$e/} "
+           "$(python3 -I /usr/lib/rouge/update/rouge_signer.py signer $f 2>/dev/null || echo -)\"; done")
+LISTED = ("python3 -I -c 'import sys; sys.path.insert(0, \"/usr/lib/rouge/update\"); import rouge_signer as r; "
+          "print(\"LISTED\", *[h.hex() for h in r.revoked(\"/sys/firmware/efi/efivars\")])'")
+WITHDRAWAL = "cat /var/lib/rouge/machine/update/withdrawal.json 2>/dev/null; echo"
+# What a cut is made of: rouge-update's own step, stopped at the AT-th of its
+# writes (before and after each), so that the power can be cut there.
+CUT_KEYS = """import importlib.machinery, importlib.util, sys, time
+sys.path.insert(0, "/usr/lib/rouge/update")
+import rouge_signer
+loader = importlib.machinery.SourceFileLoader("u", "/usr/bin/rouge-update")
+u = importlib.util.module_from_spec(importlib.util.spec_from_loader("u", loader))
+loader.exec_module(u)
+at, seen = int(sys.argv[1]), [0]
+def here():
+    seen[0] += 1
+    if seen[0] == at:
+        print("CUT-" + "HERE", flush=True)
+        time.sleep(600)
+def around(real):
+    def f(*a):
+        here()
+        r = real(*a)
+        here()
+        return r
+    return f
+rouge_signer.replace = around(rouge_signer.replace)
+u.make_writable = around(u.make_writable)
+rouge_signer.note = around(rouge_signer.note)
+# Inside a replacement too: after the new file is written, and after it has
+# the name (and the same round what is noted beside the record).
+rouge_signer.os.rename = around(rouge_signer.os.rename)
+u.run_keys()
+print("RAN-" + "THROUGH", seen[0], flush=True)
+"""
+
+
+def signer_of(tag):
+    _, man = layout_blobs(tag)
+    cfg = json.load(open(os.path.join(A.layout, "blobs", "sha256", man["config"]["digest"].split(":")[1])))
+    return cfg["config"]["Labels"]["org.rouge.boot.signer"]
+
+
+def signers_on(v):
+    _, out = v.run(SIGNERS)
+    return dict(re.findall(r"SIGNER (\S+) (\S+)", out))
+
+
+def listed(v):
+    _, out = v.run(LISTED)
+    m = re.search(r"^LISTED(.*)$", out, re.M)
+    return None if m is None else m[1].split()
+
+
+def withdrawal(v, state, timeout=900):
+    """The unit's last word, waited for until it is `state`."""
+    return wait_for(v, WITHDRAWAL, rf'"state": "{state}"', timeout)
+
+
+def t_signers():
+    """K1 to K5: the machine runs A, signed by generation 1. two, three and
+    panic are generation 2 and carry the notice that withdraws generation 1;
+    old is a later release of generation 1, and liar is old under a label that
+    names generation 2."""
+    from integrity import Verdicts
+    V = Verdicts({"K1": ["falls back", "waits", "status", "loader", "not listed", "not its own"],
+                  "K2": ["given", "listed", "kept", "second", "status"],
+                  "K3": ["refused by the updater", "refused by the firmware", "starts again", "unstaged"],
+                  "K4": ["falls back", "back"],
+                  "K5": ["cuts before the notice", "cuts around the notice", "given after the cuts"]})
+    first, second = signer_of("a"), signer_of("two")
+    loaders = ("EFI/systemd/systemd-bootx64.efi", "EFI/BOOT/BOOTX64.EFI")
+    marks = "cat /home/dev/user/k-mark /var/lib/rouge/machine/k-mark 2>&1 | tr '\\n' ' '"
+    ev = V.ev["K1"]
+    m = dev_machine("K")
+    v = m.start()
+    try:
+        v.login(300)
+        v.run(INSECURE)
+        # The person's folder is open once dev is signed in.
+        signed_in(v, ev)
+        v.run("setpriv --reuid=dev --regid=dev --init-groups bash -c 'echo person > /home/dev/user/k-mark' && "
+              "echo area > /var/lib/rouge/machine/k-mark")
+        a = image_digest(v)
+        # An update of the new generation that does not start: A runs on.
+        ok = follow_to(v, "panic", ev)
+        mk = v.mark()
+        # Not a restart a person waits for: three failing starts are in it.
+        person_times.cut(v, "the version that starts panics")
+        v.send("\nsystemctl reboot\n")
+        V.note("K1", "falls back", ok and went_back(v, a, mk, 900) and image_digest(v) == a,
+               f"an update to panic (generation 2) from A: runs {image_digest(v)}, A is {a}")
+        first_version(v, ev)
+        ok, out = withdrawal(v, "waits")
+        V.note("K1", "waits", ok and "kept to go back" in out, f"with A kept: {out}")
+        said = update_status(v).get("withdrawal") or {}
+        V.note("K1", "status", said.get("state") == "waits" and "kept to go back" in str(said.get("why")),
+               f"status --json: {said}")
+        who = signers_on(v)
+        V.note("K1", "loader", all(who.get(p) == second for p in loaders), f"signers on the partition: {who}")
+        V.note("K1", "not listed", listed(v) == [], f"dbx lists {listed(v)}")
+        # The kept version's start file replaced by the running one's: of the
+        # newer key, and not its own.
+        _, out = v.run("e=$(bootctl --print-esp-path); read r k < <(bootc status --json | python3 -c 'import json,sys; "
+                       "s=json.load(sys.stdin)[\"status\"]; print(*[s[x][\"composefs\"][\"verity\"] for x in "
+                       "(\"booted\", \"rollback\")])'); f=$e/EFI/Linux/bootc/bootc_composefs-$k.efi; "
+                       "cp $e/EFI/Linux/bootc/bootc_composefs-$r.efi $f; sync $f; a=$(sha256sum <$f); "
+                       "rouge-update keys; [ \"$a\" = \"$(sha256sum <$f)\" ] && echo UNTOUCHED")
+        _, noted_ = v.run(WITHDRAWAL)
+        V.note("K1", "not its own", "UNTOUCHED" in out and "is not its own" in noted_ and listed(v) == [],
+               f"the kept version's file replaced: {out}\n{noted_}")
+
+        ev = V.ev["K2"]
+        ok = follow_to(v, "three", ev) and reboot_until_login(v)[0]
+        good, names = uncounted(v)
+        # Two notices: one a start, the older first.
+        ok2, out = wait_for(v, WITHDRAWAL, "one notice was given", 900)
+        V.note("K2", "given", ok and good and ok2, f"after three is good ({names}): {out}")
+        V.note("K2", "listed", listed(v) == [first], f"dbx lists {listed(v)}; A's generation is {first}")
+        ok = restart(v, ev, "after the notice", settled=True) and signed_in(v, ev)
+        _, out = v.run(marks)
+        V.note("K2", "kept", ok and "person" in out and "area" in out,
+               f"after a restart: a person's folder and the machine area hold: {out}")
+        ok2, out = withdrawal(v, "given")
+        both = listed(v) or []
+        V.note("K2", "second", ok2 and len(both) == 2 and first in both, f"the second notice: {out}; dbx lists {both}")
+        _, st = v.run("rouge-update status")
+        V.note("K2", "status", "Older signing key" not in st, f"status:\n{st}")
+
+        ev = V.ev["K3"]
+        three = image_digest(v)
+        retag("old", "follow")
+        rc, out = v.run(f"(rouge-update --to {REGISTRY}/rouge-test:follow 2>&1 | tail -4; exit ${{PIPESTATUS[0]}})",
+                        timeout=3600)
+        V.note("K3", "refused by the updater", rc == 1 and "no longer accepts" in out and not staged_image(v),
+               f"rouge-update to a later release of generation 1: status {rc}, staged {staged_image(v) or 'nothing'}\n{out}")
+        # Past the updater: the updater's own command writes its start file,
+        # which is then asked of the loader once.
+        # Under another name than the one followed: bootc does nothing for that.
+        rc, out = v.run(f"bootc switch {REGISTRY}/rouge-test:old >/run/k.log 2>&1; r=$?; tail -3 /run/k.log; "
+                        "(exit $r)", timeout=3600)
+        v.run("e=$(bootctl --print-esp-path); k=$(bootc status --json | python3 -c 'import json,sys; "
+              "print(json.load(sys.stdin)[\"status\"][\"staged\"][\"composefs\"][\"verity\"])'); "
+              "cp $e/EFI/Linux/bootc/bootc_composefs-$k.efi $e/EFI/Linux/rouge-old-test.efi; "
+              "rm -f /run/composefs/staged-deployment; "
+              "rm -rf $e/loader/entries.staged; sync $e/EFI/Linux/rouge-old-test.efi; "
+              "bootctl set-oneshot rouge-old-test.efi")
+        who = signers_on(v)
+        mk = v.mark()
+        # This restart ends at the firmware's refusal, and a power cut.
+        person_times.cut(v, "the firmware is asked to refuse a start file")
+        v.send("\nsystemctl reboot\n")
+        p, _ = v.wait([r"Access [Dd]enied|Security Violation", vmtest.LOGIN], 300, since=mk)
+        said = " ".join(v.text()[mk:][-400:].split())
+        V.note("K3", "refused by the firmware",
+               who.get("EFI/Linux/rouge-old-test.efi") == first and p is not None and p != vmtest.LOGIN,
+               f"by hand (bootc switch: {rc}): {who.get('EFI/Linux/rouge-old-test.efi')} of generation 1 asked once: {said}")
+        m.power_cycle()
+        v, note = started(m, m.vm)
+        V.note("K3", "starts again", v is not None and image_digest(v) == three, f"after the power cycle: {note}")
+        v.run(INSECURE)
+        v.run("rm -f $(bootctl --print-esp-path)/EFI/Linux/rouge-old-test.efi")
+        # A label that says the newer generation over a start file of the
+        # older: caught once it is written, and unstaged. K4's update then
+        # shows that the next one goes through.
+        retag("liar", "follow")
+        rc, out = v.run(f"(rouge-update --to {REGISTRY}/rouge-test:follow 2>&1 | tail -4; exit ${{PIPESTATUS[0]}})",
+                        timeout=3600)
+        V.note("K3", "unstaged", rc == 1 and "no longer accepts" in out and not staged_image(v),
+               f"rouge-update to a release whose label lies: status {rc}, staged {staged_image(v) or 'nothing'}\n{out}")
+
+        ev = V.ev["K4"]
+        ok = follow_to(v, "panic", ev)
+        mk = v.mark()
+        person_times.cut(v, "the version that starts panics")
+        v.send("\nsystemctl reboot\n")
+        V.note("K4", "falls back", ok and went_back(v, three, mk, 900) and image_digest(v) == three,
+               f"an update that does not start, after the notice: runs {image_digest(v)}")
+        v.poweroff()
+    except Exception as e:  # noqa: BLE001
+        V.note("K1", "harness", False, f"harness error: {e!r}")
+    finally:
+        m.stop()
+
+    # K4's `back`, and the power cuts: a machine whose own unit is off, so
+    # that the test makes each write itself.
+    off = base64.b64encode(b"[Unit]\nConditionPathExists=/nonexistent\n").decode()
+    m = dev_machine("K5")
+    m.extra_args += ["-smbios", "type=11,value=io.systemd.credential.binary:systemd.unit-dropin."
+                     "rouge-update-keys.service=" + off]
+    ev = V.ev["K5"]
+
+    def cuts(v, last, what, again=""):
+        """Run the step, cut at each write in turn until it runs through;
+        `again` puts back before each what the run before wrote."""
+        for at in range(1, last + 1):
+            v.run(again or ":")
+            v.run("echo " + base64.b64encode(CUT_KEYS.encode()).decode() + " | base64 -d > /run/cut-keys.py")
+            mk = v.mark()
+            v.send(f"\npython3 -I /run/cut-keys.py {at}\n")
+            p, _ = v.wait(["CUT-HERE", r"RAN-THROUGH \d+"], 1000, since=mk)
+            if p != "CUT-HERE":
+                ev.append(f"{what}: ran through at write {at}")
+                return at > 1 and p is not None, v
+            m.power_cycle()
+            v, note = started(m, m.vm)
+            ev.append(f"{what}: cut at {at}: {note or 'starts'}")
+            if v is None:
+                return False, None
+        return False, v
+
+    v = m.start()
+    try:
+        v.login(300)
+        v.run(INSECURE)
+        old_loader = ("e=$(bootctl --print-esp-path); k=/var/lib/rouge/machine/k-loader; ")
+        v.run(old_loader + "cp $e/EFI/BOOT/BOOT*.EFI $k")
+        two = first_version(v, ev)
+        good, v = cuts(v, 16, "with A kept", again=old_loader + "for f in $e/EFI/systemd/systemd-boot*.efi "
+                       "$e/EFI/BOOT/BOOT*.EFI; do cp $k $f; done; sync $e/EFI/BOOT/BOOT*.EFI")
+        V.note("K5", "cuts before the notice", good and v and all(signers_on(v).get(p) == second for p in loaders)
+               and listed(v) == [], f"loader signers {signers_on(v) if v else None}, dbx {listed(v) if v else None}")
+        v.run(INSECURE)
+        ok = follow_to(v, "three", ev) and reboot_until_login(v)[0] and uncounted(v)[0]
+        three = image_digest(v)
+        good, v = cuts(v, 12, "with two kept")
+        V.note("K5", "cuts around the notice", ok and good and v is not None, f"three runs: {ok}")
+        v.run("rouge-update keys", timeout=900)
+        both = listed(v) or []
+        V.note("K5", "given after the cuts", len(both) == 2 and first in both and three != two, f"dbx lists {both}")
+        v.run(INSECURE)
+        rc, out = v.run("rouge-update back 2>&1", timeout=600)
+        ok = rc == 0 and restart(v, ev, "back")
+        V.note("K4", "back", ok and image_digest(v) == two, f"rouge-update back after the notice: status {rc}, runs "
+               f"{image_digest(v)}\n{out}")
+        v.poweroff()
+    except Exception as e:  # noqa: BLE001
+        V.note("K5", "harness", False, f"harness error: {e!r}")
+    finally:
+        m.stop()
+    for t, title, crit in (
+            ("K1", "The notice waits while an older version is kept",
+             "An update of the new generation that does not start falls back; after one that does, the boot loader in "
+             "both places is of the new generation, dbx lists nothing and `status` says why; with the kept version's "
+             "start file replaced by another's, it waits and touches nothing"),
+            ("K2", "The notice is handed to the firmware once both versions are new",
+             "dbx then lists the older generation; after a restart a person's folder and the machine area hold, and the "
+             "second notice is given"),
+            ("K3", "An older release does not come back",
+             "The updater does not stage a later release of the older generation; its start file, asked of the loader "
+             "by hand, is refused by the firmware; the machine starts again; one whose label names the newer "
+             "generation is unstaged once written"),
+            ("K4", "Going back and falling back work after the notice",
+             "An update that does not start falls back; `rouge-update back` starts the version before"),
+            ("K5", "A power cut at any write",
+             "Cut before and after each write of the loader, inside it, and around the append: the computer starts each "
+             "time, and "
+             "the step ends with the notice given")):
+        record(t, title, crit, "pass" if V.passed(t) else "fail", "\n".join(V.ev[t]))
+
+
 # -- power cuts on bootc's writes to the EFI partition (task T270) -------------
 
 # The firmware gave up on every boot entry: OVMF's own setup screen.
@@ -1549,13 +1859,13 @@ def started(m, v=None, since=0, timeout=400):
     on the same disk, variables and TPM. Returns (the VM or None, note)."""
     if v is None:
         v = m.start()
-    p, _ = v.wait([r"\(automatic login\)", r"login: root", STRANDED], timeout, since=since)
+    p, _ = v.wait([vmtest.LOGIN, STRANDED], timeout, since=since)
     if p is None or p == STRANDED:
         tail = " ".join(v.text()[-300:].split())
         return None, ("STRANDED: the firmware found nothing to start: " if p else "no login: ") + tail[-160:]
     if since:
         # login() looks from the start of the console.
-        p, _ = v.wait([r"\(automatic login\)", r"login: root"], 60, since=since)
+        p, _ = v.wait([vmtest.LOGIN], 60, since=since)
     v.login(60)
     return v, ""
 
@@ -1967,7 +2277,7 @@ def typed(v, cmd, answer, timeout=1800):
     tag = f"__END{v.marker}__"
     m = v.mark()
     v.send(f"{cmd}; printf '\\n%s %s\\n' '{tag}' \"$?\"\n")
-    p, _ = v.wait([r"Type the disk's name", rf"{tag} \d+"], 300, since=m)
+    p, _ = v.wait([r"Type the (?:disk|root partition)'s name", rf"{tag} \d+"], 300, since=m)
     asked = bool(p and p.startswith("Type"))
     if asked:
         v.send("\x04" if answer is None else answer + "\n")
@@ -2043,7 +2353,7 @@ def t_install():
     V = Verdicts({
         "I1": ["refusals", "untouched", "registry install", "offline install", "nothing left"],
         "I2": ["image", "follows", "secure boot", "fills disk", "area", "key file", "ssh", "dev signed in", "upgrade",
-               "rollback"],
+               "rollback", "screen"],
         "I3": ["image", "follows", "secure boot", "fills disk", "area"]})
     # The digests the installed machines must show, read on this host from
     # the layout the registry serves, not from anything the VMs say.
@@ -2126,7 +2436,19 @@ def t_install():
         # itself ran and refused with its own message.
         nsmount = "unshare -m --propagation private sh -c 'mount -o ro /dev/{p} /run/m && echo MOUNTED > /run/case-ns && sleep 45' & " \
                   "for i in $(seq 20); do [ -s /run/case-ns ] && break; sleep 0.5; done; [ -s /run/case-ns ]"
+        # A policy that asks a signature of this registry's repository: ours
+        # has none there, so the installer's own skopeo must refuse it (T1783).
+        with open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "files", "image-policy",
+                               "TEST-dev-1.pub"), "rb") as f:
+            asks = {"type": "sigstoreSigned", "keyData": base64.b64encode(f.read()).decode(),
+                    "signedIdentity": {"type": "matchRepository"}}
+        asked = base64.b64encode(json.dumps({"default": [{"type": "insecureAcceptAnything"}], "transports": {
+            "docker": {f"{REGISTRY}/rouge-test": [asks]}}}).encode()).decode()
+        P = "/etc/containers/policy.json"
         cases = [
+            ("an image the policy refuses", f"{{ cp {P} /run/policy.was 2>/dev/null; rm -f {P}; }}; "
+             f"echo {asked} | base64 -d > {P}", f"rouge-install {F} --from {REGISTRY}/rouge-test:ours /dev/{d2}",
+             f"rm -f {P}; [ ! -e /run/policy.was ] || mv /run/policy.was {P}", 1, "is not accepted by this system's image policy"),
             ("the disk it runs from", "true", f"rouge-install {F} --from-self /dev/vda", "true", 1, "the disk this system runs from"),
             ("a node made for the disk it runs from",
              "python3 -c \"import os; os.mknod('/run/alias', 0o60600, os.stat('/dev/vda').st_rdev)\"",
@@ -2182,6 +2504,16 @@ def t_install():
         V.note("I1", "registry install", rc == 0 and "Installed on" in out and f"digest {want_ours}" in out,
                f"--- install from the registry (image ours, {want_ours} in the layout) onto {d1}, typed: status {rc}, "
                f"{time.time() - t0:.0f} s\n{out.strip()[-1500:]}")
+        # The disk before its first start (T1540): the screen of a computer
+        # that cannot start is there, and the words of an unfinished
+        # installation are not.
+        _, disk = v.run(f"mkdir -p /run/s && mount -o ro /dev/{d1}p1 /run/s && "
+                        "sha256sum </run/s/EFI/Linux/rouge-cannot-start.efi; "
+                        "sha256sum </usr/lib/rouge/stop/cannot-start.efi.signed; ls /run/s/EFI/rouge; echo LOOKED; "
+                        "umount /run/s")
+        sums = re.findall(r"^([0-9a-f]{64})\s+-", disk.replace("\r", ""), re.M)
+        V.note("I2", "screen", len(sums) == 2 and sums[0] == sums[1] and "LOOKED" in disk
+               and "cannot-start.words" not in disk, f"the installed disk before its first start:\n{disk.strip()}")
         qmp(qsock, "set_link", name="n0", up=False)
         rc_net, out_net = v.run(f"timeout 10 bash -c 'exec 3<>/dev/tcp/10.0.2.2/5000' && echo REACHED || echo UNREACHABLE")
         offline = re.search(r"^UNREACHABLE$", out_net, re.M) is not None
@@ -2205,7 +2537,8 @@ def t_install():
                f"(24 GiB) on a pty closed 25 s after the answer: exit {lost_rc} (129: SIGHUP held to the end), "
                f"{time.time() - t0:.0f} s; the journal's line, then what the terminal showed before it went:\n{out.strip()[-2500:]}")
         state1 = state(v)
-        _, left = v.run("ls -d /run/rouge-install.* 2>/dev/null | wc -l")
+        # Folders: the lock of the one installation (/run/rouge-install.lock) stays.
+        _, left = v.run("ls -d /run/rouge-install.*/ 2>/dev/null | wc -l")
         same = state0 is not None and state1 is not None and state0 == state1
         diff = "could not be read" if state0 is None or state1 is None else \
             sorted(set(state1) ^ set(state0)) or "none"
@@ -2283,6 +2616,12 @@ def t_install():
             _, du = v.run(DEV_USER_CHECK, timeout=300)
             V.note("I2", "dev signed in", dev_user_ok(du), f"before the update:\n{du.strip()[-600:]}")
             v.run(INSECURE)
+            screen = ("e=$(bootctl --print-esp-path); sha256sum <$e/EFI/Linux/rouge-cannot-start.efi; "
+                      "sha256sum </usr/lib/rouge/stop/cannot-start.efi.signed; ls $e/EFI/rouge 2>/dev/null")
+            _, at_first = v.run(screen)
+            sums = re.findall(r"^([0-9a-f]{64})\s+-", at_first.replace("\r", ""), re.M)
+            V.note("I2", "screen", len(sums) == 2 and sums[0] == sums[1] and "cannot-start.words" not in at_first,
+                   f"at the first start:\n{at_first.strip()}")
             free = root_free(v)
             extra["root_free_bytes_before"] = free
             V.note("I2", "upgrade", free is not None, free_line(free))
@@ -2292,7 +2631,7 @@ def t_install():
             mk = v.mark()
             v.send("\nsystemctl reboot\n")
             img2 = dig2 = ver2 = None
-            if v.wait([r"\(automatic login\)"], 400, since=mk)[0] is not None:
+            if v.wait([vmtest.LOGIN], 400, since=mk)[0] is not None:
                 v.login(60)
                 img2, dig2, ver2 = install_marker(v), image_digest(v), booted_digest(v)
             V.note("I2", "upgrade", "RC=0" in up and bool(staged) and ver2 == staged and staged != ver and img2 == "two"
@@ -2303,9 +2642,12 @@ def t_install():
             mk = v.mark()
             v.send("\nsystemctl reboot\n")
             img3 = dig3 = ver3 = None
-            if v.wait([r"\(automatic login\)"], 400, since=mk)[0] is not None:
+            if v.wait([vmtest.LOGIN], 400, since=mk)[0] is not None:
                 v.login(60)
                 img3, dig3, ver3 = install_marker(v), image_digest(v), booted_digest(v)
+                _, after = v.run("sha256sum <$(bootctl --print-esp-path)/EFI/Linux/rouge-cannot-start.efi")
+                V.note("I2", "screen", bool(sums) and sums[0] in after,
+                       f"after the update and the rollback: {after.strip()}")
                 v.poweroff()
             V.note("I2", "rollback", "RC=0" in rb and bool(ver) and ver3 == ver and img3 == "ours" and dig3 == want_ours,
                    f"bootc rollback:\n{rb}\nafter the restart: image {img3}, manifest digest {dig3}, composefs {ver3}")
@@ -2350,7 +2692,7 @@ STOP_PY = """import importlib.machinery, importlib.util, os, sys, threading, tim
 loader = importlib.machinery.SourceFileLoader("ri", "/usr/bin/rouge-install")
 ri = importlib.util.module_from_spec(importlib.util.spec_from_loader("ri", loader))
 loader.exec_module(ri)
-stops, real, renamed = sys.argv[1].split(","), ri.sh, []
+stops, real, renamed, synced = sys.argv[1].split(","), ri.sh, [], []
 def held():
     # What is held in memory, in MiB: all memory-backed file systems and
     # shared memory, and process 1's /var/tmp, where bootc would take it from.
@@ -2367,6 +2709,15 @@ def place(name, a, k):
     if name == "sfdisk" and "--wipe" in a and not last: return "table"
     if name == "mkfs.vfat": return "marked"
     if name == "unshare" and "install" in a: return "install"
+    if name == "sync" and a[0] == "--file-system":
+        # The first of our places is off the disk, the second is not yet.
+        synced.append(1)
+        return "clearing" if len(synced) == 2 else None
+    if name in ("blkdiscard", "mkfs.btrfs"): return "wiped"
+    # Given partitions: the root does not yet name its start-up partition; it
+    # does, and the screen of a computer that cannot start is there.
+    if name == "btrfs" and a[:2] == ("filesystem", "sync"): return "naming"
+    if name == "btrfs" and "create" in a: return "named"
     if name == "rouge-metadata-room": return "checked"
     if last:
         renamed.append(1)
@@ -2409,10 +2760,11 @@ def peek(path, offset, length=1 << 20):
         return f.read(length)
 
 
-def content_hash(path):
+def content_hash(path, but=()):
     """A hash of a raw disk image's bytes that reads only what is not a hole
     or zeros, so that a 24 GiB disk takes a second: equal for equal contents,
-    however the file is laid out."""
+    however the file is laid out. but: parts to leave out, (start, end) in
+    MiB."""
     import hashlib
     h, step = hashlib.sha256(str(os.path.getsize(path)).encode()), 1 << 20
     zeros, done = b"\0" * step, -1
@@ -2427,6 +2779,8 @@ def content_hash(path):
                 break
             end = os.lseek(f.fileno(), start, os.SEEK_HOLE)
             for n in range(max(start // step, done + 1), (end + step - 1) // step):
+                if any(a <= n < b for a, b in but):
+                    continue
                 f.seek(n * step)
                 b = f.read(step)
                 if b != zeros[:len(b)]:
@@ -2582,6 +2936,9 @@ def t_install_cut():
         if keep:
             copies[keep] = os.path.join(A.work, f"ic-cut-{len(copies)}.raw")
             sh("cp", "--sparse=always", disks["c"], copies[keep])
+            # The copy is written out first: a machine that starts while it is
+            # still being written measures the runner, not the image.
+            os.sync()
         time.sleep(3)
         return up()
 
@@ -2797,6 +3154,257 @@ def t_install_cut():
     os.unlink(blank)
 
 
+def t_install_beside():
+    """I15 (task T1876): rouge-install into given partitions of an NVMe disk
+    with 4096-byte sectors that holds another system, cut in five places on
+    the way; what is there besides never changes, through the installed
+    system's start, an update and a going back too. And a whole disk with such
+    sectors."""
+    from integrity import Verdicts
+    MIB = 1 << 20
+    follow = f"{REGISTRY}/rouge-test:follow"
+    V = Verdicts({"I15": ["set up", "the question", "cut while installing", "cut before the root names it", "cut after that",
+                          "cut after the wipe", "installs after the cuts", "cut while clearing", "installs again", "an installed system", "starts", "update", "back",
+                          "the rest as it was", "a whole disk"]})
+    note = lambda key, good, line: V.note("I15", key, good, line)  # noqa: E731
+    # The partitions, in MiB: another system's around the two given (1 and 5)
+    # and the one kept for swap (6). The root is the smallest that is taken.
+    # One of the other system's has the type of /home, which a start must
+    # leave alone.
+    ids = {n: f"{n * 8}-aaaa-4bbb-8ccc-0123456789ab" for n in "156"}
+    root_type, swap_type = "4F68BCE3-E8CD-4DB1-96E7-FBCAF984B709", "BC2FDF53-86F8-4C70-8013-660B36E36A98"
+    plan = [(1, 1024, "C12A7328-F81F-11D2-BA4B-00A0C93EC93B", "1"), (1025, 16, "E3C9E316-0B5C-4DB8-817D-F92DF00215AE", ""),
+            (1041, 512, "EBD0A0A2-B9E5-4433-87C0-68B6B72699C7", ""), (1553, 256, "933AC7E1-2EB4-4F13-B844-0E14E2AEF915", ""),
+            (1809, 23 << 10, root_type, "5"), (25361, 1024, swap_type, "6")]
+    end = sum(plan[-1][:2])
+    given = [(a, a + n) for a, n, _, i in plan if i in ("1", "5")]
+    table = "label: gpt\n" + "".join(f"start={a * 256}, size={n * 256}, type={t}" + (f", uuid={ids[i]}" if i else "") + "\n"
+                                     for a, n, t, i in plan)
+    beside, whole = os.path.join(A.work, "ig-beside.raw"), os.path.join(A.work, "ig-whole.raw")
+    with open(beside, "wb") as f:
+        # Random bytes in the other system's partitions, in the one kept for
+        # swap (at its start too), and where there is no partition.
+        for at, size in ((1025, 16), (1041, 64), (1500, 1), (25361, 1), (25900, 1), (end + 2, 1)):
+            f.seek(at * MIB)
+            f.write(os.urandom(size * MIB))
+        f.truncate((end + 16) * MIB)
+    with open(whole, "wb") as f:
+        f.truncate(24 << 30)
+
+    def nvme(name, path, drive=True):
+        return (["-drive", f"file={path},format=raw,if=none,id={name},discard=unmap"] if drive else []) + [
+            "-device", f"nvme,serial=ig-{name},drive={name},logical_block_size=4096,physical_block_size=4096"]
+
+    rest = lambda: content_hash(beside, but=given)  # noqa: E731
+    F = f"--follow {follow} --from-self"
+    INTO = f"{F} --into-esp {ids['1']} --into-root {ids['5']} --into-swap {ids['6']}"
+    m = Machine("IG", overlay("IG"), extra_args=nvme("b", beside) + nvme("w", whole)
+                + ["-global", "virtio-blk-pci.bootindex=0"])
+    THEIRS = "vendorfw/firmware.cpio m1n1/boot.bin EFI/Other/kept.txt"
+    dev, state = {}, {}
+
+    def up():
+        v = m.start()
+        v.login(300)
+        v.run("echo " + base64.b64encode(STOP_PY.encode()).decode() + " | base64 -d > /run/stop.py; mkdir -p /run/look")
+        _, out = v.run("for d in /sys/block/nvme*; do printf '%s %s\\n' \"$(cat $d/device/serial)\" ${d##*/}; done")
+        # The kernel can give the two disks each other's names at another start.
+        dev.clear()
+        dev.update(re.findall(r"ig-(\w+)\s+(nvme\w+)", out))
+        dev["root"] = f"{dev['b']}p5"
+        return v
+
+    def look(v, part, cmd, options="ro"):
+        """cmd run in what partition PART of the disk holds."""
+        return v.run(f"mount -o {options} /dev/{dev['b']}p{part} /run/look && (cd /run/look && {cmd}); umount /run/look",
+                     timeout=300)[1].strip()
+
+    try:
+        v = up()
+        state["digest"] = booted_digest(v)
+        _, out = v.run(f"printf '{table}' | sfdisk -q /dev/{dev['b']} && udevadm settle && mkfs.vfat -F 32 /dev/{dev['b']}p1 >/dev/null && "
+                       f"mkfs.ext4 -q /dev/{dev['b']}p4 && cat /sys/block/{dev['b']}/queue/logical_block_size && echo MADE".replace("\n", "\\n"),
+                       timeout=300)
+        files = look(v, 1, "mkdir -p vendorfw m1n1 EFI/Other && head -c 9000000 /dev/urandom > vendorfw/firmware.cpio && "
+                     f"head -c 3000000 /dev/urandom > m1n1/boot.bin && echo kept > EFI/Other/kept.txt && sha256sum {THEIRS}", "rw")
+        v.run("sync")
+        before, all_of_it = rest(), content_hash(beside)
+        note("set up", "4096" in out and "MADE" in out and files.count("\n") == 2, f"{out.strip()[-300:]}\n{files}")
+
+        rc, out = typed(v, f"rouge-install {INTO} /dev/{dev['b']}", dev["b"], timeout=300)
+        same = content_hash(beside) == all_of_it
+        note("the question", rc == 1 and "not confirmed" in out and "its files stay" in out and "STAYS as it is" in out
+             and f"/dev/{dev['root']}, 23.0 GiB" in out and same,
+             f"answered with the disk's name, not the partition's: status {rc}, the disk's hash unchanged: {same}\n{out.strip()[-2200:]}")
+
+        def cut(v, place, after=None):
+            """The installation run up to PLACE (STOP_PY), let go on for AFTER
+            seconds if given, and the power cut -> (the machine started again,
+            what the command printed)."""
+            mark = v.mark()
+            v.send(f"python3 /run/stop.py {place} {INTO} /dev/{dev['b']}; printf '\\n%s %s\\n' ENDED \"$?\"\n")
+            # An end before its place is told at once, never waited out.
+            for want, answer, limit in ((r"Type the root partition's name", dev["root"] + "\n", 300),
+                                        (f"STOPPED-AT {place.upper()}", "\n" if after else "", 1800)):
+                if v.wait([want, r"ENDED \d+"], limit, since=mark)[0] != want:
+                    raise RuntimeError(f"did not get to '{want}': {v.text()[-1500:]}")
+                v.send(answer)
+            time.sleep(after or 0)
+            text = v.buf[mark:].decode("utf-8", "replace").replace("\r", "")
+            v.power_cut()
+            time.sleep(3)
+            return up(), text
+
+        def left(v):
+            """Whether the cut changed nothing that is not given, nor a file
+            that stays on the start-up partition."""
+            now, same = look(v, 1, f"sha256sum {THEIRS}"), rest() == before
+            return now == files and same, (f"every byte outside the two given partitions as before: {same}; the start-up "
+                                           f"partition's other files too: {now == files}")
+
+        def ours(v):
+            """What of ours stands on the start-up partition."""
+            return look(v, 1, "find loader EFI/BOOT EFI/systemd EFI/Linux EFI/rouge -type f 2>/dev/null").split()
+
+        def firmware(v):
+            """The firmware's own list of what it starts, as one sum."""
+            return v.run("(cd /sys/firmware/efi/efivars && ls Boot[0O]* | wc -l && cat Boot[0O]* | sha256sum)")[1].split()
+
+        def installs(v, key, *words):
+            listed = firmware(v)
+            rc, out = typed(v, f"rouge-install {INTO} /dev/{dev['b']}", dev["root"])
+            tops = look(v, 5, "ls -A; btrfs filesystem label .").split()
+            good, told = left(v)
+            # The screen of a computer that cannot start is there, and no word
+            # that this installation did not finish.
+            stop = look(v, 1, f"sha256sum <{SCREEN}; sha256sum </usr/lib/rouge/stop/cannot-start.efi.signed").split()[::2]
+            there, same = ours(v), firmware(v) == listed and int(listed[0]) > 0
+            good &= len(stop) == 2 and stop[0] == stop[1] and WORDS not in there and f"{SCREEN}.new" not in there and same
+            told += f"; ours there: {there}; the firmware's {listed[0]} entries and their order as before: {same}"
+            note(key, rc == 0 and all(w in out for w in words) and f"Installed on /dev/{dev['root']}" in out and good
+                 and {"@homes", "@machine", "@os"} <= set(tops) and not {"@os-unfinished", ".start-up-partition"} & set(tops)
+                 and tops[-1] == "root",
+                 f"status {rc}; on the root: {tops}; {told}\n{out.strip()[-2500:]}")
+
+        SCREEN, WORDS = "EFI/Linux/rouge-cannot-start.efi", "EFI/rouge/cannot-start.words"
+        v, _ = cut(v, "install", 8)
+        good, told = left(v)
+        there = ours(v)
+        note("cut while installing", good and {SCREEN, WORDS} <= set(there), f"cut 8 s into `bootc install`: {told}; ours: {there}")
+        # What is of ours on the start-up partition when the power goes: nothing
+        # until the root names that partition, and then nothing that the
+        # firmware starts.
+        v, out = cut(v, "naming")
+        good, told = left(v)
+        there = ours(v)
+        note("cut before the root names it", good and not there and "which an earlier installation left" in out,
+             f"cut before the root names its start-up partition: {told}; ours: {there}\n{out.strip()[-1500:]}")
+        v, out = cut(v, "named")
+        good, told = left(v)
+        there, named = ours(v), look(v, 5, "cat .start-up-partition", "ro,subvolid=5")
+        note("cut after that", good and sorted(there) == [SCREEN, WORDS] and named.upper() == ids["1"].upper()
+             and "in these partitions did not finish" in out and "which an earlier installation left" not in out,
+             f"cut once the root names it ({named}): {told}; ours: {there}\n{out.strip()[-1500:]}")
+        v, out = cut(v, "wiped")
+        good, told = left(v)
+        note("cut after the wipe", good and "in these partitions did not finish" in out
+             and f"but for EFI/rouge, {SCREEN}, which an earlier installation left" in out,
+             f"the next run cut between the wipe of the root's mark and its new file system: {told}\n{out.strip()[-1500:]}")
+        installs(v, "installs after the cuts", "nothing was recognised in it")
+
+        # The root made anew by hand. What is ours on the start-up partition is
+        # then known by its boot image, also when the rest is half gone.
+        v.run(f"wipefs --all --quiet /dev/{dev['root']} && sync")
+        v, out = cut(v, "clearing")
+        good, told = left(v)
+        half = look(v, 1, "ls -d loader EFI/Linux/bootc/*.efi 2>&1")
+        note("cut while clearing", good and "a system that starts from loader" in out and "stop here" in out
+             and "bootc_composefs" in half and "cannot access" in half,
+             f"cut while an earlier system's files are cleared from the start-up partition: {told}\n{half}\n{out.strip()[-1500:]}")
+        installs(v, "installs again", "a system that starts from EFI/")
+
+        # The state between the two last writes, made by hand: the system has
+        # its name and the label is still the old one. It is whole, whichever
+        # subvolume the file system mounts by itself.
+        look(v, 5, "btrfs filesystem label . rouge-incomplete && btrfs subvolume set-default @homes", "rw,subvolid=5")
+        v.run("sync")
+        h = content_hash(beside)
+        _, out = v.run(f"blkid -p -o value -s LABEL /dev/{dev['root']}; mount -o ro /dev/{dev['root']} /run/look && ls -d /run/look/@os; umount /run/look; "
+                       f"rouge-install {INTO} /dev/{dev['b']} </dev/null 2>&1; echo RC=$?", timeout=300)
+        same = content_hash(beside) == h
+        note("an installed system", "rouge-incomplete" in out and "cannot access" in out and "holds an installed system" in out
+             and "RC=1" in out and same, "the old label beside an @os, and another subvolume mounted by itself: refused, the "
+             f"disk's hash unchanged: {same}\n{out.strip()[-800:]}")
+
+        rc, out = typed(v, f"rouge-install {F} /dev/{dev['w']}", dev["w"])
+        _, t = v.run(f"sfdisk --json /dev/{dev['w']}")
+        _, fs = v.run(f"fsck.vfat -n /dev/{dev['w']}p1 && mount -o ro /dev/{dev['w']}p2 /run/look && ls /run/look && umount /run/look; "
+                      f"blkid -p -o value -s TYPE /dev/{dev['w']}p1; blkid -p -o value -s TYPE /dev/{dev['w']}p2; echo RC=$?", timeout=300)
+        try:
+            t = json.loads(t)["partitiontable"]
+            parts = [(p["name"], p["start"], p["type"]) for p in t["partitions"]]
+            last = t["partitions"][-1]
+            fills = 0 <= t["lastlba"] - (last["start"] + last["size"] - 1) < 512
+        except (ValueError, KeyError, IndexError):
+            parts, fills = t, False
+        note("a whole disk", rc == 0 and "(serial ig-w)" in out and fills and t["sectorsize"] == 4096 and [p[0] for p in parts] == ["EFI-SYSTEM", "root"]
+             and parts[0][1] == 256 and parts[1][2] == root_type and "@os" in fs and "vfat" in fs and "btrfs" in fs,
+             f"status {rc}; the table: {parts}; the root fills the disk: {fills}\n{fs.strip()[-500:]}\n{out.strip()[-600:]}")
+        v.poweroff()
+    except Exception as e:  # noqa: BLE001
+        note("harness", False, f"harness error: {e!r}")
+    finally:
+        m.stop()
+
+    # The disk alone, as a new machine, still with the old label.
+    mm = Machine("I15", beside, extra_args=nvme("b", beside, drive=False), drive_opts=",if=none,id=b,discard=unmap")
+    try:
+        v = mm.start()
+        v.login(300)
+        ver, fol = booted_digest(v), followed(v)
+        _, used = v.run("echo USED $(findmnt -rno SOURCE | grep -o 'nvme0n1p[0-9]*' | sort -u); echo SWAPS $(grep -c nvme /proc/swaps); "
+                        "findmnt -no FSTYPE /home; systemctl is-active rouge-machine-area; bootctl status 2>/dev/null | grep 'Secure Boot:'")
+        note("starts", ver == state.get("digest") and bool(ver) and fol == follow and "SWAPS 0" in used and "tmpfs" in used
+             and set(re.findall(r"nvme0n1p\d+", used)) <= {"nvme0n1p1", "nvme0n1p5"} and "nvme0n1p5" in used
+             and re.search(r"^active", used, re.M) and "enabled" in used,
+             f"composefs digest {ver} (the installer's {state.get('digest')}); follows {fol}\n{used.strip()}")
+        v.run(INSECURE)
+        _, out = v.run("rouge-update 2>&1 | tail -6; echo RC=${PIPESTATUS[0]}", timeout=3600)
+        came = restart(v, V.ev["I15"], "the update")
+        img, ver2 = install_marker(v), booted_digest(v)
+        note("update", "RC=0" in out and came and img == "two" and ver2 not in ("", ver), f"rouge-update:\n{out.strip()}\n"
+             f"after the restart: image {img}, composefs {ver2}")
+        _, out = v.run("rouge-update back 2>&1; echo RC=$?", timeout=300)
+        came = restart(v, V.ev["I15"], "going back")
+        ver3 = booted_digest(v)
+        note("back", "RC=0" in out and came and ver3 == ver, f"rouge-update back:\n{out.strip()}\nafter the restart: composefs {ver3}")
+        _, now = v.run(f"ls /boot >/dev/null; cd /boot && sha256sum {THEIRS}; cd /")
+        v.poweroff()
+        same = rest() == before
+        note("the rest as it was", same and now.strip() == files, "after the start, the update and the going back: every byte outside "
+             f"the two given partitions as before: {same}; the start-up partition's other files too: {now.strip() == files}")
+    except Exception as e:  # noqa: BLE001
+        note("harness", False, f"harness error: {e!r}")
+    finally:
+        mm.stop()
+    record("I15", "Into given partitions of a disk with 4096-byte sectors, beside another system",
+           "An NVMe disk with 4096-byte sectors holds another system's partitions (random bytes, a file system of the type "
+           "of /home) around a start-up partition with files, an empty root of 23 GiB and one for swap. The disk's name "
+           "typed instead of the partition's changes nothing. Cut 8 s into `bootc install`; before the root names its "
+           "start-up partition (nothing of ours is there then) and after it (the screen of a computer that cannot start, "
+           "and nothing that the firmware starts); right after the root's mark is wiped; and installed by the next run; then, with the root made anew by hand, cut while the first "
+           "system's files are cleared from the start-up partition, and installed again: every time every byte outside the two given partitions is as before, and so are the files on the "
+           "start-up one and the firmware's list of what it starts; and a finished system holds no word that its installation "
+           "did not finish. With the old label beside the system's final name (the state between the two last writes, made "
+           "by hand) and another default subvolume it is refused as an installed system, and starts, Secure Boot on; no "
+           "other partition is mounted or swapped to; it updates "
+           "and goes back, and the rest of the disk is still as before. A whole blank disk with such sectors gets its "
+           "table and both file systems",
+           "pass" if V.passed("I15") else "fail", "\n".join(V.ev["I15"]))
+    for path in (beside, whole):
+        os.unlink(path)
+
+
 # -- G: a version on trial (spec 08, task T054) --------------------------------
 
 LOADER = "4a67b082-0a4c-41cf-b6c7-440b29bb8c4f"
@@ -2806,6 +3414,10 @@ ENTRIES_CMD = "ls /boot/loader/entries; echo ENTRIES-END"
 ESP_CMD = ("cd /boot && find . -type f ! -path ./loader/random-seed -exec stat -c '%n %s %y' {} + | sort && "
            "find . -type f ! -path ./loader/random-seed -exec sha256sum {} + | sort; cd /; echo ESP-END")
 GONE_BACK = "did not start; this computer runs"
+# The unit waits itself until the start is good, so it has ended when it is no
+# longer active.
+FALLBACK_ENDED = ("echo $(systemctl show -P ActiveState rouge-boot-fallback.service) "
+                  "$([ $(systemctl show -P ExecMainExitTimestampMonotonic rouge-boot-fallback.service) -gt 0 ] && echo ran)")
 
 
 def entry_names(v, folder="/boot/loader/entries"):
@@ -2858,7 +3470,7 @@ def reboot_until_login(v, timeout=600):
     (True, how many times the firmware started the loader)."""
     mk = v.mark()
     v.send("\nsystemctl reboot\n")
-    p, _ = v.wait([r"\(automatic login\)"], timeout, since=mk)
+    p, _ = v.wait([vmtest.LOGIN], timeout, since=mk)
     if p is None:
         return False, 0
     v.login(60)
@@ -2882,10 +3494,9 @@ def went_back(v, a, since, timeout):
     p, _ = v.wait([re.escape(GONE_BACK)], timeout, since=since)
     if p is None:
         return False
-    p, _ = v.wait([r"\(automatic login\)", r"login: root"], 60, since=since)
+    p, _ = v.wait([vmtest.LOGIN], 60, since=since)
     v.login(60)
-    ok, _ = wait_for(v, "systemctl is-active rouge-boot-fallback.service; systemctl list-jobs | grep -c rouge-boot-fallback",
-                     r"^0$", 120)
+    ok, _ = wait_for(v, FALLBACK_ENDED, r"^inactive ran$", 120)
     _, result = v.run("systemctl show -P Result rouge-boot-fallback.service")
     v.run(INSECURE)
     return ok and "success" in result.split()
@@ -2911,6 +3522,23 @@ def trial_end(v, a, x, ev, what):
         and st.get("next_change") is None
 
 
+# Asks the login service for all it has and bootctl for its list, then counts
+# the line systemd writes for a file in EFI/Linux that it cannot read, in this
+# start's journal (T2113).
+QUIET = ("busctl call org.freedesktop.login1 /org/freedesktop/login1 org.freedesktop.DBus.Properties GetAll s "
+         "org.freedesktop.login1.Manager >/dev/null; echo ASKED=$?; bootctl list --json=short 2>/run/bootctl-said | "
+         "python3 -c 'import json,sys; e=json.load(sys.stdin); print(\"SCREENS=%d DEFAULT=%s\" % "
+         "(sum(x.get(\"id\")==\"rouge-cannot-start.efi\" for x in e), "
+         "\",\".join(x[\"id\"] for x in e if x.get(\"isDefault\"))))'; "
+         "echo NOISE=$({ journalctl -b -o cat --no-pager; cat /run/bootctl-said; } | grep -c 'cannot-start.efi.* is not a UKI')")
+
+
+def quiet(v, when, ev):
+    _, out = v.run(QUIET, timeout=300)
+    ev.append(f"{when}: {' '.join(out.split())}")
+    return bool(re.search(r"ASKED=0\s+SCREENS=1 DEFAULT=bootc_\S*\s+NOISE=0\b", out))
+
+
 def t_trial_good():
     """G1: a good update leaves no counter and an ordinary start writes
     nothing; a power cut in the first start keeps the new version; cuts
@@ -2924,6 +3552,15 @@ def t_trial_good():
         v.run(INSECURE)
         a = image_digest(v)
         x = layout_blobs("two")[0]
+        # The screen of a computer that cannot start (T1540), as the first
+        # start left it: its time and its bytes.
+        screen = ("ls /boot >/dev/null; f=/boot/EFI/Linux/rouge-cannot-start.efi; "
+                  "until [ -f $f ]; do sleep 1; done; stat -c %y $f; sha256sum <$f")
+        _, kept = v.run(screen, timeout=200)
+        # An older screen on the partition is replaced by the next start, once:
+        # the end of this test finds the file as that start wrote it.
+        v.run("echo old >>/boot/EFI/Linux/rouge-cannot-start.efi; sync /boot/EFI/Linux/rouge-cannot-start.efi",
+              check=True)
         # A cut with the entry counted and nothing applied: A runs, and the
         # next run stages and counts again.
         ok &= follow_to(v, "two", ev)
@@ -2931,12 +3568,16 @@ def t_trial_good():
         v, note = started(m)
         ok &= v is not None and image_digest(v) == a
         v.run(INSECURE)
+        v.run("ls /boot >/dev/null; until cmp -s /usr/lib/rouge/stop/cannot-start.efi.signed "
+              "/boot/EFI/Linux/rouge-cannot-start.efi; do sleep 1; done", timeout=200, check=True)
+        _, kept = v.run(screen, timeout=200)
         ev.append(f"cut after staging: runs {image_digest(v)} (A is {a}); entries {entry_names(v)}")
         # A later version staged over one that is staged and counted: its entry
         # is the counted one.
         ok &= follow_to(v, "panic", ev)
         ok &= follow_to(v, "two", ev)
         ok &= len(counted(entry_names(v, "/boot/loader/entries.staged"))) == 1
+        ok &= quiet(v, "after the updates", ev)
         # One cut in the new version's first start, at the kernel's first line.
         mk = v.mark()
         v.send("\nsystemctl reboot\n")
@@ -2959,6 +3600,10 @@ def t_trial_good():
         ev.append(f"an ordinary start: {kernels} start; the EFI partition's files are "
                   f"{'unchanged' if same else 'CHANGED:' + before + after}; entries {entry_names(v)}")
         ok &= ok2 and same and kernels == 1
+        _, out = v.run("NEWPASSWORD=g1-pass-t2113 rouge-accounts create g1 >/dev/null; "
+                       "PASSWORD=g1-pass-t2113 rouge-accounts signin g1 >/dev/null; echo RC=$?", timeout=300)
+        ok &= "RC=0" in out
+        ok &= quiet(v, "after a start and a sign-in", ev)
         # --again counts too, and a cut right after the start was marked good
         # keeps the mark.
         for cmd in ("rouge-update back", "rouge-update --again"):
@@ -2980,6 +3625,11 @@ def t_trial_good():
             names = entry_names(v)
             ev.append(f"a cut right after it was marked good: runs {image_digest(v)}; entries {names}")
             ok &= image_digest(v) == x and not counted(names)
+        # Through every update, going back and --again above, the same file,
+        # not written again.
+        _, out = v.run(screen, timeout=200)
+        ev.append(f"the screen's file after it all: {'as at the start' if out == kept else kept + ' -> ' + out}")
+        ok &= out == kept
         v.poweroff()
     except Exception as e:  # noqa: BLE001
         ok = False
@@ -2989,7 +3639,193 @@ def t_trial_good():
     record(tid, "A good update leaves no counter; cuts around it keep a version that starts",
            "The staged entry is counted (+3); a cut before the restart leaves A; one cut in the new version's first "
            "start keeps the new version; once good no entry has a counter, and the next ordinary start changes no file "
-           "of the EFI partition (but systemd's random seed)", "pass" if ok else "fail", "\n".join(ev))
+           "of the EFI partition (but systemd's random seed). An older file of the screen is replaced by one start. "
+           "After updates, and after a start with a sign-in, the login service and bootctl are asked: the screen "
+           "is listed once and is not the default, and no line says it is not a UKI", "pass" if ok else "fail", "\n".join(ev))
+
+
+def t_trial_failed(tid="G4", where="B"):
+    """G4, G5: a good version that stops in emergency mode at every start (a
+    unit of this test's, on that version alone), in the running system (G4) or
+    in the initramfs (G5), is counted by itself and left after three starts;
+    it is set aside once the other one is good."""
+    initrd = where == "D"
+    before = "initrd-root-fs.target" if initrd else "local-fs.target"
+    side = "" if initrd else "!"
+    ev, ok = [], True
+    m = Machine(tid, overlay(tid))
+    v = m.start()
+    try:
+        v.login(300)
+        v.run(INSECURE)
+        a = image_digest(v)
+        x = layout_blobs("two")[0]
+        ok &= follow_to(v, "two", ev) and reboot_until_login(v)[0]
+        good, names = uncounted(v)
+        _, out = v.run("tr ' ' '\\n' </proc/cmdline | grep '^composefs.digest='")
+        word = out.strip().splitlines()[-1]
+        ev.append(f"two is good: {good}, entries {names}; {word[:40]}")
+        ok &= good and image_digest(v) == x and word.startswith("composefs.digest=")
+        v.poweroff()
+        m.stop()
+
+        def credential(name, text):
+            data = base64.b64encode(text.encode()).decode()
+            return ["-smbios", f"type=11,value=io.systemd.credential.binary:{name}={data}"]
+
+        m.extra_args = (
+            credential("systemd.extra-unit.rouge-test-fail.service",
+                       f"[Unit]\nDefaultDependencies=no\nConditionKernelCommandLine={word}\n"
+                       f"ConditionPathExists={side}/etc/initrd-release\nBefore={before}\nOnFailure=emergency.target\n"
+                       "OnFailureJobMode=replace-irreversibly\n"
+                       "[Service]\nType=oneshot\nExecStart=/usr/bin/false\n")
+            + credential(f"systemd.unit-dropin.{before}~70-rouge-test",
+                         "[Unit]\nWants=rouge-test-fail.service\n"))
+        v = m.start()
+        ok &= went_back(v, a, 0, 900)
+        starts = v.text().count("BdsDxe: starting")
+        wait_for(v, "systemctl show -P ActiveState rouge-boot-clear.service", r"^inactive$", 120)
+        noted = v.run("journalctl -b -o cat --no-pager -u rouge-boot-clear.service")[1]
+        ev.append(f"starts until A ran: {starts}; noted: {noted}")
+        ok &= starts == 4 and f"RougeStartFailed = {where} " in noted
+        ok &= initrd or "rouge-test-fail.service" in noted
+        ok &= trial_end(v, a, x, ev, "after going back")
+        # A good computer's start runs nothing of this and writes nothing.
+        _, before = v.run(ESP_CMD)
+        ok2, kernels = reboot_until_login(v)
+        time.sleep(30)
+        _, after = v.run(ESP_CMD)
+        _, ran = v.run("systemctl show -P ConditionResult rouge-boot-clear.service; "
+                       "ls /sys/firmware/efi/efivars/ | grep -c '^Rouge'")
+        same = before.split("ESP-END")[0] == after.split("ESP-END")[0]
+        ev.append(f"an ordinary start: {kernels} start; the clearing unit's condition and our variables: {ran}; the "
+                  f"EFI partition's files are {'unchanged' if same else 'CHANGED:' + before + after}")
+        ok &= ok2 and same and kernels == 1 and ran.split()[-2:] == ["no", "0"]
+        v.poweroff()
+    except Exception as e:  # noqa: BLE001
+        ok = False
+        ev.append(f"harness error: {e!r}")
+    finally:
+        m.stop()
+    record(tid, f"A good version that fails {'in the initramfs' if initrd else 'in emergency mode'} is counted and "
+                "left; a good start writes nothing",
+           "Three starts of the version end in emergency mode and restart by themselves; then A runs; what failed was "
+           "written down and is noted and removed once A is good; X is set aside as not started; the next ordinary "
+           "start runs nothing of this, leaves no variable of ours and changes no file of the EFI partition",
+           "pass" if ok else "fail", "\n".join(ev))
+
+
+def t_trial_no_screen():
+    """G6: a good version whose sign-in screen never comes (made to fail by
+    this test's drop-in, for one start) is counted and restarted after two
+    minutes, with no text login; the next start shows the screen, is good, and
+    the counter and what was written down are gone."""
+    tid = "G6"
+    ev, ok = [], True
+    m = Machine(tid, overlay(tid))
+
+    def credential(name, text):
+        data = base64.b64encode(text.encode()).decode()
+        return ["-smbios", f"type=11,value=io.systemd.credential.binary:{name}={data}"]
+    try:
+        v = m.start()
+        v.login(300)
+        v.run(INSECURE)
+        _, out = v.run("NEWPASSWORD=g6-pass-t1540 rouge-accounts create g6 >/dev/null; echo RC=$?", timeout=300)
+        good, names = uncounted(v)
+        ev.append(f"an account made ({out.strip()}); entries {names}")
+        ok &= good and "RC=0" in out
+        v.poweroff()
+        m.stop()
+        screen = ["-vga", "none", "-device", "virtio-vga,xres=1280,yres=800"] \
+            + credential("rouge.test.greeter", "1") + credential("rouge.test.cannot-start", "1")
+        # -no-reboot: QEMU ends where the computer restarts, so that what the
+        # loader finds next is what that start left.
+        m.extra_args = screen + ["-no-reboot"] + credential(
+            "systemd.unit-dropin.rouge-greeter.service~70-rouge-test",
+            "[Service]\nExecStart=\nExecStart=/usr/bin/false\n")
+        v = m.start()
+        p, _ = v.wait([r"Linux version \d"], 300)
+        began = time.time()
+        v.login(300)
+        v.send("\n(until [ -e /run/rouge-text-login ]; do sleep 1; done; echo TEXT-LOGIN''-SHOWN >/dev/console) &\n")
+        q, _ = v.wait([r"could not finish starting"], 260)
+        after = time.time() - began
+        end = time.time() + 60
+        while v.alive() and time.time() < end:
+            time.sleep(0.5)
+        restarted, text = not v.alive(), v.text()
+        ev.append(f"without a screen: said {'so' if q else 'nothing'} {after:.0f} s after the kernel's first line; "
+                  f"restarted: {restarted}; text login shown: {'TEXT-LOGIN-SHOWN' in text}")
+        ok &= bool(p and q) and restarted and 118 <= after < 240 and "TEXT-LOGIN-SHOWN" not in text
+        m.stop()
+        m.extra_args = screen
+        v = m.start()
+        v.login(300)
+        v.run(INSECURE)
+        entry = counter_of_start(v)
+        wait_for(v, "systemctl show -P ActiveState rouge-boot-clear.service; ls /sys/firmware/efi/efivars/ | grep -c "
+                    "'^RougeStart'", r"inactive\s+0$", 200)
+        noted = v.run("journalctl -b -o cat --no-pager -u rouge-boot-clear.service")[1]
+        _, state = v.run("systemctl is-active rouge-greeter.service; ls /sys/firmware/efi/efivars/ | grep -c '^RougeStart'")
+        good, names = uncounted(v)
+        ev.append(f"the start after it was counted as {entry}; noted: {noted.strip()}; the greeter and our variables: "
+                  f"{state.split()}; entries {names}")
+        ok &= "+1-2" in entry and re.search(r"RougeStartFailed = C \S+ rouge-greeter\.service", noted) is not None
+        ok &= state.split() == ["active", "0"] and good
+        v.poweroff()
+    except Exception as e:  # noqa: BLE001
+        ok = False
+        ev.append(f"harness error: {e!r}")
+    finally:
+        m.stop()
+    record(tid, "A start with no sign-in screen is counted and restarted after two minutes; a good one clears it",
+           "With the greeter made to fail: the restart comes not before 120 s and within 240 s, with no text login; the "
+           "next start is counted as +1-2 (the failed one left +2-1), shows the greeter and is good; what was written "
+           "down (C, the version, the greeter's unit) is noted and removed, and no entry keeps a counter",
+           "pass" if ok else "fail", "\n".join(ev))
+
+
+def t_trial_nothing():
+    """G7: a start that fails where nothing can be written (the variables read
+    only, the EFI partition not to be found; by this test's unit) turns the
+    computer off, once, and does not restart it."""
+    tid = "G7"
+    ev, ok = [], True
+    m = Machine(tid, overlay(tid))
+
+    def credential(name, text):
+        data = base64.b64encode(text.encode()).decode()
+        return ["-smbios", f"type=11,value=io.systemd.credential.binary:{name}={data}"]
+    try:
+        # -no-reboot: QEMU ends at a restart too, told apart by what was said.
+        m.extra_args = ["-no-reboot"] + credential(
+            "systemd.extra-unit.rouge-test-fail.service",
+            "[Unit]\nDefaultDependencies=no\nConditionPathExists=!/etc/initrd-release\nBefore=local-fs.target\n"
+            "OnFailure=emergency.target\nOnFailureJobMode=replace-irreversibly\n"
+            "[Service]\nType=oneshot\nExecStart=/usr/bin/mount -o remount,ro /sys/firmware/efi/efivars\n"
+            "ExecStart=/usr/bin/mkdir -p /dev/disk/by-partuuid\n"
+            "ExecStart=/usr/bin/mount -t tmpfs -o ro none /dev/disk/by-partuuid\n"
+            "ExecStart=/usr/bin/false\n") + credential("systemd.unit-dropin.local-fs.target~70-rouge-test",
+                                                       "[Unit]\nWants=rouge-test-fail.service\n")
+        v = m.start()
+        p, _ = v.wait([r"turns itself off in 5 minutes"], 400)
+        said = time.time()
+        while v.alive() and time.time() - said < 420:
+            time.sleep(1)
+        after, text = time.time() - said, v.text()
+        kernels = len(re.findall(r"Linux version \d", text))
+        ev.append(f"said it turns off: {bool(p)}; QEMU ended {after:.0f} s later: {not v.alive()}; kernels started: "
+                  f"{kernels}")
+        ok &= bool(p) and not v.alive() and 295 <= after and kernels == 1
+    except Exception as e:  # noqa: BLE001
+        ok = False
+        ev.append(f"harness error: {e!r}")
+    finally:
+        m.stop()
+    record(tid, "A failed start that cannot be counted turns the computer off and does not restart it",
+           "With the variables read only and the EFI partition not to be found, the emergency path says it turns off "
+           "in 5 minutes, and does, with no restart", "pass" if ok else "fail", "\n".join(ev))
 
 
 def t_trial_panic():
@@ -3038,7 +3874,7 @@ def t_trial_panic():
             if p is None or v is None:
                 raise RuntimeError(f"no going back to cut, or no start after the cut: {note}")
             v.run(INSECURE)
-            wait_for(v, "systemctl list-jobs | grep -c rouge-boot-fallback", r"^0$", 120)
+            wait_for(v, FALLBACK_ENDED, r"^inactive ran$", 120)
             _, journal = v.run("journalctl -b -o cat -u rouge-boot-fallback.service; "
                                "systemctl show -P Result rouge-boot-fallback.service")
             # Where the cut fell, as evidence: it is not the test's to choose.
@@ -3127,6 +3963,170 @@ def t_trial_never():
            "pass" if ok else "fail", "\n".join(ev))
 
 
+def credential(name, content):
+    """The arguments that give a machine a system credential."""
+    return ["-smbios", f"type=11,value=io.systemd.credential.binary:{name}={base64.b64encode(content).decode()}"]
+
+
+def stick_guest(tid):
+    """os/tests/stick-guest.py, as the credential that a TEST stick runs."""
+    with open(os.path.join(HERE, "stick-guest.py"), "rb") as f:
+        return credential("rouge.test", f.read().replace(b'ID = "I9"', f'ID = "{tid}"'.encode(), 1))
+
+
+def stick_says(V, tid, m, seconds):
+    """Start the stick M, and note what its script says until it ends and
+    switches the machine off -> what the script said."""
+    v = m.start()
+    v.wait(f"{tid} end", seconds)
+    # The script and the kernel write to the same console: a kernel line can
+    # stand in the middle of one of the script's.
+    text = re.sub(r"\[ *\d+\.\d{6}\] .*\n", "", v.text().replace("\r", ""))
+    for key, good, what in re.findall(rf"{tid} ([a-z][a-z0-9 :']*?) (ok|FAIL): (.*)", text):
+        V.note(tid, key, good == "ok", f"{key}: {what}")
+    end = time.time() + 180
+    while v.alive() and time.time() < end:
+        time.sleep(2)
+    V.note(tid, "switched off", f"{tid} end" in text and not v.alive(),
+           f"the script ended and the stick switched off: {not v.alive()}" if f"{tid} end" in text
+           else f"the script did not end: {text[-2000:]}")
+    return text
+
+
+def t_second():
+    """I16 (task T1759): a stick with a second system in its store, for the
+    computers with an Nvidia card. A.stick_second is the TEST image a's stick
+    with the image two as that system (os/tools/make-stick)."""
+    from integrity import Verdicts
+    V = Verdicts({"I16": ["the second digest", "the smallest disk", "a damaged stick is refused", "the second system is planned",
+                          "the stick is read before the erase", "installed",
+                          "switched off", "starts", "the second system", "secure boot"]})
+    target, small = os.path.join(A.work, "ig-second.raw"), os.path.join(A.work, "ig-small.raw")
+    for path, size in ((target, 62), (small, 60)):
+        with open(path, "wb") as f:
+            f.truncate(size * 10 ** 9 // 4096 * 4096)
+    try:
+        m = Machine("I16", overlay("I16", A.stick_second),
+                    extra_args=["-drive", f"file={target},format=raw,if=none,id=t,discard=unmap",
+                                "-device", "nvme,serial=i16-t,drive=t",
+                                "-drive", f"file={small},format=raw,if=none,id=s",
+                                "-device", "nvme,serial=i16-s,drive=s"] + stick_guest("I16"))
+        try:
+            text = stick_says(V, "I16", m, 3300)
+        finally:
+            m.stop()
+        want = re.search(r"I16 the second digest ok: ([0-9a-f]{128})", text)
+        m = Machine("I16-installed", target)
+        try:
+            v = m.start()
+            v.login(300)
+            got, marker, follows = booted_digest(v), install_marker(v), followed(v)
+            _, line = v.run("cat /proc/cmdline")
+            _, sb = v.run("bootctl status 2>/dev/null | sed -n 's/^ *Secure Boot: //p'")
+            V.note("I16", "starts", "rouge.installer" not in line, f"command line: {line.strip()[-300:]}")
+            V.note("I16", "the second system", bool(want) and got == want.group(1) and marker == "two"
+                   and follows == "ghcr.io/example/second:latest",
+                   f"composefs {got} (on the stick's command line: {want and want.group(1)}); image {marker}; follows {follows}")
+            V.note("I16", "secure boot", sb.strip().startswith("enabled"), f"Secure Boot: {sb.strip()}")
+            v.poweroff()
+        finally:
+            m.stop()
+    except Exception as e:  # noqa: BLE001
+        V.note("I16", "harness", False, f"harness error: {e!r}")
+    record("I16", "The second system of a stick",
+           "A stick with a second system in its store, under Secure Boot, with no network, on a computer with a made-up "
+           "Nvidia card, asking for a disk of 64 GB: one of 62 GB is offered and one of 60 GB is not; with the store's names of images hidden the computer is refused and nothing else is offered "
+           "in its place; then the stick is read whole, and after that the second system is installed from the store, and its disk starts with Secure Boot on, has the "
+           "composefs digest that the stick's signed command line gives, and follows its own name",
+           "pass" if V.passed("I16") else "fail", "\n".join(V.ev["I16"]))
+    os.unlink(target)
+    os.unlink(small)
+
+
+def held_by(path):
+    """The sha256 of all that a sparse file holds, and where."""
+    got, at = hashlib.sha256(), 0
+    with open(path, "rb") as f:
+        size = os.fstat(f.fileno()).st_size
+        while at < size:
+            try:
+                at = os.lseek(f.fileno(), at, os.SEEK_DATA)
+            except OSError as e:
+                if e.errno != errno.ENXIO:
+                    raise
+                break  # no more of it
+            end = os.lseek(f.fileno(), at, os.SEEK_HOLE)
+            got.update(f"{at}-{end} ".encode())
+            f.seek(at)
+            while at < end:
+                piece = f.read(min(end - at, 1 << 20))
+                got.update(piece)
+                at += len(piece)
+    return got.hexdigest()
+
+
+def damaged_stick(tid):
+    """An overlay of A.stick_second with one bit flipped on the disk, below the
+    file system: for I17 in a file of both systems that the stick itself does
+    not use, for I18 in the second system's own boot image. As a USB stick that
+    gives 30 MB/s."""
+    with open(os.path.join(HERE, "..", "files", "update", "rouge-update"), "rb") as f:
+        text = f.read().splitlines()[1]
+    with open(A.stick_second, "rb") as f, mmap.mmap(f.fileno(), 0, prot=mmap.PROT_READ) as m:
+        if tid == "I18":
+            word = b"rouge.installer.nvidia="
+            at = m.find(word) + len(word)
+            text = b"composefs.digest=v1-sha512-12:" + m[at:at + 128]
+        at = m.find(text)
+        if at < 0 or m.find(text, at + 1) >= 0:
+            raise RuntimeError(f"{text!r} is not once on the stick")
+    path = overlay(tid, A.stick_second)
+    sh("qemu-io", "-f", "qcow2", "-c", f"write -P {text[0] ^ 1} {at} 1", path)
+    return path, {"drive_opts": ",if=none,id=stick,throttling.bps-read=30000000"}, \
+        ["-device", "qemu-xhci", "-device", "usb-storage,drive=stick,removable=on"]
+
+
+def t_damaged():
+    """I17 and I18 (task T2016): the stick of I16 with one damaged byte."""
+    from integrity import Verdicts
+    V = Verdicts({"I17": ["a quick person gets a plan", "a start waits for the stick", "the damage is told before the erase",
+                          "nothing more is offered", "switched off", "the disk holds what it held"],
+                  "I18": ["told where that system is needed", "not told where it is not", "with little memory", "switched off"]})
+    for tid, memory in (("I17", 6144), ("I18", 1024)):
+        target = os.path.join(A.work, f"{tid}.raw")
+        with open(target, "wb") as f:
+            f.truncate(62 * 10 ** 9 // 4096 * 4096)
+            for at in (0, 1 << 30, 40 << 30):
+                f.seek(at)
+                f.write(os.urandom(1 << 20))
+        try:
+            before = held_by(target)
+            disk, opts, usb = damaged_stick(tid)
+            m = Machine(tid, disk, memory=memory, **opts,
+                        extra_args=[*usb, "-drive", f"file={target},format=raw,if=none,id=t,discard=unmap",
+                                    "-device", f"nvme,serial={tid.lower()}-t,drive=t"] + stick_guest(tid))
+            try:
+                said = stick_says(V, tid, m, 3300)
+            finally:
+                m.stop()
+            V.ev[tid] += re.findall(rf"^{tid}: .*", said, re.M)
+            if tid == "I17":
+                after = held_by(target)
+                V.note(tid, "the disk holds what it held", after == before, f"sha256 of what the disk holds: {before}, then {after}")
+        except Exception as e:  # noqa: BLE001
+            V.note(tid, "harness", False, f"harness error: {e!r}")
+        os.unlink(target)
+    record("I17", "A damaged stick, and a person who is quick",
+           "The stick of I16 as a USB stick that gives 30 MB/s, with one bit flipped in a file of the standard system: a "
+           "Start made at once waits, with a percentage; the damage is told and the disk holds, bit for bit, what it held; "
+           "then nothing more is offered",
+           "pass" if V.passed("I17") else "fail", "\n".join(V.ev["I17"]))
+    record("I18", "Damage in the second system alone",
+           "The same with the bit in a file that only the second system has, and 1 GiB of memory: refused on a computer that "
+           "gets this system, and offered on another, whose stick is then read whole",
+           "pass" if V.passed("I18") else "fail", "\n".join(V.ev["I18"]))
+
+
 def t_stick():
     """I9 (task T1561): the installer's stick. A.stick is the TEST image's
     disk with the stick's boot image in place of its own (os/tools/make-stick),
@@ -3174,9 +4174,6 @@ def t_stick():
                     "-device", f"nvme,serial=i9-{n},drive={n}"]
         return out
 
-    def credential(name, content):
-        return ["-smbios", f"type=11,value=io.systemd.credential.binary:{name}={base64.b64encode(content).decode()}"]
-
     digest = None
     try:
         # The md set the stick must leave alone, made by an ordinary start.
@@ -3200,21 +4197,9 @@ def t_stick():
         finally:
             m.stop()
 
-        guest = open(os.path.join(HERE, "stick-guest.py"), "rb").read()
-        m = Machine("I9", overlay("I9", A.stick),
-                    extra_args=drives(("t", "c", *sets)) + credential("rouge.test", guest))
+        m = Machine("I9", overlay("I9", A.stick), extra_args=drives(("t", "c", *sets)) + stick_guest("I9"))
         try:
-            v = m.start()
-            v.wait(r"I9 end", 3300)
-            text = v.text().replace("\r", "")
-            for key, good, what in re.findall(r"I9 ([a-z][a-z0-9 :']*?) (ok|FAIL): (.*)", text):
-                V.note("I9", key, good == "ok", f"{key}: {what}")
-            end = time.time() + 180
-            while v.alive() and time.time() < end:
-                time.sleep(2)
-            V.note("I9", "switched off", "I9 end" in text and not v.alive(),
-                   f"the script ended and the stick switched off: {not v.alive()}" if "I9 end" in text
-                   else f"the script did not end: {text[-2000:]}")
+            stick_says(V, "I9", m, 3300)
         finally:
             m.stop()
 
@@ -3287,6 +4272,11 @@ def main():
     ap.add_argument("--install-cuts", action="store_true",
                     help="I4 to I8: rouge-install cut, on other systems' disks, without a chip, offline (task T1559). "
                          "Needs the tag follow (= the installer's image a) in the layout")
+    ap.add_argument("--install-beside", action="store_true",
+                    help="I15: rouge-install into given partitions, 4096-byte sectors (task T1876). Needs the tag follow "
+                         "(= two) in the layout")
+    ap.add_argument("--stick-second", default="", metavar="DISK",
+                    help="I16 to I18: the stick of --disk's image with a second system in its store (task T1759)")
     ap.add_argument("--stick", default="", metavar="DISK", help="I9: the installer's stick (task T1561): --disk's image with "
                                                               "the stick's boot image; needs --stick-nolist")
     ap.add_argument("--stick-nolist", default="", metavar="DISK", help="I9: the same of an image with an empty may-run list")
@@ -3300,20 +4290,24 @@ def main():
                     help="P: power cuts after switch, rollback, in the finalize and as rouge-update counts (A to D cuts; T270). "
                          "Needs the tag ours in the layout")
     ap.add_argument("--seed", type=int, default=None, help="for the cuts' moments (default: from the clock, printed)")
-    ap.add_argument("--trial", default="", choices=["", "good", "panic", "never"],
-                    help="G: a version on trial (task T054). good: G1; panic: G2 (both: tags two, panic); "
-                         "never: G3 (tag stall)")
+    ap.add_argument("--trial", default="", choices=["", "good", "failed", "panic", "never"],
+                    help="G: a version on trial (task T054). good: G1; failed: G4 to G7 (tag two); panic: G2 (tags two, "
+                         "panic); never: G3 (tag stall)")
     ap.add_argument("--between", default="", metavar="BETWEEN,NEWEST,LATER",
                     help="ST1 to ST3: a version that may not be skipped (task T1489), on a disk that follows the tag "
                          "`follow`; three tags of the layout")
     ap.add_argument("--signature", default="", metavar="GOOD",
                     help="TS1 to TS4: signatures (task T1546). GOOD: a tag signed with key one whose files differ from "
                          "what runs; needs the tags sig-* that os/tests/signing.py makes of it")
+    ap.add_argument("--signers", action="store_true",
+                    help="K1 to K5: a withdrawn signing key (task T1937). Needs the tags a, two, three, panic, old and liar; "
+                         "a is of generation 1, two, three and panic of generation 2 with the notice, old of 1")
     ap.add_argument("--part", help="the workflow's job, which names this run's person-times result (PT-<part>)")
     A = ap.parse_args()
     person_times.install(vmtest)
     os.makedirs(A.out, exist_ok=True)
     A.work = tempfile.mkdtemp(prefix="rouge-up-", dir="/var/tmp")
+    person_times.disk(A.work)
     A.enrolled_vars = vmtest.enrolled_vars(A.keys, os.path.join(A.work, "vars-enrolled.fd"))
     A.reglog = os.path.join(A.out, "registry-log.jsonl")
     reg = subprocess.Popen([sys.executable, os.path.join(HERE, "oci-registry.py"), "--layout", A.layout,
@@ -3330,6 +4324,11 @@ def main():
             t_install()
         if A.install_cuts:
             t_install_cut()
+        if A.install_beside:
+            t_install_beside()
+        if A.stick_second:
+            t_second()
+            t_damaged()
         if A.stick:
             t_stick()
         if A.cuts:
@@ -3349,6 +4348,11 @@ def main():
             t_room(*A.room.split(","))
         if A.trial == "good":
             t_trial_good()
+        if A.trial == "failed":
+            t_trial_failed()
+            t_trial_failed("G5", "D")
+            t_trial_no_screen()
+            t_trial_nothing()
         if A.trial == "panic":
             t_trial_panic()
         if A.trial == "never":
@@ -3357,6 +4361,8 @@ def main():
             t_signature(A.signature)
         if A.between:
             t_between(*A.between.split(","))
+        if A.signers:
+            t_signers()
         if A.back:
             t_back(*A.back.split(","), order_tags=tuple(t for t in A.order.split(",") if t))
     finally:
@@ -3364,7 +4370,7 @@ def main():
         shutil.rmtree(A.work, ignore_errors=True)
     passed, evidence = person_times.report(A.out)
     # One id a job (the workflow's parts), so that the merged report keeps each.
-    part = A.part or ("I" if A.install else "IC" if A.install_cuts else "IS" if A.stick else "P" if A.cuts else "B" if A.back else "F" if A.fail else "G" if A.trial == "good" else "GP" if A.trial == "panic" else "GN" if A.trial else "ST" if A.between else "MS")
+    part = A.part or ("I" if A.install else "IC" if A.install_cuts else "IG" if A.install_beside else "IS" if A.stick else "P" if A.cuts else "B" if A.back else "F" if A.fail else "G" if A.trial == "good" else "GF" if A.trial == "failed" else "GP" if A.trial == "panic" else "GN" if A.trial else "ST" if A.between else "K" if A.signers else "MS")
     record(f"PT-{part}", f"No start, restart or shut-down was slow or hung in part {part}", person_times.CRITERION,
            "pass" if passed else "fail", evidence)
     bad = [r for r in RESULTS if r["result"] != "pass"]

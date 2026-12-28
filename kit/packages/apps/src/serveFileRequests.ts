@@ -109,7 +109,7 @@ function list(host: FileRequestHost, server: FileRequestServer, number: number, 
 async function pin(
   host: FileRequestHost,
   request: FileRequest,
-  { folder, folderIdentity, items }: Picked,
+  { folder, folderIdentity, folderHeld, items }: Picked,
   choices: WeakMap<PinnedChoice, number>,
 ): Promise<PinResult> {
   if (items.length < 1 || items.length > most(request) || (request.kind === "saveSeveral" && items.length !== request.names.length)) {
@@ -123,7 +123,11 @@ async function pin(
     areFolders: request.kind === "open" && request.picks === "folders",
     mayBeNew: request.kind !== "open",
   };
-  const { kind, items: which = [], attempt } = await host.pinChoice(request.id, picked);
+  // Read before any `await`, as the descriptors elsewhere: the native module takes each as the call is made.
+  const held = [folderHeld, ...items.map(item => item.held)];
+  const holds = held.map(one => one?.hold);
+  const places = held.map(one => one?.index ?? 0);
+  const { kind, items: which = [], attempt } = await host.pinChoice(request.id, picked, holds, places);
   switch (kind) {
     case "pinned": {
       const choice = Object.freeze({}) as PinnedChoice;

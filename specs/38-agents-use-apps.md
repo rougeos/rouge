@@ -125,9 +125,9 @@ This change touches every handler that reads the selection.
 Apps read one command each in Files, Preview and Notes against this proposal. Naming the items is not enough for any of them. What the declaration has to add:
 
 - **An action that must move the selection is not offered as it is.** Files' Open goes into the folder and clears the selection and the search; a new note becomes the selected one. The app offers a reading (what is in this folder) or an action that only makes the note, or it writes `"none"`.
-- **A call is tied once to one window and to exact items, and ends if they go.** A window's place can be taken by another window, and a document can be replaced while its page loads. So the call carries which one it meant, and is refused if that one is gone, never applied to the next. An item's id says what it belongs to: two libraries of notes may hold the same id.
+- **A call is tied once to one window and to exact items, and ends if they go.** A window's place can be taken by another window, and a document can be replaced while its page loads. So the call carries which one it meant, and is refused if that one is gone, never applied to the next. An item's id says what it belongs to: two libraries of notes may hold the same id. The command ties them at the call, typed, so the handler gets the items and never looks them up again (Kit, T1952).
 - **An answer says what is done:** a change is saved, something is read, or a picture is on the screen. That a handler ran says none of these, and that is all the commands package reports today.
-- **"Not known" is an answer of its own,** beside done and failed. After a failure that changed nothing, an agent may try again. After "not known" it has to read first. Stopping an action does not promise that it is undone.
+- **"Not known" is an answer of its own,** beside done and failed. After a failure that changed nothing, an agent may try again. After "not known" it has to read first. Stopping an action does not promise that it is undone. A handler that has not said "saved" by its end is told as "not known", never as done.
 
 ### Windows, an app that is not running, versions
 
@@ -299,6 +299,7 @@ The desktop's part is T1927. What is known now, by reading and not tried:
 - **Whose window is it?** A window belongs on the agent's desktop when the start that made it was the agent's. The desktop knows that by the start's token, as it knows today whether a window may come to the front. A window that comes without one goes to the person, so an app that ignores tokens opens it in front of them. How often that happens has to be tried.
 - **Apps that run once with one window** cannot be opened a second time. Proposal: the agent then has only what the app declares, or asks the person for their window.
 - **What is shared is shared.** The second window writes to the same history, the same open account and the same settings. An app that opens its last windows again may open the agent's too.
+- **When another person is in front** (several people signed in at once, T1939), what an agent does goes on behind, with that session's smaller share of the computer.
 
 ### Text that is written to trick an agent
 
@@ -344,6 +345,8 @@ Two lessons. Windows and Android, the two closest to this, are both still in a p
 | 10 | Pictures and free clicking on an empty copy's screen | os | that screen in the environment | An agent tests the app that it is building |
 
 **The first piece is useful alone.** The command line shows an author what an agent would read, before any system part exists. Nothing before piece 5 goes to people: until then there is no question and no stop.
+
+**The compositor's line to an app is new, and every client can reach it.** So it gets a page of its own, read by both outside readers, before piece 4 is built (Kit, 2026-12-27).
 
 ## What was tried, read and assumed
 

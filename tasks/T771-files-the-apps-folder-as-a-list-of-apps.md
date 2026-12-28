@@ -5,10 +5,10 @@ status: in-progress
 owner: Files actions agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-27T03:13Z
-blocked: Waiting for feedback on the toolbar menu and removal choices in iteration 6. Row targeting needs Kit T1670.
+updated: 2026-12-27T20:54Z
+blocked: Waiting for review of section headings and the row menu in iteration 8. Saving the folder choice is tracked by T1957.
 waiting: the owner
-preview: canvas kit/t771-menu: Apps/Files/Apps
+preview: canvas kit/t771-groups: Apps/Files/Apps
 ---
 
 ## Goal
@@ -54,6 +54,15 @@ What the base brings, and points for the design (from the OS coordinator):
 - 2026-12-27T03:13Z agent: I checked your T772 idea. An installing app can stay selectable with Open unavailable. Move to Trash can cancel that installation while it’s queued, preparing or downloading.
   - Once the system starts applying it, cancellation is too late. I’d leave the row selected and disable Trash for that step. If the install finishes while a menu is open, that earlier press must never uninstall the new app or touch its data.
   - The current preview still shows the earlier menu.
+- 2026-12-27T04:53Z owner: I think the Files app should also support "group by" like finder. And like we do for sort, there's a global default (no grouping) and then the user can override per folder. For the Applications folder we would default override to group by status so that Uninstalled apps are separated at the bottom.
+  - Also, can you actually make it a context click rather then a "..." menu?
+- 2026-12-27T04:54Z agent, state: I’ll replace the toolbar menu with a context click on the app itself. Group By will follow the same global and per-folder pattern as Sort. The global default will be None. Applications starts grouped by status with Uninstalled last, and you can override it.
+- 2026-12-27T05:08Z agent, iteration 7: Right-click Music while Notes is selected. Music should get the outline and the Reinstall action. Right-click Files to see Move to Trash disabled, or Notes to try the two removal choices. The ••• button is gone.
+  - Group By starts on Status with Uninstalled last. Switch to None to see one alphabetical list. This sample uses the Status column while Kit adds section headings. It uses sample data and keeps the grouping choice only while this preview is open.
+  - Does the context menu target the app you expect?
+- 2026-12-27T05:57Z agent, iteration 8: Group By → Status now gives Installed and Uninstalled their own headings. Try searching for Music to see one group, then clear Search and choose None for a single alphabetical list.
+  - Right-click Music with Notes selected to compare the menu target with the selection. The preview uses sample apps and keeps your grouping choice until you close it.
+  - Do the headings make the groups clear? Would you keep the Status column when grouped?
 
 ## Done when
 
@@ -170,3 +179,45 @@ What the base brings, and points for the design (from the OS coordinator):
 - 2026-12-26T23:10Z Reviewed T1833’s private draft against b731d06e7. For the next iteration, tie each Show App Data visit and its children to the confirmed sample record. Drop visits on both Back and Forward when the record changes. A replaced open folder returns to Apps. Visits to other apps and ordinary folders remain.
   - The sample can compare records directly. Real Files still needs T770 and T1331 to recheck the installation or retained data for this account. The draft passed a scoped type check only. Iteration 6 is unchanged.
 - 2026-12-27T03:07Z The owner suggested in T772 that an installing app should remain selectable and that Move to Trash could cancel the installation. T1933 checks the permitted cancellation and what happens if it is too late. Keep cancellation distinct from the removal and data choices.
+- 2026-12-27T04:54Z unblocked: The owner chose a row context menu and asked for grouping, with an Applications default.
+- 2026-12-27T04:54Z Owner, 27 December 2026 UTC
+  - I think the Files app should also support "group by" like finder. And like we do for sort, there's a global default (no grouping) and then the user can override per folder. For the Applications folder we would default override to group by status so that Uninstalled apps are separated at the bottom.
+  - Also, can you actually make it a context click rather then a "..." menu?
+- 2026-12-27T04:55Z Kit’s context menu trial at 147c44e84 has a compatible cached renderer. Start a private sample from that version. T1957 tracks grouping across folders.
+- 2026-12-27T04:55Z Prepared a private copy of the iteration 6 sample on Kit T1670 at 147c44e84 with the reviewed T1833 history changes. Checking how the menu captures the clicked row independently of selection.
+- 2026-12-27T04:58Z App actions now use the row that opened the context menu. An unselected row leaves the existing selection alone, including after removal. A replacement record gets a new menu key. Dialogs and data visits keep the exact record that prompted them.
+  - Group By starts at Status with installed apps first and the active name sort within each status. None sorts all names together. The shared Table has no section headers. The Status column and order show the grouping in this sample.
+- 2026-12-27T04:58Z Reviewed the draft source and whitespace on kit/t771-context. The sample retains the existing isAbsent treatment for uninstalled rows. The T1670 Kit draft needs that preview addition before the scoped type and drawing review.
+  - Grouping is local to the sample. T1957 covers persistence. No tests, builds or drawings ran here. The registered preview is unchanged.
+- 2026-12-27T05:00Z Combined Kit’s T1670 row menus with T772 dimming in the private preview. The Files sample type-checks. Its first light and dark pictures rendered with six installed apps followed by two with kept data. Checking the menu on an unselected app.
+- 2026-12-27T05:03Z The second set of pictures waited two minutes for normal memory pressure. The sample uses a new row key when an installation changes. A dialog checks its target and the original selection separately.
+- 2026-12-27T05:08Z Reviewed local preview 8b4a3c593 on 42e6d5fcf. Kept the branch’s existing launcher, folder cache, window store and standard navigation shortcuts. The Files entry type-checks. The grouped and ungrouped examples draw in light and dark. Removed apps keep their explicit Status and T772 treatment.
+  - The offscreen host did not show the system menu. For stills I used Kit’s Preview with preset targets. With Notes selected, Music showed Reinstall and Files showed Reset with Move to Trash disabled. I read the row-key path but did not exercise live pointer input, app launch or removal. T1960 covers section headings. T1957 covers saving choices.
+- 2026-12-27T05:08Z preview: canvas kit/t771-context: Apps/Files/Apps
+- 2026-12-27T05:08Z blocked: Waiting for review of the context click and Group By in iteration 7. T1960 covers headings and T1957 covers saving preferences. Real removal needs T770 and T1331.
+- 2026-12-27T05:53Z unblocked: The Table draft now supports headings. Prepare the next sample with the existing context menu and dimmed uninstalled apps. Keep iteration 7 intact until the pictures have been read.
+- 2026-12-27T05:53Z Using the T1960 and T1661 TypeScript changes in a separate worktree based on iteration 7. This keeps T1670’s working native module and avoids a second native build.
+- 2026-12-27T05:55Z Started the grouped preview from iteration 7. The newer Table draft also contains changes to cell editing and color tokens.
+  - I am keeping iteration 7’s editing, colors, dimmed app rows and row menus while bringing in the Kit heading support.
+- 2026-12-27T05:56Z Local preview 302be87c9 on kit/t771-groups adds Installed and Uninstalled headings when grouped by Status. None keeps one list.
+  - The same app records drive sorting, selection and the menu. Only Table used the old single React row option.
+  - The Files canvas type check passed using iteration 7’s native module. The coordinator will review the appearance before posting.
+- 2026-12-27T05:57Z Reviewed signed preview 302be87c9 on kit/t771-groups. I matched the existing T1670 module, checked the Files canvas types and drew the sample offscreen in both appearances. Six installed apps and two with retained data are separated by headings. Music and Sketchbook stay dimmed.
+  - I also drew temporary copies starting with None and with a search for Music. None showed a single alphabetical list. The search showed only the Uninstalled heading. I did not exercise pointer input, live changes or preference storage.
+- 2026-12-27T05:57Z preview: canvas kit/t771-groups: Apps/Files/Apps
+- 2026-12-27T05:57Z blocked: Waiting for review of section headings and the row menu in iteration 8. Saving the folder choice is tracked by T1957.
+- 2026-12-27T16:42Z Kit T1670 landed in 4cdf3c009. The preview already uses its proposed row menu. Check the submitted row keys again before dispatch, including during the menu delay in T1592. Leave iteration 8 unchanged during review.
+- 2026-12-27T17:11Z Agreed how to stop pending changes in Show App Data with OS T1607. Read the value on the current own account. End pending edits across windows if it turns off, the reading is lost or the account or revision changes. A quick off and on can look like a single revision change.
+  - Recheck before each file. Already sent work finishes or fails normally. Keep an authorized recovery copy on the original file under D535. No change to the preview.
+- 2026-12-27T17:24Z T2146 checked the transfer queue with two readers and simulated accounts. After a change reached Files, neither Retry nor the next waiting file could restart a retired edit. Already sent work kept its result.
+  - The switch can change before Files hears about it. Keep a final check after any preparation and before dispatch. No preview change.
+- 2026-12-27T17:48Z In T2152 two processes saw off at different times. Files could still send a simulated request after Settings had learned of the change. Once Files read the new revision it canceled the pending edit, even if it missed the intervening off reading.
+  - Check the current own row again after preparation and before each dispatch. Asked Kit and OS how Files can refresh that reading independently of the watch.
+- 2026-12-27T17:51Z OS confirmed the list is replaced before a switch reply. Kit T2154 requests a fresh checked reading just before each edit. A timer or loss of the reader cannot stand in for a completed read.
+  - Check the account ID, revision and saved value after the read and before dispatch. A change concurrent with that final step can still overlap a file operation.
+- 2026-12-27T18:17Z Kit accepted the new account read for group 44 (T2144 and T2154, 3f32c72ba). In the two-process trial an edit stopped on the new revision even when the watch missed turning the setting off and back on. A fresh edit could proceed.
+  - This is the last check before dispatch. A change after dispatch cannot recall an operation.
+- 2026-12-27T19:26Z T2175 showed a cached account answer could allow a waiting edit after the person had turned editing off. Recheck before replacing an old result on Retry or Keep Both, and after preparation just before sending.
+  - Keep sent results. A later account change can overlap dispatch. This used recorded calls. The preview is unchanged.
+- 2026-12-27T20:54Z OS group 14 landed in 8cfe21dde with the account switch and fresh account read from T2144 and T2154. Recheck the current account and revision before sending a pending edit.
+  - The new image and an installed Settings to Files check are still outstanding. The review preview is unchanged.

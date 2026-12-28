@@ -1,12 +1,11 @@
 ---
 id: T1892
 title: Files — Cover a thumbnail retry that outlives its reader
-status: in-progress
+status: done
 owner: Files retry test agent
 area: apps
 created: 2026-12-27
-updated: 2026-12-27T03:20Z
-blocked: Waiting for Kit to land the combined changes, then a comparison of the Files changes on main.
+updated: 2026-12-27T03:34Z
 parent: T1884
 ---
 
@@ -37,3 +36,12 @@ The implementation is separate. Keep this change to tests only.
   - After 37 minutes, desktop 52045794668 still reported three of four arm64 parts. Asked Kit once for its status.
 - 2026-12-27T03:19Z blocked: Waiting for Kit to land the combined changes, then a comparison of the Files changes on main.
 - 2026-12-27T03:20Z Kit confirmed that the desktop run is making progress. The fourth arm64 part is repeating a check of window movement at the edge of the screen. Kit will compare the result before landing.
+- 2026-12-27T03:34Z unblocked: The change landed in 8af2c730f.
+- 2026-12-27T03:34Z Verified combined run 36 at a453c12090. The Files directory on main at 2446c6049 matches exactly (26a792674). Desktop 52045794668 passed all four parts on both architectures.
+  - I read the Files results in both unit logs from 52045782160. Each passed 726 of 727 with zero failures. Only the case for a missing helper was skipped. The held thumbnail retry and all eight saved selection cases ran on each target.
+- 2026-12-27T03:34Z done
+
+## Result
+
+The regression checks cover cancellation while the folder read is held and replacement of a pending retry. The tests pass with T1891 on both Linux targets.
+Landed in 8af2c730f.

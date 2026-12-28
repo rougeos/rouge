@@ -1,20 +1,20 @@
 //! The window's busy state (docs/threads.md, "Busy state"): when the app has not answered for a
 //! set time (`KIT_BUSY_MS`, default 1000 ms), the window shows its last frame dimmed with a
-//! loader over it and takes no input until the app answers. Never empty slots, and never stale
+//! spinner over it and takes no input until the app answers. Never empty slots, and never stale
 //! content presented as live.
 //!
 //! Two ways the app can fail to answer, one per threading model:
 //!
 //! - **JavaScript on the interface thread** (an option): a script that runs long holds the
-//!   thread that draws, so nothing in this process can draw the loader; the window keeps its
+//!   thread that draws, so nothing in this process can draw the spinner; the window keeps its
 //!   last frame on screen (the compositor holds its buffer) and input waits in the queue. The
 //!   watchdog here only notices and reports it (the log, and the inspect request `busy`, which is
-//!   answered off the interface thread). Drawing the loader over the held frame is the
+//!   answered off the interface thread). Drawing the spinner over the held frame is the
 //!   compositor's part on our OS, and the system's on macOS (docs/threads.md).
 //! - **JavaScript in a worker** (the default): the interface thread is free, so it draws the busy
 //!   state itself. A list that waited for rows past the limit stops waiting, or events have waited
 //!   for the app past the limit (a ping the app answers tells when it has reached them), and the
-//!   whole window is drawn with a dimmed layer and a loader over it, which takes every pointer
+//!   whole window is drawn with a dimmed layer and a spinner over it, which takes every pointer
 //!   event, until the app answers. A worker that has ended (`app_gone`) leaves the window busy for
 //!   good, and says so in the log; with no window on screen, the process ends
 //!   ([`end_without_app`]).
@@ -25,11 +25,13 @@
 //! every process of ours). See [`wake`] for why a stall that begins while it is parked is never
 //! missed.
 
+use std::collections::BTreeSet;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering, fence};
-use std::sync::{Mutex, OnceLock};
+use std::sync::{Mutex, MutexGuard, OnceLock, PoisonError};
 use std::thread::Thread;
 use std::time::Duration;
 
+use kit_core::props::Glyph;
 use serde_json::{Value, json};
 
 use crate::now_ms;
@@ -172,14 +174,13 @@ fn let_answer_in(_wait: &AtomicU64, _since: u64) {
 // limit draw the window busy until the app answers. An app that is idle gets no pings.
 
 /// Events sent to the app (not counting pings, `presented`, `error`, `closed`, `closing`,
-/// `displayscale`, `windowshown` and `windowfocus`, which nobody waits on).
+/// `commandkey`, `motionreduced`, `displayscale`, `windowshown` and `windowfocus`, which nobody
+/// waits on).
 static SENT: AtomicU64 = AtomicU64::new(0);
-/// The count of the last event an input made (`input_made`), and the batches the app had
-/// submitted when it answered it: what a held input waits for.
+/// The count of the last event an input made (`input_made`), and the app's answer to the last it has
+/// answered: what a held input waits for.
 static INPUT_SENT: AtomicU64 = AtomicU64::new(0);
-static INPUT_BATCHES: AtomicU64 = AtomicU64::new(0);
-/// The input whose answer `INPUT_BATCHES` was read at.
-static INPUT_ANSWERED: AtomicU64 = AtomicU64::new(0);
+static INPUT_ANSWER: Answer = Answer { input: AtomicU64::new(0), batches: AtomicU64::new(0) };
 /// The highest count the app has answered.
 static ANSWERED: AtomicU64 = AtomicU64::new(0);
 /// Since when (wall clock, ms) events have waited for the app, or 0.
@@ -200,6 +201,8 @@ pub fn sent(e: &kit_core::protocol::Event) -> bool {
             | Event::Closed
             | Event::Closing { .. }
             | Event::DisplayScale { .. }
+            | Event::CommandKey
+            | Event::MotionReduced { .. }
             | Event::WindowShown { .. }
             | Event::WindowFocus { .. }
     ) {
@@ -240,6 +243,8 @@ pub fn has_reached(count: u64) -> bool {
 /// The app answered the ping numbered `seq`: it has handled every event sent before it. Those still
 /// waiting are timed from now: an app that answers is slow, not stuck.
 pub fn pong(seq: u64) {
+    #[cfg(target_os = "linux")]
+    crate::hung::answered();
     #[cfg(target_os = "linux")]
     crate::ping::code_turned();
     let is_news = ANSWERED.fetch_max(seq, Ordering::AcqRel) < seq;
@@ -297,22 +302,59 @@ pub fn connected() {
 // before it (T440): until then the renderer's tree is the one from before the app's answer, and
 // a press on a control that answer enables is refused (inspect.rs, `act`).
 
-/// Batches the app has submitted, and those the interface thread has applied.
+/// Batches the app has submitted: the number of the last.
 static SUBMITTED: AtomicU64 = AtomicU64::new(0);
-static APPLIED: AtomicU64 = AtomicU64::new(0);
+/// The numbers of those not applied yet. Each by its number, not a count of the applied: a batch is applied
+/// once every window it changed has taken it, so a later one for another window may be applied first, and
+/// must not stand in for it (T1998).
+static UNAPPLIED: Mutex<BTreeSet<u64>> = Mutex::new(BTreeSet::new());
+/// The calls with passwords on their way to the fields (password.rs, `Asked`). Not counted as batches: one
+/// for the fields of another window takes a turn more, so a batch that the app sent later may be applied first.
+static CALLS: AtomicU64 = AtomicU64::new(0);
 
-/// A batch from the app was handed to the interface thread (on the app's own).
-pub fn batch_submitted() {
+/// The set, taken from a poisoned lock too: a panic elsewhere must not take every later key with it.
+fn unapplied() -> MutexGuard<'static, BTreeSet<u64>> {
+    UNAPPLIED.lock().unwrap_or_else(PoisonError::into_inner)
+}
+
+/// A batch from the app was handed to the interface thread (on the app's own). Its number, for
+/// [`batch_applied`].
+pub fn batch_submitted() -> u64 {
     #[cfg(target_os = "linux")]
     crate::ping::code_turned();
-    SUBMITTED.fetch_add(1, Ordering::AcqRel);
+    // Numbered and noted in one step: whoever reads the number finds the batch.
+    let mut waiting = unapplied();
+    let batch = SUBMITTED.fetch_add(1, Ordering::AcqRel) + 1;
+    waiting.insert(batch);
+    batch
 }
 
-/// The interface thread applied a batch.
-pub fn batch_applied() {
-    APPLIED.fetch_add(1, Ordering::AcqRel);
+/// The interface thread applied the batch numbered `batch`: every window it changed has taken it.
+pub fn batch_applied(batch: u64) {
+    unapplied().remove(&batch);
     settle_held();
 }
+
+/// The app calls a service with passwords (on its own thread).
+pub fn call_begins() {
+    CALLS.fetch_add(1, Ordering::AcqRel);
+}
+
+/// The call has gone out, or never will. Nothing wakes the loop for a key that waits: the call is asked of
+/// the renderer, whose loop runs it in a turn, and asks for the held input as that turn ends.
+pub fn call_ends() {
+    CALLS.fetch_sub(1, Ordering::AcqRel);
+    settle_held();
+}
+
+/// Of the first `batches` that the app submitted those not applied yet, and its calls.
+pub(crate) fn not_applied(batches: u64) -> u64 {
+    unapplied().range(..=batches).count() as u64 + CALLS.load(Ordering::Acquire)
+}
+
+/// The unit tests that submit batches take turns: what is not applied is the process's.
+#[cfg(test)]
+pub(crate) static TEST_BATCHES: Mutex<()> = Mutex::new(());
 
 /// Asks the app at once whether it has reached every event sent so far, with a ping as the
 /// watchdog's: an act waiting for the answer then waits for the app, not for the watchdog's next
@@ -329,7 +371,8 @@ pub fn ask() {
 
 /// The answer to the last input the app was sent: whether it is still to come (none while the
 /// app is gone, or runs on the interface thread, where nothing pings it), then the batches it
-/// had sent by that answer that are not applied yet (the input hold, and `act` and `idle`).
+/// had sent by that answer that are not applied yet, and its calls (the input hold, and `act` and
+/// `idle`).
 pub fn input_outstanding() -> (u64, u64) {
     if GONE.load(Ordering::Acquire) || crate::rows::js_here() {
         return (0, 0);
@@ -339,17 +382,35 @@ pub fn input_outstanding() -> (u64, u64) {
         return (1, 0);
     }
     input_answered(answered);
-    (0, INPUT_BATCHES.load(Ordering::Acquire).saturating_sub(APPLIED.load(Ordering::Acquire)))
+    (0, not_applied(INPUT_ANSWER.batches.load(Ordering::Acquire)))
 }
 
 /// The app has answered every event up to `answered`: once that covers the last input, the
-/// batches it had sent by then are read, once an input. The batches answering an event come
-/// before the pong that says it was answered, on the same path; read later (the count of the
-/// input set just after a ping took it), the count only grows.
+/// batches it had sent by then are read. The batches answering an event come before the pong that
+/// says it was answered, on the same path; read later (the count of the input set just after a ping
+/// took it), the count only grows.
 fn input_answered(answered: u64) {
     let input = INPUT_SENT.load(Ordering::Acquire);
-    if input <= answered && INPUT_ANSWERED.fetch_max(input, Ordering::AcqRel) < input {
-        INPUT_BATCHES.store(SUBMITTED.load(Ordering::Acquire), Ordering::Release);
+    if input <= answered {
+        INPUT_ANSWER.is_to(input, &SUBMITTED);
+    }
+}
+
+/// The last input the app has answered, and the batches it had submitted by then.
+struct Answer {
+    input: AtomicU64,
+    batches: AtomicU64,
+}
+
+impl Answer {
+    /// The app has answered `input`. Its own thread and the interface's both say so, and may at once: the
+    /// batches are there before the input is, so whoever finds it answered finds them too. Each may write
+    /// them, as they only grow: read late, it is at most what the app has handed over by now.
+    fn is_to(&self, input: u64, submitted: &AtomicU64) {
+        if self.input.load(Ordering::Acquire) < input {
+            self.batches.fetch_max(submitted.load(Ordering::Acquire), Ordering::AcqRel);
+            self.input.fetch_max(input, Ordering::AcqRel);
+        }
     }
 }
 
@@ -371,6 +432,7 @@ fn input_made(e: &kit_core::protocol::Event) -> bool {
         | Event::KeyDown { .. }
         | Event::Navigate { .. }
         | Event::Input { .. }
+        | Event::Password { .. }
         | Event::Submit { .. }
         | Event::Focus { .. }
         | Event::FocusWithin { .. }
@@ -382,14 +444,14 @@ fn input_made(e: &kit_core::protocol::Event) -> bool {
 }
 
 /// The events the app has not answered (none while it is gone, or runs on the interface thread,
-/// where nothing pings it), and the batches it sent that are not applied yet.
+/// where nothing pings it), and the batches it sent that are not applied yet, with its calls.
 pub fn outstanding() -> (u64, u64) {
     let events = if GONE.load(Ordering::Acquire) || crate::rows::js_here() {
         0
     } else {
         SENT.load(Ordering::Acquire).saturating_sub(ANSWERED.load(Ordering::Acquire))
     };
-    (events, SUBMITTED.load(Ordering::Acquire).saturating_sub(APPLIED.load(Ordering::Acquire)))
+    (events, not_applied(SUBMITTED.load(Ordering::Acquire)))
 }
 
 // ------------------------------------------------------------------ the input hold
@@ -533,6 +595,28 @@ pub fn gone() -> bool {
 /// The window has closed; the app's thread is expected to end with the process.
 pub fn closing() {
     CLOSING.store(true, Ordering::Release);
+}
+
+/// The window has closed and the process is ending.
+#[cfg(target_os = "linux")]
+pub(crate) fn is_closing() -> bool {
+    CLOSING.load(Ordering::Acquire)
+}
+
+/// In the behaviour checks' build only (hung.rs, `hooks`): holds the log's lock for good, and says
+/// on `held` that it has it.
+#[cfg(all(feature = "test-hooks", target_os = "linux"))]
+pub(crate) fn hold_the_log(held: std::sync::mpsc::Sender<()>) {
+    let _lock = LOG.lock().unwrap();
+    let _ = held.send(());
+    loop {
+        std::thread::park();
+    }
+}
+
+#[cfg(all(feature = "test-hooks", target_os = "linux"))]
+pub(crate) fn wait_for_the_log() {
+    drop(LOG.lock());
 }
 
 /// The app's JavaScript thread has ended (node-host's cleanup hook on the worker's environment):
@@ -820,12 +904,18 @@ pub fn shown() -> bool {
     SHOWN.load(Ordering::Acquire) || GONE.load(Ordering::Acquire)
 }
 
-/// The busy layer: the window's content dimmed, a loader in the middle, every pointer event
+/// The busy layer: the window's content dimmed, the spinner in the middle, every pointer event
 /// taken.
-pub fn layer(dark: bool) -> rune::El {
-    use rune::{LoopSpec, Spring, col, el};
-    let dim = if dark { rune::Color::srgba_u8(0, 0, 0, 90) } else { rune::Color::srgba_u8(255, 255, 255, 140) };
-    let ring = if dark { rune::Color::srgba_u8(255, 255, 255, 220) } else { rune::Color::srgba_u8(0, 0, 0, 150) };
+pub fn layer() -> rune::El {
+    use rune::{Spring, col, el, icon};
+    // Dimmed and marked as the compositor marks any window that does not answer, in both
+    // appearances: black at 35%, and the library's spinner (spinner.tsx) at 32 points in white.
+    // Drawn here: the app's code is not running.
+    let dim = rune::Color::srgba_u8(0, 0, 0, 90);
+    let part = |path: &str, color: rune::Color| {
+        let glyph = Glyph { v: 24, o: path.to_string(), f: None, faint: None };
+        icon(crate::icons::drawing(&glyph, 1.9, false), 32.0).color(color).pin(Some(0.0), Some(0.0), None, None)
+    };
     col()
         .key("kit-busy")
         .pin(Some(0.0), Some(0.0), Some(0.0), Some(0.0))
@@ -834,7 +924,12 @@ pub fn layer(dark: bool) -> rune::El {
         .justify_center()
         .motion(Spring::NONE)
         .on_press(|_: &mut crate::view::Host, _: &mut rune::Tx| {})
-        .child(el().w(28.0).h(28.0).radius(14.0).border_sides([3.0, 3.0, 0.0, 0.0], ring).looping(LoopSpec::rotation(1.0)))
+        .child(
+            el().w(32.0)
+                .h(32.0)
+                .child(part("M12 3a9 9 0 1 1 0 18a9 9 0 1 1 0 -18", rune::Color::srgba_u8(255, 255, 255, 51)))
+                .child(part("M12 3A9 9 0 0 1 20.157 15.804", rune::Color::srgba_u8(255, 255, 255, 255)).looping(crate::paint::turn(0.96))),
+        )
 }
 
 /// The inspect request `busy`, answered off the interface thread: whether the app is answering,
@@ -853,4 +948,55 @@ pub fn report() -> Value {
         "stalls": l.stalls,
         "watcher": {"parked": PARKED.load(Ordering::Relaxed), "wakes": WAKES.load(Ordering::Relaxed)},
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_later_batch_does_not_stand_in_for_one_that_is_not_applied() {
+        let _alone = TEST_BATCHES.lock().unwrap_or_else(PoisonError::into_inner);
+        let [first, second] = [batch_submitted(), batch_submitted()];
+        batch_applied(second);
+        assert_eq!(not_applied(first), 1);
+        batch_applied(first);
+        assert_eq!(not_applied(second), 0);
+    }
+
+    /// Two threads, as the app's and the interface's: one answers an input with a batch, and the other looks
+    /// as soon as it is answered.
+    #[test]
+    fn whoever_finds_an_input_answered_finds_its_batches() {
+        const ROUNDS: u64 = 200_000;
+        let answer = Answer { input: AtomicU64::new(0), batches: AtomicU64::new(0) };
+        let [submitted, answered, seen] = [const { AtomicU64::new(0) }; 3];
+        let until = |count: &AtomicU64, n: u64| {
+            for turn in 1u64.. {
+                if count.load(Ordering::Acquire) >= n {
+                    return;
+                }
+                if turn % 1000 == 0 { std::thread::yield_now() } else { std::hint::spin_loop() }
+            }
+        };
+        let missed = std::thread::scope(|threads| {
+            threads.spawn(|| {
+                for n in 1..=ROUNDS {
+                    submitted.store(n, Ordering::Release);
+                    answered.store(n, Ordering::Release);
+                    answer.is_to(n, &submitted);
+                    until(&seen, n);
+                }
+            });
+            let mut missed = 0;
+            for n in 1..=ROUNDS {
+                until(&answered, n);
+                answer.is_to(n, &submitted);
+                missed += u64::from(answer.batches.load(Ordering::Acquire) < n);
+                seen.store(n, Ordering::Release);
+            }
+            missed
+        });
+        assert_eq!(missed, 0, "of {ROUNDS}");
+    }
 }

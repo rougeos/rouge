@@ -1,7 +1,8 @@
 // The default output's volume, read and set: the volume bar's controller (kit/docs/app-structure.md).
 import { useCallback } from "react";
 import { controller } from "@rouge-kit/react";
-import { sound, useSystemValue, useSystemWrite } from "@rouge-kit/system";
+import { useSoundOutput } from "@rouge-kit/shell-db/soundOutput";
+import { sound, useSystemWrite } from "@rouge-kit/system";
 
 //
 // Types.
@@ -18,7 +19,7 @@ export interface VolumeController {
 //
 
 export const useVolume = controller(function useVolume(): VolumeController {
-  const read = useSystemValue(sound.output);
+  const read = useSoundOutput();
   const { set } = useSystemWrite(sound.output);
   const output = read.kind === "value" && read.value.isPresent ? read.value : undefined;
   const isMuted = output?.isMuted === true;

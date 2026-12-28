@@ -14,6 +14,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { existsSync, readFileSync, readdirSync, statSync } from "node:fs";
 import { join, relative } from "node:path";
+import { isWritten } from "./component-structure.mjs";
 
 const root = join(new URL(".", import.meta.url).pathname, "../../../..");
 const SKIPPED = ["kit/apps/prototypes", "kit/apps/demo", "kit/apps/web-demo", "kit/apps/canvas/examples/catalog.ts"].map((p) => join(root, p));
@@ -22,7 +23,7 @@ function files(dir, out = []) {
   if (!existsSync(dir)) return out;
   for (const n of readdirSync(dir)) {
     const p = join(dir, n);
-    if (n === "node_modules" || n === "dist" || n === "build" || n === "test" || n.startsWith(".") || SKIPPED.includes(p)) continue;
+    if (n === "node_modules" || n === "dist" || n === "build" || n === "test" || n.startsWith(".") || SKIPPED.includes(p) || isWritten(p)) continue;
     if (statSync(p).isDirectory()) files(p, out);
     else if (/\.tsx?$/.test(n) && !/\.canvas\.tsx$/.test(n)) out.push(p);
   }
@@ -45,6 +46,11 @@ const UNNAMED = [
   ["shell-menubar/src/overlayContent.tsx", "white", "on the black pill"],
   ["shell-menubar/src/overlayContent.tsx", "white/90", "on the black pill"],
   ["shell-menubar/src/overlayContent.tsx", "black", "a detail cut out of a white shape, on the black pill"],
+  ["shell-menubar/src/nowPlayingTitle.tsx", "white/90", "on the black bar and the black panel"],
+  ["shell-menubar/src/nowPlayingTitle.tsx", "white/55", "on the black bar and the black panel"],
+  ["shell-menubar/src/nowPlayingTitle.tsx", "white/45", "on the black bar"],
+  ["shell-menubar/src/nowPlayingPosition.tsx", "white/50", "on the black panel"],
+  ["shell-menubar/src/nowPlayingSource.tsx", "white/50", "on the black panel"],
   ["shell-controls/src/levelBar.tsx", "black", "on the accent's fill, black in light and dark"],
   ["shell-notices/src/noticeTile.tsx", "white", "on the tile's own color"],
   ["shell-painter/src/cursorPiece.tsx", "white", "the pointer's drawing"],
@@ -52,6 +58,7 @@ const UNNAMED = [
   ["shell-painter/src/cursorPiece.tsx", "[#828282]", "the pointer's drawing"],
   ["shell-painter/src/cursorPiece.tsx", "[#ff453a]", "the pointer's drawing"],
   ["shell-painter/src/spinnerPhase.tsx", "[#828282]", "the pointer's drawing"],
+  ["shell-painter/src/spinnerPhase.tsx", "white", "the ring over a stuck window, on its dimming"],
   ["components/src/windowControl.tsx", "black/55", "the sign in a window's light, on the light's color"],
 ];
 
@@ -59,6 +66,7 @@ const UNNAMED = [
  *  their own. */
 const ACCENT_MARKS = [
   ["components/src/list.tsx", "IconCell"],
+  ["components/src/spinner.tsx", "Box"],
   ["components/src/table.tsx", "CellIcon"],
   ["tasks/src/choice.tsx", "OptionMark"],
   ["tasks/src/details.tsx", "StatusLine"],

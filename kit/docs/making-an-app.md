@@ -125,6 +125,60 @@ keeps it under the main checkout's `build/kit-mac/`):
   (`/usr/lib/rouge/kit/source-commit`): the bundle and the native module speak one protocol,
   which has no version yet. Not tried with an app made by `create`.
 
+## Languages
+
+An app's text is written as messages (`<Tr>` and `t`; [component-style.md](component-style.md),
+"Text"). Its translations are `locales/<language>.json` beside its `package.json`, one file a
+language and none for English, and `kit-react intl`, run in the app's folder, looks after them:
+
+```sh
+node ../../kit/packages/cli/node/cli.mjs intl add de          # a new file, every text to do
+node ../../kit/packages/cli/node/cli.mjs intl todo de --json  # what is left, with places and notes
+node ../../kit/packages/cli/node/cli.mjs intl extract         # after the code changed
+node ../../kit/packages/cli/node/cli.mjs intl check           # broken: exit 1
+```
+
+`extract` prints a line a file, `check` a line a problem and one a language:
+
+```
+de.json: 3 new, 1 changed (kept, stale), 0 removed, 19 kept
+de  value  J2eKUI7C  src/x.tsx:4  {$name} is in the English and not in the translation
+de: 23 messages, 1 broken, 0 missing, 0 stale, 22 draft
+```
+
+**Filling a file.** An entry holds the English (`source`), where it is, a `state` and the
+`translation`, which `extract` leaves empty with a slot for each plural form the language has:
+
+```json
+"TQ-bAXky": {
+  "source": { "match": ["count"], "one": "{$count} item", "other": "{$count} items" },
+  "where": ["src/files.tsx:90"],
+  "state": "draft",
+  "translation": { "match": ["count"], "one": "{$count} Objekt", "other": "{$count} Objekte" }
+}
+```
+
+- A slot is one line with the same `{$value}` and `{#tag}…{/tag}` as its English. A translation
+  that needs another shape is a whole MessageFormat 2 message, a string that starts with `.input`.
+- Set `state` to `draft` for what an agent or a machine wrote, `translated` once a person has read it.
+- Where a draft is a guess, say why in `"unsure"` beside the translation: the person who reads the file
+  looks there first. `extract` keeps it until the English changes.
+- Korean: a particle after a name (을/를, 이/가) cannot follow the value. Write the sentence so that
+  it needs none.
+- A changed English text keeps the old translation as `stale`, with the old English in `previous`.
+  It is followed within one file, when the two texts are alike; a text moved to another file keeps its
+  entry, and one moved and changed at once starts anew. Read it and set the state again.
+
+**Shipping it.** `"languages": ["en", "de", "ko"]` in `kit` says what the app ships in:
+
+- A person sees their own language (`LANGUAGE`, `LC_ALL`, `LC_MESSAGES`, `LANG`) only when it is
+  one of these. An app that declares none is in English.
+- `KIT_LANG=ko` starts the app in any language there is a file for, declared or not, to try a draft.
+- `kit-react build` fails on a broken file, and on a text that is missing or stale in a declared
+  language. It writes `dist/app.locales/<language>.json`, the app's and the framework's
+  translations in one file, which goes where the bundle goes.
+- `kit-react dev` shows English.
+
 ## Packaging it
 
 An installed app is a Flatpak on the framework's shared extension (D402, D406). `kit-react package`
@@ -150,6 +204,8 @@ Everything comes from the app's `package.json`. Beside what the app has already 
 | `summary` | One line that says what the app does: `"Browse folders in Home"`. |
 | `description` | A few sentences about the app, on one line: the text of its page in a store. |
 | `icon` | The app's icon, one square SVG drawing in its folder: `"icon.svg"`. For one of our own apps it is a copy of its drawing in [design/app-icons/](../design/app-icons.md), where it is changed. |
+
+An app with a compiled program of its own (`kit.helper`) gives two more options: [app-helper.md](app-helper.md).
 
 What the folder holds is in the proposal's
 [section 4](proposals/app-skeleton.md#what-the-packaging-step-hands-over-agreed-and-built-2026-12-23-t656).
@@ -184,8 +240,8 @@ npx kit-react package --framework framework.json --arch x86_64 --out ../../build
 - any permission. An app gets its window and the graphics card, and no word for more exists yet
   (D184). An app that needs the network or anything else says so in a task of area `kit`;
 - a piece of the desktop (`hasWindow` false): it ships in the image;
-- a file of `locales/` that is not JSON or not named after its language. Whether a translation is
-  complete is not checked: nothing extracts an app's messages yet.
+- a broken translation in `locales/`, or one missing or out of date in a language the app declares
+  ("Languages", above).
 
 **Not there yet for an installed app:**
 

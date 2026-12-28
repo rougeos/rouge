@@ -156,6 +156,23 @@ const _: fn(BindTarget) = |t| match t {
     BindTarget::Opacity | BindTarget::X | BindTarget::Y | BindTarget::Scale | BindTarget::Rotate | BindTarget::Blur | BindTarget::W | BindTarget::H | BindTarget::Unknown => {}
 };
 
+/// A text input that asks for a password (D248): its text stays in the backend, which tells the
+/// interface what [`crate::protocol::Event::Password`] has and no more. Always a secure input of one
+/// line, whatever else the element says.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize)]
+pub struct Password {
+    /// The interface's number for it, by which another input repeats it.
+    pub key: u64,
+    /// The password this one has to be the same as.
+    #[serde(default)]
+    pub repeats: Option<u64>,
+}
+
+impl Password {
+    /// The most bytes it takes: the most the accounts service reads of a password as typed.
+    pub const MAX_BYTES: usize = 1024;
+}
+
 /// A binding from a named shared value (a scroll offset or a drag) to one property, evaluated
 /// on the drawing thread every frame the source moves: no rebuild and no event to the interface.
 #[derive(Deserialize, Clone, Debug, PartialEq)]
@@ -538,6 +555,9 @@ pub struct Props {
     /// A panel beside the work (Quick Look): a press on it stops at it and leaves the keyboard
     /// focus where it is, also a press on a control in it that takes no focus.
     pub floating_panel: bool,
+    /// A press on it destroys something (a delete's button): the press that brings its window
+    /// forward does nothing to it (D213).
+    pub is_destructive: bool,
     /// This element's background is the material of its window or shell surface: where the platform
     /// blurs what is behind it (our compositor), it is asked to do so behind this element's
     /// rectangle, cut to the window's corners or, in a shell surface, to the element's own, and
@@ -571,6 +591,8 @@ pub struct Rare {
     /// T639). Spent at that first focus, however it comes: focus by code, Tab or `autofocus`
     /// shows it; a click places its own caret.
     pub initial_selection: Option<InitialSelection>,
+    /// The input asks for a password, whose text the interface is never told ([`Password`]).
+    pub password: Option<Password>,
     /// The spring for this node's layout and paint changes: duration, bounce.
     pub spring: Option<[f32; 2]>,
     /// Shared-element transition id: an element leaving and one arriving with the same id
@@ -625,12 +647,19 @@ pub struct Rare {
     pub active_descendant: Option<String>,
     /// Interaction states painted regardless of input (`press`, `focus`), for previews.
     pub force: Option<Vec<String>>,
+    /// The shortest time, in seconds, the element is drawn pressed.
+    pub press_hold: Option<f32>,
     /// Drawn in the window's overlay layer, placed against an anchor (`crate::overlay`).
     pub overlay: Option<crate::overlay::Overlay>,
     /// A range control's value, for assistive technology (a slider's, a progress bar's).
     pub range: Option<RangeValue>,
     /// The window's own controls go here ([`WindowControls`]).
     pub window_controls: Option<WindowControls>,
+    /// This element takes room only while the window has controls of its own over its content, so
+    /// that where it has none (full screen, the platform's title bar) an app sees its window's
+    /// title centered. The components' `WindowTitleRow` says it for the room that balances the
+    /// controls; an app does not.
+    pub needs_window_controls: bool,
     /// The window's corners are this round, in points, where the platform rounds and shades the
     /// window for the app (a window opened without its title bar). Elsewhere it does nothing.
     pub window_radius: Option<f32>,

@@ -8,6 +8,10 @@
 # come from one commit. It reads ~/config/desktop/appearance.json, whose
 # folder every account is given at sign-in (rouge/presets.bst).
 #
+# And rouge-portal-notices (T1832, desktop/portal/docs/notifications.md): the
+# notifications of apps, which the desktop fetches at its socket. No .portal file
+# lists it, so no app can reach it yet.
+#
 # With it, rouge-gtk-style (T761, desktop/portal/docs/gtk-style.md): once at
 # the session's start it raises the text of GTK apps in the account's two
 # style files, and leaves the compositor the switch by which it scales them.
@@ -21,8 +25,10 @@
 #   graphical session (os/docs/service.md, "The per-user unit"; no preset
 #   line, as for every service's unit).
 # - rouge-portal-gtk-style.service, the same way.
-# - the session bus's file for its name, which starts that unit when it is
-#   called and not running.
+# - rouge-portal-notices.service and .socket: the link starts the socket alone
+#   with the session; the bus or the socket starts the service.
+# - the session bus's files for the two names, each of which starts its unit
+#   when it is called and not running.
 # - rouge.portal, what the front end may ask of it.
 #
 # And, from os/files/services/portal/, the image's rouge-portals.conf, read
@@ -46,13 +52,22 @@ sources:
 - kind: git_repo
   url: github:rougeos/rouge.git
   track: main
-  ref: eed399c4134919481df6e72964e49cafc0b9098b
+  ref: 95865a3afe03dcc13c4deaba618a9e48473bb57c
 - kind: cargo-vendor
   manifest: desktop/portal/Cargo.toml
   ref: 5f501f5b9201bc9f3d6c5c0afedcbe93aa55f01d41761f6c3f213f5e2f9f796f
 - kind: local
   path: files/services/portal/rouge-portals.conf
   directory: image
+- kind: local
+  path: files/license-texts/collect
+  directory: license-texts
+- kind: local
+  path: files/license-texts/texts
+  directory: license-texts/texts
+- kind: local
+  path: files/license-texts/index.d/portal
+  directory: license-texts
 
 build-depends:
 - freedesktop-sdk.bst:public-stacks/buildsystem-rust.bst
@@ -82,12 +97,13 @@ config:
   - cargo build --release --frozen --offline --manifest-path desktop/portal/Cargo.toml --jobs "${MAXJOBS}"
   - cargo test --release --frozen --offline --manifest-path desktop/portal/Cargo.toml --jobs "${MAXJOBS}"
   install-commands:
-  - install -Dm755 -t "%{install-root}%{libexecdir}/%{name}" desktop/portal/target/release/rouge-portal desktop/portal/target/release/rouge-gtk-style
-  - install -Dm644 -t "%{install-root}%{userunitdir}" desktop/portal/units/rouge-portal.service desktop/portal/units/rouge-portal-gtk-style.service
+  - install -Dm755 -t "%{install-root}%{libexecdir}/%{name}" desktop/portal/target/release/rouge-portal desktop/portal/target/release/rouge-gtk-style desktop/portal/target/release/rouge-portal-notices
+  - install -Dm644 -t "%{install-root}%{userunitdir}" desktop/portal/units/rouge-portal.service desktop/portal/units/rouge-portal-gtk-style.service desktop/portal/units/rouge-portal-notices.service desktop/portal/units/rouge-portal-notices.socket
   - install -d "%{install-root}%{userunitdir}/graphical-session.target.wants"
   - ln -s ../rouge-portal.service "%{install-root}%{userunitdir}/graphical-session.target.wants/rouge-portal.service"
   - ln -s ../rouge-portal-gtk-style.service "%{install-root}%{userunitdir}/graphical-session.target.wants/rouge-portal-gtk-style.service"
-  - install -Dm644 -t "%{install-root}%{datadir}/dbus-1/services" desktop/portal/units/org.freedesktop.impl.portal.desktop.rouge.service
+  - ln -s ../rouge-portal-notices.socket "%{install-root}%{userunitdir}/graphical-session.target.wants/rouge-portal-notices.socket"
+  - install -Dm644 -t "%{install-root}%{datadir}/dbus-1/services" desktop/portal/units/org.freedesktop.impl.portal.desktop.rouge.service desktop/portal/units/org.freedesktop.impl.portal.desktop.rouge-notices.service
   - install -Dm644 -t "%{install-root}%{portaldir}/portals" desktop/portal/units/rouge.portal
   - install -Dm644 -t "%{install-root}%{portaldir}" image/rouge-portals.conf
   - install -Dm644 LICENSE "%{install-root}%{licensedir}/LICENSE"
@@ -137,3 +153,12 @@ config:
     done
     # The build sandbox has coreutils but no sed or grep: plain shell above.
     echo "licences: $have vendored crates, $want packages of the lock file besides ours, $n folders"
+  # A crate that is built and brings no license text is given one by its line
+  # in files/license-texts/index.d/portal, or stops the build (T1730).
+  - |
+    set -eu
+    # To a file first: in a pipe, a failed cargo tree would leave an empty
+    # list and a check that passes.
+    cargo tree --frozen --offline --manifest-path desktop/portal/Cargo.toml -e normal,build \
+      --prefix none --format '{p}|{l}' > compiled.raw
+    bash license-texts/collect - compiled.raw desktop/portal/Cargo.lock .cargo-home/vendor "%{install-root}%{licensedir}"

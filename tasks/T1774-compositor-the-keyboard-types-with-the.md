@@ -5,7 +5,8 @@ status: in-progress
 owner: t1774-keyboard-layout
 area: kit
 created: 2026-12-26
-updated: 2026-12-26T23:46Z
+updated: 2026-12-28T02:39Z
+blocked: Three of four are done. Left is the first item on an image: the chosen layout at the sign-in screen and in the setup.
 ---
 
 ## Goal
@@ -25,7 +26,7 @@ Found on 2026-12-26, while the base system's draft for the setup was read (T1757
 - [ ] The compositor types with the layout and variant that the computer is set to, at the sign-in screen, in the first-start setup and in a session, without waiting for the answer at its start
 - [x] A change holds within a moment in every open window and in the password field, and a key that is held then is let go correctly; checks seen red
 - [x] A layout that does not exist, or a service that does not answer or goes away, leaves the layout that was there, with one line in the log
-- [ ] Seen on an image with a layout other than the American one
+- [x] Seen on an image with a layout other than the American one
 
 ## Log
 
@@ -50,3 +51,10 @@ Found on 2026-12-26, while the base system's draft for the setup was read (T1757
 - 2026-12-26T21:36Z Joined to the thirty-third build by the coordinator (da0aea083, with T1795 as c356a5520).
 - 2026-12-26T22:06Z On main since 2026-12-26 with the thirty-third build (eed399c41). Left: the first and the last item, on an image with a layout other than the American one.
 - 2026-12-26T23:46Z Nothing left for the agent: landed on main in the thirty-third build; waiting for the coordinator to close it.
+- 2026-12-27T03:33Z Seen on the test PC, on main's image with the thirty-third build, with a German layout set while the desktop ran.
+  - A text field took the change at once: y and z changed places, with Caps Lock too, and the key's light followed on both keyboards.
+  - The lock screen's password field uses the layout: the hyphen of the test password was typed with the German key, and the screen opened.
+  - In that build the last layout stays when the computer's layout is taken away again. The newer builds say "the computer has none" there, so nothing to repair.
+  - Not seen: the sign-in screen and the first-start setup with another layout.
+- 2026-12-27T03:33Z checked: Seen on an image with a layout other than the American one
+- 2026-12-28T02:39Z blocked: Three of four are done. Left is the first item on an image: the chosen layout at the sign-in screen and in the setup.

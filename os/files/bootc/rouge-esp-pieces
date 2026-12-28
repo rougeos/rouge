@@ -200,7 +200,7 @@ AREA = "/var/lib/rouge/area"
 RECORD_DIR = AREA + "/services/rouge-esp-pieces"
 RECORD_MAX = 16 << 10
 CONTENTS_MAX = 32
-FORBIDDEN = ("efi/boot/", "efi/systemd/", "efi/linux/", "loader/")
+FORBIDDEN = ("efi/boot/", "efi/systemd/", "efi/linux/", "efi/rouge/", "loader/")
 # No part ends in a dot: vfat drops it, and `loader.` is `loader`.
 PART = r"[A-Za-z0-9_-](?:[A-Za-z0-9._-]{0,62}[A-Za-z0-9_-])?"
 LOADER_GUID = "4a67b082-0a4c-41cf-b6c7-440b29bb8c4f"
@@ -252,7 +252,7 @@ def esp_path_errors(p):
     if not all(re.fullmatch(PART, x) for x in parts):
         errs.append("each part is 1 to 64 of [A-Za-z0-9._-], not starting or ending with a dot")
     if any((p.lower() + "/").startswith(f) for f in FORBIDDEN):
-        errs.append("under a folder of ours (EFI/BOOT, EFI/systemd, EFI/Linux, loader)")
+        errs.append("under a folder of ours (EFI/BOOT, EFI/systemd, EFI/Linux, EFI/rouge, loader)")
     return errs
 
 
@@ -264,7 +264,7 @@ def folder_errors(p):
     if not 1 <= len(parts) <= 3 or not all(re.fullmatch(PART, x) for x in parts):
         errs.append("1 to 3 parts of [A-Za-z0-9._-], each not starting or ending with a dot")
     if any((p.lower() + "/").startswith(f) for f in FORBIDDEN):
-        errs.append("under a folder of ours (EFI/BOOT, EFI/systemd, EFI/Linux, loader)")
+        errs.append("under a folder of ours (EFI/BOOT, EFI/systemd, EFI/Linux, EFI/rouge, loader)")
     return errs
 
 
@@ -948,12 +948,24 @@ def parse_entry(text):
     return (v.group(1) if v else None, k.group(1) if k else None)
 
 
+# The screen of a computer that cannot start (os/docs/cannot-start.md), which
+# systemd-boot lists from EFI/Linux: it is not in loader/entries, and no
+# version of ours.
+SCREEN_ENTRY = "rouge-cannot-start.efi"
+
+
 def choose_next(entries, conf, oneshot, default):
     """(verity, why) of the entry systemd-boot starts next, given ENTRIES
     {file name: (verity, sort key)}, loader.conf's text and the two
     variables; raises Refused when that cannot be told for certain."""
     if re.search(r"^\s*default\s", conf, re.M):
         raise Refused("loader.conf names a default entry: not read by this tool")
+    # A one-shot for the screen: the next start runs no version. It runs on
+    # whatever boot pieces are there, and what a person picks there starts
+    # after it; so the answer is the start that follows the screen, as the
+    # order and the default give it.
+    if oneshot == SCREEN_ENTRY:
+        oneshot = None
     for var, want in (("LoaderEntryOneShot", oneshot), ("LoaderEntryDefault", default)):
         if want:
             if want not in entries or entries[want][0] is None:

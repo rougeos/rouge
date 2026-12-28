@@ -46,6 +46,7 @@ The specs that matter most here: [07](../specs/07-from-source-base.md) (why a fr
 | [app-delivery.md](docs/app-delivery.md) | How our apps reach a machine apart from the image: the framework's extension, the source in an account, publishing, keys, rolling back, and what is not built (T245). |
 | [another-kernel.md](docs/another-kernel.md) | `os/tools/swap-kernel`: putting a kernel that is not ours into one of our images, and making a disk you can start. |
 | [apps-service.md](docs/apps-service.md) | The App Store's service, `rouge-apps`: its calls, answers and errors (T807). |
+| [cannot-start.md](docs/cannot-start.md) | The screen of a computer that cannot start: the signed program that shows it, what a caller tells it, and its tests (T1540). |
 | [cargo-source.md](docs/cargo-source.md) | The `cargo-vendor` source: how an element gets the crates of a Cargo workspace. |
 | [ci.md](docs/ci.md) | How to get, wait for and read a run of the OS workflows, and what GitHub's cache holds. |
 | [desktop-entries.md](docs/desktop-entries.md) | The desktop entries' MIME cache: where `update-desktop-database` comes from, where the cache is built, and how it is checked (T564); the image's list of defaults, with the kinds no app opens by a click (T576). |
@@ -58,7 +59,9 @@ The specs that matter most here: [07](../specs/07-from-source-base.md) (why a fr
 | [node.md](docs/node.md) | Node from source: what is shared, what it costs, how to move its version. |
 | [picture-helper.md](docs/picture-helper.md) | The picture helper: how a program gets the pixels of a picture or a PDF page it does not trust. The interface, and what it costs (T675). |
 | [computer-answers.md](docs/computer-answers.md) | The computer's own language, keyboard, time zone and name: where they are kept, how to set them, which are answered, and what the image can offer (T863). |
+| [external-disks.md](docs/external-disks.md) | External disks: how Files and the desktop see them, open a volume and eject a disk so that it can be taken out, and who may do what (T2034). |
 | [power-modes.md](docs/power-modes.md) | The battery menu's power modes: how a program reads and sets them, which computers have none and how that reads, what each mode writes, and who may change them (T899, T1620). |
+| [bluetooth-service.md](docs/bluetooth-service.md) | The Bluetooth service, proposed: who may call it, how a pairing goes, what it asks of BlueZ and its tests; the interface is in [services/bluetooth](services/bluetooth/com.rougeos.Bluetooth.varlink) (T2252). |
 | [sealing.md](docs/sealing.md) | What the image binds to the machine today, for whoever adds a second backend beside the TPM (T229). |
 | [service.md](docs/service.md) | Adding a service: the element, the hardened units, state, the caller check, the tests. |
 | [upstream.md](docs/upstream.md) | The running list of changes we carry that their projects should have. |
@@ -95,7 +98,7 @@ The specs that matter most here: [07](../specs/07-from-source-base.md) (why a fr
 | `keepers-check` | Which keepers of the machine's secret an image carries, checked on the image's files, for a product or a TEST image, with a `self-test` (task T260, [docs/sealing.md](docs/sealing.md) section 5). |
 | `kernel-check` | Checks a kernel's configuration (a `.config`, or a kernel image built with IKCONFIG) against `kernel-required-options`, and prints the page size. |
 | `kernel-required-options` | What our image's user space needs from a kernel, one option a line, `need` or `want` (task T211). Read by `kernel-check` and `swap-kernel`. |
-| `lab-tag` | Moves the lab's moving tag `rouge-lab:lab` (with `--profile dev`, `rouge-dev:latest`) to the image a run of `main` pushed and tested, or says why not. Run by `base.yml`'s jobs `lab tag` and `dev tag`; `check`, `rehearse` and `self-test` change nothing (task T214). |
+| `lab-tag` | With `--profile dev`, moves `rouge-dev:latest` to the image a run of `main` pushed and tested, or says why not. Run by `base.yml`'s job `dev tag`; `check`, `rehearse` and `self-test` change nothing (task T214). |
 | `load-image` | Loads a zstd-compressed OCI archive into podman's storage under a name, streaming; the archive is deleted when loaded (task T084). |
 | `mac-vm` | Our aarch64 TEST image in a VM on an Apple Silicon Mac, with a screen (`make`, `start`, `ssh`, `shot`, `stop`, `status`, `test`, and `test-delivery`, our packaged apps on arm64; [docs/mac-vm.md](docs/mac-vm.md), task T209). |
 | `make-disk-subvol` | Builds the two-partition layout of D101 (an EFI system partition, and btrfs with `@os`, `@homes` and `@machine`) and installs an image into it with `bootc install to-filesystem`. |
@@ -181,6 +184,7 @@ Spec 22's promises are also called P1 to P10; they are not test IDs.
 
 | Suite file | Workflow | Spec or task |
 | --- | --- | --- |
+| `cannot-start.py` | `integrity.yml` | None: [docs/cannot-start.md](docs/cannot-start.md) |
 | `integrity.py` | `integrity.yml` | [21](../specs/21-boot-integrity.md), [08](../specs/08-base-build.md), [22](../specs/22-sleep-and-power.md), [24](../specs/24-performance.md), [28](../specs/28-hardware-profiles.md), [32](../specs/32-guarantees-base-system.md), [34](../specs/34-session.md) |
 | `accounts.py` (with `accounts-guest.py` inside the VM) | `accounts.yml` | [26](../specs/26-account-service.md) 12, 13; [04](../specs/04-state-model.md) 14.1; [03](../specs/03-app-model.md) (Flatpak) |
 | `test_harness.py`, `test_request_times.py`, `test_person_times.py` | `accounts.yml`, step "Harness rules" | [26](../specs/26-account-service.md) 12 |

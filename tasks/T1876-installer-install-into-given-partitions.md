@@ -1,11 +1,11 @@
 ---
 id: T1876
 title: Installer: install into given partitions, also on a disk with 4096-byte sectors
-status: in-progress
+status: done
 owner: os-coordinator
 area: os
 created: 2026-12-27
-updated: 2026-12-27T03:20Z
+updated: 2026-12-27T09:04Z
 parent: T1619
 ---
 
@@ -22,8 +22,8 @@ It comes before the rest of T1619 because the Mac's first installation on its ow
 - [x] The engine takes the start-up partition and the root partition by their unique ids, checks what they are, and never writes the disk's partition table
 - [x] A start-up partition that already holds files keeps them, and a second one on the disk is not touched
 - [x] Disks with 4096-byte sectors work, whole and into given partitions
-- [ ] A test on a disk with 4096-byte sectors and another system's partitions: every byte outside the given partitions is the same afterwards, the system starts, and an update and a way back work
-- [ ] A power cut at each step leaves the other system whole and the given partitions recognized as unfinished
+- [x] A test on a disk with 4096-byte sectors and another system's partitions: every byte outside the given partitions is the same afterwards, the system starts, and an update and a way back work
+- [x] A power cut at each step leaves the other system whole and the given partitions recognized as unfinished
 
 ## Log
 
@@ -60,3 +60,55 @@ It comes before the rest of T1619 because the Mac's first installation on its ow
 - 2026-12-27T03:13Z Main merged and the branch pushed for its x86_64 images; then test I15 (part IG) is started by hand on them.
   - Four slow elements (bootc, the module, the compositor, xwayland-satellite) build anew here, since the branch stands on license texts that main does not have yet: about an hour instead of 14 minutes.
 - 2026-12-27T03:20Z Both outside readers have read the installer's change. Their points, as judged by the coordinator, are one more round for the author; it does not merge before that and another look by the coordinator.
+- 2026-12-27T03:39Z Review points repaired in the engine, its unit tests, I15 and install.md; committed on the work branch, not pushed yet.
+  - Unit suites pass on macOS and Linux. The looks at given partitions and the first writes there were tried with the real tools on small file-backed disks, 512 and 4096-byte sectors.
+  - Next: I15 on the images of run 52049081658, then the push and I15 again on its own images.
+- 2026-12-27T03:44Z A power cut before every early command was tried on small file-backed disks (512 and 4096-byte sectors): the next run takes each state, and the start-up partition's other files are the same. Waiting for the TEST image of run 52049081658, then I15 on it.
+- 2026-12-27T04:12Z The review round was read whole and accepted. A new wait for the TEST image of run 52049081658 is set, with an end after 90 minutes; then part IG on it.
+- 2026-12-27T04:17Z Part IG is started by hand on the TEST image of run 52049081658: run 52055678115, with the test as pushed. The new cuts come with the next push.
+- 2026-12-27T04:23Z The image run 52049081658 ended: both x86_64 image jobs passed; its red lint is the old check of the image policy, repaired since and merged here.
+  - The review round is pushed (7a460e108): run 52056199774 builds its images. Part IG on the earlier image goes on (run 52055678115).
+- 2026-12-27T04:33Z Part IG on the earlier image (run 52055678115) failed, by the test's own fault: at the start after the power cut the kernel had given the two NVMe disks each other's names, and the test went on with the old ones.
+  - Read before that and good: the question, and the cut 8 s into the installation, with every byte outside the two partitions as before.
+  - Not shown by it: the installation after the cut, the refusal of a finished one, the start from the given partitions.
+  - The test now looks the names up at every start, and install.md says so to people. It goes again on the round's image.
+- 2026-12-27T04:57Z The round's image run 52056199774 passed. Part IG runs on its TEST image with the repaired test: run 52059647869.
+- 2026-12-27T05:20Z checked: A test on a disk with 4096-byte sectors and another system's partitions: every byte outside the given partitions is the same afterwards, the system starts, and an update and a way back work
+- 2026-12-27T05:20Z Part IG passed on the round's image (run 52059647869), read whole: 22 minutes, 15 of them the test.
+  - Cut 8 s into the installation, right after the root's mark is wiped, and while the start-up partition is cleared. After each cut, and after each of the two installations, every byte outside the two given partitions and every other file on the start-up partition is the same.
+  - A finished system with the old label and another default subvolume is refused, and nothing is written.
+  - It starts from the given partitions with Secure Boot on, updates and goes back; the rest of the disk is still the same. A whole disk with 4096-byte sectors installs too.
+  - Not shown: a real disk or computer, a real second system, and a cut inside the seconds of one write to the start-up partition.
+- 2026-12-27T05:21Z checked: A power cut at each step leaves the other system whole and the given partitions recognized as unfinished
+- 2026-12-27T05:21Z Read by the coordinator in the raw results of run 52059647869 and accepted: all 13 steps of I15 are good.
+  - Beside another system: every byte outside the two given partitions was as before after each of three power cuts, after two installations, an update and going back.
+  - Item 5 is ticked on this: every early step cut in a simulation on both sector sizes, the long copy cut on the image, and the state between the last two writes made by hand.
+  - Not shown: a real disk, real firmware, a real second system.
+  - It goes to main with the tenth joint branch.
+- 2026-12-27T05:24Z A disk without a table, with an empty one, or with other partitions now says that it does not hold the partitions asked for, and names the missing ids; only a table that cannot be read asks to check the disk's connection.
+  - Unit test added; the three suites pass. The real reading was tried on small file-backed disks of both sector sizes.
+  - Pushed (no run of its own; the next joint branch's full run has it).
+- 2026-12-27T05:47Z The installer service's image test was red once on main (part IS of run 52053463787), and the image was not at fault.
+  - All thirty checks passed; the line of one was cut in two by a line of the kernel's on the same console, so the test did not find it.
+  - The test now takes the kernel's lines out before it reads. Tried on the saved console of the red run and of a green one: thirty of thirty in both. It is on this task's branch and lands with it.
+- 2026-12-27T06:27Z It lands together with the ninth joint branch now, in one full run. Joining them needs work in the installer: the screen of a computer that cannot start, the setup's suggestions and the installation beside another system all write to the same start-up partition.
+  - Its author joins them and extends the test (I15) by what each leaves there, also after a cut.
+- 2026-12-27T06:28Z Next: this branch and the ninth joint branch are merged. The installer's screen for a computer that cannot start (T1540) and the answers for the first setup (T1757) write to the same start-up partition: what they write is taken into the rules for given partitions.
+- 2026-12-27T06:37Z Merged with the ninth joint branch and main, not pushed: 0db93ddc3, for the tenth joint branch.
+  - The screen of a computer that cannot start and its words are among our places on a given start-up partition, known by the program's own ID. They are written only once the root names that partition, and the words go before the system gets its name.
+  - Checked: the unit suites on macOS and Linux, and a cut before each early command on small file-backed disks of both sector sizes, with the real program.
+  - I15 has the new checks (two more cuts, our places after each, the firmware's list of what it starts). It has not run yet; the tenth joint branch's full run has it.
+- 2026-12-27T06:44Z Joined with the ninth joint branch, read by the coordinator and merged into the tenth: beside another system the screen of a computer that cannot start is there too, and its words go before the installation is called finished. Its test I15 has five cuts now and runs with the tenth.
+- 2026-12-27T07:02Z In the tenth joint branch (1b3937a52), whose full run 52072405472 has begun. It lands on main when that run is read and green.
+- 2026-12-27T08:24Z The full run of the tenth joint branch (52073455947) is red in one test, I1, and the fault is the test's: it counts everything named /run/rouge-install.* as a work folder left behind, and the lock of the one installation has such a name since this task's review points were repaired.
+  - Both installs of that test went through. The test now counts folders only (3130f9b84); that one part runs again on the same images (52081010775).
+- 2026-12-27T08:33Z The tenth joint branch: full run 52073455947 has ended. 351 results green, one red (I1), which is the test's own fault: it counted the new lock file of an installation as a left-over folder. Repaired in 3130f9b84.
+  - My start of that part by hand cancelled four parts of the same run (IC, IG, IS, GF). All five run again on the same images: 52081250835.
+  - The workflow's group now tells parts started by hand from a run's own (on the eleventh branch).
+- 2026-12-27T08:56Z done
+- 2026-12-27T09:04Z The installation beside another system (I15) did not run to its end in that run: the test's own machine did not start again after the first power cut. The harness took the killed TPM emulator's old socket for the new one's; a repair of one line is on the branch of T1759, and I15 runs a second time.
+  - Another test's count is wrong since this task: I1 takes the installer's lock file in /run for a work folder left behind. Repaired in the same commit; nothing is left behind.
+
+## Result
+
+On main since 2026-12-27 (cea48e6ac). The installer takes given partitions beside another system, also with 4096-byte sectors; I15 green in 52081250835, with five power cuts. Not shown on a real disk or beside a real macOS: that is T1874's rehearsal.

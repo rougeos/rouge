@@ -7,7 +7,7 @@ Do not edit manually.
 
 | Board | SoC | Target Pin | Support Progress | Pass / Applicable | Partial | Fail | Untested |
 | --- | --- | --- | --- | ---: | ---: | ---: | ---: |
-| `j313` — MacBook Air 13" (M1) | M1 | `7.4.0-rouge-apple` (`0fac40097`) | `[###############-----]` 74.1% | 43 / 58 | 6 | 3 | 6 |
+| `j313` — MacBook Air 13" (M1) | M1 | `7.4.0-rouge-apple` (`f7dd48d36`) | `[###############-----]` 74.1% | 43 / 58 | 6 | 3 | 6 |
 | `j813` — MacBook Air 13" (M5) | M5 | _unpinned_ | `[--------------------]` 0.0% | 0 / 69 | 0 | 0 | 69 |
 
 ## Category Breakdown
@@ -159,7 +159,7 @@ Do not edit manually.
 | Feature | State | Task | Evidence |
 | --- | --- | --- | --- |
 | `ane` | FAIL | T605 | no Apple Neural Engine accel/platform device found |
-| `auto-brightness` | PARTIAL | T601 | rouge-power=active, but ALS lux channel unreadable/ENODATA |
+| `auto-brightness` | PARTIAL | T601 | kbd_backlight + iio (aop-sensors-als) present, session auto-brightness inactive |
 | `boot-kbd-internal` | UNTESTED | — | Pending manual bootloader keyboard check. |
 | `deep-sleep` | PARTIAL | T605 | mem_sleep=s2idle [deep], apple-sleep and PMP ready; requires on-disk aura Stage 1 boot object for deep S2R resume handoff |
 | `display-p3` | PARTIAL | T598 | card1-eDP-1 active without verified wide-gamut Display P3 color-management pipeline |
@@ -168,7 +168,7 @@ Do not edit manually.
 | `mic-lid-disconnect` | UNTESTED | — | Pending manual lid-close microphone check. |
 | `rouge-only-install` | UNTESTED | T474 | Pending manual standalone Rouge-only install and firmware update check. |
 | `sensors-aop` | PARTIAL | T601 | iio device present (aop-sensors-als) but channels unreadable/ENODATA — calibration missing |
-| `speaker-dsp-tuning` | PARTIAL | T600 | card=1 [AppleJ313      ]: macaudio - MacBook Air J313, rouge-audio-dsp=active (safety clamp only), Phase 2 acoustic tuning profile absent |
+| `speaker-dsp-tuning` | PARTIAL | T600 | card=0 [AppleJ313      ]: macaudio - MacBook Air J313, rouge-audio-dsp=active (safety clamp only), Phase 2 acoustic tuning profile absent |
 | `stub-272` | UNTESTED | T605 | Pending manual bootloader stub check. |
 | `touchid-lid-disable` | UNTESTED | T463 | Pending manual lid-close Touch ID check. |
 | `video` | PARTIAL | T603 | video16 (avd) present, VA-API v4l2_request driver missing |

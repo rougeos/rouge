@@ -17,12 +17,13 @@ use std::collections::{BTreeSet, HashMap, VecDeque};
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::{Duration, Instant};
 
+use rouge_portal::app::is_app_id;
+use rouge_portal::bus::{BUS, is_from_bus, send};
 use tokio::sync::{mpsc, watch};
 use zbus::message::{Flags, Type};
 use zbus::zvariant::{DynamicType, ObjectPath, Value};
 use zbus::{Connection, Message};
 
-use crate::bus::{BUS, is_from_bus, send};
 use crate::dialogs::{CHOOSER, FRONT_END, REQUEST};
 use crate::{PATH, say};
 
@@ -39,7 +40,7 @@ const ENDED: u32 = 2;
 const MAX_REQUESTS: usize = 1024;
 /// The compositor's own number for the windows of one app.
 const MAX_REQUESTS_OF_ONE: usize = 64;
-/// The longest path, and the longest id of an app.
+/// The longest path.
 const LONGEST: usize = 255;
 /// The front end may send a `Close` before the request it ends. So long it counts for that.
 const EARLY: Duration = Duration::from_secs(5);
@@ -484,13 +485,6 @@ fn connection_of(path: &str) -> Option<String> {
     (is_number(first) && is_number(second) && !word.is_empty()).then(|| format!(":{first}.{second}"))
 }
 
-/// An app's id, as the compositor takes it: elements of letters, digits, `_` and `-`, two at the
-/// least, with a dot between them.
-fn is_app_id(id: &str) -> bool {
-    let is_element = |element: &str| !element.is_empty() && element.bytes().all(|byte| byte.is_ascii_alphanumeric() || byte == b'_' || byte == b'-');
-    id.len() <= LONGEST && id.contains('.') && id.split('.').all(is_element)
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -509,16 +503,6 @@ mod tests {
             "/org/freedesktop/portal/desktop/request/142/a", "/org/freedesktop/portal/desktop/request/_42/a",
             "/org/freedesktop/portal/desktop/request/1_4_2/a", "/org/freedesktop/portal/desktop/request/org_example/a", "/org/freedesktop/portal/desktop/session/1_42/a"] {
             assert_eq!(connection_of(other), None, "{other}");
-        }
-    }
-
-    #[test]
-    fn an_app_is_named_as_the_compositor_takes_it() {
-        for id in [APP, "a.b", "org.example.An-App_2"] {
-            assert!(is_app_id(id), "{id}");
-        }
-        for id in ["", "Film", ".", "a.", ".a", "a..b", "a.b/c", "a.b c", "a.b\n", "a.é", &format!("a.{}", "b".repeat(254))] {
-            assert!(!is_app_id(id), "{id}");
         }
     }
 

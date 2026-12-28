@@ -1,11 +1,11 @@
 # The first account of a new computer, in one operation
 
-**State: agreed and built, not tried on the image yet** (T1817, 2026-12-26). What OS and Apps answered is at the end.
+**State: agreed and built, not tried on the image yet** (T1817, 2026-12-27). What OS and Apps answered is at the end.
 The code is `packages/system/src/firstAccountOperation.ts`.
 
 For the setup program of a new computer ([D528](../../../decisions/D528-first-setup-handoff.md), T497, T1757). The
-account service's side is on `main` ([spec 26](../../../specs/26-account-service.md), section 6.9), but for the last
-request, `signin`, which is being built (T1757).
+account service's side is in [spec 26](../../../specs/26-account-service.md), section 6.9, and what the program is
+given in [os/docs/setup.md](../../../os/docs/setup.md).
 
 ## In short
 
@@ -55,7 +55,7 @@ export type FirstAccount =
 export type NotMade =
   /** Nothing was made, and no key was shown. */
   | { readonly kind: "refused"; readonly reason: FirstAccountRefusal }
-  /** A key was shown, and it opens nothing. */
+  /** A key was shown, also before a start again, and it opens nothing. */
   | { readonly kind: "undone" };
 
 export type FirstAccountRefusal =
@@ -202,12 +202,14 @@ creation and stays on this page, with what was typed.
 | | An answer that is none of these | The same | The same, and the connection is left open |
 | | … and `state` says `new` | The computer has no account | `ready`, `undone` |
 | | Nothing, for 60 s, or a line we cannot read | The same | Still `signingIn`; after 60 s with `isSlow` |
-| **The program ends and is started again** | It asks, as at the start | A creation that was held is undone, as spec 26 says | `ready`, where the password is typed again. Or `over` |
+| **The program or the computer is started again** | It asks, as at the start | A creation that was held is undone, as spec 26 says | `ready`, where the password is typed again: with `undone` if a key had been shown. Or `over` |
 
 - **The one false `not-new`** is the one that spec 26 names: a disk that failed in the middle of the publishing and
   again in the undoing. The program cannot tell it. The next start of the computer puts it right.
-- **The 5 minutes** can only pass if the computer slept or the program stood still between two lines, since no person
-  is waited for there.
+- **A key shown before a start again** is told by an empty file, `key-shown`, in the setup's folder, written before the
+  key is drawn. The system empties that folder once there is an account.
+- **The 5 minutes** can only pass if the program stood still between two lines, since no person is waited for there.
+  Neither they nor the 30 run while the computer sleeps.
 - **A password over 1,024 bytes** is refused here as the service would refuse it, since it does not read that many.
 - **`wrong` and `early` cannot be the person's doing:** the bytes are those the account was made with. The program's
   log says the word, and the page does not.
@@ -259,8 +261,8 @@ still be in memory, so it proves little, and a person's keyring is to open with 
 | `inspect` | Never in its tree (T984) | In its tree, as any text is. The socket is there only with `KIT_INSPECT`, which the setup's unit does not set |
 | Our traces | `KIT_SHELL_TRACE` prints every key. The unit sets no `KIT_` trace | No |
 | The log | The operation logs a state's name or a reason, never a value. No error has a value in its text | The same |
-| Saved answers, the setup's folder | The operation writes no file. Apps saves neither with the answers | The same |
-| A crash's dump | In the memory that would be dumped: the unit needs `LimitCORE=0`, with which nothing of it is kept ([sealing.md](../../../os/docs/sealing.md), 5.5) | The same |
+| Saved answers, the setup's folder | The operation writes nothing of it. Apps saves neither with the answers | An empty file says that a key was shown, and nothing of the key |
+| A crash's dump | In the memory that would be dumped: the unit has `LimitCORE=0`, with which nothing of it is kept ([sealing.md](../../../os/docs/sealing.md), 5.5) | The same |
 | The clipboard | A secure field gives no Copy, no Cut and no step to undo | No Copy button, and its text is not made selectable: there is nothing here to paste it into. Our desktop has no primary selection (T609) |
 | Pictures of the screen | Dots | The compositor lets no program take one. The test image's control socket can |
 | Swap | Compressed memory only, today. Swap on the disk is planned (D165): the unit's memory must stay out of it then | The same |
@@ -289,7 +291,8 @@ const setup = fakeFirstAccount({
   that ships, not a copy of them.
 - **The script** gives, for each request, the answers in order; the last one stands for all that follow. An answer is
   a word of the service's, `closed` (the connection ends with no answer) or `never` (that stage stays, to look at it).
-  `held: "closed"` ends the connection while the key is shown, as the 30 minutes do.
+  `held: "closed"` ends the connection while the key is shown, as the 30 minutes do. `isKeyShownBefore` begins as after
+  a start again.
 - **A `create` of a wrong form is refused, whatever the script says,** with the service's reason: a field that is
   missing, a name of another form, an empty password. For the language it is stricter than the service, which would
   keep `fr-CH` as it is. What else can be wrong, the service alone judges.
@@ -317,7 +320,7 @@ hangs on the order of things runs over connections that the test holds by hand. 
 | `lines_cut_anywhere` | An answer in pieces, two in one, one too long, a word not known | Each piece read as a line |
 | `no_secret_is_told` | At each stage, whatever line comes there, neither secret is in what is logged | The answer's line logged |
 
-Added after the outside readers, each seen to fail with its fault as well:
+Added since, each seen to fail with its fault as well:
 
 | Name | What it holds |
 | --- | --- |
@@ -327,6 +330,7 @@ Added after the outside readers, each seen to fail with its fault as well:
 | `a_line_too_long_is_one_line` | Its rest is passed over, wherever it is cut |
 | `only_a_known_end_ends_the_sign_in` | Another answer asks `state` |
 | `a_watcher_that_throws_leaves_nothing_undone` | `confirm`, `signin` and `state` are sent before anybody is told |
+| `a_key_shown_before_is_named` | After a start again, `undone` if a key was shown, and only then. The mark is empty, and on the disk before the key is told |
 | `no_secret_is_kept` | In a picture of the program's memory, no string of a password whose creation has ended |
 | `the_bytes_are_overwritten` | What was written to the socket is zero afterwards, and shares its memory with nothing |
 | the page's example | The code above: Back while the folder is made, and empty fields although the key was never drawn |
@@ -334,16 +338,17 @@ Added after the outside readers, each seen to fail with its fault as well:
 Beside them: a socket that appears after the program has asked, every answer to `signin` that the service knows, a
 password that is too long, and the stand-in's lines and refusals held to the service's own.
 
-**On the image**, with T1757's test:
+**On the image**, against the real service. `packages/system/trial/` has a program without a window, which runs this
+operation, and root's side of 1 to 4 (`guest.py`, whose head says how both come onto the image):
 
 1. From the first start to the signed-in person. The key that was shown opens the folder at a later sign-in.
-2. The program is killed while the key is shown, and after the start the computer is `new`. The computer is switched
-   off there: the same.
-3. The service is killed during `confirm`, and during `signin`. Each ends at the desktop, the sign-in screen or the
-   first page, never at a picture that stays.
-4. The program is made to crash with the key on the screen. The journal, the kept dumps and the setup's folder are
-   then searched for the password and the key.
-5. The running program has no core limit above zero, no `KIT_` trace and no `KIT_INSPECT` (OS's test).
+2. The program is killed while the key is shown, and after the start the computer is `new`, and the first page says
+   that the key shown before opens nothing. The computer is switched off there: the same.
+3. The service is killed during `confirm`, before and after the account's record is written, and during `signin`. Each
+   ends at the sign-in screen or the first page, never at a picture that stays. With an account there, the service ends
+   the setup itself as soon as it is back, about a second later: mostly before the program has asked `state` again.
+4. After each of these the journal, the kept dumps and the setup's folder are searched for the password and the keys.
+5. The running program has no core limit above zero, no `KIT_` trace and no `KIT_INSPECT` (OS's test, with a stand-in).
 
 The full 30 minutes are run nowhere: the service's own test has them shortened, and ours closes the connection.
 

@@ -26,19 +26,16 @@ depends:
 # images: whether the product carries Node is the desktop's question.
 - rouge/nodejs.bst
 - test/node-addon.bst
-# freedesktop-sdk's Noto fonts (task T231): the fallbacks the desktop's
-# pictures are drawn with (Latin, Greek, Cyrillic, Arabic, Hebrew and the
-# rest; Chinese, Japanese and Korean; colour emoji).
-- freedesktop-sdk.bst:components/noto-fonts.bst
-- freedesktop-sdk.bst:components/noto-cjk.bst
-- freedesktop-sdk.bst:components/noto-emoji.bst
+# The system's emoji, Noto 3D at the Mac's size (task T131), in the place of
+# freedesktop-sdk's flat ones.
+- rouge/emoji-font.bst
 # Inter and Fira Code, the desktop's own fonts, in the folder that every
 # program and every sandboxed app reads (tasks T341, T381).
 - rouge/desktop-fonts.bst
-# Our own compositor, rouge-compositor (task T240, stage one): in the
-# TEST/dev image only, started by nothing; never in a product image (the
-# lint job checks).
-- rouge/compositor.bst
+# Our own compositor, rouge-compositor (task T240): the build with the checks'
+# hooks (T1915, T1995), at the path of the one for people. In no product image
+# (the lint job checks).
+- test/compositor-hooks.bst
 # The skeleton of a service (task T213, os/docs/service.md): in the
 # TEST/dev image only; never in a product image (os/files/product-absent).
 - services/example/example.bst
@@ -60,10 +57,23 @@ depends:
 # lets it do (rouge/leave-rights.bst): TEST/dev image only until both outside
 # readings are done and the desktop calls it (os/files/product-absent).
 - services/leave/leave.bst
-# Each person's answers to what an app may do (task T1733): TEST/dev image only
-# until both outside readings are done and the desktop asks
-# (os/files/product-absent).
+# Each person's answers to what an app may do (task T1733), with what the base
+# gives it (rouge/answers-rights.bst): TEST/dev image only until both outside
+# readings are done and the desktop asks (os/files/product-absent).
 - services/answers/answers.bst
+# The questions about it, and the starts that wait for them (the same task):
+# TEST/dev image only until the desktop draws them (os/files/product-absent).
+- services/permissions/permissions.bst
+# The computer's networks for the person at the screen (task T898), with what
+# the base gives it (rouge/network-rights.bst): TEST/dev image only until both
+# outside readings are done (os/files/product-absent).
+- services/network/network.bst
+# Whether a network wants a sign-in page, for that service (task T751).
+- services/online/online.bst
+# External disks for the person at the screen (task T2034), with what the base
+# gives it (rouge/disks-rights.bst): TEST/dev image only until both outside
+# readings are done (os/files/product-absent).
+- services/disks/disks.bst
 # Unprivileged per-user power and brightness session service (task T601, D300):
 # TEST/dev image only for now (os/files/product-absent).
 - services/power/power.bst
@@ -118,6 +128,7 @@ depends:
       # A signed-in user's graphical session (spec 34, T208): needs our
       # PAM service, rouge-signin.
       - test/session.bst
+      - test/setup-standin.bst
 # Nvidia's driver, as in rouge-nvidia, for the lab's machine (spec 28
 # section 10.6): x86_64, our kernel only.
 - arch == "x86_64" and kernel == "rouge":

@@ -52,7 +52,8 @@ Status: **Partly decided.** Decided: off-machine backup is a launch feature, as 
 | Agent environment homes (`apps/<agent-manager>/envs/<env>/`) | Yes | Part of `apps/`; the agent's own work and settings |
 | Folders the user turned history off for (VM images, datasets) | No | Same rule; shown in the folder's properties |
 | The OS image | No | Downloaded again; verified and identical for everyone |
-| Shared config (hostname, Wi-Fi, Bluetooth) | No (section 1.3) | |
+| Shared config (name, language, keyboard, time zone, Wi-Fi, Bluetooth) | No (section 1.3) | |
+| The answers about what an app may do (`rouge-answers`) | No | They lie in the machine area, one file a person. After a restore a reinstalled app asks again |
 | Local history itself | No | Backup keeps its own, thinned history (section 6) |
 
 ### 1.2 How a restored account gets its apps back
@@ -311,6 +312,8 @@ Restoring is the same action as in spec 09: "Restore" (replace, after a local sn
 ### 7.2 One app's data
 
 Settings, Apps, an app, "Restore data…": pick a date. backupd closes the app, takes a local snapshot of `apps/<id>/`, replaces it with the chosen version (from local history if old enough, else from backup), and starts the app. If the app has been updated since, the dialog says "This data is from version 3.2; you now have version 4.0" and offers to install the older app version too (Flatpak can deploy an older commit; [09](09-agent-safety-snapshots.md) section 6). Settings areas (`config/network`, `config/display`, …) restore the same way, per area.
+
+**Open:** whether an app is told that its data was put back. The place for a window's state (`reserved/`) is in no backup, so an old database without it looks like an app's first upgrade. For windows that does no harm: they come back as they were that day. An app must not go on by itself with work that the old data calls unfinished, such as a transfer (T2090). If one needs to know, the restore can leave a fact beside the app's record. Nothing of this is built.
 
 ### 7.3 A whole folder, or "go back to Tuesday"
 

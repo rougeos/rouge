@@ -489,7 +489,7 @@ export const Colours = entry("Colors", () => (
       <Swatch name="surface-2" note="fields, dialogs" color="surface-2" />
       <Swatch name="surface-3" note="wells" color="surface-3" />
       <Swatch name="window-content" note="a window's content" color="window-content" />
-      <Swatch name="material" note="menus, bars, 80% (dark 76%)" color="material" />
+      <Swatch name="material" note="menus, bars, 84% (dark 85%)" color="material" />
     </Row>
     <Row title="Fills: rest, hover, pressed, pressed-selected">
       <Swatch name="fill-1" color="fill-1" />

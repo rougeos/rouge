@@ -264,6 +264,8 @@ kit/apps/canvas/dev/stop-mac
 kit/apps/canvas/dev/snapshot-mac [options]     # kit-canvas snapshot, headless, scale 2 by default
 ```
 
+`snapshot-mac` never compiles the native module unasked (T2014). It takes one that is kept and was made from the same inputs; where there is none, it names the files that differ and ends, and `snapshot-mac --build` compiles one (minutes, and gigabytes). Of `kit/design/theme.css` only the values the core reads are inputs (`dev/addon-inputs`, `THEME_READS`), so a change of any other value is drawn with a kept module.
+
 `open-mac` builds what is stale (`dev/build-mac`), then starts the canvas in dev mode on this checkout, with no copying. Saves reload directly.
 
 - **Options:**

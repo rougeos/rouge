@@ -35,6 +35,10 @@ How claims are marked: **(R)** read in our code or our documents; **(S)** read i
 
 What was in a window is the app's own, in its database.
 
+**Only a window that a person has seen comes back** (T2165): at least 50 by 50 points of it, once, on a screen and
+not behind another window or the lock. One that came back and was not looked at since comes back again, until it is
+looked at or closed; so a window that an app puts in its place, under its name and large enough, counts for it.
+
 - **One small file in the person's own folder,** in the state folder. The compositor alone writes it. The folder is
   locked until sign-in **(R)**, so the sign-in screen knows nothing of it.
 - **It holds app ids, session ids, names and numbers.** Never a title or a path.
@@ -205,11 +209,17 @@ The owner, 2026-12-24: "Picture of the window, grayed out + a spinner. Like on m
 | --- | --- |
 | its window has its first frame | in that very frame the picture is gone and its place is the window's, presses too. A fade may be drawn over that (T1116), but it is only seen |
 | the app has answered `restore`, and did not draw this window | it goes |
-| 10 s after its app's start | the frame alone, behind every open window, with "Photos is taking long to open" |
+| 10 s after its app's start | the frame alone, behind every open window, with "Photos is taking long to open". If the app has brought back another window by then, it goes instead |
 | 60 s after its app's start | it goes, and the icon says the rest |
 | the app ends, or cannot be started | it goes, and the icon says why |
 
-The times run from the start and nothing makes them longer. Drawing any window ends no other window's picture.
+The times run from the start and nothing makes them longer. Drawing any window ends no other window's picture before
+the 10 s are over.
+
+**A window that its app names and never asks for again,** as Firefox's private one ("The window's name", below), is
+what this rule is for, since no app tells us which windows it gives up. Only what is seen goes then. The entry stays
+for its 60 s, so a window that comes later is still at its place and in its order, and raises nothing. An app that is
+slow with one of its windows loses a frame by it, and no more.
 
 **When it is taken: only as the computer shuts down or restarts** (the owner, 2026-12-27: "let's only store the pictures
 on actual shutdown, and clear them on start").
@@ -217,7 +227,6 @@ on actual shutdown, and clear them on start").
 - **Then one of every window that comes back,** the front one first. What is not done within the end's 1 s has the
   frame alone. A window that still waits from the last start has its picture written again.
 - **After a sign-out, a crash or a power cut there is none,** and every window comes back behind the frame alone.
-  Whether a sign-out should count as a shutdown is for the coordinator and the owner; until they say so, it does not.
 - **A shutdown that is called off** deletes them at once.
 - So nothing is captured while the person works.
 
@@ -374,9 +383,9 @@ framework, by its text of December 2026 **(S)**:
 | sends a name longer than our limit | no error, and nothing is remembered |
 
 - **Firefox 162 uses it as it comes,** tried on our compositor on 2026-12-27: it names each window, and after a new start
-  it asks for each by its name. **It names a private window too, and never brings it back.** So a frame would stand in
-  that window's place for up to 60 s. Chromium 159 knows only the protocol's earlier form, behind a flag **(R)**, so it does
-  not use ours.
+  it asks for each by its name. **It names a private window too, and never brings it back.** So a frame stands in
+  that window's place, for 10 s if another of its windows is back by then, and else for up to 60 s. Chromium 159 knows
+  only the protocol's earlier form, behind a flag **(R)**, so it does not use ours.
 - **The size comes after the first, empty commit.** The window is made, named and committed with nothing in it. Then
   it is told its size, and draws. "Restored" may not come, so nobody may wait for it.
 - **The renderer sends that commit as it makes the window, and an app's first window is made before its code has

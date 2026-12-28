@@ -396,7 +396,7 @@ const escapeText = (s: string) => s.replace(/[\\{}]/g, (c) => "\\" + c);
 const writeLiteral = (s: string) => (NUMBER.test(s) || /^[A-Za-z_][A-Za-z0-9_.-]*$/.test(s) ? s : "|" + s.replace(/[\\|]/g, (c) => "\\" + c) + "|");
 const writeOptions = (o: Readonly<Record<string, string>>) => Object.entries(o).map(([k, v]) => ` ${k}=${writeLiteral(v)}`).join("");
 
-function writePattern(parts: Pattern): string {
+export function writePattern(parts: Pattern): string {
   return parts
     .map((p) => {
       if (p.kind === "text") {

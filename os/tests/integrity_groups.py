@@ -9,7 +9,8 @@ Adding a test is one line in GROUPS, with its note above it (and in NEEDS if it 
 not every job makes; in NO_TEST_DISK if it does not need the TEST disk).
 
     integrity_groups.py plan [--only T1,T2] [--half all|test|product]
-        Print the job matrix (JSON) for the tests asked for (all by default).
+        Print the job matrix (JSON) for the tests asked for (by default all but
+        those of BY_NAME).
     integrity_groups.py merge --out DIR [--only T1,T2] [--half ...] GROUPDIR...
         Merge the groups' results into DIR/results.json and DIR/results.md;
         exit non-zero if a test asked for was run by no group or by two, or
@@ -54,6 +55,9 @@ GROUPS = {
         "T10",
         # Update and factory reset; also records U2.
         "U1",
+        # The places a sign-in starts things from, against the list (T2150): one
+        # start and one account.
+        "G33",
     ],
     # Split from boot (T1491): 393 s of tests in base run 51564142537.
     "sleep": [
@@ -92,6 +96,11 @@ GROUPS = {
         # that was only near is not remembered, and Bluetooth works without the
         # machine area. Three starts, 81 s in run 51381556377.
         "BT1",
+        # NW1 to NW3 (T897): a cable works by itself from the first start, a Wi-Fi
+        # network joined once is joined again after a restart with nobody signed
+        # in, and the cable works without the machine area. Three starts, 75 s in
+        # run 51490033752.
+        "NW1",
         # UPower's battery history over a restart, and with no machine area
         # (T1537): three starts.
         "BH1",
@@ -146,11 +155,17 @@ GROUPS = {
         # starts and three cuts, 67 s in run 51780172959. Here and not in
         # machine, which took 16.2 minutes with it.
         "TT1",
+        # A person's own language and keyboard in their session (T1776): one
+        # start. Here and not in graphics, which took 15.0 minutes against
+        # this group's 12.2 in run 52011029286.
+        "G25",
     ],
     "graphics": [
         # Anvil and the test clients on a virtual screen; records G1 and G2.
         "G1",
-        # A signed-in user's session with ours (spec 34); records G3, G4, G5 and G24.
+        # A signed-in user's session with ours (spec 34); records G3, G4, G5, G24 and G31.
+        # And G32: what the portal's front end set for an app's connection stands
+        # (T2057), beside G24's sound servers; about 5 s.
         "G3",
         # Anvil in a user's session, by option.
         "G6",
@@ -162,13 +177,32 @@ GROUPS = {
         # a sandboxed app's launch to Files (G10, T591), the picture helper
         # (G11, T675), what an app of the image starts (G12, T657), who may set
         # the keyboard's light (G13, T896), the picture of the song that plays
-        # (G14, T882), the power modes (G15, T899), rouge-power (G17, T601), a
+        # (G14, T882), the power modes (G15, T899), that only the system
+        # changes the networks (G16, T897), rouge-power (G17, T601), a
         # sandboxed app that keeps the screen on (G18, T1119), and what our
         # compositor offers and keeps there (G19, T426), and what it offers against the list in the
         # repository (G21, T611), and our services' locks against their unit files (G22, T1692).
         "G7",
         # The sign-in screen and its helper (T1306): two boots.
         "G20",
+    ],
+    # A new computer into its setup, over a power cut, to the sign-in screen
+    # (T1757): three starts, a job of its own (T1491).
+    "setup": [
+        "G26",
+        # The same with the setup's own operation in the stand-in's place, and
+        # the account service killed under it (T1817): four starts.
+        "G30",
+    ],
+    # External disks, plugged in and pulled out (T2034): a trial, one boot.
+    "disks": [
+        "G29",
+    ],
+    "people": [
+        # Two people signed in at once (T1980): one boot.
+        "G27",
+        # What an app of one of them can learn about the other's programs (T1983): one boot.
+        "G28",
     ],
     "memory": [
         # The memory guarantees: one boot of a 4 GiB machine, a few minutes.
@@ -188,6 +222,37 @@ GROUPS = {
         # to DL5.
         "DL1",
     ],
+    # The computer's networks over virtual radios (T898). Most of their time is
+    # waiting, so each is a group of its own.
+    "network": [
+        # What is said when a network is joined, left, or cannot be joined: one
+        # start, 871 s in run 52056953676. A measurement: see BY_NAME.
+        "NW0",
+    ],
+    "network-calls": [
+        # The network service: its file, each end of a join, who may call, and
+        # passwords (records NW4 to NW7): one start.
+        "NW4",
+        # A network saved by the setup of a new computer, before there is an
+        # account: two starts, 97 s in run 52134773152.
+        "NW18",
+    ],
+    "network-online": [
+        # Whether a network wants a sign-in page (T751), against a network of
+        # the test's own (records NW19 to NW23): one start.
+        "NW19",
+    ],
+    "network-life": [
+        # The same through restarts, a sleep and a sign-out, and with special
+        # names (records NW8 and NW9): one start.
+        "NW8",
+    ],
+    "network-quiet": [
+        # The same when nobody looks, under a flood, for the apps' service, and
+        # without the machine area, and with 300 networks (records NW10, NW13,
+        # NW14, NW16 and NW17): three starts.
+        "NW10",
+    ],
     # PC (records PC, PA, PE): five starts of TEST, eight of the product, 295 s
     # in base run 50915238670. A group of its own since T320: it needs the
     # product image, which comes later than the TEST image, and in memory it
@@ -201,6 +266,10 @@ GROUPS = {
 # What a test needs beyond the sealed, installed TEST disk; the job makes it
 # only when a test of its group needs it.
 NEEDS = {"P0": "product", "PN": "nvidia", "PD": "product", "PC": "product", "U1": "imageb", "U3": "imageb imageold", "DL1": "apprepo"}
+
+# Tests that run only when they are asked for by their name or their group's:
+# they measure and judge nothing, so a full run has no use for them.
+BY_NAME = {"NW0"}
 
 # The results a test must give, where one that is missing would otherwise go
 # unseen: the verdict fails without it (T1308).
@@ -242,7 +311,7 @@ def check(tests):
 
 def selected(only):
     if not only:
-        return order()
+        return [t for t in order() if t not in BY_NAME]
     asked = [t.strip() for t in only.split(",") if t.strip()]
     unknown = [t for t in asked if t not in order()]
     if unknown:

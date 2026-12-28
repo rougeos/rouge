@@ -173,7 +173,7 @@ A second patch, `os/patches/flatpak/0002-do-not-pass-host-home-paths.patch` (T09
 
 The open upstream pull request flatpak#6230 (a configured default data directory, `<dir>/<id>`) was read for where the code changes; its layout was not taken. The root helper (route B) was not built.
 
-**Built (T756, D513).** With patch 0005 an installed app has six folders in `~/apps/<id>/`, each a mount of its own:
+**Built (T756, D513).** With patch 0005 an installed app has seven folders in `~/apps/<id>/`, each a mount of its own:
 
 | Folder | The app finds it as |
 | --- | --- |
@@ -183,10 +183,11 @@ The open upstream pull request flatpak#6230 (a configured default data directory
 | `sandbox` | the files it shares with a sub-sandbox |
 | `cache` | `XDG_CACHE_HOME` |
 | `tmp` | `TMPDIR` and `/var/tmp` |
+| `reserved` | `ROUGE_RESERVED_DIR` |
 
-`cache` and `tmp` are btrfs subvolumes, so history and backups leave them out. `tmp` is emptied at sign-in and loses files untouched for 30 days. `/tmp` stays private and in memory.
+`cache`, `tmp` and `reserved` are btrfs subvolumes, so history and backups leave them out. `reserved` is also marked no-copy-on-write, to hold room set aside for the small database that remembers windows ([D554](../decisions/D554-window-state-reserve.md)). `tmp` is emptied at sign-in and loses files untouched for 30 days. `/tmp` stays private and in memory.
 
-An app of the image has `data`, `cache` and `tmp` there too, made and named to it by the image's launcher at each start; its settings and state stay the session's. It has no sandbox, so the folders are a convention and not a barrier. The rules for both kinds of app are in [os/docs/apps.md](../os/docs/apps.md#the-folders-of-an-app).
+An app of the image has `data`, `cache`, `tmp` and `reserved` there too, made and named to it by the image's launcher at each start; its settings and state stay the session's. It has no sandbox, so the folders are a convention and not a barrier. The rules for both kinds of app are in [os/docs/apps.md](../os/docs/apps.md#the-folders-of-an-app).
 
 ### 4.5 Host session XDG locations
 
@@ -227,6 +228,7 @@ Built so far: the part that reads (T807).
 - Given without a question: Wayland, the graphics card, sound playback, the network, the network's status.
 - On the person's yes: sound recording, notifications (in the first-launch dialog, and once more alone if refused there), the user's folder (yes or no; single files through the file chooser). An app's own home is inside its sandbox.
 - Refused: the raw PipeWire socket (for now), changing the network's settings, debugging other processes (it may come back inside dev environments), the person's SSH agent, GPG agent and shared keyring (an app keeps its keys in its own sandbox).
+- The computer's video decoder comes with the graphics card, without a question ([D442](../decisions/D442-apps-decode-video-in-hardware.md), 2026-12-27; T1737, not built). On a Mac it is a device of its own. The goal is that every video app uses it, on every kind of computer (T2071). What VLC and mpv need between them and that device is a library of our own ([D444](../decisions/D444-our-own-translator-to-a-macs-video-decoder.md), T2078, not built). Where an app's makers left hardware decoding off, our store switches it on at the install, and a person's own setting wins ([D446](../decisions/D446-our-store-switches-hardware-decoding-on.md), T2083, not built).
 - Devices: "all devices" becomes the graphics card only; a specific input device after the person has approved that device in a dialog of the system's (Q175); storage through the file chooser or a special permission.
 - What an app sees about the machine with no permission (the network card's address, the model, the disks, the machine's ID) is hidden wherever it is not needed.
 - X11 apps are to work by the first release, through an X server for them; not built, and its form is open.
@@ -268,7 +270,9 @@ So two of these are each a complete way out of the sandbox, the session bus and 
 
 **Decided (D143).** The record is [D143](../decisions/D143-one-permission-dialog-at-first-launch.md); the owner calls it something to try.
 
-- The first time an app is launched, one dialog shows where the app comes from, whether there is a potential risk, and every permission it requests. The user can block each one. Where each switch starts depends partly on where the app comes from, and dangerous permissions could start off (D196, which replaces "everything defaults to yes for now"; which sources and which permissions: Q141, Q142).
+- The first time an app is launched, one dialog shows where the app comes from, whether there is a potential risk, and every permission it requests. The user can block each one. The switches start on when the app's publisher is confirmed and off when not; the microphone, the camera and the location always start off (D196, D443).
+- It asks for everything the app's package declares, the microphone and the camera included ([D443](../decisions/D443-what-the-first-dialog-asks.md)). Flatpak has no word for either, so a package says it in a word of ours, and the system carries a list of the well-known apps that do not say it. An app in neither asks once, when it first wants one.
+- It warns when nobody has confirmed who publishes the app. An app that asks for nothing opens without a dialog, unless there is a risk to tell (D443).
 - After that the app causes no permission dialogs: what was allowed is allowed, what was blocked is refused without asking. Two exceptions, by rule:
   - an update that requests new permissions shows the dialog again, with the new ones;
   - an app may ask once more, by itself and at the moment it needs it, for one permission that was blocked.
@@ -286,7 +290,7 @@ The owner's reason is to interrupt the user once, between macOS's repeated promp
 - **The launch is ours to intercept.** The dialog runs before the app's sandbox starts, from the launcher, when `app.toml` has no recorded answer or the installed version requests more than the record holds.
 - **The microphone.** Microphone and sound output share one socket on current Flatpak (section 3), so blocking the microphone alone needs work of ours: Flatpak's planned microphone portal carried early, a per-app rule in PipeWire, or a patch. To compare.
 - **What can be listed.** Only what a manifest declares or a portal mediates.
-- **The risk line.** What counts as a potential risk is not defined (Q141). Verified status in our registry (D144) is one input; Flathub's own "verified" mark only says the developer controls the app ID (section 3).
+- **The risk line.** A risk is told when nobody has confirmed who publishes the app (D443). An app from our own registry is confirmed by its signature; Flathub's own "verified" mark says that the developer controls the app ID (section 3).
 - **Later changes** are made in Settings (the permission UI, section 1).
 
 ### What D26 costs, and what limits the damage

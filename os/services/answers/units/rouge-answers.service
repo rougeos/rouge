@@ -26,11 +26,15 @@ UMask=0077
 CapabilityBoundingSet=
 AmbientCapabilities=
 NoNewPrivileges=yes
-# The file system: read-only but for that folder; no users' folders (it
-# learns from /sys which file system a person's folder is); a /tmp of its own;
-# no devices.
+# The file system: read-only but for that folder and the one that says that
+# something changed; no users' folders (it learns from /sys which file system a
+# person's folder is); a /tmp of its own; no devices.
 ProtectSystem=strict
 ReadOnlyPaths=/run
+# The base's (os/files/answers-rights), and not a RuntimeDirectory=, which comes
+# with the service: whoever watches it would have nothing to watch before.
+# Without it the answers are kept all the same (-).
+ReadWritePaths=-/run/rouge/answers
 ProtectHome=yes
 PrivateTmp=yes
 PrivateDevices=yes

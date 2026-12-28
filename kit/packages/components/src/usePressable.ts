@@ -2,6 +2,10 @@
 // PressableContext, and the hook that makes its element's props (role, name, states, activation,
 // focus). Button, IconButton, the toggles, Select and the menus' triggers.
 //
+// A click can be over before a frame is drawn. A button, an icon button and a Pressable are
+// therefore drawn pressed for a moment at least (`hasPressHold`); what shows its click another
+// way (a switch, a segment, an open menu's trigger of its own) is not.
+//
 // A parent that needs its pressable child to carry something (a menu: the press that opens it,
 // whether it is open, the kind of popup, the key it places the popup by) provides it around that
 // child. The first pressable control below takes it and provides nothing to its own children, so
@@ -25,6 +29,9 @@ export interface PressableControlProps {
   readonly isDefault?: boolean;
   /** The window's cancel action: Escape runs it, unless a popup or the focused field uses Escape. */
   readonly isCancel?: boolean;
+  /** A press destroys something that does not come back (delete, force quit): the click that
+   *  brings its window forward does not run it (D213). Its look is its own. */
+  readonly isDestructive?: boolean;
   /** A popup this control opens is open: it looks pressed and reports expanded. */
   readonly isOpen?: boolean;
   /** The kind of popup this control opens. */
@@ -44,6 +51,9 @@ export interface PressableControlProps {
 /** What `usePressable` reads: a control's pressable props, its accessible name, whether it is a
  *  toggle that is on, and its role. */
 export interface PressableInput extends PressableControlProps {
+  /** A click shorter than a moment is still drawn pressed for one (PRESS_HOLD_S): for a control
+   *  that shows its click no other way. Not a switch, say, or a segment. */
+  readonly hasPressHold?: boolean;
   readonly label?: Text;
   readonly isPressed?: boolean;
   readonly role?: "button" | "switch" | "checkbox" | "radio" | "tab" | "link";
@@ -78,17 +88,23 @@ export interface PressableHost {
   readonly focusable: boolean;
   readonly defaultAction: boolean | undefined;
   readonly cancelAction: boolean | undefined;
+  readonly isDestructive: boolean | undefined;
   readonly onPress: (() => void) | undefined;
   readonly onTrack: ((e: TrackEvent) => void) | undefined;
   readonly onFocus: (() => void) | undefined;
   readonly onBlur: (() => void) | undefined;
   readonly forceState: ("press" | "focus")[] | undefined;
   readonly testID: string | undefined;
+  readonly pressHold: number | undefined;
 }
 
 //
 // Constants.
 //
+
+/** The shortest time a held press is drawn, from the press on, in seconds (the owner,
+ *  2026-12-26, T1592). The renderer draws it, so no frame of React's is between. */
+const PRESS_HOLD_S = 0.08;
 
 /** What a parent gives the first pressable control below it. A control provides `undefined` to
  *  its own children, so that nothing inside it takes the same again. */
@@ -143,12 +159,14 @@ export function usePressable(p: PressableInput): PressableHost {
     focusable: !isDisabled,
     defaultAction: p.isDefault,
     cancelAction: p.isCancel,
+    isDestructive: p.isDestructive,
     onPress: isDisabled ? undefined : onPress,
     onTrack: isDisabled ? undefined : onTrack,
     onFocus: returnFocus && (() => { hasFocus.current = true; }),
     onBlur: returnFocus && (() => { hasFocus.current = false; }),
     forceState: forced.forceState,
     testID: given?.testID ?? p.testID,
+    pressHold: p.hasPressHold ? PRESS_HOLD_S : undefined,
   };
 }
 

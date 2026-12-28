@@ -640,7 +640,7 @@ On the lab desktop (an Alienware Aurora ACT1250, firmware 1.12.0, our kernel 7.4
 - logind says that every session is idle.
 - No inhibitor of `idle` or `sleep` is held, a weak one too.
 - No sleep is already being prepared.
-- The desktop's wait is not `never`, or nobody has been there since the last wake: **after a wake that nobody follows it sleeps again after 2 minutes, always** (D430).
+- The time in force is not `never`, or nobody has been there since the last wake: **after a wake that nobody follows it sleeps again after 2 minutes, always** (D430).
 
 **Nobody since the wake** ends as soon as somebody has been there: a console or a remote sign-in, or a hint that is false more than 30 s after the wake with no inhibitor to make it so. An inhibitor does not end it: a download after a wake that nobody followed is still nobody. A sleep that failed (the count of successful suspends stands) is no wake, and the waits between tries go on growing.
 
@@ -653,13 +653,13 @@ Anything that cannot be read, or an order that logind refuses: no sleep, and ano
 - Where the saved setting cannot be used, setting one time gives the other the image's.
 - A key pressed in the same milliseconds as the order comes too late, as with logind's own idle action.
 
-**Off:** `IdleActionSec=infinity` is no sleep of any kind, after a wake either, and the desktop's file says `never` whatever the times are.
+**Off:** `IdleActionSec=infinity` is no sleep of any kind, after a wake either; the desktop's file says 1680 whatever the times are.
 
-**The desktop says "nobody there"** for a graphical session, with the session's idle hint (not built yet). It waits the time written in `/run/rouge/sleep/idle-after`: one line, seconds without input, or `never`; world-readable, replaced by rename, in a folder that is there from the start and never removed. At each wake it says "not idle" and at once "idle", so that with no input the computer sleeps again 2 minutes later, every time. A compositor that ends says nothing more: the session's unit takes its session's "idle" back.
+**The desktop says "nobody there"** for a graphical session, with the session's idle hint (not built yet). It waits the time written in `/run/rouge/sleep/idle-after`: one line, seconds without input (the desktop also takes `never`, which the guard does not write); world-readable, replaced by rename, in a folder that is there from the start and never removed. At each wake it says "not idle" and at once "idle", so that with no input the computer sleeps again 2 minutes later, every time. A compositor that ends says nothing more: the session's unit takes its session's "idle" back.
 
 **The times.**
 
-- 600 s on battery and 1800 s plugged in; a computer with no battery is plugged in. The desktop's file holds the time less the 2 minutes. The guard writes it again when a charger comes or goes.
+- 600 s on battery and 1800 s plugged in; a computer with no battery is plugged in. The desktop's file holds the time less the 2 minutes, and 1680 where the time is `never`: the desktop still says after 28 minutes that nobody is there, which open apps wait for to be updated, and no sleep follows (T1818). The guard writes it again when a charger comes or goes.
 - A setting is kept in `services/sleep/times` in the machine area. With no area there is no guard. A setting that is there and cannot be read, or makes no sense, is `never` on both.
 - Plugged in may be `never`; on battery may not, until the owner says.
 
@@ -667,8 +667,8 @@ Anything that cannot be read, or an order that logind refuses: no sleep, and ano
 
 - `GetTimes` and `Watch`, for anyone; both also say whether the caller may set.
 - `SetTimes`, for an administrator: one time or both, each 180 to 86400 s.
-- An administrator is root, or a person outside a sandbox whose connection carries the group `wheel`. Who may change the times is open, the owner's.
-- Groups are those of the sign-in: an account made, or unmade, an administrator is answered as before until it signs in again.
+- That is root, or a person outside a sandbox who is an administrator. Who may change the times is open, the owner's.
+- Who is an administrator is asked anew at each call, and for each message to a watcher: a right given or taken counts at once, with no new sign-in (T1813).
 
 **The record** says `why=idle` where the guard ordered the sleep, and `why=nobody` where nobody had been there since the wake before. A sleep by hand or by the lid has an empty `why`.
 

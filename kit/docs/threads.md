@@ -192,6 +192,9 @@ The thread that is stuck cannot draw, so who draws the loader depends on the mod
     hovering, a drag's moves). An app can be sent those without pause, and an input that waited
     for all of them would wait for a lull: Messages' thread list sends about 190 ranges a second
     while at its end (T471), and its keys waited up to 2.9 s that way (T444's log).
+  - Each of those batches is waited for by its own number, until every window it changed has taken it.
+    A window takes its batches in its own turn, so a later one for another window may be drawn first:
+    it does not stand in for one that is still to be taken (T1998).
   - The question is `busy::hold_verdict`, asked by the renderer for each such input: go when
     that answer is in; once the window is drawn busy, a press is dropped (the layer took it
     before) and a key waits up to 10 s more (type-ahead through a stall); otherwise wait, and the

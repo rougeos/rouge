@@ -5,11 +5,12 @@ One file per area. Each spec separates decisions from open questions.
 | Spec | Area | Status |
 | --- | --- | --- |
 | [os-plan.md](os-plan.md) | The OS part's plan, in order: the bricks others build on, what is parked | Working plan |
-| [kit-plan.md](kit-plan.md) | The desktop part's plan, in order (the UI framework and the desktop environment): the bricks others build on, what waits | Working plan |
+| [kit-plan.md](kit-plan.md) | The desktop part's plan, in order (the UI framework and the desktop environment): what stands, what a person still misses, what comes next and what waits; what was planned until 2026-12-28 is in [kit-plan-2026-12.md](kit-plan-2026-12.md) | Working plan |
 | [apps-plan.md](apps-plan.md) | First-party apps, the handoff from Kit and dependencies on the desktop and OS | Working plan |
 | [branding-plan.md](branding-plan.md) | The Branding part's plan, in order: the public website (`web/`, TanStack Start on Cloudflare Workers) and RFD portal | Working plan |
 | [apps-work-log.md](apps-work-log.md) | Earlier Apps work, measurements and proposals through 24 December 2026 | Background |
 | [apps-review-2026-12-23.md](apps-review-2026-12-23.md) | Existing app screens, concrete failures and follow-up checks | Design review |
+| [apps-review-2026-12-27.md](apps-review-2026-12-27.md) | Shared build delays, Files startup, Software refreshes and app packaging | Weekly review |
 | [00-vision.md](00-vision.md) | Product vision, the seven pillars, the owner's refinements | Draft |
 | [open-questions.md](open-questions.md) | Every open question and every decision | Maintained by the orchestrator |
 | [01-base-system.md](01-base-system.md) | Comparative analysis of bases | Superseded by D18; kept as the record of alternatives |
@@ -28,9 +29,10 @@ One file per area. Each spec separates decisions from open questions.
 | [14-task-board.md](14-task-board.md) | The task board: one Markdown file per task in `tasks/` that agents keep current, `tools/task`, and the app that watches them (D77) | In use. The app and CLI share one board (D77, D78) |
 | [15-desktop-guarantees.md](15-desktop-guarantees.md) | The desktop's guarantees to the user: the way back to the desktop always works, no app runs in the background unseen, the desktop always takes priority, the camera and the microphone never run unseen, a message that something is in use names the app that holds it | Decided 2026-12-17 (D84 to D88) as principles of the OS, held by the OS coordinator; open: Q99, Q200 to Q203 |
 | [16-files-app.md](16-files-app.md) | Files, Quick Look and the native file dialogs. See the [file manager comparison](files-comparison.md) for proposed workflows. | Read-only browser on main. Large icons, list and columns decided in D514. [Design and integration work](apps-plan.md) continues. |
-| [17-first-party-apps.md](17-first-party-apps.md) | The first-party apps the OS starts with, and what they share (adapters, libraries, accounts in Settings) | D92, D203, D191 and D502 (Terminal). See the [Apps plan](apps-plan.md) for current work. Q207 to Q210 and Q212 remain open. |
+| [17-first-party-apps.md](17-first-party-apps.md) | The first-party apps the OS starts with, and what they share (adapters, libraries, accounts in Settings). See the [Arc and Chrome study](cosmos-comparison.md) for Cosmos. | D92, D203, D191 and D502 (Terminal). See the [Apps plan](apps-plan.md) for current work. Q207 to Q210 and Q212 remain open. |
 | [18-settings.md](18-settings.md) | How a component could supply a page in Settings and update separately, using an online account as the example | Proposal for Q208 and Q209 (T398). |
-| [19-adapters.md](19-adapters.md) | Account packages, protocol adapters and local libraries across the core apps | D500 refines D92. The shared interfaces and packaging are proposals (Q209, Q500). |
+| [19-adapters.md](19-adapters.md) | Account packages, protocol adapters and local libraries across the core apps | D500, D503 and D260 settle providers, delivery and ownership. The shared interfaces remain open (Q209). |
+| [adapter-access.md](adapter-access.md) | What an adapter gets for one operation and when that access ends | Proposal for T2081. Worker lifetime is open (Q544). |
 | [20-backup.md](20-backup.md) | Off-machine backup built on snapshots | Partly decided: launch feature (D100), one restic-format design with drive and S3 at launch (D116), retention tiers (D126); smaller questions in Q102; nothing tested |
 | [21-boot-integrity.md](21-boot-integrity.md) | The chain of trust: what guarantees the OS is exactly what was shipped | Guarantee and scope decided (D102, D103); Secure Boot optional (D106), debug key (D107), TPM-bound folders (D120), signing keys (D121, D125); the key, signing and recovery design is proposed in section 6 with ten questions for the owner (Q104); built in part with test keys only |
 | [22-sleep-and-power.md](22-sleep-and-power.md) | Sleep and power management on laptops: the promises as tests, why it fails today, measurement, qualification | Partly decided: D119, D130, D135 (targets accepted, key in memory during sleep, a closed lid sleeps, power fixes allowed). Hibernation open. Built in part (section 11: the suspend watchdog, crash logs kept across restarts, sleep tests SL1 to SL3 in every build); measured on the lab desktop (section 12) |

@@ -350,9 +350,10 @@ class TamperWaits(unittest.TestCase):
 
     def test_a_refused_start_ends_on_its_evidence(self):
         for first in (FW_REFUSED, FW_LOADER_REFUSED):
-            logged_in, how, took = self.wait([(0.1, first), (0.2, FW_NEXT)], integ.FIRMWARE_REFUSED)
+            # Far from the limit, also on a machine that is slow at the moment.
+            logged_in, how, took = self.wait([(0.1, first), (0.2, FW_NEXT)], integ.FIRMWARE_REFUSED, wait_s=60)
             self.assertFalse(logged_in, how)
-            self.assertLess(took, 1.5, how)
+            self.assertLess(took, 30, how)
 
     def test_a_login_after_the_evidence_is_seen(self):
         # A tampered image that reaches a login all the same fails its test.
@@ -362,9 +363,14 @@ class TamperWaits(unittest.TestCase):
 
     def test_an_untampered_start_logs_in(self):
         for refused in (integ.FIRMWARE_REFUSED, integ.PID1_FROZEN, integ.REBOOTED_TWICE, None):
-            logged_in, how, took = self.wait([(0.1, NORMAL_START), (0.3, LOGIN_LINE)], refused)
+            logged_in, how, took = self.wait([(0.1, NORMAL_START), (0.3, LOGIN_LINE)], refused, wait_s=60)
             self.assertTrue(logged_in, how)
-            self.assertLess(took, 1.0, how)
+            self.assertLess(took, 30, how)
+
+    def test_a_kernel_message_inside_the_line_hides_no_login(self):
+        for n in range(1, len(LOGIN_LINE) - 1):
+            line = LOGIN_LINE[:n] + "[    7.894216] clocksource: Watchdog remote CPU 2 read timed out\r\n" + LOGIN_LINE[n:]
+            self.assertTrue(re.search(integ.LOGIN, line), line)
 
     def test_no_evidence_waits_the_whole_limit(self):
         logged_in, how, took = self.wait([(0.1, NORMAL_START)], integ.FIRMWARE_REFUSED, wait_s=1.0)
@@ -575,6 +581,21 @@ class Scrub(unittest.TestCase):
         v = V([self.TOLD, "not asked for"])
         self.assertFalse(upd.scrub(v, "/x")[0])
         self.assertEqual(v.answers, ["not asked for"])
+
+
+class KernelFaults(unittest.TestCase):
+    """crash-guest.py's picking of the kernel's lines (T1888)."""
+
+    def test_a_fault_is_told_under_the_thread_that_made_it(self):
+        faults = load("crash_guest", "crash-guest.py").faults
+        # The process was 2328; the kernel names its thread, 2340.
+        fault = ("WorkerThread[2340]: segfault at 0 ip 00007f0000001234 sp 00007f0000002000 error 4 "
+                 "in kit_node_host.node[1234,7f0000000000+2000000] likely on CPU 1")
+        trap = "traps: node-MainThread[77] general protection fault ip:1 sp:2 error:0 in node[1,0+1]"
+        code, other = "Code: 48 8b 00 <48> 8b 00", "usb 1-1: new device"
+        self.assertEqual(faults([other, fault, other, code, "Code: not after a fault", trap, code, other]),
+                         [fault, code, trap, code])
+        self.assertEqual(faults([other, code]), [])
 
 
 if __name__ == "__main__":

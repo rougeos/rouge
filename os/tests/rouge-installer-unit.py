@@ -7,10 +7,12 @@ rouge-install's readings replaced by facts. Run by the lint jobs.
 
 The peer's credentials are Linux's (SO_PEERCRED): elsewhere they are given.
 """
+import atexit
 import importlib.machinery
 import importlib.util
 import json
 import os
+import shutil
 import socket
 import struct
 import sys
@@ -43,6 +45,7 @@ def check(name, cond, got=""):
 
 
 tmp = tempfile.mkdtemp(prefix="ri-service-", dir="/tmp")
+atexit.register(shutil.rmtree, tmp, True)
 if not hasattr(socket, "SO_PEERCRED"):
     socket.SO_PEERCRED = 17
     real = socket.socket.getsockopt
@@ -85,7 +88,11 @@ def describe(p):
 
 ri.check_chip = check_chip
 ri.describe = describe
-ri.verdict = lambda t, running: t["verdict"]
+asked_size = []
+ri.verdict = lambda t, running, sold: asked_size.append(sold) or t["verdict"]
+s.SMALLEST_FILE = os.path.join(tmp, "smallest-disk")
+with open(s.SMALLEST_FILE, "w") as f:
+    f.write("64000000000\n")
 ri.running_disks = lambda: {"sda"}
 ri.check_image = lambda o, arch: {"self": True, "verity": "v" * 64, "digest": None, "shown": "x"}
 s.disk_names = lambda: sorted(disks)
@@ -97,30 +104,104 @@ with open(ri.MEMINFO, "w") as f:
     f.write("MemTotal:    4000000 kB\n")
 s.FOLLOW_FILE = os.path.join(tmp, "follow")
 with open(s.FOLLOW_FILE, "w") as f:
-    f.write("ghcr.io/x/y:z\n")
+    f.write("standard ghcr.io/x/y:z\n")
+
+# The smallest disk is the file's, and without the file none is offered.
+check("the smallest disk asked for", s.look("/dev/sdb", {"sda"})[1]["verdict"] != "not_offered" and asked_size[-1] == 64 * 10 ** 9, asked_size)
+os.rename(s.SMALLEST_FILE, s.SMALLEST_FILE + ".away")
+kept_journal, ri.journal = ri.journal, lambda msg: None
+check("no file, no disk", {d["verdict"] for _, d in s.looked(sorted(disks))} == {"not_offered"})
+ri.journal = kept_journal
+os.rename(s.SMALLEST_FILE + ".away", s.SMALLEST_FILE)
+with open(os.path.join(files, "installer", "smallest-disk")) as f:
+    check("the TEST image's smallest disk is the engine's", int(f.read()) == ri.MIN_BYTES)
+
+# Which system: by the card, and only one that the image's file names.
+kept, said = (ri.nvidia_card, ri.journal, ri.signed_words), []
+ri.signed_words = lambda word: []
+ri.journal = said.append
+for what, lines, card, want in (
+        ("the standard one without such a card", "standard a.b/c:d\nnvidia a.b/n:d\n", None, (None, "a.b/c:d")),
+        ("Nvidia's with one", "standard a.b/c:d\nnvidia a.b/n:d\n", "2684", ("nvidia", "a.b/n:d")),
+        ("the only one there is", "standard a.b/c:d\n", "2684", (None, "a.b/c:d"))):
+    with open(s.FOLLOW_FILE, "w") as f:
+        f.write(lines)
+    ri.nvidia_card = lambda card=card: card
+    said.clear()
+    got = s.system_for_here()
+    check(f"the system: {what}", got == want and len(said) == 1 and (card or "none") in said[0]
+          and (want[0] or "standard") in said[0], (got, said))
+ri.signed_words = lambda word: ["a digest"] if word == "rouge.installer.nvidia" else []
+try:
+    got = s.system_for_here()
+except ri.Refuse as e:
+    got = str(e)
+check("the system: a signed command line with a second one that the file does not name", got == ri.STICK_DAMAGED, got)
+ri.nvidia_card = lambda: None
+check("and a computer without such a card is not refused for it", s.system_for_here() == (None, "a.b/c:d"))
+ri.nvidia_card, ri.journal, ri.signed_words = kept
+ri.nvidia_card = lambda: None
+with open(s.FOLLOW_FILE, "w") as f:
+    f.write("standard ghcr.io/x/y:z\n")
 
 # The child: a stand-in that says what it was told and follows orders in files.
+# Reading the stick, it says each percentage in the file "stick", and ends with
+# a word there.
 CHILD = """
 import json, os, sys, time
-job = json.load(sys.stdin)
 d = sys.argv[1]
-json.dump(job, open(d + "/job", "w"))
+parent = os.getppid()
 def ev(**e):
     print(json.dumps(e), flush=True)
+if sys.argv[2] == "--check":
+    open(d + "/checks", "a").write("x")
+    said = None
+    while os.getppid() == parent:
+        try:
+            now = open(d + "/stick").read()
+        except OSError:
+            now = "0"
+        if not now.isdigit():
+            if now != "die":
+                ev(stick=now)
+            break
+        if now != said:
+            ev(percent=int(now))
+        said = now
+        time.sleep(0.02)
+    sys.exit()
+job = json.load(sys.stdin)
+json.dump(job, open(d + "/job", "w"))
 ev(step="erasing")
 while not os.path.exists(d + "/go"):
+    if os.getppid() != parent:
+        sys.exit(1)  # the test is gone
     time.sleep(0.02)
 how = open(d + "/go").read()
 ev(step="copying")
 if how == "die":
     sys.exit(9)
-ev(result={"failed": how != "ok", "nothing_written": how == "early"})
+ev(result={"failed": how != "ok", "nothing_written": how == "early", "code": "source" if how == "source" else None})
 """
+
+
+def stick(how):
+    with open(tmp + "/stick.new", "w") as f:
+        f.write(how)
+    os.replace(tmp + "/stick.new", tmp + "/stick")
+
+
+def checks():
+    """How many readings of the stick were begun."""
+    return os.path.getsize(tmp + "/checks") if os.path.exists(tmp + "/checks") else 0
+
+
+stick("whole")
 
 
 def server(uid=None, state="state.json"):
     service = s.Service(os.path.join(tmp, state), child=[sys.executable, "-c", CHILD, tmp])
-    address = os.path.join(tmp, f"sock{len(os.listdir(tmp))}")
+    address = os.path.join(tmp, f"{state}.sock{len(os.listdir(tmp))}")
     listener = socket.socket(socket.AF_UNIX)
     listener.bind(address)
     listener.listen(32)
@@ -300,6 +381,23 @@ with open(tmp + "/job") as f:
 check("the child gets the disk's facts and nothing from the caller",
       job["diskseq"] == 7 and job["facts"]["serial"] == "S2" and set(job) == {"facts", "diskseq", "image", "follows", "swap"} and job["swap"] == 0, job)
 
+for f in ("go", "job"):
+    if os.path.exists(f"{tmp}/{f}"):
+        os.unlink(f"{tmp}/{f}")
+p = call(address, "Plan", {"disk": 7})["parameters"]["plan"]["plan"]
+with_answers = {"plan": p, "answers": {"timeZone": "Europe/Berlin", "language": None}}
+r = call(address, "Start", with_answers)
+check("Start with answers", r == {"parameters": {}}, r)
+# A screen whose answer was lost: neither is a failure of the installation.
+check("a second Start while it runs: Busy", error(call(address, "Start", with_answers)) == "Busy")
+w = watcher()
+check("and Watch says which plan runs", reply(w)["parameters"]["plan"]["plan"] == p)
+go("ok")
+to_end(w)
+with open(tmp + "/job") as f:
+    check("the child gets the answers that are known", json.load(f)["answers"] == {"timeZone": "Europe/Berlin"})
+check("a second Start once it ended: UnknownPlan", error(call(address, "Start", with_answers)) == "UnknownPlan")
+
 # The plan's swap: from the computer's memory and the disk's size, and the run
 # is told the same.
 kept_size, disks["sdb"]["size"] = disks["sdb"]["size"], 512 * 10 ** 9
@@ -361,16 +459,16 @@ states = []
 real_popen = s.subprocess.Popen
 s.subprocess.Popen = lambda *a, **k: states.append(json.load(open(os.path.join(tmp, "state.json")))["state"]) or real_popen(*a, **k)
 start()
-s.subprocess.Popen = real_popen
-check("running is kept before the child starts", states == ["running"], states)
 go("ok")
 to_end(watcher())
+s.subprocess.Popen = real_popen
+check("running is kept before the child starts", states == ["running"], states)
 s.subprocess.Popen = lambda *a, **k: (_ for _ in ()).throw(OSError("no"))
 p = call(address, "Plan", {"disk": 7})["parameters"]["plan"]
 r = call(address, "Start", {"plan": p["plan"]})
+got = to_end(watcher())[-1]
 s.subprocess.Popen = real_popen
-got = call(address, "Watch")["parameters"]
-check("a run that cannot be started is told", error(r) == "CannotCheck" and got["state"] == "failed"
+check("a run that cannot be started is told", got["state"] == "failed" and got["note"]["code"] == "start"
       and got["disk_untouched"], (r, got))
 
 # The service stops: its run is stopped, and the state says failed when it
@@ -395,6 +493,170 @@ with open(os.path.join(tmp, "stop.json")) as f:
 check("stopped means stopped: the run ends and the state says failed", got["state"] == "failed"
       and got["note"]["code"] == "stopped" and not got["disk_untouched"], got)
 check("and no run is started while it stops", error(call(stop_address, "Start", {"plan": p["plan"]})) == "Busy")
+
+# -- the stick is read whole before a disk is erased (task T2016) --
+check("one reading serves every installation of a service: two were asked", checks() == 2, checks())
+
+
+def eventually(true):
+    end = time.monotonic() + 10
+    while not true() and time.monotonic() < end:
+        time.sleep(0.02)
+    return true()
+
+
+def fresh(how, name):
+    """A service that has not looked at the stick, whose reading goes as told:
+    its address becomes the one that start(), watcher() and the rest use."""
+    global address, service
+    stick(how)
+    service, address = server(state=f"{name}.json")
+    return service
+
+
+def refusal():
+    return (call(address, "Probe")["parameters"]["computer"]["refusal"] or {}).get("code")
+
+
+kept_server = service, address
+fresh("damaged", "early")
+check("damage found early: the next Probe says so", eventually(lambda: refusal() == "source"), refusal())
+r = call(address, "Plan", {"disk": 7})
+check("and Plan refuses the computer, with no word of what was changed", error(r) == "ComputerRefused"
+      and r["parameters"]["note"]["code"] == "source" and "changed" not in r["parameters"]["note"]["sentence"], r)
+chip["refusal"] = ri.NO_CHIP
+check("the computer's own refusal comes first", refusal() == "no_chip", refusal())
+chip["refusal"] = None
+
+fresh("0", "waiting")
+check("a Start with no reading begun begins it, and is not refused", start() == {"parameters": {}})
+w = watcher()
+seen = [reply(w)["parameters"]]
+while seen[-1]["percent"] != 0:
+    seen.append(reply(w)["parameters"])
+stick("40")
+seen.append(reply(w)["parameters"])
+check("a Start that waits: checking, with how much was read", [(x["state"], x["step"], x["percent"], x["disk_untouched"])
+      for x in seen[-2:]] == [("running", "checking", 0, True), ("running", "checking", 40, True)], seen)
+check("and it is Busy like every run", error(call(address, "Restart", {"target": "system"})) == "Busy"
+      and error(call(address, "Probe")) == "Busy")
+with open(os.path.join(tmp, "waiting.json")) as f:
+    kept_waiting = f.read()
+stick("damaged")
+end = to_end(w)
+check("damage found while it waits: nothing was written, and no installation began", len(end) == 1 and end[0]["state"] == "failed"
+      and end[0]["note"]["code"] == "source" and end[0]["note"]["sentence"] == s.DAMAGED_BEFORE and end[0]["disk_untouched"]
+      and end[0]["percent"] is None and not os.path.exists(tmp + "/job"), end)
+check("and the next Probe says so", refusal() == "source", refusal())
+
+fresh("0", "whole")
+before = checks()
+start()
+w = watcher()
+stick("100")
+eventually(lambda: service.percent == 100)
+time.sleep(0.2)
+check("a stick read to its end and not yet judged: no installation yet", not os.path.exists(tmp + "/job"))
+stick("whole")
+seen = [reply(w)["parameters"]]
+while seen[-1]["step"] == "checking":
+    seen.append(reply(w)["parameters"])
+go("ok")
+seen += to_end(w)
+check("a whole stick: the installation follows, and only checking has a percentage", seen[-1]["state"] == "installed"
+      and 100 in [x["percent"] for x in seen] and all(x["percent"] is None for x in seen if x["step"] != "checking"), seen)
+start()
+go("source")
+end = to_end(watcher())[-1]
+check("a stick that fails after the erase", end["note"]["code"] == "source" and not end["disk_untouched"], end)
+check("no other disk is erased for it, and the stick was read once", refusal() == "source" and checks() == before + 1, checks())
+
+fresh("die", "unknown")
+start()
+end = to_end(watcher())[-1]
+check("a reading that ends without a word: nothing is erased, and the stick is not called damaged",
+      end["note"]["code"] == "not_started" and end["disk_untouched"] and not os.path.exists(tmp + "/job"), end)
+stick("whole")
+start()
+go("ok")
+check("and the next call reads it again", to_end(watcher())[-1]["state"] == "installed")
+s.subprocess.Popen = lambda *a, **k: (_ for _ in ()).throw(OSError("no"))
+fresh("whole", "unreadable")
+start()
+end = to_end(watcher())[-1]
+s.subprocess.Popen = real_popen
+check("a reading that cannot be started is no damage either", end["note"]["code"] == "not_started" and end["disk_untouched"], end)
+
+fresh("0", "stopping")
+start()
+eventually(lambda: service.reader)
+service.stop()
+with open(os.path.join(tmp, "stopping.json")) as f:
+    got = json.load(f)
+check("the service stopped while it waits: nothing was written, and the reading ends", got["state"] == "failed"
+      and got["note"]["code"] == "stopped" and got["disk_untouched"] and got["percent"] is None
+      and eventually(lambda: service.reader.poll() is not None), got)
+with open(os.path.join(tmp, "died.json"), "w") as f:
+    f.write(kept_waiting)
+got = call(server(state="died.json")[1], "Watch")["parameters"]
+check("and one that died while it waited says the same", got["state"] == "failed" and got["note"]["code"] == "stopped"
+      and got["disk_untouched"] and got["percent"] is None, got)
+stick("whole")
+service, address = kept_server
+
+
+# What the reading child reads, and what it makes of an answer.
+class Said(list):
+    def send(self, **event):
+        self.append(event)
+
+
+def judged(read, card=None):
+    said, asked = Said(), []
+    kept = {n: getattr(ri, n) for n in ("own_system", "other_system", "read_stored", "resolve_tools", "nvidia_card", "journal")}
+    kept_os = {n: getattr(os, n, None) for n in ("sched_setscheduler", "SCHED_IDLE", "sched_param")}
+    ri.own_system, ri.other_system = lambda: ("@own", "v", "c", "own"), lambda name: (name, "w", "d", f"the {name} one")
+    ri.resolve_tools, ri.nvidia_card, ri.journal = lambda names: {}, lambda: card, asked.append
+    ri.read_stored = lambda systems, tell: asked.append([n for n, *_ in systems]) or read(tell)
+    os.sched_setscheduler, os.SCHED_IDLE, os.sched_param = lambda *a: asked.append(a), 5, lambda n: n
+    try:
+        s.check(said)
+    finally:
+        for where, was in ((ri, kept), (os, kept_os)):
+            for n, f in was.items():
+                setattr(where, n, f) if f is not None else delattr(where, n)
+    return said, asked
+
+
+def raising(e):
+    def read(tell):
+        tell(0, 10)
+        raise e
+    return read
+
+
+def in_pieces(tell):
+    for n in range(1001):
+        tell(n, 1000)
+    return 1000
+
+
+said, asked = judged(in_pieces)
+check("the reading says each percentage once, then that the stick is whole",
+      said == [*({"percent": n} for n in range(101)), {"stick": "whole"}], said[-3:])
+check("the lowest priority is asked for, and the standard system alone is read", asked[0] == (0, 5, 0) and ["@own"] in asked, asked)
+with open(s.FOLLOW_FILE, "a") as f:
+    f.write("nvidia ghcr.io/x/n:z\n")
+said, asked = judged(in_pieces, card="2684")
+check("on a computer with such a card, both", ["@own", "nvidia"] in asked and said[-1] == {"stick": "whole"}, asked)
+for what, e, want in (("a damaged layer", ri.StickDamaged("the layer x"), {"stick": "damaged"}),
+                      ("a system that is not the signed one", ri.Refuse(ri.STICK_DAMAGED), {"stick": "damaged"}),
+                      ("a tool that gave no answer", ri.ToolHung("x"), {"stick": "damaged"}),
+                      ("a file of the stick's own that cannot be read", OSError(5, "EIO"), {"stick": "damaged"}),
+                      ("a tool that was killed", ri.ToolFailed("bootc was killed"), {"percent": 0}),
+                      ("no memory for a tool", OSError(12, "ENOMEM"), {"percent": 0})):
+    said, _ = judged(raising(e))
+    check(f"the reading, {what}: {want}", said[-1] == want, said)
 
 # The last write was made and the run could not say so: the disk's own table
 # decides.
@@ -452,7 +714,6 @@ check("the methods of the interface file",
       sorted(re.findall(r"^method (\w+)", idl, re.M)) == sorted(s.METHODS), re.findall(r"^method (\w+)", idl, re.M))
 
 # -- the stick's mode: closed first, then what is masked --
-import shutil
 import subprocess
 
 GEN = os.path.join(files, "installer", "rouge-stick-generator")
@@ -580,7 +841,7 @@ check("the image's list: the installer is in it, sign-ins and the network are no
       {"rouge-installer.socket", "rouge-installer.service", "rouge-setup-screen.service", "systemd-poweroff.service",
          "systemd-reboot.service", "systemd-fsck@.service", "systemd-logind.service"} <= may
       and not any(x.startswith(("sshd", "getty", "serial-getty", "rouge-accounts", "rouge-machine-area",
-                                "systemd-networkd", "rouge-update", "udisks", "systemd-repart",
+                                "systemd-networkd", "NetworkManager", "wpa_supplicant", "rouge-update", "udisks", "systemd-repart",
                                 "systemd-firstboot", "emergency", "rescue", "debug-shell")) for x in may), may)
 
 # -- the note codes and the stand-in, against the interface -------------------
@@ -594,7 +855,11 @@ listed = {code: set(filter(None, names.split(", ")))
 sent, unknown = {}, []
 for source, maker in ((os.path.join(files, "rouge-install"), "Why"), (path, "note")):
     with open(source) as f:
-        for n in ast.walk(ast.parse(f.read())):
+        tree = ast.parse(f.read())
+        # What these say is the command's alone: the service gives no
+        # partitions (its options have no "into", so plan_for never asks them).
+        tree.body = [n for n in tree.body if getattr(n, "name", None) not in ("table_fault", "check_given", "check_inside")]
+        for n in ast.walk(tree):
             if not (isinstance(n, ast.Call) and isinstance(n.func, ast.Name) and n.func.id == maker):
                 continue
             names = {k.arg for k in n.keywords if k.arg}
@@ -604,6 +869,7 @@ for source, maker in ((os.path.join(files, "rouge-install"), "Why"), (path, "not
                 unknown.append(ast.unparse(n))
 for code in [*ri.TOLD, *s.FAILED]:
     sent.setdefault(code, set())
+check("the service gives no partitions", s.options(7, "x").get("into") is None)
 check("every note's code can be read from the source", not unknown, unknown)
 check("the interface lists the codes and names that are sent, and no other", listed == sent,
       {c: (listed.get(c), sent.get(c)) for c in set(listed) ^ set(sent) | {c for c in set(listed) & set(sent)
@@ -660,25 +926,74 @@ def fits(value, kind):
     return type(value) is {"bool": bool, "int": int, "string": str}[kind]
 
 
+# -- what Start's answers may hold ---------------------------------------------
+def start_with(answers):
+    try:
+        return s.parse_call(json.dumps({"method": "com.rougeos.Installer.Start",
+                                        "parameters": {"plan": "x", "answers": answers}}))[1]
+    except s.Error as e:
+        return (e.name, e.parameters["parameter"])
+
+
+whole_answers = {"language": "de_DE.UTF-8", "keyboard": {"layout": "de,us", "variant": ""}, "timeZone": "Etc/UTC",
+                 "accessibility": {"largerText": True, "moreContrast": False, "lessMotion": None}}
+kept = {**whole_answers, "accessibility": {"largerText": True, "moreContrast": False}}
+check("answers: null is unknown, false and an empty variant are kept",
+      start_with(whole_answers) == {"plan": "x", "answers": kept}, start_with(whole_answers))
+check("answers: null and none at all are the same", start_with(None) == {"plan": "x"})
+check("answers: an object with nothing in it is left out",
+      start_with({"accessibility": {"largerText": None}, "timeZone": "Etc/UTC"}) == {"plan": "x", "answers": {"timeZone": "Etc/UTC"}})
+for answers, field in (([], "answers"), ({"name": "x"}, "answers.name"), ({"timeZone": 1}, "answers.timeZone"),
+                       ({"timeZone": "x" * 65}, "answers.timeZone"), ({"keyboard": {"layout": "de"}}, "answers.keyboard.variant"),
+                       ({"keyboard": {"layout": "x" * 129, "variant": ""}}, "answers.keyboard.layout"),
+                       ({"accessibility": {"largerText": "yes"}}, "answers.accessibility.largerText"),
+                       ({"accessibility": {"zoom": True}}, "answers.accessibility.zoom")):
+    got = start_with(answers)
+    check(f"answers refused, the field named: {field}", got == ("org.varlink.service.InvalidParameter", field), got)
+esp = os.path.join(tmp, "esp")
+os.mkdir(esp)
+ri.write_answers(esp, kept)
+with open(os.path.join(esp, "loader", "rouge", "setup.json"), encoding="utf-8") as f:
+    check("the answers are written for the setup, as version 1", json.load(f) == {"version": 1, **kept})
+with open(os.path.join(tmp, "a-file"), "w") as f:
+    f.write("x")
+ri.write_answers(os.path.join(tmp, "a-file"), kept)
+check("answers that cannot be written stop nothing", True)
+
 STANDIN = os.path.join(here, "installer-standin.py")
-for ending, state, untouched, code in (
+
+
+def answers(at):
+    try:
+        connect(at).close()
+        return True
+    except OSError:
+        return False
+
+
+for ending, state, untouched, code, *more in (
         ("installed", "installed", False, None), ("failed_early", "failed", True, "not_started"),
         ("failed_late", "failed", False, "copying"), ("room_short", "failed", False, "room_short"),
         ("discard_stuck", "failed", False, "discard_stuck"), ("stopped", "failed", False, "stopped"),
-        ("disk_changed", None, None, "disk_changed")):
+        ("disk_changed", None, None, "disk_changed"), ("stick_early", "refused", None, "source"),
+        ("stick_waiting", "failed", True, "source"), ("stick_late", "failed", False, "source"),
+        ("installed", "installed", False, None, "--slow-stick")):
     at = os.path.join(tmp, f"standin-{ending}")
-    standin = subprocess.Popen([sys.executable, STANDIN, at, ending, "--seconds", "0.5"], stderr=subprocess.DEVNULL)
+    waits = ending == "stick_waiting" or bool(more)
+    standin = subprocess.Popen([sys.executable, STANDIN, at, ending, "--seconds", "0.5", *more], stderr=subprocess.DEVNULL)
     try:
-        for _ in range(200):
-            if os.path.exists(at):
-                break
-            time.sleep(0.05)
-        time.sleep(0.05)
+        eventually(lambda: answers(at))
         probe = call(at, "Probe")["parameters"]
         verdicts = sorted(d["verdict"] for d in probe["disks"])
         codes = sorted(d["note"]["code"] for d in probe["disks"] if d["note"])
         check(f"stand-in {ending}: Probe", fits(probe, replies["Probe"]) and codes == ["in_use", "too_small"]
               and verdicts == ["erase", "erase_named", "not_offered", "not_offered"], probe)
+        if state == "refused":
+            found = eventually(lambda: call(at, "Probe")["parameters"]["computer"]["refusal"])
+            got = call(at, "Plan", {"disk": 12})
+            check(f"stand-in {ending}: the next Probe and Plan refuse", fits(found, "Note") and found["code"] == code
+                  and error(got) == "ComputerRefused" and got["parameters"]["note"] == found, got)
+            continue
         plan = call(at, "Plan", {"disk": 12})["parameters"]
         check(f"stand-in {ending}: Plan", fits(plan, replies["Plan"]), plan)
         started = call(at, "Start", {"plan": plan["plan"]["plan"]})
@@ -692,6 +1007,10 @@ for ending, state, untouched, code in (
         check(f"stand-in {ending}: the run", all(fits(r, replies["Watch"]) for r in seen)
               and seen[-1]["state"] == state and seen[-1]["disk_untouched"] is untouched
               and (seen[-1]["note"] or {}).get("code") == code, seen[-1:])
+        percents = [x["percent"] for x in seen if x["percent"] is not None]
+        check(f"stand-in {ending}: a percentage in checking alone{', where Start waits for the stick' if waits else ''}",
+              percents == sorted(percents) and all(x["step"] == "checking" for x in seen if x["percent"] is not None)
+              and (not waits or percents[-1] == (70 if code else 100)), percents)
     finally:
         standin.kill()
         standin.wait()

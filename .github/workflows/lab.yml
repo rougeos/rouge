@@ -12,9 +12,8 @@
 #
 # The same sealed image is also pushed to the registry as its own package,
 # ghcr.io/rougeos/rouge-lab, tagged by commit, so an installed lab machine
-# updates through bootc instead of a reinstall (lab/update.sh). The moving
-# tag `lab` is moved by base.yml's job lab-tag, only after every test of the
-# run has passed (task T214). Never under the product name.
+# updates through bootc instead of a reinstall (lab/update.sh), and the dev
+# job takes it as the x86_64 half of rouge-dev. Never under the product name.
 name: lab
 
 on:
@@ -26,7 +25,7 @@ on:
       version: {type: string, required: true}
     outputs:
       # The manifest digest pushed as rouge-lab:<sha> by this run: what
-      # base.yml's lab-tag job points the moving tag at (task T214).
+      # base.yml's dev jobs publish as the x86_64 half of rouge-dev.
       digest:
         value: ${{ jobs.lab-disk.outputs.digest }}
 
@@ -71,54 +70,11 @@ jobs:
       env:
         LAB_DB_KEY: ${{ secrets.LAB_DB_KEY }}
         LAB_MODULE_KEY: ${{ secrets.LAB_MODULE_KEY }}
-      run: |
-        k="$RUNNER_TEMP/lab-keys"
-        if [ -z "$LAB_DB_KEY" ] || [ -z "$LAB_MODULE_KEY" ]; then
-          echo "the lab-signing secrets are empty here (the caller must pass secrets: inherit)"; exit 1
-        fi
-        install -d -m 700 "$k"
-        cp lab/keys/db.crt lab/keys/db-trust-next.crt lab/keys/module.crt lab/keys/module.der lab/keys/module-trust-next.der lab/keys/guid "$k/"
-        ( umask 077
-          printf '%s\n' "$LAB_DB_KEY" > "$k/db.key"
-          printf '%s\n' "$LAB_MODULE_KEY" > "$k/module.key" )
-        # Each private key must match its committed certificate (compared by
-        # the hash of the public key; nothing secret is printed).
-        for n in db module; do
-          a=$(openssl x509 -in "$k/$n.crt" -noout -pubkey | sha256sum | cut -d' ' -f1)
-          b=$(openssl pkey -in "$k/$n.key" -pubout 2>/dev/null | sha256sum | cut -d' ' -f1)
-          [ "$a" = "$b" ] || { echo "the $n key does not match lab/keys/$n.crt"; exit 1; }
-          echo "$n: key matches lab/keys/$n.crt ($(openssl x509 -in "$k/$n.crt" -noout -fingerprint -sha256 | cut -d= -f2))"
-        done | tee out/lab-key-fingerprints.txt
-    - name: Seal the test image with the lab key, twice
-      run: |
-        k="$RUNNER_TEMP/lab-keys"
-        sudo SEAL_VERSION="${{ inputs.version }}" SEAL_OUT=out/seal-lab os/tools/seal-image /var/tmp/seal-tools localhost/rouge-test:unsigned localhost/rouge-test:lab "$k" 2>&1 | tee out/seal-lab.log
-        # Sealing must be deterministic for a fixed key: the same input
-        # sealed again gives the same digest and the same signed files, and
-        # with the same version the same config and manifest (image.txt).
-        sudo SEAL_VERSION="${{ inputs.version }}" SEAL_OUT=out/seal-lab-again os/tools/seal-image /var/tmp/seal-tools localhost/rouge-test:unsigned localhost/rouge-test:lab-again "$k" 2>&1 | tee out/seal-lab-again.log
-        sudo podman rmi localhost/rouge-test:lab-again >/dev/null
-        sudo chown -R "$(id -u)" out
-        if diff out/seal-lab/seal-summary.txt out/seal-lab-again/seal-summary.txt && diff out/seal-lab/image.txt out/seal-lab-again/image.txt; then
-          echo "sealing with the lab key is deterministic: same digest and same signed files" | tee out/seal-determinism.txt
-          cat out/seal-lab/image.txt | tee -a out/seal-determinism.txt
-        else
-          echo "sealing twice with the lab key gave DIFFERENT results" | tee out/seal-determinism.txt
-        fi
-    - name: The sealed image holds no lab private key
-      run: |
-        # The image is published (ghcr.io/rougeos/rouge-lab). Search its
-        # files for a line of each private key (file names are printed,
-        # never the key), and list any file holding a private key at all.
-        k="$RUNNER_TEMP/lab-keys"
-        m=$(sudo podman image mount localhost/rouge-test:lab)
-        hits=$(sudo grep -rlF -e "$(sudo sed -n 2p "$k/db.key")" -e "$(sudo sed -n 2p "$k/module.key")" "$m" 2>/dev/null || true)
-        sudo grep -rl -E -e '-----BEGIN ([A-Z]+ )?PRIVATE KEY-----' "$m" 2>/dev/null | sed "s|^$m||" > out/image-private-key-files.txt || true
-        sudo podman image unmount localhost/rouge-test:lab >/dev/null
-        echo "files holding any private key (expected: none of ours): $(wc -l < out/image-private-key-files.txt)"
-        cat out/image-private-key-files.txt
-        if [ -n "$hits" ]; then echo "a lab private key is inside the image"; exit 1; fi
-        echo "no lab private key in the image"
+      run: os/tools/lab-keys "$RUNNER_TEMP/lab-keys" | tee out/lab-key-fingerprints.txt
+    # Both scripts are a branch's rehearsal's too, with throwaway keys
+    # (dev.yml, task T2108).
+    - name: Seal the test image with the lab key, twice; no private key in it
+      run: os/tools/lab-seal /var/tmp/seal-tools "${{ inputs.version }}" "$RUNNER_TEMP/lab-keys"
     - name: Delete the private keys
       if: always()
       run: |
@@ -212,26 +168,30 @@ jobs:
         printf '%s\n' "$GH_TOKEN" | sudo skopeo login ghcr.io -u "${{ github.actor }}" --password-stdin
         # The registry answered one blob upload with HTTP 500 for a whole
         # minute on 2026-12-21 (base run 50729738121): skopeo's own three
-        # retries ended inside that minute and the job failed, so the lab tag
-        # did not move for a run whose tests had passed. Four tries, a minute
+        # retries ended inside that minute and the job failed, so no tag
+        # moved for a run whose tests had passed. Four tries, a minute
         # apart; a push that keeps failing still fails the job.
         pushed=no
         for try in 1 2 3 4; do
-          if sudo skopeo copy --retry-times 3 --digestfile out/rouge-lab.digest containers-storage:localhost/rouge-test:lab "docker://$ref:${{ github.sha }}"; then
+          if sudo skopeo copy --retry-times 3 --dest-compress-format zstd --dest-compress-level 9 --digestfile out/rouge-lab.digest containers-storage:localhost/rouge-test:lab "docker://$ref:${{ github.sha }}"; then
             pushed=yes; break
           fi
           echo "push failed (try $try of 4)" | tee -a "$GITHUB_STEP_SUMMARY"
           [ "$try" = 4 ] || sleep 60
         done
         [ "$pushed" = yes ] || { echo "the push to $ref failed four times"; exit 1; }
-        # The moving tag `lab` is not moved here (task T214): base.yml's last
-        # job, lab-tag, moves it to this digest once every test job of the
-        # run has passed (os/tools/lab-tag). This commit's own tag is pushed
-        # at once, before the tests: it names a commit, not a verdict, and
-        # lab/update.sh can take it by name.
+        # This commit's own tag is pushed at once, before the tests: it names a
+        # commit, not a verdict, and lab/update.sh can take it by name.
         d=$(sudo cat out/rouge-lab.digest)
         case $d in sha256:????????????????????????????????????????????????????????????????) ;; *) echo "no digest from the push: $d"; exit 1 ;; esac
         echo "digest=$d" >> "$GITHUB_OUTPUT"
         sudo skopeo logout ghcr.io
         echo "$ref:${{ github.sha }} @ $(cat out/rouge-lab.digest)" | tee -a "$GITHUB_STEP_SUMMARY"
-        sudo skopeo inspect --raw "docker://$ref:${{ github.sha }}" | jq -r '.layers[] | "layer \(.digest) \(.size) bytes"' | tee -a "$GITHUB_STEP_SUMMARY" || true
+        # A registry may not give back at once what it took (dev-publish's after_write).
+        for try in 1 2 3 4 5; do
+          sudo skopeo inspect --raw "docker://$ref@$d" > out/rouge-lab.manifest.json && break
+          sleep 10
+        done
+        jq -r '.layers[] | "layer \(.digest) \(.size) bytes"' out/rouge-lab.manifest.json | tee -a "$GITHUB_STEP_SUMMARY"
+        jq -e '.layers | length > 0 and all(.mediaType | endswith("+zstd"))' out/rouge-lab.manifest.json > /dev/null \
+          || { echo "the published layers are not all zstd"; exit 1; }

@@ -1,0 +1,4 @@
+# Where a person gets help, shown on the screen and held in its QR code.
+# No "https://". Not yet known: example.invalid can never be a real address,
+# and os/tools/seal-image refuses to sign it with anything but a test key.
+example.invalid

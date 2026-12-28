@@ -5,7 +5,8 @@ status: in-progress
 owner: os-coordinator
 area: os
 created: 2026-12-26
-updated: 2026-12-27T02:55Z
+updated: 2026-12-27T04:38Z
+blocked: The declaration in the framework (T1952, Kit); then the service (T1928).
 ---
 
 ## Goal
@@ -53,9 +54,9 @@ Lean: 1
 
 ## Done when
 
-- [ ] One page: what an app declares, how it reaches the agent, what works for apps that declare nothing, and what each part costs; read by the desktop's and the apps' coordinators
+- [x] One page: what an app declares, how it reaches the agent, what works for apps that declare nothing, and what each part costs; read by the desktop's and the apps' coordinators
 - [x] The rules for permission are the owner's: which agent may use which app, what is asked first, what the person sees while it happens, and what an agent never gets
-- [ ] Tried end to end with a stand-in: an app of ours declares two actions and one thing to read, and an agent uses them through the system's interface with no code for agents in the app beyond the declaration
+- [x] Tried end to end with a stand-in: an app of ours declares two actions and one thing to read, and an agent uses them through the system's interface with no code for agents in the app beyond the declaration
 - [ ] The declaration is in the framework and in the guide for writing apps, and the work that follows has its tasks in each area
 
 ## Log
@@ -98,3 +99,8 @@ Lean: 1
   - An app is still allowed once before its first use, and the system asks again before what cannot be undone or reaches others.
   - New to the design: that hidden desktop is part of the person's session, because a second window of a running browser belongs to the same program. The desktop's part is T1927.
   - Next: the declaration in the framework (Kit), then the system's service.
+- 2026-12-27T04:35Z checked: Tried end to end with a stand-in: an app of ours declares two actions and one thing to read, and an agent uses them through the system's interface with no code for agents in the app beyond the declaration
+- 2026-12-27T04:35Z The framework's part is a task of its own now, T1952 (Kit); the system's is T1928 and the hidden desktop's is T1927. The third item is ticked from the trial of 2026-12-26: a stand-in app with three actions and one thing to read, used by an agent from a closed container.
+- 2026-12-27T04:35Z blocked: The declaration in the framework (T1952, Kit); then the service (T1928).
+- 2026-12-27T04:38Z checked: One page: what an app declares, how it reaches the agent, what works for apps that declare nothing, and what each part costs; read by the desktop's and the apps' coordinators
+- 2026-12-27T04:38Z Kit has read spec 38 as a whole, Apps before it (T1800); their remarks are in the spec. T1952 comes in January, after the renderer's move.

@@ -38,7 +38,7 @@ sources:
 - kind: git_repo
   url: github:rougeos/rouge.git
   track: main
-  ref: eed399c4134919481df6e72964e49cafc0b9098b
+  ref: 95865a3afe03dcc13c4deaba618a9e48473bb57c
 - kind: local
   path: files/kit-launcher
   directory: os-launcher
@@ -193,6 +193,9 @@ config:
   install-commands:
   - install -Dm644 apps/files/package.json "%{install-root}%{appsdir}/files/package.json"
   - install -Dm644 apps/files/dist/app.mjs "%{install-root}%{appsdir}/files/dist/app.mjs"
+  # The app's translations, which the build writes beside its bundle (T1921): a
+  # build without them fails here.
+  - install -Dm644 -t "%{install-root}%{appsdir}/files/dist/app.locales" apps/files/dist/app.locales/*.json
   - install -Dm644 app-id "%{install-root}%{appsdir}/files/app-id"
   # Root's and 0644, unchanged from what the command wrote.
   - install -Dm644 session-files/applications/%{appid}.desktop "%{install-root}%{datadir}/applications/%{appid}.desktop"

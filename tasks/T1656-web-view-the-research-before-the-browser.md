@@ -1,13 +1,11 @@
 ---
 id: T1656
 title: Web view: the research before the browser work
-status: in-progress
+status: done
 owner: kit-coordinator
 area: kit
 created: 2026-12-26
-updated: 2026-12-26T14:32Z
-blocked: waiting for the owner's answer
-waiting: the owner
+updated: 2026-12-27T12:51Z
 ---
 
 ## Goal
@@ -44,6 +42,10 @@ Not needed yet: where we build the engine and what that costs. I will ask before
 
 Lean: 1
 
+## Answer
+
+- 2026-12-27T12:48Z option 2: Yes, except the ones I name in my answer; Cam, mic, etc. will be needed for our own Browser on launch. For other apps, we can figure out the API later if complicated.
+
 ## Done when
 
 - [x] Three pages are read by the coordinator and on main: what a developer writes, how the engine is embedded and built, and the way of a frame on our own system
@@ -71,3 +73,14 @@ Lean: 1
 - 2026-12-26T14:32Z checked: The questions that are the owner's are in their inbox, in plain words, each with a recommendation
 - 2026-12-26T14:32Z The three pages and the sandbox's trial program are on main (fd232c3db). The plan is in specs/kit-plan.md.
   - Open here: the owner's answer to the five choices. The decision record on how the engine is delivered follows it.
+- 2026-12-27T12:48Z answered: option 2 (Yes, except the ones I name in my answer); Cam, mic, etc. will be needed for our own Browser on launch. For other apps, we can figure out the API later if complicated.
+- 2026-12-27T12:51Z done
+
+## Result
+
+The five choices are answered and recorded (D255, on main as 5a3669ffa).
+
+- Yes to four: outside sign-ins in the browser, web links after a press, saved passwords in the browser alone, an engine for each app.
+- The camera, the microphone, the location, notifications and the screen: our browser has them from its first release. For other apps that is designed later.
+
+The research is done with that. The next step is the engine in a program of its own.

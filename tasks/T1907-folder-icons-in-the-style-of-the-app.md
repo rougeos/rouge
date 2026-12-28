@@ -5,7 +5,7 @@ status: in-progress
 owner: t224-icons
 area: kit
 created: 2026-12-27
-updated: 2026-12-27T02:29Z
+updated: 2026-12-27T03:31Z
 waiting: the owner
 parent: T1128
 preview: canvas kit/t1907-folder-icons: Folder icons: 1 Front tab; Folder icons: 1 Front tab, a color for each kind; Folder icons: 1 Front tab, green; Folder icons: 2 Pocket
@@ -72,3 +72,5 @@ The dock has two stand-ins until then.
   - a page for each look on kit/t1907-folder-icons (842ea90f6), set as this task's preview
   - looked at off screen, each page in light and dark; types check. Not looked at: the preview's own window, Linux, the live dock, the real Files
   - the files go to the dock's round after the owner's answer on the shape
+- 2026-12-27T03:31Z The owner knows that a richer folder is coming (T775's thread, 2026-12-27T03:30Z): "The 1 line folder is the best for now. We have another agent working on a richer icon."
+  - that is no answer to iteration 1 here: the shape and the color are still open

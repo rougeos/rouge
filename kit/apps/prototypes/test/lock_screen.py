@@ -2,7 +2,8 @@
 """The lock screen's settled design (lock-screen/lockScreen.tsx, T310), with real pointer and
 keyboard input in a headless session, read back through our inspect interface:
 
-- layout D: one person in the middle, everyone and the controls at the top right (lock_bar);
+- layout D: one person at the bottom, everyone and the controls at the top right (lock_bar);
+- where the prompt stands on a display too low for it (lock_low);
 - the clock's roll over the gold, frame by frame (lock_roll);
 - signing in and locking again in the canvas's live entry (lock_move): the desktop comes and goes,
   the password field has the keyboard while the flakes still glide, it keeps its dots until the
@@ -89,6 +90,10 @@ def lock_bar_checks(a):
     # The settled design's places: "Signed in" under the field, and the time and date as one group.
     m = node(a, "lock-message")
     check("lock-bar.signed-in-under-field", m.get("label") == "Signed in", m)
+    # The person and the field at the bottom (T1618): the line under the field ends a tenth of the
+    # height above the lower edge, 90 of 900.
+    low = bounds(a, "lock-message") or [0, 0, 0, 0]
+    check("lock-bar.prompt-at-bottom", abs(low[1] + low[3] - 810) < 1, low)
     check("lock-bar.clock-named", (node(a, "lock-clock") or {}).get("label") == "10:24, Tuesday, March 3", node(a, "lock-clock"))
     # Right chooses the next person: Tomás is in the middle and selected in the bar.
     click(a, "lock-field")
@@ -120,6 +125,21 @@ def lock_bar():
         a.inspect.idle(5)
         time.sleep(0.3)
         lock_bar_checks(a)
+    finally:
+        a.stop()
+
+
+def lock_low():
+    """A display too low for the time and the prompt one under the other (T1618): 380 points. The
+    prompt stays on the screen, the line under the field ending at its lower edge."""
+    a = App(bundle=os.path.join(HERE, "app", "dist", "lockBar.mjs"), size="1440x900", env={"LOCK_H": "380"})
+    try:
+        a.wait_first_frame()
+        a.wait_sockets()
+        a.inspect.idle(5)
+        time.sleep(0.3)
+        low = bounds(a, "lock-message") or [0, 0, 0, 0]
+        check("lock-low.prompt-on-screen", abs(low[1] + low[3] - 380) < 1, low)
     finally:
         a.stop()
 
@@ -301,7 +321,7 @@ def lock_move_checks(a):
         # a slow machine too.
         a.inspect.act("test-hold", "press")
         took = sign_in()
-        check(f"lock-move.{name}.signs-in-again", took is not None, {"seconds": took, "focused": focused(a)})
+        check(f"lock-move.{name}.signs-in-again", took is not None, {"seconds": took, "focused": focused(a), "message": message(), "typed against empty, %": apart(drawn(), empty) if node(a, "lock-field") else None})
         if took is None:
             return
         held = lambda: (node(a, "test-hold") or {}).get("label")
@@ -329,6 +349,7 @@ def lock_move():
 
 def main():
     lock_bar()
+    lock_low()
     lock_told()
     lock_roll()
     lock_move()

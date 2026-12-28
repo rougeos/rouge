@@ -3,13 +3,16 @@
 //   macax PID      one JSON line an element of the process, depth-first: its role and subrole, and its
 //                  title, whether it is enabled, its description (where AppKit puts a name that is not a title), value and help (where it
 //                  puts our description), each if it has one.
+//   macax PID press HELP   presses the first element with that help, as assistive technology does;
+//                  "pressed", or the system's answer. Exit status 4: there is none.
 // Exit status 3: the system does not let this process read other apps (the Accessibility
 // permission), so nothing can be said. It never asks for the permission.
 import ApplicationServices
 import Foundation
 
-guard CommandLine.arguments.count == 2, let pid = Int32(CommandLine.arguments[1]) else {
-    print("usage: macax PID")
+let args = CommandLine.arguments
+guard args.count == 2 || (args.count == 4 && args[2] == "press"), let pid = Int32(args[1]) else {
+    print("usage: macax PID [press HELP]")
     exit(2)
 }
 guard AXIsProcessTrusted() else { exit(3) }
@@ -33,4 +36,17 @@ func walk(_ e: AXUIElement, _ depth: Int) {
     for c in read(e, kAXChildrenAttribute) as? [AXUIElement] ?? [] { walk(c, depth + 1) }
 }
 
-walk(AXUIElementCreateApplication(pid), 0)
+func described(_ help: String, in e: AXUIElement, _ depth: Int = 0) -> AXUIElement? {
+    if read(e, kAXHelpAttribute) as? String == help { return e }
+    if depth > 40 || read(e, kAXRoleAttribute) as? String == kAXMenuBarRole { return nil }
+    return (read(e, kAXChildrenAttribute) as? [AXUIElement] ?? []).lazy.compactMap { described(help, in: $0, depth + 1) }.first
+}
+
+let app = AXUIElementCreateApplication(pid)
+if args.count == 4 {
+    guard let e = described(args[3], in: app) else { exit(4) }
+    let answer = AXUIElementPerformAction(e, kAXPressAction as CFString)
+    print(answer == .success ? "pressed" : "\(answer.rawValue)")
+} else {
+    walk(app, 0)
+}

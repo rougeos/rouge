@@ -5,8 +5,8 @@ status: in-progress
 owner: t642-table-pictures
 area: kit
 created: 2026-12-23
-updated: 2026-12-26T12:14Z
-blocked: the owner sees the grid in Files' round (T775); Apps has the new state (2566d3e36)
+updated: 2026-12-27T03:38Z
+blocked: the owner sees the taller name shape in Files' round (T775); Apps has d5282ec21
 parent: T775
 preview: canvas kit/t777-grid-main: Icon grid; Icon grid: a selected item (compare); Icon grid: sizes (compare); Icon grid: widths and long names
 ---
@@ -65,3 +65,11 @@ Use stable keys and the existing selection and activation conventions. Coordinat
   - Checked: types, 193 plain tests, four entries drawn in light and dark, five of the eight pictures looked at. Not tried in a live window: keys, pointer, Space, a change of width.
   - Open for the owner, in T775's round: one shape behind a selected item, on which a folder of one ink turns black, or one behind the icon and one behind the name, where the folder keeps its color.
 - 2026-12-26T12:14Z blocked: the owner sees the grid in Files' round (T775); Apps has the new state (2566d3e36)
+- 2026-12-27T03:33Z The owner in T775, 2026-12-27: "In icon mode, I think the pill around the name is too small, let's match the hight of the table mode item."
+  - d5282ec21 on kit/t777-grid-main does that, in iconGrid.tsx alone. The shape behind a one-line name is 24 pt, a List row's height; behind a two-line name it is 40. Both are measured in the drawings, light and dark.
+  - Names wrap and are cut as before, and selecting an item moves nothing. A line of items is 4 pt taller than before.
+  - Checked: types, 193 plain tests, the four entries drawn and two of the pictures looked at. Not tried in a live window.
+  - For the dock's folder (T780), which borrows this tile: its name's shape and its line height would change the same way once the tile is stated once in the library.
+- 2026-12-27T03:33Z blocked: the owner sees the taller name shape in Files' round (T775); Apps has d5282ec21
+- 2026-12-27T03:38Z Apps compared d5282ec21 with Files' own List: the heights match, 24 pt for one line and 40 for two, at three window widths, in light and dark and at both scales. Clearing the selection moves nothing.
+  - It is with the owner as iteration 6 of T775.

@@ -2,9 +2,9 @@
 # with, and a strip to open them from. TEST and dev images only:
 # os/files/product-absent names this element.
 #
-#   /usr/lib/rouge/apps/<name>/              each app: package.json (its declaration) and dist/app.mjs
-#                                            (tasks, demo, messages, dev-strip), and app-id for the three
-#                                            that are apps: the launcher gives each its own folders (T756)
+#   /usr/lib/rouge/apps/<name>/              each app: package.json (its declaration), dist/app.mjs and
+#                                            its translations, dist/app.locales/ (tasks, demo, messages,
+#                                            dev-strip), and app-id for the three that are apps: the launcher gives each its own folders (T756)
 #   /usr/lib/rouge/dev/apps.list             the set, one app a line (os/files/kit-play/apps.list)
 #   /usr/libexec/rouge-dev/rouge-dev-app     opens one window of an app of the set, as
 #                                            app-<id>@<random>.service in app.slice
@@ -35,7 +35,7 @@ sources:
 - kind: git_repo
   url: github:rougeos/rouge.git
   track: main
-  ref: eed399c4134919481df6e72964e49cafc0b9098b
+  ref: 95865a3afe03dcc13c4deaba618a9e48473bb57c
 - kind: local
   path: files/kit-play
   directory: os-play
@@ -125,7 +125,9 @@ config:
   - |
     set -eu
     inst() { install -Dm644 "kit/apps/$1/package.json" "%{install-root}%{appsdir}/$2/package.json"
-             install -Dm644 "kit/apps/$1/dist/app.mjs" "%{install-root}%{appsdir}/$2/dist/app.mjs"; }
+             install -Dm644 "kit/apps/$1/dist/app.mjs" "%{install-root}%{appsdir}/$2/dist/app.mjs"
+             # The translations the build writes beside the bundle (T1921): none fails here.
+             install -Dm644 -t "%{install-root}%{appsdir}/$2/dist/app.locales" "kit/apps/$1/dist/app.locales/"*.json; }
     inst tasks tasks
     inst demo demo
     inst dev-strip dev-strip

@@ -30,7 +30,8 @@ merges. So it keeps what a service may install small, and reads little.
         allows; Listen...= only under /run/NAME/, and in a user unit only under
         %t/NAME/ with SocketMode=0600 and DirectoryMode=0700; Service= and
         Unit= only its own units; SystemCallFilter= refuses @aio or io_uring's
-        three calls. A service that the registry says runs as
+        three calls; ProtectKernelTunables=yes only with PrivateNetwork=yes or
+        BindReadOnlyPaths=/sys. A service that the registry says runs as
         the person has no system unit and no sysusers.d file; only a service
         that runs as the person may install a shell piece
         (usr/share/rouge/shell.d/NAME.shell, a regular file with only command,
@@ -38,8 +39,10 @@ merges. So it keeps what a service may install small, and reads little.
         and installed in the checkout). The two portal
         backends, rouge-portal and rouge-secrets, alone may also install a bus
         file and a .portal file of their own, and rouge-portal the front end's
-        settings file; their content is read: the bus file starts only its own
-        unit, and the settings name those two backends and nobody else. --no-xattr: for
+        settings file and the bus file of its second name (rouge-notices,
+        which no .portal file lists); their content is read: a bus file starts
+        only its own unit, the settings name those two backends and nobody
+        else, and no .portal file lists Notification yet. --no-xattr: for
         a local run on a file system without extended attributes (file
         capabilities are then not checked); without it, such a file system is
         a failure.
@@ -152,6 +155,12 @@ BOUND = [
 # service that needs one is a new decision, made here. check_portal reads them.
 # The service, and the name of its .portal file and of its bus name.
 PORTALS = {"rouge-portal": "rouge", "rouge-secrets": "rouge-secrets"}
+# A second bus name of a backend, that of a second program of its package: a
+# bus file and no .portal file, so that the front end does not ask it (T1832).
+SECOND_NAMES = {"rouge-portal": "rouge-notices"}
+# In no .portal file yet: apps' notifications reach the desktop only after
+# that program has been read and tried (T1832). Adding it is a decision, made here.
+NOT_YET = "org.freedesktop.impl.portal.Notification"
 # The one the front end's settings come with. The image's, not the desktop's:
 # a portal that no .portal file of the two lists is answered by nobody.
 PORTAL_CONF = "usr/share/xdg-desktop-portal/rouge-portals.conf"
@@ -431,7 +440,7 @@ class Rules:
         self.name = name
         self.as_person = as_person
         self.own = own
-        self.in_bound = matcher(BOUND + list(portal_paths(name)), name)
+        self.in_bound = matcher(BOUND + list(portal_paths(name) + second_paths(name)), name)
         self.in_own = matcher(own, name)
 
     def fault(self, p, own_list):
@@ -560,8 +569,26 @@ def check_run_folder(p, lines, bad):
                    "is read-only but for what the unit names")
 
 
+def check_kernel_settings(p, lines, bad):
+    """A unit with ProtectKernelTunables=yes has a network of its own
+    (PrivateNetwork=yes), or says BindReadOnlyPaths=/sys as well."""
+    if not p.endswith(".service"):
+        return
+    asked, bound = {}, set()
+    for s, k, v in lines:
+        if s != "Service":
+            continue
+        if k in ("ProtectKernelTunables", "PrivateNetwork"):
+            asked[k] = v.lower() in ("yes", "true", "on", "1")
+        elif k == "BindReadOnlyPaths":
+            bound = bound | set(v.split()) if v else set()
+    if asked.get("ProtectKernelTunables") and not asked.get("PrivateNetwork") and "/sys" not in bound:
+        bad.append(f"{p}: ProtectKernelTunables=yes needs PrivateNetwork=yes, or BindReadOnlyPaths=/sys beside it")
+
+
 def check_refused(p, lines, bad):
     check_run_folder(p, lines, bad)
+    check_kernel_settings(p, lines, bad)
     if p.endswith(".service") and os.path.basename(p) not in NOT_HELD and not refuses_uring(lines):
         bad.append(f"{p}: SystemCallFilter= must refuse @aio (~@aio), or, where the older calls of that group "
                    f"are needed, {' '.join(sorted(URING))}, with the reason in a comment")
@@ -651,34 +678,53 @@ def only_keys(p, got, want, bad):
             bad.append(f"{p}: has no {k}=")
 
 
+def bus_file(portal_name):
+    return f"usr/share/dbus-1/services/org.freedesktop.impl.portal.desktop.{portal_name}.service"
+
+
 def portal_paths(name):
     """The bus file, the .portal file and, for rouge-portal, the settings."""
     if name not in PORTALS:
         return ()
-    paths = (f"usr/share/dbus-1/services/org.freedesktop.impl.portal.desktop.{PORTALS[name]}.service",
-             f"{PORTAL_FOLDER}/{PORTALS[name]}.portal")
+    paths = (bus_file(PORTALS[name]), f"{PORTAL_FOLDER}/{PORTALS[name]}.portal")
     return paths + (PORTAL_CONF,) if name == "rouge-portal" else paths
 
 
+def second_paths(name):
+    """The bus files of the service's second names."""
+    return (bus_file(SECOND_NAMES[name]),) if name in SECOND_NAMES else ()
+
+
+def check_bus(name, top, path, files, bad):
+    """A bus file starts one of the service's own user units, and nothing else."""
+    bus = key_file(top, path, "D-BUS Service", bad)
+    if bus is None:
+        return
+    bus_name = os.path.basename(path)[:-len(".service")]
+    only_keys(path, bus, ("Name", "Exec", "SystemdService"), bad)
+    if bus.get("Name", bus_name) != bus_name:
+        bad.append(f"{path}: Name={bus['Name']}; it must be {bus_name}, as the file is named")
+    if bus.get("Exec", "/bin/false") != "/bin/false":
+        bad.append(f"{path}: Exec={bus['Exec']}; it must be /bin/false: only the unit starts the program")
+    unit = bus.get("SystemdService")
+    if unit is not None and not (unit.endswith(".service") and own_unit(unit, name)
+                                 and "usr/lib/systemd/user/" + unit in files):
+        bad.append(f"{path}: SystemdService={unit} is not one of the service's own user units")
+
+
 def check_portal(name, top, files, bad):
-    """The files of portal_paths, read together, when any is there."""
+    """The files of portal_paths, read together, when any is there, and each
+    bus file of a second name."""
+    for path in second_paths(name):
+        if path in files:
+            check_bus(name, top, path, files, bad)
     paths = portal_paths(name)
     if not any(p in files for p in paths):
         return
     bus_path, portal_path = paths[:2]
-    bus = key_file(top, bus_path, "D-BUS Service", bad)
+    check_bus(name, top, bus_path, files, bad)
     portal = key_file(top, portal_path, "portal", bad)
     bus_name = os.path.basename(bus_path)[:-len(".service")]
-    if bus is not None:
-        only_keys(bus_path, bus, ("Name", "Exec", "SystemdService"), bad)
-        if bus.get("Name", bus_name) != bus_name:
-            bad.append(f"{bus_path}: Name={bus['Name']}; it must be {bus_name}, as the file is named")
-        if bus.get("Exec", "/bin/false") != "/bin/false":
-            bad.append(f"{bus_path}: Exec={bus['Exec']}; it must be /bin/false: only the unit starts the program")
-        unit = bus.get("SystemdService")
-        if unit is not None and not (unit.endswith(".service") and own_unit(unit, name)
-                                     and "usr/lib/systemd/user/" + unit in files):
-            bad.append(f"{bus_path}: SystemdService={unit} is not one of the service's own user units")
     if portal is not None:
         # UseIn= may be left out: it chooses nothing over our settings. flatpak-portal logs a line
         # about a file without it.
@@ -693,6 +739,8 @@ def check_portal(name, top, files, bad):
         for i in listed:
             if not PORTAL_INTERFACE.match(i):
                 bad.append(f"{portal_path}: {i} is not an interface of org.freedesktop.impl.portal")
+            elif i == NOT_YET:
+                bad.append(f"{portal_path}: {i}; not listed yet (os/tools/service-check, NOT_YET)")
             elif (i == SECRET_INTERFACE) != (name == "rouge-secrets"):
                 bad.append(f"{portal_path}: {i}; rouge-secrets answers {SECRET_INTERFACE} and nothing else, "
                            "and nobody else answers it")
@@ -1237,7 +1285,9 @@ def check_unit_sources(bad):
                 path = os.path.join(root, f)
                 if f.endswith(".service") and not os.path.islink(path):
                     rel = os.path.relpath(path, REPO)
-                    check_run_folder(rel, unit_lines(path, bad, rel), bad)
+                    lines = unit_lines(path, bad, rel)
+                    check_run_folder(rel, lines, bad)
+                    check_kernel_settings(rel, lines, bad)
 
 
 def cmd_sources():

@@ -56,6 +56,7 @@ fn round_trips_through_the_encoder() {
             Op::Edit { id: 1, edit: kit_core::protocol::FieldEdit::SelectAll },
             Op::Show { id: 1, place: kit_core::props::ScrollPlace::Top { key: "k".into(), inset: Some(8.0) } },
             Op::Show { id: 1, place: kit_core::props::ScrollPlace::Top { key: "k".into(), inset: None } },
+            Op::ClearPassword { id: 1 },
             Op::Reveal { id: 1 },
             Op::FocusFirst { id: 1, ask: 12 },
             Op::FocusPlace { id: 1, ask: 13 },
@@ -194,18 +195,21 @@ fn encodes_events_as_the_interface_reads_them() {
     assert_eq!(v(Event::Navigate { to: "back", root: None }), json!({"t": "navigate", "to": "back"}));
     let mods = kit_core::protocol::PressMods { shift: true, cmd: true, count: 1, ..Default::default() };
     assert_eq!(v(Event::Press { id: 4, mods }), json!({"t": "press", "id": 4, "shift": true, "cmd": true}));
-    assert_eq!(v(Event::Row { id: 2, key: "k".into(), action: 1, mods }), json!({"t": "row", "id": 2, "key": "k", "action": 1, "shift": true, "cmd": true}));
+    assert_eq!(v(Event::Row { id: 2, key: "k".into(), action: 1, mods, at: None }), json!({"t": "row", "id": 2, "key": "k", "action": 1, "shift": true, "cmd": true}));
     // The second press of a double press carries its count; a single press does not.
     let twice = kit_core::protocol::PressMods { count: 2, ..Default::default() };
     assert_eq!(v(Event::Press { id: 4, mods: twice }), json!({"t": "press", "id": 4, "count": 2}));
-    assert_eq!(v(Event::Row { id: 2, key: "k".into(), action: 0, mods: twice }), json!({"t": "row", "id": 2, "key": "k", "action": 0, "count": 2}));
+    assert_eq!(v(Event::Row { id: 2, key: "k".into(), action: 0, mods: twice, at: None }), json!({"t": "row", "id": 2, "key": "k", "action": 0, "count": 2}));
     assert_eq!(v(Event::DoublePress { id: 4, early: None }), json!({"t": "dpress", "id": 4}));
     let early = kit_core::protocol::PressMods { early: Some("focus"), ..Default::default() };
     assert_eq!(v(Event::Press { id: 4, mods: early }), json!({"t": "press", "id": 4, "early": "focus"}));
-    assert_eq!(v(Event::Row { id: 2, key: "k".into(), action: 0, mods: early }), json!({"t": "row", "id": 2, "key": "k", "action": 0, "early": "focus"}));
+    assert_eq!(v(Event::Row { id: 2, key: "k".into(), action: 0, mods: early, at: None }), json!({"t": "row", "id": 2, "key": "k", "action": 0, "early": "focus"}));
+    let pressed = Event::Row { id: 2, key: "k".into(), action: 1, mods: Default::default(), at: Some([12.5, 40.0]) };
+    assert_eq!(v(pressed), json!({"t": "row", "id": 2, "key": "k", "action": 1, "at": [12.5, 40.0]}));
     assert_eq!(v(Event::LongPress { id: 4, mods }), json!({"t": "longpress", "id": 4, "shift": true, "cmd": true}));
     assert_eq!(v(Event::Action { id: 4, n: 1, early: None }), json!({"t": "action", "id": 4, "n": 1}));
     assert_eq!(v(Event::Input { id: 2, v: "ab".into(), seq: 7 }), json!({"t": "input", "id": 2, "v": "ab", "seq": 7}));
+    assert_eq!(v(Event::Password { id: 2, empty: false, same: true, expired: false }), json!({"t": "password", "id": 2, "empty": false, "same": true}));
     assert_eq!(v(Event::Submit { id: 2, v: "ab".into(), seq: 7, early: None }), json!({"t": "submit", "id": 2, "v": "ab", "seq": 7}));
     assert_eq!(v(Event::Focus { id: 2, on: true }), json!({"t": "focus", "id": 2, "on": true}));
     assert_eq!(v(Event::FocusWithin { id: 2, on: false }), json!({"t": "focuswithin", "id": 2, "on": false}));
@@ -232,7 +236,8 @@ fn encodes_events_as_the_interface_reads_them() {
     assert_eq!(v(Event::QuitRequest), json!({"t": "quitrequest"}));
     assert_eq!(v(Event::SystemMenuClosed { id: 3, value: Some("copy".into()), early: None }), json!({"t": "system-menu-closed", "id": 3, "value": "copy"}));
     assert_eq!(v(Event::SystemMenuClosed { id: 3, value: None, early: None }), json!({"t": "system-menu-closed", "id": 3, "value": null}));
-    assert_eq!(v(Event::Launch { launch: kit_core::launch::Launch::Activate, ask: None }), json!({"t": "launch", "kind": "activate"}));
+    assert_eq!(v(Event::Launch { launch: kit_core::launch::Launch::Activate, ask: None, is_by_press: false }), json!({"t": "launch", "kind": "activate"}));
+    assert_eq!(v(Event::Launch { launch: kit_core::launch::Launch::Activate, ask: None, is_by_press: true }), json!({"t": "launch", "kind": "activate", "isByPress": true}));
     assert_eq!(v(Event::ActivationToken { req: 3, environment: [("A", "t".into())].into() }), json!({"t": "activationtoken", "req": 3, "environment": {"A": "t"}}));
     assert_eq!(v(Event::ActivationToken { req: 4, environment: [].into() }), json!({"t": "activationtoken", "req": 4, "environment": {}}));
     // None that is held, and nobody knows: never the same.
@@ -243,8 +248,8 @@ fn encodes_events_as_the_interface_reads_them() {
         json!({"t": "cuttext", "req": 5, "text": "a.pdf", "rect": [1.0, 2.0, 30.0, 18.0]})
     );
     assert_eq!(v(Event::CutText { req: 6, text: None, rect: None }), json!({"t": "cuttext", "req": 6}));
-    assert_eq!(v(Event::Launch { launch: kit_core::launch::Launch::Open { paths: vec!["/a".into()] }, ask: Some(3) }), json!({"t": "launch", "kind": "open", "paths": ["/a"], "ask": 3}));
-    assert_eq!(v(Event::Launch { launch: kit_core::launch::Launch::Link { uri: "one:a?b=c".into() }, ask: None }), json!({"t": "launch", "kind": "link", "uri": "one:a?b=c"}));
+    assert_eq!(v(Event::Launch { launch: kit_core::launch::Launch::Open { paths: vec!["/a".into()] }, ask: Some(3), is_by_press: false }), json!({"t": "launch", "kind": "open", "paths": ["/a"], "ask": 3}));
+    assert_eq!(v(Event::Launch { launch: kit_core::launch::Launch::Link { uri: "one:a?b=c".into() }, ask: None, is_by_press: false }), json!({"t": "launch", "kind": "link", "uri": "one:a?b=c"}));
 }
 
 #[test]

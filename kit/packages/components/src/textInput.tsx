@@ -7,6 +7,7 @@
 // 35%. A field with `onCancel` keeps Escape; without, Escape goes on to the window (a dialog's
 // Cancel, as on macOS).
 import { useState, type FC, type ReactNode } from "react";
+import type { Password } from "@rouge-kit/react";
 import { tiwi } from "@rouge-kit/style";
 import { x, type Icon as IconData } from "@rouge-kit/icons";
 import { Icon, IconContext } from "./icon.tsx";
@@ -32,7 +33,11 @@ export interface TextInputProps {
   readonly size?: ControlSize;
   readonly isInvalid?: boolean;
   readonly isDisabled?: boolean;
+  /** Dots in the place of the text, which `onChange` still gives. A password that the app does not
+   *  need itself is asked for with `PasswordInput`, which gives it to nobody. */
   readonly isSecure?: boolean;
+  /** `PasswordInput`'s: the password the field asks for. */
+  readonly password?: Password;
   /** What the field does with misspelled words, with the platform's spell checker (D216):
    *  nothing (`off`), mark them (`check`, the default), or also correct a typing slip when the
    *  correction is near certain (`correct`, for a one-line field of prose such as a subject).
@@ -212,7 +217,7 @@ function keysOf(hasCancel: boolean, hasArrows: boolean): string[] | undefined {
 }
 
 export const TextInput: FC<TextInputProps> = props => {
-  const { label, value, defaultValue, placeholder, variant, size: sizeGiven, isInvalid, isDisabled, isSecure, spelling = "check", initialSelection, shouldAutoFocus, leading, trailing: trailingGiven, isClearable, clearLabel, shouldClearOnCancel, forceState, invalidRing = "accent", testID, onChange, onSubmit, onCancel, onEmptyArrow } = props;
+  const { label, value, defaultValue, placeholder, variant, size: sizeGiven, isInvalid, isDisabled, isSecure, password, spelling = "check", initialSelection, shouldAutoFocus, leading, trailing: trailingGiven, isClearable, clearLabel, shouldClearOnCancel, forceState, invalidRing = "accent", testID, onChange, onSubmit, onCancel, onEmptyArrow } = props;
   const forced = useForced(forceState);
   const isInToolbar = useInToolbar();
   const hasMaterial = useOnMaterial() && variant === "light";
@@ -264,6 +269,7 @@ export const TextInput: FC<TextInputProps> = props => {
         }}
         disabled={isDisabled}
         secure={isSecure}
+        password={password}
         spelling={spelling}
         initialSelection={initialSelection}
         autoFocus={shouldAutoFocus}

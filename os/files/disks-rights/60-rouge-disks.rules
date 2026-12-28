@@ -1,0 +1,18 @@
+// What may be asked of udisks, and by whom (T2034). It is given here, by the
+// base, so that the service rouge-disks cannot widen it.
+//
+// The service may have a volume looked at again, open it for a person, close
+// it, eject a card or a disc, and switch a disk off: only where udisks calls
+// the drive removable. Not format, not change partitions, not unlock, not open
+// a disk inside the computer. That it is not the disk the system runs from is
+// checked by the service.
+//
+// Everybody else is refused, at once and without a question, administrators
+// included. Root is not asked: polkit lets it through before any rule is read.
+polkit.addRule(function(action, subject) {
+    if (action.id.indexOf("org.freedesktop.udisks2.") != 0) return polkit.Result.NOT_HANDLED;
+    if (subject.user == "rouge-disks" && action.lookup("drive.removable") == "true" &&
+        /^org\.freedesktop\.udisks2\.(rescan|filesystem-mount-other-user|filesystem-unmount-others|(eject-media|power-off-drive)(-other-seat)?)$/.test(action.id))
+        return polkit.Result.YES;
+    return polkit.Result.NO;
+});

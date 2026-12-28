@@ -6,6 +6,8 @@
 //                   under the id <id>.Devel, with data and cache folders of its own (node/dev-folders.mjs)
 //   kit-react build [--entry src/main.tsx] [--out dist/app.mjs] [--css src/app.css]
 //   kit-react start --app DIR ...   start the app installed in DIR (its package.json), from anywhere
+//   kit-react intl extract | check [--release] [--all] | add LANGUAGE | todo LANGUAGE [--json]
+//                   the translation files of the package in this folder (node/intl.mjs)
 //   kit-react create FOLDER --id ID --name NAME
 //                   a new app in FOLDER, copied from the template app (node/create.mjs,
 //                   docs/making-an-app.md)
@@ -17,9 +19,11 @@
 //                   the app's desktop entry, its bus service file, its user unit and its icon
 //                   (node/service-files.mjs), written under the --out folder
 //   kit-react package --framework FILE --arch x86_64|aarch64 --out DIR [--id ID]
+//                     [--helper FILE --helper-licenses DIR]
 //                   the folder this app's Flatpak is made from (node/package.mjs), built,
 //                   checked against its declaration and written in the new folder DIR; --id,
-//                   another id than the app's own, for a trial build
+//                   another id than the app's own, for a trial build; --helper, the program that
+//                   kit.helper declares, compiled for that architecture, and the folder of its licenses
 //
 //   did-not-start   run by an app's unit as it stops, never by hand (did-not-start.mjs)
 //
@@ -90,6 +94,12 @@ switch (cmd) {
     await bundle({ entry: opt("--entry", "src/main.tsx"), outfile: opt("--out", "dist/app.mjs"), css: opt("--css", "src/app.css") });
     break;
   }
+  case "intl": {
+    // In build.mjs, which the launcher leaves out: it parses the app's code.
+    const { intlCommand } = await import("./build.mjs");
+    process.exitCode = intlCommand(argv);
+    break;
+  }
   case "create": {
     const { createApp, APPS } = await import("./create.mjs");
     const { dirname } = await import("node:path");
@@ -135,11 +145,10 @@ switch (cmd) {
   }
   case "package": {
     const { packageApp } = await import("./package.mjs");
-    // Given with nothing after it, it is refused as no id, never read as "the app's own".
-    const trial = items.find((x) => x.name === "--id");
-    const trialId = trial && (trial.value ?? "");
+    // Given with nothing after it, it is refused as empty, never read as not given.
+    const given = (name) => { const it = items.find((x) => x.name === name); return it && (it.value ?? ""); };
     try {
-      const id = await packageApp({ dir: process.cwd(), out: opt("--out"), framework: opt("--framework"), arch: opt("--arch"), id: trialId });
+      const id = await packageApp({ dir: process.cwd(), out: opt("--out"), framework: opt("--framework"), arch: opt("--arch"), id: given("--id"), helper: given("--helper"), helperLicenses: given("--helper-licenses") });
       process.stdout.write(`${opt("--out")}: the package of ${id} for ${opt("--arch")}\n`);
     } catch (e) {
       process.stderr.write(`kit-react package: ${e.message}\n`);
@@ -148,6 +157,6 @@ switch (cmd) {
     break;
   }
   default:
-    process.stderr.write("usage: kit-react start|dev|build|create|shell-piece|service-files|package [options] (see the top of this file)\n");
+    process.stderr.write("usage: kit-react start|dev|build|intl|create|shell-piece|service-files|package [options] (see the top of this file)\n");
     process.exit(2);
 }

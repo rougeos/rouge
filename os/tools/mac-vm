@@ -13,7 +13,7 @@ screen (task T209; docs in os/docs/mac-vm.md).
     os/tools/mac-vm stop                        clean shutdown (power off after 90 s)
     os/tools/mac-vm status
     os/tools/mac-vm test ID [--memory MB]       an integrity.py test (G1 for G1 and G2; G7 for G7
-                                                to G10) on a copy of the disk
+                                                to G10; G27) on a copy of the disk
     os/tools/mac-vm test-graphics               the same as `test G1`
     os/tools/mac-vm test-delivery RUN_ID [--downloads DIR] [--memory MB] [--stock-platform]
                                                 DL1 to DL5, our packaged apps: the TEST image and
@@ -43,6 +43,8 @@ screen, read with `shot`), swtpm, user networking with SSH forwarded to
 127.0.0.1:MAC_VM_SSH_PORT (default 2290), and QMP and the serial console on
 Unix sockets. --window shows the screen in a QEMU window instead (for a
 person at the Mac; agents never use it).
+The machines started so have 4096 MB together, counted over all folders: a
+start that would go over it is refused and names the ones that run.
 
 The image is the TEST/dev image (task T216, os/docs/dev-image.md): `make`
 writes build/mac-vm/ssh/id_ed25519.pub (and the keys of --key FILE.pub) to
@@ -63,6 +65,7 @@ import inspect
 import json
 import mmap
 import os
+import re
 import shlex
 import shutil
 import socket
@@ -111,6 +114,7 @@ KEPT_DISKS = 3
 # The files that decide what is in such a disk, besides linux_make itself.
 RECIPE_FILES = ("os/tools/load-image", "os/tools/test-keys", "os/tools/seal-image", "os/tools/make-disk-subvol",
                 "os/tools/initramfs-check", "os/tools/oci-labels", "os/files/update/rouge_version.py",
+                "os/files/update/rouge_signer.py",
                 "os/files/bootc/initramfs-required-aarch64", "os/files/variants/*/initramfs-required")
 # The ESP file of the machine's public keys, in the shared disk: comment lines
 # that a clone's keys are written over. One file-system cluster, so that its
@@ -283,12 +287,15 @@ def remove_old_disks():
 
 def in_linux(*args, folder=None):
     """One of this program's Linux steps, as root in the OrbStack machine,
-    through the shared lock."""
+    through the shared lock. Its files' cache is held to 6 GiB: unpacking and
+    sealing an image goes through many gigabytes once, and all of the
+    machine's memory that Linux fills with them is taken from the Mac."""
     heavy = os.path.join(ROOT, "build", "locks", "heavy")
     if not os.path.exists(heavy):
         die(f"{heavy} is missing (the shared lock; AGENTS.md)")
-    subprocess.run(["orb", "-m", ORB, "-u", "root", "env", f"MAC_VM_DIR={folder or D}", heavy, "python3", os.path.realpath(__file__),
-                    *args], check=True)
+    subprocess.run(["orb", "-m", ORB, "-u", "root", "env", f"MAC_VM_DIR={folder or D}", heavy,
+                    "systemd-run", "--scope", "--quiet", "-p", "MemoryHigh=6G", "python3", os.path.realpath(__file__), *args],
+                   check=True)
 
 
 def linux_make(dl, size, run, out):
@@ -391,6 +398,24 @@ def firmware():
     return qemu
 
 
+# Machines started by hand hold no slot of the shared lock, so they are counted
+# here: the Mac is shared, and two large ones side by side fill its memory.
+TOGETHER_MB = 4096
+
+
+def other_machines():
+    """The machines of this tool that run in other folders: (folder, MB, time up)."""
+    ps = subprocess.run(["ps", "-axwwo", "etime=,command="], capture_output=True, text=True).stdout
+    found = []
+    for line in ps.splitlines():
+        up, _, command = line.strip().partition(" ")
+        if " -name rouge-mac-vm " in command and f"file={VARS}," not in command + ",":
+            where = re.search(r"unit=1,file=(\S+)/efivars\.fd", command)
+            memory = re.search(r" -m (\d+) ", command)
+            found.append((os.path.relpath(where[1], ROOT) if where else "?", int(memory[1]) if memory else 0, up))
+    return found
+
+
 def cmd_start(args):
     if running():
         die("already running (mac-vm status)")
@@ -400,6 +425,11 @@ def cmd_start(args):
     memory = args[args.index("--memory") + 1] if "--memory" in args else "4096"
     cpus = args[args.index("--cpus") + 1] if "--cpus" in args else "4"
     window = "--window" in args
+    others = other_machines()
+    if others and sum(m for _, m, _ in others) + int(memory) > TOGETHER_MB:
+        die(f"the machines of this tool may have {TOGETHER_MB} MB together, and this one wants {memory} MB beside "
+            + "; ".join(f"{where} ({mb} MB, up {up})" for where, mb, up in others)
+            + ". Wait until it is switched off, or take --memory 2048")
     with socket.socket() as s:
         if s.connect_ex(("127.0.0.1", SSH_PORT)) == 0:
             die(f"port {SSH_PORT} is taken; set MAC_VM_SSH_PORT")
@@ -636,7 +666,8 @@ def cmd_status(args):
 # with a screen and need nothing else of the CI job (a second disk, the product
 # images, Secure Boot keys). Each records the ids after it.
 MAC_TESTS = {"G1": "G1 and G2: the test clients and anvil on the screen",
-             "G7": "G7 to G10: the play set, Files, kit-system and a sandboxed caller, in a user's session"}
+             "G7": "G7 to G10: the play set, Files, kit-system and a sandboxed caller, in a user's session",
+             "G27": "G27: two people signed in at once, each with a desktop"}
 
 
 def cmd_test(args):

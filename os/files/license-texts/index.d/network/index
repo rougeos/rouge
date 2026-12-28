@@ -1,0 +1,3 @@
+# The lines of os/elements/services/network/network.bst alone, in the form of ../../index, so that
+# a line for another program does not build this one again (T1730).
+below|tracing-core|src/spin/LICENSE

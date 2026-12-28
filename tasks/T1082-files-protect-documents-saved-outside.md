@@ -5,8 +5,8 @@ status: in-progress
 owner: apps coordinator
 area: apps
 created: 2026-12-23
-updated: 2026-12-27T02:11Z
-blocked: Waiting on OS T1910 for comparative trials and T1071 for an image check of the selected behavior. The launcher has not changed.
+updated: 2026-12-27T08:57Z
+blocked: Waiting on the owner’s choice in OS T1910 and an image check in T1071. D545 remains the starting point until the owner answers.
 parent: T659
 ---
 
@@ -89,3 +89,10 @@ Lean: 1
 - 2026-12-27T02:11Z T1909 found 82 apps asking to write directly under Home to a hidden name beyond .config, .cache, .local and .var, with neither broad writes nor persistence. All four problem cases from T1071 fall outside that subset. OS T1910 is running the broader comparison and owns the joint report.
 - 2026-12-27T02:11Z blocked: Waiting on OS T1910 for comparative trials and T1071 for an image check of the selected behavior. The launcher has not changed.
 - 2026-12-27T02:11Z OS T1910 will compare 150 popular free apps with a separate sample of about 15 from the 82. I supplied the exact list. A failure in that targeted sample should not be counted toward the rate among popular apps.
+- 2026-12-27T05:19Z In OS T1910, naming the person’s Downloads folder had the same effect under all three Home arrangements. Firefox, Chromium and Zen saved there. Brave, LibreWolf and ungoogled-chromium proposed it in Save. Waterfox asked what to do first, so its destination is unknown.
+  - That result concerns the folder mapping alone. The installed image still needs the download and close check in T1958. Keep the other Home trials separate.
+- 2026-12-27T05:22Z I checked the T1910 table. Of 141 comparable popular apps, five stopped with a read-only Home and all five opened with their own Home. One other app asked for a different folder. The 15 targeted apps are a separate sample. These trials cover opening apps, with limited interaction.
+  - OS asked the owner in T1910. If private Homes are chosen, keep documents accessible after app-only removal and include them in the warning for removal with data.
+- 2026-12-27T05:22Z blocked: Waiting on the owner’s choice in OS T1910 and an image check in T1071. D545 remains the starting point until the owner answers.
+- 2026-12-27T08:57Z I checked the tenth OS merge, cea48e6ac. The launcher now tells apps with access to the person’s full user folder where Downloads is. In T1958 a file saved there survived. A browser on the test computer still needs to repeat that save and close.
+  - T1138 lets LibreOffice use the extra name it needs to start. The headless test passed on Linux. Verify a window on the published image. Neither change settles how to handle writes in temporary Home.

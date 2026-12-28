@@ -1,5 +1,5 @@
 // The desktop's own notices (T1781): the part that shows their banners, their list for the column,
-// and what the column's tile and the clock ask. Importing it starts nothing: the table is opened and
+// and what the column's tile and the clock ask. Importing it starts nothing: the tables are made and
 // the sources watched when a part first asks (start.ts).
 export { NoticeBanners } from "./noticeBanners.tsx";
 export { NoticeList } from "./noticeList.tsx";

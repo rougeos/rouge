@@ -5,8 +5,8 @@ status: in-progress
 owner: Files transfer design agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-24T11:43Z
-blocked: Waiting for the T797 design and native handoff review. Kit T820 is needed for independent windows and pop-outs. The existing close and refused launch paths still render null.
+updated: 2026-12-28T03:32Z
+blocked: Waiting for T797 review before checking the shared transfer window and last browser handoff with the live queue.
 parent: T797
 ---
 
@@ -119,3 +119,33 @@ Use the existing queue. Keep the production lifecycle and the generated T797 des
   - This was a controlled recipient. The last window, actual sign-out and desktop warning remain separate.
 - 2026-12-24T07:51Z Kit T1282 is on main. Keep the installed sign-out test with OS T859. The new work delay applies only after the previous entry has cleared. The open transfer design and the quit question are separate.
 - 2026-12-24T11:43Z T1420. Keep the transfer reader above the closing browser. The current startFiles removes the rendered tree on close. Share the same visible pop-out IDs for the group and the reason the window is open. Only an explicit close of a result should dismiss the completed rows shown there.
+- 2026-12-27T03:46Z D550 limits transfers to one shared window. With a browser, Close collapses the group into its sidebar. With no browser, keep unfinished transfers visible and disable Close. A new transfer joins the current group without restoring it.
+- 2026-12-27T03:46Z blocked: Waiting for T797 review before checking the shared transfer window and last browser handoff with the live queue.
+- 2026-12-27T20:27Z T2190 reproduced Finish waiting on a conflict that neither reader could display. After a temporary lock one more write of that result restored the action without invoking the operation again.
+  - Keep Stop able to record cancellation against the actual claim. The trial used a recording host. The installed check and T797 review remain open.
+- 2026-12-27T20:27Z T2191 covers the queue and saved state for this conflict. Review the actual controls after the window design is agreed.
+- 2026-12-27T20:35Z T2191 restored the name conflict in both readers when the lock cleared for the second save. The copy count stayed fixed until someone chose Keep Both.
+  - A persistent lock can still leave Finish waiting. The local controller check did not exercise the running window or desktop shutdown.
+- 2026-12-27T21:23Z T2191 landed in 609d4ebb6. A single delayed write now recovers a conflict after brief contention. Both Linux unit jobs passed with the landed Files sources.
+  - If both writes fail, Finish can still wait on a choice neither reader sees. Keep this case in the transfer window review after T797.
+- 2026-12-27T21:30Z T2199 confirmed that after two refused conflict writes a fresh Finish on main still cannot show the choice. A private trial saved one live conflict on an explicit Finish after unlock. Two conflicts took two Quit questions.
+  - In the window review, cover a lock outlasting Finish and two hidden conflicts together. Keep Cancel Finish and Stop reachable. The trial did not exercise real shutdown or change the queue.
+- 2026-12-27T23:50Z T2247 reproduced four cases where the conflict came back after a brief database lock, but the success or failure of its neighbor stayed unknown on reopen. One delayed save per live claim recovered both results with no extra copy.
+  - A queued third transfer can miss its initial claim during the same lock. Keep that separate from recovery of completed results.
+- 2026-12-27T23:57Z T2249 is with Kit for the joint Linux checks at 77ccc47ff. T2250 showed that opening a slot during the same lock could strand a copy before it starts. Keep recovery of a missed claim separate from saving a completed result.
+- 2026-12-27T23:59Z In the T2250 trial, permission and the exact request were checked again before starting an unstarted copy. The original queue lost 32 waiting copies from the live list under one lock. All stayed pending in the database.
+  - Review a persistent lock, unavailable media, Stop and the interaction with T2249 before adopting the change. Do not infer permission to run a transfer from a restored row.
+- 2026-12-28T00:01Z Include this T2250 case in the transfer window review. Two copies finish 17 ms apart while locked. After release the first result saves, a waiting copy starts and finishes immediately, and Finish quits before the second result saves.
+  - The second result is then uncertain even though the copy has finished. Preserve the evidence and never repeat the transfer. Decide how long Finish should wait with the window review.
+- 2026-12-28T00:22Z T2255 simulated closing a drive while the queue waited to record the start of a copy. If the database was still locked, Cancel could leave an unstarted row where a canceled answer belonged. Reopening did not run it. Include that distinction in the transfer history review.
+- 2026-12-28T00:37Z T2256 reproduced early Quit after Finish even without a third transfer. A successful copy or a failure could stay uncertain when the other transfer finished before the pending answer write. T2258 will retain the host notice while the same scheduled save finishes. The queue still cannot report a definitive result after a second refused write.
+- 2026-12-28T00:43Z T2258 at 48aeb8007 passed 87 targeted checks each on Linux arm64 and x86_64. Finish waited for both scheduled answer writes and Cancel Finish saved without quitting. A second refusal still left the outcome uncertain. Test the real desktop host during the transfer window review.
+- 2026-12-28T00:57Z T2259 keeps a waiting copy visible through one 100 ms delay if the database is locked before the claim update. Both Linux trials passed 89 checks.
+  - With the real window, check Finish and Stop while another copy is waiting. Keep a second lock visible as an unstarted request.
+- 2026-12-28T01:08Z T2249 landed in 2b427e687. The Files sources match both Linux unit jobs in 52196525433. Finish, waiting copies and individual cancellations follow separately.
+- 2026-12-28T01:18Z T2265 found that Kit protects a write in progress. A refusal returns Files to idle until the scheduled save. External session end can cancel that save even with the proposed Finish fix.
+  - Check real session exit with disposable files. After login inspect both the destination and the saved result, and confirm Files starts no transfer.
+- 2026-12-28T01:20Z The T2265 coordinator replay has now run at normal memory pressure. It reproduced the difference between Finish and external shutdown with zero restarted transfers across 20 fresh opens.
+- 2026-12-28T03:10Z T2258 and T2259 landed at 32df31c7e and 497e0468e. T2262 at a9276989f also covers cancellation during the wait. Kit run 52210602832 passed with this Files tree on both Linux architectures and macOS.
+  - Check Finish with a pending result and the last browser closing in the installed app. External shutdown still needs a separate trial.
+- 2026-12-28T03:32Z The fifteenth image adds a session end request to apps. Its desktop 45 Files queue stops at 609d4ebb6. Check Finish and external shutdown on an image that also includes T2258, T2259 and T2262.

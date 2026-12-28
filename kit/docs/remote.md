@@ -61,6 +61,11 @@ kit/tests/tools/remote run --hosted kit/t061-menu-keys -- '...'   # start and wa
 - `--x86_64` takes an x86_64 runner. Built modules for it exist only where a kit run had
   its x86_64 jobs. `--task` and `--as` say what for and who, in the run's name;
   without them the tool reads the task in the branch's name and its owner on the board.
+- `--macos` takes a Mac (arm64), for Rust that is only for macOS. There is no container on it, so the
+  command runs as the runner's own user, with the toolchain of `kit/rust-toolchain.toml` and without
+  the workspace's packages or built modules; it gets none of the runner's variables. Macs are few, and
+  `main`'s own runs need them: one job at a time, and none while a landing's run waits for one. The
+  run's name says `(macos)`, in `list` too.
 - The checkout holds one commit. For another: `git fetch -q --depth 1 origin BRANCH` in the command.
 - The output can be read once the run has ended, not before. `wait` reads the
   answer that all waits share, at most a minute old ([ci.md](ci.md)), and ends after 90 minutes.
@@ -202,7 +207,7 @@ if [ ! -e "$D/root/done" ]; then
 fi
 export PKG_CONFIG_PATH=$D/root/usr/lib64/pkgconfig:$D/root/usr/share/pkgconfig:/usr/lib64/pkgconfig:/usr/share/pkgconfig
 export LIBRARY_PATH=$D/root/usr/lib64 LD_LIBRARY_PATH=$D/root/usr/lib64
-cd "$T/desktop/compositor"   # then: cargo build --release, or its checks
+cd "$T/desktop/compositor"   # then: cargo build --release, or its checks (with `--features test-hooks`)
 ```
 
 `build/compositor-libs` is a slot's leftover like any other (below, "Limits"): it goes after
