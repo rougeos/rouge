@@ -29,7 +29,7 @@ def step(hc, renderer, target, work):
     listener.bind(path)
     listener.listen(4)
     with open(os.path.join(pieces, "desk.shell"), "w") as f:
-        f.write(f"command = {os.path.abspath(os.path.join(target, 'examples', 'probe-client'))} --connect {path}\nfeed = yes\nquestions = question\n")
+        f.write(f"command = {os.path.abspath(os.path.join(target, 'examples', 'probe-client'))} --connect {path}\nfeed = yes\narea = column\nquestions = question\n")
     comp, ctl, cenv, log = hc.start(renderer, target, rt, "wayland-switching", {
         "ROUGE_COMPOSITOR_TEST_INPUT": "1", "ROUGE_COMPOSITOR_TEST_ENGINE": program, "ROUGE_SHORTCUT_KEY_FOLDER": config,
         "XDG_DATA_HOME": os.path.join(rt, "data")}, ("--shell-folders", pieces))
@@ -99,6 +99,22 @@ def step(hc, renderer, target, work):
             f.write(b"x" * 4096)
         return hc.Probe(target, dict(cenv, PROBE_MAPS=path))
 
+    states = []
+
+    def told():
+        """What the bar was last told of the methods; "none" where its line has nothing of them."""
+        states.extend(state for state in map(json.loads, json.loads(desk("feed"))["lines"]) if "area" in state)
+        return states[-1].get("typing", "none") if states else None
+
+    def becomes(**what):
+        """Whether the bar is told that, beside the list."""
+        want = {"methods": [{"layout": "us", "name": "English (US)"}, {"typing": "korean"}], "plain": None, **what}
+        return bool(hc.wait_for(lambda: told() == want, 2, 0.01))
+
+    def chooses(**entry):
+        """The person's choice in the bar's menu."""
+        desk("feed-write " + (json.dumps({"method": entry}) + "\n").encode().hex())
+
     def in_piece(name):
         """A letter and a space typed in a field of a surface of the desktop's own, and how often the method was asked."""
         desk(f"layer {name} overlay 200 100 993366 keyboard=ondemand")
@@ -145,6 +161,7 @@ def step(hc, renderer, target, work):
                 time.sleep(0.3)  # (nothing tells that it was read: longer than between two reads)
             r = control_space() + types(HANGUL)
             now = method()
+            say(told() == "none", f"with {what} the bar is told of none: {told()}")
             say(r == as_today and not now["on"] and not now["runs"] and started() == [], f"with {what} Control-Space and the key 한/영 are the app's, and nothing runs: {r}")
 
         # A method in the list.
@@ -196,6 +213,34 @@ def step(hc, renderer, target, work):
         say(on and method()["on"] and "+57" in r, f"it switches with Control as the key for shortcuts too, and with Shift held it is the app's: {r}")
         heard()
 
+        # The item in the bar.
+        field()
+        rows = [becomes(on=1)]
+        chooses(layout="us")
+        rows.append(becomes(on=0) and not method()["on"])
+        starts = method()["starts"]
+        chooses(typing="small")  # (not in their list)
+        chooses(typing="korean")
+        rows.append(becomes(on=1) and method()["method"] == "korean" and method()["starts"] == starts)
+        control_space()
+        rows.append(becomes(on=0))
+        types(HANGUL)
+        rows.append(becomes(on=1))
+        say(rows == [True] * 5, f"the bar is told the list and which is on, and what is chosen there holds: {rows}, {told()}")
+        a("t 0 enable kind=0,8 commit")
+        rows = [becomes(on=1, plain="field")]
+        field()
+        rows.append(becomes(on=1))
+        g = hc.Probe(target, cenv)  # (of no toolkit that is known)
+        g("toplevel 300 200 aa5533")
+        rows.append(becomes(on=1, plain="app"))
+        g.close()
+        g = None
+        hc.wait_for(lambda: a("kfocus") == "kfocus main", 5)
+        field()
+        rows.append(becomes(on=1))
+        say(rows == [True] * 4, f"it is told why the keys type plain letters all the same, in a password and in an app that takes no text: {rows}, {told()}")
+
         # The desktop's own surfaces, whose program started before the list was read.
         own, question = in_piece("own"), in_piece("question")
         say(its_input == "inputs 1" and own == (["[A]", "A "], 2) and question == (["+30", "-30", "+57", "-57"], 0),
@@ -212,6 +257,7 @@ def step(hc, renderer, target, work):
         say(bool(gone) and now["on"] and not now["runs"] and len(started()) == 1, f"as another session comes to the front it is ended, and nothing runs meanwhile: {now['runs']}")
         r = heard()
         say("A" in r, f"the word was finished first: {r}")
+        chooses(layout="us")  # (behind the lock nobody chose)
         ask("test_lock", event="front")
         ready = hc.wait_for(is_ready, 5, 0.01)
         if ask("lock_state")["lock"]["stage"] != "open":
@@ -279,6 +325,7 @@ def step(hc, renderer, target, work):
         types(A)
         file_says(methods=[])
         off = hc.wait_for(lambda: not method()["runs"], 5, 0.01)
+        say(bool(hc.wait_for(lambda: told() == "none", 2, 0.01)), f"and the bar is told of none any more: {told()}")
         r = heard()
         plain = control_space()
         say(off and not method()["on"] and "A" in r and plain == ["+29", "+57", "-57", "-29"], f"with the method taken out of the list the word is finished, it is ended, and Control-Space is the app's again: {r}, {plain}")

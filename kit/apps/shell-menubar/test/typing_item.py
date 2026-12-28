@@ -1,0 +1,228 @@
+"""How the person types, in the bar (T1922; src/typingStatus.tsx), with the desktop's program as it ships
+under our compositor, and an ordinary window with a field in front (the shell part's test window). What
+makes Korean of the keys is a stand-in (desktop/compositor/test/engine-stand-in.py): a letter is shown
+as a capital until a space finishes it.
+
+- `typing-item.none`: nothing for a person with one way to type;
+- `typing-item.layout`: with Korean in their file, the letters of the account's layout;
+- `typing-item.switched`: Control-Space changes them, and what is typed goes to the method;
+- `typing-item.menu`: the menu lists both with a check on the one that is on; a press on the other
+  turns it on, and the window has the keyboard again;
+- `typing-item.felt`: a letter is on the screen as soon with the method on as without it;
+- `typing-item.gone`: nothing again once their file has it no more.
+
+KIT_COMPOSITOR, or target/compositor/rouge-compositor; without one the part prints UNJUDGED.
+
+    python3 apps/shell-menubar/test/typing_item.py   # after building the desktop's program and test/app/shell.tsx
+
+Each check prints PASS or FAIL with what it saw; the exit status is the number of failures."""
+import json, os, shutil, signal, statistics, subprocess, sys, tempfile, time
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+KIT = os.path.abspath(os.path.join(HERE, "..", "..", ".."))
+COMPONENTS_TEST = os.path.join(KIT, "packages", "components", "test")
+sys.path.insert(0, os.path.join(KIT, "tests", "lib"))
+sys.path.insert(0, COMPONENTS_TEST)
+from kitapp import CLI, NODE, RUN, App, Inspect, InspectError, find, inspect_path  # noqa: E402
+from checks import check, failures  # noqa: E402
+from compositor import COMPOSITOR, ask, wait_for  # noqa: E402
+
+PROGRAM = os.path.join(KIT, "apps", "shell")
+WINDOW = os.path.join(COMPONENTS_TEST, "app", "dist", "shell.mjs")
+STAND_IN = os.path.join(KIT, "..", "desktop", "compositor", "test", "engine-stand-in.py")
+SCREEN = (1000, 700)
+CTRL, SPACE, KEY_A, BACKSPACE = 29, 57, 30, 14
+ITEM = "menu-bar-typing"
+ROUNDS = 12
+# How much later a letter may be there with the method on: less than two frames of 60 a second.
+LATER_MS = 30
+
+
+def run(work):
+    rt, home, folder, config, beside = (os.path.join(work, d) for d in ("run", "home", "shell.d", "config", "stand-in"))
+    for d in (rt, home, folder, config, beside):
+        os.mkdir(d, 0o700)
+    program = shutil.copy(STAND_IN, os.path.join(beside, "bwrap"))
+    os.chmod(program, 0o700)
+    with open(os.path.join(beside, "how"), "w") as f:
+        json.dump({"start": "at once", "keys": "answers"}, f)  # nothing is wrong with it
+    inspect = inspect_path(os.path.join(RUN, "inspect-typing-item-bar.sock"))
+    addon = os.environ.get("KIT_ADDON") or os.path.join(KIT, "target", "addon", "kit_node_host.node")
+    helper = os.environ.get("KIT_SYSTEM_HELPER") or os.path.join(KIT, "target", "addon", "kit-system")
+    given = {"KIT_INSPECT": inspect, "KIT_ADDON": addon, "KIT_SYSTEM_HELPER": helper}
+    with open(os.path.join(folder, "shell.shell"), "w") as f:
+        # (A piece's program gets few variables of the compositor's: menu_key.py.)
+        f.write(f"command = /usr/bin/env {' '.join(f'{k}={v}' for k, v in given.items())} {NODE} {CLI} start --app {PROGRAM} --bundle {PROGRAM}/dist/app.mjs\n"
+                "order = 20\nreserves = yes\nfeed = yes\narea = com.rougeos.Shell.column\n")
+    name = "typing-item"
+    env = dict(os.environ, XDG_RUNTIME_DIR=rt, HOME=home, ROUGE_COMPOSITOR_TEST_INPUT="1", ROUGE_COMPOSITOR_TEST_ENGINE=program, ROUGE_SHORTCUT_KEY_FOLDER=config)
+    env.pop("WAYLAND_DISPLAY", None)
+    env.pop("NOTIFY_SOCKET", None)
+    log_path = os.path.join(rt, "compositor.log")
+    log = open(log_path, "w")
+    comp = subprocess.Popen([COMPOSITOR, "--headless", "--size", f"{SCREEN[0]}x{SCREEN[1]}", "--scale", "1", "--renderer", "pixman",
+                             "--socket", name, "--control", "--shell-folders", folder, "--wallpaper", "none"],
+                            cwd=KIT, env=env, stdout=log, stderr=subprocess.STDOUT)
+    ctl = os.path.join(rt, name + ".control")
+    window = None
+    try:
+        if not wait_for(lambda: os.path.exists(ctl), 15):
+            raise RuntimeError("compositor did not start")
+        bar = Inspect(inspect)
+
+        def in_bar(id):
+            try:
+                return find(bar.tree(), id)
+            except (InspectError, OSError):
+                return None
+
+        def label():
+            return (in_bar(ITEM) or {}).get("label")
+
+        def becomes(want):
+            wait_for(lambda: label() == want, 5, 0.02)
+            return label()
+
+        def key(code, state=None):
+            ask(ctl, dict({"cmd": "test_key", "code": code}, **({"state": state} if state else {})))
+
+        def control_space():
+            key(CTRL, "press")
+            key(SPACE)
+            key(CTRL, "release")
+
+        def file_says(methods):
+            path = os.path.join(config, "keyboard.json")
+            with open(path + ".new", "w") as f:
+                json.dump({"methods": methods}, f)
+            os.replace(path + ".new", path)
+
+        if not wait_for(lambda: in_bar("menu-bar-clock"), 40):
+            raise RuntimeError("the menu bar did not come")
+        time.sleep(0.5)
+        check("typing-item.none", label() is None, {"label": label()})
+        file_says([{"typing": "korean"}])
+        check("typing-item.layout", becomes("Keyboard, English (US)") == "Keyboard, English (US)", {"label": label()})
+
+        # (Its toolkit is offered text input from now on, so it starts after the list.)
+        token = ask(ctl, {"cmd": "test_token"})["token"]
+        window = App(bundle=WINDOW, size="700x400", painter="cpu", cwd=KIT,
+                     env={"XDG_RUNTIME_DIR": rt, "WAYLAND_DISPLAY": name, "XDG_ACTIVATION_TOKEN": token})
+        window.wait_first_frame(30)
+        window.wait_sockets()
+        def has_keyboard():
+            return any(w.get("focused") for w in ask(ctl, {"cmd": "windows"}).get("windows", []) if w.get("mapped"))
+
+        if not wait_for(has_keyboard, 10):
+            raise RuntimeError("the window did not come to the front")
+        window.action("sh-field", "focus")
+        time.sleep(0.3)
+
+        def typed():
+            return find(window.tree(), "sh-field").get("value") or ""
+
+        def types(want):
+            """A letter and a space, and the field's text once it is that."""
+            key(KEY_A)
+            key(SPACE)
+            wait_for(lambda: typed() == want, 5, 0.02)
+            return typed()
+
+        plain = types("a ")
+        control_space()
+        after = becomes("Keyboard, Korean")
+        wait_for(lambda: ask(ctl, {"cmd": "test_typing"})["is_ready"], 5)
+        made = types("a A ")
+        check("typing-item.switched", (plain, after, made) == ("a ", "Keyboard, Korean", "a A "), {"before": plain, "label": after, "after": made})
+
+        def click(node):
+            """A press in the middle of a node of the bar's, which is at the screen's corner."""
+            x, y, w, h = node["bounds"]
+            ask(ctl, {"cmd": "test_click", "x": x + w / 2, "y": y + h / 2})
+
+        def rows():
+            """The menu's rows, with those that have the check."""
+            menu, found = in_bar(ITEM + "-menu"), []
+
+            def walk(node):
+                if (node.get("role") or "").startswith("menuitem"):
+                    found.append((node.get("label"), "checked" in (node.get("states") or [])))
+                for child in node.get("children", []):
+                    walk(child)
+
+            walk(menu or {})
+            return found
+
+        click(in_bar(ITEM))
+        wait_for(lambda: len(rows()) == 2, 5)
+        listed = rows()
+        row = in_bar(ITEM + "-menu-0")
+        if row:
+            click(row)
+        after = becomes("Keyboard, English (US)")
+        back = wait_for(lambda: not rows() and has_keyboard(), 5)
+        plain = types("a A a ")
+        check("typing-item.menu", listed == [("English (US)", False), ("Korean", True)] and after == "Keyboard, English (US)" and bool(back) and plain == "a A a ",
+              {"rows": listed, "label": after, "the window has the keyboard": bool(back), "field": plain})
+
+        def picture():
+            return ask(ctl, {"cmd": "picture"})["png"]
+
+        def times():
+            """From a letter's key to a picture of the screen that is another, in ms: the median of some."""
+            took = []
+            # (The first is left out: until a letter is typed the caret blinks, which is another picture too.)
+            for _ in range(ROUNDS + 1):
+                time.sleep(0.1)
+                before, since = picture(), time.monotonic()
+                key(KEY_A)
+                if not wait_for(lambda: picture() != before, 2, 0):
+                    return None
+                took.append((time.monotonic() - since) * 1000)
+                time.sleep(0.05)
+                key(BACKSPACE)
+            return round(statistics.median(took[1:]), 1)
+
+        without = times()
+        control_space()
+        becomes("Keyboard, Korean")
+        time.sleep(0.3)
+        asked = ask(ctl, {"cmd": "test_typing"})["asked"]
+        with_it = times()
+        asked = ask(ctl, {"cmd": "test_typing"})["asked"] - asked
+        check("typing-item.felt", without is not None and with_it is not None and asked >= ROUNDS and with_it < without + LATER_MS, {"ms without": without, "ms with it": with_it, "asked": asked})
+
+        file_says([])
+        wait_for(lambda: label() is None, 5)
+        check("typing-item.gone", label() is None, {"label": label()})
+    except Exception as e:
+        check("typing-item.run", False, {"error": str(e)[:600], "log": open(log_path, errors="replace").read()[-1500:]})
+    finally:
+        if window:
+            window.stop()
+        comp.send_signal(signal.SIGTERM)
+        try:
+            comp.wait(10)
+        except subprocess.TimeoutExpired:
+            comp.kill()
+        log.close()
+        saved = os.path.join(KIT, "tests", "results", "typing-item")
+        os.makedirs(saved, exist_ok=True)
+        shutil.copy(log_path, os.path.join(saved, "compositor.log"))
+
+
+def main():
+    if not os.access(COMPOSITOR, os.X_OK):
+        print(f"UNJUDGED typing-item: no compositor at {COMPOSITOR}")
+        sys.exit(0)
+    work = tempfile.mkdtemp(prefix="typing-item-")
+    try:
+        run(work)
+    finally:
+        shutil.rmtree(work, ignore_errors=True)
+    print(f"\n{len(failures)} failures" + (f": {', '.join(failures)}" if failures else ""))
+    sys.exit(len(failures))
+
+
+if __name__ == "__main__":
+    main()

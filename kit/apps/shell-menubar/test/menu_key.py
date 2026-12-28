@@ -14,7 +14,8 @@ for the user manager that runs its unit:
   installed under its id, which is never the one that is run;
 - it opens the app, and brings its window in front of another, with the keyboard, chosen with the
   pointer and with the keys: one process and one window throughout. The keyboard stays there: the
-  menu's key gives it back to who had it, and must not here.
+  menu's key gives it back to who had it, and must not here;
+- where it cannot be started, the dock says that it could not open, until it is chosen again and opens.
 
 KIT_COMPOSITOR, or target/compositor/rouge-compositor; without one the part prints UNJUDGED.
 
@@ -72,7 +73,7 @@ def run(work):
         # A piece's program gets few variables of the compositor's (src/shell.rs, PASSED), so those
         # this check needs are given in its command.
         f.write(f"command = /usr/bin/env {' '.join(f'{k}={v}' for k, v in given.items())} {NODE} {CLI} start --app {PROGRAM} --bundle {PROGRAM}/dist/app.mjs\n"
-                "order = 20\nreserves = yes\nfeed = yes\nmay_lock = yes\nmenu = com.rougeos.Shell.menu-bar\nlauncher = com.rougeos.Shell.launcher\n")
+                "order = 20\nreserves = yes\nfeed = yes\napps = yes\nmay_lock = yes\nmenu = com.rougeos.Shell.menu-bar\nlauncher = com.rougeos.Shell.launcher\n")
     name = "menu-key"
     env = dict(os.environ, XDG_RUNTIME_DIR=rt, HOME=home, ROUGE_COMPOSITOR_TEST_INPUT="1")
     env.pop("WAYLAND_DISPLAY", None)
@@ -213,6 +214,30 @@ def run(work):
         settings.quit()
         wait_for(lambda: owner_pid(SETTINGS["id"]) is None and len(windows()) == 1, 10)
         comes("menu-key.settings-opens-by-the-keys", by_keys, 2)
+
+        def in_dock():
+            """What the dock says of Settings after its name."""
+            return (find(tree(), f"dock-{SETTINGS['id']}") or {}).get("description")
+
+        def ends():
+            settings.quit()
+            wait_for(lambda: owner_pid(SETTINGS["id"]) is None and len(windows()) == 1, 10)
+
+        # Nobody to start its unit.
+        ends()
+        manager.close()
+        before = in_dock()
+        by_pointer()
+        said = wait_for(lambda: in_dock() == "Settings could not open", 10, 0.02)
+        time.sleep(STILL_S)
+        check("menu-key.settings-that-does-not-start-is-said", before is None and bool(said) and in_dock() == "Settings could not open" and len(windows()) == 1,
+              {"before": before, "the dock says": in_dock(), "windows": [w["app_id"] for w in windows()], "log": open(log_path, errors="replace").read()[-600:]})
+        settings.manager = manager = Manager()
+        settings.serve()
+        comes("menu-key.settings-opens-after-that", by_pointer, 3)
+        # Its window is a program's to this compositor, which finds no unit here: the dock has no place for it.
+        shown = find(tree(), "dock") is not None
+        check("menu-key.and-the-dock-no-longer-says-it", shown and in_dock() is None, {"the dock is there": shown, "it says": in_dock()})
     except Exception as e:
         check("menu-key.run", False, {"error": str(e)[:600], "log": open(log_path, errors="replace").read()[-1500:]})
     finally:

@@ -174,8 +174,15 @@ A `Menu`, a `MenuBar` or a `ContextMenu` in a `<ShellSurface>` is written as in 
   was active stays active, and has the keyboard again once the menu closes.
 - **A press anywhere else closes it**, and does nothing more: not in a window, on the desktop, on the
   bar or on another surface of the program. A press on the open menu's own title closes it too.
+- **What was chosen may open a `Popover`** out of the same surface, which has the keyboard as the menu
+  had (T2389): the password's question of the Wi-Fi item. It is opened at the choice itself. One that
+  waits more than a second, for an answer from a service for example, or a second one for the same press,
+  is refused by the compositor and is told to close at once (desktop/compositor/README.md, "What follows
+  it").
 - **A `MenuBar` moves from title to title** while a menu is open, by the pointer over another title and
-  by Left and Right, as in a window.
+  by Left and Right, as in a window. After Left or Right with the pointer off the bar, the pointer opens
+  another title's menu only once something was pressed again: the compositor takes such a menu for what
+  was chosen (T2389).
 - **It goes with its surface**: when the surface is removed, made again or closed by the display
   server with a menu open, the menu closes first and the keyboard goes back to the window.
 - **A screen reader reads it** (T535): its items, the row the arrows are on, and it can press one. In the
@@ -356,7 +363,8 @@ const { states, focused, ask, dismiss, end } = useAppStates();
 ```
 
 - **`states`**: a row for each app and each program by itself, with how it is: `"open"`, `"opening"`,
-  `"takingLong"`, `"notAnswering"`, `"quitUnexpectedly"` or `"couldNotOpen"`. What each means is in
+  `"takingLong"`, `"notAnswering"`, `"quitUnexpectedly"`, `"couldNotOpen"`, or why it could not:
+  `"couldNotAsk"` and `"changedMeanwhile"`. What each means is in
   [proposals/app-states.md](proposals/app-states.md).
 - **`focused`**: the row whose window has the keyboard.
 - **`ask(row)`** at a press on its icon or its menu, and **`ask()`** once a second while a list of the
@@ -420,15 +428,18 @@ desktop/compositor/README.md, "The dock's windows"). The piece declares `dockSur
 surface that shows them; its piece file then says `dock = <the app's id>.<name>`.
 
 - `watchWindows` gives them all, on every desktop, the one used last first: `{window, app, title,
-  isInFront}`. `app` is an app's id, or a number for a program that is no app, as in "How each app is".
-  Dialogs are not in it.
-- `bringWindow(window)` for a press on this program. Each press is good for one window. Nothing comes while
-  the screen is locked.
+  isInFront, isMinimized}`. `app` is an app's id, or a number for a program that is no app, as in "How each
+  app is". Dialogs are not in it.
+- `bringWindow(window)` for a press on this program, for a minimized one too. Each press is good for one
+  window. Nothing comes while the screen is locked.
+- A window can be minimized only while the piece's `dockSurface` is on the screen: a dock that goes gives
+  back what is in it.
 - **A title is private.** Show it, and write it into no log and no file. The compositor and
   `@rouge-kit/shell-feed` do the same.
 - With the feed gone there are none, and a press on an app starts it, as before.
 
-The dock reads them by its own hook, `useDockWindows` (apps/shell-dock).
+The dock reads them by its own hook, `useDockWindows` (apps/shell-dock), and shows the minimized ones after
+the apps, each by its app's icon.
 
 ## The desktops' row
 
@@ -437,6 +448,15 @@ that declares `areaSurface` (below) is told of those of the bar's screen in its 
 `"desktops":{"all":[1,3],"inSight":3}`, from left to right, each by a number that is never used again. It
 says `{"desktop":3}` to go to one, at the person's press. The menu bar shows a dot for each while there are
 several (`useDesktops`, apps/shell-menubar).
+
+## How the person types
+
+For a person with a typing method (T1922, desktop/compositor/docs/proposals/input-methods.md) the same state
+line has `"typing":{"methods":[{"layout":"us","name":"English (US)"},{"typing":"korean"}],"on":1,"plain":null}`:
+the account's own layout, then their list, and which is on. The piece says `{"method":{"typing":"korean"}}` or
+`{"method":{"layout":"us"}}` for the one chosen in its menu. The menu bar's item shows it (`useTyping`,
+apps/shell-menubar), dimmed while `plain` says that the keys type plain letters all the same: `"app"`, the one
+in front takes no text, or `"field"`, which may want a password. Everyone else's line has no `typing`.
 
 ## The desktop's edge and the column
 
@@ -475,11 +495,12 @@ to the person what an app may do, at the app's first start (T1734): `apps/shell-
   the system's settings and external drives; the dialog does not say so, to keep the row one line.
 - A piece's press that must not be one from before what it shows asks `inputBegan()` of
   `@rouge-kit/react/platform` (not among what an app imports): when the pointer or the key went down,
-  and whether it is a held key that came again. The time is when the program read it, as Linux's
-  window events carry none here. So the system's question asks the compositor before it does anything with
-  a press (`answered`, and `judged` in the feed): it counts only if it began half a second or more after
-  the question's surface was put up or uncovered, by the compositor's own clock. A press it never saw
-  (assistive technology's, which does not go through it) does not count.
+  and whether it is a held key that came again; nothing for a press that no device made. The time is when
+  the program read it, as Linux's window events carry none here. So the system's question asks the
+  compositor before it does anything with a press (`answered`, and `judged` in the feed): it counts only
+  if it began half a second or more after the question's surface was put up or uncovered, by the
+  compositor's own clock. A press it never saw (assistive technology's, which does not go through it) does
+  not count.
 - In an image whose Flatpak ceiling has no `ask` line nothing is connected and there is no surface.
 - The compositor takes no touch input yet. When it does, a touch on the question's surface has to be told
   where a press is (`question_pressed`, desktop/compositor/src/questions.rs), or a yes by touch is refused.

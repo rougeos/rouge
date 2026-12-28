@@ -176,6 +176,15 @@ class Desktop:
     def picture(self):
         return png_rows(ask(self.ctl, {"cmd": "picture"})["png"])
 
+    def first_picture(self):
+        """The key, and the first frame with the panel in it: its picture, and which of the panel's frames
+        it is (1, unless this script was held up). A picture right after the key may be the frame before
+        the panel, where one was under way as the key came (T2396)."""
+        self.chord()
+        answer = {}
+        wait_for(lambda: answer.update(ask(self.ctl, {"cmd": "picture"})) or answer["launcher_frames"], 5, 0)
+        return png_rows(answer["png"]), answer["launcher_frames"]
+
     def tree(self):
         try:
             return self.app.tree()
@@ -260,13 +269,12 @@ def first_pictures(d, scale=1.0):
     it on: whether the plate has the material, so neither that color nor the desktop's, and how far that
     picture is, at the most, from the one a moment later, under the field, whose caret blinks."""
     blurred(d, False)
-    d.chord()
-    opaque, whole = plate_edges(d.picture(), scale)
+    picture, opaque_frame = d.first_picture()
+    opaque, whole = plate_edges(picture, scale)
     d.chord()
     blurred(d, True)
     bare = plate_edges(d.picture(), scale)[0]
-    d.chord()
-    first = d.picture()
+    first, frame = d.first_picture()
     time.sleep(0.4)
     later = d.picture()
     d.chord()
@@ -275,7 +283,7 @@ def first_pictures(d, scale=1.0):
     left, top = SCREEN[0] / 2 - PLATE[0] * scale / 2, SCREEN[1] / 2 - PLATE[1] * scale / 2
     points = [(round(left + x * scale), round(top + y * scale)) for x in range(8, PLATE[0] - 4, 16) for y in range(70, PLATE[1] - 4, 16)]
     off = max(abs(a - b) for p in points for a, b in zip(pixel(first, *p), pixel(later, *p)))
-    return whole, not near(color, opaque) and not near(color, bare), {"opaque": opaque, "color": color, "desktop": bare, "from_the_later_one": off}
+    return whole, not near(color, opaque) and not near(color, bare), {"opaque": opaque, "color": color, "desktop": bare, "from_the_later_one": off, "frames": [opaque_frame, frame]}
 
 
 def as_it_ships():
