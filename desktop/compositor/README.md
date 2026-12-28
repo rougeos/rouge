@@ -2010,6 +2010,14 @@ What a client can and cannot do today:
   [docs/proposals/input-methods.md](docs/proposals/input-methods.md)), for typing Chinese and Korean and for
   the emoji picker: `zwp_text_input_v3` version 2, our own handling and not Smithay's. No app is offered it
   yet, only the check's clients (`ROUGE_COMPOSITOR_TEST_TEXT_INPUT=1`; step `text_input`).
+- **The keys while a typing method is on** (T1922, `src/typing.rs`; the same page, sections 4, 6 and 9).
+  There is no method yet but the check's own small one (`src/small_method.rs`, `test_typing`; step `typing`).
+  - It is asked about a key only in a field that is no password's. Keys and buttons that come while a question
+    is open wait behind it.
+  - A character that it does not take goes to the app as text, and any other key as a key.
+  - The compositor finishes the word itself, as it is shown: before a shortcut, a press of a button, another
+    window and the lock, and after 250 ms with no answer. After 2 s the method is started again, and after
+    three ends in a minute it stays off.
 - **A window that is opened again is where it was** (T423, `src/sessions.rs`, `src/places.rs`, `src/record.rs`;
   [the design](../../kit/docs/proposals/restoring-apps.md), step 1). An app names its windows with
   `xdg-session-management` v1, every app, and restores one by its name before its first commit.
