@@ -118,6 +118,10 @@ answer (see [What the checks cover](#what-the-checks-cover)).
 
 69. A window's loading state (`isLoading`) draws the window's frame and what is known (a title, a sidebar, a placeholder), never an empty window. [app-structure](app-structure.md#when-the-window-is-first-shown)
 
+## Files a person keeps
+
+70. A file is saved as a new file beside it, synced, then renamed over the old one, so that a save that fails leaves the old one as it was. Never by GLib's `g_file_replace` or `g_file_replace_contents`: on a full disk they can leave the file empty (T2479). `g_file_set_contents` keeps the old one.
+
 ## What the checks cover
 
 - `packages/components/test/component-structure.test.mjs` (`component-structure.mjs` states each
