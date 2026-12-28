@@ -1987,9 +1987,11 @@ impl Comp {
             self.switcher_cancel();
             self.step_desktop(self.pointer_screen(), way);
         }
-        if is_lock {
-            // (Refused, it says so in the log.)
-            let _ = self.lock_order("the key");
+        // Where nothing could open it again it is not locked, and the log says so. The key leads to
+        // the desktop all the same: a picture of a locked screen, which an app can draw over the
+        // whole screen, never stands after it.
+        if is_lock && self.lock_order("the key").is_err() {
+            self.take_out();
         }
         // Last of all: the library has told of the modifiers by now.
         self.translate_sync();
