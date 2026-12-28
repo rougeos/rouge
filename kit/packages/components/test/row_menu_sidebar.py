@@ -248,7 +248,7 @@ def scrolled(a):
     click(a, "sb-m8")
     a.inspect.call("scroll", id="sb-list", y=0)
     a.inspect.idle(5)
-    away = not in_view(a, "sb-list", "sb-m8")[0]
+    away = bool(wait_for(lambda: not in_view(a, "sb-list", "sb-m8")[0]))
     key("shift+F10")
     seen, menu = opened(a), bounds(a, MENU)
     dismiss(a)
