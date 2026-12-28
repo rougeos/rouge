@@ -231,14 +231,6 @@ def switched_on():
         check("questions.a-press-at-once-does-nothing", came and shown and early - at_shown < 0.4 and not q.service.of("Answer", "1") and q.surface() is not None,
               {"came": came, "shown": shown, "ms_after_shown": round((early - at_shown) * 1000), "calls": [c[:2] for c in q.service.calls]})
         check("questions.in-the-middle-of-the-screen", *middle)
-        # The card gives its first control the focus, with the keyboard or without; a Tab moves it on only if
-        # the surface has the keyboard.
-        stops = ("question-files-switch", "question-notifications-switch", "question-close", "question-answer")
-        at = lambda: next((s for s in stops if "focused" in q.states(s)), None)
-        first = wait_for(at, 3)
-        q.d.key(TAB)
-        reached = wait_for(lambda: at() not in (None, first), 3)
-        check("questions.asked-takes-the-keyboard", bool(first) and bool(reached), {"first": first, "after a Tab": at(), "focused": q.focused()})
         q.press("question-notifications-switch")
         on = bool(wait_for(lambda: "checked" in q.states("question-notifications-switch"), 3))
         q.press("question-answer")
@@ -285,6 +277,14 @@ def switched_on():
         time.sleep(0.5)
         check("questions.return-is-no-answer-with-a-risk", came and shown and not q.service.of("Answer", "3") and q.surface() is not None,
               {"came": came, "calls": [c[:2] for c in q.service.calls]})
+        # Nothing was pressed on this card yet, which would give it the keyboard. It gives its first control
+        # the focus, with the keyboard or without: a Tab moves that on only if the surface has the keyboard.
+        stops = ("question-files-switch", "question-notifications-switch", "question-close", "question-answer")
+        at = lambda: next((s for s in stops if "focused" in q.states(s)), None)
+        first = wait_for(at, 3)
+        q.d.key(TAB)
+        reached = wait_for(lambda: at() not in (None, first), 3)
+        check("questions.asked-takes-the-keyboard", bool(first) and bool(reached), {"first": first, "after a Tab": at()})
         q.d.key(ESC)
         check("questions.escape-closes", q.goes() and len(q.service.of("Close", "3")) == 1 and not q.service.of("Answer", "3"), {"calls": [c[:2] for c in q.service.calls]})
 
