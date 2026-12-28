@@ -1,11 +1,11 @@
 ---
 id: T2365
 title: Checks: the macOS 27 comparison no longer holds up the next run on main
-status: in-progress
+status: done
 owner: t2365-mac27
 area: kit
 created: 2026-12-28
-updated: 2026-12-28T12:47Z
+updated: 2026-12-28T14:28Z
 ---
 
 ## Goal
@@ -31,3 +31,9 @@ Asked for by the lead coordinator, 2026-12-28.
 - 2026-12-28T12:21Z Trials done, head 7925e24af, ready for the coordinator. Run 52282942206: same check lines as main on 15 and 27. Run 52289291705 (fault in first-content): later checks still ran. Runs 52289280219 and 52293747710: kit-macos-27 judged a run's module, and said 'not checked' with no artifact. The workflow_run trigger itself can only be seen after landing.
 - 2026-12-28T12:46Z Handed over: kit/t2365-mac27 at 7925e24af, pushed. Left: land it, then look at main's first kit-macos-27 run. Notes in build/kc/handoff/t2365-mac27.md.
 - 2026-12-28T12:47Z On main: 5014789ea. Still to be seen at main's next kit run: a kit-macos-27 run starts by itself, ci status main names it, and the run after does not wait for it.
+- 2026-12-28T14:28Z done
+
+## Result
+
+On main (5014789ea) and seen working: after each kit run of main, a workflow of its own checks macOS 27 and names the run it judged. It followed the 57th, the 58th and the 59th build's runs; the last two passed.
+Main's next kit run had begun its jobs while those checks were still going.

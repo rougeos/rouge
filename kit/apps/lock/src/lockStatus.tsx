@@ -4,7 +4,7 @@ import type { FC } from "react";
 import { batteryLevel, keyboard, network, wifi, wifiHigh, wifiLow, wifiOff, wifiZero, type Icon } from "@rouge-kit/icons";
 import { t, type Text } from "@rouge-kit/intl";
 import { LockBar, type LockBarItem } from "@rouge-kit/lock-look";
-import type { BatteryCharge } from "@rouge-kit/system/battery";
+import type { BatteryCharge } from "./useBattery.ts";
 import { useNetwork, type Connection } from "./useNetwork.ts";
 
 //
@@ -15,8 +15,8 @@ const BARS: Record<1 | 2 | 3, Icon> = { 1: wifiLow, 2: wifiHigh, 3: wifi };
 
 function batteryItem({ level, state }: BatteryCharge): LockBarItem {
   const label = state === "charging" ? t`Battery ${level}%, charging`
-    : state === "discharging" ? t`Battery ${level}%`
-    : t`Battery ${level}%, on power`;
+    : state === "full" || state === "notCharging" ? t`Battery ${level}%, on power`
+    : t`Battery ${level}%`;
 
   return { kind: "status", testID: "lock-battery", icon: batteryLevel(level, state === "charging"), label, text: t`${level}%` };
 }

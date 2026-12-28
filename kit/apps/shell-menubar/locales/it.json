@@ -90,26 +90,106 @@
     "7rM91dac": {
       "source": "Battery {$level}%, charging",
       "where": [
-        "src/batteryStatus.tsx:22"
+        "src/batteryStatus.tsx:40"
       ],
       "state": "draft",
       "translation": "Batteria {$level}%, in carica"
     },
+    "P9EkMFNh": {
+      "source": "Battery {$level}%, on power",
+      "where": [
+        "src/batteryStatus.tsx:41"
+      ],
+      "state": "draft",
+      "translation": "Batteria {$level}%, collegata"
+    },
     "3p1k0obZ": {
       "source": "Battery {$level}%",
       "where": [
-        "src/batteryStatus.tsx:23"
+        "src/batteryStatus.tsx:42"
       ],
       "state": "draft",
       "translation": "Batteria {$level}%"
     },
-    "P9EkMFNh": {
-      "source": "Battery {$level}%, on power",
+    "pfGRYaXn": {
+      "source": "Power Source: Battery",
       "where": [
-        "src/batteryStatus.tsx:24"
+        "src/batteryStatus.tsx:44"
       ],
       "state": "draft",
-      "translation": "Batteria {$level}%, collegata"
+      "translation": "Alimentazione: batteria"
+    },
+    "Spij5Vw6": {
+      "source": "Power Source: Power Adapter",
+      "where": [
+        "src/batteryStatus.tsx:45"
+      ],
+      "state": "draft",
+      "translation": "Alimentazione: alimentatore"
+    },
+    "pjEZdPTi": {
+      "source": "Fully Charged",
+      "where": [
+        "src/batteryStatus.tsx:48"
+      ],
+      "state": "draft",
+      "translation": "Completamente carica"
+    },
+    "hmd-FsKT": {
+      "source": "Not Charging",
+      "where": [
+        "src/batteryStatus.tsx:49"
+      ],
+      "state": "draft",
+      "translation": "Non in carica"
+    },
+    "wAO8Ad6z": {
+      "source": "Charging",
+      "where": [
+        "src/batteryStatus.tsx:50"
+      ],
+      "state": "draft",
+      "translation": "In carica"
+    },
+    "GK4QWmNm": {
+      "source": "{$time} Until Full",
+      "where": [
+        "src/batteryStatus.tsx:50"
+      ],
+      "state": "draft",
+      "translation": "Carica completa tra {$time}"
+    },
+    "6molEG6e": {
+      "source": "About {$time} Left",
+      "where": [
+        "src/batteryStatus.tsx:51"
+      ],
+      "state": "draft",
+      "translation": "Circa {$time} rimanenti"
+    },
+    "r5XYtYC8": {
+      "source": "Battery",
+      "where": [
+        "src/batteryStatus.tsx:53"
+      ],
+      "state": "draft",
+      "translation": "Batteria"
+    },
+    "h98u9N0x": {
+      "source": "{$level}%",
+      "where": [
+        "src/batteryStatus.tsx:53"
+      ],
+      "state": "draft",
+      "translation": "{$level}%"
+    },
+    "kzPIz8ow": {
+      "source": "Battery Settings…",
+      "where": [
+        "src/batteryStatus.tsx:56"
+      ],
+      "state": "draft",
+      "translation": "Impostazioni batteria…"
     },
     "7bkZieFi": {
       "source": "Bluetooth",
@@ -756,6 +836,38 @@
       ],
       "state": "draft",
       "translation": "Annulla"
+    },
+    "JpSLga79": {
+      "source": "Sound, no output",
+      "where": [
+        "src/soundStatus.tsx:33"
+      ],
+      "state": "draft",
+      "translation": "Audio, nessuna uscita"
+    },
+    "UP0wnvqA": {
+      "source": "Sound, muted",
+      "where": [
+        "src/soundStatus.tsx:33"
+      ],
+      "state": "draft",
+      "translation": "Audio, muto"
+    },
+    "fx5vX_gZ": {
+      "source": "Sound",
+      "where": [
+        "src/soundStatus.tsx:33"
+      ],
+      "state": "draft",
+      "translation": "Audio"
+    },
+    "yeZ7ugvo": {
+      "source": "Volume {$percent}%",
+      "where": [
+        "src/soundStatus.tsx:33"
+      ],
+      "state": "draft",
+      "translation": "Volume {$percent}%"
     },
     "RF3zJcpf": {
       "source": "About This Computer",

@@ -43,10 +43,16 @@ test("the player shown, read as the helper writes it, and a press on it", () => 
 
 test("how each start of an app goes and ended, read as the helper writes it, and the word that ends one", () => {
   const json = {
-    runs: [{ id: "org.example.Photos", start: "a1", state: "running", isSandboxed: true }],
+    runs: [
+      { id: "org.example.Photos", start: "a1", state: "running", unit: "app-flatpak-org.example.Photos-77.scope", isSandboxed: true },
+      // The desktop's own unit of the same launch, and one whose name is not told.
+      { id: "org.example.Photos", start: "a2", state: "running", unit: "app-org.example.Photos@77.service", isSandboxed: false },
+      { id: "org.example.Notes", start: "a3", state: "running", isSandboxed: false },
+    ],
     ends: [{ id: "org.example.Notes", start: "b2", how: "fault", status: 11 }, { id: "org.example.Office", start: "c3", how: "exited", status: 0 }],
   };
-  assert.deepEqual(apps.runs.read(json, 0), json);
+  // (`isSandboxed` is no word of the helper's: it goes by the unit's name.)
+  assert.deepEqual(apps.runs.read({ ...json, runs: json.runs.map((run) => ({ ...run, isSandboxed: !run.isSandboxed })) }, 0), json);
   assert.deepEqual(apps.runs.read({ runs: [null, 3, { id: "a", start: "b", state: "sideways" }, { id: 3, start: "b", state: "running" }], ends: [null, { id: "a", start: "b" }] }, 0),
     { runs: [], ends: [] });
   assert.deepEqual(apps.runs.read(null, 0), { runs: [], ends: [] });
@@ -114,6 +120,17 @@ test("the apps installed, by their ids, whatever the id", () => {
   }
   for (const json of [null, undefined, 7, {}, { apps: null }, { apps: "x" }]) assert.equal(read(json).names.size, 0);
   assert.deepEqual([{}, { isWhole: false }, { isWhole: 1 }, { isWhole: true }].map((json) => read(json).isWhole), [false, false, false, true]);
+});
+
+test("the sound devices, read as the helper writes them, and a choice", () => {
+  const speakers = { id: 29, name: "Speakers", isDefault: true };
+  assert.deepEqual(sound.devices.read({ outputs: [speakers, { id: 30, name: null, isDefault: "yes" }, { name: "no id" }, null], inputs: 7 }, 0), {
+    outputs: [speakers, { id: 30, name: undefined, isDefault: false }],
+    inputs: [],
+  });
+  assert.deepEqual(sound.devices.read(null, 0), { outputs: [], inputs: [] });
+  assert.deepEqual(sound.devices.write({ output: 30 }), { output: 30 });
+  assert.deepEqual(sound.devices.write({ input: 61 }), { input: 61 });
 });
 
 test("a source read in the app's own process shares its family with no other", () => {

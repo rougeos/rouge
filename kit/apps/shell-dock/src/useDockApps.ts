@@ -9,8 +9,9 @@ import { useAppStates } from "@rouge-kit/shell-app-states";
 import { openLauncher } from "@rouge-kit/shell-feed";
 import { noteStart } from "@rouge-kit/shell-launcher/starts";
 import { apps as installedApps, useSystemValue } from "@rouge-kit/system";
-import { dockRow, type DockApp } from "./dockRow.ts";
+import { dockRow, minimizedWindows, type DockApp, type DockWindow } from "./dockRow.ts";
 import { useDockSettings } from "./useDockSettings.ts";
+import { useDockWindows } from "./useDockWindows.ts";
 
 //
 // Types.
@@ -19,11 +20,16 @@ import { useDockSettings } from "./useDockSettings.ts";
 export interface DockAppsController {
   /** In their order. Undefined until the installed apps are known. */
   readonly apps: readonly DockApp[] | undefined;
+  readonly minimized: readonly DockWindow[];
   readonly onLauncher: () => void;
   readonly onPress: (app: DockApp) => void;
   /** Its menu opens: it is asked whether it answers. */
   readonly onAsk: (app: DockApp) => void;
+  /** A window comes forward, by its number. */
+  readonly onBring: (window: number) => void;
   readonly onKeep: (app: DockApp, isKept: boolean) => void;
+  /** Takes away the mark of one that ended. */
+  readonly onDismiss: (app: DockApp) => void;
   /** What the app had not saved is lost: the person's own word alone. */
   readonly onForceQuit: (app: DockApp) => void;
 }
@@ -43,7 +49,8 @@ const PATIENCE_MS = 1000;
 export const useDockApps = controller(function useDockApps(): DockAppsController {
   const { kept, onKeep } = useDockSettings();
   const installed = useSystemValue(installedApps.names);
-  const { states, focused, ask, end } = useAppStates();
+  const { states, focused, ask, dismiss, end } = useAppStates();
+  const { windows, onBring } = useDockWindows();
   const [hasWaited, setHasWaited] = useState(false);
 
   useEffect(() => {
@@ -52,7 +59,9 @@ export const useDockApps = controller(function useDockApps(): DockAppsController
   }, []);
 
   const names = installed.kind === "value" && (installed.value.isWhole || hasWaited) ? installed.value : undefined;
-  const apps = useMemo(() => names && dockRow(kept, names, states, focused), [kept, names, states, focused]);
+  const apps = useMemo(() => names && dockRow(kept, names, states, focused, windows), [kept, names, states, focused, windows]);
+
+  const minimized = useMemo(() => (names ? minimizedWindows(names, windows) : []), [names, windows]);
 
   const onAsk = ({ state }: DockApp) => {
     if (state !== undefined) {
@@ -74,25 +83,48 @@ export const useDockApps = controller(function useDockApps(): DockAppsController
     );
   };
 
+  /** Its window used last, whoever made the app; a minimized one if it has no other. False: none is
+   *  told of. */
+  const bring = ({ windows }: DockApp) => {
+    const last = windows.find(({ isMinimized }) => !isMinimized) ?? windows[0];
+    if (last !== undefined) {
+      onBring(last.window);
+    }
+    return last !== undefined;
+  };
+
   return {
     apps,
+    minimized,
     onLauncher: openLauncher,
     onPress: app => {
       switch (app.condition) {
         case "closed":
+        case "ended":
+        case "unopened":
+        case "unasked":
+        case "changed":
           return start(app);
         case "running":
           onAsk(app);
-          return app.isInFront ? undefined : start(app);
+          // (One with no window opens one, as it is started.)
+          return app.isInFront || bring(app) ? undefined : start(app);
         case "starting":
           return undefined;
         case "late":
         case "stuck":
-          return onAsk(app);
+          onAsk(app);
+          bring(app);
       }
     },
     onAsk,
+    onBring,
     onKeep: ({ id }, isKept) => onKeep(id, isKept),
+    onDismiss: ({ state }) => {
+      if (state !== undefined) {
+        dismiss(state);
+      }
+    },
     onForceQuit: ({ state }) => {
       if (state !== undefined) {
         void end(state).then(isOver => {

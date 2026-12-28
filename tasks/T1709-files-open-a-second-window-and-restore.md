@@ -5,8 +5,8 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-26
-updated: 2026-12-28T12:23Z
-blocked: Waiting for the installed desktop check on joint image 18. OS will send observations and pictures for T1709, T1490 and T1706. T2369 covers the desktop menu separately.
+updated: 2026-12-28T16:57Z
+blocked: OS now plans to install image 19, which includes 18. Check New Window from the launcher and restore both windows with T1490 and T1706. T2369 covers the desktop menu separately.
 parent: T1490
 preview: canvas kit/t1709-new-window: Apps/Files/New Window
 ---
@@ -120,3 +120,17 @@ Keep ordinary activation and folder Open distinct from New Window. T1684 covers 
 - 2026-12-28T11:57Z OS confirmed the eighteenth joint image will include this change. The seventeenth stays at 58f22078d. OS will send the image version, observations and pictures from the installed launcher, both close orders and the two-window sign-in.
 - 2026-12-28T11:57Z blocked: Waiting for the installed desktop check on joint image 18. OS will send observations and pictures for T1709, T1490 and T1706. T2369 covers the desktop menu separately.
 - 2026-12-28T12:23Z Main run 52289559139 completed successfully on b34265fc0. Both unit jobs passed. The separate Apps jobs are branch-only and skipped on main. The installed launcher check on image 18 remains open.
+- 2026-12-28T12:53Z Check the Files revision inside the image before the installed trial. At 97f3b83f1 the base/joint-18 branch still pins Files to 58f22078d, which lacks both New Folder and Rename (098fe6376) and New Window (b34265fc0).
+  - OS moved desktop 55 to image 17. Verify both changes in the published image before checking Home and restoring the two windows from the launcher. Image 18 is the planned target.
+- 2026-12-28T13:33Z The image 18 branch at b30f720cf now pins Files to 4c377e2b6. I checked both New Folder and Rename (098fe6376) and New Window (b34265fc0) are ancestors. The installed image still needs verification.
+- 2026-12-28T14:45Z Checked the Files revision in each image recipe. Image 17 at 58f22078d lacks New Window and New Folder and Rename. T2385 now uses 658bf0896 for image 18 and image 19 uses 00733f960. Both include b34265fc0 and 098fe6376.
+  - OS confirmed the launcher and restore checks for image 18. Still need the installed version, both close orders, and the folder, selection and measured bounds of both windows after sign-in for T1490 and T1706.
+- 2026-12-28T14:52Z Compared main 52289559139 at b34265fc0 with branch 52288476355 at fcd9d3078. Main finished successfully on that commit. Its behaviour-1 jobs ran files-home even though the separate Apps jobs were skipped.
+  - On arm64 and x86_64 all four results agree. Files passed 815 unit tests with the same one skip for a missing helper. All 95 desktop checks passed, including 10 restore checks. The type checks passed.
+  - The 980 × 600 windows at (10, 20) and (20, 82) kept their order, focus and selections after restart. Work had first selected and Home had Work selected. Closing the front window left the first selection intact.
+  - Compared the four Home screenshots per architecture and their accessibility trees. Only the Modified times changed. They show New Folder, extension confirmation, a conflicting name and the renamed item. The two-window evidence is in the compositor checks. The installed launcher and sign-in checks remain open with T1490 and T1706.
+- 2026-12-28T14:52Z The one skipped unit case tests the missing thumbnail helper fallback on macOS only. Its platform guard skips Linux explicitly. Both close orders ran and passed on both Linux architectures.
+- 2026-12-28T15:27Z OS confirmed that the test PC is on image 17. The next planned installation is image 19, which includes image 18. Check the installed version before trying New Window, both close orders and the sign-in restore with T1490 and T1706.
+- 2026-12-28T15:32Z blocked: OS now plans to install image 19, which includes 18. Check New Window from the launcher and restore both windows with T1490 and T1706. T2369 covers the desktop menu separately.
+- 2026-12-28T16:57Z The image 19 virtual machine in 52330790450 reopened Files in front of the other app after sign-in. Typing Files in the launcher also brought its window forward.
+  - This was one window. Check independent folders, both close orders and two restored windows on Station01. The revised image at ad9aa997d5 keeps the same Files sources.

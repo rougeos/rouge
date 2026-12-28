@@ -15,7 +15,7 @@
 import type { Password } from "@rouge-kit/react";
 import { passwordCalls, type PasswordCalls } from "@rouge-kit/react/password-call";
 import { ownList, type AccountKeyboard } from "./accountsList.ts";
-import { callService, type CallOptions, type ServiceMethod, type ServiceResult, type ServiceSocket } from "./serviceCall.ts";
+import { callService, callServiceHolding, type CallOptions, type ServiceMethod, type ServiceResult, type ServiceSocket } from "./serviceCall.ts";
 import { countOf, fieldsOf, textOf } from "./serviceRead.ts";
 
 /** Why nothing was done. `notAllowed`: not to this program, or not to this person (any more). `changed`: the
@@ -28,7 +28,8 @@ import { countOf, fieldsOf, textOf } from "./serviceRead.ts";
  *  check a password; it can end any call, `change` too. `busy`: it is somebody else's turn, or the service
  *  has too many callers just now. `repair`: the account needs a repair first. `failed`: an error, with
  *  nothing left of the change. `notYet`: this service cannot do it yet; the account's `may` does not have it,
- *  and a page that goes by that does not offer it.
+ *  and a page that goes by that does not offer it. `lapsed`: the recovery key's offer had ended before it was
+ *  confirmed, and the key opens nothing.
  *
  *  Wrong passwords given here are counted by themselves: after three, the next try waits 1 minute, then 5,
  *  15 and on. `seconds` says how long, with `wrong` and with `early`.
@@ -38,7 +39,7 @@ import { countOf, fieldsOf, textOf } from "./serviceRead.ts";
  *  asked; `other`, a refusal that this file does not know. */
 export type AccountRefusal =
   | "notAllowed" | "changed" | "declined" | "wrong" | "early" | "lastAdministrator" | "signedIn" | "value" | "taken" | "space" | "memory" | "busy"
-  | "repair" | "failed" | "notYet" | "noPassword" | "notSame" | "noService" | "notSent" | "other";
+  | "repair" | "failed" | "notYet" | "lapsed" | "noPassword" | "notSame" | "noService" | "notSent" | "other";
 
 export type AccountNotDone =
   | {
@@ -60,6 +61,26 @@ export type AccountRemoval = { readonly kind: "done" } | AccountNotDone;
 
 /** `id` is the new account's, as in the list. */
 export type AccountAddition = { readonly kind: "done"; readonly id: string } | AccountNotDone;
+
+/** A new recovery key, before it counts. **Nothing has changed until `confirm`.** Show `recoveryKey`, and call
+ *  `confirm` once the person says that it is kept. Call `leave` when the page that shows it goes. The key is
+ *  in no state that is saved and in no log: nothing here keeps it.
+ *
+ *  **Only Settings, which comes with the system, asks for a key.** The accounts service would have it drawn by
+ *  the system's own part of the window, never in an app's state; the framework has no such part yet, so the key
+ *  passes through the app's program, as it does in a new computer's setup. */
+export interface RecoveryKeyOffer<Done> {
+  readonly kind: "key";
+  readonly recoveryKey: string;
+  /** Somebody keeps the key. It is sent once: a second call gives the end of the first. `notKnown`: it may
+   *  have been done. Read the list, and ask for nothing again by itself. */
+  readonly confirm: () => Promise<Done>;
+  /** Gives the key up: nothing changes. After `confirm`, it does nothing. */
+  readonly leave: () => void;
+  /** Resolves if the service ends the offer before `confirm` or `leave`: after 30 minutes, or as it stops.
+   *  Nothing has changed, and `confirm` is then refused as `lapsed`. */
+  readonly lapsed: Promise<void>;
+}
 
 interface Edits {
   /** 1 to 256 characters, none a control character or a colon. */
@@ -93,6 +114,13 @@ export interface AccountsService {
     change: { readonly revision: number; readonly password: Password; readonly newPassword: Password },
     options?: CallOptions,
   ) => Promise<AccountChange>;
+  /** A new recovery key of one's own. The old one counts until the new one is confirmed. One key at a time
+   *  for each person: `busy` otherwise. For Settings alone: the key passes through the app's program
+   *  (`RecoveryKeyOffer`). */
+  readonly newRecoveryKey: (
+    account: { readonly revision: number; readonly password: Password },
+    options?: CallOptions,
+  ) => Promise<RecoveryKeyOffer<AccountChange> | AccountNotDone>;
   /** Removes one's own account. **`done` says that the removal has begun, not that it is over:** then the
    *  sign-in screen comes and the session ends. Show "Removing your account…", and leave the window open until
    *  it does. `lastAdministrator`: the computer would have none. */
@@ -112,7 +140,10 @@ export interface AccountsService {
     change: { readonly password: Password; readonly id: string; readonly revision: number; readonly isAdministrator: boolean },
     options?: CallOptions,
   ) => Promise<AccountChange>;
-  /** An administrator adds an account. `firstPassword` opens it the first time, and is typed twice. */
+  /** An administrator adds an account. `firstPassword` opens it the first time, and is typed twice. The
+   *  answer is the new person's recovery key, for the administrator to keep: **there is no account until
+   *  `confirm`**. One key at a time for each person: `busy` otherwise. For Settings alone: the key passes
+   *  through the app's program (`RecoveryKeyOffer`). */
   readonly add: (
     account: {
       readonly password: Password;
@@ -122,7 +153,7 @@ export interface AccountsService {
       readonly isAdministrator: boolean;
     },
     options?: CallOptions,
-  ) => Promise<AccountAddition>;
+  ) => Promise<RecoveryKeyOffer<AccountAddition> | AccountNotDone>;
 }
 
 const NAME = "com.rougeos.Accounts";
@@ -169,12 +200,44 @@ export function accountsServiceOver(
   const removeOwn = method("RemoveOwn", nothing, passwords);
   const remove = method("Remove", nothing, passwords);
   const setAdministrator = method("SetAdministrator", revisionOf, passwords);
-  const add = method("Add", (answer) => ({ id: textOf(fieldsOf(answer).account) }), passwords);
+  const keyOf = (answer: unknown) => ({ recoveryKey: textOf(fieldsOf(answer).recovery_key) });
+  const add = method("Add", keyOf, passwords);
+  const newRecoveryKey = method("NewRecoveryKey", keyOf, passwords);
+  const confirmAddition = method("Confirm", (answer) => ({ id: textOf(fieldsOf(answer).account) }));
+  const confirmKey = method("Confirm", revisionOf);
 
   const ask = async <R extends object>(called: ServiceMethod<object, R>, parameters: object, options?: CallOptions) => {
     const end = asEnd(await callService(called, parameters, options));
     await afterCall();
     return end;
+  };
+
+  /** A call that answers with a recovery key, which counts from `confirmation` on the same connection. */
+  const offer = async <R extends object>(
+    called: ServiceMethod<object, { readonly recoveryKey: string }>, parameters: object,
+    confirmation: ServiceMethod<object, R>, options?: CallOptions,
+  ): Promise<RecoveryKeyOffer<({ readonly kind: "done" } & R) | AccountNotDone> | AccountNotDone> => {
+    const { result, held } = await callServiceHolding(called, parameters, options);
+    if (result.kind !== "done" || !held) {
+      const end = asEnd(result);
+      await afterCall();
+      // Done with no connection to confirm on cannot be: the key opens nothing.
+      return end.kind === "done" ? { kind: "refused", reason: "lapsed" } : end;
+    }
+    let confirmed: Promise<({ readonly kind: "done" } & R) | AccountNotDone> | undefined;
+    const confirm = async () => {
+      const second = await held.send(confirmation);
+      const end = second.kind === "notSent" ? { kind: "refused", reason: "lapsed" } as const : asEnd(second);
+      await afterCall();
+      return end;
+    };
+    return {
+      kind: "key",
+      recoveryKey: result.value.recoveryKey,
+      confirm: () => (confirmed ??= confirm()),
+      leave: held.close,
+      lapsed: held.lapsed,
+    };
   };
 
   return {
@@ -205,9 +268,10 @@ export function accountsServiceOver(
       ask(remove, { password, account: id, revision, signed_in: isSignedIn }, options),
     setAdministrator: ({ password, id, revision, isAdministrator }, options) =>
       ask(setAdministrator, { password, account: id, revision, administrator: isAdministrator }, options),
-    add: ({ password, signInName, displayName, firstPassword, isAdministrator }, options) => ask(add, {
+    newRecoveryKey: ({ revision, password }, options) => offer(newRecoveryKey, { revision, password }, confirmKey, options),
+    add: ({ password, signInName, displayName, firstPassword, isAdministrator }, options) => offer(add, {
       password, name: signInName, display_name: displayName, first_password: firstPassword, administrator: isAdministrator,
-    }, options),
+    }, confirmAddition, options),
   };
 }
 

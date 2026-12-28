@@ -13,7 +13,7 @@ export type { LeaveEnd, LeaveFailure, LeaveHolder, LeaveOptions, LeaveState, Pre
 export { appearance, apps, brightness, computer, folders, keyboard, mediaPositionAt, networkSettings, loginSession, notices, player, power, screenLock, sound, statusIcons, storage } from "./sources.ts";
 export type {
   AppearanceSettings, AppearanceWrite, AppEnd, AppIconFile, AppNames, AppRun, AppRuns, Battery, BatteryState, BatteryWarning, ComputerKeyboard, HelperSource, Kept, KeyboardSettings, KeyboardWrite, MediaArtwork, MediaArtworkPixels, MediaPlayer, MediaPlayerAction, MediaPlayerState, MediaPlayerWrite, MediaPosition, NamedApp, NetworkSettings, NetworkSettingsWrite, OwnSource, Remembered, ScreenSettings, ScreenWrite, SessionNotices,
-  SessionWork, SoundOutput, SoundOutputWrite, Source, StatusIcon, StatusIcons, StorageAccount, StorageFigure, StorageReason, StorageReport, SystemValue, WritableHelperSource, WritableOwnSource, WritableSource,
+  SessionWork, SoundDevice, SoundDevices, SoundDevicesWrite, SoundOutput, SoundOutputWrite, Source, StatusIcon, StatusIcons, StorageAccount, StorageFigure, StorageReason, StorageReport, SystemValue, WritableHelperSource, WritableOwnSource, WritableSource,
 } from "./sources.ts";
 export type { RunningApp } from "./runningApps.ts";
 export type { FolderPath, StandardFolders } from "./standardFolders.ts";
@@ -31,7 +31,7 @@ export type {
 export { permissionQuestions } from "./permissionQuestions.ts";
 export type { AskedPermission, PermissionEnd, PermissionQuestion, PermissionQuestions, PermissionSaid } from "./permissionQuestions.ts";
 export { accountsService } from "./accountsService.ts";
-export type { AccountAddition, AccountChange, AccountEdit, AccountNotDone, AccountRefusal, AccountRemoval, AccountsService } from "./accountsService.ts";
+export type { AccountAddition, AccountChange, AccountEdit, AccountNotDone, AccountRefusal, AccountRemoval, AccountsService, RecoveryKeyOffer } from "./accountsService.ts";
 export { answers, answersService } from "./answersService.ts";
 export type { AnswersList } from "./answersList.ts";
 export type {
@@ -59,3 +59,5 @@ export type {
 export { onMinute } from "./minute.ts";
 export { useNearbyNetworks } from "./useNearbyNetworks.ts";
 export type { NearbyList } from "./useNearbyNetworks.ts";
+export type { AppCopies, AppCopy } from "./appCopies.ts";
+export { ownAppStartsKeeper } from "./appStarts.ts";

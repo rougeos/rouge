@@ -407,6 +407,9 @@ export interface InputProps extends BaseProps {
   defaultValue?: string;
   placeholder?: HostText;
   secure?: boolean;
+  /** A field with a `password` draws its letters in the place of dots, and keeps all else that keeps
+   *  them to itself: nothing is copied, told or spelled. On any other field it is refused. */
+  revealed?: boolean;
   /** The field asks for this password (`usePassword`), which the app never has: no `onChangeText`,
    *  and an `onSubmit` with an empty text. It is secure and of one line, whatever else it is given,
    *  and takes no `value`. One field for one password, and for good: it keeps the first one it is given, so
@@ -501,6 +504,9 @@ export interface TListProps extends BaseProps {
   template: object;
   keyField?: string;
   countedField?: string;
+  /** The record fields by which rows are dragged into another order (TemplateList's `reorder`). */
+  reorder?: { readonly block: string; readonly group: string; readonly movable: string };
+  onReorder?: (key: string, before: string | null) => void;
   items: readonly unknown[];
   estimate: number;
   /** Where it shows from when it is built, before its first frame is drawn: its start, its end,
@@ -583,7 +589,8 @@ export interface Intrinsics {
   shell_surface: ShellSurfaceElementProps;
   window: WindowElementProps;
   image: ImageElementProps;
-  view: BaseProps;
+  /** `slot`: which part of its list a child of a <tlist> is (TemplateList's lift). */
+  view: BaseProps & { slot?: string };
   text: TextProps;
   input: InputProps;
   scroll: ScrollProps;

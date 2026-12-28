@@ -2,10 +2,11 @@
 id: T1796
 title: Desktop: Command is the key for shortcuts, in every app
 status: in-progress
-owner: t1796-command-key
+owner: kit-coordinator
 area: kit
 created: 2026-12-26
-updated: 2026-12-28T13:31Z
+updated: 2026-12-28T15:11Z
+blocked: Waits for the next image on the test computer: Command and Control pressed on a real keyboard, in an app of ours, one of another maker and a terminal. All of it is on main since the 58th build.
 ---
 
 ## Goal
@@ -122,3 +123,5 @@ Lean: 1
 - 2026-12-28T13:31Z On main with the 58th build (658bf0896): Command works in apps of other makers, and in terminals for copy and paste only.
   - An app that follows the choice itself says so in its package, so our own apps' packages must be built again.
 - 2026-12-28T13:31Z checked: The same holds in every app of another maker as far as the owner's choice goes, and a terminal keeps Control-C for itself
+- 2026-12-28T15:11Z assigned: kit-coordinator
+- 2026-12-28T15:11Z blocked: Waits for the next image on the test computer: Command and Control pressed on a real keyboard, in an app of ours, one of another maker and a terminal. All of it is on main since the 58th build.

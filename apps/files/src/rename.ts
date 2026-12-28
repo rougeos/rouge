@@ -48,16 +48,20 @@ export function renameOptions(
   return { proposed: literal };
 }
 
-// Check exact keys in the entire folder, including siblings hidden by search.
-export function nameProblem(
-  names: Pick<ReadonlySet<string>, "has">, name: string, original?: string,
-): Text | undefined {
-  if (name === original) return undefined;
+// Save As and New Folder accept the same spelling, but only Save can replace a file.
+export function invalidName(name: string): Text | undefined {
   if (!name) return t`Enter a name.`;
   return name === "." || name === ".." ? t`Choose a name other than “.” or “..”.`
     : name.includes("/") ? t`A name can’t contain a slash (/).`
     : /[\0\uD800-\uDFFF]/u.test(name) ? t`This name contains an invalid character.`
     : Buffer.byteLength(name) > 255 ? t`Choose a shorter name.`
-    : names.has(name) ? t`An item with this name already exists.`
     : undefined;
+}
+
+// Check exact keys in the entire folder, including siblings hidden by search.
+export function nameProblem(
+  names: Pick<ReadonlySet<string>, "has">, name: string, original?: string,
+): Text | undefined {
+  if (name === original) return undefined;
+  return invalidName(name) ?? (names.has(name) ? t`An item with this name already exists.` : undefined);
 }

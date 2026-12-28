@@ -55,6 +55,7 @@ use std::time::Duration;
 use futures_lite::{StreamExt, future, stream};
 use kit_artwork::MAX_BODY;
 use kit_artwork::process::Process;
+use kit_artwork::says::{PROPERTIES as TAKEN, Properties, Texts};
 use kit_artwork::song::{Digest, song};
 use serde_json::{Value as Json, json};
 use tokio::sync::mpsc::{Receiver, Sender, channel};
@@ -78,8 +79,6 @@ const PLAYER_INTERFACE: &str = "org.mpris.MediaPlayer2.Player";
 const PROPERTIES: &str = "org.freedesktop.DBus.Properties";
 /// The bus itself: who owns which name. Its list of players is read in turn with the players.
 pub(crate) const BUS: &str = "org.freedesktop.DBus";
-/// What is read of a player: a change of anything else has it not read again.
-const TAKEN: [&str; 10] = ["PlaybackStatus", "Metadata", "Rate", "Position", "CanControl", "CanPlay", "CanPause", "CanGoNext", "CanGoPrevious", "CanSeek"];
 
 /// How long a player has to answer a read or a call.
 const CALL_LIMIT: Duration = Duration::from_secs(2);
@@ -142,7 +141,7 @@ struct Who {
 struct Answer {
     /// The app behind it.
     app: Option<String>,
-    /// All its own interface says. What is left out is not there.
+    /// What its own interface says, of what is asked for. What is left out is not there.
     says: HashMap<String, OwnedValue>,
     /// When it answered.
     at: Instant,
@@ -570,7 +569,7 @@ fn spawn_read(conn: &Connection, tx: &Sender<Event>, outside: &Arc<Outside>, who
             // The position in it is as of its answer.
             let at = Instant::now();
             let body = reply.body();
-            zbus::Result::Ok(if kit_artwork::is_too_large(&body) { None } else { Some((body.deserialize()?, at)) })
+            zbus::Result::Ok(if kit_artwork::is_too_large(&body) { None } else { Some((body.deserialize::<Properties>()?.0, at)) })
         })
         .await;
         let answer = match read {
@@ -1059,10 +1058,11 @@ impl Model {
         let body = signal.body();
         // A larger one is not opened: what the player answers to its read counts.
         if member.as_str() == "PropertiesChanged" && !kit_artwork::is_too_large(&body) {
-            let Ok((interface, values, without)) = body.deserialize::<(&str, HashMap<&str, Value<'_>>, Vec<&str>)>() else { return Heard::Nothing };
-            if interface == PLAYER_INTERFACE && values.keys().chain(&without).any(|name| TAKEN.contains(name)) {
-                if let Some(Value::Str(status)) = values.get("PlaybackStatus") {
-                    p.says(Status::of(status.as_str()), &mut self.counts);
+            let Ok((interface, Properties(values), Texts(without))) = body.deserialize::<(&str, Properties, Texts<'_>)>() else { return Heard::Nothing };
+            // (A change of anything that is not read of a player has it not read again.)
+            if interface == PLAYER_INTERFACE && (!values.is_empty() || without.iter().any(|name| TAKEN.contains(name))) {
+                if let Some(status) = values.get("PlaybackStatus").and_then(string) {
+                    p.says(Status::of(&status), &mut self.counts);
                 }
             } else if p.known != Known::No {
                 // One that did not answer may again, now that it speaks, whatever it says.
@@ -1729,7 +1729,7 @@ mod tests {
     #[test]
     fn text_is_cleaned_and_cut() {
         assert_eq!(clean("a\u{0}b\nc\u{85}d\u{2028}e", 100).as_deref(), Some("a b c d e"));
-        assert_eq!(clean("\u{202e}evil\u{2066}x\u{2069}\u{200f}", 100).as_deref(), Some("evilx"));
+        assert_eq!(clean("\u{202e}evil\u{2066}x\u{2069}\u{200f}\u{61c}", 100).as_deref(), Some("evilx"));
         assert_eq!(clean(" \t\u{202e}\n ", 100), None);
         assert_eq!(clean(&"é".repeat(10_000), MAX_TEXT).map(|s| s.chars().count()), Some(MAX_TEXT));
     }

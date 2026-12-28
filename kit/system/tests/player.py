@@ -92,6 +92,18 @@ def anonymous(pid):
         return next(int(l.split()[1]) for l in f if l.startswith("RssAnon:"))
 
 
+def peak(pid):
+    """The most memory it has had since `forget_peak`, in kB."""
+    with open(f"/proc/{pid}/status") as f:
+        return next(int(l.split()[1]) for l in f if l.startswith("VmHWM:"))
+
+
+def forget_peak(pid):
+    with open(f"/proc/{pid}/clear_refs", "w") as f:
+        f.write("5")
+    return peak(pid)
+
+
 def processor(pid):
     """The processor time it has had, all its threads, in seconds."""
     with open(f"/proc/{pid}/stat") as f:
@@ -965,6 +977,21 @@ try:
     grown = anonymous(helper.pid) - was
     report(grown <= 3072, "and-nothing-of-it-is-kept", f"{grown} kB more than the {was} before")
     big.quit()
+    beta.tell({"status": "Paused"})
+    out.drain(0.8)
+
+    # One whose title is an array of numbers: the rest of it is shown, and another beside it.
+    odd = Fake("odd")
+    out.drain()
+    was = forget_peak(helper.pid)
+    odd.tell({"bytes": 2_000_000, "artist": ["Somebody"], "status": "Playing"})
+    of_odd, _ = until_value(out, lambda v: v["artist"] == "Somebody", 3.0)
+    beta.tell({"title": "beside the odd one", "status": "Playing"})
+    v, _ = until_value(out, lambda v: v["title"] == "beside the odd one", 3.0)
+    grown = peak(helper.pid) - was
+    report(bool(of_odd) and of_odd["title"] is None and v is not None, "a-title-that-is-no-text-is-none", f"{json.dumps(of_odd)}, {'another shown' if v else 'nobody shown'} beside it")
+    report(grown <= 24576, "and-costs-no-more-than-its-size", f"{grown} kB more at the peak")
+    odd.quit()
     beta.tell({"status": "Paused"})
     out.drain(0.8)
 

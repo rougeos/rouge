@@ -8,7 +8,9 @@
 //! close: each app then asks its own question. A dialog is not asked, nor the
 //! window it holds: that would answer it for the person. Both are brought
 //! forward, and the window is asked once the dialog has gone. A window that
-//! opens meanwhile is not asked, and counts as left if its app was asked.
+//! opens meanwhile is not asked, and counts as left if its app was asked. A
+//! minimized one (minimize.rs) comes back to be asked, behind the others, and
+//! with its desktop once it has a question; `back` minimizes it again.
 //!
 //! The piece is told what is left, whole at each change, on its feed:
 //! `"ending":{"left":[{"id":"org.example.Draw","answers":true}]}` (`program`
@@ -36,7 +38,7 @@ use smithay::{
 
 use crate::{
     apps::Which,
-    dialogs::parent_of,
+    dialogs::{parent_of, root_of},
     state::{ClientState, Comp, client_id},
 };
 
@@ -54,6 +56,9 @@ pub struct Closing {
     asked: Vec<(Window, bool)>,
     /// The dialogs that were brought forward.
     shown: Vec<Window>,
+    /// Those that were minimized (minimize.rs): they are back to ask their question, and go again if the
+    /// order is taken back.
+    minimized: Vec<Window>,
     /// What the piece was last told.
     pub left: serde_json::Value,
 }
@@ -86,8 +91,12 @@ impl Comp {
         for (w, _) in &asked {
             self.ping_window(w);
         }
+        let minimized: Vec<Window> = asked.iter().map(|(w, _)| w).filter(|w| self.is_minimized(w) && parent_of(w).is_none()).cloned().collect();
+        for w in minimized.iter().rev() {
+            self.unminimize(w, true);
+        }
         let apps = asked.iter().filter_map(|(w, _)| client_id(w)).collect();
-        self.closing = Some(Closing { piece: i, generation, began, apps, asked, shown: Vec::new(), left: serde_json::Value::Null });
+        self.closing = Some(Closing { piece: i, generation, began, apps, asked, shown: Vec::new(), minimized, left: serde_json::Value::Null });
         self.closing_follow();
     }
 
@@ -95,6 +104,9 @@ impl Comp {
     pub fn end_back(&mut self) {
         self.end_permit = None;
         let Some(closing) = self.closing.take() else { return };
+        for w in closing.minimized.iter().filter(|w| w.alive()) {
+            self.minimize(w);
+        }
         if closing.began {
             self.restore.stands = false;
             self.end_taken_back();
@@ -136,6 +148,10 @@ impl Comp {
             }
         }
         for d in bring {
+            // (Its desktop comes with the question of one that was minimized: nothing else leads to it.)
+            if closing.minimized.contains(&root_of(&d)) {
+                self.switcher_bring(&d);
+            }
             self.focus_window(&d);
         }
         let who = self.apps_who();

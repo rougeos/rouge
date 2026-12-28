@@ -1,6 +1,7 @@
-//! The sound family: the source `sound.output`, the default output's name, volume and mute, read
-//! from the sound server through its own monitor (`pw-dump --monitor`) and set through its session
-//! manager's tool (`wpctl`). Both are started by their path with an argument vector, never
+//! The sound family: the source `sound.output`, the default output's name, volume and mute, and
+//! the source `sound.devices`, the outputs and inputs there are and which of each is the default,
+//! read from the sound server through its own monitor (`pw-dump --monitor`) and set through its
+//! session manager's tool (`wpctl`). Both are started by their path with an argument vector, never
 //! through a shell, and every value that goes into an argument is checked first.
 //!
 //! What the app is told, one line each time it changes:
@@ -15,6 +16,11 @@
 //! `invalid` (not a value this source takes) or `superseded` (a later write of the same kind, volume
 //! or mute, replaced it before it ran). One write runs at a time; those that wait run in the order
 //! they came. The value the app shows after a write is the one read back from the monitor.
+//!
+//! `sound.devices` is served while the app says that it watches it: `noService` as above, or
+//! `{"outputs":[{"id":29,"name":"Speakers","isDefault":true}],"inputs":[…]}`, each list in the
+//! order of the ids. Its writes are `{"output":29}` and `{"input":31}`, the id of a device in the
+//! list; `unavailable` for one that is not there. The choice is the session manager's to keep.
 //!
 //! The family also serves `sound.levels.N`, what the output plays as N numbers (levels.rs), while
 //! the app says that it watches one: `{"watch":["sound.levels.5"]}`.
@@ -35,8 +41,10 @@ use serde_json::{Map, Value as Json, json};
 use crate::dump::{Piece, Splitter};
 use crate::levels::Levels;
 use crate::lines;
+use crate::player::clean;
 
 const SOURCE: &str = "sound.output";
+const DEVICES: &str = "sound.devices";
 /// The longest object of the monitor's taken: a node with every parameter is about 14 KB.
 const MAX_OBJECT: usize = 1 << 20;
 /// The longest name passed on to the app.
@@ -60,10 +68,29 @@ enum Event {
     ToolSaid(u64, Vec<u8>),
 }
 
+/// What a write sets. A later write of the same kind replaces one that waits.
+#[derive(Clone, Copy, PartialEq, Debug)]
+enum Kind {
+    Volume,
+    Mute,
+    Output,
+    Input,
+}
+
+impl Kind {
+    fn source(self) -> &'static str {
+        match self {
+            Kind::Volume | Kind::Mute => SOURCE,
+            Kind::Output | Kind::Input => DEVICES,
+        }
+    }
+}
+
 /// A write whose tool is running. The loop holds the tool's process, ends it past its bound and
 /// reaps it; a thread of its own only reads its error output.
 struct Running {
     id: u64,
+    source: &'static str,
     child: Child,
     deadline: Instant,
     /// Its words, once its error output is closed; then the loop looks for its end.
@@ -131,6 +158,10 @@ pub fn run() {
     let mut levels = Levels::default();
     let mut had_output = false;
     let mut last = String::new();
+    let mut last_devices = String::new();
+    let mut is_devices_watched = false;
+    // The server, or its absence, has been heard from: before that there is nothing to say.
+    let mut is_heard = false;
     let mut pause = FIRST_PAUSE;
     let mut restart_at: Option<Instant> = None;
     let mut malformed = 0u64;
@@ -140,7 +171,7 @@ pub fn run() {
     }
     let mut writing: Option<Running> = None;
     // The writes waiting, in the order they came, at most one of each kind (the tool's command).
-    let mut queued: Vec<(u64, Vec<String>)> = Vec::new();
+    let mut queued: Vec<(u64, Kind, Vec<String>)> = Vec::new();
 
     loop {
         // Nothing is polled at rest: the loop sleeps on its channel until an event, or until the
@@ -156,7 +187,7 @@ pub fn run() {
                     if let Some(w) = writing.as_mut().filter(|w| w.recheck.is_some_and(|at| at <= now)) {
                         match w.result() {
                             Some(result) => {
-                                lines::send(&answer(Some(w.id), result));
+                                lines::send(&answer(w.source, Some(w.id), result));
                                 writing = next_write(&tx, &mut queued);
                             }
                             None => {
@@ -168,12 +199,12 @@ pub fn run() {
                     if let Some(w) = writing.take_if(|w| w.deadline <= now) {
                         // A tool that does not answer is ended and reaped, whatever it has
                         // closed, and the next write goes on.
-                        let id = w.id;
+                        let (id, source) = (w.id, w.source);
                         w.end();
                         eprintln!("kit-system: sound: the session manager's tool did not answer in {} s; ended", TOOL_LIMIT.as_secs());
                         let detail = format!("the session manager's tool did not answer in {} s", TOOL_LIMIT.as_secs());
                         // (It may have set the value before it stopped answering.)
-                        lines::send(&answer(Some(id), json!({ "result": "unknown", "detail": detail })));
+                        lines::send(&answer(source, Some(id), json!({ "result": "unknown", "detail": detail })));
                         writing = next_write(&tx, &mut queued);
                     }
                     if restart_at.is_some_and(|at| at <= now) {
@@ -201,6 +232,10 @@ pub fn run() {
             Event::End => {
                 pause = FIRST_PAUSE;
                 send_state(&mut last, model.line());
+                is_heard = true;
+                if is_devices_watched {
+                    send_state(&mut last_devices, model.devices_line());
+                }
                 let has_output = model.output_node().is_some();
                 if has_output && !had_output {
                     levels.output_appeared();
@@ -215,6 +250,10 @@ pub fn run() {
                 model = Model::default();
                 had_output = false;
                 send_state(&mut last, json!({ "source": SOURCE, "state": "noService" }));
+                is_heard = true;
+                if is_devices_watched {
+                    send_state(&mut last_devices, json!({ "source": DEVICES, "state": "noService" }));
+                }
                 if is_installed {
                     eprintln!("kit-system: sound: the monitor ended; started again in {} s", pause.as_secs());
                     restart_at = Some(Instant::now() + pause);
@@ -224,20 +263,29 @@ pub fn run() {
             Event::Input(line) => {
                 if let Some(names) = watched(&line) {
                     levels.watch(&names);
+                    let was_watched = is_devices_watched;
+                    is_devices_watched = names.iter().any(|n| n.as_str() == Some(DEVICES));
+                    if is_devices_watched && !was_watched && is_heard {
+                        // Said again whatever was last said: the app has forgotten it.
+                        last_devices.clear();
+                        let is_gone = child.lock().unwrap().is_none();
+                        let now = if is_gone { json!({ "source": DEVICES, "state": "noService" }) } else { model.devices_line() };
+                        send_state(&mut last_devices, now);
+                    }
                     continue;
                 }
-                let (id, request) = match parse_write(&line, &model) {
+                let (id, kind, request) = match parse_write(&line, &model) {
                     Ok(w) => w,
-                    Err((id, result)) => {
-                        lines::send(&answer(id, result));
+                    Err((source, id, result)) => {
+                        lines::send(&answer(source, id, result));
                         continue;
                     }
                 };
-                if let Some(at) = queued.iter().position(|(_, r)| r[0] == request[0]) {
-                    let (old, _) = queued.remove(at);
-                    lines::send(&answer(Some(old), json!({ "result": "superseded" })));
+                if let Some(at) = queued.iter().position(|(_, k, _)| *k == kind) {
+                    let (old, _, _) = queued.remove(at);
+                    lines::send(&answer(kind.source(), Some(old), json!({ "result": "superseded" })));
                 }
-                queued.push((id, request));
+                queued.push((id, kind, request));
                 if writing.is_none() {
                     writing = next_write(&tx, &mut queued);
                 }
@@ -248,7 +296,7 @@ pub fn run() {
                 w.words = Some(words);
                 match w.result() {
                     Some(result) => {
-                        lines::send(&answer(Some(id), result));
+                        lines::send(&answer(w.source, Some(id), result));
                         writing = next_write(&tx, &mut queued);
                     }
                     // Its output is closed but it has not ended yet: look again shortly.
@@ -276,8 +324,8 @@ fn send_state(last: &mut String, line: Json) {
     }
 }
 
-fn answer(id: Option<u64>, mut result: Json) -> Json {
-    result["source"] = json!(SOURCE);
+fn answer(source: &str, id: Option<u64>, mut result: Json) -> Json {
+    result["source"] = json!(source);
     result["write"] = id.map_or(Json::Null, |id| json!(id));
     result
 }
@@ -346,45 +394,60 @@ fn watched(line: &[u8]) -> Option<Vec<Json>> {
     }
 }
 
-/// The write a line asks for, as the tool's arguments; or its id and why it cannot be done.
-fn parse_write(line: &[u8], model: &Model) -> Result<(u64, Vec<String>), (Option<u64>, Json)> {
-    let invalid = |id| Err((id, json!({ "result": "invalid" })));
-    let Ok(Json::Object(o)) = serde_json::from_slice::<Json>(line) else { return invalid(None) };
+/// Why a write cannot be done: the source it named, its id and its result.
+type NotWritten = (&'static str, Option<u64>, Json);
+
+/// The write a line asks for, as the tool's arguments; or why it cannot be done.
+fn parse_write(line: &[u8], model: &Model) -> Result<(u64, Kind, Vec<String>), NotWritten> {
+    let invalid = |source, id| Err((source, id, json!({ "result": "invalid" })));
+    let Ok(Json::Object(o)) = serde_json::from_slice::<Json>(line) else { return invalid(SOURCE, None) };
     let id = o.get("id").and_then(Json::as_u64);
-    if o.get("write").and_then(Json::as_str) != Some(SOURCE) || id.is_none() {
-        return invalid(id);
-    }
-    let id = id.unwrap();
-    let Some(Json::Object(v)) = o.get("value") else { return invalid(Some(id)) };
-    let action = match (v.len(), v.get("volume"), v.get("isMuted")) {
-        (1, Some(Json::Number(n)), None) => match n.as_f64() {
-            Some(x) if x.is_finite() && (0.0..=1.0).contains(&x) => vec!["set-volume".to_string(), format!("{x:.3}")],
-            _ => return invalid(Some(id)),
-        },
-        (1, None, Some(Json::Bool(b))) => vec!["set-mute".to_string(), if *b { "1" } else { "0" }.to_string()],
-        _ => return invalid(Some(id)),
+    let source = match o.get("write").and_then(Json::as_str) {
+        Some(SOURCE) => SOURCE,
+        Some(DEVICES) => DEVICES,
+        _ => return invalid(SOURCE, id),
     };
-    let Some(node) = model.output_node() else { return Err((Some(id), json!({ "result": "unavailable" }))) };
+    let Some(id) = id else { return invalid(source, None) };
+    let Some(Json::Object(v)) = o.get("value") else { return invalid(source, Some(id)) };
+    let unavailable = (source, Some(id), json!({ "result": "unavailable" }));
+    let Some((key, value)) = v.iter().next().filter(|_| v.len() == 1) else { return invalid(source, Some(id)) };
+    let (kind, set) = match (source, key.as_str(), value) {
+        (SOURCE, "volume", Json::Number(n)) => match n.as_f64() {
+            Some(x) if x.is_finite() && (0.0..=1.0).contains(&x) => (Kind::Volume, format!("{x:.3}")),
+            _ => return invalid(source, Some(id)),
+        },
+        (SOURCE, "isMuted", Json::Bool(b)) => (Kind::Mute, if *b { "1" } else { "0" }.to_string()),
+        (DEVICES, "output" | "input", value) => {
+            let Some(node) = value.as_u64() else { return invalid(source, Some(id)) };
+            let kind = if key == "output" { Kind::Output } else { Kind::Input };
+            // Only a device that is in the list: the tool is given a number checked against it.
+            if !model.devices(kind == Kind::Output).iter().any(|(there, _)| *there == node) {
+                return Err(unavailable);
+            }
+            return Ok((id, kind, vec!["set-default".to_string(), node.to_string()]));
+        }
+        _ => return invalid(source, Some(id)),
+    };
+    let Some(node) = model.output_node() else { return Err(unavailable) };
     // The node is an integer of the server's, checked as one; the tool takes it as an argument.
-    let mut args = vec![action[0].clone(), node.to_string()];
-    args.extend(action.into_iter().skip(1));
-    Ok((id, args))
+    let command = if kind == Kind::Volume { "set-volume" } else { "set-mute" };
+    Ok((id, kind, vec![command.to_string(), node.to_string(), set]))
 }
 
 /// Starts the next write that waits, if any; a tool that cannot be started is answered at once.
-fn next_write(tx: &Sender<Event>, queued: &mut Vec<(u64, Vec<String>)>) -> Option<Running> {
+fn next_write(tx: &Sender<Event>, queued: &mut Vec<(u64, Kind, Vec<String>)>) -> Option<Running> {
     while !queued.is_empty() {
-        let (id, args) = queued.remove(0);
-        match start_write(tx, id, args) {
+        let (id, kind, args) = queued.remove(0);
+        match start_write(tx, id, kind, args) {
             Ok(running) => return Some(running),
-            Err(result) => lines::send(&answer(Some(id), result)),
+            Err(result) => lines::send(&answer(kind.source(), Some(id), result)),
         }
     }
     None
 }
 
 /// Starts the tool; a thread of its own reads its error output and hands its words back.
-fn start_write(tx: &Sender<Event>, id: u64, args: Vec<String>) -> Result<Running, Json> {
+fn start_write(tx: &Sender<Event>, id: u64, kind: Kind, args: Vec<String>) -> Result<Running, Json> {
     let path = tool("wpctl");
     let spawned = Command::new(&path).args(&args).stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::piped()).spawn();
     let mut child = spawned.map_err(|e| {
@@ -400,7 +463,7 @@ fn start_write(tx: &Sender<Event>, id: u64, args: Vec<String>) -> Result<Running
         let _ = std::io::copy(&mut stderr, &mut std::io::sink());
         let _ = tx.send(Event::ToolSaid(id, words));
     });
-    Ok(Running { id, child, deadline: Instant::now() + TOOL_LIMIT, words: None, recheck: None, step: FIRST_RECHECK })
+    Ok(Running { id, source: kind.source(), child, deadline: Instant::now() + TOOL_LIMIT, words: None, recheck: None, step: FIRST_RECHECK })
 }
 
 /// The tool's own words for a refusal: its first line that is not one of the sound server's log
@@ -425,15 +488,15 @@ const MAX_NODES: usize = 256;
 /// The longest node name kept, to match the default's against.
 const MAX_KEPT_NAME: usize = 1024;
 
-/// What the source reads of the server, and nothing else: the session manager's "default"
-/// metadata (the default output's name) and, of each node, its names, its loudest channel's gain
-/// and its mute. The monitor describes every object of the server (clients, ports, links,
+/// What the sources read of the server, and nothing else: the session manager's "default"
+/// metadata (the default output's and input's names) and, of each node, its names, its class, its
+/// loudest channel's gain and its mute. The monitor describes every object of the server (clients, ports, links,
 /// devices, up to 1 MiB each); the rest is dropped as it is read.
 #[derive(Default)]
 pub struct Model {
     nodes: HashMap<u64, Node>,
-    /// The "default" metadata's id, and the default output's name it holds.
-    defaults: Option<(u64, Option<String>)>,
+    /// The "default" metadata's id, and the default output's and input's names it holds.
+    defaults: Option<(u64, [Option<String>; 2])>,
     /// A node was not kept for the cap, until the monitor starts again.
     is_incomplete: bool,
 }
@@ -442,6 +505,8 @@ pub struct Model {
 struct Node {
     /// node.description, node.nick and node.name, in the order a name is chosen.
     names: [Option<String>; 3],
+    is_output: bool,
+    is_input: bool,
     /// The loudest channel's gain, as the server keeps it (not yet on the controls' scale).
     gain: Option<f64>,
     is_muted: Option<bool>,
@@ -492,6 +557,9 @@ impl Model {
         if let Some(props) = info.get("props") {
             node.names = ["node.description", "node.nick", "node.name"]
                 .map(|k| props.get(k).and_then(Json::as_str).map(|s| s.chars().take(MAX_KEPT_NAME).collect()));
+            let class = props.get("media.class").and_then(Json::as_str);
+            node.is_output = matches!(class, Some("Audio/Sink" | "Audio/Duplex"));
+            node.is_input = matches!(class, Some("Audio/Source" | "Audio/Source/Virtual" | "Audio/Duplex"));
         }
         if let Some(Json::Array(ps)) = info.get("params").and_then(|p| p.get("Props")) {
             let channel = ps.iter().find(|p| p.get("channelVolumes").is_some());
@@ -510,15 +578,20 @@ impl Model {
                 return;
             }
         } else if name == Some("default") {
-            self.defaults = Some((id, None));
+            self.defaults = Some((id, [None, None]));
         } else {
             // Another metadata (settings, routes): nothing of it is read.
             return;
         }
-        let Some((_, sink)) = self.defaults.as_mut() else { return };
+        let Some((_, defaults)) = self.defaults.as_mut() else { return };
         let Some(Json::Array(entries)) = o.get("metadata") else { return };
         for e in entries {
-            if e.get("subject").and_then(Json::as_u64) != Some(0) || e.get("key").and_then(Json::as_str) != Some("default.audio.sink") {
+            let which = match e.get("key").and_then(Json::as_str) {
+                Some("default.audio.sink") => 0,
+                Some("default.audio.source") => 1,
+                _ => continue,
+            };
+            if e.get("subject").and_then(Json::as_u64) != Some(0) {
                 continue;
             }
             // Its value is JSON, as an object or as a string that holds one; none clears it.
@@ -527,12 +600,12 @@ impl Model {
                 Some(Json::Null) | None => None,
                 Some(v) => Some(v.clone()),
             };
-            *sink = value.and_then(|v| v.get("name").and_then(Json::as_str).map(|s| s.chars().take(MAX_KEPT_NAME).collect()));
+            defaults[which] = value.and_then(|v| v.get("name").and_then(Json::as_str).map(|s| s.chars().take(MAX_KEPT_NAME).collect()));
         }
     }
 
     fn output(&self) -> Option<(u64, &Node)> {
-        let name = self.defaults.as_ref()?.1.as_deref()?;
+        let name = self.defaults.as_ref()?.1[0].as_deref()?;
         self.nodes.iter().find(|(_, n)| n.names[2].as_deref() == Some(name)).map(|(id, n)| (*id, n))
     }
 
@@ -548,17 +621,50 @@ impl Model {
             return json!({ "source": SOURCE, "state": "noService" });
         };
         let Some((_, node)) = self.output() else {
-            if default.is_some() && self.is_incomplete {
+            if default[0].is_some() && self.is_incomplete {
                 // The default output may be one of the nodes not kept.
                 return json!({ "source": SOURCE, "state": "unknown" });
             }
             return json!({ "source": SOURCE, "state": "value", "value": { "isPresent": false, "name": null, "volume": null, "isMuted": null } });
         };
-        let name = node.names.iter().flatten().next().map(|s| s.chars().take(MAX_NAME).collect::<String>());
+        let name = shown_name(node);
         // The server keeps each channel's gain; the controls show its cube root (wpctl's scale).
         let volume = node.gain.map(|v| (v.cbrt() * 1000.0).round() / 1000.0);
         json!({ "source": SOURCE, "state": "value", "value": { "isPresent": true, "name": name, "volume": volume, "isMuted": node.is_muted } })
     }
+
+    /// The outputs, or the inputs, in the order of their ids. The server's stand-in output for a
+    /// computer with none ("auto_null") is no device.
+    fn devices(&self, is_output: bool) -> Vec<(u64, &Node)> {
+        let mut found: Vec<(u64, &Node)> = self.nodes.iter()
+            .filter(|(_, n)| if is_output { n.is_output } else { n.is_input })
+            .filter(|(_, n)| n.names[2].as_deref() != Some("auto_null"))
+            .map(|(id, n)| (*id, n))
+            .collect();
+        found.sort_unstable_by_key(|(id, _)| *id);
+        found
+    }
+
+    /// The line of `sound.devices` now.
+    pub fn devices_line(&self) -> Json {
+        let Some((_, defaults)) = &self.defaults else {
+            return json!({ "source": DEVICES, "state": "noService" });
+        };
+        let list = |is_output: bool| {
+            let default = defaults[usize::from(!is_output)].as_deref();
+            let row = |(id, n): (u64, &Node)| {
+                json!({ "id": id, "name": shown_name(n), "isDefault": default.is_some() && n.names[2].as_deref() == default })
+            };
+            self.devices(is_output).into_iter().map(row).collect::<Vec<_>>()
+        };
+        json!({ "source": DEVICES, "state": "value", "value": { "outputs": list(true), "inputs": list(false) } })
+    }
+}
+
+/// A device's name as it is shown. It comes from hardware or from any local program, so it is cleaned
+/// as a player's text is (`player::clean`). The first of the node's names with something left.
+fn shown_name(node: &Node) -> Option<String> {
+    node.names.iter().flatten().find_map(|s| clean(s, MAX_NAME))
 }
 
 #[cfg(test)]
@@ -645,7 +751,7 @@ mod tests {
         m.apply(defaults("speakers"));
         m.apply(json!({ "id": 33, "metadata": [ { "subject": 7, "key": "default.audio.sink", "value": { "name": "other" } },
                                                 { "subject": 0, "key": "something.else", "value": "x" } ] }));
-        assert_eq!(m.defaults, Some((33, Some("speakers".into()))));
+        assert_eq!(m.defaults, Some((33, [Some("speakers".into()), None])));
         // A node's many channels are one gain.
         m.apply(json!({ "id": 41, "type": "PipeWire:Interface:Node", "info": { "props": { "node.name": "speakers" },
                         "params": { "Props": [ { "channelVolumes": vec![0.001; 4096].into_iter().chain([0.125]).collect::<Vec<_>>() } ] } } }));
@@ -687,14 +793,70 @@ mod tests {
         assert_eq!(refusal_words(&"x".repeat(5000)).map(|s| s.chars().count()), Some(MAX_DETAIL));
     }
 
+    fn source(id: u64, name: &str) -> Json {
+        json!({ "id": id, "type": "PipeWire:Interface:Node", "info": { "props": { "node.name": name, "node.description": name, "media.class": "Audio/Source" } } })
+    }
+
+    fn both(sink: &str, source: &str) -> Json {
+        json!({ "id": 33, "type": "PipeWire:Interface:Metadata", "props": { "metadata.name": "default" },
+                "metadata": [ { "subject": 0, "key": "default.audio.sink", "value": { "name": sink } },
+                              { "subject": 0, "key": "default.audio.source", "value": { "name": source } } ] })
+    }
+
+    #[test]
+    fn the_devices_there_are_and_the_one_of_each_in_use() {
+        let mut m = Model::default();
+        assert_eq!(m.devices_line(), json!({ "source": DEVICES, "state": "noService" }));
+        m.apply(both("speakers", "webcam"));
+        m.apply(node(50, "headphones", 1.0, false));
+        m.apply(node(41, "speakers", 1.0, false));
+        m.apply(node(12, "auto_null", 1.0, false));
+        m.apply(source(60, "webcam"));
+        m.apply(source(55, "mic"));
+        // An app's stream is no device.
+        m.apply(json!({ "id": 70, "type": "PipeWire:Interface:Node", "info": { "props": { "node.name": "player", "media.class": "Stream/Output/Audio" } } }));
+        assert_eq!(m.devices_line()["value"], json!({
+            "outputs": [ { "id": 41, "name": "speakers output", "isDefault": true }, { "id": 50, "name": "headphones output", "isDefault": false } ],
+            "inputs": [ { "id": 55, "name": "mic", "isDefault": false }, { "id": 60, "name": "webcam", "isDefault": true } ],
+        }));
+        m.apply(json!({ "id": 60, "info": null }));
+        assert_eq!(m.devices_line()["value"]["inputs"], json!([ { "id": 55, "name": "mic", "isDefault": false } ]));
+    }
+
+    #[test]
+    fn a_name_from_hardware_is_cleaned_and_bounded() {
+        let mut m = Model::default();
+        m.apply(defaults("x"));
+        let long = "n".repeat(5000);
+        for (id, description) in [(1, "Desk\n\u{1b}[31m\u{61c}\u{202e}Speakers\t"), (2, long.as_str()), (3, "\u{0}\u{7}")] {
+            m.apply(json!({ "id": id, "type": "PipeWire:Interface:Node",
+                            "info": { "props": { "node.name": format!("sink-{id}"), "node.description": description, "media.class": "Audio/Sink" } } }));
+        }
+        let outputs = m.devices_line()["value"]["outputs"].clone();
+        assert_eq!(outputs[0]["name"], json!("Desk  [31mSpeakers"));
+        assert_eq!(outputs[1]["name"].as_str().map(|s| s.len()), Some(MAX_NAME));
+        // Nothing left of a name: the next one of the node's.
+        assert_eq!(outputs[2]["name"], json!("sink-3"));
+    }
+
     #[test]
     fn writes_are_checked_before_any_tool() {
         let mut m = Model::default();
         m.apply(defaults("speakers"));
         m.apply(node(41, "speakers", 0.064, false));
         let w = |s: &str| parse_write(s.as_bytes(), &m);
-        assert_eq!(w(r#"{"write":"sound.output","id":1,"value":{"volume":0.25}}"#), Ok((1, vec!["set-volume".into(), "41".into(), "0.250".into()])));
-        assert_eq!(w(r#"{"write":"sound.output","id":2,"value":{"isMuted":true}}"#), Ok((2, vec!["set-mute".into(), "41".into(), "1".into()])));
+        assert_eq!(w(r#"{"write":"sound.output","id":1,"value":{"volume":0.25}}"#), Ok((1, Kind::Volume, vec!["set-volume".into(), "41".into(), "0.250".into()])));
+        assert_eq!(w(r#"{"write":"sound.output","id":2,"value":{"isMuted":true}}"#), Ok((2, Kind::Mute, vec!["set-mute".into(), "41".into(), "1".into()])));
+        assert_eq!(w(r#"{"write":"sound.devices","id":6,"value":{"output":41}}"#), Ok((6, Kind::Output, vec!["set-default".into(), "41".into()])));
+        // An output is no input, and a number that names no device reaches no tool.
+        for gone in [r#"{"input":41}"#, r#"{"output":33}"#, r#"{"output":99}"#] {
+            let line = format!(r#"{{"write":"sound.devices","id":7,"value":{gone}}}"#);
+            assert_eq!(w(&line), Err((DEVICES, Some(7), json!({ "result": "unavailable" }))), "{gone}");
+        }
+        for bad in [r#"{"output":"41"}"#, r#"{"output":-1}"#, r#"{"output":41.5}"#, r#"{"volume":0.5}"#, r#"{"output":41,"input":41}"#] {
+            let line = format!(r#"{{"write":"sound.devices","id":8,"value":{bad}}}"#);
+            assert_eq!(w(&line), Err((DEVICES, Some(8), json!({ "result": "invalid" }))), "{bad}");
+        }
         for bad in [
             r#"{"write":"sound.output","id":3,"value":{"volume":1.5}}"#,
             r#"{"write":"sound.output","id":3,"value":{"volume":-0.1}}"#,
@@ -704,11 +866,11 @@ mod tests {
             r#"{"write":"sound.output","id":3,"value":{}}"#,
             r#"{"write":"power.battery","id":3,"value":{"volume":0.5}}"#,
         ] {
-            assert_eq!(w(bad), Err((Some(3), json!({ "result": "invalid" }))), "{bad}");
+            assert_eq!(w(bad), Err((SOURCE, Some(3), json!({ "result": "invalid" }))), "{bad}");
         }
-        assert_eq!(w("not json"), Err((None, json!({ "result": "invalid" }))));
-        assert_eq!(w(r#"{"write":"sound.output","id":-4,"value":{"volume":0.5}}"#), Err((None, json!({ "result": "invalid" }))));
+        assert_eq!(w("not json"), Err((SOURCE, None, json!({ "result": "invalid" }))));
+        assert_eq!(w(r#"{"write":"sound.output","id":-4,"value":{"volume":0.5}}"#), Err((SOURCE, None, json!({ "result": "invalid" }))));
         let empty = Model::default();
-        assert_eq!(parse_write(br#"{"write":"sound.output","id":5,"value":{"volume":0.5}}"#, &empty), Err((Some(5), json!({ "result": "unavailable" }))));
+        assert_eq!(parse_write(br#"{"write":"sound.output","id":5,"value":{"volume":0.5}}"#, &empty), Err((SOURCE, Some(5), json!({ "result": "unavailable" }))));
     }
 }

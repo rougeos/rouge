@@ -5,7 +5,7 @@ status: in-progress
 owner: t1118-zoom
 area: kit
 created: 2026-12-23
-updated: 2026-12-28T13:32Z
+updated: 2026-12-28T15:40Z
 parent: T643
 preview: canvas kit/t1118-zoom-view: Zoom view: a large picture; Zoom view: a page; Zoom view: a small picture
 ---
@@ -202,3 +202,17 @@ Give apps a shared Kit primitive using T1025 and T134. Keep zoom about the gestu
   - The check's corners tested nothing: 3 points from the window's edge is the band for resizing. They are 10 points in now, and a case counts only when the content moved.
   - Running: three seeds, the renderer's own test at the old pin (is to be red), six faults, and the same cases on macOS (kit/t1118-jump-mac-trial).
 - 2026-12-28T13:32Z unblocked
+- 2026-12-28T13:56Z Three seeds, 68,000 drawn frames, with the renderer's patch: none out of the view. The renderer's own test is red at the old pin (50, 55 instead of 510, 395) and green with the patch.
+  - Seen red with their faults: a way not held in bounds, frames that are not stepped, a rest beside the center, a pinch not held, a way off center. Not seen: the box that gets smaller under a fling, because no named case flung to the far edge; one does now.
+  - Found on the way: a pan during a pinch at an edge jumped back by as much as it had moved. Repaired, with a test.
+  - On macOS the branch and the J trace compile, and the earlier trial's checks (commands, pans, glides, Fit and 50% during a fling) all pass; ways are drawn in 45 to 67 frames.
+  - Running again with the judge as it is to stay: three seeds, the old pin, the six faults, and the same cases on macOS.
+- 2026-12-28T15:36Z The check found one more way out of the view, and it is closed.
+  - A rule that seemed not needed any more (a box made smaller under a fling) was taken out to see: twice in 200 sequences one frame had the picture out of the view, once by 207 points (gh-52314550873). Two fingers that scroll on in the very frame of a pinch's end did it. The rule is back, with a case of its own.
+  - kit/joint-62-main is merged in, as kit-coordinator said (T2336 with it): abb5aa37a. There every frame was in the view, and the macOS trial is green with its 80 random sequences (run 52318993543).
+  - Two wrong alarms of the check itself were left in 950 sequences; they are mended in c262823b1. Its seven runs are on their way. When they are right: the fork's tag, the pin, the macOS module.
+- 2026-12-28T15:40Z The check is red where it is to be and green where it is to be, so the renderer's piece is on the fork: f110fd92, tag pin-2026-12-28d. The pin moves to it on kit/t1118-zoom-view (ddc09b941).
+  - With the patch (c262823b1): seeds 2718 and 2 all right, 51 checks each; seed 4 had one wrong alarm of the check (a pinch that takes a way under way), mended in 2f2bffd81.
+  - At the old pin: 12 checks red, the picture up to 634 points out of the view, and the renderer's own test red.
+  - All six faults put back were seen red, each by the check named for it before.
+  - Under way: the same on the pinned head, three seeds, one of them new. Then the macOS module, one run.
