@@ -48,8 +48,8 @@ KIT = os.path.abspath(os.path.join(HERE, "..", "..", ".."))
 for folder in (("tests", "lib"), ("packages", "components", "test"), ("apps", "shell-launcher", "test"), ("apps", "shell-switcher", "test")):
     sys.path.insert(0, os.path.join(KIT, *folder))
 from checks import check, failures  # noqa: E402
-from painter import COMPOSITOR, ask, near, pixel, wait_for  # noqa: E402
-from launcher import BUNDLE, Desktop, ask_ok, png_rows  # noqa: E402
+from painter import COMPOSITOR, ask, near, pixel, png_rows, wait_for  # noqa: E402
+from launcher import BUNDLE, Desktop, ask_ok  # noqa: E402
 from switcher import Window  # noqa: E402
 
 FAKES = next((folder for folder in (os.path.join(KIT, "target", "addon"), os.path.join(KIT, "system", "target", "release"))

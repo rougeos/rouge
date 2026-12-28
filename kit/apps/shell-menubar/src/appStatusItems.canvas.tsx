@@ -74,9 +74,9 @@ const ROWS: App = {
     { id: 1, title: "2 New Messages" },
     { id: 2, isSeparator: true },
     { id: 3, title: "Status", isMenu: true, items: [{ id: 4, title: "Available", isMarked: true }, { id: 5, title: "Away" }] },
-    { id: 6, title: "Mute Notifications", isMarked: true, shortcut: ["Control", "Shift", "m"] },
+    { id: 6, title: "Mute Notifications", isMarked: true },
     { id: 7, title: "Check for Updates", isDisabled: true },
-    { id: 8, title: "Quit Harbor Chat" },
+    { id: 8, title: "Quit Harbor Chat", shortcut: ["Control", "q"] },
   ]),
 };
 
