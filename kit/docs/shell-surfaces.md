@@ -362,6 +362,12 @@ finish says `{"end":"later"}` at the press, and `begins` when the work is done. 
 back, as the lock and the end of the feed do. An order that is not taken is answered
 `{"end":"refused"}`. In `@rouge-kit/shell-feed`: `watchEnding`, `watchEndRefused`, `orderEnd`.
 
+That piece also does what a person starts at the locked screen (T2219): `{"leave":"restart","n":4}`, or
+`"sleep"` or `"shutDown"`, and `"back"` once nobody waits for it any more. There `begins` needs no press
+but the order's number, `{"end":"begins","n":4}`, and so does its `back`. If it comes to nothing the piece
+says one word of why, with no name: `{"leaves":"work","n":4}`, `"people"` or `"failed"`. In the package:
+`watchLeave`, `sayLeaves`.
+
 The parts of the desktop's one program (`apps/shell`) read the feed through one package,
 `@rouge-kit/shell-feed` (`apps/shell-feed`), which opens it once for the process: `watchFocus`,
 `watchCapsLock`, `watchSystemKeys`, `watchLauncher` and `watchApps`. A part watches there in a

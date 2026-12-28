@@ -476,6 +476,8 @@ def run(work, built):
         key(ENTER)
         asked = wait_for(lambda: accounts.asked == [PASSWORD[:3]], 5)
         check("lock.return-closes-a-menu-with-nothing-marked", bool(opened) and closed is not None and bool(asked), {"opened": bool(opened), "closed": closed, "then asked": len(accounts.asked)})
+        # (Answered: while one is checked the bar has no keys.)
+        wait_for(lambda: message_in(png_rows(picture())) > 60, 5)
         accounts.asked.clear()
         # One that is open as nobody sees the screen any more is not in the picture that it is seen again with.
         key(TAB, ENTER)
