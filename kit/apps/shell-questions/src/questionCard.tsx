@@ -10,6 +10,7 @@ import { apps, useSystemValue } from "@rouge-kit/system";
 import { AskedList } from "./askedList.tsx";
 import { plain } from "./plainText.ts";
 import type { QuestionView } from "./questionFlow.ts";
+import { riskLines } from "./riskLines.ts";
 import { RiskWarning } from "./riskWarning.tsx";
 
 //
@@ -170,12 +171,26 @@ export const QuestionCard: FC<QuestionCardProps> = props => {
   const isUpdate = kind === "update";
   const [name, source] = [plain(givenName), plain(givenSource)];
   const publisher = givenPublisher === undefined ? undefined : plain(givenPublisher);
-  // For who hears the card: a screen reader leaves out short texts, as the app's name and its source are.
-  const about = givenSource === "" ? name : t`${name}, from ${source}`;
+  const facts = [
+    ...(givenSource !== "" ? [t.string`From ${source}`] : []),
+    ...(publisher !== undefined ? [t.string`Published by ${publisher}, confirmed`] : []),
+    ...(publisher === undefined && maker === "confirmed" ? [t.string`Publisher confirmed`] : []),
+    ...(nameFrom === "app" && givenName !== id ? [plain(id)] : []),
+  ];
+  const note = isRunning && allowed.has("files") ? t.string`${name} can use your files the next time you open it.` : undefined;
+  const nothing = permissions.length ? undefined : t.string`Asks for no permissions`;
+  // For who hears the card: with a description a screen reader says that and none of the card's texts, and
+  // without one it leaves out the short ones, the app's name too. So all of them are in it: what there is to
+  // warn of first, before any text of a stranger's.
+  const heard = [
+    ...riskLines(risks, false).map(({ text }) => text),
+    `${[name, ...facts, ...(nothing !== undefined ? [nothing] : [])].join(", ")}.`,
+    ...(note !== undefined ? [note] : []),
+  ].join(" ").replace(/[\u2068\u2069]/g, "");
   const title = isUpdate ? t`This App Asks for More` : t`Open This App?`;
 
   return (
-    <Panel role="dialog" aria-label={title} aria-description={about} testID="question-card" takesPointer keys={["Escape"]} onKeyDown={onClose}>
+    <Panel role="dialog" aria-label={title} aria-description={heard} testID="question-card" takesPointer keys={["Escape"]} onKeyDown={onClose}>
       {isAsked ? <Stop role="none" focusable onFocus={() => void (last.current && native.focusFirst(last.current))} /> : undefined}
       <Inside ref={inside} role="none">
         <Title role="heading">{title}</Title>
@@ -183,19 +198,16 @@ export const QuestionCard: FC<QuestionCardProps> = props => {
           <AppIcon icon={installed.kind === "value" ? installed.value.icons.get(id) : undefined} size={48} />
           <Names role="group">
             <Name>{name}</Name>
-            {givenSource !== "" ? <Fact><Tr>From {source}</Tr></Fact> : undefined}
-            {publisher !== undefined ? <Fact><Tr>Published by {publisher}, confirmed</Tr></Fact> : undefined}
-            {publisher === undefined && maker === "confirmed" ? <Fact><Tr>Publisher confirmed</Tr></Fact> : undefined}
-            {nameFrom === "app" && givenName !== id ? <Fact>{plain(id)}</Fact> : undefined}
+            {facts.map((fact) => <Fact key={fact}>{fact}</Fact>)}
           </Names>
         </Identity>
         <RiskWarning risks={risks} isAlone={false} isInset />
         {permissions.length ? (
           <Middle testID="question-middle">
             <AskedList permissions={permissions} allowed={allowed} onChange={onChange} />
-            {isRunning && allowed.has("files") ? <Note><Tr>{name} can use your files the next time you open it.</Tr></Note> : undefined}
+            {note !== undefined ? <Note>{note}</Note> : undefined}
           </Middle>
-        ) : <Nothing><Tr>Asks for no permissions</Tr></Nothing>}
+        ) : <Nothing>{nothing}</Nothing>}
         <Actions role="none" $failed={isFailed}>
           {isFailed ? <Failed role="alert" testID="question-failed"><Tr>Not saved. Try again.</Tr></Failed> : undefined}
           <Pair role="none">

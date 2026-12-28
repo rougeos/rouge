@@ -257,7 +257,6 @@ impl Tree {
     fn with_classes(&mut self, kind: Kind, props: &mut Props, list: &ClassList) {
         props.tw = list.read.clone();
         self.window_relative |= props.uses_window();
-        self.has_assistive_refusal |= props.assistive_refusal.is_some();
         if !list.unread.is_empty() {
             self.name_unread(kind, list.unread.clone());
         }

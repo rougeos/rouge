@@ -637,7 +637,7 @@ fn build_inner(h: &Host, id: NodeId, inh: &Inherited, env: Env, flow: Option<Cur
         e = e.a11y_actions(&[])
     }
     // Asked for here, answered by the element around that refuses, which says why.
-    if p.focusable() == Some(true) && tree.refuses_assistive(id) {
+    if (n.takes_focus() || p.listens(listen::PRESS)) && tree.refuses_assistive(id) {
         e = e.a11y_actions(&[rune::a11y::Action::Click, rune::a11y::Action::Focus])
     }
     if let Some(words) = p.assistive_refusal.clone() {

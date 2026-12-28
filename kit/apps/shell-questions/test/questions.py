@@ -437,8 +437,13 @@ def no_device():
             for name, at in controls.items():
                 at and reader.call(at["path"], "org.a11y.atspi.Component.GrabFocus")
                 time.sleep(1.2)
-        told = [l for l in e.lines if "Announcement" in l]
-        check("questions.what-an-aid-asks-moves-no-focus", bool(mine) and mine == after == on(), {"before": mine, "after the presses": after, "after the focus": on()})
+            told = [l for l in e.lines if "Announcement" in l]
+            # And of everything else that is told, the card and its texts too.
+            everything = reader.walk()
+            for n in everything:
+                reader.call(n["path"], "org.a11y.atspi.Component.GrabFocus")
+            time.sleep(1.2)
+        check("questions.what-an-aid-asks-moves-no-focus", bool(mine) and mine == after == on(), {"before": mine, "after the presses": after, "after the focus": on(), "asked": len(everything)})
         check("questions.what-an-aid-asks-is-answered-with-the-key", pressed == 3 and len(told) == 6 and all("Go to it with Tab, then press Space." in l for l in told),
               {"after the presses": pressed, "told": told})
         now = q.states("question-notifications-switch")
@@ -481,11 +486,20 @@ def heard():
         check("questions.heard.the-first-control-as-it-comes", up and opens[-1:] == controls[:1], {"told": opens})
         moves = [told(lambda: q.d.key(TAB), name) for name in controls[1:]]
         check("questions.heard.each-control-at-tab", [m[-1:] for m in moves] == [[name] for name in controls[1:]], {"told": moves})
-        nodes = reader.walk()
-        dialog = next((n for n in nodes if n["name"] == "Open This App?" and n["role"] == "16"), None)
-        about = dialog and reader.prop(dialog["path"], "Accessible", "Description")
-        surfaces = [n["name"] for n in nodes if n["depth"] == 1]
-        check("questions.heard.whose-question-it-is", bool(about) and "Mail, from Flathub" in about and bool(surfaces) and set(surfaces) == {"Desktop"}, {"description": about, "surfaces": surfaces})
+
+        def described():
+            dialog = reader.find("Open This App?", 16)
+            return dialog and reader.prop(dialog["path"], "Accessible", "Description")
+
+        about, surfaces = described(), [n["name"] for n in reader.walk() if n["depth"] == 1]
+        check("questions.heard.whose-question-it-is", bool(about) and "Mail, From Flathub, Published by mail.example, confirmed." in about and bool(surfaces) and set(surfaces) == {"Desktop"},
+              {"description": about, "surfaces": surfaces})
+        q.service.ask(None)
+        q.goes()
+        q.service.ask(question("2", q.token(), maker="not_confirmed", publisher=None, risks=["maker-not-confirmed", "unknown-source"], source="", name_from="app"))
+        came = q.comes() and q.shown("2")
+        about = wait_for(described, 5)
+        check("questions.heard.what-is-warned-of", came and bool(about) and "The publisher of this app isn\u2019t confirmed. Where this app comes from isn\u2019t known. Mail, org.example.Mail." in about, {"description": about})
     except (LookupError, RuntimeError) as e:
         check("questions.heard.run", False, {"error": str(e)})
     finally:
