@@ -166,14 +166,16 @@ arm64, with the registrar's name owned and nothing of KDE's installed:
 | Qt 5.15 (Designer) | nothing; with KDE's theme for Qt, the address | its number and path | whole, at that path |
 | Electron 45, with `libdbusmenu-glib` | takes the interface, says nothing | a number and path for each window | filled as each menu opens |
 | Electron 45, without that library | the same | the same | none; it stays in its window |
-| GTK 4 (Text Editor; 2026-12-27) | not tried | nothing | a few action names, no `dbusmenu` |
+| GTK 4 (Text Editor; 2026-12-27) | not tried | not read | a few action names, no `dbusmenu` |
 
 - The name of the desktop (`XDG_CURRENT_DESKTOP`) makes no difference.
 - **Without the registrar's name** Qt 6 gives no address either, although the compositor offers the interface.
 - Qt 6 first gives an address that it takes back, before its window shows. Only the last one counts.
-- In every row the bus connection was the window's own process: check 4 of "Whose menu it is" passes there.
+- The bus connection was the window's own process with Qt 6 and Electron, and with Qt 5 under KDE's theme: check 4 of
+  "Whose menu it is" passes there. It was not read for Qt 5 alone.
 - A press by `Event(id, "clicked")` opened the About window of both Qt apps, and ran the item of the right window in
-  Electron. Titles, shortcuts, gray and ticked came with all three.
+  Electron. Titles, shortcuts and gray came with all three, ticked
+  with Qt 5 and Electron (the Qt 6 app showed no ticked item in what was read).
 - An earlier trial found nothing from Electron. Its registrar answered no call, and Electron's menu library was missing.
 - The Flatpak base that Electron apps are built on carries that library (read in its manifest, not tried).
 
