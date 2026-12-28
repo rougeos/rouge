@@ -805,7 +805,8 @@ except Exception as e:  # noqa: BLE001
 # `spelling.py SOCK marks`: the text fields that hold words marked as
 # misspelled; `SOCK node ID`: one node of the tree (role, value, bounds in
 # window points); `SOCK window`: what draws the window (drawnOn: on, gpu,
-# why; T042).
+# why; T042). `SOCK states ID`: one node's states ([] when it has none,
+# null when there is no such node), or its value; `SOCK act ID press|focus`.
 G7_SPELLING = """import json, socket, sys
 def ask(op):
     s = socket.socket(socket.AF_UNIX)
@@ -834,6 +835,19 @@ if sys.argv[2] == "window":
     sys.exit(0)
 if sys.argv[2] == "hide":
     print(json.dumps(ask({"op": "override", "id": sys.argv[3], "style": {"hidden": True}}) is not None))
+    sys.exit(0)
+if sys.argv[2] == "act":
+    print(json.dumps(ask({"op": "act", "id": sys.argv[3], "action": sys.argv[4]}) is not None))
+    sys.exit(0)
+if sys.argv[2] == "states":
+    def find(n):
+        if isinstance(n, list):
+            return next((f for f in map(find, n) if f), None)
+        if not isinstance(n, dict):
+            return None
+        return n if n.get("id") == sys.argv[3] else find(n.get("children") or [])
+    n = find(ask({"op": "tree"}))
+    print(json.dumps(n and {"states": n.get("states") or [], "value": n.get("value"), "label": n.get("label")}))
     sys.exit(0)
 if sys.argv[2] == "node":
     walk(ask({"op": "tree"}), lambda n: n.get("id") == sys.argv[3])
@@ -1304,7 +1318,7 @@ def t_play():
             "each time, its unit app-com.rougeos.Settings.service active in app.slice and its main process "
             "owning its name: from the launcher with the keyboard, by its name without it, as no press of a person's came with "
             "the call, until its title bar is pressed. It asks for this machine's power readings (kit-system power among the "
-            "unit's processes) and Control with W leaves neither window nor process, both times. G7-settings.png is kept, to be looked at: the machine has no "
+            "unit's processes) and Control with W leaves neither window nor process, both times. There the person changes their own password (T2447, G7-password.png): two new ones that differ and a wrong current one are each told at their field; the right change says so and empties the fields; after a sign-out the old password opens nothing and the new one opens the account and its folder. G7-settings.png is kept, to be looked at: the machine has no "
             "battery, so its page is titled Power and says 'No battery detected', with no charge level and no made-up "
             "reading. Recorded: the time from that key to the panel's first frame; pictures G7-launcher.png, G7-launcher-typed.png, G7-launcher-quagga.png, G7-launcher-zebra.png, G7-play.png, G7-fitted.png, G7-spelling.png, G7-japanese.png, G7-before-tall.png, G7-cursor-*.png, G7-opened.png and G7-return.png, the journal's 'could not paint' lines, and "
             "ours' lines on the session's pause and return. The locked screen's program (kit/apps/lock, T2296) is a piece "
@@ -3636,6 +3650,101 @@ def t_play():
         checks["a press on its title bar gives Settings the keyboard, and it ends with that window too"] = (
             pressed and set_gone(set_close()))
         ev.append(f"--- Settings after the press: {json.dumps(st)[:2000]}\n--- Settings took {round(time.time() - t_set)} s")
+
+        # T2447: the account's password changed in the installed Settings, in its own
+        # unit, its fields filled with the machine's keyboard and read from its inspect
+        # interface. A wrong repeat and a wrong current password each show at their
+        # field; the change after them needs the old password and a repeat field that
+        # was emptied, so neither changed anything. Then a sign-out: the old password
+        # opens nothing, the new one the account and its folder.
+        t_pass = time.time()
+        pass_sock = f"/run/user/{uid}/g7-password.sock"
+        new_password = f"next{random.getrandbits(32):08x}"
+
+        def pass_ask(*words):
+            _, t = v.run(f"{mgr} python3 /run/g7/spelling.py {pass_sock} {' '.join(words)} 2>&1 | tail -1", timeout=60)
+            try:
+                return json.loads(t.strip().splitlines()[-1])
+            except (ValueError, IndexError):
+                return None
+
+        def pass_node(name):
+            return pass_ask("states", name) or {}
+
+        def pass_until(ok, seconds=30):
+            end = time.time() + seconds
+            while True:
+                got = ok()
+                if got or time.time() >= end:
+                    return got
+                time.sleep(1)
+
+        def pass_type(field, text):
+            pass_ask("act", f"settings-password-{field}", "focus")
+            set_keys(*[({"-": "minus"}.get(ch, ch), down) for ch in text for down in (True, False)])
+
+        def pass_refused(field):
+            def shown():
+                states = pass_node(f"settings-password-{field}").get("states", [])
+                return "focused" in states and "invalid" in states
+            return bool(pass_until(shown))
+
+        v.run(f"{mgr} systemctl --user set-environment KIT_INSPECT={pass_sock}")
+        rc_o, o_o = rcrun(f"{mgr} systemctl --user start {set_unit}", timeout=60, lines=3)
+        v.run(f"{mgr} systemctl --user unset-environment KIT_INSPECT")
+        st = set_until(set_up, 30)
+        if len(st["windows"]) == 1:
+            w = st["windows"][0]
+            press(qsock, w["x"] + w["width"] // 2, w["y"] + 22)
+        st = set_until(set_open, 15)
+        pass_until(lambda: pass_node("settings-area-password"))
+        pass_ask("act", "settings-area-password", "press")
+        page = bool(pass_until(lambda: pass_node("settings-password-current")))
+        checks["Settings has a page on which one's own password is changed"] = set_open(st) and page
+        ev.append(f"--- Settings for the password (rc {rc_o}) {o_o}: {json.dumps(st)[:1000]}")
+        if page:
+            screendump(qsock, "G7-password")
+            pass_type("current", password + "x")
+            pass_type("new", new_password)
+            pass_type("repeat", new_password + "x")
+            set_keys(("ret", True), ("ret", False))
+            checks["two new passwords that differ are told at the repeat field"] = pass_refused("repeat")
+            pass_type("repeat", new_password)
+            set_keys(("ret", True), ("ret", False))
+            checks["a wrong current password is told at its field"] = pass_refused("current")
+            # The service may have the person wait before the next try.
+            pass_until(lambda: "Try again" not in str(pass_node("settings-password-note")), 90)
+            pass_type("current", password)
+            set_keys(("ret", True), ("ret", False))
+
+            def pass_done():
+                return "Your password has been changed." in json.dumps(pass_node("settings-password-note"))
+            done = bool(pass_until(pass_done, 90))
+            checks["the right one says the password has been changed"] = done
+            checks["the three fields are then empty (Clear takes no press)"] = (
+                done and "disabled" in pass_node("settings-password-clear").get("states", []))
+            ev.append(f"--- its note: {json.dumps(pass_node('settings-password-note'))[:600]}")
+        set_close()
+
+        rc_m, _ = rcrun(f"{mgr} touch /home/{u}/user/before-the-new-password", timeout=60, lines=3)
+        rc_out, o_out = rcrun(f"rouge-accounts signout {u}", timeout=200, lines=3)
+        rc_old, o_old = rcrun(f"PASSWORD='{password}' rouge-accounts signin {u}", timeout=300, lines=3)
+        checks["after a sign-out, the old password opens nothing"] = rc_m == 0 and rc_out == 0 and rc_old != 0
+        for _ in range(4):
+            # A wait after a wrong password would refuse the right one too.
+            rc_new, o_new = rcrun(f"PASSWORD='{new_password}' rouge-accounts signin {u}", timeout=300, lines=3)
+            if rc_new == 0:
+                break
+            time.sleep(15)
+        rc_h, _ = v.run(f"test -e /home/{u}/user/before-the-new-password")
+        checks["the new password opens the account and its folder"] = rc_new == 0 and rc_h == 0
+        ev.append(f"--- sign-out (rc {rc_out}) {o_out}\n--- the old password (rc {rc_old}) {o_old}\n--- the new one (rc {rc_new}) {o_new}")
+        if rc_new == 0:
+            # What follows needs the session.
+            password = new_password
+        rc_se, o_se = rcrun(f"rouge-session start {u}", timeout=150, lines=3)
+        checks["the session starts again after it"] = rc_se == 0
+        ev.append(f"--- session (rc {rc_se}) {o_se}\n--- the password took {round(time.time() - t_pass)} s")
 
         # The way a crash is read, proven in every full run (T1888), last so that no
         # check needs Files after it: its unit started if it is not running, ended
