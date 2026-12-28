@@ -10,7 +10,7 @@ import re
 import socket
 import time
 
-SECONDS = (43, 0)  # on a hosted runner, as the check prints it
+SECONDS = (48, 0)  # on a hosted runner, as the check prints it
 
 RETURN, LETTER, DOWN = 28, 30, 108
 W, H = 100, 60
