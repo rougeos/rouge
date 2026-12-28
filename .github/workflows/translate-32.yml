@@ -30,8 +30,7 @@ jobs:
           persist-credentials: false
       - name: A 32-bit compiler, and the devices that the tests use
         run: |
-          sudo apt-get update -q
-          sudo apt-get install -qy --no-install-recommends gcc-multilib "linux-modules-extra-$(uname -r)"
+          "$GITHUB_WORKSPACE/os/tools/ci-apt-install" --no-install-recommends gcc-multilib
           for module in uinput joydev vgem vkms ntsync; do
             sudo modprobe $module || echo "not here: $module"
           done
