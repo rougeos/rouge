@@ -11,7 +11,11 @@
 // the player is asked on release. Escape gives it back. The place it takes a press in is taller than
 // the line, 20 pt, as the line is only 4; it looks the same with the pointer over it (D63). What was
 // asked stays shown until the player says where it is, a second at most, so that the line does not
-// jump back meanwhile.
+// jump back meanwhile. A song that changes under the pointer ends the hold: the place was in the
+// other one, and nothing is asked.
+//
+// The line is a slider, by its name, for assistive technology. The keyboard does not get to it:
+// the bar never takes the keyboard, and the panel is no menu that a key opens (README).
 import { useEffect, useRef, useState, type FC } from "react";
 import { tiwi } from "@rouge-kit/style";
 import type { AdjustEvent, TrackEvent } from "@rouge-kit/react";
@@ -98,6 +102,8 @@ export const NowPlayingPosition: FC<NowPlayingPositionProps> = props => {
   // The place under the pointer, then the one asked for until the player says where it is.
   const [asked, setAsked] = useState<number | undefined>(undefined);
   const isHeld = useRef(false);
+  // The song the line was pressed on.
+  const pressed = useRef<number | undefined>(undefined);
   const waiting = useRef<ReturnType<typeof setTimeout>>(undefined);
   const rate = nowPlaying.position?.rate ?? 0;
   const length = nowPlaying.length ?? 0;
@@ -116,11 +122,20 @@ export const NowPlayingPosition: FC<NowPlayingPositionProps> = props => {
   // A new position (a seek, a track): read from it at once.
   useEffect(() => {
     setNow(performance.now());
-    if (!isHeld.current) {
+    if (!isHeld.current || nowPlaying.track !== pressed.current) {
       clearTimeout(waiting.current);
       setAsked(undefined);
     }
-  }, [nowPlaying.position]);
+  }, [nowPlaying.position, nowPlaying.track]);
+
+  // A player that can no longer go to a place takes the line away from under the pointer.
+  useEffect(() => {
+    if (!nowPlaying.canSeek && isHeld.current) {
+      isHeld.current = false;
+      onHoldChange(false);
+      setAsked(undefined);
+    }
+  }, [nowPlaying.canSeek]);
 
   // Gone while held (a change in the panel's place, the track's end): let go, and nothing asked.
   useEffect(
@@ -145,10 +160,14 @@ export const NowPlayingPosition: FC<NowPlayingPositionProps> = props => {
 
   const onTrack = (e: TrackEvent) => {
     const place = Math.min(1, Math.max(0, (e.x - REACH.x) / Math.max(1, e.w - 2 * REACH.x))) * length;
+    if (e.phase === "down") {
+      pressed.current = nowPlaying.track;
+    }
+    const isAnotherSong = nowPlaying.track !== pressed.current;
     if (e.phase === "up") {
       isHeld.current = false;
       onHoldChange(false);
-      if (e.canceled) {
+      if (e.canceled || isAnotherSong) {
         setAsked(undefined);
         setNow(performance.now());
       } else {
@@ -161,7 +180,7 @@ export const NowPlayingPosition: FC<NowPlayingPositionProps> = props => {
       clearTimeout(waiting.current);
       onHoldChange(true);
     }
-    setAsked(place);
+    setAsked(isAnotherSong ? undefined : place);
   };
 
   const onAdjust = (e: AdjustEvent) => {

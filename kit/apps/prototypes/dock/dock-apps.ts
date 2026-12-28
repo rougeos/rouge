@@ -2,6 +2,7 @@
 // T224). The documents' names are invented.
 import { existsSync } from "node:fs";
 import { dirname, join } from "node:path";
+import type { ApprovedApp } from "@rouge-kit/components/canvas-icons";
 import { plural, t, type Text } from "@rouge-kit/intl";
 import type { Scene } from "./painted-pictures.ts";
 
@@ -18,7 +19,7 @@ export interface DockApp {
   readonly name: Text;
   /** What its window shows, which is the window's name: a folder, a conversation, a month. */
   readonly windowTitle: Text;
-  readonly icon: string;
+  readonly icon: ApprovedApp;
   /** Photos never opens its window: how a start that hangs looks. */
   readonly neverOpens?: boolean;
 }
@@ -60,25 +61,24 @@ const KIT = (() => {
     }
   }
 })();
-const icon = (name: string) => join(KIT, "design", "app-icons", `com.rougeos.${name}.svg`);
 const standIn = (name: string) => join(KIT, "apps", "prototypes", "dock", "icons", `${name}.svg`);
 
 /** A folder's picture: stand-ins, one for the Downloads role and one for any other folder. */
 export const FOLDER_PICTURES: Record<PinnedFolder["role"], string> = { downloads: standIn("folder-downloads"), folder: standIn("folder") };
 
 export const APPS: Record<AppId, DockApp> = {
-  files: { id: "files", name: t`Files`, windowTitle: t`Documents`, icon: icon("Files") },
-  browser: { id: "browser", name: t`Browser`, windowTitle: t`New Tab`, icon: icon("Browser") },
-  mail: { id: "mail", name: t`Mail`, windowTitle: t`Inbox`, icon: icon("Mail") },
-  messages: { id: "messages", name: t`Messages`, windowTitle: t`Jonah Becker`, icon: icon("Messages") },
-  calendar: { id: "calendar", name: t`Calendar`, windowTitle: t`December 2026`, icon: icon("Calendar") },
-  notes: { id: "notes", name: t`Notes`, windowTitle: t`Reading List`, icon: icon("Notes") },
-  photos: { id: "photos", name: t`Photos`, windowTitle: t`Library`, icon: icon("Photos"), neverOpens: true },
-  music: { id: "music", name: t`Music`, windowTitle: t`Albums`, icon: icon("Music") },
-  videos: { id: "videos", name: t`Videos`, windowTitle: t`Library`, icon: icon("Videos") },
-  terminal: { id: "terminal", name: t`Terminal`, windowTitle: t`Home`, icon: icon("Terminal") },
-  settings: { id: "settings", name: t`Settings`, windowTitle: t`General`, icon: icon("Settings") },
-  agents: { id: "agents", name: t`Agents`, windowTitle: t`All Agents`, icon: icon("Agents") },
+  files: { id: "files", name: t`Files`, windowTitle: t`Documents`, icon: "Files" },
+  browser: { id: "browser", name: t`Browser`, windowTitle: t`New Tab`, icon: "Browser" },
+  mail: { id: "mail", name: t`Mail`, windowTitle: t`Inbox`, icon: "Mail" },
+  messages: { id: "messages", name: t`Messages`, windowTitle: t`Jonah Becker`, icon: "Messages" },
+  calendar: { id: "calendar", name: t`Calendar`, windowTitle: t`December 2026`, icon: "Calendar" },
+  notes: { id: "notes", name: t`Notes`, windowTitle: t`Reading List`, icon: "Notes" },
+  photos: { id: "photos", name: t`Photos`, windowTitle: t`Library`, icon: "Photos", neverOpens: true },
+  music: { id: "music", name: t`Music`, windowTitle: t`Albums`, icon: "Music" },
+  videos: { id: "videos", name: t`Videos`, windowTitle: t`Library`, icon: "Videos" },
+  terminal: { id: "terminal", name: t`Terminal`, windowTitle: t`Home`, icon: "Terminal" },
+  settings: { id: "settings", name: t`Settings`, windowTitle: t`General`, icon: "Settings" },
+  agents: { id: "agents", name: t`Agents`, windowTitle: t`All Agents`, icon: "Agents" },
 };
 
 /** The apps the person keeps in the dock, in their order. */

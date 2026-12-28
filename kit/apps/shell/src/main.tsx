@@ -17,6 +17,7 @@ import { Switcher } from "@rouge-kit/shell-switcher";
 import { joinAtLock } from "./joinAtLock.ts";
 import { onLauncherWanted } from "./onLauncherWanted.ts";
 import { startAppsAgain } from "./startAppsAgain.ts";
+import { watchLeftApps } from "./watchLeftApps.ts";
 
 render(
   <>
@@ -31,5 +32,7 @@ render(
 );
 // The apps of the last session, which the compositor says to start (T426). It draws nothing.
 startAppsAgain();
-// And a network that is chosen at the locked screen (T2219).
+// Those with neither a window nor an icon (T486). It draws nothing, and for now it only says which.
+watchLeftApps();
+// A network that is chosen at the locked screen is joined from here (T2219).
 joinAtLock();

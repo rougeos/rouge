@@ -1,7 +1,9 @@
-# Start the shipped Settings bundle with the services available in the headless session.
+# Start the shipped Settings bundle, then the same window with a disposable account.
 part settings 1
 build() {
-  (cd "$kit/../apps/settings" && timeout 120 npm run build)
+  (cd "$kit/../apps/settings" &&
+    timeout 120 npm run build &&
+    timeout 120 node "$cli" build --entry test/password.tsx --css src/app.css --out ../../build/settings-password/app.mjs)
 }
 run() {
   timeout 90 python3 ../apps/settings/test/check.py

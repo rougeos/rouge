@@ -64,7 +64,7 @@ async function preview(t, screen = Actions.render()) {
   });
   await act(() => {
     tree = create(screen, {
-      createNodeMock: node => /^files-(table(-edit|-pane)?|icons|columns-\d+(-pane)?|name-control)$/.test(node.props.testID)
+      createNodeMock: node => /^files-((table|icons|columns-\d+)(-edit|-pane)?|name-control)$/.test(node.props.testID)
         ? { id: node.props.testID } : null,
     });
   });
@@ -77,7 +77,7 @@ async function preview(t, screen = Actions.render()) {
     return ran;
   };
   const host = testID => tree.root.find(node => typeof node.type === "string" && node.props.testID === testID).props;
-  const field = () => host("files-table-edit");
+  const field = () => tree.root.find(node => typeof node.type === "string" && node.props.testID?.endsWith("-edit")).props;
   const table = () => tree.root.findByType(Table).props;
   const focusedFirst = () => native.focusFirst.mock.calls.map(call => call.arguments[0].id);
   return {
@@ -93,16 +93,16 @@ async function preview(t, screen = Actions.render()) {
     switchTo: view => act(() => host(`files-toolbar-view-${view}`).onPress()),
     icons: () => tree.root.findByType(IconGrid).props,
     column: index => tree.root.findAllByType(List).find(node => node.props.testID === `files-columns-${index}`).props,
-    focusedPanes: () => focusedFirst().filter(id => id !== "files-table-edit"),
+    focusedPanes: () => focusedFirst().filter(id => !id?.endsWith("-edit")),
     /** How often a field in its row took the focus: as it opened, and each time it was given it back. */
-    fieldFocuses: () => focusedFirst().filter(id => id === "files-table-edit").length,
+    fieldFocuses: () => focusedFirst().filter(id => id?.endsWith("-edit")).length,
     dialog: () => tree.root.findByType(Dialog).props,
     toolbar: () => tree.root.findByType(FilesToolbar).props,
     select: (...keys) => act(() => table().onSelectionChange(keys)),
     rename: () => key("Enter"),
     createFolder: () => key("n", true),
     type: text => act(() => field().onChangeText(text)),
-    submit: () => act(() => field().onSubmit(table().edit.text)),
+    submit: () => act(() => field().onSubmit(field().defaultValue)),
     escape: () => act(() => field().onKeyDown({ key: "Escape" })),
   };
 }
@@ -230,7 +230,11 @@ test("switching folder views preserves the visit, byte keys, sort, search and hi
     ["Projects", { entries: [raw, literal, { name: "Other" }].map(row => ({ ...row, kind: "directory" })) }],
     [`Projects/${raw.name}`, { entries: [{ name: "Maps", kind: "directory" }] }],
   ]);
-  const cache = { get: path => folders.get(path), subscribe: () => () => {}, preload: async () => {} };
+  const prepareRename = t.mock.fn(async () => assert.fail);
+  const cache = {
+    get: path => folders.get(path), subscribe: () => () => {}, preload: async () => {},
+    edits: { prepareRename },
+  };
   const { windows, browser, ui } = await browserPreview(t, cache, "Projects");
   assert.equal(ui.host("files-toolbar-view-list")["aria-checked"], true);
   await act(() => ui.table().onSort({ column: "name", direction: "descending" }));
@@ -247,6 +251,10 @@ test("switching folder views preserves the visit, byte keys, sort, search and hi
   assert.deepEqual(ui.icons().items.map(ui.icons().itemKey), names);
   assert.deepEqual(ui.icons().selected, [raw.name]);
   assert.equal(ui.toolbar().title, "Projects");
+  assert.equal(await ui.rename(), true);
+  assert.equal(ui.icons().edit.item, raw.name);
+  assert.equal(ui.field().defaultValue, raw.label);
+  await ui.escape();
   const other = windows.open();
   assert.equal(other.view.get(), "icons");
   await ui.switchTo("columns");
@@ -261,6 +269,15 @@ test("switching folder views preserves the visit, byte keys, sort, search and hi
   assert.equal(ui.toolbar().title, raw.label);
   assert.deepEqual(ui.column(1).items.map(item => item.id), names);
   assert.deepEqual(ui.column(1).selected, [raw.name]);
+  assert.equal(await ui.rename(), true);
+  assert.equal(ui.toolbar().title, raw.label);
+  assert.equal(ui.column(0).edit, undefined);
+  assert.equal(ui.column(1).edit.item, raw.name);
+  assert.equal(ui.column(2).edit, undefined);
+  assert.equal(ui.field().defaultValue, raw.label);
+  assert.deepEqual(prepareRename.mock.calls.map(call => call.arguments.slice(0, 2)),
+    [["Projects", raw.name], ["Projects", raw.name]]);
+  await ui.escape();
   await act(() => ui.column(2).onSelectionChange(["Maps"]));
   assert.equal(browser.get().path, `Projects/${raw.name}`);
   assert.equal(ui.toolbar().title, "Maps");
@@ -323,10 +340,11 @@ test("reopening two windows restores the individual pickers and leaves their sav
   assert.deepEqual(a.column(0).selected, ["Lake.jpg"]);
   assert.deepEqual(b.icons().selected, ["Lake.jpg"]);
   assert.equal(await b.rename(), true);
-  assert.equal(b.field().defaultValue, "Lake");
+  assert.equal(b.field().defaultValue, "Lake.jpg");
+  assert.deepEqual(b.field().initialSelection, { start: 0, end: 4 });
   await b.type("Coast");
   await b.toggleSidebar();
-  assert.equal(b.table().edit.text, "Coast");
+  assert.equal(b.icons().edit.text, "Coast");
   assert.equal(a.host("files-split-sidebar").style.w, 280);
   assert.equal(browsers[1].view.get(), "icons");
   assert.equal(a.host("files-toolbar-view-columns")["aria-checked"], true);
@@ -350,23 +368,53 @@ test("a neighboring canvas column can become the active folder and create a chil
 });
 
 for (const view of ["icons", "columns"]) {
-  test(`Rename keeps the editor visible and returns to ${view} on cancel and save`, async t => {
+  test(`Rename edits in place in ${view} through a conflict, cancel and save`, async t => {
     const ui = await preview(t);
     await ui.switchTo(view);
-    const selection = () => (view === "icons" ? ui.icons() : ui.column(0)).selected;
-    const pane = view === "icons" ? "files-table-pane" : "files-columns-0-pane";
+    const listing = () => view === "icons" ? ui.icons() : ui.column(0);
+    const fieldID = listing().testID + "-edit";
     assert.equal(await ui.rename(), true);
-    assert.equal(ui.field().defaultValue, "Lake at dusk");
-    assert.equal(ui.host("files-toolbar-view-list").onPress, undefined);
-    await ui.escape();
-    assert.deepEqual(selection(), ["Lake at dusk.jpg"]);
-    assert.deepEqual(ui.focusedPanes(), [pane]);
-    await ui.rename();
-    await ui.type("Dawn");
-    await ui.submit();
-    assert.deepEqual(selection(), ["Dawn.jpg"]);
-    assert.deepEqual(ui.focusedPanes(), [pane, pane]);
+    assert.equal(listing().edit.item, "Lake at dusk.jpg");
+    assert.equal(ui.field().testID, fieldID);
+    assert.equal(ui.field().defaultValue, "Lake at dusk.jpg");
+    assert.deepEqual(ui.field().initialSelection, { start: 0, end: 12 });
     assert.equal(ui.host(`files-toolbar-view-${view}`)["aria-checked"], true);
+    assert.equal(ui.host("files-toolbar-view-list").onPress, undefined);
+    await ui.type("Map.jpg");
+    await ui.submit();
+    assert.equal(String(listing().edit.error), "An item with this name already exists.");
+    assert.equal(ui.host(fieldID + "-error").overlay.anchor, fieldID);
+    await ui.escape();
+    assert.equal(listing().edit, undefined);
+    assert.deepEqual(listing().selected, ["Lake at dusk.jpg"]);
+    await ui.rename();
+    await ui.type("Dawn.jpg");
+    await ui.submit();
+    assert.equal(listing().edit, undefined);
+    assert.deepEqual(listing().selected, ["Dawn.jpg"]);
+    assert.deepEqual(ui.focusedPanes(), []);
+    assert.equal(ui.host(`files-toolbar-view-${view}`)["aria-checked"], true);
+  });
+
+  test(`extension confirmation returns to the same draft and selection in ${view}`, async t => {
+    const ui = await preview(t);
+    await ui.switchTo(view);
+    const listing = () => view === "icons" ? ui.icons() : ui.column(0);
+    await ui.rename();
+    await ui.type("Dawn.png.jpg");
+    await ui.submit();
+    assert.equal(listing().edit, undefined);
+    assert.equal(String(ui.dialog().confirmLabel), "Use “.png”");
+    assert.equal(String(ui.dialog().alternate.label), "Keep “.png.jpg”");
+    await act(() => ui.dialog().onCancel());
+    assert.equal(listing().edit.item, "Lake at dusk.jpg");
+    assert.equal(ui.field().defaultValue, "Dawn.png.jpg");
+    assert.deepEqual(ui.field().initialSelection, { start: 5, end: 8 });
+    assert.equal(ui.fieldFocuses(), 2);
+    await ui.submit();
+    await act(() => ui.dialog().onConfirm());
+    assert.deepEqual(listing().selected, ["Dawn.png"]);
+    assert.deepEqual(ui.focusedPanes(), [view === "icons" ? "files-table-pane" : "files-columns-0-pane"]);
   });
 }
 
