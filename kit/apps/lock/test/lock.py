@@ -347,11 +347,13 @@ def run(work):
         while (at := time.monotonic() - since) < 1.3:
             shots.append((round(at, 2), picture("volume")))
             time.sleep(0.05)
-        whole = [(at, png) for at, png in shots if is_pill(pill(png))]
+        looks = [(at, png, pill(png)) for at, png in shots]
+        begins = [at for at, _, is_ in looks if near(is_["black"], (0, 0, 0), 3)]
+        whole = [(at, png) for at, png, is_ in looks if is_pill(is_)]
         time_beside = time_in(png_rows(whole[-1][1])) if whole else 0
         went = wait_for(lambda: pill(picture("volume-gone")) == no_pill, 5, 0.05)
         check("lock.the-volumes-key-shows-its-pill", bool(whole) and not near(no_pill["black"], (0, 0, 0), 3) and time_beside > 300 and bool(went) and program()["told"] == n,
-              {"before": no_pill, "whole at": [at for at, _ in whole][:1], "of pictures": len(shots), "the last": pill(shots[-1][1]), "white where the time is": time_beside, "gone": bool(went), "states meanwhile": program()["told"] - n})
+              {"before": no_pill, "black at": begins[:1], "whole at": [at for at, _ in whole][:1], "of pictures": len(shots), "the last": pill(shots[-1][1]), "white where the time is": time_beside, "gone": bool(went), "states meanwhile": program()["told"] - n})
         # At rest, and seen again while the pill would still be there. It is on its way out within a tenth of a
         # second, so that the pictures are taken first and read afterwards, and any black counts.
         def black(png):
