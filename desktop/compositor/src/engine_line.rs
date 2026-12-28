@@ -156,8 +156,9 @@ impl Line {
         matches!(self.at, At::Ready(_))
     }
 
-    /// `bytes` came on a connection. Err: the program is to be ended, and why.
-    pub fn hears(&mut self, conn: usize, bytes: &[u8]) -> Result<Vec<Told>, Why> {
+    /// `bytes` came on a connection, and `told` is what they say. Err: the program is to be ended, and why;
+    /// what it said before that counts.
+    pub fn hears(&mut self, conn: usize, bytes: &[u8], told: &mut Vec<Told>) -> Result<(), Why> {
         self.unasked += bytes.len();
         if self.unasked > UNASKED_MAX {
             return Err(TOO_LONG);
@@ -170,13 +171,12 @@ impl Line {
                 return Err("it signs on in a way that is not known");
             }
             if n < SIGNS_ON.len() {
-                return Ok(Vec::new());
+                return Ok(());
             }
             its.heard.drain(..n);
             its.is_signed_on = true;
             its.unsent.extend_from_slice(SIGNED_ON);
         }
-        let mut told = Vec::new();
         while let Some(said) = Said::first(&mut self.conns[conn].heard)? {
             match said.kind {
                 CALL => self.is_asked(conn, &said)?,
@@ -186,7 +186,7 @@ impl Line {
                 _ => return Err(UNREADABLE),
             }
         }
-        Ok(told)
+        Ok(())
     }
 
     /// It asks something of the bus.
@@ -200,7 +200,9 @@ impl Line {
             Some("Hello") => self.answers(conn, said, &format!(":1.{}", conn + 1)),
             Some("RequestName") => {
                 let (name, _) = said.body::<(String, u32)>()?;
-                let place = NAMES.iter().position(|n| *n == name).filter(|i| self.owners[*i].is_none());
+                // (One on each connection: with both on one, the socket would wait for the other.)
+                let has_one = self.owners.contains(&Some(conn));
+                let place = NAMES.iter().position(|n| *n == name).filter(|i| self.owners[*i].is_none() && !has_one);
                 if let Some(place) = place {
                     self.owners[place] = Some(conn);
                 }
@@ -239,6 +241,7 @@ impl Line {
                 if is_error {
                     return Err("it does not have that method");
                 }
+                said.body::<()>()?;
                 self.at = At::Ready(field.clone());
                 if let Some(question) = self.waits.take() {
                     self.asked(question)?;
@@ -361,12 +364,12 @@ impl Line {
     }
 
     fn sends(&mut self, conn: usize, message: &Message) -> Result<(), Why> {
-        let unsent = &mut self.conns[conn].unsent;
-        self.is_deaf |= unsent.len() + message.data().len() > UNSENT_MAX;
+        let kept: usize = self.conns.iter().map(|conn| conn.unsent.len()).sum();
+        self.is_deaf |= kept + message.data().len() > UNSENT_MAX;
         if self.is_deaf {
             return Err("it does not take what it is sent");
         }
-        unsent.extend_from_slice(message.data());
+        self.conns[conn].unsent.extend_from_slice(message.data());
         Ok(())
     }
 }
@@ -488,6 +491,13 @@ mod tests {
 
     type Looks = Vec<(&'static str, i32)>;
 
+    impl Line {
+        fn told(&mut self, conn: usize, bytes: &[u8]) -> Result<Vec<Told>, Why> {
+            let mut told = Vec::new();
+            self.hears(conn, bytes, &mut told).map(|()| told)
+        }
+    }
+
     fn key(letter: char) -> Key {
         Key { code: Keycode::new(38), sym: Keysym::from_char(letter), time: InputTime::from_millis(7), is_shifted: letter.is_uppercase(), is_caps: false }
     }
@@ -534,7 +544,7 @@ mod tests {
         for (conn, name) in NAMES.into_iter().enumerate() {
             assert_eq!(line.joins(), Some(conn));
             for said in [SIGNS_ON.to_vec(), call(1, "Hello", &()), call(2, "RequestName", &(name, 3u32))] {
-                assert!(line.hears(conn, &said).unwrap().is_empty());
+                assert!(line.told(conn, &said).unwrap().is_empty());
             }
         }
         let asked = taken(&mut line, 0);
@@ -547,7 +557,7 @@ mod tests {
     fn turning() -> (Line, u32) {
         let (mut line, call) = named();
         let field = (OwnedObjectPath::try_from("/field/1").unwrap(), vec![7u8; 16]);
-        assert!(line.hears(0, &answer(call, &field)).unwrap().is_empty());
+        assert!(line.told(0, &answer(call, &field)).unwrap().is_empty());
         let asked = taken(&mut line, 0);
         assert_eq!(names(&asked), ["SetCapability", "FocusIn", "SetCurrentIM"]);
         assert_eq!((asked[0].body::<u64>(), asked[2].body::<String>()), (Ok(CAPABLE), Ok("hangul".to_owned())));
@@ -557,7 +567,7 @@ mod tests {
 
     fn ready() -> Line {
         let (mut line, call) = turning();
-        assert!(matches!(line.hears(0, &answer(call, &())).unwrap()[..], [Told::Ready]) && line.is_ready());
+        assert!(matches!(line.told(0, &answer(call, &())).unwrap()[..], [Told::Ready]) && line.is_ready());
         line
     }
 
@@ -626,14 +636,14 @@ mod tests {
         let asked = taken(&mut line, 0);
         assert_eq!(names(&asked), ["ProcessKeyEventBatch"]);
         assert_eq!(asked[0].body::<(u32, u32, u32, bool, u32)>(), Ok((u32::from('G'), 38, SHIFT, false, 7)));
-        let told = line.hears(0, &typed(asked[0].serial.get(), "", Some((vec![("\u{314e}", MARKED)], 3)), true)).unwrap();
+        let told = line.told(0, &typed(asked[0].serial.get(), "", Some((vec![("\u{314e}", MARKED)], 3)), true)).unwrap();
         assert_eq!(texts(&answered(told)), ("", "\u{314e}", Some(3..3), true));
         // It says nothing of what did not change.
         let call = asks(&mut line, 2, 'x');
-        let told = answered(line.hears(0, &typed(call, "", None, true)).unwrap());
+        let told = answered(line.told(0, &typed(call, "", None, true)).unwrap());
         assert_eq!((told.number, texts(&told)), (2, ("", "\u{314e}", Some(3..3), true)));
         let call = asks(&mut line, 3, ' ');
-        let told = line.hears(0, &typed(call, "\u{314e}", Some((vec![], -1)), false)).unwrap();
+        let told = line.told(0, &typed(call, "\u{314e}", Some((vec![], -1)), false)).unwrap();
         assert_eq!(texts(&answered(told)), ("\u{314e}", "", Some(0..0), false));
     }
 
@@ -652,7 +662,7 @@ mod tests {
     fn it_is_answered_as_by_a_bus() {
         let mut line = ready();
         let mut asks = |member: &str, name: &str| {
-            line.hears(1, &call(9, member, &name)).unwrap();
+            line.told(1, &call(9, member, &name)).unwrap();
             taken(&mut line, 1).pop().unwrap()
         };
         assert_eq!(asks("GetNameOwner", US).body::<String>(), Ok(US.to_owned()));
@@ -661,7 +671,7 @@ mod tests {
         assert_eq!(asks("NameHasOwner", "org.freedesktop.portal.Desktop").body::<bool>(), Ok(false));
         assert_eq!((asks("GetNameOwner", "a.b").kind, asks("ListNames", "").kind), (ERROR, ERROR));
         assert_eq!((asks("AddMatch", "type='signal'").kind, asks("AddMatch", "").reply_to), (RETURN, Some(9)));
-        line.hears(1, &call(3, "RequestName", &(NAMES[0], 0u32))).unwrap();
+        line.told(1, &call(3, "RequestName", &(NAMES[0], 0u32))).unwrap();
         assert_eq!(taken(&mut line, 1).pop().unwrap().body::<u32>(), Ok(3));
         assert_eq!(line.joins(), None);
     }
@@ -673,8 +683,8 @@ mod tests {
         for cut in 0..=first.len() {
             let mut line = Line::new("hangul");
             line.joins();
-            line.hears(0, &first[..cut]).unwrap();
-            line.hears(0, &first[cut..]).unwrap();
+            line.told(0, &first[..cut]).unwrap();
+            line.told(0, &first[cut..]).unwrap();
             assert_eq!(taken(&mut line, 0).pop().unwrap().body::<String>(), Ok(":1.1".to_owned()));
         }
         let mut line = ready();
@@ -684,8 +694,8 @@ mod tests {
             if cut == said.len() {
                 break;
             }
-            assert!(line.hears(0, &said[..cut]).unwrap().is_empty());
-            assert_eq!(answered(line.hears(0, &said[cut..]).unwrap()).number, cut as u64);
+            assert!(line.told(0, &said[..cut]).unwrap().is_empty());
+            assert_eq!(answered(line.told(0, &said[cut..]).unwrap()).number, cut as u64);
         }
     }
 
@@ -711,10 +721,10 @@ mod tests {
             let text: &'static str = "x".repeat(len).leak();
             let mut line = ready();
             let call = asks(&mut line, 1, 'g');
-            assert_eq!(line.hears(0, &typed(call, text, None, true)).is_ok(), is_taken);
+            assert_eq!(line.told(0, &typed(call, text, None, true)).is_ok(), is_taken);
             let mut line = ready();
             let call = asks(&mut line, 1, 'g');
-            assert_eq!(line.hears(0, &typed(call, "", Some((vec![(text, 0)], 0)), true)).is_ok(), is_taken);
+            assert_eq!(line.told(0, &typed(call, "", Some((vec![(text, 0)], 0)), true)).is_ok(), is_taken);
         }
     }
 
@@ -732,18 +742,43 @@ mod tests {
     fn what_nobody_asked_for_is_dropped_up_to_a_bound() {
         let noise = signal(&"x".repeat(1000));
         let mut line = ready();
-        let says = |line: &mut Line| (0..).take_while(|_| line.hears(0, &noise).is_ok_and(|told| told.is_empty())).take(5000).count();
+        let says = |line: &mut Line| (0..).take_while(|_| line.told(0, &noise).is_ok_and(|told| told.is_empty())).take(5000).count();
         let first = says(&mut line);
         assert!(first * noise.len() <= UNASKED_MAX && (first + 2) * noise.len() + 2000 > UNASKED_MAX);
         // A question begins it again.
         let mut line = ready();
         for _ in 0..3 {
             for _ in 0..UNASKED_MAX / noise.len() / 2 {
-                assert!(line.hears(0, &noise).unwrap().is_empty());
+                assert!(line.told(0, &noise).unwrap().is_empty());
             }
             let call = asks(&mut line, 1, 'g');
-            line.hears(0, &typed(call, "", None, true)).unwrap();
+            line.told(0, &typed(call, "", None, true)).unwrap();
         }
+    }
+
+    /// What it said counts up to what can't be read, however the bytes come.
+    #[test]
+    fn an_answer_before_the_end_counts() {
+        let mut line = ready();
+        let call = asks(&mut line, 1, 'g');
+        let mut bytes = typed(call, "", Some((vec![("\u{314e}", MARKED)], 3)), true);
+        bytes.extend([7; HEAD]);
+        let mut told = Vec::new();
+        assert!(line.hears(0, &bytes, &mut told).is_err());
+        assert_eq!(texts(&answered(told)), ("", "\u{314e}", Some(3..3), true));
+    }
+
+    /// Its socket goes with its second connection, so that has to come: one can't have both names.
+    #[test]
+    fn a_connection_has_one_name() {
+        let mut line = Line::new("hangul");
+        line.joins();
+        line.told(0, SIGNS_ON).unwrap();
+        for (serial, name) in (1..).zip(NAMES) {
+            line.told(0, &call(serial, "RequestName", &(name, 3u32))).unwrap();
+        }
+        let said: Vec<u32> = taken(&mut line, 0).iter().map(|said| said.body().unwrap()).collect();
+        assert_eq!(said, [1, 3]);
     }
 
     /// The word that was forgotten with its question still open is in no later answer.
@@ -754,13 +789,13 @@ mod tests {
         line.forgets();
         // It hears of that with the next key, and of nothing before.
         assert!(line.unsent(0).is_empty());
-        line.hears(0, &typed(call, "", Some((vec![("\u{314e}", MARKED)], 3)), true)).unwrap();
+        line.told(0, &typed(call, "", Some((vec![("\u{314e}", MARKED)], 3)), true)).unwrap();
         assert!(line.unsent(0).is_empty());
         line.asks(2, key('k'), false).unwrap();
         let asked = taken(&mut line, 0);
         assert_eq!(names(&asked), ["Reset", "ProcessKeyEventBatch"]);
         let call = asked[1].serial.get();
-        assert_eq!(texts(&answered(line.hears(0, &typed(call, "", None, false)).unwrap())), ("", "", None, false));
+        assert_eq!(texts(&answered(line.told(0, &typed(call, "", None, false)).unwrap())), ("", "", None, false));
     }
 
     /// A key asked about before it is ready is asked about then, and forgotten then if its word is over.
@@ -773,10 +808,10 @@ mod tests {
                 line.forgets();
             }
             assert!(line.unsent(0).is_empty());
-            assert!(matches!(line.hears(0, &answer(call, &())).unwrap()[..], [Told::Ready]));
+            assert!(matches!(line.told(0, &answer(call, &())).unwrap()[..], [Told::Ready]));
             let asked = taken(&mut line, 0);
             let last = asked.last().unwrap();
-            assert_eq!(answered(line.hears(0, &typed(last.serial.get(), "", None, true)).unwrap()).number, 5);
+            assert_eq!(answered(line.told(0, &typed(last.serial.get(), "", None, true)).unwrap()).number, 5);
             // Its word is over for the next key.
             line.asks(6, key('g'), false).unwrap();
             assert_eq!(names(&taken(&mut line, 0)), ["Reset", "ProcessKeyEventBatch"][usize::from(!is_over)..]);
@@ -798,11 +833,11 @@ mod tests {
     #[test]
     fn what_cannot_be_used_ends_it() {
         let (mut line, call) = named();
-        assert!(line.hears(0, &error(call)).is_err());
+        assert!(line.told(0, &error(call)).is_err());
         let (mut line, call) = named();
-        assert!(line.hears(0, &answer(call, &"/field/1")).is_err());
+        assert!(line.told(0, &answer(call, &"/field/1")).is_err());
         let (mut line, call) = turning();
-        assert!(line.hears(0, &error(call)).is_err());
+        assert!(line.told(0, &error(call)).is_err());
         let events = |kind: u32, value: Value<'static>| (vec![(kind, value)], true);
         for body in [
             events(0, Value::from(7u32)),
@@ -817,14 +852,14 @@ mod tests {
         ] {
             let mut line = ready();
             let call = asks(&mut line, 1, 'g');
-            assert!(line.hears(0, &answer(call, &body)).is_err());
+            assert!(line.told(0, &answer(call, &body)).is_err());
         }
         let mut line = ready();
         let call = asks(&mut line, 1, 'g');
-        assert!(line.hears(0, &error(call)).is_err());
+        assert!(line.told(0, &error(call)).is_err());
         let mut line = Line::new("hangul");
         line.joins();
-        assert!(line.hears(0, b"\0AUTH ANONYMOUS\r\n").is_err());
+        assert!(line.told(0, b"\0AUTH ANONYMOUS\r\n").is_err());
     }
 
     /// An answer to nothing that was asked, or on the other connection, is nobody's.
@@ -832,10 +867,10 @@ mod tests {
     fn an_answer_is_to_a_question() {
         let mut line = ready();
         let call = asks(&mut line, 1, 'g');
-        assert!(line.hears(0, &typed(call + 1000, "a", None, true)).unwrap().is_empty());
-        assert!(line.hears(1, &typed(call, "a", None, true)).unwrap().is_empty());
-        assert_eq!(answered(line.hears(0, &typed(call, "a", None, true)).unwrap()).finished, "a");
-        assert!(line.hears(0, &typed(call, "a", None, true)).unwrap().is_empty());
+        assert!(line.told(0, &typed(call + 1000, "a", None, true)).unwrap().is_empty());
+        assert!(line.told(1, &typed(call, "a", None, true)).unwrap().is_empty());
+        assert_eq!(answered(line.told(0, &typed(call, "a", None, true)).unwrap()).finished, "a");
+        assert!(line.told(0, &typed(call, "a", None, true)).unwrap().is_empty());
     }
 
     /// Nothing that it can send makes this program end: every kind of message, changed at random.
@@ -868,8 +903,8 @@ mod tests {
             let mut line = ready();
             let call = asks(&mut line, 1, 'g');
             let conn = dice.below(2);
-            let _ = line.hears(conn, &dice.change(&word(call)));
-            let _ = line.hears(conn, &dice.change(&whole[dice.0 as usize % whole.len()]));
+            let _ = line.told(conn, &dice.change(&word(call)));
+            let _ = line.told(conn, &dice.change(&whole[dice.0 as usize % whole.len()]));
         }
     }
 }
