@@ -23,6 +23,7 @@ pub mod bindings;
 pub mod copies;
 pub mod describe;
 pub mod drag;
+pub mod drive_hold;
 pub mod entries;
 pub mod file_requests;
 pub mod filters;

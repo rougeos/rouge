@@ -840,6 +840,7 @@ export function toWire(type: string, p: Props, share = false): Props {
   if (p["aria-invalid"] ?? p.invalid) w.invalid = true;
   if (p["aria-sort"] === "ascending" || p["aria-sort"] === "descending") w.sort = p["aria-sort"];
   if (p["aria-multiselectable"]) w.multiselectable = true;
+  if (p["aria-hidden"]) w.assistive_hidden = true;
   if (p.accessibleActions?.length) w.actions = p.accessibleActions.map((a: AccessibleAction) => (a.isDisabled ? null : String(a.name)));
   if (p.pressSelects) w.press_selects = true;
   if (p.inactive) w.inactive = true;
@@ -1226,7 +1227,7 @@ function inputOf(m: any): Input | undefined {
   if (m.t === "system-menu-closed") return { early: m.early, window: "a menu of the system's" };
   let top = nodes.get(m.id ?? m.root);
   while (top?.parent) top = top.parent;
-  if (top?.type !== "window") return { early: m.early };
+  if (top?.type !== "window") return { early: m.early, began: m.began === undefined ? undefined : { at: m.began, isRepeat: !!m.repeat } };
   const id = top.props.window?.id;
   return { early: m.early, window: id === undefined ? "the app's window" : `the window ${JSON.stringify(id)}` };
 }

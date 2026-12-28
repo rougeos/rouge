@@ -1,12 +1,11 @@
 ---
 id: T1900
 title: Fields: one look for a wrong value, and one bubble that says why
-status: in-progress
+status: done
 owner: t642-table-pictures
 area: kit
 created: 2026-12-27
-updated: 2026-12-28T10:17Z
-blocked: Handed in at d8ccc2efc; waits for the coordinator to land it.
+updated: 2026-12-28T13:05Z
 parent: T887
 preview: canvas kit/t1900-field-reason: Text input: why a value is refused
 ---
@@ -60,7 +59,7 @@ Lean: 1
 - [x] One component of the library draws the reason, for a name in a table, a field and a text area; an app gives the text and nothing else
 - [x] The owner has seen it in a form with several fields, one of them refused
 - [x] A screen reader says the reason with the field, and when it comes while the field has the keyboard
-- [ ] The apps' coordinator knows what changes for them, and the places that draw a reason of their own are listed
+- [x] The apps' coordinator knows what changes for them, and the places that draw a reason of their own are listed
 
 ## Log
 
@@ -107,3 +106,9 @@ Lean: 1
   - Places that draw a reason of their own: the name in Files' Save As dialog, which is for Apps to move to `error`; the Wi-Fi password's popover (T1897), when this is on main. The locked screen keeps its own line. The Tasks app's lines say that sending failed, which is no field's reason, and stay.
   - Left for the landing: Apps and T1897 are told.
 - 2026-12-28T10:17Z blocked: Handed in at d8ccc2efc; waits for the coordinator to land it.
+- 2026-12-28T13:05Z done
+- 2026-12-28T13:05Z checked: The apps' coordinator knows what changes for them, and the places that draw a reason of their own are listed
+
+## Result
+
+On main with the 57th build (0ed72e1f4 in its trial, landed as 151f0c726). A field takes `error`, turns red and says the reason under itself while it has the keyboard. Apps is told.

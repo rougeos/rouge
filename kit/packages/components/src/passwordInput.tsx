@@ -23,6 +23,9 @@ export interface PasswordInputProps {
   readonly variant?: "base" | "light";
   /** The control scale (scale.ts). */
   readonly size?: ControlSize;
+  /** Why the password cannot be used: "These passwords are not the same." As a text input's `error`. */
+  readonly error?: Text;
+  /** The red look alone, as a text input's. */
   readonly isInvalid?: boolean;
   readonly isDisabled?: boolean;
   /** The field takes the keyboard focus as it appears, as `TextInput`'s does. */
@@ -41,7 +44,7 @@ export interface PasswordInputProps {
 //
 
 export const PasswordInput: FC<PasswordInputProps> = props => {
-  const { label, password, placeholder, variant, size, isInvalid, isDisabled, shouldAutoFocus, forceState, testID, onSubmit, onCancel } = props;
+  const { label, password, placeholder, variant, size, error, isInvalid, isDisabled, shouldAutoFocus, forceState, testID, onSubmit, onCancel } = props;
 
   return (
     <TextInput
@@ -50,6 +53,7 @@ export const PasswordInput: FC<PasswordInputProps> = props => {
       placeholder={placeholder}
       variant={variant}
       size={size}
+      error={error}
       isInvalid={isInvalid}
       isDisabled={isDisabled}
       spelling="off"

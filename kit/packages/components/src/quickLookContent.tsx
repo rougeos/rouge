@@ -47,10 +47,9 @@ const Header = tiwi.view`
   flex-row
   items-center
   shrink-0
-  h-11
-  ps-2.5
-  pe-2.5
-  gap-1
+  h-10
+  px-controls
+  gap-related
 `;
 
 // The bare icon button's look (iconButton.tsx) without its place in the Tab order.

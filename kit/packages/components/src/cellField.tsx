@@ -10,17 +10,12 @@
 // leave the field (the renderer keeps the window's focus), nor does a scroll that takes its row out
 // of view.
 //
-// A draft that cannot be used has its reason under the field (`error`), over the rows below: beside
-// it, it would cover the next column, and leave the window with a long name. It is drawn in the
-// window's overlay layer, which goes above the field where the window ends, and lets every press
-// through to the rows. An overlay that does is not in the accessibility tree, so a status beside the
-// field says the reason. A status is announced as it is added or renamed: each refusal makes a new
-// one, with no test id to be known again by, so the same reason is said again.
+// A draft that cannot be used has its reason under the field (`error`, fieldReason.tsx).
 import { useLayoutEffect, useRef, useState, type FC } from "react";
-import { triangleAlert } from "@rouge-kit/icons";
 import type { Text } from "@rouge-kit/intl";
 import { native, type HostNode, type KeyDownEvent } from "@rouge-kit/react";
 import { tiwi } from "@rouge-kit/style";
+import { FieldReason } from "./fieldReason.tsx";
 import { fieldInset, type ControlMetrics } from "./scale.ts";
 
 //
@@ -31,8 +26,6 @@ import { fieldInset, type ControlMetrics } from "./scale.ts";
 // cell's padding. Its corners are inside the selection's 8 pt ones, 2 pt from the row's edge.
 const SIDE = 4;
 const RADIUS = 5;
-// The warning sign, centered on the first line of the reason.
-const SIGN = 14;
 
 //
 // Props.
@@ -89,40 +82,6 @@ const Field = tiwi.input`
   }}
 `;
 
-// Read by assistive technology alone: it draws nothing and takes no room.
-const Said = tiwi.view`
-  absolute
-  w-px
-  h-px
-`;
-
-// The tooltip's surface.
-const Reason = tiwi.view`
-  flex
-  flex-row
-  items-start
-  gap-1.5
-  max-w-72
-  corner-continuous
-  bg-surface-1
-  dark:bg-surface-2
-  border-hairline
-  border-line-1
-  dark:border-line-2
-  shadow-xs
-`;
-
-const Sign = tiwi.icon`
-  shrink-0
-  text-danger
-`;
-
-const Words = tiwi.text`
-  shrink
-  whitespace-normal
-  text-primary
-`;
-
 //
 // Component.
 //
@@ -159,9 +118,6 @@ export const CellField: FC<CellFieldProps> = props => {
     }
   });
 
-  const py = (metrics.height - metrics.line) / 2 - 0.5;
-  const reason = { min_h: metrics.height, radius: metrics.radius, size: metrics.text, lh: metrics.line, pl: metrics.pad - 0.5, pr: metrics.pad - 0.5, pt: py, pb: py };
-
   return (
     <>
       <Field
@@ -170,6 +126,7 @@ export const CellField: FC<CellFieldProps> = props => {
         style={{ h: height, pl: SIDE, pr: SIDE, radius: RADIUS, size: metrics.text, lh: metrics.line, ...fieldInset({ ...metrics, height }) }}
         role="textbox"
         aria-label={label}
+        aria-description={error}
         aria-invalid={isInvalid}
         defaultValue={text}
         initialSelection={initialSelection}
@@ -200,13 +157,7 @@ export const CellField: FC<CellFieldProps> = props => {
           setTries(n => n + 1);
         }}
       />
-      {isInvalid ? <Said key={tries} role="status" aria-label={error} /> : undefined}
-      {isInvalid && !isAway ? (
-        <Reason overlay={{ anchor: testID, side: "bottom", align: "start", gap: 4, passive: true, restore: false }} style={reason} role="none" testID={`${testID}-error`}>
-          <Sign glyph={triangleAlert} stroke={2} style={{ w: SIGN, h: SIGN, mt: (metrics.line - SIGN) / 2 }} />
-          <Words>{error}</Words>
-        </Reason>
-      ) : undefined}
+      {error !== undefined ? <FieldReason anchor={testID} text={error} metrics={metrics} said={tries + 1} isShown={!isAway} /> : undefined}
     </>
   );
 };

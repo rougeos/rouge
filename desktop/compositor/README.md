@@ -31,6 +31,16 @@ shares no build with the renderer.
     (volume, the screen's and the keyboard's light, the media keys) go to that piece's feed, not to
     a client, and the compositor repeats a held level itself at the same delay and rate (T555).
     While a piece has the launcher, Command-Space shows its panel and reaches no client (T972).
+  - **Apps of other makers get Command** (T1796, D257; `src/translate.rs`;
+    `test/steps/command_for_others.py`). With Command chosen, a Flatpak app whose installed metadata
+    does not say `[X-Rouge] follows-shortcut-key=true` is told Control where Command is held, for
+    letters, digits, a few signs, Return, clicks and scrolls; a terminal for C and V only, with Shift.
+    Every other client, and one whose metadata is not read, gets the keys as typed. Only the modifiers
+    told change. See `kit/docs/proposals/command-key.md`.
+  - **With Control chosen, Alt-F4 closes the window with the keyboard** (`src/shortcut_key.rs`), as
+    its red button does; with Command chosen the key is the app's. An account with no
+    `keyboard.json` is given one at its first session on a screen: Command where a keyboard of a
+    Mac's maker is there, Control else.
   - **Command-Tab goes between apps** (T2208, D264; `src/switcher.rs`; `switcher`), the one used last
     first. A tap goes back to the app before. While Command is held each Tab steps on (held down it
     repeats, and stops at the ends), Shift-Tab and Left step back, Escape or period leave things as
@@ -557,8 +567,9 @@ shares no build with the renderer.
     layout: where no key types q without a modifier, it is the key where the American layout has it,
     `latin_letter` in `src/layout.rs`), or from the menu of
     the piece whose file says `may_lock = yes` ("Security notes"). The order is taken only while the password can
-    be checked. Else nothing could open the screen again: it stays open, and the log says why. Under the lock it does
-    nothing: it ends no check. A sleep and another session in front ask nobody.
+    be checked. Else nothing could open the screen again: it stays open, and the log says why. The key then leads to the
+    desktop, out of any full screen, as the modifier press does (`Comp::take_out`): an app can draw a locked screen over
+    the whole screen, and after the key none stands. Under the lock it does nothing: it ends no check. A sleep and another session in front ask nobody.
   - **Before a sleep** (T2204; `src/login.rs`, `Comp::sleep_coming`) it is locked at once, with no move. The
     compositor holds a "delay" line on sleep at the login service all the time, and lets it go once every lit screen
     has shown the cover alone (at once with no screen lit, or with another session in front), after 2 s at the most.
@@ -762,6 +773,9 @@ shares no build with the renderer.
       lies beside the desktop's area when the piece has its end edge moved in, on its feed (above, "The
       desktop's end edge"); written as `launcher`, and not the same name. The piece also says there
       whether motion is reduced. One piece has it, as with the launcher.
+    - `questions` (optional, needs `feed = yes`): the namespace of the layer surface of the piece's that
+      shows the system's questions, on its feed (`src/questions.rs`, T1734); written as `launcher`, and a
+      name of its own. One piece has it, as with the launcher.
     - `menu` (optional): the namespace of the layer surface of the piece's that is the menu bar,
       written as `launcher` and not the same name. Control-Escape gives that surface the keyboard,
       then the key, so that the bar opens its menu with a popup of its own (`src/menu_key.rs`). If no
@@ -1844,6 +1858,10 @@ What a client can and cannot do today:
   - The piece with `may_lock = yes` (one alone; T1516) has `"canLock"` in its state line: whether an order to lock
     is taken now. It can say `{"lock":"now"}`, which counts once for each press of the person's on that piece. So what
     it can do to the person is to have the password asked for after such a press.
+  - The piece with `questions` (one alone; T1734) is told whether it may show a question, says which
+    one is up, with its app and the start's activation token, and says the person's answer, which
+    counts only after their press on that surface and then makes that token good again. So what it
+    can do to the person is to bring one waiting app forward after such a press (`src/questions.rs`).
   - Its limit: a piece runs as the person's user, so another process of the same user that can
     inspect it (ptrace, its descriptors under `/proc`) could read the feed through it, as it could
     the piece's display connection. What it tells, the app and title in front, is what a window's

@@ -9,6 +9,16 @@ export interface Input {
   readonly early?: "shown" | "focus" | "pointer" | "repeat";
   /** The window it was made in, as a line in the log names it. None: it was made in no `<Window>`. */
   readonly window?: string;
+  /** On a shell surface: when it went down, and whether it is a held key that came again. */
+  readonly began?: InputBegan;
+}
+
+/** When the press or the key being handled went down. */
+export interface InputBegan {
+  /** In ms since 1970, on the clock of `Date.now()`. */
+  readonly at: number;
+  /** A held key that came again. */
+  readonly isRepeat: boolean;
 }
 
 /** One for the process's JavaScript thread, whichever copy of this module reads it (as surfaces.ts has
@@ -30,6 +40,11 @@ export function handling(input: Input | undefined, run: () => void) {
     handled.hasLogged = hasLogged;
   }
 }
+
+/** When the press or the key being handled went down: for a piece of the desktop that takes it only
+ *  if it went down after something was on the screen. Undefined outside of a press or a key on a shell
+ *  surface, and after an await. Ask on the first line of the handler. */
+export const inputBegan = (): InputBegan | undefined => handled.input?.began;
 
 const REASONS = {
   shown: "it began less than 500 ms after the window was first on the screen",

@@ -5,7 +5,7 @@ status: in-progress
 owner: t1922-typing-build
 area: kit
 created: 2026-12-27
-updated: 2026-12-28T12:47Z
+updated: 2026-12-28T13:30Z
 parent: T193
 ---
 
@@ -189,3 +189,21 @@ Lean: 1
 - 2026-12-28T12:47Z Handed over: pieces 1a to 1d are on kit/t1922-piece1d, fd565df01, pushed. No job is running, and no question is open.
   - Left: the coordinator's reading, then main merged in (one conflict, two lists of module names in src/main.rs) and the checks once more on that head, then landing.
   - After it: piece 2, fcitx5 on its line and in its limits.
+- 2026-12-28T12:57Z Main (807a5e13d) is merged into piece 1: kit/t1922-piece1d, c5ba806c3. The one conflict was two lists of module names; both sides are kept.
+  - Section 15 of the page has the two runs of the eight real apps.
+  - Running on that head: the unit tests with clippy and plain-check (52299710055), the steps typing and text_offer (52299726121), and text_input and menu_key with three neighbors that main changed (52299749293).
+  - After them, if green: the whole desktop workflow on both architectures. Meanwhile: the plan of piece 2.
+- 2026-12-28T13:04Z Piece 2's plan is accepted by the coordinator: the line, the start in its limits, the checks with the real program, in that order.
+  - The limits are tried from inside in the desktop workflow's job with the virtual card, and later in the base's image test.
+  - A short filter refuses system calls that no typing method needs, built with the picture reader's code.
+  - To hold: a key typed in a password field never reaches the engine's line, seen with the fault put back; who connected is asked of the connection itself.
+  - The base's packages are on T2308, in three lots.
+- 2026-12-28T13:21Z Piece 1 can land: c5ba806c3 on kit/t1922-piece1d, with main merged. The whole desktop run 52300857506 is green on both types, 24 of 24 jobs.
+  - Compositor: 9,007 points passed on arm64 and 9,007 on x86_64, none failed, none unjudged. 121 of each are the step typing's. Unit tests: 527 on each.
+  - Two points of the portal's job are UNJUDGED, as always there: they need the framework's program, which the kit workflow has.
+  - Piece 2, first part, is on kit/t1922-piece2: the line to fcitx5 with 14 unit tests (gh-52302325052). Its start and its limits are written and being checked.
+- 2026-12-28T13:30Z Piece 2: fcitx5 runs behind its walls and types Korean, on kit/t1922-piece2.
+  - Its start, its end and its line are checked by a new step, engine, with a program in its place that does wrong what it is told to. All unit tests pass: 546, 19 of them new (gh-52303375283).
+  - What it may do is tried from inside, in the job with the virtual card: 18 points passed, with Ubuntu's older fcitx5 (run 52304159516). The step takes about a second, and its packages ten.
+  - Found by the step and repaired: the end of a word was told to fcitx5 with the first key of a password. No letter was in it, but the moment was. It goes with the next key that fcitx5 is asked about now.
+  - Next: each guard taken out once, the eight real apps, two outside readings, one whole desktop run.

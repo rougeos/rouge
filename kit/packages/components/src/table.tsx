@@ -94,6 +94,16 @@
 // moves the field, and no other row takes it. The app has the last word on when it ends, so a
 // refused name costs nothing: the field keeps its draft, its caret and the focus.
 //
+// Rows that open (T1661; owner, 2026-12-27: "take inspiration from the finder list view where an
+// item can both be selected, and also expanded collapsed when clicking specifically on the
+// chevron"): a table given `childRows` shows under an open row the rows it holds. Only the chevron
+// opens or closes with the pointer; a press beside it selects, and a double press is the app's
+// `onOpen`. The table lays the tree out flat, so selection, the arrows and type-select go over the
+// rows shown. The app sorts each row's children as it sorts `rows`, so they stay under their
+// parent. Keys as a Mac's outline: the arrow toward the end opens, toward the start closes, or
+// goes to the parent. The indent and the chevron are in the first column only; while no row can
+// open, neither takes any room.
+//
 // A menu for the rows (T1670): inside a ContextMenu whose entries are made for the rows, a secondary
 // press on a row says which one, and the table which rows the menu is about (row-menu.ts). A press on
 // an unselected row leaves the selection and outlines that row alone, in the ring's look, while the
@@ -102,7 +112,7 @@
 // without it the press would be taken for one beside the rows. While a cell is edited a press on
 // another row ends the edit, as the other button's does, and opens nothing.
 import type { Icon as IconData } from "@rouge-kit/icons";
-import { chevronDown, chevronUp } from "@rouge-kit/icons";
+import { chevronDown, chevronLeft, chevronRight, chevronUp } from "@rouge-kit/icons";
 import {
   axis, Image, native, step, TemplateList, when, within, type AdjustEvent, type DecodedImage, type DragEvent, type HostNode, type KeyDownEvent,
 } from "@rouge-kit/react";
@@ -118,9 +128,10 @@ import { MENU_KEY, useRowMenu } from "./row-menu.ts";
 import { runPosition, SELECTABLE_KEYS, useSelectable } from "./selectable.ts";
 import { rowInk, selectionFamily, selectionShowsFocus, useFocusPreview, useSelectionLook, type RowInk, type SelectionLook } from "./selection-look.ts";
 import type { SelectionMode } from "./selection.ts";
+import { useControlled } from "./useControlled.ts";
 import { FocusReturnContext } from "./usePressable.ts";
 import { useInWindowCard } from "./window-context.ts";
-import { t, type Text } from "@rouge-kit/intl";
+import { t, useLocale, type Text } from "@rouge-kit/intl";
 
 //
 // Types.
@@ -214,6 +225,18 @@ const GLYPH_INKS = [
 type GlyphInk = (typeof GLYPH_INKS)[number];
 const SELS = ["rest", "off", "f1", "ft", "fm", "fb", "a1", "at", "am", "ab", "t1", "tt", "tm", "tb"] as const;
 type Sel = (typeof SELS)[number];
+// How far a row lies under others. Deeper than the last is drawn as the last.
+const DEPTHS = ["d0", "d1", "d2", "d3", "d4"] as const;
+type Depth = (typeof DEPTHS)[number];
+
+// The rows shown, in order: the app's, each open one followed by the rows it holds.
+interface Tree<T> {
+  readonly rows: readonly T[];
+  readonly depths: readonly number[];
+  readonly parentOf: ReadonlyMap<string, string>;
+  /** The rows with a chevron. */
+  readonly parents: ReadonlySet<string>;
+}
 
 // A row's record, as the template's row reads it. Its icon is `null` when it has none: a record's
 // fields all go to the core, which reads a missing one as unset.
@@ -231,6 +254,17 @@ interface Rec {
   p0: DecodedImage | null;
   /** The row opens nothing (`isOpenable`). Left out of a row that opens, which is most of them. */
   cannotOpen: true | undefined;
+  // The next are only in the records of a table that was given `childRows`.
+  /** Some row can open: every row keeps the chevron's place. */
+  hasSlot?: boolean;
+  isParent?: boolean;
+  /** `null` for a row with nothing under it. */
+  isExpanded?: boolean | null;
+  depth?: Depth;
+  /** The chevron, its name and its ink. */
+  dg?: IconData;
+  disclose?: string;
+  di?: GlyphInk;
   /** The one row that the open menu is about, which is not selected. Left out of every other. */
   isOutlined: true | undefined;
   c0: string; c1: string; c2: string; c3: string; c4: string; c5: string; c6: string; c7: string;
@@ -245,6 +279,8 @@ interface RowValues {
   readonly gi: GlyphInk;
   readonly hasNoPicture: boolean;
   readonly isDisabled: boolean;
+  readonly depth: Depth | undefined;
+  readonly di: GlyphInk | undefined;
 }
 
 //
@@ -265,6 +301,10 @@ const ROW_INSET = 8;
 // with none, the press that ends the edit would leave nothing focused for a frame, and the selection
 // gray in it.
 const EDITING_KEYS = ["Escape"];
+// The table's keys while a row can open.
+const TREE_KEYS = [...SELECTABLE_KEYS, "ArrowLeft", "ArrowRight"];
+// The same inside a menu for its rows.
+const TREE_KEYS_WITH_MENU = [...TREE_KEYS, MENU_KEY];
 // The table's keys inside a menu for its rows.
 const KEYS_WITH_MENU = [...SELECTABLE_KEYS, MENU_KEY];
 // The menu's own, over something other than rows, whose controls keep theirs.
@@ -295,6 +335,15 @@ export interface TableProps<T> {
   readonly rowKey: (row: T) => string;
   /** Fixed for the table's life. */
   readonly columns: readonly TableColumn<T>[];
+  /** The rows under a row, in the order to show them. `undefined`: the row cannot open and has no
+   *  chevron. `[]`: it has one, and nothing to show yet (rows the app reads once it is open). Every
+   *  row, at any depth, is asked, and has its own key among them all. Given at the first render or
+   *  never. A disabled row's chevron is disabled with it: the row stays open or shut as the app
+   *  has it. */
+  readonly childRows?: (row: T) => readonly T[] | undefined;
+  /** The keys of the open rows (controlled). */
+  readonly expanded?: readonly string[];
+  readonly defaultExpanded?: readonly string[];
   /** Rows that cannot be selected. */
   readonly isDisabled?: (row: T) => boolean;
   readonly selectionMode?: SelectionMode;
@@ -359,6 +408,9 @@ export interface TableProps<T> {
   readonly className?: string;
   readonly testID?: string;
   readonly onSelectionChange?: (keys: string[]) => void;
+  /** A chevron or an arrow key opened or closed rows. Where that hides a selected row, the row
+   *  that closed takes its place in the selection (`onSelectionChange`, first). */
+  readonly onExpandedChange?: (keys: string[]) => void;
   /** A header was clicked: sort by `column` in `direction` (ascending first, then toggling). */
   readonly onSort?: (sort: TableSort) => void;
   /** A resizable column's width changed, by a drag on its separator or by assistive technology:
@@ -797,6 +849,44 @@ const CellIcon = tiwi.view`
   }}
 `;
 
+// Under how many rows this one lies, a step each.
+const Indent = tiwi.view`
+  h-full
+  shrink-0
+
+  ${{
+    depth: {
+      d0: "w-0",
+      d1: "w-4",
+      d2: "w-8",
+      d3: "w-12",
+      d4: "w-16",
+    },
+  }}
+`;
+
+// The chevron's place, before the icon, 20 pt wide and the row's height, all of it the button. It
+// starts 4 pt into the cell's padding, and a row with nothing under it keeps it empty.
+const ChevronSlot = tiwi(CellIcon)`
+  w-5
+  -ms-1
+  me-0
+`;
+
+const Disclosure = tiwi.view`
+  w-full
+  h-full
+  items-center
+  justify-center
+`;
+
+// The sidebar's chevron.
+const Chevron = tiwi.icon`
+  w-3
+  h-3
+  shrink-0
+`;
+
 const CellText = tiwi.text`
   grow
   min-w-0
@@ -821,7 +911,7 @@ const CellNumber = tiwi.text`
 
 export function Table<T>(props: TableProps<T>) {
   const {
-    label, rows, rowKey, columns, isDisabled, isOpenable, selectionMode = "multiple", selected, defaultSelected, sort,
+    label, rows: topRows, rowKey, columns, childRows, expanded, defaultExpanded, onExpandedChange, isDisabled, isOpenable, selectionMode = "multiple", selected, defaultSelected, sort,
     size = DEFAULT_SIZE, rowHeight: rowHeightGiven, isAlternating = false, look: ownLook = "accent", emptyText = t`No Items`, emptyContent,
     isFramed = false, shouldBounce = false, shouldAutoFocus, edit, reveal, contentKey, focusRing = "row", forceState, className, testID = "table",
     onSelectionChange, onSort, onColumnResize, onOpen, onKeyDown, onRowsInView,
@@ -837,6 +927,37 @@ export function Table<T>(props: TableProps<T>) {
   const headerLower = labelStyle(useMetrics("small"));
   const rowHeight = rowHeightGiven ?? ROW_HEIGHTS[size];
   const cols = useMemo(() => columns.slice(0, MAX_COLUMNS) as readonly TableColumn<unknown>[], [columns]);
+  const [openKeys, setOpenKeys] = useControlled<readonly string[]>(expanded, defaultExpanded ?? [], (keys) => onExpandedChange?.([...keys]));
+  const open = useMemo(() => new Set(openKeys), [openKeys]);
+  const tree = useMemo<Tree<T> | undefined>(() => {
+    if (!childRows) {
+      return undefined;
+    }
+    const shown: T[] = [], depths: number[] = [];
+    const parentOf = new Map<string, string>(), parents = new Set<string>();
+    const walk = (list: readonly T[], depth: number, parent: string | undefined) => {
+      for (const row of list) {
+        const key = rowKey(row), under = childRows(row);
+        shown.push(row);
+        depths.push(depth);
+        if (parent !== undefined) {
+          parentOf.set(key, parent);
+        }
+        if (under) {
+          parents.add(key);
+          if (open.has(key)) {
+            walk(under, depth + 1, key);
+          }
+        }
+      }
+    };
+    walk(topRows, 0, undefined);
+    return { rows: shown, depths, parentOf, parents };
+  }, [topRows, rowKey, childRows, open]);
+  const rows = tree?.rows ?? topRows;
+  const canAnyOpen = !!tree && tree.parents.size > 0;
+  const { direction } = useLocale();
+  const chevronShut = direction === "rtl" ? chevronLeft : chevronRight;
   const order = useMemo(() => rows.map(rowKey), [rows, rowKey]);
   const disabled = useMemo(() => new Set(isDisabled ? rows.filter(isDisabled).map(rowKey) : []), [rows, rowKey, isDisabled]);
   const shut = useMemo(() => new Set(isOpenable ? rows.filter((r) => !isOpenable(r)).map(rowKey) : []), [rows, rowKey, isOpenable]);
@@ -887,8 +1008,8 @@ export function Table<T>(props: TableProps<T>) {
   const pictures = kept.current;
 
   // The template's handlers are captured once: they reach the current props through this.
-  const open = useRef((_: string) => {});
-  open.current = (key) => {
+  const activate = useRef((_: string) => {});
+  activate.current = (key) => {
     if (!shut.has(key)) {
       onOpen?.([key]);
     }
@@ -901,7 +1022,61 @@ export function Table<T>(props: TableProps<T>) {
     if (onKeyDown?.(e) === true) {
       return;
     }
+    if (canAnyOpen && (e.key === "ArrowLeft" || e.key === "ArrowRight") && !(e.shift || e.cmd || e.alt || e.ctrl)) {
+      arrow(e.key === (direction === "rtl" ? "ArrowLeft" : "ArrowRight"));
+      return;
+    }
     s.onKey(e);
+  };
+  // The outermost of `closing` that `key` lies under.
+  const closedOver = (key: string, closing: ReadonlySet<string>) => {
+    let found: string | undefined;
+    for (let up = tree?.parentOf.get(key); up !== undefined; up = tree?.parentOf.get(up)) {
+      if (closing.has(up)) {
+        found = up;
+      }
+    }
+    return found;
+  };
+  const setOpen = (keys: readonly string[], isOpening: boolean) => {
+    const changed = new Set(keys);
+    if (!isOpening) {
+      // A row about to be hidden hands its selection and the cursor to the row that closes over it.
+      const { selected: was, anchor, cursor } = s.state;
+      const heir = (k: string) => closedOver(k, changed);
+      const moved = (k: string | null) => (k === null ? null : heir(k) ?? k);
+      if ([...was, cursor].some((k) => k !== null && heir(k) !== undefined)) {
+        const next = new Set([...was].map((k) => heir(k) ?? k).filter((k) => !disabled.has(k)));
+        s.commit({ selected: next, anchor: moved(anchor), cursor: moved(cursor) });
+        s.keep(moved(cursor));
+      }
+    }
+    setOpenKeys(isOpening ? [...openKeys, ...keys.filter((k) => !open.has(k))] : openKeys.filter((k) => !changed.has(k)));
+  };
+  // The arrow toward the end opens the selected rows, toward the start closes them; with none to
+  // close, it goes to the parent of the cursor's row.
+  const arrow = (isOpening: boolean) => {
+    const { selected: chosen, cursor } = s.state;
+    const at = cursor ?? [...chosen].pop();
+    const from = chosen.size > 0 ? [...chosen] : at !== undefined ? [at] : [];
+    const changing = from.filter((k) => tree!.parents.has(k) && open.has(k) !== isOpening);
+    if (changing.length > 0) {
+      setOpen(changing, isOpening);
+      return;
+    }
+    const parent = isOpening || at === undefined ? undefined : tree!.parentOf.get(at);
+    if (parent !== undefined && !disabled.has(parent)) {
+      s.commit({ selected: new Set([parent]), anchor: parent, cursor: parent });
+      s.keep(parent);
+    }
+  };
+  // The template's chevrons reach the current rows through this.
+  const disclose = useRef((_: string) => {});
+  disclose.current = (key) => {
+    // The press that left the field, where the app kept the edit.
+    if (!isEditing.current) {
+      setOpen([key], !open.has(key));
+    }
   };
   const hasEmptyContent = rows.length === 0 && emptyContent != null && emptyContent !== false;
 
@@ -999,7 +1174,8 @@ export function Table<T>(props: TableProps<T>) {
       const isCursor = s.state.cursor === key && !(isOn && selectionShowsFocus(look)) && !menu?.isOpen;
       const isOutlined = menu?.outlined === key || undefined;
       const cannotOpen = shut.has(key) || undefined;
-      const sig = `${sel}${band}${isCursor ? "c" : ""}${cannotOpen ? "n" : ""}${isOutlined ? "o" : ""}`;
+      const depth = tree?.depths[i] ?? 0, isParent = !!tree?.parents.has(key), isExpanded = isParent ? open.has(key) : null;
+      const sig = `${sel}${band}${isCursor ? "c" : ""}${cannotOpen ? "n" : ""}${isOutlined ? "o" : ""}${tree ? `${canAnyOpen}${depth}${isExpanded}` : ""}`;
       const picture = pictures?.[i] ?? null;
       const old = cache.current.get(key);
       if (old && old.row === row && old.sig === sig && old.rec.p0 === picture) {
@@ -1007,9 +1183,16 @@ export function Table<T>(props: TableProps<T>) {
         return old.rec;
       }
       const c = cols.map((col) => col.value(row));
+      const ink = isOn ? rowInk(family) : "none";
+      const name = c[0] ?? "";
       const made: Rec = {
-        key, isSelected: isOn, sel, isCursor, band, g0: iconOf ? iconOf(row as never) : null, gi: sel === "off" ? "row" : glyphInk(toneOf ? toneOf(row as never) : "secondary", isOn ? rowInk(family) : "none"),
+        key, isSelected: isOn, sel, isCursor, band, g0: iconOf ? iconOf(row as never) : null, gi: sel === "off" ? "row" : glyphInk(toneOf ? toneOf(row as never) : "secondary", ink),
         p0: picture, cannotOpen, isOutlined,
+        ...(tree && {
+          hasSlot: canAnyOpen, isParent, isExpanded, depth: DEPTHS[Math.min(depth, DEPTHS.length - 1)]!,
+          dg: isExpanded ? chevronDown : chevronShut, di: sel === "off" ? "row" : glyphInk("secondary", ink),
+          disclose: isExpanded ? t.string`Collapse ${name}` : t.string`Expand ${name}`,
+        }),
         c0: c[0] ?? "", c1: c[1] ?? "", c2: c[2] ?? "", c3: c[3] ?? "", c4: c[4] ?? "", c5: c[5] ?? "", c6: c[6] ?? "", c7: c[7] ?? "",
       };
       const rec = old && (Object.keys(made) as (keyof Rec)[]).every((k) => Object.is(old.rec[k], made[k])) ? old.rec : made;
@@ -1018,7 +1201,7 @@ export function Table<T>(props: TableProps<T>) {
     });
     cache.current = next;
     return out;
-  }, [rows, order, s.state.selected, s.state.cursor, menu?.isOpen, menu?.outlined, disabled, shut, family, look, isAlternating, cols, pictures]);
+  }, [rows, order, s.state.selected, s.state.cursor, menu?.isOpen, menu?.outlined, disabled, shut, family, look, isAlternating, cols, pictures, tree, open, chevronShut]);
 
   // Resizable columns: the widths the template and the header cells were built with, and the
   // shared values (one per column, named for this table) that move them from there.
@@ -1130,9 +1313,11 @@ export function Table<T>(props: TableProps<T>) {
               role="row"
               testID={`${testID}-${r.key}`}
               aria-selected={r.isSelected}
+              aria-expanded={childRows ? r.isExpanded ?? undefined : undefined}
               aria-disabled={v.isDisabled}
-              // A row is named by the texts in it; the one with a field keeps the name it had.
-              aria-label={field ? cols.map((_, i) => r[CELLS[i]!]).filter(Boolean).join(" ") : undefined}
+              // A row is named by the texts in it; the one with a field keeps the name it had, and one
+              // of a table with rows that open leaves the chevron's name out.
+              aria-label={field || childRows ? cols.map((_, i) => r[CELLS[i]!]).filter(Boolean).join(" ") : undefined}
               focusable={false}
               style={text}
               pressSelects
@@ -1145,7 +1330,7 @@ export function Table<T>(props: TableProps<T>) {
                 s.live.current(String(r.key), { shift: !!e?.shift, cmd: !!e?.cmd, alt: !!e?.alt });
                 // The second press of a double press opens what the first selected.
                 if ((e?.count ?? 1) >= 2 && !e?.shift && !e?.cmd) {
-                  open.current(String(r.key));
+                  activate.current(String(r.key));
                 }
               }}
               accessibleActions={onOpen ? [{ name: t`Open`, isDisabled: r.cannotOpen, onInvoke: () => {
@@ -1154,7 +1339,7 @@ export function Table<T>(props: TableProps<T>) {
                   return;
                 }
                 s.live.current(String(r.key), { shift: false, cmd: false, alt: false });
-                open.current(String(r.key));
+                activate.current(String(r.key));
               } }] : undefined}
             >
               {field ? undefined : <Cursor role="none" $cur={r.isCursor} />}
@@ -1164,6 +1349,17 @@ export function Table<T>(props: TableProps<T>) {
                 const icon = <Glyph glyph={r.g0!} filled={isIconFilled} stroke={1.75} />;
                 return (
                   <Cell key={c.id} role="gridcell" testID={built.current!.has(c.id) ? `${testID}-${r.key}-${c.id}` : undefined} style={widthStyle(c)} bind={widthBind(c, 0)}>
+                    {i === 0 && childRows ? when(r.hasSlot, <Indent role="none" $depth={v.depth!} />) : undefined}
+                    {i === 0 && childRows ? when(r.hasSlot, (
+                      <ChevronSlot role="none" $ink={v.di!}>
+                        {when(r.isParent, (
+                          <Disclosure role="button" aria-label={r.disclose} focusable={false} testID={`${testID}-${r.key}-disclosure`}
+                            onPress={() => disclose.current(String(r.key))}>
+                            <Chevron glyph={r.dg!} stroke={2} />
+                          </Disclosure>
+                        ))}
+                      </ChevronSlot>
+                    )) : undefined}
                     {i === 0 && iconOf ? (
                       <CellIcon role="none" $ink={v.gi}>
                         {pictureOf ? when(v.hasNoPicture, icon) : icon}
@@ -1183,7 +1379,7 @@ export function Table<T>(props: TableProps<T>) {
   const edited = editing ? records[editIndex] : undefined;
   const editedRow = editing && edited ? {
     key: editing.row,
-    content: drawRow({ record: edited, sel: edited.sel, band: edited.band, gi: edited.gi, hasNoPicture: edited.p0 === null, isDisabled: edited.sel === "off" }, {
+    content: drawRow({ record: edited, sel: edited.sel, band: edited.band, gi: edited.gi, hasNoPicture: edited.p0 === null, isDisabled: edited.sel === "off", depth: edited.depth, di: edited.di }, {
       column: editing.column,
       content: (
         <CellField
@@ -1227,7 +1423,8 @@ export function Table<T>(props: TableProps<T>) {
       forceState={forced.forceState}
       // While a cell is edited its field has the keys: a letter typed there selects no row. The same
       // for the controls of an empty table: it would take their Space.
-      keys={editing ? EDITING_KEYS : hasEmptyContent ? (menu ? MENU_KEYS : undefined) : menu ? KEYS_WITH_MENU : SELECTABLE_KEYS}
+      keys={editing ? EDITING_KEYS : hasEmptyContent ? (menu ? MENU_KEYS : undefined)
+        : menu ? (canAnyOpen ? TREE_KEYS_WITH_MENU : KEYS_WITH_MENU) : canAnyOpen ? TREE_KEYS : SELECTABLE_KEYS}
       onKeyDown={onKey}
       // Its own focus or that of what is in it: when the field of an edit gives the focus back, or a
       // press takes it to another row, the table never was without it, and the selection keeps its
@@ -1326,7 +1523,7 @@ export function Table<T>(props: TableProps<T>) {
               testID={`${testID}-list`}
               reactRow={editedRow}
               row={(r) => drawRow({
-                record: r as unknown as Rec, sel: r.sel.is(...SELS), band: r.band.is("even", "odd"), gi: r.gi.is(...GLYPH_INKS), hasNoPicture: r.p0.not(), isDisabled: r.sel.eq("off"),
+                record: r as unknown as Rec, sel: r.sel.is(...SELS), band: r.band.is("even", "odd"), gi: r.gi.is(...GLYPH_INKS), hasNoPicture: r.p0.not(), isDisabled: r.sel.eq("off"), depth: r.depth!.is(...DEPTHS), di: r.di!.is(...GLYPH_INKS),
               })}
             />
           </CutNames>

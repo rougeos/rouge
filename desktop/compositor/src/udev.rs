@@ -2212,6 +2212,7 @@ impl Comp {
                         if data.release_is_kept(keysym.raw_code()) { FilterResult::Intercept(()) } else { FilterResult::Forward }
                     });
                 }
+                self.translate_sync();
                 self.key_fates.clear();
                 self.key_repeat_stop();
                 self.activation.presses.all_up(std::time::Instant::now());

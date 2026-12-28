@@ -406,6 +406,30 @@ keyboard goes back (desktop/compositor/src/menu_key.rs).
 - `sayMotion(isReduced)` says whether the compositor moves at all, at the start and at each change.
 - The column's own controller is `apps/shell-controls/src/useDesktopEdge.ts`.
 
+## The system's question
+
+The piece that declares `questionSurface` (its piece file: `questions = <the app's id>.<name>`) puts
+to the person what an app may do, at the app's first start (T1734): `apps/shell-questions`.
+
+- The service that keeps the answer is the base's (`permissionQuestions` of `@rouge-kit/system`). The
+  compositor is told what is up and the person's yes, on the feed (`watchQuestionFeed`,
+  `sayOfQuestion`), and says whether a question may be seen and whether the person's own press asked
+  for it (desktop/compositor/README.md).
+- An app's start, and a new build that asks for more, is a card in the middle. One thing the app wants
+  now (`alone`) is a notice in the corner, which never takes the keyboard by itself.
+- "See and change files in your folders" is the person's own folder. It leaves out what other apps keep,
+  the system's settings and external drives; the dialog does not say so, to keep the row one line.
+- A piece's press that must not be one from before what it shows asks `inputBegan()` of
+  `@rouge-kit/react/platform` (not among what an app imports): when the pointer or the key went down,
+  and whether it is a held key that came again. The time is when the program read it, as Linux's
+  window events carry none here. So the system's question asks the compositor before it does anything with
+  a press (`answered`, and `judged` in the feed): it counts only if it began half a second or more after
+  the question's surface was put up or uncovered, by the compositor's own clock. A press it never saw
+  (assistive technology's, which does not go through it) does not count.
+- In an image whose Flatpak ceiling has no `ask` line nothing is connected and there is no surface.
+- The compositor takes no touch input yet. When it does, a touch on the question's surface has to be told
+  where a press is (`question_pressed`, desktop/compositor/src/questions.rs), or a yes by touch is refused.
+
 ## The locked screen
 
 One piece draws what is seen while the screen is locked (`drawsLock` in its declaration, `lock = yes` in

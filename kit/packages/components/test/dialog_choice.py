@@ -30,7 +30,7 @@ from driving import key, wait_for  # noqa: E402
 from reading import focused  # noqa: E402
 
 BUTTONS = ("dialog-alternate", "dialog-cancel", "dialog-confirm")
-SIDE = 17  # 16 pt of padding and the panel's edge
+SIDE = 21  # 20 pt of padding and the panel's edge
 GAP = 8
 NEAR = 0.6  # a place the display's pixels may round
 CUT = "Alle Textdokumente dieser Art künftig immer mit dieser Anwendung öffnen"

@@ -248,6 +248,21 @@
   --font-weight-medium: 500;
   --font-weight-semibold: 600;
 
+  /* ------------------------------------------------------------------ spaces
+     One name for each kind of place (T454; which place takes which: docs/spacing.md). A value is
+     written once, here, and is one of the macOS steps: 2, 4, 6, 8, 10, 12, 16, 20, 24, 32. What
+     differs by a control's size is in scale.ts. */
+  --spacing-icon: 6px;       /* gap-icon: an icon to its label */
+  --spacing-related: 4px;    /* gap-related: controls that belong together; a label above its field */
+  --spacing-controls: 8px;   /* gap-controls, p-controls: controls side by side; a bar */
+  --spacing-fields: 12px;    /* gap-fields: fields, and the parts of a panel, one under another */
+  --spacing-section: 24px;   /* gap-section: the groups of a page */
+  --spacing-panel: 12px;     /* p-panel: a popover, a card, a floating panel */
+  --spacing-dialog: 20px;    /* p-dialog: a dialog's edge */
+  --spacing-page: 20px;      /* p-page: a page's edge */
+  --spacing-row-inset: 10px; /* mx-row-inset: a row's selection from its list's edge */
+  --spacing-row: 6px;        /* px-row: a row's content from its selection's edge */
+
   /* ------------------------------------------------------------------ radii
      The perceived values. Where continuous (superellipse) corners are drawn, each radius is
      scaled by 1.25 so the corner reads the same (tokens.md, "Corners"). */

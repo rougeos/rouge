@@ -30,6 +30,8 @@ export interface SectionRowProps {
   readonly spokenLabel?: Text;
   /** A line under the label. */
   readonly detail?: Text;
+  /** The detail takes three lines at most: for a stranger's text. */
+  readonly isDetailClamped?: boolean;
   /** At the end, in the secondary ink. */
   readonly value?: Text;
   /** At the start: an element about 28 pt square. */
@@ -137,6 +139,7 @@ const Detail = tiwi.text`
   ${{
     warning: "text-danger",
     disabled: "opacity-disabled",
+    clamped: "line-clamp-3",
   }}
 `;
 
@@ -177,7 +180,7 @@ const Chevron = tiwi.view`
 // and controls (test/checks.mjs, rowCentring).
 
 export const SectionRow: FC<SectionRowProps> = props => {
-  const { label, spokenLabel, detail, value, picture, isWarning, isWide, isDisabled, isMarked, isLabelOfControl, forceState, testID, children, onPress } = props;
+  const { label, spokenLabel, detail, isDetailClamped, value, picture, isWarning, isWide, isDisabled, isMarked, isLabelOfControl, forceState, testID, children, onPress } = props;
   const place = useContext(SectionPlaceContext);
   const isFirst = place === "first" || place === "only";
   const isLast = place === "last" || place === "only";
@@ -188,7 +191,7 @@ export const SectionRow: FC<SectionRowProps> = props => {
         {picture !== undefined && <Start role="none" $disabled={isDisabled}>{picture}</Start>}
         <Labels role="group">
           <Label role={isLabelOfControl ? "none" : undefined} $disabled={isDisabled} testID={testID && `${testID}-label`}>{label}</Label>
-          {detail !== undefined && <Detail $warning={isWarning} $disabled={isDisabled} testID={testID && `${testID}-detail`}>{detail}</Detail>}
+          {detail !== undefined && <Detail $warning={isWarning} $disabled={isDisabled} $clamped={isDetailClamped} testID={testID && `${testID}-detail`}>{detail}</Detail>}
           {isWide && <Under role="none">{children}</Under>}
         </Labels>
         {value !== undefined && <Value $disabled={isDisabled} testID={testID && `${testID}-value`}>{value}</Value>}
