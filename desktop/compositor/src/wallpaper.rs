@@ -51,8 +51,9 @@ pub const GRADIENT: [[u8; 3]; 3] = [[0x3d, 0x4a, 0x5c], [0x5b, 0x4a, 0x6b], [0x8
 /// than a fiftieth of a level.
 const STEPS: usize = 4096;
 
-/// How much of a chosen picture the renderer is given at a time: well under a millisecond's copying,
-/// which is less than any frame leaves free (pace.rs, `MARGIN`).
+/// How much of a chosen picture the renderer is given at a time. The longest part of a 4K one took
+/// 0.9 ms with pixman and 1.7 ms with OpenGL ES on the processor (a hosted machine), which is less
+/// than a frame leaves free (pace.rs, `MARGIN`).
 const PART: usize = 2 << 20;
 
 /// What the wallpaper shows (`--wallpaper`).
