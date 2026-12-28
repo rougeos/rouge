@@ -309,12 +309,14 @@ def step(hc, renderer, target, work):
         file_says(shortcutKey="control", methods=[{"layout": "fr"}, *korean])
         becomes(on=2, **three)
         chooses(layout="fr")
-        kept = becomes(on=1, **three) and bool(hc.wait_for(is_ready, 5, 0.01))
-        os.kill(started()[-1], signal.SIGKILL)
-        gone = bool(hc.wait_for(lambda: not method()["runs"], 5, 0.01))
-        time.sleep(0.2)
-        now = [method()["runs"], name()]
-        say(kept and gone and now == [False, "French"] and becomes(on=1, **three), f"the one more end that is too many leaves a layout that is on as it is: {kept}, {gone}, {now}")
+        kept = becomes(on=1, **three)
+        for _ in range(3):
+            many = len(started())
+            hc.wait_for(is_ready, 5, 0.01)
+            os.kill(started()[-1], signal.SIGKILL)
+            hc.wait_for(lambda: len(started()) > many or not method()["runs"], 5, 0.01)
+        now = [method()["runs"], len(started()) - many, name()]
+        say(kept and now == [False, 0, "French"] and becomes(on=1, **three), f"three ends in a minute leave a layout that is on as it is: {kept}, {now}")
         chooses(typing="korean")
         file_says(shortcutKey="control", methods=korean)
         becomes(on=1)
