@@ -9,7 +9,7 @@
 - a file that comes, is renamed or goes does so in the open card;
 - one that is still being written has its kind's icon, with no flicker, and its picture once it is whole;
 - a press on an item opens that file and no other, also one with an odd name, in the app for its kind; Open
-  Folder opens the folder; the card is away at once;
+  Folder opens the folder; the card is away at once. One that no app opens is left to Files;
 - as a list it is a standard menu of the newest files, and no card with it; it stays so after a restart, and
   one that was removed stays away;
 - no file's name is in the program's log;
@@ -70,6 +70,10 @@ class Folders(Dock):
                 desktop.install(id, id.split(".")[-1], f"/bin/sh {script} %f", image=True)
                 with open(desktop.at("image", "share", "applications", f"{id}.desktop"), "a") as f:
                     f.write(f"MimeType={kind};\n")
+            # What the image says of a file's kind, by its name.
+            kinds = desktop.at("image", "share", "mime")
+            os.makedirs(kinds, exist_ok=True)
+            write(os.path.join(kinds, "globs2"), b"50:text/plain:*.txt\n50:image/png:*.png\n")
             fill(desktop.downloads())
 
         super().__init__(downloads=prepare, bundle=bundle, **more)
@@ -184,6 +188,8 @@ def as_a_card():
         ground = (first[0][0] - 40, first[0][1])
         shown, whole = [], []
         for ms, data in seen:
+            if len(shown) == 12:
+                break  # The entrance is over; a picture takes a second to read here.
             rows = png_rows(data)
             if not near(pixel(rows, *ground), pixel(before, *ground), 24):
                 shown.append(ms)
@@ -238,11 +244,19 @@ def as_a_card():
         d.app.act(d.items()[shown]["id"], surface="dock")
         away = wait_for(lambda: d.card() is None, 1, 0.01)
         given = d.opened(READER)
-        check("folders.a-press-opens-that-file", given == os.path.join(path, ODD).encode() and bool(away), {"given": given, "card_away": bool(away)})
+        # The app's own, and not Files, which has what no app opens.
+        files = d.opened(FILES, 0.5)
+        check("folders.a-press-opens-that-file", given == os.path.join(path, ODD).encode() and files is None and bool(away), {"given": given, "files": files, "card_away": bool(away)})
         d.open_card()
         d.app.act(f"{CARD}-files", surface="dock")
         given = d.opened(FILES)
         check("folders.open-folder", given == path.encode() and bool(wait_for(lambda: d.card() is None, 1, 0.01)), {"given": given})
+        # No app here opens a picture, and the stand-in for Files cannot be asked to show one.
+        d.open_card()
+        d.app.act(d.items()[want[0]]["id"], surface="dock")
+        at = time.monotonic()
+        given = d.opened(FILES, 25)
+        check("folders.one-that-no-app-opens-is-left-to-files", given == path.encode(), {"given": given, "seconds": round(time.monotonic() - at, 1)})
         d.open_card()
         d.key(1)
         check("folders.escape-closes-it", bool(wait_for(lambda: d.card() is None, 2, 0.01)), {})
@@ -268,6 +282,7 @@ def as_a_card():
         row = d.row()
         os.makedirs(path)
         back = wait_for(d.folder, 5, 0.05)
+        time.sleep(0.3)  # The row takes a press where it is drawn: its frame comes after the tree.
         d.press(FOLDER)
         note = wait_for(lambda: d.node(f"{CARD}-note"), 5, 0.02) or {}
         check("folders.goes-and-comes-with-the-folder", bool(gone) and row == KEPT and bool(back), {"gone": bool(gone), "row": row, "back": bool(back)})
@@ -303,8 +318,8 @@ def as_a_list():
         row = next((r for r in within(d.node(f"{ITEM}-menu") or {}) if r.get("label") == want[2]), None)
         if row:
             d.app.act(row["id"], surface="dock")
-        given = d.opened(READER)
-        check("folders.a-line-opens-its-file", stayed and given == os.path.join(d.downloads(), want[2]).encode(), {"lines_stayed": stayed, "given": given})
+        given, files = d.opened(READER), d.opened(FILES, 0.5)
+        check("folders.a-line-opens-its-file", stayed and given == os.path.join(d.downloads(), want[2]).encode() and files is None, {"lines_stayed": stayed, "given": given, "files": files})
         time.sleep(0.5)
         file = copy_of(d)
     finally:
