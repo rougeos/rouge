@@ -14,6 +14,8 @@ a window of 680 by 480.
   choice when it has the focus, and a click does.
 - `.disabled.*`: a disabled choice is skipped and runs nothing; the other one still runs.
 - `.once`: two keys sent together run one handler.
+- `.one-button.*`: with no cancel there is no Cancel, and Return and Escape each press the button, a
+  destructive one too; on a button that is switched off, neither does anything.
 
 Linux, in the headless session: python3 dialog_choice.py. Exit status: the number of failures."""
 import os, subprocess, sys, time
@@ -170,6 +172,22 @@ def once(a):
     check("dialog-choice.once", on == ["dialog-alternate"] and presses(a) == "alternate", [on, presses(a)])
 
 
+def one_button(a):
+    # One key an opening, and nothing to close in between: where a key does nothing, its own line says so.
+    for name in ("Return", "Escape"):
+        opened(a, "oneButton", "plain")
+        if name == "Return":
+            check("dialog-choice.one-button.no-cancel", not find(a.tree(), "dialog-cancel"), find(a.tree(), "dialog"))
+        key(name)
+        time.sleep(0.2)
+        check(f"dialog-choice.one-button.{name.lower()}", presses(a) == "confirm", presses(a))
+    got = after(a, "oneButtonDestructive", "Return")
+    check("dialog-choice.one-button.destructive", got == "confirm", got)
+    # Last: nothing closes this one.
+    got = after(a, "oneButtonDisabled", "Return", "Escape")
+    check("dialog-choice.one-button.disabled", got == "" and bool(find(a.tree(), "dialog")), got)
+
+
 def pseudo():
     a = App(bundle=BUNDLE, size="680x480", env={"KIT_LANG": "pseudo-long"})
     try:
@@ -190,7 +208,7 @@ def main():
         a.wait_sockets()
         a.inspect.idle(5)
         time.sleep(0.5)
-        for step in (layout, opening, tab, keys, disabled, once):
+        for step in (layout, opening, tab, keys, disabled, once, one_button):
             step(a)
     finally:
         a.stop()

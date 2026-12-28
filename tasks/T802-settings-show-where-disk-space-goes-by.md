@@ -5,7 +5,7 @@ status: in-progress
 owner: Settings storage agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-27T03:19Z
+updated: 2026-12-28T07:31Z
 blocked: Waiting for the owner’s review of the single storage gauge in iteration 4.
 waiting: the owner
 parent: T498
@@ -53,7 +53,9 @@ Start with a storage overview and interactive drill-downs on generated data. Dis
 ## Done when
 
 - [x] Try a capacity breakdown with figures that reconcile, largest apps and files first, per-user totals and a return path. Distinguish space used from space a person could free and show unknown or incomplete readings.
-- [ ] Coordinate the T372 Settings design and OS accounting. Keep this review read-only. Review cleanup actions separately. Connect authorized real sources and verify the installed screen and both architectures.
+- [ ] Coordinate the T372 Settings design and OS accounting. Keep this review read-only. Review cleanup actions separately.
+  - Connect authorized real sources and verify the installed screen and both architectures.
+  - With T2297, check an app whose only saved file is in its own Home. Count it once under the app and once in the same total after removing the program, now as retained data. Exclude it from personal folders and reclaimable cache.
 
 ## Log
 
@@ -179,3 +181,9 @@ Start with a storage overview and interactive drill-downs on generated data. Dis
 - 2026-12-27T03:19Z I verified the signature on c1a3417e9 and reviewed the seven files. A separate type check and 18 offscreen pictures of the nine examples agreed with the design branch.
   - The example counts app data once, alongside programs and shared runtimes. Real per-app estimates can overlap. The live gauge will need disjoint measurements before assigning the same space to Apps.
 - 2026-12-27T03:19Z blocked: Waiting for the owner’s review of the single storage gauge in iteration 4.
+- 2026-12-28T05:26Z The owner chose a Home for each app in T1910 (D448). Check how the storage report accounts for its contents while installed and after removal. Keep the single gauge under review.
+- 2026-12-28T05:32Z reworded item 2 of 'Done when'; it was: Coordinate the T372 Settings design and OS accounting. Keep this review read-only. Review cleanup actions separately. Connect authorized real sources and verify the installed screen and both architectures.
+- 2026-12-28T05:32Z The Settings calculation uses one private data reading per app ID. It checks the breakdown against that account’s app data total. A complete list of installed programs is needed to label kept data after removal.
+  - The installed T1129 check covered account totals. It did not measure an app’s Home. Include that folder inside the existing data reading when the live per-app source is connected. The single gauge stays in review.
+- 2026-12-28T07:31Z For T2297, compare an App Home with only empty mount points to one with a saved document. The three mount points alone do not count as documents. Include any files moved aside in app data.
+  - Check the same reading after Remove App Only. A link must not count its target again. The live per-app measurement is still pending.

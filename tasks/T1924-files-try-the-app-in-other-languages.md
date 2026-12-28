@@ -1,12 +1,11 @@
 ---
 id: T1924
 title: Files: try the app in other languages, first the made-up long one
-status: in-progress
+status: done
 owner: apps-coordinator
 area: apps
 created: 2026-12-27
-updated: 2026-12-27T03:10Z
-blocked: Waiting for T1921 on main to gather the Files messages, fill both draft catalogs and exercise German and Korean. The current browser has no displayed sizes to check.
+updated: 2026-12-27T20:33Z
 ---
 
 ## Goal
@@ -26,7 +25,7 @@ Names of files, folders and kinds are not the app's own text and stay as they ar
 
 - [x] Files is run in the made-up long language: every text that shows without brackets was never made translatable, and each is repaired
 - [x] Every text that is cut or pushes something away in the long language is named with a picture, and is repaired or handed to the framework as a task
-- [ ] With T1921 on main: Files runs in one language written in Latin letters and in Korean or Chinese, and what does not work is reported to the framework
+- [x] With T1921 on main: Files runs in one language written in Latin letters and in Korean or Chinese, and what does not work is reported to the framework
 
 ## Log
 
@@ -49,3 +48,25 @@ Names of files, folders and kinds are not the app's own text and stay as they ar
   - Kit has the results. Pictures and trees are in build/t1924/draft-de and draft-ko. This leaves the check on main and the Linux app launch open.
 - 2026-12-27T03:10Z On a second clean Files export I followed the developer guide to add both languages, list the untranslated entries, fill the translations by matching message ID, source and location, and extract and check again. Both files matched the candidate byte for byte.
   - Once the catalog tool lands, separate the File menu from the File kind for translators. Check session language selection and installing dist/app.locales alongside the bundle in the offline recipe.
+- 2026-12-27T05:42Z unblocked: Kit T1921 has landed. Checking the actual Files catalogs in German and Korean on main after build 37b.
+- 2026-12-27T05:47Z The local Linux desktop has Node and headless Sway. I found no matching current Linux Kit module or Files bundle. The available arm64 module predates Files’ native file and Show request bindings. I am preparing a hosted launch recipe.
+- 2026-12-27T05:47Z I exported main at 6e65f2741, matched its native module to 67e6c0310 from run 52063521299 and regenerated the catalogs. All 23 IDs and source messages per language matched. The middle cut shifted five file locations by one line. The new build wrote the two draft files beside the bundle.
+  - I checked the 12 browser states offscreen in English, German and Korean at both appearances. Each translated run preserved 209 data fields across the 12 trees. At minimum width the title left at least 272 points before Search in German and 315 in Korean. The standard folders still use the names on disk here. T658 and T1690 cover their labels.
+  - Kit has the results and OS has the packaging requirements in T1966. The offline recipe still lists only three files and the menu and kind share one message. Checking a Linux app launch separately.
+- 2026-12-27T05:48Z The generated bundle in the private export has both catalogs. Each contains all 23 Files message IDs among 74 combined messages. Both drafts require KIT_LANG.
+  - The hosted recipe checks two generated Home entries, localized labels and counts, and saves trees and pictures. Shell and Python syntax passed. A matching Linux module is still needed. No launch or hosted job was started.
+- 2026-12-27T05:51Z The available local Linux host predates the Files bindings. Started an arm64 launch trial in 52065091143 using the matching modules of 52060409537. Its Kit and Files trees match the versions selected for T1966.
+- 2026-12-27T05:52Z Hosted arm64 trial 52065091143 launched the Linux app from a clean bundle twice. I checked the pictures and accessibility trees in both drafts. Home, Favorites, search, kinds and the two-item count translated. Documents and Plan.txt stayed intact. I saw no clipping or missing glyphs.
+  - The job passed. Its teardown logged container permission warnings after the pictures. Both starts used KIT_LANG. Session language choice and image installation remain separate. Kit received the result.
+- 2026-12-27T05:52Z I built all six other image bundles at 67e6c0310. The five in Tasks, Messages, Painter, dev strip and shell each produced 52 draft messages per language. Demo had five. I sent the exact folders to OS for T1966.
+- 2026-12-27T05:52Z checked: With T1921 on main: Files runs in one language written in Latin letters and in Korean or Chinese, and what does not work is reported to the framework
+- 2026-12-27T05:52Z done
+- 2026-12-27T18:49Z T2162 confirmed the 24 Files messages in each staged German and Korean catalog. Both desktop 41 and 42 choose English labels by default. Only the explicit preview override selects these drafts.
+  - OS has a request to confirm both files on the installed image. Declaring a language for release remains separate.
+- 2026-12-27T18:53Z OS will list both catalog files and sizes during the thirteenth image check. The draft reader check remains separate.
+- 2026-12-27T20:33Z OS confirmed both draft catalogs on the test PC running image 1.20261227.7006. The installed Files locale folder contained only de.json (2,703 bytes) and ko.json (2,475 bytes).
+  - This confirms packaging. The installed check did not switch the desktop language. The release list is unchanged.
+
+## Result
+
+Tested the long language and both drafts in Files. Linux arm64 showed German and Korean with unchanged names. T1969 separates two translation contexts and T1966 stages the catalogs in the image.

@@ -1,0 +1,55 @@
+# The notifications of apps (desktop/portal/docs/notifications.md). The bus starts it, at the start of
+# the portal's front end and at a notice, and its socket does at the desktop's call: it has no link. The
+# lines are those of os/docs/service.md for a per-user service.
+[Unit]
+Description=Notifications of apps
+PartOf=graphical-session.target
+# The front end offers this portal only once it has reached the service.
+Before=xdg-desktop-portal.service
+Requires=rouge-portal-notices.socket
+After=rouge-portal-notices.socket
+# However often it was ended, it is started again. What ends one that dies at every start while the
+# desktop waits is the socket's own limit; the bus starts both again at the next notice.
+StartLimitIntervalSec=0
+
+[Service]
+Type=dbus
+BusName=org.freedesktop.impl.portal.desktop.rouge-notices
+ExecStart=/usr/libexec/rouge-portal/rouge-portal-notices
+# Beside the portal's front end, which waits for this start, and apps wait for the front end.
+Slice=session.slice
+TimeoutStartSec=5
+# (No Restart=: whoever needs it starts it, and what it held is lost in any case.)
+WatchdogSec=30
+UMask=0077
+NoNewPrivileges=yes
+ProtectSystem=strict
+# The run folder is read-only; the two sockets it calls can still be connected to.
+ReadOnlyPaths=/run
+# It sees nothing of the person's folder. (Not ProtectHome=yes, which hides the bus's socket too.)
+TemporaryFileSystem=%h:ro
+PrivateTmp=yes
+PrivateDevices=yes
+PrivateNetwork=yes
+RestrictAddressFamilies=AF_UNIX
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+# (Not ProtectProc=invisible: the caller check reads another process's control group.)
+RestrictNamespaces=yes
+RestrictRealtime=yes
+LockPersonality=yes
+MemoryDenyWriteExecute=yes
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+SystemCallFilter=~@privileged @resources @aio
+SystemCallErrorNumber=EPERM
+# It holds what people write to each other: none of it goes to a core dump or to swap.
+LimitCORE=0
+# Without this line the limit below ends nothing: what is over it goes to swap (rouge-portal.service).
+MemorySwapMax=0
+# Measured: 1 MB at rest, and 6 MB at most in a flood of 5,300 notices, 300 of them of 400 KB. No message
+# past 511 KB is kept, so its queue full of them would be some 16 MB.
+MemoryMax=128M
+# It has one thread.
+TasksMax=8

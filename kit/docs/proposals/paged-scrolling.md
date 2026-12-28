@@ -1,7 +1,8 @@
 # A scroll area that moves by pages (T1605)
 
-Status: the shape is agreed with the coordinator (2026-12-26). Nothing is built yet. The lift's
-numbers wait for the owner's word in T629.
+Status: the shape is agreed with the coordinator (2026-12-26), and the lift's numbers are the ones the
+owner tried in T629 ("much better", 2026-12-27). Nothing is built yet. Section 7 has the change it needs
+in our renderer, proposed and not written.
 
 The owner, 2026-12-26, in T629: "Is paginated scrolling a standard property of the core scrollview
 that we offer? If not, it should."
@@ -68,12 +69,12 @@ It counts from the stop where the stroke began, not from where the fingers lifte
 never goes two pages. A second stroke that catches the area on its way counts from the stop it was
 going to, so two quick strokes go two pages along.
 
-**The numbers follow T629.** Its second iteration has half a page at 450 points, and the speed at the
-lift counts for 0.25 s. They were tried there on one width only, 900 points. On a wider area half a
-page may be too far to drag, so I would never ask for more than 450 points. That has to be felt on a
-wide area and a narrow one before it is settled.
+**The numbers are T629's:** half a page is 450 points, and the speed at the lift counts for 0.25 s. The
+owner tried them on one width only, 900 points. On a wider area half a page may be too far to drag, so I
+would never ask for more than 450 points. That has to be felt on a wide area and a narrow one before it
+is settled.
 
-**If the owner's answer changes the numbers,** only the numbers change, not the rule. They live in
+**If real use changes the numbers,** only the numbers change, not the rule. They live in
 `kit/design/theme.css`, beside `--motion-follow`: the longest way for half a page, and the time the speed
 counts for. The scroll area and the compositor's desktops each keep a copy in their code, and a test
 holds the copies equal to that file, as one does for a window's outline today.
@@ -150,21 +151,60 @@ stroke goes. The shape here is SwiftUI's two kinds with CSS's marks on the items
 
 ## 7. What it takes to build
 
-Our renderer already snaps to marked items, with a glide, after a resize, by key and by wheel. I read
-this in its code and have not run it. Four things are missing, and they are changes on our fork:
+### The change in our renderer
 
-1. Stops that are not elements: pages by length.
-2. The lift's rule. Today any lift faster than 40 points a second goes on to the next stop, so a weak
-   stroke does not come back. It also counts from where the fingers lifted, so a long stroke can go two.
-3. The resistance past the next stop.
-4. Telling which stop was chosen at the lift. Today it tells only at rest.
+Our renderer already snaps to marked items: after a stroke, by key and by wheel, and again when the area
+changes size. I read this in the source at our pin and have not run it. The change adds what is missing.
+Everything is off unless an area asks for it, so no other scroll area changes.
 
-I would write these as one patch that takes the rule from the framework, and send its shape before I
-write it. Then: the props on both sides, an entry in the canvas, the checks on Linux and macOS, and the
-note in `changes.md`.
+| | Part | Lines, about |
+| --- | --- | --- |
+| 1 | **Pages without elements.** The area itself has a stop at each of its lengths, and at the end. | 70 |
+| 2 | **A stroke remembers where it began:** the stop, and the one before and after it. Fingers that catch a moving page begin at the stop it was going to. | 70 |
+| 3 | **The resistance** starts at those two stops instead of at the ends of the content. It is the same stretch as past the end. | 40 |
+| 4 | **The lift's rule** of section 3, in the one function that every lift goes through today. The two numbers are set once for the process, with the scroll physics. | 45 |
+| 5 | **The report.** What an area tells of its offset also says the stop chosen, how many there are, and whether it is at rest. | 70 |
+| 6 | **Going to a stop by its number,** at once or moving. | 60 |
+| 7 | **A key moves the page** instead of jumping there, and a second key counts from the page chosen. | 30 |
 
-The desktops of T629 are drawn by the compositor, which has no scroll area. They use the same rule, and
-their numbers come from the same place (section 3).
+- **Size:** about 400 lines with its comments, in one new file and small hooks in about ten. For
+  comparison, our free panning on both axes is a file of 259.
+- **No new handler.** A handler of its own would touch seventeen files, so the report goes with the
+  one we already use for the offset.
+- **What could still move the size:** the resistance. The end of the content is known in seven places,
+  and each has to ask for the stroke's two stops instead.
+
+**To try first, before the rest is written:** the speed at the lift. The prototype takes the travel of the
+last 60 ms. A scroll area takes an average that weighs the newest movement most, and calls a stroke that
+slows down at the end no flick at all. On the same strokes the two should come out close. If they do not,
+0.25 s would feel different here than in T629.
+
+**What an area that has stops costs:** the renderer does not leave out what is scrolled away in it, so all
+pages stay built. For a grid of apps that is right. It is one more reason to leave out long lists
+(section 8).
+
+### When
+
+It can wait for the renderer's next move (T385, from 4 January). The several desktops do not need it: the
+compositor draws them and has no scroll area. No app waits for it either.
+
+I would write it once, on the new base, after the move. Written now, it would have to be carried over in
+a few weeks. Since our pin, upstream has deleted its older scroll engine and changed 96 files of its
+scrolling (`kit/docs/renderer-upstream/2026-12-24.md`), and I have not read how the snapping came out.
+
+**Not chosen:**
+
+- Pages made of invisible elements, which needs parts 1 and 6 less. How many are needed is only known
+  after the layout, so the marks would come a frame late, and again at each change of size.
+- Moving the area from our own code at each movement of the fingers, as the prototype does. It would leave
+  the renderer's fast way of scrolling, and a finger on a touch screen would need its own.
+
+### After it
+
+The props on both sides, an entry in the canvas, the checks on Linux and macOS, and the note in
+`changes.md`. The renderer's own tests are never built here, so the checks are the framework's.
+
+The desktops of T629 use the same rule, and their numbers come from the same place (section 3).
 
 ## 8. Left out
 

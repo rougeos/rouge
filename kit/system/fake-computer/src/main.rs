@@ -1,5 +1,5 @@
-//! `kit-system-fake-computer`: stand-ins for systemd's `locale1` and `timedate1`, for the checks
-//! only.
+//! `kit-system-fake-computer`: stand-ins for systemd's `locale1`, `timedate1` and `login1`, for the
+//! checks only.
 //!
 //! On the bus at DBUS_SESSION_BUS_ADDRESS (a private bus the check starts), it takes both names and
 //! answers what `kit-system computer` reads and calls. It prints `fake-computer: ready` once it
@@ -11,6 +11,10 @@
 //! another connection that waits for it; `{"late":N}` makes the next N reads of the locale
 //! service's properties answer only after 4 s; `{"signals":N}` sends N signals of a change of it in
 //! a row. The end of the input ends it.
+//!
+//! For `kit-system session`: `{"lines":[[what,who,why,mode,user,process],…]}` sets the login
+//! service's list; with `"then":[…]` too, the next reading gives `lines` and those after it `then`.
+//! It prints `read Inhibitors` for each reading, and `call Suspend` as for the other calls.
 use std::collections::HashMap;
 use std::io::{BufRead, Write};
 use std::sync::{Arc, Mutex};
@@ -34,7 +38,12 @@ struct State {
     variant: String,
     options: String,
     zone: String,
+    lines: Vec<Inhibitor>,
+    lines_then: Option<Vec<Inhibitor>>,
 }
+
+/// A line of the login service's list: what, who, why, mode, user, process.
+type Inhibitor = (String, String, String, String, u32, u32);
 
 type Shared = Arc<Mutex<State>>;
 
@@ -137,6 +146,24 @@ impl Time {
     }
 }
 
+struct Login(Shared);
+
+#[interface(name = "org.freedesktop.login1.Manager")]
+impl Login {
+    fn list_inhibitors(&self) -> Vec<Inhibitor> {
+        say("read Inhibitors");
+        let mut state = self.0.lock().unwrap();
+        let lines = state.lines.clone();
+        if let Some(then) = state.lines_then.take() {
+            state.lines = then;
+        }
+        lines
+    }
+    fn suspend(&self, interactive: bool, #[zbus(header)] header: Header<'_>) -> zbus::fdo::Result<()> {
+        call(&self.0, "Suspend", json!([interactive]), &header, |_| {})
+    }
+}
+
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     let state: Shared = Arc::new(Mutex::new(State {
         mode: "yes".into(),
@@ -147,6 +174,8 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         variant: "fr".into(),
         options: "caps:escape".into(),
         zone: "Europe/Zurich".into(),
+        lines: Vec::new(),
+        lines_then: None,
     }));
 
     // Lines from the input, on a thread that sleeps in its read.
@@ -166,6 +195,8 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         let conn = zbus::connection::Builder::session()?
             .serve_at(LOCALE.1, Locale(state.clone()))?
             .serve_at(TIME.1, Time(state.clone()))?
+            .serve_at("/org/freedesktop/login1", Login(state.clone()))?
+            .name("org.freedesktop.login1")?
             .name(LOCALE.0)?
             .name(TIME.0)?
             .build()
@@ -188,6 +219,11 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             }
             if let Some(late) = command["late"].as_u64() {
                 state.lock().unwrap().late = late as u32;
+            }
+            if command.get("lines").is_some() {
+                let mut state = state.lock().unwrap();
+                state.lines = serde_json::from_value(command["lines"].clone())?;
+                state.lines_then = command.get("then").map(|then| serde_json::from_value(then.clone())).transpose()?;
             }
             say("fake-computer: set");
             for _ in 0..command["signals"].as_u64().unwrap_or(0) {

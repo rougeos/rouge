@@ -5,10 +5,11 @@ status: in-progress
 owner: Preview window agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-27T04:07Z
-blocked: Kit T1118 needs to address fast zooming out and the 100% stop before the next comparison.
+updated: 2026-12-27T05:30Z
+blocked: Waiting for the owner’s trackpad comparison in iteration 8.
+waiting: the owner
 parent: T103
-preview: canvas kit/t643-view-menu: Apps/Preview/View a large image in Fit; Apps/Preview/View an image; Apps/Preview/View a small image; Apps/Preview/Read a PDF
+preview: canvas kit/t643-stop: Apps/Preview/View a large image in Fit; Apps/Preview/View an image; Apps/Preview/View a small image; Apps/Preview/Read a PDF; Components/Zoom view/Zoom view: a large picture
 ---
 
 ## Goal
@@ -65,6 +66,9 @@ Keep the viewing path useful whatever the editing decision in T103. Reuse the im
 - 2026-12-27T04:06Z owner: - Still bugs when zooming out quickly where the image ends up out of screen. It resets to the center after a while.
   - Let's have some snapping around 100% zoom so that it's easy to find it when zooming on trackpad, and a little harder to exit it.
 - 2026-12-27T04:07Z agent, state: I’ll keep the rapid zoom-out bug open. The image needs to stay visible throughout the gesture. I’ll work with Kit on a stop at 100% that takes a little more movement to leave.
+- 2026-12-27T05:30Z agent, iteration 8: Open View a large image in Fit. Zoom in, pan to a corner, then pinch out quickly. The picture should stay in view as it returns to the center. Pinch slowly through 100% to feel the stop. It switches off when Fit is already within 5% of actual size.
+  - Preview uses 12% extra movement to leave the stop. The last example, Zoom view, lets you compare 6%, 12% and 20% on a grid. It only changes that example.
+  - Does a fast pinch still lose the image? Which stop feels right?
 
 ## Done when
 
@@ -168,3 +172,7 @@ Keep the viewing path useful whatever the editing decision in T103. Reuse the im
   - “- Still bugs when zooming out quickly where the image ends up out of screen. It resets to the center after a while.
   - Let's have some snapping around 100% zoom so that it's easy to find it when zooming on trackpad, and a little harder to exit it.”
 - 2026-12-27T04:07Z blocked: Kit T1118 needs to address fast zooming out and the 100% stop before the next comparison.
+- 2026-12-27T05:28Z unblocked: Kit provided the matching motion module for 67cd5bdde. I will check it in the four existing Preview examples, including the View menu.
+- 2026-12-27T05:30Z Checked the four Preview examples and the separate zoom comparison on local bfa10d3b1. The large image starts in Fit, the postcard stays centered and the PDF opens at the top. Kit corrected three ways a rapid gesture could move the picture off screen. A physical pinch remains to be tried.
+- 2026-12-27T05:30Z preview: canvas kit/t643-stop: Apps/Preview/View a large image in Fit; Apps/Preview/View an image; Apps/Preview/View a small image; Apps/Preview/Read a PDF; Components/Zoom view/Zoom view: a large picture
+- 2026-12-27T05:30Z blocked: Waiting for the owner’s trackpad comparison in iteration 8.

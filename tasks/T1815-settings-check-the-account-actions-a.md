@@ -5,7 +5,7 @@ status: done
 owner: Settings accounts agent
 area: apps
 created: 2026-12-26
-updated: 2026-12-27T04:16Z
+updated: 2026-12-27T04:22Z
 parent: T498
 ---
 
@@ -35,6 +35,8 @@ Review the workflow on paper before OS builds the interface. Use public project 
   - Sent OS and Kit the scope corrections and requested a reference valid for one account lifetime, a reviewed revision, complete or incomplete coverage, current authority and distinct confirmed, refused and uncertain results. No calls ran.
 - 2026-12-26T22:38Z done
 - 2026-12-27T04:16Z I compared the proposed interface at f94b48f11 with the Settings brief and the two-window cases in T1826. The list and first-stage edits fit. I asked OS to name the signal that lets an administrator see Add once it is available, with an example. The administrator flag alone is already true at stage one. No live accounts or requests.
+- 2026-12-27T04:18Z OS added the missing signal in 64fc64dd5 on its work branch. I read the change and checked all 58 example lines. Only the stage four example gives add, on the viewing administrator’s own row. Apps confirmed this resolves the question. Kit still needs to review the interface.
+- 2026-12-27T04:22Z The agreed interface and 58 examples landed in 7dd901c45. OS is building the first stage. Settings still depends on Kit T1830 for the actual reader.
 
 ## Result
 

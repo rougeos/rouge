@@ -6,6 +6,8 @@
 #   - the native module, for macOS: cargo decides what is stale (a no-op build takes a second or two).
 # Everything it downloads or builds goes under the main checkout's build/ (dev/mac-env.sh).
 #   kit/apps/canvas/dev/build-mac
+# With KIT_ADDON_NOBUILD=1 (snapshot-mac) the module is never compiled: where no kept one matches,
+# it says what differs and fails.
 set -euo pipefail
 source "$(dirname "$0")/mac-env.sh"
 cd "$KIT"
@@ -61,7 +63,7 @@ clone_module() {
 # first), or the one main's workflow keeps (dev/addon-prebuilt; not asked with `here`). Without
 # this, a branch that changed no Rust would still build the workspace's own crates before its
 # first preview. The main checkout takes none that the workflow made, for now (T673): its module
-# is the one the owner's canvas runs.
+# is the one the owner's canvas runs. A branch's module made there matches only that branch.
 reuse_module() {
   local m built_here=()
   [[ -n $MAC_KEY ]] || built_here=(--built-here)
@@ -77,9 +79,19 @@ reuse_module() {
   [[ ${1:-} != here && -n $MAC_KEY ]] || return 1
   # The reason there is none is one line of its own, on stderr.
   m=$("$CANVAS_DEV/addon-prebuilt" fetch "$top") && clone_module "$m" || return 1
-  mlog "native module made by main's workflow (the same Rust inputs): $KIT_ADDON"
+  mlog "native module made by our workflow (the same Rust inputs): $KIT_ADDON"
 }
 if $reuse && [[ -z ${KIT_ADDON_LOCKED:-} ]] && reuse_module; then exit 0; fi
+if [[ ${KIT_ADDON_NOBUILD:-} == 1 ]]; then
+  $reuse || mdie "no native module is compiled unasked, and with KIT_RUNE_PATCH none that is kept will do: --build compiles one"
+  kept=("$KIT_MAC_BUILD/target-main/addon-main/kit_node_host.node" "$KIT_MAC_BUILD"/target/addon-*/kit_node_host.node)
+  here_only=(--built-here)
+  if [[ -n $MAC_KEY ]]; then
+    kept+=("$KIT_MAC_BUILD"/prebuilt/*/kit_node_host.node)
+    here_only=()
+  fi
+  mdie "no kept native module matches this checkout, and none is compiled unasked: $("$CANVAS_DEV/addon-inputs" why "$top" ${here_only[@]+"${here_only[@]}"} "${kept[@]}"). --build compiles one (minutes, and gigabytes)"
+fi
 
 # 3. A compile. One build-and-copy at a time per target folder: the worktrees share release/, and
 # another worktree's build could replace the library between this build and its copy.

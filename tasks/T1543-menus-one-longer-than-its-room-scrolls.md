@@ -5,7 +5,7 @@ status: in-progress
 owner: kit-coordinator
 area: kit
 created: 2026-12-25
-updated: 2026-12-26T13:57Z
+updated: 2026-12-27T05:04Z
 waiting: the owner
 parent: T535
 preview: canvas kit/t1543-long-menus: Menu: long; Select: long
@@ -59,6 +59,17 @@ Lean: 1
   - A row appears whole and does not slide in.
   - Context menus and selects with separators can still open with a taller arrow area.
 - 2026-12-26T13:57Z agent: One correction to my note above. In a menu with separators or headings, the arrow area is taller not only while scrolling: it also stays taller at the top when the menu rests at its very end. Menus open with exactly one row.
+- 2026-12-27T04:01Z owner: The arrow area size is better. The rest is not at all what I asked.
+  - I want the list to still scroll normally, BUT:
+  - We size the dropdown so that the scrolling part is a multiple of the items.
+  - We cheat the deceleration curve so that the list always ends up on a full item. Apple does something similar in their apps like the app store for example.
+  - The height of the arrow areas should be fixed.
+- 2026-12-27T05:04Z agent, iteration 2: Scrolling is normal again. Close the preview if it is open, then open it again (Menu: long).
+  - A throw glides and comes to rest on a whole row. The glide is aimed from its start, so there is no second movement. Rows are not held while your fingers are down.
+  - The menu is sized so that the room between the arrows is whole rows.
+  - The arrow areas have one fixed height: 28 pt where it was 24. It is one row plus the menu's own 4 pt edge; with 24, one end of the list would always cut a row by 4 pt.
+  - Not in yet: menus with separators or headings, which are shorter than a row. The long menu here has none; you will get two ways to choose from next.
+  - Does the glide feel right?
 
 ## Done when
 
@@ -241,3 +252,20 @@ Lean: 1
   - Open: a menu with a separator opens with a taller bottom area; resting scroll speed not measured; checks not yet updated.
 - 2026-12-26T13:48Z Iteration posted in the thread: kit/t1543-long-menus 36f6cfbf4, Arrange and Font open with an arrow area one row high. Waiting for the owner's look; checks not yet updated to the new geometry.
 - 2026-12-26T13:57Z Job gh-51956641096 passed. Menus with separators open at one row, but rest with a taller top area at the very end; said in the thread and to kit-coordinator.
+- 2026-12-27T04:01Z The owner answered in the thread, in their words:
+  - The arrow area size is better. The rest is not at all what I asked.
+  - I want the list to still scroll normally, BUT:
+  - We size the dropdown so that the scrolling part is a multiple of the items.
+  - We cheat the deceleration curve so that the list always ends up on a full item. Apple does something similar in their apps like the app store for example.
+  - The height of the arrow areas should be fixed.
+  - Reading how the renderer handles momentum before changing anything.
+- 2026-12-27T04:04Z Building the owner's answer at 9cf85e0b8: the whole-row clip and its renderer patch are gone, the menu keeps the step to whole rows, and a new proposed renderer patch (snap-on-glide) lets a flick land on a row on the physics' own curve. A Mac module build and hosted job gh-52054362152 are running.
+  - Known limit, to be put to the owner: a separator is 8.5 pt, so once it has scrolled out of view the far end cuts a row by that much.
+- 2026-12-27T04:26Z Read gh-52054362152: all 34 pictures passed and the run was red only for a missing tool in my own job script. Its pictures showed rows still cut at rest, and a resting pointer's scroll stopping between two rows.
+  - Fixed at 9fce1d102: the strip inside the list is a whole row (the arrow area is that row plus the menu's own 4 pt), and a resting pointer's scroll keeps its speed onto the next row.
+  - Checking in hosted job gh-52056576505, with a trace of every glide.
+- 2026-12-27T04:51Z Hosted job gh-52058487770 read (at ffd8f59a4): 40 passes, 0 failures, in the window and in a popup surface.
+  - Every throw is one glide from its first frame onto a row (or the list's end). A lift without a throw makes a short move to the nearest row.
+  - A resting pointer's scroll stops on the next row. In a popup surface it had gone straight to the far end; fixed.
+  - Not checked: a real trackpad, the Mac, menus with separators (next iteration). The behavior checks are not updated yet.
+- 2026-12-27T05:04Z Iteration 2 posted in the thread, on 9a976d7dd (the canvas's task pages taken from main, which the post asked for). The Mac module was built from 4a6318fd4, and Menu: long and Select: long were drawn off-screen and looked at: whole rows, arrow areas 28 pt. The scrolling itself was not tried on the Mac. Waiting for the owner.

@@ -1,0 +1,45 @@
+{
+  "language": "de",
+  "messages": {
+    "cCd8BsPa": {
+      "source": "Cut",
+      "where": [
+        "src/reconciler.ts:1857"
+      ],
+      "state": "draft",
+      "translation": "Ausschneiden"
+    },
+    "he3ygxgv": {
+      "source": "Copy",
+      "where": [
+        "src/reconciler.ts:1857"
+      ],
+      "state": "draft",
+      "translation": "Kopieren"
+    },
+    "HzVv6gKQ": {
+      "source": "Paste",
+      "where": [
+        "src/reconciler.ts:1857"
+      ],
+      "state": "draft",
+      "translation": "Einsetzen"
+    },
+    "FuKVab3i": {
+      "source": "Learn Spelling",
+      "where": [
+        "src/reconciler.ts:1858"
+      ],
+      "state": "draft",
+      "translation": "Schreibweise lernen"
+    },
+    "KOyd3pHf": {
+      "source": "No Guesses Found",
+      "where": [
+        "src/reconciler.ts:1858"
+      ],
+      "state": "draft",
+      "translation": "Keine Vorschläge"
+    }
+  }
+}

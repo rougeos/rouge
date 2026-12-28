@@ -9,6 +9,7 @@
 // `snap-next`. On macOS the renderer's own offscreen host replaces sway (no window either).
 import { build } from "esbuild";
 import { interfaceLine } from "@rouge-kit/cli/interface-line";
+import { compileCatalogs, packagesOf, writeCatalogs } from "@rouge-kit/cli/catalogs";
 import { spawn, execFileSync } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync, readdirSync } from "node:fs";
 import { createConnection } from "node:net";
@@ -17,6 +18,7 @@ import { dirname, join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { styleCompilerEsbuild } from "@rouge-kit/style/plugins";
 import { entriesModule } from "./discover.mjs";
+import { inspectFault, removeSocketFolder, socketFolder, WORK_SOCKET } from "./socket-folder.mjs";
 import { describeFonts, fontsProblem } from "@rouge-kit/cli/fonts";
 
 const here = dirname(fileURLToPath(import.meta.url));
@@ -60,7 +62,11 @@ async function bundleCanvas(folders, outfile) {
       styleCompilerEsbuild({ css: join(APP, "src/app.css") }),
     ],
     logLevel: "error",
+    metafile: true,
   });
+  // The translations of the packages shown, as an app's build writes them (KIT_LANG picks one).
+  const inputs = Object.keys(r.metafile.inputs).filter((path) => !path.includes(":")).map((path) => resolve(path));
+  writeCatalogs(outfile, compileCatalogs({ app: APP, packages: packagesOf(inputs) }));
   return { ms: Math.round(performance.now() - t0), warnings: r.warnings.length };
 }
 
@@ -78,10 +84,10 @@ export function rawText() {
 
 // ------------------------------------------------------------------ the session
 
-function startSession(dir, scale) {
+function startSession(dir, sockets, scale) {
   // macOS: no compositor; the renderer draws offscreen on the GPU (its headless host, below).
   if (process.platform === "darwin") return { ready: async () => ({}), stop: () => {} };
-  const xdg = join(dir, "xdg");
+  const xdg = join(sockets, "xdg");
   mkdirSync(xdg, { recursive: true, mode: 0o700 });
   const [w, h] = WINDOW.map((v) => Math.ceil(v * scale) + 64);
   writeFileSync(join(dir, "sway.conf"), `output HEADLESS-1 resolution ${w}x${h} scale ${scale} bg #808080 solid_color\ndefault_border none\nfocus_follows_mouse no\nfor_window [title=".*"] floating enable, move position 0 0\n`);
@@ -169,11 +175,14 @@ export async function snapshot({ folders, out, only, scale = 1, timeout = 20, ke
   const t0 = performance.now();
   mkdirSync(out, { recursive: true });
   const work = mkdtempSync(join(tmpdir(), "kit-canvas-snap-"));
+  // Where the sockets go: the work folder, or a shorter one when its path is too long for them.
+  let sockets;
+  try { sockets = socketFolder(work, WORK_SOCKET); } catch (e) { rmSync(work, { recursive: true, force: true }); throw e; }
   const bundle = join(work, "canvas.mjs");
   const b = await bundleCanvas(folders, bundle);
   log(`bundled the canvas and its entries in ${b.ms} ms`);
 
-  const session = startSession(work, scale);
+  const session = startSession(work, sockets, scale);
   // The compositor runs in its own process group and the canvas is a separate process: neither
   // ends with this one. If this process is stopped by a signal (a time limit, Ctrl-C, a killed
   // parent) the `finally` below never runs, so stop them here too, then end with the signal's code.
@@ -181,6 +190,7 @@ export async function snapshot({ folders, out, only, scale = 1, timeout = 20, ke
   const stopAll = () => {
     try { app?.kill("SIGTERM"); } catch {}
     session.stop();
+    removeSocketFolder(sockets);
     if (!keep) rmSync(work, { recursive: true, force: true });
   };
   const onSignal = (sig) => { stopAll(); process.kill(process.pid, sig); };
@@ -188,7 +198,7 @@ export async function snapshot({ folders, out, only, scale = 1, timeout = 20, ke
   for (const s of signals) process.once(s, onSignal);
   let sessionEnv;
   try { sessionEnv = await session.ready(); } catch (e) { stopAll(); for (const s of signals) process.off(s, onSignal); throw e; }
-  const sock = join(work, "inspect.sock");
+  const sock = join(sockets, "inspect.sock");
   // macOS: the renderer's offscreen headless host (a backend flag), at the scale asked, on the
   // GPU; no window is shown. Linux: the headless sway above, with the software painter.
   const mac = process.platform === "darwin";
@@ -204,7 +214,9 @@ export async function snapshot({ folders, out, only, scale = 1, timeout = 20, ke
   let fileErrors = [];
   let failure = null;
   try {
-    for (let i = 0; i < 200 && !existsSync(sock); i++) await sleep(50);
+    for (let i = 0; i < 200 && !existsSync(sock) && !inspectFault(appLog, sock) && app.exitCode === null; i++) await sleep(50);
+    const fault = inspectFault(appLog, sock);
+    if (fault) throw new Error(fault);
     if (!existsSync(sock)) throw new Error("the canvas did not open its inspect socket");
     let cur = await waitFor(sock, (x) => x.loaded, timeout * 1000, "the entries to load");
     fileErrors = cur.fileErrors ?? [];
@@ -266,6 +278,7 @@ export async function snapshot({ folders, out, only, scale = 1, timeout = 20, ke
     app.kill("SIGTERM");
     await sleep(200);
     session.stop();
+    removeSocketFolder(sockets);
     if (!keep) rmSync(work, { recursive: true, force: true });
     else log(`kept ${work}`);
     if (failure && keep) writeFileSync(join(work, "canvas.log"), appLog);

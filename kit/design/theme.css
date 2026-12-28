@@ -22,7 +22,7 @@
   /* The unified window's chrome: one tone behind its toolbar and sidebar, round the content card
      (window-content). It is the material (below) made opaque over the content's colour, as the
      window has nothing behind it to blur until the compositor blurs behind windows (T530):
-     #1e1e1e at 76% over #040404 in dark (the owner, 2026-12-22, T061: "The material, opaque.");
+     #1b1b1b at 85% over #040404 in dark (the owner, 2026-12-22, T061: "The material, opaque.");
      in light a gray instead of white, so that the white buttons on it (material-control, T185)
      stand out (the owner, 2026-12-22, T185: "changing the solid shade of the window background
      so that we can keep on using white buttons", then "Let's go for e5e5e5"). For now only: it
@@ -36,9 +36,10 @@
 
   /* The material: one translucent plane over a blur of what is behind it, for menus and popups,
      bars, sidebars, the window's chrome where something of the window is behind it, and the
-     shell's menu bar and dock (the owner's choice, 2026-12-22, T061: G, with #1e1e1e as its
-     dark tone). Always with `backdrop-material`, its blur and saturation, below. */
-  --color-material: light-dark(rgb(255 255 255 / 0.8), rgb(30 30 30 / 0.76));
+     shell's menu bar and dock (the owner's choice in T061, 2026-12-22, its color and opacity
+     picked again in T1604, 2026-12-27: "Let's go with the in-between option."). Always with
+     `backdrop-material`, its blur and saturation, below. */
+  --color-material: light-dark(rgb(242 242 242 / 0.84), rgb(27 27 27 / 0.85));
 
   /* ------------------------------------------------------------------ fills
      Translucent tints in four steps, for rest and the stronger pressed and selected states.
@@ -106,6 +107,9 @@
      accent-ink.ts holds the rule; a test holds this value to it). On this yellow, white is 1.9:1
      (light) and 2.9:1 (dark), so the ink is #1a1a1a: 9.1:1 and 5.9:1. */
   --color-accent-ink: light-dark(#1a1a1a, #1a1a1a);
+  /* Text on a fill of the accent's ink: the unread count's capsule in a row selected in the accent
+     (T1973). White when that ink is dark, else #1a1a1a (accent-ink.ts, onAccentInk). */
+  --color-on-accent-ink: light-dark(#ffffff, #ffffff);
   /* A selected row's soft tint of the accent (the `tint` look, T127), under primary text. */
   --color-accent-tint: light-dark(rgb(240 177 0 / 0.25), rgb(208 135 0 / 0.3));
   --color-knob: #ffffff;  /* the switch thumb, on and off */
@@ -375,6 +379,7 @@
   --motion-resize: 300ms;         /* a change of size or place in a layout, and what it pushes */
   --motion-state: 200ms;          /* a change in place: a color, a check, a selection */
   --motion-follow: 300ms;         /* the release of something under the finger, from its speed */
+  --stroke-ahead: 250ms;          /* a stroke that goes one place along: its speed at the lift counts for this long */
   --motion-dismiss: 400ms;        /* something dismissed, brought back */
   --motion-dismiss-out: 250ms;    /* something leaving for good */
 }

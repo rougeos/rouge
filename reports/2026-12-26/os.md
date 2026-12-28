@@ -10,11 +10,11 @@ coordinator: os-coordinator
 
 A computer now shows a picture of ours from the first second, then a sign-in screen, and brings the person's windows back. It goes to sleep by itself when nobody uses it.
 
-An update must carry our signature. The test PC follows the public, signed image since this evening, and refused an unsigned one.
+An update must carry our signature. The test PC follows the public, signed image, and refused an unsigned one. It runs the last image of the day.
 
 You answered questions in twenty of our tasks. Most of what you chose is built or in work. Three new goals of yours are written down: computers of companies and schools (D433) and parental controls (D434), each with a first research, and accessories set up in Settings (D436). A full screen mode for games, like a console, is noted as a possibility for much later.
 
-Most in need of you: the eight questions in your inbox.
+Most in need of you: the nine questions in your inbox.
 
 ## Landed on main
 
@@ -49,7 +49,7 @@ Most in need of you: the eight questions in your inbox.
 - What a person answered to an app's permissions is kept by a service of its own (T1733). Nothing asks yet: the dialog waits for your four choices.
 - Storage figures for each account (T803). A folder damaged by a power cut opens again and says that something may be missing (T1621).
 - Power modes of our own (T1620, D431), seen on the test PC and the M1.
-- Sound keeps its priority when several apps start at once (T1717), and one lost request for it is repaired (T1810). A PC's internal beeper is no longer offered as a sound output (T1828).
+- Sound keeps its priority when several apps start at once (T1717), and one lost request for it is repaired (T1810). A PC's internal beeper is no longer offered as a sound output (T1828). Seen on the test PC: 60 restarts of the sound servers in a row, none lost its priority.
 - Apps are updated by themselves on a computer that never sleeps too (T1818).
 - The program behind the file dialogs is at its newest release (T1835).
 - The license texts of every part are in the image (T1730).
@@ -59,14 +59,15 @@ Most in need of you: the eight questions in your inbox.
 
 ## In progress
 
-- **The setup starts by itself on a new computer** (T1757). Built and green in its own run; it goes in with the next joint branch. Its last step, the switch to the person's own desktop, waits for a word that the desktop does not say yet. Kit adds it (T1934); until then our test says it in its place.
-- **The screen for a computer that cannot start** (T1540, D425). Built and green in its own run; it goes in with the next joint branch. Your word on the picture and the address is open.
-- **The installer beside macOS** (T1876), into partitions made for it. The points of two outside readers are repaired; its test on an image is still to come. Nothing on the laptop's own disk is touched before your yes.
-- **Networks** (T897, T898). NetworkManager's branch is ready for its full run. The service of ours in front of it is designed, and the frame of its first stage is written and read. Its interface is on `main`, read by Kit and Apps, so that the Wi-Fi menu can start. The first step towards a manager of our own is done: notes on 60 difficult situations, by a reader who does not write the program (T1901).
+- **The next joint branch** holds five pieces: the setup, the "cannot start" screen, smaller downloads, the desktop's thirty-fifth build, and the rule that only the system's own programs run. Its full run had one red test at the end of the day: a small service of the new rule started too early to get three of the locks it asks for. It is being repaired.
+- **The setup starts by itself on a new computer** (T1757). Its last step, the switch to the person's own desktop, needs a word from the desktop. Kit's thirty-seventh build says it (T1934), and that build is in its first run on our image (T1966).
+- **The screen for a computer that cannot start** (T1540, D425). Your word on the picture and the address is open.
+- **The installer beside macOS** (T1876), into partitions made for it. Tried on an image with test disks, a cut of the power included. Nothing on the laptop's own disk is touched before your yes.
+- **Networks** (T897, T898). NetworkManager's branch had its full run: only the system can change the networks, as intended until our own service is there. Two other tests were red and are not understood yet. The first stage of our service in front of it is written and read, and is being tried on an image. Its interface is on `main`, read by Kit and Apps, so that the Wi-Fi menu can start. The first step towards a manager of our own is done: notes on 60 difficult situations, by a reader who does not write the program (T1901).
+- **Changing your own name, language and keyboard in Settings** (T1813). The account service's first stage is built, and read by two outside readers. Their points are repaired.
 - **Dev environments** (T826). The design and its interface are written and read by Kit and Apps.
 - **Companies, schools and families** (T1898, T1899). [Spec 40](../../specs/40-organizations.md) and [spec 41](../../specs/41-families.md) say what people lack and propose what to aim at. Forums were seen only through search excerpts.
-- **The image moves to the desktop's thirty-fifth build** (T1894), and downloads get smaller (T1571).
-- **Only the system's own programs run** (T276, D438). The first version, which only writes down what it would stop, is in its test run.
+- **Downloads in sandboxed apps** (T1958). A file saved to Downloads by some apps was lost when the app closed. Found on the test PC and repaired; the repair is in its test run.
 - **Crashes leave a trace** (T1888). The tests learn to keep where a program of ours stopped, by name.
 - **Several people signed in at once** (T1940), each with a desktop of their own, from the first version on, as you answered Kit (D252). The page on it is written; what is ours in it is agreed.
 - **The web engine as a package of its own** (T1662): its first trial passes on the test PC (T1674).
@@ -80,9 +81,10 @@ Yours:
 - Agents use your own apps, signed in as you, on a desktop of their own that you do not see, without moving your pointer or taking your keyboard (D437, T1613).
 - Downloaded programs are kept from running by a small rule of ours that the kernel loads. It refuses nothing before you are asked again (D438, T276).
 - An app that opens the camera directly waits until you have answered. Taking the yes back closes it (D439, T1545).
-- An app may use a second name at once when it begins with the app's own id, and any other from a short list in the system (D414, T1138). LibreOffice starts with it. Built and read by two outside readers; their points are being repaired.
+- An app may use a second name at once when it begins with the app's own id, and any other from a short list in the system (D414, T1138). LibreOffice starts with it. Built, read by two outside readers, and in its test run.
 - Computers trust only your two offline keys, and the one key in GitHub is issued by them (D440, T246). So one key in GitHub is enough. To build before the first real key: T1937.
-- An app may not save into a Home that is not yours, as a start (D545, T1082). You asked how many apps that would break: 150 are being tried now (T1910). The first 60 had to be repeated, because the trial itself was at fault for some of them.
+- Games (D441, T1668): no game maker's program outside the sandbox; the door stays open for Epic; the game gets more of the computer in full screen; 32-bit programs stay blocked while we look for another way.
+- An app may not save into a Home that is not yours, as a start (D545, T1082). You asked how many apps that would break. Of 141 that could be tried, 5 stop when the Home refuses, and none stops with a small Home of its own (T1910). The choice is in your inbox.
 - Easy setup and management for companies and schools (D433), and rich parental controls (D434), are goals.
 - The common features of mice, keyboards and headphones are set up in Settings, first for those with no good support on Linux (D436). Nothing starts now.
 - Dev environments come behind a dev mode in Settings (D420). Only the person links an app to one, and each runs a server for our own terminal (D432).
@@ -100,7 +102,7 @@ The coordinator's own:
 
 ## Waiting on the owner
 
-- In your inbox, oldest first: T1668, T1737, T1733, T826, T1898, T1899, T1540, and four small rules for Wi-Fi (T898).
+- In your inbox, oldest first: T1737, T1733, T826, T1898, T1899, four small rules for Wi-Fi (T898), T1540, a Home for each app (T1910), and a trial for 32-bit programs and Steam (T1954).
 - In chat: whether the makers of three programs are told of faults we found; saving the spare signing key; whether "never sleep" may be chosen on battery; whether VS Code should skip the agents' folders; and whether you ask the makers of Rex about their protocol.
 
 ## Problems and bottlenecks
@@ -115,6 +117,6 @@ The coordinator's own:
 
 ## Next
 
-- The setup, the "cannot start" screen, smaller downloads and the thirty-fifth desktop build together, as the ninth joint branch.
+- The joint branch again, with the repair, the installer beside another system and the downloads' repair.
 - NetworkManager in the image, then the network menu.
 - The installer's screens, with Apps.

@@ -419,16 +419,16 @@ fn run_signal_path_loop<B: SignalPathBackend>(
             }
             Err(PcmReadError::Overrun) => {
                 st.release_lease_and_drop(backend, limiter, true)?;
-                eprintln!("rouge-audio-dsp: loopback overrun; released lease and restarting capture");
+                log!("rouge-audio-dsp: loopback overrun; released lease and restarting capture");
                 st.record_stall("loopback overrun")?;
                 continue;
             }
             Err(PcmReadError::Suspended) => {
                 st.release_lease_and_drop(backend, limiter, true)?;
                 if st.check_system_sleep(backend)? {
-                    eprintln!("rouge-audio-dsp: loopback suspended on system sleep; released lease");
+                    log!("rouge-audio-dsp: loopback suspended on system sleep; released lease");
                 } else {
-                    eprintln!("rouge-audio-dsp: loopback suspended; released lease");
+                    log!("rouge-audio-dsp: loopback suspended; released lease");
                     st.record_stall("loopback suspended")?;
                 }
                 continue;
@@ -437,7 +437,7 @@ fn run_signal_path_loop<B: SignalPathBackend>(
                 let was_granted = st.granted;
                 st.release_lease_and_drop(backend, limiter, true)?;
                 if was_granted {
-                    eprintln!("rouge-audio-dsp: loopback read timeout while granted; released lease");
+                    log!("rouge-audio-dsp: loopback read timeout while granted; released lease");
                 }
                 if backend.is_loopback_active()? {
                     st.record_stall("loopback read timeout")?;
@@ -502,7 +502,7 @@ fn run_signal_path_loop<B: SignalPathBackend>(
         let now = backend.now_boottime_ns()?;
         if !block_is_fresh(t_capture_ns, now, max_block_age_ns) {
             st.release_lease_and_drop(backend, limiter, true)?;
-            eprintln!(
+            log!(
                 "rouge-audio-dsp: stale block before grant/write; released lease and restarting capture"
             );
             st.record_stall("stale block before grant/write")?;
@@ -514,7 +514,7 @@ fn run_signal_path_loop<B: SignalPathBackend>(
                 GrantOutcome::Granted => {}
                 GrantOutcome::Stale => {
                     st.release_lease_and_drop(backend, limiter, true)?;
-                    eprintln!(
+                    log!(
                         "rouge-audio-dsp: stale block before lease grant; released lease and restarting capture"
                     );
                     st.record_stall("stale block before lease grant")?;
@@ -528,7 +528,7 @@ fn run_signal_path_loop<B: SignalPathBackend>(
                     st.release_lease_and_drop(backend, limiter, true)?;
                     if !st.route_refused {
                         st.route_refused = true;
-                        eprintln!(
+                        log!(
                             "rouge-audio-dsp: speaker route refused (-EBUSY); waiting 1 s before retry"
                         );
                     }
@@ -550,7 +550,7 @@ fn run_signal_path_loop<B: SignalPathBackend>(
                 let now_pre = backend.now_boottime_ns()?;
                 if !block_is_fresh(t_capture_ns, now_pre, max_block_age_ns) {
                     st.release_lease_and_drop(backend, limiter, true)?;
-                    eprintln!(
+                    log!(
                         "rouge-audio-dsp: stale block during prefill; released lease and restarting capture"
                     );
                     st.record_stall("stale block during prefill")?;
@@ -589,7 +589,7 @@ fn run_signal_path_loop<B: SignalPathBackend>(
         let now_wr = backend.now_boottime_ns()?;
         if !block_is_fresh(t_capture_ns, now_wr, max_block_age_ns) {
             st.release_lease_and_drop(backend, limiter, true)?;
-            eprintln!(
+            log!(
                 "rouge-audio-dsp: stale block before speaker write; released lease and restarting capture"
             );
             st.record_stall("stale block before speaker write")?;
@@ -613,7 +613,7 @@ fn run_signal_path_loop<B: SignalPathBackend>(
                 st.last_sleep_count = Some(sleeps);
                 st.stats.sleep_releases = st.stats.sleep_releases.saturating_add(1);
                 st.release_lease_and_drop(backend, limiter, true)?;
-                eprintln!(
+                log!(
                     "rouge-audio-dsp: system sleep counter changed ({:?} -> {sleeps}); released lease",
                     st.grant_sleeps
                 );
@@ -623,7 +623,7 @@ fn run_signal_path_loop<B: SignalPathBackend>(
             let status = backend.hw_playback_status()?;
             if !status.is_running || status.delay_frames <= 0 {
                 st.release_lease_and_drop(backend, limiter, true)?;
-                eprintln!(
+                log!(
                     "rouge-audio-dsp: refusing renewal on non-running/empty hw PCM (running={} delay={})",
                     status.is_running, status.delay_frames
                 );
@@ -639,7 +639,7 @@ fn run_signal_path_loop<B: SignalPathBackend>(
             let now_renew = backend.now_boottime_ns()?;
             if !block_is_fresh(t_capture_ns, now_renew, max_block_age_ns) {
                 st.release_lease_and_drop(backend, limiter, true)?;
-                eprintln!("rouge-audio-dsp: refusing renewal on stale block; released lease");
+                log!("rouge-audio-dsp: refusing renewal on stale block; released lease");
                 st.record_stall("stale block at renewal")?;
                 continue;
             }
@@ -652,7 +652,7 @@ fn run_signal_path_loop<B: SignalPathBackend>(
                 Err(LeaseWriteError::TimedOut) => {
                     st.stats.lease_lapses = st.stats.lease_lapses.saturating_add(1);
                     st.release_lease_and_drop(backend, limiter, true)?;
-                    eprintln!(
+                    log!(
                         "rouge-audio-dsp: speaker protection lease lapsed (-ETIMEDOUT); dropped hw PCM (lapses={})",
                         st.stats.lease_lapses
                     );
@@ -660,7 +660,7 @@ fn run_signal_path_loop<B: SignalPathBackend>(
                 }
                 Err(LeaseWriteError::RouteMoved) => {
                     st.release_lease_and_drop(backend, limiter, true)?;
-                    eprintln!(
+                    log!(
                         "rouge-audio-dsp: route conflict (-EBUSY) during renewal; released lease"
                     );
                     st.record_stall("route conflict (-EBUSY) during renewal")?;
@@ -705,10 +705,10 @@ fn handle_hw_write_error<B: SignalPathBackend>(
         PcmWriteError::Suspended => {
             st.release_lease_and_drop(backend, limiter, true)?;
             if st.check_system_sleep(backend)? {
-                eprintln!("rouge-audio-dsp: hardware PCM suspended on system sleep; released lease");
+                log!("rouge-audio-dsp: hardware PCM suspended on system sleep; released lease");
             } else {
                 st.stats.underrun_count = st.stats.underrun_count.saturating_add(1);
-                eprintln!(
+                log!(
                     "rouge-audio-dsp: hardware PCM suspended (-ESTRPIPE); released speaker lease (underrun_count={})",
                     st.stats.underrun_count
                 );
@@ -721,7 +721,7 @@ fn handle_hw_write_error<B: SignalPathBackend>(
         | PcmWriteError::ShortWrite { .. }) => {
             st.stats.underrun_count = st.stats.underrun_count.saturating_add(1);
             st.release_lease_and_drop(backend, limiter, true)?;
-            eprintln!(
+            log!(
                 "rouge-audio-dsp: {err}; released speaker lease (underrun_count={})",
                 st.stats.underrun_count
             );

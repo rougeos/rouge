@@ -164,7 +164,7 @@ fn sparingly(n: &AtomicUsize, logged: &AtomicUsize, line: impl FnOnce(usize) -> 
     let k = n.fetch_add(1, Ordering::Relaxed);
     if k % 100 == 0 {
         logged.fetch_add(1, Ordering::Relaxed);
-        eprintln!("{}", line(k + 1));
+        log!("{}", line(k + 1));
     }
 }
 
@@ -222,7 +222,7 @@ where
         };
         match tx.try_send((s, c, slot)) {
             Ok(()) => {}
-            Err(TrySendError::Full(_)) => eprintln!("no free thread for a connection with a slot; closed"),
+            Err(TrySendError::Full(_)) => log!("no free thread for a connection with a slot; closed"),
             Err(TrySendError::Disconnected(_)) => return io::Error::other("the serving threads are gone"),
         }
     }

@@ -1,13 +1,11 @@
 ---
 id: T1668
 title: Games: what large online games need from the system, and what a game mode is
-status: in-progress
+status: done
 owner: os-coordinator
 area: os
 created: 2026-12-26
-updated: 2026-12-26T13:43Z
-blocked: waiting for the owner's answer
-waiting: the owner
+updated: 2026-12-27T04:53Z
 ---
 
 ## Goal
@@ -51,6 +49,10 @@ One caution: Epic's own two announcements could not be read by our tools, only p
 
 Lean: 1
 
+## Answer
+
+- 2026-12-27T04:51Z option 4: I answer point by point; A. Yes, keep the door open. Send a message to the branding coordinator so that we plan on reaching out to Epic sooner rather than later. B. No, we won't change the rule. C. For 32 bit programs, is there no way to VM/emulate this to avoid the problem? I don't want to ask for now, let's do more research first. D. Yes. It should allocate more resources to the game and throttle other programs.
+
 ## Done when
 
 - [x] A page says, with sources, what the anti-cheat programs of the large online games ask of a Linux system, and which of it we have
@@ -78,3 +80,14 @@ Lean: 1
 - 2026-12-26T13:43Z checked: It says how a store for games and its games run in a sandbox today, and what is missing on ours
 - 2026-12-26T13:43Z checked: It says what a game mode would do, from what other systems do and what we measured
 - 2026-12-26T13:43Z checked: The questions that are the owner's are listed in plain words, each with a recommendation
+- 2026-12-27T04:51Z answered: option 4 (I answer point by point); A. Yes, keep the door open. Send a message to the branding coordinator so that we plan on reaching out to Epic sooner rather than later. B. No, we won't change the rule. C. For 32 bit programs, is there no way to VM/emulate this to avoid the problem? I don't want to ask for now, let's do more research first. D. Yes. It should allocate more resources to the game and throttle other programs.
+- 2026-12-27T04:53Z The owner's answer is recorded as D441.
+  - The game mode's half in the base is T1955; the desktop's half is told to Kit.
+  - 32-bit programs: the research is T1954 and starts today.
+  - The two settings that Epic's protection also asks for are on main already (T1673).
+  - Branding is asked to plan the talk with Epic. Nothing is sent before the owner has seen it.
+- 2026-12-27T04:53Z done
+
+## Result
+
+The reading is done and the owner has answered it point by point (D441). What follows from it has tasks of its own: T1954 (32-bit programs), T1955 (the game mode's half in the base), T1672 (a game holds the pointer), and branding's plan for a first talk with Epic.

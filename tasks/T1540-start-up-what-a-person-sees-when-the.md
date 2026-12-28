@@ -5,8 +5,8 @@ status: in-progress
 owner: t054-fallback
 area: os
 created: 2026-12-25
-updated: 2026-12-27T03:06Z
-blocked: the eighth joint branch on main, then it lands with the ninth
+updated: 2026-12-28T02:10Z
+blocked: The owner's answer on the picture and on the address for help.
 waiting: the owner
 parent: T054
 ---
@@ -130,3 +130,14 @@ Lean: 1
   - The updates part G was 28 minutes long and is two parts now: 15 and 20 minutes, both green.
   - Left as it is: the login service writes several times that the screen's file is not a system image. The screen is listed and starts all the same.
 - 2026-12-27T03:06Z blocked: the eighth joint branch on main, then it lands with the ninth
+- 2026-12-27T05:17Z blocked: In the ninth joint branch; its full run 52061671260 is under way. Then it is merged.
+- 2026-12-27T08:51Z blocked: Lands on main with the tenth joint branch, whose last five test parts are running (52081250835).
+- 2026-12-27T08:56Z On main (cea48e6ac): the screen, its codes A to E and the entry in the start menu. The owner's look at the picture and the address is still asked.
+- 2026-12-27T08:56Z blocked: The owner's answer on the picture and on the address for help.
+- 2026-12-27T10:11Z On main the lab's image was refused (run 52084267186): the check that no release shows the placeholder address took the lab's test key for a real one, so no new development image was published.
+  - It now goes by what every test key says of itself, and its test uses the lab's own certificate. No branch could see this, since only main signs with that key.
+  - The next landing publishes.
+- 2026-12-28T02:10Z Two more English lines belong to the same answer. They are written on the text console when a start fails, before the screen:
+  - "This computer could not finish starting. Trying again."
+  - "This computer could not start. It turns itself off in 5 minutes."
+  - All of these texts in the first release's eight languages would make the program that draws the screens about 350 KB, from 60 KB today (T172).

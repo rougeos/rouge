@@ -5,11 +5,11 @@ status: in-progress
 owner: kit-coordinator
 area: kit
 created: 2026-12-26
-updated: 2026-12-26T17:07Z
+updated: 2026-12-27T14:23Z
 blocked: waiting for the owner's answer
 waiting: the owner
 parent: T109
-preview: canvas kit/t1639-full-screen-bar: Menu bar over full screen (try it)
+preview: canvas kit/t1639-bar-crops: Menu bar over full screen (try it)
 ---
 
 ## Goal
@@ -31,13 +31,10 @@ To settle on a page of one screen first:
 
 ## Choice
 
-Is this how the menu bar should come over full screen apps?
+Is this the movement you meant?
 
-1. Yes, and the app moves down with the bar
-2. Yes, and the bar covers the app's top
-3. Not yet, I say what to change
-
-Lean: 1
+1. Yes
+2. Not yet, I say what to change
 
 ## Thread
 
@@ -45,6 +42,23 @@ Lean: 1
   - Under the screen you can change what is shown, how long the bar waits, whether the app moves down with it or is covered, and the button that leaves full screen.
   - In the game the pointer is taken, so the bar comes with a key: hold Escape here; the real key is not chosen yet.
   - With Reduce Motion the bar appears at once for now.
+  - your turn: try it, then answer the question
+- 2026-12-27T13:21Z owner: Why can't we track the pointer even in a game?
+- 2026-12-27T13:22Z agent: We can: the desktop still hears every movement of the mouse. What a game that holds the pointer takes away is the place.
+  - In a game that shows a pointer (a strategy game, a card game) it works as everywhere: push to the top and the bar comes. The question is only about games that take the pointer away, as shooters do.
+  - There is no pointer on screen: each movement turns the view. Pushing the mouse forward is looking up.
+  - We could count the movements ourselves and keep a hidden pointer. It would reach the top whenever you look up at the sky for long enough, and nothing on screen would show how close you are.
+  - So the choice is between the key that always leads back, and also a long push upward, which may come in the middle of play. I lean to the key only.
+  - The preview's game asks for a held Escape to stand for that key.
+- 2026-12-27T13:25Z owner: I agree we need a key. That key can also work outside of fullscreen mode, to maybe open the first menu to the left, so that left right up down keyboard nav is easy from there, and ESC closes the menu and restores focus where it was.
+  - For games: if it has a cursor we could keep it working when pushing at the top. When no cursor (FPS) only the shortcut keys would work.
+- 2026-12-27T13:33Z agent: Agreed, and noted as you wrote it: a game with a pointer gets the bar at the top, a game without one by the key only.
+  - The key opens the first menu in any mode, with the arrows and Escape giving focus back: noted as you wrote it (T1790), and you can try it in the next preview.
+- 2026-12-27T14:22Z agent, iteration 2: As you described it: the picture stands still, and the black bar comes down with the desktop's rounded corners, cropping it. When the bar goes, the corners go up with it.
+  - A game that keeps the pointer works like the film: push it to the top.
+  - Push the pointer to the top. Control and the period open the first menu (a stand-in key): arrows move, Escape closes.
+  - The game shown here takes the pointer away, so only the key works there.
+  - Reduce Motion is a switch under the screen: a preview cannot read your Mac's setting yet.
   - your turn: try it, then answer the question
 
 ## Done when
@@ -69,3 +83,20 @@ Lean: 1
 - 2026-12-26T17:04Z preview: canvas kit/t1639-full-screen-bar: Menu bar over full screen (try it)
 - 2026-12-26T17:07Z asked: Is this how the menu bar should come over full screen apps? (1: Yes, and the app moves down with the bar; 2: Yes, and the bar covers the app's top; 3: Not yet, I say what to change)
 - 2026-12-26T17:07Z Iteration 1 posted with the question; preview set on kit/t1639-full-screen-bar (62745a89b, with main's latest canvas fix; gh-51979766730 9 of 9).
+- 2026-12-27T13:20Z answered: option 2 (Yes, and the bar covers the app's top); This will work like the notification center: the rounded corners of the desktop come down, cropping the content instead of moving it.
+- 2026-12-27T13:20Z The owner answered iteration 1's question on 2026-12-27 at 13:20Z: option 2, "Yes, and the bar covers the app's top", with these words:
+  - "This will work like the notification center: the rounded corners of the desktop come down, cropping the content instead of moving it."
+  - Next: iteration 2 on kit/t1639-bar-crops from main.
+- 2026-12-27T13:22Z The owner in the thread, 2026-12-27T13:21Z: "Why can't we track the pointer even in a game?" Answered in the thread: the movements are heard, the place is what is missing; key only, or also a long push upward.
+- 2026-12-27T13:25Z The owner in the thread, 2026-12-27, settled the key and games:
+  - "I agree we need a key. That key can also work outside of fullscreen mode, to maybe open the first menu to the left, so that left right up down keyboard nav is easy from there, and ESC closes the menu and restores focus where it was."
+  - "For games: if it has a cursor we could keep it working when pushing at the top. When no cursor (FPS) only the shortcut keys would work."
+- 2026-12-27T13:33Z Replied in the thread on the coordinator's word: the key outside full screen is T1790. Iteration 2 gets one key that opens the leftmost menu, in place of the held Escape.
+- 2026-12-27T13:53Z Iteration 2 is pushed on kit/t1639-bar-crops (25d890375): the app stands still and bar and corners come down as one, with the stand-in key and a Reduce Motion switch.
+  - Hosted run gh-52117448067: 65 of 68; the three failures were faults in the trial's pixel reading (pointer counted as app pixels). Run again as gh-52118580655.
+- 2026-12-27T14:22Z Iteration 2 checked: hosted run gh-52120822559, 71 of 71, on kit/t1639-bar-crops (11b4ab34d).
+  - In every drawn frame the corners hang from the bar and the app's box does not move; on the still library no app pixel below the bar's edge changes.
+  - The film draws flat on the hosted runner, so its moving picture was not judged there. Sent to the coordinator before posting.
+- 2026-12-27T14:22Z preview: canvas kit/t1639-bar-crops: Menu bar over full screen (try it)
+- 2026-12-27T14:23Z asked: Is this the movement you meant? (1: Yes; 2: Not yet, I say what to change)
+- 2026-12-27T14:23Z Iteration 2 posted with the question, preview set on kit/t1639-bar-crops (11b4ab34d), after the coordinator's look.

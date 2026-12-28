@@ -1,9 +1,10 @@
-// One phase of the spinner the compositor shows over a window whose app is not answering (D202;
-// desktop/compositor/docs/window-frames.md): the wait cursor's drawing (design/cursors/ours/
-// draw.mjs, `spinner`), a dark disc with a 1 point white edge, a neutral track ring and an arc of
-// the accent a third of a turn long with round ends, its 28 unit box filling the cell. The arc is
-// drawn at its angle for the phase, not turned as a picture, so each phase is as sharp as the
-// first.
+// One phase of the spinner sheet the compositor asks for. The pointer's is the wait cursor's
+// drawing (design/cursors/ours/draw.mjs, `spinner`): a dark disc with a 1 point white edge, a
+// neutral track ring and an arc of the accent a third of a turn long with round ends, its 28 unit
+// box filling the cell. Over a window whose app does not answer (D202; desktop/compositor/docs/
+// window-frames.md) it is the library's spinner (components, spinner.tsx; T1609): no disc, a
+// faint white ring and a white arc, on the dimmed window. The arc is drawn at its angle for the phase, not
+// turned as a picture, so each phase is as sharp as the first.
 import { tiwi } from "@rouge-kit/style";
 import type { FC } from "react";
 
@@ -19,6 +20,9 @@ const EDGE = 1;
 const TRACK = 0.5875 * DISC;
 const TRACK_WIDTH = 0.2375 * DISC;
 const ARC_DEGREES = 115;
+// The library spinner's radius and line in the 24 unit grid, at 32 points.
+const BARE_TRACK = 9;
+const BARE_WIDTH = 1.9;
 // An icon's path is in a 24 unit grid over its side.
 const GRID = 24;
 const TO_GRID = GRID / BOX;
@@ -34,6 +38,7 @@ interface SpinnerPhaseProps {
   readonly phase: number;
   /** The phases in one turn. */
   readonly phases: number;
+  readonly isOverWindow: boolean;
 }
 
 //
@@ -65,6 +70,21 @@ const Track = tiwi.icon`
   text-[#828282]
 `;
 
+const BareTrack = tiwi.icon`
+  absolute
+  start-0
+  top-0
+  text-white
+  opacity-20
+`;
+
+const BareArc = tiwi.icon`
+  absolute
+  start-0
+  top-0
+  text-white
+`;
+
 const Arc = tiwi.icon`
   absolute
   left-0
@@ -77,16 +97,25 @@ const Arc = tiwi.icon`
 //
 
 export const SpinnerPhase: FC<SpinnerPhaseProps> = props => {
-  const { side, phase, phases } = props;
+  const { side, phase, phases, isOverWindow } = props;
   const unit = side / BOX;
   const c = GRID / 2;
-  const r = TRACK * TO_GRID;
+  const r = isOverWindow ? BARE_TRACK : TRACK * TO_GRID;
   const at = (a: number) => `${(c + r * Math.cos(a)).toFixed(4)} ${(c + r * Math.sin(a)).toFixed(4)}`;
   const a0 = -Math.PI / 2 + (2 * Math.PI * phase) / phases;
   const a1 = a0 + (ARC_DEGREES * Math.PI) / 180;
-  const ring = { name: "spinner-track", o: `M${at(-Math.PI / 2)}A${r} ${r} 0 1 1 ${at(Math.PI / 2)}A${r} ${r} 0 1 1 ${at(-Math.PI / 2)}` };
-  const arc = { name: `spinner-arc-${phase}-${phases}`, o: `M${at(a0)}A${r} ${r} 0 0 1 ${at(a1)}` };
-  const stroke = TRACK_WIDTH * TO_GRID;
+  const ring = { name: `spinner-track-${r}`, o: `M${at(-Math.PI / 2)}A${r} ${r} 0 1 1 ${at(Math.PI / 2)}A${r} ${r} 0 1 1 ${at(-Math.PI / 2)}` };
+  const arc = { name: `spinner-arc-${r}-${phase}-${phases}`, o: `M${at(a0)}A${r} ${r} 0 0 1 ${at(a1)}` };
+  const stroke = isOverWindow ? BARE_WIDTH : TRACK_WIDTH * TO_GRID;
+
+  if (isOverWindow) {
+    return (
+      <Cell style={{ w: side, h: side }} role="none">
+        <BareTrack glyph={ring} filled={false} stroke={stroke} style={{ w: side, h: side }} role="none" />
+        <BareArc glyph={arc} filled={false} stroke={stroke} style={{ w: side, h: side }} role="none" />
+      </Cell>
+    );
+  }
 
   return (
     <Cell style={{ w: side, h: side }} role="none">

@@ -1,12 +1,11 @@
 ---
 id: T1932
 title: Files — Keep both ends of a long name in the Name column
-status: in-progress
+status: done
 owner: Files table agent
 area: apps
 created: 2026-12-27
-updated: 2026-12-27T03:35Z
-blocked: Waiting for Kit to check 669e9a6a1 in the next combined build on both Linux targets and land the change.
+updated: 2026-12-27T05:42Z
 parent: T866
 ---
 
@@ -21,7 +20,7 @@ The owner in T1626, 27 December 2026
 ## Done when
 
 - [x] Check three names with a common start in the minimum window. Each revision and extension can be seen. Selection, the full accessible label and the original file identity remain intact.
-- [ ] Review both appearances and the checks on both Linux targets, then land the Name column change on main.
+- [x] Review both appearances and the checks on both Linux targets, then land the Name column change on main.
 
 ## Log
 
@@ -37,3 +36,12 @@ The owner in T1626, 27 December 2026
 - 2026-12-27T03:10Z checked: Check three names with a common start in the minimum window. Each revision and extension can be seen. Selection, the full accessible label and the original file identity remain intact.
 - 2026-12-27T03:10Z blocked: Waiting for Kit to check 669e9a6a1 in the next combined build on both Linux targets and land the change.
 - 2026-12-27T03:35Z Kit confirmed 669e9a6a1 in combined run 37 with T1920. The checks will run on hosted machines.
+- 2026-12-27T05:42Z unblocked: Kit landed the Name column change in 1fd1c7954.
+- 2026-12-27T05:42Z I compared the landed patch and the Files tree on main with build 37b (564202448, run 52060409537). The tree matched (0a1c45b04). I read both Linux unit logs. Each passed 728 of 729 Files tests with zero failures. Only the case for an absent icon helper was skipped.
+  - Both logs include the Name column test for shortening the middle while keeping the full text and original selection keys. The light and dark comparisons are recorded above.
+- 2026-12-27T05:42Z checked: Review both appearances and the checks on both Linux targets, then land the Name column change on main.
+- 2026-12-27T05:42Z done
+
+## Result
+
+The browser List keeps both ends of a long name visible. The screen reader and file operations keep the whole name. Landed in 1fd1c7954.

@@ -78,3 +78,13 @@ export function byteNames(items: readonly { name: Buffer }[]) {
   }
   return rows;
 }
+
+// Double literal backslashes before adding byte escapes,
+// including those in a partially readable name. Preserve joiners in text.
+export function destinationName(key: string): string {
+  const text = key.startsWith("\0")
+    ? byteLabel(Buffer.from([...nameBytes(key)].flatMap(byte => byte === 92 ? [92, 92] : [byte])))
+    : key.replaceAll("\\", "\\\\");
+  return text.replace(/[\p{Cc}\p{Bidi_Control}\p{Zl}\p{Zp}\u200b\ufeff]|^ | $/gu,
+    char => "\\u{" + char.codePointAt(0)!.toString(16).toUpperCase() + "}");
+}

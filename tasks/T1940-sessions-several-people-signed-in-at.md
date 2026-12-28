@@ -5,7 +5,8 @@ status: in-progress
 owner: t1940-trial
 area: os
 created: 2026-12-27
-updated: 2026-12-27T04:16Z
+updated: 2026-12-28T08:15Z
+blocked: The trial is done and its results are in the page. Left here: the change of who is in front by the account service alone. It waits for the desktop's word that a session is opened (the fifth piece of T1939).
 parent: T1939
 ---
 
@@ -45,3 +46,30 @@ What is missing:
 - 2026-12-27T04:16Z started
 - 2026-12-27T04:16Z assigned: t1940-trial
 - 2026-12-27T04:16Z Trial started: an image test (G27) with two people signed in, on branch base/two-people.
+- 2026-12-27T04:22Z The test G27 is written and passes its local checks; it waits for main's image run to end before its first push.
+- 2026-12-27T04:38Z Kit's readers of the page for several people (T1939) are back. Agreed between OS and Kit:
+  - The account service alone changes who is in front, one change at a time. Only where it does not answer may the start screen of the computer come forward without it.
+  - The right to change sessions closes with piece 3, and Kit's piece 5 lands before our piece 4.
+  - Room for the sign-in screen, one password check and one change is kept free from the second sign-in on.
+  - A desktop opens by a word of the service on the compositor's own connection. The file that says it today goes when both sides have the word.
+- 2026-12-27T04:39Z G27 now also asks what the readers of the design raised (devices at a locked screen, sound release, a crash behind, paused apps, weights).
+- 2026-12-27T05:23Z G27 pushed to base/two-people after main's image jobs passed; the run is under way.
+- 2026-12-27T05:58Z First G27 run passed (run 52062318271): keys and pictures hold with two people. Second run pushed to fix four faults of the test's own measurements.
+- 2026-12-27T06:32Z Two rounds of G27 green (runs 52062318271 and 52065862138, branch base/two-people at a86def2b0). Facts are with the OS coordinator. Not tried: camera, headphones (no such device in the VM).
+- 2026-12-27T06:34Z The trial with two people is read by the coordinator, and its answers are with the desktop's side for the page (T1939). What it says for the base system:
+  - Sound goes over to the person in front within 0.1 s, by itself.
+  - When the one in front signs out and another stays, the screen stays black today. The first piece repairs that.
+  - A smaller share of the processor for those behind works on a whole person, not on their apps alone. It is raised again before a change begins.
+  - A second desktop takes 350 to 400 MB, about 540 with its first apps.
+  - Not tried: a camera, Bluetooth headphones, real hardware.
+  - The trial's test (G27) stays on its branch and grows into the tests of the pieces.
+- 2026-12-27T08:14Z blocked: The trial is done and its results are in the page. The next step here, the change of who is in front by the account service alone, waits for T1980 (a terminal for each session, in review) and for the desktop's own word that a session is opened (Kit, T1939).
+- 2026-12-28T01:57Z blocked: The trial is done and its results are in the page. Left here: the change of who is in front by the account service alone. It waits for the desktop's word that a session is opened (the fifth piece of T1939).
+- 2026-12-28T06:13Z The owner answered T1939: the sound of a desktop behind stops, and an administrator may sign somebody out (T2307). The base's order does not change.
+- 2026-12-28T06:57Z Kit's pieces are tasks now: T2313 (the desktop says that it is locked), T2314, T2315 (the compositor's half of the change, piece 5), T2316 and T2317. Piece 4 here waits for T2315.
+- 2026-12-28T07:55Z Piece 4 started: reading Kit's lines between the compositor and the account service, design only.
+- 2026-12-28T07:59Z Piece 4: the design is with the OS coordinator. No code.
+- 2026-12-28T08:01Z The design of piece 4, changing between two people, is accepted and with Kit (its T2315). Before it, the password check's socket is opened to our own sessions alone; that is at work on a branch of its own.
+- 2026-12-28T08:10Z The desktop's side says yes to the design of piece 4 and to its order, with seven remarks that are taken over. The words come first, against a stand-in on their side.
+- 2026-12-28T08:12Z The password check's socket is opened to our own sessions alone: pushed on base/check-socket (bcb16e1c4), runs under way.
+- 2026-12-28T08:15Z The password check's socket is opened to our own sessions alone: the change is read and accepted, its runs are under way (52254468369, 52254468290), and both outside readings have begun.

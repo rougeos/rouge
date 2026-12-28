@@ -3,7 +3,7 @@ import { randomUUID } from "node:crypto";
 import { plural, t } from "@rouge-kit/intl";
 import type { UnfinishedWork } from "@rouge-kit/react";
 import { byteNames, isNameKey, nameBytes } from "./byteNames.ts";
-import type { TransferRequests } from "./transferRequests.ts";
+import { ClaimBlocked, type TransferRequests } from "./transferRequests.ts";
 import { combinedRate, TransferMeter, type TransferProgress, type TransferSnapshot } from "./transferProgress.ts";
 
 export interface TransferRequest {
@@ -119,12 +119,20 @@ export type TransferWindowReason = "work" | "result" | undefined;
 interface Job {
   readonly request: TransferAttempt;
   readonly binding: TransferBinding | undefined;
-  saved?: "pending" | "claimed" | "answered";
+  isClaimed?: boolean;
+  answerSave?: ReturnType<typeof setTimeout>;
   committedBytes?: number;
   controller?: AbortController;
   result?: TransferResult;
   conflict?: TransferConflict;
   row?: QueuedTransfer;
+}
+
+function clearAnswerSave(job: Job) {
+  if (job.answerSave !== undefined) {
+    clearTimeout(job.answerSave);
+    job.answerSave = undefined;
+  }
 }
 
 function isUnfinished({ result }: Job) {
@@ -141,7 +149,9 @@ function resultPhase(result: TransferResult) {
   }
 }
 
+const CLAIM_WAIT_MS = 100;
 const MAX_RUNNING = 2;
+const ANSWER_SAVE_DELAY_MS = 100;
 
 export class TransferQueue {
   readonly requests: TransferRequests | undefined;
@@ -150,15 +160,20 @@ export class TransferQueue {
   private readonly meter = new TransferMeter();
   private jobs = new Map<string, Job>();
   private waiting = new Set<Job>();
+  private claimWait?: ReturnType<typeof setTimeout>;
+  private canWaitForClaim = true;
   private readonly listeners = new Set<() => void>();
   private isScheduling = false;
   private isSavingSample = false;
+  private answerWrites = 0;
   private scheduleAgain = false;
   private running = 0;
   private nextId = 1;
   private readonly host: TransferHost | undefined;
   private needsClear = false;
   private summary: string | undefined;
+  // An external close can arrive inside the host's quit call.
+  private readonly closing: Quit = { phase: "ended" };
   private isEnded = false;
   private quit: Quit | undefined;
 
@@ -286,8 +301,8 @@ export class TransferQueue {
 
   // onClosing("ended") has no guaranteed time for a reply or a dialog.
   end() {
-    if (this.quit?.phase === "ended") return;
-    this.quit = { phase: "ended" };
+    if (this.quit === this.closing) return;
+    this.quit = this.closing;
     this.stopAll();
     this.isEnded = true;
     this.notify();
@@ -300,7 +315,9 @@ export class TransferQueue {
   private stopAll() {
     // Close admission and dispatch before abort listeners can call back.
     this.waiting.clear();
+    this.clearClaimWait();
     for (const job of this.jobs.values()) {
+      clearAnswerSave(job);
       if (job.controller) {
         job.controller.abort();
       } else if (isUnfinished(job)) {
@@ -315,12 +332,17 @@ export class TransferQueue {
     if (!this.host || this.quit?.phase === "ended") return;
     let copies = 0;
     let moves = 0;
+    let hasPendingSave = false;
     for (const job of this.jobs.values()) {
+      if (job.answerSave !== undefined) hasPendingSave = true;
       if (!isUnfinished(job)) continue;
       if (job.request.operation === "copy") copies++;
       else moves++;
     }
     const count = copies + moves;
+    // Keep the host guard until the existing answer writes return. A
+    // second busy result still ends the wait, even if the claim remains.
+    if (!count && this.quit?.phase === "finish" && (hasPendingSave || this.answerWrites > 0)) return;
     const summary = !count ? undefined
       : !moves ? t.string`${plural(count, { one: "Copying # item", other: "Copying # items" })}`
       : !copies ? t.string`${plural(count, { one: "Moving # item", other: "Moving # items" })}`
@@ -348,14 +370,17 @@ export class TransferQueue {
         }
       }
     }
-    if (!count && this.quit) {
+    if (!count && this.quit && !this.isEnded) {
       const shouldQuit = this.quit.phase === "finish" || this.quit.phase === "stop";
       this.quit = shouldQuit ? { phase: "ended" } : undefined;
       if (shouldQuit) {
         try {
           this.host.quit();
+          for (const job of this.jobs.values()) {
+            clearAnswerSave(job);
+          }
         } catch {
-          this.quit = undefined;
+          if (!this.isEnded) this.quit = undefined;
         }
       }
     }
@@ -406,9 +431,6 @@ export class TransferQueue {
         if (!this.canEnqueue) return undefined;
         const accept = () => {
           if (!this.canEnqueue) return;
-          if (this.requests) {
-            for (const job of jobs.values()) job.saved = job.result ? "answered" : "pending";
-          }
           // Other groups may have arrived while this one was preparing.
           if (this.jobs.size) {
             for (const [id, job] of jobs) this.jobs.set(id, job);
@@ -448,7 +470,6 @@ export class TransferQueue {
       }
       return;
     }
-    this.waiting.delete(job);
     this.finish(job, { kind: "canceled" });
   }
 
@@ -483,7 +504,7 @@ export class TransferQueue {
     next.committedBytes = previous.committedBytes;
     const accept = () => {
       if (this.isStopping || this.jobs.get(request.id) !== previous) return;
-      if (this.requests) next.saved = next.result ? "answered" : "pending";
+      clearAnswerSave(previous);
       this.jobs.set(request.id, next);
       if (!next.result) this.waiting.add(next);
       this.schedule();
@@ -504,9 +525,12 @@ export class TransferQueue {
       } catch {
         return;
       }
+      const hadSave = job.answerSave !== undefined;
+      clearAnswerSave(job);
       this.jobs.delete(shown.id);
       this.meter.remove(shown.id);
-      this.notify();
+      if (hadSave && this.quit?.phase === "finish") this.schedule();
+      else this.notify();
     }
   }
 
@@ -527,6 +551,24 @@ export class TransferQueue {
     return job;
   }
 
+  private clearClaimWait() {
+    if (this.claimWait !== undefined) clearTimeout(this.claimWait);
+    this.claimWait = undefined;
+  }
+
+  // Keep the blocked copy first. The wake asks the host again for each
+  // start. No claim in that pass can delay the remaining waiters again.
+  private waitForClaim(job: Job) {
+    this.waiting = new Set([job, ...this.waiting]);
+    const timer = setTimeout(() => {
+      if (this.claimWait !== timer || this.isStopping) return;
+      this.claimWait = undefined;
+      this.canWaitForClaim = false;
+      this.schedule();
+    }, CLAIM_WAIT_MS);
+    this.claimWait = timer;
+  }
+
   private schedule() {
     // A producer may enqueue more work or fail synchronously. Always ask
     // for each start, even when Keep Both leaves the summary unchanged.
@@ -538,7 +580,8 @@ export class TransferQueue {
     try {
       do {
         this.scheduleAgain = false;
-        const job = !this.isStopping && this.running < MAX_RUNNING ? this.waiting.values().next().value : undefined;
+        const job = !this.isStopping && this.claimWait === undefined && this.running < MAX_RUNNING
+          ? this.waiting.values().next().value : undefined;
         this.publishWork(!!job);
         if (job && this.waiting.delete(job)) {
           this.running++;
@@ -548,6 +591,7 @@ export class TransferQueue {
       } while (this.scheduleAgain);
     } finally {
       this.isScheduling = false;
+      this.canWaitForClaim = true;
     }
     this.notify();
   }
@@ -561,7 +605,15 @@ export class TransferQueue {
       let claimed = false;
       try {
         claimed = this.requests.claim(job.request);
-      } catch {
+      } catch (error) {
+        if (error instanceof ClaimBlocked && operation === "copy" && this.canWaitForClaim
+          && this.jobs.get(id) === job && !this.isStopping && !controller.signal.aborted) {
+          job.controller = undefined;
+          this.running--;
+          this.waitForClaim(job);
+          this.schedule();
+          return;
+        }
         // An uncertain commit does not authorize a start either.
       }
       if (!claimed) {
@@ -570,7 +622,7 @@ export class TransferQueue {
         this.schedule();
         return;
       }
-      job.saved = "claimed";
+      job.isClaimed = true;
       if (controller.signal.aborted) {
         job.controller = undefined;
         this.running--;
@@ -634,6 +686,10 @@ export class TransferQueue {
   }
 
   private record(job: Job, result: TransferResult) {
+    const canceledWaiter = result.kind === "canceled" && this.waiting.delete(job);
+    if (canceledWaiter && !this.waiting.size) this.clearClaimWait();
+    clearAnswerSave(job);
+    const previous = job.result;
     job.row = undefined;
     // The same result identifies this attempt for every view and action.
     job.result = Object.freeze(result.kind === "exists" && result.sizes
@@ -647,14 +703,35 @@ export class TransferQueue {
     if (written !== undefined) {
       this.meter.observe({ id, phase: "completed", completedBytes: written, totalBytes: written }, this.now());
     }
-    if (job.saved && this.requests && !this.isEnded) {
-      const previous = job.saved;
-      job.saved = "answered";
-      try {
-        this.requests.answer(job.request, job.result, previous);
-      } catch {
-        // Keep the observed result. The durable claim still names both
-        // locations if the app ends before it can record the outcome.
+    const requests = this.requests;
+    if (requests && !this.isEnded && this.jobs.get(id) === job) {
+      const observed = job.result;
+      const save = () => {
+        // A live reader can reenter the queue from the commit notification.
+        this.answerWrites++;
+        try {
+          return requests.answer(job.request, observed, job.isClaimed ? "claimed" : "pending", previous);
+        } catch {
+          // Leave the durable claim as evidence if the answer cannot be saved.
+        } finally {
+          this.answerWrites--;
+        }
+      };
+      // One more write for a live claim or an individually canceled copy.
+      // The canceled copy has already left the queue and cannot start.
+      const canSaveAgain = job.isClaimed || (canceledWaiter && job.request.operation === "copy");
+      if (save() === "busy" && canSaveAgain && !this.isStopping) {
+        const timer = setTimeout(() => {
+          if (job.answerSave !== timer) {
+            return;
+          }
+          job.answerSave = undefined;
+          if (!this.isStopping && this.jobs.get(id) === job && job.result === observed) {
+            save();
+          }
+          if (this.quit?.phase === "finish" && !this.running && !this.waiting.size) this.schedule();
+        }, ANSWER_SAVE_DELAY_MS);
+        job.answerSave = timer;
       }
     }
   }

@@ -23,7 +23,7 @@ fn meminfo(text: &str, name: &str) -> Option<u64> {
 }
 
 /// The total of the `full` line of a pressure file, in microseconds.
-fn full_total(text: &str) -> Option<u64> {
+pub(crate) fn full_total(text: &str) -> Option<u64> {
     let line = text.lines().find(|l| l.starts_with("full "))?;
     line.rsplit_once("total=")?.1.trim().parse().ok()
 }
@@ -60,23 +60,30 @@ impl Sources {
             swap_total: get("SwapTotal")?,
             swap_free: get("SwapFree")?,
             zram: None,
+            swapped: None,
             anon: get("Active(anon)")?.saturating_add(get("Inactive(anon)")?),
             // Without the kernel's pressure figures the rule goes by room.
             full_us: read(&self.proc.join("pressure/memory")).ok().and_then(|p| full_total(&p)),
         };
-        // Any doubt about the swap counts it as no room.
-        if let Some(names) = read(&self.proc.join("swaps")).ok().and_then(|s| zram_swaps(&s)) {
+        // Figures that cannot be read make no reading: without them the room
+        // would look small, and the rule would act on what it does not know.
+        if let Some(names) = zram_swaps(&read(&self.proc.join("swaps"))?) {
             let mut sum = (0, 0);
-            let mut all = true;
+            let mut huge = 0;
             for n in names {
-                let stat = read(&self.sys.join("block").join(n).join("mm_stat")).unwrap_or_default();
-                let f: Vec<u64> = stat.split_whitespace().take(3).filter_map(|w| w.parse().ok()).collect();
-                match f[..] {
-                    [orig, _, used] => sum = (sum.0 + orig, sum.1 + used),
-                    _ => all = false,
-                }
+                let stat = read(&self.sys.join("block").join(n).join("mm_stat"))?;
+                let f: Vec<u64> = stat.split_whitespace().filter_map(|w| w.parse().ok()).collect();
+                // The ninth: pages stored whole, since the start (zram.rst).
+                let [orig, _, used, _, _, _, _, _, since, ..] = f[..] else { return Err(bad("mm_stat")) };
+                sum = (sum.0 + orig, sum.1 + used);
+                huge += since;
             }
-            r.zram = all.then_some(sum);
+            r.zram = Some(sum);
+            let v = read(&self.proc.join("vmstat"))?;
+            let out: u64 = v.lines().find_map(|l| l.strip_prefix("pswpout ")?.trim().parse().ok()).ok_or_else(|| bad("vmstat"))?;
+            // SAFETY: no pointers.
+            let page = unsafe { libc::sysconf(libc::_SC_PAGESIZE) } as u64;
+            r.swapped = Some((out * page, huge * page));
         }
         Ok(r)
     }
@@ -99,7 +106,8 @@ mod tests {
         fs::write(s.proc.join("meminfo"), "MemTotal: 4000000 kB\nMemAvailable:    100 kB\nSwapTotal: 2000 kB\nSwapFree: 1000 kB\nActive(anon): 30 kB\nInactive(anon): 12 kB\n").unwrap();
         fs::write(s.proc.join("pressure/memory"), "some avg10=0.00 total=9\nfull avg10=0.00 avg60=0.00 avg300=0.00 total=1234\n").unwrap();
         fs::write(s.proc.join("swaps"), "Filename Type Size Used Priority\n/dev/zram0 partition 2000 1000 100\n").unwrap();
-        fs::write(s.sys.join("block/zram0/mm_stat"), "900 300 400 0 0 0 0\n").unwrap();
+        fs::write(s.proc.join("vmstat"), "pgpgin 1\npswpout 100\n").unwrap();
+        fs::write(s.sys.join("block/zram0/mm_stat"), "900 300 400 0 0 0 0 0 5\n").unwrap();
         let r = s.reading().unwrap();
         assert_eq!((r.available, r.swap_total, r.swap_free, r.zram, r.full_us), (102400, 2048000, 1024000, Some((900, 400)), Some(1234)));
         assert_eq!(r.anon, 42 * 1024);
@@ -110,5 +118,8 @@ mod tests {
         assert_eq!(s.reading().unwrap().zram, None);
         fs::write(s.proc.join("swaps"), "Filename\n").unwrap();
         assert_eq!(s.reading().unwrap().zram, None);
+        fs::write(s.proc.join("swaps"), "Filename\n/dev/zram0 partition 1 0 100\n").unwrap();
+        fs::remove_file(s.sys.join("block/zram0/mm_stat")).unwrap();
+        assert!(s.reading().is_err(), "not a reading with no room");
     }
 }

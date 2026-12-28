@@ -2,22 +2,24 @@
 // on red where the notice is critical.
 import type { FC } from "react";
 import { AppIcon, Icon } from "@rouge-kit/components";
-import { alertTriangle, appWindow, batteryLow, hardDrive, type Icon as IconData } from "@rouge-kit/icons";
+import { alertTriangle, appWindow, batteryLow, hardDrive, wifiOff, type Icon as IconData } from "@rouge-kit/icons";
 import { tiwi } from "@rouge-kit/style";
 import type { AppIconFile } from "@rouge-kit/system";
-import type { NoticeKind } from "./rules.ts";
+import type { NoticeView } from "./noticeView.ts";
 
 //
 // Constants.
 //
 
 const SIDE = 32;
-const GLYPHS: Readonly<Record<NoticeKind, IconData>> = {
+const GLYPHS: Readonly<Record<NoticeView["kind"], IconData>> = {
+  app: appWindow,
   appQuit: appWindow,
   changesLost: alertTriangle,
   spaceLow: hardDrive,
   spaceOut: hardDrive,
   battery: batteryLow,
+  joinFailed: wifiOff,
 };
 
 //
@@ -25,7 +27,7 @@ const GLYPHS: Readonly<Record<NoticeKind, IconData>> = {
 //
 
 interface NoticeTileProps {
-  readonly kind: NoticeKind;
+  readonly kind: NoticeView["kind"];
   /** The app's, where the notice is about one that has an icon. */
   readonly icon: AppIconFile | undefined;
   readonly isCritical: boolean;

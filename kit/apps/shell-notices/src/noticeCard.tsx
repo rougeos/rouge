@@ -235,11 +235,12 @@ const Time = tiwi.text`
   }}
 `;
 
+// Two lines where a language needs them.
 const Title = tiwi.text`
   text-[13px]
   leading-[17px]
   font-semibold
-  truncate
+  line-clamp-2
 
   ${{
     critical: `
@@ -373,7 +374,7 @@ export const NoticeCard: FC<NoticeCardProps> = props => {
         </Header>
         <Lines role="none" style={bodyFade}>
           <Title $critical={isCritical}>{title}</Title>
-          <Body $place={place}>{body}</Body>
+          {body === "" ? null : <Body $place={place}>{body}</Body>}
         </Lines>
       </Texts>
       {picture}

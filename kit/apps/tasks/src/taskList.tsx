@@ -1,7 +1,7 @@
 // The list of tasks, in groups under headers with their counts: Needs Attention (files that cannot
 // be read), In Progress, Queued, Done; or, for the inbox, in no groups. A row: a status mark (a shape, not only a
-// colour), the title and how long ago it changed on the first line, the owner and the area and
-// the id on the second. One row is selected; Up and Down move the selection over the tasks,
+// colour), a flag on a priority task, the title and how long ago it changed on the first line, the
+// owner and the area and the id on the second. One row is selected; Up and Down move the selection over the tasks,
 // skipping the headers, and keep it in view. Built on the template list, so the core builds the
 // rows and a change to one task splices one record.
 //
@@ -15,7 +15,7 @@ import { Column, Row, ROW_INKS, type RowInk, rowInk, selectionFamily, useSelecti
 import { native, TemplateList, when, type HostNode, type KeyDownEvent } from "@rouge-kit/react";
 import { tiwi } from "@rouge-kit/style";
 import type { Icon as IconData } from "@rouge-kit/icons";
-import { circle, circleCheck, circleDot, circlePause, circleQuestionMark, triangleExclamationPoint } from "@rouge-kit/icons";
+import { circle, circleCheck, circleDot, circlePause, circleQuestionMark, flag, triangleExclamationPoint } from "@rouge-kit/icons";
 import { useLayoutEffect, useMemo, useRef, useState, type FC } from "react";
 import { ago } from "./format.ts";
 import { markOf, statusName, type Mark } from "./marks.ts";
@@ -51,6 +51,8 @@ interface Rec {
   ink: RowInk;
   /** Waiting on the owner: the row's question mark carries an id the checks find in drawn frames. */
   isWaiting: boolean;
+  /** On the critical path: the flag before the title. */
+  isPriority: boolean;
 }
 
 //
@@ -79,6 +81,7 @@ const SELS = ["rest", "f", "a", "t"] as const;
 const ROW_HEIGHT = 44;
 
 const MARK_ICON = { w: 14, h: 14, shrink: 0 } as const;
+const FLAG_ICON = { w: 11, h: 11, shrink: 0 } as const;
 
 //
 // Props.
@@ -288,6 +291,27 @@ const End = tiwi.text`
   }}
 `;
 
+// A priority task's flag, before its title, in the ink of the row's ends.
+const Flag = tiwi.view`
+  shrink-0
+  me-1
+  text-secondary
+
+  ${{
+    ink: {
+      none: "",
+      contrast: `
+        text-accent-ink
+        inactive:text-secondary
+      `,
+      primary: `
+        text-primary
+        inactive:text-secondary
+      `,
+    },
+  }}
+`;
+
 // Rows 3 pt in from the list's ends, as the component library's List: its scroll bar follows that
 // content inset, so its knob at rest is level with the first row. A drag stretches it and springs
 // it back even when its rows fit, as the sidebar beside it.
@@ -331,7 +355,7 @@ export const TaskList: FC<TaskListProps> = props => {
         const n = counts.get(grp) ?? 0;
         out.push({
           key: `group:${GROUPS[grp]}`, kind: out.length === 0 ? "first" : "header", isHeader: true, isTask: false, isFirst: out.length === 0, heading: name, count: String(n),
-          title: "", meta: "", tid: "", when: "", glyph: circle, mark: "queued", tint: "queued", label: t.string`${name}, ${plural(n, { one: "# task", other: "# tasks" })}`, isSelected: false, sel: "rest", ink: "none", isWaiting: false,
+          title: "", meta: "", tid: "", when: "", glyph: circle, mark: "queued", tint: "queued", label: t.string`${name}, ${plural(n, { one: "# task", other: "# tasks" })}`, isSelected: false, sel: "rest", ink: "none", isWaiting: false, isPriority: false,
         });
       }
       const mark = markOf(r);
@@ -342,7 +366,7 @@ export const TaskList: FC<TaskListProps> = props => {
       if (r.error != null) {
         out.push({
           key: r.file, kind: "task", isHeader: false, isTask: true, isFirst: false, heading: "", count: "", title: r.file, meta: r.error, tid: "", when: "",
-          glyph: MARKS.broken, mark, tint, label: t.string`${r.file}, cannot be read`, isSelected: isOn, sel, ink, isWaiting: false,
+          glyph: MARKS.broken, mark, tint, label: t.string`${r.file}, cannot be read`, isSelected: isOn, sel, ink, isWaiting: false, isPriority: false,
         });
         continue;
       }
@@ -353,15 +377,16 @@ export const TaskList: FC<TaskListProps> = props => {
       const tid = r.tid ?? "";
       const owner = r.owner ?? "";
       const area = r.area_name ?? r.area ?? "";
+      const rank = r.priority ? "high" : "normal";
       out.push({
         // A design round with an iteration waiting for the owner's eyes says so first.
         key: r.file, kind: "task", isHeader: false, isTask: true, isFirst: false, heading: "", count: "", title: r.title ?? "",
         meta: [iteration, r.owner, r.area_name ?? r.area].filter(Boolean).join(" · "),
         tid: r.tid ?? "", when, glyph: MARKS[mark], mark, tint,
         // The row's accessible name: the title, then the facts the row draws.
-        label: t.string`${title}, ${tid}, ${status}${select(mark, { waiting: ", waiting on you", blocked: ", blocked", other: "" })}, ${owner}, ${area}, ${when}`
+        label: t.string`${title}${select(rank, { high: ", priority", other: "" })}, ${tid}, ${status}${select(mark, { waiting: ", waiting on you", blocked: ", blocked", other: "" })}, ${owner}, ${area}, ${when}`
           + (iteration ? `, ${iteration}` : ""),
-        isSelected: isOn, sel, ink, isWaiting: mark === "waiting",
+        isSelected: isOn, sel, ink, isWaiting: mark === "waiting", isPriority: r.priority === 1,
       });
     }
     return out;
@@ -447,6 +472,11 @@ export const TaskList: FC<TaskListProps> = props => {
                     </MarkCell>
                     <Texts role="none">
                       <TextLine role="none">
+                        {when(r.isPriority, (
+                          <Flag role="none" $ink={r.ink.is(...ROW_INKS)} testID={`${testID}-${r.key}-priority`}>
+                            <icon glyph={flag} stroke={2} style={FLAG_ICON} />
+                          </Flag>
+                        ))}
                         <Title>{r.title}</Title>
                         <End $ink={r.ink.is(...ROW_INKS)}>{r.when}</End>
                       </TextLine>

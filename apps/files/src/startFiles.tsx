@@ -1,6 +1,6 @@
 import { randomUUID, type UUID } from "node:crypto";
 import { Component, type ReactNode } from "react";
-import type { serveShowRequests, ShowAnswer } from "@rouge-kit/apps";
+import type { serveFileRequests, serveShowRequests, ShowAnswer } from "@rouge-kit/apps";
 import { identifyEntries } from "@rouge-kit/fs";
 import type { LiveDb } from "@rouge-kit/live-query";
 import {
@@ -8,13 +8,17 @@ import {
   type ClosingReason, type Launch, type WindowSize,
 } from "@rouge-kit/react";
 import { dialogRequest, type CheckChoice, type Dialog } from "./dialogRequest.ts";
+import { FileDialogs } from "./fileDialogs.tsx";
+import { fileRequestServer } from "./fileRequests.ts";
 import { Files } from "./files.tsx";
 import { FolderCache } from "./folderCache.ts";
 import { FolderCacheContext } from "./useFolder.ts";
 import { FilesWindowContext } from "./useWindowState.ts";
 import { matchItem, noAnswer } from "./showItem.ts";
 import type { VisitHandler } from "./useNavigation.ts";
+import type { thumbnailStore } from "./thumbnailStore.ts";
 import { TransferRequests } from "./transferRequests.ts";
+import { VisibleDetails } from "./visibleDetails.ts";
 import { FilesWindows } from "./windowState.ts";
 
 // The cache and database belong to the process. Only an explicit close of a
@@ -23,16 +27,19 @@ export async function startFiles(
   home: string, db: LiveDb, key?: string,
   identify = process.platform === "linux" ? identifyEntries : undefined,
   serve?: typeof serveShowRequests,
+  thumbnails?: ReturnType<typeof thumbnailStore>,
+  serveDialogs?: typeof serveFileRequests,
 ) {
   // Only the session queue owns Kit's work summary. Transfer commands need
   // a presenter for that queue's Quit question even after the last browser closes.
   const cache = new FolderCache(home, undefined, undefined, undefined, { setUnfinishedWork, quit },
-    new TransferRequests(db));
+    new TransferRequests(db), { isHome: true, store: thumbnails });
   let active: ReturnType<FilesWindows["open"]> | undefined;
   type Answer = (window: string | false) => void;
   // A verified request holds its listing until the screen subscribes.
   let pending: {
     pin: AbortController;
+    opening?: VisibleDetails;
     path?: string;
     restoreKey?: string;
     isOpenRequest: boolean;
@@ -41,6 +48,7 @@ export async function startFiles(
   let dispose = () => {};
   let stopLaunches = () => {};
   let stopShowing = () => {};
+  let stopChoosing = () => {};
   let showing: AbortController | undefined;
   const cancelShow = () => showing?.abort();
   let finished = false;
@@ -80,6 +88,7 @@ export async function startFiles(
     cancel();
     stopLaunches();
     stopShowing();
+    stopChoosing();
     dispose();
     for (const end of dialogs) {
       try {
@@ -89,6 +98,7 @@ export async function startFiles(
       }
     }
     dialogs.clear();
+    void thumbnails?.close();
     cache.close();
     try {
       active?.finish(reason);
@@ -101,6 +111,10 @@ export async function startFiles(
     const windows = new FilesWindows(db);
     dispose = onClosing(finish);
     const windowless = isWindowlessStart();
+    // The production entry point must wait for an access selector. Otherwise
+    // Kit grants the caller's requested default without showing the choice.
+    const choices = serveDialogs && identify ? fileRequestServer({ cache, requestDialog }) : undefined;
+    if (choices && serveDialogs) stopChoosing = serveDialogs(choices.server);
     // Kit remembers the first frame's ID. Reserve it without saving a row
     // or answering an Open until the folder is accepted.
     let first: { readonly id: string; readonly saved?: string; readonly reserved?: UUID } | undefined;
@@ -112,7 +126,11 @@ export async function startFiles(
     // request is refused before React has committed anything.
     class FilesRoot extends Component<{ readonly children: ReactNode }> {
       componentDidMount() {
-        markClaimed();
+        if (this.props.children) markClaimed();
+      }
+
+      componentDidUpdate() {
+        if (this.props.children) markClaimed();
       }
 
       componentDidCatch(error: Error) {
@@ -121,7 +139,13 @@ export async function startFiles(
       }
 
       render() {
-        return this.props.children;
+        if (!choices) return this.props.children;
+        return (
+          <>
+            {this.props.children}
+            <FileDialogs requests={choices} cache={cache} />
+          </>
+        );
       }
     }
 
@@ -154,9 +178,13 @@ export async function startFiles(
       }
     };
     const source = {
+      get opening() { return pending?.opening; },
       get: cache.get.bind(cache),
       preload: cache.preload.bind(cache),
       readThumbnail: cache.readThumbnail.bind(cache),
+      observeDetails: cache.observeDetails.bind(cache),
+      sortReading: cache.sortReading.bind(cache),
+      subscribeSort: cache.subscribeSort.bind(cache),
       subscribe(path: string, notify: () => void) {
         // Session end can run between a render and its passive subscription.
         if (finished) {
@@ -187,7 +215,7 @@ export async function startFiles(
       first = undefined;
       earlySize = undefined;
       lifetime++;
-      render(null);
+      render(choices ? <FilesRoot>{null}</FilesRoot> : null);
     };
     // A refused delete leaves the saved row in place. The controller has
     // already stopped, so never let that row keep this window alive.
@@ -293,9 +321,15 @@ export async function startFiles(
             stop = browser.subscribeVisit(cancelShow);
             return true;
           },
-          onPresented(state) {
-            resolve(state && valid() && state === browser.get() && state.path === path
-              && state.selected.length === 1 && state.selected[0] === name ? { kind: "shown" } : noAnswer);
+          async onPresented(state) {
+            if (!state || signal.aborted || state !== browser.get() || state.path !== path
+              || state.selected.length !== 1 || state.selected[0] !== name) {
+              resolve(noAnswer);
+              return;
+            }
+            const reading = cache.pendingMountRead(path, listing, signal);
+            const same = !reading || await reading;
+            resolve(same && valid() && state === browser.get() ? { kind: "shown" } : noAnswer);
           },
         }));
         return await promise;
@@ -372,16 +406,28 @@ export async function startFiles(
       try {
         const before = current?.visit;
         let path: string | undefined;
+        let direction: "ascending" | "descending" = "ascending";
         if (paths) {
           path = await cache.prepareRequest(paths, pin.signal);
         } else {
           if (hasChangedPlacement()) return;
-          path = restoreKey === undefined ? "" : windows.get(restoreKey)?.path;
+          const saved = restoreKey === undefined ? undefined : windows.get(restoreKey);
+          path = restoreKey === undefined ? "" : saved?.path;
+          direction = saved?.direction ?? "ascending";
           if (path === undefined) {
             throw new Error("Unknown Files window");
           }
           pin.signal.addEventListener("abort", cache.subscribe(path, () => {}), { once: true });
           await cache.prepareForOpen(path);
+        }
+        if (!current && path !== undefined && !pin.signal.aborted) {
+          const listing = cache.get(path);
+          if (listing?.entries.length) {
+            const opening = new VisibleDetails(cache, path, listing);
+            pending.opening = opening;
+            const size = restoreKey === undefined ? earlySize : windows.size(restoreKey);
+            await opening.prepare(direction, pin.signal, size?.height);
+          }
         }
         if (pin.signal.aborted || path === undefined || active?.visit !== before || hasChangedPlacement()) {
           return;
@@ -445,7 +491,7 @@ export async function startFiles(
       }
     };
 
-    render(null);
+    render(choices ? <FilesRoot>{null}</FilesRoot> : null);
     stopLaunches = onLaunch(launch => {
       if (finished) return false;
       if (launch.kind === "action") return;
@@ -456,7 +502,8 @@ export async function startFiles(
         if (saved === undefined) {
           if (!isStarted) {
             isStarted = true;
-            render(<Window isShown={false} onClose={() => {}} />);
+            const hidden = <Window isShown={false} onClose={() => {}} />;
+            render(choices ? <FilesRoot>{hidden}</FilesRoot> : hidden);
           }
           return;
         }

@@ -67,6 +67,9 @@ pub struct Plan {
     /// The curve its size and place move on: its own, or else the one it follows ([`flow`]).
     /// Its paint still lands at once when it has no curve of its own.
     pub layout: Option<Curve>,
+    /// Its motion is travel: with Reduce Motion the backend fades it in at a new place, as the
+    /// renderer only lands it there.
+    pub travels: bool,
     /// How it appears when it is added; `None` shows it whole at once.
     pub enter: Option<Presence>,
     /// How long after it is added that entrance starts, in seconds, on the renderer's clock: 0
@@ -74,6 +77,9 @@ pub struct Plan {
     pub enter_delay: f32,
     /// How it leaves when it is removed; `None` removes it at once.
     pub exit: Option<Presence>,
+    /// How long after it is removed that exit starts, in seconds: 0 starts it at once, and
+    /// without an exit it is always 0.
+    pub exit_delay: f32,
     /// How the children a batch removes from it leave (`child_exit`), in place of their own exit,
     /// and on its curve rather than theirs: a child that came in on a roll and has no exit of its
     /// own would otherwise leave at once.
@@ -114,8 +120,11 @@ pub fn plan(props: &Props, style: &Style, flow: Option<Curve>) -> Plan {
     let enter = presence(style.enter, own.unwrap_or(theme::ENTER_CURVE));
     let enter_delay = style.enter_delay.filter(|d| enter.is_some() && d.is_finite() && *d > 0.0).unwrap_or(0.0);
     let exit = presence(style.exit, own.unwrap_or(theme::EXIT_CURVE));
+    let exit_delay = style.exit_delay.filter(|d| exit.is_some() && d.is_finite() && *d > 0.0).unwrap_or(0.0);
     let child_exit = presence(style.child_exit, own.unwrap_or(theme::EXIT_CURVE));
-    Plan { change, layout: change.or(flow), enter, enter_delay, exit, child_exit }
+    // A `spring` prop wins over the class, and its purpose with it.
+    let travels = props.spring.is_none() && style.motion.is_some_and(|m| m.travel && m.duration > 0.0);
+    Plan { change, layout: change.or(flow), travels, enter, enter_delay, exit, exit_delay, child_exit }
 }
 
 /// The curve an element's children follow for their size and place when they have none of

@@ -229,7 +229,7 @@ impl<S: BrightnessSink> LogindWriter<S> {
                 if !self.inactive_logged {
                     self.inactive_logged = true;
                     self.log_lines += 1;
-                    eprintln!(
+                    log!(
                         "rouge-power: session is not foreground ({msg}); waiting for Active=true"
                     );
                 }
@@ -405,22 +405,22 @@ pub fn spawn_logind_writer_task(
         let conn = match tokio::time::timeout(CALL_TIMEOUT, Connection::system()).await {
             Ok(Ok(c)) => c,
             Ok(Err(e)) => {
-                eprintln!("rouge-power: system bus unavailable ({e}); logind writer stopped");
+                log!("rouge-power: system bus unavailable ({e}); logind writer stopped");
                 return;
             }
             Err(_) => {
-                eprintln!("rouge-power: system bus connect timed out; logind writer stopped");
+                log!("rouge-power: system bus connect timed out; logind writer stopped");
                 return;
             }
         };
         let listen_conn = match tokio::time::timeout(CALL_TIMEOUT, Connection::system()).await {
             Ok(Ok(c)) => c,
             Ok(Err(e)) => {
-                eprintln!("rouge-power: system bus listen unavailable ({e}); logind writer stopped");
+                log!("rouge-power: system bus listen unavailable ({e}); logind writer stopped");
                 return;
             }
             Err(_) => {
-                eprintln!(
+                log!(
                     "rouge-power: system bus listen connect timed out; logind writer stopped"
                 );
                 return;
@@ -430,7 +430,7 @@ pub fn spawn_logind_writer_task(
             run_logind_writer_with_conns(conn, listen_conn, desired_rx, events_tx, shutdown_rx)
                 .await
         {
-            eprintln!("rouge-power: logind writer stopped ({e})");
+            log!("rouge-power: logind writer stopped ({e})");
         }
     });
 }
@@ -518,7 +518,7 @@ pub async fn run_logind_writer_with_conns(
         )
         .await;
     } else {
-        eprintln!(
+        log!(
             "rouge-power: org.freedesktop.login1 not present at startup; watching NameOwnerChanged"
         );
     }
@@ -681,7 +681,7 @@ async fn attach_session(
     let session_path = match discover_session_path(conn).await {
         Ok(p) => p,
         Err(e) => {
-            eprintln!("rouge-power: logind session discovery failed ({e}); waiting for owner change");
+            log!("rouge-power: logind session discovery failed ({e}); waiting for owner change");
             return None;
         }
     };
@@ -704,11 +704,11 @@ async fn attach_session(
     {
         Ok(Ok(s)) => s,
         Ok(Err(e)) => {
-            eprintln!("rouge-power: failed to subscribe session PropertiesChanged: {e}");
+            log!("rouge-power: failed to subscribe session PropertiesChanged: {e}");
             return None;
         }
         Err(_) => {
-            eprintln!("rouge-power: subscribe session PropertiesChanged timed out");
+            log!("rouge-power: subscribe session PropertiesChanged timed out");
             return None;
         }
     };

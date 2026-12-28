@@ -5,7 +5,7 @@ status: in-progress
 owner: os coordinator
 area: os
 created: 2026-12-18
-updated: 2026-12-18T23:18Z
+updated: 2026-12-27T11:51Z
 blocked: parked on base/who (green, not merged): the principle needs no service; rework as a library later
 ---
 
@@ -174,3 +174,4 @@ Kit's part stays T111: the framework's interface for asking and its standard err
   - What is worth keeping for later: the rule from a process to an app and the bounded walk, as a library a system app runs with the user's own rights (probably the desktop's layer), and the caller check for brick 5 (T213).
   - The agent's remaining hardening list is in its last report and matters only if the service form returns
 - 2026-12-18T23:18Z blocked: parked on base/who (green, not merged): the principle needs no service; rework as a library later
+- 2026-12-27T11:51Z Wanted again, now as a library: Kit's message "in use by …" for ejecting a disk (T2034, T111) needs the holder's name, found by the desktop's own program as the person, with no service. It starts after the trial of T2034 and lands together with the disk service.

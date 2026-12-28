@@ -2,14 +2,14 @@
 id: T508
 title: App store — Browse the catalog and inspect an app’s permissions
 status: in-progress
-owner: apps-t508
+owner: apps-coordinator
 area: apps
 created: 2026-12-22
-updated: 2026-12-27T04:05Z
-blocked: Waiting for the owner’s review of the Store layout, browsing, confirmations and the running automatic update in iteration 4.
+updated: 2026-12-28T06:21Z
+blocked: Waiting for the owner to review the card edges and icon corners in iteration 7.
 waiting: the owner
 parent: T118
-preview: canvas kit/t1338-group-preview: Apps/Software/App catalog; Apps/Software/Narrow app catalog; Apps/Software/Large app catalog; Apps/Software/Featured app; Apps/Software/Library; Apps/Software/Updates; Apps/Software/Automatic update
+preview: canvas kit/t508-software-design: Apps/Software/App catalog; Apps/Software/Education; Apps/Software/Narrow app catalog; Apps/Software/Large app catalog; Apps/Software/Featured app; Apps/Software/Library; Apps/Software/Updates; Apps/Software/Automatic update
 ---
 
 ## Goal
@@ -45,6 +45,38 @@ Start with a real catalog entry and its permissions. Work with OS on installatio
 - 2026-12-26T16:01Z agent, iteration 4: Open Automatic update while Tally is downloading. Choose Update Now and watch the percentage continue. Cancel appears once the Store gives you control of that update. Waveform is ready for its next launch throughout.
   - The separate Updates example still asks before closing Paperplane. Both examples are simulated.
   - Is it clear what Update Now does when a download is already running?
+- 2026-12-27T13:04Z owner: - In the library, one app has a different length.
+  - Update now in Updates should be update all.
+  - On a single app, the update now and remove buttons are messy.
+  - The maximize button on images is bad, let's just make the image clickable, and let's in a dialog, not full screen.
+  - Not sure we need the All Apps category.
+  - For the categories, let's show leaderboards maybe, and also selections (like 10 best apps for students, and so on). Full apps of all the apps are fairly useless (that's what search is for).
+  - On the homepage, make the collection titles part of the cards instead of under.
+  - Clicking back focuses search for some reason.
+- 2026-12-27T13:05Z agent, state: I’ll try rankings and picks by category, with search for the full catalog. I’ll also fix the uneven cards, update actions and Back focus, and try a dialog from a click on the image.
+- 2026-12-27T13:05Z owner: For a small window, the Browse/Done interaction is bad. Let's just have an icon button.
+- 2026-12-27T13:05Z agent, state: I’ll use a single icon to toggle the small window’s sidebar, too.
+- 2026-12-27T13:06Z owner: On the updates page, it's not visible enough that an app is currently updating. Let's have a spinner with progress or something (or new standard spinner supports progress).
+- 2026-12-27T13:06Z agent, state: I’ll show progress on the app that’s updating, including when the download size is unknown.
+- 2026-12-27T13:14Z agent, iteration 5: Reopen the preview to pick up the new branch. Discover puts titles on the cards. Education has a chart and 10 Apps for Students. Search covers the full catalog. The narrow window has a sidebar icon.
+  - From Library choose Paperplane to see Update and Remove. Click a screenshot to browse images in a dialog. Back should return focus to the page. The last row in Library matches the others.
+  - Updates has Update All. Automatic update shows a spinner and percentage on Tally. Kit is working on a ring that can show the percentage directly. These are sample downloads.
+  - your turn: How do the rankings, screenshot dialog and update controls feel? Does Back still put you in Search?
+- 2026-12-28T05:37Z owner: - Bottom of the cards is too dark. The bottom edge should still be visible.
+  - UI layout is now good.
+  - Update flow is good. Let's have history of recently updated apps under. Also, let's use the spinner as a progress bar when we know the total download size (and it can revert to indeterminate during the unknown phases like installing).
+- 2026-12-28T05:39Z agent, state: I’ll keep the layout and update flow, lighten the card bottoms and add Recently Updated below the current updates. I’ll check Kit’s spinner for measured downloads and the switch back to spinning during installation.
+- 2026-12-28T05:52Z agent, iteration 6: On Discover, the collection cards keep their color along the bottom edge. The layout and Update All flow are unchanged.
+  - Open Automatic update and watch Tally for about 15 seconds. The ring fills beside the percentage, then spins while Tally installs. Tally moves to the top of Recently Updated when installation finishes.
+  - Updates lets you try the same thing with Paperplane. These are sample updates.
+  - your turn: How do the card edges and history look? Would you keep the percentage beside the ring?
+- 2026-12-28T06:14Z owner: - The shadow only behind the card test looks bad. But the border is a good addition. Maybe the shadow could remain bottom aligned, but with that border still.
+  - Make sure the app icons use curvature continuity, like our dock icons.
+  - Updates flow is good (later we'll want to animate items moving in lists, and ensure that icons are loaded synchronously when in local cache and moving through pages so that it doesn't look glitchy, but these are actual implementation concerns, not design stage issues.
+- 2026-12-28T06:16Z agent, state: I’ll keep the card border, move the shadow back to the bottom and check the icons against the Dock. I’ll keep the Updates flow as shown.
+- 2026-12-28T06:21Z agent, iteration 7: In Discover, the collection cards keep the thin border. The shadow is darkest at the bottom and fades toward the top.
+  - Compare the small Star Atlas icon with the larger one on its app page. Both now use the same continuous corners as the Dock.
+  - How do the card edges and icon corners look now?
 
 ## Done when
 
@@ -229,3 +261,67 @@ Start with a real catalog entry and its permissions. Work with OS on installatio
 - 2026-12-26T16:05Z blocked: Waiting for the owner’s review of the Store layout, browsing, confirmations and the running automatic update in iteration 4.
 - 2026-12-27T04:05Z preview: canvas kit/t1338-group-preview: Apps/Software/App catalog; Apps/Software/Narrow app catalog; Apps/Software/Large app catalog; Apps/Software/Featured app; Apps/Software/Library; Apps/Software/Updates; Apps/Software/Automatic update
 - 2026-12-27T04:05Z In T1667 the owner chose Software. The window title, toolbar, signature message and canvas group use that name in 6ae1079a7. All seven entries have their original titles. The package identifier stays the same.
+- 2026-12-27T05:23Z T1963 used a generated index in two processes. Keep the original source mark when saving a catalog page. If it is missing on restore, wait for a fresh selection. A direct lookup by ID is separate.
+  - A change reported before the press blocked Install, even in the same turn. A change still unknown to Software reached the recording service. Keep the post-install comparison from T1773. Test with the installed service when the page is connected.
+- 2026-12-27T05:45Z In T1964 a private caller preserved the selected source through an index rebuild and refused incomplete records. In design review decide whether an unavailable saved page should stay in place for a new choice or return to results.
+  - T1965 found that a retained job by itself grants no Cancel or source confirmation. Keep the original outcome separate from evidence about the copy installed now.
+- 2026-12-27T13:05Z The owner, 27 December 2026
+  - “In the library, one app has a different length.
+  - Update now in Updates should be update all.
+  - On a single app, the update now and remove buttons are messy.
+  - The maximize button on images is bad, let's just make the image clickable, and let's in a dialog, not full screen.
+  - Not sure we need the All Apps category.
+  - For the categories, let's show leaderboards maybe, and also selections (like 10 best apps for students, and so on). Full apps of all the apps are fairly useless (that's what search is for).
+  - On the homepage, make the collection titles part of the cards instead of under.
+  - Clicking back focuses search for some reason.”
+  - 2026-12-27T13:05Z agent, state: I’ll try rankings and picks by category, with search for the full catalog. I’ll also fix the uneven cards, update actions and Back focus, and try a dialog from a click on the image.
+- 2026-12-27T13:05Z unblocked: The owner asked for revisions to Software’s catalog, update buttons, screenshots and focus.
+- 2026-12-27T13:05Z The owner, 27 December 2026
+  - “For a small window, the Browse/Done interaction is bad. Let's just have an icon button.”
+- 2026-12-27T13:06Z The owner, 27 December 2026
+  - “On the updates page, it's not visible enough that an app is currently updating. Let's have a spinner with progress or something (or new standard spinner supports progress).”
+- 2026-12-27T13:07Z The library’s last row had an empty space without the card padding, making Files wider. I am matching the columns and moving the preview to kit/t508-software-design for Kit’s current progress controls. The previous design remains intact.
+- 2026-12-27T13:10Z The new drawings show equal Library columns and titles inside the three collection cards. Updates has one Update All action, with a progress bar and percentage on Tally’s row. The small window now uses a sidebar icon.
+  - The first category drawing showed duplicate sample icons. I am refining the selection and checking both sizes of the screenshot dialog.
+- 2026-12-27T13:10Z Kit T1925 is adding measured progress to Spinner. The draft will use Spinner with a percentage while that work is under design review.
+- 2026-12-27T13:14Z preview: canvas kit/t508-software-design: Apps/Software/App catalog; Apps/Software/Education; Apps/Software/Narrow app catalog; Apps/Software/Large app catalog; Apps/Software/Featured app; Apps/Software/Library; Apps/Software/Updates; Apps/Software/Automatic update
+- 2026-12-27T13:14Z I reviewed Discover, Education, the ten student picks, the equal Library columns, Updates and both widths of the screenshot dialog at e3225d063. I drew the revised narrow dialog independently. All four edges fit. The automatic example shows a spinner and 44% next to Tally.
+  - Back now requests focus on the restored page. Real keyboard focus, resizing and input still need review. The listings, charts and updates are examples.
+- 2026-12-27T13:14Z blocked: Waiting for the owner to review Software iteration 5, including Back focus and download progress.
+- 2026-12-27T13:14Z The narrow screenshot dialog now fits with space on all sides. Updates uses the Kit spinner, with a percentage when the size is known.
+  - The scoped type check passed. All 15 Software entries and eight additional design states drew in both themes.
+  - The screenshot viewer was drawn in place for sizing. Live modal behavior and focus after Back still need review in the running preview.
+- 2026-12-27T22:36Z T2232 reproduced loss of 26 generated rows and the completion record in a private cleanup trial. The two search views can agree that a source is gone while one inventory still lists it. Before queuing removal and at the write, use the full current inventories and catalog observations. The current app has no such removal writer.
+- 2026-12-28T01:49Z T2275 found wording for the next design round. An update can repair the web engine without changing the app version. Say ‘Quit and reopen the app to use the update.’ The existing preview remains unchanged.
+- 2026-12-28T02:51Z assigned: apps-coordinator
+- 2026-12-28T03:06Z priority: high
+- 2026-12-28T05:39Z started: The owner approved the layout and update flow. Keep both and refine the card edges, update history and progress in the current preview.
+- 2026-12-28T05:39Z unblocked: Preparing the next Software round from the owner’s feedback.
+- 2026-12-28T05:39Z The owner in T508 on 2026-12-27
+  - “Bottom of the cards is too dark. The bottom edge should still be visible.
+  - UI layout is now good.
+  - Update flow is good. Let's have history of recently updated apps under. Also, let's use the spinner as a progress bar when we know the total download size (and it can revert to indeterminate during the unknown phases like installing).”
+- 2026-12-28T05:41Z The sample currently drops a finished update from Updates unless the app must reopen. Tally also spends almost a minute downloading, then just over a second installing.
+  - I’ll keep completed updates in one list and make both phases easier to see during the preview.
+- 2026-12-28T05:41Z In the previous dark preview, the sound and field cards faded into the page. The collection overlay now peaks at 65% black behind the titles and falls to 30% at the bottom, with a rounded hairline.
+  - The card size and title placement stay the same. The new drawing is pending review.
+- 2026-12-28T05:43Z The sample now shows Waveform and Margin in Recently Updated. A completed update moves to the top. Running apps retain their next-launch note.
+  - Tally’s ring starts at 42% and Paperplane’s starts at zero. Preparing, unknown-size downloads and installation leave the ring spinning. Changes are local for the coordinator’s drawings.
+- 2026-12-28T05:43Z Kit’s progress ring is still in design on T1925. The local Software preview includes ba54d1cae. Hosted module 52233776278 builds that already published Kit commit under T508 because modules are branch-specific. No Software code was pushed and no verification suite started.
+- 2026-12-28T05:45Z The scoped Software type check passed. Waiting for the T508 native module from the hosted Mac before drawing the app. Kit’s T1925 module can be used only on its original branch.
+- 2026-12-28T05:46Z Kit withdrew its separate design question. The owner can judge the ring beside the existing percentage in Software. Keep the same Spinner mounted through changes of phase. T1925 will use the feedback here.
+- 2026-12-28T05:49Z The hosted T508 module finished successfully in run 52233776278. The focused canvas accepted the branch and checked its Rust inputs without a local compile.
+- 2026-12-28T05:51Z Reviewed the light and dark drawings with a second reader. The lower edges are distinct on the purple and teal cards. Tally’s 84 pt row kept its 32 pt ring during download and installation. The percentage cleared before Tally appeared first in history.
+  - At 640 × 360, the percentage and restart notice fit. A separate sample with no download size had a spinner and no percentage. The product page now uses T2275’s wording for reopening an app.
+- 2026-12-28T05:52Z Iteration 6 is on kit/t508-software-design at 0c12da508. The app and the design changes stay local. The canvas matches main. This preview uses T1925’s native ring at ba54d1cae with the accessibility rounding from 75449576f. The newer native correction for subsecond downloads remains with Kit.
+  - The scoped type check passed and all 15 entries plus five additional states drew in both themes. The visible percentage and accessibility value agreed at 58, 60 and 76. The ring became a status without a value during installation. History uses sample data only.
+- 2026-12-28T05:52Z blocked: Waiting for the owner to review the collection edges, update history and progress ring in iteration 6.
+- 2026-12-28T06:16Z unblocked: The owner approved the Updates flow and asked for a bottom-aligned shadow with the border and continuous corners on app icons.
+- 2026-12-28T06:16Z The owner, 28 December 2026 UTC
+  - “But the border is a good addition. Maybe the shadow could remain bottom aligned, but with that border still.”
+  - “Make sure the app icons use curvature continuity, like our dock icons.”
+  - “Updates flow is good (later we'll want to animate items moving in lists, and ensure that icons are loaded synchronously when in local cache and moving through pages so that it doesn't look glitchy, but these are actual implementation concerns, not design stage issues.”
+- 2026-12-28T06:20Z priority: cleared
+- 2026-12-28T06:21Z Iteration 7 is local at 039d78907 on kit/t508-software-design. Collection cards keep the hairline border and shade from the bottom. One component clips all five icon sizes with the same continuous curve as the Dock.
+  - Scoped type checking passed. All 15 entries drew offscreen in light and dark at both scales. I inspected Discover in both themes, Education, the narrow app page and the three stages of Tally’s update. List transitions and synchronous reuse of cached icons are recorded in T851.
+- 2026-12-28T06:21Z blocked: Waiting for the owner to review the card edges and icon corners in iteration 7.

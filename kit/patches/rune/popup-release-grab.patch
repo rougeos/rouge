@@ -1,0 +1,175 @@
+Subject: [PATCH] popup: a popup can give up its grab and stay shown
+
+A compositor may end a popup's grab and go on showing it while it leaves. The host still held
+it in its grab stack, so it went on giving the parent surface's keys to that popup, refused the
+grab to a popup opened next, and on destroy could take newer grabbed popups with it.
+
+PopupHost::release_grab takes the popup and those it is nested in out of the grab stack, routes
+the keyboard again and leaves their surfaces. It does nothing without a grab, and only on
+Wayland. destroy and dismiss are as before.
+---
+ crates/rune-shell/src/popup/host.rs           | 21 +++++++++++++++++++
+ crates/rune-shell/src/popup/host/backend.rs   |  5 +++++
+ .../src/popup/host/backend/wayland.rs         |  5 +++++
+ crates/rune-shell/src/popup/host/unix.rs      |  4 ++++
+ crates/rune-shell/src/popup/machine.rs        | 13 ++++++++++++
+ crates/rune-shell/src/popup/wayland/wire.rs   |  9 ++++++++
+ .../src/popup/wayland/wire/controller.rs      | 12 +++++++++++
+ 7 files changed, 69 insertions(+)
+
+diff --git a/crates/rune-shell/src/popup/host.rs b/crates/rune-shell/src/popup/host.rs
+index 83d544cc..697cf4fa 100644
+--- a/crates/rune-shell/src/popup/host.rs
++++ b/crates/rune-shell/src/popup/host.rs
+@@ -681,6 +681,27 @@ impl PopupHost {
+         );
+     }
+ 
++    /// Ends the grab of `id` and of the popups it is nested in, which stay open, for a popup
++    /// whose compositor has ended the grab and goes on showing it. Keys given to the parent
++    /// surface are the parent's from here on, a popup opened next may grab, and destroying
++    /// these later takes no newer popup with it. Does nothing where there is no grab, and
++    /// only on Wayland.
++    pub fn release_grab(&mut self, id: PopupId) {
++        let mut next = Some(id);
++        while let Some(id) = next {
++            let Some(entry) = self.entries.get(&id).filter(|e| e.state.is_open()) else {
++                return;
++            };
++            next = match entry.parent {
++                PopupParent::Popup(parent) => Some(parent),
++                _ => None,
++            };
++            if entry.state.grab_attached() && self.backend.as_mut().release_grab(id) {
++                let _ = self.step_state_only(id, PopupEvent::GrabReleased);
++            }
++        }
++    }
++
+     /// Dismisses all nested descendants of `ancestor` topmost-first while keeping `ancestor` open.
+     pub fn dismiss_descendants(&mut self, ancestor: PopupId, reason: PopupDismissReason) {
+         for child in self.direct_live_children_reverse(ancestor) {
+diff --git a/crates/rune-shell/src/popup/host/backend.rs b/crates/rune-shell/src/popup/host/backend.rs
+index 0fd4e32b..4b720e66 100644
+--- a/crates/rune-shell/src/popup/host/backend.rs
++++ b/crates/rune-shell/src/popup/host/backend.rs
+@@ -304,6 +304,11 @@ const _: () = assert!(std::mem::size_of::<BackendEvent>() <= 56);
+     fn access_adapter(&self, _id: PopupId, wake: crate::Waker) -> Option<crate::a11y_host::Adapter> {
+         crate::a11y_host::Adapter::windowless(wake)
+     }
++    /// Takes `id` out of the popups that hold a grab, and gives the keyboard to whatever holds
++    /// one still, or to the parent; its surface stays. Returns whether it held one.
++    fn release_grab(&mut self, _id: PopupId) -> bool {
++        false
++    }
+     fn destroy(&mut self, id: PopupId);
+     fn drain_events(&mut self) -> Vec<BackendEvent>;
+     fn shutdown(&mut self);
+diff --git a/crates/rune-shell/src/popup/host/backend/wayland.rs b/crates/rune-shell/src/popup/host/backend/wayland.rs
+index 707bb379..091b6335 100644
+--- a/crates/rune-shell/src/popup/host/backend/wayland.rs
++++ b/crates/rune-shell/src/popup/host/backend/wayland.rs
+@@ -346,6 +346,11 @@ impl PopupBackend for WaylandBackend {
+         Some((ptr as *mut std::ffi::c_void, surface))
+     }
+ 
++    fn release_grab(&mut self, id: PopupId) -> bool {
++        self.display_ptr
++            .is_some_and(|ptr| crate::popup::wayland::wire::release_grab(ptr, self.key(id)))
++    }
++
+     fn destroy(&mut self, id: PopupId) {
+         if let Some(ptr) = self.display_ptr {
+             crate::popup::wayland::wire::destroy_popup(ptr, self.key(id));
+diff --git a/crates/rune-shell/src/popup/host/unix.rs b/crates/rune-shell/src/popup/host/unix.rs
+index ba34d018..5ab65859 100644
+--- a/crates/rune-shell/src/popup/host/unix.rs
++++ b/crates/rune-shell/src/popup/host/unix.rs
+@@ -213,6 +213,10 @@ impl PopupBackend for UnixDesktopBackend {
+         self.active.as_ref().wayland_surface(id)
+     }
+ 
++    fn release_grab(&mut self, id: PopupId) -> bool {
++        self.active.as_mut().release_grab(id)
++    }
++
+     fn destroy(&mut self, id: PopupId) {
+         self.active.as_mut().destroy(id);
+     }
+diff --git a/crates/rune-shell/src/popup/machine.rs b/crates/rune-shell/src/popup/machine.rs
+index 81f2b189..566ebb1f 100644
+--- a/crates/rune-shell/src/popup/machine.rs
++++ b/crates/rune-shell/src/popup/machine.rs
+@@ -55,6 +55,8 @@ pub enum PopupEvent {
+     RepositionRejected,
+     /// Parent window or popup output changed HiDPI scale factor.
+     ScaleChanged { scale_factor: f32 },
++    /// The popup gave up its grab and stays open (`PopupHost::release_grab`).
++    GrabReleased,
+     /// Popup's native surface gained or lost keyboard focus.
+     KeyboardFocusChanged { focused: bool },
+     /// Dismissal requested with the count of currently live direct child popups.
+@@ -539,6 +541,17 @@ pub fn step(state: &mut PopupState, event: PopupEvent) -> PopupEffects {
+             }
+         }
+ 
++        PopupEvent::GrabReleased => {
++            if let PopupState::PendingConfigure { grab_attached, .. }
++            | PopupState::PendingCommit { grab_attached, .. }
++            | PopupState::Mapped { grab_attached, .. }
++            | PopupState::Repositioning { grab_attached, .. } = state
++            {
++                *grab_attached = false;
++            }
++            Effects::none()
++        }
++
+         PopupEvent::KeyboardFocusChanged { focused } => {
+             match state {
+                 PopupState::PendingConfigure {
+diff --git a/crates/rune-shell/src/popup/wayland/wire.rs b/crates/rune-shell/src/popup/wayland/wire.rs
+index f4eb019b..c9906047 100644
+--- a/crates/rune-shell/src/popup/wayland/wire.rs
++++ b/crates/rune-shell/src/popup/wayland/wire.rs
+@@ -625,6 +625,15 @@ fn has_surface_renderer() -> bool {
+     invoke_wakers(wakers);
+ }
+ 
++/// Takes popup `key` out of the display's grab stack and routes the keyboard again, for a popup
++/// whose compositor has ended its grab while its surface stays. Returns whether it held one.
++#[doc(hidden)] pub fn release_grab(display_ptr: usize, key: WirePopupKey) -> bool {
++    let (released, wakers) =
++        try_with_live_controller(display_ptr, |c| c.release_grab(key)).unwrap_or_default();
++    invoke_wakers(wakers);
++    released
++}
++
+ /// Destroys every popup opened from the surface `surface_id`, with its descendants, and tells their
+ /// hosts as if the compositor had dismissed them. For a parent that is about to be destroyed.
+ #[doc(hidden)] pub fn parent_surface_going(display_ptr: usize, surface_id: u32) {
+diff --git a/crates/rune-shell/src/popup/wayland/wire/controller.rs b/crates/rune-shell/src/popup/wayland/wire/controller.rs
+index a092226a..f3fbaff0 100644
+--- a/crates/rune-shell/src/popup/wayland/wire/controller.rs
++++ b/crates/rune-shell/src/popup/wayland/wire/controller.rs
+@@ -479,6 +479,18 @@ impl DisplayPopups {
+         })
+     }
+ 
++    /// `key` stays open and holds no grab: its entry leaves `grab_stack`, the seat its staged
++    /// configure names goes too (so that its destroy routes nothing), and the parent surface's
++    /// keys go to the grab that is left, or to the parent.
++    #[doc(hidden)] pub fn release_grab(&mut self, key: WirePopupKey) -> (bool, Vec<Rc<dyn Fn()>>) {
++        let staged = self.state.staged.get_mut(&key).and_then(|s| s.grab_seat.take());
++        let Some(seat) = self.state.remove_grab_entry(key).or(staged) else {
++            return (false, Vec::new());
++        };
++        self.state.reconcile_seat_grab_routing(seat);
++        (true, self.state.take_wakers_to_fire())
++    }
++
+     fn destroy_single_popup(&mut self, key: WirePopupKey, dead: bool) {
+         self.creation_order.retain(|k| *k != key);
+         let staged_grab_seat = self.state.staged.remove(&key).and_then(|s| s.grab_seat);
+-- 
+2.98.0
+

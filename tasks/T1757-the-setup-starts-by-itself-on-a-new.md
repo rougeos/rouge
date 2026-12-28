@@ -5,8 +5,8 @@ status: in-progress
 owner: t1558-installer
 area: os
 created: 2026-12-26
-updated: 2026-12-27T04:02Z
-blocked: The ninth joint branch on main; its own run is green.
+updated: 2026-12-27T08:56Z
+blocked: The installer's screens on the stick: only with them can a stick's answers be followed to the first start of the new computer.
 parent: T863
 ---
 
@@ -18,11 +18,11 @@ After an installation the new system has no account, and nothing opens a screen 
 
 ## Done when
 
-- [ ] Where the computer has no account, the setup program starts in place of the sign-in screen, as the user rouge-setup, and nothing else of a desktop with it
+- [x] Where the computer has no account, the setup program starts in place of the sign-in screen, as the user rouge-setup, and nothing else of a desktop with it
 - [ ] The answers given on the stick (language, keyboard, time zone, and what else the pages collect) are on the new disk and in force at its first start
-- [ ] What the setup can reach on the installed system is written down, and Kit and Apps have agreed to it
-- [ ] Once the account is made the setup ends, the person is signed in, and it never starts again
-- [ ] An image test goes from the first start to the signed-in account
+- [x] What the setup can reach on the installed system is written down, and Kit and Apps have agreed to it
+- [x] Once the account is made the setup ends, the person is signed in, and it never starts again
+- [x] An image test goes from the first start to the signed-in account
 
 ## Log
 
@@ -70,3 +70,16 @@ After an installation the new system has no account, and nothing opens a screen 
   - In the test the desktop's word that its first picture is on the screen is still played by the test itself (T1934); until the desktop says it, the last step of the setup makes the account but does not sign the person in.
 - 2026-12-27T04:02Z started
 - 2026-12-27T04:02Z blocked: The ninth joint branch on main; its own run is green.
+- 2026-12-27T04:47Z A sign-in that is given up while the session gets ready is taken back; committed locally, not pushed.
+- 2026-12-27T04:49Z The repair is read by the coordinator and in the ninth joint branch (cbaaf71f6): a sign-in that is given up while the session gets ready is taken back. G20 and G26 run with it in that branch's full run.
+- 2026-12-27T05:17Z blocked: In the ninth joint branch; its full run 52061671260 is under way. Then it is merged.
+- 2026-12-27T07:02Z In the tenth joint branch (1b3937a52), whose full run 52072405472 has begun. It lands on main when that run is read and green.
+- 2026-12-27T08:51Z blocked: Lands on main with the tenth joint branch, whose last five test parts are running (52081250835).
+- 2026-12-27T08:55Z checked: Where the computer has no account, the setup program starts in place of the sign-in screen, as the user rouge-setup, and nothing else of a desktop with it
+- 2026-12-27T08:55Z checked: What the setup can reach on the installed system is written down, and Kit and Apps have agreed to it
+- 2026-12-27T08:55Z checked: Once the account is made the setup ends, the person is signed in, and it never starts again
+- 2026-12-27T08:56Z checked: An image test goes from the first start to the signed-in account
+- 2026-12-27T08:56Z On main (cea48e6ac). The image test G26 passed all its checks in the joint run 52073455947, with the desktop's own word for its first picture.
+  - Shown: the setup comes by itself, makes the account, signs the person in, and never comes again.
+  - Not shown yet: answers given on a real stick, through the installer's screens, met again at the first start. The test puts the stick's file there itself.
+- 2026-12-27T08:56Z blocked: The installer's screens on the stick: only with them can a stick's answers be followed to the first start of the new computer.

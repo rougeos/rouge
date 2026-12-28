@@ -396,7 +396,7 @@ const escapeText = (s: string) => s.replace(/[\\{}]/g, (c) => "\\" + c);
 const writeLiteral = (s: string) => (NUMBER.test(s) || /^[A-Za-z_][A-Za-z0-9_.-]*$/.test(s) ? s : "|" + s.replace(/[\\|]/g, (c) => "\\" + c) + "|");
 const writeOptions = (o: Readonly<Record<string, string>>) => Object.entries(o).map(([k, v]) => ` ${k}=${writeLiteral(v)}`).join("");
 
-function writePattern(parts: Pattern): string {
+export function writePattern(parts: Pattern): string {
   return parts
     .map((p) => {
       if (p.kind === "text") {
@@ -430,6 +430,12 @@ export function writeMessage(m: Message): string {
     ".match " + m.selectors.map((s) => "$" + s).join(" "),
     ...m.variants.map((v) => v.keys.map((k) => (k.kind === "*" ? "*" : writeLiteral(k.value))).join(" ") + ` {{${writePattern(v.pattern)}}}`),
   ].join("\n");
+}
+
+/** The text of a message that is text alone: undefined for one with a value, a tag or a choice. */
+export function plainText(message: string): string | undefined {
+  const m = parseMessage(message);
+  return m.kind === "pattern" && m.pattern.every((p) => p.kind === "text") ? m.pattern.map((p) => p.value).join("") : undefined;
 }
 
 //

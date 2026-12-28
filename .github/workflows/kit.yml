@@ -3,8 +3,8 @@
 # like the build machine the suites pass on. Nobody waits for it: an agent pushes its branch and
 # reads the result later (kit/tests/tools/ci).
 #
-# Ten jobs per architecture: the build, then unit, pictures, conformance, and the
-# behaviour checks in six shards (each part declares its shard, packages/components/test/parts/), then a check that the shards ran every
+# Sixteen jobs per architecture: the build, then unit, unit-rust, pictures, conformance in two, and the
+# behaviour checks in ten shards (each part declares its shard, packages/components/test/parts/), then a check that the shards ran every
 # behaviour part once (tests/ci/shards.py). arm64 is the reference; x86_64 reports but does not
 # fail the run until it is proven, and runs on main always but on a kit/ branch only when asked or
 # when the branch touches what differs between architectures (the plan job below; T152), and
@@ -22,7 +22,7 @@ on:
     # no run (a docs-only push needs no [skip ci]). The Tasks app's fixtures are Markdown and are
     # test data, so they count. The npm workspace at the repository's root (T244): its package.json
     # and lock, and our apps under apps/, their prose aside. Of tools/, only the task tool: the
-    # Tasks app runs it, and the unit job runs its tests. Later patterns win over earlier ones.
+    # Tasks app runs it, and the unit-rust job runs its tests. Later patterns win over earlier ones.
     paths:
       - kit/**
       - '!kit/**/*.md'
@@ -36,7 +36,7 @@ on:
       - tools/task
       - tools/task_test.py
       - .github/workflows/kit.yml
-      # The list of notices, checked by the unit job (tests/ci/notices.py, T1595).
+      # The list of notices, checked by the unit-rust job (tests/ci/notices.py, T1595).
       - settings-notices.toml
       - os/files/license-texts/**
       # Its limits are checked by the unit job (tests/ci/mac_module_test.py, T673).
@@ -50,6 +50,10 @@ on:
       # What our unit tests read of the base system: the services' interfaces and recorded answers, how
       # its elements build the native module, and its check of an app's desktop entry (T1493).
       - os/services/*/*.varlink
+      - os/services/network/examples.jsonl
+      - os/accounts/*.varlink
+      - os/accounts/examples.jsonl
+      - os/accounts/first-account.jsonl
       - os/tests/apps-service-answers/**
       - os/elements/kit/node-host.bst
       - os/tools/desktop-entries-check
@@ -96,7 +100,7 @@ jobs:
     # On a branch, only when the plan finds something of this workflow's changed against main
     # (T375); every other arm64 job follows it.
     needs: plan
-    if: ${{ !cancelled() && (github.ref == 'refs/heads/main' || needs.plan.outputs.kit == 'true') }}
+    if: ${{ !cancelled() && (github.ref == 'refs/heads/main' || (needs.plan.outputs.kit == 'true' && needs.plan.outputs.apps_only != 'true')) }}
     runs-on: ubuntu-24.04-arm
     timeout-minutes: 120
     outputs:
@@ -157,13 +161,16 @@ jobs:
           kit/target/addon/kit-system-fake-helper
           kit/target/addon/kit-system-fake-units
           kit/target/addon/kit-system-fake-power
+          kit/target/addon/kit-system-fake-player
+          kit/target/addon/kit-refusing-driver.so
           kit/target/release/vinput
+          kit/target/release/kit-web-stand-in
           kit/target/release/examples/scroll_trace
         retention-days: 7
         if-no-files-found: error
-    # What the unit job's cargo needs, so that it runs offline (kit/tests/ci/cargo-offline.sh; T202):
-    # for this run's jobs and a re-run the same day. Without it, the unit job fetches as before.
-    - name: Hand cargo's sources to the unit job
+    # What the unit-rust job's cargo needs, so that it runs offline (kit/tests/ci/cargo-offline.sh; T202):
+    # for this run's jobs and a re-run the same day. Without it, the unit-rust job fetches as before.
+    - name: Hand cargo's sources to the unit-rust job
       uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
       with:
         name: kit-cargo-${{ runner.arch }}
@@ -206,8 +213,8 @@ jobs:
   # both lists hold this workflow. If the comparison cannot be read, both run.
   # First of all, whether the run does anything (T375): on a branch, only when the branch changes,
   # against main, a file of this workflow's own paths (the list in `on.push.paths` above, kept the
-  # same in `kit()` below), or when the run was started by hand or the head commit holds one of the
-  # words. A push's path filter reads the push's files, and a merge of main into a branch brings
+  # same in `kit()` below, which tests/ci/plan_test.py compares), or when the run was started by hand
+  # or the head commit holds one of the words. A push's path filter reads the push's files, and a merge of main into a branch brings
   # main's: without this, such a merge started the whole run for a branch that changed nothing here.
   # If the comparison cannot be read, it runs.
   plan:
@@ -222,6 +229,10 @@ jobs:
       macos: ${{ steps.plan.outputs.macos }}
       autocorrect: ${{ steps.plan.outputs.autocorrect }}
       debug: ${{ steps.plan.outputs.debug }}
+      # The short path (T2287): "true", and the runs whose built files its jobs take.
+      apps_only: ${{ steps.built.outputs.apps_only }}
+      built_arm64: ${{ steps.built.outputs.arm64 }}
+      built_x86_64: ${{ steps.built.outputs.x86_64 }}
     steps:
     - id: plan
       env:
@@ -234,14 +245,15 @@ jobs:
         # What the branch is compared with (three dots: from the merge base).
         BASE: main
       run: |
-        files=$(gh api "repos/$GITHUB_REPOSITORY/compare/$BASE...$GITHUB_SHA" --jq '(.files | length | tostring), .files[].filename') \
+        files=$(gh api "repos/$GITHUB_REPOSITORY/compare/$BASE...$GITHUB_SHA" --jq '(.files | length | tostring), (.files[] | .filename, (.previous_filename // empty))') \
           && n=$(head -1 <<<"$files") || n=error
         kit() { # on.push.paths above, in the same order: a later line wins over an earlier one
           case "$1" in
             kit/apps/tasks/fixture/*) return 0 ;;
             kit/*.md|kit/docs/*|kit/apps/canvas/docs/*|apps/*.md|desktop/portal/*.md) return 1 ;;
             kit/*|package.json|package-lock.json|settings-notices.toml|os/files/license-texts/*|apps/*|tools/task|tools/task_test.py|.github/workflows/kit.yml|\
-            .github/workflows/kit-mac-module.yml|desktop/compositor/protocols/*.xml|desktop/portal/*) return 0 ;;
+            .github/workflows/kit-mac-module.yml|desktop/compositor/protocols/*.xml|desktop/portal/*|os/services/*/*.varlink|os/services/network/examples.jsonl|\
+            os/accounts/*.varlink|os/accounts/examples.jsonl|os/accounts/first-account.jsonl|os/tests/apps-service-answers/*|os/elements/kit/node-host.bst|os/tools/desktop-entries-check) return 0 ;;
           esac
           return 1
         }
@@ -261,6 +273,20 @@ jobs:
           echo "kit=false" >> "$GITHUB_OUTPUT"
           echo "kit jobs: no. This branch changes $n file(s) against $BASE, none of them under this workflow's paths: nothing is built or checked. (A merge of main brings other parts' files into a push, and starts this run.) Start a run by hand to have it anyway."
         fi | tee -a "$GITHUB_STEP_SUMMARY"
+        # A change to our apps and prose alone may go the short way (below), when what made this run is a
+        # changed file: not a start by hand, a word in the message or a comparison that failed. Prose is
+        # Markdown that kit() says no to: the Tasks app's fixture is Markdown and is checked.
+        if [[ "$kit_why" == "the branch changes "* ]]; then
+          apps=true
+          while read -r f; do
+            case "$f" in
+              ""|apps/*) ;;
+              *.md) if kit "$f"; then apps=; fi ;;
+              *) apps= ;;
+            esac
+          done < <(tail -n +2 <<<"$files")
+          if [ -n "$apps" ]; then echo "apps=true" >> "$GITHUB_OUTPUT"; fi
+        fi
         x86_64() {
           case "$1" in
             kit/tests/ci/box-base|kit/tests/ci/setup-fedora.sh|kit/tests/ci/box.sh|kit/tests/ci/host-prepare.sh|\
@@ -298,6 +324,7 @@ jobs:
             kit/packages/components/test/control_tab_mac.py|kit/packages/components/test/mac_input.py|kit/packages/components/test/app/controlTab.tsx|\
             kit/packages/components/test/reader_rows_mac.py|kit/packages/components/test/macrows.swift|kit/packages/components/test/app/focusring.tsx|kit/packages/components/test/app/longLists.tsx|kit/packages/components/test/app/chosenResult.tsx|\
             kit/packages/components/test/edit_menu.py|kit/packages/components/test/app/editMenu.tsx|\
+            kit/packages/components/test/first_click.py|kit/packages/components/test/app/firstClick.tsx|\
             kit/apps/tasks/test/macpointer.swift) return 0 ;;
           esac
           return 1
@@ -344,6 +371,30 @@ jobs:
         decide autocorrect "$ASK_AUTOCORRECT"
         decide debug false
 
+    # The short path for a change to our apps (T2287): only the jobs that read apps/
+    # (kit/tests/ci/apps-readers), on what a run of main built from the same sources, so nothing is
+    # built. Without such a run for both processor types, the whole run.
+    - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      if: steps.plan.outputs.apps == 'true'
+      with:
+        persist-credentials: false
+    - name: Find what main built from the same sources
+      id: built
+      if: steps.plan.outputs.apps == 'true'
+      env:
+        GH_TOKEN: ${{ github.token }}
+      run: |
+        list=$(gh api -X GET "repos/$GITHUB_REPOSITORY/actions/workflows/kit.yml/runs" -f branch=main -F per_page=20 \
+          --jq '.workflow_runs[] | select(.head_repository.id == .repository.id) | "\(.id) \(.head_sha)"') || list=
+        arm=$(kit/tests/ci/built.sh ARM64 <<<"$list") || arm=
+        x86=$(kit/tests/ci/built.sh X64 <<<"$list") || x86=
+        if [[ "$arm" =~ ^run=([0-9]+)\ compositor=yes$ ]] && a=${BASH_REMATCH[1]} && [[ "$x86" =~ ^run=([0-9]+)\ compositor=yes$ ]]; then
+          { echo "apps_only=true"; echo "arm64=$a"; echo "x86_64=${BASH_REMATCH[1]}"; } >> "$GITHUB_OUTPUT"
+          echo "short path: yes (only apps/ and prose changed; built files of runs $a and ${BASH_REMATCH[1]} of main)"
+        else
+          echo "short path: no (only apps/ and prose changed, but no run of main has built files of these sources: arm64 '$arm', x86_64 '$x86'); the whole run"
+        fi | tee -a "$GITHUB_STEP_SUMMARY"
+
   # Our compositor (desktop/compositor), for the behaviour parts that run under it (painter,
   # shape, flick, scroll-points, window-size and others; T258): built beside the build job on the
   # hosted image (as the desktop workflow does; 1m38s against the build's 4m17s, so no time to a
@@ -355,7 +406,7 @@ jobs:
   compositor-arm64:
     name: compositor (arm64)
     needs: plan
-    if: ${{ !cancelled() && (github.ref == 'refs/heads/main' || needs.plan.outputs.kit == 'true') }}
+    if: ${{ !cancelled() && (github.ref == 'refs/heads/main' || (needs.plan.outputs.kit == 'true' && needs.plan.outputs.apps_only != 'true')) }}
     runs-on: ubuntu-24.04-arm
     timeout-minutes: 30
     steps: &compositor-steps
@@ -380,7 +431,9 @@ jobs:
       id: build
       working-directory: desktop/compositor
       run: |
-        cargo build --locked --profile checked --bin rouge-compositor
+        # The probe client is a window that asks to keep the screen on, for the column's check (T868).
+        cargo build --locked --profile checked --features test-hooks --bin rouge-compositor --example probe-client
+        cp target/checked/examples/probe-client target/checked/
         # The touchpad trace and its replay, beside it, for the part probe-log (T510).
         cd ../touchpad
         cargo build --locked --profile checked -p rouge-touchpad-trace -p rouge-touchpad-replay
@@ -397,7 +450,9 @@ jobs:
           desktop/compositor/target/checked/rouge-touchpad-trace
           desktop/compositor/target/checked/rouge-touchpad-replay
           desktop/compositor/target/checked/rouge-portal
-        retention-days: 1
+          desktop/compositor/target/checked/probe-client
+        # As long as the built files: the short path takes it from a run of main.
+        retention-days: 7
         if-no-files-found: error
 
   # The same for the x86_64 behaviour jobs, in every run that has them (T990). Beside the arm64
@@ -524,7 +579,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        suite: [conformance, unit, pictures]
+        suite: [conformance, conformance-frames, unit, unit-rust, pictures]
     steps: &test-steps
     - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       with:
@@ -533,10 +588,11 @@ jobs:
     - name: Get the built files
       env:
         GH_TOKEN: ${{ github.token }}
-      run: os/tools/ci-get-artifact kit-bin-${{ runner.arch }} kit/target
+      # From this run's build, or on the short path from the run of main the plan named (KIT_BUILT_RUN).
+      run: os/tools/ci-get-artifact kit-bin-${{ runner.arch }} kit/target ${KIT_BUILT_RUN:+--run "$KIT_BUILT_RUN"}
     # With the ready-made step on purpose: a download that fails costs a slower build and no result.
     - name: Get cargo's sources
-      if: matrix.suite == 'unit'
+      if: matrix.suite == 'unit-rust'
       continue-on-error: true
       timeout-minutes: 5
       uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
@@ -545,10 +601,10 @@ jobs:
         path: kit/target
     # Every shard has it (14 MB), so that a part may be in any (T1127).
     - name: Get our compositor (the parts that run under it)
-      if: ${{ startsWith(matrix.suite, 'behaviour-') && env.KIT_COMPOSITOR_BUILT == 'success' }}
+      if: ${{ (startsWith(matrix.suite, 'behaviour-') || matrix.suite == 'apps-screens') && env.KIT_COMPOSITOR_BUILT == 'success' }}
       env:
         GH_TOKEN: ${{ github.token }}
-      run: os/tools/ci-get-artifact kit-compositor-${{ runner.arch }} kit/target/compositor
+      run: os/tools/ci-get-artifact kit-compositor-${{ runner.arch }} kit/target/compositor ${KIT_BUILT_RUN:+--run "$KIT_BUILT_RUN"}
     # The image's own fonts, for the shard that runs the part image-fonts (T371): carried from an
     # earlier run as a workflow artifact named by the image's pinned digest, as the renderer is,
     # else read from the registry once (kit/tests/ci/image_fonts.py). A failed pull makes the part
@@ -601,24 +657,67 @@ jobs:
     - name: Start the Fedora 44 container
       timeout-minutes: 25
       run: |
-        chmod +x kit/target/release/vinput kit/target/release/examples/scroll_trace kit/target/addon/kit-system kit/target/addon/kit-system-fake-{helper,units,power}
-        if [ -f kit/target/compositor/rouge-compositor ]; then chmod +x kit/target/compositor/rouge-*; fi
+        chmod +x kit/target/release/vinput kit/target/release/kit-web-stand-in kit/target/release/examples/scroll_trace kit/target/addon/kit-system kit/target/addon/kit-system-fake-{helper,units,power,player}
+        if [ -f kit/target/compositor/rouge-compositor ]; then chmod +x kit/target/compositor/rouge-* kit/target/compositor/probe-client; fi
         # A compositor job runs with every test job, on both architectures: a part that needs it
         # fails without it, never UNJUDGED (T437, T990).
         mkdir -p kit/target/compositor && touch kit/target/compositor/required
-        kit/tests/ci/box.sh start ${{ matrix.suite == 'unit' && '--rust' || '' }}
+        kit/tests/ci/box.sh start ${{ matrix.suite == 'unit-rust' && '--card --rust' || '' }}
     - name: Run ${{ matrix.suite }}
       run: kit/tests/ci/suite.sh ${{ matrix.suite }}
     - name: File operations on btrfs and ext4, and an item's identity after a remount
       # On the runner itself: mounting takes root, which the suites' container does not have. It uses
-      # the unit suite's test program, in that container's image.
-      if: ${{ !cancelled() && matrix.suite == 'unit' }}
+      # the unit-rust suite's test program, in that container's image.
+      if: ${{ !cancelled() && matrix.suite == 'unit-rust' }}
       timeout-minutes: 4
       run: |
         t=$(date +%s); code=0
         kit/tests/ci/fs-volumes.sh >"$KIT_CI_LOGS/fs-volumes.log" 2>&1 || code=$?
         cat "$KIT_CI_LOGS/fs-volumes.log"
         printf 'fs-volumes\t%s\t%s\n' "$code" "$(( $(date +%s) - t ))" >>"$KIT_CI_LOGS/stages.tsv"
+        exit "$code"
+    - name: A crashed run, in real user units
+      # On the runner itself, whose user has a service manager; the suites' container has none.
+      if: ${{ !cancelled() && matrix.suite == 'unit-rust' }}
+      timeout-minutes: 4
+      run: |
+        t=$(date +%s); code=0
+        kit/tests/ci/crashed-run.sh >"$KIT_CI_LOGS/crashed-run.log" 2>&1 || code=$?
+        cat "$KIT_CI_LOGS/crashed-run.log"
+        printf 'crashed-run\t%s\t%s\n' "$code" "$(( $(date +%s) - t ))" >>"$KIT_CI_LOGS/stages.tsv"
+        exit "$code"
+    - name: An app's small state on a full volume
+      # On the runner itself, as the steps above: it mounts. After `unit`, which has room for it and
+      # has what it needs (T2140).
+      # None of these three reads apps/, so the short path leaves them out.
+      if: ${{ !cancelled() && matrix.suite == 'unit' && env.KIT_BUILT_RUN == '' }}
+      timeout-minutes: 8
+      run: |
+        t=$(date +%s); code=0
+        kit/tests/ci/state-room.sh >"$KIT_CI_LOGS/state-room.log" 2>&1 || code=$?
+        cat "$KIT_CI_LOGS/state-room.log"
+        printf 'state-room\t%s\t%s\n' "$code" "$(( $(date +%s) - t ))" >>"$KIT_CI_LOGS/stages.tsv"
+        exit "$code"
+    - name: A kept app that keeps crashing, in real user units
+      # In a booted container of its own image: the runner's user manager is too old for what it looks
+      # at. After `unit`, which is half as long as `unit-rust` (T714).
+      if: ${{ !cancelled() && matrix.suite == 'unit' && env.KIT_BUILT_RUN == '' }}
+      timeout-minutes: 5
+      run: |
+        t=$(date +%s); code=0
+        kit/tests/ci/kept-app.sh >"$KIT_CI_LOGS/kept-app.log" 2>&1 || code=$?
+        cat "$KIT_CI_LOGS/kept-app.log"
+        printf 'kept-app\t%s\t%s\n' "$code" "$(( $(date +%s) - t ))" >>"$KIT_CI_LOGS/stages.tsv"
+        exit "$code"
+    - name: Opened disks on real mounts
+      # On the runner itself, as the steps above: it mounts.
+      if: ${{ !cancelled() && matrix.suite == 'unit' && env.KIT_BUILT_RUN == '' }}
+      timeout-minutes: 4
+      run: |
+        t=$(date +%s); code=0
+        kit/tests/ci/disks-mounts.sh >"$KIT_CI_LOGS/disks-mounts.log" 2>&1 || code=$?
+        cat "$KIT_CI_LOGS/disks-mounts.log"
+        printf 'disks-mounts\t%s\t%s\n' "$code" "$(( $(date +%s) - t ))" >>"$KIT_CI_LOGS/stages.tsv"
         exit "$code"
     - name: Summary
       if: ${{ !cancelled() }}
@@ -651,7 +750,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        suite: [conformance, unit, pictures]
+        suite: [conformance, conformance-frames, unit, unit-rust, pictures]
     steps: *test-steps
 
   # The behaviour checks, split in shards evened by measured time (each part declares its shard in
@@ -671,7 +770,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        suite: [behaviour-1, behaviour-2, behaviour-3, behaviour-4, behaviour-5, behaviour-6]
+        suite: [behaviour-1, behaviour-2, behaviour-3, behaviour-4, behaviour-5, behaviour-6, behaviour-7, behaviour-8, behaviour-9, behaviour-10]
     steps: *test-steps
 
   behaviour-x86_64:
@@ -688,7 +787,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        suite: [behaviour-1, behaviour-2, behaviour-3, behaviour-4, behaviour-5, behaviour-6]
+        suite: [behaviour-1, behaviour-2, behaviour-3, behaviour-4, behaviour-5, behaviour-6, behaviour-7, behaviour-8, behaviour-9, behaviour-10]
     steps: *test-steps
 
   # A branch's x86_64 tests after its arm64 tests have passed (build-x86_64-after, T417): the
@@ -703,7 +802,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        suite: [conformance, unit, pictures]
+        suite: [conformance, conformance-frames, unit, unit-rust, pictures]
     steps: *test-steps
 
   behaviour-x86_64-after:
@@ -718,7 +817,39 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        suite: [behaviour-1, behaviour-2, behaviour-3, behaviour-4, behaviour-5, behaviour-6]
+        suite: [behaviour-1, behaviour-2, behaviour-3, behaviour-4, behaviour-5, behaviour-6, behaviour-7, behaviour-8, behaviour-9, behaviour-10]
+    steps: *test-steps
+
+  # The short path (T2287; the plan job): what reads apps/, on both processor types at once, on
+  # files that a run of main built. A job that fails on either makes the run red.
+  apps-arm64:
+    name: apps ${{ matrix.suite }} (arm64)
+    needs: plan
+    if: ${{ !cancelled() && needs.plan.outputs.apps_only == 'true' }}
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 30
+    env:
+      KIT_BUILT_RUN: ${{ needs.plan.outputs.built_arm64 }}
+      KIT_COMPOSITOR_BUILT: success
+    strategy:
+      fail-fast: false
+      matrix:
+        suite: [unit, apps-screens]
+    steps: *test-steps
+
+  apps-x86_64:
+    name: apps ${{ matrix.suite }} (x86_64)
+    needs: plan
+    if: ${{ !cancelled() && needs.plan.outputs.apps_only == 'true' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    env:
+      KIT_BUILT_RUN: ${{ needs.plan.outputs.built_x86_64 }}
+      KIT_COMPOSITOR_BUILT: success
+    strategy:
+      fail-fast: false
+      matrix:
+        suite: [unit, apps-screens]
     steps: *test-steps
 
   # The prepared container image (kit/tests/ci/box.sh image, kit/docs/ci.md): built and pushed
@@ -868,14 +999,15 @@ jobs:
         { echo "### macos (arm64)"; echo; echo "$line"; } >> "$GITHUB_STEP_SUMMARY"
         exit "$code"
     - name: Build the window of the flick's check (scroll.mac-flick, T457)
-      # With the module's default features (above): the backend compiled once. The check itself says
-      # when it does not build, so that the other checks run all the same.
+      # The module's package is named beside the backend's, so that each of the renderer's crates gets
+      # the features it got above and none is compiled again (T2140; the line below counts them). The
+      # check itself says when it does not build, so that the other checks run all the same.
       run: |
         t=$(date +%s); code=0
-        (cd kit && CARGO_BUILD_JOBS=3 cargo build --release -p kit-backend-rune --example mac_flick) >"$KIT_CI_LOGS/mac-flick-build.log" 2>&1 || code=$?
+        (cd kit && CARGO_BUILD_JOBS=3 cargo build --release -p kit-node-host -p kit-backend-rune --example mac_flick) >"$KIT_CI_LOGS/mac-flick-build.log" 2>&1 || code=$?
         mkdir -p kit/target/mac-checks; cp kit/target/addon/kit_node_host.node kit/target/mac-checks/
         if [ "$code" = 0 ]; then cp kit/target/release/examples/mac_flick kit/target/mac-checks/; else tail -30 "$KIT_CI_LOGS/mac-flick-build.log"; fi
-        echo "the flick's window: exit $code, $(( $(date +%s) - t )) s" | tee -a "$GITHUB_STEP_SUMMARY"
+        echo "the flick's window: exit $code, $(( $(date +%s) - t )) s; renderer crates compiled for it: $(grep -c '^ *Compiling rune' "$KIT_CI_LOGS/mac-flick-build.log")" | tee -a "$GITHUB_STEP_SUMMARY"
     - name: Hand the module and that window to the checks on macOS 27 (T1034)
       if: ${{ github.ref == 'refs/heads/main' || inputs.macos }}
       continue-on-error: true  # this job decides a landing; without them only the job macos-27 is red
@@ -1228,6 +1360,32 @@ jobs:
         if [ "$code" = 2 ]; then code=0; fi
         { echo; echo "edit-menu.mac: $(( $(date +%s) - t ))s, exit $code"; printf '%s\n' "$out" | grep -E '^(PASS|FAIL|UNJUDGED) ' || true; } >> "$GITHUB_STEP_SUMMARY"
           exit "$code"
+    - &mac-activating-press
+      name: The press that brings a window forward (os.mac.activating-press, T2210)
+      # The Linux part's own script and app (test/first_click.py, test/app/firstClick.tsx), with the
+      # native module and the workspace above; its presses and keys are posted through the system, so
+      # the system's own word on which press activates is what is checked. UNJUDGED (2): the session
+      # took none.
+      if: ${{ !cancelled() }}
+      run: |
+        t=$(date +%s); code=0; log="$KIT_CI_LOGS/activating-press-mac.log"
+        (cd kit/packages/components/test/app && node ../../../cli/node/cli.mjs build --entry firstClick.tsx --css app.css --out dist/first_click.mjs) >"$log" 2>&1 || code=$?
+        if [ "$code" != 0 ]; then
+          out="FAIL os.mac.activating-press: its app does not build (exit $code): $(tail -3 "$log" | tr '\n' ' ' | cut -c1-600)"
+        else
+          # Three minutes at most (perl's alarm, as above).
+          out=$(KIT_ADDON="$PWD/kit/target/addon/kit_node_host.node" \
+            perl -e 'alarm shift; exec @ARGV or die "exec: $!"' 180 python3 kit/packages/components/test/first_click.py 2>>"$log") || code=$?
+          if [ -z "$out" ]; then
+            [ "$code" != 0 ] || code=1
+            out="FAIL os.mac.activating-press: the check printed nothing (exit $code): $(tail -3 "$log" | tr '\n' ' ' | cut -c1-600)"
+          fi
+        fi
+        printf '%s\n' "$out"
+        { printf '%s\n' "$out" | grep -E '^UNJUDGED ' || true; } | while IFS= read -r l; do echo "::warning title=os.mac.activating-press UNJUDGED::${l:0:900}"; done
+        if [ "$code" = 2 ]; then code=0; fi
+        { echo; echo "os.mac.activating-press: $(( $(date +%s) - t ))s, exit $code"; printf '%s\n' "$out" | grep -E '^(PASS|FAIL|UNJUDGED) ' || true; } >> "$GITHUB_STEP_SUMMARY"
+          exit "$code"
     - &mac-back-forward
       name: The mouse's back and forward buttons run Back and Forward (back-forward.mac, T548)
       # The Linux part's own script and app, with the native module and the workspace above; input is
@@ -1372,6 +1530,21 @@ jobs:
         printf '%s\n' "$out"
         { echo; echo "os.mac.script-fonts: $(( $(date +%s) - t ))s, exit $code"; printf '%s\n' "$out" | grep -E '^(PASS|FAIL) ' || true; } >> "$GITHUB_STEP_SUMMARY"
         exit "$code"
+    - &mac-web
+      name: The web engine's line on a Mac, with a stand-in for the engine (macos.web, T2054)
+      # The tests of crates/web: its ports, and the start, the end and the pages of a program that
+      # stands in for the engine. No window, and no browser.
+      if: ${{ !cancelled() }}
+      timeout-minutes: 10
+      run: |
+        t=$(date +%s); code=0
+        (cd kit && cargo test --locked --no-fail-fast -p kit-web) >"$KIT_CI_LOGS/macos-web.log" 2>&1 || code=$?
+        # (bash -e and pipefail: a log with none of these lines is not an error here.)
+        seen=$({ grep -E '^test result: ' "$KIT_CI_LOGS/macos-web.log" || true; } | { grep -v ' 0 passed' || true; } | sed 's/^test result: //; s/; 0 measured.*//' | paste -sd ',' -)
+        if [ -z "$seen" ] && [ "$code" = 0 ]; then code=1; fi
+        if [ "$code" = 0 ]; then line="PASS macos.web"; else line="FAIL macos.web"; tail -80 "$KIT_CI_LOGS/macos-web.log"; fi
+        echo "$line: $seen ($(( $(date +%s) - t ))s, exit $code)" | tee -a "$GITHUB_STEP_SUMMARY"
+        exit "$code"
     - &mac-fs
       name: The rename that never replaces and the open of a regular file only, on a Mac's file system (macos.fs, T641, T690)
       # The tests of @rouge-kit/fs with the native module above and the workspace os.mac installed.
@@ -1412,12 +1585,12 @@ jobs:
         path: build/ci-logs
         retention-days: 14
 
-  # The same checks on macOS 27 (T1034), which has shown faults that macOS 15 does not. It builds
-  # nothing of ours: it takes the module that the job above built, so one module is judged on both. On
-  # main and with `ci macos`, not on every branch run: the organization has five macOS runners at a time.
-  # It decides no run yet; `ci status` prints its red lines. The label follows Xcode and not the
-  # system (under this name it was macOS 26 until September 2026), so the job says what it ran on, and
-  # fails when that is not macOS 27.
+  # The same checks on macOS 27 (T1034), which has shown faults that macOS 15 does not. It takes the
+  # module that the job above built, so one module is judged on both, and compiles only what macos.web
+  # tests (crates/web). On main and with `ci macos`, not on every branch run: the organization has five
+  # macOS runners at a time. It decides no run yet; `ci status` prints its red lines. The label follows
+  # Xcode and not the system (under this name it was macOS 26 until September 2026), so the job says what
+  # it ran on, and fails when that is not macOS 27.
   macos-27:
     name: macos-27 (arm64)
     needs: macos
@@ -1460,12 +1633,14 @@ jobs:
     - *mac-control-tab
     - *mac-reader-rows
     - *mac-edit-menu
+    - *mac-activating-press
     - *mac-back-forward
     - *mac-first-size
     - *mac-scroll-into-view
     - *mac-blur-layers
     - *mac-description
     - *mac-script-fonts
+    - *mac-web
     - *mac-fs
     - name: A font registered from its file is in memory once (os.mac.font-memory, T653, T1080)
       # In this job alone: a font copied into a second buffer costs twice its size on macOS 27, and

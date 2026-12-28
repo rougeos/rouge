@@ -13,7 +13,9 @@ const APPEARANCE: &str = "org.freedesktop.appearance";
 /// What GTK reads, and Firefox with it. The names are GTK's, whatever the desktop.
 const INTERFACE: &str = "org.gnome.desktop.interface";
 const WINDOWS: &str = "org.gnome.desktop.wm.preferences";
-pub const NAMESPACES: [&str; 3] = [APPEARANCE, INTERFACE, WINDOWS];
+/// Ours: which key is for shortcuts (D257), from `keyboard.json`.
+const KEYBOARD: &str = "com.rougeos.desktop.keyboard";
+pub const NAMESPACES: [&str; 4] = [APPEARANCE, INTERFACE, WINDOWS, KEYBOARD];
 
 /// Our font and sizes, and the window's buttons on our side in our order (D223).
 ///
@@ -51,17 +53,40 @@ pub enum Scheme {
     Light,
 }
 
+/// The key for shortcuts. Not said is Command.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum ShortcutKey {
+    #[default]
+    Command,
+    Control,
+}
+
+impl ShortcutKey {
+    /// Reads `keyboard.json`'s text, as `Appearance::parse` reads its own.
+    pub fn parse(text: &[u8]) -> Result<(Self, Vec<&'static str>), &'static str> {
+        let file: Map<String, Json> = serde_json::from_slice(text).map_err(|_| "it is not a JSON object")?;
+        let mut wrong = Vec::new();
+        let key = take(&file, "shortcutKey", Self::default(), &mut wrong, |value| match value.as_str()? {
+            "command" => Some(Self::Command),
+            "control" => Some(Self::Control),
+            _ => None,
+        });
+        Ok((key, wrong))
+    }
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Appearance {
     pub scheme: Scheme,
     pub accent: [u8; 3],
     pub is_high_contrast: bool,
     pub is_motion_reduced: bool,
+    pub shortcut_key: ShortcutKey,
 }
 
 impl Default for Appearance {
     fn default() -> Self {
-        Self { scheme: Scheme::NoPreference, accent: ACCENT, is_high_contrast: false, is_motion_reduced: false }
+        Self { scheme: Scheme::NoPreference, accent: ACCENT, is_high_contrast: false, is_motion_reduced: false, shortcut_key: ShortcutKey::Command }
     }
 }
 
@@ -104,6 +129,8 @@ impl Appearance {
                 _ => None,
             }),
             is_motion_reduced: take(&file, "isMotionReduced", default.is_motion_reduced, &mut wrong, Json::as_bool),
+            // Another file's: the reader of both puts it here.
+            shortcut_key: default.shortcut_key,
         };
         Ok((read, wrong))
     }
@@ -125,6 +152,10 @@ impl Appearance {
             portal("reduced-motion", Value::Number(self.is_motion_reduced.into())),
             // The same for GTK 3, and GTK 4 before 4.20.
             fixed(INTERFACE, "enable-animations", Value::Switch(!self.is_motion_reduced)),
+            fixed(KEYBOARD, "shortcut-key", Value::Text(match self.shortcut_key {
+                ShortcutKey::Command => "command",
+                ShortcutKey::Control => "control",
+            })),
         ];
         chosen.into_iter().chain(FIXED)
     }
@@ -164,7 +195,7 @@ mod tests {
     #[test]
     fn a_whole_file() {
         let (read, wrong) = read(r##"{"colorScheme":"dark","accentColor":"#0A84ff","contrast":"high","isMotionReduced":true}"##);
-        assert_eq!(read, Appearance { scheme: Scheme::Dark, accent: [0x0a, 0x84, 0xff], is_high_contrast: true, is_motion_reduced: true });
+        assert_eq!(read, Appearance { scheme: Scheme::Dark, accent: [0x0a, 0x84, 0xff], is_high_contrast: true, is_motion_reduced: true, ..Appearance::default() });
         assert!(wrong.is_empty());
     }
 

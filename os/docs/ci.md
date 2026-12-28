@@ -8,9 +8,10 @@ How to get a run of the OS workflows, how to wait for one without spending the s
 os/tools/ci-wait latest [BRANCH] [WORKFLOW]    # the newest run (default base.yml, current branch)
 os/tools/ci-wait status RUN_ID                 # its state; once ended, one line per job, result and minutes
 os/tools/ci-wait wait RUN_ID [--max-minutes N] # waits, then prints as status does
+os/tools/ci-wait wait RUN_ID --rerun           # starts the failed jobs again, then waits for that attempt
 ```
 
-It asks GitHub for nothing by itself: all agents read one answer, the hundred newest runs, kept in `build/github-runs.json` of the main checkout and asked for again when it is a minute old (`kit/tests/tools/github_runs.py`, T918). Only the jobs of an ended run cost a call, once for everyone. So any number may wait, and none needs a loop of its own; `latest` may miss a push of the last minute. A call that fails prints `not known` and is never read as finished or failed; when GitHub refuses calls, the wait says until when and goes on. Exit status: 0 passed, 1 failed or cancelled, 2 not ended yet, 3 not known. Do not use `gh run watch`, which asks every three seconds. Run `wait` as a background job and go on with other work: a run takes about 40 minutes.
+It asks GitHub for nothing by itself: all agents read one answer, the hundred newest runs, kept in `build/github-runs.json` of the main checkout and asked for again when it is a minute old (`kit/tests/tools/github_runs.py`, T918). Only the jobs of an ended run cost a call, once for everyone. So any number may wait, and none needs a loop of its own; `latest` may miss a push of the last minute. A call that fails prints `not known` and is never read as finished or failed; when GitHub refuses calls, the wait says until when and goes on. A wait takes the attempt that is newest when it starts: only an answer asked for since then ends it. GitHub can answer with the earlier attempt's result for a while after `gh run rerun` (three wrong readings, T2110), so start a rerun with `wait RUN_ID --rerun`: it runs `gh run rerun RUN_ID --failed`, looks a minute later whether the attempt's number has risen, asks once more if not, and then says that it was never queued (exit 3). Exit status: 0 passed, 1 failed or cancelled, 2 not ended yet, 3 not known. Do not use `gh run watch`, which asks every three seconds. Run `wait` as a background job and go on with other work: a run takes about 40 minutes.
 
 ## Getting a run on a work branch
 
@@ -32,7 +33,7 @@ A push to a work branch runs every job (about 50, 45 to 60 minutes) unless its h
 | Word | Runs, beside the x86_64 image (which always runs) |
 | --- | --- |
 | `[integrity]` | the integrity tests (`integrity.yml`, both halves) |
-| `[integrity:T1,tamper-2]` | only those integrity tests or groups (`os/tests/integrity_groups.py`); an unknown name fails the run at its first job |
+| `[integrity:T1,tamper-2]` | only those integrity tests or groups (`os/tests/integrity_groups.py`); an unknown name fails the run at its first job. NW0, a measurement of 15 minutes that judges nothing, runs only when it is named here or in a run by hand (`only=NW0`), never in a full run |
 | `[updates]` | the update tests (`updates.yml`) |
 | `[accounts]` | the accounts tests (`accounts.yml`) |
 | `[lint]` | the lint and measurements of the x86_64 images (of both architectures, with `[aarch64]`) |
@@ -42,11 +43,15 @@ A push to a work branch runs every job (about 50, 45 to 60 minutes) unless its h
 
 Words add up: `[updates] [accounts]` runs both. With no word, everything runs, so a forgotten word never gives a green run that tested less. A word the plan does not know changes nothing and shows as a warning on the run; a word that only talks about these jobs is written without brackets. `[dev]` keeps its meaning (the dev image's jobs, rehearsed on the branch, [install.md](install.md)); alone it names no job and everything runs, and with other words it adds what the dev jobs wait for (both images and both lints). On `main`, on pull requests and on runs started by hand the words do nothing: every job runs, and the lab and dev tags still wait for all of them.
 
-One job runs whatever the words say, and says a fault in the run's first minute: `lint (sources)`. It has every check that needs no image: the service units and users as the repository holds them ([service.md](service.md), "What the build checks"), the lists every element must be in (`os/tools/own-elements check`), and the tools' own tests. All but the first are written once in `base.yml` and run again in the lint job after the images.
+One job runs whatever the words say, and says a fault in the run's first minute: `lint (sources)`. It has every check that needs no image: the service units and users as the repository holds them ([service.md](service.md), "What the build checks"), the lists every element must be in (`os/tools/own-elements check`), and the tools' own tests. They are listed in `os/tools/check-sources`, which the job runs, and the lint job after the images runs it again: before a push of an OS branch run `os/tools/check-sources`.
 
 The run's first job, `plan`, decides (`os/tools/ci-plan`, its self-test first) and writes a table to the run's summary: each job, whether it runs, and why (`skipped: the head commit names [integrity] only`). A selective run also says so in a notice. Before pushing, `os/tools/ci-plan show refs/heads/base/<name> push "<message>"` prints the plan a message would give. After a change to a workflow, run `os/tools/workflow-step-length` too: GitHub starts no run for a workflow with a step script over 21,000 characters.
 
 A selective run is a way to iterate, not a verdict: **the last run before a merge is a full one** (no word, or `[all]`), on the head commit that is merged.
+
+**A full run on a branch does not publish, so it does not try it.** Sealing with the lab's key, signing with the dev image's and moving the tags run on `main` only; a branch rehearses them with `[dev]`, by the same scripts with throwaway keys (`os/tools/lab-keys --throwaway` and `lab-seal`; `dev-publish`, read back by the image's policy and by `os/tools/update-look`). So a branch that changes how the image is sealed, signed, tagged or put on a disk (`os/tools/seal-image`, `dev-publish`, `lab-tag`, `dev.yml`, `lab.yml`, the sign and tag jobs of `base.yml`, the installer's disk) also has a run with `[image] [dev]` before it lands, beside the full one if need be on a branch of its own. The case: on 2026-12-27 two green landings in a row published nothing. One stopped at a check in the sealing, the next because the index of images with zstd layers could not be signed (main's runs 52084267186 and 52099913886).
+
+A push starts a run only where it changes a file that `base.yml` watches. An empty commit that names jobs starts none.
 
 One exception, since 2026-12-22 (asked by the desktop coordinator after a one-file fix to a session test cost a second full run of 50 minutes): **a fix to a test's own code after a full run that was red on that test only.** When the full run on the branch failed in one test group and nowhere else, and the commit after it changes nothing but that test's code under `os/tests/` (the OS coordinator reads the diff: no helper another group calls, no element, no file of the image), the fix is pushed with that group's word (`[integrity:graphics,play]` for the G tests) and the merge is made on the two runs together: the full one for everything else, the selective one for the fixed test. Such a run builds no new image (every element comes from the cache) and runs 4 jobs where a full run has about 38; measured on two branches of 2026-12-21, 29 and 39 minutes against 50 to 76. `main`'s own run after the merge is full and is what moves the tags, so a mistake in this judgment costs a red run on `main`, never a published image. The same holds for two groups (2026-12-24, T1110): each failure is explained by a fault in that group's own test, each fix changes only that test, and the push names both groups. Three or more, or one that is not explained, is a second full run.
 
@@ -57,7 +62,7 @@ On x86_64 the image job composes the TEST image and the sealing tools only; the 
 - When it runs. It starts with the run, restores and imports freedesktop-sdk's entries while the image job builds (about five minutes in run 50928416078), then waits for the image job's step "Check the saves and prune older entries of GitHub's cache", asking the API once every 20 seconds with the job's token. A failed image job fails it. Then it restores our entries (a few seconds) and freedesktop-sdk's entries saved in this run, if any, and builds. Started after the image job instead, it ended 17.3 minutes after it (run 50928416078). The wait reads the image job's name and that step's name: renaming either means changing the step "Wait for the image job's saves".
 - Nothing is built twice. The TEST image's stack holds the product and Nvidia stacks, so the product images need nothing the TEST image does not, but their own layers. The products job restores the entries the image job has just saved, under the same keys, and its step "What was built here" compares the keys of what it built (its build logs) with the TEST image's and warns, "Built twice", about any element the TEST image also uses. `oci/stack.bst` is in our elements' entry for this reason. In run 50928416078 it built 9 elements, none of the TEST image's.
 - What waits for it: the x86_64 lint (and so the lab disk and the dev disk after it), and the integrity groups that boot a product image. Those are a second call of `integrity.yml` (`integrity-product`, half `product`: the groups `product` and `credentials`); the first call (`integrity`, half `test`) starts with the TEST image. Each call has its own verdict; the second's report is `report-integrity-products-x86_64`. `os/tests/integrity_groups.py` puts a group in the product half when a test of it needs `product` or `nvidia`.
-- The lab and dev tags require the products job and both integrity calls (`os/tools/lab-tag`; its self-test also checks that `base.yml`'s tag jobs need every job of the rule).
+- The dev tag requires the products job and both integrity calls (`os/tools/lab-tag`; its self-test also checks that `base.yml`'s tag job needs every job of the rule).
 - On a selective push, the products job runs with `[image]`, `[lint]`, `[dev]`, or an integrity test of the product half.
 - When a run saves no cache entry (a pull request, or `own-cache` off by hand), the image job composes the product images as before and the products job does nothing. aarch64 is unchanged: its image job composes both, and is not on the run's critical path.
 
@@ -79,13 +84,15 @@ A fix that touches only `os/tests` does not need the image built again. The acco
 gh workflow run accounts.yml --ref base/<name> -f run-id=<a base run that built this image> -f mode=full -f 'parts=["O"]'
 ```
 
-Commit the fix with `[skip ci]` so that the push starts no base run. `parts` is a JSON list of the full test's jobs (`O` holds the ordinary tests and the parts of the services tested with it; `CDE`, `P-kill-1` and the others are the stress test's). One job takes 20 to 40 minutes against about 45 for a base run, and uses one runner instead of twenty. It holds only while nothing that goes into the image has changed since that base run; the proof before a merge is still one green base run on the head commit. First used on 2026-12-18 (run 50325519871, after a branch had spent three base runs on faults in its test script).
+The updates workflow is started the same way (`gh workflow run updates.yml --ref base/<name> -f run-id=<run> -f fail=false -f 'parts=["I"]'`), but only once the base run it names has ended: on a branch without the commit "Updates by hand: parts started on a base run no longer cancel that run's own" it cancels that run's own updates parts.
+
+Commit the fix with `[skip ci]` so that the push starts no base run. `parts` is a JSON list of the full test's jobs (`O` and `O2` hold the ordinary tests and the parts of the services tested with them; `CDE-C`, `P-kill-1` and the others are the stress test's). One job takes 20 to 40 minutes against about 45 for a base run, and uses one runner instead of twenty. It holds only while nothing that goes into the image has changed since that base run; the proof before a merge is still one green base run on the head commit. First used on 2026-12-18 (run 50325519871, after a branch had spent three base runs on faults in its test script).
 
 ## The accounts jobs after a build
 
 After a base run's build, `accounts.yml` runs ten jobs side by side, each booting its own machines; the run's accounts verdict waits for the longest. Which part runs in which job is the table in `os/tests/accounts.py` (`TABLE`), with each part's time. A job is kept at about 15 minutes, of which 5 to 7 are preparation (the image loaded, sealed and installed): a new part goes in the shortest job, or in a new one. Two parts are longer than that alone and are not split: P-power (13 minutes) and FP (11).
 
-With `mode=full`, `O` runs every part that writes no stress line. Asked for by name (`parts=["CT"]`, `["HC"]`, `["GB"]`), a part runs alone. The verdict requires a stress line from each stress part that ran, and a result for each test ID of every other one (the same table).
+With `mode=full`, `O` and `O2` run every part that writes no stress line, and the long stress parts are split over several jobs (`FULL_SHARES`), so that each of the 24 jobs ends within 50 minutes of its 75. The full counts are run by hand, at least before a change to the account service that touches how a folder is opened, closed or re-keyed lands. Asked for by name (`parts=["CT"]`, `["HC"]`, `["GB"]`), a part runs alone. The verdict requires a stress line from each stress part that ran, and a result for each test ID of every other one (the same table).
 
 ### No request may become slow
 
@@ -113,6 +120,7 @@ Every machine of the image tests times itself, so no test starts one for this (t
 - A shut-down that hangs fails. So does a test that stops a machine without ordering a shut-down, unless it says why (`cut`).
 - A wait over its limit keeps the screen's pictures with the report.
 - Each part that judges times also says how fast its machine was (task T1679), in its evidence, beside each time over its limit and in its times file (`host`): the seconds a fixed piece of computing took before and after the part's tests, and the share of the time between that the machine's host took away (steal). No limit moves and no verdict: a slow machine's part stays red. Its words are how many times the usual time the machine took (`USUAL` in `os/tests/request_times.py`, read from hosted runs).
+- A start over its limit says where it stood still (task T2089): each stretch of a second or more in which its console said nothing, with the line before it and the line after it. A time over its limit also has the slowest small write to the disk under the machines in those seconds.
 - The limits and their reasons are in `os/tests/person_times.py`. `lab/person-times.sh` reads the same waits on the test PC: a sign-in took 2.7 s there on 2026-12-24, a sign-out 0.5 s, a shut-down 0.3 s and a start 15.9 s, 9.6 s of it firmware.
 
 ## The account service's root tests
@@ -141,10 +149,12 @@ The group `graphics` (`os/tests/integrity_groups.py`) boots its own machines for
 | Job, or step | Measured |
 | --- | --- |
 | `integrity graphics (x86_64)` | 16.3 min (base run 51002066856); 22.0 min with G8's opens, G9 and G10 (base run 51231885539); 14.3 min with G8's cold start too (base run 51263598847) |
+| G32, recorded from G3's machine after G24 (T2057): two connections as the portal's front end makes them for apps, a second source, the session manager started again, the person's yes and no to the cameras; the sound servers are started again before it and after it | 5 s in a virtual machine on a Mac (aarch64); G32 prints its own time |
 | G7's console switch (T443): a switch to the text console and back, read by ours' control socket, its picture, the scanout and its journal | 13 s, of which 5 s are the switch's own waits (base run 51002066856); 41 s when ours does not come back, its reads timing out (base run 50995311478) |
 | G8, recorded from G7's machine (T519, T557, T633): Files' files before the session, its unit at sign-in, `gio mime` and `gio open /usr` (refused, no window), two Activate calls and the opener's start, its stop with the session, in the next session `gio open` of a folder in its Home with the window's saved row, and at that session's end (after G10) a cold start by the bus with its two launch trace lines printed | the cold start 2 s (base run 51263598847); the rest not measured yet: by its waits, about a minute when Files answers (10 s of them for the refused open), and at most about 6.5 minutes when it does not (60 s for its name at sign-in, 30 s for its window, 15 s for its stop, 60 s for its name in the next session, 30 s for the open's window, and for the cold start 15 s for the stop, 30 s for the window and 30 s for the trace lines) |
 | G11, recorded from G7's machine in its first session (T675): the picture helper as the signed-in user, its answers and errors, a probe in each decoder's place, a unit that forbids sandboxes, and what is left once a request ends | about 2 s of checks, and the script's way in by the serial console |
 | G13, recorded from G7's machine in its first session (T896): who may set the keyboard's light, ten calls on the system bus | not timed apart: the whole group with G7 alone, G13 in it, was 244 s of tests (base run 51381556377) |
+| G16, recorded from G7's machine in its first session (T897): the networks, asked for by the signed-in person and by an administrator who types the right password: six calls and each of NetworkManager's rights, with polkit's agent beside each; 5 s of listening to the bus while root turns a virtual radio off and on. And, in its second session, what a sandboxed app hears from the portal | not measured on an image yet; 11 s in a container, without the radio |
 | G8's temporary folders (T657): two apps more, each `app-*.service`'s `TMPDIR` and folder read, the two stopped | 3 s, of which 2 s are its own wait (base run 51275291637) |
 | G8's folders of an app of the image (T756), after G10: the launcher alone, then the apps that run | 3.0 s and 4.3 s (base run 51465745011) |
 | G8's comparison (T704): Files as main last published it fetched from the registry before G7's machine starts, then as many starts of it and of the image's own as fit in two minutes (five at least, forty at most), taking turns, after one uncounted start of each | 84 s for forty starts a side, and 5 s for the fetch (44 MB), on a runner (run 51388144426) |
@@ -156,6 +166,7 @@ The group `graphics` (`os/tests/integrity_groups.py`) boots its own machines for
 | G15, recorded from G7's machine at the end of G8's second session (T899, T1620): the power modes with nothing to drive and with a processor's files made for it, who may change them, a sandboxed app, a switch to the text console and back, a charger, a processor that comes back, a kill and a two-mode profile | 10 s for the parts before T1620, of which 5 s are its own waits (base run 51388618222); not timed since |
 | X1 to X3, recorded from G7's machine at the end of G8's second session, after G15 (T919): two stand-in X11 apps, each with its own server, and the starts that must give none | About 18 s on a hosted runner (x86_64, run 51953769831). At most about 3 minutes more when no server comes (each wait is 20 s) |
 | G9, recorded from G7's machine (T571): kit-system as installed, then its power and sound families as the user | not measured yet; by its waits, a few seconds when it answers, and at most about 20 s when it does not (5 s for its lines and 3 s for its end, per family) |
+| G7's end (T1806, T1796): the tests' Flatpak app open behind Files at the sign-out, a second sign-in and session start, the app back with no press, then the logo key with W closes Files' window | 13 s from the second sign-in to the step's end (run 52052325735, where the job `integrity play` took 19.5 min); G7 prints it. At most about 3 minutes of waits more when nothing comes back |
 | DL1 to DL5 (T245, T701, T1240), on one machine of the group `memory`: the repository published twice with throwaway keys, the TEST app installed and opened, four updates and a rollback, the sign-in script's repairs and 24 kills, then the TEST app and an ordinary one beside it looking for the person's folder and a file opened through the entry (DL4) | 137 s, its machine's start and stop included: 31 s to publish, 13 s to install and open (DL1), 46 s for DL2, 12 s for DL3, 2 s for DL4; DL5 came later and is not in it (base run 51338353759; the job `integrity memory (x86_64)`, 14.6 min) |
 
 ## By hand, with a lab image
@@ -166,7 +177,7 @@ The lab job (sealing with the lab keys, the lab disk and the `rouge-lab` package
 gh workflow run base.yml --ref base/<name> -f lab-disk=true
 ```
 
-The other inputs keep their defaults (`kernel=rouge`, which the lab job needs; `own-cache`, `integrity` and `accounts` on). The image is pushed as `ghcr.io/rougeos/rouge-lab:<commit>` as soon as it exists, before the tests (that tag names a commit, not a verdict); its version tag, `rouge-lab:<version>`, is written by the job `lab tag` only, on `main` (below, "The version of a run"). The moving tag `lab` follows `main` only: the job `lab tag` (`os/tools/lab-tag`, one at a time across runs) points it at the digest this run pushed, on a run of `main` started by a push (or by hand at `main`'s head), when every image, lint and test job of the run has passed (a skipped job is not a pass, so a variant or partial run moves nothing) and every commit holding the tag is older in `main`'s history; anything it cannot read for certain (a registry error, a holder it cannot place) fails the job and moves nothing. Its decisions are tested by `os/tools/lab-tag self-test` in the lint jobs. The lab disk follows `rouge-lab:lab` on `main` and its own commit's tag on a branch. So a lab machine on a branch is pointed at the commit's tag (`lab/update.sh ghcr.io/rougeos/rouge-lab:<commit>`; [lab/README.md](../../lab/README.md)).
+The other inputs keep their defaults (`kernel=rouge`, which the lab job needs; `own-cache`, `integrity` and `accounts` on). The image is pushed as `ghcr.io/rougeos/rouge-lab:<commit>` as soon as it exists, before the tests (that tag names a commit, not a verdict). No moving tag and no version tag is written under `rouge-lab`: the lab disk follows `rouge-dev:latest` on `main` and its own commit's tag on a branch. So a lab machine on a branch is pointed at the commit's tag (`lab/update.sh ghcr.io/rougeos/rouge-lab:<commit>`; [lab/README.md](../../lab/README.md)).
 
 ## The version of a run (D194, task T325)
 
@@ -175,7 +186,7 @@ The job `plan` computes the version of the run's commit, `1.<its committer date 
 Who uses it:
 
 - The jobs that seal an image for publishing pass it to `os/tools/seal-image` as `SEAL_VERSION`: the lab job (`lab.yml`: `rouge-lab`, and so the x86_64 half of `rouge-dev`), the dev job's aarch64 image (`dev.yml`, and on a branch the rehearsal's x86_64 stand-in) and the variant job. The label is written into the image's config after its layers, so no build step or cache key depends on it; the same version goes into the signed boot image's `os-release` (`VERSION_ID`, which titles the boot entry). The images the tests seal for themselves are unversioned, except the update tests' parts MS and R (made-up versions, checked by R1); part B also makes four copies of its images with made-up version labels for B7 (task T265, stage B), after sealing (`make-variant.py --label`: only the config and manifest differ).
-- The jobs `lab tag` and `dev tag` pass it to `os/tools/lab-tag`, which tags `rouge-lab:<version>` and `rouge-dev:<version>` on a run of `main` with every job passed, before it moves `lab` and `latest`; and to `os/tools/dev-publish release`, for the Release's title (`rouge-dev YYYY-MM-DD.N`) and notes. On a branch, `lab-tag check` prints `version_tag=would write ...`, and a `[dev]` run rehearses the version tag in the runner's registry and checks that it holds the index.
+- The job `dev tag` passes it to `os/tools/lab-tag`, which tags `rouge-dev:<version>` on a run of `main` with every job passed, before it moves `latest`; and to `os/tools/dev-publish release`, for the Release's title (`rouge-dev YYYY-MM-DD.N`) and notes. On a branch, `lab-tag check` prints `version_tag=would write ...`, and a `[dev]` run rehearses the version tag in the runner's registry and checks that it holds the index.
 
 A version names a build: a tag already written is never moved, so a second run of the same commit leaves the first one's version tag where it is.
 
@@ -186,6 +197,7 @@ A computer with the TEST/dev image takes from `ghcr.io/rougeos/rouge-dev` only w
 - On `main`, the job `dev sign` writes the index, signs it and both images (`os/tools/dev-publish sign`; only the two digests that the run's dev jobs pushed), and reads them back with the policy inside the images (`verify`). `dev tag` needs it, so `latest` and the version tag do not move without a signature. A run whose tests failed is still signed: a signature says who published an image, and the tags say which one passed.
 - The private key and its passphrase are the secrets `DEV_IMAGE_KEY` and `DEV_IMAGE_KEY_PASSPHRASE` of the environment `dev-image-signing`, which admits runs of `main` only. `dev sign` is the one job that names it.
 - On a branch, `dev tag`'s rehearsal signs against its own registry with a key it makes, after checking that the unsigned image is refused.
+- A hardware variant's image (`rouge-dev:apple`, task T1877; [hardware-variant.md](hardware-variant.md)) is signed and read back by the same job, by the digest that `variant dev` pushed.
 - The read-back asks key by key: the runner's skopeo (1.13) does not know `keyPaths`, which the image's own does.
 - To change keys: publish an image that holds the new public key beside the old one, signed with the old; sign with the new one only once the computers have it.
 
@@ -214,13 +226,31 @@ For whoever publishes a version. A computer that was off for months goes from an
 
 A run started by hand with a variant and `variant-only=true` runs the plan and the variant job, nothing else (task T320): `gh workflow run base.yml --ref <branch> -f variant=<name> -f variant-only=true`. The x86_64 image job skips itself on that input; the plan skips every job it decides (`VARIANT=<name> VARIANT_ONLY=true os/tools/ci-plan show <ref> workflow_dispatch` prints it); the lab, the dev jobs and the tags skip because their images did not run. `variant-only` without a variant stops the plan with an error. The variant job builds the generic owners map it compares with on its own, so it needs no other job. How a variant is built: [hardware-variant.md](hardware-variant.md).
 
+## A crash of our programs in an image test
+
+The integrity tests' desktop machine (G7 and what it records) ends by saying which programs of a person's crashed (task T1888): in G7's evidence, under "programs of a person's that crashed", each with its stack as systemd-coredump made it (module and offset for each frame) and the build id of each of our modules it had mapped, or the file's SHA-256 where it has none (our Rust programs). Each is given with the last lines it wrote, which is where a panic says itself. The kernel's own lines on the machine's faults follow them: module and offset of a segmentation fault, core or not. The cores of our programs are in the group's artifact, `results/cores/core-<pid>.zst` (`zstd -d`); not the compositor's, which holds the lock's password, nor the secrets service's. A crash of one of ours makes G7 red.
+
+The machine writes its cores to a folder of its disk, not to `/var`, which there is in memory and too small: a core cut short has no stack, or is not kept. To show that the way still works, G7 ends Files with `SIGABRT` last and checks the stack and the core. `os/tests/crash-guest.py` is what reads them.
+
+Node's own stack can be missing, with only the core beside the results, or both can be: what systemd-coredump said is printed after the crashes.
+
+Names and lines for an offset come from the unstripped module of the same build:
+
+- The compositor and Node: the element's artifact holds them under `usr/lib/debug` (the image leaves that domain out). At the commit of the run, `os/tools/bst build ELEMENT`, then `os/tools/bst artifact checkout --deps none --directory DIR ELEMENT` (`rouge/compositor.bst`, `rouge/nodejs.bst`), and compare the build id, or the SHA-256 of the stripped file. The compositor has full debug information (freedesktop-sdk's Rust flags ask for it), Node its symbol names only. GitHub's cache entries hold these artifacts too, but only a workflow can read them.
+- The framework's native module (`kit/node-host.bst`): names and lines, `usr/lib/debug` of the same artifact, the same way. GitHub's cache keeps `main`'s artifact only until `main` has built a newer module, so for an older image build the element again at its commit (about 20 minutes).
+- freedesktop-sdk's libraries: the same `usr/lib/debug` of their artifacts.
+
+## The size limits of the product images
+
+The lint jobs end with `os/tools/image-size-check` on each product image (T2110): `/usr` unpacked, and the layers as they are published (zstd level 9, added up from the manifest that `os/tools/load-image` writes with `PACKED_MANIFEST`; the archives between jobs hold the layers unpacked). The limits are in `os/files/image-size-limits`, which says who raises one and how. A product image with no line is red. A red line prints the figure, the limit and the ten largest growths by element since main's newest green run (only the elements that have a layer of their own are known by name), and the figures of every run are in its lint report.
+
 ## A red run on main: run the failed jobs again
 
 When a run of `main` is red on a test that its change does not touch (a flake), start its failed jobs again ("Re-run failed jobs", or `gh run rerun RUN_ID --failed`), not the whole run: about 25 minutes and a few runners instead of 45 and thirty. The lab and dev tags still move on that run when the second attempt passes, and only then (checked once, task T320):
 
-- GitHub runs again the failed jobs and every job that needs them, so the verdict of the call that failed and the jobs `lab tag` and `dev tag` run again in the second attempt; the jobs that passed are not run again and keep their result and their outputs (the lab job's digest among them).
-- `lab tag` reads the second attempt's results: its `NEEDS` holds the passed jobs' results from the first attempt and the others' from the second, and `os/tools/lab-tag` moves nothing unless all of them are `success`.
-- Seen on base run 50711155166 (base/delivery-install, 2026-12-21): the first attempt failed in one integrity group; the second ran that group (its matrix entry built again from the plan job's output, kept from the first attempt), the integrity verdict, which read the call's result as `success`, and the job `lab tag` (skipped there because a branch has no lab job). Nothing needed changing.
+- GitHub runs again the failed jobs and every job that needs them, so the verdict of the call that failed and the job `dev tag` runs again in the second attempt; the jobs that passed are not run again and keep their result and their outputs (the lab job's digest among them).
+- `dev tag` reads the second attempt's results: its `NEEDS` holds the passed jobs' results from the first attempt and the others' from the second, and `os/tools/lab-tag` moves nothing unless all of them are `success`.
+- Seen on base run 50711155166 (base/delivery-install, 2026-12-21): the first attempt failed in one integrity group; the second ran that group (its matrix entry built again from the plan job's output, kept from the first attempt), the integrity verdict, which read the call's result as `success`, and the job `lab tag`, since removed (skipped there because a branch has no lab job). Nothing needed changing.
 - A second attempt long after the first moves the tags only if no newer commit holds them (the rule never moves them backwards).
 
 ## The native module from a branch's run
@@ -228,9 +258,10 @@ When a run of `main` is red on a test that its change does not touch (a flake), 
 A new desktop build moves `kit/node-host.bst`, and main's cache has no entry for it, though the branch compiled it: a run cannot read another branch's cache, but it can read another run's artifact (task T1491).
 
 - A branch's image job that **compiled** the module uploads it as `module-<KIT_KEY>` (5 days). One that restored it from a cache never does: an earlier commit could have filled that cache.
-- On `main`, when the cache has no exact entry, `os/tools/kit-module take` uses it only if: the run is this repository's `base.yml`, started by a push or by hand; its commit is a head that main merged; the key and the file's checksum match; the image job that made it succeeded. Anything else, an API failure included, compiles it. `cache-ARCH.txt` says which (`kit_module=`, `kit_before_build=`).
-- The check draws the line at what was read and merged, no further: whoever can fill a branch's cache with a tampered build input can also push a branch that gets merged.
-- A branch pushed several times may leave main to compile: only the merged head's run counts.
+- On `main`, when the cache has no exact entry, `os/tools/kit-module take` uses it only if: the run is this repository's `base.yml`, started by a push or by hand; main holds its commit, and `base.yml`, `os/tools`, `os/plugins` and the module's key inputs are the same there and at the commit main builds (task T2107: a joint branch compiles the module in an early run and restores it later); the key and the file's checksum match; the image job that made it succeeded. Anything else, an API failure included, compiles it. `cache-ARCH.txt` says which (`kit_module=`, `kit_before_build=`).
+- The check draws the line at what was read and merged, no further: whoever can fill a branch's cache with a tampered build input can also push a branch that gets merged, and whoever may push a branch here may push main.
+- `base.yml`, a tool, a plugin or the module changed after the run that compiled it: main compiles.
+- So a joint branch that changes a tool after its module was compiled leaves main to compile: the pin and the tools go in first.
 - A taken module is compared by the reproducibility check up to a day later, after it is published: main saves it to its cache, and the group `rust` builds it again.
 - A difference shows as `kit/node-host.bst: DIFFERENT` in that job's `report.txt`.
 
@@ -240,7 +271,8 @@ Each image job restores, then saves when needed, these entries (`ARCH` is `x86_6
 
 | Family | Key | Holds | Saved |
 | --- | --- | --- | --- |
-| Our elements | `own-ARCH-KERNEL-ACCOUNTS-<hash of os/>`, or that key and `-partial-<run>-<attempt>` (below, "A build that runs out of time") | the artifacts of `os/tools/own-elements`, about 0.4 GB | when the key missed, also after a build step that failed or ran out of time; the two newest per ref are kept |
+| Our elements | `own-ARCH-KERNEL-<hash of os/>`, or that key and `-partial-<run>-<attempt>` (below, "A build that runs out of time") | the artifacts of `os/tools/own-elements`, about 0.5 GB (task T2107; its export prints what each element adds) | when the key missed, also after a build step that failed or ran out of time; a branch keeps one, main the two newest; under the exact name only when every element was copied whole |
+| Our large elements | `own-ARCH-blobs-<hash of their BuildStream keys>` (`os/tools/ci-blobs-key`) | the firmware and, on x86_64, Nvidia's user space (`own-elements ... blobs`), 1.1 GB unpacked on x86_64; a branch that changes neither saves none | when the key missed, and both are in the local cache |
 | Our kernel | `own-ARCH-kernel-<hash of what builds it>`, or with `-partial-<run>-<attempt>` as above (`kernel.yml` saves in the same family under a name of its own, `KERNEL_YML_KEY` in `os/tools/ci-keys`) | the kernel and its relink kit (`own-elements ... kernel`), about 0.1 GB | when the key missed, also after a build step that failed or ran out of time |
 | Node | `own-ARCH-node-<hash of what builds it>` | `rouge/nodejs.bst` ([node.md](node.md)), about 0.04 GB stored (140 to 180 MB on disk) | when the key missed, and Node is in the local cache |
 | The framework's native module | `own-ARCH-kit-<hash of what builds it>` | `kit/node-host.bst` (`own-elements ... kit`) | when the key missed, and the module is in the local cache |
@@ -251,7 +283,7 @@ Each image job restores, then saves when needed, these entries (`ARCH` is `x86_6
 
 `<pin>` is a hash of the freedesktop-sdk junction, the plugin junctions and `project.conf`. Entries named after their run are restored by the `...-run-` prefix, and the plain key is never listed among the restore keys: GitHub prefers an exact match to any prefix, so it returned the first entry ever saved instead of the newest (spec 08 section 4.3; again in base run 50247625306, task T138).
 
-Every save is checked (`os/tools/gh-cache check`): a refused save shows as a "Cache not saved" warning and in the job's `cache-ARCH.txt`. After the saves, each image job prunes the older entries of each family on its own ref (`gh-cache prune`), and on `main` the `cache housekeeping` job deletes the entries of merged and deleted branches and closed pull requests, and superseded ones (`gh-cache sweep`; on a branch it only lists what it would delete). Nothing younger than two hours is deleted. Each image job records the cache's size (`gh-cache usage`). The first 10 GB of the repository's cache are free; the limit is 50 GB (AGENTS.md).
+Every save is checked (`os/tools/gh-cache check`): a refused save shows as a "Cache not saved" warning and in the job's `cache-ARCH.txt`. After the saves, each image job prunes the older entries of each family on its own ref (`gh-cache prune`; of our elements a branch keeps one, the older ones deleted as soon as it is there, `gh-cache one`), and on `main` the `cache housekeeping` job deletes the entries of merged and deleted branches and closed pull requests, and superseded ones (`gh-cache sweep`; on a branch it only lists what it would delete). Nothing younger than two hours is deleted, but for a branch's older entries of our elements. Each image job records the cache's size (`gh-cache usage`). The first 10 GB of the repository's cache are free; the limit read 50 GB on 2026-12-27 (below, "The cache's limit").
 
 **A changed slow element: main saves it first, then the branches take main over.** A branch reads main's entries and its own, never another branch's, and main cannot read a branch's. So an element whose recipe or source changed is built again in every branch that takes the change over before main's image jobs have saved it. For most elements that is seconds. For `rouge/bootc.bst`, the kernel, Node and the framework's native module it is the length of the job.
 
@@ -325,11 +357,13 @@ The products job (`image-products-x86_64`) saves nothing. It now also reads the 
 
 ## A test job's time limit
 
-A test job is ended at about three times its longest measured part: accounts 75 minutes (longest part 24), updates 100 (34), integrity 90 (28). The limits were 355, 240 and 180, from when each was one long job.
+A test job is ended at about three times its longest measured part: accounts 75 minutes (longest part 24), updates 115 (38), integrity 90 (28). The limits were 355, 240 and 180, from when each was one long job.
 
 Why: on 2026-12-22 the containers part of the accounts tests, which takes 7 minutes, ran for 46 on `main` until GitHub lost the runner. It left no log, and with the old limit a runner that stayed up would have held the run for six hours.
 
 When a part grows past a third of its limit, the limit moves with it, in the same commit, with the new measurement here.
+
+Part IG of the updates tests (`rouge-install` into given partitions, task T1876, and the second system of a stick, T1759) takes 22 to 26 minutes for the tests themselves and 30 to 38 in all, by the runner it gets (runs 52082680008, second attempt, and 52088969266). With I17 and I18, the damaged sticks of T2016, it took 32 and 26 in all (runs 52104220443 and 52110680062). It is a part of its own because part IC already takes 18 (run 51834215772).
 
 A job that fails with "the hosted runner lost communication" has no log to read. It is run again once by itself (`gh run rerun RUN --failed`). If the same part is lost a second time, it is a fault of the test (memory or a hang) and gets a task.
 
@@ -416,7 +450,7 @@ When several differ, begin with the one that the others are built from: its diff
 
 ### Every element is in a group
 
-`os/tools/own-elements check`, in `base.yml`'s lint job, refuses an element that is in no group, or not named there as left out, with the reason. Left out today: a hardware variant's elements, the other account service (`rouge/accounts-homed.bst`), what is in no image, and what an image is composed from (its files are compared in the image).
+`os/tools/own-elements check`, in `base.yml`'s lint job, refuses an element that is in no group, or not named there as left out, with the reason. Left out today: a hardware variant's elements, what is in no image, and what an image is composed from (its files are compared in the image).
 
 That the check can still find a difference is shown in every run: the image job builds `test/build-again-plant.bst` two times, which differs on purpose, and fails unless every difference is named.
 

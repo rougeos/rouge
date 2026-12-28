@@ -6,6 +6,7 @@ import { t } from "@rouge-kit/intl";
 import { tiwi } from "@rouge-kit/style";
 import { NoticeGroup } from "./noticeGroup.tsx";
 import type { NoticeView } from "./noticeView.ts";
+import { groupKeyOf } from "./rules.ts";
 import { useNoticeList } from "./useNoticeList.ts";
 
 //
@@ -77,7 +78,7 @@ export const NoticeList: FC<NoticeListProps> = props => {
         <Items role="list" aria-label={t`Notifications`} focusGroup testID={`${testID}-list`}>
           {groups.map(notices => (
             <NoticeGroup
-              key={notices[0]!.app || notices[0]!.kind}
+              key={groupKeyOf(notices[0]!)}
               notices={notices}
               testID={`${testID}-${notices[0]!.kind}`}
               onOpen={openAndLeave}

@@ -20,7 +20,7 @@ sources:
 - kind: git_repo
   url: github:rougeos/rouge.git
   track: main
-  ref: 350a5d2469e70fcc27fbeaf0d6b9e42d7eb4fe3c
+  ref: 62ed2c99d015ac6262c8ba17d8c9e853fe8c0c08
 - kind: cargo-vendor
   manifest: hardware/apple/biometrics/Cargo.toml
   ref: df071b88dab569c1884c6464ffd32fb4fc499d8cdd06a7468da3e0d43c6ab262

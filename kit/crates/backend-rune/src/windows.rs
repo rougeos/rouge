@@ -612,11 +612,15 @@ pub(crate) fn heed(h: &mut Host, tx: &mut Tx) -> bool {
         crate::shape::controls_said(may, tx);
     }
     let size = |size: &(f32, f32)| size.0 > 0.0 && size.1 > 0.0;
-    let is_drawn_again = crate::min_size::give(slot, said.min_size.filter(size), h.env.get().map(|e| (e.width, e.height)), tx);
+    let is_sized_too = crate::app_size::is_about_to_give(slot, said.size.filter(size));
+    let mut is_drawn_again = crate::min_size::give(slot, said.min_size.filter(size), h.env.get().map(|e| (e.width, e.height)), is_sized_too, tx);
+    // After the minimum, which may have changed with it.
+    is_drawn_again |= crate::app_size::give(slot, said.size.filter(size), tx);
     // Its first present waits for content (first_content.rs, T590).
     let says = crate::first_content::Says {
         loading: said.loading,
         first_size: said.first_size.filter(size),
+        app_size: said.size.filter(size),
         content_size: said.content_size.filter(|c| size(&(c.width, c.height))),
         tells_late: said.tells_late_size,
     };
@@ -784,13 +788,21 @@ fn gone(h: &mut Host) {
     crate::first_content::forget(slot);
     crate::launches::forget_first_content(slot);
     crate::min_size::forget(slot);
+    crate::app_size::forget(slot);
 }
 
 /// A further window could not be made: the app is told that it closed, and the others stay. With none
 /// left, an app that ends with its last window ends.
 fn failed(h: &mut Host, why: &str, _tx: &mut Tx) {
     eprintln!("kit: a window could not be opened: {why}");
+    never_opened(h);
+}
+
+/// Its state goes as a closed one's does: it never runs what is asked of it, so a batch left for it would
+/// never count as applied, and the keys typed after that batch would wait for good.
+fn never_opened(h: &mut Host) {
     crate::closing::could_not_open(h.slot);
+    gone(h);
 }
 
 // ------------------------------------------------------------------ what a module keeps of each
@@ -831,6 +843,15 @@ impl<T: Default> PerWindow<T> {
 thread_local! {
     /// The renderer's own window for each of ours, from its making to its release.
     static MADE: RefCell<Vec<(Slot, WindowHandle)>> = const { RefCell::new(Vec::new()) };
+}
+
+/// Every window goes from the screen, for a process that is ending and has something left to
+/// finish (closing.rs): nobody sees the wait.
+pub(crate) fn hide_all() {
+    let made = MADE.with(|m| m.borrow().clone());
+    for (_, handle) in made {
+        handle.hide();
+    }
 }
 
 /// A window was made, before its first frame (the renderer's hook, on the drawing thread).
@@ -942,6 +963,48 @@ mod tests {
         assert_eq!(stays(&[1], &[], is_old, &[(0, 1)]), vec![(1, None), (0, None)]);
         // What becomes of the others is nothing to it.
         assert_eq!(stays(&[5], &[6], all, &[(0, 1)]), vec![(5, Some(6))]);
+    }
+
+    /// A batch that is submitted and left for the window `slot`, as `after_batch` leaves it, or for none: its
+    /// number, and a state of that window's, the only one that could take it.
+    fn left_for(slot: Option<Slot>) -> (u64, Host) {
+        let program = Rc::new(Program::default());
+        let number = crate::busy::batch_submitted();
+        let landing = Rc::new(crate::host::Landing { input: None, batch: number });
+        if let Some(slot) = slot {
+            program.shares.borrow_mut().entry(slot).or_default().landing.push(landing);
+        }
+        (number, Host::of_window(&program, slot.unwrap_or(1)))
+    }
+
+    fn batches_alone() -> MutexGuard<'static, ()> {
+        crate::busy::TEST_BATCHES.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    // A batch whose number stayed would hold every later key of the app.
+    #[test]
+    fn a_batch_that_touches_no_window_is_applied() {
+        let _alone = batches_alone();
+        let (number, _h) = left_for(None);
+        assert_eq!(crate::busy::not_applied(number), 0);
+    }
+
+    #[test]
+    fn a_window_that_closes_before_it_took_a_batch_holds_nothing() {
+        let _alone = batches_alone();
+        let (number, mut h) = left_for(Some(7));
+        assert_eq!(crate::busy::not_applied(number), 1);
+        gone(&mut h);
+        assert_eq!(crate::busy::not_applied(number), 0);
+    }
+
+    #[test]
+    fn a_window_that_never_opened_holds_nothing() {
+        let _alone = batches_alone();
+        let (number, mut h) = left_for(Some(8));
+        assert_eq!(crate::busy::not_applied(number), 1);
+        never_opened(&mut h);
+        assert_eq!(crate::busy::not_applied(number), 0);
     }
 
     #[test]

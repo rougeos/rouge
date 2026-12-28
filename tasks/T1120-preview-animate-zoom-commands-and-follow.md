@@ -5,8 +5,8 @@ status: in-progress
 owner: Preview interaction agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-26T13:31Z
-blocked: Waiting on T643 iteration 7 for the physical trackpad comparison and on T1118 for the shared control.
+updated: 2026-12-27T05:30Z
+blocked: Waiting for the physical pinch comparison in T643 iteration 8 and the final shared control from Kit T1118.
 parent: T643
 ---
 
@@ -97,3 +97,7 @@ Keep this design round on T643. The first window and launch checks can continue 
 - 2026-12-26T13:31Z unblocked
 - 2026-12-26T13:31Z The new module’s input stamp matched ce63b82ac. Scoped types passed. Redrew the four entries at 1× and 2× in both appearances and checked the compact and wide menus, centered postcard, lighthouse and PDF. The Mac trial did not simulate a pinch or a document that scrolls on just one axis.
 - 2026-12-26T13:31Z blocked: Waiting on T643 iteration 7 for the physical trackpad comparison and on T1118 for the shared control.
+- 2026-12-27T05:28Z unblocked: T1118 has the fast pinch corrections and 100% stop in 67cd5bdde. Integrating with the approved layout and View commands for the next T643 iteration.
+- 2026-12-27T05:30Z I checked signed local preview bfa10d3b1 on Kit 67cd5bdde. The four motion examples are unchanged from the last review. The Mac module from 52061667195 matched the worktree. Scoped types and off-screen drawings passed at both scales in light and dark. The View menu still has all four commands.
+  - Kit reports 40 Mac checks and separate simulated zoom cases on Linux. Those checks did not include a physical trackpad pinch. The fifth entry compares three strengths for the stop at 100%.
+- 2026-12-27T05:30Z blocked: Waiting for the physical pinch comparison in T643 iteration 8 and the final shared control from Kit T1118.

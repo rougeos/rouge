@@ -1,0 +1,19 @@
+[Unit]
+Description=Withdraw an older signing key once this computer is ready (rouge-update keys)
+# D440, task T1937 (spec 21 section 5). Only on an image that carries a notice,
+# and on firmware with Secure Boot: elsewhere nothing runs.
+ConditionPathExistsGlob=/usr/lib/rouge/update/dbx/*.auth
+ConditionPathExists=/sys/firmware/efi/efivars/SecureBoot-8be4df61-93ca-11d2-aa0d-00e098032b8c
+WantsMountsFor=/var/lib/rouge/machine
+After=systemd-boot-update.service
+
+[Service]
+# Nothing waits for it: it waits itself until this start is good.
+Type=exec
+ExecStart=/usr/bin/rouge-update keys
+# One more group of calls is refused (os/docs/service.md, task T1228).
+SystemCallFilter=~@aio
+SystemCallErrorNumber=EPERM
+
+[Install]
+WantedBy=multi-user.target

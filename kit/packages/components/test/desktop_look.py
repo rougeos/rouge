@@ -4,6 +4,8 @@ from their own bundles) and an app's window, light then dark, at scale 1 and 2. 
 the compositor's own: no program draws it. Drawn with OpenGL ES (llvmpipe), as on a machine with a
 GPU.
 
+- `desktop-look.scale-N.bar`: the menu bar has drawn its words before the first picture is taken,
+  which is waited for, at most 15 s;
 - `desktop-look.scale-N.<look>`: beside the window and under the bar, the display is the wallpaper's
   gradient (desktop/compositor/src/wallpaper.rs), to within 2 levels of 255;
 - `desktop-look.scale-N.tint-<look>`: the window's chrome is painted by the compositor, in the tone
@@ -50,6 +52,13 @@ def gradient(x, y, w, h):
     return tuple(a + (b - a) * (t - i) for a, b in zip(COLORS[i], COLORS[i + 1]))
 
 
+def bar_edges(rows, width, scale):
+    """How many pixels of the bar's strip stand out from the one at their left: its words and icons.
+    The wallpaper has none, and a bar that is only its fill has none."""
+    return sum(max(abs(p - q) for p, q in zip(pixel(rows, x, y), pixel(rows, x - 1, y))) > 40
+               for y in range(2 * scale, 24 * scale) for x in range(1, width))
+
+
 def run(scale, work):
     name = f"kit-look-{scale}"
     rt = os.path.join(work, name)
@@ -75,6 +84,15 @@ def run(scale, work):
             check(f"{tag}.up", False, open(log_path, errors="replace").read().splitlines()[-8:])
             return
         a = open_app(60 + scale, rt, name, size=WINDOW)
+        edges, least = [0], 40 * scale * scale
+
+        def drawn():
+            edges[0] = bar_edges(png_rows(ask(ctl, {"cmd": "picture"})["png"]), SCREEN[0] * scale, scale)
+            return edges[0] >= least
+
+        is_drawn = bool(wait_for(drawn, 15))
+        seen = {"edge pixels in the bar's strip": edges[0], "wanted": least}
+        check(f"{tag}.bar", is_drawn, seen if is_drawn else {"the bar did not draw": seen})
         for look in ("light", "dark"):
             a.inspect.call("appearance", dark=look == "dark")
             a.inspect.idle(5)

@@ -10,6 +10,7 @@
 use smithay::backend::{allocator::Fourcc, renderer::element::memory::MemoryRenderBuffer};
 use smithay::input::pointer::CursorIcon;
 use crate::screens::ScreenId;
+use crate::test_hooks::{self, Hook};
 use smithay::utils::{Physical, Point, Transform};
 
 /// One of our cursors: its name in the set, its box in points (the
@@ -110,10 +111,6 @@ pub struct Draw {
     pub cell: Option<Shown>,
 }
 
-/// The environment variable that turns the cursor debug mark on at start
-/// (`ROUGE_CURSOR_DEBUG=on`); the control socket's `cursor_debug` turns it
-/// on or off in a running session.
-pub const DEBUG_SWITCH: &str = "ROUGE_CURSOR_DEBUG";
 /// The mark's side, in points.
 pub const MARK_SIDE: i32 = 8;
 /// The mark's corner from the hot spot, in points (below and to the right,
@@ -156,7 +153,7 @@ pub struct Mark {
 impl Default for Mark {
     fn default() -> Self {
         Mark {
-            on: std::env::var(DEBUG_SWITCH).as_deref() == Ok("on"),
+            on: test_hooks::var(Hook::CursorDebug).as_deref() == Some("on"),
             shown: None,
             buf: smithay::backend::renderer::element::solid::SolidColorBuffer::new((MARK_SIDE, MARK_SIDE), Source::AsSent.color()),
         }
@@ -232,8 +229,10 @@ impl crate::state::Comp {
         }
         let Some(pointer) = self.seat.get_pointer() else { return (None, None) };
         if pointer.current_focus().is_none() {
-            let l = look(match self.window_hit(pointer.current_location()) {
-                crate::decorations::WinHit::Frame(_, crate::decorations::Part::Edges(e)) => for_edges(e),
+            // (On a locked screen there is no window under it.)
+            let hit = (!self.lock.is_shut()).then(|| self.window_hit(pointer.current_location()));
+            let l = look(match hit {
+                Some(crate::decorations::WinHit::Frame(_, crate::decorations::Part::Edges(e))) => for_edges(e),
                 _ => "default",
             });
             return (Some(l), Some(Source::Named));

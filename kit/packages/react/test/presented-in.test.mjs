@@ -163,3 +163,28 @@ test("behind another change that is due first, it still goes with its own turn's
   send({ t: "presentedin", ask: ask[2], shown: true });
   assert.deepEqual(await shown, { isShown: true });
 });
+
+const handedAsks = (from) => batches.slice(from).flatMap((b) => b.ops).filter((o) => o[0] === "hd");
+
+test("whether every shell surface has handed its picture over goes with the change, and is answered once", async () => {
+  const from = batches.length;
+  const handed = kit.surfacesHanded();
+  set((s) => ({ ...s, round: s.round + 1 }));
+  await turns();
+  const [[, ask]] = handedAsks(from);
+  assert.equal(handedAsks(from).length, 1);
+  const at = batches.findIndex((b, i) => i >= from && b.ops.some((o) => o[0] === "hd"));
+  assert.ok(batches.slice(from, at + 1).some((b) => b.ops.some((o) => o[0] === "t" || o[0] === "u")), "the change is sent by then");
+  send({ t: "handed", ask: ask + 1000, handed: true });
+  assert.equal(await soFar(handed), undefined, "another's answer is not its");
+  send({ t: "handed", ask, handed: true });
+  assert.deepEqual(await handed, { isHanded: true });
+});
+
+test("asked with nothing left to change it is sent, and a surface that went is a no", async () => {
+  const from = batches.length;
+  const handed = kit.surfacesHanded();
+  await turns();
+  send({ t: "handed", ask: handedAsks(from)[0][1], handed: false });
+  assert.deepEqual(await handed, { isHanded: false });
+});

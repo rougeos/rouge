@@ -5,7 +5,8 @@ status: in-progress
 owner: t1832-app-notices
 area: kit
 created: 2026-12-26
-updated: 2026-12-27T02:24Z
+updated: 2026-12-28T02:38Z
+blocked: Steps 1 to 3 are on main. Step 5 (the units) is the base's, and the notices' own place in the column (steps 4 and 6) follows it; then a try on an image with a real Flatpak app.
 parent: T1599
 ---
 
@@ -22,11 +23,11 @@ An app sends nothing before the person has said yes. The base keeps that answer 
 ## Done when
 
 - [x] A receiver of its own takes notifications by the portal, and every limit of the page's section 4 is held; each seen red
-- [ ] It shows nothing of an app whose notifications the person has not allowed, and nothing when it cannot be told
+- [x] It shows nothing of an app whose notifications the person has not allowed, and nothing when it cannot be told
 - [ ] The notices stand in the same column and banners as the desktop's own, under the installed app's name and icon, and a press opens the app
-- [ ] A flood, a receiver that ends, a desktop that ends and a full disk each cost no more than the page says
+- [x] A flood, a receiver that ends, a desktop that ends and a full disk each cost no more than the page says
 - [ ] The one question about notifications is a notice with two buttons that never takes the keyboard
-- [ ] Both outside readers have read the service, and their points are judged
+- [x] Both outside readers have read the service, and their points are judged
 - [ ] Seen on an image with a real Flatpak app
 
 ## Log
@@ -85,3 +86,17 @@ An app sends nothing before the person has said yes. The base keeps that answer 
 - 2026-12-27T02:24Z Both outside readers have read step 3, and what the coordinator took from it is in: e232c9137, with main merged in.
   - On Linux it is green (gh-52042445778, arm64): 44 of 44 checks of the notices. T1806's check is whole there, 13 of 13, so the red of before was the test app that my job had not built.
   - The whole runs of kit and of the desktop's workflow, x86_64 included, are under way on kit/t1832-app-notices-whole (the same tree).
+- 2026-12-27T03:17Z Both whole runs are green on both types: kit 52043943149 and desktop 52043778533, on the tree of e232c9137.
+  - The notices' check is 44 of 44 on both. The portal's new step ran there for the first time: 83 checks with an older front end (1.18.4).
+  - Some lines of the column's own motion check were not judged, for too few frames. On arm64 they are the same as on main.
+  - Next: when the thirty-sixth build is on main, merge it, run the own checks once more and hand in the head for the thirty-seventh.
+- 2026-12-27T03:17Z checked: Both outside readers have read the service, and their points are judged
+- 2026-12-27T03:31Z The thirty-sixth build is merged in: 559e79ff7. One conflict, in the change log; both sides are kept.
+  - The portal's part is the same, byte for byte, as in the whole run of before. The desktop's part is being checked on both types: gh-52051043231 (arm64) and gh-52051061944 (x86_64).
+- 2026-12-27T03:43Z Handed in for the thirty-seventh build: 559e79ff7, with the thirty-sixth merged in.
+  - The desktop's check is green on both types (gh-52051043231 arm64, gh-52051061944 x86_64): 44 of 44 for the notices, 13 of 13 for the apps that start again.
+  - Not seen yet: the image, with the real programs on both sides and a real Flatpak app. That is steps 5 and 6.
+- 2026-12-27T06:07Z checked: It shows nothing of an app whose notifications the person has not allowed, and nothing when it cannot be told
+- 2026-12-27T06:07Z checked: A flood, a receiver that ends, a desktop that ends and a full disk each cost no more than the page says
+- 2026-12-27T13:32Z From the owner's answer on T1599 (D256): "When I open a conversation in Slack, it should clear the notifications for that conversation since they're not relevant anymore." So the try on an image includes a chat program built on Electron, and shows whether its taking back reaches the receiver.
+- 2026-12-28T02:38Z blocked: Steps 1 to 3 are on main. Step 5 (the units) is the base's, and the notices' own place in the column (steps 4 and 6) follows it; then a try on an image with a real Flatpak app.

@@ -100,6 +100,7 @@ use crate::{
     screens::ScreenId,
     scroll::{Kind, Step},
     state::Comp,
+    test_hooks::{self, Hook},
 };
 
 type Feedback = Option<OutputPresentationFeedback>;
@@ -603,9 +604,15 @@ pub struct Udev {
     resume_timer: Option<RegistrationToken>,
     /// The session is active: we hold the screen.
     pub active: bool,
+    shown: Shown,
 }
 
 impl Udev {
+    /// Whether the service manager was to be told that a frame is on the screen.
+    pub fn has_shown(&self) -> bool {
+        self.shown.said > 0
+    }
+
     /// The main screen's head.
     pub fn main_head(&self) -> &Head {
         &self.heads[0]
@@ -613,6 +620,31 @@ impl Udev {
 
     pub fn head(&self, screen: ScreenId) -> Option<&Head> {
         self.heads.iter().find(|h| h.id == screen)
+    }
+
+    /// Every screen dark, or lit again. Lit: each is told that its CRTC is not as it was, so
+    /// that its next picture, drawn whole (the caller asks), makes it active in the same commit,
+    /// and no picture from before the dark is shown. (Behind another session the card is not
+    /// ours.)
+    pub fn set_screens_on(&mut self, on: bool) {
+        if !self.active {
+            return;
+        }
+        let t = Instant::now();
+        if on {
+            for head in &self.heads {
+                if let Some(Err(e)) = on_output!(&head.screen, |o| o.with_compositor(|c| c.reset_state())) {
+                    tracing::warn!(connector = %head.connector_name, "the screen is not lit: {e}");
+                }
+            }
+        } else {
+            let card = on_manager!(&self.card, |m| m.device().device_fd().clone());
+            let crtcs: Vec<_> = self.heads.iter().filter(|h| h.screen.is_set_up()).map(|h| h.found.crtc).collect();
+            if let Err(e) = crate::light::inactive(&card, &crtcs) {
+                tracing::warn!("the screens are not dark: {e}");
+            }
+        }
+        tracing::debug!(ms = t.elapsed().as_millis() as u64, on, "the screens' CRTCs");
     }
 
     pub fn head_mut(&mut self, screen: ScreenId) -> Option<&mut Head> {
@@ -630,7 +662,7 @@ impl Udev {
         let card = on_manager!(&self.card, |m| m.device().device_fd().clone());
         let done = self.done.clone();
         // For the checks: a slow monitor, which a virtual card does not have.
-        let delay = std::env::var("ROUGE_COMPOSITOR_SCREENS_TEST_DELAY_MS").ok().and_then(|ms| ms.parse().ok());
+        let delay = test_hooks::parsed(Hook::ScreensDelayMs);
         let is_to_die = std::mem::take(&mut self.planted_panic);
         let thread = std::thread::Builder::new().name("screens".into()).spawn(move || {
             assert!(!is_to_die, "planted by the check");
@@ -812,6 +844,39 @@ struct Back {
     empty: bool,
 }
 
+/// The word that a frame of ours is on the screen, `STATUS=shown N` to the service manager:
+/// the account service takes a sign-in back if it reads no new N soon after bringing us
+/// forward (T1276). N is one higher each time, and the count is the program's, not a screen's:
+/// the first screen that shows a frame speaks for a return. One is owed from the start and
+/// from each return. None is said while the session is behind: the pause drops the frames in
+/// flight (`Flip::paused`), and only a frame in flight counts.
+struct Shown {
+    said: u64,
+    is_owed: bool,
+}
+
+impl Default for Shown {
+    fn default() -> Self {
+        Shown { said: 0, is_owed: true }
+    }
+}
+
+impl Shown {
+    /// The session is in front again.
+    fn returned(&mut self) {
+        self.is_owed = true;
+    }
+
+    /// A frame is on the screen: the N to say now, if one is owed.
+    fn frame(&mut self) -> Option<u64> {
+        if !std::mem::take(&mut self.is_owed) {
+            return None;
+        }
+        self.said += 1;
+        Some(self.said)
+    }
+}
+
 /// What we keep of the frame in flight across frames and across a pause
 /// (T443), apart from the screen so that it is checked without one. Smithay
 /// keeps its own pending frame: each change here goes with the same call
@@ -837,13 +902,15 @@ impl Flip {
         }
     }
 
-    /// The page flip completed, and the frame was on the screen at `shown`.
-    fn completed(&mut self, shown: Instant) {
-        self.pending = false;
+    /// The page flip completed, and the frame was on the screen at `shown`. The N to say,
+    /// if this was a frame in flight and one is owed.
+    fn completed(&mut self, shown: Instant, word: &mut Shown) -> Option<u64> {
+        let was = std::mem::replace(&mut self.pending, false);
         self.queued_at = None;
         if let Some(b) = self.back.as_mut().filter(|b| b.queued.is_some()) {
             b.shown.get_or_insert(shown);
         }
+        was.then(|| word.frame()).flatten()
     }
 
     /// A pass found nothing to draw. The line to write, once, if no frame
@@ -892,13 +959,15 @@ impl Flip {
         }
     }
 
-    /// The output was set up, its first commit on the screen now.
-    fn set_up(&mut self, now: Instant) {
+    /// The output was set up, its first commit on the screen now. The N to say, if one is
+    /// owed.
+    fn set_up(&mut self, now: Instant, word: &mut Shown) -> Option<u64> {
         if let Some(b) = &mut self.back {
             b.set_up = true;
             b.queued = Some(now);
             b.shown = Some(now);
         }
+        word.frame()
     }
 
     /// The input devices were opened, or could not be: the first try counts.
@@ -1103,7 +1172,7 @@ pub fn open(choice: RendererChoice, device: Option<&Path>) -> Result<Option<Udev
         // A software EGL device (llvmpipe) is allowed on purpose: a VM has
         // no other. It has no render node, so dmabuf is not offered.
         #[cfg(feature = "scanout-check")]
-        let stand_in = software && crate::scanout_check::is_set("CARD_NODE");
+        let stand_in = software && crate::scanout_check::is_set(Hook::ScanoutCardNode);
         #[cfg(not(feature = "scanout-check"))]
         let stand_in = false;
         // The check's build alone: the card's own node where a software device has none.
@@ -1334,8 +1403,8 @@ impl UdevOpen {
             done,
             dark: Vec::new(),
             retry: None,
-            planted_refusals: std::env::var("ROUGE_COMPOSITOR_SCREENS_TEST_REFUSE").ok().and_then(|n| n.parse().ok()).unwrap_or(0),
-            planted_panic: std::env::var_os("ROUGE_COMPOSITOR_SCREENS_TEST_PANIC").is_some(),
+            planted_refusals: test_hooks::parsed(Hook::ScreensRefuse).unwrap_or(0),
+            planted_panic: test_hooks::var_os(Hook::ScreensPanic).is_some(),
             own,
             renderer,
             libinput,
@@ -1351,6 +1420,7 @@ impl UdevOpen {
             // Started behind another session, the screen is not ours yet:
             // the session's activation draws the first frame.
             active,
+            shown: Shown::default(),
         };
         if active {
             udev.say_plain_layout(udev.main_head());
@@ -1418,8 +1488,27 @@ impl Comp {
                 && on_manager!(&u.card, |m| said_by(m.device(), info)) == head.said
         };
         let live = u.heads.iter().filter(|h| h.screen.is_set_up());
-        let gone: Vec<ScreenId> = live.filter(|h| !connected.iter().any(|i| is_same(h, i))).map(|h| h.id).collect();
-        for id in gone {
+        let (there, gone): (Vec<_>, Vec<_>) = live.map(|h| (h.id, connected.iter().any(|i| is_same(h, i)))).partition(|(_, is_there)| *is_there);
+        for (id, _) in there {
+            // A held one that is back: a full commit again, so that the link is made
+            // with the monitor there. (Dark, the lighting makes it.)
+            if self.held_back(id)
+                && !self.unused.is_off()
+                && let Backend::Udev(u) = &mut self.backend
+                && let Some(head) = u.head_mut(id)
+            {
+                if let Some(Err(e)) = on_output!(&head.screen, |o| o.with_compositor(|c| c.reset_state())) {
+                    tracing::warn!(connector = %head.connector_name, "the screen is not lit: {e}");
+                }
+                self.backend.redraw_all();
+                self.schedule_redraw();
+            }
+        }
+        for (id, _) in gone {
+            // (Held: one that left while dark, held_screens.rs.)
+            if self.held_gone(id) {
+                continue;
+            }
             if let Err(e) = self.remove_screen(id) {
                 tracing::warn!("a screen that is gone stays: {e}");
             }
@@ -1431,7 +1520,9 @@ impl Comp {
         {
             return;
         }
-        for info in &connected {
+        // A new monitor waits while one is held and the screens are dark (held_screens.rs).
+        let is_waiting_lit = self.unused.is_off() && self.is_holding();
+        for info in connected.iter().filter(|_| !is_waiting_lit) {
             let Backend::Udev(u) = &mut self.backend else { return };
             // One at a time: the next when the thread is done with this one.
             if u.worker.is_some() {
@@ -1615,7 +1706,7 @@ impl Comp {
         });
         match made {
             Ok((light, black)) => {
-                let planted_busy = std::env::var("ROUGE_COMPOSITOR_SCREENS_TEST_BUSY").ok().and_then(|n| n.parse().ok()).unwrap_or(0);
+                let planted_busy = test_hooks::parsed(Hook::ScreensBusy).unwrap_or(0);
                 let is_refused = u.planted_refusals > 0;
                 u.planted_refusals = u.planted_refusals.saturating_sub(1);
                 let lit = Lighting { monitor, screen, output, id, is_same: same.is_some(), black, is_over: false, planted_busy };
@@ -1827,7 +1918,7 @@ impl Comp {
                 });
                 crate::cost::step(input.cost, "render (damage and drawing)", from);
                 #[cfg(feature = "scanout-check")]
-                if crate::scanout_check::is_set("SEE") {
+                if crate::scanout_check::is_set(Hook::ScanoutSee) {
                     let scale = input.output.current_scale().fractional_scale();
                     let pixels = crate::render::snapshot::<_, smithay::backend::renderer::gles::GlesRenderbuffer>(r, head.mode_size, scale, &c.elems);
                     crate::scanout_check::seen(&input.output.name(), self.lock.is_said(), pixels);
@@ -1863,7 +1954,7 @@ impl Comp {
                 });
                 crate::cost::step(input.cost, "render (damage and drawing)", from);
                 #[cfg(feature = "scanout-check")]
-                if crate::scanout_check::is_set("SEE") {
+                if crate::scanout_check::is_set(Hook::ScanoutSee) {
                     let scale = input.output.current_scale().fractional_scale();
                     let pixels = crate::render::snapshot::<_, smithay::reexports::pixman::Image<'static, 'static>>(r, head.mode_size, scale, &c.elems);
                     crate::scanout_check::seen(&input.output.name(), self.lock.is_said(), pixels);
@@ -1940,6 +2031,7 @@ impl Comp {
                 Ok(()) => {
                     head.flip.queued(Instant::now());
                     head.is_unshown = false;
+                    self.note_seen(screen, &states);
                     self.launcher.queued(&states);
                     self.lock.queued(screen);
                     // An app's picture shown says nothing of how long our drawing takes:
@@ -2027,7 +2119,7 @@ impl Comp {
         };
         let shown = now.checked_sub(ago).unwrap_or(now);
         let Backend::Udev(u) = &mut self.backend else { return };
-        let Some(head) = u.head_mut(screen) else { return };
+        let Some(head) = u.heads.iter_mut().find(|h| h.id == screen) else { return };
         match on_output!(&head.screen, |o| o.with_compositor(|c| c.frame_submitted()).map_err(|e| format!("{e:?}"))).unwrap_or(Ok(None)) {
             Ok(fb) => {
                 if let Some(Some(mut fb)) = fb {
@@ -2038,7 +2130,7 @@ impl Comp {
             }
             Err(e) => tracing::warn!("frame submitted: {e:?}"),
         }
-        head.flip.completed(shown);
+        let word = head.flip.completed(shown, &mut u.shown);
         head.black = None;
         if let Some(line) = head.flip.line() {
             tracing::info!("{line}");
@@ -2046,6 +2138,8 @@ impl Comp {
         if let Some(t) = head.flip_watchdog.take() {
             self.handle.remove(t);
         }
+        self.say_shown(word);
+        self.unused_shown();
         self.screens[screen].frames.flips += 1;
         #[cfg(feature = "scanout-check")]
         self.scanout.check.shown(time.into());
@@ -2060,6 +2154,13 @@ impl Comp {
         {
             // (Notices before now were dropped.)
             self.sync_screens(true);
+        }
+    }
+
+    /// The service manager is told that a frame is on the screen (`Shown`).
+    fn say_shown(&mut self, word: Option<u64>) {
+        if let Some(n) = word {
+            self.unit_says(&[("STATUS", &format!("shown {n}"))]);
         }
     }
 
@@ -2099,6 +2200,7 @@ impl Comp {
                 }
                 // Held keys and grabs end with the pause: their releases
                 // would never come.
+                self.switcher_cancel();
                 let time = smithay::backend::input::InputTime::now();
                 let kb = self.seat.get_keyboard().unwrap();
                 for code in kb.pressed_keys() {
@@ -2116,6 +2218,12 @@ impl Comp {
                 // Caps Lock as the keyboard holds it after those releases.
                 let caps = kb.modifier_state().caps_lock;
                 self.feed_caps_lock(caps);
+                // (A menu ends as at the lock, and what is left of a grab after it.)
+                self.finished_goes();
+                let menu = self.client_grab.as_ref().and_then(|g| Some((g.serial, g.popup.clone()?)));
+                if let Some((serial, menu)) = menu {
+                    self.end_menus(serial, menu);
+                }
                 kb.unset_grab(self);
                 self.opening_over("the session pauses");
                 let pointer = self.seat.get_pointer().unwrap();
@@ -2153,6 +2261,7 @@ impl Comp {
                     }
                 }
                 tracing::info!(frame_in_flight_dropped = dropped, "session paused: the screen and input are given back");
+                self.unused_away();
                 self.keep_awake_look();
                 self.lock_on(crate::lock::Event::Away, "another session is in front");
             }
@@ -2162,8 +2271,10 @@ impl Comp {
                     && !u.active
                 {
                     u.heads[0].flip.returned(Instant::now());
+                    u.shown.returned();
                 }
                 self.resume();
+                self.unused_wake();
             }
         }
     }
@@ -2370,7 +2481,7 @@ impl Comp {
         let is_scene = scene.is_some();
         u.card.set_up_managed(&mut head.screen, &mut u.renderer, &found, input.output, scene)?;
         head.found = found;
-        head.flip.set_up(Instant::now());
+        let word = head.flip.set_up(Instant::now(), &mut u.shown);
         u.active = true;
         u.say_plain_layout(u.main_head());
         if is_scene {
@@ -2378,6 +2489,8 @@ impl Comp {
             self.lock.on_screen(screen);
         }
         tracing::info!("the session is in front for the first time: the screen is set up on {}", u.heads[0].connector_name);
+        self.say_shown(word);
+        self.unused_shown();
         let (at, has_window) = (self.ms_since_start(), self.has_window());
         self.screens[screen].frames.drawn(at, t.elapsed(), has_window);
         self.screens[screen].frames.first_flip_ms.get_or_insert(at);
@@ -2408,6 +2521,8 @@ impl Comp {
                     tracing::warn!("switch to VT {vt}: {e}");
                 }
             }
+            // (A screen that was dark is only lit: the pointer stays.)
+            InputEvent::PointerMotion { .. } | InputEvent::PointerMotionAbsolute { .. } if self.unused.only_lights => {}
             InputEvent::PointerMotion { event } => {
                 let pointer = self.seat.get_pointer().unwrap();
                 let pos = self.in_screens(pointer.current_location() + event.delta());
@@ -2448,6 +2563,14 @@ impl Comp {
             InputEvent::GesturePinchEnd { event } => {
                 self.gesture_input(event.device().sysname(), Kind::Pinch, Step::End { cancelled: event.cancelled() }, event.time());
             }
+            // Without the pointer's acceleration: the row goes with the fingers.
+            InputEvent::GestureSwipeBegin { event } => self.swipe_begins(event.device().sysname(), event.fingers()),
+            InputEvent::GestureSwipeUpdate { event } => {
+                use smithay::reexports::input::event::gesture::GestureEventCoordinates;
+                let by = [event.dx_unaccelerated(), event.dy_unaccelerated()].map(|v| v / crate::swipe::UNITS);
+                self.swipe_moves(event.device().sysname(), by, event.time());
+            }
+            InputEvent::GestureSwipeEnd { event } => self.swipe_lifts(event.device().sysname(), event.cancelled(), event.time()),
             // A touchpad gets the values in force now (touchpad.rs, Pads).
             InputEvent::DeviceAdded { mut device } => {
                 // A keyboard shows what is locked from the start, however late it comes.
@@ -2463,9 +2586,11 @@ impl Comp {
             }
             InputEvent::DeviceRemoved { device } => {
                 // A key held on it never sends its release: a system key's
-                // repeat ends now (state.rs, `key_repeat_start`).
+                // repeat ends now (state.rs, `key_repeat_start`), and so does
+                // a choice of an app, with nothing switched (switcher.rs).
                 if device.has_capability(smithay::reexports::input::DeviceCapability::Keyboard) {
                     self.key_repeat_stop();
+                    self.switcher_cancel();
                 }
                 if let Backend::Udev(u) = &mut self.backend {
                     u.keyboards.retain(|k| *k != device);
@@ -2573,7 +2698,7 @@ mod tests {
         f.queued(at(t, 9));
         f.input(at(t, 10), at(t, 95), true);
         assert!(f.line().is_none(), "not before it is on the screen");
-        f.completed(at(t, 16));
+        f.completed(at(t, 16), &mut Shown::default());
         assert_eq!(
             f.line().as_deref(),
             Some(
@@ -2582,7 +2707,7 @@ mod tests {
             )
         );
         f.queued(at(t, 26));
-        f.completed(at(t, 33));
+        f.completed(at(t, 33), &mut Shown::default());
         assert!(f.line().is_none(), "once");
     }
 
@@ -2628,7 +2753,7 @@ mod tests {
         let mut f = Flip::default();
         f.returned(t);
         f.taken(t);
-        f.set_up(at(t, 20));
+        f.set_up(at(t, 20), &mut Shown::default());
         assert!(!f.pending, "its commit has been waited for");
         assert!(f.line().is_none(), "not before the input devices were asked for");
         f.input(at(t, 21), at(t, 22), false);
@@ -2649,7 +2774,7 @@ mod tests {
         assert!(f.lost());
         assert!(!f.pending && f.line().is_none());
         f.queued(t + FLIP_TIMEOUT);
-        f.completed(t + FLIP_TIMEOUT * 2);
+        f.completed(t + FLIP_TIMEOUT * 2, &mut Shown::default());
         let line = f.line().unwrap();
         assert!(line.contains("2000 ms after it") && line.contains("queued at 1000"), "{line}");
         assert!(!f.lost(), "nothing in flight");
@@ -2668,6 +2793,62 @@ mod tests {
         f.returned(t);
         f.queued(t);
         assert!(f.empty_pass().is_none());
+    }
+
+    /// The account service's word (T1276): at a start in front, after the first flip that
+    /// completes and not when it is queued, and once.
+    #[test]
+    fn a_start_in_front_says_shown_1_once_its_frame_is_on_the_screen() {
+        let t = Instant::now();
+        let (mut f, mut word) = (Flip::default(), Shown::default());
+        f.queued(t);
+        assert_eq!(word.said, 0, "nothing at the queueing");
+        assert_eq!(f.completed(t, &mut word), Some(1));
+        f.queued(t);
+        assert_eq!(f.completed(t, &mut word), None, "once");
+    }
+
+    #[test]
+    fn each_return_says_the_next_n_and_nothing_is_said_behind() {
+        let t = Instant::now();
+        let (mut f, mut word) = (Flip::default(), Shown::default());
+        f.queued(t);
+        assert_eq!(f.completed(t, &mut word), Some(1));
+        for n in 2..4 {
+            f.queued(t);
+            assert!(f.paused());
+            assert_eq!(word.said, n - 1, "nothing at the pause");
+            assert_eq!(f.completed(t, &mut word), None, "a completion that comes behind");
+            f.returned(t);
+            word.returned();
+            assert_eq!(f.completed(t, &mut word), None, "a completion with nothing queued since the return");
+            f.queued(t);
+            assert_eq!(f.completed(t, &mut word), Some(n));
+        }
+        // The output set up in a return, for a session started behind.
+        word.returned();
+        assert_eq!(f.set_up(t, &mut word), Some(4));
+    }
+
+    #[test]
+    fn a_lost_frame_says_nothing_and_the_next_one_does() {
+        let t = Instant::now();
+        let (mut f, mut word) = (Flip::default(), Shown::default());
+        f.queued(t);
+        assert!(f.lost());
+        assert_eq!(f.completed(t, &mut word), None);
+        f.queued(t);
+        assert_eq!(f.completed(t, &mut word), Some(1));
+    }
+
+    #[test]
+    fn of_two_screens_the_first_to_show_a_frame_speaks_for_both() {
+        let t = Instant::now();
+        let (mut one, mut two, mut word) = (Flip::default(), Flip::default(), Shown::default());
+        one.queued(t);
+        two.queued(t);
+        assert_eq!(two.completed(t, &mut word), Some(1));
+        assert_eq!(one.completed(t, &mut word), None);
     }
 
     /// The watchdog waits out what is left of the timeout from the queue,

@@ -86,6 +86,19 @@ class Locks(unittest.TestCase):
         _, found = compare({"ProtectSystem": "strict"}, ("1 0 0:1 / / rw btrfs",))
         self.assertIn("ProtectSystem:/usr", found)
 
+    def test_a_part_of_the_kernels_settings_kept_writable(self):
+        # wpa_supplicant's unit (os/files/network/50-rouge-wifi.conf).
+        here = "/proc/sys/net/ipv4/conf"
+        unit = {"ProtectKernelTunables": "yes", "ReadWritePaths": f"-{here}"}
+        proc = HOST + ("6 1 0:6 / /proc rw proc",)
+
+        def found(settings, part):
+            lines = proc + (f"7 6 0:6 /sys /proc/sys {settings} proc", f"8 7 0:6 /sys/net/ipv4/conf {here} {part} proc", "9 2 0:2 / /sys ro sysfs")
+            return set(locks.compare(unit, process(lines, absent=("/proc/sysrq-trigger",)), process(proc), True)[1])
+        self.assertEqual(found("ro", "rw"), set())
+        self.assertEqual(found("rw", "rw"), {"ProtectKernelTunables:/proc/sys"})
+        self.assertEqual(found("ro", "ro"), {f"ReadWritePaths:{here}"})
+
     def test_read_only_and_inaccessible_paths(self):
         unit = {"ReadOnlyPaths": "-/sys", "InaccessiblePaths": "/tmp"}
         _, found = compare(unit)
@@ -101,6 +114,19 @@ class Locks(unittest.TestCase):
         self.assertEqual(compare(unit, mounts)[1], {})
         _, found = compare(dict(unit, RuntimeDirectory="", ProtectHome="yes"), mounts)
         self.assertEqual(found["ReadOnlyPaths:/run"], "/run/own is writable; /run/user is writable")
+
+    def test_a_mount_below_a_folder_that_is_out_of_reach(self):
+        unit = {"ReadOnlyPaths": "/run", "InaccessiblePaths": "/run/a"}
+        run = ("1 0 0:1 / / rw btrfs", "4 1 0:4 / /run ro tmpfs")
+        cover, below = "8 4 0:4 /systemd/inaccessible/dir /run/a ro tmpfs", "9 4 0:4 /a/m /run/a/m rw tmpfs"
+        self.assertEqual(compare(unit, run + (cover, below))[1], {})
+        self.assertEqual(compare(unit, run + (below, cover))[1], {})
+        _, found = compare(unit, run + (below,))
+        self.assertEqual(found, {"ReadOnlyPaths:/run": "/run/a/m is writable",
+                                 "InaccessiblePaths:/run/a": "/run/a is not made inaccessible"})
+        # One on the cover itself is within reach.
+        over = "9 8 0:9 / /run/a/m rw tmpfs"
+        self.assertEqual(compare(unit, run + (cover, over))[1], {"ReadOnlyPaths:/run": "/run/a/m is writable"})
 
     def test_private_tmp_and_namespaces(self):
         unit = {"PrivateTmp": "yes", "PrivateNetwork": "yes", "PrivateIPC": "no"}
@@ -180,8 +206,8 @@ class NotYet(unittest.TestCase):
 
 class Verdict(unittest.TestCase):
     def test_which_services(self):
-        names = ["rouge-a.service", "other.service", "rouge-b@1.service"]
-        self.assertEqual(locks.chosen(names, [], False), ["rouge-a.service", "rouge-b@1.service"])
+        names = ["rouge-a.service", "other.service", "rouge-b@1.service", "NetworkManager.service"]
+        self.assertEqual(locks.chosen(names, [], False), ["rouge-a.service", "rouge-b@1.service", "NetworkManager.service"])
         self.assertEqual(locks.chosen(names, [], True), names)
         self.assertEqual(locks.chosen(names, ["other.service"], False), ["other.service"])
 

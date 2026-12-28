@@ -6,7 +6,7 @@ date: 2026-12-23
 decided_by: owner
 supersedes: []
 superseded_by: []
-refined_by: []
+refined_by: [D554]
 refines: [D507]
 specs:
   - specs/03-app-model.md
@@ -28,6 +28,8 @@ Files can rebuild a thumbnail from its original. Saving the thumbnail can avoid 
 ## Options and rationale
 
 T682 considered keeping thumbnails in memory until sign-out, backing them up with the other Files data, or retaining them locally and excluding them from history and backup. The owner chose local retention and specified a common directory layout for all apps. This gives the built-in backup tool a predictable way to skip rebuildable files. The owner gave no further reason for the choice.
+
+**Refined on 27 December 2026.** [D554](D554-window-state-reserve.md) moves window state alone to reserved storage outside history and backups. The original layout below describes the earlier choice.
 
 ## Consequences
 

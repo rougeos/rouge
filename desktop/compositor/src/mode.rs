@@ -572,6 +572,8 @@ impl Comp {
                 }
             }
         }
+        // A finished menu goes too: it is off `client_grab` (finished.rs).
+        self.finished_goes();
         // Which grabs end: at the take-out, any; for a client, the one it
         // was given (`client_grab`), if it is still the pointer's or the
         // keyboard's (its serial says so). A grab's start data is not read:
@@ -591,7 +593,10 @@ impl Comp {
             self.pointer_recheck = true;
         }
         if client.is_none() || self.client_grab.as_ref().is_some_and(|g| Some(&g.client) == client) {
-            self.client_grab = None;
+            // Its menus end as at the lock (`end_menus`), and not only on the screen.
+            if let Some(mut menus) = self.client_grab.take().and_then(|g| g.popup) {
+                let _ = menus.ungrab(smithay::desktop::PopupUngrabStrategy::All);
+            }
         }
         if end_pointer {
             let time = smithay::backend::input::InputTime::now();

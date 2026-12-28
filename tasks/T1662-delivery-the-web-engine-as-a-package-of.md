@@ -1,11 +1,11 @@
 ---
 id: T1662
 title: Delivery: the web engine as a package of its own, shared by the browser and the apps
-status: queued
-owner: os-coordinator
+status: in-progress
+owner: t1662-web-engine
 area: os
 created: 2026-12-26
-updated: 2026-12-26T14:05Z
+updated: 2026-12-28T09:12Z
 parent: T1656
 ---
 
@@ -34,3 +34,33 @@ Its branch is the number of the interface between the framework and the engine, 
 - 2026-12-26T14:05Z Two more points of the desktop's page on the engine belong here.
   - An app that starts a smaller sandbox after its engine was updated would get the new engine's files under the old program. Flatpak's portal already holds the app's own build for this case; it would hold the engine's too. The trial of T1674 shows the app's own build is held: ten pages opened after the package was replaced ran the program that was open.
   - One copy of the engine for all accounts, before the browser is public (about 400 MB, most of it new with each repair). It is the same question as the 1.4 GB per account of T1017.
+- 2026-12-28T01:33Z assigned: t1662-web-engine
+- 2026-12-28T01:40Z started
+- 2026-12-28T01:40Z Step 1, the design. Tried with Flatpak 1.18.6: an extension that is updated in place under an open app leaves that app an empty folder, unless the extension ships a file at files/<its directory>/.ref. With it the old files stay, and the app sees a mark that a newer one is installed.
+- 2026-12-28T01:41Z The design is on base/web-engine, os/docs/web-engine-delivery.md. Waiting for the OS coordinator to read it before anything is built.
+- 2026-12-28T01:46Z The design is read and accepted by the coordinator (os/docs/web-engine-delivery.md on base/web-engine). Building begins: the two elements first, then the packaging and the first test.
+  - Found by a trial: an open app would lose the engine's files at an update in place, for want of one empty file in the package. It is in the design, and the framework's package gets it too.
+  - Kit and Apps are told of two words of the apps service that get a wider meaning.
+  - For the owner, before the browser is public and not now: whether an engine repair is installed while apps are open (recommended: yes, with a quiet notice).
+- 2026-12-28T01:49Z Step 2 begun: packaging tool change and elements. Added condition for the service part (from Apps, via the OS coordinator): List and Watch marks move for an extension-only repair and for another app that shares the engine; unit tests with a fault each.
+- 2026-12-28T01:54Z Pushed to base/web-engine (bbf785a77): elements (ready-made CEF source element, web engine extension, TEST web app, their repository), a workflow of its own and the ci-plan word [web-engine]. First run building them started on GitHub.
+- 2026-12-28T02:01Z Kit's packaging change is one commit, 8cf9dc960389 (local branch web-engine-kit, on origin/main): three files, its tests each seen red on a planted fault.
+- 2026-12-28T02:19Z Apps service and publisher done on base/web-engine (af1b2f8b4): engine is vital, update/restart follow it, the open mark tells which engine each start took; app-publish refuses ready-made files and a missing engine. 139 service tests pass locally but for one that needs our patched Flatpak; six faults red.
+- 2026-12-28T02:22Z The packaging of an app with a web view is written and given to Kit (one commit). The wider words for "there is something to fetch" and "a restart uses the new version" are agreed and sent to Kit and Apps before they land.
+- 2026-12-28T02:25Z Held by the service's test now: Update of one app brings a newer engine and leaves neither app with anything to fetch (seen red without related pieces). DL6 written; pushed after the first build run ends.
+- 2026-12-28T03:10Z The packaging side is on main (3631de379): kit-react package names the web engine's extension for an app that uses the web view.
+- 2026-12-28T03:10Z From the OS coordinator: Kit's packaging is on main (3631de379). After DL6 is green and the Update proof: merge base/joint-16, move the pin to it with the web feature, refetch vendored trees, run with [image] and the delivery group; drop the temporary packaging patch then.
+- 2026-12-28T04:12Z Two faults of the first builds repaired and pushed: the engine archive unpacks without its owners; the three engine crates that bring no license text have a line in an index of their own. Run started again.
+- 2026-12-28T04:51Z DL6 green on GitHub (run 52222270032): a sample app brings no engine, the app with a web view brings it, publishing refused without the test flag or without the engine. Next: the pin step on joint-16.
+- 2026-12-28T04:59Z Took base/joint-17 (desktop at the forty-ninth) with the feature web; the temporary packaging patch is gone, the web elements are at the same desktop pin. check-sources green; pushed with [image] and DL1 + DL6.
+- 2026-12-28T06:14Z Run 52227991337 read by the coordinator: all jobs green.
+  - Shown: DL6 (only the app with a web view brings the engine; a ready-made engine is refused for publishing), and DL1 to DL5 with the framework's module built with the web feature.
+  - Not shown yet: DL7 (a page is drawn), DL8 (an update beside an open app) and DL9 (sizes with two accounts). They are in the design and not written.
+  - The package goes into the seventeenth as it is; DL7 and DL8 come right after.
+- 2026-12-28T06:15Z Run 52227991337 green: DL1 to DL6 on the module with the web feature. base/joint-17 (cd2646029) merged into base/web-engine (2fc598b24) for the seventeenth. DL7, DL8, DL9 are not written; DL7 and DL8 are next.
+- 2026-12-28T06:18Z The coordinator read the whole change and took it into the seventeenth joint branch (37219e968). An ordinary image does not grow by the engine; the framework's module grows by 1.6 MB, and an ordinary run by about a minute and a half when that module is built anew.
+- 2026-12-28T06:47Z Translations alone (the coordinator's question): an update of them says update and then restart for that app and no other; held in the service's test, seen red with translations left out of the start's note. It is wanted: the folder has no lock file, so an update empties it under the open app. DL7 and DL8 written, run 52238388284.
+- 2026-12-28T07:12Z Run 52238388284: DL6 passed, DL7 and DL8 not reached, by a fault of the test itself (a command with no file yet read the console). Repaired and pushed again.
+- 2026-12-28T07:57Z Run 52245793883: DL7 red for real: the app starts and no page comes, no engine process, no window; why is not yet known. Test now gathers that; run started. DL8 rests on DL7's open app, so not judged.
+- 2026-12-28T08:38Z DL7's cause: the stand-in Platform lacked libdl.so.2 (engine never loaded) and any Vulkan driver (an app with a web view then shows no window at all: for Kit, told). Both given to the stand-in; run started.
+- 2026-12-28T09:12Z Run 52258544925: the page IS drawn by the engine out of the extension (first picture 477 ms); DL6 and all of DL8 pass. DL7 still red on three checks: a dev app lay over the window (seen in the screenshot), and no engine process was found by name. Fixed the first, gathering the second; run started.
