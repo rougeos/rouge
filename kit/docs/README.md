@@ -56,7 +56,7 @@ on the renderer, and how the fork is rebased).
 
 | Document | For |
 | --- | --- |
-| [changes.md](changes.md) | What changed in the framework that someone writing an app must know, newest first; how an app's need reaches the framework |
+| [changes.md](changes.md) | What changed in the framework that someone writing an app must know: a file an entry in [changes/](changes/), the history to 2026-12-28 on the page; how an app's need reaches the framework |
 | [making-an-app.md](making-an-app.md) | Making an app: `kit-react create` from the template app, building, starting and checking it, running it on macOS and on our OS, where apps live, what is decided and what is missing (T244) |
 | [design-rounds.md](design-rounds.md) | Working on a visual change with the owner: the preview, the thread, and the checks only after the look is right (T295) |
 | [ci.md](ci.md) | Pushing a branch and reading the workflow's checks (D79); what each job runs; the behaviour shards |
