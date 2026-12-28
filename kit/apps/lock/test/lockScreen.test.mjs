@@ -347,7 +347,7 @@ test("with several keyboard layouts the bar always says which is on, and its men
   assert.deepEqual(s.ringed(), ["lock-power"]);
   // One alone, which the person knows.
   s.now({ layout: "German", layouts: undefined });
-  assert.deepEqual([s.host("lock-layout"), s.words().includes("German")], [undefined, false]);
+  assert.deepEqual([s.host("lock-layout") === undefined, s.words().includes("German")], [true, false]);
 });
 
 test("the sign-in screen says what the computer's keyboard types with", t => {
