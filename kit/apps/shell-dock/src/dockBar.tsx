@@ -1,7 +1,7 @@
 // The bar and what is in it (T780): the launcher's button, a line, the apps. Each item is placed by
 // dockGeometry.ts, and the bar and the items make room together, on the standard motion's Resize.
 import { useRef, type FC } from "react";
-import { Icon } from "@rouge-kit/components";
+import { Column, Icon, Row } from "@rouge-kit/components";
 import { layoutGrid } from "@rouge-kit/icons";
 import { t } from "@rouge-kit/intl";
 import { useViewSize, type HostNode } from "@rouge-kit/react";
@@ -30,9 +30,7 @@ interface DockBarProps {
 // Style.
 //
 
-const Room = tiwi.view`
-  flex
-  flex-col
+const Room = tiwi(Column)`
   size-full
   items-center
   justify-end
@@ -51,8 +49,7 @@ const Bar = tiwi.view`
   motion-resize
 `;
 
-const LauncherTile = tiwi.view`
-  flex
+const LauncherTile = tiwi(Row)`
   size-full
   items-center
   justify-center

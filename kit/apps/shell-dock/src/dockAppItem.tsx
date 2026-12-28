@@ -9,7 +9,7 @@
 // - the icon darkened, with a spinner: it is not open after 10 s, or it does not answer, as its window
 //   is then (D202).
 import { useEffect, useState, type FC } from "react";
-import { AppIcon } from "@rouge-kit/components";
+import { AppIcon, Row } from "@rouge-kit/components";
 import { tiwi } from "@rouge-kit/style";
 import type { DockMetrics } from "./dockGeometry.ts";
 import { DockItem } from "./dockItem.tsx";
@@ -49,8 +49,7 @@ const Picture = tiwi.view`
   absolute
 `;
 
-const DotPlace = tiwi.view`
-  flex
+const DotPlace = tiwi(Row)`
   size-full
   items-center
   justify-center
