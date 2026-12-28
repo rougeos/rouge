@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
 """A trial, never lands (T1922, step A). Runs the rounds named, or all, and says what was seen.
 Ends with `END: n points, m not as expected`, or with BROKEN when the trial itself fell over."""
-import json, os, re, statistics, sys, time, traceback
+import json, os, re, shutil, statistics, subprocess, sys, time, traceback
 
 sys.path.insert(0, os.path.dirname(os.path.realpath(__file__)))
-from world import ALT, CLIENT_PANEL, CONTROL, FORMATTED, PASSWORD, PREEDIT, SHIFT, SURROUNDING, Broken, GLib, World
+from world import ALT, CLIENT_PANEL, CONTROL, FORMATTED, PASSWORD, PREEDIT, SHIFT, SURROUNDING, ROOT, Broken, GLib, World
 
 FILES = os.environ["TRIAL_FILES"]
 OFF = ["classicui", "virtualkeyboard", "notificationitem", "notifications", "cloudpinyin", "clipboard", "quickphrase",
@@ -116,7 +116,7 @@ def own_interface():
                  ("org.kde.kimpanel.inputmethod", "everyone")}
         other = sorted({(i, w, m) for (_k, w, i, m) in sent if (i, w) not in known and w != "the client"})
         point(other == [], "it speaks to nobody but the bus, the panel and the field", other)
-        print("   add-ons left on:", sorted(a[0] for a in world.controller("GetAddons")[0] if a[5]))
+        print("   add-ons loaded:", sorted(re.findall(r"Loaded addon (\S+)", open(f"{world.dir}/engine.log").read())))
         open(f"{FILES}/engine-ours.log", "w").write(open(f"{world.dir}/engine.log").read())
         print("   its own log:")
         for row in open(f"{world.dir}/engine.log"):
@@ -347,7 +347,92 @@ def figures():
             world.stop()
 
 
-ROUNDS = {f.__name__: f for f in (own_interface, korean, pinyin, zhuyin, figures)}
+def wayland():
+    """The way in the product would have: the compositor's own protocols, and no other front end."""
+    head("9. A real app under a real compositor, the keys taken and given back over its own protocols")
+    base = f"{os.environ['TRIAL_WORK']}/sway"
+    shutil.rmtree(base, ignore_errors=True)
+    os.makedirs(f"{base}/run", mode=0o700)
+    with open(f"{base}/conf", "w") as f:
+        f.write("output HEADLESS-1 resolution 1280x800 scale 1 bg #3b4252 solid_color\ndefault_border none\nxwayland disable\n")
+    env = {k: v for k, v in os.environ.items() if k in ("PATH", "LANG", "HOME")}
+    env.update(XDG_RUNTIME_DIR=f"{base}/run", WLR_BACKENDS="headless", WLR_LIBINPUT_NO_DEVICES="1", WLR_RENDERER="pixman", LANG="C.UTF-8")
+    others = []
+
+    def begin(args, log, **more):
+        p = subprocess.Popen(args, env={**env, **more}, stdin=subprocess.DEVNULL, stdout=open(f"{base}/{log}", "w"), stderr=subprocess.STDOUT)
+        others.append(p)
+        return p
+    front = [a for a in OFF if a not in ("wayland", "waylandim")] + ["dbusfrontend"]
+    try:
+        begin(["sway", "-c", f"{base}/conf"], "sway.log")
+        for _ in range(100):
+            found = [n for n in os.listdir(f"{base}/run") if re.fullmatch(r"wayland-\d+", n)]
+            if found:
+                break
+            time.sleep(0.1)
+        else:
+            raise Broken("sway made no socket: " + open(f"{base}/sway.log").read()[-600:])
+        display = f"{base}/run/{found[0]}"
+        begin(["wtype", "-s", "2000000"], "held.log", WAYLAND_DISPLAY=display)
+        time.sleep(0.5)
+
+        def round_of(name, methods, off, panel, keys, stay=0.5):
+            world = World(name, methods, off, {"config": QUIET}, panel=panel, env={"WAYLAND_DISPLAY": display, "WAYLAND_DEBUG": "client", "GTK_IM_MODULE": "fcitx"})
+            out = f"{base}/{name}.typed"
+            app = begin([f"{ROOT}/usr/bin/foot", "--", "sh", "-c", f"stty raw -echo; echo ready >&2; exec cat >{out}"], f"{name}.foot", WAYLAND_DISPLAY=display, LD_LIBRARY_PATH=f"{ROOT}/usr/lib64")
+            try:
+                for _ in range(100):
+                    if os.path.exists(out):
+                        break
+                    world.pump(0.1)
+                else:
+                    raise Broken("foot never started: " + open(f"{base}/{name}.foot").read()[-600:])
+                world.pump(1.5)
+                typing = begin(["wtype"] + keys + ["-s", "1500"], f"{name}.wtype", WAYLAND_DISPLAY=display)
+                world.pump_until(lambda: typing.poll() is not None, 60, "end of the typing")
+                world.pump(stay)
+                log = open(f"{world.dir}/engine.log", errors="replace").read()
+                count = lambda word: len(re.findall(word, log))
+                result = {"text": open(out, encoding="utf-8", errors="replace").read(), "surfaces": count(r"-> wl_compositor\S*\.create_surface"),
+                          "popups": count(r"get_input_popup_surface"), "activated": count(r"zwp_input_method_v2\S*\.activate\("), "grabs": count(r"grab_keyboard"),
+                          "given back": count(r"-> zwp_virtual_keyboard_v1\S*\.key\("), "commits": count(r"-> zwp_input_method_v2\S*\.commit_string\("), "notices": len(world.notes)}
+                print(f"   {name}: {result}; sway says of it: {[r[-160:] for r in open(f'{base}/sway.log').read().splitlines()[-2:]]}")
+                rows = [v[1] for _, m, v in world.line if m == "SetLookupTable" and v[1]]
+                rect = [(m, v) for _, m, v in world.line if m.startswith(("SetSpot", "SetRelative", "UpdateSpot"))]
+                print(f"      interface in use: {world.controller('CurrentUI')[0] or 'none'}; lists sent to the panel {len(rows)}; places sent {rect[-2:]}; notices {[n[4][:90] for n in world.notes]}; tray {len(world.tray)}")
+                print(f"      loaded: {sorted(re.findall(r'Loaded addon (\S+)', log))}; memory {({k: round(v, 1) for k, v in world.memory().items()})} MB")
+                print(f"      it asked the compositor for: {sorted(set(re.findall(r'-> wl_registry\S*[.]bind[(]\d+, .(\w+)', log)))}")
+                keep(world)
+                return result, rows
+            finally:
+                world.stop()
+                app.terminate()
+                app.wait()
+        switch = ["-s", "300", "-M", "ctrl", "-k", "space", "-m", "ctrl", "-s", "700"]
+        plain, _ = round_of("w-plain", ["keyboard-us"], front, True, ["-s", "300", "-d", "40", "hello there"])
+        point(plain["text"] == "hello there" and plain["grabs"] > 0, "letters pass through it unchanged", plain["text"])
+        ko, _ = round_of("w-korean", ["keyboard-us", "hangul"], front, True, switch + ["-d", "40", "gksrmf dkssud "])
+        point(ko["text"] == "한글 안녕 ", "Korean in an app, each space after its word", ko["text"])
+        zh, rows = round_of("w-pinyin", ["keyboard-us", "pinyin"], front, True, switch + ["-d", "40", "nihao", "-s", "300", "1", "-s", "200", "xiexie", "-s", "300", " "])
+        point(zh["text"] == "你好谢谢", "Chinese in an app", zh["text"])
+        point(bool(rows), "its lists come to the panel", len(rows))
+        for r, name in ((ko, "Korean"), (zh, "Chinese")):
+            point(r["surfaces"] == 0 and r["popups"] == 0, f"{name}: it makes no surface of its own", (r["surfaces"], r["popups"]))
+        nobody, _ = round_of("w-nobody", ["keyboard-us", "pinyin"], front, False, switch + ["-d", "40", "nihao", "-s", "300", " "], 11)
+        point(nobody["text"] == "你好" and nobody["surfaces"] == 0, "with no panel there it still types and draws nothing", (nobody["text"], nobody["surfaces"]))
+        point(nobody["notices"] == 0, "and gives no advice about the desktop ten seconds in", nobody["notices"])
+        own, _ = round_of("w-own", ["keyboard-us", "pinyin"], [a for a in front if a not in ("classicui", "notifications")], False, switch + ["-d", "40", "nihao", "-s", "300", " "], 11)
+        point(own["surfaces"] > 0 and own["text"] == "你好", "the same count with its own interface on is not nought", (own["surfaces"], own["popups"]))
+        point(own["notices"] > 0, "and with its notifications on the advice comes", own["notices"])
+    finally:
+        for p in reversed(others):
+            if p.poll() is None:
+                p.terminate()
+                p.wait()
+
+
+ROUNDS = {f.__name__: f for f in (own_interface, korean, pinyin, zhuyin, figures, wayland)}
 broken = 0
 for name in sys.argv[1:] or ROUNDS:
     try:
