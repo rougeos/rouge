@@ -12,23 +12,26 @@ disks (D189, task T214).
                                                its digest kept
   os/tools/dev-publish index REF SHA           the index REF:SHA of REF:SHA-x86_64
                                                and REF:SHA-aarch64; prints its digest
-  os/tools/dev-publish sign REF SHA KEY PASSPHRASE X86_64 AARCH64
+  os/tools/dev-publish sign REF SHA KEY CERTIFICATE X86_64 AARCH64
                                                sign the index REF:SHA and each of
-                                               its images with the sigstore private
-                                               key in the file KEY, only when those
-                                               images are these two digests (the
-                                               ones this run built; task T1546)
-  os/tools/dev-publish sign REF TAG KEY PASSPHRASE DIGEST
+                                               its images with the private key in
+                                               the file KEY (PEM), whose
+                                               CERTIFICATE a root issued, only
+                                               when those images are these two
+                                               digests (the ones this run built;
+                                               tasks T1546, T2294)
+  os/tools/dev-publish sign REF TAG KEY CERTIFICATE DIGEST
                                                the same for one image of a
                                                hardware variant, REF:TAG, only
                                                when it is this digest
-  os/tools/dev-publish verify REF INDEX [--keys DIR]
+  os/tools/dev-publish verify REF INDEX [--roots FILE]
                                                read back what REF holds at INDEX,
                                                the index and each image (or the
                                                one image a digest is), with the
-                                               policy inside each image (needs
-                                               root and podman); DIR: public keys
-                                               that stand in for the image's own
+                                               policy inside each image, by its
+                                               own skopeo (needs root and podman);
+                                               FILE: roots that stand in for the
+                                               image's own
   os/tools/dev-publish release SHA INDEX DIR VERSION
                                                replace the rolling Release rouge-dev
                                                with the files in DIR, move its git
@@ -296,43 +299,58 @@ def turns_on(text, ref):
     return re.search(rf"^  {re.escape(ref)}:\n    use-sigstore-attachments: true$", text, re.M) is not None
 
 
-def localized_policies(policy, ref, keys):
-    """An image's policy made into those of a read-back: what it asks of
-    PUBLISHED, asked of REF (the same name on main), with the key files at
-    hand (KEYS: {file name in the policy: path}), and nothing else accepted.
-    One policy for each key, and a signature has to satisfy one of them: the
-    image lists its keys under `keyPaths`, which the runner's skopeo (1.13)
-    does not know. A Fault when it asks no signature of PUBLISHED, or anything
-    that this does not carry over."""
+def localized_policy(policy, ref):
+    """An image's policy made into that of a read-back: what it asks of
+    PUBLISHED, asked of REF (the same name on main), and nothing else
+    accepted. A Fault when it does not ask of PUBLISHED a certificate that the
+    image's roots issued."""
     entries = ((policy.get("transports") or {}).get("docker") or {}).get(PUBLISHED) or []
-    if len(entries) != 1 or entries[0].get("type") != "sigstoreSigned" or not entries[0].get("keyPaths") \
-            or set(entries[0]) - {"type", "keyPaths", "signedIdentity"}:
-        raise Fault(f"the image's policy does not ask for one of a list of keys for {PUBLISHED}")
-    made = []
-    for p in entries[0]["keyPaths"]:
-        name = os.path.basename(p)
-        if name not in keys:
-            raise Fault(f"the image's policy names a key it does not hold: {p}")
-        asked = {k: v for k, v in entries[0].items() if k != "keyPaths"}
-        asked["keyPath"] = keys[name]
-        made.append({"default": [{"type": "reject"}], "transports": {"docker": {ref: [asked]}}})
-    return made
+    if len(entries) != 1 or entries[0].get("type") != "sigstoreSigned" or "pki" not in entries[0] \
+            or set(entries[0]) - {"type", "pki", "signedIdentity"} or set(entries[0]["pki"]) != {"caRootsPath", "subjectEmail"}:
+        raise Fault(f"the image's policy does not ask a certificate of our roots for {PUBLISHED}")
+    return {"default": [{"type": "reject"}], "transports": {"docker": {ref: [entries[0]]}}}
 
 
-def taken(policies, conf, path, args, what):
-    """skopeo copy ARGS under the first of POLICIES (files at PATH) that takes
-    it; the first one's words when none does."""
-    said = []
-    for policy in policies:
-        with open(path, "w") as f:
-            json.dump(policy, f)
-        try:
-            done("skopeo", "--policy", path, "--registries.d", conf, "copy", "-q", "--retry-times", "3",
-                 *args, what=what)
-            return
-        except Fault as e:
-            said.append(e)
-    raise said[0]
+# The two annotations of a signature that a computer reads (containers/image,
+# signature/internal and its `pki` requirement).
+SIGNATURE = "dev.cosignproject.cosign/signature"
+CERTIFICATE = "dev.sigstore.cosign/certificate"
+
+
+def signs(key, signature, payload, work):
+    """Whether SIGNATURE (bytes) is one of the public KEY's (a PEM file) over
+    PAYLOAD."""
+    path = os.path.join(work, "signature")
+    with open(path, "wb") as f:
+        f.write(signature)
+    return subprocess.run(["openssl", "dgst", "-sha256", "-verify", key, "-signature", path],
+                          input=payload, capture_output=True).returncode == 0
+
+
+def certify(ref, digest, once, key, certificate, work):
+    """The signature skopeo made of DIGEST with the run's own key (ONCE, its
+    public half) is replaced by KEY's, and KEY's CERTIFICATE goes beside it: a
+    computer asks for a certificate that a root of ours issued (spec 21 section
+    8), which skopeo cannot attach."""
+    name = digest.replace(":", "-") + ".sig"
+    reg = Registry(ref)
+    manifest = after_write(lambda: reg.manifest(name))[1]
+    ours = []
+    for layer in manifest["layers"]:
+        payload = reg.blob(layer["digest"])
+        if signs(once, base64.b64decode(layer["annotations"].get(SIGNATURE, "")), payload, work):
+            ours.append((layer, payload))
+    if len(ours) != 1:
+        raise Fault(f"{ref}:{name} holds {len(ours)} signatures of this run's key, not one")
+    layer, payload = ours[0]
+    r = subprocess.run(["openssl", "dgst", "-sha256", "-sign", key], input=payload, capture_output=True)
+    if r.returncode:
+        raise Fault(f"signing {ref}@{digest}: {r.stderr.decode()[-300:]}")
+    layer["annotations"][SIGNATURE] = base64.b64encode(r.stdout).decode()
+    layer["annotations"][CERTIFICATE] = certificate
+    body = json.dumps(manifest, separators=(",", ":")).encode()
+    Registry(ref).call("PUT", f"manifests/{name}", body=body, ctype=OCI_MANIFEST, push=True)
+    read_back(lambda: reg.manifest(name)[0], body, f"{ref}:{name}")
 
 
 def done(*cmd, what):
@@ -357,7 +375,7 @@ def only_this(got, doc, digest, ref):
         raise Fault(f"{ref} is {'an index' if 'manifests' in doc else got}, and this run built {digest}: nothing is signed")
 
 
-def sign(ref, commit, key, passphrase, digests):
+def sign(ref, commit, key, certificate, digests):
     if not may_publish(ref, os.environ.get("GITHUB_REF", "")):
         raise Fault(f"not a run of main: {ref} is not signed")
     body, doc = Registry(ref).manifest(commit)
@@ -366,8 +384,20 @@ def sign(ref, commit, key, passphrase, digests):
         only_this(before, doc, digests[0], f"{ref}:{commit}")
     else:
         only_these(doc, digests, f"{ref}:{commit}")
+    with open(certificate) as f:
+        issued = f.read()
+    of_key = subprocess.run(["openssl", "pkey", "-in", key, "-pubout"], capture_output=True, text=True).stdout
+    of_cert = subprocess.run(["openssl", "x509", "-in", certificate, "-noout", "-pubkey"], capture_output=True, text=True).stdout
+    if not of_key or of_key != of_cert:
+        raise Fault(f"the key is not the one {certificate} names: nothing is signed")
     host = ref.split("/", 1)[0]
-    with tempfile.TemporaryDirectory() as d:
+    with tempfile.TemporaryDirectory() as d, tempfile.TemporaryDirectory() as once:
+        # skopeo writes the signatures, with a key made now and dropped at the
+        # end; `certify` then puts ours in its place.
+        with open(os.path.join(once, "passphrase"), "w"):
+            pass
+        done("skopeo", "generate-sigstore-key", "--output-prefix", os.path.join(once, "key"), "--passphrase-file",
+             os.path.join(once, "passphrase"), what="a key for this run")
         with open(os.path.join(d, "sign.yaml"), "w") as f:
             f.write(attachments(ref))
         tls = ["--src-tls-verify=false", "--dest-tls-verify=false"] if local(ref) else []
@@ -378,11 +408,14 @@ def sign(ref, commit, key, passphrase, digests):
             # holds meanwhile, only this is signed. Nothing is uploaded but the
             # signatures.
             done("skopeo", "--registries.d", d, "copy", "-q", "--retry-times", "3", "--all", "--preserve-digests",
-                 *tls, "--sign-by-sigstore-private-key", key, "--sign-passphrase-file", passphrase,
+                 *tls, "--sign-by-sigstore-private-key", os.path.join(once, "key.private"), "--sign-passphrase-file",
+                 os.path.join(once, "passphrase"),
                  f"docker://{ref}@{before}", f"docker://{ref}:{commit}", what=f"signing {ref}:{commit}")
         finally:
             if not local(ref):
                 subprocess.run(["skopeo", "logout", host], capture_output=True)
+        for one in [before] + [m["digest"] for m in doc.get("manifests", [])]:
+            certify(ref, one, os.path.join(once, "key.pub"), key, issued, d)
     after = read_back(lambda: Registry(ref).manifest(commit)[0], Registry(ref).manifest(before)[0], f"{ref}:{commit}")
     print(f"signed {ref}:{commit} @ {after}" + ("" if len(digests) == 1 else ", the index and its images"))
 
@@ -407,11 +440,11 @@ def signed_for(payload, ref, digest):
     return said["image"]["docker-manifest-digest"] == digest and name == ref
 
 
-def index_signed(ref, digest, keys, folder):
-    """Raises unless the registry holds a signature of the index DIGEST by one
-    of the public KEYS. skopeo cannot be asked: once the images are signed it
-    takes a tag of the index for their signatures, and `copy --multi-arch
-    index-only` asks the policy nothing."""
+def index_signed(ref, digest, roots, email, folder):
+    """Raises unless the registry holds a signature of the index DIGEST by a
+    key whose certificate ROOTS issued with EMAIL. skopeo cannot be asked: once
+    the images are signed it takes a tag of the index for their signatures, and
+    `copy --multi-arch index-only` asks the policy nothing."""
     tls = ["--src-tls-verify=false"] if local(ref) else []
     out = os.path.join(folder, "index-signature")
     done("skopeo", "--insecure-policy", "copy", "-q", "--retry-times", "3", *tls,
@@ -420,23 +453,30 @@ def index_signed(ref, digest, keys, folder):
     with open(os.path.join(out, "manifest.json")) as f:
         layers = json.load(f)["layers"]
     for layer in layers:
-        payload = os.path.join(out, layer["digest"].split(":", 1)[1])
-        signature = os.path.join(out, "signature")
-        with open(signature, "wb") as f:
-            f.write(base64.b64decode(layer["annotations"]["dev.cosignproject.cosign/signature"]))
-        for key in keys:
-            r = subprocess.run(["openssl", "dgst", "-sha256", "-verify", key, "-signature", signature, payload],
-                               capture_output=True)
-            with open(payload, "rb") as f:
-                if r.returncode == 0 and signed_for(f.read(), ref, digest):
-                    return
-    raise Fault(f"{ref}@{digest} (the index) has no signature by these keys")
+        with open(os.path.join(out, layer["digest"].split(":", 1)[1]), "rb") as f:
+            payload = f.read()
+        notes = layer.get("annotations", {})
+        certificate = os.path.join(folder, "certificate.pem")
+        with open(certificate, "w") as f:
+            f.write(notes.get(CERTIFICATE, ""))
+        issued = subprocess.run(["openssl", "verify", "-purpose", "any", "-CAfile", roots, certificate], capture_output=True)
+        names = subprocess.run(["openssl", "x509", "-in", certificate, "-noout", "-email"], capture_output=True, text=True)
+        public = os.path.join(folder, "certificate.pub")
+        with open(public, "w") as f:
+            f.write(subprocess.run(["openssl", "x509", "-in", certificate, "-noout", "-pubkey"],
+                                   capture_output=True, text=True).stdout)
+        if issued.returncode == 0 and email in names.stdout.split() \
+                and signs(public, base64.b64decode(notes.get(SIGNATURE, "")), payload, folder) \
+                and signed_for(payload, ref, digest):
+            return
+    raise Fault(f"{ref}@{digest} (the index) has no signature by a key of our roots")
 
 
 def verify(ref, digest, stand_in=None):
     """The index at DIGEST and each of its images (or the one image DIGEST is,
     a hardware variant's), taken only as a computer with that image would take
-    them."""
+    them: by the skopeo and the policy inside the image. STAND_IN: a roots.pem
+    of a rehearsal's own, in place of the image's."""
     reg = Registry(ref)
     top = reg.manifest(digest)[1]
     one_image = "manifests" not in top
@@ -444,13 +484,8 @@ def verify(ref, digest, stand_in=None):
     if not one_image and len(children) != len(ARCHES):
         raise Fault(f"{ref}@{digest} is not an index of {len(ARCHES)} images")
     tls = ["--src-tls-verify=false"] if local(ref) else []
-    read, checked = "localhost/dev-verify:read", "localhost/dev-verify:checked"
+    read = "localhost/dev-verify:read"
     with tempfile.TemporaryDirectory() as d:
-        conf = os.path.join(d, "registries.d")
-        os.mkdir(conf)
-        with open(os.path.join(conf, "verify.yaml"), "w") as f:
-            f.write(attachments(ref))
-        policy = os.path.join(d, "policy.json")
         for n, child in enumerate(children):
             out = os.path.join(d, str(n))
             os.mkdir(out)
@@ -463,21 +498,25 @@ def verify(ref, digest, stand_in=None):
                         texts.append(f.read())
                 if not any(turns_on(t, PUBLISHED) for t in texts):
                     raise Fault(f"the image does not fetch signatures for {PUBLISHED}")
-                keys = stand_in or os.path.join(out, "keys")
                 with open(os.path.join(out, "policy.json")) as f:
-                    asked = json.load(f)
-                if stand_in:
-                    for e in asked["transports"]["docker"].get(PUBLISHED, []):
-                        e["keyPaths"] = sorted(n for n in os.listdir(stand_in) if n.endswith(".pub"))
-                made = localized_policies(asked, ref, {n: os.path.join(keys, n) for n in os.listdir(keys)})
-                taken(made, conf, policy, ["--preserve-digests", *tls, f"docker://{ref}@{child}",
-                                           f"containers-storage:{checked}"], f"{ref}@{child} is refused")
+                    made = localized_policy(json.load(f), ref)
+                pki = made["transports"]["docker"][ref][0]["pki"]
+                roots = stand_in or os.path.join(out, "keys", os.path.basename(pki["caRootsPath"]))
+                with open(os.path.join(out, "verify-policy.json"), "w") as f:
+                    json.dump(made, f)
+                with open(os.path.join(out, "registries.d", "verify.yaml"), "w") as f:
+                    f.write(attachments(ref))
+                done("podman", "run", "--rm", "--network=host", "-v", f"{out}:{out}",
+                     "-v", f"{os.path.abspath(roots)}:{pki['caRootsPath']}:ro", "--entrypoint", "/usr/bin/skopeo", read,
+                     "--policy", os.path.join(out, "verify-policy.json"), "--registries.d",
+                     os.path.join(out, "registries.d"), "copy", "-q", "--retry-times", "3", *tls,
+                     f"docker://{ref}@{child}", f"dir:{out}/taken", what=f"{ref}@{child} is refused")
                 print(f"{ref}@{child}: taken with the image's policy")
                 if n == 0 and not one_image:
-                    index_signed(ref, digest, [m["transports"]["docker"][ref][0]["keyPath"] for m in made], out)
-                    print(f"{ref}@{digest}: the index is signed with one of the image's keys")
+                    index_signed(ref, digest, roots, pki["subjectEmail"], out)
+                    print(f"{ref}@{digest}: the index is signed with a key of the image's roots")
             finally:
-                subprocess.run(["podman", "rmi", "-f", read, checked], capture_output=True)
+                subprocess.run(["podman", "rmi", "-f", read], capture_output=True)
 
 
 # -- the versions no computer may skip (task T1489) ------------------------------
@@ -1058,26 +1097,25 @@ def self_test():
         asked = json.load(f)
     with open(os.path.join(mine, "40-rouge-TEST-dev.yaml")) as f:
         conf = f.read()
-    keys = {n: f"/k/{n}" for n in os.listdir(mine) if n.endswith(".pub")}
-    made = localized_policies(asked, "localhost:5000/rouge-dev", keys)
+    made = localized_policy(asked, "localhost:5000/rouge-dev")
     check("read-back: nothing but the name read is accepted",
-          [(m["default"], list(m["transports"]["docker"])) for m in made],
-          [([{"type": "reject"}], ["localhost:5000/rouge-dev"])] * 2)
-    check("read-back: each of the image's two keys, from the files at hand",
-          [m["transports"]["docker"]["localhost:5000/rouge-dev"][0]["keyPath"] for m in made],
-          ["/k/TEST-dev-1.pub", "/k/TEST-dev-2.pub"])
+          (made["default"], list(made["transports"]["docker"])), ([{"type": "reject"}], ["localhost:5000/rouge-dev"]))
+    check("read-back: the image's requirement as it is",
+          made["transports"]["docker"]["localhost:5000/rouge-dev"], asked["transports"]["docker"][PUBLISHED])
     check("the image's registries.d fetches signatures for the published name", turns_on(conf, PUBLISHED), True)
     check("but not for another", turns_on(conf, "ghcr.io/rougeos/rouge-lab"), False)
 
-    def faults(policy, have=keys):
+    def faults(policy):
         try:
-            localized_policies(policy, "localhost:5000/rouge-dev", have)
+            localized_policy(policy, "localhost:5000/rouge-dev")
             return False
         except Fault:
             return True
     check("read-back: a policy that accepts anything is a fault",
           faults({"default": [{"type": "insecureAcceptAnything"}]}), True)
-    check("read-back: a key the image does not hold is a fault", faults(asked, {}), True)
+    listed = {"type": "sigstoreSigned", "keyPaths": ["/k.pub"]}
+    check("read-back: a policy of listed keys is a fault",
+          faults({"transports": {"docker": {PUBLISHED: [listed]}}}), True)
     said = json.dumps({"critical": {"identity": {"docker-reference": "localhost:5000/rouge-dev:abc"},
                                     "image": {"docker-manifest-digest": "sha256:aa"}}})
     check("index signature: about this digest under this name",
@@ -1320,7 +1358,7 @@ def main():
             check_variant_steps(a[1], a[2])
         elif len(a) == 3 and a[0] == "verify":
             verify(a[1], a[2])
-        elif len(a) == 5 and a[0] == "verify" and a[3] == "--keys":
+        elif len(a) == 5 and a[0] == "verify" and a[3] == "--roots":
             verify(a[1], a[2], os.path.abspath(a[4]))
         elif len(a) == 5 and a[0] == "release":
             release(a[1], a[2], a[3], a[4], apply)

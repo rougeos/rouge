@@ -1,0 +1,5 @@
+The certificates in this folder, and TEST-dev-roots.pem and TEST-dev-sign.crt
+in os/files/image-policy, are stand-ins made by `os/tools/dev-keys --rehearse`;
+their private keys were deleted. The owner's run of the script replaces them,
+and the commit that brings its public files removes this file. The lab job
+publishes nothing while it is here.

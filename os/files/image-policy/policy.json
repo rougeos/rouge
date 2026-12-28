@@ -5,7 +5,7 @@
       "ghcr.io/rougeos/rouge-dev": [
         {
           "type": "sigstoreSigned",
-          "keyPaths": ["/usr/lib/rouge/keys/TEST-dev-1.pub", "/usr/lib/rouge/keys/TEST-dev-2.pub"],
+          "pki": {"caRootsPath": "/usr/lib/rouge/keys/TEST-dev-roots.pem", "subjectEmail": "gen-1@rouge-dev.invalid"},
           "signedIdentity": {"type": "matchRepository"}
         }
       ]

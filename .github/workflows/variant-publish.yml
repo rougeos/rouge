@@ -152,15 +152,14 @@ jobs:
       if: env.PUBLISH != 'true'
       run: |
         set -o pipefail
-        k="$RUNNER_TEMP/dev-sign"; install -d -m 700 "$k/private" "$k/public"
-        : > "$k/private/passphrase"
-        skopeo generate-sigstore-key --output-prefix "$k/private/key" --passphrase-file "$k/private/passphrase" > /dev/null
-        cp "$k/private/key.pub" "$k/public/"
-        verify() { sudo -E os/tools/dev-publish verify localhost:5000/rouge-dev "$DIGEST" --keys "$k/public"; }
+        k="$RUNNER_TEMP/dev-sign"
+        os/tools/dev-keys --rehearse "$k" > /dev/null
+        verify() { sudo -E os/tools/dev-publish verify localhost:5000/rouge-dev "$DIGEST" --roots "$k/public/os/files/image-policy/TEST-dev-roots.pem"; }
         if verify > out/unsigned.txt 2>&1; then echo "an unsigned image was taken"; cat out/unsigned.txt; exit 1; fi
         grep -q 'A signature was required' out/unsigned.txt || { cat out/unsigned.txt; exit 1; }
-        os/tools/dev-publish sign localhost:5000/rouge-dev "$SHA-$VARIANT" "$k/private/key.private" "$k/private/passphrase" "$DIGEST" | tee out/sign.txt
-        rm -rf "$k/private"
+        os/tools/dev-publish sign localhost:5000/rouge-dev "$SHA-$VARIANT" "$k/github/dev-image-signing/DEV_SIGN_KEY" \
+          "$k/public/os/files/image-policy/TEST-dev-sign.crt" "$DIGEST" | tee out/sign.txt
+        rm -rf "$k"/github* "$k"/root-*
         verify | tee -a out/sign.txt
         os/tools/dev-publish variant-steps localhost:5000/rouge-dev "$VARIANT" | tee -a out/sign.txt
         for i in 1 2; do

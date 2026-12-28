@@ -60,9 +60,9 @@ Move to a release once one supports TPAP.
 
 Lab machines trust one long-lived set of TEST keys ([D133](../decisions/D133-lab-test-keys.md)). They sign test images only, and no product machine may trust them.
 
-- `lab/keys/` holds the public certificates: `db.crt` (enroll this one in a lab machine's firmware `db` list, next to the factory entries), `module.crt` and `module.der` (written into the kernel), the two "next" certificates that are trusted but never sign, and `guid`, the owner GUID for our firmware entries.
-- The private halves are the secrets `LAB_DB_KEY` and `LAB_MODULE_KEY` in the GitHub environment `lab-signing`, usable by jobs on `main` and `base/*`. A job writes them to `$RUNNER_TEMP` as `db.key` and `module.key` beside the certificates, calls `os/tools/seal-image`, and deletes them.
-- `lab/make-lab-keys` made them. Rerun it only to replace the keys, which means enrolling again on every lab machine.
+- `lab/keys/` holds the public certificates: `offline-1.crt` and `offline-2.crt` (the two roots; enroll both in a lab machine's firmware `db` list, next to the factory entries), `KEK.crt` (checks a withdrawal notice), `db.crt` (the generation that signs, issued by a root), `module.crt` and `module.der` (written into the kernel), `module-trust-next.der` (trusted, never signs), and `guid`, the owner GUID for our firmware entries.
+- The roots are locked files that only the owner holds ([os/docs/dev-keys.md](../os/docs/dev-keys.md); D440, T2294). The signing keys are the secrets `DEV_DB_KEY` and `DEV_MODULE_KEY` in the GitHub environment `lab-signing`, usable by jobs on `main` and `base/*`. A job writes them to `$RUNNER_TEMP` as `db.key` and `module.key` beside the certificates, calls `os/tools/seal-image`, and deletes them.
+- `os/tools/dev-keys` makes them. A new `db` key from the same roots needs no enrolling again; new roots do, on every lab machine.
 
 ## What was checked on 2026-12-14
 

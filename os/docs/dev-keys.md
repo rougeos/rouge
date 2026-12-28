@@ -1,0 +1,30 @@
+# The development image's keys: what the owner does
+
+Once, about 10 minutes, on your Mac, in Terminal with no agent in it.
+
+**Have ready**
+
+- Two places for the roots, outside any checkout: best two USB sticks (or one stick and another disk).
+- Two passphrases, one for each, of at least 16 characters (five or six words). Write each down and keep it apart from its stick. Nothing can recover one.
+- `gh` signed in as an owner of the repository (`gh auth status`).
+- Do steps 1 to 4 of the move on one day: until the old secrets are deleted, both sets of keys exist.
+
+**Run**, from a checkout of the repository:
+
+    os/tools/dev-keys new /Volumes/STICK-1/rouge /Volumes/STICK-2/rouge ~/rouge-dev-public
+
+**You are asked**, for root 1 and then root 2: `Passphrase for root N:`, `Again:`, and `Passphrase for root N once more, to check that the file opens:`. Nothing shows as you type. The script itself runs for under a minute.
+
+**You get**
+
+- On the sticks: `rouge-dev-root-1.locked` and `rouge-dev-root-2.locked`. Put them away, apart.
+- In GitHub: the secrets `DEV_DB_KEY`, `DEV_MODULE_KEY` and `DEV_SIGN_KEY`. The old ones stay until the test PC has moved.
+- In `~/rouge-dev-public`: the public certificates, at their places in the repository, with `lab/keys/fingerprints.txt`. Give that folder to the coordinator to commit.
+
+**If it says NOT FINISHED**, delete what it lists and run it again. Nothing from the stopped run is used.
+
+**Later, to replace the signing key** (it leaked, or an old release must not start again), with one stick:
+
+    os/tools/dev-keys next /Volumes/STICK-1/rouge PATH/TO/CHECKOUT
+
+It asks for that root's passphrase, sets the secrets `DEV_DB_KEY` and `DEV_SIGN_KEY` again, and writes the new certificates and the withdrawal notice into the checkout. The image's policy then needs `gen-N` with the new number, in the same commit.

@@ -2155,7 +2155,7 @@ jobs:
     - name: The TEST signing keys, TEST image only
       run: |
         set -o pipefail
-        sudo podman run --rm localhost/rouge-test:${{ matrix.arch }} sh -c 'ls /etc/containers/policy.json /etc/containers/registries.d/40-rouge-TEST-dev.yaml /usr/lib/rouge/keys/TEST-dev-1.pub /usr/lib/rouge/keys/TEST-dev-2.pub' | tee -a out/image-${{ matrix.arch }}.txt
+        sudo podman run --rm localhost/rouge-test:${{ matrix.arch }} sh -c 'ls /etc/containers/policy.json /etc/containers/registries.d/40-rouge-TEST-dev.yaml /usr/lib/rouge/keys/TEST-dev-roots.pem' | tee -a out/image-${{ matrix.arch }}.txt
         for v in $PRODUCTS; do
           if sudo podman run --rm localhost/$v:${{ matrix.arch }} sh -c 'ls -d /etc/containers/policy.json /etc/containers/registries.d/*TEST* /usr/lib/rouge/keys/TEST-* 2>/dev/null' | grep .; then
             echo "the product image $v holds the TEST image's signing policy or keys" >&2; exit 1
@@ -2397,25 +2397,21 @@ jobs:
         GH_TOKEN: ${{ github.token }}
         X86_64: ${{ needs.dev-x86_64.outputs.digest }}
         AARCH64: ${{ needs.dev-aarch64.outputs.digest }}
-        DEV_IMAGE_KEY: ${{ secrets.DEV_IMAGE_KEY }}
-        DEV_IMAGE_KEY_PASSPHRASE: ${{ secrets.DEV_IMAGE_KEY_PASSPHRASE }}
+        DEV_SIGN_KEY: ${{ secrets.DEV_SIGN_KEY }}
       run: |
         set -o pipefail
         d="$RUNNER_TEMP/dev-sign"; install -d -m 700 "$d"
-        if [ -z "$DEV_IMAGE_KEY" ] || [ -z "$DEV_IMAGE_KEY_PASSPHRASE" ]; then
-          echo "the dev-image-signing secrets are empty"; exit 1
-        fi
-        ( umask 077
-          printf '%s\n' "$DEV_IMAGE_KEY" > "$d/key"
-          printf '%s\n' "$DEV_IMAGE_KEY_PASSPHRASE" > "$d/passphrase" )
-        unset DEV_IMAGE_KEY DEV_IMAGE_KEY_PASSPHRASE
+        if [ -z "$DEV_SIGN_KEY" ]; then echo "the dev-image-signing secret DEV_SIGN_KEY is empty"; exit 1; fi
+        ( umask 077; printf '%s\n' "$DEV_SIGN_KEY" > "$d/key" )
+        unset DEV_SIGN_KEY
+        cert=os/files/image-policy/TEST-dev-sign.crt
         if [ "$GENERIC" = true ]; then
           os/tools/dev-publish index ghcr.io/rougeos/rouge-dev "$SHA" | tee index.txt
-          os/tools/dev-publish sign ghcr.io/rougeos/rouge-dev "$SHA" "$d/key" "$d/passphrase" "$X86_64" "$AARCH64"
+          os/tools/dev-publish sign ghcr.io/rougeos/rouge-dev "$SHA" "$d/key" "$cert" "$X86_64" "$AARCH64"
           echo "index=$(tail -1 index.txt | sed 's/.* @ \([^ ]*\) .*/\1/')" >> "$GITHUB_OUTPUT"
         fi
         if [ -n "$VARIANT_DIGEST" ]; then
-          os/tools/dev-publish sign ghcr.io/rougeos/rouge-dev "$SHA-$VARIANT" "$d/key" "$d/passphrase" "$VARIANT_DIGEST"
+          os/tools/dev-publish sign ghcr.io/rougeos/rouge-dev "$SHA-$VARIANT" "$d/key" "$cert" "$VARIANT_DIGEST"
         fi
     - name: Delete the private key
       if: always()
@@ -2522,23 +2518,28 @@ jobs:
           [ "$got" = "$a" ]
         done
         { echo '### Index'; echo '```'; cat out/index.txt; echo '```'; } >> out/summary.md
-    # Task T1546, as main's job dev-sign does it, with a key made here: refused
-    # before it is signed, taken after.
+    # Task T1546, as main's job dev-sign does it, with keys made here by the
+    # owner's script (os/tools/dev-keys, T2294): refused before it is signed,
+    # refused with a signature by a key no root of these issued, taken after.
     - name: Sign, read back and refuse (rehearsal)
       if: env.PUBLISH != 'true'
       run: |
         set -o pipefail
-        k="$RUNNER_TEMP/dev-sign"; install -d -m 700 "$k/private" "$k/public"
-        : > "$k/private/passphrase"
-        skopeo generate-sigstore-key --output-prefix "$k/private/key" --passphrase-file "$k/private/passphrase" > /dev/null
-        cp "$k/private/key.pub" "$k/public/"
-        verify() { sudo -E os/tools/dev-publish verify localhost:5000/rouge-dev "$INDEX" --keys "$k/public"; }
+        k="$RUNNER_TEMP/dev-sign"; other="$RUNNER_TEMP/dev-sign-other"
+        os/tools/dev-keys --rehearse "$k" > /dev/null
+        os/tools/dev-keys --rehearse "$other" > /dev/null
+        verify() { sudo -E os/tools/dev-publish verify localhost:5000/rouge-dev "$INDEX" --roots "$k/public/os/files/image-policy/TEST-dev-roots.pem"; }
+        sign() { os/tools/dev-publish sign localhost:5000/rouge-dev "$SHA" "$1/github/dev-image-signing/DEV_SIGN_KEY" \
+          "$1/public/os/files/image-policy/TEST-dev-sign.crt" "$(cat release/rouge-dev-x86_64.digest)" "$(cat release/rouge-dev-aarch64.digest)"; }
         if verify > out/unsigned.txt 2>&1; then echo "an unsigned image was taken"; cat out/unsigned.txt; exit 1; fi
         grep -q 'A signature was required' out/unsigned.txt || { cat out/unsigned.txt; exit 1; }
         { echo "before signing, refused:"; grep 'A signature was required' out/unsigned.txt | head -1; } | tee out/sign.txt
-        os/tools/dev-publish sign localhost:5000/rouge-dev "$SHA" "$k/private/key.private" "$k/private/passphrase" \
-          "$(cat release/rouge-dev-x86_64.digest)" "$(cat release/rouge-dev-aarch64.digest)" | tee -a out/sign.txt
-        rm -rf "$k/private"
+        sign "$other" | tee -a out/sign.txt
+        if verify > out/foreign.txt 2>&1; then echo "an image signed by a key no root issued was taken"; cat out/foreign.txt; exit 1; fi
+        grep -q 'signed by unknown authority' out/foreign.txt || { cat out/foreign.txt; exit 1; }
+        { echo "signed by a key no root issued, refused:"; grep 'signed by unknown authority' out/foreign.txt | head -1; } | tee -a out/sign.txt
+        sign "$k" | tee -a out/sign.txt
+        rm -rf "$other" "$k"/github* "$k"/root-*
         verify | tee -a out/sign.txt
         # And as the updater reads it, both architectures (task T2108).
         printf '[[registry]]\nlocation = "localhost:5000"\ninsecure = true\n' \

@@ -2439,8 +2439,9 @@ def t_install():
         # A policy that asks a signature of this registry's repository: ours
         # has none there, so the installer's own skopeo must refuse it (T1783).
         with open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "files", "image-policy",
-                               "TEST-dev-1.pub"), "rb") as f:
-            asks = {"type": "sigstoreSigned", "keyData": base64.b64encode(f.read()).decode(),
+                               "TEST-dev-roots.pem"), "rb") as f:
+            asks = {"type": "sigstoreSigned", "pki": {"caRootsData": base64.b64encode(f.read()).decode(),
+                                                      "subjectEmail": "gen-1@rouge-dev.invalid"},
                     "signedIdentity": {"type": "matchRepository"}}
         asked = base64.b64encode(json.dumps({"default": [{"type": "insecureAcceptAnything"}], "transports": {
             "docker": {f"{REGISTRY}/rouge-test": [asks]}}}).encode()).decode()

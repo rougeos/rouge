@@ -127,7 +127,7 @@ The physical test machine and its remote tools. [lab/README.md](../lab/README.md
 | `ssh.sh`, `inventory.sh` | A root shell on the machine; a record of what the image sees. |
 | `install-nvme.sh`, `update.sh` | Install onto the internal disk; update through the `rouge-lab` package, with a way back. |
 | `sleep-soak.sh`, `graphics-test.sh` | Sleep cycles ([22](../specs/22-sleep-and-power.md) section 11.7) and graphics on the real screen ([28](../specs/28-hardware-profiles.md) section 10.7). |
-| `make-lab-keys`, `keys/` | The lab's long-lived TEST keys (D133): public halves only in git. |
+| `keys/` | The public certificates of the TEST keys that seal the lab's and the published x86_64 image (D133, D440; `os/tools/dev-keys`): no private key is in git. |
 
 ### OS workflows (`.github/workflows/`)
 

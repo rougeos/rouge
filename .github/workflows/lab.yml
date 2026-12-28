@@ -51,6 +51,10 @@ jobs:
       digest: ${{ steps.publish.outputs.digest }}
     steps:
     - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+    # The public files in lab/keys and the image's policy are stand-ins until
+    # the owner has run os/tools/dev-keys (T2294): nothing is published so.
+    - name: The owner's public keys, not stand-ins
+      run: '[ ! -e lab/keys/PLACEHOLDER ] || { echo "lab/keys/PLACEHOLDER is there: the owner has not run os/tools/dev-keys"; exit 1; }'
     - name: Prepare runner
       run: |
         CLEANUP=background MIN_FREE_GB=40 os/tools/ci-prepare
@@ -68,8 +72,8 @@ jobs:
         rm -rf in
     - name: Lab key directory
       env:
-        LAB_DB_KEY: ${{ secrets.LAB_DB_KEY }}
-        LAB_MODULE_KEY: ${{ secrets.LAB_MODULE_KEY }}
+        DEV_DB_KEY: ${{ secrets.DEV_DB_KEY }}
+        DEV_MODULE_KEY: ${{ secrets.DEV_MODULE_KEY }}
       run: os/tools/lab-keys "$RUNNER_TEMP/lab-keys" | tee out/lab-key-fingerprints.txt
     # Both scripts are a branch's rehearsal's too, with throwaway keys
     # (dev.yml, task T2108).
@@ -134,11 +138,14 @@ jobs:
         sha256sum out/lab.raw | sed 's| .*|  rouge-test-lab-x86_64.raw|' > "$d/rouge-test-lab-x86_64.raw.sha256"
         zstd -q -T0 -3 --rm out/lab.raw -o "$d/rouge-test-lab-x86_64.raw.zst"
         cp out/seal-lab/seal-summary.txt out/seal-lab/image.txt out/seal-lab/uki-cmdline.txt out/layout-lab.txt out/seal-determinism.txt out/lab-key-fingerprints.txt "$d/"
-        # The certificate a lab machine appends to its firmware db, as PEM,
-        # DER and an EFI signature list with the lab's owner GUID. Public only.
-        cp lab/keys/db.crt "$c/"
-        openssl x509 -in lab/keys/db.crt -outform DER -out "$c/db.cer"
-        cert-to-efi-sig-list -g "$(cat lab/keys/guid)" lab/keys/db.crt "$c/db.esl"
+        # The certificates a lab machine appends to its firmware db, the two
+        # roots, each as PEM, DER and an EFI signature list with the lab's
+        # owner GUID. Public only.
+        for r in offline-1 offline-2; do
+          cp "lab/keys/$r.crt" "$c/"
+          openssl x509 -in "lab/keys/$r.crt" -outform DER -out "$c/$r.cer"
+          cert-to-efi-sig-list -g "$(cat lab/keys/guid)" "lab/keys/$r.crt" "$c/$r.esl"
+        done
         if grep -rl 'PRIVATE KEY' lab-out/keys out/*.txt; then echo "private key material found"; exit 1; fi
         ls -la "$d" "$c"
     - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

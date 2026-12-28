@@ -1,50 +1,56 @@
 #!/bin/bash
-# The key directory the lab's image is sealed with (lab.yml; D133), and the
-# one a branch rehearses that seal with (dev.yml, task T2108).
+# The key directory the lab's image is sealed with (lab.yml; D133, D440,
+# T2294), and the one a branch rehearses that seal with (dev.yml, task T2108).
 #
 #   os/tools/lab-keys DIR              the lab's: the public files of lab/keys,
-#                                      and the private keys from LAB_DB_KEY and
-#                                      LAB_MODULE_KEY, each checked against its
+#                                      and the private keys from DEV_DB_KEY and
+#                                      DEV_MODULE_KEY, each checked against its
 #                                      certificate
-#   os/tools/lab-keys DIR --throwaway  the same files, with a new pair in place
-#                                      of each of the two the lab holds private
-#                                      keys of, each certificate under the
-#                                      lab's own subject: what reads a subject
-#                                      reads here what it reads on main
+#   os/tools/lab-keys DIR --throwaway  the same files of a rehearsal of the
+#                                      owner's script (os/tools/dev-keys), with
+#                                      its throwaway keys
+#
+# The files (the names of os/tools/test-keys): offline-1.crt and offline-2.crt,
+# the two roots a lab machine's firmware db holds; KEK.crt; db.crt and db.key,
+# the generation that signs; module.crt, module.der, module.key and
+# module-trust-next.der; guid.
 #
 # DIR is temporary storage of the job; the caller deletes it. Nothing secret
-# is printed: a line with a fingerprint for each of the two certificates.
+# is printed: a line with a fingerprint for each certificate that has a key.
 set -euo pipefail
 [ $# = 1 ] || { [ $# = 2 ] && [ "$2" = --throwaway ]; } || { echo "usage: os/tools/lab-keys DIR [--throwaway]" >&2; exit 2; }
 dir="$1"
-public="$(dirname "$(realpath "$0")")/../../lab/keys"
-if [ $# = 1 ] && { [ -z "${LAB_DB_KEY:-}" ] || [ -z "${LAB_MODULE_KEY:-}" ]; }; then
-  echo "lab-keys: LAB_DB_KEY or LAB_MODULE_KEY is empty (a called workflow gets them only when the caller passes secrets: inherit)" >&2
+here="$(dirname "$(realpath "$0")")"
+public="${here}/../../lab/keys"
+if [ $# = 1 ] && { [ -z "${DEV_DB_KEY:-}" ] || [ -z "${DEV_MODULE_KEY:-}" ]; }; then
+  echo "lab-keys: DEV_DB_KEY or DEV_MODULE_KEY is empty (a called workflow gets them only when the caller passes secrets: inherit)" >&2
   exit 1
 fi
 install -d -m 700 "${dir}"
-cp "${public}"/db.crt "${public}"/db-trust-next.crt "${public}"/module.crt "${public}"/module.der \
-  "${public}"/module-trust-next.der "${public}"/guid "${dir}/"
-if [ $# = 1 ]; then
-  ( umask 077
-    printf '%s\n' "${LAB_DB_KEY}" > "${dir}/db.key"
-    printf '%s\n' "${LAB_MODULE_KEY}" > "${dir}/module.key" )
-else
-  subject() { openssl x509 -in "${public}/$1.crt" -noout -subject -nameopt compat | sed 's/^subject=//'; }
-  ( umask 077
-    openssl req -new -x509 -newkey rsa:2048 -nodes -sha256 -days 30 -batch -subj "$(subject db)" \
-      -keyout "${dir}/db.key" -out "${dir}/db.crt" 2>/dev/null
-    openssl req -new -x509 -newkey rsa:4096 -nodes -sha512 -days 30 -batch -subj "$(subject module)" \
-      -addext "keyUsage=digitalSignature" -addext "extendedKeyUsage=codeSigning" \
-      -keyout "${dir}/module.key" -out "${dir}/module.crt" 2>/dev/null )
-  openssl x509 -in "${dir}/module.crt" -outform DER -out "${dir}/module.der"
-  chmod 644 "${dir}/db.crt" "${dir}/module.crt" "${dir}/module.der"
+if [ $# = 2 ]; then
+  rehearsal="${dir}.rehearsal"
+  "${here}/dev-keys" --rehearse "${rehearsal}" > /dev/null
+  public="${rehearsal}/public-generation-1/lab/keys"
 fi
+cp "${public}"/offline-1.crt "${public}"/offline-2.crt "${public}"/KEK.crt "${public}"/db.crt \
+  "${public}"/module.crt "${public}"/module.der "${public}"/module-trust-next.der "${public}"/guid "${dir}/"
+( umask 077
+  if [ $# = 1 ]; then
+    printf '%s\n' "${DEV_DB_KEY}" > "${dir}/db.key"
+    printf '%s\n' "${DEV_MODULE_KEY}" > "${dir}/module.key"
+  else
+    cp "${rehearsal}/github-generation-1/lab-signing/DEV_DB_KEY" "${dir}/db.key"
+    cp "${rehearsal}/github-generation-1/lab-signing/DEV_MODULE_KEY" "${dir}/module.key"
+  fi )
+[ $# = 1 ] || rm -rf "${rehearsal}"
 # Each private key must match its certificate (compared by the hash of the
-# public key).
+# public key), and a root must have issued the one that signs.
 for n in db module; do
   a=$(openssl x509 -in "${dir}/$n.crt" -noout -pubkey | sha256sum | cut -d' ' -f1)
   b=$(openssl pkey -in "${dir}/$n.key" -pubout 2>/dev/null | sha256sum | cut -d' ' -f1)
   [ "$a" = "$b" ] || { echo "lab-keys: the $n key does not match its certificate (lab/keys/$n.crt)" >&2; exit 1; }
   echo "$n: key matches $(openssl x509 -in "${dir}/$n.crt" -noout -subject -nameopt compat | sed 's/^subject=//') ($(openssl x509 -in "${dir}/$n.crt" -noout -fingerprint -sha256 | cut -d= -f2))"
 done
+openssl verify -CAfile <(cat "${dir}/offline-1.crt" "${dir}/offline-2.crt") "${dir}/db.crt" > /dev/null \
+  || { echo "lab-keys: neither root issued db.crt" >&2; exit 1; }
+echo "db: issued by one of the two roots"
