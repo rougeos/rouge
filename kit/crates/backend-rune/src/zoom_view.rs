@@ -212,7 +212,7 @@ fn elements() -> MutexGuard<'static, HashMap<(bool, NodeId), Element>> {
 /// How much of a way is left after `gone`: the spring's (`ZOOM_SPRING`, critically damped), and
 /// none once that is under half a thousandth.
 fn left(gone: Duration) -> f32 {
-    let turns = std::f32::consts::TAU / kit_core::theme::ZOOM_SPRING.0 as f32 * gone.as_secs_f32();
+    let turns = std::f32::consts::TAU / kit_core::theme::ZOOM_SPRING.0 * gone.as_secs_f32();
     let left = (1.0 + turns) * (-turns).exp();
     if left < 5e-4 { 0.0 } else { left }
 }
