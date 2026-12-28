@@ -713,7 +713,14 @@ def icons_are_there():
 def sums():
     """A sum typed in the panel (T143), its answer pasted in a window, and `native.copy` from a window
     pasted in a second one."""
-    d = Desktop(BUNDLE, prepare=lambda d: d.install("org.example.Orange", "100% Orange Juice"))
+    told = []
+
+    def prepare(d):
+        command, file = d.marks("orange")
+        d.install("org.example.Orange", "100% Orange Juice", command)
+        told.append(file)
+
+    d = Desktop(BUNDLE, prepare=prepare)
     other, third = None, None
     digits = dict(zip("123456789", range(2, 11))) | {"0": 11}
     # On the compositor's keys: "*" and "%" are Shift with 8 and 5.
@@ -793,9 +800,21 @@ def sums():
             for child in node.get("children") or []:
                 walk(child)
         walk(d.tree())
-        check("launcher.sum.an-app-the-text-finds-stays-first",
-              order == ["launcher-org.example.Orange", "launcher-answer"] and "selected" in states(order[0]) and "selected" not in states("launcher-answer"),
-              {"order": order, "answer": d.node("launcher-answer")})
+        is_first = order == ["launcher-org.example.Orange", "launcher-answer"] and "selected" in states(order[0]) and "selected" not in states("launcher-answer")
+        seen = {"order": order, "answer": d.node("launcher-answer")}
+        # What Return does, not only what is drawn selected: it starts the app.
+        d.key(ENTER)
+        ran = bool(wait_for(lambda: os.path.exists(told[0]), 10))
+        check("launcher.sum.an-app-the-text-finds-stays-first", is_first and ran and d.is_closed(), {**seen, "started": ran})
+
+        if d.now()["open"]:  # by a fault above: what follows has it away
+            d.chord()
+            d.is_closed()
+        d.is_ready()
+        d.chord()
+        wait_for(lambda: d.field() == "", 3, 0.02)
+        enter_text("100%")
+        wait_for(lambda: d.node("launcher-answer"), 5, 0.02)
         d.key(DOWN)
         chosen = wait_for(lambda: "selected" in states("launcher-answer"), 3, 0.02)
         d.key(ENTER)
