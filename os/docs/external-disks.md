@@ -19,7 +19,7 @@ Task T2034. How Files and the desktop see the disks that a person plugs in, open
 | Let go in time | when a volume goes to `closing`, close what is open in it at once; leave a write under way alone |
 | Say that an eject has ended and the disk can be taken out | when `ejected` has `done` for that attachment, with a higher number than before |
 | Say whether a disk can be taken out as it is, without an eject | `taking_out` of the disk: `safe`, `not_safe` or `not_known`. For no other reason, and never because all its volumes are closed |
-| Say who still uses a disk | `ejected` has `busy` with the volumes. Who holds them, the person's own programs can find out; this service does not say |
+| Say who still uses a disk | `ejected` has `busy` with the volumes, and `held_by` with the other people who hold them. Which program it is, a person's own programs can find out for that person; this service does not say |
 | Say that a disk was pulled out too early | `vanished`, unless `during_sleep` is true. Whether something may be missing on it says `was_writing` |
 
 **Show what the file says, never what a reply said.** The file comes before the reply, so after a lost reply it tells how things are.
@@ -77,6 +77,18 @@ A volume can be closed when nobody uses it, so that its disk is `safe` without a
 
 `MayRest` is for the desktop alone: `rouge-portal` calls it. Without it nothing rests.
 
+## Several people at one disk
+
+If the file has `shared_open` in `can`, two or more people can have a disk open. An older service has no `can`: there, a disk with `used_by` is somebody else's, and `Open` and `Eject` are refused with `in_use`.
+
+- **Each person has an opening of their own.** `volumes` says how things are for the reader of the file: what is `open` for Ann can be `closed` for Bob, who can open it.
+- **`also_open_for` names the others,** in the order in which they came, never the reader. `used_by` is the first of them.
+- **An eject is for everybody.** Whoever is at the screen can ask for it. What somebody holds stays open, for that person alone, and the end is `busy`.
+- **A disk can be busy though every volume is closed for the reader.** Go by `end` and `held_by`, not by the states.
+- **Say it once when somebody else has ejected the disk.** The end is in `ejected` with a new `eject` and `asked_by_other`, for everybody who had something open, also if nothing of theirs held it. Their volume is `closed`, or the disk is not listed any more. It is no fault, and nothing was lost by it.
+- **`closing` is there for an eject,** and when the last of them signs out. When one of several signs out, their name goes from `also_open_for`, and that is all.
+- **`rest` is each person's own.** With `rest: closed`, the disk can be `not_safe`, because somebody else has it open.
+
 ## What a person sees change
 
 - **A disk is in the file once what is on it is known.** That takes a moment after it was put in. A disc is there when its drive has read it, which can take longer. So `not_readable` can be said as soon as it is there: no screen has to wait first, to see whether it stays so. The one exception is a disk whose partitions take longer than five seconds to be found.
@@ -91,8 +103,8 @@ A volume can be closed when nobody uses it, so that its disk is `safe` without a
 - **`failed` with `after_sleep`** is the milder one: the computer slept while the disk was open, and the disk has counted an error since. A good disk can do that for a sleep alone, with nothing lost, but the two cannot be told apart. Say that it is not known whether everything was written, and offer to open the disk and eject it again. If nothing else is wrong, that ends `done`.
 - **A copy is finished** when its data has been written out (`fsync`), not when the last piece was handed over.
 - **A copy to a slow stick goes as fast as the stick.** No more than 16 MiB wait in memory for one disk, so the progress of a copy is true but for those, and the `fsync` and the eject after it are short. Two are left out: a USB disk with 10 Gb/s and more, which is fast enough without, and Btrfs, for which the kernel counts apart. There a copy can still seem to end early, so do not leave out the `fsync`.
-- **A disk belongs to whoever opened one of its volumes first,** with all of them, until they are closed. Others see that it is in use, and by whom.
-- **After a sign-out** the volumes are closed by the service. The sign-out does not wait for that, so the next person may find the disk `closing`.
+- **A disk is nobody's own.** Somebody else at the computer can open it too, and sees who else has it open.
+- **After a sign-out** that person's volumes are closed by the service. The sign-out does not wait for that, so the next person may find the disk `closing`.
 - **After a sleep** it depends on the port. Where it kept its power, the disk is the same one and stays open. Where it lost it, an open disk is gone and comes back as a new attachment, and `vanished` says `during_sleep`. Seen so far: the first on one real computer, with a virtual USB drive (`s2idle`); the second in a virtual machine. Not tried: a laptop, or a real stick on a port that loses its power.
 - **When the service starts again,** `ejected` and `vanished` begin empty, and an open volume gets another `opening`.
 

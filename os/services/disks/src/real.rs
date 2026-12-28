@@ -77,8 +77,16 @@ impl Base for Real {
         self.bus.open(&volume.path, person, is_read_only).await
     }
 
-    async fn close(&self, volume: &Volume) -> Result<(), Fault> {
-        self.bus.close(&volume.path).await
+    /// The program that makes them is still to come.
+    async fn view(&self, _: &Disk, _: &Volume, _: &str, _: u64) -> Result<String, Fault> {
+        Err(Fault::Refused("no views yet".into()))
+    }
+
+    async fn close(&self, volume: &Volume, view: Option<&str>) -> Result<(), Fault> {
+        match view {
+            None => self.bus.close(&volume.path).await,
+            Some(_) => Err(Fault::Refused("no views yet".into())),
+        }
     }
 
     async fn switch_off(&self, switch: &str) -> Result<(), Fault> {

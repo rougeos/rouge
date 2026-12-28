@@ -139,7 +139,7 @@ mod tests {
         // takes no list that names somebody it does not know.
         // SAFETY: it only gives a number.
         let me = unsafe { libc::geteuid() };
-        let state = State { version: 1, written: 7, disks: vec![], ejected: vec![], vanished: vec![] };
+        let state = State { version: 1, written: 7, can: None, disks: vec![], ejected: vec![], vanished: vec![] };
         match files.say(me, Some(&state)) {
             // Where the tests run, the file system may have no such lists.
             Err(e) if e.raw_os_error() == Some(libc::EOPNOTSUPP) => fs::create_dir(root.join(me.to_string())).unwrap(),

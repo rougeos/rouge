@@ -4,7 +4,7 @@
 //! comes back. The tests hold them to examples.jsonl.
 
 use serde::{Deserialize, Serialize};
-use serde_json::json;
+use serde_json::{Value, json};
 
 pub const INTERFACE: &str = "com.rougeos.Disks";
 /// The longest call.
@@ -73,8 +73,10 @@ words! {
     Step { Asking, Writing }
     /// Of a whole disk.
     Safety { Safe, NotSafe, NotKnown }
+    /// What this service does that an older one did not.
+    Can { SharedOpen }
     /// Why a call was not accepted.
-    Refused { Gone, Behind, Locked, InUse, Encrypted, NotReadable, Closing, NotAllowed }
+    Refused { Gone, Behind, Locked, Encrypted, NotReadable, Closing, NotAllowed }
     /// Why nothing can be done now.
     Unavailable { NotRunning, Busy }
 }
@@ -85,6 +87,8 @@ words! {
 pub struct State {
     pub version: u32,
     pub written: u64,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub can: Option<Vec<Can>>,
     pub disks: Vec<Disk>,
     pub ejected: Vec<Ejected>,
     pub vanished: Vec<Vanished>,
@@ -101,6 +105,8 @@ pub struct Disk {
     pub size: u64,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub used_by: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub also_open_for: Option<Vec<String>>,
     pub volumes: Vec<Volume>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub closing: Option<Closing>,
@@ -155,6 +161,8 @@ pub struct Label {
 pub struct Closing {
     pub eject: u64,
     pub asked_by: AskedBy,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub asked_by_other: Option<String>,
     pub written: u64,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub step: Option<Step>,
@@ -172,9 +180,13 @@ pub struct Ejected {
     pub size: u64,
     pub volumes: Vec<Label>,
     pub asked_by: AskedBy,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub asked_by_other: Option<String>,
     pub end: Ended,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub busy: Option<Vec<String>>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub held_by: Option<Vec<String>>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub after_sleep: Option<bool>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -211,9 +223,9 @@ pub enum Wish {
 pub enum Reply {
     Opened { opening: u64, folder: String, read_only: Option<ReadOnly> },
     MayRest { is_soon: bool },
-    Ejected { eject: u64, power: Power },
-    /// `end` is never `Done`. The volumes only with `Busy`.
-    NotEjected { eject: u64, end: Ended, volumes: Option<Vec<String>> },
+    Ejected { eject: u64, power: Power, asked_by_other: Option<String> },
+    /// `end` is never `Done`. The volumes and who holds them only with `Busy`.
+    NotEjected { eject: u64, end: Ended, volumes: Option<Vec<String>>, held_by: Option<Vec<String>>, asked_by_other: Option<String> },
     NotOpened,
     Refused(Refused),
     Unavailable(Unavailable),
@@ -223,14 +235,20 @@ pub enum Reply {
 
 impl Reply {
     pub fn text(&self) -> String {
-        let error = |name: &str, parameters| json!({ "error": format!("{INTERFACE}.{name}"), "parameters": parameters });
+        // What there is not is left out.
+        let there = |mut parameters: Value| {
+            parameters.as_object_mut().into_iter().for_each(|p| p.retain(|_, v| !v.is_null()));
+            parameters
+        };
+        let answer = |parameters| json!({ "parameters": there(parameters) });
+        let error = |name: &str, parameters| json!({ "error": format!("{INTERFACE}.{name}"), "parameters": there(parameters) });
         match self {
-            Reply::Opened { opening, folder, read_only: None } => json!({ "parameters": { "opening": opening, "folder": folder } }),
-            Reply::Opened { opening, folder, read_only } => json!({ "parameters": { "opening": opening, "folder": folder, "read_only": read_only } }),
-            Reply::MayRest { is_soon } => json!({ "parameters": { "is_soon": is_soon } }),
-            Reply::Ejected { eject, power } => json!({ "parameters": { "eject": eject, "power": power } }),
-            Reply::NotEjected { eject, end, volumes: None } => error("NotEjected", json!({ "eject": eject, "reason": end })),
-            Reply::NotEjected { eject, end, volumes } => error("NotEjected", json!({ "eject": eject, "reason": end, "volumes": volumes })),
+            Reply::Opened { opening, folder, read_only } => answer(json!({ "opening": opening, "folder": folder, "read_only": read_only })),
+            Reply::MayRest { is_soon } => answer(json!({ "is_soon": is_soon })),
+            Reply::Ejected { eject, power, asked_by_other } => answer(json!({ "eject": eject, "power": power, "asked_by_other": asked_by_other })),
+            Reply::NotEjected { eject, end, volumes, held_by, asked_by_other } => {
+                error("NotEjected", json!({ "eject": eject, "reason": end, "volumes": volumes, "held_by": held_by, "asked_by_other": asked_by_other }))
+            }
             Reply::NotOpened => error("NotOpened", json!({})),
             Reply::Refused(reason) => error("Refused", json!({ "reason": reason })),
             Reply::Unavailable(reason) => error("Unavailable", json!({ "reason": reason })),
@@ -287,8 +305,6 @@ pub fn parse(message: &[u8]) -> Result<Wish, Reply> {
 mod tests {
     use std::collections::{BTreeMap, BTreeSet};
 
-    use serde_json::Value;
-
     use super::*;
 
     fn examples() -> BTreeMap<String, Value> {
@@ -310,23 +326,27 @@ mod tests {
 
         let folder = "/run/media/ann/3f9a1c2b-41-p1-417".to_owned();
         let (opening, eject) = (812300417, 812350003);
-        let not = |end, volumes| Reply::NotEjected { eject, end, volumes };
+        let not = |end, volumes| Reply::NotEjected { eject, end, volumes, held_by: None, asked_by_other: None };
+        let (p2, bob) = (|| Some(vec!["3f9a1c2b-41-p2".to_owned()]), || Some("bob".to_owned()));
         let mut replies = vec![
             ("open-done".to_owned(), Reply::Opened { opening, folder: folder.clone(), read_only: None }),
             ("open-done-read-only".into(), Reply::Opened { opening, folder, read_only: Some(ReadOnly::NotClean) }),
             ("not-opened".into(), Reply::NotOpened),
             ("may-rest-soon".into(), Reply::MayRest { is_soon: true }),
             ("may-rest-not-soon".into(), Reply::MayRest { is_soon: false }),
-            ("eject-done".into(), Reply::Ejected { eject, power: Power::Off }),
-            ("eject-done-power-on".into(), Reply::Ejected { eject, power: Power::On }),
-            ("not-ejected-busy".into(), not(Ended::Busy, Some(vec!["3f9a1c2b-41-p2".into()]))),
+            ("eject-done".into(), Reply::Ejected { eject, power: Power::Off, asked_by_other: None }),
+            ("eject-done-power-on".into(), Reply::Ejected { eject, power: Power::On, asked_by_other: None }),
+            ("eject-done-asked-by-other".into(), Reply::Ejected { eject, power: Power::Off, asked_by_other: bob() }),
+            ("not-ejected-busy".into(), not(Ended::Busy, p2())),
+            ("not-ejected-busy-held-by".into(), Reply::NotEjected { eject, end: Ended::Busy, volumes: p2(), held_by: Some(vec!["bob".into()]), asked_by_other: None }),
+            ("not-ejected-busy-asked-by-other".into(), Reply::NotEjected { eject, end: Ended::Busy, volumes: p2(), held_by: None, asked_by_other: bob() }),
             ("not-ejected-gone".into(), not(Ended::Gone, None)),
             ("not-ejected-failed".into(), not(Ended::Failed, None)),
             ("not-known".into(), Reply::NotKnown),
             ("bad-request".into(), Reply::BadRequest),
         ];
         use Refused::*;
-        for why in [Gone, Behind, Locked, InUse, Encrypted, NotReadable, Closing, NotAllowed] {
+        for why in [Gone, Behind, Locked, Encrypted, NotReadable, Closing, NotAllowed] {
             replies.push((format!("refused-{}", json!(why).as_str().unwrap().replace('_', "-")), Reply::Refused(why)));
         }
         for why in [Unavailable::NotRunning, Unavailable::Busy] {
@@ -335,6 +355,9 @@ mod tests {
         for (name, reply) in replies {
             assert_eq!(serde_json::from_str::<Value>(&reply.text()).unwrap(), take(&name)["answer"], "{name}");
         }
+
+        // An older service says it, so whoever reads its answers keeps the example.
+        assert_eq!(take("refused-in-use")["answer"]["parameters"]["reason"], "in_use");
 
         // What is left is states: read into the types, with no field that they
         // do not have, and written again as they were.
@@ -405,6 +428,7 @@ mod tests {
             Ended: Done Busy Gone Failed;
             Power: Off On;
             Writing: No Yes NotKnown;
+            Can: SharedOpen;
         }
     }
 }

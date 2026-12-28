@@ -77,7 +77,9 @@ pub struct Volume {
     pub content: Content,
     /// A switch on the card or the stick, or the disk as a whole.
     pub is_locked: bool,
-    pub mount: Option<Mount>,
+    /// Everybody's who has it open, in the order in which they were made. None is of the
+    /// same person as another.
+    pub mounts: Vec<Mount>,
 }
 
 impl Volume {
@@ -113,6 +115,8 @@ pub struct Mount {
     pub person: String,
     pub folder: String,
     pub is_read_only: bool,
+    /// Made from another person's, which was there already. udisks did not make it.
+    pub is_view: bool,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -324,10 +328,14 @@ pub trait Base: 'static {
 
     /// Has a volume looked at again, which gives its next folder a new name.
     async fn look_again(&self, volume: &Volume) -> Result<(), Fault>;
-    /// The folder.
+    /// The folder. Only of a volume that nobody has open.
     async fn open(&self, volume: &Volume, person: &str, is_read_only: bool) -> Result<String, Fault>;
-    /// It writes out first, for as long as that takes.
-    async fn close(&self, volume: &Volume) -> Result<(), Fault>;
+    /// One more person opens what somebody has open. The folder: its name ends with
+    /// `number`, which is never given again.
+    async fn view(&self, disk: &Disk, volume: &Volume, person: &str, number: u64) -> Result<String, Fault>;
+    /// `view`: the folder, if it is not the one that udisks made. With the last of a
+    /// volume's, it writes out first, for as long as that takes.
+    async fn close(&self, volume: &Volume, view: Option<&str>) -> Result<(), Fault>;
     /// Has the disk write out what it holds. While what comes back is kept,
     /// nobody else can use the disk.
     async fn flush(&self, disk: &Disk) -> Result<Self::Held, NotOut>;

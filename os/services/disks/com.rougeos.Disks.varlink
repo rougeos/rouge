@@ -227,7 +227,7 @@ type VolumeState (closed, opening, open, closing, encrypted, not_readable, faile
 #     lets go of the folder now. After about a second it is closed, if the desktop
 #     has called MayRest for this `soon` and nothing holds the volume. Else the
 #     rest is given up. Nobody is asked or told about that. Each person's opening
-#     rests by itself: another one's neither keeps it open nor closes it.
+#     rests by itself, when nothing moves on the volume for anybody.
 #   closed: only with `closed`. It was closed for that. Open it at its next use,
 #     without asking anybody. Whether the disk can be taken out, `taking_out`
 #     says, and nothing else.
@@ -297,7 +297,9 @@ type Ejected (
   volumes: []Label,
   asked_by: AskedBy,
   # Only with `person`, and never in the file of whoever called Eject: the account
-  # name of the person who did.
+  # name of the person who did. Everybody who had a volume of it open finds this
+  # entry, whatever the end is and also if nothing of theirs held it: what they had
+  # open and did not hold is closed by it.
   asked_by_other: ?string,
   end: Ended,
   # Only with `busy`: the volumes that are still held, by you or by somebody else.
@@ -396,9 +398,10 @@ method MayRest(volume: string, written: int) -> (is_soon: bool)
 # Closes every volume of a disk, writes out what is left and switches the disk
 # off if it can be. The reply comes when it can be taken out.
 #
-# It is for the whole disk, for everybody who has it open, and the caller need not
-# have it open. What somebody else holds is not cut off either: the end is `busy`,
-# with their name.
+# It is for the whole disk, for everybody who has it open, and the person at the
+# screen need not have it open. What somebody else holds is not cut off either: the
+# end is `busy`, with their name. Somebody behind can eject a disk that they have
+# open, while nobody else has.
 #
 # `closing` is in the file before anything is closed. A copy or another write
 # under way is never cut off: the end is `busy`.

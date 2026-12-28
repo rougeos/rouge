@@ -72,10 +72,12 @@ const WAKING: Duration = Duration::from_secs(10);
 pub struct Open {
     pub number: u64,
     pub folder: String,
+    /// Made from somebody else's.
+    is_view: bool,
     is_read_only: bool,
     /// It was seen so; or it is not now, and nothing else says why.
     was_writable: bool,
-    /// Everybody who has opened it agreed that it may rest. (Not known of one that an
+    /// Whoever has opened it for this person agreed that it may rest. (Not known of one that an
     /// earlier process of this service has opened: that one stays open.)
     rests: bool,
     /// How long nothing has to move before a rest.
@@ -89,18 +91,20 @@ pub struct Open {
     given_up: usize,
 }
 
+/// A volume's place, and the account of a person: that person's opening of it.
+pub type Whose = (u32, String);
+
 /// A volume that was closed for a rest.
 pub struct Rested {
-    /// Who had it open.
-    pub person: String,
     since: Instant,
     /// After how long.
     quiet: Duration,
 }
 
-/// A volume is being closed for a rest, or the last of its disk written out for that.
+/// One person's opening is being closed without an eject, or the last of its disk written
+/// out for that: for a rest, or because this person has signed out and others have not.
 struct Resting {
-    place: u32,
+    whose: Whose,
     was_writable: bool,
 }
 
@@ -112,7 +116,16 @@ struct Soon {
     is_told: bool,
 }
 
+/// How the name of its folder ends. (`bus` knows it by that.)
+fn end_of_view(number: u64) -> String {
+    format!("v{number}")
+}
+
 impl Open {
+    fn view(&self) -> Option<String> {
+        self.is_view.then(|| self.folder.clone())
+    }
+
     pub fn is_resting_soon(&self) -> bool {
         self.soon.is_some()
     }
@@ -157,6 +170,8 @@ struct Moves {
 struct Under {
     eject: u64,
     asked_by: AskedBy,
+    /// The account of the person who asked.
+    person: Option<String>,
     /// What had been written to the disk when it began, and since. (Or when that could be
     /// read for the first time.)
     began: Option<u64>,
@@ -164,17 +179,18 @@ struct Under {
     had_open: bool,
     had_writable: bool,
     /// For a second caller.
-    end: watch::Receiver<Option<Reply>>,
+    end: watch::Receiver<Option<End>>,
 }
 
 pub struct Disk {
     pub attachment: String,
     pub at: base::Disk,
-    /// The account of the person who has it open: the whole disk is theirs.
-    pub owner: Option<String>,
-    pub open: BTreeMap<u32, Open>,
-    pub opening: Option<u32>,
-    pub failed: BTreeSet<u32>,
+    /// The accounts of those who have something of it open, being opened or being closed, in
+    /// the order in which they came. An eject keeps them all until it has ended.
+    pub users: Vec<String>,
+    pub open: BTreeMap<Whose, Open>,
+    pub opening: Option<Whose>,
+    pub failed: BTreeSet<Whose>,
     /// Since when something that is open is off the list.
     missing: Option<Instant>,
     /// Since when its errors are looked at; at the earliest, since this process
@@ -197,8 +213,10 @@ pub struct Disk {
     /// was lost.
     is_only_counted: bool,
     resting: Option<Resting>,
-    /// The volumes that were closed for that.
-    pub rested: BTreeMap<u32, Rested>,
+    /// What was closed for a rest.
+    pub rested: BTreeMap<Whose, Rested>,
+    /// `see_off` is at it.
+    is_seen_off: bool,
     /// One thing at a time. And what was under way tells by it whether a disk is the
     /// one that it was: a look can miss one that is still there.
     turn: Turn,
@@ -215,28 +233,44 @@ impl Disk {
         self.at.volumes.iter().map(|v| v.place).find(|p| self.volume(*p) == volume)
     }
 
+    pub fn is_used_by(&self, person: &str) -> bool {
+        self.users.iter().any(|u| u == person)
+    }
+
+    fn has_user(&mut self, person: &str) {
+        if !self.is_used_by(person) {
+            self.users.push(person.to_owned());
+        }
+    }
+
+    /// Whether anybody has it open.
+    fn is_open(&self, place: u32) -> bool {
+        self.open.keys().any(|(p, _)| *p == place)
+    }
+
     /// Whether the person at the screen is shown it.
     pub fn is_listed(&self) -> bool {
         !self.at.is_machines || !self.open.is_empty() || self.under.is_some()
     }
 
+    /// `asked_by_other`: whoever it was; `view` leaves it out for that person.
     pub fn closing(&self, people: &People) -> Option<Closing> {
         // The kernel takes a volume off the list once nothing holds it, and before it
         // writes the last of it.
         let step = if self.open.is_empty() { Step::Writing } else { Step::Asking };
-        let under = self.under.as_ref().map(|u| Closing { eject: u.eject, asked_by: u.asked_by, written: u.written, step: Some(step) });
+        let under = self.under.as_ref().map(|u| Closing { eject: u.eject, asked_by: u.asked_by, asked_by_other: u.person.clone(), written: u.written, step: Some(step) });
         under.or_else(|| self.leaving.as_ref().filter(|_| people.is_shutting_down).map(|(closing, _)| closing.clone()))
     }
 
     /// As others are told of it: not one whose opening failed, though it could not
     /// be closed again.
-    pub fn open(&self, place: u32) -> Option<&Open> {
-        self.open.get(&place).filter(|_| !self.failed.contains(&place))
+    pub fn open(&self, whose: &Whose) -> Option<&Open> {
+        self.open.get(whose).filter(|_| !self.failed.contains(whose))
     }
 
-    fn opened(&self, place: u32) -> Option<Reply> {
-        let volume = self.at.volumes.iter().find(|v| v.place == place)?;
-        let open = self.open(place)?;
+    fn opened(&self, whose: &Whose) -> Option<Reply> {
+        let volume = self.at.volumes.iter().find(|v| v.place == whose.0)?;
+        let open = self.open(whose)?;
         Some(Reply::Opened { opening: open.number, folder: open.folder.clone(), read_only: open.read_only(volume) })
     }
 
@@ -262,7 +296,7 @@ impl Disk {
     /// say it: only a closing that ended well says that what was open is written, and
     /// that nothing else uses it.
     fn safety(&self, people: &People, records: &Records) -> Safety {
-        let is_used = self.owner.is_some() || self.is_in_use() || self.opening.is_some() || self.closing(people).is_some();
+        let is_used = !self.users.is_empty() || self.is_in_use() || self.opening.is_some() || self.closing(people).is_some();
         match records.is_safe(self.at.seq) {
             _ if is_used => Safety::NotSafe,
             true => Safety::Safe,
@@ -311,13 +345,15 @@ impl Disk {
         self.under.as_ref().is_some_and(|u| u.eject == eject)
     }
 
-    /// Nobody has it open, and nothing is under way.
+    /// Leaves out what is over.
     fn settle(&mut self) {
         if !self.is_in_use() {
             self.leaving = None;
-            if self.opening.is_none() && self.under.is_none() {
-                self.owner = None;
-            }
+        }
+        if self.under.is_none() {
+            let Disk { users, open, opening, resting, .. } = self;
+            let whose = || open.keys().chain(opening.as_ref()).chain(resting.as_ref().map(|r| &r.whose));
+            users.retain(|u| whose().any(|(_, person)| person == u));
         }
         if self.open.is_empty() {
             (self.moves, self.still) = (None, None);
@@ -382,23 +418,33 @@ impl Inner {
     /// said of it now, such as that nothing on it can be read, may not be so.
     fn is_early(&self, at: &base::Disk) -> bool {
         let is_partial = || self.partial.get(&at.seq).is_some_and(|since| since.elapsed() < PARTS);
-        at.volumes.iter().all(|v| v.mount.is_none()) && (at.is_of_last || is_partial())
+        at.volumes.iter().all(|v| v.mounts.is_empty()) && (at.is_of_last || is_partial())
     }
 
-    /// Its person has signed out, with something open.
+    fn is_here(&self, name: &str) -> bool {
+        self.people.signed_in.iter().any(|p| p.name == name)
+    }
+
+    /// Something of it is open, and everybody who has that has signed out.
     fn is_left(&self, disk: &Disk) -> bool {
-        let is_here = |name: &String| self.people.signed_in.iter().any(|p| p.name == *name);
-        disk.is_in_use() && disk.owner.as_ref().is_some_and(|o| !is_here(o))
+        disk.is_in_use() && !disk.users.iter().any(|u| self.is_here(u))
+    }
+
+    /// What somebody who has signed out has left open on it, while somebody else has not.
+    /// `tried`: not these.
+    fn left_open(&self, disk: &Disk, tried: &BTreeSet<Whose>) -> Option<Whose> {
+        let is_free = self.is_known && !self.people.is_shutting_down && disk.under.is_none() && !self.is_left(disk);
+        disk.open.keys().filter(|_| is_free).find(|w| !self.is_here(&w.1) && !tried.contains(w)).cloned()
     }
 
     /// After an opening that begins a new account if it has succeeded. `volume`: as it was
     /// then; a later look may not have it. `counted`: what the disk had counted then.
-    fn opened(&mut self, i: usize, volume: &base::Volume, end: &Result<bool, NotOpen>, counted: Errors) {
+    fn opened(&mut self, i: usize, volume: &base::Volume, whose: &Whose, end: &Result<bool, NotOpen>, counted: Errors) {
         let Inner { disks, records, .. } = self;
         let disk = &disks[i];
         let seq = disk.at.seq;
         // Open though it failed, or closed though it did not.
-        if disk.open.contains_key(&volume.place) != end.is_ok() {
+        if disk.open.contains_key(whose) != end.is_ok() {
             return records.opened(seq, Some(Errors::NotKnown));
         }
         records.opened(seq, None);
@@ -421,10 +467,10 @@ impl Inner {
 
 /// How the call to open something can go on.
 enum Way {
-    /// It is open already.
-    Is(Reply),
+    /// The caller has it open already.
+    Is(Whose, Reply),
     /// The disk, its volume, and the caller's account.
-    Go(String, u32, String),
+    Go(String, Whose),
     /// It is open, and at this moment it is tried to close it for a rest.
     Wait(Turn),
 }
@@ -612,11 +658,11 @@ impl<B: Base> Disks<B> {
             if let Some(disk) = inner.disks.iter_mut().find(|d| d.at.seq == at.seq) {
                 // A disk that is pulled out loses its partitions first. It keeps them here for
                 // as long as that can take, with their names, open or not.
-                let is_missing = |v: &&base::Volume| (v.place != 0 || disk.open.contains_key(&0)) && at.volumes.iter().all(|w| w.place != v.place);
+                let is_missing = |v: &&base::Volume| (v.place != 0 || disk.is_open(0)) && at.volumes.iter().all(|w| w.place != v.place);
                 let mut missing: Vec<base::Volume> = disk.at.volumes.iter().filter(is_missing).cloned().collect();
                 // A closing finds out by itself what became of what was open.
-                let is_closing = |place| disk.under.is_some() || disk.resting.as_ref().is_some_and(|r| r.place == place);
-                missing.iter_mut().filter(|v| is_closing(v.place)).for_each(|v| v.mount = None);
+                let is_closing = |place, person: &str| disk.under.is_some() || disk.resting.as_ref().is_some_and(|r| r.whose.0 == place && r.whose.1 == person);
+                missing.iter_mut().for_each(|v| v.mounts.retain(|m| !is_closing(v.place, &m.person)));
                 disk.missing = if missing.is_empty() { None } else { disk.missing.or_else(|| Some(Instant::now())) };
                 if disk.missing.is_some_and(|since| since.elapsed() < GOES) {
                     inner.is_held_back = true;
@@ -644,14 +690,14 @@ impl<B: Base> Disks<B> {
             }
             // The process before this one may have opened it for writing, and it has
             // stopped since.
-            let is_only_read = |v: &base::Volume| v.mount.as_ref().is_some_and(|m| m.is_read_only) && v.read_only() != Some(ReadOnly::FileSystem);
+            let is_only_read = |v: &base::Volume| v.mounts.iter().any(|m| m.is_read_only) && v.read_only() != Some(ReadOnly::FileSystem);
             if at.volumes.iter().any(is_only_read) && inner.records.get(at.seq).is_none_or(|e| !Errors::is_only_read(Some(e))) {
                 inner.records.fail(at.seq);
             }
             inner.disks.push(Disk {
                 attachment: format!("{}-{}", self.boot, at.seq),
                 at,
-                owner: None,
+                users: Vec::new(),
                 open: BTreeMap::new(),
                 opening: None,
                 failed: BTreeSet::new(),
@@ -667,12 +713,13 @@ impl<B: Base> Disks<B> {
                 is_only_counted: false,
                 resting: None,
                 rested: BTreeMap::new(),
+                is_seen_off: false,
                 turn: Rc::default(),
             });
         }
         inner.disks.sort_by_key(|d| d.at.seq);
         let Inner { disks, people, .. } = &mut *inner;
-        disks.iter_mut().for_each(|d| d.rested.retain(|_, r| people.signed_in.iter().any(|p| p.name == r.person)));
+        disks.iter_mut().for_each(|d| d.rested.retain(|(_, person), _| people.signed_in.iter().any(|p| p.name == *person)));
         for i in 0..inner.disks.len() {
             self.notice(inner, i);
         }
@@ -688,28 +735,31 @@ impl<B: Base> Disks<B> {
             *number
         };
         let disk = &mut disks[i];
-        let mounts: BTreeMap<u32, (Mount, bool)> = disk.at.volumes.iter().filter_map(|v| Some((v.place, (v.mount.clone()?, v.read_only().is_none())))).collect();
-        disk.open.retain(|place, open| mounts.get(place).is_some_and(|(m, _)| m.folder == open.folder));
+        let of = |v: &base::Volume| v.mounts.iter().map(|m| ((v.place, m.person.clone()), m.clone(), v.read_only().is_none())).collect::<Vec<_>>();
+        let mounts: Vec<(Whose, Mount, bool)> = disk.at.volumes.iter().flat_map(of).collect();
+        disk.open.retain(|whose, open| mounts.iter().any(|(w, m, _)| w == whose && m.folder == open.folder));
         let mut has_stopped = false;
-        for (place, (mount, is_kind_written)) in mounts {
-            if disk.opening == Some(place) {
+        for (whose, mount, is_kind_written) in mounts {
+            if disk.opening.as_ref() == Some(&whose) {
                 continue; // `open` has not looked at it yet
             }
-            if let Some(open) = disk.open.get_mut(&place) {
+            if let Some(open) = disk.open.get_mut(&whose) {
                 has_stopped |= mount.is_read_only && !open.is_read_only;
                 open.is_read_only = mount.is_read_only;
                 open.was_writable |= !mount.is_read_only;
                 continue;
             }
-            // Nobody finds out by it that somebody else has just used the disk.
-            let before = disk.rested.remove(&place).filter(|r| r.person == mount.person && r.since.elapsed() < AGAIN);
-            disk.owner.get_or_insert(mount.person);
+            let before = disk.rested.remove(&whose).filter(|r| r.since.elapsed() < AGAIN);
+            disk.has_user(&mount.person);
             disk.is_done = false;
-            disk.open.insert(place, Open {
+            // Somebody else may have seen it so.
+            let was_writable = disk.open.iter().any(|((place, _), o)| *place == whose.0 && o.was_writable);
+            disk.open.insert(whose, Open {
                 number: next(),
                 folder: mount.folder,
+                is_view: mount.is_view,
                 is_read_only: mount.is_read_only,
-                was_writable: !mount.is_read_only || is_kind_written,
+                was_writable: !mount.is_read_only || is_kind_written || was_writable,
                 rests: false,
                 quiet: before.map_or(QUIET, |r| (r.quiet * 2).min(LONGEST)),
                 moved: None,
@@ -738,7 +788,7 @@ impl<B: Base> Disks<B> {
             disk.rested.clear();
             disk.open.values_mut().for_each(|o| o.soon = None);
             if disk.is_in_use() && disk.leaving.is_none() {
-                disk.leaving = Some((Closing { eject: next(), asked_by: AskedBy::Shutdown, written: 0, step: None }, self.base.written(&disk.at)));
+                disk.leaving = Some((Closing { eject: next(), asked_by: AskedBy::Shutdown, asked_by_other: None, written: 0, step: None }, self.base.written(&disk.at)));
             }
         }
         disk.settle();
@@ -780,15 +830,21 @@ impl<B: Base> Disks<B> {
     /// Whoever has signed out leaves their volumes open, with what was not
     /// written yet, and nobody else could close them.
     fn follow(self: &Rc<Self>) {
-        let left: Vec<String> = {
+        let (left, left_by_some): (Vec<String>, Vec<Turn>) = {
             let inner = self.inner();
-            let left = inner.disks.iter().filter(|d| !inner.people.is_shutting_down && d.under.is_none() && d.opening.is_none() && inner.is_left(d));
-            left.map(|d| d.attachment.clone()).collect()
+            let free = || inner.disks.iter().filter(|d| !inner.people.is_shutting_down && d.under.is_none() && d.opening.is_none());
+            let left = free().filter(|d| inner.is_left(d)).map(|d| d.attachment.clone());
+            let left_by_some = free().filter(|d| !d.is_seen_off && inner.left_open(d, &BTreeSet::new()).is_some()).map(|d| d.turn.clone());
+            (left.collect(), left_by_some.collect())
         };
         for attachment in left {
-            if let Some((eject, end)) = self.begin(&attachment, AskedBy::SignOut) {
+            if let Some((eject, end)) = self.begin(&attachment, AskedBy::SignOut, None) {
                 spawn_local(self.clone().close(attachment, eject, AskedBy::SignOut, end));
             }
+        }
+        for turn in left_by_some {
+            self.inner_mut().disks.iter_mut().filter(|d| Rc::ptr_eq(&d.turn, &turn)).for_each(|d| d.is_seen_off = true);
+            spawn_local(self.clone().see_off(turn));
         }
     }
 
@@ -862,32 +918,27 @@ impl<B: Base> Disks<B> {
         }
         let people = &inner.people;
         let Some(me) = people.signed_in.iter().find(|p| p.uid == uid) else { return refused(Refused::Behind) };
-        let found = inner.find(volume);
-        let is_mine = |d: &Disk| d.owner.as_ref() == Some(&me.name);
-        if let Some((disk, place)) = found
-            && is_mine(disk)
+        let found = inner.find(volume).map(|(d, place)| (d, (place, me.name.clone())));
+        if let Some((disk, whose)) = &found
             && disk.closing(people).is_none()
-            && let Some(reply) = disk.opened(place)
+            && let Some(reply) = disk.opened(whose)
         {
-            let is_tried = disk.resting.as_ref().is_some_and(|r| r.place == place);
-            return Ok(if is_tried { Way::Wait(disk.turn.clone()) } else { Way::Is(reply) });
+            let is_tried = disk.resting.as_ref().is_some_and(|r| r.whose == *whose);
+            return Ok(if is_tried { Way::Wait(disk.turn.clone()) } else { Way::Is(whose.clone(), reply) });
         }
         // Before anything that would tell whether there is such a disk.
         if people.at_screen != Some(uid) {
             return refused(Refused::Behind);
         }
-        let Some((disk, place)) = found.filter(|(d, _)| d.is_listed()) else { return refused(Refused::Gone) };
-        if disk.owner.is_some() && !is_mine(disk) {
-            return refused(Refused::InUse);
-        }
+        let Some((disk, whose)) = found.filter(|(d, _)| d.is_listed()) else { return refused(Refused::Gone) };
         if disk.under.is_some() || people.is_shutting_down {
             return refused(Refused::Closing);
         }
         if people.is_locked {
             return refused(Refused::Locked);
         }
-        match disk.at.volumes.iter().find(|v| v.place == place).map(|v| v.content) {
-            Some(Content::Files) => Ok(Way::Go(disk.attachment.clone(), place, me.name.clone())),
+        match disk.at.volumes.iter().find(|v| v.place == whose.0).map(|v| v.content) {
+            Some(Content::Files) => Ok(Way::Go(disk.attachment.clone(), whose)),
             Some(Content::Encrypted) => refused(Refused::Encrypted),
             Some(Content::Unreadable) => refused(Refused::NotReadable),
             None => refused(Refused::Gone),
@@ -898,7 +949,7 @@ impl<B: Base> Disks<B> {
     async fn open(self: &Rc<Self>, uid: u32, volume: &str, rests: bool, is_wanted: &dyn Fn() -> bool) -> Reply {
         self.look().await;
         let turn = match self.may_open(uid, volume) {
-            Ok(Way::Is(reply)) => return self.used(volume, rests, reply),
+            Ok(Way::Is(whose, reply)) => return self.used(volume, &whose, rests, reply),
             Ok(Way::Wait(turn)) => turn,
             Ok(Way::Go(attachment, ..)) => self.inner().disk(&attachment).map(|d| d.turn.clone()).unwrap_or_default(),
             Err(reply) => return reply,
@@ -909,23 +960,26 @@ impl<B: Base> Disks<B> {
             return Reply::NotKnown;
         }
         self.look().await;
-        let (attachment, place, person) = match self.may_open(uid, volume) {
-            Ok(Way::Is(reply)) => return self.used(volume, rests, reply),
+        let (attachment, whose) = match self.may_open(uid, volume) {
+            Ok(Way::Is(whose, reply)) => return self.used(volume, &whose, rests, reply),
             // (Not while this has the turn.)
             Ok(Way::Wait(_)) => return Reply::NotKnown,
-            Ok(Way::Go(attachment, place, person)) => (attachment, place, person),
+            Ok(Way::Go(attachment, whose)) => (attachment, whose),
             Err(reply) => return reply,
         };
-        let (at, of, counted) = {
+        let (at, of, counted, view) = {
             let mut inner = self.inner_mut();
             let Some(i) = inner.of_turn(&turn) else { return Reply::Refused(Refused::Gone) };
+            let number = inner.next();
             let Inner { disks, records, .. } = &mut *inner;
             let disk = &mut disks[i];
-            let Some(of) = disk.at.volumes.iter().find(|v| v.place == place).cloned() else { return Reply::Refused(Refused::Gone) };
-            disk.owner = Some(person.clone());
-            disk.opening = Some(place);
+            let Some(of) = disk.at.volumes.iter().find(|v| v.place == whose.0).cloned() else { return Reply::Refused(Refused::Gone) };
+            disk.has_user(&whose.1);
+            disk.opening = Some(whose.clone());
             disk.is_done = false;
-            disk.failed.remove(&place);
+            disk.failed.remove(&whose);
+            // udisks opens no volume that is open already, whoever has it.
+            let view = of.mounts.iter().any(|m| m.person != whose.1).then_some(number);
             // With nothing open that can be written to, a new account begins, unless the last
             // one has something to say still. Until the opening has succeeded, no eject may
             // say that everything is written.
@@ -936,12 +990,12 @@ impl<B: Base> Disks<B> {
                 records.opens(seq);
                 (disk.since, disk.is_only_counted) = (Instant::now(), false);
             }
-            (disk.at.clone(), of, counted)
+            (disk.at.clone(), of, counted, view)
         };
         // That is kept before anything is asked of udisks.
         self.say();
 
-        let end = self.open_it(&attachment, &at, &of, &turn, &format!("/run/media/{person}/{volume}-"), &person).await;
+        let end = self.open_it(&attachment, &at, &of, &turn, &whose.1, view).await;
 
         let is_known = self.look_until_known().await;
         let reply = {
@@ -952,18 +1006,18 @@ impl<B: Base> Disks<B> {
                     let disk = &mut inner.disks[i];
                     disk.opening = None;
                     if end.is_err() {
-                        disk.failed.insert(place);
+                        disk.failed.insert(whose.clone());
                     }
                     if is_known {
                         self.notice(&mut inner, i);
                         // The system may have stopped the writing already.
-                        if let (Ok(is_for_writing), Some(open)) = (&end, inner.disks[i].open.get_mut(&place)) {
+                        if let (Ok(is_for_writing), Some(open)) = (&end, inner.disks[i].open.get_mut(&whose)) {
                             open.was_writable |= is_for_writing;
                             open.rests = rests;
                         }
-                        counted.into_iter().for_each(|counted| inner.opened(i, &of, &end, counted));
+                        counted.into_iter().for_each(|counted| inner.opened(i, &of, &whose, &end, counted));
                     }
-                    match (end, inner.disks[i].opened(place)) {
+                    match (end, inner.disks[i].opened(&whose)) {
                         _ if !is_known => Reply::NotKnown,
                         (Ok(_), Some(reply)) => reply,
                         (Err(NotOpen { is_gone: true, .. }), _) => Reply::Refused(Refused::Gone),
@@ -977,34 +1031,48 @@ impl<B: Base> Disks<B> {
         reply
     }
 
-    /// Whether it was opened for writing. `start`: how its folder's name has to begin;
-    /// the number that is new each time comes after it.
-    async fn open_it(self: &Rc<Self>, attachment: &str, disk: &base::Disk, volume: &base::Volume, turn: &Turn, start: &str, person: &str) -> Result<bool, NotOpen> {
+    /// Whether it was opened for writing. `view`: somebody else has it open, and the folder's
+    /// name ends with this number.
+    async fn open_it(self: &Rc<Self>, attachment: &str, disk: &base::Disk, volume: &base::Volume, turn: &Turn, person: &str, view: Option<u64>) -> Result<bool, NotOpen> {
+        // The number that is new each time comes after it.
+        let start = format!("/run/media/{person}/{attachment}-p{}-", volume.place);
+
         let failed = |why: String| {
             log!("rouge-disks: {attachment}: {why}");
             NotOpen { is_gone: false, was_open: false }
         };
         let gone = || NotOpen { is_gone: true, was_open: false };
         let held = self.base.hold(disk).await.ok_or_else(gone)?;
-        let before = self.base.last_event().ok_or_else(|| failed("the kernel's last event cannot be read".into()))?;
-        self.base.look_again(volume).await.map_err(|e| failed(format!("not looked at: {e}")))?;
+        let mut before = 0;
+        if view.is_none() {
+            before = self.base.last_event().ok_or_else(|| failed("the kernel's last event cannot be read".into()))?;
+            self.base.look_again(volume).await.map_err(|e| failed(format!("not looked at: {e}")))?;
+        }
         // A card can be changed while its reader is held.
         let is_there = || self.base.is_there(disk, &held) && self.inner().of_turn(turn).is_some();
         if !is_there() {
             return Err(gone());
         }
-        let (mut folder, mut is_for_writing) = (self.base.open(volume, person, false).await, volume.can_be_written());
+        let (mut folder, mut is_for_writing) = match view {
+            None => (self.base.open(volume, person, false).await, volume.can_be_written()),
+            // As it is for whoever has it open.
+            Some(number) => (self.base.view(disk, volume, person, number).await, volume.mounts.iter().all(|m| !m.is_read_only)),
+        };
         // One that another computer did not close properly.
-        if matches!(folder, Err(Fault::Refused(_))) && volume.file_system.as_deref() == Some("ntfs") && is_there() {
+        if view.is_none() && matches!(folder, Err(Fault::Refused(_))) && volume.file_system.as_deref() == Some("ntfs") && is_there() {
             (folder, is_for_writing) = (self.base.open(volume, person, true).await, false);
         }
+        let folder_of_view = view.map(|number| format!("{start}{}", end_of_view(number)));
         let end = match &folder {
             _ if !is_there() => Err(gone()),
             Err(e) => Err(failed(format!("not opened: {e}"))),
             Ok(folder) => {
                 // Every folder before this one has a lower number.
-                let number = folder.strip_prefix(start).and_then(|n| n.parse::<u64>().ok());
-                let is_new = number.is_some_and(|n| n > before && self.base.last_event().is_some_and(|last| n <= last));
+                let number = folder.strip_prefix(&start).and_then(|n| n.parse::<u64>().ok());
+                let is_new = match &folder_of_view {
+                    None => number.is_some_and(|n| n > before && self.base.last_event().is_some_and(|last| n <= last)),
+                    Some(new) => folder == new,
+                };
                 if is_new { Ok(is_for_writing) } else { Err(failed("its folder is not a new one".into())) }
             }
         };
@@ -1018,8 +1086,8 @@ impl<B: Base> Disks<B> {
                 self.inner_mut().records.set(seq, Errors::NotKnown);
                 self.say();
             }
-            let is_it = move |base: &B| base.seq(&device) == now;
-            self.clone().close_one(attachment.to_owned(), volume.clone(), Instant::now(), is_it).await;
+            let is_it = |base: &B| base.seq(&device) == now;
+            self.close_one(attachment, volume, person, folder_of_view.as_deref(), Instant::now(), &is_it).await;
         }
         end.map_err(|e| NotOpen { was_open, ..e })
     }
@@ -1027,10 +1095,10 @@ impl<B: Base> Disks<B> {
     // ---- Rest ----
 
     /// Another Open of what is open: it is used again.
-    fn used(&self, volume: &str, rests: bool, reply: Reply) -> Reply {
+    fn used(&self, volume: &str, whose: &Whose, rests: bool, reply: Reply) -> Reply {
         {
             let mut inner = self.inner_mut();
-            let found = inner.disks.iter_mut().find_map(|d| d.place(volume).and_then(|p| d.open.get_mut(&p)));
+            let found = inner.disks.iter_mut().find(|d| d.place(volume).is_some()).and_then(|d| d.open.get_mut(whose));
             if let Some(open) = found {
                 open.rests &= rests;
                 if open.soon.take().is_some() {
@@ -1054,66 +1122,105 @@ impl<B: Base> Disks<B> {
                 let errors = still.as_ref().map_or_else(|| self.base.errors(&disk.at), |s| s.errors);
                 disk.count(errors, still, records);
                 let moved = |place| disk.at.volumes.iter().find(|v| v.place == place).and_then(|v| self.base.moved(v));
-                disk.open.iter_mut().for_each(|(place, open)| open.look(moved(*place)));
+                disk.open.iter_mut().for_each(|((place, _), open)| open.look(moved(*place)));
                 if !*is_known || people.is_shutting_down || people.is_sleeping || disk.under.is_some() || disk.opening.is_some() || disk.resting.is_some() {
                     continue;
                 }
-                let is_due = |place: &u32, open: &Open| open.rests && open.soon.is_none() && open.is_quiet(moved(*place)) && open.rest_at <= Instant::now() && !disk.failed.contains(place);
-                for (place, open) in disk.open.iter_mut().filter(|(place, open)| is_due(place, open)) {
+                let is_due = |whose: &Whose, open: &Open| open.rests && open.soon.is_none() && open.is_quiet(moved(whose.0)) && open.rest_at <= Instant::now() && !disk.failed.contains(whose);
+                for (whose, open) in disk.open.iter_mut().filter(|(whose, open)| is_due(whose, open)) {
                     *number += 1;
                     open.soon = Some(Soon { number: *number, is_told: false });
-                    soon.push((disk.turn.clone(), *place, *number));
+                    soon.push((disk.turn.clone(), whose.clone(), *number));
                 }
             }
         }
         self.say();
-        for (turn, place, number) in soon {
-            spawn_local(self.clone().put_to_rest(turn, place, number));
+        for (turn, whose, number) in soon {
+            spawn_local(self.clone().put_to_rest(turn, whose, number));
         }
     }
 
-    /// Closes one volume, if its person's desktop has said by then that it may be, and
-    /// nothing holds it. It is asked once, and nobody hears of it.
-    async fn put_to_rest(self: Rc<Self>, turn: Turn, place: u32, number: u64) {
+    /// Closes what one person has open, if that person's desktop has said by then that it may
+    /// be.
+    async fn put_to_rest(self: Rc<Self>, turn: Turn, whose: Whose, number: u64) {
         sleep(SOON).await;
         let _turn = turn.lock().await;
+        self.close_quietly(&turn, &whose, Some(number)).await;
+    }
+
+    /// Closes what those who have signed out have left open, for as long as somebody else has
+    /// something of the disk open still. When nobody has, `follow` closes the disk.
+    async fn see_off(self: Rc<Self>, turn: Turn) {
+        loop {
+            {
+                let _turn = turn.lock().await;
+                let mut tried = BTreeSet::new();
+                let left = |tried: &BTreeSet<Whose>| {
+                    let inner = self.inner();
+                    inner.of_turn(&turn).and_then(|i| inner.left_open(&inner.disks[i], tried))
+                };
+                while let Some(whose) = left(&tried) {
+                    self.close_quietly(&turn, &whose, None).await;
+                    tried.insert(whose);
+                }
+                if tried.is_empty() {
+                    self.inner_mut().disks.iter_mut().filter(|d| Rc::ptr_eq(&d.turn, &turn)).for_each(|d| d.is_seen_off = false);
+                    return;
+                }
+            }
+            sleep(LEFT_AGAIN).await;
+        }
+    }
+
+    /// Closes what one person has open, if nothing holds it. It is asked once, and nobody
+    /// hears of it. `rest`: the number of its `soon`. None: that person has signed out.
+    async fn close_quietly(self: &Rc<Self>, turn: &Turn, whose: &Whose, rest: Option<u64>) {
+        let is_this = |o: &Open| rest.is_none_or(|number| o.soon.as_ref().is_some_and(|s| s.number == number));
+        let is_told = |o: &Open| rest.is_none() || o.soon.as_ref().is_some_and(|s| s.is_told);
         let at = {
             let inner = self.inner();
-            let is_told = |d: &&Disk| d.open.get(&place).and_then(|o| o.soon.as_ref()).is_some_and(|s| s.number == number && s.is_told);
-            inner.of_turn(&turn).map(|i| &inner.disks[i]).filter(is_told).map(|d| d.at.clone())
+            let is_told = |d: &&Disk| d.open.get(whose).is_some_and(|o| is_this(o) && is_told(o));
+            inner.of_turn(turn).map(|i| &inner.disks[i]).filter(is_told).map(|d| d.at.clone())
         };
         let held = match &at {
             Some(at) => self.base.hold(at).await,
             None => None,
         };
-        let (at, held, volume, is_first) = {
+        let (at, held, volume, view, is_first) = {
             let mut inner = self.inner_mut();
-            let Some(i) = inner.of_turn(&turn) else { return };
+            let Some(i) = inner.of_turn(turn) else { return };
+            let is_here = inner.is_here(&whose.1);
             let Inner { disks, records, people, is_known, .. } = &mut *inner;
             let disk = &mut disks[i];
-            let volume = disk.at.volumes.iter().find(|v| v.place == place).cloned();
+            let volume = disk.at.volumes.iter().find(|v| v.place == whose.0).cloned();
             // Or it was given up already. An Open, an eject and a shut-down do that too.
-            let Some(open) = disk.open.get_mut(&place).filter(|o| o.soon.as_ref().is_some_and(|s| s.number == number)) else { return };
+            let Some(open) = disk.open.get_mut(whose).filter(|o| is_this(o)) else { return };
             // Right before the closing, with nothing to wait for in between. Nor did anything
             // move since the last look: it can be between two files.
-            let is_free = |v: &base::Volume| *is_known && !people.is_sleeping && open.is_quiet(self.base.moved(v));
+            let is_free = |v: &base::Volume| match rest {
+                _ if !*is_known => false,
+                Some(_) => !people.is_sleeping && open.is_quiet(self.base.moved(v)),
+                None => !people.is_shutting_down && !is_here,
+            };
             let held = held.filter(|held| self.base.is_there(&disk.at, held));
-            let (Some(at), Some(held), Some(volume), Some(person)) = (at, held, volume.filter(is_free), disk.owner.clone()) else {
+            let (Some(at), Some(held), Some(volume)) = (at, held, volume.filter(is_free)) else {
                 open.give_up();
                 drop(inner);
                 return self.say();
             };
-            disk.resting = Some(Resting { place, was_writable: open.was_writable });
+            disk.resting = Some(Resting { whose: whose.clone(), was_writable: open.was_writable });
             // The first file that has it closed says why, and it can come before the
             // answer to the closing does. (An eject that waits takes it away.)
-            disk.rested.insert(place, Rested { person, since: Instant::now(), quiet: open.quiet });
-            (at, held, volume, records.unsettle(disk.at.seq))
+            if rest.is_some() {
+                disk.rested.insert(whose.clone(), Rested { since: Instant::now(), quiet: open.quiet });
+            }
+            (at, held, volume, open.view(), records.unsettle(disk.at.seq))
         };
         self.say();
-        let closed = self.base.close(&volume).await;
+        let closed = self.base.close(&volume, view.as_deref()).await;
         let is_known = match &closed {
             Err(Fault::Busy) => true,
-            Err(Fault::Lost(_)) => self.look_until_closed(&turn, place).await,
+            Err(Fault::Lost(_)) => self.look_until_closed(turn, whose).await,
             _ => self.look_until_known().await,
         };
         // An eject that waits for this does the last of it by itself. When the computer is
@@ -1121,26 +1228,26 @@ impl<B: Base> Disks<B> {
         let is_last = {
             let inner = self.inner();
             let is_to_end = |d: &Disk| d.open.is_empty() && d.under.is_none() && !inner.people.is_shutting_down;
-            inner.of_turn(&turn).is_some_and(|i| is_to_end(&inner.disks[i]))
+            inner.of_turn(turn).is_some_and(|i| is_to_end(&inner.disks[i]))
         };
         let end = if is_known && is_last {
             let last = self.write_out(&at, &held).await;
-            self.end(&turn, at.seq, last, None)
+            self.end(turn, at.seq, last, None)
         } else {
             Ok(())
         };
         let mut inner = self.inner_mut();
-        match inner.of_turn(&turn) {
+        match inner.of_turn(turn) {
             None => {}
             Some(i) if matches!(end, Err(NotWritten::Gone)) => self.goes(&mut inner, i),
             Some(i) => {
                 let Inner { disks, records, .. } = &mut *inner;
                 let disk = &mut disks[i];
                 disk.resting = None;
-                let is_as_before = match disk.open.get_mut(&place) {
+                let is_as_before = match disk.open.get_mut(whose) {
                     Some(open) => {
                         open.give_up();
-                        disk.rested.remove(&place);
+                        disk.rested.remove(whose);
                         // It was never away. (Without an answer, it may still go.)
                         is_known && matches!(closed, Err(Fault::Busy | Fault::Refused(_)))
                     }
@@ -1150,7 +1257,7 @@ impl<B: Base> Disks<B> {
                 if is_first && is_as_before && disk.under.is_none() {
                     records.settle(at.seq);
                 }
-                disk.rested.get_mut(&place).into_iter().for_each(|r| r.since = Instant::now());
+                disk.rested.get_mut(whose).into_iter().for_each(|r| r.since = Instant::now());
                 disk.settle();
             }
         }
@@ -1163,13 +1270,13 @@ impl<B: Base> Disks<B> {
     /// has a limit in time. So udisks has ended, and the kernel may be at it still. Whether
     /// it is known how it ended. An eject that waits asks once more by itself, and so does
     /// the system when the computer is switched off.
-    async fn look_until_closed(self: &Rc<Self>, turn: &Turn, place: u32) -> bool {
+    async fn look_until_closed(self: &Rc<Self>, turn: &Turn, whose: &Whose) -> bool {
         let mut is_known = false;
         for _ in 0..READS {
             is_known = self.look().await;
             let is_waited_for = {
                 let inner = self.inner();
-                let is_open = |d: &Disk| d.open.contains_key(&place) && d.under.is_none() && !inner.people.is_shutting_down;
+                let is_open = |d: &Disk| d.open.contains_key(whose) && d.under.is_none() && !inner.people.is_shutting_down;
                 inner.of_turn(turn).is_some_and(|i| is_open(&inner.disks[i]))
             };
             if is_known && !is_waited_for {
@@ -1185,18 +1292,17 @@ impl<B: Base> Disks<B> {
         if !inner.is_known {
             return Reply::Unavailable(Unavailable::NotRunning);
         }
-        let me = inner.people.signed_in.iter().find(|p| p.uid == uid).map(|p| &p.name);
-        let disk = inner.find(volume).map(|(d, _)| d);
-        let is_mine = disk.is_some_and(|d| me.is_some() && d.owner.as_ref() == me);
-        match disk.filter(|d| d.is_listed()) {
+        let Some(me) = inner.people.signed_in.iter().find(|p| p.uid == uid).map(|p| p.name.clone()) else { return Reply::Refused(Refused::Behind) };
+        let found = inner.find(volume);
+        let is_mine = found.is_some_and(|(d, _)| d.is_used_by(&me));
+        match found.filter(|(d, _)| d.is_listed()).map(|(_, place)| (place, me)) {
             // Before anything that would tell whether there is such a disk.
-            _ if me.is_none() || (inner.people.at_screen != Some(uid) && !is_mine) => Reply::Refused(Refused::Behind),
+            _ if inner.people.at_screen != Some(uid) && !is_mine => Reply::Refused(Refused::Behind),
             None => Reply::Refused(Refused::Gone),
-            Some(d) if d.owner.is_some() && !is_mine => Reply::Refused(Refused::InUse),
-            Some(_) => {
+            Some(whose) => {
                 // Of the files that this person had to read, and none that is still to come.
                 let is_theirs = inner.files.get(&uid).is_some_and(|f| written <= f.state.written);
-                let open = inner.disks.iter_mut().find_map(|d| d.place(volume).and_then(|p| d.open.get_mut(&p)));
+                let open = inner.disks.iter_mut().find(|d| d.place(volume).is_some()).and_then(|d| d.open.get_mut(&whose));
                 let is_soon = match open {
                     Some(Open { soon: Some(soon), .. }) => {
                         let is_this = is_theirs && soon.number < written;
@@ -1218,37 +1324,35 @@ impl<B: Base> Disks<B> {
 
     async fn eject(self: &Rc<Self>, uid: u32, attachment: &str) -> Reply {
         self.look().await;
-        let under_way = {
+        let (me, under_way) = {
             let inner = self.inner();
             if !inner.is_known {
                 return Reply::Unavailable(Unavailable::NotRunning);
             }
-            let me = inner.people.signed_in.iter().find(|p| p.uid == uid).map(|p| &p.name);
-            let disk = inner.disk(attachment);
-            let is_mine = disk.is_some_and(|d| me.is_some() && d.owner.as_ref() == me);
             // Before anything that would tell whether there is such a disk.
-            if me.is_none() || (inner.people.at_screen != Some(uid) && !is_mine) {
+            let Some(me) = inner.people.signed_in.iter().find(|p| p.uid == uid).map(|p| p.name.clone()) else { return Reply::Refused(Refused::Behind) };
+            let disk = inner.disk(attachment);
+            // It closes everybody's: somebody behind does that to nobody else.
+            let is_mine_alone = disk.is_some_and(|d| d.users.first() == Some(&me) && d.users.len() == 1);
+            if inner.people.at_screen != Some(uid) && !is_mine_alone {
                 return Reply::Refused(Refused::Behind);
             }
             let Some(disk) = disk.filter(|d| d.is_listed()) else { return Reply::Refused(Refused::Gone) };
-            if disk.owner.is_some() && !is_mine {
-                return Reply::Refused(Refused::InUse);
-            }
-            disk.under.as_ref().map(|u| u.end.clone())
+            (me, disk.under.as_ref().map(|u| u.end.clone()))
         };
         if let Some(mut end) = under_way {
-            let reply = end.wait_for(Option::is_some).await.ok().and_then(|r| r.clone());
-            return reply.unwrap_or(Reply::NotKnown);
+            let end = end.wait_for(Option::is_some).await.ok().and_then(|e| e.clone());
+            return end.map_or(Reply::NotKnown, |e| e.reply(&me));
         }
         if self.inner().people.is_shutting_down {
             return Reply::Refused(Refused::Closing);
         }
-        let Some((eject, end)) = self.begin(attachment, AskedBy::Person) else { return Reply::Refused(Refused::Gone) };
-        self.clone().close(attachment.to_owned(), eject, AskedBy::Person, end).await
+        let Some((eject, end)) = self.begin(attachment, AskedBy::Person, Some(me.clone())) else { return Reply::Refused(Refused::Gone) };
+        self.clone().close(attachment.to_owned(), eject, AskedBy::Person, end).await.reply(&me)
     }
 
     /// The file says it before anything is done.
-    fn begin(&self, attachment: &str, asked_by: AskedBy) -> Option<(u64, watch::Sender<Option<Reply>>)> {
+    fn begin(&self, attachment: &str, asked_by: AskedBy, person: Option<String>) -> Option<(u64, watch::Sender<Option<End>>)> {
         let (tell, end) = watch::channel(None);
         let eject = {
             let mut inner = self.inner_mut();
@@ -1260,7 +1364,7 @@ impl<B: Base> Disks<B> {
             disk.rested.clear();
             let began = self.base.written(&disk.at);
             let (had_open, had_writable) = (disk.is_in_use(), disk.is_in_use_to_write());
-            disk.under = Some(Under { eject, asked_by, began, written: 0, had_open, had_writable, end });
+            disk.under = Some(Under { eject, asked_by, person, began, written: 0, had_open, had_writable, end });
             eject
         };
         self.say();
@@ -1268,7 +1372,7 @@ impl<B: Base> Disks<B> {
     }
 
     /// Closes every volume of a disk, and says how that ended.
-    async fn close(self: Rc<Self>, attachment: String, eject: u64, asked_by: AskedBy, tell: watch::Sender<Option<Reply>>) -> Reply {
+    async fn close(self: Rc<Self>, attachment: String, eject: u64, asked_by: AskedBy, tell: watch::Sender<Option<End>>) -> End {
         let (turn, seq) = self.inner().of_eject(eject).map(|d| (d.turn.clone(), d.at.seq)).unwrap_or_default();
         let _turn = turn.lock().await;
         let mut end = self.close_all(&attachment, eject, asked_by).await;
@@ -1283,7 +1387,7 @@ impl<B: Base> Disks<B> {
         if end.how != Ended::Done {
             log!("rouge-disks: {attachment}: not ejected: {:?}", end.how);
         }
-        let reply = {
+        {
             let mut inner = self.inner_mut();
             // Switched off or taken out: it goes from the list a moment later, if it has
             // not yet.
@@ -1291,16 +1395,16 @@ impl<B: Base> Disks<B> {
             if let Some(i) = inner.of_turn(&turn).filter(|i| is_over || inner.disks[*i].is_gone) {
                 self.goes(&mut inner, i);
             }
-            inner.files.values_mut().for_each(|f| f.ejected(&attachment, &end));
+            let Inner { files, people, .. } = &mut *inner;
+            for (uid, file) in files {
+                // (Of somebody who has just gone, the file goes too.)
+                people.signed_in.iter().filter(|p| p.uid == *uid).for_each(|p| file.ejected(&p.name, &attachment, &end));
+            }
             if let Some(disk) = inner.disks.iter_mut().find(|d| d.is_under(eject)) {
                 disk.under = None;
                 disk.settle();
             }
-            match end.power {
-                Some(power) => Reply::Ejected { eject, power },
-                None => Reply::NotEjected { eject, end: end.how, volumes: (end.how == Ended::Busy).then_some(end.busy) },
-            }
-        };
+        }
         // Its person may have left meanwhile: then it is closed for that.
         self.follow();
         self.say();
@@ -1314,12 +1418,13 @@ impl<B: Base> Disks<B> {
             self.inner_mut().records.told(seq);
             self.say();
         }
-        tell.send_replace(Some(reply.clone()));
-        reply
+        tell.send_replace(Some(end.clone()));
+        end
     }
 
     async fn close_all(self: &Rc<Self>, attachment: &str, eject: u64, asked_by: AskedBy) -> End {
-        let not = |how| End { eject, asked_by, how, busy: Vec::new(), after_sleep: false, power: None };
+        let person = self.inner().of_eject(eject).and_then(|d| d.under.as_ref()?.person.clone());
+        let not = |how| End { eject, asked_by, person: person.clone(), how, busy: Vec::new(), held_by: Vec::new(), after_sleep: false, power: None };
         let (at, open) = {
             let mut inner = self.inner_mut();
             let Some(disk) = inner.disks.iter_mut().find(|d| d.is_under(eject)) else { return not(Ended::Gone) };
@@ -1328,21 +1433,34 @@ impl<B: Base> Disks<B> {
                 under.had_open |= !disk.open.is_empty();
                 under.had_writable |= was_writable;
             }
-            let open: Vec<base::Volume> = disk.at.volumes.iter().filter(|v| disk.open.contains_key(&v.place)).cloned().collect();
+            let of = |v: &base::Volume| {
+                let mut of: Vec<_> = disk.open.iter().filter(|((place, _), _)| *place == v.place).map(|((_, person), o)| (person.clone(), o.view())).collect();
+                // The one that udisks made comes last: udisks knows of no other.
+                of.sort_by_key(|(_, view)| view.is_none());
+                (v.clone(), of)
+            };
+            let open: Vec<(base::Volume, Vec<_>)> = disk.at.volumes.iter().map(of).filter(|(_, of)| !of.is_empty()).collect();
             (disk.at.clone(), open)
         };
         let Some(held) = self.base.hold(&at).await.map(Rc::new) else { return not(Ended::Gone) };
         let began = Instant::now();
-        let close = |v: base::Volume| {
-            let (at, held) = (at.clone(), held.clone());
-            spawn_local(self.clone().close_one(attachment.to_owned(), v, began, move |base| base.is_there(&at, &held)))
+        // What one person holds does not keep the others' open.
+        let close = |(volume, of): (base::Volume, Vec<(String, Option<String>)>)| {
+            let (this, attachment, at, held) = (self.clone(), attachment.to_owned(), at.clone(), held.clone());
+            spawn_local(async move {
+                let mut holders = Vec::new();
+                for (person, view) in of {
+                    if this.close_one(&attachment, &volume, &person, view.as_deref(), began, &|base| base.is_there(&at, &held)).await {
+                        holders.push((volume.place, person));
+                    }
+                }
+                holders
+            })
         };
-        let closings: Vec<_> = open.into_iter().map(|v| (v.place, close(v))).collect();
-        let mut held_places = Vec::new();
-        for (place, closing) in closings {
-            if closing.await.is_ok_and(|is_held| is_held) {
-                held_places.push(place);
-            }
+        let closings: Vec<_> = open.into_iter().map(close).collect();
+        let mut holders: Vec<Whose> = Vec::new();
+        for closing in closings {
+            holders.extend(closing.await.unwrap_or_default());
         }
 
         if !self.look_until_known().await {
@@ -1351,9 +1469,11 @@ impl<B: Base> Disks<B> {
         match self.inner().of_eject(eject) {
             None => return not(Ended::Gone),
             Some(disk) if !disk.open.is_empty() => {
-                let busy: Vec<String> = held_places.iter().filter(|p| disk.open.contains_key(p)).map(|p| disk.volume(*p)).collect();
-                let how = if busy.is_empty() { Ended::Failed } else { Ended::Busy };
-                return End { busy, ..not(how) };
+                holders.retain(|whose| disk.open.contains_key(whose));
+                let busy = disk.at.volumes.iter().filter(|v| holders.iter().any(|(place, _)| *place == v.place)).map(|v| disk.volume(v.place)).collect();
+                let held_by = disk.users.iter().filter(|u| holders.iter().any(|(_, person)| person == *u)).cloned().collect();
+                let how = if holders.is_empty() { Ended::Failed } else { Ended::Busy };
+                return End { busy, held_by, ..not(how) };
             }
             Some(_) => {}
         }
@@ -1449,19 +1569,19 @@ impl<B: Base> Disks<B> {
 
     /// Ends when it is closed, or when it is held and nobody lets go: whether it is
     /// that. `is_it`: it is on the same disk still. udisks closes what has the name.
-    async fn close_one(self: Rc<Self>, attachment: String, volume: base::Volume, began: Instant, is_it: impl Fn(&B) -> bool) -> bool {
+    async fn close_one(self: &Rc<Self>, attachment: &str, volume: &base::Volume, person: &str, view: Option<&str>, began: Instant, is_it: &dyn Fn(&B) -> bool) -> bool {
         for _ in 0..READS {
             if !is_it(&self.base) {
                 return false;
             }
-            match self.base.close(&volume).await {
+            match self.base.close(volume, view).await {
                 Ok(()) | Err(Fault::NotOpen) => return false,
                 Err(Fault::Busy) if began.elapsed() < LET_GO => sleep(TRY_AGAIN).await,
                 Err(Fault::Busy) => return true,
                 Err(e) => {
                     log!("rouge-disks: {attachment}: not closed: {e}");
                     let is_known = self.look().await;
-                    let is_open = self.inner().disk(&attachment).is_some_and(|d| d.open.contains_key(&volume.place));
+                    let is_open = self.inner().disk(attachment).is_some_and(|d| d.open.contains_key(&(volume.place, person.to_owned())));
                     if is_known && !is_open {
                         return false;
                     }
