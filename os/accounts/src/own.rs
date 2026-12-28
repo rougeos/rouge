@@ -668,6 +668,23 @@ fn op_signin(req: &Value) -> R {
     signin_with(name, pw, true, None)
 }
 
+/// For the root tests: the service's state set to theirs (`area`, their
+/// images), and an account made in it.
+#[cfg(all(test, feature = "test-hook"))]
+pub(crate) fn account_for_tests(area: &Path, user: &str, size: u64, password: &str) -> Res<()> {
+    let area = Area::open(area)?;
+    let key = area.key()?;
+    let _ = SVC.set(Svc { area, disk: Disk { home: PathBuf::from(folder::IMAGES) }, key, snap: Snapshot::default() });
+    steps::create(&ctx(), &NewAccount { user, uid: 1000, real_name: user, admin: true, language: None, layout: None, variant: None, size,
+                                        password: password.as_bytes() }).map(drop)
+}
+
+/// The sign-in as a request of the service's makes it.
+#[cfg(all(test, feature = "test-hook"))]
+pub(crate) fn sign_in_for_tests(user: &str, password: &str) -> Result<Value, String> {
+    op_signin(&json!({"user": user, "password": password}))
+}
+
 /// A password in its one form, let go as soon as it has opened the folder.
 trait Secret {
     fn secret(&mut self) -> &[u8];
@@ -739,10 +756,11 @@ fn signin_with(name: &str, mut pw: impl Secret, noted: bool, caller: Option<&Uni
         // From before it is given its space until it is watched.
         let moving = space::Moving::begin(name, false);
         let lost = svc().area.read_note(name).lost;
+        let mut found = None;
         let r = slow::timed("opening the folder", || -> Res<(Option<String>, space::Plan, u64, bool, std::sync::MutexGuard<'_, ()>)> {
             let held = space::try_lock_for(&fl, space::FOLDER_WAIT)
                 .ok_or_else(|| format!("Busy: the folder of {name} is still being resized; try again"))?;
-            let plan = {
+            let mut plan = {
                 // Bounded under the user's lock (review 5, F9).
                 let _space = space::lock_within(space::FOLDER_WAIT)
                     .ok_or_else(|| format!("Busy: the space of the partition is being rearranged; try again"))?;
@@ -752,9 +770,13 @@ fn signin_with(name: &str, mut pw: impl Secret, noted: bool, caller: Option<&Uni
             // A note that cannot be kept does not keep the person out: this
             // session is told all the same.
             let mark = |set: bool| note_lost(&svc().area, name, if set { Some(true) } else { lost });
+            found = Some(plan.found);
             let (top, set_aside) = folder::mount_top_at_sign_in(name, mark).map_err(maybe_full)?;
             HOOK.at("signin", name, 1)?;
-            let sized = space::after_mount(name, &plan, dev.image(), &top.to_string_lossy());
+            let sized = space::after_mount(name, &mut plan, dev.image(), &top.to_string_lossy());
+            if plan.failed.is_some() {
+                found = None;
+            }
             let note = if sized.is_ok() { folder_copy(&top, &rec) } else { None };
             // A failure goes straight to the close protocol, which unmounts
             // the stage too, after its checks (review 6, item 8).
@@ -767,12 +789,15 @@ fn signin_with(name: &str, mut pw: impl Secret, noted: bool, caller: Option<&Uni
             // device's (review 6, item 6).
             let image = space::reopen(dev.image())?;
             space::register(name, image, dir);
+            if let Some(e) = &plan.failed {
+                space::mark_failed(name, e);
+            }
             Ok((note, plan, size, set_aside, held))
         });
         let (note, plan, size, set_aside, held) = match r {
             Ok(n) => n,
             Err(e) => {
-                if let Err(c) = space::close_failed_sign_in(name, dev.image()) {
+                if let Err(c) = space::close_failed_sign_in(name, dev.image(), found) {
                     rouge_peer::log!("{name}: closing after a failed sign-in: {c}");
                 }
                 return Err(e);
