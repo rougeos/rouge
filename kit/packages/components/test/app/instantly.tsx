@@ -1,5 +1,6 @@
 // Changes made with `instantly` beside ordinary ones (test/instantly.py). Two windows, `a` the app's
-// first and `b`, each with three boxes on the same spring:
+// first and `b`, each with three boxes on the same spring; in a program of the desktop's (KIT_SHELL) they
+// are two shell surfaces:
 //
 // - `moved-ID` is given its width with `instantly`, `beside-ID` with an ordinary change;
 // - `inside-ID` stands in `moved-ID`, and has the ordinary width too.
@@ -27,7 +28,7 @@ import { rmSync } from "node:fs";
 import { createServer } from "node:net";
 import { useEffect, useLayoutEffect, useRef, useState, type FC } from "react";
 import { Button, Column } from "@rouge-kit/components";
-import { instantly, native, render, Window } from "@rouge-kit/react";
+import { instantly, native, render, ShellSurface, Window } from "@rouge-kit/react";
 import { tiwi } from "@rouge-kit/style";
 
 //
@@ -119,10 +120,18 @@ const Content: FC<ContentProps> = props => {
   );
 };
 
-const App: FC = () => (process.env.SEVERAL_IDS ?? "a").split(",").map((id) => (
+const IDS = (process.env.SEVERAL_IDS ?? "a").split(",");
+
+const Windows: FC = () => IDS.map((id) => (
   <Window key={id} id={id} title={`Window ${id}`} initialSize={{ width: 420, height: 300 }} onClose={() => {}}>
     <Content id={id} />
   </Window>
+));
+
+const Surfaces: FC = () => IDS.map((id, index) => (
+  <ShellSurface key={id} name={id} level="aboveWindows" edge={index === 0 ? "top" : "bottom"} thickness={240}>
+    <Content id={id} />
+  </ShellSurface>
 ));
 
 const SOCK = process.env.SEVERAL_SOCK ?? "";
@@ -135,4 +144,4 @@ createServer((c) => {
   });
 }).listen(SOCK);
 
-render(<App />);
+render(process.env.KIT_SHELL === "1" ? <Surfaces /> : <Windows />);

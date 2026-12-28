@@ -9,8 +9,9 @@ inside the first.
   something else in the window moves: most of them share a frame. That is the renderer's timing, so each
   is made RUNS times.
 - `.one`, `.turned`: both in one handler, in either order; `.one.press`, `.turned.press`: of a press.
-- `.window.before`, `.window.after`: in the app's second window, which is kept from taking its share until
-  both batches are there (KIT_TEST_HOLD_SHARES, the checks' build): always one frame.
+- `.window.before`, `.window.after`: in the app's second window, which is kept from taking what the first
+  batch left for it until the second is there (KIT_TEST_HOLD_SHARES, the checks' build): always one frame.
+- `.surface.before`, `.surface.after`: the same in a shell surface.
 - `.next`: what `instantly` changed in a frame with an ordinary change moves with the next one of its own.
 
 Each check prints PASS or FAIL with what it saw; the exit status is the number of failures."""
@@ -18,6 +19,7 @@ import os, sys, tempfile, time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
+import several_surfaces as surfaces  # noqa: E402
 import several_windows as several  # noqa: E402
 from checks import check, failures  # noqa: E402
 
@@ -31,12 +33,15 @@ LOOK_S = 0.3
 
 
 class Trial:
-    def __init__(self, work):
+    def __init__(self, work, of):
         self.held = os.path.join(work, "held")
-        self.s = several.Several(work, several.Sway(), "instantly", kit=KIT, ids="a,b", env={"KIT_TEST_HOLD_SHARES": self.held})
+        env = {"KIT_TEST_HOLD_SHARES": self.held, **({"KIT_SHELL": "1"} if of == "surface" else {})}
+        self.s = several.Several(work, several.Sway(), of, kit=KIT, ids="a,b", env=env)
         self.at = {"a": ENDS[0], "b": ENDS[0]}
-        if not self.s.opened("a", "b"):
-            raise RuntimeError(f"the windows did not open: {self.s.windows()}")
+        is_open = surfaces.shown(self.s.a, "a", "b")[0] if of == "surface" else self.s.opened("a", "b")
+        if not is_open:
+            self.s.stop()
+            raise RuntimeError(f"neither {of} opened, or one: " + open(self.s.a.err_path, errors="replace").read()[-1500:])
 
     def widths(self, id):
         drawn = self.s.a.inspect.call("drawn", ids=[f"{box}-{id}" for box in BOXES], surface=id)
@@ -72,6 +77,21 @@ class Trial:
         if not several.wait_for(lambda: all(abs(w - self.at[id]) < 0.5 for w in self.widths(id).values()), 5, 0.02):
             raise RuntimeError(f"{how}: the boxes did not come level: {self.widths(id)}, to {self.at[id]}")
 
+    def shared(self, first, last):
+        """Two batches for `b`, which has not taken the first when the second comes."""
+        def act(_):
+            open(self.held, "w").close()
+            self.go("b", first)
+            time.sleep(0.05)
+            os.remove(self.held)
+            self.go("b", last)
+        return act
+
+    def stop(self):
+        if os.path.exists(self.held):
+            os.remove(self.held)
+        self.s.stop()
+
 
 def lands(name, runs, moves=True):
     """`moved` was never seen on its way and is where it should be; the ordinary ones were seen, if they
@@ -81,6 +101,11 @@ def lands(name, runs, moves=True):
         ok = ok and all(r["beside"] and r["inside"] and r["rest"]["beside"] == r["to"] for r in runs)
     check(f"instantly.{name}", ok, {"travelled": sum(r["moved"] > 0 for r in runs), "ordinary_travelled": sum(r["beside"] > 0 for r in runs),
                                     "inside_travelled": sum(r["inside"] > 0 for r in runs), "of": len(runs), "last": runs[-1]})
+
+
+def further(t, of):
+    lands(f"{of}.before", [t.made("b", t.shared("ordinary", "alone")) for _ in range(4)])
+    lands(f"{of}.after", [t.made("b", t.shared("alone", "ordinary")) for _ in range(4)])
 
 
 def main():
@@ -93,7 +118,7 @@ def main():
 
     os.makedirs("build", exist_ok=True)
     with tempfile.TemporaryDirectory(prefix="in-", dir="build") as work:
-        t = Trial(os.path.abspath(work))
+        t = Trial(os.path.abspath(work), "window")
         try:
             # `moved` alone: the ordinary ones are brought along after each.
             runs = []
@@ -123,23 +148,14 @@ def main():
             for how in ("one", "turned"):
                 lands(f"{how}.press", [t.made("a", lambda to: t.s.a.inspect.call("act", id=f"{how}-a", action="press", surface="a")) for _ in range(4)])
 
-            def held(first, last):
-                def act(_):
-                    open(t.held, "w").close()
-                    t.go("b", first)
-                    time.sleep(0.05)
-                    t.go("b", last)
-                    time.sleep(0.05)
-                    os.remove(t.held)
-                    # Any batch has the window take its share.
-                    t.s.cmd("go", id="a", how="after", to=t.at["a"])
-                return act
-            lands("window.before", [t.made("b", held("ordinary", "alone")) for _ in range(4)])
-            lands("window.after", [t.made("b", held("alone", "ordinary")) for _ in range(4)])
+            further(t, "window")
         finally:
-            if os.path.exists(t.held):
-                os.remove(t.held)
-            t.s.stop()
+            t.stop()
+        t = Trial(os.path.abspath(work), "surface")
+        try:
+            further(t, "surface")
+        finally:
+            t.stop()
     return len(failures)
 
 
