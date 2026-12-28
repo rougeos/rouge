@@ -502,7 +502,7 @@
     "uEEHCrcM": {
       "source": "The password is wrong.",
       "where": [
-        "src/wifiPassword.tsx:51"
+        "src/wifiPassword.tsx:70"
       ],
       "state": "draft",
       "translation": "La contraseña es incorrecta."
@@ -510,7 +510,7 @@
     "mTcxW54f": {
       "source": "Enter the password.",
       "where": [
-        "src/wifiPassword.tsx:51"
+        "src/wifiPassword.tsx:70"
       ],
       "state": "draft",
       "translation": "Introduce la contraseña."
@@ -518,7 +518,7 @@
     "3c5NVJp3": {
       "source": "Wi-Fi Password",
       "where": [
-        "src/wifiPassword.tsx:54"
+        "src/wifiPassword.tsx:73"
       ],
       "state": "draft",
       "translation": "Contraseña de Wi-Fi"
@@ -526,7 +526,7 @@
     "xHbgoN6o": {
       "source": "Password for “{$name}”",
       "where": [
-        "src/wifiPassword.tsx:56"
+        "src/wifiPassword.tsx:75"
       ],
       "state": "draft",
       "translation": "Contraseña de “{$name}”"
@@ -534,16 +534,25 @@
     "8ZsakTZc": {
       "source": "Password",
       "where": [
-        "src/wifiPassword.tsx:58",
-        "src/wifiPassword.tsx:60"
+        "src/wifiPassword.tsx:77",
+        "src/wifiPassword.tsx:79"
       ],
       "state": "draft",
       "translation": "Contraseña"
     },
+    "sqa3-Ipz": {
+      "source": "Show Password",
+      "where": [
+        "src/wifiPassword.tsx:88",
+        "src/wifiPassword.tsx:89"
+      ],
+      "state": "draft",
+      "translation": "Mostrar contraseña"
+    },
     "dEgA5A3C": {
       "source": "Cancel",
       "where": [
-        "src/wifiPassword.tsx:68"
+        "src/wifiPassword.tsx:92"
       ],
       "state": "draft",
       "translation": "Cancelar"
@@ -551,7 +560,7 @@
     "t8Lc2Xqq": {
       "source": "Joining…",
       "where": [
-        "src/wifiPassword.tsx:69"
+        "src/wifiPassword.tsx:93"
       ],
       "state": "draft",
       "translation": "Conectando…"
@@ -559,7 +568,7 @@
     "0wdd7XGK": {
       "source": "Join",
       "where": [
-        "src/wifiPassword.tsx:69"
+        "src/wifiPassword.tsx:93"
       ],
       "state": "draft",
       "translation": "Conectar"
