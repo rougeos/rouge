@@ -309,6 +309,10 @@ jobs:
     # The framework's native module (task T257), like Node: the renderer's
     # compile, in an entry of its own keyed on its element (whose pin moves
     # by hand), so a change elsewhere under os/ restores it.
+    # Only main takes an older entry by prefix. A branch that did would find
+    # the module there whenever the key moved and the element did not, hand
+    # nothing on to main, and keep the entry under the new key, which main
+    # cannot read (task T2107).
     - name: Restore the framework's native module from GitHub's cache
       if: env.OWN_CACHE == 'true'
       id: kit-cache
@@ -316,7 +320,7 @@ jobs:
       with:
         path: own-cache-kit
         key: ${{ env.KIT_KEY }}
-        restore-keys: own-${{ matrix.arch }}-kit-
+        restore-keys: ${{ github.ref == 'refs/heads/main' && format('own-{0}-kit-', matrix.arch) || '' }}
     # The framework's build tools (task T257: the parser's binding from Rust,
     # esbuild from Go, the npm packages as text), build-only: an entry of
     # their own, keyed on their elements, as the module's.
