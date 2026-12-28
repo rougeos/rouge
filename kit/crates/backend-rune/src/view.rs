@@ -643,6 +643,7 @@ fn build_inner(h: &Host, id: NodeId, inh: &Inherited, env: Env, flow: Option<Cur
     }
     if let Some(words) = p.assistive_refusal.clone() {
         e = e.on_a11y_action(move |h: &mut Host, _, _, tx: &mut Tx| {
+            // What it has heard: a frame late at most, and only the sentence hangs on it.
             let words = if h.window_in_use { &words.with_keyboard } else { &words.without };
             tx.announce(words.clone(), rune::LiveRegion::Assertive);
             tx.live_only();
