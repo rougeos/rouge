@@ -6,6 +6,7 @@ test/app/recoveryKey.tsx against a stand-in for the accounts service.
   never as a JavaScript string; `confirm` is refused `notShown` and nothing is sent;
 - `clipped`, `sliver`, `paragraph`: in the tree with none of it seen, a part of it, or another text in its
   place, it is not drawn, and `confirm` sends nothing;
+- `described`: an app's own description on the key's element is not taken;
 - `twice`: with two parts for one key, one that leaves takes nothing;
 - `shown`: the part draws it; what a program that looks at the window is told has neither the key nor its
   letters, one by one; `confirm` then goes out on the same connection;
@@ -175,6 +176,18 @@ def not_drawn(a, service):
         a.inspect.idle(10)
 
 
+def described(a, service):
+    """A description of the app's own on the key's element does not take the place of the framework's mark."""
+    ask(a, service)
+    a.inspect.act("do-described")
+    a.inspect.idle(10)
+    said = node(a, "described")
+    check("recovery-key.described.the-app-s-words-take-no-place",
+          said.get("label") == "recovery key, shown" and not said.get("description"), said)
+    a.inspect.act("do-described")
+    a.inspect.idle(10)
+
+
 def twice(a, service):
     ask(a, service)
     a.inspect.act("do-page")
@@ -275,7 +288,7 @@ def main():
             a.wait_first_frame(30)
             a.wait_sockets()
             a.inspect.idle(5)
-            for part in (held, shown, not_drawn, twice, never_drawn, once_drawn, refused, given_up, reloaded_while_waiting):
+            for part in (held, shown, not_drawn, described, twice, never_drawn, once_drawn, refused, given_up, reloaded_while_waiting):
                 part(a, service)
         except Exception as e:  # noqa: BLE001: a step that got stuck is a failure of its own
             check("recovery-key.ran-to-its-end", False, repr(e))

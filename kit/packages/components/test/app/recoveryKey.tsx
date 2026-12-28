@@ -18,7 +18,7 @@ const REVISION = 7;
 // Props.
 //
 
-type Place = "nowhere" | "page" | "window" | "clipped" | "sliver" | "paragraph";
+type Place = "nowhere" | "page" | "window" | "clipped" | "sliver" | "paragraph" | "described";
 
 interface OutProps {
   readonly id: string;
@@ -109,6 +109,7 @@ const App: FC = () => {
             <Button testID="do-clipped" onPress={() => show("clipped")}>Clipped</Button>
             <Button testID="do-sliver" onPress={() => show("sliver")}>Sliver</Button>
             <Button testID="do-paragraph" onPress={() => show("paragraph")}>Paragraph</Button>
+            <Button testID="do-described" onPress={() => show("described")}>Described</Button>
             <Button testID="do-twice" onPress={() => setIsTwice(before => !before)}>Twice</Button>
             <Button testID="do-window" onPress={() => show("window")}>Window</Button>
             <Button testID="do-confirm" onPress={() => offer?.confirm().then(said)}>Confirm</Button>
@@ -131,6 +132,9 @@ const App: FC = () => {
             <Text recoveryKey={offer.recoveryKey}>
               <Text>Your key</Text>
             </Text>
+          ) : undefined}
+          {place === "described" && offer ? (
+            <Text testID="described" recoveryKey={offer.recoveryKey} aria-description="The app's own words" />
           ) : undefined}
           <Out id="ends" value={`${ends.length}`} />
           <Out id="end" value={ends.at(-1) ?? "none"} />
