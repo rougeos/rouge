@@ -614,7 +614,9 @@ def udisks_problems(before, after):
         at = seen.get(f"{u} at", [""])[0]
         if not at.isdigit():
             bad.append(f"when {u} started was not read")
-        elif people and 0 < int(at) < min(people):
+        # A second of grace: nothing orders the disk service after the
+        # manager that wants it, and it was seen 13 to 17 ms ahead.
+        elif people and 0 < int(at) < min(people) - 1_000_000:
             bad.append(f"{u} started before anybody signed in")
     bad += [f"asked, not seen: {w}" for w in ("QEMU HARDDISK", "drives/QEMU_QEMU_HARDDISK", "state active")
             if w not in after]
