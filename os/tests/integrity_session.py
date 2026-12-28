@@ -2253,7 +2253,7 @@ def t_two_people():
             push_file(v, os.path.join(here, name), f"/run/g27/{name}")
         v.run("chmod 644 /run/g27/*.py", check=True)
         for name in ("setup", "both", "refusals", "restart-behind", "crash-front", "end-behind", "end-front",
-                     "text-login", "another"):
+                     "text-login", "another", "hang-front"):
             phase(name)
         checks["ran to its end"] = True
         v.poweroff()

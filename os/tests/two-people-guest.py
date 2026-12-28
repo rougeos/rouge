@@ -338,10 +338,60 @@ def another():
     fact("at the end", out("loginctl list-sessions --no-legend"))
 
 
+def compositor(user):
+    return out(f"pgrep -u {uid(user)} -f '^/usr/libexec/rouge-compositor' | head -1")
+
+
+def masters():
+    """The processes that are a graphics card's master, as the kernel says."""
+    said = out("cat /sys/kernel/debug/dri/*/clients 2>&1")
+    rows = [x.split() for x in said.splitlines()]
+    return sorted({r[1] for r in rows if len(r) >= 6 and r[3] == "y"}), said
+
+
+def hang_front():
+    """A compositor that is stopped, and so answers nothing, while it is in
+    front: does the login service still bring the other one forward, and take
+    the graphics card from the stopped one? Asked for by hand, as root."""
+    sign_in_screen()
+    check("A signs in beside B", sign_in(A) and wait(lambda: front() != "tty1", 10) and running(A) and running(B), where())
+    mine, theirs = session(A), session(B)
+    comp_a, comp_b = compositor(A), compositor(B)
+    held_by, said = masters()
+    fact("the cards' clients before", said)
+    check("before: A is in front and its compositor is the card's master", front() == f"tty{mine.get('VTNr')}"
+          and comp_a in held_by and comp_b not in held_by, f"{where()} A={comp_a} B={comp_b} masters={held_by}")
+    since = out("date +%s")
+    sh(f"kill -STOP {comp_a}")
+    try:
+        t = time.monotonic()
+        rc, o = sh(f"timeout 30 loginctl activate {theirs.get('Id')}")
+        came = wait(lambda: front() == f"tty{theirs.get('VTNr')}" and session(B).get("Active") == "yes", 15)
+        fact("the other came forward after", f"{time.monotonic() - t:.1f} s (rc {rc}) {o[-200:]}")
+        check("with the one in front stopped, the other one is brought forward", came, where())
+        time.sleep(5)
+        held_by, said = masters()
+        fact("the cards' clients, the old one stopped", said)
+        check("with the one in front stopped, the other one's compositor is the card's master",
+              comp_b in held_by and comp_a not in held_by, f"A={comp_a} B={comp_b} masters={held_by}")
+    finally:
+        sh(f"kill -CONT {comp_a}")
+    time.sleep(5)
+    held_by, said = masters()
+    fact("the cards' clients, the old one going on", said)
+    check("the stopped one, going on, leaves the other in front with the card",
+          front() == f"tty{theirs.get('VTNr')}" and comp_b in held_by and comp_a not in held_by
+          and compositor(A) == comp_a, f"{where()} A={compositor(A)} masters={held_by}")
+    fact("what the two compositors said", out(f"journalctl -b --since @{since} -o short-monotonic --no-pager "
+                                              "-t rouge-compositor | cut -c1-250 | tail -30"))
+    fact("what the login service said", out(f"journalctl -b --since @{since} -o short-monotonic --no-pager "
+                                            "-u systemd-logind | tail -10"))
+
+
 if __name__ == "__main__":
     {"setup": setup, "switch": switch, "both": both, "refusals": refusals,
      "restart-behind": restart_behind, "crash-front": crash_front, "end-behind": end_behind,
-     "end-front": end_front, "text-login": text_login, "another": another}[sys.argv[1]](*sys.argv[2:])
+     "end-front": end_front, "text-login": text_login, "another": another, "hang-front": hang_front}[sys.argv[1]](*sys.argv[2:])
     # The test takes a phase for run only with this line.
     if sys.argv[1] != "switch":
         print(f"end {sys.argv[1]}", flush=True)
