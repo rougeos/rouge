@@ -1,5 +1,5 @@
-// The bar and what is in it (T780): the launcher's button, a line, the apps. Each item is placed by
-// dockGeometry.ts, and the bar and the items make room together, on the standard motion's Resize.
+// The bar and what is in it (T780): the launcher's button, a line, the apps, and after another
+// line the minimized windows. Each item is placed by dockGeometry.ts, and the bar and the items make room together, on the standard motion's Resize.
 import { useRef, type FC } from "react";
 import { Icon, Row } from "@rouge-kit/components";
 import { layoutGrid } from "@rouge-kit/icons";
@@ -7,8 +7,9 @@ import { t } from "@rouge-kit/intl";
 import { useViewSize, type HostNode } from "@rouge-kit/react";
 import { tiwi } from "@rouge-kit/style";
 import { DockAppItem } from "./dockAppItem.tsx";
-import { EDGE, layoutDock, metricsFor, SEPARATOR, surfaceHeight, type DockSize } from "./dockGeometry.ts";
+import { EDGE, layoutDock, metricsFor, SEPARATOR, surfaceHeight, WINDOWS_SEPARATOR, type DockSize } from "./dockGeometry.ts";
 import { DockItem } from "./dockItem.tsx";
+import { DockWindowItem } from "./dockWindowItem.tsx";
 import { useDockApps } from "./useDockApps.ts";
 
 //
@@ -75,11 +76,12 @@ const Separator = tiwi.view`
 
 export const DockBar: FC<DockBarProps> = props => {
   const { size, testID } = props;
-  const { apps, onLauncher, onPress, onAsk, onKeep, onForceQuit } = useDockApps();
+  const { apps, minimized, onLauncher, onPress, onAsk, onBring, onKeep, onDismiss, onForceQuit } = useDockApps();
   const room = useRef<HostNode>(null);
   const width = useViewSize(room)?.width;
 
-  const keys = [LAUNCHER, SEPARATOR, ...(apps ?? []).map(({ id }) => id)];
+  const windows = minimized.map(({ window }) => `window-${window}`);
+  const keys = [LAUNCHER, SEPARATOR, ...(apps ?? []).map(({ id }) => id), ...(windows.length > 0 ? [WINDOWS_SEPARATOR, ...windows] : [])];
   const metrics = metricsFor(size, keys, width ?? 0);
   const { tile, inset, radius } = metrics;
   const layout = layoutDock(keys, metrics);
@@ -95,7 +97,10 @@ export const DockBar: FC<DockBarProps> = props => {
           <DockItem start={layout.starts.get(LAUNCHER)!} metrics={metrics} label={t`Apps`} testID={`${testID}-${LAUNCHER}`} onPress={onLauncher}>
             <LauncherTile role="none" style={{ radius: radius - inset }}><Icon icon={layoutGrid} size={Math.round(tile * 0.54)} stroke={1.75} /></LauncherTile>
           </DockItem>
-          <Separator role="none" style={{ abs: [layout.starts.get(SEPARATOR)!, inset + tile * 0.14], h: tile * 0.72 }} />
+          {[SEPARATOR, WINDOWS_SEPARATOR].flatMap(key => {
+            const at = layout.starts.get(key);
+            return at === undefined ? [] : [<Separator key={key} role="none" style={{ abs: [at, inset + tile * 0.14], h: tile * 0.72 }} />];
+          })}
           {apps.map(app => (
             <DockAppItem
               key={app.id}
@@ -105,9 +110,14 @@ export const DockBar: FC<DockBarProps> = props => {
               testID={`${testID}-${app.id}`}
               onPress={() => onPress(app)}
               onAsk={() => onAsk(app)}
+              onBring={onBring}
               onKeep={isKept => onKeep(app, isKept)}
+              onDismiss={() => onDismiss(app)}
               onForceQuit={() => onForceQuit(app)}
             />
+          ))}
+          {minimized.map((window, i) => (
+            <DockWindowItem key={windows[i]} window={window} start={layout.starts.get(windows[i]!)!} metrics={metrics} testID={`${testID}-${windows[i]}`} onBring={onBring} />
           ))}
         </Bar>
       ) : null}

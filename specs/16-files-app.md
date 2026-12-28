@@ -17,13 +17,17 @@ Decided elsewhere and binding here: the file manager shows a user's `user` folde
 
 **Decided on 2026-12-23 ([D514](../decisions/D514-files-folder-views.md), T775).** Offer large icons, list and columns. Files arranges the icons. There is no free placement or saved position for individual icons.
 
-**Approved design (T775, iteration 6, 2026-12-28).** Use one view switch in the toolbar. Keep the current folder, search, sort, selection and Back and Forward history when switching views. Identify the selected item by its exact filename key, including when two display names look alike. Use the Line folder drawing for now. The richer artwork is a separate review (T1907).
+**Approved design (T775, iteration 6, 2026-12-28).** Use one view switch in the toolbar. Keep the current folder, search, sort, selection and Back and Forward history when switching views. Identify the selected item by its exact filename key, including when two display names look alike.
 
 - **Large icons.** Fit as many items on each row as the window allows, in sort order. Highlight the icon and name separately. The selected name’s background is 24 pt high for one line, matching a List row, and 40 pt for two. Clearing the selection leaves the icons in place. Keep the selected item in view on resize. Give pictures rounded corners and a fine border. Request thumbnails only for visible items and keep an ordinary icon when a picture is unavailable (Kit T777).
 - **List.** Keep the current table. The owner confirmed the existing 16 pt thumbnail size is useful in this view (T524). A thumbnail uses the icon slot without changing row height.
 - **Columns.** Show adjacent lists along the current folder path, with space above and below the rows and no heading over each list. Selecting a folder shows its name in the window title and its contents to the right. Selecting a file keeps the containing folder in the title. Selecting a sibling replaces the columns that belonged to the previous selection (T776).
 
 **Decided in [D530](../decisions/D530-files-window-views.md) (T786, T875).** Keep one view while navigating within a window. Store the view and sidebar width in that window’s SQLite row. A newly created window copies these two choices from the most recently used window. Restoring an existing window uses its own saved choices. There is no per-folder view preference. [Sort order](#folder-sort-options) is saved separately for each folder.
+
+**Sidebar (T875, T822).** Start at 200 pt when there is no saved width. Drag between 160 and 320 pt, leaving at least 480 pt for the folder. At the smallest window size of 680 × 360, a wider sidebar temporarily uses 200 pt. Widen the window to recover the preferred width. Escape cancels a drag. Hiding the sidebar keeps its width for the next time it opens.
+
+**Drawings under test (T1126, T1907, T2386).** Use Kit’s folder and document drawings in List, Columns and Large Icons. Choose the document drawing from the original filename even when its extension is hidden. A thumbnail replaces the drawing when available. The 64 pt preview in Columns still uses a simple file icon while waiting for a picture. Open and Save keep their existing icons.
 
 **New Window ([D556](../decisions/D556-files-new-window-folder.md), T1709).** Open the folder visible in the window that received the command. Start with nothing selected, an empty search field and a fresh history. Leave the original window unchanged. Publish the command in the desktop File menu (T2369) and bind it to the usual New Window shortcut. The File button beside Search was for the preview only. An explicit request to open a folder and the restoration of an existing window still supply their own locations.
 
@@ -91,13 +95,15 @@ For each `soon` attempt, the service needs confirmation from every desktop that 
 
 **Handoff before idle close (T2305, T2325).** Keep automatic closing off. In the joint virtual machine trial, saves succeeded once the portal held the volume. Of 50 files handed to an app outside the dialog in the second before idle close, eight apps failed to start and one save failed.
 
-In the agreed design, Kit’s `host.openFiles` identifies each receiving app, then waits for the desktop portal to hold its volumes before delivery. Open, Open With and dragging to an app use this path. Files makes no separate request for a hold. The portal keeps the hold for the caller until the app is running, then transfers it to the app. A cancellation or failed launch releases the caller’s hold.
+For Open and Open With, Kit’s `host.openFiles` identifies each receiving app, then waits for the desktop portal to hold its volumes before delivery. Files makes no separate request for a hold. The portal keeps the hold for the caller until the app is running, then transfers it to the app. A cancellation or failed launch releases the caller’s hold.
+
+A drag directly into another app’s window can bypass this handoff. The source app uses [`disks.keepFor(path)`](../kit/packages/system/README.md#a-document-that-is-open) from the start of the drag until shortly after the drop, or releases it on cancellation. A viewer such as Preview keeps its own hold for the lifetime of each document it reads by path, including between PDF pages. Closing one document releases only its hold.
 
 Keep the volume’s `opening` number with the selection. Once the hold is confirmed, check that the same attachment and volume are still open with that number. Otherwise discard the old path. When Kit confirms that the volume closed before delivery, Files can reopen the same volume for that request, find the item by its relative path and verify its identity again. The file dialog waits for the same hold before replying and handles a close itself using the person’s selection.
 
-Stop on removal, eject, cancellation or uncertain identity. For a selection split between apps, retry only files Kit confirms were never delivered. Never repeat a delivery whose outcome is unknown. The exact result for a partial delivery is still open.
+Kit 58 returns [one result per file](../kit/packages/apps/README.md#what-a-request-came-to) in selection order. Only `closedBeforeDelivery` qualifies for the retry above. For example, three files go to different apps. The photo was delivered, the text file got `noAnswer` and the video got `closedBeforeDelivery`. Recheck only the video. Stop on removal, eject, cancellation or uncertain identity.
 
-After the Kit change lands, repeat the trial during the last second before idle close. All 50 handoffs must succeed before automatic closing can be enabled. Check that cancelling or failing to start an app releases its hold without affecting other recipients. Wait through the idle warning before the first read, then read and save. Repeat with the portal delayed and again after a portal restart. After a refused eject, save on the same opening. In Preview, turn the page after the idle warning and check that closing the document releases the volume.
+Repeat the trial on an installed image containing Kit 58 or later during the last second before idle close. All 50 handoffs must succeed before automatic closing can be enabled. Check that cancelling or failing to start an app releases its hold without affecting other recipients. Wait through the idle warning before the first read, then read and save. Repeat with the portal delayed and again after a portal restart. After a refused eject, save on the same opening. In Preview, turn the page after the idle warning and check that closing the document releases the volume.
 
 Check a drive still mounted in a development environment after the desktop closes its view. A second mount blocks “Safe to unplug” even after an explicit eject. If the service cannot account for every view, the status stays unknown. On a slow drive, measure copy progress and the final wait for writes separately (T2323).
 
@@ -175,7 +181,9 @@ When `isDuringSleep` is true, skip the unexpected disconnect warning. Still expl
 
 **Open.** Try the first click on an installed system before revisiting it with the owner. [Q542](open-questions.md) asks whether a previously used volume should reopen automatically after USB power loss during sleep (T2036). [Q402](open-questions.md) covers how an app asks for a drive, what access survives reconnection and how an agent might use one without a click (T2332).
 
-Q541 covers dragging between disks. Trash on other volumes and the folder cache policy for removable media (Q206) remain open. The launcher initially skips removable drives ([D175](../decisions/D175-file-search-names-first.md)).
+Trash on other volumes and the folder cache policy for removable media (Q206) remain open. The launcher initially skips removable drives ([D175](../decisions/D175-file-search-names-first.md)).
+
+For dragging between disks, see [Copy and move progress](#copy-and-move-progress).
 
 ## Network shares
 
@@ -201,7 +209,15 @@ For either choice, tie the handoff to this account and connection. If the connec
 
 **During a break in the connection.** Keep Home and the rest of Files usable. Mark an old listing as unavailable and pause edits. Distinguish reconnecting, a required sign-in, lost access and a missing share. On a verified return, refresh the folder, discard late replies from the old connection and restore selection only for the same item.
 
-Draw the sidebar from the system’s report, without reading a folder on the server. A missing report leaves the state unknown. Use `@rouge-kit/fs` for work on the share. Kit will isolate each connection in its own process (T2381) so a stalled read leaves Home and other shares usable.
+Draw the sidebar from the system’s report, without reading a folder on the server. A missing report leaves the state unknown and prevents new operations. Before Files or the chooser browses shares, `@rouge-kit/fs` must isolate each connection in its own process (T2381) so a stalled read leaves Home and other shares usable.
+
+**Slow reads.** If opening a folder takes two seconds and the server still answers, show that Files is waiting. End the read as interrupted if the system reports a lost connection or the wait reaches 30 seconds. A read timeout says nothing about whether a save reached the server.
+
+**Changes to files.** Disable Rename and Move where the server cannot guarantee an existing destination will survive a name conflict ([D505](../decisions/D505-rename-without-overwriting.md)). Explain why. Offer Copy separately only if it can create the destination safely and keep the original. Checking the name first leaves time for another person to create a file there.
+
+If a change never started, offer Retry. If it might have happened, refresh the folder when the connection returns. Never repeat the change automatically.
+
+**Unconfirmed saves.** Keep the local draft until the server confirms the save. After an uncertain result, Kit can compare the exact revision sent with the destination on the same verified connection. A match in the local cache alone cannot confirm a save. If the contents differ, keep the draft and let the person inspect both versions. A late success for an earlier edit cannot clear newer changes.
 
 A password request during an interrupted save must keep the pending writes visible. Dismiss the request if the connection it belongs to has ended. After a crash or power cut, name the affected share and explain which changes may be missing. A successful reconnection alone cannot confirm a save.
 
@@ -370,7 +386,9 @@ After an interruption, show each affected transfer with its source and destinati
 
 If the transfer is interrupted before removal, a check fails or the source changes, keep the original. Explain what arrived and what still needs attention. After an interruption, never infer permission to remove a source from the byte count or a saved transfer record.
 
-Files still refuses moves between volumes until the whole operation can meet those conditions. Copy remains available separately. Which drag gestures can request Move is open in Q541 (T1931).
+**Decided in [D563](../decisions/D563-files-drag-between-disks.md) (T1931).** Dragging a file to another disk requests Copy by default and leaves the original in place. Holding a modifier key at drop requests Move under the same verification rules as the Move command.
+
+Files still refuses moves between volumes until the whole operation can meet those conditions. A refused move never starts a copy. Copy remains available separately.
 
 In T1295 the byte count reached the file size before the destination name existed. Moving the destination folder during the copy left the new file in that folder at its new location. Editing the copy before Files received the result changed the contents while preserving the identity, size, permissions and modification time. None of those observations alone establishes that the original can be removed.
 
@@ -636,7 +654,6 @@ Apply the [folder sort](#folder-sort-options) within each group. Save only the s
   - **Earlier trials (T524, T758, T934, T938).** With a 30 MiB test database and a 4:3 image at 2×, Files could keep 9,392 list thumbnails or 268 large icons. In a separate test with a 2 MiB allowance for compressed images, protecting space for the list kept all 60 list thumbnails and 39 large icons. Keeping only the most recently used images left 41 large icons and no list thumbnails. Returning to the full list took 46 ms with protection and 233 ms without. These are medians of three trials in temporary storage with generated JPEGs. The earlier proposal reserved up to a quarter of 32 MiB for List, lending unused space to other views. Protection for particular views and reuse by Quick Look remain open.
   - T1433 tried the full 32 MiB with the index included. List and Large Icons together occupied about 26.4 MiB for 480 generated pictures. With List protected, returning to Large Icons after 0, 60 or 240 selections in Columns required 0, 97–98 or 480 new decodes. Reading all 480 grid pictures took 248, 556 or 1,633 ms respectively.
   - Evicting older Columns pictures first kept all 480 grid pictures and took 244 ms on the last return. The cost appeared on an immediate revisit in Columns. Only 31 of 240 pictures could be reused there, down from 170. After reading both listings again, either rule retained 31. These are three-run medians on arm64 in temporary memory-backed storage with simulated scrolling. Which view gets priority remains open.
-- **Dragging between disks (T1931, Q541).** Should a drop always copy, or should a modifier request a move? The [verification rules](#copy-and-move-progress) apply whenever Move is offered.
 
 - **Cloud storage (Q209).** Files will support cloud file adapters both from system accounts (such as Apple and Google) and exposed directly by installed apps, like macOS File Provider extensions (owner, 2026-12-28; [19-adapters.md](19-adapters.md)). The provider contract, how other apps open a cloud item, offline access and the scope of backups remain open.
 - **Q205:** what "nothing hidden" means for programs that write dot-files to a home, in and out of containers, and whether it covers the other places files are shown.

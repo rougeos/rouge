@@ -56,34 +56,10 @@
       "state": "draft",
       "translation": "Opzioni di accessibilità"
     },
-    "03audP_X": {
-      "source": "{$minutes} min",
-      "where": [
-        "src/batteryTile.tsx:32"
-      ],
-      "state": "draft",
-      "translation": "{$minutes} min"
-    },
-    "UDF4x6zn": {
-      "source": "{$hours} h",
-      "where": [
-        "src/batteryTile.tsx:33"
-      ],
-      "state": "draft",
-      "translation": "{$hours} h"
-    },
-    "Iyoo_gYE": {
-      "source": "{$hours} h {$minutes} min",
-      "where": [
-        "src/batteryTile.tsx:34"
-      ],
-      "state": "draft",
-      "translation": "{$hours} h {$minutes} min"
-    },
     "WJQMYPKd": {
       "source": "Charged",
       "where": [
-        "src/batteryTile.tsx:35"
+        "src/batteryTile.tsx:32"
       ],
       "state": "draft",
       "translation": "Carica"
@@ -91,7 +67,7 @@
     "FOCsRiZj": {
       "source": "{$percent}%, charging",
       "where": [
-        "src/batteryTile.tsx:36"
+        "src/batteryTile.tsx:33"
       ],
       "state": "draft",
       "translation": "{$percent}%, in carica"
@@ -99,7 +75,7 @@
     "cfHEVar-": {
       "source": "{$percent}%, {$time} to full",
       "where": [
-        "src/batteryTile.tsx:36"
+        "src/batteryTile.tsx:33"
       ],
       "state": "draft",
       "translation": "{$percent}%, carica tra {$time}"
@@ -107,7 +83,7 @@
     "kGn3hYVU": {
       "source": "{$percent}%, on power",
       "where": [
-        "src/batteryTile.tsx:37"
+        "src/batteryTile.tsx:34"
       ],
       "state": "draft",
       "translation": "{$percent}%, collegata"
@@ -115,7 +91,7 @@
     "ryZum8eM": {
       "source": "{$percent}%",
       "where": [
-        "src/batteryTile.tsx:38",
+        "src/batteryTile.tsx:35",
         "src/bluetoothMenu.ts:46"
       ],
       "state": "draft",
@@ -124,7 +100,7 @@
     "IyF6vWD4": {
       "source": "{$percent}%, {$time} left",
       "where": [
-        "src/batteryTile.tsx:39"
+        "src/batteryTile.tsx:36"
       ],
       "state": "draft",
       "translation": "{$percent}%, ancora {$time}"
@@ -132,10 +108,34 @@
     "r5XYtYC8": {
       "source": "Battery",
       "where": [
-        "src/batteryTile.tsx:43"
+        "src/batteryTile.tsx:40"
       ],
       "state": "draft",
       "translation": "Batteria"
+    },
+    "03audP_X": {
+      "source": "{$minutes} min",
+      "where": [
+        "src/batteryTime.ts:7"
+      ],
+      "state": "draft",
+      "translation": "{$minutes} min"
+    },
+    "UDF4x6zn": {
+      "source": "{$hours} h",
+      "where": [
+        "src/batteryTime.ts:8"
+      ],
+      "state": "draft",
+      "translation": "{$hours} h"
+    },
+    "Iyoo_gYE": {
+      "source": "{$hours} h {$minutes} min",
+      "where": [
+        "src/batteryTime.ts:9"
+      ],
+      "state": "draft",
+      "translation": "{$hours} h {$minutes} min"
     },
     "pBVcBjEc": {
       "source": "Your keyboard will stop working.",
@@ -317,7 +317,8 @@
       "where": [
         "src/bluetoothTile.tsx:48",
         "src/darkModeTile.tsx:32",
-        "src/doNotDisturbTile.tsx:30"
+        "src/doNotDisturbTile.tsx:30",
+        "src/soundTile.tsx:38"
       ],
       "state": "draft",
       "translation": "Attivo"
@@ -341,7 +342,7 @@
     "1dPuqti2": {
       "source": "Controls and Notifications",
       "where": [
-        "src/controlColumn.tsx:94"
+        "src/controlColumn.tsx:95"
       ],
       "state": "draft",
       "translation": "Controlli e notifiche"
@@ -349,7 +350,7 @@
     "JmlKErRc": {
       "source": "Quick Controls",
       "where": [
-        "src/controlColumn.tsx:95"
+        "src/controlColumn.tsx:96"
       ],
       "state": "draft",
       "translation": "Controlli rapidi"
@@ -428,18 +429,124 @@
     "r9_VLNpQ": {
       "source": "{$label}, {$status}",
       "where": [
-        "src/quickTile.tsx:237"
+        "src/quickTile.tsx:239"
       ],
       "state": "draft",
       "translation": "{$label}, {$status}"
     },
+    "_RvKRCPr": {
+      "source": "Unnamed Device",
+      "where": [
+        "src/soundMenu.ts:13"
+      ],
+      "state": "draft",
+      "translation": "Dispositivo senza nome"
+    },
+    "DqbwqcA7": {
+      "source": "Sound Status Not Available",
+      "where": [
+        "src/soundMenu.ts:27"
+      ],
+      "state": "draft",
+      "translation": "Stato dell’audio non disponibile"
+    },
+    "WRO4DJbk": {
+      "source": "Couldn’t Switch to {$name}",
+      "where": [
+        "src/soundMenu.ts:32"
+      ],
+      "state": "draft",
+      "translation": "Impossibile passare a {$name}"
+    },
+    "fx5vX_gZ": {
+      "source": "Sound",
+      "where": [
+        "src/soundMenu.ts:35",
+        "src/soundTile.tsx:42"
+      ],
+      "state": "draft",
+      "translation": "Audio"
+    },
+    "idNgGApC": {
+      "source": "No Volume Control",
+      "where": [
+        "src/soundMenu.ts:36"
+      ],
+      "state": "draft",
+      "translation": "Nessun controllo del volume"
+    },
     "_cF7Rs7l": {
       "source": "Volume",
       "where": [
+        "src/soundMenu.ts:36",
         "src/volumeBar.tsx:34"
       ],
       "state": "draft",
       "translation": "Volume"
+    },
+    "gh06VDcP": {
+      "source": "Output",
+      "where": [
+        "src/soundMenu.ts:39"
+      ],
+      "state": "draft",
+      "translation": "Uscita"
+    },
+    "QjCdtikl": {
+      "source": "No Output Devices",
+      "where": [
+        "src/soundMenu.ts:39"
+      ],
+      "state": "draft",
+      "translation": "Nessun dispositivo di uscita"
+    },
+    "XU5AOgQ5": {
+      "source": "Input",
+      "where": [
+        "src/soundMenu.ts:41"
+      ],
+      "state": "draft",
+      "translation": "Ingresso"
+    },
+    "bBMVPw0Y": {
+      "source": "No Input Devices",
+      "where": [
+        "src/soundMenu.ts:41"
+      ],
+      "state": "draft",
+      "translation": "Nessun dispositivo di ingresso"
+    },
+    "VHwky7LX": {
+      "source": "Sound Settings…",
+      "where": [
+        "src/soundMenu.ts:42"
+      ],
+      "state": "draft",
+      "translation": "Impostazioni audio…"
+    },
+    "yaTBfSqf": {
+      "source": "No Output",
+      "where": [
+        "src/soundTile.tsx:35"
+      ],
+      "state": "draft",
+      "translation": "Nessuna uscita"
+    },
+    "-IJm1ZXU": {
+      "source": "Muted",
+      "where": [
+        "src/soundTile.tsx:36"
+      ],
+      "state": "draft",
+      "translation": "Muto"
+    },
+    "4ooABID9": {
+      "source": "Sound Options",
+      "where": [
+        "src/soundTile.tsx:46"
+      ],
+      "state": "draft",
+      "translation": "Opzioni audio"
     },
     "NtLnGEYq": {
       "source": "Network Status Not Available",
@@ -502,7 +609,7 @@
     "uEEHCrcM": {
       "source": "The password is wrong.",
       "where": [
-        "src/wifiPassword.tsx:51"
+        "src/wifiPassword.tsx:70"
       ],
       "state": "draft",
       "translation": "La password è errata."
@@ -510,7 +617,7 @@
     "mTcxW54f": {
       "source": "Enter the password.",
       "where": [
-        "src/wifiPassword.tsx:51"
+        "src/wifiPassword.tsx:70"
       ],
       "state": "draft",
       "translation": "Inserisci la password."
@@ -518,7 +625,7 @@
     "3c5NVJp3": {
       "source": "Wi-Fi Password",
       "where": [
-        "src/wifiPassword.tsx:54"
+        "src/wifiPassword.tsx:73"
       ],
       "state": "draft",
       "translation": "Password del Wi-Fi"
@@ -526,7 +633,7 @@
     "xHbgoN6o": {
       "source": "Password for “{$name}”",
       "where": [
-        "src/wifiPassword.tsx:56"
+        "src/wifiPassword.tsx:75"
       ],
       "state": "draft",
       "translation": "Password di “{$name}”"
@@ -534,16 +641,25 @@
     "8ZsakTZc": {
       "source": "Password",
       "where": [
-        "src/wifiPassword.tsx:58",
-        "src/wifiPassword.tsx:60"
+        "src/wifiPassword.tsx:77",
+        "src/wifiPassword.tsx:79"
       ],
       "state": "draft",
       "translation": "Password"
     },
+    "sqa3-Ipz": {
+      "source": "Show Password",
+      "where": [
+        "src/wifiPassword.tsx:88",
+        "src/wifiPassword.tsx:89"
+      ],
+      "state": "draft",
+      "translation": "Mostra password"
+    },
     "dEgA5A3C": {
       "source": "Cancel",
       "where": [
-        "src/wifiPassword.tsx:68"
+        "src/wifiPassword.tsx:92"
       ],
       "state": "draft",
       "translation": "Annulla"
@@ -551,7 +667,7 @@
     "t8Lc2Xqq": {
       "source": "Joining…",
       "where": [
-        "src/wifiPassword.tsx:69"
+        "src/wifiPassword.tsx:93"
       ],
       "state": "draft",
       "translation": "Connessione…"
@@ -559,7 +675,7 @@
     "0wdd7XGK": {
       "source": "Join",
       "where": [
-        "src/wifiPassword.tsx:69"
+        "src/wifiPassword.tsx:93"
       ],
       "state": "draft",
       "translation": "Connetti"

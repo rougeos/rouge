@@ -243,6 +243,29 @@ test("an administrator's calls: the own password, and a new account's, apart fro
   ]);
 });
 
+test("a key's offer keeps the connection that the native part made, and confirms on it", async (t) => {
+  const said = [];
+  const it = await service(t, (s) => s.on("data", (data) => {
+    // The native part sends the first call; here only the second comes over the socket.
+    said.push(String(data));
+    says({ parameters: { account: "x", revision: 1 } })(s);
+  }));
+  native(async () => {
+    const answer = await it.connect();
+    await turn();
+    says({ parameters: { recovery_key: "kkkk" } })(it.caller);
+    return answer;
+  });
+  const offer = await accountsServiceOver({ path: "/nowhere" }, passwordCalls, async () => {})
+    .add({ password, signInName: "cat", displayName: "Cat", firstPassword: newPassword, isAdministrator: false });
+  assert.equal(offer.recoveryKey, "kkkk");
+  assert.deepEqual(emptied, [2, 3, 4], "the fields are emptied as the key comes");
+  assert.equal(it.ends, 0);
+  assert.deepEqual(await offer.confirm(), { kind: "done", id: "x" });
+  assert.deepEqual(said, ['{"method":"com.rougeos.Accounts.Confirm","parameters":{}}\0']);
+  await until(() => it.ends === 1);
+});
+
 test("the fields are emptied as a call is done, not after the list is read again", async (t) => {
   native((await service(t, says({ parameters: { revision: 8 } }))).connect);
   let read;

@@ -20,7 +20,9 @@ The base stations live in a network of their own (a network namespace), so the
 computer's network service never sees them: no setting of the service's is
 changed for the test, and what it does to its radios does not reach theirs. The
 one exception is the switch for all radios, which the kernel keeps for the whole
-machine: after Wi-Fi was turned off, start the station again.
+machine: after Wi-Fi was turned off, start the station again, which switches its
+radio on. Radios that come while Wi-Fi is off are switched off by the kernel, and
+systemd-rfkill looks at each of them: `up` ends only once that is done.
 
 A base station is wpa_supplicant in its access point mode; the image has no
 hostapd.
@@ -37,6 +39,12 @@ AIR = "rouge-test-air"
 RUN = "/run/rouge-test-air"
 CHANNELS = (2412, 2437, 2462)
 IN_AIR = ["ip", "netns", "exec", AIR]
+
+# linux/rfkill.h: which switch, its kind (Wi-Fi), what to do, off by the system,
+# off by a key. By its number, as /sys hides the switch of a radio that is in
+# another network.
+RFKILL_EVENT = struct.Struct("=IBBBB")
+RFKILL_TYPE_WLAN, RFKILL_OP_CHANGE = 1, 2
 
 # linux/netlink.h, linux/genetlink.h and linux/nl80211.h; Python has no name
 # for the first.
@@ -68,7 +76,7 @@ def until(what, test, seconds=15):
         if got:
             return got
         time.sleep(0.1)
-    raise SystemExit(f"not within {seconds} s: {what}")
+    raise SystemExit(f"not within {seconds} s: {what() if callable(what) else what}")
 
 
 def attribute(kind, data):
@@ -118,13 +126,19 @@ def up(count):
     must(["modprobe", "mac80211_hwsim", f"radios={count + 1}"])
     names = until("the radios", lambda: (lambda n: n if len(n) == count + 1 else None)(
         sorted(p.split("/")[4] for p in glob.glob("/sys/class/net/*/phy80211"))))
+    # The radios have started it already, by its socket. It says that it is ready
+    # once it is through with those there are.
+    subprocess.run(["systemctl", "start", "systemd-rfkill.service"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     for n, name in reversed(list(enumerate(names))):
         with open(f"/sys/class/net/{name}/phy80211/index") as f:
             index = int(f.read())
+        switch = glob.glob(f"/sys/class/net/{name}/phy80211/rfkill*/index")[0]
+        with open(switch) as f:
+            switch = int(f.read())
         if n:
             to_the_air(index)
         with open(f"{RUN}/{n}", "w") as f:
-            f.write(f"{name} phy{index}")
+            f.write(f"{name} {switch}")
     print(names[0])
 
 
@@ -138,13 +152,29 @@ def stop(n):
         subprocess.run(["systemctl", "stop", f"{unit}.service"], stderr=subprocess.DEVNULL)
 
 
+def switch_on(switch):
+    with open("/dev/rfkill", "wb", buffering=0) as f:
+        f.write(RFKILL_EVENT.pack(switch, RFKILL_TYPE_WLAN, RFKILL_OP_CHANGE, 0, 0))
+
+
+def is_on(switch):
+    fd = os.open("/dev/rfkill", os.O_RDONLY | os.O_NONBLOCK)
+    try:
+        while True:  # one for each switch there is, and then none
+            number, _, _, by_system, by_key = RFKILL_EVENT.unpack(os.read(fd, RFKILL_EVENT.size))
+            if number == switch:
+                return not by_system and not by_key
+    except BlockingIOError:
+        return False
+    finally:
+        os.close(fd)
+
+
 def station(n, name, kind, password=None, words=()):
-    card, phy = radio(n)
+    card, switch = radio(n)[0], int(radio(n)[1])
     stop(n)
-    for f in glob.glob("/sys/class/rfkill/*/name"):
-        if open(f).read().strip() == phy:
-            with open(os.path.join(os.path.dirname(f), "soft"), "w") as soft:
-                soft.write("0")
+    switch_on(switch)
+    until(f"the radio of base station {n} is switched on", lambda: is_on(switch))
     ssid = name[4:] if name.startswith("hex:") else os.fsencode(name).hex()
     lines = [f"ssid={ssid}", "mode=2", f"frequency={CHANNELS[n - 1]}", *KINDS[kind], *(["ignore_broadcast_ssid=1"] if "hidden" in words else [])]
     if kind in ("wpa2", "both"):
@@ -157,7 +187,8 @@ def station(n, name, kind, password=None, words=()):
     must([*IN_AIR, "ip", "address", "replace", f"10.77.{n}.1/24", "dev", card])
     must(["systemd-run", "--quiet", "--collect", f"--unit=rouge-test-station-{n}", *IN_AIR,
           "wpa_supplicant", "-i", card, "-D", "nl80211", "-c", f"{RUN}/{n}.conf"])
-    until(f"base station {n}", lambda: "wpa_state=COMPLETED" in say(n, "status").splitlines())
+    until(lambda: f"base station {n} (its radio is {'on' if is_on(switch) else 'off'}; {' '.join(say(n, 'status').split())})",
+          lambda: "wpa_state=COMPLETED" in say(n, "status").splitlines())
     if "no-addresses" not in words:
         must(["systemd-run", "--quiet", "--collect", f"--unit=rouge-test-addresses-{n}", *IN_AIR,
               sys.executable, "-I", os.path.abspath(__file__), "addresses", card, str(n)])

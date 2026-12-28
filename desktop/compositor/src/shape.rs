@@ -464,6 +464,11 @@ impl Comp {
         self.disabled_now(w) & CLOSE_BIT != 0
     }
 
+    /// Whether the app said that the window may not be minimized.
+    pub fn is_minimize_disabled(&self, w: &Window) -> bool {
+        self.disabled_now(w) & MINIMIZE_BIT != 0
+    }
+
     /// Whether the window shows by itself that its app does not answer: then nothing is drawn over it for
     /// that, and its close is still sent.
     pub fn shows_not_answering(&self, w: &Window) -> bool {

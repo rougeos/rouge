@@ -82,6 +82,7 @@ One file goes through the document portal, as from anywhere else. An app gets no
 - An SD card in the computer's own reader has no count of errors in the kernel. `done` rests on the flush alone there. When a flush fails, the kernel says it once: the card counts as "not known" from then on, and its ejects end `failed` until a volume is opened anew.
 - A card in some USB readers looks like a stick. An eject then switches its reader off, and the reader has to be plugged in again.
 - Not tried with real devices yet: card readers, optical drives, a stick on a port that loses its power in sleep. Not tried at all: NTFS, ext4, XFS and Btrfs.
+- **A share is never in the disks' `state.json`.** A folder on a server has a file of its own (T104). The desktop's portal looks at the volumes named here on the thread that serves everybody, which is right for a disk and would hold up every app for a server that does not answer (seen, T2381).
 
 ## Who may do what
 

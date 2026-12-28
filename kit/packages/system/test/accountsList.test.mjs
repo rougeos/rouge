@@ -86,7 +86,7 @@ test("the fields read are those of the base's interface", { skip: !existsSync(IN
   assert.deepEqual(Object.keys(types.List.fields), ["version", "complete", "accounts"]);
   assert.deepEqual(Object.keys(types.Account.fields), [
     "account", "revision", "own", "name", "display_name", "administrator", "app_data_changes", "signed_in", "may",
-    "language", "more_languages", "formats", "keyboard", "recovery_key_seen",
+    "language", "more_languages", "formats", "keyboard", "known_to_administrator",
   ]);
   assert.equal(types.Account.fields.app_data_changes.name, "bool");
   assert.deepEqual(types.Account.fields.more_languages.optional, { list: { name: "string" } });
@@ -120,7 +120,7 @@ test("a list as an app gets it", () => {
     hasAppDataChanges: false, maySwitchAppDataChanges: true, isSignedIn: true,
     may: ["change", "setPassword", "newRecoveryKey", "remove", "setAdministrator", "setAppDataChanges"],
     language: undefined, moreLanguages: [], formats: undefined, keyboard: undefined,
-    isRecoveryKeySeen: true,
+    isPasswordKnownToAdministrator: false, isRecoveryKeyKnownToAdministrator: false,
   });
   assert.deepEqual(others[0], {
     id: "c83e17d4-05b2-4f96-a1ce-7d42f6830b5c", revision: 3, signInName: "ben", displayName: "Ben", isAdministrator: false,
@@ -128,7 +128,7 @@ test("a list as an app gets it", () => {
   });
   assert.equal(isComplete, true);
   assert.equal(canAdd, true);
-  assert.equal(readList(ADMINISTRATOR).canAdd, false);
+  assert.equal(readList(LISTS["list-own"]).canAdd, false);
 
   const saved = readList(LISTS["list-own"]).own;
   assert.equal(saved.language, "fr_CH.UTF-8");
@@ -138,6 +138,22 @@ test("a list as an app gets it", () => {
   assert.equal(unnamed.displayName, undefined);
   assert.equal(unseen.isSignedIn, undefined);
   assert.equal(readList(LISTS["list-administrator-partial"]).isComplete, false);
+});
+
+// `known_to_administrator` as the service's examples have it on the base's branch, which the copy
+// takes with that branch.
+test("what an administrator knows of the reader's own account is read, the password and the recovery key each apart", () => {
+  const read = (known) => {
+    const { own } = readList(listOfRows({ ...ANN, known_to_administrator: known }));
+    return [own.isPasswordKnownToAdministrator, own.isRecoveryKeyKnownToAdministrator];
+  };
+  assert.deepEqual(read(undefined), [false, false], "no entry");
+  assert.deepEqual(read(["password", "recovery_key"]), [true, true], "list-own-stage-4");
+  assert.deepEqual(read(["recovery_key"]), [false, true], "list-own-stage-5");
+  assert.deepEqual(read(["password"]), [true, false]);
+  assert.deepEqual(read(["unknown"]), [undefined, undefined], "list-own-keys-not-known, list-own-not-known-yet");
+  assert.deepEqual(read(["password", "unknown"]), [true, undefined]);
+  assert.deepEqual(read(["new-word"]), [undefined, undefined], "never taken for no entry");
 });
 
 test("only one's own row gives the saved languages and regional formats", () => {

@@ -5,7 +5,8 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-24
-updated: 2026-12-28T13:01Z
+updated: 2026-12-28T17:40Z
+blocked: Waiting for image 21 on the test PC to compare folder and document drawings and file types in each Files view.
 parent: T775
 ---
 
@@ -67,3 +68,42 @@ Draw original scalable artwork for the file types that Folder Views actually sho
 - 2026-12-28T12:59Z started: Integrating live file types and thumbnails with the approved sizes using the current Kit icons. Checking the difference between shipping and comparison artwork.
 - 2026-12-28T13:01Z Only the comparison branch has the Line drawing at all three sizes. Current Kit supports the three drawings and the faint fill.
   - Using real filename suffixes for file types. Directories, symbolic links and other special entries use their actual kind.
+- 2026-12-28T13:04Z The browser uses the approved Line drawings at 16, 64 and 96. The picker still uses Kit’s standard folder. Files now chooses the other icons from the real entry kind and suffix in one place.
+- 2026-12-28T13:05Z The focused Files test build stops in T777's IconGrid on two uses of text-tertiary. Reported to the coordinator for the Kit overlay.
+- 2026-12-28T13:07Z Compared all three Line paths byte for byte with the approved sample and verified 17 filename variants including byte collisions and symlinks. Three grid tests and three focused List tests passed with Kit a3314d774 under the Apps lock. Both architecture checks and installed verification remain with the coordinator.
+- 2026-12-28T13:15Z The approved Line folders and regular-file glyph tests are in 902938700. With Kit 0fc6706ab only a folder can offer Open. No cross-architecture result yet.
+- 2026-12-28T13:17Z blocked: The Line folder and type icons are in local commit 902938700. Waiting on T777 and T2382 for the T775 app run on both architectures and the installed check.
+- 2026-12-28T14:34Z unblocked
+- 2026-12-28T14:34Z blocked: Kit 61 contains Files’ folder and type drawings on origin/main 26caf9275. The live app still needs x86_64 checks and installed comparison with T775. T2382 covers inline Rename.
+- 2026-12-28T15:14Z Checked the Kit 62 test images from main run 52317358443. List shows the Line folders, a generic file, text and the selected PNG after the extension change. The type mapping is in fileIcon.ts. Both architectures passed the Files tests.
+  - T2386 will let rows and tiles draw the newer T1907 folders. Its check of the first frame is still in progress. The 64 pt fallback in Columns uses a standalone icon.
+- 2026-12-28T15:14Z blocked: Waiting on the installed Files comparison with T775 and support for the new folder drawings in T2386.
+- 2026-12-28T15:32Z Kit confirmed that T2386 is in the next combined build. When a new icon grid appears, it can have one empty frame while the layout learns the available width. This also happens before the icon change. T2395 tracks the fix.
+  - Check the initial view and switching to icons separately from opening another folder when comparing the drawings.
+- 2026-12-28T15:48Z unblocked: Kit 63 includes the colored folder and file icons in rows and tiles. Check their use on that candidate while its workflow runs.
+- 2026-12-28T15:48Z started: Compare List, Columns and Large Icons with the new drawings at c096ddacb. Preserve real thumbnails, selection and the 64 pt preview. Leave both design branches alone.
+- 2026-12-28T15:50Z Kit 63 draws each icon at the control’s size and handles selected rows. Columns opens a folder as another pane, so only non-folders need a standalone glyph.
+  - Keeping thumbnail lookup and the picker’s existing glyphs. Checking the browser tests with Kit’s drawing hook.
+- 2026-12-28T15:52Z The three browser views now share the same file classification. PDF has its own drawing. The picker and the 64 pt Columns fallback keep their existing glyphs.
+  - Scoped Files types passed. Updating the test hosts to exercise Kit’s drawing and thumbnail paths together.
+- 2026-12-28T15:55Z Passed 59 focused Node tests across List, Large Icons, Columns, editing, the picker, first rows and visible pictures. Verified the focused selection gets a separate drawing and late thumbnails cannot replace current ones.
+  - Files type checking and git diff --check passed. Node uses stand-in drawing handles. The installed visual comparison and checks on both architectures remain with the coordinator.
+- 2026-12-28T15:58Z Signed Files change 9b9f10441 on kit/t875-t1126 follows T2419. Confirmed its parent has the same Files tree as 62c86af76.
+  - The whole local suite passed on repeat with 731 passes and 100 skips. Hosted Linux arm64 run 52331440914 checks the app, sidebar actions, restoration and both appearances at two scales.
+- 2026-12-28T16:03Z The arm64 check 52331440914 counted 44 visible rows for a 22-row folder. The trace matched both the row and its new drawing by prefix. Restricting this count to exact fixture row IDs, including every earlier revision so stale frames still fail.
+  - The canvas rendered all 11 screens in both appearances and at both scales. The Linux unit run 52331610770 passed 831 tests with the missing-helper fallback skipped.
+- 2026-12-28T16:04Z Reviewed Browse Home, Folder views, Nested columns, List by size at minimum width, New folder and rename, and Save in Downloads. The toolbar controls remain reachable at 680 pt. The narrow subtitle fades at its end. Folder and file drawings are distinct in light and dark, and the Save picker still uses glyphs.
+  - Signed the exact row count check as 9c5b6475b. Linux arm64 52332423512 is repeating Files Home and restoration.
+- 2026-12-28T16:07Z 52332423512 now counts 22 rows in each first frame. All three racing opens drew the new revision immediately. The 93 judged checks passed. A missing compositor left session restore unjudged.
+  - The final Files candidate 66c56df9c includes this fix. Checking identical Files code with the main compositor on arm64 and x86_64 in T875.
+- 2026-12-28T16:11Z Inspected the light and dark Home pictures from 52333161340 and compared them with 52333146511. Both pairs match byte for byte. The folders, plain file and text documents have distinct drawings. All three racing opens showed 22 rows immediately on each architecture.
+  - The file preview in Columns keeps the 64 pt glyph until a thumbnail is available. Picker icons are unchanged. Sent 66c56df9c to Kit for build 64 alongside T875.
+- 2026-12-28T16:11Z blocked: Waiting for the shared Kit 64 checks and main landing of 66c56df9c. Compare the drawings and the file type checks on both architectures.
+- 2026-12-28T16:59Z Checked the upcoming grid change in T2395 against Kit 64’s 26d86e948. The trial merge with 125ecd28d found three conflicts in the Large Icons tests. Sent Kit the combined expectations for the new per-item records.
+  - Keep folder and spreadsheet drawings distinct. The two spreadsheet names should reuse the same drawing. When the replacement photo arrives, the current thumbnail must win and the underlying drawing must remain. Check these again on Kit 65.
+- 2026-12-28T17:02Z Reviewed the T2395 merge at 08cc042ac. All three test conflicts are resolved. Checked that two distinct spreadsheet names share artwork, the folder differs and the stale photo is released without displacing its replacement.
+  - Reran the three Large Icons tests on this revision. All passed with no skips. Kit is checking the merged grid on hosted runners. The Kit 64 landing is still pending.
+- 2026-12-28T17:18Z Kit 64 landed at 642944739. The complete Files tree matches 66c56df9c. Main run 52345559535 is in progress. OS plans to include this desktop in image 21.
+- 2026-12-28T17:18Z blocked: Waiting for the remaining Kit 64 checks on both architectures and the installed image. Compare the folder and document icons and file types in each view.
+- 2026-12-28T17:40Z Main at 642944739 passed the complete Kit run 52345559535 and desktop run 52345565233 on arm64 and x86_64. The Files and launcher jobs passed on both. Image 21 still needs an installed review.
+- 2026-12-28T17:40Z blocked: Waiting for image 21 on the test PC to compare folder and document drawings and file types in each Files view.

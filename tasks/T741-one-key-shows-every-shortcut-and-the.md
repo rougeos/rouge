@@ -5,7 +5,9 @@ status: in-progress
 owner: t741-commands
 area: kit
 created: 2026-12-23
-updated: 2026-12-28T14:40Z
+updated: 2026-12-28T17:22Z
+blocked: waiting for the owner's answer
+waiting: the owner
 preview: canvas kit/t741-round-2: Launcher: an app's commands
 ---
 
@@ -22,26 +24,57 @@ What to settle in the design: how an app hands its commands to the desktop (ours
 
 ## Choice
 
-Should our own apps give their menus to the desktop by a small protocol of our own, rather than by the one proposed for all Linux desktops?
+May every app a person installs put its menus in the bar at the top of the screen without asking, or should the person be asked for each app?
 
-The top menu bar and the launcher both need an app's menus. You decided on 2026-12-15 to support the proposed standard early. You then asked for its shape, a plan for other makers' apps, and what Qt apps use.
+On 2026-12-28 you said yes to the bar showing the menus of apps that others make. One question is still open,
+because of another rule of yours: an app that a person installs may do nothing until it is allowed to. Who allows this
+one: you, once for all apps, or the person, for each app?
 
-What differs for a person:
+**An example.** Somebody installs a drawing app with File, Edit, View and Image menus.
 
-- With ours, only the desktop can read an app's menu and press an item in it. It works as soon as we build it, and we keep it up ourselves.
-- With the proposed standard, any program on the person's session bus can read an app's menu and run its items. It is not agreed yet, and may still change.
+- **In the bar:** with the drawing app in front, the bar shows its name, then File, Edit, View and Image, as on a Mac. The
+row of menus inside its window is gone.
+- **In the launcher:** with the drawing app in front, the person opens the launcher and types "flip". It finds the app's own "Flip
+Image", under the app's name.
 
-The same in both cases: Qt apps send their whole menu already (by DBusMenu, which KDE uses), and we read it. GTK 4 and Electron apps send nothing today, so for them the file in our registry that you proposed comes last.
+**What the app gets from it.** Its words show in two places that belong to the system. A bad app could name a menu item
+"Restart Computer". It could not restart anything: the app would only hear that the item was chosen. The app's name
+stands beside its words, in the bar and in the launcher. The app also notices when its menus are opened, and when the launcher is opened while the app is in front. It
+is not told what the person types in the launcher.
 
-1. Yes: ours for our apps, and we read what other apps send
-2. No: the proposed standard for ours too
-3. Explain more
+**The choices**
+
+(1) **Yes for every app, with no question.** Menus are in the same place for every app that has them, from its first
+start. The price: a bad app can show misleading words there until the person removes it. (A switch in Settings to turn
+it off for one app can come with this choice too, if you want it.)
+
+(2) **Ask the person, once for each app.** At its first start the system asks "May the drawing app show its menus in the bar
+at the top?". After a no, its menus stay in its window, and the person can change that later in Settings. What it
+gains: nobody sees an app's words in the bar without having agreed. The price: one more question for every app that has
+menus, beside those about the camera and the microphone.
+
+(3) **No, only the apps that come with the system.** Installed apps keep their menus in their windows, as on Windows, and the
+launcher finds nothing inside them. What it gains: the bar and the launcher only ever show our own words. The price: menus
+are at the top for some apps and in the window for others.
+
+**Our pick is 1.** The app gets little, and its name stands beside what it shows.
+
+**The same in all three**
+
+- Some apps have no menus of this kind, many of those written for the Linux desktop GNOME among them. The bar shows only
+their name.
+- An app can only put its own menus there. If it tries to pass off another app's menus as its own, the bar shows nothing
+and the other app is not touched. We have tested this with made-up apps that try, not yet
+on a finished system.
+- One exception to your rule that no app may read another app's menus: a few apps ask, when they are installed, to talk to one
+other app by its name. An app that was given that can also read that app's menus, because both go the same way. Every other
+app cannot.
+
+1. Yes for every app, with no question
+2. Ask the person, once for each app
+3. No, only the apps that come with the system
 
 Lean: 1
-
-## Answer
-
-- 2026-12-28T10:49Z wrote: I gave feedback.
 
 ## Thread
 
@@ -221,3 +254,25 @@ Lean: 1
   - Whose menu it is comes from the bus: a window that names another program's menu, by its connection or by its name, gets no menu, and that program is not called at all. The same for another running instance of the same sandboxed app.
   - That job is red all the same: clippy was not installed there. Running now: clippy, and 17 faults put in one by one.
   - Before it merges: both outside readings, with the compositor's part.
+- 2026-12-28T14:52Z asked: May every app a person installs put its menus in the bar at the top of the screen without asking, or should the person be asked for each app? On 2026-12-28 you said yes to the bar showing the menus of apps that others make. One question is still open, because of another rule of yours: an app that a person installs may do nothing until it is allowed to. Who allows this one: you, once for all apps, or the person, for each app? **An example.** Somebody installs a drawing app with File, Edit, View and Image menus. - **In the bar:** with the drawing app in front, the bar shows its name, then File, Edit, View and Image, as on a Mac. The row of menus inside its window is gone. - **In the launcher:** with the drawing app in front, the person opens the launcher and types "flip". It finds the app's own "Flip Image", under the app's name. **What the app gets from it.** Its words show in two places that belong to the system. A bad app could name a menu item "Restart Computer". It could not restart anything: the app would only hear that the item was chosen. The app's name stands beside its words, in the bar and in the launcher. The app also notices when its menus are opened, and when the launcher is opened while the app is in front. It is not told what the person types in the launcher. **The choices** (1) **Yes for every app, with no question.** Menus are in the same place for every app that has them, from its first start. The price: a bad app can show misleading words there until the person removes it. (A switch in Settings to turn it off for one app can come with this choice too, if you want it.) (2) **Ask the person, once for each app.** At its first start the system asks "May the drawing app show its menus in the bar at the top?". After a no, its menus stay in its window, and the person can change that later in Settings. What it gains: nobody sees an app's words in the bar without having agreed. The price: one more question for every app that has menus, beside those about the camera and the microphone. (3) **No, only the apps that come with the system.** Installed apps keep their menus in their windows, as on Windows, and the launcher finds nothing inside them. What it gains: the bar and the launcher only ever show our own words. The price: menus are at the top for some apps and in the window for others. **Our pick is 1.** The app gets little, and its name stands beside what it shows. **The same in all three** - Some apps have no menus of this kind, many of those written for the Linux desktop GNOME among them. The bar shows only their name. - An app can only put its own menus there. If it tries to pass off another app's menus as its own, the bar shows nothing and the other app is not touched. We have tested this with made-up apps that try, not yet on a finished system. - One exception to your rule that no app may read another app's menus: a few apps ask, when they are installed, to talk to one other app by its name. An app that was given that can also read that app's menus, because both go the same way. Every other app cannot. (1: Yes for every app, with no question; 2: Ask the person, once for each app; 3: No, only the apps that come with the system)
+- 2026-12-28T15:19Z rouge-menus (build order 4): 46 of 46 cases, 6 unit tests, clippy clean (gh-52322667570).
+  - A call to the registrar no longer waits: it leaves its word, and a program that calls without end holds up nobody else.
+  - An app cannot fill the log: each reason is written once.
+  - The prompt for both outside readers is with the coordinator. All 23 faults run again (gh-52324475577, gh-52324497718).
+- 2026-12-28T15:29Z rouge-menus: 46 of 46 cases, and all 23 faults put in one by one are caught (gh-52324458714, gh-52324475577, gh-52324497718, arm64).
+  - Next: the outside readings of it, and meanwhile the framework's export (build order 5) on kit/t741-menu-export.
+- 2026-12-28T15:33Z Both outside readings of rouge-menus and of the compositor's part are received and judged. One round of repairs, each with a check that is seen red, before it lands.
+- 2026-12-28T15:54Z The compositor's part and rouge-menus after both outside readings, which were received and judged: the repairs are written, and the design page and the README say what is new.
+  - rouge-menus builds, its 14 unit tests and clippy pass; the cases against stand-in apps are running, then a fault for each. Heads so far: kit/t741-appmenu-63 at 2fe7f258f, kit/t741-rouge-menus at 3e71909c7.
+- 2026-12-28T16:24Z The round of repairs after both readings is on two branches made anew from main: kit/t741-appmenu-65 (043a905e1, the compositor) and kit/t741-rouge-menus-65 (4b64bda3a, the helper with the page).
+  - Compositor: 562 unit tests and clippy (gh-52331860507); the two steps on both renderers and nine faults, each caught (gh-52331860526, gh-52331860585, gh-52333837651).
+  - Helper: 14 unit tests, clippy, 66 cases (gh-52333854812); the whole check of kit/system twice on the commit before (gh-52331973353, 714 passed each time). Two fault lists are still running.
+  - The framework's part, build order 5, has its first draft on kit/t741-menu-export: what a menu says and what changed in it is checked with twelve faults (gh-52334217074).
+- 2026-12-28T16:38Z The repairs after the two readings are done and with the coordinator: kit/t741-appmenu-65 (043a905e1) and kit/t741-rouge-menus-65 (4b64bda3a), for the 65th build at the earliest.
+  - Compositor: 562 unit tests, its two steps on both renderers, nine faults each caught. Helper: 66 cases, 14 unit tests, 48 faults each caught. All on arm64.
+  - The framework's export (build order 5) is written on kit/t741-menu-export: clippy and unit tests pass, its fault lists run now. A trial of the whole path with Qt, Electron and our own app runs beside it.
+- 2026-12-28T16:45Z Kit coordinator: the compositor's half of the app menus is accepted for the 65th build. The reader of the menus: both readings received, judged; it is made simpler first, for the 66th.
+- 2026-12-28T17:22Z Both outside readings of the registrar were received and judged. It is written anew on kit/t741-rouge-menus-66: one task that takes one message at a time, on a connection of its own; for the 66th build at the earliest.
+  - The compositor's half (kit/t741-appmenu-65) joins the 65th build.
+  - The framework's export: clippy and all unit tests pass, and 15 faults put in were each caught by its check. One claim that no fault could turn red was taken out of the check.
+  - The whole path was tried once with real apps on arm64 (Qt 6, Qt 5, Electron, ours): the menus of the window in front in 1 to 2 ms, and an item that is chosen runs 10 to 40 ms later. Electron with two windows shows none, as designed.

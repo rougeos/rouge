@@ -3,9 +3,9 @@ use std::time::Duration;
 
 use zbus::Connection;
 use zbus::message::Body;
-use zbus::zvariant::OwnedValue;
 
 use crate::process::Process;
+use crate::says::Song;
 use crate::song::Metadata;
 
 const PATH: &str = "/org/mpris/MediaPlayer2";
@@ -42,8 +42,8 @@ pub fn read(unique: &str) -> Option<Player> {
         if is_too_large(&body) {
             return None;
         }
-        let metadata: OwnedValue = body.deserialize().ok()?;
-        Some(Player { metadata: Metadata::try_from(metadata).ok()?, process })
+        let Song(metadata) = body.deserialize().ok()?;
+        Some(Player { metadata: metadata?, process })
     };
     runtime.block_on(async { tokio::time::timeout(LIMIT, read).await.ok()? })
 }
