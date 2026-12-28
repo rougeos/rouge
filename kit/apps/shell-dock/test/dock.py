@@ -14,7 +14,7 @@
 - one whose window waits is said to take long, one that does not answer to be so, once it was pressed on;
   their menus offer Force Quit in place of Open, and Force Quit ends the start that runs;
 - one that quit by a fault, kept or not, or could not open, is marked and says so, until it is started again
-  or Dismiss is picked in its menu;
+  or Dismiss is picked in its menu; so is one whose start is refused, which never gets a unit;
 - the name is over an icon at once, and away while the menu is there, which opens over the icon, also while
   an app opens;
 - Keep in Dock is there after a restart;
@@ -490,8 +490,11 @@ class Manager:
 
     def tells(self, id, start, active="active", result="success", code=0, status=0):
         """How that start of the app is from now on."""
-        self.p.stdin.write(json.dumps({"unit": f"app-{id}@1.service", "active": active, "sub": "running" if active == "active" else active, "start": start, "job": 0,
-                                       "result": result, "code": code, "status": status}) + "\n")
+        self.step({"unit": f"app-{id}@1.service", "active": active, "sub": "running" if active == "active" else active, "start": start, "job": 0,
+                   "result": result, "code": code, "status": status})
+
+    def step(self, said):
+        self.p.stdin.write(json.dumps(said) + "\n")
         self.p.stdin.flush()
         while (line := self.p.stdout.readline().strip()) != "fake-units: set":
             assert line, "the stand-in ended"
@@ -564,6 +567,13 @@ def with_a_manager():
         again = d.comes(MAIL, "Mail is opening", 2)
         unmarked = bool(wait_for(lambda: not d.is_marked(MAIL), 1, 0.05))
         check("dock.a-press-opens-it-again", again and unmarked, {"said": d.said(MAIL), "marked": not unmarked})
+
+        # One whose start is refused: no unit ever tells of it.
+        manager.step({"refuses": "StartTransientUnit"})
+        before = d.said(FILES)
+        d.press(FILES)
+        told = d.comes(FILES, "Files could not open")
+        check("dock.one-that-was-not-started", before is None and told and fault(FILES), {"before": before, "said": d.said(FILES), "marked": fault(FILES)})
     finally:
         if d is not None:
             d.stop("with-a-manager")
