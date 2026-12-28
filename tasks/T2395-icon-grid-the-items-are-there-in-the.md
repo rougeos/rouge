@@ -5,7 +5,7 @@ status: in-progress
 owner: t2395-grid-frame
 area: kit
 created: 2026-12-28
-updated: 2026-12-28T17:22Z
+updated: 2026-12-28T17:28Z
 parent: T777
 ---
 
@@ -99,3 +99,7 @@ To do: the framework's core lays the lines out itself, from the items' width and
   - Every package's own tests there: 3,283 passed, 0 red, 7 skipped, of 3,290.
 - 2026-12-28T17:22Z New branch for the 65th: kit/t2395-65, one commit (7e141a92d) on main at 642944739. The old branch had taken a commit of the joint branch that carries T1922's typing, which is not on main, so it is not to be joined.
   - The change is the same one, compared by its patch id. The final head follows once the renderer's pin with the two additions is there.
+- 2026-12-28T17:25Z On the merge with the 64th (08cc042ac). Rust, gh-52342719439: 812 passed, 0 failed, and the interface file it writes is the one on the branch.
+  - gh-52342747642: nine behaviour parts, 429 passed, 0 red, 0 unjudged. First-frame check at scales 1 and 2: 11 passed, 0 failed each.
+  - That job ended red all the same, for one of the packages' 3,322 tests: canvas, a device scale the window does not take is an error. It is my job's doing: it ran the tests after a session had ended, with the session's SWAYSOCK still set, which that test reads. The same variable set here turns it red, and without it it is green.
+- 2026-12-28T17:28Z kit/t2395-65 has T2440 merged as Kit's coordinator asked (2ca3a9f09): what an empty grid shows, unchanged. Its behaviour parts, the first-frame check and the packages' tests run (gh-52347713903). The figures and the faults are sent; the final head waits for the renderer's pin, 19:30Z at the latest.

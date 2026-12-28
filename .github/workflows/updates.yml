@@ -14,6 +14,7 @@
 #   IS the installer's stick (task T1561): the TEST image started from its
 #      second boot image under Secure Boot, installing onto a blank disk, and
 #      failing closed (I9);
+#   IK the computer's start-up keys (rouge-enroll, task T2361)
 #   IC rouge-install again (task T1559): cut at each place, disks that held
 #      other systems, no working security chip, and an offline install started
 #      with Secure Boot on;
@@ -52,7 +53,7 @@
 # Jobs side by side, each on its own overlays of its own disk A: F (the image
 # that hangs) and FN (the image whose root cannot be mounted), MS
 # (measurements and sequences), R (room for an update), I (the install
-# command), IC (its cuts and refusals), IG and IW (beside another system), IS (the installer's stick), P (power cuts), B (after going back), E (the boot bundle), G, GF, GP and GN
+# command), IK (the start-up keys), IC (its cuts and refusals), IG and IW (beside another system), IS (the installer's stick), P (power cuts), B (after going back), E (the boot bundle), G, GF, GP and GN
 # (a version on trial), ST (a version not to be skipped); each seals
 # only the images its tests use. A last job, verdict, merges their results
 # into one report, report-updates-x86_64, and fails if a test did not pass or
@@ -114,7 +115,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        part: ${{ fromJSON(inputs.parts || ((github.event_name == 'push' || inputs.fail == true || inputs.fail == 'true') && '["F","FN","MS","R","I","IC","IG","IW","IS","P","B","E","ST","G","GF","GP","GN","K"]' || '["MS","R","I","IC","IG","IW","IS","P","B","E","ST","G","GF","GP","GN","K"]')) }}
+        part: ${{ fromJSON(inputs.parts || ((github.event_name == 'push' || inputs.fail == true || inputs.fail == 'true') && '["F","FN","MS","R","I","IK","IC","IG","IW","IS","P","B","E","ST","G","GF","GP","GN","K"]' || '["MS","R","I","IK","IC","IG","IW","IS","P","B","E","ST","G","GF","GP","GN","K"]')) }}
     env:
       PART: ${{ matrix.part }}
     steps:
@@ -357,7 +358,7 @@ jobs:
           # B (task T265): ours and two are the two later versions.
           seal localhost/rouge-test:unsigned-ours localhost/rouge-test:ours "$k" ours
           seal localhost/rouge-test:unsigned-two localhost/rouge-test:two "$k" two
-        elif [ "$PART" = IC ] || [ "$PART" = IG ]; then
+        elif [ "$PART" = IK ] || [ "$PART" = IC ] || [ "$PART" = IG ]; then
           :
         elif [ "$PART" = IS ]; then
           seal localhost/rouge-test:unsigned-nolist localhost/rouge-test:nolist "$k" nolist
@@ -532,6 +533,9 @@ jobs:
         elif [ "$PART" = I ]; then
           # rouge-install (task T214): A run as the installer.
           args=(--install)
+        elif [ "$PART" = IK ]; then
+          # The computer's start-up keys, on firmware with none (task T2361).
+          args=(--enroll)
         elif [ "$PART" = IC ]; then
           args=(--install-cuts)
         elif [ "$PART" = IG ]; then
@@ -615,14 +619,14 @@ jobs:
           p=$(sed -n 's/^part=//p' parts/part.txt)
           [ -n "$p" ] && mkdir -p "out/parts/$p" && cp -r parts/. "out/parts/$p/"
         fi
-        want="S-ABCA S-ABCA-same-manifest S-ABA R1 R2 R3 R4 I1 I2 I3 I4 I5 I6 I7 I8 I9 I15 I16 I17 I18 I19 P-b P-c P-a P-d B1 B2 B3 B4 B5 B6 B7 ST1 ST2 ST3 E-bundle C-cuts G1 G2 G3 G4 G5 G6 G7 TS1 TS2 TS3 TS4 K1 K2 K3 K4 K5"
+        want="S-ABCA S-ABCA-same-manifest S-ABA R1 R2 R3 R4 I1 I2 I3 I4 I5 I6 I7 I8 I9 I10 I15 I16 I17 I18 I19 P-b P-c P-a P-d B1 B2 B3 B4 B5 B6 B7 ST1 ST2 ST3 E-bundle C-cuts G1 G2 G3 G4 G5 G6 G7 TS1 TS2 TS3 TS4 K1 K2 K3 K4 K5"
         [ "$MEASURE" = true ] && want="M-ours M-kernel $want"
         [ "$FAIL" = true ] && want="F-hang F-noroot $want"
         # Parts named by hand: only their tests are wanted.
         if [ -n "$PARTS" ]; then
           picked=
           for t in $want; do
-            case "$t" in F-hang) p=F;; F-noroot) p=FN;; M-*|S-*) p=MS;; R*) p=R;; ST*) p=ST;; I[4-8]) p=IC;; I9) p=IS;; I1[5678]) p=IG;; I19) p=IW;; I*) p=I;; P-*) p=P;; B*) p=B;; C-*|E-*) p=E;; G3) p=GN;; G2) p=GP;; G1|TS*) p=G;; G4|G5|G6|G7) p=GF;; K*) p=K;; *) p=;; esac
+            case "$t" in F-hang) p=F;; F-noroot) p=FN;; M-*|S-*) p=MS;; R*) p=R;; ST*) p=ST;; I[4-8]) p=IC;; I9) p=IS;; I10) p=IK;; I1[5678]) p=IG;; I19) p=IW;; I*) p=I;; P-*) p=P;; B*) p=B;; C-*|E-*) p=E;; G3) p=GN;; G2) p=GP;; G1|TS*) p=G;; G4|G5|G6|G7) p=GF;; K*) p=K;; *) p=;; esac
             echo "$PARTS" | jq -e --arg p "$p" 'index($p) != null' >/dev/null && picked="$picked $t"
           done
           want=$picked

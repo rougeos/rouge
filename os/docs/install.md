@@ -257,7 +257,7 @@ The digest at the question is the one the name holds at that moment. `latest` mo
 
 Then `poweroff`, remove the stick, and start the machine.
 
-The machine starts to a console, with root logged in; there is no sign-in screen yet. To see the desktop as it is today, as root (on the console or over SSH): `rouge-session start dev`. It starts our compositor on the machine's screen for the account `dev`, with what the desktop has so far; `rouge-session stop dev` ends it ([dev-image.md](dev-image.md), "The test account").
+The machine starts to the sign-in screen, or, with no developer's key on it, to the first start's setup. To see the desktop: sign in, or as root over SSH `rouge-session start dev`. It starts our compositor on the machine's screen for the account `dev`, with what the desktop has so far; `rouge-session stop dev` ends it ([dev-image.md](dev-image.md), "The test account").
 
 ## The stick's mode and the installer's service (task T1561, TEST only so far)
 
@@ -326,6 +326,10 @@ The words we propose for the confirmation: "I have the recovery key for the Wind
 **The screens without a stick.** `python3 os/tests/installer-standin.py /tmp/installer.sock` answers the same interface on that socket, on Linux or macOS, without root, with made-up disks and touching none. A second word says how the run ends (`installed`, `failed_early`, `failed_late`, `room_short`, `discard_stuck`, `disk_changed`, `disk_came`, `stopped`), or that the stick is damaged: found early (`stick_early`), while a `Start` waits (`stick_waiting`), or only after the erase (`stick_late`). With `--slow-stick` every run waits for the stick. With `--windows STATE` one of the disks holds a drive that Windows encrypted (`active`, `no_key`, `unknown` or `paused`). With `--unnamed both` there are two more disks of one size, without a model or a serial, and of both it cannot be read whether Windows encrypted a drive there; with `--unnamed second`, of the second alone. `--help` says more. A run takes 20 s (`--seconds`).
 
 Updates test I9 (`os/tests/updates.py --stick`, workflow `updates`, part IS) starts such a stick under Secure Boot with no network. The stick has no shell: on a TEST image only, `rouge-installer-test.service` runs the script given as the system credential `rouge.test` (`os/tests/stick-guest.py`). It checks that only what may run is active and listening; that an md set stays unassembled and the stick is not offered; that callers other than the screens' user are refused; that a disk changed after it was chosen is not installed; that a made-up Windows drive with its protection on, on another disk, stops the service and the command with the target unchanged, the service too when that disk came after the plan, and that a paused one is told to the end; that a watcher joins again and a second start is Busy; that a killed service leaves an unfinished disk which a new plan installs; that the installed disk starts with Secure Boot on as an ordinary system; and that the stick says it cannot start and switches off when a mount fails, or when the list of what may run is empty.
+
+## The computer's start-up keys (task T2361, TEST only so far)
+
+`rouge-enroll` (`look`, `check`, `write`; its head says each) puts our certificates into a firmware in setup mode: db, then KEK, then the withdrawal notices into dbx, and the platform key last, made for this computer in locked memory and never written. It writes nothing unless every program that a start goes through is one of the running system's own files, its signature holds in full, and it would start under what is about to be written; drivers, add-ons and extra files are refused. A list already as wanted is not written again, and a run after a finished one writes nothing. The installer does not call it yet, and it keeps nothing of the factory's lists but what `--keep-db` and `--keep-kek` name. Checked by `os/tests/test_enroll.py` and, on virtual firmware, I10.
 
 ## 7. Update
 
