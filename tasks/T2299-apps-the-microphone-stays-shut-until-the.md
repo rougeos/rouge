@@ -5,7 +5,7 @@ status: in-progress
 owner: t1733-answers
 area: os
 created: 2026-12-28
-updated: 2026-12-28T07:00Z
+updated: 2026-12-28T07:07Z
 parent: T1733
 ---
 
@@ -47,3 +47,29 @@ First a trial, since two things are only read and not tried: what well-known app
 - 2026-12-28T07:00Z Settled with Kit for the section's texts, and written into D450:
   - Languages are spelled `pt_BR`, `zh_CN`; the line with no language is English.
   - A reason is one line of at most 120 characters. One that is longer is passed over, never cut.
+- 2026-12-28T07:00Z Kit's side, for the page: an app of our framework declares `"kit": { "permissions": { "microphone": { "reason": "To record voice messages" } } }`.
+  - The translations stand in the app's own catalogs, and the packing step writes the section from them (T2304).
+  - The section's name has a hyphen: `[X-Rouge-Permissions]`.
+- 2026-12-28T07:05Z The trial is through: six apps from the store, both versions of the sound server (1.6.11 of our base, 1.6.12), Fedora's unchanged Flatpak.
+  - With a stand-in that is silent until the answer, Chromium, Firefox, the GNOME recorder, Audacity, Mumble and Jami all record at the yes, without a restart. With no microphone shown, only a recording started anew after the yes works, and Mumble, Jami and the recorder stay without sound.
+  - After a no the sound stops within 60 ms and the app sees no microphone. It then behaves as on a computer that has none.
+  - Mumble alone does not come back after a no and a second yes: it has to be started again.
+  - Correction: an earlier reading said that Mumble stays silent after the yes. That was my measurement (its voice detection dropped the steady tone), not the app.
+  - The answers are read by a small plugin over com.rougeos.Answers. Eight kinds of failure and a missing socket: the app gets no sound until they can be read again, then by itself.
+  - A package with our section builds, installs, updates, runs and records on Fedora.
+  - Audacity tries the microphone six times at its start, 3 to 10 ms each: the question should come only for a recording that stays open, about 300 ms.
+  - Not tried: the real rouge-answers behind the rule, real microphones, a real call in Jami. The first two belong to the image test.
+- 2026-12-28T07:05Z Two corrections to the entry above.
+  - After a no and a second yes, Mumble has to be started again, and in Chromium and Firefox the page has to ask for the microphone again: its recording ended at the no. The recorder, Audacity and Jami go on by themselves.
+  - The package on Fedora: it records there without our rule. With our rule beside the same package it gives silence, and sound after a yes.
+- 2026-12-28T07:05Z The proposal is with the coordinator: the rule, how it reads the answers, the question, and the form for the menu bar's sign. Nothing is built into the image before the word on it.
+- 2026-12-28T07:06Z Accepted by the coordinator; the building begins on base/microphone, from the newest base/joint-17.
+  - Built: the silent stand-in, the rule, the plugin that asks com.rougeos.Answers, the question for one word, and a sound socket of its own for sandboxed apps.
+  - What the computer plays is not given to an app, also after a yes to the microphone.
+  - The sign's list (Uses) waits for Kit's word on its form.
+  - The sound server's next version comes first: an image for people may not have the rule before it. A check on the image goes red by itself.
+- 2026-12-28T07:06Z The proposal is accepted by the coordinator, and the building begins.
+  - It may go into the development and test images as soon as it is green. For an image for people the sound server's next version comes first, which arrives with T1693.
+  - The form for the menu bar's sign is with Kit.
+  - Whether a yes to the microphone also gives what the computer plays is with the lead coordinator. It is built as no.
+- 2026-12-28T07:07Z Decided by the lead coordinator (D452): a yes to the microphone gives the microphone alone, never what the computer plays. That becomes a permission of its own later (T2320).
