@@ -48,7 +48,7 @@ use crate::{
     shortcut_key,
     state::Comp,
     test_hooks::{self, Hook},
-    wallpaper::{Wallpaper, gradient, mean, over_gradient},
+    wallpaper::{Wallpaper, mean, over_gradient},
 };
 
 const NAME: &str = "wallpaper.json";
@@ -190,12 +190,17 @@ fn serve(folder: &Path, helper: &Path, asks: mpsc::Receiver<Ask>, turn: &AtomicU
         let from = Instant::now();
         let size = if ask.name.is_some() { asked(ask.px) } else { (ask.px.w, ask.px.h) };
         let pixels = match &ask.name {
-            None => Ok(gradient(size.0 as usize, size.1 as usize)),
-            Some(name) => picture(&folder.join(COPIES).join(name), helper, size, ask.is_first, &is_over).map(|mut pixels| {
-                over_gradient(&mut pixels, size.0 as usize, size.1 as usize);
+            Some(name) => picture(&folder.join(COPIES).join(name), helper, size, ask.is_first, &is_over),
+            // The gradient is what is seen through a picture that is clear all over.
+            None => room(size).map(|mut pixels| {
+                pixels.resize(bytes(size), 0);
                 pixels
             }),
         };
+        let pixels = pixels.map(|mut pixels| {
+            over_gradient(&mut pixels, size.0 as usize, size.1 as usize);
+            pixels
+        });
         // A copy goes when another is chosen, which we hear a moment later.
         let is_replaced = || ask.name.is_some() && named(&folder.join(NAME)).is_some_and(|name| name != ask.name);
         if is_over() || (pixels.is_err() && is_replaced()) {
@@ -206,6 +211,20 @@ fn serve(folder: &Path, helper: &Path, asks: mpsc::Receiver<Ask>, turn: &AtomicU
             return;
         }
     }
+}
+
+fn bytes(size: (i32, i32)) -> usize {
+    size.0 as usize * size.1 as usize * 4
+}
+
+/// Memory for a picture of `size`, and a byte. It is always asked for as more than 32 MB, of which
+/// nothing is taken that is not used: so much the C library gets from the system by itself, and
+/// gives back as it is let go of. Less, it would keep for the next picture (mallopt(3),
+/// M_MMAP_THRESHOLD).
+fn room(size: (i32, i32)) -> Result<Vec<u8>, String> {
+    let mut pixels = Vec::new();
+    pixels.try_reserve_exact((bytes(size) + 1).max(33 << 20)).map_err(|_| "no memory for it")?;
+    Ok(pixels)
 }
 
 /// The copy's picture at exactly `size` pixels, as the helper answers it (RGBA, the alpha straight).
@@ -300,9 +319,7 @@ fn read_answer(from: impl Read, size: (i32, i32)) -> Result<Vec<u8>, String> {
     if says["width"] != size.0 || says["height"] != size.1 || says["color"] != "srgb" {
         return Err("the picture helper answers another picture than asked".into());
     }
-    let whole = size.0 as usize * size.1 as usize * 4;
-    let mut pixels = Vec::new();
-    pixels.try_reserve_exact(whole + 1).map_err(|_| "no memory for it")?;
+    let (whole, mut pixels) = (bytes(size), room(size)?);
     // One byte more than there may be: there must be none.
     from.take(whole as u64 + 1).read_to_end(&mut pixels).map_err(unread)?;
     if pixels.len() != whole {
