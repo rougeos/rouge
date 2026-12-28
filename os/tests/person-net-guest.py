@@ -25,6 +25,9 @@ import subprocess
 import sys
 import time
 
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import fg  # noqa: E402  (flatpak-guest.py)
+
 RUN = "/run/g35"
 A, B = "g35a", "g35b"
 PASSWORD = "g35-test-12345"
@@ -343,6 +346,9 @@ def setup():
                            ("install", f"flatpak install --user -y --noninteractive g35 {APP}")):
             rc, o = managed(user, f"/usr/bin/{cmd}", 600)
             check(f"{user}: the test app: {label}", rc == 0, o[-300:])
+        # The app asks for the person's files, so its first start waits for their
+        # yes (T1733), and nobody is here to be asked.
+        fg.allow(user, APP)
         rc, o = sh(f"{person(user)} mkdir -p {data(user)} && {person(user)} cp {RUN}/person-net-probe.py {data(user)}/probe.py")
         check(f"{user}: the probe is in the app's folder", rc == 0, o[-200:])
 
