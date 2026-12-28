@@ -1040,42 +1040,6 @@ fn is_whole(e: &rune::ElementInfo) -> bool {
         && e.text_size.is_some_and(|[tw, th]| tw <= w - left - right + SLACK && th <= h - top - bottom + SLACK)
 }
 
-#[cfg(test)]
-mod whole_tests {
-    use super::is_whole;
-    use rune::ElementInfo;
-
-    /// A box of 100 by 20 with 2 points of inset at each side, all of it seen, and its text inside.
-    fn seen() -> ElementInfo {
-        ElementInfo {
-            rect: [10.0, 10.0, 100.0, 20.0],
-            visible: [10.0, 10.0, 100.0, 20.0],
-            inset: [2.0; 4],
-            text_size: Some([96.0, 16.0]),
-            ..ElementInfo::default()
-        }
-    }
-
-    #[test]
-    fn a_text_is_whole_with_all_of_its_box_seen_and_all_of_it_in_the_box() {
-        assert!(is_whole(&seen()));
-        for (how, e) in [
-            ("cut off", ElementInfo { text_cut: true, ..seen() }),
-            ("wider than its box", ElementInfo { text_size: Some([97.0, 16.0]), ..seen() }),
-            ("taller than its box", ElementInfo { text_size: Some([96.0, 17.0]), ..seen() }),
-            ("of no measure", ElementInfo { text_size: None, ..seen() }),
-            ("a box of no size", ElementInfo { rect: [10.0, 10.0, 0.0, 20.0], ..seen() }),
-            ("clipped at the left", ElementInfo { visible: [11.0, 10.0, 99.0, 20.0], ..seen() }),
-            ("clipped at the top", ElementInfo { visible: [10.0, 11.0, 100.0, 19.0], ..seen() }),
-            ("clipped at the right", ElementInfo { visible: [10.0, 10.0, 99.0, 20.0], ..seen() }),
-            ("clipped at the foot", ElementInfo { visible: [10.0, 10.0, 100.0, 19.0], ..seen() }),
-            ("a number that is none", ElementInfo { visible: [10.0, 10.0, f32::NAN, 20.0], ..seen() }),
-        ] {
-            assert!(!is_whole(&e), "{how}");
-        }
-    }
-}
-
 /// Adds node `c` to `parent`: in place, or as an overlay in the window's overlay layer.
 fn child(h: &Host, parent: El, c: NodeId, inh: &Inherited, env: Env, flow: Option<Curve>) -> El {
     let tree = h.tree();
@@ -1224,4 +1188,40 @@ pub fn poll(_h: &mut Host, _now: f64, _tx: &mut Tx) -> bool {
     return crate::popups::poll(_h, _tx);
     #[cfg(not(feature = "overlay-surfaces"))]
     false
+}
+
+#[cfg(test)]
+mod whole_tests {
+    use super::is_whole;
+    use rune::ElementInfo;
+
+    /// A box of 100 by 20 with 2 points of inset at each side, all of it seen, and its text inside.
+    fn seen() -> ElementInfo {
+        ElementInfo {
+            rect: [10.0, 10.0, 100.0, 20.0],
+            visible: [10.0, 10.0, 100.0, 20.0],
+            inset: [2.0; 4],
+            text_size: Some([96.0, 16.0]),
+            ..ElementInfo::default()
+        }
+    }
+
+    #[test]
+    fn a_text_is_whole_with_all_of_its_box_seen_and_all_of_it_in_the_box() {
+        assert!(is_whole(&seen()));
+        for (how, e) in [
+            ("cut off", ElementInfo { text_cut: true, ..seen() }),
+            ("wider than its box", ElementInfo { text_size: Some([97.0, 16.0]), ..seen() }),
+            ("taller than its box", ElementInfo { text_size: Some([96.0, 17.0]), ..seen() }),
+            ("of no measure", ElementInfo { text_size: None, ..seen() }),
+            ("a box of no size", ElementInfo { rect: [10.0, 10.0, 0.0, 20.0], ..seen() }),
+            ("clipped at the left", ElementInfo { visible: [11.0, 10.0, 99.0, 20.0], ..seen() }),
+            ("clipped at the top", ElementInfo { visible: [10.0, 11.0, 100.0, 19.0], ..seen() }),
+            ("clipped at the right", ElementInfo { visible: [10.0, 10.0, 99.0, 20.0], ..seen() }),
+            ("clipped at the foot", ElementInfo { visible: [10.0, 10.0, 100.0, 19.0], ..seen() }),
+            ("a number that is none", ElementInfo { visible: [10.0, 10.0, f32::NAN, 20.0], ..seen() }),
+        ] {
+            assert!(!is_whole(&e), "{how}");
+        }
+    }
 }
