@@ -2212,6 +2212,10 @@ What a client can and cannot do today:
     The method itself stays on.
   - After three ends within a minute it stays off until the person switches to it again.
   - Nothing is asked in the system's question (`src/questions.rs`), whatever its field says.
+  - The menu bar is told of the list, which is on, and why the keys type plain letters all the same, and says
+    `{"method":{"typing":"korean"}}` for what the person chooses there (`src/feed.rs`). No app can say it: it is
+    heard only on the feed of the one piece whose file gives an `area`, a socket that has no name and that
+    the piece is handed at its start. It chooses among the person's own list, and nothing behind the lock.
 - **The keys while a typing method is on** (T1922, `src/typing.rs`; the same page, sections 4, 6 and 9). The
   checks have a small one of their own too (`src/small_method.rs`, `test_typing`; step `typing`).
   - It is asked about a key only in a field that is no password's. Keys and buttons that come while a question
