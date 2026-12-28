@@ -318,6 +318,8 @@
 //!   clipboard                                    the seat's data device, as a toolkit makes at its start
 //!   copy TEXT                                    wl_data_device.set_selection with it (text/plain)
 //!   copy-picture N                               the same with N bytes of an image/png
+//!   copy-own TEXT                                as `copy`, and what this one copied stays TEXT also after
+//!                                                another of its copies that was not taken: "ok"
 //!   copy-drop | copy-none                        what it last copied destroyed; nothing copied any more: "ok"
 //!   types N LEN                                  the next copy or drag announces N types of LEN letters more, after
 //!                                                text/plain
@@ -657,6 +659,8 @@ struct State {
     /// offered to it, and the pipe it pastes from.
     clipboard: Option<(WlDataDeviceManager, WlDataDevice)>,
     copied: String,
+    /// What each of `copy-own` is, by its source.
+    copied_own: std::collections::HashMap<wayland_client::backend::ObjectId, String>,
     /// The size of the picture it copied instead (`copy-picture`).
     picture: usize,
     copy_source: Option<WlDataSource>,
@@ -4096,6 +4100,15 @@ fn main() {
                 cx.roundtrip();
                 "ok".into()
             }
+            ["copy-own", words @ ..] => {
+                let (mgr, dev) = cx.clipboard();
+                let source: WlDataSource = mgr.create_data_source(&cx.qh, ());
+                source.offer("text/plain".into());
+                cx.state.copied_own.insert(source.id(), words.join(" "));
+                dev.set_selection(Some(&source), cx.state.input_serial);
+                cx.roundtrip();
+                "ok".into()
+            }
             ["copy-drop"] => {
                 cx.state.copy_source.take().expect("a copy").destroy();
                 cx.roundtrip();
@@ -4917,13 +4930,14 @@ impl Dispatch<wayland_client::protocol::wl_data_device::WlDataDevice, ()> for St
 }
 
 impl Dispatch<wayland_client::protocol::wl_data_source::WlDataSource, ()> for State {
-    fn event(st: &mut Self, _: &wayland_client::protocol::wl_data_source::WlDataSource, ev: wayland_client::protocol::wl_data_source::Event, _: &(), _: &Connection, _: &QueueHandle<Self>) {
+    fn event(st: &mut Self, source: &wayland_client::protocol::wl_data_source::WlDataSource, ev: wayland_client::protocol::wl_data_source::Event, _: &(), _: &Connection, _: &QueueHandle<Self>) {
         match ev {
             wayland_client::protocol::wl_data_source::Event::Cancelled => st.drag_cancelled += 1,
             wayland_client::protocol::wl_data_source::Event::Send { fd, .. } => {
                 // (No byte of the picture is text's.)
                 let picture: Vec<u8> = (0..st.picture).map(|i| 0x80 | (i % 127) as u8).collect();
-                let what = if picture.is_empty() { st.copied.as_bytes() } else { &picture };
+                let text = st.copied_own.get(&wayland_client::Proxy::id(source)).unwrap_or(&st.copied);
+                let what = if picture.is_empty() { text.as_bytes() } else { &picture };
                 std::io::Write::write_all(&mut std::fs::File::from(fd), what).expect("what is copied");
             }
             _ => {}

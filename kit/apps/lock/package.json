@@ -1,0 +1,33 @@
+{
+  "name": "@rouge-kit/lock",
+  "private": true,
+  "version": "0.0.0",
+  "type": "module",
+  "license": "MIT",
+  "description": "The program that draws the locked screen (T2218), over the compositor's cover on every display: it never has the password, and the lock needs nothing of it",
+  "kit": {
+    "id": "com.rougeos.Lock",
+    "name": "Lock Screen",
+    "hasWindow": false,
+    "drawsLock": true,
+    "languages": ["en", "de", "es", "fr", "it", "ko", "pt-BR", "zh-Hans"]
+  },
+  "scripts": {
+    "build": "kit-react build --entry src/main.tsx --out dist/app.mjs --css src/app.css",
+    "start": "kit-react start --bundle dist/app.mjs",
+    "test": "node --test test/*.test.mjs"
+  },
+  "dependencies": {
+    "@rouge-kit/components": "*",
+    "@rouge-kit/icons": "*",
+    "@rouge-kit/intl": "*",
+    "@rouge-kit/lock-look": "*",
+    "@rouge-kit/react": "*",
+    "@rouge-kit/style": "*",
+    "@rouge-kit/system": "*"
+  },
+  "devDependencies": {
+    "@rouge-kit/canvas": "*",
+    "@rouge-kit/cli": "*"
+  }
+}

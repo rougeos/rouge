@@ -85,16 +85,22 @@ fn a_size_is_one_that_a_picture_can_have() {
     for unseen in [size(0.0, 480.0, 1.0), size(640.0, 0.0, 1.0), size(-1.0, 480.0, 1.0), size(f32::NAN, 480.0, 1.0)] {
         assert_eq!(within(unseen), UNSEEN);
     }
+    let widest = size(SIDE as f32, (PIXELS / SIDE) as f32, 1.0);
+    assert_eq!(within(widest), widest, "as large as a picture may be, and no smaller for it");
     let mut chance = Chance(20);
     let many = (0..10_000).map(|_| [32_768, 32_768, 170].map(|most| chance.below(most) as f32 + 0.5)).map(|[w, h, s]| size(w, h, s / 10.0));
-    for asked in [size(6000.0, 4500.0, 2.0), size(20_000.0, 10.0, 1.0), size(1e9, 1e9, 1e9)].into_iter().chain(many) {
+    for asked in [size(6000.0, 4500.0, 2.0), size(20_000.0, 10.0, 1.0), size(1e9, 1e9, 1e9), size(3072.5, SIDE as f32, 1.0), size(3153.5, 15_941.5, 1.2)].into_iter().chain(many) {
         let told = within(asked);
         assert_eq!(within(told), told, "both sides ask it");
         // What an engine that rounds up asks for.
         let pixels = |scale: f32| ((told.width * scale).ceil() as u32, (told.height * scale).ceil() as u32);
         let fits = |(width, height): (u32, u32)| width.max(height) <= SIDE && width * height <= PIXELS;
-        assert!(told.scale <= asked.scale.clamp(1.0, 16.0) && fits(pixels(told.scale)), "{asked:?}: {told:?}");
-        assert!(told.scale >= 1.0 || !fits(pixels(1.01)), "{asked:?}: {told:?}");
+        let own = asked.scale.clamp(1.0, 16.0);
+        if fits(pixels(own)) {
+            assert_eq!(told.scale, own, "{asked:?}");
+        } else {
+            assert!(fits(pixels(told.scale)) && !fits(pixels(told.scale * 1.01)), "{asked:?}: {told:?}");
+        }
         assert!(asked.width > 32_768.0 || (told.width, told.height) == (asked.width, asked.height), "the view is where it was");
     }
 }

@@ -5,11 +5,9 @@ status: in-progress
 owner: t1897-network
 area: kit
 created: 2026-12-27
-updated: 2026-12-28T03:06Z
-waiting: the owner
+updated: 2026-12-28T07:14Z
 parent: T193
 preview: canvas kit/t1897-piece2: Desktop/Wi-Fi/Not connected; Desktop/Wi-Fi/Joined; Desktop/Wi-Fi/Joined, weak signal; Desktop/Wi-Fi/Joined, no internet; Desktop/Wi-Fi/Joined, sign in required; Desktop/Wi-Fi/Connecting; Desktop/Wi-Fi/A join that failed; Desktop/Wi-Fi/Off; Desktop/Wi-Fi/Off by a switch; Desktop/Wi-Fi/Connected by cable; Desktop/Wi-Fi/Status not known, no item; Menu bar: on the laptop's screen
-priority: high
 ---
 
 ## Goal
@@ -29,12 +27,24 @@ It begins when the base's interface is written down.
   - One thing that is not finished: a network that needs a password is dimmed, because the password field is still being built. It works as soon as that field is there.
   - Two questions, my pick first: (1) a join that fails says so in a notification, "Couldn't Join Studio", since the menu is closed by then; today it is only a gray line in the menu. (2) The tile in the Control Center stays lit while Wi-Fi is on and nothing is joined, as the text under it says.
   - your turn: is the look right, and yes or no to the two picks
+- 2026-12-28T05:20Z owner: Let's have a toggle like macOS to turn on/off, not this weird first item.
+- 2026-12-28T05:21Z agent, state: Seen. A switch at the top of the menu, as on a Mac, is being built now
+- 2026-12-28T05:21Z agent, state: working on it: a real switch in the menu, after a merge of main
+- 2026-12-28T05:24Z agent, iteration 2: The menu now starts with "Wi-Fi" and a real switch, in the bar and in the Control Center; turning it leaves the menu open and the list goes or comes under it.
+  - Look at "Joined", "Off" and "Off by a switch", and try the switch; close the preview and open it again first.
+  - Still open from before: may a failed join be told in a notification, and may the tile stay lit while nothing is joined (yes to both is my pick)? your turn: the switch and the heading, yes or what to change
+- 2026-12-28T05:24Z agent: The note under the switch ("Couldn't Join Studio" and the like) now starts at the left, under "Wi-Fi". Close the preview and open it again to see it.
+- 2026-12-28T06:01Z owner: Yes that's good. Ship it!
+- 2026-12-28T06:01Z agent, state: seen
+- 2026-12-28T06:01Z owner: (Same for bluetooth of course).
+- 2026-12-28T06:01Z agent, state: Seen: the design is settled. Writing the checks, then it goes to the coordinator to land
+- 2026-12-28T06:01Z agent: Thank you. The switch is a kind of row any menu can have; Bluetooth is its own task, so I have passed your note to the coordinator.
 
 ## Done when
 
-- [ ] The names and the ends are agreed with the base's and the apps' coordinators before either side builds
+- [x] The names and the ends are agreed with the base's and the apps' coordinators before either side builds
 - [x] A family in the system package tells whether Wi-Fi is on, the network joined, the networks seen while a menu asks for them, and each end of a request; a made-up service stands in for tests
-- [ ] The menu bar's Wi-Fi item and the Control Center's tile are real, with every state of the drawings, and are left out where the service is not there
+- [x] The menu bar's Wi-Fi item and the Control Center's tile are real, with every state of the drawings, and are left out where the service is not there
 - [ ] A network's password is typed into the field of T1825 and reaches no program's own code
 - [ ] Settings and the first setup have what they need for their network pages, and the apps' coordinator says so
 - [ ] Seen on both real machines: join, a wrong password, out of reach, off and on, a network that needs a sign-in page
@@ -77,3 +87,22 @@ It begins when the base's interface is written down.
   - A join refused early leaves the one before it running, and one that our own side refuses never reaches the service.
   - So a screen shows the state as it is read, and the answer only as a sentence about the press.
 - 2026-12-28T03:06Z priority: high
+- 2026-12-28T05:21Z Iteration 2 begun on the owner's word in the thread (2026-12-28T05:20Z): "Let's have a toggle like macOS to turn on/off, not this weird first item."
+- 2026-12-28T05:24Z Iteration 2 posted (f187acc26): main merged, the menu has a switch row (MenuEntry isSwitchedOn) in place of Turn Wi-Fi On/Off. 22 Wi-Fi pictures looked at; press, Space and Return tried once in a throwaway render test: the menu stays. No checks or workflow run yet (design round).
+- 2026-12-28T05:24Z 637fa9399: a note under the switch begins at the switch's label (coordinator's look). The three states looked at, light and dark.
+- 2026-12-28T06:01Z Design declared right by the owner in the thread (2026-12-28T06:01Z): "Yes that's good. Ship it!" Frozen: entries of the preview, kit/t1897-piece2 at 637fa9399. The notification and lit-tile questions had no separate answer. Now: checks, the comments in network.ts, a workflow run.
+- 2026-12-28T06:01Z Owner in the thread, after the yes: "(Same for bluetooth of course)." Another change: passed to the coordinator.
+- 2026-12-28T06:02Z The owner settled the look: "Yes that's good. Ship it!" (2026-12-28T06:01Z). The two points that stood in the same message are taken as I had proposed them, and the owner is told so: a join that fails is said in a notification, and the tile stays lit while Wi-Fi is on and nothing is joined.
+- 2026-12-28T06:04Z priority: cleared
+- 2026-12-28T06:04Z Checks written (part menu-switch, wifiMenu.test.mjs), main 0f5b007b3 merged, head a700ae0dd. Running: faults job gh-52236375067, whole run with x86_64. Failed-join notification: a piece of its own after landing. Plan of piece 3 sent to the coordinator.
+- 2026-12-28T06:17Z Menu-switch checks failed on the hosted job for the checks' own reasons, not the switch's: an open menu hides the page from the inspect tree, and the window started with no assistive tools. Fixed; the faults job runs again once the red run has ended.
+- 2026-12-28T06:22Z Red run 52236393190 read to its end: the other failures were all the missing translations. Pushed 50de4c40b; started the whole run with x86_64 and the faults job gh-52238871826.
+- 2026-12-28T06:39Z The switch row's checks had four faults of their own (what an open menu hides, how a toggle button says it is on, where a label is read from, a menu too close to the window's edge). Clean run now passes; the faults job gh-52241181506 is running.
+- 2026-12-28T06:50Z Faults job gh-52241181506: the clean run passes and each of the ten faults is seen by a check that passes clean. Whole run with x86_64 started on a87d75aa9.
+- 2026-12-28T06:57Z Own whole run 52242712988 cancelled at the coordinator's word: a87d75aa9 is in the build that runs (kit/joint-52b). Next: the two network password calls in the native list.
+- 2026-12-28T06:59Z First part of piece 3 written (2fc4438f1): com.rougeos.Network Join and JoinSaved on the native list, held to the service's interface file and examples; the network's examples added to what starts the kit workflow. Its unit tests run on a hosted runner (gh-52243942585). Outside readers not yet asked: that is the coordinator's.
+- 2026-12-28T07:08Z gh-52244735845: the ten password-call tests pass at 2fc4438f1 (the list against both services' files, and each example made from what was typed). Ready for the two outside readers.
+- 2026-12-28T07:14Z The menu bar's item, the Control Center's tile and their menu are on main: 651375f88. Left out where the service is not there. Next: a notification for a join that failed, then a network's password.
+- 2026-12-28T07:14Z checked: The names and the ends are agreed with the base's and the apps' coordinators before either side builds
+- 2026-12-28T07:14Z checked: The menu bar's Wi-Fi item and the Control Center's tile are real, with every state of the drawings, and are left out where the service is not there
+- 2026-12-28T07:14Z Menu and tile on main (651375f88). Coordinator's test-only list for the password calls and two rules for part 2 received (#15096). Now: the failed-join notification, on kit/t1897-failed-join.

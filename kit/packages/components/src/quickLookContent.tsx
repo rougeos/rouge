@@ -27,7 +27,7 @@ interface QuickLookContentProps {
   readonly item: QuickLookItem;
   readonly testID: string | undefined;
   readonly onStep: (by: -1 | 1) => void;
-  readonly onOpen: () => void;
+  readonly onOpen: (() => void) | undefined;
   readonly onClose: () => void;
 }
 
@@ -144,7 +144,7 @@ export const QuickLookContent: FC<QuickLookContentProps> = props => {
           : undefined}
         <HeaderButton label={t`Previous`} icon={chevronLeft} testID={testID && `${testID}-previous`} onPress={() => onStep(-1)} />
         <HeaderButton label={t`Next`} icon={chevronRight} testID={testID && `${testID}-next`} onPress={() => onStep(1)} />
-        <HeaderButton label={t`Open`} icon={externalLink} testID={testID && `${testID}-open`} onPress={onOpen} />
+        {onOpen ? <HeaderButton label={t`Open`} icon={externalLink} testID={testID && `${testID}-open`} onPress={onOpen} /> : undefined}
       </Header>
       <Stage>
         {failure || (!picture && !thumbnail) ? <Icon icon={kind.startsWith("image/") ? image : fileText} size={64} stroke={1} /> : undefined}

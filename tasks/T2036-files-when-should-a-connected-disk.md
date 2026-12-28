@@ -5,11 +5,9 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-27
-updated: 2026-12-28T05:29Z
-blocked: waiting for the owner's answer
-waiting: the owner
+updated: 2026-12-28T07:41Z
+blocked: Waiting for T2305 to check slow drives and extra mounts, and for the T2032 sidebar review. Revisit connection and power loss with those results.
 parent: T2031
-priority: high
 ---
 
 ## Goal
@@ -33,6 +31,19 @@ I’d wait for the first click, then bring your photos back after sleep. That le
 3. Wait for my first click. After sleep, reconnect only what I was using.
 
 Lean: 3
+
+## Answer
+
+- 2026-12-28T06:07Z wrote: What do other OSes do? Also, I don't yet fully understand the pros and cons. Removable drives are a pain for users to use in Windows/MacOS because it's not clear when they need to eject or not, and when they try to, their often told that "some mysterious program" is using the drive. We need to solve ALL of these: - Have some indicator of whether the drive is in use or not, and whether it's safe to unplug (without ejecting potentially). - When trying to eject, have a clear message indicating WHAT is using it, and maybe offering to kill that process and eject after. - Do some research to better understand user frustrations so that we can properly solve this age old problem.
+
+## Thread
+
+- 2026-12-28T06:11Z agent: On a Mac you can usually use the drive right away, then you eject it. Windows normally uses Quick removal, which lets you skip Eject once work is finished. The tradeoff is slower writes. Windows also offers a faster mode that requires Eject. KDE lets you choose which drives to open automatically.
+  - Opening right away helps photo importers find the drive. Waiting for a click leaves an unused drive alone. Neither tells you when it’s safe to pull the cable.
+  - I’d make that visible on the drive itself, release idle previews automatically and name any app that still needs it. You could switch to that app or ask it to quit, save your work and let the system retry. We’re testing whether an idle drive can become safe on its own. No choice needed yet.
+- 2026-12-28T07:41Z agent: We tried pulling virtual drives five seconds after a copy appeared to finish. On three file systems all 201 files disappeared. Closing the drive first preserved every file on all five.
+  - We’ll try keeping the folder visible while the system finishes writing and closes the drive for you. The sidebar would say “Safe to unplug” only after the whole drive is ready. Your next click would reopen it. That took about a tenth to a quarter of a second on a fast virtual drive.
+  - We still need to check slow drives and cases where another app keeps the drive busy. The first-click and wake choices remain open.
 
 ## Done when
 
@@ -58,3 +69,23 @@ Lean: 3
   - Keep the disk visible when it is connected. Decide when Files should ask the system to mount an ordinary unlocked volume. This choice is independent of the checks for a safe eject.
   - A backup drive that someone has already set up has its own schedule. A locked volume still needs authorization.
 - 2026-12-28T05:29Z asked: You plug in a USB drive full of photos. Its name appears in the Files sidebar either way. No window pops up. Should the computer make the photos available right away, or wait until you click the drive? If it gets the drive ready right away, you need to eject it even if you never look at the photos. If it waits, you can unplug an unused drive without ejecting it. Now imagine you’re looking at the photos and close your laptop. Some laptops briefly cut power to the drive during sleep. When you unlock the laptop, should the photos come back on their own? I’d wait for the first click, then bring your photos back after sleep. That leaves unused drives alone and lets you pick up where you left off. (1: Wait for my click when I plug it in and again if it lost power during sleep.; 2: Get every drive ready automatically when I plug it in and after sleep.; 3: Wait for my first click. After sleep, reconnect only what I was using.)
+- 2026-12-28T06:07Z answered: What do other OSes do? Also, I don't yet fully understand the pros and cons. Removable drives are a pain for users to use in Windows/MacOS because it's not clear when they need to eject or not, and when they try to, their often told that "some mysterious program" is using the drive. We need to solve ALL of these: - Have some indicator of whether the drive is in use or not, and whether it's safe to unplug (without ejecting potentially). - When trying to eject, have a clear message indicating WHAT is using it, and maybe offering to kill that process and eject after. - Do some research to better understand user frustrations so that we can properly solve this age old problem.
+- 2026-12-28T06:08Z priority: cleared
+- 2026-12-28T06:08Z started: The owner asked for evidence before choosing. Compare how other systems open and eject drives, why people get stuck, and what Files could show before unplugging. Check how to identify the app and let the person close it without losing work.
+- 2026-12-28T06:09Z The service on main can confirm safe removal after eject only. I asked OS about a guarantee for an unused drive and Kit about naming every holder, switching to it and asking it to quit normally. T2032 will show how that could feel without affecting any real app or disk.
+- 2026-12-28T06:11Z Compared Microsoft’s two removal policies and general Eject advice, Apple’s Finder instructions, GNOME and KDE. User reports describe hidden preview and indexing work, unplugging after apparent completion, stale warnings and alerts after sleep. Sent these cases to OS for T2305 and Kit for T111.
+  - T2305 is investigating safe removal without a manual eject. The indicator in T2032 will simulate the system confirming that state. Only a successful whole-disk eject qualifies on the current image.
+- 2026-12-28T06:15Z The comparison is in specs/files-comparison.md under When can I unplug a drive? It covers five systems and six reports. In a separate KDE measurement a 128 MiB copy to a slow stick looked complete over a minute before the drive finished writing.
+  - My recommendation is to show the drive at once, open it on first use and let the system make an idle drive safe if it can prove it. Keep Eject available. OS is measuring the time and cost in T2305.
+  - Kit outlined the system dialog for T111. Show the app, ask it to quit normally, or cancel. Stop if the person cancels a save. T2032 illustrates the interaction. Force Quit and the choice after sleep remain open.
+- 2026-12-28T06:17Z blocked: Waiting for T2305 to measure whether an idle drive can safely be unplugged without Eject. Bring the tradeoff back with those results and the T2032 review.
+- 2026-12-28T06:24Z T2305 reported the first unused-drive trial. After a minute with none of its eight partitions opened, the virtual disk matched its original bytes. In 30 pairs of simultaneous opens, the service recorded in-use before all 60 opens.
+  - Still to check are the delay visible in Files before an open, a failed eject and idle removal after actual writes. The installed service has no safe status for an unused drive yet.
+- 2026-12-28T06:32Z Apps agreed to the proposed T2305 signal for the whole disk. The system can report safe, not safe or unknown. Only an explicit safe result for this connection and its current use qualifies. This is a proposal, not a capability of the installed service.
+  - Files should clear the label as soon as it requests an open. Check the time to the first changed frame when another app opens the disk or a person resumes a session. Sharing the disk across accounts awaits the owner in T2034.
+- 2026-12-28T06:36Z T2305 disconnected a virtual drive five seconds after writing 200 small files and one 40 MiB file. All 201 were missing on exFAT and NTFS. The exFAT check still found no filesystem fault. FAT retained the files and was marked unclean. Closing first preserved all files and left FAT and exFAT clean.
+  - OS and Kit agreed on the three removal states. T2305 will check that the signal changes before an open and fails if that order is reversed. This is due no earlier than the eighteenth image. Wait for the post-write idle and performance results before deciding on automation.
+- 2026-12-28T07:41Z OS tested 201 files on virtual drives. Pulling five seconds after copying lost all 201 on exFAT, NTFS and ext4 and 34 on Btrfs. FAT kept the files. Closing first kept every file and left all five file systems clean.
+  - On a fast virtual drive, opening again took 90 to 250 ms. The whole drive was ready 5 to 11 seconds after copying. On slow exFAT the T2323 trial moved about 64 seconds of waiting from Eject to the copy itself.
+  - Apps accepts trying an idle close after five seconds with an explicit opt-in. Only the service can confirm the whole disk is safe. Asked OS to test a development environment that still has access after the host closes the volume. The choices on connection and after power loss remain open.
+- 2026-12-28T07:41Z blocked: Waiting for T2305 to check slow drives and extra mounts, and for the T2032 sidebar review. Revisit connection and power loss with those results.
