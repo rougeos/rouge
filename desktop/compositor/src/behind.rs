@@ -118,6 +118,12 @@ impl Behind {
         let _ = self.untold_place(surface);
     }
 
+    /// A paused app has a button down (paused.rs): it is told of no movement until it goes on.
+    pub fn hold(&mut self, id: ClientId) {
+        let of = self.clients.entry(id).or_insert(Of { pointers: 1, bytes: 0, place: None, told: false, watch: None });
+        of.bytes = HOLD_BYTES + 1;
+    }
+
     /// The end of a frame: whether it is sent (not if all of it was held).
     pub fn frame(&mut self, surface: &WlSurface) -> bool {
         self.of(surface).is_none_or(|of| std::mem::take(&mut of.told))
@@ -173,8 +179,10 @@ impl Comp {
             let data = data.as_ref().and_then(|d| d.downcast_ref::<ClientState>());
             // One disconnected is let go of now: our watch's descriptor would
             // keep its connection open.
-            let full = data.is_some_and(|d| !d.gone.load(Ordering::Relaxed)) && is_full(id);
-            if !full {
+            let data = data.filter(|d| !d.gone.load(Ordering::Relaxed));
+            let full = data.is_some() && is_full(id);
+            let is_held = full || data.is_some_and(|d| d.paused.load(Ordering::Relaxed));
+            if !is_held {
                 if let Some(d) = data {
                     d.unread.store(0, Ordering::Relaxed);
                 }
@@ -182,10 +190,10 @@ impl Comp {
                     events.remove(watch);
                 }
                 owed |= of.place.is_some();
-            } else if of.watch.is_none() {
+            } else if full && of.watch.is_none() {
                 of.watch = data.and_then(|d| d.socket).and_then(|socket| watch_for_room(&events, id.clone(), socket));
             }
-            full
+            is_held
         });
         if owed {
             let at = self.seat.get_pointer().unwrap().current_location();

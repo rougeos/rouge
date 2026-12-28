@@ -4,7 +4,7 @@ import { useCallback, useRef, useState } from "react";
 import { openSettings } from "@rouge-kit/apps";
 import { controller, log } from "@rouge-kit/react";
 import { useSoundOutput } from "@rouge-kit/shell-db/soundOutput";
-import { sound, useSystemValue, useSystemWrite } from "@rouge-kit/system";
+import { sound, useSystemValue, useSystemWrite, type NamedSoundDevice } from "@rouge-kit/system";
 import { soundRows, type SoundRow } from "./soundModel.ts";
 import { useHasSettings } from "./useHasSettings.ts";
 import { useVolume } from "./useVolume.ts";
@@ -17,7 +17,7 @@ export interface SoundController {
   /** `absent` with no sound server or session manager: there is no item and no tile. */
   readonly state: "absent" | "unknown" | "there";
   /** The output in use; undefined where there is none. */
-  readonly output: { readonly name: string | undefined; readonly isMuted: boolean } | undefined;
+  readonly output: (NamedSoundDevice & { readonly isMuted: boolean }) | undefined;
   /** 0 to 1, and 0 while muted; undefined with no output. */
   readonly level: number | undefined;
   readonly outputs: readonly SoundRow[];
@@ -69,7 +69,7 @@ export const useSound = controller(function useSound(isMenuOpen: boolean): Sound
 
   return {
     state: read.kind === "value" ? "there" : read.kind === "noService" ? "absent" : "unknown",
-    output: output && { name: output.name, isMuted: output.isMuted === true },
+    output: output && { name: output.name, kind: output.kind, number: output.number, isMuted: output.isMuted === true },
     level,
     outputs: shown.current.outputs,
     inputs: shown.current.inputs,

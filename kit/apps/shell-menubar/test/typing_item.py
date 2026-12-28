@@ -15,6 +15,8 @@ as a capital until a space finishes it.
 - `typing-item.word`: the arrow marks the next one, a press on the third writes it, the list goes, and the
   window has the keyboard still;
 - `typing-item.private`: no log has a word of it;
+- `typing-item.layouts`: layouts stand in the same menu (T2485), the switch goes to them, and two of one
+  code have their number behind it;
 - `typing-item.gone`: nothing again once their file has it no more;
 - `typing-item.language`: in German, a layout has its name in German (T2481; one with no translation:
   packages/system/test/keyboardLayouts.test.mjs).
@@ -170,7 +172,7 @@ def item(name):
             x, y, w, h = node["bounds"]
             ask(ctl, {"cmd": "test_click", "x": x + w / 2, "y": y + h / 2})
 
-        def rows():
+        def rows_of_menu():
             """The menu's rows, with those that have the check."""
             menu, found = in_bar(ITEM + "-menu"), []
 
@@ -184,13 +186,13 @@ def item(name):
             return found
 
         click(in_bar(ITEM))
-        wait_for(lambda: len(rows()) == 2, 5)
-        listed = rows()
+        wait_for(lambda: len(rows_of_menu()) == 2, 5)
+        listed = rows_of_menu()
         row = in_bar(ITEM + "-menu-0")
         if row:
             click(row)
         after = becomes("Keyboard, English (US)")
-        back = wait_for(lambda: not rows() and has_keyboard(), 5)
+        back = wait_for(lambda: not rows_of_menu() and has_keyboard(), 5)
         plain = types("a A a ")
         check("typing-item.menu", listed == [("English (US)", False), ("Korean", True)] and after == "Keyboard, English (US)" and bool(back) and plain == "a A a ",
               {"rows": listed, "label": after, "the window has the keyboard": bool(back), "field": plain})
@@ -288,6 +290,27 @@ def item(name):
         key(ESCAPE)
         told = open(os.path.join(rt, "compositor.log"), errors="replace").read()
         check("typing-item.private", "AAA" not in told and "WWW" not in told, {"bytes": len(told)})
+
+        def shows(want):
+            """The item's name once it is that, and the letters in it, which are not in its name."""
+            letters = lambda: "".join(text.get("label") or "" for text in (in_bar(ITEM) or {}).get("children", []))
+            name = becomes(want)
+            wait_for(letters, 5, 0.02)
+            return name, letters()
+
+        file_says([{"layout": "us", "variant": "dvorak"}, {"layout": "fr"}])
+        seen = [shows("Keyboard, English (US)")]
+        control_space()
+        seen.append(shows("Keyboard, English (Dvorak)"))
+        click(in_bar(ITEM))
+        wait_for(lambda: len(rows_of_menu()) == 3, 5)
+        listed, row = rows_of_menu(), in_bar(ITEM + "-menu-2")
+        saved_picture("layouts")
+        if row:
+            click(row)
+        seen.append(shows("Keyboard, French"))
+        check("typing-item.layouts", seen == [("Keyboard, English (US)", "US₁"), ("Keyboard, English (Dvorak)", "US₂"), ("Keyboard, French", "FR")]
+              and listed == [("English (US)", False), ("English (Dvorak)", True), ("French", False)], {"seen": seen, "rows": listed})
 
         file_says([])
         wait_for(lambda: label() is None, 5)

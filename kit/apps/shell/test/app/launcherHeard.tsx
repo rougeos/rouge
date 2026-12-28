@@ -3,6 +3,7 @@
 import type { FC } from "react";
 import { fake, Fakes, render } from "@rouge-kit/react";
 import { LauncherPanel } from "../../../shell-launcher/src/launcherPanel.tsx";
+import { useAppCommands } from "../../../shell-launcher/src/useAppCommands.ts";
 import { useLauncherApps, type LauncherApp } from "../../../shell-launcher/src/useLauncherApps.ts";
 
 //
@@ -15,7 +16,10 @@ const APPS: readonly LauncherApp[] = ["Files", "Settings", "Task Manager", "Task
   icon: undefined,
 }));
 
-const FAKES = [fake(useLauncherApps, () => ({ apps: APPS, failed: undefined, start: () => {} }))];
+const FAKES = [
+  fake(useLauncherApps, () => ({ apps: APPS, failed: undefined, start: () => {} })),
+  fake(useAppCommands, () => ({ front: undefined, desktopCommands: [], run: () => {} })),
+];
 
 //
 // Component.

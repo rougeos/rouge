@@ -436,13 +436,15 @@ fn take<S: Listening>(socket: &S, app: Option<&Arc<App>>, state: &mut Comp) -> i
         };
         let Some(peer) = state.peers.one_more(key, || awake::process_of(&stream)) else { continue };
         let pid = pid.ok();
-        let app_by_unit = pid.filter(|_| app.is_none()).and_then(|pid| awake::app_by_unit(&stream, pid, &state.awake.places));
+        let group = pid.and_then(|pid| awake::group_as_it_comes(&stream, pid, &state.awake.places));
+        let app_by_unit = group.as_deref().filter(|_| app.is_none()).and_then(|group| awake::app_by_unit(group, &state.awake.places));
+        let unit = group.as_deref().and_then(crate::paused::unit_of).map(str::to_owned);
         // The process itself, in a sandbox or not: who started it is outside.
         let process = pid.map(Process::connected_now);
         let asked = process.and_then(|p| state.started_for(p));
         let raised = crate::app_scale::Raised::read(state.scale_switch.as_deref());
         let socket = Some(stream.as_raw_fd());
-        let data = ClientState { socket, peer: Some(peer), came: crate::apps::now(), app: app.cloned(), app_by_unit, process, asked, raised, ..ClientState::default() };
+        let data = ClientState { socket, peer: Some(peer), came: crate::apps::now(), app: app.cloned(), app_by_unit, unit, process, asked, raised, ..ClientState::default() };
         state.comes(stream, data);
     }
     Ok(())
@@ -453,7 +455,10 @@ impl Comp {
     pub fn let_in(&mut self, stream: UnixStream, data: ClientState) {
         let data = Arc::new(data);
         match self.dh.insert_client(stream, data.clone()) {
-            Ok(_) => self.app_came(&data),
+            Ok(_) => {
+                self.paused_came(&data);
+                self.app_came(&data);
+            }
             Err(e) => tracing::warn!("client: {e}"),
         }
     }
@@ -465,6 +470,14 @@ impl Comp {
         if self.peers.left.swap(false, Ordering::Relaxed) {
             self.awake_left();
             self.apps_left();
+        }
+    }
+
+    /// At the end of a turn: one that the library disconnected, as what it did not read was too much,
+    /// is cleared away with its windows now, and not when another client speaks.
+    pub fn clients_cut_off(&mut self) {
+        if self.peers.left.load(Ordering::Relaxed) {
+            clear_away(self);
         }
     }
 }

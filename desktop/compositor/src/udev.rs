@@ -2364,7 +2364,6 @@ impl Comp {
                 tracing::info!(frame_in_flight_dropped = dropped, "session paused: the screen and input are given back");
                 self.ready_unseen("another session is in front");
                 self.unused_away();
-                self.keep_awake_look();
                 self.lock_on(crate::lock::Event::Away, "another session is in front");
             }
             SessionEvent::ActivateSession => {

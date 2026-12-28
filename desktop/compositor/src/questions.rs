@@ -151,6 +151,13 @@ impl Comp {
         self.seat.get_keyboard().and_then(|k| k.current_focus()).is_some_and(|f| self.is_question(&f))
     }
 
+    /// The surface of the question that stands, and whether it has for half a second.
+    pub fn question_in_sight(&self) -> Option<(WlSurface, bool)> {
+        let up = self.questions.up.as_ref().filter(|_| self.question_may_show())?;
+        let drawn = self.questions.drawn.as_ref().filter(|drawn| self.is_question(drawn))?;
+        Some((drawn.clone(), up.since.elapsed() >= SETTLED))
+    }
+
     fn question_may_show(&self) -> bool {
         !self.lock.is_shut() && self.lock.is_in_front() && self.switching().is_none()
     }

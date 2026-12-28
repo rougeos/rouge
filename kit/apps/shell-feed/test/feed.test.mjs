@@ -35,6 +35,11 @@ if (process.argv[2] === "area") {
     say("canLock", canLock);
     say("sent", askForLock());
   }).now ?? null);
+} else if (process.argv[2] === "behind") {
+  globalThis.__kitShellFeed = 3;
+  const { watchBehind } = await import("../src/index.ts");
+  const say = (...what) => process.stdout.write(`SAW ${JSON.stringify(what)}\n`);
+  say("at first", watchBehind((isBehind) => say(isBehind)).now ?? null);
 } else if (process.argv[2] === "levels") {
   globalThis.__kitShellFeed = 3;
   const { sayLevel, watchSystemKeys } = await import("../src/index.ts");
@@ -66,8 +71,7 @@ if (process.argv[2] === "area") {
   say("at first", watchTyping((typing) => {
     say(typing ?? null);
     if (typing?.on === 0) {
-      askForTyping(typing.methods[1]);
-      askForTyping(typing.methods[0]);
+      typing.methods.toReversed().forEach(askForTyping);
     }
   }).now ?? null);
   // Before any line: nothing is said.
@@ -110,6 +114,18 @@ if (process.argv[2] === "area") {
   watchCapsLock((isOn) => {
     process.stdout.write(`SAW ${JSON.stringify(isOn ?? null)}\n`);
     openLauncher();
+  });
+} else if (process.argv[2] === "launcherView") {
+  globalThis.__kitShellFeed = 3;
+  const { goToLauncherView, sayLauncherDrawn, watchLauncher, watchLauncherView } = await import("../src/index.ts");
+  // Before any line: nothing is said.
+  goToLauncherView("shortcuts");
+  const say = (what) => process.stdout.write(`SAW ${JSON.stringify(what)}\n`);
+  watchLauncher(say);
+  watchLauncherView(({ view, number }) => {
+    say(view);
+    if (view === "shortcuts") goToLauncherView("apps");
+    else sayLauncherDrawn(number);
   });
 } else if (process.argv[2] === "apps") {
   globalThis.__kitShellFeed = 3;
@@ -154,11 +170,12 @@ if (process.argv[2] === "area") {
   });
 } else if (process.argv[2] === "program") {
   globalThis.__kitShellFeed = 3;
-  const { askForLauncher, launcherOpening, watchCapsLock, watchFocus, watchLauncher, watchSystemKeys } = await import("../src/index.ts");
+  const { askForLauncher, launcherOpening, watchCapsLock, watchFocus, watchLauncher, watchSystemKeys, watchWaitingKey } = await import("../src/index.ts");
   const say = (...what) => process.stdout.write(`SAW ${JSON.stringify(what)}\n`);
   watchFocus((app) => say("focus", app ?? null));
   watchCapsLock((isOn) => say("capsLock", isOn ?? null));
   watchSystemKeys((key, isRepeat) => say("key", key, isRepeat));
+  watchWaitingKey((place) => say("waiting", place));
   let closings = 0;
   const { now, stop } = watchLauncher((event) => {
     say("launcher", event);
@@ -227,6 +244,9 @@ if (process.argv[2] === "area") {
       { focus: { app_id: "com.example.Notes", title: "Notes" }, capsLock: false, launcher: "closed", launcherOpenings: 0 },
       { key: "volumeUp", repeat: false },
       { launcher: "wanted" },
+      { waiting: "banner" },
+      { waiting: "banner" },
+      { waiting: "elsewhere" },
       { focus: { app_id: "com.example.Notes", title: "Notes" }, capsLock: false, launcher: "opened", launcherOpenings: 1 },
       { launcher: "sideways" },
       // The same state again, for something else that changed: nothing became of the panel.
@@ -251,6 +271,8 @@ if (process.argv[2] === "area") {
       ["launcher", "closed"],
       ["key", "volumeUp", false],
       ["launcher", "wanted"],
+      ["waiting", "banner"],
+      ["waiting", "banner"],
       ["launcher", "opened"],
       ["capsLock", true],
       ["key", "play", false],
@@ -312,6 +334,17 @@ if (process.argv[2] === "area") {
     assert.equal(await back({}), "");
     // (The first change comes as the first line is read, before the word is known.)
     assert.equal(await back({ launcherOnPress: true }), '{"launcher":"open"}\n');
+  });
+
+  test("what the launcher is to show comes before it is there, and the program can ask for the other (T741)", async () => {
+    const line = (launcher, launcherView, launcherViews) => `${JSON.stringify({ focus: null, launcher, launcherOpenings: 0, launcherView, launcherViews })}\n`;
+    const { saw, back } = await seen(
+      ['{"feed":1}\n', line("closed", "apps", 0), line("closed", "shortcuts", 1), line("opened", "shortcuts", 1), line("closed", "apps", 2), line("opened", "shortcuts", 3), line("opened", "else", 4)],
+      "launcherView",
+    );
+    assert.deepEqual(saw, ["apps", "closed", "shortcuts", "opened", "apps", "closed", "shortcuts", "opened"]);
+    const [turns, drawn] = ['{"launcher":"open","view":"apps"}\n', (n) => `{"launcher":"drawn","n":${n}}\n`];
+    assert.equal(back, drawn(0) + turns + drawn(2) + turns);
   });
 
   test("how each app is comes whole at each change, and the program can ask and end (T662)", async () => {
@@ -392,13 +425,13 @@ if (process.argv[2] === "area") {
   });
 
   test("the ways of typing are told as the compositor says them, and one is asked for as it was named (T1922)", async () => {
-    const methods = [{ layout: "us", name: "English (US)" }, { typing: "korean" }];
+    const methods = [{ layout: "us", name: "English (US)" }, { typing: "korean" }, { layout: "ch", variant: "fr", name: "French (Switzerland)" }];
     const line = (typing) => `${JSON.stringify({ focus: null, area: { end: 0, backs: 0 }, desktops: { all: [1], inSight: 1 }, ...(typing && { typing }) })}\n`;
-    const lines = ['{"feed":1}\n', line(), line({ methods, on: 0, plain: null }), line({ methods, on: 1, plain: "app" }), line({ methods, on: 1, plain: "later" }), line({ methods, on: 2, plain: null }), line({ methods, on: 1, plain: "field" }), line()];
+    const lines = ['{"feed":1}\n', line(), line({ methods, on: 0, plain: null }), line({ methods, on: 1, plain: "app" }), line({ methods, on: 1, plain: "later" }), line({ methods, on: 3, plain: null }), line({ methods: [{ ...methods[2], variant: 1 }], on: 0, plain: null }), line({ methods, on: 1, plain: "field" }), line()];
     assert.deepEqual(await seen(lines, "typing"), {
       // (A reason not known is none, and one that is not understood shows no item.)
       saw: [["at first", null], [{ methods, on: 0 }], [{ methods, on: 1, plain: "app" }], [{ methods, on: 1 }], [null], [{ methods, on: 1, plain: "field" }], [null]],
-      back: '{"method":{"typing":"korean"}}\n{"method":{"layout":"us"}}\n',
+      back: '{"method":{"layout":"ch","variant":"fr"}}\n{"method":{"typing":"korean"}}\n{"method":{"layout":"us"}}\n',
     });
   });
 
@@ -411,6 +444,12 @@ if (process.argv[2] === "area") {
     // (One that is not understood is none.)
     assert.deepEqual(saw, [["at first", null], [first], [{ number: 2, rows: ["ni"], hasBefore: false, hasAfter: false, text: "ni" }], [null], [{ ...first, number: 4 }], [null]]);
     assert.equal(back, [1, 2, 4].map((n) => `{"words":"drawn","n":${n}}\n{"words":"choose","n":${n},"at":1}\n`).join(""));
+  });
+
+  test("another session in front is told, and its end, once each (T2489)", async () => {
+    const lines = [{ feed: 1 }, { focus: null, capsLock: false }, { focus: null, behind: true }, { focus: null, behind: true, levels: true }, { focus: null, levels: true }];
+    const { saw } = await seen(lines.map((l) => `${JSON.stringify(l)}\n`), "behind");
+    assert.deepEqual(saw, [["at first", null], [false], [true], [false]]);
   });
 
   test("the desktop's edge is told as the compositor says it, and only a compositor that says it is told anything (T1732)", async () => {

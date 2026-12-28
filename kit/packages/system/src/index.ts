@@ -5,6 +5,10 @@ export { cleaned, isolated } from "./strangerName.ts";
 export { appFolders } from "./appFolders.ts";
 export type { AppFolders } from "./appFolders.ts";
 export { appHelper } from "./appHelper.ts";
+export { readAppMenuRows } from "./appMenuRows.ts";
+export type { AppMenuRow } from "./appMenuRows.ts";
+export { startMenusReader } from "./menusReader.ts";
+export type { MenusReader, MenusReaderOptions } from "./menusReader.ts";
 export { forceQuit } from "./forceQuit.ts";
 export { suspendComputer } from "./suspendComputer.ts";
 export type { SleepResult } from "./suspendComputer.ts";
@@ -15,8 +19,10 @@ export type { LeaveEnd, LeaveFailure, LeaveHolder, LeaveOptions, LeaveState, Pre
 export { appearance, apps, brightness, computer, folders, keyboard, mediaPositionAt, networkSettings, loginSession, notices, player, power, screenLock, sound, statusIcons, storage, wallpaper } from "./sources.ts";
 export type {
   AddedMethod, AppearanceSettings, AppearanceWrite, AppEnd, AppIconFile, AppNames, AppRun, AppRuns, Battery, BatteryState, BatteryWarning, ComputerKeyboard, HelperSource, Kept, KeyboardSettings, KeyboardWrite, MediaArtwork, MediaArtworkPixels, MediaPlayer, MediaPlayerAction, MediaPlayerState, MediaPlayerWrite, MediaPosition, NamedApp, NetworkSettings, NetworkSettingsWrite, OwnSource, Remembered, ScreenSettings, ScreenWrite, SessionNotices,
-  SessionWork, SoundDevice, SoundDevices, SoundDevicesWrite, SoundOutput, SoundOutputWrite, Source, StatusIcon, StatusIcons, StorageAccount, StorageFigure, StorageReason, StorageReport, SystemValue, WallpaperRefusal, WallpaperSettings, WallpaperWrite, WritableHelperSource, WritableOwnSource, WritableSource,
+  SessionWork, SoundDevice, SoundDeviceKind, SoundDevices, SoundDevicesWrite, SoundOutput, SoundOutputWrite, Source, StatusIcon, StatusIcons, StorageAccount, StorageFigure, StorageReason, StorageReport, SystemValue, WallpaperRefusal, WallpaperSettings, WallpaperWrite, WritableHelperSource, WritableOwnSource, WritableSource,
 } from "./sources.ts";
+export { soundDeviceName } from "./soundNames.ts";
+export type { NamedSoundDevice } from "./soundNames.ts";
 export type { RunningApp } from "./runningApps.ts";
 export type { FolderPath, StandardFolders } from "./standardFolders.ts";
 export { useSystemValue } from "./useSystemValue.ts";
@@ -62,7 +68,7 @@ export { isUnconnected } from "./networkState.ts";
 export type {
   CableState, Internet, JoinedNetwork, JoiningNetwork, NetworkBars, NetworkConnection, NetworkName, NetworkSecurity, NetworkState, WifiState,
 } from "./networkState.ts";
-export { onMinute } from "./minute.ts";
+export { lookAtClock, onMinute } from "./minute.ts";
 export { useNearbyNetworks } from "./useNearbyNetworks.ts";
 export type { NearbyList } from "./useNearbyNetworks.ts";
 export type { AppCopies, AppCopy } from "./appCopies.ts";

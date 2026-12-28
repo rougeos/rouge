@@ -105,7 +105,9 @@ export function appStatesJoiner(): {
   readonly dismiss: (appId: string) => void;
 } {
   const seen = new Map<string, Seen>();
-  const judged = new Set<string>();
+  /** The ends that were judged, each with the time by which a launch would still be of its start: the
+   *  launch may be told after the end. `-Infinity` once it is settled. */
+  const judged = new Map<string, number>();
   const marks = new Map<string, Mark>();
 
   const look = (app: ToldApp | undefined, start: string, now: number) => {
@@ -124,7 +126,7 @@ export function appStatesJoiner(): {
   };
 
   /** What the person is told of an end, if anything. */
-  const judge = (end: AppEnd, app: ToldApp | undefined, runs: AppRuns, now: number): Mark["condition"] | undefined => {
+  const judge = (end: AppEnd, app: ToldApp | undefined, runs: AppRuns, now: number): Mark["condition"] | "unasked" | undefined => {
     if (runs.runs.some((run) => run.id === end.id)) {
       return undefined; // another copy runs: this one handed over to it, or was one too many
     }
@@ -134,8 +136,10 @@ export function appStatesJoiner(): {
     if (hadWindow) {
       return end.how === "fault" ? "quitUnexpectedly" : undefined;
     }
-    const why = end.how === "exited" && UNANSWERED.has(end.status) ? UNANSWERED.get(end.status) : "couldNotOpen";
-    return isAsked ? why : undefined;
+    if (!isAsked) {
+      return "unasked";
+    }
+    return end.how === "exited" && UNANSWERED.has(end.status) ? UNANSWERED.get(end.status) : "couldNotOpen";
   };
 
   const join = (told: ToldApps, runs: AppRuns | undefined, now: number): Joined => {
@@ -143,16 +147,21 @@ export function appStatesJoiner(): {
     if (runs !== undefined) {
       runs.runs.forEach((run) => look(byId.get(run.id), run.start, now));
       for (const end of runs.ends) {
-        const condition = judged.has(end.start) ? undefined : judge(end, byId.get(end.id), runs, now);
-        judged.add(end.start);
-        if (condition !== undefined) {
+        const app = byId.get(end.id);
+        const askedBy = judged.get(end.start);
+        if (askedBy !== undefined && !(app?.opening !== undefined && app.opening.since <= askedBy)) {
+          continue;
+        }
+        const condition = judge(end, app, runs, now);
+        judged.set(end.start, condition === "unasked" ? now : -Infinity);
+        if (condition !== undefined && condition !== "unasked") {
           marks.set(end.id, { condition, start: end.start, at: now });
         }
       }
       const isOver = new Set(runs.ends.map((end) => end.start));
       const goesOn = new Set(runs.runs.map((run) => run.start));
       [...seen.keys()].filter((start) => !goesOn.has(start)).forEach((start) => seen.delete(start));
-      [...judged].filter((start) => !isOver.has(start)).forEach((start) => judged.delete(start));
+      [...judged.keys()].filter((start) => !isOver.has(start)).forEach((start) => judged.delete(start));
       const isPast = (id: string, { start }: Mark) => (start === undefined ? runs.runs.some((run) => run.id === id) : !isOver.has(start));
       [...marks].filter(([id, mark]) => isPast(id, mark)).forEach(([id]) => marks.delete(id));
     }

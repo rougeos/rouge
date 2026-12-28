@@ -9,7 +9,7 @@
   "counts": {
     "events": 55,
     "examples": 113,
-    "fields": 333,
+    "fields": 334,
     "kinds": 13,
     "listen": 20,
     "operations": 25,
@@ -473,6 +473,7 @@
       "name": "text, needed",
       "needsDisplay": "bool",
       "offset": "number",
+      "opaque": "bool",
       "pointer": "shell::Pointer",
       "reservedThickness": "number or null",
       "reserves": "bool",

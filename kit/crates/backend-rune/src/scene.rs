@@ -108,6 +108,9 @@ struct Params {
     /// Gold only: how much the shape (the clock's time) blurs, in points, at the end of the move
     /// (`timeBlur`; T310: the time blurs with the rest of the interface).
     time_blur: f32,
+    /// Gold only: how long the shape takes to come in, in seconds, once it is there (`timeIn`; 0: at
+    /// once).
+    shape_in: f32,
     /// Gold only: the screen's corner radius in points (`cornerRadius`; T310: the scene is clipped to
     /// its element's rectangle by the renderer, so a rounded screen rounds it here; 0 square).
     corner_radius: f32,
@@ -171,6 +174,7 @@ impl Params {
             enter_at: p.and_then(|m| m.get("enterAt")).copied().filter(|v| v.is_finite()).map(|v| v.clamp(0.0, 1.0)),
             enter_reverse: get("enterReverse", 0.0) >= 0.5,
             time_blur: get("timeBlur", 0.0).clamp(0.0, 24.0),
+            shape_in: get("timeIn", 0.0).clamp(0.0, 4.0),
             corner_radius: get("cornerRadius", 0.0).clamp(0.0, 64.0),
             veil: get("veil", 0.0).clamp(0.0, 1.0),
             streak: get("streak", 1.0).clamp(0.0, 2.0),
@@ -371,9 +375,9 @@ struct Slot {
     grains_uniform: wgpu::Buffer,
     compose_uniform: wgpu::Buffer,
     own: Own,
-    /// What the target holds, for a still: the numbers, the time it was drawn with, and the
-    /// generation of its shape.
-    drawn: Option<(Params, f32, u32, f32)>,
+    /// What the target holds, for a still: the numbers, the time it was drawn with, the generation of
+    /// its shape, how far its move has gone and how much of its shape is there.
+    drawn: Option<(Params, f32, u32, f32, f32)>,
     /// The uniforms of the last frame, for the compose pass (the dust reads the first half).
     uniform: [f32; 64],
     /// The color shown and where it is going, on the window's clock (T310).
@@ -672,14 +676,13 @@ impl EffectCompositor for Scenes {
                 }
                 Own::Dust { .. } => 0,
             };
-            let progress = match &mut slot.own {
-                Own::Gold(g) => g.enter(&p, clock),
-                Own::Dust { .. } => None,
+            let (progress, (shape_at, shape_comes)) = match &mut slot.own {
+                Own::Gold(g) => (g.enter(&p, clock), g.shape_at(&p, clock)),
+                Own::Dust { .. } => (None, (1.0, false)),
             };
-            if progress.is_some_and(|e| e < 1.0) {
-                moving = true;
-            }
-            let drawn = (p, time, generation, progress.unwrap_or(0.0));
+            moving |= shape_comes || progress.is_some_and(|(_, flies)| flies);
+            let progress = progress.map(|(at, _)| at);
+            let drawn = (p, time, generation, progress.unwrap_or(0.0), shape_at);
             if still.is_some() && slot.drawn == Some(drawn) {
                 continue;
             }
@@ -694,7 +697,7 @@ impl EffectCompositor for Scenes {
                     pass.draw(0..6, 0..p.count);
                 }
                 Own::Gold(g) => {
-                    g.fill_uniform(&mut slot.uniform, &p, progress);
+                    g.fill_uniform(&mut slot.uniform, &p, progress, shape_at);
                     f.queue.write_buffer(&slot.grains_uniform, 0, &bytes(&slot.uniform));
                     g.draw(f.encoder, &mut self.times, &pipes.gold, &slot.view, p.count);
                 }

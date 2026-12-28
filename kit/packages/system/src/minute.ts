@@ -3,11 +3,10 @@
 // timer for the process, set to the next minute's start and set again when it fires, none while
 // nothing listens.
 //
-// A limit, known: Node's timers run on the monotonic clock, which stands still while the machine
-// sleeps. After a wake the next tick comes when the time left before the sleep has run out, so the
-// clock may show the minute of the sleep for up to a minute. A line from the compositor when the
-// screen comes back (its feed to the shell's pieces, T431) would end that for the bar; it is not there
-// yet. The locked screen is told (T2218).
+// Node's timers run on the monotonic clock, which stands still while the machine sleeps: after a wake
+// the next tick would come when the time left before the sleep has run out. So a program that is told
+// of a wake calls `lookAtClock`: the desktop's is, by the compositor (`watchWakes`, apps/shell-feed;
+// T1866). The locked screen's listens anew as it is seen again (T2218).
 
 //
 // Constants.
@@ -27,14 +26,18 @@ const listeners = new Set<() => void>();
 let timer: ReturnType<typeof setTimeout> | undefined;
 
 function schedule(): void {
-  const wait = MINUTE_MS - (Date.now() % MINUTE_MS) + SLACK_MS;
-  timer = setTimeout(() => {
-    timer = undefined;
-    listeners.forEach((listener) => listener());
-    if (listeners.size > 0) {
-      schedule();
-    }
-  }, wait);
+  timer = setTimeout(lookAtClock, MINUTE_MS - (Date.now() % MINUTE_MS) + SLACK_MS);
+}
+
+/** A tick now, and the next one at the next minute's start: for a program that is told that the computer
+ *  woke. A listener may be called in a minute that it has seen. */
+export function lookAtClock(): void {
+  clearTimeout(timer);
+  timer = undefined;
+  listeners.forEach((listener) => listener());
+  if (listeners.size > 0 && timer === undefined) {
+    schedule();
+  }
 }
 
 /** Calls `listener` at the start of each minute until the returned function is called. */

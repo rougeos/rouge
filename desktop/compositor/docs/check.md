@@ -141,6 +141,17 @@ corner resizes from them; `close ID` sends the polite close. The control socket'
 `test_key` with `state` and `close` are test input only. A modifier move of a maximized window
 un-maximizes and moves it (`windows` reports `maximized`).
 
+And apps that are paused as memory runs out (T1485, `test/steps/paused.py`). An app is really stopped, and a
+stand-in for the base's guard tells the compositor of it. The messages that the app was sent are counted once it
+goes on.
+
+- What waits while it is stopped: movements, keys, scrolls, scales, a close, the lock, a button that is down, its
+  open menu, what it copied, a ping it owes, its wish to keep the screen on.
+- The guard's line: no socket at the start, one that ends, one that says what is not known.
+- The question of the shell's program: what it is told, also behind the lock; which presses count and which do not;
+  a refusal of the guard's; what is dimmed; and its program ended while it stands.
+- An app that stands still with no word of the guard's is cut off, and its window goes in the same turn.
+
 Then the painter (task T120, stage 2 (i)), with the test painter (`examples/test-painter.rs`, a
 shell process that hands over plain colored pieces made in code and can be told to misbehave),
 each check naming its point: an ordinary client is not offered the painter's global; a hello with

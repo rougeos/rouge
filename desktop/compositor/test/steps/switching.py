@@ -2,13 +2,15 @@
 and the list in src/shortcut_key.rs): Control-Space and the key 한/영 are the desktop's only for a person who has
 a choice. fcitx5 (test/engine-stand-in.py in its place) runs for as long as there is one and the session is in
 front, so that nothing of a person who is away runs beside the next one's."""
+import fcntl
 import json
 import os
 import shutil
+import signal
 import socket
 import time
 
-SECONDS = (4, 4)  # pixman and gles on a hosted runner, as the check prints them
+SECONDS = (6, 6)  # pixman and gles on a hosted runner, as the check prints them
 
 A, B, SPACE, CTRL, SHIFT, HANGUL = 30, 48, 57, 29, 42, 122
 NORMAL = 0
@@ -153,7 +155,7 @@ def step(hc, renderer, target, work):
 
         # Nobody who has no choice.
         as_today = ["+29", "+57", "-57", "-29", "+122", "-122"]
-        for what, said in (("no list", {}), ("an empty one", {"methods": []}), ("a layout alone", {"shortcutKey": "control", "methods": [{"layout": "ru"}]})):
+        for what, said in (("no list", {}), ("an empty one", {"methods": []}), ("what a later version knows", {"shortcutKey": "control", "methods": [{"later": "ru"}]})):
             file_says(**said)
             if "shortcutKey" in said:
                 hc.wait_for(lambda: ask("info")["shortcut_key"] == "control", 5)
@@ -248,6 +250,21 @@ def step(hc, renderer, target, work):
         field()
         say(kept and becomes(on=1), f"behind the lock nothing is chosen there: {told()}")
 
+        # A layout beside it (T2485; more of layouts alone in step `layouts`).
+        file_says(shortcutKey="control", methods=[{"layout": "fr"}, *korean])
+        three = {"methods": [{"layout": "us", "name": "English (US)"}, {"layout": "fr", "name": "French"}, {"typing": "korean"}]}
+        kept = [becomes(on=2, **three)]
+        starts = method()["starts"]
+        name = lambda: a("typed").split(" ", 7)[7]
+        chooses(layout="fr")
+        kept.append(becomes(on=1, **three) and hc.wait_for(lambda: name() == "French", 2) and not method()["on"] and method()["runs"])
+        chooses(typing="korean")
+        kept.append(becomes(on=2, **three) and hc.wait_for(lambda: name() == "English (US)", 2) and method()["on"] and method()["starts"] == starts)
+        file_says(shortcutKey="control", methods=korean)
+        kept.append(becomes(on=1))
+        say(all(kept), f"a layout beside a method: the method is on over the account's own layout, and goes on running under another: {[bool(k) for k in kept]}, {name()}")
+        field()
+
         # The desktop's own surfaces, whose program started before the list was read.
         own, question = in_piece("own"), in_piece("question")
         say(its_input == "inputs 1" and own == (["[A]", "A "], 2) and question == (["+30", "-30", "+57", "-57"], 0),
@@ -288,6 +305,23 @@ def step(hc, renderer, target, work):
         word = types(A, SPACE)
         say(not now["on"] and r == ["+48", "-48"] and ready and len(started()) == many + 1 and word == ["[A]", "A "],
             f"after three ends in a minute the keys are the app's, and a switch tries again: {r}, {word}")
+
+        # And as one ends too often under a layout (T2485).
+        file_says(shortcutKey="control", methods=[{"layout": "fr"}, *korean])
+        becomes(on=2, **three)
+        chooses(layout="fr")
+        kept = becomes(on=1, **three)
+        for _ in range(3):
+            many = len(started())
+            hc.wait_for(is_ready, 5, 0.01)
+            os.kill(started()[-1], signal.SIGKILL)
+            hc.wait_for(lambda: len(started()) > many or not method()["runs"], 5, 0.01)
+        now = [method()["runs"], len(started()) - many, name()]
+        say(kept and now == [False, 0, "French"] and becomes(on=1, **three), f"three ends in a minute leave a layout that is on as it is: {kept}, {now}")
+        chooses(typing="korean")
+        file_says(shortcutKey="control", methods=korean)
+        becomes(on=1)
+        hc.wait_for(is_ready, 5, 0.01)
 
         # An app that leaves its accents to us gets text with the method off too.
         control_space()
@@ -359,13 +393,27 @@ def step(hc, renderer, target, work):
             done = hc.wait_for(lambda: file_has() == said and is_ready(), 5, 0.01)
             took, left = time.monotonic() - since, sorted(os.listdir(words)) if os.path.exists(words) else None
             now = method()
-            say(bool(stops and done) and is_gone(pid) and left == [] and is_there() and now["starts"] == starts + 1,
-                f"{what}asked to forget, it ends, its folder is emptied and no other, and the file asks no more: {left}, {took:.1f} s, {file_has()}")
+            ended = [bool(stops), bool(done), is_gone(pid), is_there(), now["starts"] - starts]
+            say(ended == [True, True, True, True, 1] and left == [],
+                f"{what}asked to forget, it ends, its folder is emptied and no other, and the file asks no more: {left}, {took:.1f} s, {file_has()}, {ended}")
             does()
             field()
             word = types(A)
             say("A" in r[0] and r[1:] in ([], [["b"]]) and not runs_meanwhile and now["on"] and word == ["[A]"],
                 f"{what}the word is finished, what is typed is written as it is until it runs again, with the same method: {r}, then {word}")
+
+        # The file is read again before it is written anew: that is no second request.
+        starts, folder = method()["starts"], os.open(config, os.O_RDONLY)
+        fcntl.flock(folder, fcntl.LOCK_EX)  # (Nobody writes the file meanwhile.)
+        file_says(**said, isForgettingWords=True)
+        runs = hc.wait_for(lambda: method()["starts"] == starts + 1 and is_ready(), 5, 0.01)
+        with open(os.path.join(config, "another"), "w"):
+            pass
+        is_twice, asks = hc.wait_for(lambda: method()["starts"] != starts + 1, 1, 0.01), "isForgettingWords" in file_has()
+        os.close(folder)
+        done = hc.wait_for(lambda: file_has() == said, 5, 0.01)
+        say(bool(runs and asks and done) and not is_twice and method()["starts"] == starts + 1,
+            f"a file that asks to forget is read again before that is taken out of it, and is no second request: {[bool(runs), asks, bool(done)]}, {method()['starts'] - starts} start")
 
         # What is no list changes none.
         file_says(methods={"typing": "korean"}, shortcutKey="control")
