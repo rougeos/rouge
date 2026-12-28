@@ -377,6 +377,7 @@
       "reader_focus": "bool",
       "return_submits": "bool",
       "reveal": "props::Reveal or null",
+      "revealed": "bool",
       "role": "as role::Role or null",
       "scene": "text or null",
       "scroll_start": "props::ScrollPlace or null",
