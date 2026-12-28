@@ -5,7 +5,7 @@ status: in-progress
 owner: os-coordinator
 area: os
 created: 2026-12-28
-updated: 2026-12-28T10:04Z
+updated: 2026-12-28T10:44Z
 parent: T1901
 ---
 
@@ -40,3 +40,5 @@ Whoever builds it has not read NetworkManager's code (D411).
 - 2026-12-28T10:04Z The page is on main as specs/42-networks.md, and the order of building stage 1 is written.
   - Two short trials come first: what sandboxed apps are told when only the cable is up, and the route tables on aarch64, which need an option of the kernel (T1917).
   - The part in our network service waits for T2344, which changes the same files.
+- 2026-12-28T10:24Z On base/networkd-cable (not pushed): networkd's files for a cable, the test's networks, and their checks are written. They run next in a container of the image; the first run waits for the shared lock.
+- 2026-12-28T10:44Z At work again after a pause. First results in a container of the image: names, one family of addresses, an address that is taken, and 27 odd answers of an address server work with networkd's files. Three mistakes of the checks themselves are repaired, and they run again.

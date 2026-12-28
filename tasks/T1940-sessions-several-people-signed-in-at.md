@@ -5,7 +5,7 @@ status: in-progress
 owner: t1940-trial
 area: os
 created: 2026-12-27
-updated: 2026-12-28T08:15Z
+updated: 2026-12-28T10:26Z
 blocked: The trial is done and its results are in the page. Left here: the change of who is in front by the account service alone. It waits for the desktop's word that a session is opened (the fifth piece of T1939).
 parent: T1939
 ---
@@ -73,3 +73,4 @@ What is missing:
 - 2026-12-28T08:10Z The desktop's side says yes to the design of piece 4 and to its order, with seven remarks that are taken over. The words come first, against a stand-in on their side.
 - 2026-12-28T08:12Z The password check's socket is opened to our own sessions alone: pushed on base/check-socket (bcb16e1c4), runs under way.
 - 2026-12-28T08:15Z The password check's socket is opened to our own sessions alone: the change is read and accepted, its runs are under way (52254468369, 52254468290), and both outside readings have begun.
+- 2026-12-28T10:26Z What lies below /var is mounted nosuid and nodev: pushed on base/var-nosuid, run under way.

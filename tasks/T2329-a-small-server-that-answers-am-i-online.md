@@ -5,7 +5,7 @@ status: queued
 owner: os-coordinator
 area: os
 created: 2026-12-28
-updated: 2026-12-28T08:08Z
+updated: 2026-12-28T10:58Z
 parent: T751
 ---
 
@@ -23,3 +23,7 @@ The program that asks comes first and is tried against a server that the test ma
 - [ ] The owner has chosen the place and the name
 - [ ] It answers from a pinned, public source in this repository, and keeps no line about a single request; both shown by a test
 - [ ] A development image asks it, and the menu tells "No internet" from "Connected"
+
+## Log
+
+- 2026-12-28T10:58Z A page about the server is with the coordinator: what it has to do, the rule for its addresses, what happens when it is away, three kinds of place with their cost. The place and the name are the owner's to choose.
