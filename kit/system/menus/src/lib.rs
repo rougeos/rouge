@@ -51,6 +51,7 @@ use futures_lite::StreamExt;
 use futures_lite::future::or;
 use kit_system::menus::{ANSWER, Address, Ask, Begins, Menu, PAUSES, Task};
 use kit_system::{input, lines};
+use rustix::process::{Resource, Rlimit, setrlimit};
 use serde_json::{Value as Json, json};
 use tokio::sync::mpsc::{Sender, channel};
 use tokio::time::{Instant, sleep, timeout, timeout_at};
@@ -71,6 +72,9 @@ const TELL: Duration = Duration::from_secs(1);
 const REASONS: usize = 100;
 /// What waits to be heard.
 const WAITING: usize = 64;
+/// The most memory of its own that it may have: past it the program ends, and the shell starts it again. What
+/// tests/menus.py makes it read, at every limit above, is done with a quarter of it.
+const MOST_MEMORY: u64 = 128 << 20;
 /// The desktop's name for our own apps: whoever has it may read and press their menus.
 const READER: &str = "com.rougeos.Menus";
 const BUS: &str = "org.freedesktop.DBus";
@@ -93,6 +97,9 @@ enum Heard {
 /// `group_of`: a process's control group, which the checks stand in for.
 pub fn run(group_of: GroupOf) -> ExitCode {
     kit_system::give_large_pieces_back();
+    if let Err(why) = setrlimit(Resource::Data, Rlimit { current: Some(MOST_MEMORY), maximum: Some(MOST_MEMORY) }) {
+        eprintln!("rouge-menus: no limit of its own memory: {why}");
+    }
     let runtime = tokio::runtime::Builder::new_current_thread()
         .enable_all()
         .thread_keep_alive(Duration::from_millis(1))

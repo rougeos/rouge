@@ -432,6 +432,7 @@ dependencies = [
  "futures-lite",
  "kit-artwork",
  "kit-system",
+ "rustix",
  "serde_json",
  "tokio",
  "zbus",

@@ -12,6 +12,8 @@ kit-artwork = { path = "../artwork" }
 # The lines in and out, and a text of another program's made safe to show.
 kit-system = { path = "../helper" }
 futures-lite.workspace = true
+# The limit of its own memory.
+rustix.workspace = true
 serde_json.workspace = true
 tokio.workspace = true
 zbus.workspace = true

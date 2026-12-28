@@ -885,6 +885,9 @@ try:
     a, b = App(MENU), App([item(1, "Other", [item(5, "Delete everything")])])
     boxed, twin, bare = App(MENU), App([item(1, "Twin")]), App([item(1, "Bare")])
     put_in(77, boxed), put_in(78, twin), put_in(79, bare, facts=False)
+    with open(f"/proc/{desk.proc.pid}/limits") as f:
+        most = next(l.split()[3:5] for l in f if l.startswith("Max data size"))
+    report(most == [str(128 << 20)] * 2, "a-limit-of-its-own-memory", most)
     the_readers_name(desk, b)
     whose_menu(desk, a, b, boxed, twin, bare)
     a_press(desk, a)

@@ -806,6 +806,7 @@ lines, in and out, are at the top of `menus/src/lib.rs`.
 - **What an app sends** is held to limits (`helper/src/menus/menu.rs`): 2,000 items a reading, 5 levels, 255 characters a title,
   1 MB an answer. A menu below the fifth level is shown as a gray item. Control and direction characters are taken out,
   and none of it goes in a log.
+- **Its own memory** is limited to 128 MB. Past that it ends, and the shell starts it again after a pause.
 - **An app that does not answer** in a second is `silent`, and holds up nothing: the menu of the window in front is a task
   of its own, which ends as another window comes to the front. Whatever opening a menu takes, it takes a second in all, and the whole
   menu for the launcher three, with what there is by then. Of an app that says more than 20 changes in a second, the rest
