@@ -5,8 +5,8 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-24
-updated: 2026-12-28T11:57Z
-blocked: OS scheduled both close orders and both windows after a fresh sign-in on joint image 18. The seventeenth predates the new launcher.
+updated: 2026-12-28T19:16Z
+blocked: Waiting for the installation through image 21 at c679471ad. Compare both close orders and the position on reopening from the launcher with T1709 and T1706.
 parent: T423
 ---
 
@@ -79,3 +79,5 @@ Waits for the owner's answer on T423, question 1. The framework needs no change:
 - 2026-12-28T11:54Z T1709 landed at b34265fc0. Both Linux desktop jobs in 52288476355 restored Work and Home at their original positions with independent selections. Both orders of closing passed at the controller level. Still need to measure the actual bounds after both orders and on sign-in on the installed image.
 - 2026-12-28T11:54Z blocked: Waiting for the installed image containing b34265fc0 to measure both close orders and both windows on a fresh sign-in with T1706 and T1709.
 - 2026-12-28T11:57Z blocked: OS scheduled both close orders and both windows after a fresh sign-in on joint image 18. The seventeenth predates the new launcher.
+- 2026-12-28T15:32Z blocked: Waiting for the installed Files run after OS moves the test PC from image 17 to 19. Check both close orders, reopen from the launcher and restore both windows after sign-in with T1709 and T1706.
+- 2026-12-28T19:16Z blocked: Waiting for the installation through image 21 at c679471ad. Compare both close orders and the position on reopening from the launcher with T1709 and T1706.

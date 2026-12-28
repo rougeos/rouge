@@ -1,4 +1,4 @@
-import { useLayoutEffect, useMemo, useRef, useState, type FC } from "react";
+import { useContext, useLayoutEffect, useMemo, useRef, useState, type FC } from "react";
 import { CommandScope, CommandWindow, useCommandRegistry } from "@rouge-kit/commands";
 import { Column, Dialog, Sidebar, SplitView, WindowFrame, type SidebarSection, type SplitViewPane, type TableEdit } from "@rouge-kit/components";
 import { download, fileText, house, monitor } from "@rouge-kit/icons";
@@ -10,6 +10,7 @@ import { FilesColumns } from "./filesColumns.tsx";
 import { FilesIcons } from "./filesIcons.tsx";
 import { FilesTable } from "./filesTable.tsx";
 import { FilesToolbar } from "./filesToolbar.tsx";
+import { FilesWindowTitle } from "./filesWindow.tsx";
 import { folderIndex } from "./folderRows.ts";
 import { FolderStatus } from "./folderStatus.tsx";
 import { NameDialog } from "./nameDialog.tsx";
@@ -29,6 +30,7 @@ import { visibleSelection } from "./windowState.ts";
 
 const MIN_SIDEBAR_WIDTH = 160;
 const MAX_SIDEBAR_WIDTH = 320;
+const HOME = t`Home`;
 const FAVORITES = new Map([
   ["Desktop", monitor],
   ["Documents", fileText],
@@ -99,13 +101,13 @@ export const Files: FC<FilesProps> = props => {
   const { snapshot, preload, retry, byteTitle } = useFolder(path);
   const parts = path ? path.split("/") : [];
   const name = parts.at(-1) ?? "";
-  const folder = byteTitle || name || t`Home`;
+  const folder = byteTitle || name || HOME;
 
   const sections = useMemo<SidebarSection[]>(() => {
     const folders = new Set(home?.entries.filter(entry => entry.kind === "directory").map(entry => entry.name));
     return [{
       id: "favorites", title: t`Favorites`, items: [
-        { id: "/", label: t`Home`, icon: house },
+        { id: "/", label: HOME, icon: house },
         ...Array.from(FAVORITES).filter(([key]) => folders.has(key)).map(([key, icon]) => ({ id: key, label: key, icon })),
       ],
     }];
@@ -126,6 +128,9 @@ export const Files: FC<FilesProps> = props => {
   // of the edit without changing this window's saved view.
   const displayed = renaming ? "list" : view;
   const title = displayed === "columns" && single?.kind === "directory" ? single.label ?? single.name : folder;
+  const setWindowTitle = useContext(FilesWindowTitle);
+  useLayoutEffect(() => { setWindowTitle?.(title); }, [setWindowTitle, title]);
+
   const names = editing && snapshot ? folderIndex(snapshot) : byName;
   const failure = problem && editProblem(problem);
   const hasCompleted = problem === "changed" || problem === "notSaved" || problem === "unverified";

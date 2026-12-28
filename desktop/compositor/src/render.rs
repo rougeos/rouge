@@ -643,7 +643,7 @@ pub struct ShrinkCache {
     pub blur_pixman: crate::blur::Cache<PixmanTexture>,
     /// What the last pass composed showed through a material's blur alone (`seen_through`).
     pub seen_through: HashSet<Id>,
-    /// The wallpaper's (wallpaper.rs), the same way.
+    /// The wallpaper's gradient (wallpaper.rs), the same way.
     pub wall_gles: crate::wallpaper::Kept<GlesTexture>,
     pub wall_pixman: crate::wallpaper::Kept<PixmanTexture>,
     /// The pictures of the windows entering (entering.rs), the same way.
@@ -1879,7 +1879,20 @@ fn both(cards: Option<RenderElementStates>, entering: Option<RenderElementStates
 
 /// The pass's size in pixels at the output's own scale (the materials' bound).
 fn pass_px(s: &SceneInput<'_>) -> Option<Size<i32, Physical>> {
-    s.output.current_mode().map(|m| s.output.current_transform().transform_size(m.size)).filter(|z| z.w > 0 && z.h > 0)
+    output_px(s.output)
+}
+
+fn output_px(output: &Output) -> Option<Size<i32, Physical>> {
+    output.current_mode().map(|m| output.current_transform().transform_size(m.size)).filter(|z| z.w > 0 && z.h > 0)
+}
+
+/// The pixels of a pass that composes `output` at `scale`: the shrink way's picture, or the output's
+/// own. What the wallpaper is made at before there is a pass (chosen.rs).
+pub fn pass_size(output: &Output, scale: f64, max_side: i32) -> Option<Size<i32, Physical>> {
+    match shrink_plan_of(output, scale, max_side) {
+        Ok(Some((_, plan))) => Some(plan.picture.into()),
+        _ => output_px(output),
+    }
 }
 
 /// `fallback` with the materials' pictures (OpenGL ES).
@@ -2018,16 +2031,19 @@ where
 /// `max_side` says). An error: the shrink way, but its picture cannot be
 /// made (no output size, over the limits).
 fn shrink_sizes(s: &SceneInput<'_>) -> Result<Option<(f64, crate::scale::ShrinkPlan)>, String> {
-    let outer = s.output.current_scale().fractional_scale();
-    if s.scale == outer {
+    shrink_plan_of(s.output, s.scale, s.max_side)
+}
+
+fn shrink_plan_of(output: &Output, scale: f64, max_side: i32) -> Result<Option<(f64, crate::scale::ShrinkPlan)>, String> {
+    let outer = output.current_scale().fractional_scale();
+    if scale == outer {
         return Ok(None);
     }
-    let px = crate::scale::mode_px(s.output).ok_or("the output has no size")?;
-    let plan = crate::scale::shrink_plan(px, outer, s.max_side as i64).ok_or_else(|| {
-        format!("its picture is over the limit ({} pixels a side, {} pixels)", s.max_side, crate::scale::SHRINK_MAX_PIXELS)
-    })?;
-    if plan.at as f64 != s.scale {
-        return Err(format!("composed at {}, not at its plan's {}", s.scale, plan.at));
+    let px = crate::scale::mode_px(output).ok_or("the output has no size")?;
+    let plan = crate::scale::shrink_plan(px, outer, max_side as i64)
+        .ok_or_else(|| format!("its picture is over the limit ({max_side} pixels a side, {} pixels)", crate::scale::SHRINK_MAX_PIXELS))?;
+    if plan.at as f64 != scale {
+        return Err(format!("composed at {scale}, not at its plan's {}", plan.at));
     }
     Ok(Some((outer, plan)))
 }
@@ -3094,6 +3110,7 @@ impl Comp {
         if self.is_behind() {
             return self.unseen_asked();
         }
+        self.wallpaper_look();
         if self.lock.is_quiet() || self.unused.is_off() {
             return self.answer_asleep(screen);
         }

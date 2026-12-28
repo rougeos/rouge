@@ -343,7 +343,7 @@ fn try_spawn(state: &mut Comp, i: usize) -> std::io::Result<()> {
     let feed = match state.shell[i].feed {
         true => {
             let p = &state.shell[i];
-            let (ours, theirs) = crate::feed::pair(p.awake || p.apps || p.restores || p.app_menus || p.may_lock || p.may_end || p.launcher.is_some() || p.switcher.is_some() || p.dock.is_some() || p.area.is_some() || p.questions.is_some())?;
+            let (ours, theirs) = crate::feed::pair(p.keys || p.awake || p.apps || p.restores || p.app_menus || p.may_lock || p.may_end || p.launcher.is_some() || p.switcher.is_some() || p.dock.is_some() || p.area.is_some() || p.questions.is_some())?;
             Some((ours, above_stdio(theirs)?))
         }
         false => None,

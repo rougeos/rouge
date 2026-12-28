@@ -5,7 +5,7 @@ status: in-progress
 owner: t2301-status-icons
 area: kit
 created: 2026-12-28
-updated: 2026-12-28T17:17Z
+updated: 2026-12-28T17:35Z
 ---
 
 ## Goal
@@ -96,3 +96,10 @@ It belongs to the rule that no app runs in the background unseen (D85), and to t
 - 2026-12-28T17:16Z The kept icons are proven on aarch64 (82862d254, gh-52342845207): clippy, 165 unit tests, 70 lines of the check, nine faults each caught. The prompt for both outside readers is with the coordinator.
   - The trial of T486 is green in its clean runs (gh-52341332503). Two of its seven faults were not caught, so two of the checks proved nothing; repaired in 77c3e7023, and running.
 - 2026-12-28T17:17Z On main with the 64th build (642944739). Icons of apps from the store, with Open and Quit. Left: the app's own menu, a ninth icon, and the trial with real apps on an image.
+- 2026-12-28T17:24Z The first part is on main with the 64th (642944739). The branch has main merged (855390efb), for the 65th.
+  - Main's helper now tells each unit's name, so a sandbox's start is known by that, and my own change in the helper is gone.
+  - A job runs on the merged head: every clean run, the menu bar's own parts and the canvas's pictures.
+- 2026-12-28T17:31Z Kit coordinator: both outside readings of the kept icons received, judged; one round of repairs, for the 66th build. The icons with no place in the bar go by themselves, for the 65th.
+- 2026-12-28T17:35Z Both outside readings of the kept icons are received and judged; one round of repairs follows, for the 66th.
+  - The icons with no place go alone into the 65th: kit/t2301-ninth, 752360916, made from main. Its check runs.
+  - The trial of T486 comes with the 66th. All seven of its faults are seen red now; an app whose window is minimized is added to its check.

@@ -26,6 +26,9 @@ is its own check's (desktop/compositor/test/headless-check.py, `launcher`); here
   every icon, also of apps that no page has shown. A first letter and a Backspace then cost two frames on
   the screen: the field's and the list's (T1506). The base's picture helper cannot run in a container,
   so a program that takes 100 ms for a picture is in its place in the bundle (tests/bench/launcher_lab.py measures with the real one);
+- a screen reader is told of the field as the panel opens, of each result that is selected, and of
+  nothing in it once it is away (T2430);
+- a paste puts into the panel's field what an app copied, and what was copied in the field (T2429);
 - with a launcher that throws each time (test/app/faults.tsx of apps/shell), the key has it tried
   again; the program is ended once for it, not again, and the menu bar stays.
 
@@ -59,6 +62,7 @@ KIT = os.path.abspath(os.path.join(HERE, "..", "..", ".."))
 SHELL = os.path.join(KIT, "apps", "shell")
 for folder in (os.path.join(KIT, "tests", "lib"), os.path.join(KIT, "packages", "components", "test")):
     sys.path.insert(0, folder)
+from atspi import Client  # noqa: E402
 from kitapp import CLI, NODE, Inspect, InspectError, find  # noqa: E402
 from checks import check, failures  # noqa: E402
 from painter import COMPOSITOR, ask, near, pixel, png_rows, wait_for  # noqa: E402
@@ -73,7 +77,7 @@ SCREEN, PLATE = (1200, 800), (560, 488)
 # The side, in pixels, that the row of apps has its icons read ahead at (shell-switcher's useIconsAhead.ts).
 ROW_SIDE = 96
 LOGO, SPACE, ESC, ENTER, DOWN, BACKSPACE, PAGE_DOWN = 125, 57, 1, 28, 108, 14, 109
-SHIFT, CTRL, TAB, V = 42, 29, 15, 47
+SHIFT, CTRL, TAB, RIGHT, A, C, V = 42, 29, 15, 106, 30, 46, 47
 CODES = dict(zip("qwertyuiop", range(16, 26))) | dict(zip("asdfghjkl", range(30, 39))) | dict(zip("zxcvbnm", range(44, 51)))
 # The menu bar's black, between its mark and its middle.
 BAR = (200, 14)
@@ -162,6 +166,11 @@ class Desktop:
 
     def key(self, code, state=None):
         ask(self.ctl, {"cmd": "test_key", "code": code, **({"state": state} if state else {})})
+
+    def hold(self, held, code):
+        self.key(held, "press")
+        self.key(code)
+        self.key(held, "release")
 
     def chord(self):
         self.key(LOGO, "press")
@@ -672,18 +681,26 @@ def icons_are_there():
         check("launcher.icons.in-the-first-picture-of-the-results", all(s["never_shown_before"] == s["found"] == s["with_its_icon"] > 2 for s in saw.values()) and reads() == done, {**saw, "read_meanwhile": len(reads()) - len(done)})
 
         # What a letter and Backspace cost, with rows that have icons: a frame for the field and one for the
-        # list, or one for both. The bar's clock may add one, as a minute begins.
-        drawn = lambda: ask(d.ctl, {"cmd": "frames"})["frames"]["drawn"]
+        # list, or one for both. The bar's clock draws one of its own a little after each minute begins
+        # (minute.ts: 50 ms and more), so nothing is counted around that. `at_ms`: each frame's time after
+        # the count began, to tell whose a third one is.
+        frame_log = lambda: ask(d.ctl, {"cmd": "frames"})
 
         def cost(code):
-            from_, before = time.time(), drawn()
+            before, into = frame_log(), time.time() % 60
             d.key(code)
             time.sleep(0.3)  # under the caret's next blink
-            return {"frames": drawn() - before, "minutes_begun": int(time.time() // 60) - int(from_ // 60), "rows": len(d.listed()[0])}
+            log = frame_log()["frames"]
+            count = log["drawn"] - before["frames"]["drawn"]
+            return {"frames": count, "at_ms": [round(at - before["uptime_ms"]) for at, _ in log["recent"][max(0, len(log["recent"]) - count):]],
+                    "s_into_the_minute": round(into, 2), "rows": len(d.listed()[0])}
 
         costs = {}
         for first, second in ("mu", "ph", "cl"):
             d.is_ready()
+            into = time.time() % 60
+            if not 1 <= into <= 57:  # what follows takes 1.3 s
+                time.sleep((61 - into) % 60)
             d.chord()
             time.sleep(0.3)  # the panel is there, and its caret first blinks after 0.65 s
             costs[first] = cost(CODES[first])
@@ -693,7 +710,7 @@ def icons_are_there():
             costs[first + second + " back"] = {**cost(BACKSPACE), "rows_before": fewer}
             d.chord()
             d.is_closed()
-        check("launcher.icons.two-frames-a-letter", all(1 <= c["frames"] <= 2 + c["minutes_begun"] and c["rows"] > c.get("rows_before", 0) for c in costs.values()), costs)
+        check("launcher.icons.two-frames-a-letter", all(1 <= c["frames"] <= 2 and c["rows"] > c.get("rows_before", 0) for c in costs.values()), costs)
 
         add(d, 60)
         one_more = wait_for(lambda: len(reads()) > 60 and len(reads(ROW_SIDE)) > 60, 10)
@@ -843,6 +860,52 @@ def sums():
         d.stop("sums")
 
 
+def pasting():
+    """A paste into the panel's field (T2429): what an app copied, and what was copied in the field
+    itself; with Control, and with the logo key on our desktop. The app beside it pastes as before."""
+    for desktop, held, name in (("GNOME", CTRL, "control"), ("Rouge", LOGO, "command")):
+        d = Desktop(BUNDLE, compositor_env={"XDG_CURRENT_DESKTOP": desktop})
+        other = None
+        try:
+            d.is_ready()
+            other = window({**d.ours, "XDG_CURRENT_DESKTOP": desktop})
+            its = lambda: (find(other.tree(), "sh-field") or {}).get("value") or ""
+            wait_for(d.focused, 10)
+            d.key(TAB)
+            time.sleep(0.3)
+            d.type("from")
+            typed = wait_for(lambda: its() == "from", 5, 0.05)
+            d.hold(held, A)
+            d.hold(held, C)
+            # The app pastes it itself: it has copied, which it must before the keyboard leaves it.
+            d.key(RIGHT)
+            d.hold(held, V)
+            typed = typed and wait_for(lambda: its() == "fromfrom", 5, 0.05)
+            d.chord()
+            opened = wait_for(lambda: d.now()["open"] and d.field() == "", 5, 0.05)
+            d.hold(held, V)
+            got = wait_for(lambda: d.field() == "from", 5, 0.05)
+            check(f"launcher.paste.{name}.what-an-app-copied", bool(typed and opened and got), {"typed": its(), "field": d.field()})
+            d.type("x")
+            d.hold(held, A)
+            d.hold(held, C)
+            d.key(BACKSPACE)
+            emptied = wait_for(lambda: d.field() == "", 3, 0.05)
+            d.hold(held, V)
+            got = wait_for(lambda: d.field() == "fromx", 5, 0.05)
+            check(f"launcher.paste.{name}.what-was-copied-in-the-field", bool(emptied and got), {"emptied": bool(emptied), "field": d.field()})
+            d.chord()
+            d.is_closed()
+            d.key(RIGHT)
+            d.hold(held, V)
+            got = wait_for(lambda: its() == "fromfromfromx", 5, 0.05)
+            check(f"launcher.paste.{name}.an-apps-window-pastes-it", bool(got), {"its_field": its()})
+        finally:
+            if other is not None:
+                other.stop()
+            d.stop(f"pasting-{name}")
+
+
 def broken_for_good():
     state = os.path.join(tempfile.mkdtemp(prefix="kit-launcher-state-", dir="/tmp"), "state.json")
     with open(state, "w") as f:
@@ -881,6 +944,48 @@ def broken_for_good():
         shutil.rmtree(os.path.dirname(state), ignore_errors=True)
 
 
+def assistive(is_on):
+    subprocess.run([os.path.join(KIT, "tests", "lib", "session.sh"), "assistive", "on" if is_on else "off"], check=is_on, capture_output=True, timeout=10)
+
+
+def heard():
+    """What an assistive client is told has the focus: as the panel opens, as another result is selected, and once it is away."""
+    assistive(True)
+    names = {"org.example.Files": "Files", "org.example.Settings": "Settings", "org.example.Songs": "Songs", "org.example.TaskManager": "Task Manager"}
+    d = Desktop(BUNDLE, prepare=lambda desktop: desktop.install("org.example.Songs", "Songs"))
+    try:
+        ready = bool(wait_for(lambda: d.now()["ready"], 40, 0.05)) and bool(wait_for(lambda: sorted(d.listed()[0]) == sorted(names), 8, 0.05))
+        client = Client(d.pid())
+
+        def told(does, awaited):
+            """The names of what the client was told has the focus since `does`, once `awaited()` is the last of them."""
+            now = lambda: [client.node(l.split(":")[0].strip())["name"] for l in e.lines if "StateChanged ('focused', 1" in l]
+            with client.events() as e:
+                does()
+                wait_for(lambda: now()[-1:] == [awaited()], 5)
+            return now(), awaited()
+
+        field = lambda: (d.node("launcher-field") or {}).get("label")
+        chosen = lambda: next((names[id] for id in d.listed()[1]), None)
+        opens, its = told(d.chord, field)
+        check("launcher.heard.the-field-as-it-opens", ready and its and opens[-1:] == [its], {"ready": ready, "told": opens, "field": its})
+        first, one = told(lambda: d.type("s"), chosen)
+        then, other = told(lambda: (d.key(DOWN), wait_for(lambda: chosen() != one, 5)), chosen)
+        check("launcher.heard.each-result-selected", one and other and one != other and first[-1:] == [one] and then == [other],
+              {"typed": first, "selected": one, "down": then, "selected_then": other})
+        d.key(ESC)
+        d.key(ESC)
+        closed = d.is_closed()
+        focused = lambda: [n["name"] for n in client.walk() if 12 in n["states"]]
+        silent = bool(wait_for(lambda: not focused(), 5))
+        check("launcher.heard.nothing-once-it-is-away", ready and closed and silent, {"closed": closed, "focused": focused()})
+    except (LookupError, RuntimeError) as e:
+        check("launcher.heard.run", False, {"error": str(e)})
+    finally:
+        d.stop("heard")
+        assistive(False)
+
+
 def main():
     for bundle in (BUNDLE, FAULTS):
         if not os.path.exists(bundle):
@@ -899,6 +1004,8 @@ def main():
     pointer_and_closing()
     icons_are_there()
     sums()
+    heard()
+    pasting()
     broken_for_good()
     print(f"{len(failures)} failures", flush=True)
     return len(failures)

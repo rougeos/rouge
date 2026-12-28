@@ -1,0 +1,8 @@
+rouge-software 1
+# The id of Software, this image's app that shows what can be installed (T508).
+# rouge-apps answers an app with this id from inside its sandbox, for what only
+# reads (os/docs/apps-service.md, "Software in its sandbox"), and no other app.
+# It has to be one of reserved-ids: only then is an app with it the image's.
+# What it gets for that is software-grant.
+
+com.rougeos.Store
