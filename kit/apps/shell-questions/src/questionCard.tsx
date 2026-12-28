@@ -9,6 +9,7 @@ import { tiwi } from "@rouge-kit/style";
 import { AskedList } from "./askedList.tsx";
 import { plain } from "./plainText.ts";
 import type { QuestionView } from "./questionFlow.ts";
+import { riskLines } from "./riskLines.ts";
 import { RiskWarning } from "./riskWarning.tsx";
 import { useQuestionIcon } from "./useQuestionIcon.ts";
 
@@ -170,10 +171,29 @@ export const QuestionCard: FC<QuestionCardProps> = props => {
   const isUpdate = kind === "update";
   const [name, source] = [plain(givenName), plain(givenSource)];
   const publisher = givenPublisher === undefined ? undefined : plain(givenPublisher);
+  const hasNote = isRunning && allowed.has("files");
+  const appId = plain(id);
+  const isIdShown = nameFrom === "app" && givenName !== id;
+  const failure = t`Not saved. Try again.`;
+  // For who hears the card: with a description a screen reader says that and none of the card's texts, and
+  // without one it leaves out the short ones, the app's name too. So all of them are in it, a sentence each.
+  // The name is the app's own text: it is last, after words that say so, and nothing of ours comes after it.
+  // A screen reader says it all again when it changes: so the note, which comes and goes, has no role.
+  const heard = [
+    ...(isFailed ? [String(failure)] : []),
+    ...riskLines(risks, false).map(({ text }) => String(text)),
+    ...(givenSource !== "" ? [t.string`From ${source}.`] : []),
+    ...(publisher !== undefined ? [t.string`Published by ${publisher}, confirmed.`] : []),
+    ...(publisher === undefined && maker === "confirmed" ? [t.string`Publisher confirmed.`] : []),
+    ...(permissions.length ? [] : [t.string`Asks for no permissions.`]),
+    ...(isIdShown ? [t.string`Its ID is ${appId}.`] : []),
+    ...(hasNote ? [t.string`This app can use your files the next time you open it.`] : []),
+    t.string`The app calls itself ${name}.`,
+  ].join(" ").replace(/[\u2068\u2069]/g, "");
   const title = isUpdate ? t`This App Asks for More` : t`Open This App?`;
 
   return (
-    <Panel role="dialog" aria-label={title} testID="question-card" takesPointer keys={["Escape"]} onKeyDown={onClose}>
+    <Panel role="dialog" aria-label={title} aria-description={heard} testID="question-card" takesPointer keys={["Escape"]} onKeyDown={onClose}>
       {isAsked ? <Stop role="none" focusable onFocus={() => void (last.current && native.focusFirst(last.current))} /> : undefined}
       <Inside ref={inside} role="none">
         <Title role="heading">{title}</Title>
@@ -184,18 +204,18 @@ export const QuestionCard: FC<QuestionCardProps> = props => {
             {givenSource !== "" ? <Fact><Tr>From {source}</Tr></Fact> : undefined}
             {publisher !== undefined ? <Fact><Tr>Published by {publisher}, confirmed</Tr></Fact> : undefined}
             {publisher === undefined && maker === "confirmed" ? <Fact><Tr>Publisher confirmed</Tr></Fact> : undefined}
-            {nameFrom === "app" && givenName !== id ? <Fact>{plain(id)}</Fact> : undefined}
+            {isIdShown ? <Fact>{appId}</Fact> : undefined}
           </Names>
         </Identity>
         <RiskWarning risks={risks} isAlone={false} isInset />
         {permissions.length ? (
           <Middle testID="question-middle">
             <AskedList permissions={permissions} allowed={allowed} onChange={onChange} />
-            {isRunning && allowed.has("files") ? <Note><Tr>{name} can use your files the next time you open it.</Tr></Note> : undefined}
+            {hasNote ? <Note><Tr>{name} can use your files the next time you open it.</Tr></Note> : undefined}
           </Middle>
         ) : <Nothing><Tr>Asks for no permissions</Tr></Nothing>}
         <Actions role="none" $failed={isFailed}>
-          {isFailed ? <Failed role="alert" testID="question-failed"><Tr>Not saved. Try again.</Tr></Failed> : undefined}
+          {isFailed ? <Failed role="alert" testID="question-failed">{failure}</Failed> : undefined}
           <Pair role="none">
             <Button size="large" testID="question-close" onPress={onRefuse}>{isUpdate ? t`Not Now` : t`Don’t Open`}</Button>
             {/* With something to warn of neither button is the default, and neither is louder. */}
