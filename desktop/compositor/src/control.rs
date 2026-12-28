@@ -1826,6 +1826,8 @@ fn windows(state: &Comp) -> Vec<Value> {
                 // Its number (desktops.rs); null: it is not shown on any.
                 "desktop": loc.map(|_| state.desktop_of(w).number()),
                 "in_sight": state.space.is_in_sight(w),
+                // It is in the dock, and `desktop` is where it goes back to (minimize.rs).
+                "minimized": state.is_minimized(w),
                 "x": loc.map(|l| l.x), "y": loc.map(|l| l.y),
                 "width": size.w, "height": size.h,
                 "factor": factor, "own": [own.w, own.h],

@@ -140,6 +140,9 @@ pub struct WinData {
     /// The person's press that a token shown for it before it was itself shown was made for
     /// (desktops.rs).
     pub opened_by: Option<u64>,
+    /// It is minimized: the desktop that it goes back to, and the number of the person's last press by then
+    /// (minimize.rs).
+    pub minimized_from: Option<(crate::desktops::DesktopId, u64)>,
     /// It asks for attention: its app wanted it forward and the person did
     /// not ask for it (activation.rs). Until it has the keyboard, or is no
     /// longer shown.
@@ -404,6 +407,8 @@ pub struct Comp {
     pub switcher_row: crate::switcher_row::SwitcherRow,
     /// What the dock was last told of the windows (dock.rs).
     pub dock: crate::dock::Dock,
+    /// Whether windows can be minimized now (minimize.rs).
+    pub minimizing: crate::minimize::Minimizing,
     /// The longest a held system key repeats (`key_repeat_start`).
     pub repeat_limit: std::time::Duration,
     /// The control socket's open connections, and whether a picture is
@@ -541,7 +546,7 @@ impl Comp {
         let clock = Clock::<Monotonic>::new();
         let pass_began = clock.now();
         let compositor_state = CompositorState::new_v6::<Self>(&dh);
-        let xdg_shell_state = XdgShellState::new::<Self>(&dh);
+        let xdg_shell_state = XdgShellState::new_with_capabilities::<Self>(&dh, crate::minimize::capabilities(false));
         // Who is offered each global is in one list (globals.rs), asked in
         // `can_view` below: none is filtered here.
         let layer_shell_state = WlrLayerShellState::new::<Self>(&dh);
@@ -696,6 +701,7 @@ impl Comp {
             switcher: Default::default(),
             switcher_row: Default::default(),
             dock: Default::default(),
+            minimizing: Default::default(),
             repeat_limit: REPEAT_LIMIT,
             control_conns: 0,
             control_picture_busy: false,
@@ -1977,6 +1983,8 @@ impl Comp {
         let mut switch = None;
         // The window that Alt-F4 is to close (shortcut_key.rs).
         let mut closes = None;
+        // The one that Command-M minimizes (minimize.rs).
+        let mut minimizes = None;
         // An app opens, and nobody has the keyboard, or still the launcher it
         // was started from (opening.rs): this key is dropped, and whether it
         // was Escape.
@@ -2039,6 +2047,11 @@ impl Comp {
                 && let Some(w) = focus.as_ref().and_then(|f| data.window_of(f))
             {
                 closes = Some(w);
+                KeyFate::Dropped
+            } else if crate::minimize::is_key(|| crate::layout::letter_of(&keysym), held)
+                && let Some(w) = focus.as_ref().and_then(|f| data.window_of(f))
+            {
+                minimizes = Some(w);
                 KeyFate::Dropped
             } else if data.drag.is_some() && sym == keysyms::KEY_Escape && !(held.ctrl || held.alt || held.logo) {
                 ends_drag = true;
@@ -2165,6 +2178,9 @@ impl Comp {
             && self.holder(&w).is_none()
         {
             self.close_asked(&w);
+        }
+        if let Some(w) = minimizes {
+            self.minimize(&w);
         }
         if let Some(way) = desktop {
             self.switcher_cancel();
@@ -3455,7 +3471,7 @@ impl Comp {
             let mut d = d.borrow_mut();
             d.frame.stuck_ended();
             (d.fit, d.drawing) = (None, None);
-            d.home = None;
+            (d.home, d.minimized_from) = (None, None);
             d.session.is_returned = false;
         }
         self.space.unmap_elem(window);
@@ -4059,7 +4075,7 @@ impl XdgShellHandler for Comp {
         let window = Window::new_wayland_window(surface);
         let id = self.next_window_id;
         self.next_window_id += 1;
-        window.user_data().insert_if_missing(|| RefCell::new(WinData { id, mapped: false, wants_frame, waiting: Some(crate::apps::now()), step: None, was_on: None, radius: None, frame: Default::default(), passes: Default::default(), fit: None, drawing: None, taken: None, placed_size: None, touched: false, home: None, opened_by: None, attention: false, unasked: false, modal: false, over: None, dialogs: Vec::new(), belonged: None, session: Default::default(), used: 0 }));
+        window.user_data().insert_if_missing(|| RefCell::new(WinData { id, mapped: false, wants_frame, waiting: Some(crate::apps::now()), step: None, was_on: None, radius: None, frame: Default::default(), passes: Default::default(), fit: None, drawing: None, taken: None, placed_size: None, touched: false, home: None, opened_by: None, minimized_from: None, attention: false, unasked: false, modal: false, over: None, dialogs: Vec::new(), belonged: None, session: Default::default(), used: 0 }));
         self.unmapped.push(window);
     }
 
@@ -4316,6 +4332,13 @@ impl XdgShellHandler for Comp {
 
     fn unmaximize_request(&mut self, surface: ToplevelSurface) {
         self.mode_ask(&surface, crate::mode::Ask::Unmaximize);
+    }
+
+    fn minimize_request(&mut self, surface: ToplevelSurface) {
+        // (An app's dialog may be over another app's window, and takes none along.)
+        if let Some(w) = self.window_for_surface(surface.wl_surface()).filter(|w| crate::dialogs::parent_of(w).is_none()) {
+            self.minimize(&w);
+        }
     }
 
     fn fullscreen_request(&mut self, surface: ToplevelSurface, _output: Option<smithay::reexports::wayland_server::protocol::wl_output::WlOutput>) {
