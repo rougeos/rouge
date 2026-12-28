@@ -3,12 +3,16 @@
 // memory that is missing; its size never changes, for the same reason. The compositor leaves it out
 // of the picture until there is a question, and dims the screen under it then
 // (desktop/compositor/docs/memory-line.md).
-import type { FC } from "react";
+//
+// The compositor shows it, and counts the half second in which no press counts, from when it takes the
+// keyboard. So it takes the keyboard once its picture is there: to draw it can take long just then.
+import { useEffect, useState, type FC } from "react";
 import { t } from "@rouge-kit/intl";
 import { ShellSurface } from "@rouge-kit/react";
 import { tiwi } from "@rouge-kit/style";
 import { MemoryQuestionDialog } from "./memoryQuestionDialog.tsx";
 import { useMemoryQuestion } from "./useMemoryQuestion.ts";
+import { whenHanded } from "./whenHanded.ts";
 
 //
 // Style.
@@ -28,9 +32,15 @@ export const MemoryQuestion: FC = () => {
   const { question, isFailed, end, resume } = useMemoryQuestion();
   // Only what the compositor saw a person press is an order. The question has the keyboard as it stands.
   const key = t`Go to it with Tab, then press Space.`;
+  const isAsking = question !== undefined;
+  const [isDrawn, setIsDrawn] = useState(false);
+  useEffect(() => {
+    setIsDrawn(false);
+    return isAsking ? whenHanded(() => setIsDrawn(true)) : undefined;
+  }, [isAsking]);
 
   return (
-    <ShellSurface name="memory" level="aboveAll" edge="top" align="center" offset={56} keyboard={question ? "whileShown" : "never"} pointer={question ? "all" : "none"} testID="memory-surface">
+    <ShellSurface name="memory" level="aboveAll" edge="top" align="center" offset={56} keyboard={isAsking && isDrawn ? "whileShown" : "never"} pointer={isAsking ? "all" : "none"} testID="memory-surface">
       <Ground role="none" assistiveRefusal={{ withKeyboard: key, without: key }}>
         {question ? <MemoryQuestionDialog question={question} isFailed={isFailed} onEnd={end} onResume={resume} /> : undefined}
       </Ground>
