@@ -104,14 +104,18 @@ def step(hc, renderer, target, work):
 
     def told():
         """Those that the dock was last told are minimized."""
-        time.sleep(0.1)
+        time.sleep(0.4)  # (Told four times a second at most: dock.rs, LIST_EVERY.)
         last = next((l["windows"] for l in reversed(lines("dock")) if "windows" in l), [])
         return sorted(w["window"] for w in last if w.get("minimized"))
 
-    def dock_comes():
-        pieces["dock"] = hc.ShellProbe(listeners["dock"])
+    def dock_shows():
         pieces["dock"](f"layer {DOCK} top 400 50 222222 anchor=b exclusive=50 keyboard=none")
         time.sleep(0.3)
+
+    def dock_comes():
+        """Its program started again, after an end."""
+        pieces["dock"] = hc.ShellProbe(listeners["dock"])
+        dock_shows()
 
     def bring(i):
         for state in ("press", "release"):
@@ -140,7 +144,7 @@ def step(hc, renderer, target, work):
         a("minimize")
         got = hc.close(drawn[0], LIVE), hc.close(drawn[1], OFF), a("can-minimize"), minimized()
         say(got == (True, True, "can 0", []), f"with no dock on the screen the button is switched off, the app is told so, and neither the button, Command-M nor the app does it: {got}, {drawn}")
-        dock_comes()
+        dock_shows()
         live = hc.wait_for(lambda: hc.close(pixel(*button(A, "minimize")), LIVE), 5)
         got = bool(live), a("can-minimize")
         say(got == (True, "can 1"), f"with it there the button is live, and the app is told: {got}")
@@ -275,7 +279,7 @@ def step(hc, renderer, target, work):
         chord(META, M)
         chord(CTRL, META, LEFT)
         time.sleep(0.8)
-        c("activate nothing")
+        c("activate " + c("token none c").split()[-1])
         time.sleep(0.3)
         now = win(C)
         got = now["minimized"], now["attention"], focused() == C
