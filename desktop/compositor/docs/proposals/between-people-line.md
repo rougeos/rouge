@@ -56,14 +56,17 @@ Neither side says a new line before the other has said `people`. `1` is the vers
 - **A field that one does not know is passed over, a line that one does not know ends the connection,** on both sides,
   as today (R). So a new line needs a higher version, and each side keeps to the lower of the two.
 - **An unknown reason** is "Cannot change now". The cover shows a clock for `changing` and `busy`, `!` for the rest.
-- Every line fits today's limits (R): 64 bytes to the service, 256 to the compositor. No name goes into a log.
+- Every line fits today's limits (R): 64 bytes to the service, its end included, and 256 to the compositor. `change`
+  leaves 38 for the name, and an account's has 31 at most (R, `valid_name`). A longer one is nobody's: the service
+  answers `unavailable`, `account`. No name goes into a log.
 
 ## The numbers
 
 - The service gives them, each higher, also after a restart of its own: the microseconds since the start-up will do.
 - **The compositor drops a word with a lower number than the highest it has heard,** without an answer. A higher one
   ends what `get_ready` and `open` of a lower one gave. **The service drops** any but the running change's.
-- `setting_up` and `shown` carry the highest number heard. With none heard they are not said.
+- `setting_up` and `shown` carry the highest number heard. With none heard they are not said, and the service goes by
+  `STATUS=shown N`.
 - **`open` counts once.** It lapses at `lock`, at a sleep and with its connection, and so does `picked`. A second one
   with the same number, or one after such an end, is `no`.
 
@@ -85,8 +88,9 @@ Neither side says a new line before the other has said `people`. `1` is the vers
 
 - **`step`, `done` and `back`** count while a `change` waits, in front or behind. Else they end the connection.
 - **Brought to the front without `picked`** (Mei again, the greeter after a session's end), a screen has no field and
-  takes no key until a press on it or Escape. A person's compositor that starts in front, after a crash, takes keys.
-  A greeter waits for `get_ready`: `picked` is true at the computer's start.
+  takes no key until a press on it or Escape. One that is brought back gets no `get_ready`, and is not waited for. A
+  person's compositor that starts in front, after a crash, takes keys. A greeter waits for `get_ready`: `picked` is
+  true at the computer's start.
 
 ## The limits
 
