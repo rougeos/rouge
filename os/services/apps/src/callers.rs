@@ -1,0 +1,168 @@
+//! Who may call, what they may ask for, and how much of it at once
+//! (os/docs/apps-service.md).
+
+use crate::reserved;
+use crate::wire::Call;
+use rouge_peer::{Kind, Sandbox};
+use std::path::PathBuf;
+use std::sync::atomic::{AtomicUsize, Ordering};
+
+/// Where the image names Software's id.
+const SOFTWARE: &str = "/usr/share/rouge/flatpak/software";
+const HEADER: &str = "rouge-software 1";
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Who {
+    /// Any program of the person's outside a sandbox (D183).
+    Person,
+    /// The image's own app of that name, in its sandbox.
+    Software,
+}
+
+impl Who {
+    /// Software gets what only reads the machine.
+    pub fn may(self, call: &Call) -> bool {
+        self == Who::Person || matches!(call, Call::List | Call::Watch { .. } | Call::Text(_) | Call::Art { .. })
+    }
+}
+
+/// The places for one thing: whoever takes one has it until they let go of it.
+pub struct Seats {
+    most: usize,
+    taken: AtomicUsize,
+}
+
+pub struct Seat<'a>(&'a Seats);
+
+impl Seats {
+    fn new(most: usize) -> Seats {
+        Seats { most, taken: AtomicUsize::new(0) }
+    }
+
+    pub fn take(&self) -> Option<Seat<'_>> {
+        self.taken.fetch_update(Ordering::SeqCst, Ordering::SeqCst, |n| (n < self.most).then_some(n + 1)).ok().map(|_| Seat(self))
+    }
+}
+
+impl Drop for Seat<'_> {
+    fn drop(&mut self) {
+        self.0.taken.fetch_sub(1, Ordering::SeqCst);
+    }
+}
+
+/// What one kind of caller may have open at once.
+pub struct Room {
+    pub calls: Seats,
+    pub watches: Seats,
+    pub texts: Seats,
+    arts: Seats,
+    /// Kept for a call for one picture: the page of an open app does not wait
+    /// behind the lists.
+    single: Seats,
+}
+
+impl Room {
+    fn new(calls: usize, watches: usize) -> Room {
+        Room { calls: Seats::new(calls), watches: Seats::new(watches), texts: Seats::new(1), arts: Seats::new(3), single: Seats::new(1) }
+    }
+
+    pub fn art(&self, pictures: usize) -> Option<Seat<'_>> {
+        let single = if pictures == 1 { self.single.take() } else { None };
+        single.or_else(|| self.arts.take())
+    }
+}
+
+pub struct Callers {
+    software: PathBuf,
+    /// The list of the ids kept for the system.
+    reserved: PathBuf,
+    rooms: [Room; 2],
+}
+
+impl Callers {
+    pub fn of_image() -> Callers {
+        Callers::by(SOFTWARE.into(), reserved::LIST.into())
+    }
+
+    /// Software has half of the sixteen connections and two of the ten `Watch`,
+    /// so that it never shuts out the person's own programs.
+    pub fn by(software: PathBuf, reserved: PathBuf) -> Callers {
+        Callers { software, reserved, rooms: [Room::new(crate::CONNECTIONS, 8), Room::new(8, 2)] }
+    }
+
+    pub fn room(&self, who: Who) -> &Room {
+        &self.rooms[who as usize]
+    }
+
+    /// Asked once, when a caller connects, and it holds for that connection.
+    ///
+    /// The id says that an app is the image's own because it is kept: Flatpak
+    /// starts what has such an id from the image and from nowhere else. So the
+    /// id has to be on the list, and the list has to be readable. This is not
+    /// enough any more once our apps are updated from a source of their own
+    /// (T2312): which build the caller runs, and who signed it, has to be read
+    /// here then.
+    pub fn who(&self, kind: &Kind) -> Option<Who> {
+        let Kind::User { sandbox } = kind else { return None };
+        let Sandbox::Flatpak { app_id } = sandbox else { return Some(Who::Person) };
+        let is_software = reserved::read(&self.software, HEADER)? == [app_id.as_str()];
+        (is_software && reserved::is_under(app_id, &reserved::names(&self.reserved)?)).then_some(Who::Software)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn who_may_call() {
+        let dir = std::env::temp_dir().join(format!("rouge-apps-callers-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let (software, reserved) = (dir.join("software"), dir.join("reserved-ids"));
+        let callers = Callers::by(software.clone(), reserved.clone());
+        let app = |id: &str| callers.who(&Kind::User { sandbox: Sandbox::Flatpak { app_id: id.into() } });
+        const STORE: &str = "com.rougeos.Store";
+        let named = |text: &str| std::fs::write(&software, text).unwrap();
+        let kept = |text: &str| std::fs::write(&reserved, text).unwrap();
+
+        assert_eq!((callers.who(&Kind::User { sandbox: Sandbox::None }), app(STORE)), (Some(Who::Person), None), "an image without the two files");
+        named("rouge-software 1\n# x\ncom.rougeos.Store\n");
+        assert_eq!(app(STORE), None, "without the list");
+        kept("rouge-reserved-ids 1\ncom.rougeos\n");
+        assert_eq!(app(STORE), Some(Who::Software));
+        for id in ["com.rougeos.Files", "com.rougeos.Store.Extra", "com.rougeos.store", "org.example.Editor", ""] {
+            assert_eq!(app(id), None, "{id}");
+        }
+        for text in ["rouge-reserved-ids 1\norg.example\n", "rouge-reserved-ids 1\ncom.rougeos\nx y\n", ""] {
+            kept(text);
+            assert_eq!(app(STORE), None, "{text:?}");
+        }
+        kept("rouge-reserved-ids 1\ncom.rougeos\n");
+        for text in ["", "com.rougeos.Store\n", "rouge-software 2\ncom.rougeos.Store\n", "rouge-software 1\n", "rouge-software 1\ncom.rougeos.Store\ncom.rougeos.Files\n"] {
+            named(text);
+            assert_eq!(app(STORE), None, "{text:?}");
+        }
+        for kind in [Kind::Root, Kind::System { unit: "x.service".into() }] {
+            assert_eq!(callers.who(&kind), None);
+        }
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn each_has_places_of_its_own() {
+        let callers = Callers::by(PathBuf::new(), PathBuf::new());
+        let (person, software) = (callers.room(Who::Person), callers.room(Who::Software));
+        let all = |seats: &Seats| std::iter::from_fn(|| seats.take()).map(std::mem::forget).count();
+        assert_eq!((all(&software.calls), all(&software.watches), all(&software.texts)), (8, 2, 1));
+        assert_eq!((all(&person.calls), all(&person.watches), all(&person.texts)), (crate::CONNECTIONS, 8, 1));
+        // Three lists, and one picture beside them.
+        let lists: Vec<_> = std::iter::from_fn(|| software.art(24)).collect();
+        assert_eq!(lists.len(), 3);
+        let one = software.art(1);
+        assert!(one.is_some() && software.art(1).is_none());
+        drop((lists, one));
+        // Without lists, four of one picture.
+        assert_eq!(std::iter::from_fn(|| software.art(1)).collect::<Vec<_>>().len(), 4);
+        assert!(software.art(24).is_some(), "each is given back");
+    }
+}

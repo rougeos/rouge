@@ -4,6 +4,7 @@
 
 use crate::apps::Apps;
 use crate::bus::Allowed;
+use crate::callers::{Callers, Who};
 use crate::changed;
 use crate::flatpak::arch;
 use crate::flatpak::Half;
@@ -765,7 +766,7 @@ fn a_source_without_a_catalogue() {
 fn call(service: &Arc<Service>, message: &str) -> Vec<(Value, Duration)> {
     let (mut ours, mut theirs) = UnixStream::pair().unwrap();
     let service = service.clone();
-    std::thread::spawn(move || service.answer(&mut theirs));
+    std::thread::spawn(move || service.answer(&mut theirs, Who::Person));
     let _ = ours.write_all(message.as_bytes()).and_then(|()| ours.write_all(b"\0"));
     let (mut answers, mut before) = (Vec::new(), Instant::now());
     let mut reader = BufReader::new(ours);
@@ -781,6 +782,354 @@ fn call(service: &Arc<Service>, message: &str) -> Vec<(Value, Duration)> {
     }
 }
 
+/// A caller that takes its answers one at a time.
+struct Slow(BufReader<UnixStream>);
+
+impl Slow {
+    fn call(service: &Arc<Service>, who: Who, message: &str) -> Slow {
+        let (mut ours, mut theirs) = UnixStream::pair().unwrap();
+        let service = service.clone();
+        std::thread::spawn(move || service.admit(&mut theirs, who));
+        let _ = ours.write_all(message.as_bytes()).and_then(|()| ours.write_all(b"\0"));
+        Slow(BufReader::new(ours))
+    }
+
+    /// None: closed.
+    fn next(&mut self) -> Option<Value> {
+        let mut piece = Vec::new();
+        self.0.read_until(0, &mut piece).ok().filter(|n| *n > 0)?;
+        // One that was cut short is no answer.
+        (piece.pop() == Some(0)).then(|| serde_json::from_slice(&piece).unwrap())
+    }
+
+    fn rest(mut self) -> Vec<Value> {
+        std::iter::from_fn(|| self.next()).collect()
+    }
+}
+
+/// Puts a catalogue of the source in place as Flatpak does, and notes that it was
+/// fetched. Its two marks.
+fn put_catalogue(apps: &Apps, name: &str, files: &[(&str, &[u8])]) -> (String, String) {
+    let known = sources::of_image(&apps.folders).into_iter().find(|s| s.name == SOURCE).unwrap();
+    let look = || changed::look(&apps.account, &apps.state, std::slice::from_ref(&known)).sources.pop().unwrap();
+    let before = look().mark;
+    let dir = apps.account.join("appstream").join(SOURCE).join(arch());
+    for (file, bytes) in files {
+        let file = dir.join(name).join(file);
+        std::fs::create_dir_all(file.parent().unwrap()).unwrap();
+        std::fs::write(file, bytes).unwrap();
+    }
+    let _ = std::fs::remove_file(dir.join("active"));
+    std::os::unix::fs::symlink(name, dir.join("active")).unwrap();
+    changed::fetched(&apps.account, &apps.state, &known, before);
+    let seen = look();
+    (seen.mark.unwrap(), seen.catalogue.unwrap().mark)
+}
+
+fn asks_text(source: &str, marks: &(String, String)) -> String {
+    json!({"method": "com.rougeos.Apps.Text", "parameters": {"source": source, "source_mark": marks.0, "catalogue_mark": marks.1}, "more": true}).to_string()
+}
+
+fn asks_icons(size: u32, marks: &(String, String), names: &[&str]) -> String {
+    let catalogue = json!({"source": SOURCE, "source_mark": marks.0, "catalogue_mark": marks.1, "names": names});
+    json!({"method": "com.rougeos.Apps.Art", "parameters": {"size": size, "catalogue": catalogue}, "more": true}).to_string()
+}
+
+fn ends(word: &str) -> Value {
+    json!({"parameters": {"end": word}})
+}
+
+fn fails(reason: &str) -> Value {
+    json!({"error": format!("com.rougeos.Apps.{reason}"), "parameters": {}})
+}
+
+fn picture(item: usize, there: Option<(&str, &[u8])>) -> Value {
+    let picture = match there {
+        Some((kind, bytes)) => json!({"item": item, "kind": kind, "bytes": crate::flatpak::base64(bytes)}),
+        None => json!({"item": item, "bytes_missing": "unavailable"}),
+    };
+    json!({"parameters": {"picture": picture}, "continues": true})
+}
+
+const TEXT: &str = "appstream.xml.gz";
+
+/// Bytes that no two parts have alike.
+fn noise(size: usize) -> Vec<u8> {
+    (0..size as u32).map(|i| (i.wrapping_mul(2_654_435_761) >> 13) as u8).collect()
+}
+
+#[test]
+fn a_catalogues_text_comes_in_parts() {
+    let apps = account("http://127.0.0.1:1/x");
+    let text = noise((1 << 20) + 5);
+    let marks = put_catalogue(&apps, "one", &[(TEXT, &text)]);
+    let service = service(apps.clone(), 1000, 1000);
+    let of = |message: &str| Slow::call(&service, Who::Software, message).rest();
+    let part = |bytes: &[u8]| json!({"parameters": {"size": text.len(), "bytes": crate::flatpak::base64(bytes)}, "continues": true});
+    let half = 512 << 10;
+    assert!(of(&asks_text(SOURCE, &marks)) == [part(&text[..half]), part(&text[half..2 * half]), part(&text[2 * half..]), ends("done")]);
+
+    // Not this one, or of a source as it was before.
+    for other in [("0".repeat(32), marks.1.clone()), (marks.0.clone(), "0".repeat(32)), (marks.1.clone(), marks.0.clone()), Default::default()] {
+        assert_eq!(of(&asks_text(SOURCE, &other)), [ends("changed")]);
+    }
+    assert_eq!(of(&asks_text("elsewhere", &marks)), [fails("UnknownSource")]);
+    assert_eq!(of(&asks_text(SOURCE, &marks).replace(r#""more":true"#, r#""more":false"#)), [fails("BadRequest")]);
+    // Nobody is known to have supplied it.
+    let notes = apps.state.join("catalogues");
+    std::fs::rename(&notes, apps.state.join("aside")).unwrap();
+    assert_eq!(of(&asks_text(SOURCE, &marks)), [ends("changed")]);
+    std::fs::rename(apps.state.join("aside"), &notes).unwrap();
+
+    // What stands in its place is not read: nothing, nothing in it, too much, a
+    // link to a file that is right, a folder, and a pipe that nobody writes to.
+    let file = apps.account.join("appstream").join(SOURCE).join(arch()).join("one").join(TEXT);
+    let aside = file.with_file_name("aside");
+    std::fs::rename(&file, &aside).unwrap();
+    for put in ["true", ": > F", "truncate -s 16777217 F", "ln -s aside F", "ln -s \"$PWD/aside\" F", "mkdir F", "mkfifo F"] {
+        sh(file.parent().unwrap(), &format!("rm -rf F; {put}").replace('F', TEXT));
+        assert_eq!(of(&asks_text(SOURCE, &marks)), [fails("Failed")], "{put}");
+    }
+    sh(file.parent().unwrap(), &format!("rm {TEXT}; mv aside {TEXT}"));
+    assert_eq!(of(&asks_text(SOURCE, &marks)).last(), Some(&ends("done")));
+    // The folder itself is a link: it is no catalogue.
+    let dir = file.parent().unwrap();
+    std::fs::rename(dir, dir.with_file_name("two")).unwrap();
+    std::os::unix::fs::symlink("two", dir).unwrap();
+    assert_eq!(of(&asks_text(SOURCE, &marks)), [ends("changed")]);
+}
+
+#[test]
+fn a_catalogue_that_is_replaced_ends_the_answer() {
+    let apps = account("http://127.0.0.1:1/x");
+    // More than waits between the two ends.
+    let (text, icon) = (noise(4 << 20), noise(400_000));
+    let files: Vec<(String, &[u8])> = (0..24).map(|i| (format!("icons/64x64/{i}.png"), &icon[..])).chain([(TEXT.to_string(), &text[..])]).collect();
+    let files: Vec<(&str, &[u8])> = files.iter().map(|(name, bytes)| (name.as_str(), *bytes)).collect();
+    let service = service(apps.clone(), 1000, 1000);
+    let names: Vec<String> = (0..24).map(|i| format!("{i}.png")).collect();
+    let names: Vec<&str> = names.iter().map(String::as_str).collect();
+    for (n, gone) in [false, true].into_iter().enumerate() {
+        let (was, next) = (format!("a{n}"), format!("b{n}"));
+        let marks = put_catalogue(&apps, &was, &files);
+        let mut calls = [asks_text(SOURCE, &marks), asks_icons(64, &marks, &names)].map(|m| Slow::call(&service, Who::Software, &m));
+        for call in &mut calls {
+            assert_eq!(call.next().unwrap()["continues"], true);
+        }
+        let now = put_catalogue(&apps, &next, &files);
+        assert_ne!(now, marks);
+        if gone {
+            std::fs::remove_dir_all(apps.account.join("appstream").join(SOURCE).join(arch()).join(&was)).unwrap();
+        }
+        for call in calls {
+            let rest = call.rest();
+            assert!(rest.len() > 1 && rest[..rest.len() - 1].iter().all(|a| a["continues"] == true), "{}", rest.len());
+            assert_eq!(rest.last(), Some(&ends("changed")), "gone: {gone}");
+        }
+        assert_eq!(Slow::call(&service, Who::Software, &asks_icons(64, &marks, &["0.png"])).rest(), [ends("changed")]);
+        assert_eq!(Slow::call(&service, Who::Software, &asks_icons(64, &now, &["0.png"])).rest(), [picture(0, Some(("png", &icon))), ends("done")]);
+    }
+}
+
+// Names are a stranger's: one that is no file of that folder is one picture that is
+// not there, and the others are.
+#[test]
+fn a_picture_that_is_not_there_is_one() {
+    let apps = account("http://127.0.0.1:1/x");
+    let largest = noise(512 << 10);
+    let marks = put_catalogue(
+        &apps,
+        "one",
+        &[
+            (TEXT, b"x"), ("secret.png", b"no"), ("icons/secret.png", b"no"), ("icons/128x128/a.png", b"a, large"), ("icons/128x128/only.png", b"no"), ("icons/64x64/a.png", b"a"),
+            ("icons/64x64/ .png", b"space"), ("icons/64x64/largest.png", &largest), ("icons/64x64/over.png", &noise((512 << 10) + 1)), ("icons/64x64/empty.png", b""),
+            ("icons/64x64/a.svg", b"no"), ("icons/64x64/below/b.png", b"no"),
+        ],
+    );
+    let dir = apps.account.join("appstream").join(SOURCE).join(arch()).join("one/icons/64x64");
+    sh(&dir, "ln -s a.png link.png; ln -s \"$PWD/a.png\" far.png; mkdir folder.png; mkfifo pipe.png");
+    let service = service(apps.clone(), 1000, 1000);
+    let absolute = dir.join("a.png").display().to_string();
+    let names = [
+        "a.png", "only.png", "../secret.png", "../../secret.png", "../64x64/a.png", "below/b.png", "./a.png", &absolute, "link.png", "far.png", "folder.png", "pipe.png",
+        "over.png", "empty.png", "a.svg", "", ".", "..", "a.png\0", "a.png/", "largest.png", " .png", "a.png",
+    ];
+    let there = |name: &str| match name {
+        "a.png" => Some(("png", &b"a"[..])),
+        " .png" => Some(("png", &b"space"[..])),
+        "largest.png" => Some(("png", &largest[..])),
+        _ => None,
+    };
+    let mut right: Vec<Value> = names.iter().enumerate().map(|(i, name)| picture(i, there(name))).collect();
+    right.push(ends("done"));
+    let given = Slow::call(&service, Who::Software, &asks_icons(64, &marks, &names)).rest();
+    for (given, right) in given.iter().zip(&right) {
+        assert!(given == right, "{:.200} is not {:.200}", given.to_string(), right.to_string());
+    }
+    assert_eq!(given.len(), right.len());
+    assert_eq!(Slow::call(&service, Who::Person, &asks_icons(128, &marks, &["a.png"])).rest(), [picture(0, Some(("png", b"a, large"))), ends("done")]);
+    // One of the folders is a link.
+    sh(&dir, "cd ..; mv 128x128 aside; ln -s aside 128x128");
+    assert_eq!(Slow::call(&service, Who::Software, &asks_icons(128, &marks, &["a.png"])).rest(), [picture(0, None), ends("done")]);
+}
+
+// Out of the very build that is asked for, while it is the installed one.
+#[test]
+fn an_installed_apps_icon() {
+    let apps = Apps { image: fresh("image"), ..account("http://127.0.0.1:1/x") };
+    let commit = |c: &str| c.repeat(64);
+    let put = |installation: &Path, id: &str, c: &str, is_active: bool, files: &[(&str, &str)]| {
+        let branch = installation.join("app").join(id).join(arch()).join("stable");
+        let build = branch.join(commit(c));
+        std::fs::create_dir_all(&build).unwrap();
+        for (file, text) in files {
+            let file = build.join(file.replace("ID", id));
+            std::fs::create_dir_all(file.parent().unwrap()).unwrap();
+            std::fs::write(file, text).unwrap();
+        }
+        if is_active {
+            let _ = std::fs::remove_file(branch.join("active"));
+            std::os::unix::fs::symlink(commit(c), branch.join("active")).unwrap();
+            let _ = std::fs::remove_file(branch.join("../../current"));
+            std::os::unix::fs::symlink(format!("{}/stable", arch()), branch.join("../../current")).unwrap();
+        }
+    };
+    let (own, shown, drawn) = ("files/share/app-info/icons/flatpak/64x64/ID.png", "export/share/icons/hicolor/64x64/apps/ID.png", "export/share/icons/hicolor/scalable/apps/ID.svg");
+    put(&apps.account, "org.example.All", "a", true, &[(own, "own"), (shown, "shown"), (drawn, "drawn")]);
+    put(&apps.account, "org.example.Shown", "b", true, &[(shown, "shown"), (drawn, "drawn")]);
+    put(&apps.account, "org.example.Drawn", "c", true, &[(drawn, "drawn"), (&own.replace("64", "128"), "large")]);
+    put(&apps.account, "org.example.None", "d", true, &[]);
+    put(&apps.account, "org.example.Old", "e", false, &[(shown, "old")]);
+    put(&apps.account, "org.example.Old", "f", true, &[(shown, "new")]);
+    put(&apps.image, "com.rougeos.Files", "a", true, &[(shown, "ours")]);
+    put(&apps.account, "org.example.Link", "a", true, &[(drawn, "drawn"), ("secret", "no")]);
+    let link = apps.account.join("app/org.example.Link").join(arch()).join("stable").join(commit("a")).join(shown.replace("ID", "org.example.Link"));
+    std::fs::create_dir_all(link.parent().unwrap()).unwrap();
+    std::os::unix::fs::symlink("../../../../../../secret", &link).unwrap();
+
+    let service = service(apps.clone(), 1000, 1000);
+    let asks = |size: u32, all: &[(&str, &str, &str)]| {
+        let all: Vec<Value> = all.iter().map(|(id, place, c)| json!({"id": id, "place": place, "commit": commit(c)})).collect();
+        Slow::call(&service, Who::Software, &json!({"method": "com.rougeos.Apps.Art", "parameters": {"size": size, "installed": all}, "more": true}).to_string()).rest()
+    };
+    let rows = [
+        (("org.example.All", "account", "a"), Some(("png", "own"))),
+        (("org.example.Shown", "account", "b"), Some(("png", "shown"))),
+        (("org.example.Drawn", "account", "c"), Some(("svg", "drawn"))),
+        (("org.example.None", "account", "d"), None),
+        (("org.example.Old", "account", "e"), None),
+        (("org.example.Old", "account", "f"), Some(("png", "new"))),
+        (("com.rougeos.Files", "image", "a"), Some(("png", "ours"))),
+        (("com.rougeos.Files", "account", "a"), None),
+        (("org.example.All", "image", "a"), None),
+        (("org.example.All", "account", "b"), None),
+        (("org.example.Gone", "account", "a"), None),
+        (("org.example.Link", "account", "a"), Some(("svg", "drawn"))),
+    ];
+    let mut right: Vec<Value> = rows.iter().enumerate().map(|(i, (_, there))| picture(i, there.map(|(kind, text)| (kind, text.as_bytes())))).collect();
+    right.push(ends("done"));
+    assert_eq!(asks(64, &rows.map(|(asked, _)| asked)), right);
+    assert_eq!(asks(128, &[("org.example.Drawn", "account", "c"), ("org.example.Shown", "account", "b")]), [picture(0, Some(("png", b"large"))), picture(1, Some(("svg", b"drawn"))), ends("done")]);
+}
+
+#[test]
+fn software_may_only_read() {
+    let service = service(account("http://127.0.0.1:1/x"), 10_000, 10_000);
+    let of = |who, method: &str, parameters: Value| Slow::call(&service, who, &json!({"method": format!("com.rougeos.Apps.{method}"), "parameters": parameters}).to_string()).rest();
+    let id = "org.example.Editor";
+    for (method, parameters) in [
+        ("Look", json!({"id": id, "source": SOURCE})), ("Access", json!({"id": id})), ("About", json!({"id": id})), ("Refresh", json!({"source": SOURCE})),
+        ("Install", json!({"id": id, "source": SOURCE, "commit": "0f".repeat(32)})), ("Update", json!({"id": id})), ("UpdateAll", json!({})),
+        ("Remove", json!({"id": id, "installations": ["1f-2"]})), ("Cancel", json!({"job": "1-1"})), ("Settings", json!({})), ("SetUpdates", json!({"on": true})),
+    ] {
+        assert_eq!(of(Who::Software, method, parameters), [fails("NotAllowed")], "{method}");
+    }
+    let marks = |mut answers: Vec<Value>| answers.pop().map(|a| a["parameters"]["sources_mark"].clone());
+    for method in ["List", "Watch"] {
+        let theirs = marks(of(Who::Person, method, json!({})));
+        assert!(theirs.as_ref().is_some_and(|m| m.is_string()), "{method}");
+        assert_eq!(marks(of(Who::Software, method, json!({}))), theirs, "{method}");
+    }
+    assert_eq!(of(Who::Software, "Nothing", json!({}))[0]["error"], "org.varlink.service.MethodNotFound");
+}
+
+#[test]
+fn a_caller_that_stops_reading_costs_only_itself() {
+    let apps = account("http://127.0.0.1:1/x");
+    let icon = noise(500_000);
+    let marks = put_catalogue(&apps, "one", &[(TEXT, &noise(8 << 20)), ("icons/64x64/a.png", &icon), ("icons/64x64/b.png", b"b")]);
+    let mut service = service(apps.clone(), 1000, 1000);
+    let s = Duration::from_millis;
+    Arc::get_mut(&mut service).unwrap().times = crate::catalogue::Times { part: s(1000), text: s(2500), art: s(2500) };
+    let (text, list, one) = (asks_text(SOURCE, &marks), asks_icons(64, &marks, &["a.png"; 24]), asks_icons(64, &marks, &["b.png"]));
+
+    // One text and three lists that nobody reads: the next is told so, and one
+    // picture does not wait for them, nor do the person's own calls.
+    let start = Instant::now();
+    let mut open: Vec<Slow> = [&text, &list, &list, &list].map(|m| Slow::call(&service, Who::Software, m)).into();
+    for call in &mut open {
+        assert_eq!(call.next().unwrap()["continues"], true);
+    }
+    for message in [&text, &list] {
+        assert_eq!(Slow::call(&service, Who::Software, message).rest(), [fails("Busy")]);
+    }
+    assert_eq!(Slow::call(&service, Who::Software, &one).rest().last(), Some(&ends("done")));
+    assert_eq!(Slow::call(&service, Who::Person, &text).rest().last(), Some(&ends("done")));
+    assert!(start.elapsed() < s(1000), "{:?}", start.elapsed());
+    // Each is closed after its time, without an end, and its place is free.
+    std::thread::sleep(s(1500));
+    for call in open {
+        assert!(call.rest().iter().all(|a| a["continues"] == true));
+    }
+    assert_eq!(Slow::call(&service, Who::Software, &text).rest().last(), Some(&ends("done")));
+
+    // One that takes each part in time, and not all of them.
+    let (mut slow, start) = (Slow::call(&service, Who::Software, &text), Instant::now());
+    let mut last = None;
+    while let Some(answer) = slow.next() {
+        last = Some(answer);
+        std::thread::sleep(s(400));
+    }
+    assert_eq!(last.unwrap()["continues"], true);
+    assert!(start.elapsed() > s(2400), "{:?}", start.elapsed());
+
+    // One that leaves lets go at once.
+    let mut left = Slow::call(&service, Who::Software, &text);
+    left.next().unwrap();
+    drop(left);
+    let start = Instant::now();
+    while Slow::call(&service, Who::Software, &text).next() == Some(fails("Busy")) {
+        assert!(start.elapsed() < s(500));
+        std::thread::sleep(s(20));
+    }
+}
+
+// Those that say nothing count too: they never take the person's places.
+#[test]
+fn software_has_eight_calls() {
+    let service = service(account("http://127.0.0.1:1/x"), 10_000, 10_000);
+    let silent = |who| {
+        let (ours, mut theirs) = UnixStream::pair().unwrap();
+        let service = service.clone();
+        std::thread::spawn(move || service.admit(&mut theirs, who));
+        ours
+    };
+    let open: Vec<UnixStream> = (0..8).map(|_| silent(Who::Software)).collect();
+    std::thread::sleep(Duration::from_millis(200));
+    let watch = r#"{"method":"com.rougeos.Apps.Watch"}"#;
+    assert_eq!(Slow(BufReader::new(silent(Who::Software))).rest(), [fails("Busy")]);
+    assert_eq!(Slow::call(&service, Who::Person, watch).rest().len(), 1);
+    drop(open);
+    std::thread::sleep(Duration::from_millis(200));
+    assert_eq!(Slow::call(&service, Who::Software, watch).rest().len(), 1);
+    // Two that watch.
+    let more = r#"{"method":"com.rougeos.Apps.Watch","more":true}"#;
+    let mut watching: Vec<Slow> = (0..2).map(|_| Slow::call(&service, Who::Software, more)).collect();
+    assert!(watching.iter_mut().all(|w| w.next().is_some()));
+    assert_eq!(Slow::call(&service, Who::Software, watch).rest(), [fails("Busy")]);
+    assert_eq!(Slow::call(&service, Who::Person, watch).rest().len(), 1);
+}
+
 /// Its limits in milliseconds: a call's, and a refresh's without a word.
 fn service(apps: Apps, one: u64, silence: u64) -> Arc<Service> {
     let limits = |silence, total| Limits { silence: Duration::from_millis(silence), total: Duration::from_millis(total) };
@@ -788,7 +1137,7 @@ fn service(apps: Apps, one: u64, silence: u64) -> Arc<Service> {
     let none = root().join("none");
     let halves = Halves { pull: none.join("pull"), place: none.join("place"), limits: limits(silence, 60_000), place_time: Duration::from_secs(60) };
     let jobs = Arc::new(Jobs::new(worker.clone(), halves, none.join("bus"), fresh("state")));
-    Arc::new(Service { worker, refreshes: Arc::new(Refreshes::default()), jobs, watches: AtomicUsize::new(0), marks: Marks::new(Box::new(|| Ok("m".into())), Duration::ZERO), sources: Marks::new(Box::new(|| Ok("s".into())), Duration::ZERO), uid: 0, repeat: Duration::from_millis(200) })
+    Arc::new(Service { worker, refreshes: Arc::new(Refreshes::default()), jobs, watches: AtomicUsize::new(0), marks: Marks::new(Box::new(|| Ok("m".into())), Duration::ZERO), sources: Marks::new(Box::new(|| Ok("s".into())), Duration::ZERO), uid: 0, repeat: Duration::from_millis(200), times: crate::catalogue::TIMES, callers: Callers::by(root().join("none/software"), root().join("none/reserved-ids")) })
 }
 
 const REFRESH: &str = r#"{"method":"com.rougeos.Apps.Refresh","parameters":{"source":"shop"},"more":true}"#;
@@ -913,7 +1262,7 @@ fn a_refresh_outlives_its_caller() {
         // Saying that no more will be sent is not leaving.
         ours.shutdown(std::net::Shutdown::Write).unwrap();
         let mine = service.clone();
-        let serving = std::thread::spawn(move || mine.answer(&mut theirs));
+        let serving = std::thread::spawn(move || mine.answer(&mut theirs, Who::Person));
         std::thread::sleep(Duration::from_millis(1500));
         assert!(!serving.is_finished());
         drop(ours);
@@ -2265,7 +2614,7 @@ fn a_watch_hears_of_a_change() {
     let service = service(apps, 5000, 5000);
     let (mut ours, mut theirs) = UnixStream::pair().unwrap();
     let its = service.clone();
-    let ended = std::thread::spawn(move || its.answer(&mut theirs));
+    let ended = std::thread::spawn(move || its.answer(&mut theirs, Who::Person));
     ours.write_all(b"{\"method\":\"com.rougeos.Apps.Watch\",\"more\":true}\0").unwrap();
     // A change that is never told ends the test.
     ours.set_read_timeout(Some(Duration::from_secs(10))).unwrap();
@@ -2495,7 +2844,7 @@ fn a_change_is_finished_with_nobody_reading_the_log() {
     // On this thread: a panic here ends the program, as it does the service.
     let (mut ours, mut theirs) = UnixStream::pair().unwrap();
     ours.write_all(format!("{call}\0").as_bytes()).unwrap();
-    service.answer(&mut theirs);
+    service.answer(&mut theirs, Who::Person);
     drop(theirs);
     let mut answer = Vec::new();
     ours.read_to_end(&mut answer).unwrap();
@@ -2519,7 +2868,7 @@ fn a_watch_hears_of_another_mark() {
     let (mut ours, mut theirs) = UnixStream::pair().unwrap();
     let ended = std::thread::spawn({
         let service = service.clone();
-        move || service.answer(&mut theirs)
+        move || service.answer(&mut theirs, Who::Person)
     });
     ours.write_all(b"{\"method\":\"com.rougeos.Apps.Watch\",\"more\":true}\0").unwrap();
     ours.set_read_timeout(Some(Duration::from_secs(10))).unwrap();
@@ -2755,7 +3104,7 @@ fn a_watch_tells_of_the_sources() {
     let (mut ours, mut theirs) = UnixStream::pair().unwrap();
     let ended = std::thread::spawn({
         let service = service.clone();
-        move || service.answer(&mut theirs)
+        move || service.answer(&mut theirs, Who::Person)
     });
     ours.write_all(b"{\"method\":\"com.rougeos.Apps.Watch\",\"more\":true}\0").unwrap();
     ours.set_read_timeout(Some(Duration::from_secs(10))).unwrap();

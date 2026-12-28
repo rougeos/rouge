@@ -39,7 +39,9 @@ and read-only. An app's grant file is
 that one app beyond the ceiling. Both paths are compiled into Flatpak; no
 environment variable or option moves them.
 
-The grant file is for the whole computer, and no dialog writes it. What a
+The grant file is for the whole computer, and no dialog writes it. The image
+brings one, copied into the folder at each start of the computer: Software's, for
+the socket of `rouge-apps` (`os/files/flatpak/software-grant`, T516). What a
 person allowed is asked of `rouge-answers` at each start, never read from a
 file. Without an answer within 5 seconds nothing is added.
 

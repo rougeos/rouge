@@ -17,7 +17,8 @@
 #
 # Software calls from inside its sandbox. It may call List, Watch, Text and Art,
 # and gets NotAllowed for every other call, as any other sandboxed app does for
-# all of them.
+# all of them. It may have eight calls open at once, two of them Watch: Busy for
+# one more, whichever call it is.
 interface com.rougeos.Apps
 
 # The copy that runs: the account's, or the one that comes with the system.
@@ -466,7 +467,8 @@ method Text(source: string, source_mark: string, catalogue_mark: string) -> (
 # At most three at a time, and beside those one that asks for a single picture:
 # Busy. A call is at most 4,096 bytes, so ask for fewer when names are long.
 method Art(
-  # 64 or 128: the side in pixels. Another size than this is never given.
+  # 64 or 128: the side in pixels. A picture is only looked for under this size;
+  # what the file really holds is not looked at.
   size: int,
   catalogue: ?CatalogueIcons,
   # 1 to 16.
