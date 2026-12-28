@@ -532,7 +532,7 @@ def main():
               {"scale": [before["scale"], pinched["scale"]], "scrolled": moved})
         if failures:
             return len(failures)
-        for name, key, scale in (("another's, at Fit", "f", None), ("another's, at 300%", "3", 3)):
+        for name, key, scale in (("another's, at 300%", "3", 3), ("another's, at Fit", "f", None)):
             s.key(key)
             s.settle()
             s.pan(-3000, -3000)
