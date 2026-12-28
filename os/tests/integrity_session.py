@@ -729,6 +729,18 @@ def g32_portal_connections(v, user, checks, ev):
         ev.append(f"no result from the guest:\n{o[-3000:]}")
 
 
+def g34_microphone(v, user, checks, ev):
+    """G34: os/tests/microphone-guest.py, in G3's machine after G32."""
+    push_file(v, os.path.join(os.path.dirname(os.path.abspath(__file__)), "microphone-guest.py"), "/run/g3/microphone-guest.py")
+    _, o = v.run(f"python3 -I /run/g3/microphone-guest.py {user} 2>&1 | tail -1", timeout=400)
+    try:
+        r = json.loads(o.strip().splitlines()[-1])
+        checks.update({str(k): x is True for k, x in r["checks"].items()})
+        ev.append(json.dumps(r["seen"])[:12000])
+    except (ValueError, IndexError, KeyError, TypeError, AttributeError):
+        ev.append(f"no result from the guest:\n{o[-3000:]}")
+
+
 def t_session():
     """G3 and G4 (task T208; spec 34): a signed-in user's graphical session in
     the TEST image, in a VM with a virtio display (software rendering). A
@@ -850,6 +862,20 @@ except (ValueError, KeyError, TypeError):
               "person's yes to the cameras for this app gives the camera to the second connection and nothing to the first; "
               "their no takes it back. Then the sound servers run as the image has them")
     ev32, checks32 = [], {}
+    title34 = "An app gets nothing from the microphone until the person said yes to that app"
+    crit34 = ("os/tests/microphone-guest.py, as root beside the person's sound servers (task T2299, os/files/microphone). The "
+              "microphone is made up and plays a tone, and what is judged is what was recorded. Two Flatpak apps with the sound "
+              "permission; the person's answers are given to rouge-permissions as the desktop gives them, and to rouge-answers as "
+              "Settings does. Without an answer an app sees one microphone and hears silence, and the question about the microphone "
+              "alone comes with the app's own reason; three looks of a tenth of a second are told each and ask nothing. With the yes "
+              "the same recording has the tone, and the other app still has none. After a no an app hears and sees nothing, is not "
+              "asked about again, and plays. What the computer plays is not in a yes. While rouge-answers does not come up, an app "
+              "with a yes, pacat outside a sandbox and playing go on. A no in Settings ends the sound within 250 ms, is told as "
+              "refused for ten seconds, and a yes there gives the tone. pacat and pw-record (which the desktop uses) outside a "
+              "sandbox hear the tone. The rule wrote no fault. Then the rule is covered in the same machine, and both apps, one "
+              "without an answer and one with a no, must hear the tone: else this test shows nothing. The sound servers run as the "
+              "image has them again.")
+    ev34, checks34 = [], {}
     title24 = "An app gets from the sound server what it needs to play and to record"
     crit24 = ("From inside a Flatpak app with the sound permission alone (com.rougeos.test.Sound): the server answers; "
               "a silent stream plays; a recording from a null source that the test makes gets its bytes; there is no "
@@ -1160,6 +1186,8 @@ except (ValueError, KeyError, TypeError):
         ev24.append(f"--- outside the app\n{o}")
         # G32, beside the same sound servers.
         g32_portal_connections(v, user, checks32, ev32)
+        # G34, the same: the microphone and the person's answers.
+        g34_microphone(v, user, checks34, ev34)
         # READY=1 is sent once the shell's pieces that show something are in
         # (T1505); at the bound of 2 s it is a fault.
         _, ready = v.run(f"{comp_log(uid)} --no-pager -o cat | grep -a 'session: READY=1' | cut -c1-300 | head -5",
@@ -1687,6 +1715,8 @@ except (ValueError, KeyError, TypeError):
     record("G5", title5, crit5, ok5, f"checks: {rchecks}\n" + "\n".join(ev5))
     ok32 = verdict(checks32, lost and len(checks32) < 9) if lost else all(checks32.values()) and len(checks32) == 9
     record("G32", title32, crit32, ok32, f"checks: {checks32}\n" + "\n".join(ev32))
+    ok34 = verdict(checks34, lost and len(checks34) < 19) if lost else all(checks34.values()) and len(checks34) == 19
+    record("G34", title34, crit34, ok34, f"checks: {checks34}\n" + "\n".join(ev34))
     ok24 = verdict(checks24, lost and len(checks24) < 10) if lost else all(checks24.values()) and len(checks24) == 10
     record("G24", title24, crit24, ok24, f"checks: {checks24}\n" + "\n".join(ev24))
     ok31 = verdict(checks31, lost and len(checks31) < 13) if lost else all(checks31.values()) and len(checks31) == 13
