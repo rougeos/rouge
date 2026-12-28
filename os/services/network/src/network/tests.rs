@@ -17,7 +17,10 @@ use zbus::zvariant::{ObjectPath, OwnedObjectPath, OwnedValue, Value};
 use zbus::{Connection, MessageStream};
 
 use super::*;
+use crate::people::tests::people;
 use crate::messages::Call;
+use crate::folder::Folders;
+use crate::folder::tests::{ONE, TWO, accounts};
 use crate::screen::{AtScreen, Who};
 
 const NM: &str = "org.freedesktop.NetworkManager";
@@ -57,6 +60,8 @@ struct Station {
 struct Kept {
     settings: Settings,
     is_saved: bool,
+    /// Another one after each change.
+    version: u64,
 }
 
 /// A method, and what happens then.
@@ -91,6 +96,10 @@ struct World {
     silences: BTreeSet<&'static str>,
     /// Those that are done, and whose answer is lost.
     loses: BTreeSet<&'static str>,
+    /// Who is at the screen.
+    at: Arc<Mutex<Option<u32>>>,
+    /// Takes a write, and the network has no address all the same.
+    keeps_no_address: bool,
     /// What happens at the next call of this one, before it is looked at.
     then: Option<Then>,
     /// A look around finds what is there, and nobody says when it is over.
@@ -152,14 +161,23 @@ impl World {
         self.count += 1;
         let mut settings = Settings::from([
             ("connection".into(), of(&[("id", id.into()), ("uuid", format!("{:08x}-0000-4000-8000-000000000000", self.count).into()), ("type", "802-11-wireless".into())])),
-            ("802-11-wireless".into(), of(&[("ssid", name.as_bytes().to_vec().into())])),
+            ("802-11-wireless".into(), of(&[("ssid", name.as_bytes().to_vec().into()), ("assigned-mac-address", format!("02:00:00:00:00:{:02X}", self.count).into())])),
         ]);
         if let Some(password) = password {
             settings.insert("802-11-wireless-security".into(), of(&[("key-mgmt", "wpa-psk".into()), ("psk", password.into())]));
         }
         let path = format!("{TOP}/Settings/{}", self.count);
-        self.profiles.insert(path.clone(), Kept { settings, is_saved });
+        self.profiles.insert(path.clone(), Kept { settings, is_saved, version: 1 });
         path
+    }
+
+    /// Root's own tool changes another setting.
+    fn edits(&mut self, name: &str) {
+        let (path, kept) = self.profiles.iter_mut().find(|(_, k)| ssid(&k.settings) == name.as_bytes()).unwrap();
+        kept.version += 1;
+        kept.settings.get_mut("connection").unwrap().insert("metered".into(), Value::from(1i32).try_to_owned().unwrap());
+        let path = path.clone();
+        self.signal(OURS, &path, &format!("{NM}.Settings.Connection"), "Updated", &());
     }
 
     fn near(&self) -> impl Iterator<Item = (usize, &Station)> {
@@ -256,7 +274,7 @@ impl World {
             add(&format!("{TOP}/AccessPoint/{n}"), &format!("{NM}.AccessPoint"), &of);
         }
         for (path, kept) in &self.profiles {
-            add(path, &format!("{NM}.Settings.Connection"), &[("Flags", u32::from(!kept.is_saved).into()), ("Filename", "".into())]);
+            add(path, &format!("{NM}.Settings.Connection"), &[("Flags", u32::from(!kept.is_saved).into()), ("Filename", "".into()), ("VersionId", kept.version.into())]);
         }
         if let Some((path, profile, state)) = &self.active {
             let of = [("Connection", object(profile).into()), ("Devices", vec![object(RADIO)].into()), ("State", (*state).into())];
@@ -324,7 +342,7 @@ impl World {
                 let (settings, ..): (Settings, OwnedObjectPath, OwnedObjectPath, HashMap<String, OwnedValue>) = body.deserialize().unwrap();
                 self.count += 1;
                 let profile = format!("{TOP}/Settings/{}", self.count);
-                self.profiles.insert(profile.clone(), Kept { settings, is_saved: false });
+                self.profiles.insert(profile.clone(), Kept { settings, is_saved: false, version: 1 });
                 let active = self.activate(&profile);
                 bus.reply(&header, &(object(&profile), object(&active), HashMap::<&str, Value>::new())).await
             }
@@ -341,7 +359,25 @@ impl World {
             }
             "Update2" | "Delete" if self.ignores.contains(&*method) => bus.reply(&header, &HashMap::<&str, Value>::new()).await,
             "Update2" => {
-                self.profiles.get_mut(&path)?.is_saved = true;
+                let (settings, place, more): (Settings, u32, HashMap<String, OwnedValue>) = body.deserialize().unwrap();
+                let kept = self.profiles.get_mut(&path)?;
+                if more.get("version-id").is_some_and(|v| v.downcast_ref::<u64>().unwrap() != kept.version) {
+                    return None;
+                }
+                kept.version += 1;
+                kept.is_saved |= place == 1;
+                if !settings.is_empty() {
+                    // All of it anew, but for a password that is not sent.
+                    let password = kept.settings.get_mut("802-11-wireless-security").and_then(|l| l.remove("psk"));
+                    kept.settings = settings;
+                    if self.keeps_no_address {
+                        kept.settings.get_mut("802-11-wireless").unwrap().remove("assigned-mac-address");
+                    }
+                    if let (Some(lock), Some(password)) = (kept.settings.get_mut("802-11-wireless-security"), password) {
+                        lock.entry("psk".into()).or_insert(password);
+                    }
+                    self.signal(OURS, &path, &format!("{NM}.Settings.Connection"), "Updated", &());
+                }
                 self.changed();
                 if self.loses.contains(&*method) {
                     return Some(());
@@ -368,6 +404,9 @@ impl World {
                 self.end(40);
                 self.changed();
                 self.join_by_itself();
+                if self.loses.contains(&*method) {
+                    return Some(());
+                }
                 bus.reply(&header, &()).await
             }
             other => panic!("the service calls {other}"),
@@ -417,7 +456,12 @@ async fn stand_in(prepare: impl FnOnce(&mut World) + Send + 'static, mut to_do: 
         prepare(&mut world);
         world.out.clear();
         let mut calls = MessageStream::from(&server);
+        let mut due = (None, tokio::time::Instant::now());
         loop {
+            // From when it is due, however much is asked meanwhile.
+            if due.0 != world.due {
+                due = (world.due.clone(), tokio::time::Instant::now() + Duration::from_millis(15));
+            }
             tokio::select! {
                 call = calls.next() => {
                     let Some(Ok(call)) = call else { return };
@@ -429,7 +473,7 @@ async fn stand_in(prepare: impl FnOnce(&mut World) + Send + 'static, mut to_do: 
                     }
                 }
                 task = to_do.recv() => match task { Some(task) => task(&mut world), None => return },
-                () = tokio::time::sleep(Duration::from_millis(15)), if world.due.is_some() => world.meet(),
+                () = tokio::time::sleep_until(due.1), if world.due.is_some() => world.meet(),
             }
             for signal in world.out.drain(..) {
                 server.send(&signal).await.unwrap();
@@ -443,20 +487,38 @@ fn runtime() -> tokio::runtime::Runtime {
     tokio::runtime::Builder::new_current_thread().enable_all().build().unwrap()
 }
 
+/// With Ann at the screen, who never chose.
 fn bed(name: &str, prepare: impl FnOnce(&mut World) + Send + 'static) -> Bed {
-    let folder = std::env::temp_dir().join(format!("rouge-network-{name}-{}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&folder);
-    std::fs::create_dir_all(folder.join("area")).unwrap();
-    let at = Arc::new(Mutex::new(Some(1000)));
-    let shown = at.clone();
+    bed_in(people(name).0, prepare)
+}
+
+/// Nothing is kept but that this account has Wi-Fi off.
+fn has_it_off(folder: &Path, number: u32) {
+    let account = serde_json::json!({"number": number, "folder": if number == 1000 { ONE } else { TWO }});
+    std::fs::write(folder.join("state/people.json"), serde_json::json!({"off": [account], "saved": {}}).to_string()).unwrap();
+}
+
+fn bed_in(folder: PathBuf, prepare: impl FnOnce(&mut World) + Send + 'static) -> Bed {
+    bed_of(folder, Arc::new(Mutex::new(Some(1000))), prepare)
+}
+
+fn bed_of(folder: PathBuf, at: Arc<Mutex<Option<u32>>>, prepare: impl FnOnce(&mut World) + Send + 'static) -> Bed {
+    let _ = std::fs::create_dir(folder.join("area"));
+    let (shown, seen) = (at.clone(), at.clone());
     let hub = Arc::new(Hub::new(move || shown.lock().unwrap().map(|uid| AtScreen { uid, class: "user".into() })));
     let (tasks, to_do) = unbounded_channel::<Task>();
     let (shared, place) = (hub.clone(), folder.clone());
     std::thread::spawn(move || {
         runtime().block_on(async move {
+            let prepare = |w: &mut World| {
+                w.at = seen;
+                prepare(w);
+            };
             let client = stand_in(prepare, to_do).await;
             let file = StateFile::new(&place).unwrap();
-            let ended = serve(&shared, file, client, &place.join("area"), &place.join("online")).await;
+            let folders = Folders { accounts: place.join("accounts"), sys: place.join("sys") };
+            let people = People::new(place.join("state"), folders);
+            let ended = serve(&shared, file, people, client, &place.join("area"), &place.join("online"), None).await;
             rouge_peer::log!("the service ended: {ended:?}");
         });
     });
@@ -817,6 +879,20 @@ fn joined_and_not_saved() {
     assert_eq!(bed.state()["wifi"]["joined"]["network"], HOME);
 }
 
+/// A yes, and nothing was written: the profile says so.
+#[test]
+fn a_yes_alone_saves_nothing() {
+    let bed = bed("yes-alone", |w| {
+        at_home(w);
+        w.ignores.insert("Update2");
+    });
+    bed.until_on("Home");
+    assert_eq!(bed.ask(join("Work", RIGHT)), Reply::Joined { network: None, password_saved: false });
+    assert!(bed.state()["wifi"]["joined"]["network"].is_null());
+    bed.world(|w| w.stations[0].password = Some("another horse"));
+    assert_eq!(bed.ask(join_saved(HOME, "another horse")), Reply::JoinedSaved { password_saved: false });
+}
+
 #[test]
 fn a_yes_that_changes_nothing_is_not_asked_for_again_and_again() {
     let idle = "bbbbbbbbbbbbbbbb";
@@ -941,6 +1017,565 @@ fn leaving_and_the_switch() {
     assert_eq!(bed.hub.look(1000).err(), Some(Unavailable::NoDevice));
 }
 
+/// Left, and from then on not to be joined by itself.
+#[test]
+fn no_way_back_to_one_that_is_not_joined_by_itself() {
+    let bed = bed("no-way-back", at_home);
+    bed.until_on("Home");
+    assert_eq!(bed.ask(Wish::Leave), Reply::Done);
+    let (all, _) = bed.saved();
+    assert!(matches!(bed.change(&all["Home"], Some(false)), Reply::Changed { .. }));
+    for on in [false, true] {
+        assert_eq!(bed.ask(Wish::SetWifi(on)), Reply::Done);
+    }
+    std::thread::sleep(Duration::from_millis(300));
+    assert_eq!(bed.state()["wifi"], serde_json::json!({"on": true}));
+    assert!(bed.world(|w| w.calls.iter().all(|c| c != "ActivateConnection")));
+}
+
+const BOB: Who = Who::Program(1001);
+
+fn list(by_administrator: bool) -> Wish {
+    Wish::ListSaved { by_administrator }
+}
+
+impl Bed {
+    fn ask_as(&self, who: Who, wish: Wish) -> Reply {
+        self.hub.ask(who, wish, Duration::from_secs(80), &|_| false).unwrap()
+    }
+
+    /// Another session in front; None: the sign-in screen, or nobody.
+    fn comes(&self, person: Option<u32>) {
+        *self.at.lock().unwrap() = person;
+        // The login service's word is not here: anything that happens.
+        self.world(World::changed);
+    }
+
+    /// The list for a caller, by the networks' names, and its revision.
+    fn saved_for(&self, who: Who, by_administrator: bool) -> (BTreeMap<String, Json>, u64) {
+        let Reply::Saved { networks, revision } = self.ask_as(who, list(by_administrator)) else { panic!() };
+        let named = |n: &Saved| (serde_json::to_value(&n.name).unwrap()["text"].as_str().unwrap().to_string(), serde_json::to_value(n).unwrap());
+        let all: BTreeMap<_, _> = networks.iter().map(named).collect();
+        assert_eq!(all.len(), networks.len(), "two look the same");
+        (all, revision)
+    }
+
+    fn saved(&self) -> (BTreeMap<String, Json>, u64) {
+        self.saved_for(ANN, false)
+    }
+
+    fn change(&self, of: &Json, join_by_itself: Option<bool>) -> Reply {
+        self.ask(Wish::Change { network: of["network"].as_str().unwrap().into(), revision: of["revision"].as_u64().unwrap(), join_by_itself })
+    }
+
+    fn forget_as(&self, who: Who, of: &Json, by_administrator: bool) -> Reply {
+        self.ask_as(who, Wish::Forget { network: of["network"].as_str().unwrap().into(), revision: of["revision"].as_u64().unwrap(), by_administrator })
+    }
+
+    /// What is written of each account.
+    fn kept(&self) -> Json {
+        serde_json::from_slice(&std::fs::read(self.folder.join("state/people.json")).unwrap()).unwrap()
+    }
+}
+
+#[test]
+fn the_list_and_a_change_of_one() {
+    let bed = bed("list", |w| {
+        at_home(w);
+        w.keep(HOME.replace('a', "b").as_str(), "Cafe", None, true);
+        w.stations.push(Station { password: Some("another horse"), ..station("Attic", PASSWORD) });
+    });
+    bed.until_on("Home");
+    let (all, revision) = bed.saved();
+    assert_eq!(bed.state()["saved"], revision);
+    let home = &all["Home"];
+    assert_eq!(*home, serde_json::json!({
+        "network": HOME, "revision": home["revision"], "name": {"text": "Home", "bytes": "SG9tZQ=="}, "security": "password",
+        "join_by_itself": true, "wrong_password": false, "address": "02:00:00:00:00:01", "saved_by": "unknown", "may": ["change", "password"],
+    }));
+    assert_eq!(all["Cafe"]["may"], serde_json::json!(["change"]));
+    // Only what is named, and only of that one.
+    let Reply::Changed { revision: new } = bed.change(home, Some(false)) else { panic!() };
+    assert!(new > revision && bed.state()["saved"] == new);
+    let (after, now) = bed.saved();
+    assert_eq!((&after["Home"]["join_by_itself"], &after["Home"]["revision"], now), (&false.into(), &new.into(), new));
+    assert_eq!(after["Cafe"], all["Cafe"]);
+    let lock = |bed: &Bed| bed.world(|w| w.profiles.values().next().map(|k| (get(&k.settings, "802-11-wireless-security", "psk"), k.settings.contains_key("802-11-wireless"))));
+    assert_eq!(lock(&bed), Some((Some(RIGHT.into()), true)));
+    assert_eq!(bed.joined().as_deref(), Some("Home"));
+    // What was read before it says nothing any more.
+    assert_eq!(bed.change(home, Some(true)), Reply::End(End::Refused(Refused::Changed)));
+    // As it is already, and nothing named: nothing is written.
+    bed.world(|w| w.calls.clear());
+    assert_eq!(bed.change(&after["Home"], Some(false)), Reply::Changed { revision: new });
+    assert_eq!(bed.change(&after["Home"], None), Reply::Changed { revision: new });
+    assert!(bed.world(|w| w.calls.iter().all(|c| c != "Update2")));
+    // Not taken.
+    bed.world(|w| w.refuses.insert("Update2"));
+    assert_eq!(bed.change(&after["Home"], Some(true)), unavailable(Unavailable::Failed));
+    // A password that does not work is seen in the list, and the network is
+    // still the same one.
+    bed.world(|w| {
+        w.refuses.clear();
+        w.keep("cccccccccccccccc", "Attic", Some(RIGHT), true);
+        w.changed();
+    });
+    bed.until("one more", |s| s["saved"].as_u64() > Some(new));
+    let (before, _) = bed.saved();
+    let attic = before["Attic"]["network"].as_str().unwrap();
+    assert_eq!(bed.ask(join_saved(attic, "")), not_joined(NotJoined::WrongPassword));
+    let (after, now) = bed.saved();
+    assert_eq!((&after["Attic"]["wrong_password"], &after["Attic"]["revision"]), (&true.into(), &before["Attic"]["revision"]));
+    assert!(bed.state()["saved"] == now && Some(now) > before["Attic"]["revision"].as_u64());
+}
+
+#[test]
+fn whoever_saved_a_network_first_may_forget_it_and_an_administrator_any() {
+    let bed = bed("forget", at_home);
+    bed.until_on("Home");
+    let not_administrator = Reply::End(End::Refused(Refused::NotAdministrator));
+    assert!(matches!(bed.ask(join("Work", RIGHT)), Reply::Joined { .. }));
+    let (ann, _) = bed.saved();
+    assert_eq!((&ann["Work"]["saved_by"], &ann["Work"]["may"]), (&"me".into(), &serde_json::json!(["change", "forget", "password"])));
+    // Bob joins it, and gives it another password: it stays hers.
+    bed.comes(Some(1001));
+    let work = ann["Work"]["network"].as_str().unwrap().to_string();
+    assert_eq!(bed.ask_as(BOB, join_saved(&work, "")), Reply::JoinedSaved { password_saved: true });
+    bed.world(|w| w.stations[1].password = Some("another horse"));
+    assert!(matches!(bed.ask_as(BOB, join("Work", "another horse")), Reply::Joined { .. }));
+    bed.until("one of them", |_| bed.profiles().len() == 2);
+    assert!(matches!(bed.ask_as(BOB, join("Cafe", "")), Reply::Joined { .. }));
+    let (bob, _) = bed.saved_for(BOB, false);
+    for (name, by, may) in [("Work", "another", false), ("Home", "unknown", false), ("Cafe", "me", true)] {
+        assert_eq!((&bob[name]["saved_by"], bob[name]["may"].as_array().unwrap().contains(&"forget".into())), (&by.into(), may), "{name}");
+    }
+    assert_eq!(bob["Work"]["network"], work);
+    bed.world(|w| w.calls.clear());
+    assert_eq!(bed.forget_as(BOB, &bob["Work"], false), not_administrator);
+    assert_eq!(bed.forget_as(BOB, &bob["Home"], false), not_administrator);
+    assert!(bed.world(|w| w.calls.iter().all(|c| c != "Delete")));
+    // His own, which he is on: left, and gone.
+    assert_eq!(bed.forget_as(BOB, &bob["Cafe"], false), Reply::Done);
+    let state = bed.state();
+    assert!(state["wifi"]["joined"]["name"]["text"] != "Cafe" && !bed.profiles().iter().any(|(_, name, _)| name == "Cafe"));
+    assert_eq!(bed.forget_as(BOB, &bob["Cafe"], false), Reply::End(End::Refused(Refused::Changed)));
+    // Saved again it is another one, and nothing is left of the first.
+    assert!(matches!(bed.ask_as(BOB, join("Cafe", "")), Reply::Joined { .. }));
+    assert!(!bed.kept().to_string().contains(bob["Cafe"]["network"].as_str().unwrap()));
+    let (again, _) = bed.saved_for(BOB, true);
+    assert_ne!(again["Cafe"]["network"], bob["Cafe"]["network"]);
+    // An administrator any, and root; the setup has none of its own.
+    for name in ["Work", "Home"] {
+        assert!(again[name]["may"].as_array().unwrap().contains(&"forget".into()));
+    }
+    assert_eq!(bed.forget_as(BOB, &again["Work"], true), Reply::Done);
+    let (root, _) = bed.saved_for(Who::Root, true);
+    assert_eq!((&root["Cafe"]["saved_by"], &root["Home"]["saved_by"]), (&"another".into(), &"unknown".into()));
+    assert_eq!(bed.forget_as(Who::Root, &root["Home"], true), Reply::Done);
+    assert_eq!(bed.profiles().len(), 1);
+    // Bob's account is gone: it is nobody's that is known.
+    bed.comes(Some(1000));
+    let (ann, _) = bed.saved();
+    assert_eq!(ann["Cafe"]["saved_by"], "another");
+    accounts(&bed.folder.join("accounts"), &[(1000, "ann")]);
+    let (after, revision) = bed.saved();
+    assert_eq!((&after["Cafe"]["saved_by"], &after["Cafe"]["revision"]), (&"unknown".into(), &ann["Cafe"]["revision"]));
+    assert_eq!(bed.state()["saved"], revision);
+    assert!(!bed.kept().to_string().contains("1001"));
+    // Its warning was the same one.
+    assert_eq!(bed.forget_as(ANN, &ann["Cafe"], true), Reply::Done);
+}
+
+/// The note of whose a network is comes before the network is tried.
+#[test]
+fn a_cut_between_the_note_and_the_network() {
+    let at_work = |w: &mut World| {
+        at_home(w);
+        w.stations[1].meets = Meets::Waits;
+    };
+    let first = bed("cut", at_work);
+    first.until_on("Home");
+    let network = std::thread::scope(|t| {
+        t.spawn(|| first.ask(join("Work", RIGHT)));
+        while !first.world(|w| w.calls.iter().any(|c| c == "AddAndActivateConnection2")) {
+            std::thread::sleep(Duration::from_millis(5));
+        }
+        // Here it is cut.
+        let network = first.profiles()[1].clone();
+        assert!(!network.2 && first.kept()["saved"][&network.0]["number"] == 1000, "{}", first.kept());
+        for (to, kept) in [("cut-kill", true), ("cut-power", false)] {
+            let (folder, _) = people(to);
+            std::fs::copy(first.folder.join("state/people.json"), folder.join("state/people.json")).unwrap();
+            let id = network.0.clone();
+            let bed = bed_in(folder, move |w| {
+                at_home(w);
+                if kept {
+                    // NetworkManager has it still, and has joined it since.
+                    let path = w.keep(&id, "Work", Some(RIGHT), false);
+                    w.activate(&path);
+                    w.meet();
+                }
+            });
+            if kept {
+                bed.until_on("Work");
+                bed.until("saved", |_| bed.profiles().iter().all(|p| p.2));
+                assert_eq!(bed.saved().0["Work"]["saved_by"], "me");
+                continue;
+            }
+            // Gone with the power. Whoever saves it now has it.
+            bed.until_on("Home");
+            assert!(!bed.saved().0.contains_key("Work"));
+            bed.comes(Some(1001));
+            assert!(matches!(bed.ask_as(BOB, join("Work", RIGHT)), Reply::Joined { .. }));
+            assert_eq!(bed.saved_for(BOB, false).0["Work"]["saved_by"], "me");
+            assert!(!bed.kept().to_string().contains(&network.0));
+        }
+        network.0
+    });
+    assert_eq!(network.len(), 16);
+}
+
+#[test]
+fn a_network_that_is_forgotten_while_it_is_joined_anew() {
+    let bed = bed("forget-joining", at_home);
+    bed.until_on("Home");
+    bed.world(|w| {
+        w.stations[0].password = Some("another horse");
+        w.stations[0].meets = Meets::Waits;
+    });
+    let (all, _) = bed.saved();
+    std::thread::scope(|t| {
+        let reply = t.spawn(|| bed.ask(join_saved(HOME, "another horse")));
+        bed.until("joining", |s| s["wifi"]["joining"]["asked"] == true && s["wifi"]["joined"].is_null());
+        // Both of its profiles take the change.
+        let Reply::Changed { .. } = bed.change(&all["Home"], Some(false)) else { panic!() };
+        assert!(bed.world(|w| w.profiles.len() == 2 && w.profiles.values().all(|k| !bool::try_from(k.settings["connection"]["autoconnect"].try_clone().unwrap()).unwrap())));
+        let (all, _) = bed.saved();
+        assert_eq!(bed.forget_as(ANN, &all["Home"], true), Reply::Done);
+        assert_eq!(reply.join().unwrap(), not_joined(NotJoined::Replaced));
+    });
+    assert!(bed.profiles().is_empty() && bed.state()["wifi"] == serde_json::json!({"on": true}), "{}", bed.state());
+    // Saved anew, and joined with another password once more; then a no after
+    // that join was ended for it.
+    bed.world(|w| w.stations[0].meets = Meets::LetsIn);
+    assert!(matches!(bed.ask(join("Home", "another horse")), Reply::Joined { .. }));
+    let (all, _) = bed.saved();
+    bed.world(|w| {
+        w.stations[0].password = Some("a third horse");
+        w.stations[0].meets = Meets::Waits;
+    });
+    std::thread::scope(|t| {
+        let reply = t.spawn(|| bed.ask(join_saved(all["Home"]["network"].as_str().unwrap(), "a third horse")));
+        bed.until("joining", |s| s["wifi"]["joining"]["asked"] == true && s["wifi"]["joined"].is_null());
+        bed.world(|w| w.then = Some(("Delete", |w| w.then = Some(("Delete", |w| {
+            w.refuses.insert("Delete");
+        })))));
+        assert_eq!(bed.forget_as(ANN, &all["Home"], false), Reply::End(End::NotKnown));
+        assert_eq!(reply.join().unwrap(), not_joined(NotJoined::Replaced));
+    });
+    bed.world(|w| w.refuses.clear());
+    // Nobody says what became of it.
+    bed.world(|w| {
+        w.stations[1].meets = Meets::LetsIn;
+        w.silences.insert("Delete");
+    });
+    assert!(matches!(bed.ask(join("Work", RIGHT)), Reply::Joined { .. }));
+    let (all, _) = bed.saved();
+    assert_eq!(bed.forget_as(ANN, &all["Work"], false), Reply::End(End::NotKnown));
+    // Hers still, as it is still there; also where it was said to be gone.
+    assert_eq!(bed.saved().0["Work"]["saved_by"], "me");
+    bed.world(|w| {
+        w.silences.clear();
+        w.ignores.insert("Delete");
+    });
+    assert_eq!(bed.forget_as(ANN, &all["Work"], false), Reply::End(End::NotKnown));
+    assert_eq!(bed.saved().0["Work"]["saved_by"], "me");
+}
+
+/// The one that is tried with a new password takes the saved one's place.
+#[test]
+fn a_change_is_done_when_both_profiles_have_it() {
+    let bed = bed("both", at_home);
+    bed.until_on("Home");
+    bed.world(|w| {
+        w.stations[0].password = Some("another horse");
+        w.stations[0].meets = Meets::Waits;
+    });
+    let (all, _) = bed.saved();
+    std::thread::scope(|t| {
+        let reply = t.spawn(|| bed.ask(join_saved(HOME, "another horse")));
+        bed.until("joining", |s| s["wifi"]["joining"]["asked"] == true && s["wifi"]["joined"].is_null());
+        // The second yes is an empty one.
+        bed.world(|w| w.then = Some(("Update2", |w| w.then = Some(("Update2", |w| {
+            w.ignores.insert("Update2");
+        })))));
+        assert_eq!(bed.change(&all["Home"], Some(false)), Reply::End(End::NotKnown));
+        assert_eq!(bed.ask(Wish::Leave), Reply::Done);
+        assert_eq!(reply.join().unwrap(), not_joined(NotJoined::Replaced));
+    });
+}
+
+/// A no to its end does not say that it is over.
+#[test]
+fn a_join_that_cannot_be_ended_is_not_over() {
+    let bed = bed("goes-on", |w| {
+        at_home(w);
+        w.stations[1].meets = Meets::Waits;
+        w.refuses.insert("Delete");
+    });
+    bed.until_on("Home");
+    let joining = |s: &Json| s["wifi"]["joining"]["name"]["text"] == "Work" && s["wifi"]["joined"].is_null();
+    std::thread::scope(|t| {
+        let first = t.spawn(|| bed.ask(join("Work", RIGHT)));
+        bed.until("joining", joining);
+        assert_eq!(bed.ask(Wish::Leave), Reply::Done);
+        assert_eq!(first.join().unwrap(), Reply::End(End::NotKnown));
+        // It was over when its end was asked for.
+        let second = t.spawn(|| bed.ask(join("Work", RIGHT)));
+        bed.until("joining", joining);
+        bed.world(|w| w.then = Some(("Delete", |w| w.end(39))));
+        assert_eq!(bed.ask(Wish::Leave), Reply::Done);
+        assert_eq!(second.join().unwrap(), not_joined(NotJoined::Replaced));
+    });
+}
+
+#[test]
+fn each_network_has_an_address_of_its_own() {
+    let bed = bed("address", |w| {
+        at_home(w);
+        // Root's own, without one and with a word instead.
+        let path = w.keep("Made by hand", "Cafe", None, true);
+        w.profiles.get_mut(&path).unwrap().settings.get_mut("802-11-wireless").unwrap().remove("assigned-mac-address");
+        let path = w.keep("With a word", "Attic", None, true);
+        w.profiles.get_mut(&path).unwrap().settings.get_mut("802-11-wireless").unwrap().insert("assigned-mac-address".into(), Value::from("permanent").try_to_owned().unwrap());
+    });
+    bed.until_on("Home");
+    bed.until("an address", |_| bed.saved().0["Cafe"]["address"].is_string());
+    assert!(matches!(bed.ask(join("Work", RIGHT)), Reply::Joined { .. }));
+    let (all, _) = bed.saved();
+    let address = |name: &str| all[name]["address"].as_str().unwrap().to_string();
+    for name in ["Cafe", "Work"] {
+        // For one device, and none that a maker gives out.
+        let first = u8::from_str_radix(&address(name)[..2], 16).unwrap();
+        assert!(address(name).len() == 17 && first & 3 == 2, "{}", address(name));
+    }
+    assert!(all["Attic"]["address"].is_null());
+    assert!(address("Cafe") != address("Work") && address("Home") == "02:00:00:00:00:01");
+    // It stays with a new password, whatever else NetworkManager says of it.
+    bed.world(|w| {
+        w.stations[1].password = Some("another horse");
+        let kept = w.profiles.values_mut().find(|k| ssid(&k.settings) == b"Work").unwrap();
+        kept.settings.get_mut("802-11-wireless").unwrap().insert("cloned-mac-address".into(), Value::from(vec![2u8, 0, 0, 0, 0, 9]).try_to_owned().unwrap());
+        let path = w.profiles.iter().find(|(_, k)| ssid(&k.settings) == b"Work").unwrap().0.clone();
+        w.signal(OURS, &path, &format!("{NM}.Settings.Connection"), "Updated", &());
+    });
+    assert!(matches!(bed.ask(join("Work", "another horse")), Reply::Joined { .. }));
+    bed.until("one of them", |_| bed.profiles().len() == 4);
+    assert_eq!(bed.saved().0["Work"]["address"], address("Work"));
+    assert!(bed.world(|w| w.profiles.values().all(|k| !k.settings["802-11-wireless"].contains_key("cloned-mac-address"))));
+}
+
+/// Root changes a network after we have looked at it, and before we write.
+#[test]
+fn what_root_has_written_since_stays() {
+    let bed = bed("since", |w| {
+        at_home(w);
+        let path = w.keep("Made by hand", "Cafe", None, true);
+        w.profiles.get_mut(&path).unwrap().settings.get_mut("802-11-wireless").unwrap().remove("assigned-mac-address");
+        w.then = Some(("Update2", |w| w.edits("Cafe")));
+    });
+    bed.until_on("Home");
+    let is_edited = |bed: &Bed, name: &'static str| bed.world(move |w| w.profiles.values().any(|k| ssid(&k.settings) == name.as_bytes() && k.settings["connection"].contains_key("metered")));
+    // Its address is given at the next look.
+    bed.until("an address", |_| bed.saved().0["Cafe"]["address"].is_string());
+    assert!(is_edited(&bed, "Cafe"));
+    let (all, _) = bed.saved();
+    bed.world(|w| w.then = Some(("Update2", |w| w.edits("Home"))));
+    assert_eq!(bed.change(&all["Home"], Some(false)), unavailable(Unavailable::Failed));
+    assert!(matches!(bed.change(&all["Home"], Some(false)), Reply::Changed { .. }));
+    assert!(is_edited(&bed, "Home"));
+}
+
+/// A yes each time, and each is heard as a change.
+#[test]
+fn an_address_that_is_not_kept_is_not_given_for_ever() {
+    let bed = bed("not-kept", |w| {
+        at_home(w);
+        let path = w.keep("Made by hand", "Cafe", None, true);
+        w.profiles.get_mut(&path).unwrap().settings.get_mut("802-11-wireless").unwrap().remove("assigned-mac-address");
+        w.keeps_no_address = true;
+    });
+    bed.until_on("Home");
+    let tries = |bed: &Bed, least: usize| {
+        let count = |bed: &Bed| bed.world(|w| w.calls.iter().filter(|c| *c == "Update2").count());
+        bed.until("tried", |_| count(bed) >= least);
+        std::thread::sleep(Duration::from_millis(400));
+        count(bed)
+    };
+    assert_eq!(tries(&bed, 3), 3);
+    // A tool that writes the same again, each time.
+    bed.world(|w| w.edits("Cafe"));
+    assert_eq!(tries(&bed, 3), 3);
+    // Changed by somebody, and it can keep one now.
+    bed.world(|w| {
+        w.keeps_no_address = false;
+        let kept = w.profiles.values_mut().find(|k| ssid(&k.settings) == b"Cafe").unwrap();
+        kept.settings.get_mut("connection").unwrap().insert("autoconnect".into(), Value::from(false).try_to_owned().unwrap());
+        w.edits("Cafe");
+    });
+    bed.until("an address", |_| bed.saved().0["Cafe"]["address"].is_string());
+    assert_eq!(tries(&bed, 4), 4);
+}
+
+#[test]
+fn each_person_finds_wifi_as_they_left_it() {
+    let bed = bed("person", at_home);
+    bed.until_on("Home");
+    let on = |bed: &Bed| bed.state()["wifi"]["on"].as_bool().unwrap();
+    assert_eq!(bed.ask(Wish::SetWifi(false)), Reply::Done);
+    // Signed out, and in again; and somebody who cannot be told.
+    for person in [None, Some(1000), Some(1002)] {
+        bed.comes(person);
+        std::thread::sleep(Duration::from_millis(200));
+        assert!(!on(&bed), "{person:?}");
+    }
+    // Bob never chose.
+    bed.comes(Some(1001));
+    bed.until("on", |s| s["wifi"]["on"] == true);
+    bed.comes(Some(1000));
+    bed.until("off", |s| s["wifi"]["on"] == false);
+    bed.comes(Some(1001));
+    bed.until("on again", |s| s["wifi"]["on"] == true);
+    // Off for her ends what he has under way; root and the setup choose for
+    // nobody.
+    bed.world(|w| w.stations[1].meets = Meets::Waits);
+    std::thread::scope(|t| {
+        let reply = t.spawn(|| bed.ask_as(BOB, join("Work", RIGHT)));
+        bed.until("joining", |s| s["wifi"]["joining"]["asked"] == true && s["wifi"]["joined"].is_null());
+        bed.comes(Some(1000));
+        assert_eq!(reply.join().unwrap(), not_joined(NotJoined::Interrupted));
+    });
+    assert_eq!(bed.ask_as(Who::Root, Wish::SetWifi(true)), Reply::Done);
+    assert_eq!(bed.kept()["off"][0]["number"], 1000);
+    bed.comes(None);
+    bed.comes(Some(1000));
+    std::thread::sleep(Duration::from_millis(200));
+    assert!(on(&bed), "the same person again");
+    // One that NetworkManager does not take is tried again.
+    bed.world(|w| w.refuses.insert("Set"));
+    bed.comes(Some(1001));
+    bed.comes(Some(1000));
+    std::thread::sleep(Duration::from_millis(200));
+    bed.world(|w| w.refuses.clear());
+    assert_eq!(bed.ask(Wish::SetWifi(false)), Reply::Done);
+    bed.world(|w| w.refuses.insert("Set"));
+    bed.comes(Some(1001));
+    std::thread::sleep(Duration::from_millis(200));
+    assert!(!on(&bed));
+    bed.world(|w| w.refuses.clear());
+    bed.until("on after all", |s| s["wifi"]["on"] == true);
+}
+
+/// Whoever comes is seen, though nobody says so and nothing else happens.
+#[test]
+fn who_comes_is_seen_though_it_is_not_told() {
+    let bed = bed("untold", at_home);
+    bed.until_on("Home");
+    assert_eq!(bed.ask(Wish::SetWifi(false)), Reply::Done);
+    // Until nothing of that is heard any more, which would be a reason to look.
+    std::thread::sleep(PERSON_AGAIN / 2);
+    *bed.at.lock().unwrap() = Some(1001);
+    bed.until("on", |s| s["wifi"]["on"] == true);
+}
+
+/// What the first call of somebody finds is their own switch.
+#[test]
+fn a_call_is_judged_by_the_switch_of_who_has_come() {
+    let (folder, _) = people("first-call");
+    has_it_off(&folder, 1001);
+    let bed = bed_in(folder, at_home);
+    bed.until_on("Home");
+    *bed.at.lock().unwrap() = Some(1001);
+    assert_eq!(bed.ask_as(BOB, join("Cafe", "")), unavailable(Unavailable::Off));
+    *bed.at.lock().unwrap() = Some(1000);
+    assert!(matches!(bed.ask(join("Cafe", "")), Reply::Joined { .. }));
+}
+
+/// Somebody else comes to the screen while the switch is set: it is the choice
+/// of the one who asked all the same.
+#[test]
+fn a_choice_is_of_the_one_who_made_it() {
+    let bed = bed("meanwhile", at_home);
+    bed.until_on("Home");
+    bed.world(|w| w.then = Some(("Set", |w| *w.at.lock().unwrap() = Some(1001))));
+    bed.ask(Wish::SetWifi(false));
+    bed.until("on for Bob", |s| s["wifi"]["on"] == true);
+    assert_eq!(bed.kept()["off"][0]["number"], 1000);
+    bed.comes(Some(1000));
+    bed.until("off for Ann", |s| s["wifi"]["on"] == false);
+}
+
+/// Set for the next one, with no answer, and the first one is back before it is
+/// tried again.
+#[test]
+fn a_switch_without_an_answer_is_as_nobody_left_it() {
+    let bed = bed("unanswered", at_home);
+    bed.until_on("Home");
+    assert_eq!(bed.ask(Wish::SetWifi(false)), Reply::Done);
+    bed.world(|w| w.loses.insert("Set"));
+    bed.comes(Some(1001));
+    while bed.world(|w| w.is_off) {
+        std::thread::sleep(Duration::from_millis(5));
+    }
+    bed.world(|w| w.loses.clear());
+    bed.comes(Some(1000));
+    bed.until("off again", |_| bed.world(|w| w.is_off));
+}
+
+/// Somebody whose account can be told only later: until then what they said
+/// holds, and it is not set back afterwards but kept.
+#[test]
+fn what_a_person_said_is_not_set_back_once_they_can_be_told() {
+    let bed = bed("later", at_home);
+    bed.until_on("Home");
+    let (there, away) = (bed.folder.join("sys/fs/btrfs").join(TWO), bed.folder.join("away"));
+    std::fs::rename(&there, &away).unwrap();
+    bed.comes(Some(1001));
+    assert_eq!(bed.ask_as(BOB, Wish::SetWifi(false)), Reply::Done);
+    std::fs::rename(&away, &there).unwrap();
+    // Longer than until the next try.
+    std::thread::sleep(PERSON_AGAIN + Duration::from_millis(500));
+    assert_eq!(bed.state()["wifi"]["on"], false);
+    bed.comes(Some(1000));
+    bed.until("on for Ann", |s| s["wifi"]["on"] == true);
+    bed.comes(Some(1001));
+    bed.until("off for Bob", |s| s["wifi"]["on"] == false);
+}
+
+/// At the computer's start, or in the middle of a session.
+#[test]
+fn a_service_that_starts_goes_by_who_is_there() {
+    for (name, off, person, is_off_first, is_on) in [
+        ("anew-off", 1000, 1000, true, false),
+        // NetworkManager's own file was lost.
+        ("anew-lost", 1000, 1000, false, false),
+        ("anew-another", 1000, 1001, true, true),
+        ("anew-another-off", 1001, 1001, false, false),
+    ] {
+        let (folder, _) = people(name);
+        has_it_off(&folder, off);
+        let at = Arc::new(Mutex::new(Some(person)));
+        let bed = bed_of(folder, at, move |w| {
+            w.is_off = is_off_first;
+            at_home(w);
+        });
+        bed.until(name, |s| s["wifi"]["on"] == is_on);
+        std::thread::sleep(Duration::from_millis(200));
+        assert_eq!(bed.state()["wifi"]["on"], is_on, "{name}");
+        assert_eq!(bed.world(|w| w.calls.iter().filter(|c| *c == "Set").count()), usize::from(is_off_first == is_on), "{name}");
+    }
+}
+
 #[test]
 fn what_an_earlier_process_left() {
     let [joined, idle] = ["aaaaaaaaaaaaaaaa", "bbbbbbbbbbbbbbbb"];
@@ -1062,7 +1697,9 @@ fn the_switch_is_done_when_the_file_says_so() {
         w.end(40);
     };
     // Held off, or the radio gone, by the time that it was turned on.
-    let bed = bed("held", move |w| {
+    let (folder, _) = people("held");
+    has_it_off(&folder, 1000);
+    let bed = bed_in(folder, move |w| {
         off(w);
         w.then = Some(("Set", |w| w.is_held = true));
     });

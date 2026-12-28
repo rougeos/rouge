@@ -10,11 +10,15 @@
 //!   sides meet in hub.rs.
 
 mod file;
+/// Which account it is that has a number: as people's answers are kept.
+#[path = "../../answers/src/folder.rs"]
+mod folder;
 mod hub;
 mod manager;
 mod messages;
 mod network;
 mod online;
+mod people;
 mod screen;
 
 use std::alloc::{GlobalAlloc, Layout, System};
@@ -24,13 +28,15 @@ use std::os::unix::net::UnixStream;
 use std::path::Path;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
-use rouge_peer::{ReadError, Slots, read_message, write_message};
+use rouge_peer::{ReadError, Slots, read_message, state, write_message};
 
 use file::StateFile;
+use folder::Folders;
 use hub::Hub;
 use messages::{Call, End, Refused, Reply, Wish};
+use people::People;
 use screen::Who;
 
 const FOLDER: &str = "/run/rouge/network";
@@ -95,7 +101,8 @@ fn has_left(s: &UnixStream, time: Duration) -> bool {
 
 impl Service {
     /// The last reply, or None when nobody is left to hear it.
-    fn answer(&self, s: &mut UnixStream, who: Who) -> Option<Reply> {
+    /// `is_administrator` takes up to 2 s, and is asked only where it matters.
+    fn answer(&self, s: &mut UnixStream, who: Who, is_administrator: &dyn Fn() -> bool) -> Option<Reply> {
         // Before anything is read: the silent connections of others would hold
         // their places for as long as a message may take.
         if !self.hub.may(who) {
@@ -112,14 +119,18 @@ impl Service {
         if !self.hub.may(who) {
             return Some(NOT_ALLOWED);
         }
-        match call {
-            Err(end) => Some(Reply::End(end)),
-            Ok(Call::Look) => self.look(s, who),
-            Ok(Call::Do(wish)) => {
-                let time = if matches!(wish, Wish::Join { .. } | Wish::JoinSaved { .. }) { JOIN_TIME } else { OTHER_TIME };
-                self.hub.ask(who, wish, time, &|time| has_left(s, time))
-            }
+        let mut wish = match call {
+            Err(end) => return Some(Reply::End(end)),
+            Ok(Call::Look) => return self.look(s, who),
+            Ok(Call::Do(wish)) => wish,
+        };
+        let read = Instant::now();
+        // On this thread: nobody else waits for the answer.
+        if let Wish::ListSaved { by_administrator } | Wish::Forget { by_administrator, .. } = &mut wish {
+            *by_administrator = is_administrator();
         }
+        let time = if matches!(wish, Wish::Join { .. } | Wish::JoinSaved { .. }) { JOIN_TIME } else { OTHER_TIME };
+        self.hub.ask(who, wish, time.saturating_sub(read.elapsed()), &|time| has_left(s, time))
     }
 
     /// The networks near by, until the caller closes the connection, somebody
@@ -152,8 +163,8 @@ impl Service {
 
     /// Everything a caller is told. The tests call this: they cannot make a
     /// `Caller`.
-    fn attend(&self, s: &mut UnixStream, who: Who) {
-        let Some(reply) = self.answer(s, who) else { return };
+    fn attend(&self, s: &mut UnixStream, who: Who, is_administrator: &dyn Fn() -> bool) {
+        let Some(reply) = self.answer(s, who, is_administrator) else { return };
         if reply == NOT_ALLOWED {
             // It costs a caller nothing: logged sparingly, so that nobody can
             // fill the journal.
@@ -170,6 +181,7 @@ impl Service {
 fn run() -> io::Result<()> {
     let listener = rouge_peer::listen_activated()?;
     let file = StateFile::new(Path::new(FOLDER))?;
+    let people = People::new(state::state_dir()?, Folders::default());
     if !screen::is_loaded() {
         rouge_peer::log!("rouge-network: the login service's library is not there: only root can call");
     }
@@ -178,11 +190,15 @@ fn run() -> io::Result<()> {
     std::thread::Builder::new().name("accept".into()).spawn(move || {
         let slots = Slots::new(PER_UID, TOTAL);
         let refusal = NOT_ALLOWED.text().into_bytes();
-        let e = rouge_peer::serve(&listener, &slots, refusal, move |mut s, caller| service.attend(&mut s, Who::of(&caller)));
+        let e = rouge_peer::serve(&listener, &slots, refusal, move |mut s, caller| {
+            let who = Who::of(&caller);
+            // Root is asked nothing: that call is for people alone.
+            service.attend(&mut s, who, &|| who == Who::Root || caller.is_administrator());
+        });
         rouge_peer::log!("rouge-network: accepting: {e}");
         std::process::exit(1);
     })?;
-    tokio::runtime::Builder::new_current_thread().enable_all().build()?.block_on(network::run(&hub, file))
+    tokio::runtime::Builder::new_current_thread().enable_all().build()?.block_on(network::run(&hub, file, people))
 }
 
 fn main() {

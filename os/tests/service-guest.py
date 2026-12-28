@@ -905,7 +905,8 @@ def sv15(V):
 # T916): the folder, and its limit in bytes. Parents before what is in them.
 MIB = 1024 * 1024
 LIMITS = {"shared": 4 * MIB, "crash": 6 * MIB, "services": 6 * MIB,
-          "shared/bluetooth": 2 * MIB, "shared/networkmanager": MIB, "services/rouge-example": MIB}
+          "shared/bluetooth": 2 * MIB, "shared/networkmanager": MIB,
+          "shared/networkmanager-state": MIB // 4, "services/rouge-example": MIB}
 AREA_SCRIPT = "/usr/libexec/rouge/machine-area"
 
 
