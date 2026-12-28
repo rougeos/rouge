@@ -24,6 +24,8 @@ def ts_with_imports(folder, *names):
 
 
 APPSG = os.path.join(HERE, "apps-service-guest.py")
+# Flathub's signing key, as https://dl.flathub.org/repo/flathub.flatpakrepo has it (2026-12-24).
+FLATHUB_KEY = "6E5C05D979C76DAF93C081354184DD4D907A7CAE"
 APPS_JOBS = os.path.join(HERE, "apps-jobs-guest.py")
 APPS_CHECKS = 83  # so that one that is not reached fails
 
@@ -506,7 +508,9 @@ def part_fp():
     subvol_ok = all(re.match(r"u1 700 256 directory", m.get(f"subvolume_{n}", "")) for n in ("cache", "flatpak"))
     remotes = m.get("remotes", [1, ""])
     remotes_ok = remotes[0] == 0 and re.search(r"^flathub\s+https://dl\.flathub\.org/repo/", remotes[1], re.M) is not None
-    key_ok = "same-file-as-fdsdk" in m.get("flathub_key_from_usr", "") and "flathub.trustedkeys.gpg" in m.get("flathub_key_from_usr", "")
+    key_ok = m.get("flathub") == {"url": "https://dl.flathub.org/repo/", "key": [FLATHUB_KEY], "account_key": [FLATHUB_KEY]}
+    # Read, and empty: the image has no source for the whole machine.
+    none_ok = m.get("whole_machine_sources") == []
     so = r.get("system_override", {})
     so_ok = (so.get("resolves") == "/usr/share/rouge/flatpak/overrides/global"
              and re.search(r"^filesystems=!host:reset;", so.get("content", ""), re.M) is not None
@@ -519,13 +523,14 @@ def part_fp():
            "the manager also has XDG_RUNTIME_DIR, the session bus, and the installation's exports first on "
            "XDG_DATA_DIRS (Flatpak's generator ran after ours); config/flatpak and config/cache are subvolumes "
            "(inode 256) owned by the user, 0700; the user's installation has the flathub remote with its key, from "
-           "the file in /usr, added when the session started (with no network); the system's global override "
+           "the file in /usr, which has Flathub's address and its key by fingerprint, added when the session started "
+           "(with no network); no source is there for the whole machine; the system's global override "
            "resolves to the image's file, starts with the reset (!host:reset), and is linked by "
            "systemd-tmpfiles-setup, which ran and is ordered before sysinit.target, so before any service or "
            "session",
-           menv_ok and data_dirs_ok and run_ok and pam_ok and subvol_ok and remotes_ok and key_ok and so_ok,
+           menv_ok and data_dirs_ok and run_ok and pam_ok and subvol_ok and remotes_ok and key_ok and none_ok and so_ok,
            f"manager vars {menv_ok}, data dirs {data_dirs_ok}, runtime/bus {run_ok}, PAM {pam_ok}, "
-           f"subvolumes {subvol_ok}, remotes {remotes_ok}, key {key_ok}, system override {so_ok}\n"
+           f"subvolumes {subvol_ok}, remotes {remotes_ok}, key {key_ok}, no source for the whole machine {none_ok}, system override {so_ok}\n"
            + json.dumps(m, indent=1)[:5000] + "\nPAM: " + json.dumps(pam, indent=1)[:2500]
            + "\nsystem override: " + json.dumps(so, indent=1)[:3000])
 
@@ -547,6 +552,15 @@ def part_fp():
                       or re.fullmatch(r"/var/lib/flatpak/overrides/([A-Za-z0-9._-]+) l /usr/share/rouge/flatpak/overrides/\1", l)
                       for l in sys_have)
               and i.get("var_tmp_flatpak_cache") == [])
+    # Refused each time, and not by the time limit (124).
+    whole, calls = i.get("whole_machine") or [], i.get("helper") or {}
+    whole_ok = (i.get("bundle") == 0 and len(whole) == 3 and all(rc not in (0, 124) and "rror: " in out for rc, out in whole)
+                and len(calls) == 2 and all(rc != 0 and "ServiceUnknown" in out for rc, out in calls.values()))
+    one = r.get("one_flathub") or {}
+    one_ok = (one.get("root") == [0, ""] and one.get("made") is True
+              and [l.split() for l in (one.get("account") or [1, ""])[1].splitlines() if l.startswith("flathub")] == [["flathub", "user"]]
+              and (one.get("add") or [1])[0] == 0 and (one.get("install") or [1])[0] == 0
+              and "org.rouge.Test\tuser" in (one.get("list") or [1, ""])[1].splitlines())
     lks = r.get("leaks", {})
     leak_ok = lk == [] and lks.get("inside_count", 0) > 0 and lks.get("inside_outside_home") == []
     o_inst = (o.get("installation") or [1, ""])[1]
@@ -560,18 +574,21 @@ def part_fp():
            "outside the folder, nothing new or changed in /etc, /var, /tmp, /run or /home (the user's runtime "
            "directory, which is memory, and the system's own logs and state excepted; a directory in which an entry "
            "was only made and removed is listed, not judged), the system installation "
-           "holds only links to the image's overrides and no /var/tmp/flatpak-cache-*; every path written since "
+           "holds only links to the image's overrides and no /var/tmp/flatpak-cache-*; nothing is installed for the "
+           "whole machine (nobody answers to the name of Flatpak's system helper, and a source, a bundle and an app "
+           "given to it by the user end in an error); after root has run a Flatpak command, which makes the machine's own "
+           "list of sources, an account still has one Flathub and an install that names it asks nothing; every path written since "
            "the marker (install, runs, data) is inside the user's folder; the second user's own installation (in "
            "their own folder) holds and lists nothing, their remotes do not include the first user's, and they "
            "cannot read the first user's folder",
-           inst_ok and root_ok and sys_ok and leak_ok and other_ok,
-           f"install {inst_ok}, root {root_ok}, system installation {sys_ok}, nothing outside {leak_ok}, "
-           f"other user {other_ok}\nwritten outside the folder: {lk}\n"
+           inst_ok and root_ok and sys_ok and whole_ok and one_ok and leak_ok and other_ok,
+           f"install {inst_ok}, root {root_ok}, system installation {sys_ok}, not for the whole machine {whole_ok}, one Flathub {one_ok}, "
+           f"nothing outside {leak_ok}, other user {other_ok}\nwritten outside the folder: {lk}\n"
            f"written inside the folder since the marker: {lks.get('inside_count')} paths, under {lks.get('inside_tops')}\n"
            f"searched outside: {lks.get('roots')}\n"
            f"directories only touched (an entry made and removed; recorded, not judged): "
            f"{r.get('leaks', {}).get('touched_dirs')}\n" + json.dumps(i, indent=1)[:5000]
-           + "\nother user: " + json.dumps(o, indent=1)[:2000])
+           + "\none Flathub: " + json.dumps(one, indent=1)[:2000] + "\nother user: " + json.dumps(o, indent=1)[:2000])
 
     # F10: the kind of file the installed app declares is found for it
     # (T564): Flatpak's trigger built the cache of the exported entries.

@@ -472,6 +472,10 @@ downloaded and nothing is written but Flatpak's own cache.
   command fails with the reason and prints nothing on standard output. A
   ceiling that cannot be read gives nothing, as at a start, with the line
   above on standard error.
+- **A caller names the installation**, with `--user` or `--system`. When
+  two installations have a source of that name and neither is named, the
+  command asks which: the question goes to standard output, and with
+  nobody to answer it fails.
 - **An installed app** is answered for the source's newest commit: what its
   update would get. Flatpak does not know the image's own apps.
 
