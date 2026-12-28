@@ -172,6 +172,7 @@ test("Look: the page's example, and a reason to refuse that is not known here", 
     download: 3145728, disk: 12582912,
     brings: [{ id: "org.gnome.Platform.Locale", branch: "49", download: 356515840, disk: 1181116006, isPartial: true }],
     can: "yes", permissions: { kind: "missing", reason: "not-given" },
+    asks: UNKNOWN,
   });
   assert.equal(read({ ...answer, can: "SomethingNew" }).can, "not-known");
   assert.throws(() => read({ ...answer, branch: undefined }), "it always says which branch");

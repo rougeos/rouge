@@ -231,6 +231,10 @@ export interface OfferedApp {
    *  computer's own rules cannot be read, and an app started now gets nothing; it was not refused
    *  anything. `too-many`: more than the service passes on, which is never a part of the list. */
   readonly permissions: Given<AppPermissions, "not-given" | "not-readable" | "rules-not-readable" | "too-many">;
+  /** The permissions this build declares it will ask for at its first start, in order, as
+   *  `InstalledAccess.asks`: one of them that is also in `refused` is a question to come, and not
+   *  only a refusal. An empty list means none. */
+  readonly asks: Given<readonly string[], "not-readable">;
 }
 
 export type CatalogueRefresh =
@@ -503,6 +507,7 @@ function readOffered(answer: unknown): OfferedApp {
     brings: listOf(o.brings, readExtra),
     can: can.kind === "value" ? can.value : can.reason,
     permissions: given(o, "permissions", readPermissions, ["not-given", "not-readable", "rules-not-readable", "too-many"]),
+    asks: readAsks(o),
   };
 }
 
@@ -516,12 +521,16 @@ function readAccess(answer: unknown): InstalledAccess {
     commit: textOf(o.commit),
     access: given(o, "access", readPermissions, ["not-readable", "rules-not-readable", "answers-not-readable", "too-many"]),
     isFirstStart: given(o, "first_start", truthOf, ["answers-not-readable"]),
-    asks: given(o, "asks", (v) => {
-      const names = listOf(v, textOf);
-      if (names.some((name) => !name.trim())) throw new Error("empty permission name");
-      return names;
-    }, ["not-readable"]),
+    asks: readAsks(o),
   };
+}
+
+function readAsks(o: Fields): InstalledAccess["asks"] {
+  return given(o, "asks", (v) => {
+    const names = listOf(v, textOf);
+    if (names.some((name) => !name.trim())) throw new Error("empty permission name");
+    return names;
+  }, ["not-readable"]);
 }
 
 function readAbout(answer: unknown): AppAbout {
