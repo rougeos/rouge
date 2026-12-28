@@ -1,8 +1,8 @@
 // What the system menu needs to draw its rows, and what a chosen row does (T2200).
 //
-// A row is offered only where it works: Lock Screen where the compositor takes the order, and
-// Restart, Shut Down and Sign Out where it takes the order to close the windows first, and Settings
-// where the system has the app. About This Computer has no window yet.
+// A row is offered only where it works: Settings where the system has the app, Lock Screen where the
+// compositor takes the order, and Restart, Shut Down and Sign Out where it takes the order to close the
+// windows first. About This Computer has no window yet.
 import { startApp } from "@rouge-kit/apps";
 import { controller, log } from "@rouge-kit/react";
 import { askForLock, watchCanLock, watchEnding } from "@rouge-kit/shell-feed";
