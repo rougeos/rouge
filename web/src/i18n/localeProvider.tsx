@@ -2,8 +2,8 @@ import type { FC, ReactNode } from 'react'
 import { createContext, useContext, useMemo } from 'react'
 import { DEFAULT_LOCALE, LOCALE_INFO, localizePath } from './locales'
 import type { Locale } from './locales'
-import { createTranslator } from './translator'
-import type { TranslateFn } from './translator'
+import { createTranslator, formatMessage } from './translator'
+import type { MessageParams, TranslateFn } from './translator'
 
 //
 // Types.
@@ -64,4 +64,13 @@ export function useLocale(): LocaleContextValue {
 
 export function useTranslations(): TranslateFn {
   return useContext(LocaleContext).t
+}
+
+// Keep these catalogs in the route chunks. Only shell and head metadata are
+// needed before the router loads the page.
+export function createRouteTranslations<Key extends string>(catalogs: Record<Locale, Record<Key, string>>) {
+  return function useRouteTranslations() {
+    const { locale } = useLocale()
+    return (key: Key, params?: MessageParams) => formatMessage(catalogs[locale][key], params)
+  }
 }

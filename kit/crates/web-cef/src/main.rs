@@ -1,9 +1,12 @@
-//! The engine as a program of its own. The framework starts it and speaks to it over a line of ours
-//! (`kit_web::line`); nothing of the app is in it, and nothing of Chromium in the app.
+//! The web engine's program, over the Chromium Embedded Framework's off-screen ("windowless") mode. The
+//! framework starts it and speaks to it over a line of ours (`kit_web::line`); nothing of the app is in it,
+//! and nothing of Chromium in the app.
 //!
-//! The views are the ones of the engine in the app's process (view.rs). Here their surface is the
-//! line: what Chromium draws, says and asks for is sent, and what comes is done on Chromium's own
-//! thread, which is this program's first.
+//! It is a stand-in: our own embedding of Chromium will speak over the same line, so it replaces this
+//! program and nothing else (`docs/web-view.md`). Nothing of the Embedded Framework appears outside it.
+//!
+//! What Chromium draws, says and asks for is sent, and what comes is done on Chromium's own thread, which
+//! is this program's first.
 //!
 //! Its files (the library, the resources, `locales`; on macOS the framework, which holds them all) lie
 //! beside the program. Chromium's other processes are this program too, started again with switches that
@@ -13,6 +16,14 @@
 //! reads it, so a picture may change while it is shown. Preventing it would cost a copy of each. The app's
 //! `picture-done` therefore only limits how many are on their way. On macOS the system knows who uses a
 //! surface, and Chromium leaves one in use alone, most of the time.
+//!
+//! `KIT_WEB_FLAGS` has extra Chromium switches for a trial, separated by spaces.
+
+mod keys;
+#[cfg(target_os = "macos")]
+mod mac;
+mod page;
+mod view;
 
 use std::cell::RefCell;
 use std::collections::HashMap;
@@ -20,27 +31,21 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, OnceLock};
 
 use cef::*;
-use kit_core::surface::{Cursor, Frame as Picture, FrameHandle, Layer, Lent, SurfaceClient, SurfaceHold, SurfaceSize, UiTask};
-use kit_web::line::message::{Command as Do, Life, ToApp, ToEngine};
+use kit_core::surface::{Caret, Cursor, Frame as Picture, FrameHandle, Layer, SurfaceSize, UiTask};
+use kit_web::line::message::{Life, ToApp, ToEngine};
 #[cfg(target_os = "macos")]
 use kit_web::line::Surface;
 #[cfg(target_os = "linux")]
 use kit_web::line::{HANDLES, Plane};
 use kit_web::line::{Handle, Pixels};
 use kit_web::serve::{Lender, Served, serve, shorten};
-use kit_web::{EngineConfig, Events, ViewOptions, WebEvent, WebView};
+use kit_web::ViewOptions;
 
-use crate::view::{CefView, VIEWS};
-use crate::{BROWSERS, CefEngine, KitApp};
-
-struct Page {
-    view: Arc<CefView>,
-    surface: Arc<Sent>,
-}
+use crate::view::{CefView, Event, Events};
 
 thread_local! {
     /// On Chromium's thread only. Never borrowed during a call into Chromium, which may call back.
-    static PAGES: RefCell<HashMap<u32, Page>> = RefCell::default();
+    static PAGES: RefCell<HashMap<u32, Arc<CefView>>> = RefCell::default();
 }
 
 static SERVED: OnceLock<Arc<Served>> = OnceLock::new();
@@ -48,19 +53,19 @@ static SERVED: OnceLock<Arc<Served>> = OnceLock::new();
 static IS_POSTED: AtomicBool = AtomicBool::new(false);
 static IS_ENDING: AtomicBool = AtomicBool::new(false);
 
-pub fn main() {
+fn main() {
     let program = std::env::current_exe().unwrap_or_default();
     let beside = program.parent().map(|p| p.to_string_lossy().into_owned()).unwrap_or_default();
     #[cfg(target_os = "macos")]
     let framework = format!("{beside}/Chromium Embedded Framework.framework");
     #[cfg(target_os = "macos")]
-    if let Err(e) = crate::mac::load(&framework) {
+    if let Err(e) = mac::load(&framework) {
         eprintln!("kit-web-engine: {e}");
         std::process::exit(1);
     }
     let _ = api_hash(sys::CEF_API_VERSION_LAST, 0);
     let args = args::Args::new();
-    let code = execute_process(Some(args.as_main_args()), None::<&mut App>, std::ptr::null_mut());
+    let code = execute_process(Some(args.as_main_args()), Some(&mut page::PageApp::new()), std::ptr::null_mut());
     if code >= 0 {
         std::process::exit(code);
     }
@@ -73,8 +78,7 @@ pub fn main() {
     };
     let _ = SERVED.set(served);
     #[cfg(target_os = "macos")]
-    crate::mac::install_app_protocol();
-    let engine = crate::engine(EngineConfig { post_ui: Arc::new(|task| _ = on_ui(task)), data_dir: folder.path.clone() });
+    mac::install_app_protocol();
     let settings = Settings {
         no_sandbox: 1,
         windowless_rendering_enabled: 1,
@@ -95,7 +99,6 @@ pub fn main() {
         eprintln!("kit-web-engine: the Embedded Framework did not start");
         std::process::exit(1);
     }
-    ENGINE.with(|e| *e.borrow_mut() = Some(engine));
     if let Some(served) = SERVED.get() {
         served.hello(vec![]);
     }
@@ -103,13 +106,29 @@ pub fn main() {
     IS_POSTED.store(false, Ordering::Release);
     wake();
     run_message_loop();
-    ENGINE.with(|e| e.borrow_mut().take());
     shutdown();
     folder.remove();
 }
 
-thread_local! {
-    static ENGINE: RefCell<Option<Arc<CefEngine>>> = RefCell::default();
+wrap_app! {
+    struct KitApp;
+    impl App {
+        fn on_before_command_line_processing(&self, _process_type: Option<&CefString>, command_line: Option<&mut CommandLine>) {
+            let Some(cl) = command_line else { return };
+            // The engine reads only the last `disable-features`, so there is one, with one value a system. On
+            // Linux: a page has no window that could tell a scale, and with this feature on the engine asks one
+            // anyway and draws at 1, whatever we answer (`screen_info` in view.rs).
+            let off = if cfg!(target_os = "macos") { "disable-features=MacAppCodeSignClone" } else { "disable-features=WaylandFractionalScaleV1" };
+            let extra = std::env::var("KIT_WEB_FLAGS").unwrap_or_default();
+            for s in ["no-startup-window", "noerrdialogs", "use-mock-keychain", off].into_iter().chain(extra.split_whitespace()) {
+                let s = s.trim_start_matches("--");
+                match s.split_once('=') {
+                    Some((k, v)) => cl.append_switch_with_value(Some(&k.into()), Some(&v.into())),
+                    None => cl.append_switch(Some(&s.into())),
+                }
+            }
+        }
+    }
 }
 
 wrap_task! {
@@ -136,6 +155,11 @@ fn wake() {
     }
 }
 
+/// What the framework gives as a text of its own.
+fn string(s: &CefStringUserfree) -> String {
+    CefString::from(s).to_string()
+}
+
 fn say(message: ToApp) {
     if let Some(served) = SERVED.get() {
         served.say(message, vec![]);
@@ -151,52 +175,27 @@ fn hear() {
 }
 
 fn take(message: ToEngine) {
-    let on = |page: u32| PAGES.with(|p| p.borrow().get(&page).map(|p| (p.view.clone(), p.surface.clone())));
+    let on = |page: u32| PAGES.with(|p| p.borrow().get(&page).cloned());
     match message {
         ToEngine::NewPage { page, address, transparent, rate, size } => open(page, size, &ViewOptions { url: address, transparent, frame_rate: rate }),
         ToEngine::StillThere { mark } => say(ToApp::Here { mark }),
         ToEngine::End => end(),
-        ToEngine::Go { page, address } => _ = on(page).map(|(v, _)| v.navigate(&address)),
-        ToEngine::Script { page, script } => _ = on(page).map(|(v, _)| v.eval(&script)),
-        ToEngine::Input { page, input } => _ = on(page).map(|(v, _)| v.input(input)),
-        ToEngine::Close { page } => _ = on(page).map(|(v, _)| v.close()),
-        ToEngine::Resize { page, size } => {
-            if let Some((view, _)) = on(page) {
-                view.resized(size);
-            }
-        }
-        ToEngine::Do { page, what } => {
-            if let Some((view, _)) = on(page) {
-                match what {
-                    Do::Back => view.back(),
-                    Do::Forward => view.forward(),
-                    Do::Reload => view.reload(),
-                    Do::Stop => view.stop(),
-                }
-            }
-        }
-        ToEngine::PictureDone { page, picture } => {
-            // Chromium drew while all of them were lent: it is asked for the picture as it is now.
-            if let Some(layer) = on(page).and_then(|(_, s)| s.done(picture))
-                && let Some(host) = BROWSERS.with(|b| b.borrow().get(&page).cloned()).and_then(|b| b.host())
-            {
-                host.invalidate(if layer == Layer::Popup { PaintElementType::POPUP } else { PaintElementType::VIEW });
-            }
-        }
+        ToEngine::Go { page, address } => _ = on(page).map(|v| v.go(&address)),
+        ToEngine::Script { page, script } => _ = on(page).map(|v| v.script(&script)),
+        ToEngine::Input { page, input } => _ = on(page).map(|v| v.input(input)),
+        ToEngine::Close { page } => _ = on(page).map(|v| v.close()),
+        ToEngine::Resize { page, size } => _ = on(page).map(|v| v.resized(size)),
+        ToEngine::Do { page, what } => _ = on(page).map(|v| v.command(what)),
+        ToEngine::PictureDone { page, picture } => _ = on(page).map(|v| v.done(picture)),
         // It asks no questions and offers no pages yet.
         ToEngine::Hello { .. } | ToEngine::Adopt { .. } | ToEngine::Answer { .. } | ToEngine::Heard { .. } | ToEngine::Unknown => {}
     }
 }
 
 fn open(page: u32, size: SurfaceSize, options: &ViewOptions) {
-    let Some(engine) = ENGINE.with(|e| e.borrow().clone()) else { return };
-    let surface = Arc::new(Sent { page, lender: Mutex::default(), blocks: Mutex::default() });
-    let view = Arc::new(CefView::new(page, engine, Some(size), events(page)));
-    view.draws_on(surface.clone());
-    VIEWS.add(&view);
-    PAGES.with(|p| p.borrow_mut().insert(page, Page { view: view.clone(), surface }));
-    view.open(options);
-    if !BROWSERS.with(|b| b.borrow().contains_key(&page)) {
+    let view = Arc::new(CefView::new(Sent { page, lender: Mutex::default(), blocks: Mutex::default() }, size, events(page)));
+    PAGES.with(|p| p.borrow_mut().insert(page, view.clone()));
+    if !view.open(options) {
         closed(page);
     }
 }
@@ -215,7 +214,7 @@ fn end() {
     if IS_ENDING.swap(true, Ordering::AcqRel) {
         return;
     }
-    let views: Vec<_> = PAGES.with(|p| p.borrow().values().map(|p| p.view.clone()).collect());
+    let views: Vec<_> = PAGES.with(|p| p.borrow().values().cloned().collect());
     if views.is_empty() {
         quit_message_loop();
     }
@@ -236,22 +235,20 @@ fn events(page: u32) -> Events {
         address
     };
     let now = Mutex::new(Now { life: Life::Live, address: None, title: String::new(), loading: [true, false, false] });
-    Arc::new(move |event| {
+    Box::new(move |event| {
         let mut n = now.lock().unwrap();
         match event {
-            WebEvent::Url(url) => n.address = Some(short(url)),
-            WebEvent::Title(title) => n.title = title,
-            WebEvent::Loading { loading, can_back, can_forward } => {
+            Event::Address(address) => n.address = Some(short(address)),
+            Event::Title(title) => n.title = title,
+            Event::Loading { loading, can_back, can_forward } => {
                 n.loading = [loading, can_back, can_forward];
                 if loading {
                     n.life = Life::Live;
                 }
             }
-            WebEvent::Crashed => n.life = Life::Crashed,
-            WebEvent::LoadError { url, message } => return say(ToApp::LoadFailed { page, address: url, reason: message }),
-            WebEvent::Closed => return closed(page),
-            // The app counts the pictures itself.
-            WebEvent::FirstFrame { .. } => return,
+            Event::Crashed => n.life = Life::Crashed,
+            Event::LoadFailed { address, reason } => return say(ToApp::LoadFailed { page, address, reason }),
+            Event::Closed => return closed(page),
         }
         let [loading, can_back, can_forward] = n.loading;
         say(ToApp::State { page, life: n.life, address: n.address.clone(), title: n.title.clone(), loading, can_back, can_forward });
@@ -273,6 +270,39 @@ struct Block {
 }
 
 impl Sent {
+    fn present(&self, layer: Layer, frame: Picture<'_>) {
+        let Some(served) = SERVED.get() else { return };
+        let mut number = None;
+        let size = (frame.width, frame.height);
+        let is_sent = self.lender.lock().unwrap().send(served, self.page, layer, size, |picture| {
+            number = Some(picture);
+            match frame.handle {
+                FrameHandle::Bgra { data, .. } => self.in_memory(data, size, picture),
+                handle => on_card(&handle),
+            }
+        });
+        if let (false, Some(picture)) = (is_sent, number) {
+            // Its memory is free again, if it got any.
+            self.done(picture);
+        }
+    }
+
+    fn popup(&self, place: Option<[f32; 4]>) {
+        say(ToApp::Popup { page: self.page, place });
+    }
+
+    fn cursor(&self, cursor: Cursor) {
+        say(ToApp::Cursor { page: self.page, cursor });
+    }
+
+    fn focus_next(&self, forward: bool) {
+        say(ToApp::FocusLeaves { page: self.page, forward });
+    }
+
+    fn caret(&self, caret: Option<Caret>) {
+        say(ToApp::Caret { page: self.page, place: caret.map(|c| c.place), is_secret: caret.is_some_and(|c| c.is_secret) });
+    }
+
     fn done(&self, picture: u64) -> Option<Layer> {
         if let Some(block) = self.blocks.lock().unwrap().iter_mut().find(|b| b.picture == Some(picture)) {
             block.picture = None;
@@ -357,44 +387,4 @@ fn on_card(handle: &FrameHandle<'_>) -> Option<(Pixels, Vec<Handle>)> {
         FrameHandle::IoSurface(surface) => Some((Pixels::Surface, vec![unsafe { Surface::hold(*surface) }.right()?])),
         _ => None,
     }
-}
-
-impl SurfaceHold for Sent {
-    fn present(&self, layer: Layer, frame: Picture<'_>, _lent: Option<Lent>) {
-        let Some(served) = SERVED.get() else { return };
-        let mut number = None;
-        let size = (frame.width, frame.height);
-        let is_sent = self.lender.lock().unwrap().send(served, self.page, layer, size, |picture| {
-            number = Some(picture);
-            match frame.handle {
-                FrameHandle::Bgra { data, .. } => self.in_memory(data, size, picture),
-                handle => on_card(&handle),
-            }
-        });
-        if let (false, Some(picture)) = (is_sent, number) {
-            // Its memory is free again, if it got any.
-            self.done(picture);
-        }
-    }
-
-    fn popup(&self, place: Option<[f32; 4]>) {
-        say(ToApp::Popup { page: self.page, place });
-    }
-
-    fn cursor(&self, cursor: Cursor) {
-        say(ToApp::Cursor { page: self.page, cursor });
-    }
-
-    fn focus_next(&self, forward: bool) {
-        say(ToApp::FocusLeaves { page: self.page, forward });
-    }
-
-    fn caret(&self, place: Option<[f32; 4]>) {
-        say(ToApp::Caret { page: self.page, place });
-    }
-
-    // These are the app's: it knows when a page goes, and the engine is told so.
-    fn clear(&self) {}
-    fn stop(&self) {}
-    fn end(&self) {}
 }

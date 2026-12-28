@@ -56,7 +56,7 @@ the backend, whatever the app.
 | `KIT_LAUNCHED_AT` | `packages/react/src/reconciler.ts` | Set by the launcher (wall-clock milliseconds) so the app can report its start-up time. Not set by hand. |
 | `KIT_WEB_DATA` | `crates/node-host/src/web.rs` | Where the web engine keeps its files. Default: `web` in the app's own cache, or a new folder for the run (`docs/web-view.md`, "Where the engine keeps its files"). |
 | `KIT_WEB_ENGINE` | `crates/node-host/src/web.rs` | The web engine's program, until it has a package (T1662). Without it a page has stopped. |
-| `KIT_CEF_DIR`, `KIT_WEB_HELPER`, `KIT_WEB_FLAGS` | `crates/web-cef` | The stand-in web engine's distribution folder, its helper executable, and extra engine flags (`docs/web-view.md`, `crates/web-cef/fetch.sh`). |
+| `KIT_WEB_FLAGS` | `crates/web-cef` | Extra switches for the web engine, for a trial (`docs/web-view.md`). |
 
 ### The memory pools
 
@@ -125,7 +125,6 @@ behavior for comparison.
 | `KIT_SCROLL_RECORD`, `KIT_SCROLL_RECORD_KEYS` | `crates/backend-rune/src/scroll_record.rs` | Record every scroll event and drawn offset to a file, for the listed test ids (`docs/scrolling.md`). |
 | `KIT_PROBE_RECORD` | `crates/backend-rune/src/probe_log.rs` | Record what the framework gets from the pointer and the touchpad (moves, buttons, scrolls and their glides, pinches) to a file, in the probe log (`desktop/touchpad/docs/probe-log.md`). No key, no text, nothing of the machine. |
 | `KIT_SURFACE_COPY` | `crates/backend-rune/src/surface.rs` | `1`: copy each surface frame (a web page's) into a buffer of our own, for measurement. |
-| `KIT_WEB_DEBUG` | `crates/web-cef` | Logs the first 40 engine diagnostics of a run. |
 
 ## The canvas
 

@@ -179,9 +179,9 @@ mod tests {
         grip(&D, win(), r, None, true, pt(x, y))
     }
 
-    /// A server-framed window: the frame is `win()`, its bar the top 28.
+    /// A server-framed window: the frame is `win()`, its bar at the top.
     fn framed(x: f64, y: f64) -> Option<Part> {
-        grip(&D, win(), R, Some(rect(X0 as i32, Y0 as i32, W as i32, 28)), true, pt(x, y))
+        grip(&D, win(), R, Some(rect(X0 as i32, Y0 as i32, W as i32, crate::decorations::BAR)), true, pt(x, y))
     }
 
     /// The rounded outline's signed distance at a point of `win()`.
@@ -374,7 +374,7 @@ mod tests {
     /// and what is outside is nothing of it.
     #[test]
     fn a_maximized_window_has_no_grips() {
-        let bar = Some(rect(X0 as i32, Y0 as i32, W as i32, 28));
+        let bar = Some(rect(X0 as i32, Y0 as i32, W as i32, crate::decorations::BAR));
         for (x, y) in [(X0 + 0.5, Y0 + 0.5), (250.0, Y0 + 1.0), (X0 + 10.0, Y0 + 2.0), (X1 - 0.5, Y0 + 0.5)] {
             assert_eq!(grip(&D, win(), 0.0, bar, false, pt(x, y)), Some(Part::Bar), "the bar at {x},{y}");
         }

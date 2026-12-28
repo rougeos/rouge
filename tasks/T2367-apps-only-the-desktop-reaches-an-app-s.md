@@ -2,10 +2,10 @@
 id: T2367
 title: Apps: only the desktop reaches an app's menu
 status: in-progress
-owner: os-coordinator
+owner: t2367-menu-reach
 area: os
 created: 2026-12-28
-updated: 2026-12-28T12:27Z
+updated: 2026-12-28T13:50Z
 parent: T741
 ---
 
@@ -37,3 +37,9 @@ Kit's page is kit/docs/proposals/app-commands-on-the-desktop.md on its branch ki
   - It runs now for the first time.
 - 2026-12-28T12:06Z Waiting on run 52285191665 (G36 only): slower than usual because the image job built the framework's native module from nothing (21 min); its main build step started 11:54 UTC.
 - 2026-12-28T12:27Z Run 52285191665 is past the wait's end (usual length plus ten minutes): at 12:27 UTC, 61 min in, both image jobs still run, nothing red, G36 not started. Handed back to the OS coordinator.
+- 2026-12-28T13:09Z assigned: t2367-menu-reach
+- 2026-12-28T13:25Z G36's first run: nine checks true, two false, both faults of the test (the signal's wording; the registering app asked for no permission to talk). Repaired and committed locally on base/menu-reach; not yet run on an image.
+- 2026-12-28T13:27Z Both red checks of G36 were the test's: it read the signal in another tool's wording, and its app had not asked for the permission that registering needs.
+  - Repaired (d9e0d704d), read and pushed. Run 52304751178 tests it on the image that is already built.
+- 2026-12-28T13:30Z The by-hand run 52304751178 stopped at once: G36 runs inside G3, and I had asked for it by its own name. Started again as run 52305250909.
+- 2026-12-28T13:50Z G36 is green on an image (run 52305250909): only the desktop reaches an app's menu. It goes into the next joint branch.

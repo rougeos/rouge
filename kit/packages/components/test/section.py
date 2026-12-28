@@ -4,9 +4,11 @@
 - `section.lines.*`: every row but the first has a 1 pt line above its 40 pt, the first has none,
   also after the row that was first is gone.
 - `section.several.*`: rows that a component returns in SectionRows have their lines and only the
-  panel's own corners, as the section's only child and between two other rows.
+  panel's own corners, as the section's only child and between two other rows. `seam`: between
+  two marked rows the tint goes on from edge to edge, with no panel showing.
 - `section.press.*`: a row that opens is pressed at both ends of its whole width, on its picture
-  and by its title; a row with nothing to press is not.
+  and by its title; a row with nothing to press is not. `lines`: while it is pressed, the lines
+  above and under it are not drawn, and the next one is; released, all are back.
 - `section.read.*`: what assistive technology reads over AT-SPI: the section's group and name, a
   row that opens as one button with its name and description, and a switch's row's label once.
 - `section.keys`: Tab stops at the switch and the rows that open, and nowhere else.
@@ -35,9 +37,16 @@ def drawn(a, id):
     return a.inspect.drawn(id)["bounds"]
 
 
+def line(a, row):
+    """The height of the line above a row, 0 where nothing of that name is drawn. The tree does not
+    have it: it is what assistive technology reads, and a line says nothing there."""
+    above = a.inspect.drawn(f"{row}-line")
+    return above["bounds"][3] if above else 0
+
+
 def lines(a, rows):
-    """Each row's height beyond its 40 pt of content: the line above it."""
-    return {r: round(drawn(a, f"{r}-line")[3] - drawn(a, f"{r}-content")[3], 2) for r in rows}
+    """The height of the line above each row, and of what the row has beyond its 40 pt of content."""
+    return {r: round(line(a, r) + drawn(a, r)[3] - drawn(a, f"{r}-content")[3], 2) for r in rows}
 
 
 def picture(a, rect, name):
@@ -85,6 +94,14 @@ def main():
         check("section.several.corners", tinted == {"alone-1": [False, True], "alone-2": [True, True], "alone-3": [True, False],
                                                     "between-1": [True, True], "between-3": [True, True]}, tinted)
 
+        def seam(row):
+            x, y, w, _ = drawn(a, row)
+            tint = picture(a, (x + 4, y + 20, 1, 1), "tint")
+            return [picture(a, (at, y - 1, 1, 1), "seam") == tint for at in (x + 2, x + w / 2, x + w - 3)]
+
+        seams = {row: seam(row) for row in ("alone-2", "alone-3", "between-2", "between-3")}
+        check("section.several.seam", all(all(s) for s in seams.values()), seams)
+
         # Read from outside, before anything moves.
         seen = until(linux_reader(a.p.pid), lambda s: any(e.name == "Gamma" for e in s))
         by_name = {}
@@ -124,6 +141,26 @@ def main():
         b = drawn(a, "beta")
         click(b[0] + b[2] / 2, b[1] + b[3] / 2)
         check("section.press.plain", count() == was, {"before": was, "after": count()})
+
+        # A line is drawn where its middle differs from the panel beside its start, 12 pt in.
+        ruled = {row: drawn(a, f"{row}-line") for row in ("beta", "gamma", "all")}
+
+        def inked():
+            return {row: picture(a, (lx + lw / 2, ly, 1, 1), "line") != picture(a, (panel[0] + 4, ly, 1, 1), "beside") for row, (lx, ly, lw, _) in ruled.items()}
+
+        pointer("move", int(origin["x"] + x + w / 2), int(origin["y"] + y + h / 2))
+        rested = inked()
+        pointer("down")
+        time.sleep(0.15)
+        try:
+            held = inked()
+        finally:
+            pointer("up")
+        time.sleep(0.25)
+        released = inked()
+        every = {"beta": True, "gamma": True, "all": True}
+        check("section.press.lines", rested == every and held == {"beta": True, "gamma": False, "all": False} and released == every,
+              {"rested": rested, "held": held, "released": released})
 
         # A click leaves no ring; Tab draws one. The pointer is moved off the rows first.
         a.stop()

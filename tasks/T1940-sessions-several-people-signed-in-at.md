@@ -2,10 +2,10 @@
 id: T1940
 title: Sessions: several people signed in at once, one in front
 status: in-progress
-owner: t1940-trial
+owner: t1940-between
 area: os
 created: 2026-12-27
-updated: 2026-12-28T12:30Z
+updated: 2026-12-28T13:48Z
 blocked: At work: a change of person, first by the account service alone, then with both people's programs going on (pieces 4a and 4b, which land together after both outside readings). The trial with a desktop that hangs is done: the next person comes forward in 0.14 s.
 parent: T1939
 ---
@@ -82,3 +82,23 @@ What is missing:
   - After them it goes to both outside readers.
 - 2026-12-28T12:19Z All six points are repaired and read. The service now watches for a switch that comes late, and brings the one who asked back. Both outside readers have the whole piece: the words between the service and the two screens, the change itself, the check's socket, and how /var is mounted.
 - 2026-12-28T12:30Z Both outside readings are judged. Nine points go back for repair, most of them about what happens when one side ends or answers at an awkward moment in the middle of a change. One suggestion is not taken. The changed parts are read once more, by one reader.
+- 2026-12-28T12:57Z started
+- 2026-12-28T13:07Z The accounts jobs of adb81e29f are green on an image (run 52293289266): ten jobs, every row read by name, none red.
+  - The lock screen's password check: LK1 to LK6 and WT1 to WT3 pass.
+  - Accounts, sign-in and sign-out: O1 to O36, HC1 to HC7, AC1 to AC13, FA1 to FA4, GB1 to GB9, and the stress parts pass.
+  - No row makes a change between two people: that is off in the image. The run is of the commit before the nine repairs.
+- 2026-12-28T13:09Z assigned: t1940-between
+- 2026-12-28T13:18Z The account service's own tests take over 20 minutes instead of 4: the shared build machine is out of memory and swapping, and tests with time limits fail for that alone. The change's tests get limits that a busy machine keeps.
+- 2026-12-28T13:31Z The account service's own tests are stopped on the shared build machine, at the coordinator's word: 340 had passed or failed after 23 minutes, four had not ended, so there is no result for the nine repairs yet.
+  - The tests are not what is slow. The same suite took 59 s there this morning and 3.7 minutes later on. After it was stopped, the kernel went on using 6.7 of the machine's 9 processors for other programs.
+  - Without a build: the missing tests and a simpler form of the change are written, and wait for their first run.
+- 2026-12-28T13:35Z The nine repairs have their real commit message and are with the coordinator to read; not pushed, and not yet compiled or tested in this form.
+  - Reading the whole once more found two small faults of the same kind, both repaired: a question to the login service that has no answer sent back a person who was already on the screen, and the one who asked could be told that they are back a moment too early.
+  - Seven new tests are for repairs that had none. A simpler form of the change is proposed beside it.
+  - Next, once the build machine is free: the full tests, then each repair taken out once.
+- 2026-12-28T13:35Z Corrected: six new tests, and two that see more than before (not seven). The stopped run went on for 26 minutes, with 340 tests passed, 12 failed and 4 not ended.
+- 2026-12-28T13:38Z The next version is written, not compiled yet: the build machine was too slow. A simpler form of it is chosen.
+- 2026-12-28T13:48Z Three commits more on the branch, not pushed: the simpler form, the end of the other session seen at once after the switch, and G27's part that makes the change through the account service.
+  - The source check passes on them: 34 passed, 3 need Linux.
+  - Nothing of them is compiled yet: the full suite and 30 take-backs are in line on the build machine.
+  - G27's part has a stand-in for both desktops. It does not show the locked screen, the time to a real first frame, or where the keys go, and says so.

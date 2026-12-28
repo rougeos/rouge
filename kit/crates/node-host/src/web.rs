@@ -13,7 +13,8 @@ use std::sync::atomic::{AtomicU32, Ordering};
 use std::sync::{Arc, Mutex};
 
 use kit_core::backend::Backend;
-use kit_web::{ViewOptions, WebView};
+use kit_web::ViewOptions;
+use kit_web::engine::View;
 use napi::bindgen_prelude::*;
 use napi::threadsafe_function::{ThreadsafeFunction, ThreadsafeFunctionCallMode};
 use napi_derive::napi;
@@ -24,7 +25,7 @@ use crate::backend;
 struct Shown {
     /// The name of its surface.
     source: String,
-    page: engine::Page,
+    page: View,
 }
 
 /// By the number that JavaScript knows it by.
@@ -51,12 +52,10 @@ mod engine {
     use std::sync::OnceLock;
 
     use kit_core::surface::SurfaceHost;
-    use kit_web::engine::{Engine, Event, Standing, View, Wake};
+    use kit_web::engine::{Engine, Event, Standing, Wake};
     use kit_web::line::message::Answer;
 
     use super::*;
-
-    pub type Page = View;
 
     /// One an app. A package will say where the program is (T1662); without one a page has stopped.
     fn engine() -> &'static Engine {
@@ -64,15 +63,15 @@ mod engine {
         ENGINE.get_or_init(|| Engine::new(std::env::var_os("KIT_WEB_ENGINE").unwrap_or_default().into(), Box::new(folder())))
     }
 
-    pub fn open(host: Arc<dyn SurfaceHost>, options: ViewOptions, wake: Wake) -> Result<Page> {
-        Ok(engine().open(host, options, wake))
+    pub fn open(host: Arc<dyn SurfaceHost>, options: ViewOptions, wake: Wake) -> View {
+        engine().open(host, options, wake)
     }
 
-    pub fn hear(page: &Page) -> Vec<Value> {
+    pub fn hear(page: &View) -> Vec<Value> {
         page.hear().into_iter().filter_map(|event| said(page, event)).collect()
     }
 
-    fn said(page: &Page, event: Event) -> Option<Value> {
+    fn said(page: &View, event: Event) -> Option<Value> {
         match event {
             Event::State(s) => {
                 let life = match s.standing {
@@ -108,7 +107,7 @@ pub fn web_open(source: String, url: String, transparent: bool, on_said: Functio
     let wake = Arc::new(move || {
         tell.call((), ThreadsafeFunctionCallMode::NonBlocking);
     });
-    let page = engine::open(host, ViewOptions { url, transparent, frame_rate: 0 }, wake)?;
+    let page = engine::open(host, ViewOptions { url, transparent, frame_rate: 0 }, wake);
     let id = NEXT.fetch_add(1, Ordering::Relaxed);
     VIEWS.lock().unwrap().insert(id, Arc::new(Shown { source, page }));
     Ok(id)
@@ -122,7 +121,7 @@ pub fn web_hear(id: u32) -> String {
 
 #[napi]
 pub fn web_navigate(id: u32, url: String) -> Result<()> {
-    shown(id)?.page.navigate(&url);
+    shown(id)?.page.go(&url);
     Ok(())
 }
 
@@ -142,7 +141,7 @@ pub fn web_command(id: u32, command: String) -> Result<()> {
 
 #[napi]
 pub fn web_eval(id: u32, script: String) -> Result<()> {
-    if shown(id)?.page.eval(&script) { Ok(()) } else { Err(Error::from_reason("the script is too long")) }
+    if shown(id)?.page.script(&script) { Ok(()) } else { Err(Error::from_reason("the script is too long")) }
 }
 
 #[napi]

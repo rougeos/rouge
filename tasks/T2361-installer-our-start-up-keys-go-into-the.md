@@ -2,10 +2,10 @@
 id: T2361
 title: Installer: our start-up keys go into the computer
 status: in-progress
-owner: os-coordinator
+owner: t2361-enroll
 area: os
 created: 2026-12-28
-updated: 2026-12-28T11:49Z
+updated: 2026-12-28T13:52Z
 parent: T1558
 ---
 
@@ -43,3 +43,22 @@ The real keys do not exist yet. It is built and tested with test keys.
   - Each program's signature is checked in full before anything is written, and what the firmware has already withdrawn is looked at in every form.
   - A second run after an interruption sees that all is in place and says so.
   - Firmware that sorts its lists differently, or says only after a restart that the keys count, is understood.
+- 2026-12-28T13:01Z The reading of the running test is prepared (every I10 row and the refused start's line).
+- 2026-12-28T13:09Z assigned: t2361-enroll
+- 2026-12-28T13:35Z I10's first run failed in the test itself (/var is new at each start). Repaired locally; its full unit run waits for the build machine's short slot.
+- 2026-12-28T13:38Z I10 repair committed on base/enroll-keys, not pushed: unit tests 68 ok, red without it. Waits to be read.
+- 2026-12-28T13:48Z check-sources names rouge-enroll's unit tests as not run off Linux (d97247550, not pushed).
+- 2026-12-28T13:51Z Run 52307027760 green: I10 passes on virtual firmware; an unsigned boot loader is refused with Access Denied.
+- 2026-12-28T13:51Z Run 52307027760, on virtual x86_64 firmware with throwaway keys. Proved:
+  - In setup mode, look reads and writes nothing.
+  - A boot loader that is not ours stops the write before anything is written.
+  - After a cut before the platform key the computer starts, stays in setup mode, and a second run writes only that key.
+  - No file was written during that run apart from the system's records.
+  - The next start has Secure Boot on and starts our system.
+  - An unsigned boot loader is refused: Access Denied.
+  - Not proved:
+  - What a person sees on the screen at that refusal.
+  - A loader signed with another key, a refused kernel file, or a withdrawn key refused at start.
+  - A cut during any other write, restoring factory keys, Windows beside it, ARM, a real computer.
+  - The installer calling rouge-enroll: it does not yet.
+- 2026-12-28T13:52Z Next piece noted for after the nineteenth: the installer's call of rouge-enroll, on T1619's engine. Not started.

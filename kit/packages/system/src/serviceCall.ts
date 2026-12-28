@@ -117,13 +117,13 @@ export async function followService<P extends object, R>(method: ServiceMethod<P
   return ask(method, parameters, options.signal, options.onProgress);
 }
 
-function socketPath(socket: ServiceSocket): string | undefined {
+export function socketPath(socket: ServiceSocket): string | undefined {
   if ("path" in socket) return socket.path;
   const folder = process.env.XDG_RUNTIME_DIR;
   return folder ? `${folder}/${socket.perPerson}` : undefined;
 }
 
-function notSentReason(code: string | undefined): NotSentReason {
+export function notSentReason(code: string | undefined): NotSentReason {
   switch (code) {
     case "ENOENT": case "ENOTDIR": case "ECONNREFUSED": return "noService";
     case "EACCES": case "EPERM": return "notAllowed";
@@ -138,7 +138,7 @@ function isRecord(v: unknown): v is Record<string, unknown> {
 
 /** Whether an answer's own fields are of the kinds that they have to be. One that they are not says nothing
  *  that can be relied on, least of all that a call is done. */
-function isAnswer(v: unknown): v is { readonly error?: string; readonly parameters?: Record<string, unknown> | null; readonly continues?: boolean } {
+export function isAnswer(v: unknown): v is { readonly error?: string; readonly parameters?: Record<string, unknown> | null; readonly continues?: boolean } {
   return isRecord(v)
     && (v.error === undefined || typeof v.error === "string")
     && (v.parameters == null || isRecord(v.parameters))

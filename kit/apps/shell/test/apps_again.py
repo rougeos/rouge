@@ -18,7 +18,8 @@ session opens the apps and is signed out of; the next one, on the same record, i
 - with the setting off, nobody is started;
 - one that the person opens by hand while the list names it asks for its windows itself, and the
   program's call that comes afterwards is nothing to it: no window, none raised, no launch;
-- with Shift held at the sign-in, one that runs is asked nothing.
+- with Shift held at the sign-in, one that runs is asked nothing, and what was open is offered in a
+  notification: Open starts each that is still here, once; Not Now ends the offer.
 
 The compositor's binary as for the painter's (painter.py); without one all of it is UNJUDGED, except
 on arm64 in the workflow, where a missing one is a FAIL. kit-system-fake-units (kit/system; from
@@ -27,7 +28,7 @@ target/addon or cargo's release folder) and the test app (packages/components/te
     python3 apps/shell/test/apps_again.py
 
 Each check prints PASS or FAIL with what it saw; the exit status is the number of failures."""
-import json, os, select, shutil, signal, socket, subprocess, sys, tempfile, threading, time
+import glob, json, os, re, select, shutil, signal, socket, subprocess, sys, tempfile, threading, time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 KIT = os.path.abspath(os.path.join(HERE, "..", "..", ".."))
@@ -492,6 +493,90 @@ def opened_by_hand(person):
            "program": d.pid() == program})
 
 
+def nodes(d, pattern):
+    """The tree's nodes whose whole id matches."""
+    def walk(node):
+        yield node
+        for child in node.get("children") or []:
+            yield from walk(child)
+    return [n for n in walk(d.tree()) if re.fullmatch(pattern, str(n.get("id") or ""))]
+
+
+def press_on_the_banner(d, answer):
+    """A press on one of the offer's two answers, which show under the pointer. Whether it was there."""
+    def centre(node):
+        # The banners' surface is at the screen's end, under the bar.
+        x, y, w, h = node["bounds"]
+        return round(1200 - 384 + x + w / 2), round(28 + y + h / 2)
+    banner = next(iter(wait_for(lambda: nodes(d, r"banner-appsLeft-\d+"), 15, 0.05) or []), None)
+    if not banner:
+        return False
+    time.sleep(0.6)
+    x, y = centre(nodes(d, r"banner-appsLeft-\d+")[0])
+    ask_ok(d.ctl, {"cmd": "test_motion", "x": x, "y": y})
+    action = next(iter(wait_for(lambda: nodes(d, rf"banner-appsLeft-\d+-action-{answer}"), 3, 0.05) or []), None)
+    if not action:
+        return False
+    time.sleep(0.3)
+    x, y = centre(nodes(d, rf"banner-appsLeft-\d+-action-{answer}")[0])
+    ask_ok(d.ctl, {"cmd": "test_click", "x": x, "y": y})
+    return True
+
+
+def offered(person, apps):
+    """A session that did not start them again (Shift held), with what was open offered."""
+    person.sign_in(apps)
+    person.open_apps(apps[::-1])
+    person.sign_out()
+    d = person.sign_in(apps, is_shift_held=True)
+    wait_for(lambda: d.node("menu-bar-clock"), 20, 0.05)
+    return d
+
+
+def named_on_disk(person, d):
+    """The files of the desktop's program that hold the offer's notice."""
+    found = []
+    for path in glob.glob(d.at("home", "**", "notices.db*"), recursive=True):
+        with open(path, "rb") as f:
+            if b"appsLeft" in f.read():
+                found.append(os.path.basename(path))
+    return found
+
+
+def offer_opened(person):
+    d = offered(person, [A, B, C])
+    # One of the three is removed before the notice is answered.
+    os.remove(os.path.join(d.apps, C + ".desktop"))
+    counted = lambda: "2 of the 3 apps" in json.dumps(nodes(d, r"banner-appsLeft-\d+"))
+    is_counted = bool(wait_for(counted, 20, 0.1))
+    had = person.began()
+    said, on_disk = d.text(), named_on_disk(person, d)
+    pressed = press_on_the_banner(d, "open")
+    # Twice: the second press finds no notice.
+    action = nodes(d, r"banner-appsLeft-\d+-action-open")
+    if action:
+        x, y, w, h = action[0]["bounds"]
+        ask_ok(d.ctl, {"cmd": "test_click", "x": round(1200 - 384 + x + w / 2), "y": round(28 + y + h / 2)})
+    is_back = person.comes_back([A, B])
+    time.sleep(2)
+    check("again.the-offer-counts-what-is-still-here", is_counted and had == [] and on_disk == [],
+          {"counted": is_counted, "started before": had, "on disk": on_disk})
+    check("again.open-starts-each-of-the-rest-once",
+          pressed and is_back and sorted(person.began()) == [A, B] and person.restore()["told"]["offer"] == [] and not nodes(d, r"banner-appsLeft-\d+"),
+          {"pressed": pressed, "started": person.began(), "windows": person.open_ids(), "restore": person.restore()})
+    check("again.the-offer-names-no-app-in-the-log", not any(app in line for line in said.splitlines() if "notice" in line.lower() for app in (A, B, C)),
+          {"lines": [l[-160:] for l in said.splitlines() if "notice" in l.lower()][-3:]})
+
+
+def offer_refused(person):
+    d = offered(person, [A, B])
+    pressed = press_on_the_banner(d, "dismiss")
+    is_gone = bool(wait_for(lambda: person.restore()["told"]["offer"] == [], 10, 0.1))
+    time.sleep(2)
+    check("again.not-now-ends-the-offer", pressed and is_gone and person.began() == [] and person.open_ids() == [] and person.restore()["coming"] == [],
+          {"pressed": pressed, "started": person.began(), "restore": person.restore()})
+
+
 def shift_held(person):
     apps = [B, RITA]
     person.sign_in(apps)
@@ -516,7 +601,8 @@ def main():
         check("again.stand-in", False, "no kit-system-fake-units in target/addon or system/target/release (the build job or behaviour.sh makes it)")
         return 1
     for name, scenario in (("came-back", came_back), ("given-up", given_up), ("killed", killed), ("windowless", windowless), ("setting-off", setting_off),
-                           ("opened-by-hand", opened_by_hand), ("shift-held", shift_held)):
+                           ("opened-by-hand", opened_by_hand), ("shift-held", shift_held),
+                           ("offer-opened", offer_opened), ("offer-refused", offer_refused)):
         person = Person()
         try:
             scenario(person)

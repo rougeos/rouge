@@ -1,4 +1,5 @@
 // macOS: node web/dev/test-page-preview.mjs
+// Add --slow-start to test startup beyond the old 45-second deadline.
 // A temporary board, external project and hidden Electron window. No owner input or network.
 import assert from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
@@ -32,7 +33,7 @@ const status = () => JSON.parse(readFileSync(join(dir, "status.json"), "utf8"));
 const close = () => execFileSync(launcher, [...args, "--close"], { stdio: "pipe", timeout: 10000 });
 function open(holdMs = 0, script = launcher) {
   execFileSync(script, [...args, "--headless-smoke", "--headless-hold-ms", String(holdMs)], {
-    stdio: "pipe", timeout: 70000,
+    stdio: "pipe", timeout: 200000,
   });
   const record = status();
   assert.equal(record.state, "open");
@@ -78,18 +79,29 @@ updated: 2026-12-28T12:00Z
 `);
   // An external Vite stand-in with a worker that ignores SIGTERM. Verify that
   // the supervisor reaps the whole group even after the direct child exits.
-  writeFileSync(join(project, "node_modules", ".bin", "vite"), `#!/usr/bin/env node
+  const vite = join(project, "node_modules", ".bin", "vite");
+  writeFileSync(vite, `#!/usr/bin/env node
 const args = process.argv.slice(2);
 const port = Number(args[4]);
 require("node:assert/strict").deepEqual(args, ["dev","--host","127.0.0.1","--port", String(port),"--strictPort"]);
 const worker = require("node:child_process").spawn(process.execPath, ["-e",
   'process.on("SIGTERM", () => {}); process.send("started"); setInterval(() => {}, 1000)'],
   { stdio: ["ignore","ignore","ignore","ipc"] });
-worker.once("message", () => require("node:http").createServer((req, res) => {
+const slow = require("node:fs").existsSync("slow");
+let first = true;
+worker.once("message", () => setTimeout(() => require("node:http").createServer((req, res) => {
+  if (slow && first) {
+    first = false;
+    setTimeout(() => {
+      if (!res.destroyed) require("node:fs").writeFileSync("completed", "yes");
+      res.end("Ready");
+    }, 3000);
+    return;
+  }
   require("node:fs").writeFileSync("route", req.url);
   res.setHeader("Content-Type", "text/html");
   res.end("<title>Page test</title><link rel=icon href=data:,>");
-}).listen(port, "127.0.0.1"));
+}).listen(port, "127.0.0.1"), slow ? 44000 : 0));
 `, { mode: 0o755 });
 
   assert.throws(readTarget, /No local preview/);
@@ -145,7 +157,14 @@ app.whenReady().then(() => {
 
   writeTarget({ url, devServer: { cwd: project } });
   assert.equal(readTarget().url, undefined);
+  const slow = process.argv.includes("--slow-start");
+  if (slow) writeFileSync(join(project, "slow"), "");
   const first = open();
+  if (slow) {
+    assert(existsSync(join(project, "completed")), "The first slow request was cancelled");
+    rmSync(join(project, "slow"));
+    console.log("Passed 44-second startup and 3-second first render.");
+  }
   assert.equal(first.branch, "@page");
   assert.equal(first.route, "/");
   assert.equal(first.pageKey, readTarget().pageKey);
@@ -169,6 +188,12 @@ app.whenReady().then(() => {
   await waitClosed(killed);
   assert.equal(status().state, "closed");
   console.log("Passed native window close and SIGKILL cleanup, including the worker.");
+
+  writeFileSync(vite, "#!/usr/bin/env node\nprocess.exit(1);\n");
+  const crashed = spawnSync(launcher, [...args, "--headless-smoke"], { timeout: 15000 });
+  assert.equal(crashed.status, 1, crashed.stderr.toString());
+  assert.equal(status().state, "failed");
+  console.log("Passed early Vite exit without waiting for the startup timeout.");
 } finally {
   if (existsSync(join(dir, "status.json"))) close();
   for (const path of [root, dir, userdata]) rmSync(path, { recursive: true, force: true });
