@@ -22,6 +22,7 @@ interface DialogTableProps {
   readonly contentKey?: string;
   readonly rows: readonly FolderEntry[];
   readonly selected: readonly string[];
+  readonly previewName?: string;
   readonly direction: TableSort["direction"];
   readonly emptyText: Text;
   readonly allowsSeveral: boolean;
@@ -33,6 +34,7 @@ interface DialogTableProps {
   readonly onSelect: (keys: readonly string[]) => void;
   readonly onSelectAll: () => void;
   readonly onOrder: (direction: TableSort["direction"]) => void;
+  readonly onStepPreview: (by: -1 | 1) => void;
   readonly onOpen: (keys: readonly string[]) => void;
 }
 
@@ -42,8 +44,8 @@ interface DialogTableProps {
 
 export const DialogTable: FC<DialogTableProps> = props => {
   const {
-    title, contentKey, rows, selected, direction, emptyText, allowsSeveral, canOpen, testID,
-    isDisabled, picture, onRowsInView, onSelect, onSelectAll, onOrder, onOpen,
+    title, contentKey, rows, selected, previewName, direction, emptyText, allowsSeveral, canOpen, testID,
+    isDisabled, picture, onRowsInView, onSelect, onSelectAll, onOrder, onStepPreview, onOpen,
   } = props;
   const columns = useMemo(() => [
     { ...FILE_COLUMNS[0], picture }, { ...FILE_COLUMNS[3], width: 160 },
@@ -65,12 +67,20 @@ export const DialogTable: FC<DialogTableProps> = props => {
       emptyText={emptyText}
       shouldBounce
       shouldAutoFocus
-      reveal={selected.length === 1 ? selected[0] : undefined}
+      reveal={selected.length === 1 ? selected[0] : previewName}
       contentKey={contentKey}
       testID={testID}
       onRowsInView={onRowsInView}
       onSelectionChange={onSelect}
       onSort={next => onOrder(next.direction)}
+      onKeyDown={event => {
+        // Plain arrows compare the selected files without dropping the set.
+        if (previewName && !event.shift && !event.cmd && !event.ctrl && !event.alt
+          && (event.key === "ArrowUp" || event.key === "ArrowDown")) {
+          onStepPreview(event.key === "ArrowUp" ? -1 : 1);
+          return true;
+        }
+      }}
       onOpen={onOpen}
     />
   );
