@@ -790,11 +790,18 @@ def greeter(hc, renderer, target, rt, say):
         ok = until(lambda t: (t.get("chosen"), t.get("field")) == (ann, True)) and hc.wait_for(is_its, 2, 0.02)
         say(ok and hc.wait_for(lambda: l.words(n)[-1:] == [("drawn", 2)] and l.keys() == "take", 1, 0.01), f"and once it draws they count: {d.told()}, {l.words(n)}, {l.keys()}")
         for ways in (("sleep",), ("away", "front")):
+            n, since = d.told()["n"], time.monotonic()
             hc.press(l.ctl, hc.ESCAPE, hc.ESCAPE, hc.ESCAPE)
             is_aside = hc.wait_for(lambda: not is_its(), 2, 0.02)
             for way in ways:
                 hc.told_to(l.ctl, {"cmd": "test_lock", "event": way})
-            say(is_aside and hc.wait_for(is_its, 3, 0.02), f"Escape three times puts it aside, and it has another chance after {ways[0]}, as this screen never opens: {is_aside}, {hc.lock_state(l.ctl).get('program')}")
+            is_old = hc.wait_for(is_its, 0.3, 0.02)
+            is_new = until(lambda t: t["n"] > n) and hc.wait_for(is_its, 2, 0.02)
+            say(is_aside and is_new and not is_old, f"Escape three times puts it aside, and it has another chance after {ways[0]}, as this screen never opens, with a new picture: {is_aside}, {is_old}, {is_new}")
+            hc.press(l.ctl, hc.ESCAPE)
+            took = time.monotonic() - since
+            time.sleep(0.1)
+            say(until(lambda t: is_its(), 1) and took < 1.8, f"and one Escape after {ways[0]} puts nothing aside: {is_its()}, {took:.1f} s after the first")
 
     # A service that comes and goes.
     with screen("wayland-greeter-comes-and-goes") as (a, l):
