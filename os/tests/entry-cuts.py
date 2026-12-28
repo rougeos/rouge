@@ -36,9 +36,6 @@ ru = importlib.util.module_from_spec(importlib.util.spec_from_loader("ru", loade
 sys.path.insert(0, os.path.join(HERE, "..", "files", "update"))
 loader.exec_module(ru)
 
-# The first network block device that nobody uses.
-DEVICE = next(f"/dev/nbd{i}" for i in range(16)
-              if os.path.exists(f"/dev/nbd{i}") and not os.path.exists(f"/sys/block/nbd{i}/pid"))
 SIZE = 40 << 20
 SECTOR = 512
 OLD, NEW = "bootc_rouge-unversioned-1+2-1.conf", "bootc_rouge-unversioned-1.conf"
@@ -81,10 +78,19 @@ class contextlib_suppress:
         return kind in (EOFError, OSError)
 
 
+def free_device():
+    """The first network block device that nobody uses."""
+    for i in range(16):
+        if os.path.exists(f"/dev/nbd{i}") and not os.path.exists(f"/sys/block/nbd{i}/pid"):
+            return f"/dev/nbd{i}"
+    raise SystemExit("no free network block device: modprobe nbd")
+
+
 def disk(image, log):
-    """The device over `image`; returns what detaches it."""
+    """(the device over `image`, what detaches it)."""
     ours, theirs = socket.socketpair()
-    fd = os.open(DEVICE, os.O_RDWR)
+    device = free_device()
+    fd = os.open(device, os.O_RDWR)
     for request, value in ((0xab01, SECTOR), (0xab07, SIZE // SECTOR), (0xab0a, 1 | 4), (0xab00, theirs.fileno())):
         fcntl.ioctl(fd, request, value)
     threads = [threading.Thread(target=serve, args=(ours, image, log), daemon=True),
@@ -100,7 +106,7 @@ def disk(image, log):
         ours.close()
         theirs.close()
 
-    return detach
+    return device, detach
 
 
 def run(*command):
@@ -174,9 +180,9 @@ def trial(step, fillers, work):
     with open(plain, "rb") as f:
         image = bytearray(f.read())
     log = []
-    detach = disk(image, log)
+    device, detach = disk(image, log)
     try:
-        run("mount", "-t", "vfat", DEVICE, point)
+        run("mount", "-t", "vfat", device, point)
         try:
             folder = os.path.join(point, "loader", "entries")
             os.makedirs(folder)
