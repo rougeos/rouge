@@ -5,8 +5,8 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-27
-updated: 2026-12-28T06:15Z
-blocked: Waiting for sidebar review (T2032), mount choice (T2036), access rules (T2034) and chooser review (T659). Installed browsing needs an image with the Files reader from desktop 50.
+updated: 2026-12-28T06:24Z
+blocked: Waiting for the sidebar review (T2032), disk policy and safety signal (T2034, T2036, T2305), chooser handoff (T2035) and an image with desktop 50 or later.
 parent: T117
 ---
 
@@ -200,3 +200,5 @@ Start with a focused design round and the interface with the system. Check the i
 - 2026-12-28T06:06Z blocked: Waiting for sidebar review (T2032), mount choice (T2036), access rules (T2034) and chooser review (T659). Installed browsing needs an image with the Files reader from desktop 50.
 - 2026-12-28T06:15Z The owner wants the drive’s status visible and a named explanation when eject cannot finish (T2036). T2305 will test automatic preparation for removal. Kit proposed that T111 show the blocking apps and handle quit, save and retry in the desktop.
   - Files will ask about the drive by its connection identity and recheck the result before showing safe. Do not infer safety from a quiet device or a copy reaching 100%.
+- 2026-12-28T06:24Z The owner approved the Open and Save layouts in T659. That removes the layout review from the dependencies. The dialog still needs to release the exact volume it holds on cancel, disconnect or completion (T2035).
+- 2026-12-28T06:24Z blocked: Waiting for the sidebar review (T2032), disk policy and safety signal (T2034, T2036, T2305), chooser handoff (T2035) and an image with desktop 50 or later.

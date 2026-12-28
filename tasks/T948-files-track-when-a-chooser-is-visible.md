@@ -5,7 +5,7 @@ status: in-progress
 owner: Files dialogs agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-24T08:19Z
+updated: 2026-12-28T06:25Z
 blocked: Kit T949 and the Files guard are on main. Waiting for T659, the live presenter and the installed portal on both Linux targets.
 parent: T659
 ---
@@ -66,3 +66,4 @@ Follow Kit T935. Only the first presented frame of this dialog starts its 500 ms
 - 2026-12-24T08:19Z T1333 passed 22 activity checks and 14 refused inputs in the real JS handlers with a recording host. Controls caught a reused window key, a missing early-input mark and a press delivered to a sibling.
   - For the native test overlap Save and Open. Hold Return through Save appearing, require a separate Replace and check the remaining Open on refocus. Include immediate Cancel during a delayed check and a deliberate retry.
 - 2026-12-24T08:19Z blocked: Kit T949 and the Files guard are on main. Waiting for T659, the live presenter and the installed portal on both Linux targets.
+- 2026-12-28T06:25Z The T659 layout was approved at 06:08 UTC. When the caller suggests a nested location, check every component of the destination before Save and again in Replace. Select by identity even when display names match. Confirm the first-frame guard separately on each window.

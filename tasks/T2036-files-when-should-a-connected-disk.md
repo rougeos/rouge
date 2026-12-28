@@ -5,7 +5,7 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-27
-updated: 2026-12-28T06:17Z
+updated: 2026-12-28T06:24Z
 blocked: Waiting for T2305 to measure whether an idle drive can safely be unplugged without Eject. Bring the tradeoff back with those results and the T2032 review.
 parent: T2031
 ---
@@ -76,3 +76,5 @@ Lean: 3
   - My recommendation is to show the drive at once, open it on first use and let the system make an idle drive safe if it can prove it. Keep Eject available. OS is measuring the time and cost in T2305.
   - Kit outlined the system dialog for T111. Show the app, ask it to quit normally, or cancel. Stop if the person cancels a save. T2032 illustrates the interaction. Force Quit and the choice after sleep remain open.
 - 2026-12-28T06:17Z blocked: Waiting for T2305 to measure whether an idle drive can safely be unplugged without Eject. Bring the tradeoff back with those results and the T2032 review.
+- 2026-12-28T06:24Z T2305 reported the first unused-drive trial. After a minute with none of its eight partitions opened, the virtual disk matched its original bytes. In 30 pairs of simultaneous opens, the service recorded in-use before all 60 opens.
+  - Still to check are the delay visible in Files before an open, a failed eject and idle removal after actual writes. The installed service has no safe status for an unused drive yet.
