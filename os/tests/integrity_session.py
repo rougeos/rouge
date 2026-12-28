@@ -1493,7 +1493,7 @@ except (ValueError, KeyError, TypeError):
 
         # T2292: os/tests/helper-last-guest.sh, with the Flatpak app installed above.
         push_file(v, os.path.join(os.path.dirname(os.path.abspath(__file__)), "helper-last-guest.sh"), "/run/g3/helper-last-guest.sh")
-        rc, out = rcrun(f"{mgr} timeout 90 bash /run/g3/helper-last-guest.sh com.rougeos.test.Wayland", timeout=120, lines=16)
+        rc, out = rcrun(f"{mgr} timeout 90 bash /run/g3/helper-last-guest.sh org.rouge.Test.Wayland", timeout=120, lines=16)
         f = dict(re.findall(r"^(\w+)=(.*)$", out, re.M))
         checks["a Flatpak app's bus answers while it ends at the stop of its scope (T2292)"] = (
             f.get("stop_start") == "answered" and "xdg-dbus-proxy" in f.get("stop_programs", "").split() and f.get("stop_end") == "answered")
