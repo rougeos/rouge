@@ -562,13 +562,13 @@ impl Comp {
     /// area if it was whole there before: one that the person pushed half off
     /// stays half off. Not for a size that was asked of it, nor while the
     /// person holds it in a move or a resize.
-    pub fn dialog_sized(&mut self, w: &Window) {
+    pub fn dialog_sized(&mut self, w: &Window, was_asked: bool) {
         let now = crate::shape::geometry(w).size;
         let normal = mode_of(w) == Mode::Normal;
         let Some(before) = data(w).and_then(|d| d.borrow().over.as_ref().map(|o| o.drawn.replace(Some((now, normal))))) else { return };
         let Some((old, true)) = before else { return };
         let Some(toplevel) = w.toplevel() else { return };
-        if !normal || old == now || toplevel.with_pending_state(|s| s.size) == Some(now) || data(w).is_some_and(|d| d.borrow().asked().is_some()) {
+        if !normal || old == now || was_asked || toplevel.with_pending_state(|s| s.size) == Some(now) {
             return;
         }
         let is_moved = |p: &PointerHandle<Comp>| {

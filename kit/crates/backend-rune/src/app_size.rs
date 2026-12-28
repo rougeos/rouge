@@ -86,6 +86,7 @@ pub(crate) fn seen(slot: Slot, cx: &Cx<Host>) {
     if let Some((size, room)) = due
         && let Some(app) = crate::windows::of_slot(slot)
     {
-        app.resize_instant(held(slot, size, room));
+        let to = held(slot, size, room);
+        app.update(move |_, tx| tx.resize_window_instant(to));
     }
 }

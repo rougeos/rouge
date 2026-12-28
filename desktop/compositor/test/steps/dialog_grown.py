@@ -40,7 +40,8 @@ def step(hc, renderer, target, work):
             """The window moved by the person, so that its top left is at `to`."""
             x, y, _, _ = frame(of)
             keys("press")
-            ask(cmd="test_drag", x=x + 20, y=y + 20, to_x=to[0] + 20, to_y=to[1] + 20)
+            # Held far enough in that the pointer stays on the screen.
+            ask(cmd="test_drag", x=x + 150, y=y + 20, to_x=to[0] + 150, to_y=to[1] + 20)
             keys("release")
 
         a("toplevel 600 400 3355aa")
