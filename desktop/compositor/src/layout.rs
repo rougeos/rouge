@@ -20,7 +20,8 @@
 //! Every program is given the keymap, and those that are not ours look in its
 //! groups for the letter of a shortcut: with the Russian one alone Control-C
 //! copies nothing. The American one is first since a terminal, foot, looks there
-//! alone.
+//! alone. A key that the person's layout leaves empty types what the American one
+//! has there.
 //!
 //! - **The person's file** is on a memory disk. It is read where the loop runs, at
 //!   the start before any key is taken, and again at each change in its folder.
@@ -464,7 +465,14 @@ pub fn keymap_of(layouts: &str, variants: &str) -> Result<Keymap, &'static str> 
     // "": the model and the rules of the environment, or the library's; no options of ours.
     let compile = |layout: &str, variant: &str| xkb::Keymap::new_from_names(&context, "", "", layout, variant, None, xkb::KEYMAP_COMPILE_NO_FLAGS).ok_or(UNKNOWN);
     let alone = compile(layout, variant)?;
-    let (keymap, group) = if has_latin_letters(&alone) { (alone, 0) } else { (compile(&format!("us,{layout}"), &format!(",{variant}"))?, 1) };
+    let (keymap, group) = if has_latin_letters(&alone) {
+        (alone, 0)
+    } else {
+        // (The data has Y and Z where the first layout has them. So Germany's Russian one comes after
+        // Germany's American one: after the other, two of its letters change places.)
+        let (american, its) = if layout == "de" { ("de", "us") } else { ("us", "") };
+        (compile(&format!("{american},{layout}"), &format!("{its},{variant}"))?, 1)
+    };
     let names = Names { layout: layout.into(), variant: variant.into() };
     Ok(Keymap { names, name: keymap.layout_get_name(group).into(), text: keymap.get_as_string(xkb::KEYMAP_FORMAT_TEXT_V1), group })
 }
@@ -637,7 +645,8 @@ mod tests {
     }
 
     /// What each layout types, with Shift and AltGr too, is the same after the
-    /// American one as alone; and only one without Latin letters comes after it.
+    /// American one as alone, but for the keys that it leaves empty; and only one
+    /// without Latin letters comes after it.
     #[test]
     fn a_layout_types_the_same_after_the_american_one() {
         let context = xkb::Context::new(xkb::CONTEXT_NO_FLAGS);
@@ -662,7 +671,10 @@ mod tests {
                 continue;
             }
             let alone = alone(&layout, &variant);
-            if types(&keymap, 1) != types(&alone, 0) || keymap.layout_get_name(1) != alone.layout_get_name(0) || keymap.layout_get_name(0) != "English (US)" {
+            let is_same = types(&alone, 0).iter().zip(types(&keymap, 1)).all(|(alone, after)| alone.is_empty() || *alone == after);
+            let mut american = AMERICAN.iter().flat_map(|(first, row)| (*first..).zip(row.chars()));
+            let is_american = american.all(|(code, letter)| typed_letter(&keymap, 0, code.into()) == Some(letter));
+            if !is_same || !is_american || keymap.layout_get_name(1) != alone.layout_get_name(0) {
                 wrong.push(format!("{layout}({variant})"));
             }
             second.push(format!("{layout}({variant})"));

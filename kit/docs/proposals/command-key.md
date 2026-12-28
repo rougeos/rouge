@@ -181,11 +181,15 @@ set by our probe. American layout; "all three" is copy, cut and paste.
   letter in Konsole, also when Control itself was pressed. Chromium copied. Our own apps go by the
   key's place (T1797).
   - Those programs read the keyboard's layout themselves, so the keymap that they get has the American
-    layout too (T2376; `src/layout.rs`), for each layout without Latin letters. With it all of the table's
-    programs do with a Russian layout what they do with the American one, and what is typed is Russian.
+    layout too (T2376; `src/layout.rs`), for each layout without Latin letters. With it copy, cut, paste
+    and select all work with a Russian layout in GTK 3, GTK 4, Qt 6, Firefox, Chromium and Kate, and copy
+    and paste in foot and Konsole, with Control and with Command; what is typed is Russian. So they do in
+    GTK 3, Qt 6 and Firefox as X11 programs, with Control. foot, GTK 4, Qt 6 and Firefox were tried with
+    Greek and Hebrew too. In Xfce's terminal paste works; its copy was not judged, as the trial picked
+    an empty text there, with the American layout too.
   - The American one is the first of the two. With the person's first, foot found no shortcut: its
     Control-Shift-C interrupted the program that ran.
-- **Not tried:** VS Code; a real keyboard.
+- **Not tried:** VS Code; X11 programs with Command; Electron with a Russian layout; a real keyboard.
 
 ### What the app sees of the keys held
 

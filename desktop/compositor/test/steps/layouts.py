@@ -148,8 +148,9 @@ def step(hc, renderer, target, work):
             file_says({"layout": "ru"})
             becomes(0, US, RUSSIAN)
             control_space()
+            # (A window without the keyboard is told the group as it gets it.)
             typed, two = types("aq"), [app("groups") for app in (c.win, other)]
-            say(typed == "фй" and two == ["groups English (US)|Russian on 1"] * 2 and becomes(1, US, RUSSIAN),
+            say(typed == "фй" and two == [f"groups English (US)|Russian on {n}" for n in (1, 0)] and becomes(1, US, RUSSIAN),
                 f"a Russian one of the list comes after the American one in the keymap, and is typed with: {typed}, {two}, {told()}")
             control_space()
             typed, one = types("aq"), c.win("groups")
