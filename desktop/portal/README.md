@@ -8,7 +8,7 @@
 
 **Notifications** are a second program's, `rouge-portal-notices` (T1832), with a unit and a bus name of its own, so that what apps write and how much of it cannot touch the rest: [docs/notifications.md](docs/notifications.md). It is not offered to apps yet, and nothing starts it.
 
-**Files on external disks** (T2034): when such a disk is to be taken out, this program has the document portal let go of the files on it that apps were given (`disks.rs`, "An external disk is closing" below). No portal of ours is behind that, and no app sees anything of it.
+**Files on external disks** (T2034, T2325): while an app runs that was given a file on such a drive, this program keeps the volume from being closed for a rest, and at an eject it lets go ("Files on external disks" below). No portal of ours is behind that, and no app sees anything of it.
 
 It is a Cargo workspace of its own, a member of neither `kit/`'s nor the compositor's.
 
@@ -74,7 +74,7 @@ The folder above it, `~/config`, has to be there: it is where the folder's comin
 - `ways.rs`: hands to each module what concerns it, in the bus's order.
 - `dialogs.rs`: the requests' life, in one task. `dialogs/request.rs`: what an app asks, into what Files is told. `dialogs/look.rs`: the last look at the chosen files and folders, and which folders no app is given. `dialogs/entry.rs`: what an app's installed entry says of its right to save. Where an id has an entry in several folders, the image's counts first, then an installed app's, then one of the person's own folder (T2164). The last two run on threads of their own, for a disk may never answer.
 - `awake.rs`: the requests to keep the screen on, in one task. `awake/compositor.rs`: what the compositor is told of them, and the few messages of Wayland that takes.
-- `disks.rs`: follows the file of `rouge-disks`, on a thread of its own, and renews the grants for the files of a volume that is closing, in one task.
+- `disks.rs`: follows the file of `rouge-disks`, on a thread of its own; holds volumes for apps and renews the grants at an eject, in one task. `disks/holds.rs`: what is held, for whom. `disks/running.rs`: which apps run.
 - `settings.rs`: the settings interface, and its signals. What readers are given is the state whose signals have begun, never a newer one of the file: so an app is told of every change to what it has read.
 
 **An answer waits for nothing.** The front end calls this program and waits: once as it starts itself, and once for each read by an app. GTK 4 then waits for the front end with no limit of time. So whatever holds up an answer here holds up the start of apps. The one wait is at the program's own start: half a second at most, for the first read of the file.
@@ -91,13 +91,32 @@ The folder above it, `~/config`, has to be there: it is where the folder's comin
 - What asks another program or a person has, from its first version, a limit on the requests under way and a time after which the caller gets an error. That is what the owner's choice in T692 rests on: a stalled Files ends in an error for the app, never in a wait.
 - What a caller sends is bounded as it is read. Its words go neither into the replies of our methods nor into the log. (The bus library answers a question about a property that is not there by itself, and names the property.)
 
-## An external disk is closing
+## Files on external disks
 
-The document portal keeps hold of a file that an app has looked at, after the app has let go. On an external disk that would make every eject end `busy`, with nobody to name. It lets go when the app's grant for that file is given again.
+The disk service (`rouge-disks`) closes a volume that nobody uses, so that the drive can be pulled out (T2305). An app in a sandbox that has read a file and saves it a minute later has nothing open, and the document portal keeps its own hold only while the kernel remembers the file. So this program holds (T2325), in `disks.rs` and `disks/`.
 
-- What is closing is in `/run/rouge/disks/<user ID>/state.json` (the service `rouge-disks`; [one line for each case](../../os/services/disks/examples.jsonl)). Each eject is acted on once, by its number.
+**The hold** is one handle on the root of a volume (`O_PATH`: nothing is asked of the drive), however many files and apps. The kernel does not unmount what a handle is on (tried: `kit/tests/ci/disks-hold.sh`). It is there while an app runs that was given a file of the volume, or a folder on it, whether or not the app still shows it.
+
+**When it is taken:**
+
+- At once, for what our own file dialog gives.
+- At each change of the volume in the disks' file, for each running app: the document portal is asked what that app was given (`List`). A volume that was just opened and one that is about to be closed for a rest (`soon`) are such changes. Nothing has to be remembered, so a new start of this program loses nothing.
+
+**`soon` is the net under the first and not the way, but some grants only the net catches**, so it must stay: a file that was dragged to an app, one that an app was asked to open ("open with", a file forwarded at its start), and, until our dialogs are offered, everything that another desktop's dialog gives. The portal has about a second then.
+
+**Nothing rests without this program's word** (`MayRest` on the disk service's socket). It is said for a `soon`, with the number of the file that says it, after the document portal has answered anew and while nothing is held on the volume; and once more when the last hold on a volume ends, so that the service tries again soon. So a volume with only a grant the net catches stays open when this program is not running, is stuck or late, or cannot tell which apps run or what they were given.
+
+It does not cover an app of ours that shows a document and holds no handle on it (T2325): the service's rest stays off until that is answered.
+
+**Which apps run** (`disks/running.rs`): those with processes in a scope `app-flatpak-ID-N.scope` under the person's `app.slice`, window or not, and those that Flatpak lists in `$XDG_RUNTIME_DIR/.flatpak` with a process that has not ended. The end of either is told by the kernel; nothing is polled.
+
+**For the desktop**, which finds this program as the user of the drive: `$XDG_RUNTIME_DIR/rouge-portal/holds.json`, only the person's to read and out of a sandbox's reach, replaced whole: `{"version":1,"written":N,"holds":[{"volume":"...","apps":["..."]}]}`. `written` is the number of the disks' file that was read last.
+
+**At an eject** (`closing`) the hold is let go first. When the eject is refused or given up, the volume is held again. Then, as before (T2034):
+
+- The document portal keeps hold of a file that an app has looked at, after the app has let go. It lets go when the app's grant for that file is given again.
 - For each file of a volume that is `closing`, each app's grant is given again with an empty list of rights. The portal adds what it is given to what is there, so no app gains or loses a right, and one that was taken back meanwhile stays so.
-- The document portal is not started for this. All files of a disk have five seconds together. What fails is said in the log, with no name of a file or an app.
+- The document portal is not started for any of this. All files of a disk have five seconds together for the renewing, and the question of who was given what has one. What fails is said in the log, with no name of a file or an app.
 - An app that has a file open keeps the disk busy all the same, and is meant to.
 - The file is watched before the program answers anybody. On a computer without `rouge-disks` nothing is followed, and there is no thread for it.
 

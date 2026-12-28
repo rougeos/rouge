@@ -124,7 +124,7 @@ The owner chose this over the macOS FileVault shape. In that shape, one data vol
 
 ### 3.1 What it holds
 
-Decided: the hostname (D33), the computer's language, keyboard and time zone (D421), every Wi-Fi network any user saves and every Bluetooth device any user pairs (D35). There is no share switch: saving a network or pairing a device puts it in shared config. It is listed in Settings under "This device", visible to every user, never with its secrets shown, and wiped by a factory reset (D30).
+Decided: the hostname (D33), the computer's language, keyboard and time zone (D421), every Wi-Fi network any user saves and every Bluetooth device any user pairs (D35). There is no share switch: saving a network or pairing a device puts it in shared config. It is listed in Settings under "This device", visible to every user, never with its secrets shown, and wiped by a factory reset (D30). Whoever saved a network or paired a device may forget it, an administrator any, and everybody else with an administrator's password (D465). Only the person at the screen changes networks (D462). Whether Wi-Fi is on is not shared: it is remembered for each account (D462).
 
 ### 3.2 What sharing everything costs (Q6, later)
 
@@ -144,7 +144,7 @@ What sharing removes: a Bluetooth keyboard works at the sign-in screen; a networ
   - A person's own language and keyboard win once that person is chosen on the sign-in screen. There is one time zone, the computer's: a person has none of their own (D421).
   - First-boot setup proposes a name and the user may change it. Who may change it later: administrators only (D112). Who may change the other three later is not decided (D421); today systemd's services ask for an administrator.
 - **VPNs are sandboxed apps** (D412): the system has none of its own, so nothing of a VPN is kept here or added to NetworkManager. The app keeps its settings in its own folder, and the interface through which it gets its tunnel is open (Q401).
-- **Wired 802.1X stays per user** (D35). At sign-in the session service adds it to NetworkManager in memory only (`AddConnection2` with `IN_MEMORY`; [NM Settings API](https://networkmanager.dev/docs/api/latest/gdbus-org.freedesktop.NetworkManager.Settings.html)), with `connection.permissions = user:alice` and secrets from Alice's keyring. NetworkManager disconnects such a connection when its user signs out: "the moment the user logs out, the connection becomes invisible and disconnects" (`nm-manager.c`, read 2026-12-10).
+- **A cable with a login (802.1X) is not offered yet.** D35 has it for each person. From the first stage of our own manager, cables are systemd-networkd's; whether such a login is the computer's or the person's is open ([spec 42](42-networks.md), section 9).
 
 ### 3.4 Layout and writers
 

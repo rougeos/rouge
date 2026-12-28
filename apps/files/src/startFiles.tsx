@@ -179,6 +179,10 @@ export async function startFiles(
     };
     const source = {
       get opening() { return pending?.opening; },
+      edits: process.platform === "linux" ? {
+        prepareCreateFolder: cache.prepareCreateFolder.bind(cache),
+        prepareRename: cache.prepareRename.bind(cache),
+      } : undefined,
       get: cache.get.bind(cache),
       preload: cache.preload.bind(cache),
       readThumbnail: cache.readThumbnail.bind(cache),

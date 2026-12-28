@@ -1021,6 +1021,8 @@ pub fn view(h: &Host, cx: &mut Cx<Host>) -> El {
     let (width, height) = cx.window_size();
     if !crate::shell::active() {
         crate::resized::seen(h.slot, cx, (width, height));
+        crate::app_size::seen(h.slot, cx);
+        crate::min_size::seen(h.slot, (width, height));
     }
     let mut env = Env {
         dark: h.program.dark_override.get().unwrap_or_else(|| cx.system_dark()),

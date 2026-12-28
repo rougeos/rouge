@@ -433,8 +433,9 @@ enum Request {
     /// Test only, headless: each pass takes `ms` longer from now on, or, `once`, the next alone
     /// (pace.rs, T1390). Of one screen where `output` names it.
     TestDrawTime { ms: u64, once: Option<bool>, output: Option<String> },
-    /// Test only, headless: the next `n` passes fail (T2204: a locked frame that is not shown).
-    TestFailRenders { n: u32 },
+    /// Test only, headless: the next `n` passes fail (T2204: a locked frame that is not shown),
+    /// of one screen where it is named (T2313).
+    TestFailRenders { n: u32, output: Option<String> },
     /// Another headless screen, right of the last (screens.rs): its size in pixels, its rate
     /// (60 Hz) and its scale (1).
     TestScreenAdd { width: u32, height: u32, refresh: Option<u32>, scale: Option<f64> },
@@ -1501,10 +1502,13 @@ fn handle_request(state: &mut Comp, req: Request) -> (Value, Option<Vec<u8>>) {
             }
             Err(e) => json!({"ok": false, "error": e}),
         },
-        Request::TestFailRenders { n } => {
-            state.backend.set_fail_renders(n);
-            json!({"ok": true})
-        }
+        Request::TestFailRenders { n, output } => match output.map(|name| named_screen(state, Some(&name))).transpose() {
+            Ok(screen) => {
+                state.backend.set_fail_renders(screen, n);
+                json!({"ok": true})
+            }
+            Err(e) => json!({"ok": false, "error": e}),
+        },
         Request::TestMaxTexture { size } => {
             // Taken at the next frame, which this does not ask for.
             state.max_texture = size.clamp(1, crate::scale::SHRINK_MAX_SIDE as i32);

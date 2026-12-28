@@ -5,7 +5,7 @@ status: in-progress
 owner: t2224-client
 area: kit
 created: 2026-12-27
-updated: 2026-12-28T06:23Z
+updated: 2026-12-28T08:29Z
 blocked: waiting for the owner's answer
 waiting: the owner
 parent: T193
@@ -97,3 +97,6 @@ Lean: 1
 - 2026-12-28T06:13Z preview: canvas kit/t2224-menu: Desktop/Bluetooth/Devices connected; Desktop/Bluetooth/Nothing connected; Desktop/Bluetooth/Connecting; Desktop/Bluetooth/Couldn't connect; Desktop/Bluetooth/A press that was refused; Desktop/Bluetooth/A long name; Desktop/Bluetooth/No paired devices; Desktop/Bluetooth/Off; Desktop/Bluetooth/Off by a switch; Desktop/Bluetooth/On for the keyboard; Desktop/Bluetooth/Switching off the only keyboard; Desktop/Bluetooth/Disconnecting the only keyboard; Desktop/Bluetooth/Switching off two keyboards; Desktop/Bluetooth/Switching off, another keyboard stays; Desktop/Bluetooth/Status not known, no item; Desktop/Bluetooth/No adapter, nothing
 - 2026-12-28T06:13Z t2224-client: iteration 1 of the menu is posted for the owner (kit/t2224-menu 17c51abd5), with the two questions. Waiting on the thread; no checks before the owner's word on the look.
 - 2026-12-28T06:23Z asked: Bluetooth's menu is drawn like the network menu you approved, for the bar and for the Control Center. Two small questions come with it. Open Preview shows it with devices connected, connecting, refused, off, and when you are about to switch off the only keyboard: then it says "Your keyboard will stop working." and asks once more. The icon in the bar shows on or off, and has no sign for "connected". (1) Where do you add a new device? - In a small window that opens from "Add Device…" in this menu (my pick). Then Bluetooth is complete before Settings exists. - Only in Settings, later. Until then no new device can be added on the desktop. (2) A paired device belongs to the whole computer. May somebody who is not an administrator forget a device that others use too? - Yes, and it says so first: "Others who use this computer will lose it too." (my pick) - No, only an administrator may. (1: Ship it, both as you picked; 2: Ship it, but only an administrator may forget a device; 3: Ship it, but adding a device waits for Settings; 4: Not yet, see my note)
+- 2026-12-28T08:29Z Our client was tried against the base's real Bluetooth service, in a virtual machine with made-up controllers: 0 failures, also with pairing (the base's coordinator, 2026-12-28).
+  - One try of the pairing found no device and passed with fresh controllers; why is not proven.
+  - The service comes with the eighteenth image. The menu waits for the owner's answer.

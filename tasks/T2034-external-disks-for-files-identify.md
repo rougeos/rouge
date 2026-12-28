@@ -5,9 +5,8 @@ status: done
 owner: t2034-external-disks
 area: os
 created: 2026-12-27
-updated: 2026-12-28T08:28Z
+updated: 2026-12-28T09:04Z
 parent: T2031
-priority: high
 ---
 
 ## Goal
@@ -324,6 +323,7 @@ Lean: 1
 - 2026-12-28T08:27Z answered: option 1 (All four as recommended: two people can use a disk together); That works for now. But for the whole "only available after click", we'll have to see how that feels in practice. Agents might want access without needing the user to click first. We also need to decide how an app requests access to an external drive.
 - 2026-12-28T08:28Z The owner's rules are recorded as D456. Two people at one disk is built with T2305. How an app asks for a drive, and an agent without a click, is T2332. The service itself is on main.
 - 2026-12-28T08:28Z done
+- 2026-12-28T09:04Z priority: cleared
 
 ## Result
 
