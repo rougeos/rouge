@@ -131,9 +131,11 @@ How each is applied:
   (`XDG_CONFIG_HOME`, ...) of whoever runs `flatpak`.
 - `filesystem`, never given: `xdg-run/app` and every folder under it. Each
   app has a folder there that only its own copies share, and a copy knows
-  another by it (T661), so no app gets another's. A line that names one is
-  refused in a ceiling and in a grant file ("leads to the folders other
-  apps keep under xdg-run/app"), and so are the paths that lead there:
+  another by it (T661), so no app gets another's. Nor are the two that
+  Flatpak keeps beside it: `xdg-run/.flatpak`, its record of what runs, and
+  `xdg-run/.dbus-proxy`, its bus proxies' sockets. A line that names one is
+  refused in a ceiling and in a grant file ("leads to a folder of xdg-run
+  that no app is given"), and so are the paths that lead there:
   `xdg-run` alone, `/run`, `/run/user` and `/var/run` with all below them.
   `OPEN-ANY` does not give them either. A single folder or socket of
   `xdg-run` (`xdg-run/pipewire-0`) and a service's folder
@@ -162,12 +164,18 @@ How each is applied:
   is above or under, a name some other program answers on this OS: the
   portals (`org.freedesktop.portal.`, `org.freedesktop.impl.portal.`),
   `org.freedesktop.Flatpak`, `org.freedesktop.DBus`,
-  `org.freedesktop.systemd1`, `org.freedesktop.login1`, `org.a11y.`, and
-  every name the ceiling lists as `see`, `talk`, `portal` or
-  `portal-service`. Such an app does not own its id unless an `own` line
-  of the ceiling or of its grant file covers it; it keeps its own MPRIS
-  name. None of the 4,224 apps of Flathub's metadata read for the audit
-  has such an id.
+  `org.freedesktop.systemd1`, `org.freedesktop.login1`, `org.a11y.`,
+  three of the sound system's (`org.pulseaudio.Server`,
+  `org.pipewire.Telephony`, `org.freedesktop.ReserveDevice1.`), two that
+  the desktop will answer (`org.freedesktop.secrets`, the password store,
+  and `org.freedesktop.Notifications`), every name the ceiling lists as
+  `see`, `talk`, `portal` or `portal-service`.
+  Such an app owns neither its id nor `org.mpris.MediaPlayer2.<id>`
+  unless an `own` line of the ceiling or of its grant file covers it. None
+  of the 4,224 apps of Flathub's metadata read for the audit has such an id.
+  - An app whose grant file cannot be read owns neither of the two until
+    the file is repaired, and with a ceiling that is missing or cannot be
+    read no app does: which names they protect is not known then.
 - Media players ([D408](../../decisions/D408-player-names-an-app-declares.md)):
   the line `own org.mpris.MediaPlayer2.*` lets an app own the player
   names its package declares outside its id, as 126 apps on Flathub do:
@@ -464,6 +472,11 @@ downloaded and nothing is written but Flatpak's own cache.
   devices and gets `dri` has `devices=all;` there, and a folder asked for
   writing and given read-only is listed. Environment variables and
   persistent folders are no permissions and are not listed.
+- **The app's own names** are in neither list. An app owns its id, its
+  player's name and the names under them without an entry, and many
+  declare them all the same (Firefox its `org.mozilla.firefox.*`). Only
+  an app whose id is another program's name (above) does not own them:
+  there, what it declares of them is refused.
 - **For an app with no grant**, the answer is what it gets before the
   person has answered anything. It is not the list of what they will be
   asked, nor of what they may give then.

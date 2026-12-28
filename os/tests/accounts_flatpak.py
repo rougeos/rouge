@@ -62,6 +62,13 @@ def judge_would_get(lo):
     def body(text):
         text, _, rc = text.rpartition("@rc=")
         return text if rc.strip() == "0" else None
+
+    def owns(app, entry):
+        """A name the app owns without an entry: its id, its player's name and
+        what is under them. Not where its id is a portal's name."""
+        return (app != portal_id and entry[0] == "Session Bus Policy"
+                and any(entry[1] == n or entry[1].startswith(n + ".") for n in (app, f"org.mpris.MediaPlayer2.{app}")))
+    portal_id = "org.freedesktop.portal.CeilOwn"
     answers = lo.get("answers") or {}
     asked = {a: entries(t) for a, t in (answers.get("asked") or {}).items()}
     states = {s: answers.get(s) or {} for s in ("image", "strict", "granted", "override")}
@@ -74,14 +81,14 @@ def judge_would_get(lo):
                 if b is None or b != f:
                     same.append(f"{s} {app} {o}")
             given = entries(body(got.get("before_permissions", "")) or "")
-            less = {k: v for k, v in asked[app].items() if given.get(k, 0) < v}
+            less = {k: v for k, v in asked[app].items() if given.get(k, 0) < v and not owns(app, k)}
             says = body(got.get("before_refused", ""))
             if says is None or entries(says) != less:
                 refused.append(f"{s} {app}")
 
     def got(state, app, option="permissions"):
         return (states[state].get(app) or {}).get(f"before_{option}", "")
-    every, greedy = "org.rouge.Test.Ceil.Every", "org.rouge.Test.Greedy"
+    every, greedy, gets_all = "org.rouge.Test.Ceil.Every", "org.rouge.Test.Greedy", "org.rouge.Test.Ceil.GetsAll"
     names = {"unknown_app": "org.rouge.Test.Nobody", "unknown_source": "look-nowhere", "source_down": "look-down",
             "cached": "rouge-test"}
     errors = lo.get("errors") or {}
@@ -104,6 +111,12 @@ def judge_would_get(lo):
         "not installed at first": len(asked) == 11 and not set(asked) & set(lo.get("installed_before") or asked),
         "the answer before is the answer after": not same or same,
         "refused is what was asked less what is given": not refused or refused,
+        "an app's own names are not refused": (
+            f"{gets_all}.*=own" in (answers.get("asked") or {}).get(gets_all, "")
+            and all(body(got(s, gets_all, "refused")) == "" for s in states)
+            and all(f"{portal_id}.*=own" in got(s, portal_id, "refused") for s in states)
+            and all(f"\n{every}=own" not in got(s, every, "refused") and f"\n{every}-other=own" in got(s, every, "refused")
+                    and "\norg.rouge.Test.Ceil.*=own" in got(s, every, "refused") for s in states)),
         "a grant and an override are in it": (
             "devices=all" in got("granted", greedy) and "devices=dri;" in got("strict", greedy)
             and "devices=all;" in got("strict", greedy, "refused") and "devices" not in got("granted", greedy, "refused")
@@ -202,7 +215,8 @@ def judge_folders(fo, h):
                  and "lacks=fg-room" in lines("plain_run") and "marked reserved" in lines("plain_state"),
         "persist": "record=hidden" in lines("persist") and {"record=hidden", "persisted=seen"} <= set(lines("persist_dot"))
                    and f"{h}/apps/org.rouge.Test/data/.fg-persist/f" in lines("persist_at")
-                   and "record=seen" not in out("persist") + out("persist_dot"),
+                   and "record=seen" not in out("persist") + out("persist_dot")
+                   and lines("persist_cache") == [f"{h}/apps/org.rouge.Test/data/.ld.so/fg-mine"],
         "renamed": new_run == ["d", "c", "d", f"data={h}/apps/org.rouge.Test.New/data"]
                    and "cache 256" in ren.get("folders", ""),
         "cleaning": kept | tmp_there <= set(lines("after_clean")) and kept | tmp_gone <= set(lines("after_clean_old"))
@@ -929,7 +943,8 @@ def part_fp():
            "what the first left, cache included, and neither app sees the other's folder. A snapshot of apps holds the "
            "record, the data, the configuration and the state, and none of the files in cache, tmp and reserved; a start with the "
            "snapshot in place of apps repairs its placeholders. Plain folders become subvolumes at the next start, and a plain reserved is said to be made anew. "
-           "--persist keeps its folders in data, and --persist=. does not show the record. An app its maker renamed "
+           "--persist keeps its folders in data, --persist=. does not show the record, and --persist=.ld.so does not reach "
+           "Flatpak's cache of the app's libraries. An app its maker renamed "
            "finds its data and cache under the new name, and the old path leads there. tmp keeps young files at the "
            "daily cleaning (whose timer is active), loses them once past the age (the line's own, with a second for "
            "30 days), and is empty after a sign-out and sign-in, hidden files included, while cache and data are kept",
@@ -968,7 +983,8 @@ def part_fp():
     record("F13", "What an app would get here is known before it is installed, with what is refused",
            "for eleven apps that are not installed, flatpak remote-info --show-permissions and --show-refused print, byte "
            "for byte, what flatpak info prints once they are: under the TEST image's ceiling, a strict one, the strict one "
-           "with a grant, and with the person's override. What is refused is what the metadata asks for less what is given. "
+           "with a grant, and with the person's override. What is refused is what the metadata asks for less what is given, "
+           "and less the app's own names, but for an app whose id is a portal's name, which does not own it. "
            "An unknown app, an unknown source, a source that is down and a source not read yet (--cached) are each an "
            "error that names it, with nothing on standard output; an app that is installed is answered. Nothing in the "
            "account is written but the cache. The examples in os/tests/flatpak-would-get are what is printed",

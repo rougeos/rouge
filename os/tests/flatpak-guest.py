@@ -994,17 +994,19 @@ def ceiling(user):
     # nothing, and says so.
     os.chmod(f"{share}/ceiling", 0o664)
     rc, out = as_user(user, f"flatpak run --command=bash {wild} -c \"$(cat {WORK}/ceil.sh)\" ceil bad 2>&1", timeout=120)
-    res["bad_ceiling"] = {"out": out[-600:], "ok": "Nothing is granted to" in out and kv(out).get("net", "").split() == ["lo"]}
+    res["bad_ceiling"] = {"out": out[-600:], "ok": "Nothing is granted to" in out and kv(out).get("net", "").split() == ["lo"]
+                          and "own_app_id" in kv(out) and "(uint32 1,)" not in kv(out)["own_app_id"]}
     os.chmod(f"{share}/ceiling", 0o644)
     sh(f"mkdir -p {CEIL_GRANTS} && chmod 755 {CEIL_GRANTS}")
     with open(f"{CEIL_GRANTS}/{none}", "w") as f:
         f.write("rouge-flatpak-grant 1\ndevice all\n")
     os.chmod(f"{CEIL_GRANTS}/{none}", 0o644)
     rc, out = as_user(user, f"flatpak run --device=all --command=bash {none} -c \"$(cat {WORK}/ceil.sh)\" ceil grant 2>&1", timeout=120)
-    res["grant"] = {"out": out[-600:], "ok": int(kv(out).get("dev_nodes", "0") or 0) > 20}
+    res["grant"] = {"out": out[-600:], "ok": int(kv(out).get("dev_nodes", "0") or 0) > 20 and "(uint32 1,)" in kv(out).get("own_app_id", "")}
     os.chown(f"{CEIL_GRANTS}/{none}", uid, uid)
     rc, out = as_user(user, f"flatpak run --device=all --command=bash {none} -c \"$(cat {WORK}/ceil.sh)\" ceil grant2 2>&1", timeout=120)
-    res["bad_grant"] = {"out": out[-600:], "ok": "Nothing is granted to" in out and int(kv(out).get("dev_nodes", "99") or 99) <= 20}
+    res["bad_grant"] = {"out": out[-600:], "ok": "Nothing is granted to" in out and int(kv(out).get("dev_nodes", "99") or 99) <= 20
+                        and "own_app_id" in kv(out) and "(uint32 1,)" not in kv(out)["own_app_id"]}
 
     # Review 1 of the ceiling (T277): each was seen to fail on the patch
     # before it, and recorded as "before" when it does.
@@ -1081,11 +1083,11 @@ def ceiling(user):
     r2["request_close_session_path"] = {"out": k.get("request_close_session_path", ""),
                                         "before": not any(x in k.get("request_close_session_path", "") for x in refused)}
 
-    # The folders other apps keep under xdg-run/app are given to no app: a
-    # line that names one, or a path that leads there, is refused in the
+    # The folders other apps keep under xdg-run/app, and Flatpak's own two
+    # beside it, are given to no app: a line that names one, or a path that leads there, is refused in the
     # ceiling and in a grant file; and OPEN-ANY does not give them.
     never = ("xdg-run/app", "xdg-run/app/org.rouge.Test", "xdg-run//app/./org.rouge.Test:ro", "xdg-run", f"/run/user/{uid}/app",
-             "/run/user", "/run", "/var/run/user")
+             "/run/user", "/run", "/var/run/user", "xdg-run/.flatpak", "xdg-run/.dbus-proxy:ro", "xdg-run//.flatpak/./1")
     r2["never_dirs"] = {"before": [], "out": []}
     for value in never:
         ceil_file(CEIL_STRICT + f"filesystem {value}\n")
@@ -1101,13 +1103,15 @@ def ceiling(user):
                                        if "Nothing is granted" not in o or "started" not in o]
     r2["never_dirs"]["before"] = r2["never_dirs"]["before"] or False
     ceil_file(CEIL_STRICT + "filesystem OPEN-ANY\n")
-    as_user(user, f"mkdir -p /run/user/{uid}/app/org.rouge.FgOther /run/user/{uid}/fg-plain && "
-                  f"echo x | tee /run/user/{uid}/app/org.rouge.FgOther/x > /run/user/{uid}/fg-plain/x")
+    others = [f"/run/user/{uid}/{d}" for d in ("app/org.rouge.FgOther", ".flatpak/fg-other", ".dbus-proxy/fg-other")]
+    as_user(user, f"mkdir -p {' '.join(others)} /run/user/{uid}/fg-plain && "
+                  f"echo x | tee {' '.join(o + '/x' for o in others)} > /run/user/{uid}/fg-plain/x")
     out = start(none, "--filesystem=xdg-run/app/org.rouge.FgOther --filesystem=xdg-run/app --filesystem=xdg-run/fg-plain "
-                      f"--filesystem=/run/user/{uid}/app/org.rouge.FgOther",
-                "[ -e $XDG_RUNTIME_DIR/app/org.rouge.FgOther/x ] && echo other=seen; [ -e $XDG_RUNTIME_DIR/fg-plain/x ] && echo plain=seen; echo started")
+                      f"--filesystem=/run/user/{uid}/app/org.rouge.FgOther --filesystem=xdg-run/.flatpak --filesystem=xdg-run/.dbus-proxy "
+                      "--filesystem=xdg-run/.flatpak/fg-other --filesystem=xdg-run/.dbus-proxy/fg-other",
+                "for d in app/org.rouge.FgOther .flatpak/fg-other .dbus-proxy/fg-other; do [ -e $XDG_RUNTIME_DIR/$d/x ] && echo other=seen; done; [ -e $XDG_RUNTIME_DIR/fg-plain/x ] && echo plain=seen; echo started")
     r2["never_open_any"] = {"out": out[-400:], "before": "other=seen" in out or "plain=seen" not in out or "started" not in out}
-    as_user(user, f"rm -r /run/user/{uid}/app/org.rouge.FgOther /run/user/{uid}/fg-plain")
+    as_user(user, f"rm -r {' '.join(others)} /run/user/{uid}/fg-plain")
     ceil_file(CEIL_STRICT)
 
     # A second name, under the strict ceiling with the image's own-for lines;
@@ -1739,6 +1743,10 @@ def folders(user, pw):
                                        "'[ -e $HOME/app.toml ] && echo record=seen || echo record=hidden; "
                                        "[ -e $HOME/.fg-persist/f ] && echo persisted=seen'")
     res["persist_at"] = sh(f"ls -d {top}/data/.fg-persist/f {top}/.fg-persist 2>&1")[1]
+
+    # Nor does it reach Flatpak's own cache of the app's libraries, beside data.
+    as_user(user, f"mkdir -p {top}/.ld.so; flatpak run --persist=.ld.so --persist=../.ld.so --command=bash {APP} -c 'echo mine > $HOME/.ld.so/fg-mine'")
+    res["persist_cache"] = sh(f"find {os.path.dirname(top)} -name fg-mine; rm -rf {top}/data/.ld.so")[1]
 
     # An app that its maker renamed: its folder moves to the new name.
     res["renamed"] = renamed(user)
