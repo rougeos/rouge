@@ -8616,7 +8616,11 @@ def pieces_review(renderer, target, work):
     # goes on after it, hold nothing up, and the log takes a part of the lines and says how many it left.
     folder = os.path.join(rt, "talks")
     os.mkdir(folder)
-    for name, says in (("endless", "exec yes more >&2\n"), ("orphan", "yes rest >&2 &\nsleep 0.3\nexit 3\n")):
+    # (A pipe of a megabyte, never empty: a writer that is slower than we read ends each turn itself.)
+    writer = f"""{sys.executable} -Ic 'import fcntl, os
+fcntl.fcntl(2, 1031, 1 << 20)
+while True: os.write(2, b"more\\n" * 200000)'"""
+    for name, says in (("endless", f"exec {writer}\n"), ("orphan", f"{writer} &\nsleep 0.5\nexit 3\n")):
         with open(os.path.join(rt, name + ".sh"), "w") as f:
             f.write(says)
         piece(folder, name, f"command = /bin/sh {os.path.join(rt, name + '.sh')}\n")
@@ -26062,8 +26066,16 @@ def lock_line(renderer, target, work):
     def shown_again(c, d):
         """After `layer-unmap`."""
         aside(c)
-        d.p("layer-map one %d %d 2040a0" % SIZE)
+        d.p("layer-map one %d %d 2040a0 argb" % SIZE)
         must(blue(c), "its picture")
+
+    def while_still(c, ms, does):
+        """What is done while the compositor stands still for so long."""
+        stall = threading.Thread(target=lambda: ask(c.ctl, {"cmd": "test_stall", "ms": ms}, 20))
+        stall.start()
+        time.sleep(0.5)
+        does()
+        stall.join()
 
     def is_mix(p):
         """Whether a point between the window's red and the program's blue is a part of both, over as
@@ -26341,11 +26353,12 @@ def lock_line(renderer, target, work):
         c.type(right[:3])
         told(d, lambda t: t["typed"] == 3, "three dots")
         button(c, "press")
-        os.kill(d.pid, signal.SIGKILL)
+        # (So that its connection has ended, too, by the time we look.)
+        while_still(c, 1000, lambda: os.kill(d.pid, signal.SIGKILL))
         t0 = time.monotonic()
         ok = covered(c, 1)
         took = time.monotonic() - t0
-        say(ok and took < 0.4 and c.seen() == (3, None), f"it dies: the cover {took:.2f} s after, with the three dots: {c.seen()}")
+        say(ok and took < 0.4 and c.seen() == (3, None), f"it dies: the cover {took:.2f} s after we look, with the three dots: {c.seen()}")
         c.type(right[3])
         say(c.shows((4, None)), f"and typing goes on: {c.seen()}")
         d = born()
@@ -26401,11 +26414,7 @@ def lock_line(renderer, target, work):
         # We stand still, and not it.
         press(c.ctl, BACKSPACE)
         must(wait_for(lambda: d.told()["typed"] == 12, 2, 0.01), "a state to answer")
-        stall = threading.Thread(target=lambda: ask(c.ctl, {"cmd": "test_stall", "ms": 5000}, 20))
-        stall.start()
-        time.sleep(1)
-        d.answers()
-        stall.join()
+        while_still(c, 5000, d.answers)
         time.sleep(0.3)
         say(c.program()["runs"] and d.p("pid") == f"pid {d.pid}" and blue(c), f"it answered while we did not look: {c.program()}, {d.p('pid')}")
 
