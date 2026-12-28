@@ -21,6 +21,7 @@
     "opens",
     "opensReadOnly",
     "opensWithin",
+    "questionSurface",
     "readsShellFeed",
     "restoresApps",
     "runsWithoutWindow",

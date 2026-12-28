@@ -1,0 +1,69 @@
+// The controller of the system's question (kit/docs/app-structure.md): one flow for the process
+// (questionFlow.ts), and none at all in an image that asks nothing.
+import { readFileSync } from "node:fs";
+import { useSyncExternalStore } from "react";
+import { controller, log } from "@rouge-kit/react";
+import { sayOfQuestion, watchQuestionFeed } from "@rouge-kit/shell-feed";
+import { permissionQuestions } from "@rouge-kit/system";
+import { isAsking, questionFlow, type QuestionFlow, type QuestionView } from "./questionFlow.ts";
+
+//
+// Types.
+//
+
+export interface QuestionController {
+  readonly view: QuestionView | undefined;
+  readonly drawn: (drawing: number) => void;
+  readonly change: (word: string, isAllowed: boolean) => void;
+  readonly answer: () => void;
+  readonly close: () => void;
+}
+
+//
+// Constants.
+//
+
+/** The image's ceiling; a check names a file of its own. */
+const CEILING = process.env.ROUGE_PERMISSIONS_CEILING ?? "/usr/share/rouge/flatpak/ceiling";
+
+const NOTHING: QuestionFlow = { view: () => undefined, subscribe: () => () => {}, drawn: () => {}, change: () => {}, answer: () => {}, close: () => {} };
+
+//
+// The flow, one for the process.
+//
+
+let flow: QuestionFlow | undefined;
+
+function theFlow(): QuestionFlow {
+  return (flow ??= isAsking(ceiling())
+    ? questionFlow({
+        service: permissionQuestions,
+        watchFeed: watchQuestionFeed,
+        say: sayOfQuestion,
+        after: (ms, then) => {
+          const timer = setTimeout(then, ms);
+          return () => clearTimeout(timer);
+        },
+        log,
+      })
+    : NOTHING);
+}
+
+function ceiling(): string | undefined {
+  try {
+    return readFileSync(CEILING, "utf8");
+  } catch {
+    return undefined;
+  }
+}
+
+//
+// Controller.
+//
+
+export const useQuestion = controller(function useQuestion(): QuestionController {
+  const { view: now, subscribe, drawn, change, answer, close } = theFlow();
+  const view = useSyncExternalStore(subscribe, now);
+
+  return { view, drawn, change, answer, close };
+});

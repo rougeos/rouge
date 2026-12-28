@@ -35,6 +35,7 @@
     "kit/apps/shell-menubar",
     "kit/apps/shell-notices",
     "kit/apps/shell-painter",
+    "kit/apps/shell-questions",
     "kit/apps/tasks",
     "kit/apps/web-demo",
     "kit/apps/website-shots",
