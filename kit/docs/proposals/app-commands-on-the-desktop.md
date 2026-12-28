@@ -226,7 +226,8 @@ side.
    both outside readers. A window has an address only once it has drawn a frame and has menus.
 6. **Launcher:** the front app's commands (the round-2 design). Written, for our own apps: they need the name
    `com.rougeos.Menus` alone, so the registrar's is not taken yet. The menus are read once as the launcher opens. An answer
-   that comes after the first letter counts from the next one, so that no row moves under a hand.
+   that comes after the first letter counts from the next one, so that no row moves under a hand. The list of shortcuts, in
+   the same panel at Command-?: written. It has the shortcuts of the app in front and those of the desktop that it can run.
 7. **Bar:** menus that open and follow changes (D80).
 8. Menus in Files and Preview (apps).
 9. Later: apps that register several windows' menus, X11 windows, GTK menus, `xdg-dbus-annotation`, icons.
