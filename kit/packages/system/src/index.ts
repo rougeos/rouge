@@ -38,7 +38,7 @@ export { takeAppNotices } from "./appNoticesService.ts";
 export type { AppNotice, AppNoticeEntry, AppNoticesTaken, StoredNotices } from "./appNoticesService.ts";
 export { appsService, appsServiceError, installationsOf } from "./appsService.ts";
 export type {
-  AppAbout, AppBranch, AppCatalogue, AppExtra, AppJob, AppJobs, AppPermission, AppPermissions, AppsServiceError, AppSource, CatalogueRefresh, Given, GivenPermission,
+  AppAbout, AppBranch, AppCatalogue, AppExtra, AppJob, AppJobs, AppPermission, AppPermissions, AppReason, AppsServiceError, AppSource, CatalogueRefresh, Given, GivenPermission,
   InstalledAccess, InstalledApp, InstalledApps, OfferedApp, OpenBuild, RefusedPermission,
 } from "./appsService.ts";
 export { accounts, accountsAt } from "./accountsList.ts";

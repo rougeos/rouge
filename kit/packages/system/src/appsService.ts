@@ -207,6 +207,17 @@ export interface AppAbout {
   readonly publisher: string | undefined;
   /** False also when the service cannot tell. */
   readonly isRunning: boolean;
+  /** Empty when its package gives none. A permission that is missing here may still be asked for. */
+  readonly reasons: readonly AppReason[];
+}
+
+/** Why an app wants a permission, in its own words and in the person's language. Nobody has checked
+ *  the text, so never show it as the system's. */
+export interface AppReason {
+  /** The permission, such as `microphone`. */
+  readonly word: string;
+  /** One line. */
+  readonly text: string;
 }
 
 export interface OfferedApp {
@@ -539,7 +550,13 @@ function readAbout(answer: unknown): AppAbout {
     maker: maker === "ours" || maker === "confirmed" ? maker : "not_confirmed",
     publisher: maker === "confirmed" && o.publisher !== undefined ? textOf(o.publisher) : undefined,
     isRunning: truthOf(o.running),
+    reasons: o.reasons === undefined ? [] : listOf(o.reasons, readReason),
   };
+}
+
+function readReason(item: unknown): AppReason {
+  const o = fieldsOf(item);
+  return { word: textOf(o.word), text: textOf(o.text) };
 }
 
 function readPermissions(v: unknown): AppPermissions {
