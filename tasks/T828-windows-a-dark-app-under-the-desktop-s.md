@@ -5,8 +5,7 @@ status: in-progress
 owner: t622-window-edge
 area: kit
 created: 2026-12-23
-updated: 2026-12-27T14:06Z
-waiting: the owner
+updated: 2026-12-28T10:21Z
 preview: canvas kit/t828-dark-bar: Title bar: a dark app under the desktop's own bar (compare)
 ---
 
@@ -64,11 +63,13 @@ Lean: 1
   - That is choice 2 on the page: a bar of 32, with the buttons in the same place as on macOS. Our own windows with a toolbar are 44.
   - I leaned toward 28 only because the desktop's bar has that height today. Since you want it like macOS, I now suggest 32. It takes 4 points of height from those apps compared with today.
   - Your turn: shall I build 32?
+- 2026-12-28T08:56Z owner: Go for 32.
+- 2026-12-28T08:56Z agent, state: building it at 32
 
 ## Done when
 
-- [ ] A preview entry shows a dark app under the desktop's title bar, as today and with a dark bar, and the owner has chosen
-- [ ] The framework says a window is dark or light for windows with the desktop's title bar too
+- [x] A preview entry shows a dark app under the desktop's title bar, as today and with a dark bar, and the owner has chosen
+- [x] The framework says a window is dark or light for windows with the desktop's title bar too
 
 ## Log
 
@@ -153,3 +154,30 @@ Lean: 1
 - 2026-12-27T14:06Z The owner, in the thread, 2026-12-27T14:05Z: "What does macOS do?"
   - Answered from our own measurements (kit/design/tokens.md, macOS 27.0.1): 32 for a title alone, the close button's center 16 from the top and the side; 52 with a toolbar.
   - The suggestion is now 32 instead of 28. The height is still the owner's to choose.
+- 2026-12-28T08:56Z The owner settled the height, in the thread, 2026-12-28T08:56Z: "Go for 32."
+  - So the desktop's bar for other apps' windows is 32 high, with the first button 16 from the top and from the side.
+  - Next, on kit/t828-one-window: main is merged in, the library's window frame gets the short bar as a named variant, and the bar takes its buttons and title from the frame's own parts. Then the emergency bar and the check get the same measures, and T1116's moving picture gets the bar's ground and the line.
+- 2026-12-28T09:08Z Built at 32 (f1e24223d on kit/t828-one-window), with main of the day in. Not compiled or checked on Linux yet: the first job runs.
+  - The bar, its lights and the title's room come from one table, which a plain test holds equal to the window frame's (its short title bar, titleBarSize). So a new look of the buttons changes one number.
+  - Found on the way: the buttons of our own windows were drawn one point to the right of the room their bar leaves for them. They now stand exactly in it.
+  - Seen off screen, light and dark: the library's short bar, and a frame put together from the painter's pieces at the same measures.
+- 2026-12-28T09:19Z First Linux job on the merged code: it compiles, 509 unit tests and clippy pass, the painter's step passes on both renderers. The compositor stopped as soon as a window with a round outline was drawn: the merge held one window's record twice. Fixed (02ce953db). The bar's own steps and 59 others that a bar touches run now, in five jobs.
+- 2026-12-28T09:38Z Built and checked on Linux at 32, on both of the compositor's renderers, in single jobs (the whole workflows have not run).
+  - The bar's own checks, the opening and closing window, dialogs, the switcher, the row of desktops, resizing, scales: 59 of 64 steps pass as they are. Four held places of the old bar and are corrected by the same rules (they run again now). One needs a graphics device, which these machines lack.
+  - The framework's 16 parts that meet the bar pass, 481 checks.
+  - Looked at: a window of ours beside another app's, drawn by the real compositor and painter, light and dark, at 1x and 2x. The two bars have the same material, line, corners, lights and title.
+  - A window that closes keeps its bar as it was, also when the bar had no blur. A new check holds that.
+- 2026-12-28T09:51Z The four corrected steps pass on both renderers, so every step tried in single jobs passes but one.
+  - That one is held_pictures. It needs a graphics device, which these machines lack, so the whole workflow must judge it.
+  - Faults put in on purpose are all caught: the bar's height, the title's gap, the lights' place, the press area, and a closing window's bar in the wrong tone.
+  - Two were not caught at first. The closing window's check read a frame from before the window went, and now waits for a later one. The press area is held by the corner's own check (grip_band).
+  - Today's main is merged in. Types and the 213 plain tests pass on it. The compositor has not been built since that merge.
+  - Looked at: the last pictures of the two windows side by side, on both renderers, at 1x and 2x, light and dark. They are right.
+  - Not run: the whole workflows, and anything on x86_64. Not seen on a real machine.
+- 2026-12-28T09:51Z checked: A preview entry shows a dark app under the desktop's title bar, as today and with a dark bar, and the owner has chosen
+- 2026-12-28T09:51Z checked: The framework says a window is dark or light for windows with the desktop's title bar too
+- 2026-12-28T09:54Z Both whole workflows are started at 013e63ea4, with x86_64, as the coordinator said. Today's main is merged in.
+- 2026-12-28T10:21Z The whole desktop run on 013e63ea4 has ended: run 52270442513, arm64 and x86_64, 8 of 8 parts each, no FAIL line in its log.
+  - The steps this change touches ran on both architectures: bar_grounds, grip_band, scale_after, shape_review, and held_pictures, which the single jobs could not run.
+  - UNJUDGED, one check of the compositor: on arm64 with OpenGL ES a dragged window had 304 ms between two of its pictures, so the check of the processor's speed (T1591) was not judged there. It passed on arm64 with pixman and on x86_64 with both. The file dialogs' framework half is UNJUDGED in this workflow as always; the kit run has it.
+  - The whole kit run 52271240963: every arm64 job passed, macOS included. Its x86_64 jobs are running.

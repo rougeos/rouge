@@ -5,9 +5,8 @@ status: in-progress
 owner: t642-table-pictures
 area: kit
 created: 2026-12-27
-updated: 2026-12-27T01:59Z
-blocked: the owner's word on the look in a form (iteration 1)
-waiting: the owner
+updated: 2026-12-28T10:17Z
+blocked: Handed in at d8ccc2efc; waits for the coordinator to land it.
 parent: T887
 preview: canvas kit/t1900-field-reason: Text input: why a value is refused
 ---
@@ -40,6 +39,10 @@ Press Open Preview, then Add in the last form.
 
 Lean: 1
 
+## Answer
+
+- 2026-12-28T08:59Z wrote: Gave feedback.
+
 ## Thread
 
 - 2026-12-27T01:55Z agent, iteration 1: the red ring and the bubble you settled for a name in a table, now in a form
@@ -47,13 +50,16 @@ Lean: 1
   - to try, in the last form: press Add. The first refused field gets the keyboard and shows why. Tab on, come back, correct it
   - the reason moves nothing, so in a form it covers the next field's label while you are in the field. Only the field with the keyboard shows its reason and a ring; the other refused ones have a red border and a warning sign
   - your turn: the question on this task
+- 2026-12-28T08:59Z owner: - No need to keep a little sign when not focused, just open the tooltip when focused.
+  - Otherwise it's good. Ship it.
+- 2026-12-28T08:59Z agent, state: Working on it: the sign leaves the field, the bubble stays with the keyboard. Then the checks, and it goes in.
 
 ## Done when
 
-- [ ] Every text field of the library with a wrong value has the red border and the red ring, and no other look for it is left
-- [ ] One component of the library draws the reason, for a name in a table, a field and a text area; an app gives the text and nothing else
-- [ ] The owner has seen it in a form with several fields, one of them refused
-- [ ] A screen reader says the reason with the field, and when it comes while the field has the keyboard
+- [x] Every text field of the library with a wrong value has the red border and the red ring, and no other look for it is left
+- [x] One component of the library draws the reason, for a name in a table, a field and a text area; an app gives the text and nothing else
+- [x] The owner has seen it in a form with several fields, one of them refused
+- [x] A screen reader says the reason with the field, and when it comes while the field has the keyboard
 - [ ] The apps' coordinator knows what changes for them, and the places that draw a reason of their own are listed
 
 ## Log
@@ -75,3 +81,29 @@ Lean: 1
   - The trial gh-52040707890 passed on a real form, before that last change: Add gives the keyboard to the first refused field, a second Add with nothing corrected does it again, Tab moves the bubble on and leaves the sign, typing takes the reason away, and Return says the reason again to an assistive client. Its pictures are looked at.
   - After a yes: the checks, the design page, the changes page, the email example, and one call for the first refused field of a form.
 - 2026-12-27T01:59Z The coordinator's word (#12457): no call of the framework's own for the first refused field for now. The app names the field and gives it the keyboard with `native.focusFirst`; the changes page and the form example show it in three lines. A call that finds the field by itself comes when a second app asks for it.
+- 2026-12-28T08:59Z answered: Gave feedback.
+- 2026-12-28T08:59Z started
+- 2026-12-28T08:59Z The owner's word, 2026-12-28T08:59Z: "No need to keep a little sign when not focused, just open the tooltip when focused. Otherwise it's good. Ship it."
+  - So a refused field without the keyboard has its red border and nothing else. The bubble with the reason, and its own sign, open when the field has the keyboard. The design is settled; the checks begin.
+- 2026-12-28T09:10Z On today's main as branch kit/t1900-on-main, 31517be18: the sign is gone from an unfocused field, which keeps its red border alone. `PasswordInput` takes `error` too, and a name in a table has its reason as the field's description.
+  - Written: a check with the session's keyboard and pointer (part `field-reason`), a rule that every field of the library shows a refused value the same way, the design text, the note for the apps, and the form example.
+  - Types and the plain tests pass. Two hosted jobs run: the parts that touch a field, and every picture.
+- 2026-12-28T09:25Z Hosted run gh-52263514128 (arm64, with our compositor built): the locked screen's program, the lock screen, the kept focus, the edit menu and the dismissed popups pass, 216 checks. The new check of the form failed in 10 lines, and each was its own mistake:
+  - it read the red of a field's round corners as something red inside the field;
+  - it clicked a button to have the app take a reason away, and the click took the keyboard from the field.
+  - Both are repaired (aa5fa3b03). The pictures' first run found the two-line reason cut at the entry's edge; its case has moved. Now running: every picture again, and the 16 faults put back one at a time.
+- 2026-12-28T09:28Z Every picture check passes on arm64 (run gh-52264049480), light and dark, at scale 1 and 2. Looked at: the form, the text input's states, the text area, the password input, a name in a table, the example and the locked screen.
+  - An incorrect password on the locked screen now has the red ring too, in the place of the yellow one: it is the same field.
+- 2026-12-28T09:39Z Run gh-52263301608 (arm64): types, 2,860 plain tests and 704 checks of the parts that touch a field pass: the fields and their caret, menus, dialogs, passwords, spelling, assistive technology, a name edited in a table. The reason of a refused name in a table is now read as its field's description too.
+  - The 10 lines that failed are the form's own check as it was before its repair. Two lines need our compositor and were not judged there; they run on x86_64 with it.
+- 2026-12-28T09:50Z Run gh-52266332713 (arm64, d8ccc2efc): the form's check passes, 20 of 20, and the table's, 46 of 46. 16 faults were put back one at a time and each was seen by the line meant for it, among them the sign in a field without the keyboard, the description only with the keyboard, the yellow ring, and a reason that is not said.
+  - Every picture passes on x86_64 too (gh-52266220099). What is left is the field parts on x86_64.
+- 2026-12-28T10:17Z checked: Every text field of the library with a wrong value has the red border and the red ring, and no other look for it is left
+- 2026-12-28T10:17Z checked: One component of the library draws the reason, for a name in a table, a field and a text area; an app gives the text and nothing else
+- 2026-12-28T10:17Z checked: The owner has seen it in a form with several fields, one of them refused
+- 2026-12-28T10:17Z checked: A screen reader says the reason with the field, and when it comes while the field has the keyboard
+- 2026-12-28T10:17Z Handed in: kit/t1900-on-main, d8ccc2efc. The field parts pass on x86_64 too, 599 checks, with types and 2,860 plain tests (gh-52269872283); the parts under our compositor there, 282 (gh-52268032287).
+  - It merges with today's main without a conflict.
+  - Places that draw a reason of their own: the name in Files' Save As dialog, which is for Apps to move to `error`; the Wi-Fi password's popover (T1897), when this is on main. The locked screen keeps its own line. The Tasks app's lines say that sending failed, which is no field's reason, and stay.
+  - Left for the landing: Apps and T1897 are told.
+- 2026-12-28T10:17Z blocked: Handed in at d8ccc2efc; waits for the coordinator to land it.

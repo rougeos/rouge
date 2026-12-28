@@ -5,7 +5,8 @@ status: in-progress
 owner: t2289-idle-program
 area: kit
 created: 2026-12-28
-updated: 2026-12-28T07:27Z
+updated: 2026-12-28T12:48Z
+blocked: Waiting for the measuring program to be run on the test computer.
 parent: T2274
 ---
 
@@ -54,3 +55,12 @@ One thing is left and is ours: in the program that draws the desktop, a thread o
 - 2026-12-28T05:47Z Pack 3 (the earlier one lacked four methods of its own, found by the base's coordinator by reading it) is rehearsed from the unpacked archive, its own code on the steps, and handed to kit-coordinator.
 - 2026-12-28T05:47Z The third measuring program is with the base's coordinator. It was rehearsed out of its own archive: every step, a stop and a kill in the middle, and the way back after each (gh-52232624930).
 - 2026-12-28T07:27Z Waiting: pack 3 is with kit-coordinator for the test computer's readings; kit/t2289-column is checked and held until they say the thread goes quiet. Nothing of mine is running.
+- 2026-12-28T09:07Z blocked: Waiting for the test computer's readings from pack 3, held by kit-coordinator for the base's coordinator to run.
+- 2026-12-28T09:52Z started
+- 2026-12-28T09:52Z The test computer's run of pack 3 is back; reading it.
+- 2026-12-28T09:52Z The test computer's reading: destroying a surface nobody sees does not let the graphics driver sleep again, so neither planned repair helps and the column's branch should not land. What is left is a question on the driver's side; it is with kit-coordinator.
+- 2026-12-28T09:52Z blocked: Waiting for kit-coordinator: whether to try the question on the driver's side with a further small probe.
+- 2026-12-28T09:54Z Decided by kit-coordinator: the column's branch does not land, and neither planned repair goes ahead. Next: a small measuring program to find what keeps the thread busy, and whether some order of steps lets it rest again.
+- 2026-12-28T10:14Z A small measuring program for the test computer is ready and rehearsed on a hosted runner: it makes and destroys surfaces in turn and reads how often the threads wake after each step. It goes with the next pack.
+- 2026-12-28T10:14Z blocked: Waiting for the measuring program to be run on the test computer.
+- 2026-12-28T12:48Z The reading on a real computer is in and settles it: the wake-ups come from the graphics driver as soon as anything is shown, with one surface as with two. Nothing in the desktop's program is to be rebuilt for it. Left: this closed, and T1046 (first draws on empty caches) taken up.

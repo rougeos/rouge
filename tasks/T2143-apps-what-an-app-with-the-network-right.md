@@ -5,7 +5,7 @@ status: in-progress
 owner: t1983-proc-list
 area: os
 created: 2026-12-27
-updated: 2026-12-28T11:59Z
+updated: 2026-12-28T12:46Z
 parent: T1940
 ---
 
@@ -99,3 +99,8 @@ Lean: 1
 - 2026-12-28T11:57Z G35 passed on the x86_64 image (8cb48fe7f). G28 and S1 passed on the commit before. Ready for the two outside readers; a full run is still needed before a merge.
 - 2026-12-28T11:59Z The network of their own for each person's apps works on the image: the test of it passed, also with no network at the start and with IPv6 alone. The code is read by the coordinator and is with both outside readers.
   - A simpler lock than designed is accepted: the helper cannot use the way to this computer's own addresses at all, and looks at each start that this holds.
+- 2026-12-28T12:14Z Two outside readers have read the network for each person's apps. One round of repairs:
+  - The part that holds the network can end and come back without running apps losing it.
+  - More room for name lookups, limits for the helper, and addresses inside that do not collide with a home or office network.
+  - The test asks more: one app that keeps running while the network comes and goes, and the same from inside a container.
+- 2026-12-28T12:46Z The repairs from the two readings are written and committed on the branch, not pushed. The session restarts: a handoff is in the build folder.

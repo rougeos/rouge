@@ -5,7 +5,7 @@ status: in-progress
 owner: t1662-web-engine
 area: os
 created: 2026-12-26
-updated: 2026-12-28T11:19Z
+updated: 2026-12-28T12:28Z
 parent: T1656
 ---
 
@@ -24,9 +24,9 @@ Its branch is the number of the interface between the framework and the engine, 
 ## Done when
 
 - [ ] The engine is an extension of its own in our source, for x86_64 and arm64, with a steady branch
-- [ ] An app that uses the web view gets it at its install, and one that does not never has it
+- [x] An app that uses the web view gets it at its install, and one that does not never has it
 - [ ] A new engine arrives by itself without a new version of the browser or of an app, and is used at the next start
-- [ ] What it takes on the disk is measured: for one account, for two, and while an old one is still open
+- [x] What it takes on the disk is measured: for one account, for two, and while an old one is still open
 
 ## Log
 
@@ -67,3 +67,7 @@ Its branch is the number of the interface between the framework and the engine, 
 - 2026-12-28T10:25Z Runs 52263711951 and 52269601085: with a software graphics driver the window shows (480x560) and the screen has the page's colour; the page's process is found by its parent and killed, the app stays. Left: DL7 read the window too early and the screen after the app was closed; fixed, run 52275431729 started.
 - 2026-12-28T11:02Z DL6, DL7, DL8 green on 2cc933bdc (run 52275431729), reported for the seventeenth. Now: a run with both planted faults, to see DL7 and DL8 red.
 - 2026-12-28T11:19Z The page is drawn by the engine out of its own package, a page that crashes leaves the app, and a newer engine arrives under an open app: all three green on an image. It is in the seventeenth joint branch.
+- 2026-12-28T12:24Z checked: An app that uses the web view gets it at its install, and one that does not never has it
+- 2026-12-28T12:24Z checked: What it takes on the disk is measured: for one account, for two, and while an old one is still open
+- 2026-12-28T12:24Z DL7 and DL8 green on 2cc933bdc, and each seen red on its own planted fault (runs 52281203237 and 52288611087); faults reverted, head 20c91e79e. Ticked: the app gets the engine at install (DL6); disk measured, x86_64 (one account 730 MB, engine 370; 370 more while open over an update; a second account 370 again). Not ticked: arm64 not built; a new engine arriving BY ITSELF is not shown on an image (DL8 updates with flatpak; the service's side is its unit test).
+- 2026-12-28T12:28Z DL6, DL7 and DL8 are green at 2cc933bdc, which the seventeenth image holds. DL7 and DL8 were each red on a fault made on purpose. That the service fetches a new engine by itself is a task of its own and does not hold the seventeenth.

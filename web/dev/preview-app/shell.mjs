@@ -388,7 +388,7 @@ async function init() {
     applyNavState(state);
   });
 
-  showBanner("Starting dev server…");
+  showBanner(cfg.isPage ? "Loading preview…" : "Starting dev server…");
   webview.src = cfg.url;
 
   const initialThread = await window.previewApi.getThread();
@@ -408,7 +408,7 @@ async function init() {
     } else if (status?.state === "error") {
       showBanner(status.message || "Dev server stopped", true);
     } else if (status?.state === "starting") {
-      showBanner("Starting dev server…");
+      showBanner(cfg.isPage ? "Loading preview…" : "Starting dev server…");
     }
   });
 }
