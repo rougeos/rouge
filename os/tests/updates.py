@@ -3423,13 +3423,12 @@ def start_entry(m, name, disk, number, path, then=()):
     """The firmware's list of what it starts, of a machine that is off: the
     program at path on partition NUMBER of the raw disk image, as an installer
     writes it (by the partition's id), and after it those of `then`, each a
-    (name, path) on the same partition."""
-    with open(disk, "rb") as f:
-        f.seek(1024 + 128 * (number - 1))
-        row = f.read(128)
-    first, last = (int.from_bytes(row[a:a + 8], "little") for a in (32, 40))
-
-    def option(name, path):
+    (name, path) or (name, path, another disk) on that partition."""
+    def option(name, path, disk=disk):
+        with open(disk, "rb") as f:
+            f.seek(1024 + 128 * (number - 1))
+            row = f.read(128)
+        first, last = (int.from_bytes(row[a:a + 8], "little") for a in (32, 40))
         where = (b"\x04\x01" + struct.pack("<HIQQ", 42, number, first, last - first + 1) + row[16:32] + b"\x02\x02")
         words = (path.replace("/", "\\") + "\0").encode("utf-16-le")
         where += b"\x04\x04" + struct.pack("<H", 4 + len(words)) + words + b"\x7f\xff\x04\x00"
@@ -3457,7 +3456,7 @@ def t_install_windows():
                           "installs after the cut", "starts", "an ordinary start", "the other system starts", "an older loader",
                           "another build of the loader", "update", "a version that does not start", "back", "a withdrawn key",
                           "Windows by default: going back", "Windows by default: an update", "Windows by default: a restart",
-                          "the rest as it was"]})
+                          "Windows on two disks", "the rest as it was"]})
     note = lambda key, good, line: V.note("I19", key, good, line)  # noqa: E731
     ids = {n: f"{n * 8}-aaaa-4bbb-8ccc-0123456789ab" for n in "145"}
     # As Windows lays a disk out, in MiB, with room made behind its own
@@ -3841,6 +3840,28 @@ def t_install_windows():
         note("Windows by default: a restart", p == OTHER_SAYS and shown and begun[:2] == ["Boot0077", "Boot0078"],
              f"the firmware starts {begun}, ours first and then the other system by its own entry; our list was shown before: {shown}; it says: {p}")
         mm.stop()
+
+        # A second disk with the same start-up partition under another id: two
+        # entries of one name, the one of the other disk first. Whichever disk
+        # our loader comes from, the firmware is told to start that disk's.
+        second = os.path.join(A.work, "second.raw")
+        with open(disk, "rb") as f, open(second, "wb") as g:
+            g.truncate(103 * MIB)
+            f.seek(MIB)
+            g.seek(MIB)
+            g.write(f.read(100 * MIB))
+        subprocess.run(["sfdisk", "-q", second], input="label: gpt\nstart=2048, size=204800, type=U\n", text=True, check=True)
+        mm.extra_args = clean + ["-vga", "none", "-drive", f"if=none,id=second,format=raw,file={second}", "-device", "virtio-blk-pci,drive=second"]
+        name, path, starts = "Windows Boot Manager", "/EFI/Microsoft/Boot/bootmgfw.efi", []
+        for here, there in ((disk, second), (second, disk)):
+            start_entry(mm, "Rouge", here, 1, "/EFI/ROUGE/BOOTX64.EFI", [(name, path, there), (name, path, here)])
+            v = mm.start()
+            p, _ = v.wait([OTHER_SAYS, vmtest.LOGIN], 180)
+            starts.append((p == OTHER_SAYS, re.findall(r"BdsDxe: starting (Boot[0-9A-F]{4})", v.text())[:2]))
+            mm.stop()
+        os.unlink(second)
+        note("Windows on two disks", starts == [(True, ["Boot0077", "Boot0079"])] * 2,
+             f"our loader (0077) from the first disk and then from the second; 0078 is the other disk's entry, 0079 its own: {starts}")
         again = esp_bits() == bits
         note("the rest as it was", kept and extra == [FOLDER, THERE] and changed and again,
              f"after all of it: {files}; its start-up partition, every bit from that other build of the loader to going back: {changed}, "
@@ -3862,7 +3883,8 @@ def t_install_windows():
            "From the installation on a start, a power cut in it and a shut-down change no bit there, with that other build too, nor do an "
            "update, a version that fails three times in the initramfs and is left by itself, that version again, and going back. "
            "With the other system chosen to start by itself, going back and an update still come to ours at their restart, and a restart "
-           "with nothing waiting shows our list and then has the firmware start the other system",
+           "with nothing waiting shows our list and then has the firmware start the other system. With two disks and two entries of one "
+           "name it is the one of the disk that our loader came from",
            "pass" if V.passed("I19") else "fail", "\n".join(V.ev["I19"]))
     os.unlink(disk)
 
