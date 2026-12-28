@@ -242,7 +242,7 @@ test("a read-only catalog still describes the selected app without granting an i
   }));
   assert.equal(s.view.live.selected.name, "Maps");
   assert.equal(s.view.live.selected.summary, "Other listing");
-  const page = s.view.live.selected.icon.pixels;
+  const page = s.view.live.selected.icon;
   assert.deepEqual(page.variant, { size: 64, name: "other.png" });
   assert.equal(page.target, 128);
   assert.equal(s.view.live.selected.version, undefined);
@@ -304,7 +304,7 @@ test("catalog icon ownership follows the exact listing from search to the offere
   });
   await s.list([other]);
   assert.equal(images.length, 1);
-  assert.equal(s.view.apps[0].icon.pixels, images[0]);
+  assert.equal(s.view.apps[0].icon, images[0]);
   assert.deepEqual(images[0].icon, { size: 64, name: "stable.png" });
   const selection = s.view.live.selectionFor(s.view.apps[0]);
   await s.render({ selection });
@@ -315,7 +315,7 @@ test("catalog icon ownership follows the exact listing from search to the offere
     disk: 12, download: 10, brings: [], permissions: { gets: [], refused: [] },
   });
   assert.equal(images.length, 2);
-  assert.equal(s.view.live.selected.icon.pixels, images[1]);
+  assert.equal(s.view.live.selected.icon, images[1]);
   assert.deepEqual(images[1].icon, { size: 128, name: "beta.png" });
   assert.equal(images[1].source, "other");
   assert.equal(images[1].target, 128);

@@ -1,5 +1,5 @@
 import { useLayoutEffect, useMemo, useRef, useState, type FC } from "react";
-import { Button, Column, Dialog, Icon, IconButton, Pressable, Row, SearchField, Sidebar, Spinner, Toolbar, ToolbarSpace, ToolbarTitle, WindowContent, WindowFrame } from "@rouge-kit/components";
+import { AppIcon, Button, Column, Dialog, Icon, IconButton, Pressable, Row, SearchField, Sidebar, Spinner, Toolbar, ToolbarSpace, ToolbarTitle, WindowContent, WindowFrame } from "@rouge-kit/components";
 import { chartColumnIncreasing, chevronLeft, chevronRight, compass, libraryBig, packageOpen, searchX, panelLeft, refreshCw } from "@rouge-kit/icons";
 import { native, useViewSize, type HostNode } from "@rouge-kit/react";
 import { plural, t, Tr } from "@rouge-kit/intl";
@@ -9,7 +9,6 @@ import { AppTile } from "./appTile.tsx";
 import { ScreenshotDialog } from "./screenshotDialog.tsx";
 import { JobNotice } from "./jobNotice.tsx";
 import { Product } from "./product.tsx";
-import { StoreIcon } from "./storeIcon.tsx";
 import { categories, selections } from "./categories.ts";
 import { useMarket, type Action, type Listing, type Selection, type LiveMarket } from "./useMarket.ts";
 
@@ -468,7 +467,7 @@ export const AppStore: FC<AppStoreProps> = props => {
                             <Subhead>{selection.summary}</Subhead>
                           </Title>
                           {shelf.picks.slice(0, 3).map(app => (
-                            <StoreIcon key={app.id} icon={app.icon} size={56} />
+                            <AppIcon key={app.id} icon={app.icon} size={56} />
                           ))}
                           <Icon icon={chevronRight} size={18} className="text-secondary" />
                         </Selection>
