@@ -69,7 +69,7 @@ def run(place):
         time.sleep(0.5)
         # The keyboard is the question's: a letter typed is in its field.
         c.d.key(LETTER)
-        if not wait_for(lambda: "filled" in ((c.d.node(f"{anchor}-password-field") or {}).get("states") or []), 3):
+        if not wait_for(lambda: find_words(c.d.tree(), "Password for “Typed”"), 3):
             return "the letter did not arrive"
         if is_on():
             return "on before it was pressed"

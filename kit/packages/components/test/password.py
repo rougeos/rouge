@@ -309,6 +309,19 @@ def reveal(a, want):
 
 def revealed(a):
     """The letters are drawn, and nothing else of the field's secrecy goes."""
+    # First, before any field was ever shown: hidden with its text in it, a field looks as one that never
+    # showed it. The first field as it is, and `PasswordInput`, whose `isRevealed` goes the whole way down.
+    never = {field: picture(a, f"never-{field}", SECRET, field) for field in ("first", "second")}
+    for field in ("first", "second"):
+        picture(a, f"back-{field}", SECRET, field)
+        reveal(a, "yes")
+        shown = shot(a, f"shown-{field}")
+        other = picture(a, f"other-{field}", PLAIN, field)
+        check(f"password.revealed.{field}.draws-its-letters", shown != other, [len(shown), len(other)])
+        picture(a, f"back-{field}", SECRET, field)
+        reveal(a, "no")
+        hidden = shot(a, f"hidden-{field}")
+        check(f"password.revealed.{field}.hidden-again-as-never-shown", hidden == never[field], [len(hidden), len(never[field])])
     dots = [picture(a, f"dots{n}", word) for n, word in enumerate((PLAIN, SECRET))]
     check("password.revealed.control-dots-tell-nothing", dots[0] == dots[1], [len(d) for d in dots])
     reveal(a, "yes")
@@ -336,18 +349,6 @@ def revealed(a):
     # A pair of its own: the page has changed since the first.
     again = [picture(a, f"again{n}", word) for n, word in enumerate((PLAIN, SECRET))]
     check("password.revealed.dots-again", again[0] == again[1], [len(d) for d in again])
-    # Hidden with its text in it, a field looks as one that never showed it. The first field as it is, and
-    # `PasswordInput`, whose `isRevealed` goes the whole way down.
-    for field in ("first", "second"):
-        never = picture(a, f"never-{field}", SECRET, field)
-        reveal(a, "yes")
-        shown = [shot(a, f"shown-{field}")]
-        other = picture(a, f"other-{field}", PLAIN, field)
-        check(f"password.revealed.{field}.draws-its-letters", shown[0] != other, [len(shown[0]), len(other)])
-        picture(a, f"back-{field}", SECRET, field)
-        reveal(a, "no")
-        hidden = shot(a, f"hidden-{field}")
-        check(f"password.revealed.{field}.hidden-again-as-never-shown", hidden == never, [len(hidden), len(never)])
     # A word that is not ASCII, pasted: its fonts are made ready as its letters are shown.
     clear(a)
     a.inspect.act("do-fill-hangul")

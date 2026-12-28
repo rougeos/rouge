@@ -1,6 +1,7 @@
 // The bar and the column as the desktop's program has them, over a made-up Wi-Fi: one network that asks
 // for its password (apps/shell-controls/test/wifi_question.py, T1897). The service itself is at a fixed
-// place of the system, where a check cannot stand in for it.
+// place of the system, where a check cannot stand in for it. A field in a popup does not say `filled`
+// (T2389), so the question's title says that something was typed.
 import { useState } from "react";
 import { Fakes, fake, Part, render, usePassword } from "@rouge-kit/react";
 import { ControlCenter } from "@rouge-kit/shell-controls";
@@ -33,7 +34,7 @@ function useAsking(): WifiController {
   return {
     shown: { kind: "notJoined" }, isOn: true, rows: [NETWORK], isBusy: false, failure: undefined, setOn: () => undefined, join,
     question: isAsked
-      ? { opening, name: NETWORK.name.text, password, isJoining: false, refusal: undefined, join: () => undefined, cancel: () => setIsAsked(false) }
+      ? { opening, name: password.isEmpty ? NETWORK.name.text : "Typed", password, isJoining: false, refusal: undefined, join: () => undefined, cancel: () => setIsAsked(false) }
       : undefined,
   };
 }
