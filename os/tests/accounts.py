@@ -1450,8 +1450,9 @@ def part_hc():
 LK = {
     "LK1": ("The lock screen's password check says right or wrong and changes nothing", "asked by the leader of a session "
             "of rouge-signin: the right password and the recovery key are right, another is wrong, signed out and signed "
-            "in; the image's header, the area, the mapping and loop devices are as they were, with either header copy "
-            "damaged too; the service killed during a check leaves no loop device"),
+            "in; the image's header, the area, the mapping and loop devices are as they were, but for the recovery key's "
+            "use, which is written down; also with either header copy damaged; the service killed during a check "
+            "leaves no loop device"),
     "LK2": ("Only that leader is answered", "closed with no answer: a child of the leader, a sandbox, a second "
             "connection, the leader of another PAM service's session, root; the person's other programs cannot connect; "
             "another account's leader is told the password is wrong; the leader is answered still"),
@@ -1854,7 +1855,7 @@ AC = {
              "password by the recovery key and a sign-in with it are told; no password is in a log"),
     "AC17": ("A person switches advanced protection on and off", "not while an administrator knows their password, nor for an administrator; the page "
              "closed: nothing has changed; confirmed: their password and the new key alone open the folder, and an administrator is refused; off by the "
-             "password alone, and then an administrator can again; the service killed on each side of the step that decides, for both"),
+             "password alone, and then an administrator can again; the service killed on each side of the step that decides, for both; each whole, once"),
     "AC18": ("Who can give a new password as administrators and folders come and go", "one is made an administrator and the other steps down: the new one "
              "can; one made by root waits for another's password, and one who was added needs keys of their own; a folder taken back in and a lost pair: "
              "nobody can, no slot is left over, and the person can allow it again"),
