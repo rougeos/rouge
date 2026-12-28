@@ -55,7 +55,11 @@ Downloads starts as a removable favorite for the account’s standard Downloads 
 | The system confirms the whole drive can come out | Say “Safe to unplug”. Withdraw it before another use. |
 | The service is unavailable, an eject failed or the outcome is unknown | Explain what is uncertain and offer a check or a retry. Keep any warning about earlier writes separate from the current status. |
 
-**Today** only a confirmed eject qualifies. **Under study in T2305** the system could close idle volumes after writing everything out and confirm safety without an explicit eject. The service would need to invalidate that confirmation before any new use, including by another signed-in person. A delayed answer must still match this connection and its latest use. No timer, missing activity or empty list of apps can substitute for that confirmation.
+**Today** only a confirmed eject qualifies. **Under study in T2305** the system could close idle volumes after writing everything out and confirm safety without an explicit eject. No timer, missing activity or empty list of apps can substitute for that confirmation.
+
+The proposed `taking_out` field covers the whole disk. Only `safe` for the current connection and its latest `since` number can authorize the label. The service advances the number on a change or restart and withdraws safety before any account opens a volume. An open for reading also counts as `not_safe`. An absent or unfamiliar value, `not_known`, or a lost service leaves the status uncertain.
+
+Clear the label when Files asks to open a volume. Discard stale replies and refresh the state on resuming a session. For an open from another app, measure the delay from the service changing its report to Files redrawing the sidebar. A disk that leaves the list still needs its own matching eject result.
 
 **When eject is blocked (T111, T2305).** Release idle previews, watchers and search work first. They must never reopen the disk behind a removal notice. Files passes the connection identity and the eject request to the desktop. Under D173 the desktop alone names the remaining apps. List each one, offer to show it, ask it to quit normally or cancel. An app with unsaved changes brings its save question forward. Cancelling stops the retry. After all holders release the drive, try a fresh eject on the same connection and check the current result. A forced quit remains an open suggestion. An unknown holder, another account or a system task never gets an app quit action.
 
