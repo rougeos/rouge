@@ -26,6 +26,8 @@ is its own check's (desktop/compositor/test/headless-check.py, `launcher`); here
   every icon, also of apps that no page has shown. A first letter and a Backspace then cost two frames on
   the screen: the field's and the list's (T1506). The base's picture helper cannot run in a container,
   so a program that takes 100 ms for a picture is in its place in the bundle (tests/bench/launcher_lab.py measures with the real one);
+- a screen reader is told of the field as the panel opens, of each result that is selected, and of
+  nothing in it once it is away (T2430);
 - with a launcher that throws each time (test/app/faults.tsx of apps/shell), the key has it tried
   again; the program is ended once for it, not again, and the menu bar stays.
 
@@ -59,6 +61,7 @@ KIT = os.path.abspath(os.path.join(HERE, "..", "..", ".."))
 SHELL = os.path.join(KIT, "apps", "shell")
 for folder in (os.path.join(KIT, "tests", "lib"), os.path.join(KIT, "packages", "components", "test")):
     sys.path.insert(0, folder)
+from atspi import Client  # noqa: E402
 from kitapp import CLI, NODE, Inspect, InspectError, find  # noqa: E402
 from checks import check, failures  # noqa: E402
 from painter import COMPOSITOR, ask, near, pixel, png_rows, wait_for  # noqa: E402
@@ -881,6 +884,48 @@ def broken_for_good():
         shutil.rmtree(os.path.dirname(state), ignore_errors=True)
 
 
+def assistive(is_on):
+    subprocess.run([os.path.join(KIT, "tests", "lib", "session.sh"), "assistive", "on" if is_on else "off"], check=is_on, capture_output=True, timeout=10)
+
+
+def heard():
+    """What an assistive client is told has the focus: as the panel opens, as another result is selected, and once it is away."""
+    assistive(True)
+    d = Desktop(BUNDLE)
+    try:
+        ready = bool(wait_for(lambda: d.now()["ready"], 40, 0.05)) and d.shows(["org.example.Files", "org.example.Settings", "org.example.TaskManager"])
+        client = Client(d.pid())
+        names = {"org.example.Files": "Files", "org.example.Settings": "Settings", "org.example.TaskManager": "Task Manager"}
+
+        def told(does, awaited):
+            """The names of what the client was told has the focus since `does`, once `awaited()` is the last of them."""
+            now = lambda: [client.node(l.split(":")[0].strip())["name"] for l in e.lines if "StateChanged ('focused', 1" in l]
+            with client.events() as e:
+                does()
+                wait_for(lambda: now()[-1:] == [awaited()], 5)
+            return now(), awaited()
+
+        field = lambda: (d.node("launcher-field") or {}).get("label")
+        chosen = lambda: next((names[id] for id in d.listed()[1]), None)
+        opens, its = told(d.chord, field)
+        check("launcher.heard.the-field-as-it-opens", ready and its and opens[-1:] == [its], {"ready": ready, "told": opens, "field": its})
+        first, one = told(lambda: d.type("s"), chosen)
+        then, other = told(lambda: d.key(DOWN), chosen)
+        check("launcher.heard.each-result-selected", one and other and one != other and first[-1:] == [one] and then == [other],
+              {"typed": first, "selected": one, "down": then, "selected_then": other})
+        d.key(ESC)
+        d.key(ESC)
+        closed = d.is_closed()
+        focused = lambda: [n["name"] for n in client.walk() if 12 in n["states"]]
+        silent = bool(wait_for(lambda: not focused(), 5))
+        check("launcher.heard.nothing-once-it-is-away", ready and closed and silent, {"closed": closed, "focused": focused()})
+    except (LookupError, RuntimeError) as e:
+        check("launcher.heard.run", False, {"error": str(e)})
+    finally:
+        d.stop("heard")
+        assistive(False)
+
+
 def main():
     for bundle in (BUNDLE, FAULTS):
         if not os.path.exists(bundle):
@@ -899,6 +944,7 @@ def main():
     pointer_and_closing()
     icons_are_there()
     sums()
+    heard()
     broken_for_good()
     print(f"{len(failures)} failures", flush=True)
     return len(failures)
