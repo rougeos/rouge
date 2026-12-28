@@ -279,6 +279,8 @@ const Bench: FC = () => {
     const start = performance.now(), apply = host.apply;
     const lines = new Map<unknown, readonly [tiles: number, icons: number]>();
     const sent = new Map<number, readonly number[]>();
+    const shown: (readonly number[])[] = [];
+    const watch = () => void notifyOnNextCommit().then(({ seq }) => shown.push([performance.now() - start, ...sent.get(seq) ?? []]));
     host.apply = batch => {
       const { seq, ops } = JSON.parse(batch);
       for (const record of ops.flatMap((op: readonly unknown[]) => (op[0] === "rd" ? op[4] : []))) {
@@ -286,20 +288,13 @@ const Bench: FC = () => {
         lines.set(record.key, [filled.filter(f => /^k\d+$/.test(f)).length, filled.filter(f => /^[dg]\d+$/.test(f)).length]);
       }
       sent.set(seq, [0, 1].map(i => [...lines.values()].reduce((sum, line) => sum + line[i]!, 0)));
+      // The next one is asked for once this one is over.
+      queueMicrotask(watch);
       return apply.call(host, batch);
     };
-    const shown: (readonly number[])[] = [];
-    let isOver = false;
-    const watch = async () => {
-      while (!isOver) {
-        const { seq } = await notifyOnNextCommit();
-        shown.push([performance.now() - start, ...sent.get(seq) ?? []]);
-      }
-    };
-    void watch();
+    watch();
     setOpened(icons);
     setTimeout(() => {
-      isOver = true;
       host.apply = apply;
       setFrames(JSON.stringify(shown));
     }, 800);
