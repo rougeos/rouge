@@ -108,6 +108,9 @@ struct Told {
     /// started, its sleeps included: it needs no other line while that comes,
     /// nor when it is past.
     until: Option<u64>,
+    /// Whether there is a field, and what is typed counts, where that can be otherwise while a password
+    /// can be checked (between.rs).
+    has_field: Option<bool>,
     /// At the sign-in screen.
     who: Option<Who>,
 }
@@ -118,6 +121,9 @@ impl Told {
             "n": n, "stage": self.stage.name(), "rests": self.rests, "screens": self.screens,
             "typed": self.typed, "caps": self.is_caps, "layout": self.layout, "check": self.check, "until": self.until,
         });
+        if let Some(has_field) = self.has_field {
+            line["field"] = json!(has_field);
+        }
         if let Some(who) = &self.who {
             who.add_to(&mut line);
         }
@@ -258,6 +264,12 @@ impl LockProgram {
     /// draws: it is not seen there at all, or it has drawn itself at rest.
     pub fn is_calm(&self, output: &Output, stage: Stage) -> bool {
         self.shown(output, stage).is_none() || self.line.as_ref().is_some_and(Line::is_at_rest)
+    }
+
+    /// The last state that it was told, and the one that it has drawn. None: the cover is seen in its
+    /// place, whatever it draws.
+    pub fn told_and_drawn(&self) -> Option<(u64, u64)> {
+        self.line.as_ref().filter(|_| !self.is_aside && !self.is_put_away).map(|l| (l.n, l.drawn))
     }
 
     /// Whether nothing that it draws now is to be seen: it is put aside, or the screen is open and it
@@ -486,7 +498,7 @@ impl Comp {
             return;
         }
         let now = self.lock_program_state();
-        // (Behind another session no frame is asked of it.)
+        // (Behind another session it has no clock but that of its new picture, between.rs.)
         let is_looked_at = now.stage != Stage::Open && self.lock.is_in_front();
         if !is_looked_at {
             self.lock_program_unwatch();
@@ -525,7 +537,7 @@ impl Comp {
         let screens = std::iter::once(main).chain(others).map(|s| self.screens[s].output.name()).collect();
         let layout = self.layouts.name.clone();
         if stage == Stage::Open {
-            return Told { stage, rests: true, screens, typed: 0, is_caps: false, layout, check: "ready", until: None, who: None };
+            return Told { stage, rests: true, screens, typed: 0, is_caps: false, layout, check: "ready", until: None, has_field: None, who: None };
         }
         let (typed, sign) = self.lock.typed();
         let check = match sign {
@@ -542,7 +554,9 @@ impl Comp {
             Some(told) => (told.is_caps, told.layout.clone()),
             None => (false, layout),
         };
-        Told { stage, rests: self.lock.rests() || self.unused.rests(), screens, typed, is_caps, layout, check, until: self.lock.until, who: self.greet_who() }
+        let rests = self.lock.rests() || self.unused.rests();
+        let has_field = self.between.speaks().then(|| !self.has_no_field());
+        Told { stage, rests, screens, typed, is_caps, layout, check, until: self.lock.until, has_field, who: self.greet_who() }
     }
 
     fn lock_program_unwatch(&mut self) {
@@ -598,6 +612,12 @@ impl Comp {
     pub fn lock_program_rested(&mut self) {
         let p = &mut self.lock_program;
         p.is_stale |= p.line.as_ref().is_some_and(|l| !l.is_at_rest());
+    }
+
+    /// What it drew before is not shown again, as it may be old: it is told how the lock is now, and
+    /// draws that.
+    pub fn lock_program_anew(&mut self) {
+        self.lock_program.is_stale = true;
     }
 
     /// The screen is locked: the program has another chance.
@@ -785,7 +805,7 @@ mod tests {
 
     #[test]
     fn a_state_says_how_many_and_never_what() {
-        let told = Told { stage: Stage::Locked, rests: false, screens: vec!["eDP-1".into(), "DP-2".into()], typed: 4, is_caps: true, layout: "German".into(), check: "wrong", until: Some(90), who: None };
+        let told = Told { stage: Stage::Locked, rests: false, screens: vec!["eDP-1".into(), "DP-2".into()], typed: 4, is_caps: true, layout: "German".into(), check: "wrong", until: Some(90), has_field: None, who: None };
         let is = json!({"n": 3, "stage": "locked", "rests": false, "screens": ["eDP-1", "DP-2"], "typed": 4, "caps": true, "layout": "German", "check": "wrong", "until": 90});
         assert_eq!(told.line(3), is);
     }
@@ -900,7 +920,7 @@ mod tests {
         let (mut p, _theirs) = program();
         let l = p.line.as_mut().unwrap();
         assert!(!l.is_at_rest(), "told nothing");
-        let of = |rests| Told { stage: Stage::Locked, rests, screens: Vec::new(), typed: 0, is_caps: false, layout: String::new(), check: "ready", until: None, who: None };
+        let of = |rests| Told { stage: Stage::Locked, rests, screens: Vec::new(), typed: 0, is_caps: false, layout: String::new(), check: "ready", until: None, has_field: None, who: None };
         (l.told, l.n, l.rest, l.drawn) = (Some(of(true)), 7, 6, 5);
         assert!(!l.is_at_rest(), "it has drawn what was before it");
         l.drawn = 6;

@@ -37,6 +37,7 @@ First `{"lock":1}`, the version. Then the whole state each time it changes, with
 | `caps` | Caps Lock. Both this and the layout stay as they were while the screen opens: the keys are the apps' then |
 | `layout` | What the keyboard types with now, by its name in the keyboard's data |
 | `check` | `ready`, `checking`, `wrong`, `wait`, `cannot`. `wait` with no `until`: the service is still busy with another check |
+| `field` | Only where the account service knows the words of a change between people (T2315). False: there is no field, and what is typed counts only after a press on the screen, or Escape |
 | `until` | When the next password can be tried, in seconds since the machine started, sleeps included. It needs no line for each second, nor for its end: a time that is past is a wait that is over |
 
 At the sign-in screen, and only there, a state has four more (T2326):
@@ -99,6 +100,8 @@ the cover is.
   dark once what is on each screen may stay there, or after 0.3 s with the cover. It rests while they
   are dark, so a sleep that comes then waits for nothing. It is told again as they are lit.
 - The click that lights them is not the program's. A key that does is typed, as at the cover.
+- **Another person's session is in front** (T2315): it rests as well. Shortly before this one comes to the front it is told
+  a state with `rests` false, still behind. It has 1.5 s to draw that and to say so; else the cover comes to the front.
 
 ## When it fails
 

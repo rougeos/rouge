@@ -8,7 +8,8 @@ section 18.4. Mei is in front, locked; Tom is behind, or not signed in. The **se
 
 - **It is the one for password checks,** `/run/rouge/accounts-check`, and the `check` on it stays as it is. The greeter
   says the same lines, without `check`, on one connection to `/run/rouge/greet` that it keeps. `list` and `signin` stay,
-  so it may hold 6 connections (4 today, R).
+  so it may hold 6 connections (4 today, R). It opens that one once its `list` is answered, and ends it at a `ready`
+  without `people`: a service of today lets go of a connection on which nothing is asked (R).
 - **One that is lost** is opened again after 5 s at most (60 s today, R).
 - **The compositor asks for one thing at a time,** a check or a change. Each ends with one `answer`. A check's line and
   its bytes go out in one write (R), and nothing else is written there until they are gone.
@@ -100,8 +101,9 @@ Neither side says a new line before the other has said `people`. `1` is the vers
   takes no key until a press on it or Escape. One that is brought back gets no `get_ready`, and is not waited for. A
   person's compositor that starts in front, after a crash, takes keys. A greeter waits for `get_ready`, which the
   service says on its first `people`, whoever started it: with `picked` if nobody is signed in, or if it was picked.
-- **A greeter in front that hears no `get_ready`** takes keys 2 s after its own `people`: nobody else's screen can be
-  meant. One that comes after that empties the field and says who is picked, as always.
+- **A greeter in front that hears no `get_ready`** takes keys 2 s after its own `people`, or after its list where nobody
+  answers the other connection: nobody else's screen can be meant. One that comes after that empties the field and says
+  who is picked, as always.
 
 ## The limits
 

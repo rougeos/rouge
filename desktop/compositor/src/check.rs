@@ -15,6 +15,8 @@
 //!   session in front, or after `LIMIT`. So its answer has nowhere to come in.
 //! - **The sign-in screen** has nothing of this: what the lock asks here goes on to
 //!   greet.rs there.
+//! - **The service's words of a change between two people** come on this connection too,
+//!   at any moment, and are between.rs's.
 //!
 //! The log has what was answered, and never what was asked.
 
@@ -22,6 +24,7 @@ use std::{fmt::Display, path::PathBuf, time::Duration};
 
 use crate::{
     accounts_line::{AccountsLine, Holder},
+    between::Word,
     greet::Greet,
     lock::{Event, Sign, since_boot},
     state::Comp,
@@ -35,14 +38,27 @@ pub const SOCKET: &str = "/run/rouge/accounts-check";
 /// (30 s), and 5 s to spare. A sign-in has it until its first step, which comes after
 /// 5 s for the try before it, and then a limit for each (greet.rs, `Step::limit`).
 pub const LIMIT: Duration = Duration::from_secs(45);
-const HOLDER: Holder = Holder { line: |state| &mut state.check.line, longest: 256, said: Comp::check_said, lost: Comp::check_lost };
+pub const HOLDER: Holder = Holder { line: |state| &mut state.check.line, longest: 256, said: Comp::check_said, lost: Comp::check_lost };
+
+pub const ELSE: &str = "the service said something else";
 
 /// What the service says, one line each.
 #[derive(Debug, PartialEq, serde::Deserialize)]
+#[serde(untagged)]
+pub enum Said {
+    Word(Word),
+    Answer(Answer),
+}
+
+#[derive(Debug, PartialEq, serde::Deserialize)]
 #[serde(tag = "answer", rename_all = "lowercase")]
-enum Answer {
-    /// It answers this connection.
-    Ready,
+pub enum Answer {
+    /// It answers this connection. `people`: the version of between.rs's words that it
+    /// knows, 0 for none.
+    Ready {
+        #[serde(default)]
+        people: u32,
+    },
     Right,
     /// `seconds`: until the next try.
     Wrong { seconds: u64 },
@@ -100,10 +116,14 @@ impl Comp {
 
     /// One line of the service's. Err: it is none of these, or not its turn for it.
     fn check_said(&mut self, line: &[u8]) -> Result<(), &'static str> {
-        let answer: Answer = serde_json::from_slice(line).map_err(|_| "the service said something else")?;
-        if answer == Answer::Ready {
+        let answer = match serde_json::from_slice(line).map_err(|_| ELSE)? {
+            Said::Word(word) => return self.between_word(word),
+            Said::Answer(answer) => answer,
+        };
+        if let Answer::Ready { people } = answer {
             self.check.line.answers()?;
             tracing::info!("the password can be checked");
+            self.between_ready(people)?;
             self.accounts_send(HOLDER);
             self.feed_can_lock();
             self.lock_field();
@@ -123,7 +143,7 @@ impl Comp {
             }
             Answer::Wrong { .. } => Sign::Wrong,
             Answer::Early { .. } | Answer::Busy => Sign::Wait,
-            Answer::Ready | Answer::Unavailable { .. } => Sign::Cannot,
+            Answer::Ready { .. } | Answer::Unavailable { .. } => Sign::Cannot,
         };
         self.lock_says(sign);
         Ok(())
@@ -154,6 +174,7 @@ impl Comp {
         }
         tracing::info!("the password check is given up: {why}");
         self.check.line.close();
+        self.between_line_ends();
         self.accounts_open(HOLDER);
         self.feed_can_lock();
     }
@@ -164,6 +185,7 @@ impl Comp {
             tracing::warn!("the password cannot be checked now, and the screen is not locked by hand meanwhile: {why}");
         }
         let was_asked = self.accounts_over(HOLDER);
+        self.between_line_ends();
         self.feed_can_lock();
         // The person sees what came of the try, also once there is another connection.
         if was_asked {
@@ -182,7 +204,8 @@ mod tests {
     fn the_words_of_the_contract() {
         let read = |line: &str| serde_json::from_str::<Answer>(line);
         // As os/accounts/src/check.rs writes them.
-        assert_eq!(read("{\"answer\":\"ready\"}\n").unwrap(), Answer::Ready);
+        assert_eq!(read("{\"answer\":\"ready\"}\n").unwrap(), Answer::Ready { people: 0 });
+        assert_eq!(read("{\"answer\":\"ready\",\"people\":1,\"later\":true}\n").unwrap(), Answer::Ready { people: 1 });
         assert_eq!(read("{\"answer\":\"right\"}\n").unwrap(), Answer::Right);
         assert_eq!(read("{\"answer\":\"wrong\",\"seconds\":0}\n").unwrap(), Answer::Wrong { seconds: 0 });
         assert_eq!(read("{\"answer\":\"early\",\"seconds\":30}\n").unwrap(), Answer::Early { seconds: 30 });

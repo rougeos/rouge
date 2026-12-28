@@ -2350,6 +2350,7 @@ impl Comp {
     /// The card taken back and the next frame drawn on it now, whole.
     fn take_screen(&mut self) -> Result<(), String> {
         self.scanout.screen_changed();
+        self.between_sets_up();
         let Backend::Udev(u) = &mut self.backend else { return Ok(()) };
         // Activating re-reads the CRTC's state from the kernel (the console
         // may have changed it) and makes the next frame a full commit.
@@ -2400,7 +2401,11 @@ impl Comp {
                 u.card.set_up_own(&mut u.heads[head].screen, &found, &output)
             });
             match (made, main, u.own) {
-                (Ok(()), ..) => u.say_plain_layout(&u.heads[head]),
+                (Ok(()), ..) => {
+                    u.say_plain_layout(&u.heads[head]);
+                    // (One can take a second. Whoever brought us forward waits for a word of each.)
+                    self.between_sets_up();
+                }
                 (Err(e), is_main, own) => match unmade(is_main, own) {
                     Unmade::Fails => return Err(e),
                     Unmade::Dark => tracing::warn!("the screen on {} stays dark: {e}", u.heads[head].connector_name),

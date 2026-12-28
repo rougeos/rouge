@@ -3530,6 +3530,16 @@ impl Comp {
         }
     }
 
+    /// The lock's program draws the picture that comes to the front next (between.rs): behind another
+    /// session there is no pass that would answer it.
+    pub fn answer_lock_ready(&mut self) {
+        let time = self.start.elapsed();
+        for (output, l) in self.lock_program.surfaces() {
+            l.send_frame(output, time, None, |_, _| Some(output.clone()));
+        }
+        let _ = self.dh.flush_clients();
+    }
+
     /// The windows of the desktops out of sight are in no screen's pass: the callbacks they wait for go
     /// out here, once a second as a covered window's do. `only`: one that has just asked for some.
     /// Asked with each commit there, as a window goes there, and by the wake-up this sets.

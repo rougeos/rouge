@@ -15,7 +15,8 @@
 //!   what was typed goes, and nobody is chosen until the next arrow. So no key that
 //!   was meant for one comes into the field of another.
 //! - **There is a field** once somebody could sign in (`Greet::has_field`), and then
-//!   also while the service is gone, with its sign, as at any lock.
+//!   also while the service is gone, with its sign, as at any lock. And not before it is
+//!   known who was picked on the screen before this one (between.rs).
 //! - **A sign-in** has a connection of its own, made at Return: the service gives a
 //!   request 10 s, and answers one on each. It says the steps before its answer,
 //!   each once and in their order, and each has its limit. So every try has an end.
@@ -36,6 +37,7 @@ use smithay::input::keyboard::{Keysym, ModifiersState, keysyms};
 
 use crate::{
     accounts_line::{AccountsLine, Holder, TURN},
+    between::WORDS,
     check,
     lock::Sign,
     state::Comp,
@@ -159,8 +161,10 @@ pub struct Greet {
     /// Everyone who has an account, as the service said it last.
     people: Rc<Vec<Account>>,
     chosen: Option<String>,
-    /// Who was chosen first, by the list.
+    /// Who was chosen first, by the list or on the screen before this one.
     began: Option<String>,
+    /// Who was picked there, until there is a list.
+    told: Option<String>,
     /// The chosen person has left the list, and nobody has been chosen since.
     is_left: bool,
     /// What the service said last of the sign-in that runs.
@@ -233,7 +237,8 @@ impl Greet {
         self.is_left |= self.chosen.is_some();
         let was = self.chosen.take();
         if !self.is_left {
-            self.chosen = list.last.filter(has).or_else(|| self.people.first().map(|p| p.user.clone()));
+            let told = self.told.take().or(list.last);
+            self.chosen = told.filter(has).or_else(|| self.people.first().map(|p| p.user.clone()));
             self.began = self.chosen.clone();
         }
         was != self.chosen
@@ -279,7 +284,8 @@ fn is_name(name: &str) -> bool {
 impl Comp {
     /// Connects to the service at `socket`, at the start.
     pub fn greet_start(&mut self, socket: PathBuf) {
-        match self.accounts_start(LIST, socket.clone()).and_then(|()| self.accounts_start(SIGN_IN, socket)) {
+        let all = [LIST, SIGN_IN, WORDS].into_iter().try_for_each(|holder| self.accounts_start(holder, socket.clone()));
+        match all {
             Ok(()) => self.accounts_open(LIST),
             Err(e) => tracing::warn!("nobody can sign in: {e}"),
         }
@@ -295,6 +301,8 @@ impl Comp {
             }
             greet.list.answers()?;
             greet.list.say("{\"op\":\"list\"}\n")?;
+            // (Also after a start of the service's, which may know more words than the one before.)
+            self.accounts_open(WORDS);
             self.lock_field();
             return Ok(());
         }
@@ -312,6 +320,7 @@ impl Comp {
             greet.why = None;
             self.lock.said = self.lock.said.filter(|s| *s != Sign::Wait);
         }
+        self.between_waits();
         self.lock_field();
         Ok(())
     }
@@ -353,6 +362,21 @@ impl Comp {
         }
     }
 
+    /// Somebody was picked on the screen before this one.
+    pub fn greet_told(&mut self, user: String) {
+        if !self.greet_has_list() {
+            self.check.greet.told = Some(user);
+            return;
+        }
+        self.greet_pick(&user);
+        self.check.greet.began = self.check.greet.chosen.clone();
+    }
+
+    /// Whether the service has said who there is.
+    pub fn greet_has_list(&self) -> bool {
+        !self.check.greet.people.is_empty()
+    }
+
     /// What that program is told of this. None: this is no sign-in screen.
     pub fn greet_who(&self) -> Option<Who> {
         self.lock.is_greeter.then(|| self.check.greet.who(self.lock.said.is_some()))
@@ -384,7 +408,7 @@ impl Comp {
     /// One line on a sign-in's connection. Err: it is none of these, or not its turn
     /// for it.
     fn greet_said(&mut self, line: &[u8]) -> Result<(), &'static str> {
-        let said: Said = serde_json::from_slice(line).map_err(|_| "the service said something else")?;
+        let said: Said = serde_json::from_slice(line).map_err(|_| check::ELSE)?;
         let answer = match said {
             Said::Step { step } => {
                 if self.check.greet.step >= Some(step) {
@@ -547,6 +571,15 @@ mod tests {
         g.choose(Way::After);
         g.list_is(list(&["ann", "mei"], None));
         assert!(!g.can_go_back() && chosen(&g).is_none());
+    }
+
+    #[test]
+    fn whoever_was_picked_before_there_is_a_list_is_chosen_by_the_first() {
+        for (told, is) in [("mei", "mei"), ("gone", "ann")] {
+            let mut g = Greet { told: Some(told.into()), ..Default::default() };
+            g.list_is(list(&["ann", "mei", "tom"], Some("tom")));
+            assert_eq!((chosen(&g), g.can_go_back(), &g.told), (Some(is), false, &None));
+        }
     }
 
     #[test]

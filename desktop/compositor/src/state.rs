@@ -479,6 +479,7 @@ pub struct Comp {
     /// What is typed at it, and the service that checks that (T1516).
     pub password: crate::password::Password,
     pub check: crate::check::Checks,
+    pub between: crate::between::Between,
     /// Each framed window's shadow and corners for the next frame (frames.rs).
     pub frame_draws: crate::frames::Draws,
     pub shadows: crate::frames::Shadows,
@@ -702,6 +703,7 @@ impl Comp {
             lock: crate::lock::Lock::new(crate::lock::Start::Open, None),
             password: Default::default(),
             check: Default::default(),
+            between: Default::default(),
             frame_draws: Default::default(),
             shadows: Default::default(),
             due_queued: false,
@@ -2065,6 +2067,9 @@ impl Comp {
             self.kept_presses.retain(|b| *b != button);
             if is_down {
                 self.button_is_down(button);
+                if !only_lights {
+                    self.between_wakes();
+                }
                 if only_lights || !self.lock_program_press(button, time) {
                     self.press_kept(button);
                 }

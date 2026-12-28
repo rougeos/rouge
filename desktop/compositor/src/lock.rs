@@ -13,8 +13,9 @@
 //!   it is taken back as the lock opens, before the first frame of the desktop
 //!   is made. Nothing waits for the bus, so the word may arrive after that frame.
 //! - **Every start is a locked one**, after a crash too, with nothing written
-//!   down about it. The first may open once: the sign-in leaves a permission
-//!   for it (`Permit`).
+//!   down about it. It opens once as it comes to the front after a sign-in, by
+//!   the account service's word (between.rs, `is_told_open`), or at the first time by the
+//!   permission that a service leaves which does not know that word (`Permit`).
 //! - **Who had the keyboard** is kept as it is while a layer surface holds it
 //!   exclusively (`Comp::focus_return`), and has it again as the lock opens.
 //!
@@ -284,9 +285,16 @@ pub struct Lock {
     from: f64,
     start: Start,
     permit: Option<Permit>,
+    /// The account service has said that it opens as it comes to the front, once.
+    pub is_told_open: bool,
+    /// It comes to the front next: the program that draws the screen draws a new
+    /// picture for that, still behind another session (between.rs).
+    pub gets_ready: bool,
     /// Whether this session has been in front, and whether it is.
     was_in_front: bool,
     is_in_front: bool,
+    /// Whether a frame of ours is on a screen since it came to the front.
+    has_frame: bool,
     /// The end of the move.
     clock: Option<RegistrationToken>,
     /// The screens there are, a bit for each (`ScreenId::bit`).
@@ -433,8 +441,11 @@ impl Lock {
             from: 1.0,
             start,
             permit,
+            is_told_open: false,
+            gets_ready: false,
             was_in_front: false,
             is_in_front: false,
+            has_frame: false,
             clock: None,
             there: ScreenId::FIRST.bit(),
             away: 0,
@@ -474,12 +485,22 @@ impl Lock {
     /// Whether nobody sees it, or nothing on it may move or grow old: open, a
     /// sleep that comes, another session in front, or no screen.
     pub fn rests(&self) -> bool {
-        self.stage == Stage::Open || self.is_sleep_near || !self.is_in_front || self.there == 0
+        self.stage == Stage::Open || self.is_sleep_near || !(self.is_in_front || self.gets_ready) || self.there == 0
     }
 
     /// Whether the screens are this session's now.
     pub fn is_in_front(&self) -> bool {
         self.is_in_front
+    }
+
+    /// Whether its first frame since is on a screen, or no screen is lit.
+    pub fn has_frame(&self) -> bool {
+        self.is_in_front && (self.has_frame || self.there == 0)
+    }
+
+    /// The first start's permission is not good any more.
+    pub fn permit_ends(&mut self) {
+        self.permit = None;
     }
 
     /// How many characters the field shows, and its sign.
@@ -552,9 +573,10 @@ impl Lock {
         };
         let mut may_open = false;
         match event {
-            Event::Order | Event::Sleep | Event::Unused => self.permit = None,
+            Event::Order | Event::Sleep | Event::Unused => (self.permit, self.is_told_open) = (None, false),
             Event::Front => {
-                may_open = !self.was_in_front && self.permit.take().is_some_and(|p| p.is_good(boot));
+                let is_permitted = !self.was_in_front && self.permit.take().is_some_and(|p| p.is_good(boot));
+                may_open = std::mem::take(&mut self.is_told_open) || is_permitted;
                 (self.was_in_front, self.is_in_front) = (true, true);
             }
             Event::Away => self.is_in_front = false,
@@ -669,6 +691,7 @@ impl Lock {
     pub fn on_screen(&mut self, screen: ScreenId) {
         self.covered.on_screen(screen);
         self.calm.on_screen(screen);
+        self.has_frame = true;
         self.say();
     }
 
@@ -676,6 +699,7 @@ impl Lock {
     fn off_screen(&mut self) {
         self.covered.forgets(u8::MAX);
         self.calm.forgets(u8::MAX);
+        self.has_frame = false;
     }
 
     /// The log's line, once for each lock; and the line on a sleep is let go.
@@ -727,9 +751,10 @@ impl Comp {
     }
 
     /// A sign-in screen where nobody could sign in shows the padlock alone: a field
-    /// that nothing checks would read as a fault.
-    fn has_no_field(&self) -> bool {
-        self.lock.is_greeter && !self.check.greet.has_field()
+    /// that nothing checks would read as a fault. And so does a screen that came to the
+    /// front without being picked (between.rs).
+    pub fn has_no_field(&self) -> bool {
+        self.lock.is_greeter && !self.check.greet.has_field() || !self.between.takes_keys()
     }
 
     /// A person's order to lock, by the key or the menu. Err: it is refused, as
@@ -783,8 +808,18 @@ impl Comp {
         let (was_shut, since) = (self.lock.is_shut(), self.lock.since);
         let (was, is) = self.lock.on(event, Instant::now(), since_boot());
         match event {
-            Event::Away => self.lock.off_screen(),
-            Event::Front => self.lock_program_rested(),
+            Event::Away => {
+                self.lock.off_screen();
+                self.between_goes();
+            }
+            Event::Front => {
+                // (What it has drawn to come to the front with is new.)
+                if !std::mem::take(&mut self.lock.gets_ready) {
+                    self.lock_program_rested();
+                }
+                self.between_comes();
+            }
+            Event::Sleep => self.between_sleeps(),
             _ => {}
         }
         if was != is {
@@ -802,7 +837,10 @@ impl Comp {
                 self.lock_program_shuts();
                 self.take_from_all(had);
             }
-            (true, false) => self.give_back_to_all(),
+            (true, false) => {
+                self.give_back_to_all();
+                self.between_opened();
+            }
             _ => {}
         }
         // What was typed, and a check of it, belong to one stretch of the lock.
@@ -930,6 +968,13 @@ impl Comp {
     /// runs, only Escape is taken.
     pub fn lock_key(&mut self, syms: &[Keysym], held: &ModifiersState) -> Did {
         if self.lock_program.key(syms, held) {
+            return Did::Nothing;
+        }
+        // Where only Escape makes a field, it does nothing else.
+        if !self.between.takes_keys() {
+            if syms == [Keysym::new(keysyms::KEY_Escape)] && !(held.ctrl || held.alt || held.logo) {
+                self.between_wakes();
+            }
             return Did::Nothing;
         }
         if self.lock.is_greeter
@@ -1412,6 +1457,57 @@ mod tests {
         l.queued(first);
         l.on_screen(first);
         assert!(l.is_said());
+    }
+
+    #[test]
+    fn it_opens_once_at_the_services_word_as_it_comes_to_the_front() {
+        let comes = |events: &[Event]| {
+            let mut l = Lock { is_in_front: false, is_told_open: true, ..at(Stage::Locked, Start::Locked) };
+            for e in events {
+                l.on(*e, Instant::now(), SEC);
+            }
+            (l.stage, l.is_told_open)
+        };
+        use {Event::*, Stage::*};
+        assert_eq!(comes(&[]), (Locked, true));
+        assert_eq!(comes(&[Front]), (Open, false));
+        assert_eq!(comes(&[Front, Away, Front]), (Locked, false));
+        for ends in [Order, Sleep, Unused] {
+            assert_eq!(comes(&[ends, Front]), (Locked, false), "{ends:?}");
+        }
+        // The first word ends the permission of the start, so that it never opens by both.
+        let mut l = Lock::new(Start::Locked, Some(Permit(2 * SEC)));
+        l.permit_ends();
+        l.on(Front, Instant::now(), SEC);
+        assert_eq!(l.stage, Locked);
+    }
+
+    #[test]
+    fn a_frame_counts_from_when_it_comes_to_the_front() {
+        let mut l = Lock::new(Start::Locked, None);
+        assert!(!l.has_frame());
+        l.on(Event::Front, Instant::now(), SEC);
+        assert!(!l.has_frame());
+        l.on_screen(ScreenId::FIRST);
+        assert!(l.has_frame());
+        l.on(Event::Away, Instant::now(), SEC);
+        l.off_screen();
+        assert!(!l.has_frame());
+        l.on(Event::Front, Instant::now(), SEC);
+        assert!(!l.has_frame());
+        // With no screen lit there is none to wait for.
+        l.screen_goes(ScreenId::FIRST);
+        assert!(l.has_frame());
+    }
+
+    #[test]
+    fn it_draws_behind_only_to_come_to_the_front() {
+        let mut l = Lock { is_in_front: false, ..at(Stage::Locked, Start::Locked) };
+        assert!(l.rests());
+        l.gets_ready = true;
+        assert!(!l.rests());
+        l.is_sleep_near = true;
+        assert!(l.rests());
     }
 
     #[test]

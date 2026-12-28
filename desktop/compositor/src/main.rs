@@ -15,6 +15,7 @@ mod awake;
 mod away;
 mod backend;
 mod behind;
+mod between;
 mod check;
 mod clients;
 #[cfg(feature = "test-hooks")]
@@ -584,6 +585,7 @@ fn run(args: Args, start: Instant, notify: Option<String>, credentials: Option<P
     }
     state.lock.is_greeter = is_greeter;
     state.password = password;
+    state.between_start();
     // Headless there is nobody to ask, but for the check's own stand-in.
     let service = match args.headless {
         false if state.lock.is_greeter => Some(greet::SOCKET.into()),
@@ -711,6 +713,7 @@ fn run(args: Args, start: Instant, notify: Option<String>, credentials: Option<P
                 state.drag_follow();
                 state.drag_recheck();
                 state.lock_program_turn();
+                state.between_turn();
                 state.menu_takes_pointer_back();
                 state.pointer_follow();
                 state.restore_turn();
