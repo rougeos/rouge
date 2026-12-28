@@ -53,6 +53,7 @@ use crate::{
     accents::{Accents, Made},
     engine::{self, Engine, Then},
     layout::{Keymap, Names, keymap_of},
+    shortcut_key::FileId,
     small_method::Small,
     state::{ClientState, Comp, KeyFate, client_id},
     text_input::{Put, TEXT_MAX},
@@ -303,6 +304,8 @@ pub struct Typing {
     is_given_up: bool,
     /// What it has learned is being removed: none runs meanwhile.
     is_unlearning: bool,
+    /// The file that asked for that last.
+    unlearned_for: Option<FileId>,
     /// The sequences of dead keys and Compose, which come before the method.
     pub accents: Accents,
     /// How many were started. A start is known by this number.
@@ -566,10 +569,12 @@ impl Comp {
     }
 
     /// What fcitx5 has learned is forgotten, as the person asks in Settings (shortcut_key.rs): it ends, what it
-    /// wrote is removed, and it starts anew with the same method. `done`, on a thread of its own: once nothing is left.
-    pub fn typing_unlearns(&mut self, done: impl FnOnce() + Send + 'static) {
-        // (The person's file asks until it is done, and what is asked meanwhile is one with it.)
-        if self.typing.is_unlearning {
+    /// wrote is removed, and it starts anew with the same method. `asked`: the file that asks, which does so once,
+    /// however often it is read before it is written anew. `done`, on a thread of its own: once nothing is left.
+    pub fn typing_unlearns(&mut self, asked: FileId, done: impl FnOnce() + Send + 'static) {
+        let is_known = self.typing.unlearned_for.replace(asked) == Some(asked);
+        // (What another file asks meanwhile is one with it.)
+        if is_known || self.typing.is_unlearning {
             return;
         }
         let (over, told) = channel::<()>();
