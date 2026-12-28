@@ -2,16 +2,18 @@
 """What gives way in a sidebar's row whose name and word do not both fit (T1974): the sidebars of
 160 and 420 points of test/app/badgeSidebar.tsx, read from the tree.
 
-- `sidebar-badge.fits`: with room, the word is on the name's line, after it;
-- `sidebar-badge.left-out`: without, the word is on a line of its own, which the row clips, and the
-  name has the width it has with room;
+- `sidebar-badge.fits`: with room, something is drawn after the name, on its line: the word;
+- `sidebar-badge.left-out`: without, nothing is drawn there, and the name has the width it has with
+  room;
+- `sidebar-badge.not-read`: the word is no node of its own for a screen reader, which has it in the
+  row's name;
 - `sidebar-badge.count`: a count stays on the name's line beside a long name, also written as text;
 - `sidebar-badge.chevron`: a row that expands keeps its chevron on the name's line;
 - `sidebar-badge.action`: every row's button ends inside the row;
 - `sidebar-badge.said`: a row's name has its word, or `badgeLabel` in its place, and no count.
 
 Linux, in the headless session. Exit status: the number of failures."""
-import os, sys
+import os, sys, tempfile, time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 KIT = os.path.abspath(os.path.join(HERE, "..", "..", ".."))
@@ -19,7 +21,8 @@ sys.path.insert(0, HERE)
 sys.path.insert(0, os.path.join(KIT, "tests", "lib"))
 sys.path.append(os.path.join(KIT, "tests", "conformance"))
 from verdicts import check, failures  # noqa: E402
-from kitapp import App, find  # noqa: E402
+from kitapp import App, find, screenshot, window_rect  # noqa: E402
+from pixels import near, pixel, png_rows  # noqa: E402
 from reading import bounds, walk  # noqa: E402
 
 LONG = "Quarterly Reports and Budgets"
@@ -37,15 +40,38 @@ def same_line(a, b):
     return bool(a and b) and abs(a[1] - b[1]) < 2
 
 
-def run(a):
-    wide = {"vault": ("Vault", "Nicht verfügbar"), "long": (LONG, "Away")}
-    for row, (name, word) in wide.items():
-        n, w = text(a, f"sb420-{row}", name), text(a, f"sb420-{row}", word)
-        check(f"sidebar-badge.fits.{row}", same_line(n, w) and w[0] >= n[0] + n[2], {"name": n, "word": w})
-    n, w = text(a, "sb160-vault", "Vault"), text(a, "sb160-vault", "Nicht verfügbar")
-    full = text(a, "sb420-vault", "Vault")
-    check("sidebar-badge.left-out", bool(n and full) and (w is None or w[1] >= n[1] + n[3] - 1) and abs(n[2] - full[2]) < 0.6,
-          {"name": n, "word": w, "with room": full})
+def drawn_after(a, rows, scale, row, name):
+    """How many pixels between the name's end and the row's button, on the name's line, are not the
+    ground's."""
+    n, button = text(a, row, name), bounds(a, f"{row}-remove")
+    if not (n and button):
+        return None
+    xs = range(int((n[0] + n[2] + 2) * scale), int((button[0] - 2) * scale))
+    ys = range(int(n[1] * scale), int((n[1] + n[3]) * scale))
+    if not xs:
+        return 0
+    ground = pixel(rows, xs[0], ys[0])
+    return sum(not near(pixel(rows, x, y), ground, 12) for y in ys for x in xs)
+
+
+def run(a, folder):
+    time.sleep(0.5)
+    path = os.path.join(folder, "rows.png")
+    screenshot(a, path)
+    with open(path, "rb") as file:
+        data = file.read()
+    rows = png_rows(data)
+    scale = len(rows[0]) / 4 / window_rect(a.p.pid)["width"]
+    for row, name in (("vault", "Vault"), ("long", LONG)):
+        ink = drawn_after(a, rows, scale, f"sb420-{row}", name)
+        check(f"sidebar-badge.fits.{row}", bool(ink) and ink > 20, {"pixels after the name": ink})
+    n, full = text(a, "sb160-vault", "Vault"), text(a, "sb420-vault", "Vault")
+    ink = drawn_after(a, rows, scale, "sb160-vault", "Vault")
+    check("sidebar-badge.left-out", bool(n and full) and ink == 0 and abs(n[2] - full[2]) < 0.6,
+          {"name": n, "pixels after it": ink, "with room": full})
+    words = [(f"sb{width}-{row}", word) for width in (160, 420) for row, word in (("vault", "Nicht verfügbar"), ("long", "Away"), ("open", "Away"))]
+    read = [(row, word) for row, word in words if text(a, row, word)]
+    check("sidebar-badge.not-read", not read and all(find(a.tree(), row) for row, _ in words), read)
     for row, name, count in (("count", LONG, "12"), ("digits", LONG, "1,204")):
         n, c = text(a, f"sb160-{row}", name), text(a, f"sb160-{row}", count)
         check(f"sidebar-badge.count.{row}", same_line(n, c) and c[2] > 8, {"name": n, "count": c})
@@ -70,7 +96,8 @@ def main():
         a.wait_first_frame(30)
         a.wait_sockets()
         a.inspect.idle(5)
-        run(a)
+        with tempfile.TemporaryDirectory() as folder:
+            run(a, folder)
     finally:
         a.stop()
     print(f"\n{len(failures)} failures" + (f": {', '.join(failures)}" if failures else ""))

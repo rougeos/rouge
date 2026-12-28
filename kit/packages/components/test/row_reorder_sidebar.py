@@ -25,11 +25,13 @@ sys.path.insert(0, os.path.join(KIT, "tests", "lib"))
 from assistive import assistive  # noqa: E402
 from checks import check, failures  # noqa: E402
 from driving import key, wait_for  # noqa: E402
-from kitapp import App, find, pointer, screenshot, window_rect  # noqa: E402
+from kitapp import App, centre, find, pointer, screenshot, window_rect  # noqa: E402
 from reading import bounds, out  # noqa: E402
 
 BUNDLE = os.path.join(HERE, "app", "dist", "reorderSidebar.mjs")
 ORDER = "documents projects downloads backup"
+# The rows' menu (ContextMenu's testID, and its own suffix).
+MENU = "places-menu"
 
 
 def state(a):
@@ -248,6 +250,35 @@ def edge(a, folder):
     check("row-reorder-sidebar.edge.dropped-at-the-end", now["asked"] == "m0>end", now)
 
 
+def on_menu(a, row, *keys):
+    """A secondary press on a row, and these keys in the menu it opens."""
+    x, y = centre(a, f"sb-{row}")
+    pointer("move", int(x), int(y))
+    pointer("rclick")
+    there = wait_for(lambda: find(a.tree(), MENU))
+    key(*keys)
+    return bool(there) and bool(wait_for(lambda: not find(a.tree(), MENU)))
+
+
+def places_said(a):
+    return [text for text in said(a.tree()) if " of " in text]
+
+
+def from_menu(a, folder):
+    reset(a)
+    went = on_menu(a, "downloads", "Down", "Return")
+    told = wait_for(lambda: "Downloads, 3 of 5" in places_said(a))
+    check("row-reorder-sidebar.menu.a-move-is-said", went and bool(told), {"said": places_said(a), **state(a)})
+    reset(a)
+    # A menu closed with nothing chosen: the row another one pushes down later is not said to have moved.
+    before = places_said(a)
+    went = on_menu(a, "projects", "Escape")
+    a.inspect.act("soon-add")
+    added = wait_for(lambda: out(a, "order").startswith("inbox"), tries=30)
+    a.inspect.idle(5)
+    check("row-reorder-sidebar.menu.closed-then-pushed-is-not-said", went and bool(added) and places_said(a) == before, {"before": before, "said": places_said(a), "added": bool(added), "went": went})
+
+
 def main():
     if not os.path.exists(BUNDLE):
         check("row-reorder-sidebar.app", False, f"no bundle at {os.path.relpath(BUNDLE, KIT)} (its part builds it)")
@@ -259,7 +290,7 @@ def main():
         a.wait_sockets()
         a.inspect.idle(5)
         with tempfile.TemporaryDirectory() as folder:
-            for part in (moves, sideways, fixed, nothing, changed, edge):
+            for part in (moves, sideways, fixed, nothing, changed, from_menu, edge):
                 try:
                     part(a, folder)
                 except Exception as e:  # noqa: BLE001
