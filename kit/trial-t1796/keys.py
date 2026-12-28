@@ -120,6 +120,7 @@ class Probe:
 class Desk:
     def __init__(self, ctl, probe, env):
         self.ctl, self.probe_bin, self.env, self.owner = ctl, probe, env, None
+        self.is_pane = False
 
     def key(self, code, state=None):
         req = {"cmd": "test_key", "code": code}
@@ -272,7 +273,8 @@ def terminal(desk, lines):
         desk.click(mid[0] + 40, mid[1] + 60)
         time.sleep(0.6)
         desk.set_clipboard("CLIP")
-        desk.click(*mid, times=2)
+        # A pane's: at the spot the clicks before it reach the program.
+        desk.click(*((mid[0] + 40, mid[1] + 60) if desk.is_pane else mid), times=2)
         new()
         desk.chord(*pair["copy"])
         got["copy"] = {"clipboard": desk.clipboard(), "program-got": new()}
@@ -432,6 +434,7 @@ def terminal_in_pane(desk, lines):
         now = real()
         return dict(now, y=now["y"] + now["height"] * 3 // 4, height=now["height"] // 4)
     desk.program = pane
+    desk.is_pane = True
     assert w
     return terminal(desk, lines)
 
