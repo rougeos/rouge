@@ -302,6 +302,7 @@ Run `python3 tools/decisions` before you commit a record. It names each record w
 | [D460](D460-families-what-comes-first.md) | For families, Rouge aims at four things first, asks for an age group and never watches in secret | decided | 2026-12-28 |
 | [D461](D461-networkd-for-the-plumbing-our-own-choosing.md) | Our own network manager chooses, and systemd-networkd does the plumbing under it | decided | 2026-12-28 |
 | [D462](D462-who-forgets-a-network-and-whose-wifi-switch.md) | Only an administrator forgets a saved network, and each account keeps its own Wi-Fi switch | decided | 2026-12-28 |
+| [D463](D463-installing-beside-windows.md) | Beside Windows, Windows makes the room, our system starts after a short list, and 40 GB is the least | decided | 2026-12-28 |
 
 ### App state and integrations
 

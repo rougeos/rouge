@@ -5,7 +5,7 @@ status: in-progress
 owner: t2034-external-disks
 area: os
 created: 2026-12-28
-updated: 2026-12-28T09:49Z
+updated: 2026-12-28T09:53Z
 parent: T2034
 ---
 
@@ -121,3 +121,6 @@ First a design with a trial, at most one page: when a drive at rest can honestly
   - Decided: a drive rests after a few quiet seconds, and later when it is used again and again, so that the sign does not jump.
 - 2026-12-28T09:49Z Settled by the coordinator, and built: a volume that is opened again within half a minute of its rest waits twice as long before the next one, up to half a minute. So the sign does not jump at every picture
   - Settled as a condition for switching the rest on: no file is handed to an app before the desktop's own part holds its volume (Kit's piece). Then the 50 hand-overs are tried again, and all 50 have to go well
+- 2026-12-28T09:53Z Kit settled how a file is handed over in the second before a drive closes: the desktop holds the drive before it delivers the file, for "Open with", for dragging and for the file dialog.
+  - If the drive closed first, nothing is delivered; the drive is opened again and the file found anew.
+  - It is the fourth piece of T2325. Drives do not rest by themselves until it is on main and the joint trial has passed again with it.

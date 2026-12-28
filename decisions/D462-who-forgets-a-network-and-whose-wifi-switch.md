@@ -14,7 +14,7 @@ specs:
 
 # D462: Four rules for a computer's networks
 
-Only an administrator can make the computer forget a saved Wi-Fi network. Whether Wi-Fi is on is remembered for each account. Every network sees a different hardware address of the computer. Networks are changed only by the person whose session is on the screen.
+Only an administrator can make the computer forget a saved Wi-Fi network. Whether Wi-Fi is on is remembered for each account. Every Wi-Fi network sees a different hardware address of the computer. Networks are changed only by the person whose session is on the screen.
 
 **Status:** decided on 2026-12-28 by the owner, answering task T898. The last rule is built. The first three are being built (T2344).
 
@@ -41,6 +41,7 @@ Saved networks belong to the whole computer ([D35](D035-share-wifi-bluetooth.md)
 - An account that never touched the switch has Wi-Fi on.
 - While nobody is signed in, Wi-Fi is as the last person left it.
 - With several people signed in, the choice of the one at the screen counts.
+- The made-up address is for Wi-Fi. On a cable the computer does not know which network it is before it joins, and offices often go by the card's own number.
 - Anybody at the screen can still leave a network, and can set whether the computer joins it by itself. Neither takes it away.
 
 ## What it costs
