@@ -230,6 +230,9 @@ def types():
             if does == "noise":
                 while True:
                     line.says(SIGNAL, [(1, ("o", "/field/1")), (2, ("s", "a.b")), (3, ("s", "C"))], "s", more * 100)
+            if does == "last":  # Behind something longer than is read at once.
+                time.sleep(0.02)
+                line.says(SIGNAL, [(1, ("o", "/field/1")), (2, ("s", "a.b")), (3, ("s", "C"))], "s", "x" * 40000)
             if does == "then-bytes":
                 line.tail = bytes(range(200))
             line.answers(serial, "a(uv)b", [(0, ("s", finished)), (1, shown)], is_taken)

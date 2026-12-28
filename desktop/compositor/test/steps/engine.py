@@ -187,8 +187,16 @@ def step(hc, renderer, target, work):
         for what, keys in (("bytes that are nothing", "then-bytes"), ("its end", "last")):
             starts = begins()
             r = types(A)
+            with open(f"/proc/{started()[-1]['pid']}/stat") as f:
+                ours = f.read().rsplit(")", 1)[1].split()[1]  # The one that we started: its parent.
             does(keys)
-            r += types(B)
+            key(B)
+            if keys == "last":
+                # We stand still until its end is known too, with most of what it said not read yet.
+                os.kill(comp.pid, signal.SIGSTOP)
+                ended = hc.wait_for(lambda: is_gone(ours), 2, 0.002)
+                os.kill(comp.pid, signal.SIGCONT)
+                assert ended
             hc.wait_for(lambda: method()["starts"] == starts + 1, 5, 0.005)
             does()
             r += heard()
