@@ -22,6 +22,7 @@ use kit_core::{NodeId, ROOT};
 use rune::{Anim, El, Transition};
 
 use crate::host::Host;
+use crate::view::own_curve;
 
 /// What the commit draws that the view runs for.
 #[derive(Default)]
@@ -32,7 +33,7 @@ pub(crate) struct State {
     is_mixed: Cell<bool>,
     /// The nodes whose elements are.
     told: RefCell<HashSet<NodeId>>,
-    /// They, and what they are in: built again by the next commit, which tells them nothing.
+    /// What the next commit builds again, which tells nothing ([`built_again`]).
     path: RefCell<HashSet<NodeId>>,
 }
 
@@ -51,9 +52,15 @@ pub(crate) fn before_view(h: &Host, is_moving: bool, is_again: bool) {
     if !state.is_mixed.replace(is_mixed) && !is_mixed {
         return;
     }
-    let told = if is_mixed { told(&h.tree(), &changes) } else { HashSet::new() };
-    *state.path.borrow_mut() = path(&h.tree(), &told);
+    let (told, path) = if is_mixed {
+        let told = told(&h.tree(), &changes);
+        let path = built_again(&h.tree(), &changes, &told);
+        (told, path)
+    } else {
+        Default::default()
+    };
     *state.told.borrow_mut() = told;
+    *state.path.borrow_mut() = path;
 }
 
 /// How node `id` changed, in a frame where that is not the same for all.
@@ -89,16 +96,22 @@ fn above(tree: &Tree, id: NodeId) -> impl Iterator<Item = NodeId> {
     std::iter::successors(Some(id), move |id| tree.nodes.get(id).map(|n| n.parent)).take_while(|id| *id != ROOT)
 }
 
-fn path(tree: &Tree, ids: &HashSet<NodeId>) -> HashSet<NodeId> {
-    let mut path = HashSet::new();
-    for id in ids {
-        for id in above(tree, *id) {
-            if !path.insert(id) {
+/// What is not to be kept as this commit has it: what is told; what was given no curve for what is in it to
+/// follow, as the one that has it lands ([`curve`]); and all that those are in.
+fn built_again(tree: &Tree, changes: &HashMap<NodeId, Change>, told: &HashSet<NodeId>) -> HashSet<NodeId> {
+    let has_curve = |id: NodeId| tree.nodes.get(&id).is_some_and(|n| own_curve(n).is_some());
+    let without = changes.iter().filter(|(id, c)| c.lands && has_curve(**id)).filter_map(|(id, _)| tree.nodes.get(id).map(|n| n.parent));
+    // One with a curve of its own gives that.
+    let without = without.filter(|id| !has_curve(*id));
+    let mut all = HashSet::new();
+    for id in told.iter().copied().chain(without) {
+        for id in above(tree, id) {
+            if !all.insert(id) {
                 break;
             }
         }
     }
-    path
+    all
 }
 
 /// Part of what a built subtree is kept by (view.rs).
@@ -108,8 +121,8 @@ pub(crate) fn version(h: &Host, id: NodeId) -> u64 {
 
 /// The curve that what is beside a node follows (`kit_core::motion::flow`), from the one it asks for: none
 /// from one that lands.
-pub(crate) fn curve(h: &Host, id: NodeId, n: &Node, own: impl Fn(&Node) -> Option<Curve>) -> Option<Curve> {
-    if lands(h, id) { None } else { own(n) }
+pub(crate) fn curve(h: &Host, id: NodeId, n: &Node) -> Option<Curve> {
+    if lands(h, id) { None } else { own_curve(n) }
 }
 
 /// Whether a change lands on the element of node `id` in the view that runs now.
@@ -200,10 +213,27 @@ mod tests {
         assert_eq!(told_of(r#"["u",1,{"label":"b"}],["u",3,{"label":"b"}],["an",true],["u",4,{"label":"b"}]"#), [1, 3]);
     }
 
+    fn built_again_of(ops: &str) -> Vec<NodeId> {
+        let mut tree = tree();
+        apply(&mut tree, ops);
+        let changes = tree.take_changes(|_, _| true);
+        let mut all: Vec<_> = built_again(&tree, &changes, &told(&tree, &changes)).into_iter().collect();
+        all.sort();
+        all
+    }
+
     #[test]
     fn what_holds_a_told_element_is_built_again() {
-        let mut held: Vec<_> = path(&tree(), &HashSet::from([3])).into_iter().collect();
-        held.sort();
-        assert_eq!(held, [1, 2, 3]);
+        assert_eq!(built_again_of(r#"["u",3,{"label":"a"}],["an",true],["u",4,{"label":"a"}]"#), [1, 2, 3]);
+        // Of what lands in one that lands, nothing more.
+        assert_eq!(built_again_of(r#"["u",1,{"label":"a"}],["u",3,{"label":"a"}],["an",true],["u",4,{"label":"a"}]"#), [1]);
+    }
+
+    #[test]
+    fn what_was_given_no_curve_to_follow_is_built_again() {
+        // 3 has a curve, which what is beside it in 2 follows, but not while it lands. Only 1 is told.
+        assert_eq!(built_again_of(r#"["u",1,{"label":"a"}],["u",3,{"spring":[0.5,0]}],["an",true],["u",4,{"label":"a"}]"#), [1, 2]);
+        // 2 has its own, and gives that.
+        assert_eq!(built_again_of(r#"["u",1,{"label":"a"}],["u",2,{"spring":[0.5,0]}],["u",3,{"spring":[0.5,0]}],["an",true],["u",4,{"label":"a"}]"#), [1]);
     }
 }
