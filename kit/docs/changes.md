@@ -37,6 +37,8 @@ Each entry says what changed, and one of:
 - **Note**, for the desktop's own programs: `surfacesHanded()` of `@rouge-kit/react` answers once every
   surface has given its picture to the display server, seen or not
   ([shell-surfaces.md](shell-surfaces.md), "The locked screen").
+- **New**, for the same: `isDisplayRequired` of a `<ShellSurface>` that names its `display`. It is not shown while
+  that display is not there; without it, it is on the main display meanwhile, as before.
 
 ## 2026-12-27: dates and times by the language and the region (T2209)
 
