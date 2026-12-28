@@ -14,7 +14,7 @@ service manager (kit/system/fake-units).
 - `app-icons.a-row-pressed-is-told-once`: the app hears of that row, then that its menu is closed;
 - `app-icons.a-menu-is-not-seen-to-grow`: an app that takes 60 ms: the menu is there with its rows at once;
 - `app-icons.one-that-is-late-moves-nothing`: one that takes longer than the bar waits: the menu opens
-  without its rows, and they come under Open and Quit, which stay where they are;
+  without its rows, and they come under Open and Quit, which stay where they are, and are drawn to the last;
 - `app-icons.one-that-does-not-answer`: the menu opens all the same, and says so after a time;
 - `app-icons.arrows`: Left goes on from the first of them to the system menu, and Right back to it (T1790);
 - `app-icons.says-that-it-could-not-quit`: with a manager that refuses, the menu's heading says so;
@@ -182,7 +182,19 @@ class Bar:
         return [n["id"][len(start):] for n in sorted(found, key=lambda n: n["bounds"][1])]
 
     def places(self, name):
-        return {value: row["bounds"] for value, row in self.rows(name).items()}
+        return {value: row["bounds"] for value, row in self.rows(name).items() if value in ("open", "quit")}
+
+    def is_whole(self, name):
+        """Whether its menu is drawn to its end: the same above its first row and under its last."""
+        x, y, w, h = self.d.node(f"{self.item(name)['id']}-menu")["bounds"]
+        picture = self.d.picture()
+        above, under = (pixel(picture, round(x + w / 2), round(at)) for at in (y + 3, y + h - 3))
+        return near(above, under, 8)
+
+    def whole_after(self, name):
+        """The milliseconds until that is so; None if it does not come."""
+        began = time.monotonic()
+        return round((time.monotonic() - began) * 1000) if wait_for(lambda: self.is_whole(name), 3, 0.02) else None
 
     def close_menu(self, name):
         self.d.key(ESC)
@@ -312,14 +324,18 @@ def icons():
         chat.tell({"menuAt": "/menu", "slow": 300}, "set")
         late, seen, there = b.opens("Chat")
         came = wait_for(lambda: b.all_rows("Chat") == ALL, 5, 0.05)
-        check("app-icons.one-that-is-late-moves-nothing", seen == ["open", "quit"] and bool(came) and there == b.places("Chat"),
-              {"first_seen_with": seen, "ms": round(late * 1000), "places": [there, b.places("Chat")]})
+        whole = b.whole_after("Chat")
+        b.keep("late")
+        check("app-icons.one-that-is-late-moves-nothing", seen == ["open", "quit"] and bool(came) and there == b.places("Chat") and whole is not None,
+              {"first_seen_with": seen, "ms": round(late * 1000), "places": [there, b.places("Chat")], "ms_until_it_is_drawn_whole": whole})
         b.close_menu("Chat")
         chat.tell({"menuAt": "/menu", "slow": 60_000}, "set")
         hung, seen, there = b.opens("Chat")
         came = wait_for(lambda: b.all_rows("Chat") == ["open", "quit", "silent"], 5, 0.05)
+        whole = b.whole_after("Chat")
         b.keep("not-answering")
-        check("app-icons.one-that-does-not-answer", seen == ["open", "quit"] and bool(came) and there == b.places("Chat"), {"first_seen_with": seen, "ms": round(hung * 1000)})
+        check("app-icons.one-that-does-not-answer", seen == ["open", "quit"] and bool(came) and there == b.places("Chat") and whole is not None,
+              {"first_seen_with": seen, "then": b.all_rows("Chat"), "ms": round(hung * 1000), "ms_until_it_is_drawn_whole": whole})
         b.close_menu("Chat")
         chat.tell({"menuAt": "/menu", "slow": 0}, "set")
         # (The rest is of one with no menu of its own.)
