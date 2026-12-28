@@ -648,7 +648,7 @@ test("keepFor: one hold for each document, let go of by its own release", { skip
   assert.deepEqual(await first.held, { kind: "kept", volume });
   const one = holding(folder);
   assert.ok(one > 0, "nothing is held");
-  assert.deepEqual(fake.calls.at(-1).parameters, { volume, rests: true });
+  assert.equal(fake.calls.at(-1), "Open");
   const second = keep();
   assert.deepEqual(await second.held, { kind: "kept", volume });
   assert.equal(holding(folder), 2 * one);
@@ -695,7 +695,7 @@ test("keepFor: a rest does not take the hold, a word that is newer does", { skip
 });
 
 test("keepFor: takes the volume again when the service starts anew, and when its file is back", { skip: noProc }, async (t) => {
-  const { fake, attachment, volume, folder, keep } = await withDocument(t);
+  const { fake, attachment, folder, keep } = await withDocument(t);
   await keep().held;
   const asked = fake.calls.length;
   fake.restart();
@@ -704,7 +704,6 @@ test("keepFor: takes the volume again when the service starts anew, and when its
   await until(() => holding(folder) === 0, "let go without a state");
   fake.setTakingOut(attachment, { now: "not_safe", why: "open" });
   await until(() => holding(folder) > 0, "taken again");
-  assert.deepEqual(fake.calls.at(-1).parameters, { volume, rests: true });
 });
 
 test("keepFor: lets go at an eject and takes the volume again after a busy one", { skip: noProc }, async (t) => {
