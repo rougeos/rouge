@@ -5,7 +5,7 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-27
-updated: 2026-12-28T04:38Z
+updated: 2026-12-28T05:07Z
 blocked: Waiting for the sidebar review (T2032), mount choice (T2036), access rules and installed disk client trial (T2034). The native chooser is still in review (T659).
 parent: T117
 ---
@@ -189,3 +189,8 @@ Start with a focused design round and the interface with the system. Check the i
 - 2026-12-28T04:38Z Full main run 52225469368 is pending behind build 49. Its predecessor 52222436996 failed the arm64 window parent check at line 500 before this Files merge. Told Kit and will compare the full run.
   - The finished branch is merged and clean. The folders tool keeps its worktree while T2031 is open.
 - 2026-12-28T04:38Z blocked: Waiting for the sidebar review (T2032), mount choice (T2036), access rules and installed disk client trial (T2034). The native chooser is still in review (T659).
+- 2026-12-28T04:40Z Kit traced the earlier failure at window_parent.py line 500 to the test client losing its windows. They are testing a possible race between a window closing and a reply about its size in run 52224963780. The proposed change touches only that test.
+  - The full Files run 52225469368 has started on both architectures. Compare any failure in behaviour-2 with the earlier one and tell Kit about any difference.
+- 2026-12-28T05:07Z Full Kit run 52225469368 passed on main at c71f13aaa. All 38 jobs that ran passed, including both Linux architectures and both macOS jobs. Ten jobs were skipped. The run took 29m21s from push to verdict.
+  - The arm64 behaviour-2 job and its summary failed in 52222436996. Both passed here with the same window_parent.py. The x86_64 job passed in both runs.
+  - This verifies the reader change in CI. The installed Files and chooser checks with disposable media are still open.

@@ -8,6 +8,7 @@
 // The names are a stranger's text and a person's private matter: they are in no log line and no error,
 // and printing a value does not show them.
 import { countOf, fieldsOf, listOf, textOf, truthOf, type Fields } from "./serviceRead.ts";
+import { StrangerName } from "./strangerName.ts";
 
 export type DiskKind = "stick" | "disk" | "card" | "optical";
 
@@ -27,18 +28,13 @@ export type Writing = "no" | "yes" | "notKnown";
 
 /** What its maker or whoever named it wrote: only to show, through `diskName` and `volumeName`.
  *  Printed, it does not show its text. */
-export class DiskText {
-  readonly text: string;
+export class DiskText extends StrangerName {
   /** False: something of it was replaced or cut off. */
   readonly isExact: boolean;
 
   constructor(text: string, isExact: boolean) {
-    this.text = text;
+    super(text);
     this.isExact = isExact;
-  }
-
-  [Symbol.for("nodejs.util.inspect.custom")](): string {
-    return "DiskText(…)";
   }
 }
 

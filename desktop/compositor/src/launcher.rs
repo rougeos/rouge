@@ -142,8 +142,20 @@ pub fn is_of(state: &Comp, layer: &LayerSurface, i: usize, namespace: Option<&st
 }
 
 /// A layer surface had its first configure.
-fn is_configured(surface: &WlSurface) -> bool {
+pub fn is_configured(surface: &WlSurface) -> bool {
     with_states(surface, |states| states.data_map.get::<LayerSurfaceData>().is_some_and(|d| d.lock().unwrap().initial_configure_sent))
+}
+
+/// A layer surface that is kept out of the output's layer map is told its size,
+/// if that is another or it has none yet, and in any case where it `answers` a
+/// size it asked for.
+pub fn tell_size(l: &LayerSurface, size: Size<i32, Logical>, answers: bool) {
+    l.layer_surface().with_pending_state(|s| s.size = Some(size));
+    if answers {
+        l.layer_surface().send_configure();
+    } else {
+        l.layer_surface().send_pending_configure();
+    }
 }
 
 /// The panel stands in the middle of the output: with no edge and no margin, a
@@ -371,7 +383,7 @@ impl Comp {
         let first = !is_unmapped && !is_configured(surface);
         if !is_unmapped {
             let answers = self.take_size_asked(l.layer_surface());
-            self.launcher_tell_size(&l, answers);
+            tell_size(&l, self.launcher_size(), answers);
         }
         if let Some(i) = self.launcher_piece() {
             // No zone: a panel reserves nothing.
@@ -438,18 +450,6 @@ impl Comp {
         fitted(self.launcher.asked, self.output_rect(self.main_screen()).size)
     }
 
-    /// The kept panel is told its size, if that is another or it has none yet,
-    /// and in any case where it `answers` a size it asked for.
-    fn launcher_tell_size(&self, l: &LayerSurface, answers: bool) {
-        let size = self.launcher_size();
-        l.layer_surface().with_pending_state(|s| s.size = Some(size));
-        if answers {
-            l.layer_surface().send_configure();
-        } else {
-            l.layer_surface().send_pending_configure();
-        }
-    }
-
     /// The output changed: the kept panel is told its size on it, once it has
     /// had its first; the open one has its own when the layer map is arranged,
     /// which is next.
@@ -458,7 +458,7 @@ impl Comp {
         if self.launcher.is_open {
             in_the_middle(l.wl_surface(), self.launcher_size());
         } else if is_configured(l.wl_surface()) {
-            self.launcher_tell_size(&l, false);
+            tell_size(&l, self.launcher_size(), false);
         }
     }
 

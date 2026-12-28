@@ -244,6 +244,9 @@ pub struct SceneInput<'a> {
     pub front_full: bool,
     /// The lock's cover, while any of it is seen (lock.rs).
     pub cover: Option<crate::lock::CoverDraw<'a>>,
+    /// The surface of the program that draws the locked screen, over the cover
+    /// (lock_program.rs).
+    pub lock: Option<&'a LayerSurface>,
     /// The black over it all while the screen is about to go dark (unused.rs).
     pub dim: Option<crate::unused::Dim>,
     /// Looking at what this frame is made of (cost.rs): none, mostly.
@@ -295,7 +298,8 @@ macro_rules! scene_input {
         let screen = $screen;
         $c.painter_frame(screen);
         $c.screens[screen].redrawn.clear();
-        $c.lock.prepare($c.screens[screen].output.current_scale().fractional_scale());
+        let is_calm = $c.lock_program.is_calm(&$c.screens[screen].output, $c.lock.stage());
+        $c.lock.prepare($c.screens[screen].output.current_scale().fractional_scale(), is_calm);
         $c.unused.prepare($c.reduced_motion);
         $crate::render::SceneInput {
             space: &$c.space,
@@ -332,6 +336,7 @@ macro_rules! scene_input {
             entering: &$c.entering,
             front_full: $c.mode_front_fullscreen(screen),
             cover: $c.lock.cover($c.screens[screen].output.current_scale().fractional_scale()),
+            lock: $c.lock_program.shown(&$c.screens[screen].output, $c.lock.stage()),
             dim: $c.unused.dim().cloned(),
             cost: $c.cost.as_ref().filter(|_| $c.cost_screen == screen),
         }
@@ -1711,8 +1716,11 @@ where
     outer
 }
 
-/// The lock's cover over a pass, front to back (lock.rs): the padlock and the
-/// password's field on a plain color, in the output's own pixels.
+/// The lock's cover over a pass, front to back (lock.rs): what the program that
+/// draws the locked screen has there (lock_program.rs), and the padlock and the
+/// password's field on a plain color, in the output's own pixels. With the
+/// program's over a cover that is not whole, its padlock and field would be seen
+/// through that: they are left out.
 fn cover<R>(r: &mut R, s: &SceneInput<'_>) -> Vec<OutElem<R>>
 where
     R: Renderer + ImportAll + ImportMem + RoundDraw + MaterialDraw,
@@ -1725,8 +1733,14 @@ where
         out.push(OutElems::Solid(SolidColorRenderElement::new(d.id.clone(), Rectangle::from_size(px), d.commit, color, Kind::Unspecified)));
     }
     let (Some(c), Some(px)) = (&s.cover, pass_px(s)) else { return out };
-    for (buf, at) in c.pictures(px) {
-        let points = at.size.to_f64().to_logical(s.output.current_scale().fractional_scale()).to_i32_ceil();
+    let scale = s.output.current_scale().fractional_scale();
+    if let Some(l) = s.lock {
+        let app = App::of(l.wl_surface());
+        let drawn = l.render_elements::<AppSurface<R>>(r, Point::default(), Scale::from(scale), c.strength);
+        out.extend(drawn.into_iter().map(|e| OutElems::Surface(Counted::new(app, e))));
+    }
+    for (buf, at) in c.pictures(px).filter(|_| s.lock.is_none() || c.is_whole()) {
+        let points = at.size.to_f64().to_logical(scale).to_i32_ceil();
         let src = Rectangle::from_size((at.size.w as f64, at.size.h as f64).into());
         match MemoryRenderBufferRenderElement::from_buffer(r, at.loc.to_f64(), buf, Some(c.strength), Some(src), Some(points), Kind::Unspecified) {
             Ok(e) => out.push(OutElems::Snapped(Snapped { inner: e, geo: at, id: None })),
@@ -1738,16 +1752,19 @@ where
     out
 }
 
-/// **A pass while the whole cover is up: the cover, and nothing else.** No
-/// window, layer, cursor or wallpaper is even looked at, so that none can be
-/// seen through it, or fail it. None: it is not up.
+/// **A pass while the whole cover is up: the cover, and nothing else** but the
+/// pointer where a program draws the locked screen. No window, layer, app's cursor
+/// or wallpaper is even looked at, so that none can be seen through it, or fail
+/// it. None: it is not up.
 fn covered<R>(r: &mut R, s: &SceneInput<'_>) -> Option<Composed<R>>
 where
     R: Renderer + ImportAll + ImportMem + RoundDraw + MaterialDraw,
     R::TextureId: Clone + Texture + Send + 'static,
 {
     s.cover.as_ref().filter(|c| c.is_whole())?;
-    Some(Composed { elems: cover(r, s), inner: None, failed: None, whole: false })
+    let mut elems = cursor(r, s, s.output.current_scale().fractional_scale());
+    elems.extend(cover(r, s));
+    Some(Composed { elems, inner: None, failed: None, whole: false })
 }
 
 /// What the output shows: the desktop (`desktop_gles`), what is up of the
@@ -2912,7 +2929,7 @@ impl Comp {
     /// Where the pointer is drawn, if it is on the output. Nowhere while the
     /// screen is locked: the cover has nothing to point at.
     pub fn scene_pointer(&self, screen: ScreenId) -> Option<Point<f64, Logical>> {
-        if self.lock.is_shut() {
+        if self.lock.is_shut() && !self.lock_program_has_pointer(screen) {
             return None;
         }
         let pointer = self.seat.get_pointer().unwrap().current_location();
@@ -3274,7 +3291,7 @@ impl Comp {
         for w in self.windows() {
             w.with_surfaces(answer);
         }
-        for l in layer_map_for_output(&self.screens[screen].output).layers() {
+        for l in layer_map_for_output(&self.screens[screen].output).layers().chain(self.lock_program.on(&self.screens[screen].output)) {
             l.with_surfaces(answer);
         }
         if let CursorImageStatus::Surface(s) = &self.cursor_status {
@@ -3355,6 +3372,8 @@ impl Comp {
     pub fn after_frame(&mut self, screen: ScreenId, drawn: bool) {
         if !drawn {
             self.screens[screen].pace.drew_nothing();
+            self.lock.unchanged(screen);
+            self.unused_shown();
         } else {
             self.hold_speed();
         }
@@ -3417,6 +3436,10 @@ impl Comp {
         for l in layer_map_for_output(&output).layers() {
             l.with_surfaces(&mut look);
         }
+        // (The locked screen's are owed theirs at every pass, as `send_frame_callbacks` has it.)
+        for l in self.lock_program.on(&output).filter(|_| !self.lock_program.is_hidden(self.lock.stage())) {
+            l.with_surfaces(|_, states| owed |= !states.cached_state.get::<SurfaceAttributes>().current().frame_callbacks.is_empty());
+        }
         if owed && !(drawn && self.screens[screen].pace.flip_tells()) {
             let ago: Duration = Duration::from(self.clock.now()).saturating_sub(self.screens[screen].pass_began.into());
             self.arm_overdue(screen, (self.start.elapsed() + self.frame_duration(screen)).saturating_sub(ago));
@@ -3445,6 +3468,11 @@ impl Comp {
         }
         for l in layer_map_for_output(&output).layers() {
             l.send_frame(&output, time, None, told);
+        }
+        // At every pass, also where the cover is seen instead: it is drawing what is to be seen.
+        let is_lock_hidden = self.lock_program.is_hidden(self.lock.stage());
+        for l in self.lock_program.on(&output).filter(|_| !is_lock_hidden) {
+            l.send_frame(&output, time, None, |_, _| Some(output.clone()));
         }
         if let CursorImageStatus::Surface(s) = &self.cursor_status {
             // A cursor surface we draw ours in place of (recognized: it is
@@ -3477,6 +3505,24 @@ impl Comp {
         }
         for l in layer_map_for_output(&output).layers() {
             l.with_surfaces(&mut covered);
+        }
+        let _ = self.dh.flush_clients();
+        if let Some(at) = next {
+            self.arm_overdue(screen, at);
+        }
+        if is_lock_hidden {
+            self.answer_lock_hidden(screen);
+        }
+    }
+
+    /// The same for the program that draws the locked screen, where nothing it draws now is to be
+    /// seen (lock_program.rs): once a second, asked with each commit of its and by the wake-up. No
+    /// pass is asked for.
+    pub fn answer_lock_hidden(&mut self, screen: ScreenId) {
+        let time = self.start.elapsed();
+        let mut next = None;
+        for l in self.lock_program.on(&self.screens[screen].output) {
+            l.with_surfaces(|_, states| next = earlier(next, answer_unseen(states, time)));
         }
         let _ = self.dh.flush_clients();
         if let Some(at) = next {
@@ -3554,6 +3600,9 @@ impl Comp {
         }
         for l in layer_map_for_output(&self.screens[screen].output).layers() {
             l.take_presentation_feedback(&mut fb, told, flags);
+        }
+        if let Some(l) = self.lock_program.shown(&self.screens[screen].output, self.lock.stage()) {
+            l.take_presentation_feedback(&mut fb, |_, _| Some(self.screens[screen].output.clone()), flags);
         }
         if let Some(i) = self.drag_icon() {
             take_presentation_feedback_surface_tree(i, &mut fb, surface_primary_scanout_output, flags);

@@ -5,7 +5,7 @@ status: in-progress
 owner: t2054-engine-program
 area: kit
 created: 2026-12-27
-updated: 2026-12-28T03:13Z
+updated: 2026-12-28T04:35Z
 ---
 
 ## Goal
@@ -158,3 +158,6 @@ Nothing of Chromium is compiled here. If pictures or keys arrive clearly later t
   - Next: one commit with them, each with its check seen red, some measurements, then a whole run.
 - 2026-12-28T02:56Z Both outside readings of the macOS half are in and judged; the repairs are with the agent.
 - 2026-12-28T03:13Z The points of the macOS readings are written, with their checks and the page. Two hosted jobs run: the Mac (gh-52215017702) and Linux with the lints (gh-52215218479).
+- 2026-12-28T04:35Z The new cases of the macOS line are red on the branch as it was and green with the change.
+  - Linux: the tests, the lints and 10 of 10 faults (gh-52217103514). Mac: the tests, three rounds of them, and 16 of 16 new faults (gh-52216687952).
+  - The 44 older faults run once more, as their code changed (gh-52224522392). The commit comes after that.

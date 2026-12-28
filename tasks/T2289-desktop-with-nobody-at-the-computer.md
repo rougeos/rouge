@@ -5,7 +5,7 @@ status: in-progress
 owner: t2289-idle-program
 area: kit
 created: 2026-12-28
-updated: 2026-12-28T04:12Z
+updated: 2026-12-28T04:56Z
 parent: T2274
 ---
 
@@ -42,3 +42,7 @@ One thing is left and is ours: in the program that draws the desktop, a thread o
 - 2026-12-28T03:44Z started
 - 2026-12-28T03:46Z Plan sent to the coordinator; a counting job (surfaces, renderer objects, thread wake-ups per variant of the desktop program) runs on a hosted runner: gh-52219321400.
 - 2026-12-28T04:12Z Counted on a hosted runner (gh-52220845260): the desktop's program makes one surface more for the launcher and one for the column than a single bar, and asks for nothing at rest. The cause is not shown yet; proposed a with-and-without reading on a real computer. Report sent to the coordinator; no repair built.
+- 2026-12-28T04:28Z A measuring pack for the test computer is built and tried in a hosted job (gh-52223670877): it runs, stopped in the middle it puts back. Handed to the coordinator. Waiting for its result; no repair built.
+- 2026-12-28T04:40Z The reading came back; the repair is being planned.
+- 2026-12-28T04:49Z Branch kit/t2289-column: the column has a surface only while it is open. A hosted check of it, with and without the change, is running.
+- 2026-12-28T04:56Z kit/t2289-column 1a728b9fc checked on a hosted runner: the column's own check passes with the change, and without it only the two new checks fail. It waits for the reading that says the thread goes quiet.
