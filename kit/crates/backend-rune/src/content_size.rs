@@ -101,3 +101,20 @@ pub(crate) fn fit_height(slot: Slot, window: f32, h: Option<&Host>) -> Option<f3
     let (content, room) = (most(&fits(slot))?, most(&rooms(slot))?);
     Some((content + (window - room).max(0.0)).ceil())
 }
+
+/// The size the window takes to show `content`, laid out at `window` now, on a screen that gives
+/// it `room`. With no element marked, the content is the whole window. On the window's thread.
+pub(crate) fn window_size(slot: Slot, content: ContentSize, window: (f32, f32), room: Option<(f32, f32)>) -> (f32, f32) {
+    // Of one inside another (a frame's body and the card in it), the inner is the smaller.
+    let area = |(width, height): &(f32, f32)| width * height;
+    let laid_out = of(slot).borrow().values().copied().min_by(|a, b| area(a).total_cmp(&area(b))).unwrap_or(window);
+    let around = ((window.0 - laid_out.0).max(0.0), (window.1 - laid_out.1).max(0.0));
+    window_size_for(content, around, crate::min_size::current(slot), room)
+}
+
+/// The size a window is shown at that is to have `size`, on a screen that gives it `room`: within
+/// that, and never under its minimum.
+pub(crate) fn held_size(slot: Slot, size: (f32, f32), room: Option<(f32, f32)>) -> (f32, f32) {
+    let size = ContentSize { width: size.0, height: size.1, is_proportional: false };
+    window_size_for(size, (0.0, 0.0), crate::min_size::current(slot), room)
+}
