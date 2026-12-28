@@ -2270,7 +2270,7 @@ def t_person_net():
     containers (os/tests/person-net-guest.py)."""
     title = "A person's apps and containers have a network of their own"
     crit = ("Two signed-in people each have one. From a sandboxed app with the right to use the network: outside is "
-            "reached over IPv4 and IPv6, TCP and UDP; no address of this computer is, nor the other person's "
+            "reached over IPv4 and IPv6, TCP and UDP, by a datagram larger than a packet too; no address of this computer is, nor the other person's "
             "listeners, over TCP, UDP (alone or to many) or by an echo; two apps of one person reach each other; names "
             "the computer knows are answered, and by the forwarder over UDP and TCP one that only a resolver outside "
             "knows; one app runs across the network's coming, going and changing, with a long transfer unchanged; neither the "

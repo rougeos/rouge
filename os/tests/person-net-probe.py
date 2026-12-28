@@ -33,6 +33,17 @@ def udp(address, port):
         return type(e).__name__
 
 
+def large(address, port, size):
+    """One datagram of SIZE bytes: how many came back."""
+    s = socket.socket(socket.AF_INET6 if ":" in address else socket.AF_INET, socket.SOCK_DGRAM)
+    s.settimeout(3)
+    try:
+        s.sendto(bytes(int(size)), (address, int(port)))
+        return len(s.recv(65535))
+    except OSError as e:
+        return type(e).__name__
+
+
 def many(address, port):
     """One datagram, with broadcast asked for. Says whether it left."""
     s = socket.socket(socket.AF_INET6 if ":" in address else socket.AF_INET, socket.SOCK_DGRAM)
@@ -230,5 +241,5 @@ def watch(address, port, seconds):
 
 if __name__ == "__main__":
     word, args = sys.argv[1], sys.argv[2:]
-    print(json.dumps({"ping": ping, "tcp": tcp, "udp": udp, "shoot": shoot, "ask": ask, "across": across, "resolve": resolve, "look": look, "change": change, "child": child,
+    print(json.dumps({"ping": ping, "tcp": tcp, "udp": udp, "large": large, "shoot": shoot, "ask": ask, "across": across, "resolve": resolve, "look": look, "change": change, "child": child,
                       "spawned": lambda f: spawned(int(f)), "serve": serve, "watch": watch}[word](*args)), flush=True)

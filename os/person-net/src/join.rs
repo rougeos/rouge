@@ -179,8 +179,12 @@ pub fn helper() -> Res<()> {
     let mut pasta = Command::new("/usr/bin/pasta")
         .args(["--config-net", "-q", "-f"])
         // The name inside, whatever the computer's interface is called, and
-        // when it has none. The size of a packet as on any computer.
-        .args(["-I", "eth0", "-m", "1500"])
+        // when it has none.
+        .args(["-I", "eth0"])
+        // The largest packet, pasta's own default. pasta hands on what is in
+        // a packet, not the packet, and none that is a piece of one: with a
+        // smaller size a larger datagram is lost, and downloads are slower.
+        .args(["-m", "65520"])
         // Left out, pasta offers this computer's ports inside and the apps'
         // ports outside.
         .args(["-t", "none", "-u", "none", "-T", "none", "-U", "none", "--no-map-gw"])

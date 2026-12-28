@@ -176,7 +176,7 @@ def tcp(address, family):
 def udp(address, family):
     s = socket.socket(family, socket.SOCK_DGRAM); s.bind((address, {FAR_PORT}))
     while True:
-        m, who = s.recvfrom(100); s.sendto(b"here", who)
+        m, who = s.recvfrom(65535); s.sendto(m if len(m) > 100 else b"here", who)
 def big():
     s = socket.create_server(("{FAR4}", {BIG_PORT}))
     while True:
@@ -350,6 +350,8 @@ def look():
         check(f"outside is reached over TCP ({address})",
               wait(lambda: reaches(A, address, FAR_PORT)[0] == "ok", 30))
         check(f"outside is reached over UDP ({address})", probe(A, f"udp {address} {FAR_PORT}")[0] == "here")
+        said = probe(A, f"large {address} {FAR_PORT} 9000")[0]
+        check(f"a datagram larger than a packet on the line goes there and back ({address})", said == 9000, said)
 
     # Nothing of this computer, on any address.
     server = (f"import socket,time; l=[socket.create_server(('0.0.0.0',{HERE_PORT})), "

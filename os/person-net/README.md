@@ -38,6 +38,13 @@ datagram that way: only "not permitted" will do, and anything else is no
 network. The unit also keeps multicast and broadcast from leaving, which would
 come back to this computer's listeners.
 
+A packet inside may have 65520 bytes, the most that `pasta` takes. It hands on
+what is in a packet, not the packet, so the size inside says nothing about the
+line outside. Over a line of 1 Gbit/s this fills it both ways, as without the
+helper; with 1500 an upload got less than half of it (measured on arm64). And
+with 1500 a datagram over 1472 bytes never arrived: the kernel inside splits
+it, and `pasta` drops the pieces.
+
 It starts beside the person's service manager and ends with it. It has limits
 of its own (memory, tasks, open files), as it runs outside the person's slice.
 
@@ -76,6 +83,11 @@ of its own (memory, tasks, open files), as it runs outside the person's slice.
 - Multicast and broadcast: an app cannot search the home network (casting,
   finding a printer or a player by itself). What it is given by name or address
   it reaches.
+- A datagram that a program marks as not to be split is split on the line all
+  the same when it is over 1500 bytes, where a program outside gets an error at
+  once. It arrives where the pieces do, and is lost where they are dropped.
+- Where a line further on takes less than 1500 bytes, a datagram that is larger
+  than it takes is lost, as `pasta` drops pieces.
 - A UDP stream that runs while the computer's address changes (a call) goes on
   from the old address and gets nothing back until the program opens a new one.
 - `podman` typed outside any environment (a development image only, D413)
