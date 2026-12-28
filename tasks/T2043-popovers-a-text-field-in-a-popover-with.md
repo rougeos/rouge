@@ -5,7 +5,7 @@ status: done
 owner: t1592-press
 area: kit
 created: 2026-12-27
-updated: 2026-12-27T23:55Z
+updated: 2026-12-28T01:02Z
 ---
 
 ## Goal
@@ -50,6 +50,7 @@ Who meets it today: nobody that we know. In the apps' windows popovers are drawn
 - 2026-12-27T23:55Z checked: A check in the overlay surfaces' part, seen red with the repair taken out
 - 2026-12-27T23:55Z Item 3 is reworded to what was done: the check was seen red with the repair taken out, not on main as it was.
 - 2026-12-27T23:55Z done
+- 2026-12-28T01:02Z The last case, a field in a popover's virtualised list, is on main with 1df86d3c0.
 
 ## Result
 
