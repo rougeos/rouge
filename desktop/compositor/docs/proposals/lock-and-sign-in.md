@@ -398,6 +398,8 @@ gives no new tries. [OS]
 
 - A screen is switched off by its CRTC alone (ACTIVE), so that it keeps its place, and lit again by the commit of a
   picture drawn then. A locked screen goes dark one minute after the last input, however it was locked.
+- Going dark is one commit for all screens. Lighting is a commit for each screen, about 0.1 s each on the card
+  tried, one after the other: Smithay commits each surface by itself.
 - The first input on a dark screen only lights it. At the lock a key is typed into the password's field as well.
 - **A monitor that leaves the bus when dark** (some on DisplayPort) reads as a pulled cable. Today's code then moves
   its windows to the main screen, at once. Keeping them until the screen is lit and the connector has stayed gone for
