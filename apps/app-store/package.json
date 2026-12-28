@@ -12,6 +12,7 @@
     "description": "Search the catalog and see which apps are installed or have updates available.",
     "icon": "icon.svg",
     "hasWindow": true,
+    "usesAppsService": true,
     "size": [
       1024,
       724
