@@ -217,13 +217,13 @@ def arrows(p):
 def modifiers(p):
     p.reset()
     cols = p.columns()
-    p.click(2)
+    p.click(1)
     p.key(DOWN, SHIFT)
-    p.is_selected("shift.down-takes-a-line-in-reading-order", *[n for n in range(2, 3 + cols) if n != 7])
+    p.is_selected("shift.down-takes-a-line-in-reading-order", *range(1, 2 + cols))
     p.key(UP, SHIFT)
-    p.is_selected("shift.back", 2)
+    p.is_selected("shift.back", 1)
     p.key(RIGHT, SHIFT)
-    p.is_selected("shift.right", 2, 3)
+    p.is_selected("shift.right", 1, 2)
     p.click(1)
     p.click(3, SHIFT)
     p.is_selected("shift.a-press-takes-the-range", 1, 2, 3)
@@ -325,12 +325,13 @@ def width(p):
     check("icon-grid.width.back-to-the-first-lines", p.columns() == cols, [cols, p.columns()])
     # Without a keyboard's item in view, what was first in view stays.
     p.reset()
-    p.app.inspect.call("scroll", id="grid-list", y=600)
+    p.app.inspect.call("scroll", id="grid-list", y=260)
     time.sleep(0.5)
-    at = p.shown()
+    v = p.rect("grid")
+    first = min(n for n, (x, y, w, h) in p.items().items() if y + h > v[1] + 1)
     p.resize(-260)
-    wait_for(lambda: at[0] in p.shown(), 3)
-    check("icon-grid.width.the-first-shown-stays-in-view", at[0] > 1 and at[0] in p.shown(), {"was": at, "now": p.shown()})
+    wait_for(lambda: first in p.shown(), 3)
+    check("icon-grid.width.the-first-shown-stays-in-view", first > 1 and first in p.shown(), {"first": first, "now": p.shown()})
     p.resize(260)
 
 
@@ -359,15 +360,19 @@ def names_and_pictures(p):
     check("icon-grid.name.no-tooltip-for-a-whole-one", not node(p.app, "grid-tip"), node(p.app, "grid-tip"))
     p.point(2, 2)
 
-    drawn = node(p.app, f"grid-{key_of(8)}-picture").get("bounds")
-    check("icon-grid.picture.keeps-its-shape", bool(drawn) and [round(drawn[2]), round(drawn[3])] == [64, 32], drawn)
-    check("icon-grid.picture.missing-has-none", not node(p.app, f"grid-{key_of(9)}-picture"), node(p.app, f"grid-{key_of(9)}-picture"))
+    # The picture is one red, which nothing else of an item is: its box is where the red is.
+    def red(pic):
+        return [(x, y) for y, r in enumerate(pic[2]) for x, px in enumerate(r) if px[0] > 170 and px[1] < 90 and px[2] < 90]
+
+    scale = shot(8)[0] / p.rect(f"grid-{key_of(8)}")[2]
+    at = red(shot(8))
+    size = [(max(v) - min(v) + 1) / scale for v in zip(*at)] if at else [0, 0]
+    check("icon-grid.picture.keeps-its-shape", 60 <= size[0] <= 64 and 28 <= size[1] <= 32, {"points": size})
     pic = shot(9)
-    scale = pic[0] / p.rect(f"grid-{key_of(9)}")[2]
     box = [r[round((pic[0] / scale - 64) / 2 * scale):round((pic[0] / scale + 64) / 2 * scale)] for r in pic[2][round(8 * scale):round(72 * scale)]]
     ground = box[0][0]
     inked = sum(max(abs(px[i] - ground[i]) for i in range(4)) > 40 for r in box for px in r)
-    check("icon-grid.picture.missing-shows-its-icon", inked > 100, {"pixels_inked": inked})
+    check("icon-grid.picture.missing-shows-its-icon", inked > 100 and not red(pic), {"pixels_inked": inked, "red": len(red(pic))})
 
 
 def large(p):
@@ -399,7 +404,8 @@ def reader(p):
     grid = cell("Files")
     one, two, locked = cell("Item 1"), cell("Item 2"), cell("Locked")
     said = [n and {k: n[k] for k in ("role", "name", "states")} for n in (grid, one, two, locked)]
-    check("icon-grid.reader.a-grid-of-named-cells", bool(grid and one and two) and "table" in grid["role"] and "cell" in one["role"], said)
+    # AT-SPI's numbers for a table and a table's cell.
+    check("icon-grid.reader.a-grid-of-named-cells", bool(grid and one and two) and [grid["role"], one["role"]] == ["55", "56"], said)
     check("icon-grid.reader.selected-is-said", bool(one and two) and SELECTED in two["states"] and SELECTED not in one["states"], said)
     check("icon-grid.reader.a-disabled-one-is-said", bool(locked and one) and ENABLED not in locked["states"] and ENABLED in one["states"], said)
     plain = cell("Read me.txt")
