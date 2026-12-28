@@ -1,6 +1,6 @@
 # Delivering the web engine
 
-Design for T1662, 2026-12-27. Nothing of it is built. It follows [app delivery](app-delivery.md) and the [engine's plan](../../kit/docs/proposals/web-view-engine.md).
+Design for T1662, 2026-12-27. Built as far as test DL6: the extension, its test app, the packaging, the service's changes. DL7 to DL9 are not built. It follows [app delivery](app-delivery.md) and the [engine's plan](../../kit/docs/proposals/web-view-engine.md).
 
 **[read]** in source (ours, or Flatpak 1.18.6), **[tried]** with Flatpak 1.18.6 in a Linux build machine with stand-in packages, **[inf]** inferred.
 
@@ -28,24 +28,24 @@ The branch holds the platform's branch because the program and its libraries are
 Chromium's own sandbox is off in this program (`no_sandbox` [read]), and the files are not our build. The element says so, and three things hold it:
 
 - both elements are in `os/files/product-absent`;
-- the engine and its test app go into the `/tests` repository of `repo.bst`, never into `/repo`, and `repo.bst` checks that;
+- the engine and its test app are in a repository of their own (`delivery/web-test-repo.bst`), never in that of `repo.bst`, which checks that;
 - `app-publish` refuses a commit marked `ready-made=true` unless given `--allow-ready-made`, which only the test passes.
 
 No workflow publishes, and no key is made. A base run's `app-repo` artifact would hold CEF's files, as any public run's artifacts.
 
 ## How an app names it
 
-A developer writes nothing. `kit-react package` adds a second `[Extension]` group (`no-autodownload=false`, `autodelete=false`) and the empty mount folder when `package.json` depends on `@rouge-kit/web`. The names come from `framework.json`: `web_engine`, `web_engine_branch`, `web_engine_directory`. This is a small change under `kit/`, for its coordinator.
+A developer writes nothing. `kit-react package` adds a second `[Extension]` group (`no-autodownload=false`, `autodelete=false`) and the empty mount folder when `package.json` depends on `@rouge-kit/web`. The names come from `framework.json`: `web_engine`, `web_engine_branch`, `web_engine_directory`. With a framework that names none, packaging such an app stops with a sentence.
 
 **When it is not there**, Flatpak starts the app all the same and the folder is empty [tried]. The page says "This page stopped". At an install, a source that lacks the extension is passed over in silence [read], so `app-publish` refuses an app whose extension the state does not hold.
 
-**A download that fails** would leave the app installed without its engine: the apps service counts only the app, runtime and framework as vital, and its round does not look for a missing part [read]. I would make every extension that a framework app declares vital (`halves.rs`, no new word or field).
+**A download that fails** would leave the app installed without its engine, so every extension that a framework app declares is vital to the apps service (`halves.rs`): an install or a repair that cannot bring it fails.
 
 ## How the framework finds the program
 
-No change to the framework. `kit-run`, which is ours, sets `KIT_WEB_ENGINE=/app/lib/web-engine/kit-web-engine` when that program is there and unsets it otherwise, so a person's own variable never reaches an installed app.
+The framework finds it by the variable it already reads. `kit-run`, which is ours, sets `KIT_WEB_ENGINE=/app/lib/web-engine/kit-web-engine` when that program is there and unsets it otherwise, so a person's own variable never reaches an installed app.
 
-One thing is missing today: the module of `os/elements/kit/node-host.bst` is built without the `web` feature [read]. It has to be added. That module is in no product image (`product-absent`).
+The module of `os/elements/kit/node-host.bst` is built with the `web` feature for this. That module is in no product image (`product-absent`).
 
 ## Updates
 
@@ -53,11 +53,11 @@ One thing is missing today: the module of `os/elements/kit/node-host.bst` is bui
 
 **An open app must keep its old files, and today it would not.** Flatpak looks for the file that locks an extension at `files/<its mount folder>/.ref`. Without it, an update deletes the old checkout under the open app: its `/app/lib/...` folder was empty afterwards. With the empty file, the old files stayed, the next start had the new ones [tried].
 
-The framework's extension lacks the file too. It does no harm while each commit is its own branch, but it will with a numbered branch. I would add the same line to `framework.bst`.
+The framework's extension lacks the file too. It does no harm while each commit is its own branch, but it will with a numbered branch. `framework.bst` ships the same empty file.
 
 **How an open app learns of it.** With the lock, Flatpak writes `/app/lib/web-engine/.updated` into the old checkout when a newer one is installed [tried]. The app can read it with no permission and no service. The framework could tell the page's app (a kit task). Flatpak's update monitor reports the app's own build only [read].
 
-For the system's side, `com.rougeos.Apps` needs two changes of meaning, **to be agreed before they are built**:
+For the system's side, two meanings of `com.rougeos.Apps` are wider (agreed, built). They hold for the framework's extension too: after an update of the framework every open app of it says `restart`.
 
 1. `restart` is also true when an open start took another build of a declared extension than the one installed (today: the app's build only).
 2. An app's `update` is also true when an extension it declares has something newer. Without this, a store cannot say that closing the browser brings a repair.
@@ -85,12 +85,12 @@ The old checkout goes at the next install, update or removal after the app close
 
 ## Tests on an image
 
-A second test app, `com.rougeos.TestWeb`, shows one page. The sample app keeps no web view. In CI the Platform is a stand-in; libraries that the engine needs and the image lacks come beside it from freedesktop-sdk, as `flatpak-spawn` does.
+A second test app, `com.rougeos.TestWeb`, shows one page. The sample app keeps no web view. These run in a job of their own, `web-engine.yml`, only when something of the engine, the delivery or the apps service changed (`os/tools/ci-plan`; `[web-engine]` or `[integrity:DL6]` asks for it). DL6 is built; DL7 to DL9 are not. In CI the Platform is a stand-in; libraries that the engine needs and the image lacks come beside it from freedesktop-sdk, as `flatpak-spawn` does.
 
 | Test | Shows | Red when |
 | --- | --- | --- |
 | DL6 | the sample app's install brings no engine; the web app's brings it; publishing without the flag is refused | the sample app declares the extension; or the mark is taken out |
-| DL7 | the web app's page is drawn and reports its title | `kit-run` sets no `KIT_WEB_ENGINE` |
+| DL7 | the web app's page is drawn and reports its title; a page that crashes leaves the app | `kit-run` sets no `KIT_WEB_ENGINE` |
 | DL8 | with the app open, a new engine is installed by itself; the open app still has its old files and sees `.updated`; the next start has the new one; no app was rebuilt | the extension ships no `lib/web-engine/.ref` |
 | DL9 | two accounts, one with an old engine open: the sizes are written down; after the app closes and the next operation, one checkout is left | the old checkout is still there |
 
