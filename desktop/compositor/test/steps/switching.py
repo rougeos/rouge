@@ -218,9 +218,10 @@ def step(hc, renderer, target, work):
         rows = [becomes(on=1)]
         chooses(layout="us")
         rows.append(becomes(on=0) and not method()["on"])
-        chooses(typing="small")
+        starts = method()["starts"]
+        chooses(typing="small")  # (not in their list)
         chooses(typing="korean")
-        rows.append(becomes(on=1) and method()["method"] == "korean")
+        rows.append(becomes(on=1) and method()["method"] == "korean" and method()["starts"] == starts)
         control_space()
         rows.append(becomes(on=0))
         types(HANGUL)
@@ -256,6 +257,7 @@ def step(hc, renderer, target, work):
         say(bool(gone) and now["on"] and not now["runs"] and len(started()) == 1, f"as another session comes to the front it is ended, and nothing runs meanwhile: {now['runs']}")
         r = heard()
         say("A" in r, f"the word was finished first: {r}")
+        chooses(layout="us")  # (behind the lock nobody chose)
         ask("test_lock", event="front")
         ready = hc.wait_for(is_ready, 5, 0.01)
         if ask("lock_state")["lock"]["stage"] != "open":

@@ -291,8 +291,10 @@ Each needs an add-on of ours inside fcitx5, which this version does without.
 As [status-items 4.6](../../../../kit/design/status-items.md) has it, and only with more than one method.
 
 - **Its letter:** `US` or `FR` for a layout, `한` for Korean, `拼` for pinyin, `ㄅ` for zhuyin.
-- **Its menu:** the methods with a check on the current one, Show Emoji & Symbols, Keyboard Settings….
-- **It says what the next key will do.** The compositor tells it, since it is the one that decides. Dimmed means: the method is chosen, but the keys now type plain letters.
+- **Its menu:** the methods with a check on the current one. A press on one turns it on. Show Emoji & Symbols comes with the emoji picker, and Keyboard Settings… with its page.
+- **It says what the next key will do.** The compositor tells it, since it is the one that decides. Dimmed means: the method is chosen, but the keys now type plain letters. The app takes no text, or the field may want a password.
+- Where nothing is being typed, in a window without a field say, it is not dimmed.
+- **A switch moves nothing beside it:** one Korean letter has as much room as two Latin ones.
 
 ## 9. When it hangs or ends in the middle of a word
 
