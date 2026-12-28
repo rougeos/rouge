@@ -223,6 +223,8 @@ GROUPS = {
         "G28",
         # The network of a person's apps and containers (T2143): one boot.
         "G35",
+        # What an app finds on the home network (T2333): one boot.
+        "G41",
         # A desktop that hangs is ended by its unit's watch and starts again, locked
         # (T2442): one start, about three minutes, most of them waiting for the watch.
         # Here and not in graphics, which took 14.1 minutes against this group's 9.2 in

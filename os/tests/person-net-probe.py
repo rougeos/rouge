@@ -7,6 +7,7 @@ import fcntl
 import hashlib
 import json
 import os
+import select
 import socket
 import struct
 import subprocess
@@ -250,7 +251,89 @@ def watch(address, port, seconds):
     return "done"
 
 
+# What an app asks a home network, by the group and port of each kind (G41, task
+# T2333). Each says something of the app's own, which is not to leave.
+HOME = {"mdns": (5353, "224.0.0.251", "ff02::fb"), "ssdp": (1900, "239.255.255.250", "ff02::c"), "wsd": (3702, "239.255.255.250", "ff02::c")}
+G41 = b"\x03g41\x05local\x00"
+ASK = {"mdns": struct.pack(">6H", 0x4741, 0, 1, 1, 0, 0) + G41 + struct.pack(">HH", 1, 1) + G41 + struct.pack(">HHIH", 16, 1, 9, 13) + b"\x0cof-this-app-",
+       "ssdp": b"M-SEARCH * HTTP/1.1\r\nMAN: \"ssdp:discover\"\r\nMX: 5\r\nST: ssdp:all\r\nUSER-AGENT: of-this-app-\r\n\r\n",
+       "wsd": b"<e:Envelope><a:Action>http://schemas.xmlsoap.org/ws/2005/04/discovery/Probe</a:Action><a:MessageID>"
+              b"urn:uuid:0a6dc791-2be6-4991-9af1-454778a1917a</a:MessageID><d:Types>of-this-app-</d:Types></e:Envelope>"}
+
+
+def home_socket(kind, six, shared=False):
+    s = socket.socket(socket.AF_INET6 if six else socket.AF_INET, socket.SOCK_DGRAM)
+    if shared:
+        port, name, i = HOME[kind][0], HOME[kind][1 + six], socket.if_nametoindex("eth0")
+        s.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+        s.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEPORT, 1)
+        if six:
+            s.setsockopt(socket.IPPROTO_IPV6, socket.IPV6_V6ONLY, 1)
+            s.setsockopt(socket.IPPROTO_IPV6, socket.IPV6_JOIN_GROUP, socket.inet_pton(socket.AF_INET6, name) + struct.pack("I", i))
+        else:
+            s.setsockopt(socket.IPPROTO_IP, socket.IP_ADD_MEMBERSHIP, struct.pack("4s4si", socket.inet_aton(name), bytes(4), i))
+        s.bind(("::" if six else "0.0.0.0", port))
+    return s
+
+
+def home_ask(s, kind, six):
+    port, name = HOME[kind][0], HOME[kind][1 + six]
+    s.sendto(ASK[kind], (name, port, 0, socket.if_nametoindex("eth0")) if six else (name, port))
+
+
+def home_hear(socks, seconds):
+    """What each socket gets: what it is, from whom, and an mDNS name's first address."""
+    got, end = {n: [] for n in socks}, time.time() + float(seconds)
+    while time.time() < end:
+        for s in select.select(list(socks.values()), [], [], 0.1)[0]:
+            said, who = s.recvfrom(9001)
+            name = next(n for n in socks if socks[n] is s)
+            first = ""
+            if name.startswith("mdns"):
+                what = "answer" if said[2] & 0x80 else "question"
+                if what == "answer":
+                    first = socket.inet_ntoa(said[12 + len(G41) + 10:][:4])
+            elif name.startswith("ssdp"):
+                what = {b"HTTP": "answer", b"NOTI": "announcement", b"M-SE": "question"}.get(said[:4], "?")
+            else:
+                what = next((w for t, w in ((b"/ProbeMatches<", "answer"), (b"/Hello<", "announcement"), (b"/Probe<", "question")) if t in said), "?")
+            one = [what, who[0].split("%")[0], first]
+            if one not in got[name]:
+                got[name].append(one)
+    return got
+
+
+def search(seconds=4, only="", address=""):
+    """Asks by every kind over IPv4 and IPv6, each from a port of its own (and
+    from ADDRESS)."""
+    socks = {f"{k}{4 + 2 * six}": home_socket(k, six) for k in HOME for six in (0, 1) if f"{k}{4 + 2 * six}".startswith(only)}
+    for name, s in socks.items():
+        if address:
+            s.bind((address, 0))
+        home_ask(s, name[:-1], name[-1] == "6")
+    return home_hear(socks, seconds)
+
+
+def hears(seconds, asks=""):
+    """Listens as each library does, on the kinds' own ports, and asks by mDNS from there."""
+    socks = {f"{k}{4 + 2 * six}": home_socket(k, six, True) for k in HOME for six in (0, 1)}
+    print(json.dumps("listening"), flush=True)
+    if asks:
+        for six in (0, 1):
+            home_ask(socks[f"mdns{4 + 2 * six}"], "mdns", six)
+    return [home_hear(socks, seconds)]
+
+
+def searches(count):
+    """So many at once, each from a port of its own: how many got an answer."""
+    socks = {f"ssdp{n}": home_socket("ssdp", 0) for n in range(int(count))}
+    for s in socks.values():
+        home_ask(s, "ssdp", 0)
+    return sum(bool(x) for x in home_hear(socks, 3).values())
+
+
 if __name__ == "__main__":
     word, args = sys.argv[1], sys.argv[2:]
     print(json.dumps({"ping": ping, "tcp": tcp, "udp": udp, "large": large, "shoot": shoot, "ask": ask, "across": across, "resolve": resolve, "look": look, "change": change, "child": child,
-                      "spawned": lambda f: spawned(int(f)), "serve": serve, "watch": watch, "take": take}[word](*args)), flush=True)
+                      "spawned": lambda f: spawned(int(f)), "serve": serve, "watch": watch, "take": take,
+                      "search": search, "hears": hears, "searches": searches}[word](*args)), flush=True)

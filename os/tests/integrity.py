@@ -108,6 +108,7 @@ TESTS["G30"] = t_first_account  # the setup's own operation against the account 
 TESTS["G27"] = t_two_people  # two people signed in at once (task T1980)
 TESTS["G28"] = t_app_view  # what an app of one person can learn about another's programs (task T1983)
 TESTS["G35"] = t_person_net  # the network of a person's apps and containers (task T2143)
+TESTS["G41"] = t_home_devices  # what an app finds on the home network (task T2333)
 TESTS["G33"] = t_start_places  # the places a sign-in starts things from (task T2150)
 TESTS["G38"] = t_first_question  # the question at an app's first start, on the desktop (task T1733)
 TESTS["G37"] = t_typing  # what the image holds of fcitx5, and Korean typed with it (task T2308)
