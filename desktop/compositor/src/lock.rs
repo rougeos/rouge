@@ -1518,7 +1518,8 @@ mod tests {
         for (event, want) in table {
             for (was, want) in [Open, Locking, Locked, Opening].into_iter().zip(want) {
                 let mut l = at(was, Start::Locked);
-                assert_eq!(l.on(event, Instant::now(), SEC), (was, want), "{event:?} in {was:?}");
+                let (from, to, _) = l.on(event, Instant::now(), SEC);
+                assert_eq!((from, to), (was, want), "{event:?} in {was:?}");
                 assert_eq!(l.is_shut(), matches!(want, Locking | Locked));
             }
         }

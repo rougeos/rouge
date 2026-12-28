@@ -6,6 +6,7 @@ seen, whatever is drawn over both.
 The moves are held (`test_lock_move`) where a picture is judged, and run where their time is."""
 import math
 import os
+import re
 import select
 import signal
 import socket
@@ -496,19 +497,22 @@ def step(hc, renderer, target, work):
 
         # The order and the word of the sleep in one turn: the program has not heard of the lock before it is over.
         opened_again()
-        told = len(d.lines())
+        told, logged = len(d.lines()), len(c.logged())
         busy = threading.Thread(target=ask, args=(c.ctl, {"cmd": "test_stall", "ms": 400}))
         busy.start()
         time.sleep(0.15)
         bus.says_of_session("Lock")
+        # (Its thread takes the word of the sleep first where both are there. That it did not is in the log.)
+        time.sleep(0.1)
         bus.sleeps(True)
         busy.join()
         ok = bool(wait_for(lambda: d.told()["stage"] == "locked", 1, 0.01)) and d.told()["rests"]
         early, before = let_go(0.02), is_its()
         stages = [l["stage"] for l in d.lines()[told:] if "stage" in l]
+        ways = re.findall(r"the lock: (\w+ to \w+)", c.logged()[logged:])
         d.answers()
-        say(ok and stages == ["locked"] and not early and not before and let_go(0.2) and is_its(),
-            f"an order and a sleep in one turn: nor is its picture of before shown then: {ok}, {stages}, {early}, {before}, {c.program()}")
+        say(ok and stages == ["locked"] and ways == ["open to locking", "locking to locked"] and not early and not before and let_go(0.2) and is_its(),
+            f"an order and a sleep in one turn: nor is its picture of before shown then: {ok}, {ways}, {stages}, {early}, {before}, {c.program()}")
 
         # One that came to its place only after the sleep is there: the next sleep does not wait for that again.
         opened_again()
