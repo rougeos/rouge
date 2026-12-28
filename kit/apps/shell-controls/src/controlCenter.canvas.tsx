@@ -18,6 +18,7 @@ import { useDarkMode } from "./useDarkMode.ts";
 import { useDisplayBrightness } from "./useDisplayBrightness.ts";
 import { useKeepAwake, type KeepAwakeApp } from "./useKeepAwake.ts";
 import { useVolume } from "./useVolume.ts";
+import { useWifi } from "./useWifi.ts";
 
 //
 // Types.
@@ -31,6 +32,8 @@ interface Machine {
   readonly battery: TileBattery | undefined;
   readonly brightness: number | undefined;
   readonly volume: number | undefined;
+  /** The network joined: undefined with no network service or no Wi-Fi. */
+  readonly network: string | undefined;
   /** The apps that ask for the screen to stay on. */
   readonly awake: readonly KeepAwakeApp[];
 }
@@ -47,7 +50,7 @@ const OFF: Aids = { isContrastHigh: false, isMotionReduced: false };
 
 const app = (name: string, isStopped = false): KeepAwakeApp => ({ id: `org.example.${name}`, name, isStopped });
 
-const LAPTOP: Machine = { caption: "A laptop", isDark: true, aids: OFF, battery: BATTERY, brightness: 0.75, volume: 0.56, awake: [] };
+const LAPTOP: Machine = { caption: "A laptop", isDark: true, aids: OFF, battery: BATTERY, brightness: 0.75, volume: 0.56, awake: [], network: "Home" };
 
 const CASES: readonly Machine[] = [
   LAPTOP,
@@ -60,8 +63,8 @@ const CASES: readonly Machine[] = [
     ...LAPTOP, caption: "Charged, the volume muted", aids: { isContrastHigh: false, isMotionReduced: true },
     battery: { ...BATTERY, percentage: 100, state: "full", timeToEmpty: undefined }, volume: 0, awake: [app("Cinema"), app("Slides")],
   },
-  { ...LAPTOP, caption: "A desktop computer: no battery, no built-in screen", battery: undefined, brightness: undefined },
-  { caption: "No settings to read, no sound server", isDark: undefined, aids: undefined, battery: { ...BATTERY, timeToEmpty: undefined }, brightness: 0.4, volume: undefined, awake: [app("Cinema", true)] },
+  { ...LAPTOP, caption: "A desktop computer: no battery, no built-in screen", battery: undefined, brightness: undefined, network: undefined },
+  { caption: "No settings to read, no sound server", isDark: undefined, aids: undefined, battery: { ...BATTERY, timeToEmpty: undefined }, brightness: 0.4, volume: undefined, awake: [app("Cinema", true)], network: undefined },
 ];
 
 //
@@ -111,6 +114,10 @@ const fakesOf = (machine: Machine): readonly Fake[] => [
     return { isOn, set };
   }),
   fake(useNoticeList, () => ({ groups: [], open: () => undefined, clear: () => undefined })),
+  fake(useWifi, () => ({
+    shown: machine.network === undefined ? { kind: "absent" } : { kind: "joined", name: machine.network, bars: 3, internet: "usual" },
+    isOn: machine.network !== undefined, rows: [], isBusy: false, failure: undefined, setOn: () => undefined, join: () => undefined,
+  })),
   fake(useDarkMode, () => {
     const [isDark, setDark] = useState(machine.isDark);
     return { isDark, setDark };
