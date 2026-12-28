@@ -5,11 +5,12 @@
 //! **A line is only a hint.** It is looked up and read as a registration is (status_icons.rs), by a name
 //! that the bus gives to no other connection as long as it runs. So whoever writes to the file, which is
 //! the account's alone, gets no more by it than by asking.
-use std::fs::{self, OpenOptions};
+use std::fs::{self, File, OpenOptions};
 use std::io::{self, Read, Write};
 use std::os::unix::fs::OpenOptionsExt;
+use std::path::PathBuf;
 
-use kit_artwork::folder;
+use rustix::fs::{Mode, OFlags, open};
 
 const FILE: &str = "rouge-status-icons";
 const NEW: &str = ".rouge-status-icons.new";
@@ -19,11 +20,23 @@ const LINE: usize = 600;
 /// So many lines at most, as they were written last. One that is too long is not among them.
 pub fn read(most: usize) -> Vec<String> {
     let mut text = Vec::new();
-    if let Some(file) = folder::in_session(FILE) {
+    if let Some(file) = file() {
         // (What was read when it fails is as good a hint.)
         let _ = file.take((most * (LINE + 1)) as u64).read_to_end(&mut text);
     }
     lines_of(&text, most)
+}
+
+/// The session's runtime folder, which is the account's alone.
+fn folder() -> Option<PathBuf> {
+    std::env::var_os("XDG_RUNTIME_DIR").map(PathBuf::from).filter(|path| path.is_absolute())
+}
+
+fn file() -> Option<File> {
+    // A link is refused, and a pipe does not make the helper wait.
+    let flags = OFlags::RDONLY | OFlags::NOFOLLOW | OFlags::NONBLOCK | OFlags::NOCTTY | OFlags::CLOEXEC;
+    let found = File::from(open(folder()?.join(FILE), flags, Mode::empty()).ok()?);
+    found.metadata().is_ok_and(|its| its.is_file()).then_some(found)
 }
 
 /// (What is after the last end of a line may be a part of one.)
@@ -34,7 +47,7 @@ fn lines_of(text: &[u8], most: usize) -> Vec<String> {
 
 /// Puts these in the place of what was there, all at once.
 pub fn write(lines: &[String]) -> io::Result<()> {
-    let folder = folder::session().ok_or(io::ErrorKind::NotFound)?;
+    let folder = folder().ok_or(io::ErrorKind::NotFound)?;
     let new = folder.join(NEW);
     // (Left by one that was ended as it wrote.)
     let _ = fs::remove_file(&new);

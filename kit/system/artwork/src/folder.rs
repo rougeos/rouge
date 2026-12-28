@@ -6,7 +6,7 @@ use std::ffi::OsString;
 use std::fs::File;
 use std::os::fd::{AsRawFd, OwnedFd};
 use std::os::unix::ffi::{OsStrExt, OsStringExt};
-use std::path::{Path, PathBuf};
+use std::path::Path;
 
 use rustix::fs::{FileType, Mode, OFlags, ResolveFlags, fstat, open as open_path, openat2};
 
@@ -26,17 +26,6 @@ pub struct Instance {
 pub fn instance(number: &str) -> Option<Instance> {
     let dir = walk(&variable("XDG_RUNTIME_DIR")?, &[".flatpak", number], is_account)?;
     Some(Instance { info: file_beneath(&dir, b"info")?, pid: file_beneath(&dir, b"pid")? })
-}
-
-/// The session's runtime folder.
-pub fn session() -> Option<PathBuf> {
-    variable("XDG_RUNTIME_DIR").map(PathBuf::from)
-}
-
-/// The file `name` in the session's runtime folder, open to be read, if it is a regular file of the
-/// account's.
-pub fn in_session(name: &str) -> Option<File> {
-    file_beneath(&walk(&variable("XDG_RUNTIME_DIR")?, &[], is_account)?, name.as_bytes())
 }
 
 /// The file the app `id` names by `path`, open to be read, if it is a regular file of the account's
