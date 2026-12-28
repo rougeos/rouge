@@ -202,7 +202,7 @@ Which space goes where, and the set it is taken from, is in [spacing.md](../docs
 | Group label | as far in as item text (12 px in a menu), 6 px top, 4 px bottom |
 | Tooltip | 8 px sides, 4 px top and bottom, max width 288 px, 2 px from the trigger, 8 px from window edges |
 | Key cap | 16 px high, min 16 px wide, 4 px sides, radius 6 (`rounded`), 13 px medium text, 2 px between keys of a chord, 4 px between chords |
-| Dialog | 384 px wide (wide: 512), never wider than the window less 32 px; 16 px sides and bottom, 14 px top; title (one line), then 8 px, description, 12 px, body (8 px gaps), 16 px, actions (8 px gaps, right-aligned); large controls (T286) |
+| Dialog | 384 px wide (wide: 512), never wider than the window less 32 px; 20 px on every side (T454); title (one line), then 10 px, description on a line of 19 (T1612), 14 px, body (12 px gaps; 12 px under a title with no description), 18 px, actions (8 px gaps, right-aligned); large controls (T286) |
 | Card | 12 px padding, 8 px gap, icon 16 px in a 20 px line box, label/description gap 2 px |
 | Empty state | 24 px sides, 40 px top and bottom, 12 px gap, icon 48 px with stroke 1 |
 | Drop target | veil inset 8 px; frame 2 px dashed, radius 8, gap 10, icon 20 px |

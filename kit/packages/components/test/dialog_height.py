@@ -3,8 +3,8 @@
 test/app/dialogHeight.tsx, a window of 680 by 360: the title and the buttons stay in view, and what is
 between them scrolls.
 
-- `.fits.*`: a dialog with room has the design's gaps to the point (14 above the title, 8 to the
-  description, 12 to the body, 16 to the buttons and below them), is centred, and scrolls nothing.
+- `.fits.*`: a dialog with room has the design's gaps to the point (20 above the title, 10 to the
+  description, 14 to the body, 18 to the buttons, 20 below them), is centred, and scrolls nothing.
 - `.NAME.in-window`: with six choices, nine, and nine in long German words, the panel keeps 16 points
   above and below, and the title and both buttons keep their places in it. Judged only where the
   content is taller than its room, or it would prove nothing.
@@ -98,7 +98,7 @@ def framed(p):
     gaps = {"above": panel[1] - p["window"][1], "below": end(p["window"]) - end(panel), "title": p["title"][1] - panel[1],
             "cancel": end(panel) - end(p["dialog-cancel"]), "confirm": end(panel) - end(p["dialog-confirm"])}
     ok = (gaps["above"] >= ROOM - NEAR and gaps["below"] >= ROOM - NEAR and near(gaps["above"], gaps["below"])
-          and near(gaps["title"], EDGE + 14) and near(gaps["cancel"], 16 + EDGE) and near(gaps["confirm"], 16 + EDGE)
+          and near(gaps["title"], EDGE + 20) and near(gaps["cancel"], 20 + EDGE) and near(gaps["confirm"], 20 + EDGE)
           and near(p["dialog-cancel"][3], 28) and near(p["dialog-confirm"][3], 28))
     return ok, {k: round(v, 2) for k, v in gaps.items()}
 
@@ -107,11 +107,11 @@ def fits(a):
     p = opened(a, "bare")
     ok, seen = framed(p)
     gap = p["dialog-cancel"][1] - end(p["title"])
-    check("dialog-height.fits.bare", ok and near(gap, 16) and "dialog-middle" not in p, {**seen, "title_to_buttons": gap})
+    check("dialog-height.fits.bare", ok and near(gap, 18) and "dialog-middle" not in p, {**seen, "title_to_buttons": gap})
     p = opened(a, "short")
     ok, seen = framed(p)
     gaps = [p["description"][1] - end(p["title"]), p["first"][1] - end(p["description"]), p["dialog-cancel"][1] - end(p["last"])]
-    check("dialog-height.fits.short", ok and all(near(g, want) for g, want in zip(gaps, (8, 12, 16))), {**seen, "title_description_body_buttons": gaps})
+    check("dialog-height.fits.short", ok and all(near(g, want) for g, want in zip(gaps, (10, 14, 18))), {**seen, "title_description_body_buttons": gaps})
     x, y = centre(a, "last")
     pointer("move", int(x), int(y))
     pointer("scroll", 120)
@@ -195,7 +195,7 @@ def behind(a):
 def text_keys(a):
     p = opened(a, "text")
     page, start = p["dialog-middle"][3] * 0.9, scrolled(a)
-    most = p["description"][3] + 8 + 16 - p["dialog-middle"][3]
+    most = p["description"][3] + 10 + 18 - p["dialog-middle"][3]
     at_open, wrong, want = focused(a), [], 0
     for name, by in (("Down", 40), ("Page_Down", page), ("Up", -40), ("Page_Up", -page), ("End", most), ("Page_Down", page), ("Home", -most), ("Up", -40)):
         want = min(max(want + by, 0), most)
