@@ -5,7 +5,7 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-23
-updated: 2026-12-28T07:29Z
+updated: 2026-12-28T07:34Z
 blocked: Waiting for desktop 52 builds in 52245872965 to run the Apps checks on fac25cde4. A bounded watch will wake Apps. Kit has the small window case (T102) and live sizing (T2309). Iteration 8 still needs review. The installed check needs a caller and a matching image, with T1701 and T935 for sandbox access.
 waiting: the owner
 parent: T651
@@ -348,3 +348,7 @@ A person should be able to attach a picture in another app, try several pictures
   - The focused run passed 237 tests with 30 platform skips. All eight style checks passed. The coordinator replay passed 203 with 18 platform skips. Types, layout rules and translations passed.
   - Drew the examples offscreen on desktop 52. Simple Save matched the previous light and dark images. The small parent in T102 and the installed panel still need checks. Waiting for the desktop 52 builds to supply both architectures for the Apps run.
 - 2026-12-28T07:29Z blocked: Waiting for desktop 52 builds in 52245872965 to run the Apps checks on fac25cde4. A bounded watch will wake Apps. Kit has the small window case (T102) and live sizing (T2309). Iteration 8 still needs review. The installed check needs a caller and a matching image, with T1701 and T935 for sandbox access.
+- 2026-12-28T07:32Z Compared both sound test logs against 52239163671. The ten levels were identical in all four traces. The earlier run took 0.41 s on x86_64 and 0.45 s on arm64. This one took 0.24 s on x86_64 and 0.41 s on arm64.
+  - The helper uses the number of samples. The test measures elapsed time from the reader. Asked Kit to check the timing and coordinate a retry without displacing desktop 52.
+- 2026-12-28T07:34Z Final verdict for 52241466661 at f20008fe4 was success at 07:31:37 UTC. Of 48 jobs, 37 passed, ten skipped and one failed. Both macOS jobs passed. The only change from 52239163671 was the x86_64 audio timing failure.
+  - The full workflow allows that job to fail. T2322 tracks the discrepancy with Kit. Both Linux architectures passed the checks that read Apps. No failure points to the Open and Save host.

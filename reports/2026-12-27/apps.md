@@ -48,7 +48,7 @@ The inbox lists 23 items, oldest first.
 - I withdrew the interrupted transfer preview. At 360 pt one filename took four lines. Show the file and next useful action in the existing transfer list, with full paths on demand (T1689, T797).
 - In a virtual unplug trial, all 201 new files disappeared on exFAT and NTFS after a five-second wait. Closing the drive first preserved everything on FAT and exFAT (T2305). Only a confirmed eject supports the current removal message.
 - The full Kit check for the volume reader took 29 minutes 21 seconds. All 38 jobs that ran passed. The shorter Apps check for the dialogs took about six minutes (T2287).
-- The [full dialog run](https://github.com/rougeos/rouge/actions/runs/52241466661) queued for about 24 minutes. Apps passed on both architectures. The x86_64 audio meter reached zero in 0.24 seconds, below the 0.30-second minimum. Kit has the failure details.
+- The [full dialog run](https://github.com/rougeos/rouge/actions/runs/52241466661) queued for about 24 minutes and passed overall. Apps passed on both architectures. Of 38 jobs that ran, only the x86_64 audio test failed. It measured 0.24 seconds to silence against a 0.30-second minimum. Kit has the comparison in T2322.
 - At 680 × 360, the Quick Look error falls outside the dialog in the canvas. It fits at 980 × 600. Sent both measurements to Kit and left the live window check open (T102, T659).
 
 ## Next
