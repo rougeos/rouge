@@ -624,6 +624,8 @@ one icon.
   - How often the file is written has no limit of its own: that of the registrations holds, and the folder is in
     memory. A program of the person's outside a sandbox can write any line into it, as it can ask for anything
     in the person's name, and an icon is still only shown as its sandbox's.
+  - An app that registered an icon on another of its connections has it in its list there alone until it registers
+    it anew: a line does not say who registered it.
 - **`isWhole`** is true once 10 seconds have gone since the last of those was looked up, and each was read or
   registered anew. Before that, an app that is not told may still have an icon, and nothing may be decided
   by its absence. It comes whatever an app does, at most half a minute after the last lookup:

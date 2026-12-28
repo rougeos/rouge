@@ -225,6 +225,7 @@ def comes(is_right, timeout=3.0):
 class Helper(Lines):
     def __init__(self, between=None):
         its = dict(env, DBUS_SESSION_BUS_ADDRESS=between.address) if between else env
+        self.log_from = os.fstat(log.fileno()).st_size
         super().__init__([os.path.join(target, "kit-system-fake-helper"), "statusIcons"], its, stderr=log)
         self.lines, self.icons = [], None
         report(json.loads(self.next()) == {"protocol": 1, "family": "statusIcons"}, "first-line")
@@ -483,6 +484,9 @@ try:
     helper.end()
     helper = Helper()
     helper.until(lambda icons: isinstance(icons, list) and len(icons) == 2, 5)
+    # (What is kept has the connection that an icon is on, not the one that registered it.)
+    listed = sync.do(ask=LIST) + sync.do(register=sync.names[1]) + sync.do(ask=LIST)
+    report(listed == ["told []", "done", f'told ["{sync.names[1]}/StatusNotifierItem"]'], "registered-anew-it-is-in-the-list-of-who-did", listed)
 
     # (Each is refused by what it is: the icon is there, and would be shown.)
     said = chat.do(register=sync.names[1]) + chat.do(register=f"{sync.names[1]}/StatusNotifierItem") + chat.do(register=WATCHER)
@@ -754,7 +758,8 @@ try:
     report(True, "memory", f"{helper.memory('RssAnon')} kB of its own")
     log.seek(0)
     told = log.read().decode()
-    refused = [line for line in told.splitlines() if "refused a call" in line]
+    # (Once by each helper: this is the last one's.)
+    refused = [line for line in told.encode()[helper.log_from:].decode().splitlines() if "refused a call" in line]
     report(len(refused) == len(set(refused)) and refused and "example" not in told, "the-log-has-each-refusal-once-and-no-apps-words", told)
 
     # Its ends.
