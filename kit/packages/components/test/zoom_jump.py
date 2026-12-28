@@ -14,7 +14,8 @@ each axis, in every frame:
   fingers scrolled, or their glide;
 - at rest it is where the rule puts it.
 
-And a way is drawn in many frames, not in the one at its end.
+And a way is drawn in many frames, not in the one at its end; and the first frame that has a view,
+the window's own and one that opens in the place of another, has the content where it opens.
 
 Named cases, then random sequences from a fixed seed: `ZOOM_SEED`, `ZOOM_SEQUENCES` (how many: 40,
 and 200 or more before a change to the view lands, docs/zoom.md), `ZOOM_ONLY` (the numbers of those
@@ -56,7 +57,9 @@ WAY_SHARE = 0.5
 WAY_FASTEST = 15.0
 # How long the content has not moved when it is at rest: a way that is due begins sooner.
 STILL_S = 0.3
-KEYS = {"f": 33, "1": 2, "2": 3, "5": 6, "3": 4, "r": 19, "p": 25}
+KEYS = {"f": 33, "1": 2, "2": 3, "5": 6, "3": 4, "r": 19, "p": 25, "o": 24}
+# The content the app begins with, at 100%.
+WIDE = (1440, 960)
 CONTROL_KEY = 29
 
 
@@ -347,6 +350,16 @@ def shape(frame):
     return frame["content"][3] / frame["content"][2]
 
 
+def off_its_opening(frame, scale=None):
+    """How far the content is from where a view opens it: in the middle, at `scale` or, for none, at its fit."""
+    if frame["view"] is None:
+        return math.inf
+    place, port = frame["view"][:2], frame["view"][2:]
+    size = [side * (scale or min(p / s for p, s in zip(port, WIDE))) for side in WIDE]
+    opening = [at + (p - s) / 2 for at, p, s in zip(place, port, size)] + size
+    return max(abs(a - b) for a, b in zip(frame["content"], opening))
+
+
 def way(frames):
     """How many sizes a way was drawn in, and the most of it that one frame took."""
     sizes = [f["content"][2] for f in frames]
@@ -503,6 +516,8 @@ def main():
         if not s.window or not find(s.app.tree(), "zoom"):
             check("zoom.jump.ready", False, {"window": s.window})
             return len(failures)
+        s.settle()
+        first = {"the window's": off_its_opening(s.frames[0])}
         s.reset()
         # The input arrives: a pinch changes the scale and two fingers scroll.
         before = s.frames[-1]
@@ -517,6 +532,18 @@ def main():
               {"scale": [before["scale"], pinched["scale"]], "scrolled": moved})
         if failures:
             return len(failures)
+        for name, key, scale in (("another's, at Fit", "f", None), ("another's, at 300%", "3", 3)):
+            s.key(key)
+            s.settle()
+            s.pan(-3000, -3000)
+            s.settle()
+            start = len(s.frames)
+            s.key("o")
+            s.settle()
+            # A new view has carried out no command yet; the one before it has.
+            opened = next((f for f in s.frames[start:] if not f["commands"]), None)
+            first[name] = opened and off_its_opening(opened, scale)
+        check("zoom.jump.the first frame is as it opens", all(off is not None and off <= EPS for off in first.values()), {"points off": first})
         # Every other check is of the frames there are. A way drawn in one frame, at its end, would
         # pass them all.
         ways = []

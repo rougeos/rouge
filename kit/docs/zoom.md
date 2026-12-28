@@ -30,6 +30,9 @@ const [shown, setShown] = useState<ZoomViewState>();
 - **`onSettled`** comes once when all of it is at rest: the zoom, the scale, the part in view and the
   point in the middle. That is the moment to draw sharper pixels.
 
+A view's first frame has the content where it opens. A picture is in that frame when it is given as
+[decoded pixels](images.md#decoded-pixels); a file or its bytes are decoded meanwhile, and come after it.
+
 The app does nothing while anything moves. Its menu items and shortcuts (Zoom In, Zoom Out, Actual
 Size, Zoom to Fit) are its own commands, and call `zoomTo`.
 
@@ -65,7 +68,8 @@ what fingers or a glide stretch there. Three things in the code are there for it
 `packages/components/test/zoom_jump.py` (part `zoom-jump`) sends pinches, pans, flings, commands and
 changes of size under our compositor, and reads from `KIT_SCROLL_RECORD` where every drawn frame has the
 content. No frame may have it out of the view, off center where it fits, or further from the frame
-before than the fingers, the glide and the zoom explain. The file's head says each rule.
+before than the fingers, the glide and the zoom explain, and a view's first frame has it where it opens.
+The file's head says each rule.
 
 It runs named cases, then random sequences from a fixed seed: 40 of them by default. Before a change to
 the view or to scrolling lands, run more, with another seed too:
