@@ -57,6 +57,13 @@ def room_of(a, size):
     return [0, b[1], size[0], b[3]]
 
 
+def text(node, says):
+    """Where the text `says` is drawn in `node`."""
+    if node.get("label") == says:
+        return node["bounds"]
+    return next((b for c in node.get("children", []) if (b := text(c, says))), None)
+
+
 def looked_at(where, size, has_room, pictures, bars=None):
     name = f"quick-look-room.{where}.{size[0]}x{size[1]}" + (f".{bars}" if bars else "")
     work = tempfile.mkdtemp(prefix="kit-quick-look-")
@@ -78,10 +85,11 @@ def looked_at(where, size, has_room, pictures, bars=None):
             return
         panel = bounds(a, "ql")
         check(f"{name}.in-room", inside(panel, room, GAP), {"panel": panel, "room": room})
-        parts = {id: bounds(a, f"ql-{id}") for id in ("close", "name", "failure")}
+        parts = {id: bounds(a, f"ql-{id}") for id in ("close", "failure")}
+        parts["name"] = text(find(a.tree(), "ql"), "Picture 0.png")
         middle = panel[1] + HEADER / 2
         level = abs(parts["close"][1] + parts["close"][3] / 2 - middle) <= NEAR
-        check(f"{name}.whole", level and all(inside(b, panel) for b in parts.values()) and parts["failure"][1] >= panel[1] + HEADER,
+        check(f"{name}.whole", level and all(b and inside(b, panel) for b in parts.values()) and parts["failure"][1] >= panel[1] + HEADER,
               {"panel": panel, **parts})
         buttons = {id: b for id in BUTTONS if (b := bounds(a, id))}
         check(f"{name}.buttons", all(apart(panel, b) and inside(b, window) for b in buttons.values()), {"panel": panel, **buttons})
