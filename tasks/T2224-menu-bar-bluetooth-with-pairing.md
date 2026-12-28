@@ -5,7 +5,7 @@ status: in-progress
 owner: t2224-client
 area: kit
 created: 2026-12-27
-updated: 2026-12-28T12:47Z
+updated: 2026-12-28T13:10Z
 parent: T193
 preview: canvas kit/t2224-menu: Desktop/Bluetooth/Devices connected; Desktop/Bluetooth/Nothing connected; Desktop/Bluetooth/Connecting; Desktop/Bluetooth/Couldn't connect; Desktop/Bluetooth/A press that was refused; Desktop/Bluetooth/A long name; Desktop/Bluetooth/No paired devices; Desktop/Bluetooth/Off; Desktop/Bluetooth/Off by a switch; Desktop/Bluetooth/On for the keyboard; Desktop/Bluetooth/Switching off the only keyboard; Desktop/Bluetooth/Disconnecting the only keyboard; Desktop/Bluetooth/Switching off two keyboards; Desktop/Bluetooth/Switching off, another keyboard stays; Desktop/Bluetooth/Status not known, no item; Desktop/Bluetooth/No adapter, nothing
 ---
@@ -123,3 +123,5 @@ Lean: 1
   - Not tried: with a real Bluetooth service or on an image.
 - 2026-12-28T12:47Z t2224-client: ending. kit/t2224-menu 3f8638752 is pushed and ready to land (run 52283398088 green).
   - Left: landing, after or with T1897's piece 2.
+- 2026-12-28T13:05Z On main with the 57th build (8b5283351): Bluetooth in the menu bar and in the column.
+- 2026-12-28T13:10Z The page on Bluetooth is on main in its newer form (9ce153407), with the owner's answers on adding and forgetting, and the decision's record is D268.

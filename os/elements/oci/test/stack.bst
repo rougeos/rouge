@@ -92,6 +92,9 @@ depends:
 # The desktop's painter (tasks T258, T299): the frames of windows, drawn
 # by the framework. dev/TEST image only, never in a product image.
 - kit/painter.bst
+# The program that draws the locked screen over the compositor's cover
+# (tasks T2218, T2296). dev/TEST image only, never in a product image.
+- kit/lock.bst
 # The framework's helper for system values, kit-system (task T571, D228),
 # beside the native module: what an app reads the battery and the sound
 # output through. dev/TEST image only, with the framework.

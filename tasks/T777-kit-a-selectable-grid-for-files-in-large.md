@@ -5,7 +5,7 @@ status: in-progress
 owner: t642-table-pictures
 area: kit
 created: 2026-12-23
-updated: 2026-12-28T13:02Z
+updated: 2026-12-28T13:08Z
 blocked: the owner sees the taller name shape in Files' round (T775); Apps has d5282ec21
 parent: T775
 preview: canvas kit/t777-grid-main: Icon grid; Icon grid: a selected item (compare); Icon grid: sizes (compare); Icon grid: widths and long names
@@ -80,3 +80,6 @@ Use stable keys and the existing selection and activation conventions. Coordinat
 - 2026-12-28T13:02Z The T775 iteration 6 canvas at d12955fde initializes selectedLook to parts (Icon and name), with separate highlights. The owner approved that 24 pt selected name. Preserve parts if the comparison prop goes away.
 - 2026-12-28T13:02Z The one look of a selected item is "parts": a shape behind the icon and one behind the name, which the owner approved in T775's iteration 6.
   - The other drawing and the prop `selectedLook` go. Apps is told.
+- 2026-12-28T13:03Z Took over from t642-table-pictures. Merged main and the 57th build. The approved drawing (T775 iteration 6, 'Icon and name') is the grid's one look; selectedLook and the other drawing are gone (kit-coordinator agreed). Added: a press on empty ground clears the selection; items say pressSelects, disabled and Open to a screen reader. Types clean, 216 plain tests pass.
+- 2026-12-28T13:08Z T775 integration at a3314d774 exposes Open to assistive technology on every tile. Try one folder and one regular file in Files. Only the folder has a working Open action today.
+  - Can the grid take Table’s isOpenable predicate and omit Open from the other tiles? Files already rejects presses on those keys.

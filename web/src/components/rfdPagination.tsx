@@ -1,9 +1,10 @@
 import type { FC } from 'react'
 import { Link, createLink } from '@tanstack/react-router'
 import tiwi from 'tiwi'
-import { useTranslations } from '../i18n'
+import { useRfdsTranslations } from '../i18n/messages/rfds'
 import { getRfdSourceUrl } from '../lib/rfds'
 import type { RfdMeta } from '../lib/rfds'
+import { RfdArrow } from './rfdArrow'
 
 //
 // Props.
@@ -152,14 +153,16 @@ const UtilityExternalLink = tiwi.a`
 
 export const RfdPagination: FC<RfdPaginationProps> = props => {
   const { previous, next, fileName } = props
-  const t = useTranslations()
+  const t = useRfdsTranslations()
 
   return (
     <Nav aria-label={t('rfds.detail.paginationNav')}>
       <AdjacentGrid>
         {previous !== undefined ? (
           <CardLink to="/rfds/$id" params={{ id: previous.id }} $align="start">
-            <DirectionLabel>&larr; {t('rfds.detail.previous')}</DirectionLabel>
+            <DirectionLabel>
+              <RfdArrow direction="previous" /> {t('rfds.detail.previous')}
+            </DirectionLabel>
             <TargetId>{previous.id}</TargetId>
             <TargetTitle>{previous.title}</TargetTitle>
           </CardLink>
@@ -169,7 +172,9 @@ export const RfdPagination: FC<RfdPaginationProps> = props => {
 
         {next !== undefined ? (
           <CardLink to="/rfds/$id" params={{ id: next.id }} $align="end">
-            <DirectionLabel>{t('rfds.detail.next')} &rarr;</DirectionLabel>
+            <DirectionLabel>
+              {t('rfds.detail.next')} <RfdArrow direction="next" />
+            </DirectionLabel>
             <TargetId>{next.id}</TargetId>
             <TargetTitle>{next.title}</TargetTitle>
           </CardLink>
@@ -180,7 +185,7 @@ export const RfdPagination: FC<RfdPaginationProps> = props => {
 
       <UtilityRow>
         <UtilityLink to="/rfds">
-          <span aria-hidden="true">&larr;</span>
+          <RfdArrow direction="previous" />
           <span>{t('rfds.detail.back')}</span>
         </UtilityLink>
         <UtilityExternalLink href={getRfdSourceUrl(fileName)} target="_blank" rel="noreferrer">
