@@ -1849,7 +1849,9 @@ What a client can and cannot do today:
     meanwhile (`SO_PEERPIDFD`), so a process number used again names nobody.
 - **Where an app's menus are** (T741, `src/app_menus.rs`) is told to the one piece with `app_menus = yes`, of the window
   in front alone, and to no app.
-  - The address is the app's claim, and any app can name another's. The piece is told with it whose window that is:
+  - An app in a sandbox cannot give one yet: it is not offered the interface, which is the owner's to rule on
+    (D184).
+  - The address is the app's claim, and any program can name another's. The piece is told with it whose window that is:
     the process of a program in no sandbox, or what its sandbox said. Whoever reads the menu asks the bus whether
     that connection is this client's, first.
   - The compositor calls nobody on the bus. It takes an address only in the form the bus has for one, 255 bytes a

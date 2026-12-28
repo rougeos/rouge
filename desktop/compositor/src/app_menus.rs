@@ -6,7 +6,9 @@
 //!
 //! - **Who is told:** the one piece whose file says `app_menus = yes`, of the window in front
 //!   alone (feed.rs), and with it whose window that is. An app gets nothing by the interface.
-//! - **It is a claim.** Any app can name another's menus. Whoever reads them first asks the bus
+//! - **Who may say it:** a program in no sandbox (globals.rs). An app in one is not offered the
+//!   interface until the owner has ruled on it (D184).
+//! - **It is a claim.** Any program can name another's menus. Whoever reads them first asks the bus
 //!   whether that connection is this client's.
 //! - **Which counts:** the one given last for the surface, before or after it became a window. Qt
 //!   gives one, takes it back and gives another while its window opens. It ends when the object

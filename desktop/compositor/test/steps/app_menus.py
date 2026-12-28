@@ -7,6 +7,7 @@ import time
 SECONDS = (4, 4)  # pixman and gles on a hosted runner
 
 BAR = "org.rouge.Shell.menu-bar"
+KDE = "org_kde_kwin_appmenu_manager"
 
 
 def step(hc, renderer, target, work):
@@ -83,13 +84,15 @@ def step(hc, renderer, target, work):
         a("app-menus give :1.7 /second extra")
         say(becomes((":1.7", "/second")), f"each window of an app has its own: {menus()}")
 
-        # An app in a sandbox may name any address: whose window it is comes from its sandbox.
+        # An app in a sandbox is not offered the interface. Whose window it is comes from its sandbox.
         box = hc.Sandbox(rt, "app.sock", os.path.join(rt, name), app="org.example.Boxed", instance="77")
-        c = window("app=org.example.App menus=:1.7,/behind", dict(cenv, WAYLAND_DISPLAY=box.path))
+        c = window("app=org.example.App", dict(cenv, WAYLAND_DISPLAY=box.path))
         ok = hc.wait_for(lambda: (focus().get("client") or {}).get("sandbox"), 3)
         said = focus().get("client", {}).get("sandbox") or {}
-        say(ok and (said.get("app"), said.get("instance")) == ("org.example.Boxed", "77") and "process" not in focus()["client"] and menus() == (":1.7", "/behind"),
-            f"an app that names another's menus is told of as its sandbox has it: {focus()}")
+        say(ok and (said.get("app"), said.get("instance")) == ("org.example.Boxed", "77") and "process" not in focus()["client"] and menus() is None,
+            f"an app in a sandbox is told of as its sandbox has it: {focus()}")
+        offered = [KDE in p("globals").split() for p in (a, c)]
+        say(offered == [True, False], f"a program of the person's is offered the interface, an app in a sandbox is not: {offered}")
         c.close()
         a.close()
         say(hc.wait_for(lambda: lines(bar)[-1]["focus"] is None, 3) and hc.ask(ctl, {"cmd": "windows"})["windows"] == [], f"the apps go, and nothing is left: {lines(bar)[-1]}")
