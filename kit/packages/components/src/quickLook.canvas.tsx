@@ -143,6 +143,7 @@ let drawn: QuickLookPagesController | undefined;
 const drawnPages = () => drawn ??= {
   count: 12,
   shape: { width: 600, height: 800 },
+  shapes: new Map([[4, { width: 800, height: 600 }]]),
   pages: new Map([1, 2].flatMap((page): [number, QuickLookPage][] => {
     const made = drawSamplePage(page, 1040, 1387);
     return made.kind === "decoded" ? [[page, { kind: "picture", pixels: made.image, size: { width: 600, height: 800 } }]] : [];
@@ -153,7 +154,7 @@ const drawnPages = () => drawn ??= {
   })),
   failure: undefined,
 };
-const LOCKED_PAGES: QuickLookPagesController = { count: undefined, shape: undefined, pages: new Map(), thumbnails: new Map(), failure: "locked" };
+const LOCKED_PAGES: QuickLookPagesController = { count: undefined, shape: undefined, shapes: new Map(), pages: new Map(), thumbnails: new Map(), failure: "locked" };
 const DRAWN_PAGES = fake(useQuickLookPages, item => item.name === LOCKED ? LOCKED_PAGES : drawnPages());
 const WAITING: QuickLookPictureController = { picture: undefined, failure: undefined };
 

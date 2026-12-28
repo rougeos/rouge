@@ -71,6 +71,9 @@ const PDF = "application/pdf";
 /** Around the panel, to the window's edges and to the bars above and below. */
 const MARGIN = 16;
 
+/** For what is no PDF. */
+const NO_PAGES: readonly number[] = [0];
+
 //
 // Props.
 //
@@ -278,9 +281,9 @@ export const QuickLook: FC<QuickLookProps> = props => {
   const inViewOf = (id: string) => viewOf?.id === id ? viewOf : { inView: FIRST_VIEW, thumbnailsInView: undefined };
   // One page needs none.
   const hasThumbnails = pages?.count !== undefined && pages.count > 1 && onThumbnailsChange ? areThumbnailsShown : undefined;
-  const pagesSizes = room && pages?.shape && pages.count !== undefined ? quickLookPagesSizes(look, room, pages.shape, pages.count, hasThumbnails === true) : undefined;
+  const pagesSizes = room && pages?.shape && pages.count !== undefined ? quickLookPagesSizes(look, room, pages.shape, pages.count, hasThumbnails === true, pages.shapes) : undefined;
   const pictureSizes = shown && room && quickLookSizes(look, room, shape, picture !== undefined);
-  const sizes = pagesSizes ? { panel: pagesSizes.panel, picture: pagesSizes.page } : pictureSizes;
+  const sizes = pagesSizes ? { panel: pagesSizes.panel, picture: { width: pagesSizes.width, height: pagesSizes.height } } : pictureSizes;
   // The reading that holds the picture on screen stays while the next one goes on.
   const readings = shown && (picture || pages) && shown.item.id !== item.id ? [shown.item, item] : [item];
   const panel = (
@@ -313,7 +316,7 @@ export const QuickLook: FC<QuickLookProps> = props => {
                   look={look}
                   areThumbnailsShown={hasThumbnails}
                   size={sizes.picture}
-                  height={pagesSizes?.height ?? 0}
+                  tops={pagesSizes?.tops ?? NO_PAGES}
                   inView={inViewOf(shown.item.id).inView}
                   thumbnailsInView={inViewOf(shown.item.id).thumbnailsInView}
                   isSlow={isSlow}

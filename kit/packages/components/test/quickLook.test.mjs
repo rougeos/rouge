@@ -28,7 +28,7 @@ await build({
       export { quickLookSizes } from "./src/quickLookSize.ts";
       export { usePagesReadBy, useQuickLookPages } from "./src/useQuickLookPages.ts";
       export { pagesInView } from "./src/quickLookPages.tsx";
-      export { quickLookPagesSizes } from "./src/quickLookSize.ts";
+      export { keptPlace, quickLookPagesSizes } from "./src/quickLookSize.ts";
       export { readWith } from "../pictures/src/readPicture.ts";
       export { fake, Fakes, useViewSize } from "@rouge-kit/react";
       export { CloseQuickLook, CommandPlaceContext, CommandRegistry, defineShortcuts, NextPage, PreviousPage } from "@rouge-kit/commands";`,
@@ -709,10 +709,10 @@ test("a PDF: the last item stays until its first page is there, then its pages a
   // `abs` is the core's name (crates/core/src/style.rs): one it does not know is ignored without a
   // word, and the pages then lie on one another.
   const tops = [1, 2, 3].map((n) => p.placeOf(`page-${n}`));
-  const { page } = m.quickLookPagesSizes("flush", ROOM, LETTER, 12, false);
-  assert.deepEqual(tops, [0, 8 + page.height, 16 + 2 * page.height]);
+  const { tops: [, next] } = m.quickLookPagesSizes("flush", ROOM, LETTER, 12, false, new Map());
+  assert.deepEqual(tops, [0, next, 2 * next]);
   // The view is moved to the third page.
-  act(() => p.part("pages").props.onScroll({ x: 0, y: 2 * (page.height + 8) }));
+  act(() => p.part("pages").props.onScroll({ x: 0, y: 2 * next }));
   await read();
   assert.match(p.text("size"), /^Page 3 of 12$/);
   assert.ok(p.has("page-3"));
@@ -749,8 +749,8 @@ test("a PDF's thumbnails: a button that says it to the caller, the page in view 
   await read();
   assert.ok(p.has("thumbnails"));
   assert.equal(p.part("thumbnail-1").props["aria-selected"], true);
-  const { page } = m.quickLookPagesSizes("flush", ROOM, LETTER, 12, true);
-  act(() => p.part("pages").props.onScroll({ x: 0, y: 2 * (page.height + 8) }));
+  const { tops: [, next] } = m.quickLookPagesSizes("flush", ROOM, LETTER, 12, true, new Map());
+  act(() => p.part("pages").props.onScroll({ x: 0, y: 2 * next }));
   assert.deepEqual([1, 3].map((n) => p.part(`thumbnail-${n}`).props["aria-selected"]), [false, true]);
   p.show(f.item("locked", { kind: "application/pdf", thumbnail: undefined }));
   p.unmount();
@@ -787,7 +787,8 @@ test("a PDF that needs a password, and a page that is damaged", async () => {
 
 test("the pages: which are in view, and the panel's size", () => {
   // Pages of 104 points with a gap of 8 after each, in a view of 200.
-  const at = (y, count = 12, height = 200) => Object.values(m.pagesInView(y, height, 112, count));
+  const even = count => Array.from({ length: count + 1 }, (_, n) => n * 112);
+  const at = (y, count = 12, height = 200) => Object.values(m.pagesInView(y, height, even(count)));
   assert.deepEqual(at(0), [1, 2, 1]);
   assert.deepEqual(at(112), [2, 3, 2]);
   assert.deepEqual(at(130), [2, 3, 3], "the one most in view");
@@ -795,10 +796,42 @@ test("the pages: which are in view, and the panel's size", () => {
   assert.deepEqual(at(98, 3, 230), [1, 3, 3], "and at the end the last");
   assert.deepEqual(at(5000), [12, 12, 12], "past the end, as a scroll that springs back");
   assert.deepEqual(at(-40), [1, 2, 1]);
+  // A wide page seen whole is named before a tall one after it, of which more points but less are seen.
+  assert.equal(m.pagesInView(0, 900, [0, 398, 1099, 1800]).page, 1);
   const large = { width: 1200, height: 900 };
-  assert.deepEqual(m.quickLookPagesSizes("flush", large, LETTER, 12, false), { page: { width: 520, height: 673 }, height: 862, panel: { width: 520, height: 900 } });
-  assert.deepEqual(m.quickLookPagesSizes("flush", large, LETTER, 12, true).panel, { width: 624, height: 900 });
-  assert.deepEqual(m.quickLookPagesSizes("inset", large, LETTER, 12, true).panel, { width: 632, height: 900 });
-  assert.deepEqual(m.quickLookPagesSizes("inset", large, LETTER, 1, false), { page: { width: 520, height: 673 }, height: 673, panel: { width: 536, height: 719 } }, "one page: no taller than it");
-  assert.deepEqual(m.quickLookPagesSizes("flush", { width: 300, height: 328 }, LETTER, 12, false).panel, { width: 300, height: 328 });
+  const sizes = (look, room, count, hasThumbnails, shapes = new Map()) => m.quickLookPagesSizes(look, room, LETTER, count, hasThumbnails, shapes);
+  const one = sizes("flush", large, 12, false);
+  assert.deepEqual([one.width, one.tops[1], one.height, one.panel], [520, 681, 862, { width: 520, height: 900 }]);
+  assert.deepEqual(sizes("flush", large, 12, true).panel, { width: 624, height: 900 });
+  assert.deepEqual(sizes("inset", large, 12, true).panel, { width: 632, height: 900 });
+  assert.deepEqual(sizes("inset", large, 1, false), { width: 520, tops: [0, 681], height: 673, panel: { width: 536, height: 719 } }, "one page: no taller than it");
+  assert.deepEqual(sizes("flush", { width: 300, height: 328 }, 12, false).panel, { width: 300, height: 328 });
+  // A wide page fills the width and is as high as its own shape, with the same gap after it.
+  const wide = { width: 792, height: 612 };
+  assert.deepEqual(sizes("flush", large, 3, false, new Map([[2, wide]])).tops, [0, 681, 681 + 410, 681 + 410 + 681]);
+  assert.equal(sizes("flush", { width: 1200, height: 1400 }, 2, false, new Map([[2, wide]])).height, 673 + 8 + 402, "no room is left under short pages");
+  // The view keeps its place in its page when a page above gets its own shape.
+  assert.equal(m.keptPlace([0, 681, 1362, 2043], [0, 681, 1091, 1772], 1362 + 100), 1091 + 100);
 });
+
+test("a wide page among upright ones: its own height, and the next one 8 points under it", async () => {
+  const f = files();
+  const wide = { width: 792, height: 612, unit: "points" };
+  const pages = pagesReader((page) => page === 2 ? { kind: "picture", image: { width: 10, height: 8, release() {} }, format: "pdf", original: wide, page, pages: 12 } : undefined);
+  const item = f.item("report", { name: "Report.pdf", kind: "application/pdf", thumbnail: undefined });
+  const p = shown(item, pages);
+  await f.asked[0].opens("PDF", { isLong: true });
+  await read();
+  const { width, tops } = m.quickLookPagesSizes("flush", ROOM, LETTER, 12, false, new Map([[2, wide]]));
+  assert.deepEqual([1, 2, 3].map((n) => p.placeOf(`page-${n}`)), tops.slice(0, 3));
+  assert.deepEqual([p.part("page-2").props.style.w, p.part("page-2").props.style.h], [width, tops[2] - tops[1] - 8]);
+  // Its thumbnail too: as wide as the others, and the next one the same way under it.
+  act(() => p.part("thumbnails-button").props.onPress());
+  p.show(item);
+  await read();
+  const places = [1, 2, 3].map((n) => p.placeOf(`thumbnail-${n}`));
+  // 72 by 93 points and 72 by 56, each with its mark, number and gap (32).
+  assert.deepEqual(places, [0, 93 + 32, 93 + 56 + 64]);
+  p.unmount();
+});
+

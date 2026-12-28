@@ -11,7 +11,7 @@ import { Icon } from "./icon.tsx";
 import { Pressable } from "./pressable.tsx";
 import type { QuickLookShown } from "./quickLook.tsx";
 import { QuickLookPages, type QuickLookPagesView } from "./quickLookPages.tsx";
-import { BAR_HEIGHT, PAGE_GAP, type QuickLookLook, type Size } from "./quickLookSize.ts";
+import { BAR_HEIGHT, type QuickLookLook, type Size } from "./quickLookSize.ts";
 import { QuickLookThumbnails } from "./quickLookThumbnails.tsx";
 import { Row } from "./row.tsx";
 import type { QuickLookPageRange } from "./useQuickLookPages.ts";
@@ -27,10 +27,10 @@ interface QuickLookContentProps {
   readonly look: QuickLookLook;
   /** The thumbnails of a PDF's pages: `undefined` where they are not offered. */
   readonly areThumbnailsShown: boolean | undefined;
-  /** The picture's, or the place of a PDF's page, in points. */
+  /** The picture's, in points; of a PDF, the width of its pages and how much of them is seen at once. */
   readonly size: Size;
-  /** How much of a PDF's pages is seen at once. */
-  readonly height: number;
+  /** Where each of a PDF's pages starts (`QuickLookPagesSizes`). */
+  readonly tops: readonly number[];
   readonly inView: QuickLookPagesView;
   readonly thumbnailsInView: QuickLookPageRange | undefined;
   /** The picture waited for, this item's or the next one's, is taking long. */
@@ -174,7 +174,7 @@ const Reason = tiwi.text`
 //
 
 export const QuickLookContent: FC<QuickLookContentProps> = props => {
-  const { shown, look, areThumbnailsShown, size, height, inView, thumbnailsInView, isSlow, testID, onLook, onThumbnailsLook, onThumbnailsChange, onClose } = props;
+  const { shown, look, areThumbnailsShown, size, tops, inView, thumbnailsInView, isSlow, testID, onLook, onThumbnailsLook, onThumbnailsChange, onClose } = props;
   const { name, kind, thumbnail } = shown.item;
   const { picture, failure } = shown.result;
   const { pages } = shown;
@@ -187,7 +187,7 @@ export const QuickLookContent: FC<QuickLookContentProps> = props => {
   const box = { w: size.width, h: size.height };
   const showPage = (page: number) => {
     if (columnRef.current) {
-      native.scrollTo(columnRef.current, 0, (page - 1) * (size.height + PAGE_GAP));
+      native.scrollTo(columnRef.current, 0, tops[page - 1]!);
     }
   };
 
@@ -224,7 +224,7 @@ export const QuickLookContent: FC<QuickLookContentProps> = props => {
             pages={pages}
             page={inView.page}
             inView={thumbnailsInView}
-            height={height}
+            height={size.height}
             testID={testID}
             onLook={onThumbnailsLook}
             onChoose={showPage}
@@ -249,8 +249,8 @@ export const QuickLookContent: FC<QuickLookContentProps> = props => {
                 })}`}
               </Reason>
             </>
-          ) : pages ? (
-            <QuickLookPages key={shown.item.id} name={name} pages={pages} size={size} height={height} inView={inView} columnRef={columnRef} testID={testID} onLook={onLook} />
+          ) : pages && tops.length > 1 ? (
+            <QuickLookPages key={shown.item.id} name={name} pages={pages} width={size.width} tops={tops} height={size.height} inView={inView} columnRef={columnRef} testID={testID} onLook={onLook} />
           ) : picture ? (
             <Picture source={{ pixels: picture.pixels }} fit="cover" label={name} style={box} testID={testID && `${testID}-picture`} />
           ) : thumbnail ? (

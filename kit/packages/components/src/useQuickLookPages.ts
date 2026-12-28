@@ -37,6 +37,9 @@ export interface QuickLookPagesController {
   /** The first page's size in points. The size of a page not read yet is not known: this one stands
    *  for it. */
   readonly shape: PictureSize | undefined;
+  /** By number, the size in points of each page that was read, or its thumbnail. Kept when the
+   *  pictures are let go, so that no page changes its height again. */
+  readonly shapes: ReadonlyMap<number, PictureSize>;
   /** By number. Only the pages near what is in view are kept. */
   readonly pages: ReadonlyMap<number, QuickLookPage>;
   /** The small pictures of the pages, by number, as `pages`: those that could be read, while
@@ -64,7 +67,7 @@ interface Wanted {
 // Constants.
 //
 
-const WAITING: QuickLookPagesController = { count: undefined, shape: undefined, pages: new Map(), thumbnails: new Map(), failure: undefined };
+const WAITING: QuickLookPagesController = { count: undefined, shape: undefined, shapes: new Map(), pages: new Map(), thumbnails: new Map(), failure: undefined };
 
 /** Thumbnails read before and after those in view, and how far from them one is kept. At two pixels
  *  to a point one takes 110 KB, so those kept are about 5 MB. */
@@ -122,6 +125,7 @@ export function readPages(item: QuickLookItem, read: typeof readPicture, scale: 
   const { signal } = showing;
   const pages = new Map<number, QuickLookPage>();
   let { count, shape, failure } = WAITING;
+  const shapes = new Map<number, PictureSize>();
   const thumbnails = new Map<number, DecodedImage>();
   const withoutThumbnail = new Set<number>();
   let view: QuickLookPageRange = { first: 1, last: 1 };
@@ -145,7 +149,7 @@ export function readPages(item: QuickLookItem, read: typeof readPicture, scale: 
 
   const tell = () => {
     if (!signal.aborted) {
-      onChange({ count, shape, failure, pages: new Map(pages), thumbnails: new Map(thumbnails) });
+      onChange({ count, shape, shapes: new Map(shapes), failure, pages: new Map(pages), thumbnails: new Map(thumbnails) });
     }
   };
 
@@ -162,6 +166,7 @@ export function readPages(item: QuickLookItem, read: typeof readPicture, scale: 
 
   const dropAll = () => {
     withoutThumbnail.clear();
+    shapes.clear();
     drop([...pages.keys()], [...thumbnails.keys()]);
   };
 
@@ -230,6 +235,7 @@ export function readPages(item: QuickLookItem, read: typeof readPicture, scale: 
       return;
     }
     if (result.kind === "picture") {
+      shapes.set(page, result.original);
       thumbnails.set(page, result.image);
       drop([], [...thumbnails.keys()].filter(each => thumbnailsView && !isNearThumbnails(each, THUMBNAILS_KEPT)));
       return;
@@ -244,6 +250,7 @@ export function readPages(item: QuickLookItem, read: typeof readPicture, scale: 
     if (result.kind === "picture" && result.page === page) {
       count = result.pages;
       shape ??= result.original;
+      shapes.set(page, result.original);
       pages.set(page, { kind: "picture", pixels: result.image, size: result.original });
       tell();
       return;

@@ -23,8 +23,11 @@ export interface QuickLookSizes {
 
 export interface QuickLookPagesSizes {
   readonly panel: Size;
-  /** The place of each page, whatever its own shape. */
-  readonly page: Size;
+  /** Of every page. */
+  readonly width: number;
+  /** Where each page starts in the column, and after the last where a next one would: each is as high
+   *  as its own shape makes it at `width`, with `PAGE_GAP` after it. */
+  readonly tops: readonly number[];
   /** How much of the column is seen at once. */
   readonly height: number;
 }
@@ -93,12 +96,33 @@ export function thumbnailSize(shape: Size): Size {
 }
 
 /** The sizes for a PDF of `count` pages, the first one of `shape`, in `room`: the panel is as tall as
- *  the pages, or as the room where they do not fit. It is wider by the thumbnails, where they show. */
-export function quickLookPagesSizes(look: QuickLookLook, room: Size, shape: Size, count: number, hasThumbnails: boolean): QuickLookPagesSizes {
+ *  the pages, or as the room where they do not fit. It is wider by the thumbnails, where they show.
+ *  `shapes` has each page read by its number; the size of another is not known, and the first one's
+ *  stands for it. */
+export function quickLookPagesSizes(look: QuickLookLook, room: Size, shape: Size, count: number, hasThumbnails: boolean, shapes: ReadonlyMap<number, Size>): QuickLookPagesSizes {
   const beside = (look === "inset" ? 2 * INSET : 0) + (hasThumbnails ? THUMBNAILS_WIDTH - (look === "inset" ? INSET : 0) : 0);
   const above = BAR_HEIGHT + (look === "inset" ? INSET : 0);
   const scale = Math.min(Math.max(1, Math.min(LARGEST_PAGE.width, room.width - beside)) / shape.width, LARGEST_PAGE.height / shape.height);
-  const page = { width: Math.max(1, Math.round(shape.width * scale)), height: Math.max(1, Math.round(shape.height * scale)) };
-  const height = Math.max(1, Math.min(room.height - above, count * (page.height + PAGE_GAP) - PAGE_GAP));
-  return { page, height, panel: { width: Math.max(Math.min(SMALLEST_WIDTH, room.width), page.width + beside), height: height + above } };
+  const width = Math.max(1, Math.round(shape.width * scale));
+  const tops = [0];
+  for (let page = 1; page <= count; page++) {
+    const own = shapes.get(page) ?? shape;
+    tops.push(tops[page - 1]! + Math.max(1, Math.round(width * own.height / own.width)) + PAGE_GAP);
+  }
+  const height = Math.max(1, Math.min(room.height - above, tops[count]! - PAGE_GAP));
+  return { width, tops, height, panel: { width: Math.max(Math.min(SMALLEST_WIDTH, room.width), width + beside), height: height + above } };
+}
+
+/** The page at `y` points from the start of a column whose pages start at `tops`
+ *  (`QuickLookPagesSizes`), counted from 1. */
+export function pageAt(tops: readonly number[], y: number): number {
+  return Math.max(1, Math.min(tops.length - 1, tops.findLastIndex(top => top <= y) + 1));
+}
+
+/** Where a view at `y` of a column laid out as `was` is once the column is laid out as `tops`: at the
+ *  same place in the same page, so that nothing moves when a page above it gets its own shape. */
+export function keptPlace(was: readonly number[], tops: readonly number[], y: number): number {
+  const page = pageAt(was, y);
+  const into = (y - was[page - 1]!) / (was[page]! - was[page - 1]!);
+  return tops[page - 1]! + into * (tops[page]! - tops[page - 1]!);
 }
