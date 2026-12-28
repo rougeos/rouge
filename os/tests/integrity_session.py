@@ -1909,7 +1909,7 @@ def t_external_disks():
             "their own, and none inside the computer; somebody behind finds and opens nothing, and learns nothing. With one volume of "
             "two held, an eject is `busy` and that volume stays as it was. Who lets go at `closing` is waited for; a slow disk is "
             "written out whole before `done`, and is whole with the disk pulled out at once; whether the whole disk can be taken out is said "
-            "for it in a word, which is taken back before anything on it is opened, and is not `safe` after an eject or an opening that failed; a disk that fails to write is never `done`, nor is one "
+            "for it in a word, which is taken back before anything on it is opened, and is not `safe` after an eject or an opening that failed, nor while an environment has a mount of its own; a disk that fails to write is never `done`, nor is one "
             "that counts an error for another reason, and after a sleep the file says that this may be why; "
             "one that is pulled out meanwhile is `gone`. A call for a disk that has gone never reaches the next one, also after a sleep. "
             "After a sign-out the disk is closed and the next person can open it. Ended in the middle of an eject, the service starts "
@@ -1997,11 +1997,6 @@ def t_external_disks():
         for case in ("two", "busy", "let-go"):
             g(case)
         v.unplug("two")
-        # Whether the whole disk can be taken out.
-        for case in ("said-first", "used", "open-fails"):
-            plug("a")
-            g(case)
-            v.unplug("a")
         # Pulled out during a write, and put back.
         plug("two")
         g("writing")
@@ -2023,6 +2018,12 @@ def t_external_disks():
         plug("b")
         g("stale")
         v.unplug("b")
+        # Whether the whole disk can be taken out. (After those with the same label twice:
+        # a disk that was ejected keeps its number in the file, and the next one gets another.)
+        for case in ("said-first", "used", "inside", "open-fails"):
+            plug("a")
+            g(case)
+            v.unplug("a")
         for name, case, kw in (("a", "read-only", {"serial": "ROA01", "read_only": True}), ("odd", "odd", {}), ("plain", "plain", {}),
                                ("disc", "disc", {"read_only": True, "disc": True}), ("bad", "bad", {"bad_sector": (64 << 20) // 512})):
             plug(name, **kw)
@@ -2108,7 +2109,9 @@ def t_external_disks():
         # not said only because every volume is closed.
         "first-said": "safe, not mounted; not_safe, not mounted; not_safe, mounted", "first-open": r"ok /run/media/ann/\S+", "first-eject": off, "first-eject-file": done,
         "used-eject": r"NotEjected failed .*", "used-eject-file": "failed, asked by person, power -; " + unsure + r"p1 SAME \d+ vfat closed",
-        "used-again": off, "used-again-file": done,
+        "used-killed": unsure + r"p1 SAME \d+ vfat closed", "used-again": off, "used-again-file": done,
+        "inside-eject": r"NotEjected failed .*", "inside-eject-file": "failed, asked by person, power -; " + unsure + r"p1 SAME \d+ vfat closed",
+        "inside-writes": "goes on; not_known", "inside-over": "not_known", "inside-again": off, "inside-again-file": done,
         "fails-open": r"NotOpened .*", "fails-file": "safe; " + unsure + r"p1 SAME \d+ vfat failed", "fails-killed": unsure + r"p1 SAME \d+ vfat closed",
         "fails-since": "a higher one",
         # Pulled out, put back, and taken for another one.
@@ -2175,7 +2178,7 @@ def t_external_disks():
         **{f"{x}-eject{y}-file": done for x, y in (("back", ""), ("same", "-a"), ("same", "-b"), ("stale", "-b"), ("readonly", ""), ("odd", ""),
                                                    ("plain", ""), ("behind", ""), ("signout-bob", ""), ("sleep", ""), ("swap", ""))},
         "killed-again-file": done, "handed-with-file": done, "disc-eject-file": r"done, asked by person, power on; .*",
-        "end-unit": "active, started again 3 times", "end-memory": r"\d+ [1-3]?\d", "end-names": "0",
+        "end-unit": "active, started again 4 times", "end-memory": r"\d+ [1-3]?\d", "end-names": "0",
     }
     wrong = [f"{k}: {said.get(k)!r}, not {w}" for k, w in want.items() if not re.fullmatch(w, said.get(k) or "", re.S)]
     wrong += [f"{k}: {x}" for k, x in said.items() if k.startswith("broken ")]

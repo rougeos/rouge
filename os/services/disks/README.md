@@ -59,7 +59,9 @@ Whether a disk can be taken out as it is, without an eject, is in every file tha
 
 - `not_safe` while a volume of it is open, being opened or being closed. The files say so before udisks is asked to open anything. When one of them cannot be written, the service ends and nothing is opened.
 - `safe` otherwise, if nothing was open for writing since it was plugged in or since the last `done`. That all its volumes are closed is not enough.
-- `not_known` in every other case: after an eject that ended `failed`, and after an opening that failed when the volume may have been open. What was open for writing is kept for the service's next process, with the errors above. So a new start does not turn `not_known` into `safe`, and somebody who signs in later, whose file has no word of that eject, reads the same. One thing is not kept: that an eject failed of a disk that nobody had opened. Nothing can be missing on that one.
+- `not_known` in every other case: after an eject that ended `failed`, and after an opening that failed when the volume may have been open. What was open for writing is kept for the service's next process, with the errors above. That an eject failed is kept too, also where nothing was open for writing. So a new start does not turn `not_known` into `safe`, and somebody who signs in later, whose file has no word of that eject, reads the same.
+
+A volume can be mounted a second time where this service does not see it, such as inside an environment with mounts of its own. udisks closes the volume then, and the file system lives on and may be written to. The kernel does not give the disk to the service alone while it does (step 3 above). So the eject ends `failed`, and the disk is `not_known` until the last of those mounts is gone and an eject has ended `done`. Tried with FAT, exFAT, NTFS, ext4 and Btrfs.
 
 A sign-out closes the person's disks in the same way, tries every 3 s until they are closed or the person is back, and leaves them on. When the computer is switched off, systemd closes them, and the service only says so.
 

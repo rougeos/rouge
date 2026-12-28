@@ -527,6 +527,27 @@ fn closed_is_not_written() {
         t.change(|w| (w.refuses, w.is_used) = (true, false)).await;
         assert_eq!(t.open(ANN, "boot-41-p1").await, Reply::NotOpened);
         assert_eq!(t.taking_out(ANN).0, Safety::NotKnown);
+        let t = Trial::start(t.fake.clone());
+        t.change(|_| {}).await;
+        assert_eq!(t.taking_out(ANN).0, Safety::NotKnown, "the next process knows of that end");
+        assert!(is_done(&t.eject(ANN, "boot-41").await));
+        assert_eq!(t.taking_out(ANN).0, Safety::Safe);
+    });
+    // Open only to be read, and an environment has a mount of its own of it: the volume
+    // closes, and the disk is used still.
+    trial(|| async {
+        let mut at = base::Disk { switch: None, ..stick(41, "sda", &["HOLIDAY"]) };
+        at.volumes[0].is_locked = true;
+        let t = Trial::new(vec![at]);
+        t.change(|_| {}).await;
+        opened(t.open(ANN, "boot-41-p1").await);
+        t.change(|w| w.is_used = true).await;
+        assert!(has_failed(&t.eject(ANN, "boot-41").await));
+        assert_eq!((t.states(ANN), t.taking_out(ANN).0), (vec![VolumeState::Closed], Safety::NotKnown));
+        let t = Trial::start(t.fake.clone());
+        t.change(|_| {}).await;
+        assert_eq!(t.taking_out(ANN).0, Safety::NotKnown);
+        t.change(|w| w.is_used = false).await;
         assert!(is_done(&t.eject(ANN, "boot-41").await));
         assert_eq!(t.taking_out(ANN).0, Safety::Safe);
     });

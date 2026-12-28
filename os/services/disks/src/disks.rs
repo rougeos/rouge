@@ -100,8 +100,6 @@ pub struct Disk {
     leaving: Option<(Closing, u64)>,
     /// Ejected, and nothing opened since: it may be taken out.
     is_done: bool,
-    /// Its last eject ended `failed`, whatever is known of its errors.
-    has_failed: bool,
     /// As the files say it.
     pub taking_out: Option<TakingOut>,
     /// It has gone already, and `close` has still to say how its eject ended.
@@ -150,13 +148,13 @@ impl Disk {
     }
 
     /// Whether it can be taken out as it is. `errors`: what is kept of it. That all
-    /// its volumes are closed does not say it: only an eject that ended `done`
-    /// says that what was open is written.
+    /// its volumes are closed does not say it: only an eject that ended `done` says
+    /// that what was open is written, and that nothing else uses it.
     fn safety(&self, people: &People, errors: Option<Errors>) -> Safety {
         let is_used = self.owner.is_some() || !self.open.is_empty() || self.opening.is_some() || self.closing(people).is_some();
         match errors {
             _ if is_used => Safety::NotSafe,
-            None | Some(Errors::NotWritten) if !self.has_failed => Safety::Safe,
+            None | Some(Errors::NotWritten) => Safety::Safe,
             _ => Safety::NotKnown,
         }
     }
@@ -240,7 +238,7 @@ impl Inner {
             _ if disk.can_be_written() => Some(counted),
             _ if disk.was_writable() => Some(Errors::NotKnown),
             // It was closed again, and nobody has seen how it was open.
-            None | Some(Errors::NotWritten) if can_be_written && end.as_ref().is_err_and(|e| e.was_open) => Some(counted),
+            before if Errors::is_written(before) && can_be_written && end.as_ref().is_err_and(|e| e.was_open) => Some(counted),
             // Nothing was open that can be written to, and nothing is.
             None => is_opened.then_some(Errors::NotWritten),
             before => before,
@@ -446,7 +444,7 @@ impl<B: Base> Disks<B> {
             // The process before this one may have opened it for writing, and it has
             // stopped since.
             let is_only_read = |v: &base::Volume| v.mount.as_ref().is_some_and(|m| m.is_read_only) && v.read_only() != Some(ReadOnly::FileSystem);
-            if at.volumes.iter().any(is_only_read) && inner.records.get(at.seq) != Some(Errors::NotWritten) {
+            if at.volumes.iter().any(is_only_read) && inner.records.get(at.seq).is_none_or(|e| !Errors::is_written(Some(e))) {
                 inner.records.set(at.seq, Some(Errors::NotKnown));
             }
             inner.disks.push(Disk {
@@ -461,7 +459,6 @@ impl<B: Base> Disks<B> {
                 under: None,
                 leaving: None,
                 is_done: false,
-                has_failed: false,
                 taking_out: None,
                 is_gone: false,
                 turn: Rc::default(),
@@ -505,7 +502,7 @@ impl<B: Base> Disks<B> {
         // writing, by nobody knows whom.
         let is_unknown = match records.get(disk.at.seq) {
             None => !disk.open.is_empty(),
-            Some(Errors::NotWritten) => disk.was_writable(),
+            Some(Errors::NotWritten | Errors::NotSettled) => disk.was_writable(),
             Some(_) => false,
         };
         if has_stopped || is_unknown {
@@ -529,7 +526,7 @@ impl<B: Base> Disks<B> {
         let was_open = !disk.open.is_empty() || under.is_some_and(|u| u.had_open);
         let was_writable = disk.was_writable() || under.is_some_and(|u| u.had_writable);
         // Closed is not written: only an eject that ended `done` says that.
-        let is_written = inner.records.get(disk.at.seq).is_none_or(|e| e == Errors::NotWritten);
+        let is_written = Errors::is_written(inner.records.get(disk.at.seq));
         let was_writing = match under {
             Some(_) if was_writable => Writing::Yes,
             _ if is_written => Writing::No,
@@ -686,7 +683,7 @@ impl<B: Base> Disks<B> {
             // before it counts until the opening has succeeded, and until then no
             // eject may say that everything is written.
             let before = records.get(disk.at.seq);
-            let is_new = disk.open.is_empty() || before == Some(Errors::NotWritten);
+            let is_new = disk.open.is_empty() || matches!(before, Some(Errors::NotWritten | Errors::NotSettled));
             let account = is_new.then(|| (before, self.base.errors(&disk.at)));
             if is_new {
                 records.set(disk.at.seq, Some(Errors::NotKnown));
@@ -847,10 +844,13 @@ impl<B: Base> Disks<B> {
                 }
             }
             inner.files.values_mut().for_each(|f| f.ejected(&attachment, &end));
-            if let Some(disk) = inner.disk_mut(&attachment) {
+            let Inner { disks, records, .. } = &mut *inner;
+            if let Some(disk) = disks.iter_mut().find(|d| d.attachment == attachment) {
                 disk.under = None;
-                disk.has_failed = end.how == Ended::Failed || (disk.has_failed && end.how != Ended::Done);
                 disk.settle();
+                if end.how == Ended::Failed && Errors::is_written(records.get(disk.at.seq)) {
+                    records.set(disk.at.seq, Some(Errors::NotSettled));
+                }
             }
             match end.power {
                 Some(power) => Reply::Ejected { eject, power },
@@ -902,7 +902,7 @@ impl<B: Base> Disks<B> {
         // The kernel says once that it could not write something, and not again. So it
         // is kept as not known before that is asked, for a process after this one.
         let before = self.inner().records.get(at.seq);
-        let is_written = before.is_none_or(|before| before == Errors::NotWritten);
+        let is_written = Errors::is_written(before);
         if !is_written {
             self.inner_mut().records.set(at.seq, Some(Errors::NotKnown));
             self.say();

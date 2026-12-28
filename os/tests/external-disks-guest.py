@@ -798,13 +798,40 @@ def said_first():
     eject("first-eject", ANN, d, a)
 
 
+def started_again(a):
+    """The service's next process, and what ann's file says of the disk then."""
+    sh("systemctl kill --signal=KILL rouge-disks.service")
+    wait(lambda: state(ANN) is None, 5)
+    wait(lambda: of(ANN, "disks", a), 20)
+    return of(ANN, "disks", a)
+
+
 def used():
     """A program of the system's has the disk for itself, and no volume is open."""
     d, a = plugged("AAA01")
     fd = os.open(f"/dev/{d}", os.O_RDONLY | os.O_EXCL)
     eject("used-eject", ANN, d, a)
+    say("used-killed", "ann's file, from the service's next process", shown(started_again(a)))
     os.close(fd)
     eject("used-again", ANN, d, a)
+
+
+def inside():
+    """An environment of ann's has the open volume as a mount of its own, where
+    nobody else sees it, and writes there after the volume was closed outside."""
+    d, a = plugged("AAA01")
+    p, log = open_it("inside-open", ANN, a), f"{RUN}/ann/inside.log"
+    sh(f"systemd-run -q --collect --unit=g29-inside --slice=user-{uid(ANN)}-g29.slice --uid={uid(ANN)} --gid={uid(ANN)} -p StandardOutput=file:{log} -- "
+       f"unshare -Urm --propagation private bash -c 'mkdir -p /tmp/g29 && mount --bind {p} /tmp/g29 && echo has it; "
+       f"for i in $(seq 60); do sleep 0.5; echo $i > /tmp/g29/inside.txt && echo wrote; done'")
+    wait(lambda: "has it" in read(log), 10)
+    eject("inside-eject", ANN, d, a)
+    n = read(log).count("wrote")
+    more = wait(lambda: read(log).count("wrote") > n + 1, 10)
+    say("inside-writes", "its writing after that, and ann's file then", f"{'goes on' if more is not None else 'stopped'}; {whether(of(ANN, 'disks', a))}")
+    sh("systemctl stop g29-inside.service")
+    say("inside-over", "when the environment has ended", whether(of(ANN, "disks", a)))
+    eject("inside-again", ANN, d, a)
 
 
 def open_fails():
@@ -819,10 +846,7 @@ def open_fails():
     open_it("fails-open", ANN, a)
     x = of(ANN, "disks", a)
     say("fails-file", "ann's file, before it and after it", f"{before}; {shown(x)}")
-    sh("systemctl kill --signal=KILL rouge-disks.service")
-    wait(lambda: state(ANN) is None, 5)
-    wait(lambda: of(ANN, "disks", a), 20)
-    y = of(ANN, "disks", a)
+    y = started_again(a)
     say("fails-killed", "the same, from the service's next process", shown(y))
     say("fails-since", "the number of that word", "a higher one" if y["taking_out"]["since"] > x["taking_out"]["since"] else "not a higher one")
     with_files("udev")
@@ -1041,10 +1065,8 @@ def bad():
     say("bad-later", "bob, who has signed in since: his file", f"{ended(of(BOB, 'ejected', a))}; {shown(of(BOB, 'disks', a))}")
     front(ANN)
     # The next process of the service has to know it too.
-    sh("systemctl kill --signal=KILL rouge-disks.service")
-    wait(lambda: state(ANN) is None, 5)
-    wait(lambda: of(ANN, "disks", a), 20)
-    say("bad-killed-before", "ann's file, from that process", f"{ended(of(ANN, 'ejected', a))}; {shown(of(ANN, 'disks', a))}")
+    x = started_again(a)
+    say("bad-killed-before", "ann's file, from that process", f"{ended(of(ANN, 'ejected', a))}; {shown(x)}")
     eject("bad-killed", ANN, d, a)
     say("bad-disk", "the disk", "still on" if os.path.exists(f"/sys/block/{d}") else "gone")
 

@@ -137,6 +137,8 @@ pub enum Errors {
     /// Nothing was opened that can be written to since the last eject that ended
     /// `done`, so nothing can be lost.
     NotWritten,
+    /// The same, and its last eject ended `failed`: something may use it still.
+    NotSettled,
     /// What it answered with an error, and what it did not answer in time.
     Counted(u64, u64),
     /// This kind of disk does not count.
@@ -145,10 +147,15 @@ pub enum Errors {
 }
 
 impl Errors {
+    /// Of what is kept of a disk: whether nothing can be lost on it.
+    pub fn is_written(kept: Option<Errors>) -> bool {
+        matches!(kept, None | Some(Errors::NotWritten | Errors::NotSettled))
+    }
+
     /// Whether it is certain that there were none since, with this count now. One
     /// that went down is no count of the same thing.
     pub fn are_all(self, now: Errors) -> bool {
-        self == Errors::NotWritten || (self != Errors::NotKnown && self == now)
+        Errors::is_written(Some(self)) || (self != Errors::NotKnown && self == now)
     }
 
     /// Whether it has counted more since, and nothing less.
@@ -228,7 +235,7 @@ pub trait Base: 'static {
     async fn switch_off(&self, switch: &str) -> Result<(), Fault>;
     async fn open_tray(&self, tray: &str) -> Result<(), Fault>;
 
-    /// What it has counted since it was plugged in. Never `NotWritten`.
+    /// What it has counted since it was plugged in. Never `NotWritten` or `NotSettled`.
     fn errors(&self, disk: &Disk) -> Errors;
     /// Bytes written to it since it was plugged in.
     fn written(&self, disk: &Disk) -> u64;
