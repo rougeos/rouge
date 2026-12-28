@@ -1178,8 +1178,9 @@ impl Comp {
                 Said::Apps(s) => _ = apps.insert(s),
                 Said::Restore(s) => restore.push(s),
                 Said::Lock(_) => locks = true,
-                // (Its feed goes: an order of its ends with it, closing.rs.)
-                Said::End(_) | Said::Leaves(_) => {}
+                // (Its feed goes: an order of its ends with it, closing.rs. The question about the paused
+                // apps comes back with the program, paused.rs.)
+                Said::End(_) | Said::Leaves(_) | Said::Memory(_) => {}
             }
         }
         if c.awake {

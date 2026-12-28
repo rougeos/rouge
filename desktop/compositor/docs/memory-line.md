@@ -11,13 +11,17 @@ question's own layer surface. One program can draw other things too, and a press
 pointer and no keyboard until the key comes: starting one then would need the memory that is missing.
 
 - While there is no key it is left out of the picture: it costs a frame nothing.
-- While the key is there it is over every other surface, also over one that was shown later. Only the
-  locked screen is over it.
+- It is seen from the commit on in which it takes the keyboard while the key is there. Then it is over
+  every other surface, also over one that was shown later. Only the locked screen is over it.
+- It stands in the middle of the main screen, at the size that it asks for, whatever its anchors are.
+- The rest of every screen is under a plain color, the library's `--color-scrim`, and takes no press.
+  The compositor draws that.
 - Paused apps get no pointer and no keyboard, so nothing else has to be taken from them for it.
 
 ## What it is told
 
-The key `memory` of its state line, whole at each change. There is no such key while nothing is paused.
+The key `memory` of its state line, the one with `focus`, whole at each change. There is no such key while
+nothing of the person's is paused. A program that starts while it stands has it in its first state line.
 
 ```json
 {"memory":{"enough":true,"others":536870912,"units":[
@@ -43,12 +47,13 @@ The key `memory` of its state line, whole at each change. There is no such key w
 
 | Line | What it does |
 | --- | --- |
-| `{"memory":"end","ids":["4711","4712"]}` | Ends those: an app can have several units. What is not saved in them is lost |
+| `{"memory":"end","ids":["4711","4712"]}` | Ends those: an app can have several units. What is not saved in them is lost. A line has 512 bytes at most |
 | `{"memory":"goOn"}` | All go on. The guard pauses again if memory is still short |
 
 - **Each needs a press of the person's** on the question's surface, a key or a button, once for each press.
-- **A press that began less than half a second after the key came** does nothing and is answered with
-  nothing: it was meant for what stood there before.
+- **A press that began less than half a second after the question was seen** does nothing and is answered
+  with nothing: it was meant for what stood there before. It is seen anew after the lock, and on the new
+  surface of a program that has started again.
 - **None is taken while the screen is locked.**
 - One with no press, or that the guard refuses, is answered with `{"memory":"refused"}`. Of one that is
   taken the next state line tells.
