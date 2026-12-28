@@ -5,7 +5,8 @@ status: in-progress
 owner: t-network-service
 area: os
 created: 2026-12-23
-updated: 2026-12-28T11:19Z
+updated: 2026-12-28T13:01Z
+blocked: Ready. It lands with the eighteenth joint branch; where the real server runs waits for the owner (T2329).
 ---
 
 ## Goal
@@ -131,3 +132,5 @@ Lean: 1
   - The repair's diff is with the coordinator. The branch merges with today's main without a conflict.
 - 2026-12-28T11:08Z The coordinator has read the repair and accepts it. The piece waits for the eighteenth joint branch, where the full set runs on x86_64 and aarch64. base/online-server stays as it is.
 - 2026-12-28T11:19Z The repairs after the outside readings are read and accepted, and their run is green on x86_64. Waits for the eighteenth joint branch.
+- 2026-12-28T13:01Z The repair of the second stage (a question to a server) is green and ready on base/online-server. It lands with the eighteenth image.
+- 2026-12-28T13:01Z blocked: Ready. It lands with the eighteenth joint branch; where the real server runs waits for the owner (T2329).

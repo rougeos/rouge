@@ -8,7 +8,7 @@ sources:
 - kind: git_repo
   url: github:rougeos/rouge.git
   track: main
-  ref: 58f22078dd1231a7b1a09d5e2829769154d85441
+  ref: 00733f9604b401dca605361bc772d40344e8e1dd
 - kind: cargo-vendor
   manifest: desktop/compositor/Cargo.toml
   ref: dd85e27a63654478a46a77ecf6780bfb9fa50cfab813066d7053a2b110d3be7a

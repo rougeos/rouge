@@ -1314,6 +1314,21 @@ pub fn token_environment(token: Option<&str>) -> BTreeMap<&'static str, String> 
     token.into_iter().flat_map(|t| TOKEN_VARIABLES.map(|name| (name, t.to_string()))).collect()
 }
 
+/// What `flatpak run` reads and removes: the start must not put a question of the system to the
+/// person, who did not ask for it (T1734).
+pub const WITHOUT_QUESTIONS_VARIABLE: &str = "ROUGE_START_WITHOUT_QUESTIONS";
+
+/// What a start of `command` adds to its environment: the token of the person's press, and, for
+/// `flatpak run` of a start that nobody pressed for, that it must not ask.
+pub fn start_environment(command: &crate::apps::Command, token: Option<&str>, is_without_press: bool) -> BTreeMap<&'static str, String> {
+    let mut given = token_environment(token);
+    let is_flatpak_run = command.program.file_name().is_some_and(|name| name == "flatpak") && command.args.get(1).is_some_and(|a| a == b"run");
+    if is_without_press && is_flatpak_run {
+        given.insert(WITHOUT_QUESTIONS_VARIABLE, "1".to_string());
+    }
+    given
+}
+
 /// The token this process was started with.
 pub fn own_token() -> Option<String> {
     std::env::var(TOKEN_VARIABLES[0]).ok().as_deref().and_then(token).map(str::to_string)
@@ -1819,6 +1834,24 @@ mod tests {
         }
         assert_eq!(v.known(&format!(":2.{}", MAX_VERDICTS + 9), t), Known::Refused(Refusal::OtherUser));
         assert_eq!(v.known(&format!(":3.{}", MAX_VERDICTS + 9), t), Known::Allowed(TERMINAL.into()));
+    }
+
+    #[test]
+    fn a_start_nobody_pressed_for_tells_flatpak_run_alone_that_it_must_not_ask() {
+        let command = |program: &str, args: &[&str]| crate::apps::Command {
+            program: program.into(),
+            args: args.iter().map(|a| a.as_bytes().to_vec()).collect(),
+            is_name_text: true,
+            dir: "/".into(),
+            env: Vec::new(),
+        };
+        let flatpak = command("/usr/bin/flatpak", &["/usr/bin/flatpak", "run", "org.example.App"]);
+        let asks_not = BTreeMap::from([(WITHOUT_QUESTIONS_VARIABLE, "1".to_string())]);
+        assert_eq!(start_environment(&flatpak, None, true), asks_not);
+        assert!(start_environment(&flatpak, None, false).is_empty());
+        for other in [command("/usr/bin/rouge-files", &["rouge-files", "run"]), command("/usr/bin/flatpak", &["flatpak", "info", "org.example.App"])] {
+            assert!(start_environment(&other, None, true).is_empty(), "{other:?}");
+        }
     }
 
     #[test]

@@ -180,6 +180,7 @@ impl Comp {
     pub fn switcher_cancel(&mut self) {
         self.switcher_repeat_ends();
         let Some(gesture) = self.switcher.gesture.take() else { return };
+        self.feed_area();
         self.switcher_keyboard_back(gesture.had);
     }
 
@@ -257,6 +258,8 @@ impl Comp {
             (false, _) => order.len() - 1,
         };
         self.switcher.gesture = Some(Gesture { order, at, by, had: had.clone(), repeat: None });
+        // No question over a choice (questions.rs).
+        self.feed_area();
         self.switcher_takes_keyboard();
         self.focus_return = had;
     }
@@ -325,6 +328,7 @@ impl Comp {
         self.switcher_repeat_ends();
         let windows = self.switcher_prune();
         let Some(mut gesture) = self.switcher.gesture.take() else { return };
+        self.feed_area();
         let Some(app) = gesture.order.get(gesture.at) else { return self.switcher_keyboard_back(gesture.had.take()) };
         let its: Vec<&Window> = windows.iter().filter(|(a, _)| a == app).map(|(_, w)| w).collect();
         let Some(top) = its.first() else { return self.switcher_keyboard_back(gesture.had) };
@@ -343,6 +347,32 @@ impl Comp {
         }
         self.focus_window(top);
         self.ping_window(top);
+    }
+
+    /// The choice as the row is told of it (switcher_row.rs), while there is one.
+    pub fn switcher_told(&mut self) -> Option<serde_json::Value> {
+        self.switcher.gesture.as_ref()?;
+        let windows = self.switcher_prune();
+        let g = self.switcher.gesture.as_ref()?;
+        let apps = g.order.iter().take(crate::switcher_row::APPS_MAX).map(|app| {
+            let its: Vec<&Window> = windows.iter().filter(|(a, _)| a == app).map(|(_, w)| w).collect();
+            let surfaces = || its.iter().filter_map(|w| w.toplevel()).map(|t| t.wl_surface());
+            serde_json::json!({
+                "id": crate::switcher_row::id_of_app(app, || surfaces().next().map(crate::feed::app_id_of).unwrap_or_default()),
+                "stuck": surfaces().any(|s| s.client().is_some_and(|c| self.client_stuck(&c.id()))),
+                "asks": its.iter().any(|w| w.user_data().get::<std::cell::RefCell<WinData>>().is_some_and(|d| d.borrow().attention)),
+            })
+        });
+        Some(serde_json::json!({"at": g.at, "apps": apps.collect::<Vec<_>>()}))
+    }
+
+    /// The app at `at` is the choice, and made now.
+    pub fn switcher_choose_at(&mut self, at: usize) {
+        match self.switcher.gesture.as_mut() {
+            Some(g) if at < g.order.len() => g.at = at,
+            _ => return,
+        }
+        self.switcher_choose();
     }
 
     /// The desktop of `w` comes, if it is out of sight. False: it cannot.

@@ -5,7 +5,7 @@ status: in-progress
 owner: t826-dev-env
 area: os
 created: 2026-12-23
-updated: 2026-12-28T10:44Z
+updated: 2026-12-28T12:44Z
 ---
 
 ## Goal
@@ -154,3 +154,10 @@ Lean: 1
 - 2026-12-28T10:06Z Started the trial build on hosted runners (branch trial/z-a1): Zig without LLVM plus the system's clang, and beside it LLVM 22 with all targets. The shared short-job runner stops at 45 minutes, so the branch carries its own workflow with a five-hour limit.
 - 2026-12-28T10:44Z The design and interface no longer have the helper say whether dev mode is on; it is read from the account's file (T2352).
   - The first trial run had two faults of the test itself (packages placed where this Zig refuses them, and failed steps counted as passed). Fixed; both ways are running again.
+- 2026-12-28T11:53Z Way 3 of the Zig trial works, on a hosted x86_64 runner: Zig without LLVM, then zmx and libghostty-vt as bitcode, compiled by clang 22.1.8. zmx keeps a shell and gives the screen back, and one of the library's own examples runs. About ten minutes of building. The build with our own LLVM is still running.
+- 2026-12-28T12:42Z Both ways of the Zig trial work.
+  - Without LLVM in Zig, the base's kind of clang last: about 10 minutes, with patches of ours and no SIMD.
+  - With our own LLVM with all targets: about 1 h 53 min (LLVM 88, Zig 19), no patch.
+  - The page for the owner's question is brought up to date (untracked). The throwaway branch trial/z-a1 can be deleted.
+- 2026-12-28T12:43Z Whether our build may start from Zig's one ready-compiled file is put to the lead coordinator, with the recommendation to allow that one file by name, pinned and used only while building. The environments themselves do not wait for it.
+- 2026-12-28T12:44Z Allowed by the lead coordinator (D468): Zig's one ready-compiled file, by name, pinned by its hash and used only while building.

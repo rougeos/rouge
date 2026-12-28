@@ -13,14 +13,16 @@
 //!   it is taken back as the lock opens, before the first frame of the desktop
 //!   is made. Nothing waits for the bus, so the word may arrive after that frame.
 //! - **Every start is a locked one**, after a crash too, with nothing written
-//!   down about it. The first may open once: the sign-in leaves a permission
-//!   for it (`Permit`).
+//!   down about it. It opens once as it comes to the front after a sign-in, by
+//!   the account service's word (between.rs, `is_told_open`), or at the first time by the
+//!   permission that a service leaves which does not know that word (`Permit`).
 //! - **Who had the keyboard** is kept as it is while a layer surface holds it
 //!   exclusively (`Comp::focus_return`), and has it again as the lock opens.
 //!
 //! - **The password** is typed on the cover, into a field that shows a dot for
 //!   each character and a sign for how it stands (`Sign`). It is kept by
-//!   password.rs, and checked by the account service (check.rs).
+//!   password.rs, and checked by the account service (check.rs; at the sign-in
+//!   screen greet.rs).
 //! - **A person's order needs a check** (`Comp::lock_order`): the screen is not
 //!   locked by hand where nothing could open it again.
 //! - **A sleep** (`Comp::sleep_coming`; login.rs) locks at once. Our line on it
@@ -62,12 +64,13 @@ use smithay::{
         },
         wayland_server::protocol::wl_surface::WlSurface,
     },
-    utils::{Physical, Point, Rectangle, SERIAL_COUNTER, Size, Transform},
+    utils::{Logical, Physical, Point, Rectangle, SERIAL_COUNTER, Size, Transform},
 };
 use tokio::sync::mpsc::UnboundedSender;
 use zbus::zvariant::OwnedFd;
 
 use crate::{
+    letters,
     lock_program::SETTLES,
     login::Say,
     password::Did,
@@ -90,7 +93,13 @@ const SIDE: f64 = 48.0;
 const FIELD: (f64, f64) = (240.0, 36.0);
 const FIELD_DOWN: f64 = 56.0;
 const GROUND: f64 = 0.12;
+/// And down to the top of the name over it, at the sign-in screen (letters.rs).
+const NAME_DOWN: f64 = 29.0;
 const MARK: f64 = 0.85;
+/// The sign for somebody else: its side, and from the middle of the screen down to its
+/// top, 24 under the field, whether that is there or not.
+const OTHERS: f64 = 36.0;
+const OTHERS_DOWN: f64 = FIELD_DOWN + FIELD.1 + 24.0;
 /// A dot's radius, from the field's edge to the first, and from one to the next.
 /// As many are drawn as leave room for the sign.
 const DOT: f64 = 4.0;
@@ -160,6 +169,10 @@ impl Stage {
             (Opening, MoveOver) => Open,
             (Open | Locked, MoveOver) => self,
         }
+    }
+
+    fn is_shut(self) -> bool {
+        matches!(self, Stage::Locking | Stage::Locked)
     }
 
     pub fn name(self) -> &'static str {
@@ -280,9 +293,16 @@ pub struct Lock {
     from: f64,
     start: Start,
     permit: Option<Permit>,
+    /// The account service has said that it opens as it comes to the front, once.
+    pub is_told_open: bool,
+    /// It comes to the front next: the program that draws the screen draws a new
+    /// picture for that, still behind another session (between.rs).
+    pub gets_ready: bool,
     /// Whether this session has been in front, and whether it is.
     was_in_front: bool,
     is_in_front: bool,
+    /// Whether a frame of ours is on a screen since it came to the front.
+    has_frame: bool,
     /// The end of the move.
     clock: Option<RegistrationToken>,
     /// The screens there are, a bit for each (`ScreenId::bit`).
@@ -303,8 +323,12 @@ pub struct Lock {
     cover: Cover,
     /// What the password's field shows.
     field: Field,
+    /// The name over it (greet.rs, `shows`).
+    name: Option<String>,
+    /// And the sign for somebody else.
+    others: Option<Others>,
     /// The last answer's sign, until something is typed.
-    said: Option<Sign>,
+    pub said: Option<Sign>,
     /// When it takes the next password, if it said so (`since_boot`, in seconds).
     pub until: Option<u64>,
     /// The session is the sign-in screen's (main.rs).
@@ -357,13 +381,28 @@ impl Frames {
     }
 }
 
-/// What the password's field shows: so many characters, and the sign; or that
-/// there is no field.
+/// What the password's field shows: so many characters, and the sign.
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
 struct Field {
-    is_absent: bool,
+    place: Place,
     dots: usize,
     sign: Option<Sign>,
+}
+
+/// What stands in the field's place.
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
+enum Place {
+    #[default]
+    Field,
+    /// The sign alone, in the middle: of a change to another person (between.rs).
+    Sign,
+    Nothing,
+}
+
+/// The sign for somebody else, under the field (between.rs): whether Return is for it.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub struct Others {
+    pub has_keys: bool,
 }
 
 /// The cover as the next frame has it.
@@ -377,6 +416,10 @@ struct Cover {
     padlocks: Vec<(f64, MemoryRenderBuffer)>,
     /// The field, for each of those too. All of them show the same.
     fields: Vec<((f64, Field), MemoryRenderBuffer)>,
+    /// And the name.
+    names: Vec<((f64, String), MemoryRenderBuffer)>,
+    /// And the sign for somebody else.
+    others: Vec<((f64, Others), MemoryRenderBuffer)>,
 }
 
 /// The cover over a pass, for the scene (render.rs).
@@ -388,6 +431,8 @@ pub struct CoverDraw<'a> {
     pub strength: f32,
     padlock: Option<&'a (f64, MemoryRenderBuffer)>,
     field: Option<&'a ((f64, Field), MemoryRenderBuffer)>,
+    name: Option<&'a ((f64, String), MemoryRenderBuffer)>,
+    others: Option<&'a ((f64, Others), MemoryRenderBuffer)>,
 }
 
 impl CoverDraw<'_> {
@@ -397,17 +442,21 @@ impl CoverDraw<'_> {
     }
 
     /// The pictures on it, and where each is in a pass of `size`: the padlock in
-    /// its middle, and the password's field under that.
+    /// its middle, and under that the name, the password's field and the sign for
+    /// somebody else.
     pub fn pictures(&self, size: Size<i32, Physical>) -> impl Iterator<Item = (&MemoryRenderBuffer, Rectangle<i32, Physical>)> {
         let padlock = self.padlock.map(|(scale, buf)| {
             let n = pixels(SIDE, *scale);
             (buf, Rectangle::new(Point::from(((size.w - n) / 2, (size.h - n) / 2)), (n, n).into()))
         });
-        let field = self.field.map(|((scale, _), buf)| {
-            let (w, h) = (pixels(FIELD.0, *scale), pixels(FIELD.1, *scale));
-            (buf, Rectangle::new(Point::from(((size.w - w) / 2, size.h / 2 + pixels(FIELD_DOWN, *scale))), (w, h).into()))
-        });
-        padlock.into_iter().chain(field)
+        let under = move |(w, h): (f64, f64), down: f64, scale: f64| {
+            let (w, h) = (pixels(w, scale), pixels(h, scale));
+            Rectangle::new(Point::from(((size.w - w) / 2, size.h / 2 + pixels(down, scale))), (w, h).into())
+        };
+        let field = self.field.map(|((scale, _), buf)| (buf, under(FIELD, FIELD_DOWN, *scale)));
+        let name = self.name.map(|((scale, text), buf)| (buf, under((letters::width(text), letters::HEIGHT), NAME_DOWN, *scale)));
+        let others = self.others.map(|((scale, _), buf)| (buf, under((OTHERS, OTHERS), OTHERS_DOWN, *scale)));
+        padlock.into_iter().chain(field).chain(name).chain(others)
     }
 }
 
@@ -422,8 +471,11 @@ impl Lock {
             from: 1.0,
             start,
             permit,
+            is_told_open: false,
+            gets_ready: false,
             was_in_front: false,
             is_in_front: false,
+            has_frame: false,
             clock: None,
             there: ScreenId::FIRST.bit(),
             away: 0,
@@ -432,8 +484,10 @@ impl Lock {
             was_said: false,
             is_hinted: false,
             tell: None,
-            cover: Cover { id: Id::new(), commit: CommitCounter::default(), strength: 0.0, padlocks: Vec::new(), fields: Vec::new() },
+            cover: Cover { id: Id::new(), commit: CommitCounter::default(), strength: 0.0, padlocks: Vec::new(), fields: Vec::new(), names: Vec::new(), others: Vec::new() },
             field: Field::default(),
+            name: None,
+            others: None,
             said: None,
             until: None,
             is_greeter: false,
@@ -452,7 +506,7 @@ impl Lock {
     /// **Whether it is locked:** no client gets a key, the pointer or a
     /// gesture, and the keyboard is nobody's.
     pub fn is_shut(&self) -> bool {
-        matches!(self.stage, Stage::Locking | Stage::Locked)
+        self.stage.is_shut()
     }
 
     pub fn stage(&self) -> Stage {
@@ -462,12 +516,28 @@ impl Lock {
     /// Whether nobody sees it, or nothing on it may move or grow old: open, a
     /// sleep that comes, another session in front, or no screen.
     pub fn rests(&self) -> bool {
-        self.stage == Stage::Open || self.is_sleep_near || !self.is_in_front || self.there == 0
+        self.stage == Stage::Open || self.is_sleep_near || !(self.is_in_front || self.gets_ready) || self.there == 0
     }
 
     /// Whether the screens are this session's now.
     pub fn is_in_front(&self) -> bool {
         self.is_in_front
+    }
+
+    /// Whether its first frame since is on a screen, or no screen is lit. (On one that is away, none
+    /// may ever be.)
+    pub fn has_frame(&self) -> bool {
+        self.is_in_front && (self.has_frame || self.there & !self.away == 0)
+    }
+
+    /// Whether the right password was typed, and only waits for the next line on a sleep.
+    pub fn opens_soon(&self) -> bool {
+        self.opens.is_some()
+    }
+
+    /// The first start's permission is not good any more.
+    pub fn permit_ends(&mut self) {
+        self.permit = None;
     }
 
     /// How many characters the field shows, and its sign.
@@ -540,9 +610,10 @@ impl Lock {
         };
         let mut may_open = false;
         match event {
-            Event::Order | Event::Sleep | Event::Unused => self.permit = None,
+            Event::Order | Event::Sleep | Event::Unused => (self.permit, self.is_told_open) = (None, false),
             Event::Front => {
-                may_open = !self.was_in_front && self.permit.take().is_some_and(|p| p.is_good(boot));
+                let is_permitted = !self.was_in_front && self.permit.take().is_some_and(|p| p.is_good(boot));
+                may_open = std::mem::take(&mut self.is_told_open) || is_permitted;
                 (self.was_in_front, self.is_in_front) = (true, true);
             }
             Event::Away => self.is_in_front = false,
@@ -604,13 +675,28 @@ impl Lock {
             c.padlocks.push((scale, padlock(scale)));
         }
         let shows = (scale, self.field);
-        if strength > 0.0 && !self.field.is_absent && !c.fields.iter().any(|(of, _)| *of == shows) {
+        if strength > 0.0 && self.field.place != Place::Nothing && !c.fields.iter().any(|(of, _)| *of == shows) {
             // What it showed before goes, at every scale: also at that of a screen that has gone.
             c.fields.retain(|((_, was), _)| *was == self.field);
             if c.fields.len() >= SCREENS_MAX {
                 c.fields.clear();
             }
             c.fields.push((shows, field(scale, self.field)));
+        }
+        if let Some(text) = self.name.as_ref().filter(|n| strength > 0.0 && !c.names.iter().any(|((at, of), _)| (*at, of) == (scale, *n))) {
+            // As the field's.
+            c.names.retain(|((_, was), _)| was == text);
+            if c.names.len() >= SCREENS_MAX {
+                c.names.clear();
+            }
+            c.names.push(((scale, text.clone()), name(scale, text)));
+        }
+        if let Some(shows) = self.others.filter(|o| strength > 0.0 && !c.others.iter().any(|(of, _)| *of == (scale, *o))) {
+            c.others.retain(|((_, was), _)| *was == shows);
+            if c.others.len() >= SCREENS_MAX {
+                c.others.clear();
+            }
+            c.others.push(((scale, shows), others(scale, shows)));
         }
         self.covered.made = strength >= 1.0;
         self.calm.made = self.covered.made && is_calm;
@@ -623,7 +709,9 @@ impl Lock {
             commit: c.commit,
             strength: c.strength,
             padlock: c.padlocks.iter().find(|(at, _)| *at == scale),
-            field: c.fields.iter().find(|((at, _), _)| *at == scale && !self.field.is_absent),
+            field: c.fields.iter().find(|((at, _), _)| *at == scale && self.field.place != Place::Nothing),
+            name: c.names.iter().find(|((at, of), _)| *at == scale && Some(of) == self.name.as_ref()),
+            others: c.others.iter().find(|((at, of), _)| *at == scale && Some(*of) == self.others),
         })
     }
 
@@ -648,6 +736,7 @@ impl Lock {
     pub fn on_screen(&mut self, screen: ScreenId) {
         self.covered.on_screen(screen);
         self.calm.on_screen(screen);
+        self.has_frame = true;
         self.say();
     }
 
@@ -655,6 +744,7 @@ impl Lock {
     fn off_screen(&mut self) {
         self.covered.forgets(u8::MAX);
         self.calm.forgets(u8::MAX);
+        self.has_frame = false;
     }
 
     /// The log's line, once for each lock; and the line on a sleep is let go.
@@ -705,11 +795,13 @@ impl Comp {
         self.password.is_there() && self.check.is_ready()
     }
 
-    /// A sign-in screen that could never take a password shows the padlock
-    /// alone: a field that nothing checks would read as a fault. Once there has
-    /// been a check, it is a lock like any other.
-    fn has_no_field(&self) -> bool {
-        self.lock.is_greeter && !self.check.was_ready()
+    /// A sign-in screen where nobody could sign in shows the padlock alone: a field
+    /// that nothing checks would read as a fault. And so does a screen that came to the
+    /// front without being picked, one that waits for another person's (between.rs), and
+    /// the sign-in screen for somebody who is signed in.
+    pub fn has_no_field(&self) -> bool {
+        let is_nobodys = self.lock.is_greeter && (!self.check.greet.has_field() || self.greet_signed_in().is_some());
+        is_nobodys || self.between.changes() || !self.between.takes_keys()
     }
 
     /// A person's order to lock, by the key or the menu. Err: it is refused, as
@@ -753,18 +845,37 @@ impl Comp {
                 return;
             }
         }
-        if matches!(event, Event::Sleep | Event::Away)
+        if matches!(event, Event::Sleep | Event::Away | Event::Order)
             && let Some(t) = self.lock.opens.take()
         {
             self.handle.remove(t);
+        }
+        // It shuts: what was typed goes to its app, and not into the password. (What waits behind the key
+        // that locks was typed after it.)
+        if !self.lock.is_shut() && self.lock.stage.after(event).is_shut() && !self.typing.is_going_on {
+            self.typing_settles();
         }
         // Before anything is taken: who has the keyboard now has it again after.
         let had = self.keyboard_had();
         let (was_shut, since) = (self.lock.is_shut(), self.lock.since);
         let (was, is) = self.lock.on(event, Instant::now(), since_boot());
         match event {
-            Event::Away => self.lock.off_screen(),
-            Event::Front => self.lock_program_rested(),
+            Event::Away => {
+                self.lock.off_screen();
+                self.lock_program_forgets();
+                self.between_goes();
+            }
+            Event::Front => {
+                // (What it has drawn to come to the front with is new.)
+                if !std::mem::take(&mut self.lock.gets_ready) {
+                    self.lock_program_rested();
+                }
+                self.between_comes();
+            }
+            Event::Sleep => {
+                self.lock_program_forgets();
+                self.between_sleeps();
+            }
             _ => {}
         }
         if was != is {
@@ -782,18 +893,28 @@ impl Comp {
                 self.lock_program_shuts();
                 self.take_from_all(had);
             }
-            (true, false) => self.give_back_to_all(),
+            (true, false) => {
+                self.give_back_to_all();
+                self.between_opened();
+            }
             _ => {}
         }
         // What was typed, and a check of it, belong to one stretch of the lock.
         // It ends as the screen opens, and each of these begins another.
         if matches!(event, Event::Sleep | Event::Away) || (was_shut && !self.lock.is_shut()) {
-            self.check_ends(by);
+            // A sign-in that the service has goes on behind the session it brings.
+            if event != Event::Away || !self.check.greet.is_asked() {
+                self.check_ends(by);
+            }
             self.password.wipe();
             self.lock.said = None;
             self.lock_field();
         }
         self.lock.say();
+        // (The piece that draws the system's questions is told whether it may show one.)
+        if matches!(event, Event::Away | Event::Front) {
+            self.feed_area();
+        }
         if was_shut != self.lock.is_shut() {
             self.unused_lock_moved();
         }
@@ -909,6 +1030,42 @@ impl Comp {
         if self.lock_program.key(syms, held) {
             return Did::Nothing;
         }
+        let is = |key: u32| syms == [Keysym::new(key)] && !(held.ctrl || held.alt || held.logo);
+        if self.between.changes() {
+            return if is(keysyms::KEY_Escape) { Did::Emptied } else { Did::Nothing };
+        }
+        // Where only Escape makes a field, it does nothing else.
+        if !self.between.takes_keys() {
+            if is(keysyms::KEY_Escape) {
+                self.between_wakes();
+            }
+            return Did::Nothing;
+        }
+        // A sign that stands alone goes, and nothing else.
+        if is(keysyms::KEY_Escape) && self.has_no_field() && self.lock.said.is_some() {
+            return Did::Emptied;
+        }
+        if self.lock.is_greeter
+            && let Some(way) = self.greet_key(syms, held)
+        {
+            return Did::Chooses(way);
+        }
+        let is_return = is(keysyms::KEY_Return) || is(keysyms::KEY_KP_Enter);
+        if self.greet_signed_in().is_some() && is_return {
+            return Did::Ask;
+        }
+        if self.between_has_sign() && !self.lock_program.is_seen() {
+            if is(keysyms::KEY_Tab) {
+                return Did::Turns;
+            }
+            // Any other key is for the field again.
+            if std::mem::take(&mut self.between.has_keys) {
+                if is_return {
+                    return Did::Others;
+                }
+                self.lock_field();
+            }
+        }
         // With no field nothing typed is kept.
         if self.has_no_field() {
             return Did::Nothing;
@@ -926,12 +1083,23 @@ impl Comp {
         if did == Did::Nothing {
             return;
         }
+        if let Did::Chooses(way) = did {
+            return self.greet_choose(way);
+        }
+        if did == Did::Others {
+            return self.between_asks(None);
+        }
+        if did == Did::Turns {
+            self.between.has_keys = !self.between.has_keys;
+            return self.lock_field();
+        }
         self.lock.said = None;
         if self.typed_clock() {
             match did {
+                Did::Emptied if self.between_gives_up("Escape") => {}
                 Did::Emptied => self.check_ends("Escape"),
                 Did::Ask => self.check_ask(),
-                Did::Changed | Did::Nothing => {}
+                Did::Changed | Did::Chooses(_) | Did::Turns | Did::Others | Did::Nothing => {}
             }
         }
         self.lock_field();
@@ -970,15 +1138,26 @@ impl Comp {
 
     /// The field shows how the password stands now.
     pub fn lock_field(&mut self) {
+        let place = match self.has_no_field() {
+            false => Place::Field,
+            true if self.between.is_long() || self.lock.said.is_some() => Place::Sign,
+            true => Place::Nothing,
+        };
         let sign = match () {
             _ if self.check.runs() => Some(Sign::Wait),
+            // One that is quick goes by without a sign.
+            _ if self.between.changes() => self.between.is_long().then_some(Sign::Wait),
             _ if self.check.is_lost() || !self.password.is_there() => Some(Sign::Cannot),
             _ => self.lock.said,
         };
         // While it is checked there is nothing left to count: the dots stay.
         let dots = if self.check.runs() { self.lock.field.dots } else { self.password.dots().min(DOTS_MAX) };
-        let now = Field { is_absent: self.has_no_field(), dots, sign };
-        if std::mem::replace(&mut self.lock.field, now) != now && self.lock.stage != Stage::Open {
+        let now = Field { place, dots, sign };
+        let name = self.check.greet.shows();
+        let others = self.between_has_sign().then_some(Others { has_keys: self.between.has_keys });
+        let is_other = self.lock.field != now || self.lock.name != name || self.lock.others != others;
+        (self.lock.field, self.lock.name, self.lock.others) = (now, name, others);
+        if is_other && self.lock.stage != Stage::Open {
             self.schedule_redraw();
         }
     }
@@ -1123,15 +1302,42 @@ fn padlock(scale: f64) -> MemoryRenderBuffer {
     picture((SIDE, SIDE), scale, |x, y| ink(x, y, scale) * PADLOCK)
 }
 
+/// A sign-in name at `scale` pixels to a point.
+fn name(scale: f64, text: &str) -> MemoryRenderBuffer {
+    picture((letters::width(text), letters::HEIGHT), scale, |x, y| if letters::is_dot(text, x, y) { MARK } else { 0.0 })
+}
+
 /// The password's field at `scale` pixels to a point.
 fn field(scale: f64, shows: Field) -> MemoryRenderBuffer {
     let on = |away: f64| (0.5 - away * scale).clamp(0.0, 1.0);
     picture(FIELD, scale, |x, y| {
         let r = FIELD.1 / 2.0;
-        let ground = on(stroke((x, y), (r, r), (FIELD.0 - r, r), r)) * GROUND;
+        let ground = if shows.place == Place::Field { on(stroke((x, y), (r, r), (FIELD.0 - r, r), r)) * GROUND } else { 0.0 };
         let mark = on(marks(x, y, shows)) * MARK;
         mark + ground * (1.0 - mark)
     })
+}
+
+/// The sign for somebody else at `scale` pixels to a point: a head and shoulders on a round
+/// ground, with a ring where Return is for it.
+fn others(scale: f64, shows: Others) -> MemoryRenderBuffer {
+    let on = |away: f64| (0.5 - away * scale).clamp(0.0, 1.0);
+    picture((OTHERS, OTHERS), scale, |x, y| {
+        let (dx, dy) = (x - OTHERS / 2.0, y - OTHERS / 2.0);
+        let away = dx.hypot(dy);
+        let head = dx.hypot(dy + 4.5) - 4.5;
+        let shoulders = (dx.hypot(dy - 10.0) - 8.0).max(dy - 9.0);
+        let ring = if shows.has_keys { (away - 16.5).abs() - 1.0 } else { f64::INFINITY };
+        let mark = (on(head.min(shoulders)) * PADLOCK).max(on(ring) * MARK);
+        let ground = on(away - OTHERS / 2.0) * GROUND;
+        mark + ground * (1.0 - mark)
+    })
+}
+
+/// Whether a point is on the sign for somebody else, on a screen of `size`; all in points.
+pub fn is_on_others(at: Point<f64, Logical>, size: Size<i32, Logical>) -> bool {
+    let (x, y) = (at.x - (f64::from(size.w) - OTHERS) / 2.0, at.y - f64::from(size.h) / 2.0 - OTHERS_DOWN);
+    (0.0..OTHERS).contains(&x) && (0.0..OTHERS).contains(&y)
 }
 
 /// How far (`x`, `y`) is from the field's dots and its sign, in points; less than
@@ -1142,8 +1348,8 @@ fn marks(x: f64, y: f64, shows: Field) -> f64 {
         let at = (DOTS_IN + i as f64 * DOTS_APART, middle);
         stroke((x, y), at, at, DOT)
     });
-    // The sign has its middle in the round end at the right.
-    let at = (x - (FIELD.0 - middle), y - middle);
+    // The sign has its middle in the round end at the right, or where there is no field, in the middle.
+    let at = (x - if shows.place == Place::Field { FIELD.0 - middle } else { FIELD.0 / 2.0 }, y - middle);
     let line = |a, b| stroke(at, a, b, 1.0);
     let sign = match shows.sign {
         None => f64::INFINITY,
@@ -1376,6 +1582,61 @@ mod tests {
     }
 
     #[test]
+    fn it_opens_once_at_the_services_word_as_it_comes_to_the_front() {
+        let comes = |events: &[Event]| {
+            let mut l = Lock { is_in_front: false, is_told_open: true, ..at(Stage::Locked, Start::Locked) };
+            for e in events {
+                l.on(*e, Instant::now(), SEC);
+            }
+            (l.stage, l.is_told_open)
+        };
+        use {Event::*, Stage::*};
+        assert_eq!(comes(&[]), (Locked, true));
+        assert_eq!(comes(&[Front]), (Open, false));
+        assert_eq!(comes(&[Front, Away, Front]), (Locked, false));
+        for ends in [Order, Sleep, Unused] {
+            assert_eq!(comes(&[ends, Front]), (Locked, false), "{ends:?}");
+        }
+        // The first word ends the permission of the start, so that it never opens by both.
+        let mut l = Lock::new(Start::Locked, Some(Permit(2 * SEC)));
+        l.permit_ends();
+        l.on(Front, Instant::now(), SEC);
+        assert_eq!(l.stage, Locked);
+    }
+
+    #[test]
+    fn a_frame_counts_from_when_it_comes_to_the_front() {
+        let mut l = Lock::new(Start::Locked, None);
+        assert!(!l.has_frame());
+        l.on(Event::Front, Instant::now(), SEC);
+        assert!(!l.has_frame());
+        l.on_screen(ScreenId::FIRST);
+        assert!(l.has_frame());
+        l.on(Event::Away, Instant::now(), SEC);
+        l.off_screen();
+        assert!(!l.has_frame());
+        l.on(Event::Front, Instant::now(), SEC);
+        assert!(!l.has_frame());
+        // With no screen lit there is none to wait for, nor with one that is away.
+        l.screens_away(ScreenId::FIRST.bit());
+        assert!(l.has_frame());
+        l.screens_away(0);
+        assert!(!l.has_frame());
+        l.screen_goes(ScreenId::FIRST);
+        assert!(l.has_frame());
+    }
+
+    #[test]
+    fn it_draws_behind_only_to_come_to_the_front() {
+        let mut l = Lock { is_in_front: false, ..at(Stage::Locked, Start::Locked) };
+        assert!(l.rests());
+        l.gets_ready = true;
+        assert!(!l.rests());
+        l.is_sleep_near = true;
+        assert!(l.rests());
+    }
+
+    #[test]
     fn a_session_that_starts_behind_is_said_to_be_locked_from_the_first() {
         let told = |l: &mut Lock| {
             let (login, mut heard) = tokio::sync::mpsc::unbounded_channel();
@@ -1461,6 +1722,21 @@ mod tests {
             }
         }
         assert!(places.iter().all(|(_, (x, y))| !is_on(*x, *y, shows(DOTS_MAX, None))));
+        // With no field it stands in the middle.
+        for (sign, (x, y)) in places {
+            let alone = Field { place: Place::Sign, dots: 0, sign: Some(sign) };
+            assert!(is_on(x - 102.0, y, alone) && !is_on(x, y, alone), "{sign:?}");
+        }
+    }
+
+    #[test]
+    fn where_the_sign_for_somebody_else_is_pressed() {
+        // As `CoverDraw::pictures` has it, on a screen of 800x600.
+        let is = |x: f64, y: f64| is_on_others((x, y).into(), (800, 600).into());
+        assert!(is(382.0, 416.0) && is(400.0, 434.0) && is(417.9, 451.9));
+        // Beside it, over and under it, and on the field and the padlock.
+        assert!(!is(381.9, 434.0) && !is(418.0, 434.0) && !is(400.0, 415.9) && !is(400.0, 452.0));
+        assert!(!is(400.0, 391.0) && !is(400.0, 300.0));
     }
 
     #[test]

@@ -66,7 +66,11 @@ staged=
 typing=
 # One run at a time on a PUBLIC_DIR.
 held=
-hold() { mkdir "$1/.dev-keys.lock" 2>/dev/null || die "another run is at work on $1 (if none is: rmdir $1/.dev-keys.lock)"; held=$1/.dev-keys.lock; }
+hold() {
+  mkdir "$1/.dev-keys.lock" 2>/dev/null || die "another run is at work on $1. If none is, run the line below, then this command again:
+$(printf 'rmdir %q' "$1/.dev-keys.lock")"
+  held=$1/.dev-keys.lock
+}
 unhold() { [ -z "${held}" ] || rmdir "${held}" 2>/dev/null || true; held=; }
 leave() {
   [ -z "${typing}" ] || stty echo < /dev/tty
@@ -154,15 +158,24 @@ phrase=
 loud() { [ -z "${typing}" ] || { stty echo < /dev/tty; typing=; }; }
 ask() {
   if [ "${rehearse}" = yes ]; then phrase="rehearsal only, not a secret"; return; fi
-  local again
+  local again made=
+  # Once a run has begun to make a set, what it says at its end says what to delete.
+  [ -n "${unfinished}" ] || made="; no key was made"
   # Off before the prompt shows.
   typing=yes; stty -echo < /dev/tty
   printf 'Passphrase for %s: ' "$1" > /dev/tty; IFS= read -r phrase < /dev/tty; echo > /dev/tty
+  # The line that started this is still in the clipboard, and is long enough to
+  # pass for a passphrase: a paste with nothing copied first would lock a root
+  # with what stands in the instructions.
+  case ${phrase} in
+    *dev-keys*|*/Volumes/*|*"$(cd "$(dirname "$0")/../.." && pwd -P)"*)
+      die "That is the command line, not your passphrase. Copy the passphrase first." ;;
+  esac
   [ "${2:-}" = new ] || return 0
-  [ "${#phrase}" -ge 16 ] || die "at least 16 characters (five or six words do)"
+  [ "${#phrase}" -ge 16 ] || die "at least 16 characters (five or six words do)${made}"
   typing=yes; stty -echo < /dev/tty
   printf 'Again: ' > /dev/tty; IFS= read -r again < /dev/tty; echo > /dev/tty
-  [ "${phrase}" = "${again}" ] || die "the two differ; nothing was written"
+  [ "${phrase}" = "${again}" ] || die "the two passphrases typed differ${made}"
 }
 
 # $1 the three private keys of one holder (PEM), $2 file. The passphrase reaches

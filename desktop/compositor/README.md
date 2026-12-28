@@ -31,6 +31,16 @@ shares no build with the renderer.
     (volume, the screen's and the keyboard's light, the media keys) go to that piece's feed, not to
     a client, and the compositor repeats a held level itself at the same delay and rate (T555).
     While a piece has the launcher, Command-Space shows its panel and reaches no client (T972).
+  - **Apps of other makers get Command** (T1796, D257; `src/translate.rs`;
+    `test/steps/command_for_others.py`). With Command chosen, a Flatpak app whose installed metadata
+    does not say `[X-Rouge] follows-shortcut-key=true` is told Control where Command is held, for
+    letters, digits, a few signs, Return, clicks and scrolls; a terminal for C and V only, with Shift.
+    Every other client, and one whose metadata is not read, gets the keys as typed. Only the modifiers
+    told change. See `kit/docs/proposals/command-key.md`.
+  - **With Control chosen, Alt-F4 closes the window with the keyboard** (`src/shortcut_key.rs`), as
+    its red button does; with Command chosen the key is the app's. An account with no
+    `keyboard.json` is given one at its first session on a screen: Command where a keyboard of a
+    Mac's maker is there, Control else.
   - **Command-Tab goes between apps** (T2208, D264; `src/switcher.rs`; `switcher`), the one used last
     first. A tap goes back to the app before. While Command is held each Tab steps on (held down it
     repeats, and stops at the ends), Shift-Tab and Left step back, Escape or period leave things as
@@ -44,7 +54,11 @@ shares no build with the renderer.
     - Not while the screen is locked, at the sign-in screen, or while a question of the system has
       the keyboard. A press of a button, a swipe, the lock, a dark screen or another session ends a
       choice with nothing switched.
-    - Nothing of it is written to the log. The row of icons that shows the choice is not built yet.
+    - Nothing of it is written to the log. While the key is held, the desktop's program draws the row
+      of apps (`src/switcher_row.rs`; kit/docs/shell-surfaces.md, "The row of apps"). It is told the
+      apps in order and the place in its feed, and the row is on the screen only with a picture of the
+      newest state, 150 ms after the first key at the soonest. A tap shows nothing, and a program that
+      is slow or gone leaves the key as it is.
   - **The keyboard's layout** (T1774, `src/layout.rs`) is the person's own, else the computer's. The
     person's is `/run/rouge/keyboard/<uid>.json`, `{"layout":"ch","variant":"fr"}` (D421; the base
     system writes it, 4 KiB at most), read at the start and at each change. The computer's is
@@ -287,7 +301,7 @@ shares no build with the renderer.
       one for one; one that knows only whole scales is told the next whole number and shrunk. Our
       frame's pieces are asked at the exact scale. A window's content is placed at its surface
       origin rounded to a pixel, and is as many pixels as its buffer (Smithay's rule). Every part of
-      the window's frame (its bar's pieces, the line, its shadow, its corners, the cuts of its
+      the window's frame (its bar and what is on it, the line, its shadow, its corners, the cuts of its
       surfaces, its dark layer) and its popups are placed by one rule from that same pixel, each
       edge from its distance in points to the origin rounded half up (`frames::snap`), so the bar
       meets the content and its pieces meet each other, a popup meets the window where it does in
@@ -449,8 +463,9 @@ shares no build with the renderer.
   - `--wallpaper none` shows the plain color instead (`BG`): it is for checks that read a color
     behind windows.
 - **The desktop's rounded corners** (task T431; `src/corners.rs`; the canvas's look in
-  `kit/docs/screen-corners.md`). Off by default: with the radius at 0 nothing of it is in the
-  scene, and the picture is the one without it, byte for byte. When on:
+  `kit/docs/screen-corners.md`). On by default, all four, at the windows' radius of 18 points
+  (`FRAME_RADIUS`; the owner, 2026-12-28). With the radius at 0 nothing of it is in the scene, and
+  the picture is the one without it, byte for byte. When on:
   - **The area** they round is the output less the space reserved at its top edge (the bar), with
     the output's own sides and bottom: a strip or a dock at the bottom is inside it and cut by its
     bottom corners. With nothing reserved at the top, the area is the whole output, so they can be
@@ -470,8 +485,8 @@ shares no build with the renderer.
     drawn whole, with no corners (`drawn` false). So is the lock's cover.
   - **Input is unchanged** by a corner: a press in its black reaches what is under it.
   - **Set on a running session** through the control socket (`set_desktop_corners`, below): the
-    radius in points (0 to 64; 0 or `"default"` is off) and `"all"` four corners or the `"top"`
-    two. There is no session configuration for it yet: its home is the desktop's settings when
+    radius in points (0 to 64; 0 is off; `"default"` is the windows' radius) and `"all"` four
+    corners or the `"top"` two. There is no session configuration for it yet: its home is the desktop's settings when
     they exist, read here as the touchpad's and the scrolling's will be.
   - **In pictures**: the control socket's `picture` has them (the checks need them there). A
     person's screenshot should not, when there is a way for a person to take one; not built.
@@ -553,8 +568,9 @@ shares no build with the renderer.
     layout: where no key types q without a modifier, it is the key where the American layout has it,
     `latin_letter` in `src/layout.rs`), or from the menu of
     the piece whose file says `may_lock = yes` ("Security notes"). The order is taken only while the password can
-    be checked. Else nothing could open the screen again: it stays open, and the log says why. Under the lock it does
-    nothing: it ends no check. A sleep and another session in front ask nobody.
+    be checked. Else nothing could open the screen again: it stays open, and the log says why. The key then leads to the
+    desktop, out of any full screen, as the modifier press does (`Comp::take_out`): an app can draw a locked screen over
+    the whole screen, and after the key none stands. Under the lock it does nothing: it ends no check. A sleep and another session in front ask nobody.
   - **Before a sleep** (T2204; `src/login.rs`, `Comp::sleep_coming`) it is locked at once, with no move. The
     compositor holds a "delay" line on sleep at the login service all the time, and lets it go once every lit screen
     has shown the cover alone (at once with no screen lit, or with another session in front), after 2 s at the most.
@@ -584,12 +600,11 @@ shares no build with the renderer.
     - It is offered fewer globals than any other piece (`OF_LOCK` in `src/globals.rs`).
   - **Several people signed in at once** (T1939, D252): designed, nothing of it built.
     [docs/proposals/several-people.md](docs/proposals/several-people.md) has the change from one to another, what a
-    desktop behind may do and costs, and the pieces in order.
-- **The password** (T1516; `src/password.rs`, `src/check.rs`; the page's sections 5 and 6). What is typed under the
-  lock opens it, once the account service has said that it is right.
-  - **Typing**: a dot for each character, 13 at most. Backspace takes the last one, Escape all, Return asks. In a session of
-    class `greeter` (`XDG_SESSION_CLASS`, read once at the start) there is no field until there has been a check once: the
-    padlock stands alone and what is typed is not kept. Dead keys
+    desktop behind may do and costs, and the pieces in order;
+    [between-people-line.md](docs/proposals/between-people-line.md) what the compositor and the account service say.
+- **The password** (T1516; `src/password.rs`, `src/check.rs`, `src/accounts_line.rs`; the page's sections 5 and 6).
+  What is typed under the lock opens it, once the account service has said that it is right.
+  - **Typing**: a dot for each character, 13 at most. Backspace takes the last one, Escape all, Return asks. Dead keys
     and Compose sequences give what the system's own table says for the session's language, or `en_US.UTF-8`'s where
     it has none for that. A file of the person's own (`~/.XCompose`) does not count here, as the sign-in screen cannot
     read it. What is typed and then left alone goes after 60 s. It is 1,024 bytes long at most: a character with no
@@ -614,6 +629,63 @@ shares no build with the renderer.
   - **An answer counts for the check that runs, and for no other.** Escape, a sleep, another session in front, and
     45 s without an answer end a check: its connection is closed and the next one is opened, so what the service still
     says of it goes nowhere.
+- **The sign-in screen** (T2326; `src/greet.rs`; the page's sections 3, 4 and 9). In a session of class `greeter`
+  (`XDG_SESSION_CLASS`, read once at the start) the lock asks the account service for the list of people and for a
+  sign-in, on `/run/rouge/greet`, and never for a check. Nothing there opens the screen: the service starts the
+  person's session behind it, brings that forward, and ends this one.
+  - **Who is chosen** is known to the compositor alone: whoever signed in last, or else the first of the list. Left and
+    Right choose the one before or after, while nothing is typed, and Escape the one it began with. Where the chosen
+    person leaves the list, what was typed goes and nobody is chosen until the next arrow.
+  - **There is a field** only where somebody can sign in: somebody is chosen, and at least one person is not just being
+    signed out. Else the padlock stands alone and what is typed is not kept. A service that goes later leaves the
+    field, with its sign.
+  - **A sign-in that is given up** (Escape, a sleep, the limit) ends its connection, and the service takes back what it
+    did, if it has not begun to bring the session forward. Another session in front does not end it.
+  - **Its limits**: 45 s to the service's first step, then one for each step, which comes once: 130 s for the check and
+    the folder, 100 s for the desktop's start, 63 s for its first frame. They are a little over the service's own limits
+    together, so only a service that stands still comes to the end of one.
+  - **The name** of the chosen person is over the field, in small letters of our own (`src/letters.rs`): a sign-in name
+    has 38 characters to choose from. `<` and `>` beside it say that Left and Right choose somebody. No name goes into
+    the log or on the control socket.
+  - **The lock's program** is told the people, who is chosen, the step of a sign-in and why the last one came to nothing,
+    and may choose somebody after a press on it (`docs/proposals/lock-line.md`).
+  - **Nobody else is served**: of the shell's pieces only the one that draws the locked screen is started, and there is no
+    Wayland socket, no name for one in the service manager's environment, and no socket for the session's end.
+  - Keys are the computer's own layout, for everyone.
+  - **The check**: a connection to `/run/rouge/accounts-check`, opened at the start and kept
+    ([spec 26](../../specs/26-account-service.md), 18.4). There is a check once the service has said
+    `{"answer":"ready"}` on it. A lost connection is opened again after 1 s, then after twice as long each time, up
+    to 5 s, and at once at a Return.
+  - **The signs** in the field: a clock while it is checked, and where the service asks for a later try; a cross
+    for a wrong one; an exclamation mark where it cannot be checked now, and after a check whose connection was lost,
+    until the next key. While it is checked only Escape is taken.
+  - **An answer counts for the check that runs, and for no other.** Escape, a sleep, another session in front, and
+    45 s without an answer end a check: its connection is closed and the next one is opened, so what the service still
+    says of it goes nowhere.
+- **From one person's screen to another's** (T2315; `src/between.rs`;
+  [between-people-line.md](docs/proposals/between-people-line.md)). The account service alone changes who is in front.
+  What it says to a compositor comes on the connection of the check, at any moment, each with a number; the sign-in
+  screen has a connection for it beside its list's. It is said only where both know it: a service of before hears nothing
+  new, and the lock is as it was.
+  - **`get_ready`**: the program that draws the locked screen draws it anew, still behind the other session, and then
+    `drawn` is said. After 1.5 s it is said all the same, and the cover comes to the front. 15 s after it, with nobody
+    brought forward, the program rests again.
+  - **`open`**, after a sign-in: the session opens as it comes to the front, once. `lock`, a sleep and the end of the
+    connection take that back.
+  - **`lock`**: it locks, and `locked` is said once nothing of the desktop is on a lit screen. A check that runs ends.
+  - In front it says that it sets up the screens, and that its first frame is there. The service goes back to the other
+    session where neither comes. What could not be said is said on the next connection, but only while it is true.
+  - **A screen that comes back without being picked has no field and takes no key** before a press on it, or Escape: the
+    rest of a password typed for somebody else never lands there. The sign-in screen waits up to 2 s to hear who was
+    picked. If that is somebody who is not in its list yet, nobody is chosen until they are. In front it takes keys only
+    once the picture with who was picked is seen.
+  - **The person asks for somebody else**, where the service says that it can bring them (`others`): by a press on the
+    program that draws the locked screen, or, where the cover is seen instead, on a sign under its field (also Tab and
+    Return). The pointer is drawn on the cover then. At the sign-in screen it is Return, for somebody who is signed in:
+    they have no field there. A check that runs ends, what was typed goes, and until the other's screen is there no key
+    counts but Escape. 1.5 s after the service has begun there is a sign to wait, and before that nothing in the field's
+    place. Escape gives the change up, and so do a sleep, 1 s without a first word, and 15 s without an end. The
+    connection ends with it, so nothing that comes late has a way in.
 - **Nobody at the screen** (T2205; `src/unused.rs`). The person's time is `lockAfter` in
   `~/config/desktop/screen.json` (30 to 86400 seconds, or `"never"`; not there, and anything else, is
   600), followed while the compositor runs.
@@ -715,6 +787,11 @@ shares no build with the renderer.
       exclusive zone: a menu bar, a dock, the development strip). The session's start waits for
       that space to count (below, "The session's side"). kit writes it with `kit-react
       shell-piece --reserves`; `--shell-reserving CMD` is the same for a command line.
+    - `zones` (optional, needs `reserves = yes`): the namespaces of the layer surfaces of the piece's
+      that keep that space, each written as `launcher` is, blanks between them:
+      `zones = com.example.Shell.menu-bar com.example.Shell.dock`. The session's start then waits for
+      the space of every one (T780); without it, for the first of the piece's that comes. kit writes it
+      from the app's declaration (`reservingSurfaces`).
     - `shows` (optional, `yes` or `no`, default `yes`): `no` says the piece makes no surface (a
       service that only listens), so the session's start does not wait for it; it is started and
       started again as any other. Not with `reserves = yes`, a `launcher` or an `area`, which are
@@ -743,6 +820,17 @@ shares no build with the renderer.
       lies beside the desktop's area when the piece has its end edge moved in, on its feed (above, "The
       desktop's end edge"); written as `launcher`, and not the same name. The piece also says there
       whether motion is reduced. One piece has it, as with the launcher.
+    - `questions` (optional, needs `feed = yes`): the namespace of the layer surface of the piece's that
+      shows the system's questions, on its feed (`src/questions.rs`, T1734); written as `launcher`, and a
+      name of its own. One piece has it, as with the launcher.
+    - `ends` (optional, `yes` or `no`, default `no`; needs `feed = yes`): the piece may order on its
+      feed, with a press on it, that the other windows be asked to close before a session ends
+      (`{"end":"begins"}`, `{"end":"back"}`; `src/closing.rs`). `{"end":"later"}` takes the press
+      for a `begins` that comes once work has finished. A refused order is answered
+      `{"end":"refused"}`, and the state line says `"canEnd":true`. While the order stands the record of
+      what is open does not change or expire, apps that have named no window are sent close (not a
+      dialog, nor the window it holds), and the feed says what is left. The lock, or the piece's
+      feed going, takes the order back. One piece has it, the first that asks.
     - `menu` (optional): the namespace of the layer surface of the piece's that is the menu bar,
       written as `launcher` and not the same name. Control-Escape gives that surface the keyboard,
       then the key, so that the bar opens its menu with a popup of its own (`src/menu_key.rs`). If no
@@ -888,9 +976,9 @@ shares no build with the renderer.
   corners and cursors are made from, and hands them over as shared-memory buffers; the compositor
   copies each at once into a store keyed by the painter's *set* (its name for its look), and
   switches to a new set all at once, when every piece in use has come. Until a piece comes, and
-  whenever a painter fails or goes, the compositor draws its own fallback, made in code (a plain
-  light bar with square top corners, a gray disc for a button, no title, a plain shadow), and a
-  painter that goes leaves its set on screen.
+  whenever a painter fails or goes, the compositor draws its own fallback, made in code (a gray
+  disc for a button, no title, a plain shadow, the light line on a window's edge), and a painter
+  that goes leaves its set on screen.
 - **Shadows and rounded corners** (task T120, stage 2 (ii); `src/frames.rs`), from the painter's
   pieces, for a window that has declared a corner radius (for now only through the check's
   `test_radius`: the shape protocol is stage 4) and is not maximized or fullscreen. The shadow is
@@ -947,16 +1035,20 @@ shares no build with the renderer.
   Subsurfaces outside the window's geometry are cut away on a framed window; its popups are not
   cut.
 - **Server frames** (task T120, stage 3; `src/decorations.rs`), for a window that asks for them
-  through xdg-decoration. A title bar 28 points high (`BAR`) is drawn above the client's surface,
-  from the painter's pieces: the bar's start, its middle (stretched) and its end, three buttons on
-  the left in the classic order (close, minimize, zoom), and the title, each for the active or
-  inactive state; a held button shows its pressed piece. Until a piece comes the fallback made in
-  code is drawn (a plain light bar and gray discs, paler on an inactive window so that the window
-  with the keyboard shows even with no painter), so a frame is never missing; a title has no
-  fallback, so with no painter there is no title text (the compositor draws no text).
+  through xdg-decoration. A title bar 32 points high (`BAR`, the short title bar of our own window frame) is drawn above the client's surface.
+  What it is behind its buttons is our own windows' material (T828): the same color, the same
+  tint of the wallpaper and the same blur, drawn by the code that draws a material of theirs
+  (`src/fill.rs`, `src/blur.rs`), dark on a window that says it is dark, with the painter or without
+  it. It is the opaque color in any frame with no blur there, and its blur is given out after every
+  app's own. In front of it are the painter's pieces: three buttons on the left in the classic order
+  (close, minimize, zoom), and the title, each for the active or inactive state; a held button
+  shows its pressed piece. Until a button comes a gray disc made in code is drawn (paler on an
+  inactive window, so that the window with the keyboard shows even with no painter), so a frame is
+  never missing; a title has no fallback, so with no painter there is no title text (the compositor
+  draws no text).
   - *Geometry.* The client's surface is the window's content, and everything the protocol speaks
     of is the content: `x`, `y`, `width`, `height` in `windows` are the content's, and `frame` is
-    the whole frame, the bar included (its `y` is 28 points higher, its height 28 more). A new
+    the whole frame, the bar included (its `y` is 32 points higher, its height 32 more). A new
     window is placed with its whole frame centered, so the bar is on the output. A maximized
     window's content fills the usable area less the bar, and the bar sits at the area's top. The
     place and size saved when a window is maximized are its content's, and are given back when it
@@ -977,12 +1069,13 @@ shares no build with the renderer.
     window marked not answering is only logged; Force Quit is stage 5.
   - *Shadow and corners.* The frame's radius is ours, not the app's: `FRAME_RADIUS` (18 points,
     the design's window radius, as a shaped kit window's) in `src/decorations.rs`, the one place
-    to change it (a painter's set may carry it later; the bar's start and end pieces are as wide).
+    to change it (a painter's set may carry it later).
     The painter's shadow goes around the whole frame, bar and content, for the
-    active or inactive state; the bar's top corners are cut through the painter's corner mask, and
-    the content's bottom corners as for a rounded window (`src/frames.rs`). A maximized window's
-    frame is square and has no shadow. Until the mask and the shadow come, square, with the shadow
-    made in code.
+    active or inactive state, and its light line is one ring just inside the whole frame's edge, in
+    front of the content too. The bar's top corners are cut as a material's are, by the frame's
+    outline, and the content's bottom corners as for a rounded window (`src/frames.rs`). A maximized
+    window's frame is square and has neither shadow nor line. Until those two come they are made in
+    code.
 - **A window's shape** (task T120, stage 4, the compositor's half; `rouge_window_shape_v1` in
   [protocols/rouge-window-shape-v1.xml](protocols/rouge-window-shape-v1.xml), all of its handling
   in `src/shape.rs`). Offered to every client, it describes only the client's own window: its
@@ -995,7 +1088,7 @@ shares no build with the renderer.
   (version 3, T858), and that the window shows by itself that its app does not answer (version 4,
   T662): both in [docs/window-frames.md](docs/window-frames.md). All apply at the toplevel's commit, relative to
   the window geometry's origin, and are taken against the geometry as it is when used (the drag
-  region intersected with it, the controls' block, 54 by 14 points, clamped inside it, and none
+  region intersected with it, the controls' block, 52 by 12 points, clamped inside it, and none
   for a window smaller than the block). Coordinates beyond ±65536 are brought into that range where
   they enter, and sums with them are done in 64 bits. The drag region takes the primary button
   alone, with no other held and no grab in progress, and a popup above it wins. The radius drawn
@@ -1438,7 +1531,9 @@ shares no build with the renderer.
   - When a shell process is in:
     - one that reserves space (`reserves = yes`, `--shell-reserving`): when one of its layer
       surfaces holds a non-zero exclusive zone in the layout, so that the usable area has changed
-      for it. Its first commit does not count: a kit shell surface sends no zone until it has
+      for it; with `zones` in its file, when each surface named there does, so that the first windows
+      are placed clear of the menu bar and of the dock, though one program draws both and one comes
+      before the other (T780). Its first commit does not count: a kit shell surface sends no zone until it has
       laid itself out, after its first frame (measured: the first commit and the first two
       buffers carry none, the zone comes on the third commit). Binding the painter's global does
       not count for it either. In the play image's start on the Mac VM, where the strip's
@@ -1450,8 +1545,10 @@ shares no build with the renderer.
   - One that is left stopped (it asked not to be started again) is no longer waited for. One that
     keeps ending is waited for up to the bound. There, a warning names each process still waited
     for, and why (no layer
-    surface or painter's global yet; or it reserves space and has no zone yet). So a piece that
-    declares `reserves = yes` and never sets a zone holds every start to the bound. So does a
+    surface or painter's global yet; or it reserves space and has no zone yet, with the surfaces of
+    its `zones` that miss theirs). So a piece that
+    declares `reserves = yes` and never sets a zone, or not that of each surface in its `zones`, holds
+    every start to the bound. So does a
     piece that makes neither a layer surface nor binds the painter's global, unless its file
     says `shows = no`: that one is not waited for, and named in no such warning.
   - A piece that reserves space without saying so is in at its first commit, before its zone:
@@ -1659,7 +1756,7 @@ shares no build with the renderer.
   | `{"cmd":"wallpaper"}` | what is behind everything (above, "The wallpaper"): `shows` (`gradient` or `none`), its mean `color` (null with none), the kept picture's `size` in pixels, how many were made since the start (`makes`) and what the last took (`made_ms`) |
   | `{"cmd":"feed"}` | the focused window's feed: `built`, the state lines built so far, and the `pieces` that have one (never a line's text) |
   | `{"cmd":"launcher"}` | the launcher's panel: whether there is a `surface`, it is `ready`, it is `open`, a key `waits` for it, and its process was `ended` for having none; and `shown_us`, the last 64 openings in microseconds, from the key's own time to the refresh that shows the panel (headless: the refresh a screen would show it at) |
-  | `{"cmd":"set_desktop_corners","radius":16,"corners":"top"}` | either or both set now: `radius` a whole number of points from 0 (off) to 64, or `"default"` (off); `corners` `"all"` or `"top"`. Answers as `desktop_corners`; anything else is refused with `ok: false` and changes nothing |
+  | `{"cmd":"set_desktop_corners","radius":16,"corners":"top"}` | either or both set now: `radius` a whole number of points from 0 (off) to 64, or `"default"` (18, the windows' radius); `corners` `"all"` or `"top"`. Answers as `desktop_corners`; anything else is refused with `ok: false` and changes nothing |
   | `{"cmd":"frames"}` | the frame log: frames drawn since start, empty repaints, page flips, `ready_ms`, `first_frame_ms`, `first_flip_ms`, `first_window_ms`, `first_window_frame_ms`, the last 64 frames as [ms since start, µs to draw], and `sharp`: the last frame's enlarging filter, sharp (true) or smoothed, for the output's pass and the shrink way's picture (null: not drawn or not known), and `damaged_px`: the pixels damaged in the frames drawn since start (headless only; the sum of each frame's damage rectangles) |
 
   On the screen, the picture is the scene drawn again in full with the screen's renderer into a
@@ -1825,6 +1922,10 @@ What a client can and cannot do today:
   - The piece with `may_lock = yes` (one alone; T1516) has `"canLock"` in its state line: whether an order to lock
     is taken now. It can say `{"lock":"now"}`, which counts once for each press of the person's on that piece. So what
     it can do to the person is to have the password asked for after such a press.
+  - The piece with `questions` (one alone; T1734) is told whether it may show a question, says which
+    one is up, with its app and the start's activation token, and says the person's answer, which
+    counts only after their press on that surface and then makes that token good again. So what it
+    can do to the person is to bring one waiting app forward after such a press (`src/questions.rs`).
   - Its limit: a piece runs as the person's user, so another process of the same user that can
     inspect it (ptrace, its descriptors under `/proc`) could read the feed through it, as it could
     the piece's display connection. What it tells, the app and title in front, is what a window's
@@ -1953,7 +2054,12 @@ What a client can and cannot do today:
     screen, tells of one that came and went between two lines. `{"launcher":"wanted"}`, a line of its
     own, is for a key that found none ready: an event, in order with the key lines, and under the same
     bound.
-  - The piece can say one thing back, `{"launcher":"open","opening":3}`, when an app that it started at that
+  - The piece can say `{"launcher":"open"}` for a press on a button of its own (the dock's; T780): the panel
+    opens as at the key. It counts only when the person's last press went to that piece, once for each press,
+    by the rule of the order to lock. `"launcherOnPress":true` in its state line says that the word is known.
+    While the panel is there, a press on that button is one outside the panel: it closes it, and the piece is
+    not told of it.
+  - It can also say `{"launcher":"open","opening":3}`, when an app that it started at that
     opening (`launcherOpenings`) did not open, and once it has read that the panel is closed. The panel then
     comes back to say so, with its next picture or 50 ms later, only while nobody has the keyboard for that
     app, nothing was typed and no mouse button is held (T455, below). Any other line ends its side for
@@ -2027,6 +2133,32 @@ What a client can and cannot do today:
     app too.
   - A window's dialogs stay above it and come forward with it. A modal one opens over its middle and moves
     along with it.
+- **Text that the desktop puts in an app's field** (T1922, `src/text_input.rs`;
+  [docs/proposals/input-methods.md](docs/proposals/input-methods.md)), for typing Chinese and Korean and for
+  the emoji picker: `zwp_text_input_v3` version 2, our own handling and not Smithay's (step `text_input`).
+  - It is offered to an app only for a person who has added a typing method, which nobody can yet, and only if
+    the app's toolkit was tried with it (`src/toolkit.rs`, `comes`; step `text_offer`). On a system without
+    sequences of dead keys nobody is offered it, for accents would be lost.
+  - That is read from the app's process as it connects. The connection waits for it, 100 ms at most.
+- **The keys while a typing method is on** (T1922, `src/typing.rs`; the same page, sections 4, 6 and 9).
+  There is no method yet but the check's own small one (`src/small_method.rs`, `test_typing`; step `typing`).
+  - It is asked about a key only in a field that is no password's. Keys and buttons that come while a question
+    is open wait behind it.
+  - A character that it does not take goes to the app as text, and any other key as a key.
+  - A key that waited is asked about only in the field that it was typed in, and only for 250 ms. So nothing
+    waits for more than twice that, the key that locks included.
+  - The compositor finishes the word itself, as it is shown: before a shortcut, a press of a button, another
+    window and the lock, and after 250 ms with no answer. The method is started again after 2 s without one,
+    after three late ones in a row, and after one that can't be used. After three ends in a minute it stays off.
+  - Dead keys and Compose are put together here in such a field (`src/accents.rs`), from the sequences that the
+    lock uses. A dead key that waits for its letter is not shown. What becomes of the method does not touch a
+    sequence that has begun; a shortcut, a click, another window and the lock end it. So does Escape, which the
+    app does not get then.
+  - A letter that the system has no sequence for keeps the accents of the dead keys before it, as characters of
+    their own (four at most). Any other character comes alone.
+  - An app of GTK 4 leaves that to the desktop once it is offered text input. So its keys go this way at any
+    time, with no method on too, and in a password's field, where no method is asked. It is told nothing when a
+    method is turned on or off. A browser that has GTK 4 for its dialogs is no such app.
 - **A window that is opened again is where it was** (T423, `src/sessions.rs`, `src/places.rs`, `src/record.rs`;
   [the design](../../kit/docs/proposals/restoring-apps.md), step 1). An app names its windows with
   `xdg-session-management` v1, every app, and restores one by its name before its first commit.
@@ -2270,7 +2402,7 @@ What a client can and cannot do today:
   sends that it was not asked, or not as asked, is a protocol error (codes in the XML), one log
   line, and the client is gone; the shell's restart rule (a longer wait each time) bounds
   a painter that keeps doing it. That covers a serial never asked, a piece of the wrong size, over
-  its kind's bound (a shadow 512x512 pixels, a title 2048x128, a bar's middle 1024x128, others
+  its kind's bound (a shadow 512x512 pixels, a title 2048x128, others
   smaller), in another format, not shared memory, with numbers out of range for its kind, or whose
   pool was made smaller; a bad set name (1 to 64 letters, digits, `.`, `_`, `-`); more than 4
   hellos in 10 s; a second bind. Sizes are checked before a byte is read; the copy goes into
@@ -2326,7 +2458,8 @@ What a client can and cannot do today:
     and how much of it is covered by windows in front. It is larger on the cpu painter, where a
     blur takes milliseconds.
   - Admission, each frame anew (schedule.rs, `admit`): materials in order, the shell's first,
-    then the focused window's and its popups', then the others front to back. Admitted while
+    then the focused window's and its popups', then the others front to back, and the title bars
+    the compositor draws last of all (T828). Admitted while
     there are at most 32 (`ADMIT_MAX`) and their pictures together hold at most two outputs'
     worth of pixels (`PICTURES_OUTPUTS`, each charged at least 16 KiB). From the first that does
     not fit on, every one is drawn without: no picture, no frame asked. A material not on the

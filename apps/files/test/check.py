@@ -112,6 +112,28 @@ def exercise(app, home):
     click(app, "files-toolbar-back")
     check("files-home.back", rows(app) == ascending and "selected" in
           node(app, "files-table-Documents").get("states", []), rows(app))
+
+    # Keep the same selection and Forward visit through all three views.
+    def selected(item):
+        return "selected" in node(app, item).get("states", [])
+
+    def documents():
+        return [item["id"].removeprefix("files-columns-1-") for item in walk(node(app, "files-columns-1-list"))
+                if item.get("role") == "option"]
+
+    click(app, "files-toolbar-view-icons")
+    check("files-home.large-icons", wait_for(lambda: selected("files-icons-Documents")),
+          node(app, "files-icons-Documents").get("states", []))
+    click(app, "files-toolbar-view-columns")
+    check("files-home.columns", wait_for(lambda: selected("files-columns-0-Documents") and documents() == child),
+          documents())
+    added.touch()
+    check("files-home.columns-add", wait_for(lambda: documents() == child + ["Plan.md"]), documents())
+    added.unlink()
+    check("files-home.columns-remove", wait_for(lambda: documents() == child), documents())
+    click(app, "files-toolbar-view-list")
+    check("files-home.list-again", wait_for(lambda: selected("files-table-Documents") and rows(app) == ascending),
+          rows(app))
     click(app, "files-toolbar-forward")
     check("files-home.forward", rows(app) == child, rows(app))
     click(app, "files-toolbar-search")

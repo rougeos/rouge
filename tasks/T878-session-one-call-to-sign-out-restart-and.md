@@ -5,7 +5,7 @@ status: in-progress
 owner: coordinator
 area: os
 created: 2026-12-23
-updated: 2026-12-28T11:15Z
+updated: 2026-12-28T13:01Z
 ---
 
 ## Goal
@@ -252,3 +252,9 @@ A firmware update being written always holds a restart, whatever you choose here
 - 2026-12-28T11:15Z Second stage: the design is corrected by both outside readings, and the exact lines are with Kit for objections. The code begins after Kit's answer and T1940's next piece.
 - 2026-12-28T11:15Z The design is accepted. One change: after a yes the next question may come at once; after every other end it waits 5 seconds.
   - The lines are with Kit. The code begins when Kit has answered and T1940's piece 4b is pushed.
+- 2026-12-28T12:58Z The desktop's coordinator agrees to the lines between the session service and the desktop for an administrator's yes, as written.
+  - A question that is open when the screen locks is declined first, and then the screen locks.
+  - Until both halves are there, Restart with somebody else signed in stays a notice with one button.
+  - It is built after the change between two people (T1940) is on main.
+- 2026-12-28T12:59Z Kit's half has its task: T2380, the question that wants an administrator's password. It is built after T2315 is on main.
+- 2026-12-28T13:01Z The desktop's half is T2380.

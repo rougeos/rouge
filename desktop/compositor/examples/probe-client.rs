@@ -34,7 +34,7 @@
 //!   cursor RGB                                   a 16x16 cursor of that color, set at each pointer enter
 //!   toplevel ... fullscreen                      set_fullscreen before the first commit
 //!   toplevel ... server                          ask for a server frame before the first commit
-//!   extra N W H RRGGBB [newbind] [child]         N more windows on this connection, mapped (newbind:
+//!   extra N W H RRGGBB [newbind] [child] [app=ID]         N more windows on this connection, mapped (newbind:
 //!                                                on a second xdg_wm_base; child: the window is their
 //!                                                parent); answers "extras N"
 //!   toplevel ... bounds                          its first size within the configure's bounds, if no size
@@ -220,6 +220,8 @@
 //!   layer-destroy NAME [menu]                    destroy it (menu: the open popup first, in one batch)
 //!   keys                                         "keys K enter E releases R": key presses, keyboard enters and key releases seen
 //!   mods                                         "mods M": the modifiers held, as the keyboard last told (1: Shift)
+//!   keylog                                       "keylog K+M K-M ...": each key press and release since the last
+//!                                                `keylog`, as evdev code and the modifiers told before it
 //!   typed                                        "keymaps N locked L typed TEXT name NAME": the keymaps it was
 //!                                                given and the last one's layout, the locked modifiers as last
 //!                                                told (2: Caps Lock), and what its key presses wrote by that
@@ -400,6 +402,8 @@ static LAST_POOL: std::sync::Mutex<Option<std::fs::File>> = std::sync::Mutex::ne
 
 #[path = "probe/card.rs"]
 mod card;
+#[path = "probe/text.rs"]
+mod text;
 
 #[allow(non_upper_case_globals, non_camel_case_types, dead_code, unused_imports, clippy::all)]
 mod shape_proto {
@@ -682,6 +686,7 @@ struct State {
     enter_held: Vec<u32>,
     /// The modifiers held, as last told.
     mods_held: u32,
+    keylog: Vec<String>,
     /// What it makes of its keys by the keymap it was given (`typed`).
     xkb: Option<xkb::State>,
     keymaps: u32,
@@ -745,6 +750,8 @@ struct State {
     /// 64 kept.
     order: Vec<&'static str>,
     activated: bool,
+    /// What its text inputs, its keyboard and its pointer were told, as it came (`t told`, `t heard`).
+    heard: Vec<text::Heard>,
     /// What the sessions and the windows in them were told (`s ...`).
     sessions_told: Vec<String>,
     /// Each notice (`idle-ask`): when it was asked for, and what it was told.
@@ -1539,6 +1546,7 @@ fn main() {
     // Windows by name, and windows' handles (`d ...`).
     let mut dialogs = Dialogs::default();
     let mut sessions = Sessions::default();
+    let mut texts = text::Texts::default();
     // The card, once opened for drawing (`card`).
     let mut card: Option<card::Card> = None;
     // Drags started (`drag`): their sources and devices, kept alive.
@@ -1641,6 +1649,9 @@ fn main() {
                     let xdg = wm.get_xdg_surface(&surface, &cx.qh, ());
                     let toplevel = xdg.get_toplevel(&cx.qh, ());
                     toplevel.set_title("probe extra".into());
+                    if let Some(id) = more.iter().find_map(|o| o.strip_prefix("app=")) {
+                        toplevel.set_app_id(id.into());
+                    }
                     if more.contains(&"child") {
                         toplevel.set_parent(win.as_ref().map(|w| &w.toplevel));
                     }
@@ -1652,6 +1663,7 @@ fn main() {
             }
             ["d", rest @ ..] => dialogs.command(&mut cx, win.as_ref(), rest),
             ["s", rest @ ..] => sessions.command(&mut cx, rest),
+            ["t", rest @ ..] => texts.command(&mut cx, win.as_ref(), rest),
             ["drag-left"] => {
                 cx.dispatch_for(Duration::from_millis(100));
                 format!("left {}", cx.state.drag_left)
@@ -4265,6 +4277,10 @@ fn main() {
                 cx.dispatch_for(Duration::from_millis(100));
                 format!("mods {}", cx.state.mods_held)
             }
+            ["keylog"] => {
+                cx.dispatch_for(Duration::from_millis(100));
+                format!("keylog {}", std::mem::take(&mut cx.state.keylog).join(" "))
+            }
             ["enter-keys"] => {
                 cx.dispatch_for(Duration::from_millis(100));
                 let held: Vec<String> = cx.state.enter_held.iter().map(u32::to_string).collect();
@@ -5012,7 +5028,11 @@ impl Dispatch<WlKeyboard, ()> for State {
                 st.locked = 0;
             }
             wl_keyboard::Event::Key { serial, state, key, .. } => {
-                if state == WEnum::Value(wl_keyboard::KeyState::Pressed) {
+                let is_press = state == WEnum::Value(wl_keyboard::KeyState::Pressed);
+                let sign = if is_press { '+' } else { '-' };
+                st.keylog.push(format!("{key}{sign}{}", st.mods_held));
+                st.heard.push(text::Heard::Other(format!("{sign}{key}")));
+                if is_press {
                     if let Some(x) = &st.xkb {
                         st.typed.extend(x.key_get_utf8((key + 8).into()).chars().filter(|c| !c.is_control() && *c != ' '));
                     }
@@ -5030,6 +5050,7 @@ impl Dispatch<WlKeyboard, ()> for State {
                 // An array of u32 evdev codes, in the host's byte order.
                 st.enter_held = keys.as_chunks::<4>().0.iter().map(|c| u32::from_ne_bytes(*c)).collect();
                 st.note("kenter");
+                st.heard.push(text::Heard::Other("here".into()));
                 st.kb_on = Some(wayland_client::Proxy::id(&surface));
                 st.kb_events.push((true, st.kb_on.clone()));
             }
@@ -5037,6 +5058,7 @@ impl Dispatch<WlKeyboard, ()> for State {
                 st.kb_events.push((false, Some(wayland_client::Proxy::id(&surface))));
                 st.kb_on = None;
                 st.note("kleave");
+                st.heard.push(text::Heard::Other("gone".into()));
             }
             wl_keyboard::Event::Modifiers { mods_depressed, mods_latched, mods_locked, group, .. } => {
                 st.mods_held = mods_depressed;
@@ -5067,6 +5089,7 @@ impl Dispatch<WlPointer, ()> for State {
             }
             wl_pointer::Event::Button { serial, time, button, state } => {
                 let pressed = state == WEnum::Value(wl_pointer::ButtonState::Pressed);
+                st.heard.push(text::Heard::Other(if pressed { "press" } else { "release" }.into()));
                 st.log("button", time, serde_json::json!({"button": button, "state": if pressed { "press" } else { "release" }}));
                 st.buttons += 1;
                 if pressed {

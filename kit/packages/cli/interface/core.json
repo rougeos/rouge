@@ -3,13 +3,13 @@
   "batches": [
     {"animate":true,"answers":4,"content_size":{"height":480.0,"is_proportional":true,"width":640.0},"controls":{"closable":true,"minimizable":false},"first_size":{"height":600.0,"width":800.0},"input":{"committing":3.0,"handled":2.0,"n":3,"received":1.0,"sent":4.0},"loading":true,"min_size":{"height":240.0,"width":320.0},"notify":true,"ops":[["b"]],"seq":12,"tells_late_size":true,"trace":{"render":1.5}},
     {"content_size":null,"first_size":null,"min_size":null,"ops":[]},
-    {"ops":[["st",1,{"gap":8.0}],["gl",2,{"o":"M4 12h16","v":24}],["c",1,"view",{"id":"a","tws":1}],["c",2,"icon",{"gls":2}],["c",3,"raw",{"text":"hi"}],["c",4,"text",{}],["c",5,"input",{}],["c",6,"scroll",{}],["c",7,"vlist",{}],["c",8,"tlist",{}],["c",9,"surface",{}],["c",10,"scene",{}],["c",11,"shell_surface",{}],["c",12,"window",{"window":{"content_size":{"height":480.0,"width":640.0},"first_size":[800.0,600.0],"id":"main","size":[440.0,175.0]}}],["c",13,"image",{}]]},
+    {"ops":[["st",1,{"gap":8.0}],["gl",2,{"o":"M4 12h16","v":24}],["c",1,"view",{"id":"a","tws":1}],["c",2,"icon",{"gls":2}],["c",3,"raw",{"text":"hi"}],["c",4,"text",{}],["c",5,"input",{}],["c",6,"scroll",{}],["c",7,"vlist",{}],["c",8,"tlist",{}],["c",9,"surface",{}],["c",10,"scene",{}],["c",11,"shell_surface",{}],["c",12,"window",{"window":{"content_size":{"height":480.0,"width":640.0},"first_size":[800.0,600.0],"id":"main","size":[440.0,175.0],"size_content":440.0}}],["c",13,"image",{}]]},
     {"ops":[["u",1,{"label":"A","role":null}],["t",3,"there"],["v",5,"abc",3],["a",0,1,0],["a",1,3,2],["d",1,3],["f",5],["b"],["s",6,1.5,20.0],["sh",6,"end"],["it",5,"pasted"],["ed",5,"undo"],["ed",5,"redo"],["ed",5,"cut"],["ed",5,"copy"],["ed",5,"paste"],["ed",5,"selectAll"],["cp",5],["rv",4],["ff",1,7],["fp",1,8],["pi",1,9],["hd",10],["rd",8,0,2,[{"id":"r1"}]],["sv","width",120.5],["cm",{"menus":[]}],["cm",{"menus":[]},1]]}
   ],
   "counts": {
-    "events": 51,
+    "events": 52,
     "examples": 111,
-    "fields": 307,
+    "fields": 312,
     "kinds": 13,
     "listen": 20,
     "operations": 23,
@@ -103,7 +103,7 @@
       {"alt":true,"cmd":true,"ctrl":true,"key":"a","repeat":true,"root":7,"shift":true,"t":"key"}
     ],
     "keydown": [
-      {"alt":true,"cmd":true,"ctrl":true,"early":"repeat","id":7,"key":"Enter","repeat":true,"shift":true,"t":"keydown"},
+      {"alt":true,"began":9,"cmd":true,"ctrl":true,"early":"repeat","id":7,"key":"Enter","repeat":true,"shift":true,"t":"keydown"},
       {"alt":true,"cmd":true,"ctrl":true,"id":7,"key":"Enter","repeat":true,"shift":true,"t":"keydown"}
     ],
     "launch": [
@@ -128,8 +128,12 @@
       {"detail":"why","id":7,"kind":"tooLarge","t":"loadfailed"}
     ],
     "longpress": [
-      {"activating":true,"alt":true,"cmd":true,"count":2,"early":"shown","id":7,"shift":true,"t":"longpress"},
+      {"activating":true,"alt":true,"began":9,"cmd":true,"count":2,"early":"shown","id":7,"repeat":true,"shift":true,"t":"longpress"},
       {"id":7,"t":"longpress"}
+    ],
+    "menuitem": [
+      {"number":12,"root":7,"t":"menuitem"},
+      {"number":12,"t":"menuitem"}
     ],
     "motionreduced": [
       {"on":true,"t":"motionreduced"}
@@ -155,7 +159,7 @@
       {"ask":9,"shown":true,"t":"presentedin"}
     ],
     "press": [
-      {"activating":true,"alt":true,"cmd":true,"count":2,"early":"shown","id":7,"shift":true,"t":"press"},
+      {"activating":true,"alt":true,"began":9,"cmd":true,"count":2,"early":"shown","id":7,"repeat":true,"shift":true,"t":"press"},
       {"id":7,"t":"press"}
     ],
     "quitrequest": [
@@ -165,7 +169,7 @@
       {"first":1,"id":7,"last":20,"t":"range"}
     ],
     "row": [
-      {"action":3,"activating":true,"alt":true,"cmd":true,"count":2,"early":"shown","id":7,"key":"r1","shift":true,"t":"row"},
+      {"action":3,"activating":true,"alt":true,"began":9,"cmd":true,"count":2,"early":"shown","id":7,"key":"r1","repeat":true,"shift":true,"t":"row"},
       {"action":3,"id":7,"key":"r1","t":"row"},
       {"action":3,"at":[1.5,2.5],"id":7,"key":"r1","t":"row"}
     ],
@@ -287,7 +291,8 @@
       "outside": "bool",
       "passive": "bool",
       "restore": "bool",
-      "side": "overlay::Side"
+      "side": "overlay::Side",
+      "within": "text or null"
     },
     "props::Bind": {
       "extend": "bool",
@@ -315,6 +320,7 @@
       "actions": "list of text or null",
       "active_descendant": "text or null",
       "appearance": "props::Appearance or null",
+      "assistive_hidden": "bool",
       "autofocus": "bool",
       "bind": "list of props::Bind or null",
       "cancel_action": "bool",
@@ -349,6 +355,8 @@
       "invalid": "bool",
       "is_destructive": "bool",
       "is_window_content": "bool",
+      "is_window_fit": "bool",
+      "is_window_fit_room": "bool",
       "is_window_material": "bool",
       "keys": "list of text or null",
       "label": "text or null",
@@ -423,6 +431,7 @@
       "parent": "text or null",
       "restorable": "bool",
       "size": "[number, number] or null",
+      "size_content": "number or null",
       "tells_late_size": "bool",
       "title": "text or null"
     },

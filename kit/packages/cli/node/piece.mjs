@@ -14,7 +14,9 @@
 // thickness puts that space in its first commit (T390); without `reserves = yes` the compositor
 // would not wait for the piece to start at all.
 //
-// From the declaration, not from a flag: `kit.readsShellFeed` writes `feed = yes`, and the
+// From the declaration, not from a flag: `kit.reservingSurfaces` writes that line too, and `zones =`
+// with those surfaces, for a piece that has several: the compositor waits for the space of each
+// (T780). `kit.readsShellFeed` writes `feed = yes`, and the
 // compositor hands that piece its feed to the shell's pieces (the focused window; T431). The
 // command is always an argv launch (no shell), which a piece that gets the feed must be.
 // `kit.drawsLock` writes `lock = yes` (T2218).
@@ -56,15 +58,20 @@ export function shellPiece(decl, { name, installed, bundle = "dist/app.mjs", lau
     `# ${who}: written by kit-react shell-piece from the app's package.json; do not edit.`,
     `command = ${launcher} start --app ${installedNoSlash} --bundle ${bundlePath}`,
     `order = ${o}`,
-    ...(reserves ? ["reserves = yes"] : []),
+    ...(reserves || decl.reservingSurfaces ? ["reserves = yes"] : []),
+    ...(decl.reservingSurfaces ? [`zones = ${decl.reservingSurfaces.map((s) => `${decl.id}.${s}`).join(" ")}`] : []),
     ...(decl.drawsLock ? ["lock = yes"] : []),
     ...(decl.readsShellFeed ? ["feed = yes"] : []),
     ...(decl.readsShellFeed && decl.takesSystemKeys ? ["keys = system"] : []),
+    ...(decl.readsShellFeed && decl.readsAppStates ? ["apps = yes"] : []),
     ...(decl.readsShellFeed && decl.locksScreen ? ["may_lock = yes"] : []),
+    ...(decl.readsShellFeed && decl.ordersSessionEnd ? ["ends = yes"] : []),
     ...(decl.readsShellFeed && decl.restoresApps ? ["restores = yes"] : []),
     ...(decl.readsShellFeed && decl.showsAwakeApps ? ["awake = yes"] : []),
     ...(decl.readsShellFeed && decl.launcherSurface ? [`launcher = ${decl.id}.${decl.launcherSurface}`] : []),
+    ...(decl.readsShellFeed && decl.switcherSurface ? [`switcher = ${decl.id}.${decl.switcherSurface}`] : []),
     ...(decl.readsShellFeed && decl.areaSurface ? [`area = ${decl.id}.${decl.areaSurface}`] : []),
+    ...(decl.readsShellFeed && decl.questionSurface ? [`questions = ${decl.id}.${decl.questionSurface}`] : []),
     ...(decl.menuSurface ? [`menu = ${decl.id}.${decl.menuSurface}`] : []),
     "",
   ].join("\n");

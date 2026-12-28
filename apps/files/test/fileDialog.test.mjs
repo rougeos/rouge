@@ -160,7 +160,7 @@ test("a Files session serves the chooser without a browser or a saved window", {
   await until(() => text("2 items selected"));
   key(openRoot, " ");
   await until(() => lookingAt("note.txt"));
-  const firstPanel = control("quick-look-room");
+  const firstPanel = control("quick-look");
   assert.equal(control("quick-look-open"), undefined);
   assert.ok(!property(control("cancel"), "cancel_action"));
   key(openRoot, "ArrowDown");
@@ -208,8 +208,8 @@ test("a Files session serves the chooser without a browser or a saved window", {
   send({ t: "row", root: third, id: row("note.txt")[1], key: "note.txt", action: 0 });
   await until(() => enabled("toolbar-quick-look"));
   press(third, control("toolbar-quick-look"));
-  await until(() => control("quick-look-room") !== firstPanel && lookingAt("note.txt"));
-  const secondPanel = control("quick-look-room");
+  await until(() => control("quick-look") !== firstPanel && lookingAt("note.txt"));
+  const secondPanel = control("quick-look");
   assert.equal(control("quick-look-open"), undefined);
   key(third, "ArrowDown");
   await until(() => lookingAt("other.txt"));
@@ -218,14 +218,14 @@ test("a Files session serves the chooser without a browser or a saved window", {
   key(third, " ");
   await until(() => removed(secondPanel));
   key(third, " ");
-  await until(() => control("quick-look-room") !== secondPanel);
-  const nextPanel = control("quick-look-room");
+  await until(() => control("quick-look") !== secondPanel);
+  const nextPanel = control("quick-look");
   send({ t: "dismiss", root: third, id: nextPanel });
   await until(() => removed(nextPanel));
   assert.equal(property(control("cancel"), "cancel_action"), true);
   key(third, " ");
-  await until(() => control("quick-look-room") !== nextPanel);
-  const lastPanel = control("quick-look-room");
+  await until(() => control("quick-look") !== nextPanel);
+  const lastPanel = control("quick-look");
   send({ t: "row", root: third, id: row("Documents")[1], key: "Documents", action: 0 });
   await until(() => removed(lastPanel));
   assert.equal(pins.length, 2);
@@ -278,7 +278,7 @@ test("a Files session serves the chooser without a browser or a saved window", {
   await until(() => acquire.mock.callCount() === 1);
   const [folder, entry, signal] = acquire.mock.calls[0].arguments;
   assert.deepEqual([folder, entry.name], ["Documents", "Map.png"]);
-  const pending = control("quick-look-room");
+  const pending = control("quick-look");
   send({ t: "key", root: fifth, key: "ArrowUp", cmd: true });
   await until(() => signal.aborted && removed(pending));
   const beforeBack = row("Map.png");
@@ -287,7 +287,7 @@ test("a Files session serves the chooser without a browser or a saved window", {
   const close = t.mock.fn(async () => {});
   late.resolve({ close });
   await until(() => close.mock.callCount() === 1);
-  assert.equal(control("quick-look-room"), pending);
+  assert.equal(control("quick-look"), pending);
   assert.equal(acquire.mock.callCount(), 1);
   press(fifth, control("cancel"));
   assert.deepEqual(await again, { kind: "canceled" });

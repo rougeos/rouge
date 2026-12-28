@@ -22,13 +22,18 @@
     "opens",
     "opensReadOnly",
     "opensWithin",
+    "ordersSessionEnd",
     "permissions",
+    "questionSurface",
+    "readsAppStates",
     "readsShellFeed",
+    "reservingSurfaces",
     "restoresApps",
     "runsWithoutWindow",
     "showsAwakeApps",
     "size",
     "summary",
+    "switcherSurface",
     "takesSystemKeys",
     "titleBar"
   ],
@@ -59,7 +64,7 @@
       "runsAlready": "runsAlready?(): void"
     },
     "AppsAnswer": {
-      "kind": "readonly kind: | \"apps\" | \"activated\" | \"started\" | \"delivered\" | \"canceled\" | \"needsChoice\" | \"noApp\" | \"fileMissing\" | \"fileUnreadable\" | \"appMissing\" | \"kindNotOpened\" | \"nameNotCarried\" | \"refused\" | \"noAnswer\" | \"startFailed\"",
+      "kind": "readonly kind: | \"apps\" | \"activated\" | \"started\" | \"delivered\" | \"canceled\" | \"needsChoice\" | \"noApp\" | \"fileMissing\" | \"fileUnreadable\" | \"appMissing\" | \"kindNotOpened\" | \"nameNotCarried\" | \"refused\" | \"noAnswer\" | \"startFailed\" | \"closedBeforeDelivery\"",
       "fileKind": "readonly fileKind?: string",
       "app": "readonly app?: {readonly id: string; readonly name: string}",
       "apps": "readonly apps?: readonly {readonly id: string; readonly name: string}[]",

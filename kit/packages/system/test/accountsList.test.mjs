@@ -86,7 +86,7 @@ test("the fields read are those of the base's interface", { skip: !existsSync(IN
   assert.deepEqual(Object.keys(types.List.fields), ["version", "complete", "accounts"]);
   assert.deepEqual(Object.keys(types.Account.fields), [
     "account", "revision", "own", "name", "display_name", "administrator", "app_data_changes", "signed_in", "may",
-    "language", "more_languages", "formats", "keyboard", "recovery_key_seen",
+    "language", "more_languages", "formats", "keyboard", "known_to_administrator",
   ]);
   assert.equal(types.Account.fields.app_data_changes.name, "bool");
   assert.deepEqual(types.Account.fields.more_languages.optional, { list: { name: "string" } });
@@ -120,7 +120,6 @@ test("a list as an app gets it", () => {
     hasAppDataChanges: false, maySwitchAppDataChanges: true, isSignedIn: true,
     may: ["change", "setPassword", "newRecoveryKey", "remove", "setAdministrator", "setAppDataChanges"],
     language: undefined, moreLanguages: [], formats: undefined, keyboard: undefined,
-    isRecoveryKeySeen: true,
   });
   assert.deepEqual(others[0], {
     id: "c83e17d4-05b2-4f96-a1ce-7d42f6830b5c", revision: 3, signInName: "ben", displayName: "Ben", isAdministrator: false,
@@ -128,7 +127,7 @@ test("a list as an app gets it", () => {
   });
   assert.equal(isComplete, true);
   assert.equal(canAdd, true);
-  assert.equal(readList(ADMINISTRATOR).canAdd, false);
+  assert.equal(readList(LISTS["list-own"]).canAdd, false);
 
   const saved = readList(LISTS["list-own"]).own;
   assert.equal(saved.language, "fr_CH.UTF-8");

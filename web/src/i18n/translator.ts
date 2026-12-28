@@ -12,8 +12,10 @@ const CATALOGS: Record<Locale, Messages> = {
 
 export function translate(locale: Locale, key: MessageKey, params?: MessageParams): string {
   const catalog = CATALOGS[locale]
-  const template = catalog[key] ?? EN_MESSAGES[key]
+  return formatMessage(catalog[key] ?? EN_MESSAGES[key], params)
+}
 
+export function formatMessage(template: string, params?: MessageParams): string {
   if (params === undefined) {
     return template
   }

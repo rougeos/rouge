@@ -2,10 +2,10 @@
 id: T1619
 title: Installer: beside the system a person already has
 status: in-progress
-owner: t1876-into
+owner: t1619-beside
 area: os
 created: 2026-12-26
-updated: 2026-12-28T11:07Z
+updated: 2026-12-28T14:04Z
 parent: T1558
 ---
 
@@ -108,3 +108,45 @@ Lean: 1
   - The warning under 100 GB is in the installer's service, its stand-in and the command.
   - Test I19 (beside a stand-in for Windows) is written and gets a job of its own in the updates tests; it has not run yet.
   - The unit tests and all 34 source checks pass. Trials on disk images are waiting for the shared build machine.
+- 2026-12-28T11:34Z The installer's engine was tried on a disk image with the real tools (only bootc's own part was played), beside made-up files of another system.
+  - A power cut before every command, 180 in all: each time the other system's files are whole or put back by the first step of the next run, and nothing outside our partitions changes.
+  - In the seconds around the loader's installation the file that the firmware falls back to is ours; the other system still starts from the firmware's list then.
+  - Three commits are ready for reading; not pushed.
+- 2026-12-28T11:38Z The first pieces are written and read by the coordinator: the image and the updater know a start partition of our own beside the shared one, and the installer's engine can use it (for tests only).
+  - Before an image run three things are repaired: how rarely Windows' partition is opened for writing, a damaged partition that has to stay shut, and the room for swap in the warning about small disks.
+- 2026-12-28T11:56Z Review points repaired, and the first push is made to base/beside-windows (03512b7d3): the x86_64 image is being built.
+  - When it is there, the parts IW, IG and I of the updates tests are started on it by hand.
+  - The other system's start-up partition is now opened for writing only where the boot loader's own tool would write; compared with that tool in 15 states on a test image.
+- 2026-12-28T11:59Z The three repairs are read and good. The shared start-up partition is now opened only where a newer boot loader of ours is really written. Both outside readers have the installer's engine; its first test with a stand-in for Windows starts when the image is built.
+- 2026-12-28T12:10Z Two outside readers have read the installer's engine. Both came to the same point, and the design gets simpler for it.
+  - Until now the boot loader's own installer replaced Windows' fallback start file, and ours put it back afterwards. A power cut at a bad moment could have lost that file.
+  - From now on no program of ours writes to a file of Windows' at all, neither at the installation nor at an update. Only our own loader and its settings are added.
+  - Most of the recovery code goes away with it. The changed part is read once more by both.
+- 2026-12-28T12:10Z The image's build stopped at its last step: the base already brings an empty /efi.
+  - It is now cleared and made again beside /boot; every image so far had it, empty.
+  - The build runs again; the three tests on it follow.
+- 2026-12-28T12:21Z A simpler rule for the other system's start-up partition, after the review: one file of ours goes there and nothing else is ever written.
+  - So nothing has to be copied or put back any more. The code is being made smaller for it.
+- 2026-12-28T12:31Z The image with the installer's part beside another system is built. Its three installer tests are started on it by hand (IW beside a stand-in for Windows, IG, I).
+- 2026-12-28T12:47Z The test beside a stand-in for Windows passes on the built image in its first form (14.5 min); the two other installer tests are still running. Review points repaired in a local commit, not pushed: its trial on loop disks and the new form of the test have not run yet.
+- 2026-12-28T12:57Z Taken up again. Order: read the run's finished parts, try the new form of the engine on a loop disk (whole, then with a power cut at each step), then the diff to the coordinator.
+- 2026-12-28T13:01Z Run 52295461744 has ended green in all three parts, on the built x86_64 image with the installer's engine in its first form. No row failed.
+  - IG: I15 (into given partitions beside another system, 4096-byte sectors), I16 (the second system of a stick), I17 (a damaged stick, and a person who is quick), I18 (damage in the second system alone).
+  - I: I1 (what must be refused, then installs from the registry and offline), I2 (from the registry, Secure Boot on, an update and back), I3 (offline, Secure Boot off).
+  - IW: I19 (beside another system, whose start-up partition stays its own).
+  - In each part no start, restart or shut-down was slow or hung.
+  - It says nothing about the simpler form of the engine, which has not run on an image yet.
+- 2026-12-28T13:03Z The first form's run (52295461744) read for the two parts that have ended; IG is still going.
+  - IW, 14.5 min in all: I19 and the check for slow starts pass. The evidence was read, not only the result: after the cut, the installation, an older loader, an update, a version that fails and going back, every file of the stand-in for Windows is as before.
+  - I, 15.8 min in all: I1, I2, I3 and the check for slow starts pass, so an installation on a whole disk is as it was.
+  - Both speak for the engine's first form. The new one has not run there.
+- 2026-12-28T13:07Z Run 52295461744 has ended green in all three parts (first form of the engine).
+  - IG, 28.6 min in all: I15, I16, I17, I18 and the check for slow starts pass. In I15 every byte outside the given partitions, and the start-up partition's other files, are as before after the cuts, the installation, an update and going back.
+  - With IW and I, read before, the first form has no open failure. The new form waits for its trial on a loop disk.
+- 2026-12-28T13:09Z assigned: t1619-beside
+- 2026-12-28T13:50Z The trial on a loop disk stands in the build machine's line for 50 min now; nothing of it has run yet. Meanwhile:
+  - A file that a repair leaves behind after a second power cut is now taken away by the next run. Its unit checks fail with the repair taken out.
+  - The trial has become harder: beside a cut before each step, it also tries a disk that kept only some of the last writes.
+  - The local work is being split into commits. Source checks: 34 passed, 3 need Linux.
+- 2026-12-28T14:04Z The question that decided over every installation is answered: a disk that the real bootc 1.17.6 made from our sealed image has the boot loader and the boot image in its store under the digest that the engine computes, byte for byte the same. One changed bit is refused.
+  - The trial's own script had two faults (none in the engine) and is in the line again.

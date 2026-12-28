@@ -256,6 +256,7 @@ Props are defined by what they mean, not by any renderer's types.
 | `checked`, `disabled`, `focusable` | States. `disabled` also selects the `disabled` style. |
 | `sort` | `ascending` or `descending`: how a column header sorts its table, reported to assistive technology (absent: not sorted by this column). |
 | `multiselectable` | Several options or rows inside may be selected at once (a list box, a grid); reported to assistive technology. |
+| `assistive_hidden` | The element and everything inside it is left out of what assistive technology and agents are told (`aria-hidden` in TSX). It still draws and takes input. Nothing in it may take the keyboard's focus: the log names what does. |
 | `actions` | What assistive technology can do with the node beside pressing it, by name, in order: `["Open"]`. Each sends `action`. Not reached by the pointer or a key; none while the node is disabled. `null` in the place of a name: not offered now, and the others keep their places. |
 | `press_selects` | A press selects the node and does nothing else (a list's row). Assistive technology hears whether it is `selected`, and is offered the press only while it is not: the platforms ask to take a node out of the selection by pressing it, and such a request is then refused. |
 | `expanded`, `selected`, `highlighted`, `invalid` | Component states: each selects its style variant (`open`, `selected`, `highlighted`, `invalid`) and is reported to assistive technology (expanded, selected, invalid). `expanded` is three-valued, as ARIA's is: absent for an element that does not expand (a leaf), `false` for a collapsed one (reported as collapsed), `true` for an expanded one; only `true` selects `open`. |
@@ -345,7 +346,7 @@ Of the two first sizes, what counts is what the node says when its window is sho
   The first node takes it. An app with no node for a window has that one, which draws all that is at the
   top; `{"op":"window"}` opens and closes it in an app that runs without a window.
 - **What is at the top in no window** is drawn with the first one's node.
-- **What an event is about.** Events that no node is named by (`key`, `navigate`, `displayscale`,
+- **What an event is about.** Events that no node is named by (`key`, `navigate`, `menuitem`, `displayscale`,
   `windowresized`, `windowclosed`) carry `root`, the number of the window's node, once it has one.
   `windowshown` and `windowfocus` are said of a node alone: one that takes over an open window hears both
   for itself.
@@ -394,9 +395,11 @@ window's own controls go (`window_controls`), and says how round the window's co
   backend declares again what changed (a resize, a change of layout, light to dark) just before it
   hands a frame over, so that the frame and its shape are shown together. A maximized or fullscreen window keeps its
   declaration; the compositor decides what applies (no radius when maximized, nothing in full
-  screen). Before the window opens, the backend asks the compositor in a connection of its own
-  whether it offers the protocol, and closes it; a compositor that does not answer within 300 ms
-  is taken as one without it, and the app says so in one line.
+  screen). A window that keeps the compositor's frame says there only that it is drawn dark (T828),
+  that a button does nothing, or that it is drawn busy, each from the first time it is so. Before
+  the window opens, the backend asks the compositor in a connection of its own whether it offers the
+  protocol, and closes it; a compositor that does not answer within 300 ms is taken as one without
+  it, and the app says so in one line.
 - **Linux elsewhere, and other platforms for now:** nothing changes. The window keeps its frame,
   nothing moves it from the content, and the `window_controls` node takes no room. A node with
   `needs_window_controls` takes room exactly while the controls do, on every platform.
@@ -586,7 +589,7 @@ JSON strings passed to `onEvent`, with `t` naming the event.
 
 | Event | Fields |
 | --- | --- |
-| `press` | `id`; `shift`, `cmd`, `alt`, each present (true) only when held for a press by the pointer: Shift-click extends a list's selection, `cmd` (Command on macOS, Control elsewhere) toggles a row; `count`, present only above 1: the press's place in a run of quick presses by the pointer (2 for the second press of a double press, which opens a list's row), counted against the platform's double-press interval; `early` ("An input that came too early") |
+| `press` | `id`; `shift`, `cmd`, `alt`, each present (true) only when held for a press by the pointer: Shift-click extends a list's selection, `cmd` (Command on macOS, Control elsewhere) toggles a row; `count`, present only above 1: the press's place in a run of quick presses by the pointer (2 for the second press of a double press, which opens a list's row), counted against the platform's double-press interval; `early` ("An input that came too early"); on a shell surface alone `began`, when the pointer or the key that made the press went down, in ms since 1970 as the program read it, and `repeat` for a held key that came again. `keydown` has `began` there too |
 | `dpress` | `id`, `early` |
 | `longpress` | `id`, and `shift`, `cmd`, `alt`, `early` as for `press`: the pointer held still on the node for half a second, sent while it is still down. No `press` follows when it lifts. A scroll under it, or a move off the node, sends neither. Never from a key or assistive technology |
 | `action` | `id`, `n`, `early`: assistive technology asked for the node's action at place `n` of its `actions` |
@@ -603,6 +606,7 @@ JSON strings passed to `onEvent`, with `t` naming the event.
 | `row` | `id`, `key`, `action`, and `shift`, `cmd`, `alt`, `count`, `early` as for `press`: the handler numbered `action` in a `tlist`'s template (of a press, a held press or a named action) fired for the record `key` |
 | `key` | `key`, `shift`, `cmd`, `alt`, `ctrl`, `repeat`, `early`: a key no focused element used (a window-level shortcut); `key` is the character typed (lower case with a command modifier held) or a named key, as for `keydown`. `root`: the node of the shell surface, or of the window, that has the keyboard; absent when the window has none |
 | `navigate` | `to` (`back` or `forward`): the mouse's back or forward button went down in the window (its release sends nothing). `root`: that window's node, absent when it has none. Not sent while another button's press is held, nor with a menu or a popover open; from a dialog it is. On macOS the system's own swipe between pages, where the person has turned it on for three fingers, comes as the button and so sends it too. The React client's `addNavigateListener`, which `CommandWindow` gives to the Back and Forward commands ([commands.md](commands.md)) |
+| `menuitem` | `number`: an item of the window's menu bar is run from outside the app, the one that the window's last `cm` gave this number. `root`: that window's node, absent when it has none. The app runs it as its key would, or nothing where it is gone or cannot run now. The React client's `addMenuItemListener`, which `CommandWindow` hears ([commands.md](commands.md)) |
 | `zoom` | `id`, `scale` (multiplies the zoom; above 1 zooms in), `x`, `y` (in the node's points), `phase` (`begin`, `change`, `end`; a wheel step is a lone `change`), `wheel` (from Control with the wheel, not a pinch); with the zoom bit only |
 | `dismiss` | `id`: an overlay should close (Escape, or for a modal one with `outside` a press outside it); with the dismiss bit only |
 | `load` | `id`, `width`, `height`: an `image` element's picture is on screen, its own size in pixels; with the load bit only |
@@ -668,7 +672,7 @@ delivered in the same turn), so a press, a release and a cancel (`track` `down` 
 never merged or reordered, and the last move before a release is delivered before it. An app
 that keeps up sees every event, one turn later. Not merged:
 
-- `key`, `keydown`, `navigate`, `input`, `password`, `submit`, `press`, `dpress`, `longpress`, `action`, `row`, `context`, `dismiss`, `focus`:
+- `key`, `keydown`, `navigate`, `menuitem`, `input`, `password`, `submit`, `press`, `dpress`, `longpress`, `action`, `row`, `context`, `dismiss`, `focus`:
   each one matters.
 - `adjust`: steps, which would have to be added up, mixed with limits and set values.
 - `zoom`: each `change` multiplies the zoom about its own point; merging two would have to

@@ -2,11 +2,10 @@
 id: T431
 title: Compositor: the desktop's rounded corners under the bar, and the focused window for the shell's pieces
 status: in-progress
-owner: compositor agent
+owner: t431-corners-on
 area: kit
 created: 2026-12-22
-updated: 2026-12-27T21:40Z
-blocked: The owner's trial of the rounded corners on the laptop. The image it needed is there.
+updated: 2026-12-28T13:25Z
 ---
 
 ## Goal
@@ -28,7 +27,7 @@ And one thing a bar needs: which window has the focus (its app and its title), g
 
 - [x] With the setting on, the desktop's corners are round at any scale on both renderers, above the wallpaper and the windows and under the shell's overlays; a full-screen window is whole; off is today's picture exactly. Unit checks and the headless check, and the frame's cost measured.
 - [x] A piece of the shell learns the focused window's app and title as it changes; a process that is not a piece of the shell cannot.
-- [ ] Tried by the owner on the laptop through the trial compositor; their words recorded; the defaults set from what they settle on.
+- [x] The owner has seen the rounded corners and settled the default (2026-12-28, told by the lead coordinator): on by default, 18 points continuous, as the windows'.
 - [ ] Checked by the coordinator and on main.
 
 ## Log
@@ -127,3 +126,28 @@ And one thing a bar needs: which window has the focus (its app and its title), g
 - 2026-12-22T06:58Z checked: A piece of the shell learns the focused window's app and title as it changes; a process that is not a piece of the shell cannot.
 - 2026-12-22T08:38Z blocked: Its code is on main. What is left is the owner's trial of the rounded corners on the laptop, which needs the laptop's image at a desktop pin that holds it; the Mac coordinator has the route. No agent is at work on it meanwhile (the compositor agent is on T450).
 - 2026-12-27T21:40Z blocked: The owner's trial of the rounded corners on the laptop. The image it needed is there.
+- 2026-12-28T11:30Z Owner (2026-12-28, after trying Station01): turn desktop rounded corners on by default now using the same radius already picked for windows (18 pt continuous), rather than leaving them off pending the laptop trial.
+- 2026-12-28T12:13Z reworded item 3 of 'Done when'; it was: Tried by the owner on the laptop through the trial compositor; their words recorded; the defaults set from what they settle on.
+- 2026-12-28T12:13Z unblocked
+- 2026-12-28T12:13Z The owner's decision, 2026-12-28, after seeing the test computer, told by the lead coordinator: the desktop's rounded corners are on by default from now on, with the radius already picked for windows (18 points, continuous), and the trial on the laptop is not waited for.
+  - A new agent makes that the default. Full screen keeps its own rule until T1639 is built.
+- 2026-12-28T12:13Z checked: The owner has seen the rounded corners and settled the default (2026-12-28, told by the lead coordinator): on by default, 18 points continuous, as the windows'.
+- 2026-12-28T12:13Z assigned: t431-corners-on
+- 2026-12-28T12:13Z started
+- 2026-12-28T12:18Z t431-corners-on: default on (18 pt, FRAME_RADIUS) with a new default check in the headless step; c6b7588ea pushed; whole desktop and kit runs (with x86_64) started to see which checks the new default touches.
+- 2026-12-28T12:47Z Ruling: the first-run setup keeps the corners as the desktop does; only the lock's cover, the sign-in screen and a full screen window are drawn whole.
+  - Left: the failures of runs 52293380799 (desktop) and 52293385541 (kit) decided step by step, two pictures of the whole desktop for the coordinator, the decision record
+- 2026-12-28T12:47Z t431-corners-on, stopping at the coordinator's word: kit/t431-corners-on at 6c68c4365 (default on, new checks; not finished).
+  - Left: the desktop run 52293380799 is red where older checks meet the new corners (decide per step), then reruns, faults, cost, pictures. Kit's arm64 passed (52293385541).
+- 2026-12-28T12:55Z started
+- 2026-12-28T12:55Z Resumed by an agent of the same name at 6c68c4365. Going through the failing steps of desktop run 52293380799 one by one.
+- 2026-12-28T13:03Z The failing steps are decided; pushed 0f13906a1, with hosted jobs trying it.
+  - The step `run`, the desktop as it starts, now expects black in the screen's four corners.
+  - Eight steps judge what a window, a layer or the wallpaper itself has in the screen's corners, and start without the desktop's: shell, window_frames, server_frames, shapes, shape_review, app_scaled, wallpaper, fills. One shared place says why (`no_corners`). So do the two rounds of the virtual card with a maximized window.
+  - Found: in run 52293380799 the parts 2 and 5 broke off in the new step (a name that was gone), so the steps after it had not run at all.
+  - Kit's x86_64 jobs of run 52293385541 are all green.
+  - A trial reads every picture a check takes and says which looks at a pixel under the corners, to find checks that are green and test less.
+- 2026-12-28T13:25Z The hosted jobs on 0f13906a1.
+  - The new lines pass, 162 on both renderers and at every scale, six times over. Five faults put back one at a time are each caught by the line meant: square by default (the old default), "default" as off, a screen added square, the corners drawn over the lock's cover and the sign-in screen, the corners gone after the lock opens.
+  - The frame drawn in full at 1: pixman 0.49 ms with them, 0.48 without; gles 3.10 to 3.16 against 3.05 to 3.09. Two moves of the pointer damage 912 pixels either way.
+  - Two of kit's checks were green and tested less: they read the bare desktop's color at the screen's corner, which is black now (material, several-windows). They read it beside the corner (55a95ec17).

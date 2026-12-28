@@ -24,7 +24,7 @@ import { elementOf, surfaceOf, type Surface } from "./surfaces.ts";
 import { cancelRelease, releaseSoon } from "./release.ts";
 import type { TNodeWire } from "./template.ts";
 import { uncaughtView } from "./uncaught.ts";
-import type { WindowSize } from "./window.tsx";
+import type { ContentHeightSize, WindowSize } from "./window.tsx";
 
 type Props = Record<string, any>;
 type Op = unknown[];
@@ -469,7 +469,10 @@ function wireWindow(w: Props): Props {
   const first = goodSize("initialSize", w.initialSize, "it is not used");
   const content = goodSize("initialContentSize", w.initialContentSize, "the window opens at the size in the package file");
   const min = goodSize("minSize", w.minSize, "it is not used");
-  const size = goodSize("size", w.size, "it is not used");
+  const byContent = (w.size as ContentHeightSize | undefined)?.height === "content" ? (w.size as ContentHeightSize).width : undefined;
+  // Its width is checked like any other; the height stands in for one.
+  const width = byContent === undefined ? undefined : goodSize("size", { width: byContent, height: 1 }, "it is not used")?.width;
+  const size = byContent === undefined ? goodSize("size", w.size as WindowSize | undefined, "it is not used") : undefined;
   if (w.id != null) knowWindow(w.id);
   return {
     ...(w.id != null && { id: w.id }),
@@ -479,9 +482,10 @@ function wireWindow(w: Props): Props {
     ...(w.isMinimizable === false && { minimizable: false }),
     ...(first && { first_size: [first.width, first.height] }),
     ...(size && { size: [size.width, size.height] }),
+    ...(width !== undefined && { size_content: width }),
     ...(content && { content_size: { width: content.width, height: content.height, ...(content.isProportional && { is_proportional: true }) } }),
     // In development, one that comes after the window is shown is said by the backend, which knows.
-    ...(content && process.env.NODE_ENV !== "production" && { tells_late_size: true }),
+    ...((content || width !== undefined) && process.env.NODE_ENV !== "production" && { tells_late_size: true }),
     ...(min && { min_size: [min.width, min.height] }),
     // Without a parent it holds nothing.
     ...(w.parent && { parent: w.parent.handle, ...(w.isModal && { modal: true }) }),
@@ -493,7 +497,7 @@ function wireWindow(w: Props): Props {
  *  desktop has of it. */
 function withAskedSize(node: HostNode, wire: Props): Props {
   if (!askedSizes.has(node) || !wire.window) return wire;
-  const { first_size: _first, size: _size, content_size: _content, tells_late_size: _tells, ...rest } = wire.window;
+  const { first_size: _first, size: _size, size_content: _byContent, content_size: _content, tells_late_size: _tells, ...rest } = wire.window;
   return { ...wire, window: { ...rest, restorable: false } };
 }
 
@@ -836,6 +840,7 @@ export function toWire(type: string, p: Props, share = false): Props {
   if (p["aria-invalid"] ?? p.invalid) w.invalid = true;
   if (p["aria-sort"] === "ascending" || p["aria-sort"] === "descending") w.sort = p["aria-sort"];
   if (p["aria-multiselectable"]) w.multiselectable = true;
+  if (p["aria-hidden"]) w.assistive_hidden = true;
   if (p.accessibleActions?.length) w.actions = p.accessibleActions.map((a: AccessibleAction) => (a.isDisabled ? null : String(a.name)));
   if (p.pressSelects) w.press_selects = true;
   if (p.inactive) w.inactive = true;
@@ -862,6 +867,8 @@ export function toWire(type: string, p: Props, share = false): Props {
   if (p.windowRadius !== undefined) w.window_radius = p.windowRadius;
   if (p.isWindowMaterial) w.is_window_material = true;
   if (p.isWindowContent) w.is_window_content = true;
+  if (p.isWindowFit) w.is_window_fit = true;
+  if (p.isWindowFitRoom) w.is_window_fit_room = true;
   if (p.isDestructive) w.is_destructive = true;
   // A text whose children are strings and numbers only carries them as one string; one with
   // elements inside is a paragraph, whose children are its runs (docs/proposals/inline-text.md).
@@ -1083,6 +1090,23 @@ export function addNavigateListener(hear: (to: NavigateTo) => void, surface?: Su
   };
 }
 
+interface MenuItemListener {
+  readonly hear: (number: number) => void;
+  readonly surface: Surface | undefined;
+}
+const menuItemListeners = new Set<MenuItemListener>();
+
+/** Listen to the items of the menu bar that are run from outside the app, each by the number that it
+ *  was published with; returns the function that stops listening. `surface`: as `addKeyListener`'s, the
+ *  one whose menus they are. `CommandWindow` hears them (@rouge-kit/commands). */
+export function addMenuItemListener(hear: (number: number) => void, surface?: Surface): () => void {
+  const listener = { hear, surface };
+  menuItemListeners.add(listener);
+  return () => {
+    menuItemListeners.delete(listener);
+  };
+}
+
 /** What a window tells of itself. */
 export interface WindowSignal {
   /** Its first frame with content is on the screen, or it has the keyboard, or has it no more. */
@@ -1220,7 +1244,7 @@ function inputOf(m: any): Input | undefined {
   if (m.t === "system-menu-closed") return { early: m.early, window: "a menu of the system's" };
   let top = nodes.get(m.id ?? m.root);
   while (top?.parent) top = top.parent;
-  if (top?.type !== "window") return { early: m.early };
+  if (top?.type !== "window") return { early: m.early, began: m.began === undefined ? undefined : { at: m.began, isRepeat: !!m.repeat } };
   const id = top.props.window?.id;
   return { early: m.early, window: id === undefined ? "the app's window" : `the window ${JSON.stringify(id)}` };
 }
@@ -1315,7 +1339,7 @@ function handle(m: any, traced = false) {
   // that must not reach it (scrolling) to none.
   // A field's edit carries its text's length, so a measurement can tell which key it was (T293).
   if (tracing && traced) log(JSON.stringify({ event: "trace-in", t: m.t, id: m.id, at: wall(), ...(m.t === "input" ? { n: String(m.v ?? "").length } : {}) }));
-  if (m.t === "key" || m.t === "navigate") {
+  if (m.t === "key" || m.t === "navigate" || m.t === "menuitem") {
     // Of a window that the app has taken away, and that is still on the screen for the next one's first
     // frame: no one's.
     if (m.root !== undefined && !surfaceOf(m.root)) return;
@@ -1326,9 +1350,12 @@ function handle(m: any, traced = false) {
       if (m.t === "key") {
         const e: KeyPress = { key: m.key, shift: !!m.shift, cmd: !!m.cmd, alt: !!m.alt, ctrl: !!m.ctrl, repeat: !!m.repeat };
         hearKey(e, surfaceOf(m.root));
-      } else {
+      } else if (m.t === "navigate") {
         const surface = surfaceOf(m.root);
         for (const l of [...navigateListeners]) if (isFor(l.surface, surface)) l.hear(m.to);
+      } else {
+        const surface = surfaceOf(m.root);
+        for (const l of [...menuItemListeners]) if (isFor(l.surface, surface)) l.hear(m.number);
       }
       if (timingInputs()) tracer().event = { t: m.t, at, handlerEnd: wall() };
     } catch (e) {

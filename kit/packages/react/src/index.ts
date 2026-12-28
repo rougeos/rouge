@@ -1,4 +1,4 @@
-export { render, native, request, stats, notifyOnNextCommit, presentedIn, surfacesHanded, HostNode, addKeyListener, addNavigateListener, addWindowSignalListener, bringForward, passKey, instantly, recordInputs } from "./reconciler.ts";
+export { render, native, request, stats, notifyOnNextCommit, presentedIn, surfacesHanded, HostNode, addKeyListener, addNavigateListener, addMenuItemListener, addWindowSignalListener, bringForward, passKey, instantly, recordInputs } from "./reconciler.ts";
 export type { InputTiming } from "./reconciler.ts";
 export type { KeyPress, NavigateTo, WindowSignal } from "./reconciler.ts";
 export type { SystemMenu, SystemMenuEntry } from "./reconciler.ts";
@@ -9,7 +9,7 @@ export { ShellSurface } from "./shellSurface.tsx";
 export { Part } from "./part.tsx";
 export type { PartProps } from "./part.tsx";
 export { Window } from "./window.tsx";
-export type { ContentSize, WindowParent, WindowProps, WindowSize } from "./window.tsx";
+export type { ContentHeightSize, ContentSize, WindowParent, WindowProps, WindowSize } from "./window.tsx";
 export { Image } from "./image.tsx";
 export { decodedImage } from "./decodedImage.ts";
 export type { DecodedImage, DecodedImageResult, DecodedPixels } from "./decodedImage.ts";

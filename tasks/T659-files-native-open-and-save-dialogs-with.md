@@ -5,7 +5,7 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-23
-updated: 2026-12-28T10:00Z
+updated: 2026-12-28T11:25Z
 blocked: Waiting for review of access iteration 8, Kit’s T2324 fix for taller Quick Look footers and an installed caller trial. Sandboxed callers still need T1701 and T935.
 waiting: the owner
 parent: T651
@@ -395,3 +395,6 @@ A person should be able to attach a picture in another app, try several pictures
 - 2026-12-28T10:00Z Main run 52263335227 on 5abd40638 completed successfully at 09:57:56 UTC. All 38 jobs that ran passed and ten skipped. Both architectures passed the build, compositor, unit, unit-rust, conformance, pictures and all ten behaviour jobs. The Apps-only jobs ran separately on 52262248957.
   - The queue took 16m23s before the first build. Both Linux suites finished by 09:46:16. The last macOS job added 11m40s. The Files trees at 95bde1ddd, the merge and origin/main match. Access iteration 8 stays on 474a3ccb8. The production listener stays off.
 - 2026-12-28T10:00Z blocked: Waiting for review of access iteration 8, Kit’s T2324 fix for taller Quick Look footers and an installed caller trial. Sandboxed callers still need T1701 and T935.
+- 2026-12-28T11:25Z Compared Kit 54 run 52261210386 with the Save merge run 52263335227 using the job lists. All 48 job names and outcomes matched, with 38 passes and ten skips in each. Both ran at the requested main commits.
+  - Kit’s later fix for the taller footer (T2324) passed branch run 52268379625 at c57a4932d. Kit reports 48 checks for panel placement, including the wrapped notice. The run excluded x86_64 and did not check the installed Save dialog.
+  - The fix is still outside main. Check the real caller after it lands. Access iteration 8 stays on kit/t659-save-layout at 474a3ccb8. The Files entry point still leaves the production dialog listener off.

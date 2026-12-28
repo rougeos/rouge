@@ -71,6 +71,12 @@ test("the declaration is read and checked", () => {
   assert.equal(withApp(locks, readDeclaration).locksScreen, true);
   assert.throws(() => withApp({ ...locks, readsShellFeed: false }, readDeclaration), /needs kit.readsShellFeed/);
   assert.throws(() => withApp({ ...locks, locksScreen: "yes" }, readDeclaration), /locksScreen must/);
+  const ends = { hasWindow: false, readsShellFeed: true, ordersSessionEnd: true };
+  assert.equal(withApp(ends, readDeclaration).ordersSessionEnd, true);
+  assert.throws(() => withApp({ ...ends, readsShellFeed: false }, readDeclaration), /ordersSessionEnd is said/);
+  assert.equal(withApp({ id: "com.rougeos.Shell", hasWindow: false, readsShellFeed: true, readsAppStates: true }, readDeclaration).readsAppStates, true);
+  assert.throws(() => withApp({ hasWindow: false, readsAppStates: true }, readDeclaration), /needs kit.readsShellFeed/);
+  assert.throws(() => withApp({ hasWindow: false, readsShellFeed: true, readsAppStates: 1 }, readDeclaration), /readsAppStates must/);
   // The launcher's panel, told on that feed what became of it (T972).
   const launcher = { id: "com.rougeos.Shell", hasWindow: false, readsShellFeed: true, launcherSurface: "launcher" };
   assert.equal(withApp(launcher, readDeclaration).launcherSurface, "launcher");
@@ -88,6 +94,13 @@ test("the declaration is read and checked", () => {
   assert.throws(() => withApp({ ...area, readsShellFeed: false }, readDeclaration), /needs kit.readsShellFeed/);
   assert.throws(() => withApp({ ...area, id: undefined }, readDeclaration), /needs kit.id/);
   assert.throws(() => withApp({ ...area, areaSurface: "the column" }, readDeclaration), /areaSurface must/);
+  // The surfaces that keep space from windows, which the session's start waits for (T780).
+  const reserving = { id: "com.rougeos.Shell", hasWindow: false, reservingSurfaces: ["menu-bar", "dock"] };
+  assert.deepEqual(withApp(reserving, readDeclaration).reservingSurfaces, ["menu-bar", "dock"]);
+  assert.throws(() => withApp({ ...reserving, hasWindow: undefined }, readDeclaration), /only for a piece of the desktop/);
+  assert.throws(() => withApp({ ...reserving, id: undefined }, readDeclaration), /need kit.id/);
+  assert.throws(() => withApp({ ...reserving, drawsLock: true }, readDeclaration), /keeps no space/);
+  for (const names of [[], "dock", ["the dock"], [""], [1]]) assert.throws(() => withApp({ ...reserving, reservingSurfaces: names }, readDeclaration), /reservingSurfaces must/);
   assert.equal(withApp({ name: "Tasks" }, readDeclaration).hasWindow, true);
   assert.throws(() => withApp({ id: "Dock" }, readDeclaration), /not an application id/);
   assert.throws(() => withApp({ hasWindow: "no" }, readDeclaration), /hasWindow/);

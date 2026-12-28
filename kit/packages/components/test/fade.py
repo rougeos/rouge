@@ -28,7 +28,8 @@ fade"), read from drawn frames of test/app/fade.tsx: scrollers of solid black co
   `.in-list`, `.in-list-drawn`: a List that is a sidebar (`isInSidebar`, T691) ends as the
   Sidebar does; its first row keeps the List's own 3 points.
 - `fade.edges.plain-list`: a List that is not a sidebar has its rows 3 points in from both its
-  ends and its thumb level with the first and the last (docs/scrolling.md, "The content inset").
+  ends, and its thumb goes on to the list's own ends: nothing lies over those 3 points and no
+  corner is rounded there (T2336; docs/scrolling.md, "The content inset").
 - `fade.reveal`: in a sidebar, the keyboard moving the selection down and back up
   leaves the selected row clear of the full fade at both ends (the ends of the list excepted).
 Linux, in the headless session (tests/lib/session.sh), at the session's scale; run it at scale 1
@@ -320,15 +321,15 @@ def edges(a, scale):
         drawn("fd-win-list", el0 - x0, el1 - x0, tag, f"fade.edges.{tag}.in-list-drawn")
     a.inspect.call("appearance", dark=None)
     a.inspect.idle(5)
-    # A List that is not a sidebar: its rows 3 points in from both its ends, and the bar level
-    # with the first and the last (docs/scrolling.md, "The content inset").
+    # A List that is not a sidebar: its rows 3 points in from both its ends, and the bar reaching
+    # the list's ends, past them (docs/scrolling.md, "The content inset").
     b0, b1, _ = box(a.tree(), "fd-list")
     rows = lambda: sorted((n_["bounds"][1] - b0, n_["bounds"][1] + n_["bounds"][3] - b0) for n_ in walk(a.tree()) if n_.get("role") == "option" and str(n_.get("id") or "").startswith("fd-list-rows-"))
     p0, _ = thumb("fd-list", 120, 300, 0, "fd-list.top", "fd-list-rows-list")
     lead = rows()[0][0]
     _, p1 = thumb("fd-list", 120, 0, 100000, "fd-list.end", "fd-list-rows-list")
     last = rows()[-1][1]
-    ok = abs(lead - 3) <= tol and abs(last - (b1 - b0 - 3)) <= tol and p0 is not None and p1 is not None and abs(p0 - lead) <= tol and abs(p1 - last) <= tol
+    ok = abs(lead - 3) <= tol and abs(last - (b1 - b0 - 3)) <= tol and p0 is not None and p1 is not None and abs(p0) <= tol and abs(p1 - (b1 - b0)) <= tol
     check("fade.edges.plain-list", ok, {"first row's top, last row's bottom": [round(lead, 2), round(last, 2)], "thumb top at the top, bottom at the end": [p0, p1], "list": round(b1 - b0, 2)})
 
 

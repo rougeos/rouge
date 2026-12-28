@@ -9,14 +9,17 @@
 //!   the output; a maximized one fills the usable area with its bar, its
 //!   content `BAR` points shorter; the size saved before it zooms is the
 //!   content's.
-//! - **The pieces.** The bar's start, middle (stretched) and end, three
-//!   buttons on the left in the classic order (close, minimize, zoom),
-//!   and the title, each asked of the painter for the window's state
-//!   (active or inactive, a button pressed). Until a piece comes the
-//!   fallback made in code is drawn (a plain bar, gray discs), so a frame
-//!   is never missing; a title has no fallback: without the painter's
-//!   piece there is no title text. Each window keeps its own copy of what
-//!   it draws (the damage tracker follows buffers).
+//! - **The ground.** What the bar is behind its buttons is our own
+//!   windows' material (T828): the renderer draws it (`Frame::ground`), as
+//!   it draws theirs, in the window's own appearance, with the painter and
+//!   without it.
+//! - **The pieces.** Three buttons on the left in the classic order
+//!   (close, minimize, zoom), and the title, each asked of the painter for
+//!   the window's state (active or inactive, a button pressed). Until a
+//!   button comes the fallback made in code is drawn (a gray disc), so a
+//!   frame is never missing; a title has no fallback: without the
+//!   painter's piece there is no title text. Each window keeps its own
+//!   copy of what it draws (the damage tracker follows buffers).
 //! - **Input.** The compositor alone answers a press on the frame, so a
 //!   frame works when its app does not answer: a drag on the bar moves the
 //!   window, the band around its rounded outline (and the bar's top
@@ -44,8 +47,8 @@ use smithay::{
 };
 
 use crate::{
-    frames::Frame,
-    painter::{Appearance, BAR_END, BAR_MIDDLE, BAR_START, BUTTON, CORNER_MASK, Key, TITLE, fallback_px},
+    frames::{Frame, Ground},
+    painter::{Appearance, BUTTON, Key, TITLE, fallback_px},
     state::{Comp, WinData, win_id},
 };
 
@@ -54,25 +57,33 @@ use crate::{
 /// window declares, so that both look the same (T450: it was 10).
 /// The one place to change it; a painter's set may carry it later.
 pub const FRAME_RADIUS: u32 = 18;
-/// The bar's height, in points.
-pub const BAR: i32 = 28;
-/// The width of the bar's start and end pieces: the corner mask's, which
-/// cuts their top corners (a narrower piece would leave the rest of the
-/// corner to the middle piece, uncut).
-const CAP: i32 = FRAME_RADIUS as i32;
-/// The width the middle piece is asked at (it is stretched).
-const MIDDLE: i32 = 32;
-/// The buttons: their side, the first one's left, the step between them,
-/// their top (in the bar).
+/// The measures of a bar and its buttons, in points: our own window frame's
+/// (kit/packages/components/src/window-context.ts), the bar its short one.
+/// One table, for the painter's pieces and for what is made in code without
+/// it; `window-outline.test.mjs` in the kit holds it to the library's.
+pub const BAR: i32 = 32;
+/// A button's light: its side, and how far the next one's is from it. The
+/// first is as far from the bar's start as from its top.
+const LIGHT: i32 = 12;
+const LIGHT_STEP: i32 = 20;
+/// The three lights together, as a shaped window's client places them
+/// (shape.rs).
+pub const LIGHTS: (i32, i32) = (2 * LIGHT_STEP + LIGHT, LIGHT);
+/// The side of a button's picture, its light in the middle: with room for
+/// what is drawn around the light, up to a step.
 const BUTTON_SIDE: i32 = 14;
-const BUTTON_X: i32 = 8;
-const BUTTON_STEP: i32 = 20;
-const BUTTON_Y: i32 = (BAR - BUTTON_SIDE) / 2;
-/// Where the title's room starts (after the buttons) and how much it keeps
-/// free at the bar's end. The painter centers the title in the bar within it,
-/// and gives the end side up first when it does not fit so (titlePiece.tsx).
-const TITLE_INSET: i32 = 72;
-const TITLE_END: i32 = 12;
+/// The square around a light that takes its press. Not a step, as in the
+/// library: the first one's would lie over the corner the window resizes
+/// from (grips.rs), and a click there would close it.
+const PRESS_SIDE: i32 = 14;
+/// What a bar keeps free at its start and its end, and between its lights
+/// and its title. The painter centers the title in the bar within the room
+/// that is left, and gives the end side up first when it does not fit so
+/// (titlePiece.tsx).
+const BAR_PAD: i32 = (BAR - LIGHT) / 2;
+const TITLE_GAP: i32 = 12;
+const TITLE_INSET: i32 = BAR_PAD + LIGHTS.0 + TITLE_GAP;
+const TITLE_END: i32 = BAR_PAD;
 /// The most a title piece may be, in pixels (its kind's bound).
 const TITLE_MAX_PX: f64 = 2048.0;
 /// Two presses on a bar within this time are a double press, unless the pointer
@@ -162,13 +173,13 @@ pub struct LastBarPress {
 type BarPiece = (usize, u32, u32, (i32, i32), Rectangle<i32, Logical>, String);
 
 /// The slots of a bar's pieces.
-const SLOTS: usize = 7;
+const SLOTS: usize = 4;
 
 /// A window's copies of its bar's pieces: for each slot, the key and the
 /// piece's number (0: the fallback) it was copied from.
 #[derive(Default)]
 pub struct BarCopies {
-    slots: [Option<(Key, u64, u64, MemoryRenderBuffer)>; SLOTS],
+    slots: [Option<(Key, u64, MemoryRenderBuffer)>; SLOTS],
 }
 
 /// Whether a toplevel has a server frame: the decoration mode as its
@@ -200,31 +211,14 @@ fn bar_rect(content: Rectangle<i32, Logical>) -> Rectangle<i32, Logical> {
     Rectangle::new((content.loc.x, content.loc.y - BAR).into(), (content.size.w, BAR).into())
 }
 
-fn button_rect(bar: Rectangle<i32, Logical>, i: u32) -> Rectangle<i32, Logical> {
-    Rectangle::new((bar.loc.x + BUTTON_X + BUTTON_STEP * i as i32, bar.loc.y + BUTTON_Y).into(), (BUTTON_SIDE, BUTTON_SIDE).into())
+/// The square around a button's light, `side` wide.
+fn around_light(light: Rectangle<i32, Logical>, side: i32) -> Rectangle<i32, Logical> {
+    let more = (side - LIGHT) / 2;
+    Rectangle::new((light.loc.x - more, light.loc.y - more).into(), (side, side).into())
 }
 
 fn inside(r: Rectangle<i32, Logical>, p: Point<f64, Logical>) -> bool {
     p.x >= r.loc.x as f64 && p.y >= r.loc.y as f64 && p.x < (r.loc.x + r.size.w) as f64 && p.y < (r.loc.y + r.size.h) as f64
-}
-
-/// Round a bar piece's top corner (the left one, or the right one for the
-/// end) through the corner mask (`ms` pixels a side, its alpha; mirrored
-/// for the right). Premultiplied pixels: every channel is multiplied.
-fn round_top(px: &mut [u8], w: usize, h: usize, mask: &[u8], ms: usize, right: bool) {
-    if mask.len() < ms * ms * 4 {
-        return;
-    }
-    for y in 0..ms.min(h) {
-        for x in 0..ms.min(w) {
-            let m = mask[(y * ms + x) * 4 + 3] as u32;
-            let col = if right { w - 1 - x } else { x };
-            let o = (y * w + col) * 4;
-            for c in &mut px[o..o + 4] {
-                *c = ((*c as u32 * m + 127) / 255) as u8;
-            }
-        }
-    }
 }
 
 /// What a surface asked for through KDE's protocol: server side or not.
@@ -328,8 +322,8 @@ impl Comp {
     /// The part of a window's frame at a point (outside its content).
     fn frame_part(&self, w: &Window, pos: Point<f64, Logical>) -> Option<Part> {
         // The buttons first: a server frame's, or a shaped window's controls.
-        if let Some(i) = self.buttons(w).iter().position(|r| r.is_some_and(|r| inside(r, pos))) {
-            return Some(Part::Button(i as u32));
+        if let Some(i) = self.button_at(w, pos) {
+            return Some(Part::Button(i));
         }
         let o = self.outline(w)?;
         crate::grips::grip(&self.grips, o.rect, o.radius, o.bar, o.resizable, pos)
@@ -360,26 +354,37 @@ impl Comp {
         Some(Outline { rect, radius: radius as f64, bar, resizable: !is_maximized(w) })
     }
 
-    /// A window's three buttons, where they are (global): a server frame's
-    /// in its bar (those that fit), or a shaped window's controls, clamped
-    /// inside it; none when fullscreen.
-    /// (Per pointer motion and per frame: allocates nothing.)
+    /// The button that a press at a point is for.
+    fn button_at(&self, w: &Window, pos: Point<f64, Logical>) -> Option<u32> {
+        (0u32..).zip(self.buttons(w)).find_map(|(i, r)| r.filter(|r| inside(*r, pos)).map(|_| i))
+    }
+
+    /// Where a window's three buttons take a press (global).
     pub fn buttons(&self, w: &Window) -> [Option<Rectangle<i32, Logical>>; 3] {
+        self.lights(w).map(|light| light.map(|r| around_light(r, PRESS_SIDE)))
+    }
+
+    /// The lights of a window's three buttons, where they are (global): a
+    /// server frame's in its bar (those that fit), or a shaped window's
+    /// controls, clamped inside it; none when fullscreen.
+    /// (Per pointer motion and per frame: allocates nothing.)
+    fn lights(&self, w: &Window) -> [Option<Rectangle<i32, Logical>>; 3] {
         let none = [None; 3];
         let Some(tl) = w.toplevel() else { return none };
         if is_fullscreen(w) {
             return none;
         }
         let Some(content) = self.content_rect(w) else { return none };
+        let light = |start: Point<i32, Logical>, i: i32| Rectangle::new((start.x + LIGHT_STEP * i, start.y).into(), (LIGHT, LIGHT).into());
         if decorated(tl) {
             let bar = bar_rect(content);
-            return [0, 1, 2].map(|i| Some(button_rect(bar, i)).filter(|r| r.loc.x + r.size.w <= bar.loc.x + bar.size.w));
+            let start = bar.loc + Point::from((BAR_PAD, BAR_PAD));
+            return [0, 1, 2].map(|i| Some(light(start, i)).filter(|r| r.loc.x + r.size.w <= bar.loc.x + bar.size.w));
         }
         // The block is inside the window geometry (shape.rs clamps it, and
         // gives none for a window smaller than it), relative to its origin.
         let Some(block) = self.controls_rect(w) else { return none };
-        let origin = content.loc + block.loc;
-        [0, 1, 2].map(|i| Some(Rectangle::new((origin.x + BUTTON_STEP * i, origin.y).into(), (BUTTON_SIDE, BUTTON_SIDE).into())))
+        [0, 1, 2].map(|i| Some(light(content.loc + block.loc, i)))
     }
 
     /// What is under a point among the windows, front to back: a window's
@@ -431,8 +436,8 @@ impl Comp {
             }
             // The compositor's buttons are hit before the client's surface
             // at their place, whatever the client draws there.
-            if let Some(i) = self.buttons(w).iter().position(|r| r.is_some_and(|r| inside(r, pos))) {
-                return WinHit::Frame(w.clone(), Part::Button(i as u32));
+            if let Some(i) = self.button_at(w, pos) {
+                return WinHit::Frame(w.clone(), Part::Button(i));
             }
             // A grip is outside the outline the person sees, so before the
             // client's surface, which covers the corners' notches (grips.rs).
@@ -573,6 +578,15 @@ impl Comp {
         }
     }
 
+    /// The person asks for `w` to close: by the red button, or by Alt-F4 (state.rs).
+    pub fn close_asked(&mut self, w: &Window) {
+        self.ping_window(w);
+        self.closed_by_person(w);
+        if let Some(tl) = w.toplevel() {
+            tl.send_close();
+        }
+    }
+
     /// A release while a frame's button is held: it acts if the pointer is
     /// still on it. True when the release was the held button's.
     pub fn frame_release(&mut self, button: u32, pos: Point<f64, Logical>) -> bool {
@@ -583,7 +597,6 @@ impl Comp {
         if self.frame_part(&w, pos) != Some(Part::Button(held.part)) {
             return true;
         }
-        let Some(tl) = w.toplevel().cloned() else { return true };
         match held.part {
             // What draws a window that shows it by itself can still close it (T662), also if it takes the
             // word back while the button is held.
@@ -594,11 +607,7 @@ impl Comp {
             CLOSE if self.holder(&w).is_some() => {
                 tracing::info!("close: window {} is held by a dialog by now: not closed", held.window);
             }
-            CLOSE => {
-                self.ping_window(&w);
-                self.closed_by_person(&w);
-                tl.send_close();
-            }
+            CLOSE => self.close_asked(&w),
             ZOOM => self.mode_zoom(&w),
             _ => {}
         }
@@ -647,8 +656,8 @@ impl Comp {
     pub fn bar_prepare(&mut self, w: &Window, data: &RefCell<WinData>, frame: &mut Frame) {
         let Some(tl) = w.toplevel() else { return };
         let deco = decorated(tl) && !is_fullscreen(w);
-        let buttons = self.buttons(w);
-        let Some(content) = self.content_rect(w).filter(|_| deco || buttons.iter().any(Option::is_some)) else {
+        let lights = self.lights(w);
+        let Some(content) = self.content_rect(w).filter(|_| deco || lights.iter().any(Option::is_some)) else {
             data.borrow_mut().frame.bar = BarCopies::default();
             return;
         };
@@ -674,16 +683,10 @@ impl Comp {
         let appearance = crate::shape::appearance(w);
         let mut pieces: Vec<BarPiece> = Vec::new();
         let state = u32::from(!active);
-        let cap = CAP.min(bar.size.w / 2);
-        if deco {
-            pieces.push((0, BAR_START, state, (cap, BAR), Rectangle::new(bar.loc, (cap, BAR).into()), String::new()));
-            let mid = Rectangle::new((bar.loc.x + cap, bar.loc.y).into(), ((bar.size.w - 2 * cap).max(0), BAR).into());
-            pieces.push((1, BAR_MIDDLE, state, (MIDDLE, BAR), mid, String::new()));
-            let end = Rectangle::new((bar.loc.x + bar.size.w - cap, bar.loc.y).into(), (cap, BAR).into());
-            pieces.push((2, BAR_END, state, (cap, BAR), end, String::new()));
-        }
-        for (i, r) in (0u32..).zip(buttons).filter_map(|(i, r)| Some((i, r?))) {
-            let held = self.bar_held.is_some_and(|h| h.window == id && h.part == i) && pointer.is_some_and(|p| inside(r, p));
+        // (Its outline is the frame's: frames.rs, `shadow_and_corners`.)
+        frame.ground = (deco && bar.size.w > 0).then_some(Ground { bar, outline: None, is_dark: appearance == Appearance::Dark });
+        for (i, light) in (0u32..).zip(lights).filter_map(|(i, r)| Some((i, r?))) {
+            let held = self.bar_held.is_some_and(|h| h.window == id && h.part == i) && pointer.is_some_and(|p| inside(around_light(light, PRESS_SIDE), p));
             // Minimize waits for the dock (D202): drawn disabled, as an
             // inactive window's is, and it takes no press. Close is drawn
             // so when the client asked (T858); its press goes on as ever.
@@ -696,7 +699,7 @@ impl Comp {
             } else {
                 INACTIVE
             };
-            pieces.push((3 + i as usize, BUTTON, i * 4 + look, (BUTTON_SIDE, BUTTON_SIDE), r, String::new()));
+            pieces.push((i as usize, BUTTON, i * 4 + look, (BUTTON_SIDE, BUTTON_SIDE), around_light(light, BUTTON_SIDE), String::new()));
         }
         let title = if deco { Self::title_of(tl) } else { String::new() };
         let tw = ((bar.size.w - TITLE_INSET - TITLE_END) as f64).min(TITLE_MAX_PX / scale).floor() as i32;
@@ -704,22 +707,8 @@ impl Comp {
             // (A bar too wide for the piece keeps the title centered all the same.)
             let x = (bar.size.w - tw + TITLE_INSET - TITLE_END) / 2;
             let r = Rectangle::new((bar.loc.x + x, bar.loc.y).into(), (tw, BAR).into());
-            pieces.push((6, TITLE, state, (tw, BAR), r, title));
+            pieces.push((3, TITLE, state, (tw, BAR), r, title));
         }
-
-        // The bar's top corners, rounded through the corner mask (none
-        // while maximized, or until the mask comes: square).
-        let r = FRAME_RADIUS.min(bar.size.w.max(0) as u32 / 2);
-        let mask = if !deco || is_maximized(w) || r == 0 {
-            None
-        } else {
-            Key::new(CORNER_MASK, r, px(r as i32), px(r as i32), s120, Appearance::Light, "").and_then(|k| {
-                self.painter.want(&k);
-                let p = self.painter.current(&k)?;
-                Some((p.px()?.to_vec(), p.number, px(r as i32) as usize))
-            })
-        };
-        let mask_number = mask.as_ref().map_or(0, |m| m.1);
 
         let mut d = data.borrow_mut();
         let copies = &mut d.frame.bar.slots;
@@ -732,36 +721,21 @@ impl Comp {
             let Some(key) = Key::new(kind, st, pw, ph, s120, appearance, &text) else { continue };
             self.painter.want(&key);
             let number = self.painter.current(&key).map_or(0, |p| p.number);
-            let rounded = matches!(kind, BAR_START | BAR_END);
-            let mn = if rounded { mask_number } else { 0 };
-            let fresh = copies[slot].as_ref().is_none_or(|(k, n, m, _)| *k != key || *n != number || *m != mn);
+            let fresh = copies[slot].as_ref().is_none_or(|(k, n, _)| *k != key || *n != number);
             if fresh {
                 let bytes = match self.painter.current(&key) {
                     Some(p) => p.px().map(<[u8]>::to_vec),
                     None => fallback_px(&key),
                 };
-                copies[slot] = bytes.map(|mut b| {
-                    if rounded && let Some((m, _, ms)) = &mask {
-                        round_top(&mut b, pw as usize, ph as usize, m, *ms, kind == BAR_END);
-                    }
+                copies[slot] = bytes.map(|b| {
                     let buf = MemoryRenderBuffer::from_slice(&b, Fourcc::Argb8888, (pw as i32, ph as i32), 1, Transform::Normal, None);
-                    (key, number, mn, buf)
+                    (key, number, buf)
                 });
             }
-            if let Some((_, _, _, buf)) = &copies[slot] {
+            if let Some((_, _, buf)) = &copies[slot] {
                 used[slot] = true;
-                // A stretched piece is read a pixel inside its ends, so that
-                // filtering does not blend its edge with the clear outside.
                 let (dw, dh) = piece_size(at, origin, scale, pw, ph);
-                let (pw, ph) = (pw as f64, ph as f64);
-                let src = if kind == BAR_MIDDLE && pw > 2.0 {
-                    Rectangle::new((1.0, ph - dh).into(), (pw - 2.0, dh).into())
-                } else if kind == BAR_END {
-                    Rectangle::new((pw - dw, ph - dh).into(), (dw, dh).into())
-                } else {
-                    Rectangle::new((0.0, ph - dh).into(), (dw, dh).into())
-                };
-                frame.bar.push((buf.clone(), src, at));
+                frame.bar.push((buf.clone(), Rectangle::new((0.0, ph as f64 - dh).into(), (dw, dh).into()), at));
             }
         }
         for (slot, u) in copies.iter_mut().zip(used) {
@@ -769,7 +743,7 @@ impl Comp {
                 *slot = None;
             }
         }
-        // Drawn front first: the title and the buttons over the bar.
+        // Drawn front first: the title over the buttons.
         frame.bar.reverse();
     }
 }
@@ -804,7 +778,7 @@ fn piece_size(at: Rectangle<i32, Logical>, origin: Point<i32, Logical>, scale: f
 
 #[cfg(test)]
 mod tests {
-    use super::{piece_origin, piece_size, piece_span};
+    use super::{BAR, piece_origin, piece_size, piece_span};
 
     /// 7 of the outside reading of T352: a piece that crosses its window's
     /// surface origin (a geometry offset puts the bar across it) is placed
@@ -846,12 +820,12 @@ mod tests {
             for x in 0..8 {
                 for (off, n) in [(0, 12), (12, 177), (189, 12), (63, 75), (3, 1)] {
                     let anchor = (x, 5).into();
-                    let at = Rectangle::new((x + off, 5 - 28).into(), (n, 28).into());
+                    let at = Rectangle::new((x + off, 5 - BAR).into(), (n, BAR).into());
                     let placed = crate::frames::snap(anchor, at, scale);
                     let max = (n as f64 * scale).ceil() as u32;
                     assert_eq!(piece_span(off as i64, n, scale, max), placed.size.w as f64, "{scale} at {x}: {off} {n}");
-                    assert_eq!(piece_span(-28, 28, scale, 999), placed.size.h as f64);
-                    assert_eq!(placed, crate::frames::snap((0, 5).into(), Rectangle::new((off, 5 - 28).into(), (n, 28).into()), scale));
+                    assert_eq!(piece_span(-BAR as i64, BAR, scale, 999), placed.size.h as f64);
+                    assert_eq!(placed, crate::frames::snap((0, 5).into(), Rectangle::new((off, 5 - BAR).into(), (n, BAR).into()), scale));
                 }
             }
         }

@@ -5,8 +5,8 @@ status: in-progress
 owner: t2279-idle-wakes
 area: os
 created: 2026-12-28
-updated: 2026-12-28T06:32Z
-blocked: Built and in the seventeenth joint branch. Waits for that branch's run on an image, then it lands.
+updated: 2026-12-28T13:56Z
+blocked: On main with the seventeenth joint branch: the four programs no longer look for folders that are not there, and a test counts it. Left: one reading of an idle test PC with a person signed in.
 parent: T2274
 ---
 
@@ -28,8 +28,8 @@ Nothing may get slower or less safe by it: what the memory guard and the account
 ## Done when
 
 - [ ] Each wake of a service of the base on an idle computer has a named reason, measured with a person signed in, on the test PC and on the laptop
-- [ ] No service of ours wakes by a clock more often than once a minute when nothing changed, but for those that keep a promise by it (memory running out, the disk filling, a service that hangs): each is written down with its reason
-- [ ] A test on an image counts the wakes of our services over a quiet minute and turns red when one of them goes over its limit
+- [x] No service of ours wakes by a clock more often than once a minute when nothing changed, but for those that keep a promise by it (memory running out, the disk filling, a service that hangs): each is written down with its reason
+- [x] A test on an image counts the wakes of our services over a quiet minute and turns red when one of them goes over its limit
 
 ## Log
 
@@ -58,3 +58,6 @@ Nothing may get slower or less safe by it: what the memory guard and the account
   - Wi-Fi scans with nothing connected: NetworkManager's own interval, from 3 s, half again each time, at most 120 s; no setting of NetworkManager's lengthens it; not changed.
 - 2026-12-28T04:55Z Green run 52223336737 (111a52e48): IW1 passes; all folders there and root's, none of the four wakes on the 4 s timer. Ready for the coordinator's review; for the seventeenth.
 - 2026-12-28T06:32Z blocked: Built and in the seventeenth joint branch. Waits for that branch's run on an image, then it lands.
+- 2026-12-28T13:56Z checked: No service of ours wakes by a clock more often than once a minute when nothing changed, but for those that keep a promise by it (memory running out, the disk filling, a service that hangs): each is written down with its reason
+- 2026-12-28T13:56Z checked: A test on an image counts the wakes of our services over a quiet minute and turns red when one of them goes over its limit
+- 2026-12-28T13:56Z blocked: On main with the seventeenth joint branch: the four programs no longer look for folders that are not there, and a test counts it. Left: one reading of an idle test PC with a person signed in.

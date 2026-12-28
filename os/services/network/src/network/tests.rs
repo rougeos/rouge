@@ -1520,9 +1520,12 @@ const UNKNOWN: Reply = Reply::Internet(Internet::Unknown);
 const OFFLINE: Reply = Reply::Internet(Internet::Offline);
 const NOT_CHECKED: (Option<&str>, bool) = (Some("unknown"), false);
 
-/// What the file says of it: the word, and whether it was checked.
+/// What the file says of it: the word, and whether it was checked. What to open
+/// is there only with a `sign_in` that was.
 fn internet(state: &Json) -> (Option<&str>, bool) {
-    (state["internet"].as_str(), state["internet_checked"].is_u64())
+    let said = (state["internet"].as_str(), state["internet_checked"].is_u64());
+    assert!(state["sign_in_open"].is_null() || said == (Some("sign_in"), true), "{state}");
+    said
 }
 
 impl Bed {
@@ -1560,6 +1563,33 @@ fn a_check_and_what_the_file_says_of_it() {
     std::thread::sleep(CHECK_AGAIN);
     assert_eq!(bed.check(&online, "unknown\n"), UNKNOWN);
     assert_eq!(internet(&bed.state()), (Some("unknown"), true));
+}
+
+/// With a server of ours: its words, and what the sign-in window opens.
+#[test]
+fn what_to_open_goes_with_its_sign_in() {
+    let bed = bed("check-open", at_home);
+    let online = Online::new(&bed);
+    bed.until_on("Home");
+    for (line, word, open) in [
+        ("sign_in 203.0.113.7\n", "sign_in", Some("http://203.0.113.7/")),
+        ("sign_in\n", "sign_in", None),
+        ("sign_in 2001:db8::7\n", "sign_in", Some("http://[2001:db8::7]/")),
+        ("online\n", "online", None),
+        ("no_internet\n", "no_internet", None),
+    ] {
+        bed.check(&online, line);
+        let state = bed.state();
+        assert_eq!((internet(&state), state["sign_in_open"].as_str()), ((Some(word), true), open), "{line}");
+        std::thread::sleep(CHECK_AGAIN);
+    }
+    // Gone as soon as the network is left (and with every other change of it:
+    // what_was_found_is_of_one_join).
+    bed.check(&online, "sign_in 203.0.113.7\n");
+    assert!(bed.state()["sign_in_open"].is_string());
+    assert_eq!(bed.ask(wish("Leave", serde_json::json!({}))), Reply::Done);
+    let state = bed.state();
+    assert!(internet(&state) == (Some("offline"), false) && state["sign_in_open"].is_null(), "{state}");
 }
 
 /// The desktop asks every five seconds, and one that is early is not turned
@@ -1611,7 +1641,7 @@ fn a_check_without_an_answer() {
     let online = Online::new(&bed);
     assert_eq!(bed.check(&online, "sign_in\n"), SIGN_IN);
     // What the file says already stays.
-    for line in ["", "sign_in", "online\n", "Sign_in\n", "sign_in\n\n", "sign_in http://a.example/\n", "unknown\nsign_in\n"] {
+    for line in ["", "sign_in", "offline\n", "online 203.0.113.7\n", "Sign_in\n", "sign_in\n\n", "sign_in http://a.example/\n", "unknown\nsign_in\n"] {
         std::thread::sleep(CHECK_AGAIN);
         assert_eq!(bed.check(&online, line), failed, "{line:?}");
         assert_eq!(internet(&bed.state()), (Some("sign_in"), true));
@@ -1635,17 +1665,18 @@ fn what_was_found_is_of_one_join() {
     let bed = bed("check-joins", at_home);
     let online = Online::new(&bed);
     bed.until_on("Home");
-    assert_eq!(bed.check(&online, "sign_in\n"), SIGN_IN);
+    assert_eq!(bed.check(&online, "sign_in 203.0.113.7\n"), SIGN_IN);
     assert!(matches!(bed.ask(join("Cafe", "")), Reply::Joined { .. }));
     assert_eq!(internet(&bed.state()), NOT_CHECKED);
-    assert_eq!(bed.check(&online, "sign_in\n"), SIGN_IN);
+    assert_eq!(bed.check(&online, "sign_in 203.0.113.7\n"), SIGN_IN);
     // A cable as well, another network on it, and none: the last is what the
     // computer was on before, and what was found then is gone for good.
     for (turn, cable, is_plugged) in [(1, 100, true), (2, 100, true), (2, 20, false)] {
         bed.cable(cable, turn);
         bed.until("another", |s| internet(s) == NOT_CHECKED && (s["cable"] == "joined") == is_plugged);
-        assert_eq!(bed.check(&online, "sign_in\n"), SIGN_IN);
-        assert_eq!(internet(&bed.state()), (Some("sign_in"), true));
+        assert_eq!(bed.check(&online, "sign_in 203.0.113.7\n"), SIGN_IN);
+        let state = bed.state();
+        assert!(internet(&state) == (Some("sign_in"), true) && state["sign_in_open"].is_string(), "{state}");
     }
     bed.cable(100, 3);
     bed.until("a cable", |s| s["cable"] == "joined");
@@ -1659,7 +1690,7 @@ fn what_was_found_is_of_one_join() {
         w.changed();
     });
     bed.until("off Wi-Fi", |s| s["cable"] == "joined" && s["wifi"]["joined"].is_null());
-    assert_eq!(bed.check(&online, "sign_in\n"), SIGN_IN);
+    assert_eq!(bed.check(&online, "sign_in 203.0.113.7\n"), SIGN_IN);
     assert_eq!(internet(&bed.state()), (Some("sign_in"), true));
     // On nothing: said without asking.
     bed.cable(20, 3);

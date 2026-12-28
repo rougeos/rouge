@@ -6,7 +6,7 @@ date: 2026-12-27
 decided_by: owner
 supersedes: []
 superseded_by: []
-refined_by: []
+refined_by: [D561]
 refines: [D513]
 specs:
   - specs/10-reactive-data.md
@@ -39,7 +39,7 @@ The exclusion protects the reserve. There is no separate backup optimization to 
 
 Window positions, open folders and panel widths survive ordinary restarts. Restoring a backup can lose those details. Keep drafts, preferences and transfer records in backed-up data. Files currently stores windows and transfers together and will need to split them.
 
-The reserve cannot cover every failure. A first launch can lack space to create it, a database can be busy and a new window may need more pages. OS T2062 and Kit T2063 cover the implementation and remaining measurements.
+The reserve cannot cover every failure. A first launch can lack space to create it, a database can be busy and a new window may need more pages. OS T2062 and Kit T2063 cover the implementation and remaining measurements. [D561](D561-files-temporary-window.md) covers what Files offers when this happens.
 
 ## Related decisions and specifications
 

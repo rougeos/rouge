@@ -29,7 +29,9 @@ Written in OKLCH (lightness L from 0 to 1, chroma C, hue H in degrees), because 
 - **Lightness:** the bottom stop's lightness is set per hue, between 0.50 and 0.80, at about the lightness where that hue is most saturated (yellows high, blues low). The top stop is 0.19 lighter (0.15 for warm hues). The middle stop sits at 42% of the way.
 - **Chroma:** 0.19 at the bottom, or less where the hue cannot reach it (cyans, sea greens); 0.85 of that at the top. A neutral tile stays at or under 0.015.
 - **Hue:** for a cool hue the top turns 6 degrees back and the bottom 4 forward. For a warm hue (H under 110) the top turns toward yellow by up to 22 degrees, never past H 92, because a warm hue that is only lightened goes pale and pink. No tile turns more than 26 degrees in all. (The first browser tile turned 32 degrees, from mint to cyan, and read as "a weird color".)
-- **Neutral tiles:** Settings is a mid silver (bottom at L 0.68), not a dark grey; the first Settings tile ended at 0.47, the darkest and dullest of the set, and the owner found it "too dark".
+- **Neutral tiles:** Settings is a deep silver (bottom at L 0.56). The first Settings tile ended at 0.47, the darkest and dullest of the set, and the owner found it "too dark".
+  The next one, chosen on 2026-12-18, ended at 0.68, and faded into the dock: a contrast of 1.3 with the dock's light material at its worst wallpaper, where Files has 2.5. Today's has 2.0 in light and 3.8 in dark, and its gear 2.8 on the tile, where it had 1.9. The dock's material is in `kit/apps/prototypes/materials/wallpaper-tint.ts`.
+  Its chroma is 0.018, a little over the limit above. A warm gray was tried and turned brown.
 - **White tiles:** not every app needs a strong color ("I don't think every app should have a strong accent color in icon", the owner, 2026-12-23). Calendar, Photos, Notes and Music stand on white ("White tiles: Calendar, Photos, Notes, Music. Not cosmos.", the same day): the fill goes from white to about L 0.925, neutral, and the object on it carries the color.
   A white tile keeps its edge on a light desktop by its own shadow (black at 24%) and a line of black at 7%, 3 units wide, inside its outline; the rim of light is left out, since it does nothing on white. The symbol's shadow is a neutral grey.
 - **The Browser's tile** is a night sky, the one tile that is a scene and not a hue: from a dusk blue to a deep indigo (bottom at L 0.30), behind a globe that goes from day to night.
@@ -41,7 +43,7 @@ The tiles of the set, as drawn:
 | App | Tile | Top | Middle | Bottom | The owner's word |
 |---|---|---|---|---|---|
 | Files | blue | `#529CFC` | `#377EF3` | `#2D54D3` | tile chosen; the symbol moved up since, in the set taken as a starting point |
-| Settings | silver | `#CCD2D8` | `#B3B9C1` | `#9399A1` | chosen |
+| Settings | deep silver | `#A7AFB7` | `#8E96A0` | `#6E757F` | "Let's go with two steps deeper for now." |
 | Mail | orange | `#FFB54F` | `#F87F21` | `#EE6A1A` | chosen |
 | Browser | night sky | `#3860AC` | `#2C4195` | `#231E6C` | round 6: "Day and night"; without its white fringe: "improved version is much better" |
 | Calendar | white | `#FFFFFF` | `#F4F7FB` | `#E3E6EC` | "Medium, as recommended"; its clips: "Let's go with the day's grey" |
@@ -120,6 +122,16 @@ The owner judged the twelve icons drawn after the first four "too childish and n
 
 To check a new icon: render it at 64, 32 and 16 between Files and Mail, on light and dark. If it is the one that catches the eye, by weight, by size or by color inside the white, it breaks one of these.
 
+## Where an icon is shown
+
+One control of the library, `AppIcon`, draws an app's icon in every place (T2330; the owner, 2026-12-28: "Let's make sure we have a single control shared by dock/store/etc to show app icons so they have the same look everywhere."). A place says which app and how large, and nothing else. `size` is the side of the icon's box; our tile is 832 of 1024 of it.
+
+- **The file is drawn as it is.** Nothing is cut away or framed: a round icon stays round, and a margin or a shadow of its own stays. So an icon that fills its box to the edges looks larger than ours.
+- **A full square is given our tile.** A picture opaque into all four corners is made to be rounded by whoever shows it: it is drawn in our tile's place, with our corners and shadow (the owner, of the store, T508: "Make sure the app icons use curvature continuity, like our dock icons.").
+- **An app with no icon** has a plate of our tile's shape with the sign of a window.
+- **An app that does not answer** is darkened in its icon's own shape, with a spinner that stands still after 10 s. Other marks (a badge, a dot, the dock's running mark) are the place's.
+- **A small place** is decoded at its own size up to 20 pt; above that places share pictures of 48 and 96 pt.
+
 ## Sizes and what changes when small
 
 The icons are drawn once, at 1024, and shown at 256, 128, 64 and 56 (the dock), 48, 32 and 16.
@@ -173,3 +185,5 @@ By an outside drawing agent from self-contained briefs (this style, the tile's c
 - **2026-12-23, round 7 asked:** four treatments of Photos (a blue sky recommended), and whether the whole set goes in. The fourteen files were prepared under the app ids while that waits.
 - **2026-12-24, round 7 answered in part:** Photos has the pale blue sky; Calendar stays medium and Notes firm. Two remarks: the Calendar's white clips "are not every visible at smaller size. Could we add a little outline? Or make them slightly darker?", and the white fringe around the browser's globe. Round 8 makes the clips the gray of the days, and rebuilds the globe without the white under it (rule 13).
 - **2026-12-26, round 8 answered:** "Calendar: Let's go with the day's grey." "Cosmos: improved version is much better." (the browser's globe) "Full set is still a little generic, but works as a starting point. I'll tweak further later on." The files are as they were shown; what changes next starts from a remark of the owner's.
+- **2026-12-28, Settings alone:** in the dock, the owner found that the "Settings icon is the only one that lacks contrast a little". A first round of five new drawings was turned down: "I didn't ask for a radical new design. Keep what we have today, just tweak the background and give me options."
+  The second kept the gear as it was, on five tiles: today's silver with a darker edge, one step deeper, two steps deeper, a blue-gray and a slate blue. The owner: "Let's go with two steps deeper for now." Only the tile and its glow changed.
