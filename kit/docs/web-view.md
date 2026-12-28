@@ -323,8 +323,9 @@ The React demo (`apps/web-demo`) needs the native module built with `--features 
 Building the Embedded Framework's wrapper library needs CMake and Ninja.
 
 On Linux, under our compositor with no screen: `python3 -I tests/tools/web-probe/run-linux.py check`
-(its first lines say how). The distribution's `Release` and `Resources` folders must be laid into one, which
-`CEF_PATH` and `KIT_CEF_DIR` then both name.
+(its first lines say how; `scales` in place of `check` looks at the pictures and the input at every screen
+scale). The distribution's `Release` and `Resources` folders must be laid into one, which `CEF_PATH` and
+`KIT_CEF_DIR` then both name.
 
 On macOS, the process that hosts the engine must not be signed with the hardened runtime by
 another team: under the official Node binary (signed that way) Chromium aborts in a background
