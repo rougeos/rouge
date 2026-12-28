@@ -10,7 +10,7 @@
 //!   and one at each change.
 //! - **Who is chosen** is known here and nowhere else: whoever signed in last, or
 //!   else the first of the list. Left and Right choose another while nothing is
-//!   typed. A choice empties the field.
+//!   typed, and Escape the one that it began with. A choice empties the field.
 //! - **Nobody is put in another's place.** Where the chosen person leaves the list,
 //!   what was typed goes, and nobody is chosen until the next arrow. So no key that
 //!   was meant for one comes into the field of another.
@@ -159,6 +159,8 @@ pub struct Greet {
     /// Everyone who has an account, as the service said it last.
     people: Rc<Vec<Account>>,
     chosen: Option<String>,
+    /// Who was chosen first, by the list.
+    began: Option<String>,
     /// The chosen person has left the list, and nobody has been chosen since.
     is_left: bool,
     /// What the service said last of the sign-in that runs.
@@ -232,12 +234,18 @@ impl Greet {
         let was = self.chosen.take();
         if !self.is_left {
             self.chosen = list.last.filter(has).or_else(|| self.people.first().map(|p| p.user.clone()));
+            self.began = self.chosen.clone();
         }
         was != self.chosen
     }
 
-    /// The person before or after the chosen one, who is chosen now. False: there
-    /// is none that way.
+    /// Whether another is chosen than the one that the screen began with, who is
+    /// there. (Where the chosen one has gone, only an arrow or a press chooses.)
+    fn can_go_back(&self) -> bool {
+        self.chosen.is_some() && self.chosen != self.began && self.people.iter().any(|p| Some(&p.user) == self.began.as_ref())
+    }
+
+    /// Another person is chosen that way. False: there is none.
     fn choose(&mut self, way: Way) -> bool {
         let at = self.people.iter().position(|p| Some(&p.user) == self.chosen.as_ref());
         let next = match (way, at) {
@@ -245,6 +253,7 @@ impl Greet {
             (Way::After, Some(at)) => Some(at + 1),
             (Way::Before, None) => self.people.len().checked_sub(1),
             (Way::After, None) => Some(0),
+            (Way::Back, _) => self.people.iter().position(|p| Some(&p.user) == self.began.as_ref()),
         };
         let Some(next) = next.and_then(|n| self.people.get(n)) else { return false };
         (self.chosen, self.is_left) = (Some(next.user.clone()), false);
@@ -252,11 +261,12 @@ impl Greet {
     }
 }
 
-/// Which way the next person is: in the list's order.
+/// Which way the next person is: in the list's order, or whom the screen began with.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Way {
     Before,
     After,
+    Back,
 }
 
 /// Whether the service could have an account of this name (os/accounts/src/util.rs,
@@ -313,12 +323,13 @@ impl Comp {
         self.lock_field();
     }
 
-    /// What a key says to choose, if it does: an arrow, while nothing is typed and
-    /// no sign-in runs.
+    /// What a key says to choose, if it does: an arrow, or Escape where it is not
+    /// for the sign alone, while nothing is typed and no sign-in runs.
     pub fn greet_key(&self, syms: &[Keysym], held: &ModifiersState) -> Option<Way> {
         let way = match syms {
             [one] if one.raw() == keysyms::KEY_Left => Way::Before,
             [one] if one.raw() == keysyms::KEY_Right => Way::After,
+            [one] if one.raw() == keysyms::KEY_Escape && self.check.greet.can_go_back() => Way::Back,
             _ => return None,
         };
         let is_free = !(held.ctrl || held.alt || held.logo) && !self.check.greet.runs() && self.password.dots() == 0;
@@ -513,6 +524,25 @@ mod tests {
         // Nobody is chosen: an arrow either way chooses.
         g.list_is(list(&["ann", "mei"], None));
         assert_eq!(g.shows().as_deref(), Some("<  >"));
+    }
+
+    #[test]
+    fn back_is_to_whom_the_screen_began_with() {
+        let mut g = Greet::default();
+        assert!(!g.can_go_back());
+        g.list_is(list(&["ann", "mei", "tom"], Some("mei")));
+        assert!(!g.can_go_back(), "they are chosen");
+        g.choose(Way::After);
+        assert!(g.can_go_back() && g.choose(Way::Back));
+        assert_eq!(chosen(&g), Some("mei"));
+        // Gone, and there again: not in the place of nobody.
+        g.list_is(list(&["ann", "tom"], Some("tom")));
+        assert!(!g.can_go_back() && chosen(&g).is_none());
+        g.choose(Way::After);
+        assert!(!g.can_go_back());
+        g.list_is(list(&["ann", "mei", "tom"], Some("tom")));
+        assert!(g.can_go_back() && g.choose(Way::Back));
+        assert_eq!(chosen(&g), Some("mei"));
     }
 
     #[test]

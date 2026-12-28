@@ -22,7 +22,8 @@ Each of these is a fault that was put back and seen here:
 18. one that does not give up the sign-in that runs;
 19. a reason that stays when its sign has gone;
 20. another piece of the shell started here;
-21. a socket that any program can come to.
+21. a socket that any program can come to;
+22. an Escape on an empty field that leaves the choice where it is.
 
 What this cannot try, and an image's test has to: that the service takes the compositor of the
 sign-in screen for what it is, and that the session it starts comes to the front."""
@@ -245,6 +246,7 @@ def step(hc, renderer, target, work):
             say(ended(t, a.GONE, 1) and shows((0, "cannot")), f"`{step}` again and again: out of turn, and the try is given up: {t and t.ended}, {seen()}")
             keys(hc.ESCAPE)
             then((0, None))
+            keys(RIGHT, RIGHT)  # (It chose the first.)
 
         # Given up.
         for what, does in (("Escape", lambda: keys(hc.ESCAPE)), ("a sleep", lambda: event("sleep"))):
@@ -416,6 +418,14 @@ def program(hc, renderer, target, rt, say, right, everyone):
             d.says({"choose": other})
         time.sleep(0.3)
         say(d.answers()["chosen"] == tom and hc.ask(ctl, {"cmd": "lock_state"})["program"]["runs"], f"one who is not in the list is not chosen, and it goes on: {d.told()['chosen']}")
+
+        # Escape: first what is typed, and then the choice.
+        types("ab")
+        assert until(lambda t: t["typed"] == 2), "what is typed"
+        hc.press(ctl, hc.ESCAPE)
+        say(until(lambda t: t["typed"] == 0) and d.answers()["chosen"] == tom, f"Escape empties the field, and the choice stays: {of(d.told())}")
+        hc.press(ctl, hc.ESCAPE)
+        say(until(lambda t: t["chosen"] == mei), f"on an empty field it chooses whom the screen began with: {of(d.told())}")
 
         # The steps of a sign-in, and why it came to nothing.
         a.takes = a.starts = a.brings = 0.4
