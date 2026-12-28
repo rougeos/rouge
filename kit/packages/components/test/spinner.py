@@ -189,6 +189,10 @@ def back(a, folder):
           {"arcs": none, "faint ring": faint, "node": zero})
 
 
+# AT-SPI's numbers for two roles.
+PROGRESS_BAR, STATUS_BAR = "42", "54"
+
+
 def reader(a):
     """What AT-SPI says of the spinner while its total is not known, known, and not known again."""
     from atspi import Client
@@ -208,8 +212,8 @@ def reader(a):
         time.sleep(1.5)
         heard.append(said())
     busy, known, again = heard
-    check("spinner.reader", None not in heard and known[0] == "progress bar" and known[1] == 42
-          and busy[0] != "progress bar" and again == busy, {"busy": busy, "known": known, "again": again})
+    check("spinner.reader", None not in heard and known == (PROGRESS_BAR, 42)
+          and busy == (STATUS_BAR, None) and again == busy, {"busy": busy, "known": known, "again": again})
 
 
 def shares(a, folder):
