@@ -1,6 +1,6 @@
 //! What is installed, what an app of a source is, and what may be asked for.
 
-use crate::flatpak::{self, Build, Error, Installation, Installed, KeyFile, Kind, Offered, Piece, Remote};
+use crate::flatpak::{self, Act, Build, Error, Installation, Installed, KeyFile, Kind, Offered, Operation, Piece, Remote};
 use crate::failure::{is_offline, reason};
 use crate::names::{self, Listed, Names};
 use crate::{bus, changed, framework, reserved, rules, settings};
@@ -120,14 +120,28 @@ impl Apps {
     pub fn newer<'a>(&self, installation: &Installation, account: &'a [Installed]) -> Newer<'a> {
         let languages = languages(installation);
         let known = sources::of_image(&self.folders).into_iter().filter(|s| self.source(&s.name).is_ok());
-        let offers: Vec<(String, HashMap<Piece, String>)> =
-            known.filter_map(|s| Some((installation.offered(&s.name, false).ok()?.into_iter().map(|o| (o.piece, o.commit)).collect(), s.name))).map(|(all, name)| (name, all)).collect();
-        let has_newer = |i: &&Installed| offers.iter().any(|(name, all)| *name == i.source && has_more(i, all.get(&i.piece), languages.as_deref()) == Ok(true));
+        let offers: Vec<(Source, HashMap<Piece, String>)> =
+            known.filter_map(|s| Some((installation.offered(&s.name, false).ok()?.into_iter().map(|o| (o.piece, o.commit)).collect(), s))).map(|(all, s)| (s, all)).collect();
+        let has_newer = |i: &&Installed| offers.iter().any(|(s, all)| s.name == i.source && has_more(i, all.get(&i.piece), languages.as_deref()) == Ok(true));
+        let may_give = |i: &Installed| offers.iter().any(|(s, _)| s.name == i.source && s.may_give(&i.piece, apps_from(&s.name, account)));
+        let taken = self.taken_from_apps_only(account);
+        let (held, rest): (Vec<_>, Vec<_>) = account.iter().filter(has_newer).partition(|i| taken.contains(&&i.piece));
+        // Flatpak brings the newer build of such a part along with the runtime
+        // that declares it, where that one's source has it too, and the whole
+        // of an update would end there.
+        let would_bring = |i: &Installed| {
+            let uses = Uses::of(i).ok()?;
+            let has = |p: &Piece| offers.iter().any(|(s, all)| s.name == i.source && all.contains_key(p));
+            held.iter().find(|h| uses.takes(&h.piece, &h.source) && has(&h.piece))
+        };
         let mut newer = Newer { apps: BTreeMap::new(), shared: Vec::new() };
-        for i in account.iter().filter(has_newer) {
+        for i in rest.into_iter().filter(|i| may_give(i)) {
             match account.iter().find(|app| i.translates(app)).or(Some(i).filter(|i| i.piece.kind == Kind::App)) {
                 Some(app) => drop(newer.apps.insert(app.piece.id.clone(), app.source.clone())),
-                None => newer.shared.push(i),
+                None => match would_bring(i) {
+                    Some(part) => rouge_peer::log!("rouge-apps: {} is not updated: it would bring {}, from a source that gives apps only: remove that first", i.piece, part.piece),
+                    None => newer.shared.push(i),
+                },
             }
         }
         newer
@@ -224,11 +238,73 @@ impl Apps {
 
     /// Whether an app, or a part of one, may have this id from a source.
     pub fn may_come(&self, id: &str, source: &Source) -> Result<(), Reason> {
-        match reserved::is_kept(&self.reserved, id, source.our_url.is_some()) {
+        match reserved::is_kept(&self.reserved, id, source.is_ours) {
             Ok(false) => Ok(()),
             Ok(true) => Err(Reason::Reserved),
             Err(_) => Err(Reason::Failed),
         }
+    }
+
+    /// Whether a plan keeps to what a source may give that gives apps only: its
+    /// own apps and what belongs to them, and nothing that an app runs on or
+    /// that another source's apps would use. So what comes is asked about what
+    /// is here, and what is here about what comes. What uses such a part already,
+    /// which takes the `flatpak` command, is updated all the same until there is
+    /// a newer one of the part.
+    pub fn may_come_together(&self, plan: &[Operation], account: &[Installed]) -> Result<(), Reason> {
+        let sources = sources::of_image(&self.folders);
+        let coming: Vec<&Operation> = plan.iter().filter(|o| o.act != Act::Remove).collect();
+        let new: Vec<_> = coming.iter().map(|o| (&o.piece, &o.source)).filter(|(p, from)| is_part_of_apps_only(&sources, p, from)).collect();
+        let old: Vec<_> = account.iter().map(|i| (&i.piece, &i.source)).filter(|(p, from)| is_part_of_apps_only(&sources, p, from) && !new.iter().any(|(n, _)| n == p)).collect();
+        if new.is_empty() && old.is_empty() {
+            return Ok(());
+        }
+        let here = self.uses(account)?;
+        let mut come = Vec::new();
+        for o in &coming {
+            let uses = o.metadata.as_ref().and_then(|m| Uses::read(&o.piece, &o.source, m).ok()).ok_or_else(|| {
+                rouge_peer::log!("rouge-apps: what {} says of itself cannot be read", o.piece);
+                Reason::Failed
+            })?;
+            come.push(uses);
+        }
+        let is_own = |p: &Piece, from: &str| {
+            let own = coming.iter().filter(|o| o.piece.kind == Kind::App && o.source == from).map(|o| o.piece.id.as_str()).chain(apps_from(from, account));
+            sources.iter().find(|s| s.name == from).is_some_and(|s| s.may_give(p, own))
+        };
+        let by = |all: &'_ [Uses], p: &Piece, from: &str| -> Vec<Piece> { all.iter().filter(|u| u.takes(p, from)).map(|u| u.piece.clone()).collect() };
+        let is_wrong = |p: &Piece, from: &str| !is_own(p, from) || !by(&here, p, from).is_empty() || !by(&come, p, from).is_empty();
+        let is_taken_anew = |p: &Piece, from: &str| {
+            let before = by(&here, p, from);
+            by(&come, p, from).iter().any(|u| !before.contains(u))
+        };
+        let wrong = new.iter().find(|(p, from)| is_wrong(p, from)).or_else(|| old.iter().find(|(p, from)| is_taken_anew(p, from)));
+        let Some((piece, _)) = wrong else { return Ok(()) };
+        let first = if account.iter().any(|i| i.piece == **piece) { ": remove it first" } else { "" };
+        rouge_peer::log!("rouge-apps: {piece} is from a source that gives apps only. It is no part of one of its apps, or an app would run on it, or something from another source would use it{first}");
+        Err(Reason::Failed)
+    }
+
+    /// Of what is here, the parts from a source that gives apps only which
+    /// something uses that it may not give them to. All of them while that
+    /// cannot be told.
+    fn taken_from_apps_only<'a>(&self, account: &'a [Installed]) -> Vec<&'a Piece> {
+        let sources = sources::of_image(&self.folders);
+        let mut parts: Vec<_> = account.iter().filter(|i| is_part_of_apps_only(&sources, &i.piece, &i.source)).collect();
+        if !parts.is_empty() {
+            if let Ok(here) = self.uses(account) {
+                parts.retain(|i| here.iter().any(|u| u.takes(&i.piece, &i.source)));
+            }
+        }
+        parts.into_iter().map(|i| &i.piece).collect()
+    }
+
+    /// What everything here uses, the image's too. One that does not say it in
+    /// a form that can be read is passed over: it cannot run either.
+    fn uses(&self, account: &[Installed]) -> Result<Vec<Uses>, Reason> {
+        let image = self.in_image().map_err(|_| Reason::Failed)?;
+        let of = |i: &Installed| Uses::of(i).inspect_err(|e| rouge_peer::log!("rouge-apps: what {} says of itself cannot be read: {}", i.piece, plain(e))).ok();
+        Ok(account.iter().chain(&image).filter_map(of).collect())
     }
 
     /// The build with this commit of an app's branch, wherever its folder is:
@@ -396,7 +472,7 @@ impl Apps {
             .map(|(s, seen)| SourceState {
                 name: s.name.clone(),
                 title: s.title.clone(),
-                ours: s.our_url.is_some(),
+                ours: s.is_ours,
                 is_on: on(&s.name).is_some(),
                 branch: remotes.iter().find(|r| r.name == s.name).and_then(|r| r.default_branch.clone()).ok_or("not-given"),
                 catalogue: remotes.iter().find(|r| r.name == s.name).and_then(|r| catalogue(r, seen.catalogue)).ok_or("never-fetched"),
@@ -453,7 +529,7 @@ impl Apps {
         let mut brings = Vec::new();
         let mut has_runtime = runtime.as_ref().is_some_and(is_here);
         if let (Some(runtime), false) = (&runtime, has_runtime) {
-            has_runtime = bring(&installation, &source.name, &offered, runtime, true, &is_here, &mut brings)?
+            has_runtime = !source.is_apps_only && bring(&installation, &source.name, &offered, runtime, true, &is_here, &mut brings)?
                 || self.in_another(&installation, &source.name, runtime, &|_| {}, &mut |name, all| bring(&installation, name, all, runtime, true, &is_here, &mut brings))?.is_some();
         }
         bring(&installation, &source.name, &offered, &app.piece, false, &is_here, &mut brings)?;
@@ -463,7 +539,7 @@ impl Apps {
             (Some(true), _) => Ok(Can::AlreadyInstalled),
             (Some(false), _) => Ok(Can::OtherSource),
             (None, Err(why)) => Err(*why),
-            (None, Ok(_)) => reserved::is_kept(&self.reserved, id, source.our_url.is_some()).map(|is_kept| match (is_kept, has_runtime) {
+            (None, Ok(_)) => reserved::is_kept(&self.reserved, id, source.is_ours).map(|is_kept| match (is_kept, has_runtime) {
                 (true, _) => Can::Reserved,
                 (false, false) => Can::NoRuntime,
                 (false, true) => Can::Yes,
@@ -486,9 +562,10 @@ impl Apps {
     }
 
     /// Looks for a runtime in the sources other than the app's own: the one
-    /// where `has_it` finds it. `on_ask` hears of each before it is asked. One
-    /// that fails has nothing to do with the app as long as another has the
-    /// runtime; when none has, its failure is the answer.
+    /// where `has_it` finds it. One that gives apps only is not asked. `on_ask`
+    /// hears of each before it is asked. One that fails has nothing to do with
+    /// the app as long as another has the runtime; when none has, its failure is
+    /// the answer.
     pub fn in_another(
         &self,
         installation: &Installation,
@@ -504,7 +581,7 @@ impl Apps {
         // that has nothing (flatpak_dir_get_remote_state_optional).
         let had_it = |name: &str| installation.offered(name, false).is_ok_and(|all| all.iter().any(|o| o.piece == *runtime));
         let mut others = sources::of_image(&self.folders);
-        others.retain(|o| o.name != own && self.source(&o.name).is_ok());
+        others.retain(|o| o.name != own && !o.is_apps_only && self.source(&o.name).is_ok());
         others.sort_by_cached_key(|o| !had_it(&o.name));
         let mut failure = None;
         for other in others {
@@ -561,7 +638,7 @@ impl Apps {
         let (account, image) = (self.in_account()?, self.in_image());
         let (app, _) = Self::installed(id, &account, &image)?;
         let is_confirmed = sources::is_confirmed(&self.folders, &app.source, id);
-        let by_name = || is_confirmed.then(|| Source { name: app.source.clone(), title: app.source.clone(), our_url: None });
+        let by_name = || is_confirmed.then(|| Source { name: app.source.clone(), title: app.source.clone(), is_ours: false, is_confirmed: false, is_apps_only: false, kept: None });
         let source = sources::of_image(&self.folders).into_iter().find(|s| s.name == app.source).or_else(by_name);
         // The account's setting of it is still the image's. One that is off
         // says as much of what came from it before.
@@ -569,13 +646,16 @@ impl Apps {
             sources::check(s, &self.account).inspect_err(|why| rouge_peer::log!("rouge-apps: who {id} is from is not known: {}: {why}", s.name)).is_ok()
         });
         let (listed, maker, publisher) = match checked {
-            Some(s) if s.our_url.is_some() => (None, Maker::Ours, None),
+            Some(s) if s.is_ours => (None, Maker::Ours, None),
             Some(s) => {
                 let remotes = self.open()?.remotes().map_err(|e| failed("the account's sources", &e))?;
                 let catalogue = remotes.iter().find(|r| r.name == s.name).and_then(|r| self.own_catalogue(s, r));
                 let listed = catalogue.map_or(Listed::none("no-catalogue"), |folder| names::ask(&self.helper, &folder, id));
                 let (name, maker, publisher) = listed.maker(&app.piece.to_string());
-                (name, if is_confirmed { Maker::Confirmed } else { maker }, publisher)
+                // By the image alone: what the source's list says of a website
+                // may be the app's own word, and confirms nothing here.
+                let is_confirmed = is_confirmed || s.is_confirmed;
+                (name, if is_confirmed { Maker::Confirmed } else { maker }, publisher.filter(|_| !is_confirmed))
             }
             None => (None, Maker::NotConfirmed, None),
         };
@@ -682,6 +762,44 @@ pub fn has_more(i: &Installed, offered: Option<&String>, languages: Option<&[Str
         (_, None) if i.is_translation() => Err("not-known"),
         (_, None) => Ok(false),
     }
+}
+
+/// What something uses that others can give: the runtime that an app names, and
+/// the names of all extensions that it declares.
+struct Uses {
+    piece: Piece,
+    source: String,
+    runtime: Option<Piece>,
+    extensions: Vec<String>,
+}
+
+impl Uses {
+    fn read(piece: &Piece, source: &str, metadata: &KeyFile) -> Result<Uses, Error> {
+        let runtime = metadata.value("Application", "runtime").ok().and_then(|r| Piece::runtime(&r));
+        Ok(Uses { piece: piece.clone(), source: source.into(), runtime, extensions: framework::extensions(metadata)? })
+    }
+
+    fn of(i: &Installed) -> Result<Uses, Error> {
+        Uses::read(&i.piece, &i.source, &KeyFile::read(&i.metadata()?)?)
+    }
+
+    /// Whether a source that gives apps only may not give it this: the runtime
+    /// that it runs on, wherever the app is from, or, for something from another
+    /// source, an extension of a name that it declares, or below one.
+    fn takes(&self, piece: &Piece, from: &str) -> bool {
+        let is_extension = |name: &String| piece.id.strip_prefix(name.as_str()).is_some_and(|rest| rest.is_empty() || rest.starts_with('.'));
+        self.runtime.as_ref() == Some(piece) || self.source != from && self.extensions.iter().any(is_extension)
+    }
+}
+
+/// Whether this is no app, and from a source that gives apps only.
+fn is_part_of_apps_only(sources: &[Source], piece: &Piece, from: &str) -> bool {
+    piece.kind == Kind::Runtime && sources.iter().any(|s| s.name == from && s.is_apps_only)
+}
+
+/// The ids of the installed apps that came from a source.
+fn apps_from<'a>(source: &'a str, account: &'a [Installed]) -> impl Iterator<Item = &'a str> {
+    account.iter().filter(move |i| i.piece.kind == Kind::App && i.source == source).map(|i| i.piece.id.as_str())
 }
 
 /// What is installed of the extensions that an app declares.

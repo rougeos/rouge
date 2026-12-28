@@ -58,6 +58,8 @@ pub enum Call {
     Watch { more: bool },
     Settings,
     SetUpdates { on: bool },
+    Text(Marked),
+    Art { size: u32, of: Pictures },
     /// The service's own, for `UpdateAll`: no caller can send it.
     Newer,
     /// The service's own: the ids of all that is installed.
@@ -69,6 +71,41 @@ pub enum Call {
 impl Call {
     pub fn asks_a_source(&self) -> bool {
         matches!(self, Call::Look { .. } | Call::Refresh { .. } | Call::Newer)
+    }
+}
+
+/// The catalogue of a source, by the marks that `List` gave.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Marked {
+    pub source: String,
+    pub source_mark: String,
+    pub catalogue_mark: String,
+}
+
+/// The build of an installed app, as `List` gave it.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct InstalledIcon {
+    pub id: String,
+    pub place: Place,
+    pub commit: String,
+}
+
+/// Which pictures are asked for.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub enum Pictures {
+    /// Of a catalogue, each by its file's name.
+    Catalogue(Marked, Vec<String>),
+    Installed(Vec<InstalledIcon>),
+}
+
+impl Pictures {
+    pub fn count(&self) -> usize {
+        match self {
+            Pictures::Catalogue(_, names) => names.len(),
+            Pictures::Installed(all) => all.len(),
+        }
     }
 }
 
@@ -152,6 +189,31 @@ struct Switch {
     on: bool,
 }
 
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct CatalogueIcons {
+    source: String,
+    source_mark: String,
+    catalogue_mark: String,
+    names: Vec<String>,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct OneSize<'a> {
+    size: u32,
+    #[serde(borrow)]
+    catalogue: Option<&'a RawValue>,
+    #[serde(borrow)]
+    installed: Option<Vec<&'a RawValue>>,
+}
+
+/// The sides of the pictures of a catalogue.
+const SIZES: [u32; 2] = [64, 128];
+/// How many pictures one call may ask for.
+const NAMES_MAX: usize = 24;
+const INSTALLED_MAX: usize = 16;
+
 /// serde's derived readers also take a struct written as an array.
 fn object<'a, T: Deserialize<'a>>(json: &'a str) -> Result<T, BadCall> {
     if !json.trim_start().starts_with('{') {
@@ -226,8 +288,33 @@ fn call(method: &str, frame: &Frame) -> Result<Call, BadCall> {
         "Watch" => object::<Nothing>(parameters).map(|_| Call::Watch { more: frame.more == Some(true) }),
         "Settings" => object::<Nothing>(parameters).map(|_| Call::Settings),
         "SetUpdates" => object::<Switch>(parameters).map(|p| Call::SetUpdates { on: p.on }),
+        // Both answer in parts, and what cannot take those cannot be answered.
+        "Text" | "Art" if frame.more != Some(true) => Err(BadCall::Malformed),
+        "Text" => object::<Marked>(parameters).and_then(|of| Ok(Call::Text(Marked { source: source(of.source)?, ..of }))),
+        "Art" => object::<OneSize>(parameters).and_then(|p| Ok(Call::Art { size: p.size, of: pictures(p)? })),
         _ => Err(BadCall::NoSuchMethod),
     }
+}
+
+/// A name in a catalogue is a stranger's, and may be anything: one that no file can
+/// have is a picture that is not there.
+fn pictures(asked: OneSize) -> Result<Pictures, BadCall> {
+    if !SIZES.contains(&asked.size) {
+        return Err(BadCall::Malformed);
+    }
+    let of = match (asked.catalogue, asked.installed) {
+        (Some(of), None) => {
+            let CatalogueIcons { source, source_mark, catalogue_mark, names } = object(of.get())?;
+            Pictures::Catalogue(Marked { source, source_mark, catalogue_mark }, names)
+        }
+        (None, Some(all)) => Pictures::Installed(all.iter().map(|i| object(i.get())).collect::<Result<_, _>>()?),
+        _ => return Err(BadCall::Malformed),
+    };
+    let is_right = match &of {
+        Pictures::Catalogue(of, names) => is_source_name(&of.source) && (1..=NAMES_MAX).contains(&names.len()),
+        Pictures::Installed(all) => (1..=INSTALLED_MAX).contains(&all.len()) && all.iter().all(|i| is_app_id(&i.id) && is_commit(&i.commit)),
+    };
+    if is_right { Ok(of) } else { Err(BadCall::Malformed) }
 }
 
 /// The set of an app's installations, as `List` gave them. An empty one is
@@ -251,7 +338,7 @@ macro_rules! or_missing {
     };
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum Place {
     Account,
@@ -743,6 +830,37 @@ struct Answer<'a, T> {
     continues: bool,
 }
 
+/// How an answer in parts ends.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "lowercase")]
+pub enum End {
+    Done,
+    Changed,
+}
+
+/// One of the answers of `Text` or `Art`.
+#[derive(Debug, Serialize)]
+#[serde(untagged)]
+pub enum Part {
+    Text { size: u64, bytes: String },
+    Picture { picture: Picture },
+    End { end: End },
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "lowercase")]
+pub enum PictureKind {
+    Png,
+    Svg,
+}
+
+#[derive(Debug, Serialize)]
+#[serde(untagged)]
+pub enum Picture {
+    There { item: usize, kind: PictureKind, bytes: String },
+    Missing { item: usize, bytes_missing: &'static str },
+}
+
 /// An answer's bytes; `Failed` for one over the bound.
 pub fn answer<T: Serialize>(parameters: &T, continues: bool) -> Result<Vec<u8>, Reason> {
     match serde_json::to_vec(&Answer { parameters, continues }) {
@@ -848,6 +966,90 @@ mod tests {
         ] {
             assert_eq!(call(method, &bad), Err(BadCall::Malformed), "{method} {bad}");
         }
+    }
+
+    #[test]
+    fn pictures_are_asked_for_in_one_way() {
+        let asks = |parameters: &str| p(&format!(r#"{{"method":"com.rougeos.Apps.Art","parameters":{parameters},"more":true}}"#));
+        let commit = "0f".repeat(32);
+        let names = |n: usize| format!(r#"{{"source":"s","source_mark":"a","catalogue_mark":"b","names":[{}]}}"#, vec![r#""../x""#; n].join(","));
+        let icon = |id: &str, place: &str, commit: &str| format!(r#"{{"id":"{id}","place":"{place}","commit":"{commit}"}}"#);
+        let icons = |n: usize| vec![icon("a.b.C", "image", &commit); n].join(",");
+        let of = Marked { source: "s".into(), source_mark: "a".into(), catalogue_mark: "b".into() };
+        // No name is refused here: a stranger wrote it.
+        assert_eq!(asks(&format!(r#"{{"size":64,"catalogue":{}}}"#, names(24))), Ok(Call::Art { size: 64, of: Pictures::Catalogue(of, vec!["../x".into(); 24]) }));
+        let one = InstalledIcon { id: "a.b.C".into(), place: Place::Image, commit: commit.clone() };
+        assert_eq!(asks(&format!(r#"{{"size":128,"installed":[{}]}}"#, icons(16))), Ok(Call::Art { size: 128, of: Pictures::Installed(vec![one; 16]) }));
+        for bad in [
+            r#"{"size":64}"#.into(),
+            format!(r#"{{"catalogue":{}}}"#, names(1)),
+            format!(r#"{{"size":48,"catalogue":{}}}"#, names(1)),
+            format!(r#"{{"size":"64","catalogue":{}}}"#, names(1)),
+            format!(r#"{{"size":64,"catalogue":{},"installed":[{}]}}"#, names(1), icons(1)),
+            format!(r#"{{"size":64,"catalogue":{}}}"#, names(0)),
+            format!(r#"{{"size":64,"catalogue":{}}}"#, names(25)),
+            format!(r#"{{"size":64,"catalogue":{}}}"#, names(1).replace(r#""s""#, r#""../s""#)),
+            r#"{"size":64,"catalogue":["s","a","b",["x.png"]]}"#.into(),
+            r#"{"size":64,"catalogue":{"source":"s","names":["x.png"]}}"#.into(),
+            r#"{"size":64,"installed":[]}"#.into(),
+            format!(r#"{{"size":64,"installed":[{}]}}"#, icons(17)),
+            format!(r#"{{"size":64,"installed":[{}]}}"#, icon("../C", "image", &commit)),
+            format!(r#"{{"size":64,"installed":[{}]}}"#, icon("a.b.C", "elsewhere", &commit)),
+            format!(r#"{{"size":64,"installed":[{}]}}"#, icon("a.b.C", "account", "../..")),
+        ] {
+            assert_eq!(asks(&bad), Err(BadCall::Malformed), "{bad}");
+        }
+    }
+
+    // What the readers of this interface test themselves with: each request is one
+    // here, and each answer is written as here.
+    #[test]
+    fn the_examples_are_exchanges_of_this_code() {
+        let mut names = BTreeSet::new();
+        for line in include_str!("../examples.jsonl").lines() {
+            let example: serde_json::Value = serde_json::from_str(line).unwrap();
+            let name = example["name"].as_str().unwrap();
+            assert!(names.insert(name.to_string()), "{name}: twice");
+            let answers = example["answers"].as_array().unwrap();
+            let error = |a: &serde_json::Value| a["error"].as_str().map(|e| e.strip_prefix("com.rougeos.Apps.").unwrap().to_string());
+            let first = answers.first().and_then(error);
+
+            let request = example["request"].to_string();
+            assert!(request.len() <= CALL_MAX, "{name}");
+            match p(&request) {
+                Err(BadCall::Malformed) => assert_eq!(first.as_deref(), Some("BadRequest"), "{name}"),
+                Err(other) => panic!("{name}: {other:?}"),
+                Ok(call) => {
+                    let is_read_only = matches!(call, Call::Text(_) | Call::Art { .. });
+                    assert_eq!((is_read_only, first.as_deref() == Some("NotAllowed"), first.as_deref() == Some("BadRequest")), (is_read_only, !is_read_only, false), "{name}");
+                }
+            }
+
+            let ends = answers.last().is_some_and(|last| last.get("continues").is_none());
+            assert_eq!(ends, example.get("closed_by").is_none(), "{name}");
+            for given in answers {
+                let text = |v: &serde_json::Value| v.as_str().unwrap().to_string();
+                let is = |v: &serde_json::Value| v.get("continues").is_some();
+                let (parameters, picture) = (&given["parameters"], &given["parameters"]["picture"]);
+                let ours = if let Some(reason) = error(given) {
+                    super::error(INTERFACE, *Reason::ALL.iter().find(|r| format!("{r:?}") == reason).unwrap())
+                } else if let Some(end) = parameters.get("end") {
+                    let end = if end == "done" { End::Done } else { End::Changed };
+                    answer(&Part::End { end }, is(given)).unwrap()
+                } else if picture.is_object() {
+                    let item = picture["item"].as_u64().unwrap() as usize;
+                    let picture = match picture.get("kind") {
+                        Some(kind) => Picture::There { item, kind: if kind == "png" { PictureKind::Png } else { PictureKind::Svg }, bytes: text(&picture["bytes"]) },
+                        None => Picture::Missing { item, bytes_missing: "unavailable" },
+                    };
+                    answer(&Part::Picture { picture }, is(given)).unwrap()
+                } else {
+                    answer(&Part::Text { size: parameters["size"].as_u64().unwrap(), bytes: text(&parameters["bytes"]) }, is(given)).unwrap()
+                };
+                assert_eq!(serde_json::from_slice::<serde_json::Value>(&ours).unwrap(), *given, "{name}");
+            }
+        }
+        assert!(names.len() > 20, "{names:?}");
     }
 
     #[test]
@@ -1192,7 +1394,15 @@ mod tests {
             code.insert(method.into(), seen(&[json(&Started { job: "1".into() })]));
         }
         code.insert("Cancel>".into(), seen(&[json(&Empty {})]));
-        let calls: [(&str, &[&str]); 13] = [
+        for (asked, fields) in [("CatalogueIcons", &["source", "source_mark", "catalogue_mark", "names"][..]), ("InstalledIcon", &["id", "place", "commit"])] {
+            code.insert(asked.into(), fields.iter().map(|f| (f.to_string(), false)).collect());
+        }
+        let pictures = || [Picture::There { item: 0, kind: PictureKind::Png, bytes: "eA==".into() }, Picture::Missing { item: 1, bytes_missing: "unavailable" }];
+        code.insert("Picture".into(), seen(&pictures().map(|p| json(&p))));
+        let end = || json(&Part::End { end: End::Done });
+        code.insert("Text>".into(), seen(&[json(&Part::Text { size: 1, bytes: "eA==".into() }), end()]));
+        code.insert("Art>".into(), seen(&[end()].into_iter().chain(pictures().map(|picture| json(&Part::Picture { picture }))).collect::<Vec<_>>()));
+        let calls: [(&str, &[&str]); 15] = [
             ("List", &[]),
             ("Look", &["id", "source"]),
             ("Access", &["id"]),
@@ -1206,6 +1416,8 @@ mod tests {
             ("Watch", &[]),
             ("Settings", &[]),
             ("SetUpdates", &["on"]),
+            ("Text", &["source", "source_mark", "catalogue_mark"]),
+            ("Art", &["size", "catalogue?", "installed?"]),
         ];
         for (call, parameters) in calls {
             code.insert(format!("{call}<"), parameters.iter().map(|p| (p.trim_end_matches('?').to_string(), p.ends_with('?'))).collect());
@@ -1213,7 +1425,8 @@ mod tests {
         assert_eq!(code, file);
 
         // Each call of the file is taken with exactly its parameters.
-        for (call, parameters) in file.iter().filter_map(|(n, f)| Some((n.strip_suffix('<')?, f))) {
+        // Art takes one of two: a test of its own.
+        for (call, parameters) in file.iter().filter_map(|(n, f)| Some((n.strip_suffix('<')?, f))).filter(|(call, _)| *call != "Art") {
             let with = |leave: Option<&str>| {
                 let value = |k: &str| match k {
                     "commit" => format!(r#""{}""#, "0f".repeat(32)),
@@ -1223,7 +1436,7 @@ mod tests {
                     _ => r#""org.example.App""#.to_string(),
                 };
                 let given: Vec<String> = parameters.keys().filter(|k| Some(k.as_str()) != leave).map(|k| format!(r#""{k}":{}"#, value(k))).collect();
-                p(&format!(r#"{{"method":"{INTERFACE}.{call}","parameters":{{{}}}}}"#, given.join(",")))
+                p(&format!(r#"{{"method":"{INTERFACE}.{call}","parameters":{{{}}},"more":true}}"#, given.join(",")))
             };
             let name = match with(None).unwrap_or_else(|e| panic!("{call}: {e:?}")) {
                 Call::List => "List",
@@ -1239,6 +1452,8 @@ mod tests {
                 Call::Watch { .. } => "Watch",
                 Call::Settings => "Settings",
                 Call::SetUpdates { .. } => "SetUpdates",
+                Call::Text(_) => "Text",
+                Call::Art { .. } => "Art",
                 Call::Change(Ask::Shared) | Call::Newer | Call::Installed | Call::Speak { .. } => "not a caller's",
             };
             assert_eq!(name, call);

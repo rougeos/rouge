@@ -211,8 +211,6 @@ export const Files = entry("Kinds of file", () => (
   </Preview>
 ), { group: "Components/Drawn Icons", size: "content" });
 
-// The grids are declared as moving, as on the grid's own pages (IconGrid.canvas.tsx): a grid is empty
-// for one frame, until it knows its width (T2395).
 export const Controls = entry("Rows and tiles", () => (
   <Preview>
     <Appearances>
@@ -220,7 +218,7 @@ export const Controls = entry("Rows and tiles", () => (
       <ControlsSheet appearance="dark" />
     </Appearances>
   </Preview>
-), { group: "Components/Drawn Icons", size: "content", moving: ["drawn-grid-light", "drawn-grid-dark"] });
+), { group: "Components/Drawn Icons", size: "content" });
 
 export const StandingBack = entry("Rows that stand back", () => (
   <Preview>

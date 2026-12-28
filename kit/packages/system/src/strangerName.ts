@@ -16,6 +16,10 @@ export class StrangerName {
   }
 }
 
+/** `text` on one line, without the characters that turn the direction of writing. */
+export const cleaned = (text: string): string =>
+  text.replace(/[\p{Cc}\u2028\u2029]+/gu, " ").replace(/[\u061C\u200E\u200F\u202A-\u202E\u2066-\u2069]/g, "");
+
 export const isolated = (text: string): string => `\u2068${text.replace(/[\u202A-\u202E\u2066-\u2069]/g, "")}\u2069`;
 
 export const numbered = (name: Text, number: number): Text =>
