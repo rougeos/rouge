@@ -164,8 +164,6 @@ export function licensesOf(inputs) {
   return out;
 }
 
-// The last group is ours: Flatpak carries it and gives it no meaning. The base system's apps service
-// reads it before a download, against the framework that will be there (docs/interface-number.md).
 /** The extensions an app names, each with where it is mounted: the framework, and the web engine
  *  for an app with a web view. */
 function extensions(app, framework) {
@@ -182,6 +180,8 @@ ${libraries ? `add-ld-path=${libraries}\n` : ""}no-autodownload=false
 autodelete=false
 `;
 
+// The last group is ours: Flatpak carries it and gives it no meaning. The base system's apps service
+// reads it before a download, against the framework that will be there (docs/interface-number.md).
 const metadata = (app, framework, arch, needs) => `[Application]
 name=${app.id}
 runtime=org.freedesktop.Platform/${arch}/${framework.platform}
