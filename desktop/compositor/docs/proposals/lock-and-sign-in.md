@@ -492,6 +492,7 @@ restart.
 | A damaged folder, or an image that is not this account's | "This account cannot be opened", with the short code for whoever helps. No try is counted. The words are the service's reasons, never the raw error |
 | A new password asked for | Nobody asks for one today. "I forgot my password" with the recovery key is the owner's question already (spec 26 section 15, question 3) and stays there |
 | The recovery key | In the same field. Its dots are longer; nothing else differs |
+| The account that is shown is removed | The next one of the list is shown with an empty field, or else the one before. What was typed goes, and a sign-in that runs is given up. Nobody left: as with no account at all (T2472) |
 | No account at all | The first setup, not this screen (T497) |
 
 **Before a sign-in nothing of a person's folder can be read,** since it is encrypted. So the greeter shows the gold and
