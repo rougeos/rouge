@@ -969,6 +969,7 @@ The service has a socket for each kind of caller, and none does another's work.
 - **An admitted connection is told so**, once and before anything is read: the line `{"answer":"ready"}`, when its place is taken and the locked memory for a password is there, so that a password can be asked. A connect succeeds while the caller is still in the queue, so a caller asks only once it has this line. A refused one is closed without a word.
 - **The compositor connects when the session starts and keeps the connection, so it knows before it locks that the check exists.**
 - **The request** is one line, `{"op":"check","length":N}`, then the N bytes of the password, 1 to 1024. The next request goes on the same connection.
+- **A change between two people** has its words on the same connection, where the image switches them on: the next heading.
 - **The answers** are one line each: `right`; `wrong`, with the seconds until the next try; `early`, with the seconds left; `busy`; `unavailable`, with a reason: `memory`, `image`, `repair`, `account`, `error` or `request`. The waits are below.
 - **It changes nothing but the count of wrong tries** (below). The full check of section 18.1 on the image opened to be read. No recovery of an unfinished change, no record rewritten, nothing mapped or mounted.
 - **Turns:** it takes the account's lock and then its turn, as a sign-in does, for 10 s at most together. So a sign-out that comes meanwhile moves it to the front and waits for no more than it: a request with a password that gets the lock while a sign-out or a wipe of the account waits gives it back until that is over (T1482). A check whose caller has gone is given up where it still waits. The threads that serve these connections have a fixed bound.
@@ -989,6 +990,63 @@ The service has a socket for each kind of caller, and none does another's work.
 - **One check at a time for an account,** a key's as a password's; one account's check never holds up another's. A second one waits, and after 10 s is answered `busy`.
 - **A count that cannot be written** stands in memory until the service ends, with one line in the journal. **One that cannot be read,** or that tells of a moment of this boot still to come, counts as the last step, from then, and is written anew. A read that fails for want of something that passes (open files, memory) answers `busy` and changes nothing.
 - **No administrator request clears a count.** The recovery key does, at either screen.
+
+#### A change between two people
+
+**Agreed between the base system and the desktop (T1939), and built for two people who are both signed in (task T1940, `os/accounts/src/between.rs`; the desktop's half is T2315).** No image switches it on yet. The reasons, and what a compositor does by itself at each word, are in the desktop's page, `desktop/compositor/docs/proposals/between-people-line.md`.
+
+Mei is in front and her screen is locked. She picks Tom, who is signed in behind. The account service alone changes who is in front, one change at a time. It brings Tom's locked screen forward, and his own password opens it.
+
+- **The switch** is `ROUGE_BETWEEN_PEOPLE=on` in the service's unit. Without it nothing below is said or taken, and a connection for the lock's check is to the byte what it is without this. With it, the first line is `{"answer":"ready","people":1,"others":true}`: the version of these words that the service knows, and that it makes changes.
+- **Before an image switches it on** there have to be the change to the greeter (`others` makes the locked screen show a sign for it), `open` at the sign-in of one who is signed in already (else they give their password twice), and the end of the permission file on both sides.
+- **Not made yet:** the greeter as one of the two, a person who is not signed in, `open`, a change that ends for a sleep, and a sign-out in between. Their words are agreed, and marked below.
+
+| The service says | When |
+| --- | --- |
+| `{"step":"changing","change":41}` | The `change` is taken, and this is its number |
+| `{"answer":"done","change":41}` | The other's first frame was shown |
+| `{"answer":"back","change":41,"reason":"silent"}` | Given up after `changing`. The one who asked is in front, still or again, but where a third session has come forward meanwhile: that one is left there. `silent`: the other did not answer in time. `error`: anything else. Not made yet: `start`, `sleep` |
+| `{"answer":"busy"}` | Another change or a sign-in is under way |
+| `{"answer":"unavailable","reason":"error"}` | Not begun. `closing`: that person is being signed out. `account`: the name can be nobody's, or is one's own. `error`: not in front, or not signed in. Not made yet: `memory`, `sleep` |
+| `{"say":"get_ready","change":41,"picked":true}` | To the one behind, before it is brought forward: it draws its locked screen anew. `picked`: keys count after the first frame |
+| `{"say":"lock","change":41}` | To the other, when a change is given up, before the one who asked hears `back`. What the change gave it is gone. Said once |
+| `{"say":"open","change":41}` | Not made yet. After a sign-in at the greeter: it opens as it comes to the front |
+
+| The compositor says | What the service does |
+| --- | --- |
+| `{"op":"people","version":1,"shown":true}` | The first thing on a connection, and once. Only then are its other words taken. `shown`: it is in front, with a frame on the screen |
+| `{"op":"change","user":"tom"}` | Taken only from the session in front, by the sign-in name. Any other hears `unavailable`, `error`, after 1 s; a name that is `account`, or none, is refused at once. If the connection ends before the switch, nobody is brought forward; after it the change goes on |
+| `{"op":"drawn","change":41}` | To `get_ready`. The login service is asked for the switch |
+| `{"op":"setting_up","change":41}` | In front, it sets up its screens. Again after each |
+| `{"op":"shown","change":41}` | Its first frame is on the screen: `done`. With nobody or a third session in front it comes to `back`, `error` |
+| `{"op":"locked","change":41}` | To `lock`: nothing of the desktop is on a lit screen |
+| `{"op":"no","change":41}` | The word does not fit its state: the change is given up |
+| `{"op":"will_open","change":41}` | Not made yet. To `open`: taken |
+
+- **The numbers** are the service's, each higher than the last, also after a restart of its own. An answer to a change counts from the session that is brought forward, under its number; any other is passed over. `locked` counts from the one that was told `lock`, with that lock's number, whatever runs.
+- **A compositor asks once and waits for the answer.** What a second `change` meanwhile gets, and when, is not promised.
+- **Each line to a compositor** is written whole, also during a check, and is given up with its connection after 1 s. A line from one has at most 256 bytes, its end included; a longer one, or one that is not known, is answered `unavailable`, `request`, and the connection ends. A new line needs a higher version.
+- **`locked` is not waited for** when a change is given up. A session is locked as it leaves the front, and with its connection goes all that a word has given it, so a connection that ends at the `lock` stops nothing. No lost connection locks a desktop that is open, or a restart of the service would lock everybody.
+- **Who has crashed meanwhile** is brought back with their new session. Where the one who asked has no session any more, the sign-in screen comes.
+
+| From, to | Limit |
+| --- | --- |
+| `change`, to the switch | 12 s. A compositor waits 15 s in front, so the service's end comes first |
+| `get_ready`, to `drawn` | 2 s |
+| The switch, to the first word | 3 s |
+| Each `setting_up`, to the next word | 10 s |
+| The switch, to `shown`, all together | 60 s |
+| The end of the other's session after the switch, to its being seen | 0.1 s |
+| Given up after the switch was asked for, to `back` | 2 s for a switch that is still on its way, and 2 s more for the one back |
+| The same, with no session of the one who asked | and 10 s for the sign-in screen |
+
+A word that waits lifts none of these.
+
+**Known limits:**
+
+- Until the screen rules ask the service (T1940, piece 4d): where the other is signed out in the seconds after the switch, the sign-in screen comes in place of the locked screen of the one who asked. Nothing is lost: their desktop stays open and locked behind it, and comes back when they pick themselves there and give their password. Where the other's session only ends or crashes, the one who asked is brought back at once.
+- A sign-in screen that is brought forward in the first moments after a sign-in is closed together with the one that was signed in at, and has to be brought again.
+- Where this service ends in the seconds after a switch and the other's desktop hangs before its first frame, the screen stays black: nobody brings back the one who asked. That takes two faults at once.
 
 ## 19. The reviews of 2026-12-15
 
