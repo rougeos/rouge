@@ -14,6 +14,7 @@ FAULTS = {
     "r7": ([(TY, "Waiting::Button(..) | Waiting::Pointer(..)", "Waiting::Button(..)")], "a move behind one that still waits"),
     "r8": ([("src/lock.rs", "            self.typing_settles();\n", "")], "as the screen locks, what was typed"),
     "r9": ([("src/lock.rs", " && !self.typing.is_going_on", "")], "before the key that locks and three behind it"),
+    "r12": ([("src/lock.rs", " && self.lock.stage.after(event).is_shut()", "")], "a word begun while the lock still goes away"),
     "r10": ([(TY, "if !answer.is_sound() {", "if false && !answer.is_sound() {")], "the key goes on (mark)"),
     "r11": ([(TY, "text.len() + char::MAX.len_utf8() <= TEXT_MAX", "text.len() <= TEXT_MAX")], "the key goes on (long)"),
 }
