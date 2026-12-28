@@ -37,7 +37,7 @@ const Run = tiwi.text`
   ring-focus-ring
 
   ${{
-    disabled: `text-tertiary`,
+    disabled: `text-disabled`,
   }}
 `;
 

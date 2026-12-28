@@ -12,6 +12,10 @@
 # number, or, for the name of what woke the computer, cleaned to a fixed set
 # of characters.
 #
+# It also keeps why the computer went to sleep where the idle guard ordered it
+# (rouge-idle-guard, D430): `idle`, nobody was at it, and `nobody`, nobody had
+# been there since the wake before. Empty where a person or the lid did it.
+#
 # The files are in the machine area (not on the disk in the clear: they say
 # when the computer was used). With no area they are in memory: the history
 # works, and a sleep that never comes back is not counted. The copy in
@@ -118,9 +122,9 @@ publish() {
         mv -f "$public/history.new" "$public/history"
 }
 
-# Sets m_from, m_boot, m_ok, m_level, m_energy and m_mains from the mark.
+# Sets m_from, m_boot, m_ok, m_level, m_energy, m_mains and m_why from the mark.
 read_mark() {
-    m_from= m_boot= m_ok= m_level= m_energy= m_mains=
+    m_from= m_boot= m_ok= m_level= m_energy= m_mains= m_why=
     field "$mark"
     # The words of the line, with no file name matched against them.
     set -f
@@ -133,6 +137,7 @@ read_mark() {
         level=*) number "$value" && m_level=$value ;;
         energy=*) number "$value" && m_energy=$value ;;
         mains=*) number "$value" && m_mains=$value ;;
+        why=idle | why=nobody) m_why=$value ;;
         esac
     done
     set +f
@@ -143,8 +148,16 @@ before)
     power
     successes
     field /proc/sys/kernel/random/boot_id
-    printf 'from=%s boot=%s ok=%s level=%s energy=%s mains=%s\n' \
-        "$(now)" "$v" "$ok" "$level" "$energy" "$mains" | replace "$mark"
+    boot=$v
+    # The guard's word, written just before its order.
+    field "$public/why"
+    case $v in idle | nobody) why=$v ;; *) why= ;; esac
+    printf 'from=%s boot=%s ok=%s level=%s energy=%s mains=%s why=%s\n' \
+        "$(now)" "$boot" "$ok" "$level" "$energy" "$mains" "$why" | replace "$mark"
+    status=$?
+    # Used once: the next sleep may be a person's.
+    rm -f "$public/why"
+    exit $status
     ;;
 after)
     [ -f "$mark" ] || exit 0
@@ -160,7 +173,7 @@ after)
         woke_by
     fi
     status=0
-    add "v=1 from=$m_from to=$to end=$end level=$m_level,$level energy_uwh=$m_energy,$energy mains=$m_mains,$mains by=$by" || status=1
+    add "v=1 from=$m_from to=$to end=$end level=$m_level,$level energy_uwh=$m_energy,$energy mains=$m_mains,$mains by=$by why=$m_why" || status=1
     # The computer is awake: a mark that stayed would be read as a sleep
     # that never ended.
     rm -f "$mark"
@@ -176,7 +189,7 @@ boot)
             # Already counted if the power went between the history and the
             # mark's removal.
             if [ -n "$m_from" ] && ! grep -q "^v=1 from=$m_from " "$history" 2>/dev/null; then
-                add "v=1 from=$m_from to= end=lost level=$m_level, energy_uwh=$m_energy, mains=$m_mains, by=" || exit 1
+                add "v=1 from=$m_from to= end=lost level=$m_level, energy_uwh=$m_energy, mains=$m_mains, by= why=$m_why" || exit 1
             fi
             rm -f "$mark"
         fi

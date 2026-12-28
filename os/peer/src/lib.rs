@@ -11,7 +11,7 @@
 //!     let _ = rouge_peer::read_message(&mut conn, 4096, std::time::Duration::from_secs(10));
 //!     let _ = caller;
 //! });
-//! eprintln!("accepting failed: {e}"); // then exit, and let systemd restart
+//! rouge_peer::log!("accepting failed: {e}"); // then exit, and let systemd restart
 //! ```
 //!
 //! Or the check alone, for a loop of a service's own:
@@ -32,6 +32,9 @@
 //!   refused. The file itself is not read: `/proc/PID/root` is closed to a
 //!   service with a user of its own, and to a user unit hardened as the
 //!   skeleton's (measured, T807); the mount list is open to both.
+//! - Whether that person is an administrator at this moment
+//!   ([`Caller::is_administrator`]), from the user database and not from the
+//!   groups of the process, which are those of its sign-in.
 //!
 //! # What it cannot tell
 //!
@@ -74,14 +77,32 @@
 //! partial answer, and no process number in the result: a number can name
 //! another process by the time it is used.
 
+/// `eprintln!` that drops a line it cannot write. Whoever reads our log can be
+/// gone before us, and `eprintln!` panics then, which ends a program that is
+/// built to stop at a panic.
+#[macro_export]
+macro_rules! log {
+    ($($line:tt)*) => {{
+        use ::std::io::Write as _;
+        // One write, so that two threads' lines do not mix.
+        let mut text = ::std::format!($($line)*);
+        text.push('\n');
+        let _ = ::std::io::stderr().write_all(text.as_bytes());
+    }};
+}
+
+mod administrator;
 mod rule;
+mod secret;
 mod serve;
 mod sys;
 mod wire;
 
+pub mod session;
 pub mod state;
 
-pub use serve::{listen_activated, serve};
+pub use secret::{read_secret, Secret, SecretMemory};
+pub use serve::{listen_activated, listen_activated_named, serve};
 pub use wire::{read_message, write_message, ReadError, Slot, Slots};
 
 use std::fmt;

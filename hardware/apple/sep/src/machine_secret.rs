@@ -230,12 +230,21 @@ impl HostEnv for LinuxHostEnv {
         const MAX_DT_COMPATIBLE_BYTES: usize = 65_536;
 
         let compat_path = self.sys_root.join("firmware/devicetree/base/compatible");
-        let file = fs::File::open(&compat_path).map_err(|e| {
-            format!(
-                "failed to open device tree compatible {}: {e}",
-                compat_path.display()
-            )
-        })?;
+        let file = match fs::File::open(&compat_path) {
+            Ok(f) => f,
+            Err(e)
+                if e.kind() == std::io::ErrorKind::NotFound
+                    && self.sys_root.join("firmware/acpi").is_dir() =>
+            {
+                return Ok(HardwareFamily::NonApple);
+            }
+            Err(e) => {
+                return Err(format!(
+                    "failed to open device tree compatible {}: {e}",
+                    compat_path.display()
+                ));
+            }
+        };
         let mut bytes = Vec::new();
         file.take((MAX_DT_COMPATIBLE_BYTES + 1) as u64)
             .read_to_end(&mut bytes)
@@ -1197,6 +1206,17 @@ mod tests {
         let (outcome, _) = probe(&t_empty, &h_empty, &state, 0);
         assert_eq!(outcome, ProbeOutcome::Broken);
         assert_eq!(outcome.exit_code(), 2);
+
+        // 3c. ACPI host (firmware/acpi/ exists) without devicetree -> NonApple / Absent (1)
+        let acpi_sys = base.join("acpi-sys");
+        fs::create_dir_all(acpi_sys.join("firmware/acpi")).unwrap();
+        let t_acpi =
+            crate::transport::LinuxSepTransport::with_roots(acpi_sys.join("dev"), &acpi_sys);
+        let h_acpi = LinuxHostEnv::with_roots(&acpi_sys, "/bin/false");
+        assert_eq!(h_acpi.detect_hardware_family(), Ok(HardwareFamily::NonApple));
+        let (outcome, _) = probe(&t_acpi, &h_acpi, &state, 0);
+        assert_eq!(outcome, ProbeOutcome::Absent);
+        assert_eq!(outcome.exit_code(), 1);
 
         // 4a. Unreadable compatible (EISDIR via directory — works even as root) -> Broken (2)
         let dir_sys = base.join("eisdir-sys");

@@ -30,7 +30,7 @@ use std::os::unix::ffi::{OsStrExt, OsStringExt};
 use std::os::unix::fs::MetadataExt;
 
 use super::moving::is_item;
-use super::{MoveError, OpenError, Which, entry_name, identify_entries, move_without_replacing, open_regular_file};
+use super::{Item, MoveError, OpenError, Which, entry_name, identify_entries, move_without_replacing, open_regular_file};
 
 const HEAD: &str = "[Trash Info]";
 const PATH: &str = "Path";
@@ -64,6 +64,8 @@ pub enum TrashError {
     Unsupported,
     /// The name is not a single entry's: refused before any call.
     InvalidName(Which),
+    /// Back only: the destination's file system does not take such a name.
+    NameRefused(Which),
     /// The folder given has no `files` and `info` that are the person's own, on its volume.
     NoTrash,
     /// The system refused for another reason: its own error, which names no path.
@@ -81,6 +83,7 @@ impl fmt::Display for TrashError {
             TrashError::Unsupported => f.write_str("this file system cannot promise a move that does not replace"),
             TrashError::InvalidName(Which::Source) => f.write_str("the item's name is not a single entry's name"),
             TrashError::InvalidName(Which::Destination) => f.write_str("the name in the destination is not a single entry's name"),
+            TrashError::NameRefused(_) => f.write_str("the destination's file system does not take such a name"),
             TrashError::NoTrash => f.write_str("the folder is not a Trash of this person"),
             TrashError::Other(e) => write!(f, "the move failed: {e}"),
         }
@@ -106,6 +109,7 @@ impl From<MoveError> for TrashError {
             MoveError::IntoItself => TrashError::IntoItself,
             MoveError::Unsupported => TrashError::Unsupported,
             MoveError::InvalidName(which) => TrashError::InvalidName(which),
+            MoveError::NameRefused(which) => TrashError::NameRefused(which),
             MoveError::Other(e) => TrashError::Other(e),
         }
     }
@@ -165,7 +169,7 @@ impl std::error::Error for RecordError {
 pub fn move_to_trash(
     directory: BorrowedFd<'_>,
     name: &OsStr,
-    item: Option<&[u8]>,
+    item: Option<Item<'_>>,
     trash: BorrowedFd<'_>,
     path: &OsStr,
     deleted_at: &str,
@@ -177,7 +181,7 @@ pub fn move_to_trash(
 fn move_to(
     directory: BorrowedFd<'_>,
     name: &OsStr,
-    item: Option<&[u8]>,
+    item: Option<Item<'_>>,
     trash: BorrowedFd<'_>,
     path: &OsStr,
     deleted_at: &str,
@@ -191,7 +195,7 @@ fn move_to(
     let info = part(trash, c"info")?.ok_or(TrashError::NoTrash)?;
     let mut found = identify_entries(directory, [name]);
     let own = found.entries.pop().expect("one answer for one name");
-    is_item(&own, item)?;
+    is_item(directory, name, &own, item)?;
     let record = TrashRecord {
         path: Some(path.into()),
         deleted_at: Some(deleted_at.into()),
@@ -232,7 +236,7 @@ fn move_to(
 pub fn put_back(
     trash: BorrowedFd<'_>,
     name: &OsStr,
-    item: Option<&[u8]>,
+    item: Option<Item<'_>>,
     to_directory: BorrowedFd<'_>,
     to: &OsStr,
 ) -> Result<bool, TrashError> {
@@ -471,7 +475,7 @@ mod tests {
 
         fn back(&self, name: &[u8], item: Option<&[u8]>, to: &[u8]) -> Result<bool, TrashError> {
             let (work, trash) = (self.work.dir(), self.trash.dir());
-            put_back(trash.as_fd(), OsStr::from_bytes(name), item, work.as_fd(), OsStr::from_bytes(to))
+            put_back(trash.as_fd(), OsStr::from_bytes(name), item.map(Item::Identity), work.as_fd(), OsStr::from_bytes(to))
         }
 
         fn record(&self, name: &[u8]) -> Result<TrashRecord, RecordError> {
@@ -679,7 +683,7 @@ mod tests {
         for place in places() {
             let home = Home::within(&place, "replaced");
             let (work, trash) = (home.work.dir(), home.trash.dir());
-            let go = |item: &[u8]| move_to_trash(work.as_fd(), OsStr::new("a"), Some(item), trash.as_fd(), OsStr::new("a"), AT);
+            let go = |item: &[u8]| move_to_trash(work.as_fd(), OsStr::new("a"), Some(Item::Identity(item)), trash.as_fd(), OsStr::new("a"), AT);
             assert!(matches!(go(b"any"), Err(TrashError::Missing | TrashError::OtherItem)));
             home.work.write(b"a", "seen");
             let Some(seen) = identity(&work, "a") else {
@@ -745,7 +749,7 @@ mod tests {
             home.work.write(b"a", "seen");
             let (work, trash) = (home.work.dir(), home.trash.dir());
             let Some(seen) = identity(&work, "a") else { continue };
-            let result = move_to(work.as_fd(), OsStr::new("a"), Some(&seen), trash.as_fd(), OsStr::new("a"), AT, || {
+            let result = move_to(work.as_fd(), OsStr::new("a"), Some(Item::Identity(&seen)), trash.as_fd(), OsStr::new("a"), AT, || {
                 home.work.write(b"new", "saved since");
                 fs::rename(home.work.path(b"new"), home.work.path(b"a")).unwrap();
             });

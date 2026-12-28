@@ -6,7 +6,7 @@
 # a marker file in @homes to check after install. Names from spec 04
 # section 1.3. Uses `bootc install to-filesystem`.
 #   os/tools/make-disk-subvol IMAGE_REF DISK.raw [SIZE] [ESP_SIZE] [extra bootc args...]
-# Needs root, podman, sfdisk, mkfs.vfat and mkfs.btrfs on Linux.
+# Needs root, podman, sfdisk, mkfs.vfat, mkfs.btrfs and fstrim on Linux.
 set -euo pipefail
 ref="$1"; disk="$2"; size="${3:-12G}"; esp_size="${4:-1G}"; shift 4 || shift $#
 # The root partition carries its Discoverable Partitions type, so that
@@ -23,7 +23,8 @@ type=${roottype}, name=root
 SFDISK
 dev=$(losetup --find --show --partscan "${disk}")
 target=$(mktemp -d /var/tmp/rouge-target.XXXXXX)
-cleanup() { umount -R "${target}" 2>/dev/null || true; losetup -d "${dev}" 2>/dev/null || true; rmdir "${target}" 2>/dev/null || true; }
+top=
+cleanup() { [ -z "${top}" ] || { umount "${top}" 2>/dev/null || true; rmdir "${top}" 2>/dev/null || true; }; umount -R "${target}" 2>/dev/null || true; losetup -d "${dev}" 2>/dev/null || true; rmdir "${target}" 2>/dev/null || true; }
 trap cleanup EXIT
 # Partition nodes, where no udev creates them (containers, some VMs).
 part_nodes() {
@@ -58,6 +59,27 @@ podman run --rm --privileged --pid=host --security-opt label=type:unconfined_t \
   -v /var/lib/containers:/var/lib/containers -v /dev:/dev -v "${target}:/target" \
   "${ref}" bootc install to-filesystem --source-imgref "containers-storage:${ref}" \
   --generic-image "$@" /target
+
+# The metadata's room (spec 26 section 10), made now by the image's own
+# program on the file system's top, as rouge-install makes it on a new
+# partition: the first start then has nothing to do. The filler it wrote and
+# deleted is discarded, so that the disk file does not carry it.
+# An image from before the program has none (status 1 from test). Any other
+# failure, and a room that is not all there (status 3), fails the disk.
+has=0; podman run --rm "${ref}" test -x /usr/bin/rouge-metadata-room || has=$?
+[ "${has}" -le 1 ] || { echo "make-disk-subvol: cannot look into ${ref} (status ${has})" >&2; exit 1; }
+if [ "${has}" = 0 ]; then
+  top=$(mktemp -d /var/tmp/rouge-top.XXXXXX)
+  mount "${dev}p2" "${top}"
+  SECONDS=0
+  podman run --rm --privileged --security-opt label=type:unconfined_t -v "${top}:/top" \
+    "${ref}" rouge-metadata-room /top
+  fstrim "${top}"
+  umount "${top}"; rmdir "${top}"; top=
+  echo "metadata room seconds: ${SECONDS}"
+else
+  echo "make-disk-subvol: no rouge-metadata-room in ${ref}, the disk has no metadata room"
+fi
 
 # Read back every object of the composefs store: fs-verity checks each block,
 # so a read error means the object on disk is not what was written. Done once

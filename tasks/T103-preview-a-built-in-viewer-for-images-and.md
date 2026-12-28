@@ -5,8 +5,8 @@ status: in-progress
 owner: apps coordinator
 area: apps
 created: 2026-12-17
-updated: 2026-12-24T11:52Z
-blocked: Awaiting the installed read-only grant in T844, a full runtime check in T1017 and PDF delivery in T701. T643 and T685 cover motion and how other documents open.
+updated: 2026-12-28T02:43Z
+blocked: Waiting for the installed grant in T844, the viewer and PDF delivery in T701 and the gesture review in T643. Verify two documents on the installed desktop.
 ---
 
 ## Goal
@@ -116,3 +116,11 @@ Lean: 1
 - 2026-12-24T11:36Z Preview candidate ef6a2a2bf now packages from its own three additions. The first JPEG and a fresh open after closing the last picture passed on Linux arm64. It declares only JPEG and PNG, read-only. A simultaneous Open gets a declined focus answer, which cannot retract the earlier bus delivery. This is for an image trial only.
 - 2026-12-24T11:47Z T1419. I verified both decoders with the same T1417 bundle on a temporary arm64 guest. Measured from Open, JPEG took 26.56 ms to the first image and PNG 32.01 ms. Each is one request in a headless host. The files and both sets of pixels matched. The installed route remains open.
 - 2026-12-24T11:52Z T1422 checked both package trees against the 076c9059fbde-26.08 extension. The installed placement trial needs one source revision carrying the viewer and Kit T426. Building each dependency at the older pin rejects isRestorable, though the prepublication version strings match.
+- 2026-12-27T09:47Z T1017 verified JPEG, PNG and AVIF on the stock platform on both architectures with a test app. T701 still needs Preview itself, a document selected through the portal and PDF.
+  - D542 settles the second window question in T685. T2020 extends the private image trial from T1417. The reader change in T2019 is with Kit for its combined checks.
+- 2026-12-27T09:47Z blocked: Check the installed read-only grant in T844 and the packaged viewer and PDF in T701. T643 covers gestures. T2020 checks two documents in a private trial.
+- 2026-12-27T09:51Z The T2020 trial kept each read, zoom command and close event with its own window. Check focus, actual placement and display changes again on a desktop. The trial used a simulated host.
+- 2026-12-27T09:51Z blocked: Waiting for the installed grant in T844, the viewer and PDF delivery in T701 and the gesture review in T643. Verify two documents on the installed desktop.
+- 2026-12-27T10:13Z T2023 compared 720 and 864 point page limits for the design trial. Try the same Letter page upright and sideways, then a short work area. Keep the margins outside the measured paper area so they stay fixed when Kit fits the window.
+  - Use a timely first page size once. Keep later pages and changes in display density separate from the opening size. Check a late answer and a restored placement too. The packaged helper still rejects PDF in T701.
+- 2026-12-28T02:43Z Use the T1417 packaging candidate with T2020 and T2022 for the installed check. Open two documents at distinct scales with the real T844 read grant, close either one and reopen after the last closes. T643 and T701 remain prerequisites.

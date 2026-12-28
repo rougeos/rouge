@@ -3,7 +3,7 @@
 //! socket.
 
 use std::collections::BTreeMap;
-use std::io::{BufRead, BufReader, Write};
+use std::io::{BufRead, BufReader, Read, Write};
 use std::process::Command;
 
 use serde_json::Value;
@@ -14,6 +14,22 @@ pub fn inspect(sock: &str, req: &Value) -> Result<Value, String> {
     let mut line = String::new();
     BufReader::new(s).read_line(&mut line).map_err(|e| e.to_string())?;
     serde_json::from_str(&line).map_err(|e| e.to_string())
+}
+
+/// The screen as our compositor composed it (its control socket, `"picture"`), saved as PNG:
+/// what is on screen, where the inspect interface's snapshot is the window drawn again.
+pub fn compositor_picture(sock: &str, path: &std::path::Path) -> Result<(), String> {
+    let e = |e: std::io::Error| e.to_string();
+    let mut s = std::os::unix::net::UnixStream::connect(sock).map_err(e)?;
+    writeln!(s, "{}", serde_json::json!({"cmd": "picture"})).map_err(e)?;
+    let mut r = BufReader::new(s);
+    let mut line = String::new();
+    r.read_line(&mut line).map_err(e)?;
+    let v: Value = serde_json::from_str(&line).map_err(|e| e.to_string())?;
+    let n = v["bytes"].as_u64().ok_or_else(|| format!("no picture: {v}"))?;
+    let mut png = vec![0; n as usize];
+    r.read_exact(&mut png).map_err(e)?;
+    std::fs::write(path, png).map_err(e)
 }
 
 /// This process and its descendants: (pid, kind, command).

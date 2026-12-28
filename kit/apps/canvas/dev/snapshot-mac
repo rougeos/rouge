@@ -2,22 +2,30 @@
 # Renders canvas entries to images on this Mac with no window shown (the renderer's offscreen
 # headless host, on the GPU): `kit-canvas snapshot` with the macOS build's environment.
 #
-#   kit/apps/canvas/dev/snapshot-mac [folder...] [--out DIR] [--scale 2] [--only PATTERN] [--keep]
+#   kit/apps/canvas/dev/snapshot-mac [folder...] [--out DIR] [--scale 2] [--only PATTERN] [--keep] [--build]
 #
+# It takes a native module that is kept already and never compiles one unasked (T2014); --build
+# compiles one where none matches.
 # Defaults: the canvas's own entries, --scale 2, --out build/kit-mac/snapshots in the main checkout (snapshots-<worktree> from a worktree).
 set -euo pipefail
 source "$(dirname "$0")/mac-env.sh"
-# A worktree's pictures take a module already made from the same Rust, as its previews do.
-[[ -n $MAC_KEY ]] && export KIT_ADDON_REUSE=${KIT_ADDON_REUSE:-1}
-"$CANVAS_DEV/build-mac"
-args=() out= scale=2
+args=() out= scale=2 build=false
 while (( $# )); do
   case $1 in
+    --build) build=true; shift ;;
     --out) out=$2; shift 2 ;;
     --scale) scale=$2; shift 2 ;;
     *) args+=("$1"); shift ;;
   esac
 done
+# A worktree's pictures take a module already made from the same Rust, as its previews do; the main
+# checkout's take one it built itself (build-mac). Without --build, only such a one.
+if ! $build; then
+  export KIT_ADDON_REUSE=1 KIT_ADDON_NOBUILD=1
+elif [[ -n $MAC_KEY ]]; then
+  export KIT_ADDON_REUSE=${KIT_ADDON_REUSE:-1}
+fi
+"$CANVAS_DEV/build-mac"
 [[ -n $out ]] || out=$KIT_MAC_BUILD/snapshots$MAC_KEY
 has_folder=false
 for a in "${args[@]+"${args[@]}"}"; do [[ -d $a ]] && has_folder=true; done

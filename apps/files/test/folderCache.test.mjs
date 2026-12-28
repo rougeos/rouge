@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { EventEmitter } from "node:events";
 import native from "node:fs";
 import fs, { mkdir, mkdtemp, rename, rm, symlink, writeFile } from "node:fs/promises";
 import { syncBuiltinESMExports } from "node:module";
@@ -8,7 +9,7 @@ import { setTimeout as delay } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
 import { addonPath } from "@rouge-kit/react/addon";
 import { folderWriter } from "./folderWriter.mjs";
-import { FolderCache } from "../src/folderCache.ts";
+import { FolderCache, VolumeFolders } from "../src/folderCache.ts";
 
 async function fixture(t, identify, moveWithoutReplacing) {
   const build = process.env.FILES_TEST_ROOT ?? fileURLToPath(new URL("../../../build/", import.meta.url));
@@ -22,14 +23,14 @@ async function fixture(t, identify, moveWithoutReplacing) {
   return { root, cache };
 }
 
-async function eventually(check) {
+async function eventually(check, reason = "a folder change") {
   for (let i = 0; i < 200; i++) {
     if (check()) {
       return;
     }
     await delay(25);
   }
-  assert.fail("Timed out waiting for a folder change");
+  assert.fail("Timed out waiting for " + (typeof reason === "function" ? reason() : reason));
 }
 
 test("Home and a likely child stay warm with no readers, including dot names", async t => {
@@ -218,20 +219,31 @@ test("a mutation during a shared read supersedes that result", async t => {
     await gate.promise;
     return items;
   });
-  const observed = Promise.withResolvers();
-  const watch = native.watch;
-  t.mock.method(native, "watch", (...args) => watch(...args).once("change", observed.resolve));
+  const watch = t.mock.method(native, "watch");
   syncBuiltinESMExports();
   const ready = cache.preload("");
   const seen = [];
-  cache.subscribe("", () => seen.push(cache.get("").entries.length));
-  await eventually(() => reads === 1);
-  await writeFile(join(root, "new"), "");
-  await Promise.race([observed.promise, delay(3000, undefined, { ref: false })]);
-  gate.resolve();
+  let timeout;
+  try {
+    cache.subscribe("", () => seen.push(cache.get("").entries.length));
+    await eventually(() => reads === 1);
+    // Watch setup itself can report a change before the write on macOS.
+    const watcher = watch.mock.calls.at(-1)?.result;
+    assert.ok(watcher, "the shared read needs an active folder watch");
+    const observed = Promise.withResolvers();
+    watcher.once("change", observed.resolve);
+    await writeFile(join(root, "new"), "");
+    timeout = setTimeout(() => {
+      observed.reject(new Error("Timed out after 3 s waiting for a folder watch event during the shared read"));
+    }, 3000);
+    await observed.promise;
+  } finally {
+    clearTimeout(timeout);
+    gate.resolve();
+  }
   await ready;
-  assert.equal(cache.get("").entries[0].name, "new");
-  assert.ok(!seen.includes(0));
+  assert.equal(cache.get("")?.entries[0]?.name, "new", "expected the updated listing after the watch event");
+  assert.ok(!seen.includes(0), "the subscriber saw the old empty listing");
 });
 
 test("rapid hints bound concurrent reads and retention, close drops late results", async t => {
@@ -616,18 +628,71 @@ test("entry details follow edits on the same listing and discard an earlier read
     await started.promise;
     leave();
     left.length = 0;
-    seen.length = 0;
+    // The watcher can already have invalidated the pending read before
+    // started resolves. Keep that signal and require the edited value below.
     await writeFile(path, "edited");
-    await eventually(() => seen.length && !seen.at(-1) && cache.get("") === shown);
+    let state = "no reader notification";
+    await eventually(() => {
+      if (!seen.length) return false;
+      if (seen.at(-1)) {
+        state = "value instead of invalidation";
+        return false;
+      }
+      const listing = cache.get("");
+      if (listing === shown) return true;
+      state = listing === undefined ? "listing unavailable after invalidation" : "listing replaced after invalidation";
+      return false;
+    }, () => "detail invalidation on the same listing while the old read is pending (" + state + ")");
   } finally {
     gate.resolve();
   }
-  await eventually(() => seen.at(-1)?.size === 6n);
+  await eventually(() => seen.at(-1)?.size === 6n, "the edited size after releasing the old read");
   assert.ok(!seen.some(value => value?.size === 3n));
   assert.deepEqual(left, []);
   await fs.utimes(path, 5, 5);
-  await eventually(() => seen.at(-1)?.mtimeNs === 5_000_000_000n);
+  await eventually(() => seen.at(-1)?.mtimeNs === 5_000_000_000n, "the new modification time after utimes");
   assert.equal(cache.get(""), shown);
+});
+
+test("an edit queued on the current watch survives a sibling refresh", async t => {
+  const { root, cache } = await fixture(t);
+  const path = join(root, "note.txt");
+  await writeFile(path, "old");
+  await writeFile(join(root, "other"), "");
+  let watcher;
+  t.mock.method(native, "watch", (_path, _options, notify) => {
+    const events = new EventEmitter().on("change", notify);
+    events.close = () => events.removeAllListeners();
+    watcher = events;
+    return events;
+  });
+  const { gate, started } = holdDetailRead(t);
+  await cache.preload("");
+  const shown = cache.get("");
+  const seen = [];
+  cache.observeDetails("", shown, shown.entries.find(row => row.name === "note.txt"), info => seen.push(info));
+  try {
+    await started.promise;
+    const original = watcher;
+    original.emit("change", "change", "other");
+    // The edit happens during refresh, but the notification arrives after
+    // enumeration. A closed watcher loses the queued event.
+    native.writeFileSync(path, "edited");
+    await cache.preload("");
+    original.emit("change", "change", "note.txt");
+    assert.deepEqual(seen, [undefined]);
+  } finally {
+    gate.resolve();
+  }
+  await eventually(() => seen.at(-1)?.size === 6n, "the edited size after a sibling refresh");
+  assert.ok(!seen.some(value => value?.size === 3n));
+
+  // No name could mean the watched directory itself moved.
+  const previous = watcher;
+  previous.emit("change", "rename", null);
+  await cache.preload("");
+  assert.notEqual(watcher, previous);
+  assert.equal(previous.listenerCount("change"), 0);
 });
 
 for (const delivery of ["real watch", "fresh visit before the watch"]) {
@@ -1199,16 +1264,183 @@ async function refreshMove(t, isQueued) {
 
 // A source-only checkout can exercise the cache without building Kit. On
 // Linux in CI a missing or old native module must fail the operation checks.
-let nativeRename = linux;
+let nativeFiles = linux;
 if (!linux.skip && !process.env.CI) {
   try {
     addonPath();
   } catch {
-    nativeRename = { skip: "needs the Kit native module" };
+    nativeFiles = { skip: "needs the Kit native module" };
   }
 }
 
-test("Kit renames the byte-named file and its folder, publishing each change without a watch", nativeRename, async t => {
+test("a volume already closing between open and subscribe never starts a read", async t => {
+  const close = t.mock.fn(async () => {});
+  const use = t.mock.fn();
+  const cache = new VolumeFolders({ opening: 71, folder: { close, use }, untilClosing: () => AbortSignal.abort() });
+  cache.subscribe("", () => assert.fail("retired"))();
+  await cache.preload("child");
+  await cache.prepareForOpen("");
+  assert.equal(cache.get("", true), undefined);
+  assert.equal(cache.close(), cache.close());
+  await cache.close();
+  assert.equal(close.mock.callCount(), 1);
+  assert.equal(use.mock.callCount(), 0);
+});
+
+// Real Kit openFolder and Folder.use on the disk service stand-in's own
+// disposable directories. No mount or system disk service is needed.
+async function volumes(t) {
+  const { startFakeDisks } = await import("@rouge-kit/system/testing");
+  const fake = await startFakeDisks();
+  const readers = [];
+  t.after(async () => {
+    await Promise.all(readers.map(reader => reader.close()));
+    await fake.stop();
+  });
+  const open = async (attachment = fake.plugIn({ name: "Drive", volumes: [{ name: "Archive" }] })) => {
+    const opened = await fake.disks.open(attachment + "-p1");
+    assert.equal(opened.kind, "opened");
+    const reader = new VolumeFolders(opened);
+    readers.push(reader);
+    return { reader, opened, attachment };
+  };
+  return { fake, open };
+}
+
+test("an opened volume lists and watches byte paths and sorts from that opening only", nativeFiles, async t => {
+  const { root } = await fixture(t);
+  const { open } = await volumes(t);
+  const { reader, opened, attachment } = await open();
+  assert.equal(reader.volumeOpening, opened.opening);
+  for (const method of ["readThumbnail", "transfers", "move", "rename", "folderBytes"]) {
+    assert.equal(method in reader, false);
+  }
+  for (const path of [root, "..", "a/../b", "./a", "a//b", "a/", "a\0b", "\0ff2f"]) {
+    assert.throws(() => reader.preload(path));
+  }
+  const child = directory => Buffer.concat([Buffer.from(directory + "/album/"), Buffer.from([0xff])]);
+  await opened.folder.use(async directory => {
+    await mkdir(join(directory, "album"));
+    await mkdir(join(directory, "album", "\\xFF"));
+    await mkdir(child(directory));
+    await writeFile(Buffer.concat([child(directory), Buffer.from([47, 0xfe])]), "bytes");
+    await symlink(root, join(directory, "link"));
+  });
+  await reader.prepareForOpen("");
+  assert.equal(reader.get("").entries.find(item => item.name === "album").kind, "directory");
+  assert.equal(reader.get("").entries.find(item => item.name === "link").kind, "symlink");
+  await reader.preload("link");
+  assert.equal(reader.get("link").error, "EXDEV");
+  await reader.preload("album");
+  assert.deepEqual(reader.get("album").entries.map(item => item.name).sort(), ["\0ff", "\\xFF"]);
+  const path = "album/\0ff";
+  const leave = reader.subscribe(path, () => {});
+  await reader.preload(path);
+  const listing = reader.get(path);
+  assert.equal(listing.entries[0].name, "\0fe");
+  const stop = reader.subscribeSort(path, listing, () => {});
+  await eventually(() => reader.sortReading(path, listing) instanceof Map);
+  assert.equal(reader.sortReading(path, listing).get("\0fe").size, 5n);
+  stop();
+  const other = await open(attachment);
+  await other.reader.preload(path);
+  assert.notEqual(other.reader.get(path), listing);
+  await other.reader.close();
+  assert.equal(other.opened.folder.fd, -1);
+  assert.equal(reader.get(path), listing);
+  await opened.folder.use(directory => writeFile(Buffer.concat([child(directory), Buffer.from("/new")]), ""));
+  await eventually(() => reader.get(path)?.entries.some(item => item.name === "new"));
+  leave();
+});
+
+test("an unplug withdraws every view and watch during a detail read, leaving other roots live", nativeFiles, async t => {
+  const { cache } = await fixture(t);
+  const { fake, open } = await volumes(t);
+  const { reader, opened, attachment } = await open();
+  const other = await open();
+  await Promise.all([cache.preload(""), other.reader.preload("")]);
+  const home = cache.get("");
+  const second = other.reader.get("");
+  await opened.folder.use(async directory => {
+    await mkdir(join(directory, "child"));
+    await writeFile(join(directory, "child", "name"), "contents");
+  });
+  const watches = new Set();
+  const watch = native.watch;
+  t.mock.method(native, "watch", (...args) => {
+    const watcher = watch(...args);
+    watches.add(watcher);
+    watcher.once("close", () => watches.delete(watcher));
+    return watcher;
+  });
+  const { gate, started } = holdDetailRead(t);
+  await Promise.all([reader.preload(""), reader.preload("child")]);
+  assert.equal(watches.size, 2);
+  const listing = reader.get("child");
+  const seen = [];
+  reader.subscribe("", () => { throw new Error("view already gone"); });
+  reader.subscribe("", () => seen.push(reader.get("", true)));
+  reader.subscribe("child", () => seen.push(reader.get("child", true)));
+  const received = t.mock.fn();
+  reader.observeDetails("child", listing, listing.entries[0], received);
+  reader.subscribeSort("child", listing, () => { throw new Error("sort view gone"); });
+  let closed = false;
+  try {
+    await started.promise;
+    fake.unplug(attachment);
+    await eventually(() => opened.folder.fd === -1 && !watches.size);
+    assert.deepEqual(seen, [undefined, undefined]);
+    assert.equal(reader.sortReading("child", listing), "stopped");
+    void reader.close().then(() => { closed = true; });
+    await delay(0);
+    assert.equal(closed, false);
+    assert.equal(cache.get(""), home);
+    assert.equal(other.reader.get(""), second);
+  } finally {
+    gate.resolve();
+    await reader.close();
+  }
+  assert.equal(received.mock.callCount(), 0);
+  assert.equal(reader.get("child"), undefined);
+});
+
+test("explicit close settles visits before a late child listing and drains its handle", nativeFiles, async t => {
+  const { open } = await volumes(t);
+  const { opened, reader, attachment } = await open();
+  await opened.folder.use(directory => mkdir(join(directory, "child")));
+  const other = await open(attachment);
+  const gate = Promise.withResolvers();
+  const started = Promise.withResolvers();
+  let reads = 0;
+  interceptReads(t, async entries => {
+    if (++reads === 1) {
+      started.resolve();
+      await gate.promise;
+    }
+    return entries;
+  });
+  const visit = reader.prepareForOpen("child");
+  try {
+    await started.promise;
+    const closed = reader.close();
+    assert.equal(closed, reader.close());
+    await visit;
+    assert.equal(reader.get("child"), undefined);
+    assert.equal(opened.folder.fd, -1);
+    // This second view closes while openFolder is still acquiring the child.
+    const early = other.reader.preload("child");
+    await other.reader.close();
+    await early;
+    assert.equal(reads, 1);
+    assert.equal(other.reader.get("child"), undefined);
+  } finally {
+    gate.resolve();
+    await reader.close();
+  }
+  assert.equal(reader.get("child"), undefined);
+});
+
+test("Kit renames the byte-named file and its folder, publishing each change without a watch", nativeFiles, async t => {
   const { root, cache } = await fixture(t);
   disableWatches(t);
   const old = join(root, "old");
@@ -1227,7 +1459,7 @@ test("Kit renames the byte-named file and its folder, publishing each change wit
   assert.equal(await fs.readFile(join(root, "new", "\\xFF"), "utf8"), "literal");
 });
 
-test("Kit preserves an empty folder and a file claimed after the listing", nativeRename, async t => {
+test("Kit preserves an empty folder and a file claimed after the listing", nativeFiles, async t => {
   const { root, cache } = await fixture(t);
   disableWatches(t);
   await mkdir(join(root, "directory"));
@@ -1248,7 +1480,7 @@ test("Kit preserves an empty folder and a file claimed after the listing", nativ
   assert.equal(await fs.readFile(join(root, "theirs"), "utf8"), "late");
 });
 
-test("only one of a Kit rename and a competing exclusive create can claim a filename", nativeRename, async t => {
+test("only one of a Kit rename and a competing exclusive create can claim a filename", nativeFiles, async t => {
   const { root, cache } = await fixture(t);
   disableWatches(t);
   const source = join(root, "source");
@@ -1276,7 +1508,7 @@ test("only one of a Kit rename and a competing exclusive create can claim a file
   }
 });
 
-test("Kit moves byte and literal names separately, including a folder and its contents", nativeRename, async t => {
+test("Kit moves byte and literal names separately, including a folder and its contents", nativeFiles, async t => {
   const { root, cache } = await fixture(t);
   disableWatches(t);
   const raw = parent => Buffer.concat([Buffer.from(join(root, parent) + "/"), Buffer.from([255])]);
@@ -1302,7 +1534,7 @@ test("Kit moves byte and literal names separately, including a folder and its co
   assert.equal(await fs.readFile(join(root, next, "notes"), "utf8"), "literal");
 });
 
-test("a competing item at the move destination leaves both originals in place", nativeRename, async t => {
+test("a competing item at the move destination leaves both originals in place", nativeFiles, async t => {
   const { root, cache } = await fixture(t);
   disableWatches(t);
   await mkdir(join(root, "archive"));

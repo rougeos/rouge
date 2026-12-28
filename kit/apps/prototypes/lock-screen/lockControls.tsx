@@ -13,9 +13,9 @@
 import { useContext, useState, type FC, type ReactNode } from "react";
 import { tiwi } from "@rouge-kit/style";
 import { batteryMedium, moon, network as networkIcon, personArmsSpread, power, rotateCw, wifi } from "@rouge-kit/icons";
-import { Button, Icon, IconButton, Menu, Row, Text, Tooltip } from "@rouge-kit/components";
+import { Icon, Row, Text } from "@rouge-kit/components";
+import { Frost, LockBar, LockBarItems, type LockBarItem } from "@rouge-kit/lock-look";
 import { strings } from "./strings.ts";
-import { Frost } from "../frost.ts";
 
 //
 // Types.
@@ -57,44 +57,10 @@ const Pill = tiwi(Row)`
   }}
 `;
 
-// Layout D: the other people, then the bar, at the top right.
-const Corner = tiwi(Row)`
-  absolute
-  items-center
-  gap-2
-`;
-
-// The battery's own padding is the bar's at its start (T310): 12 pt before it, 4 after.
-const OneBar = tiwi(Row)`
-  h-8
-  items-center
-  gap-1
-  pr-1
-  rounded-full
-  corner-continuous
-  bg-material
-  border-hairline
-  border-line-1
-
-  ${{
-    frosted: "backdrop-material",
-  }}
-`;
-
 const Status = tiwi(Row)`
   items-center
   gap-1.5
   px-2
-  h-6
-  text-primary
-`;
-
-// The bar's first status (the battery, or the wired network on a desktop): 12 pt before it, 4 after.
-const BarStatus = tiwi(Row)`
-  items-center
-  gap-1.5
-  pl-3
-  pr-1
   h-6
   text-primary
 `;
@@ -111,64 +77,55 @@ export const LockControls: FC<LockControlsProps> = props => {
   const [aids, setAids] = useState<readonly string[]>([]);
   const toggle = (v: string) => setAids(a => (a.includes(v) ? a.filter(x => x !== v) : [...a, v]));
 
-  const battery = (
-    <>
-      <Icon icon={batteryMedium} size={16} stroke={1.75} />
-      <Text role="none">82%</Text>
-    </>
-  );
   const status = (
     <>
       <Status role="image" aria-label={strings.network}><Icon icon={wifi} size={16} stroke={1.75} /></Status>
-      <Status role="image" aria-label={strings.battery}>{battery}</Status>
+      <Status role="image" aria-label={strings.battery}>
+        <Icon icon={batteryMedium} size={16} stroke={1.75} />
+        <Text role="none">82%</Text>
+      </Status>
     </>
   );
-  const controls = (
-    <>
-      <Menu
-        label={strings.accessibility}
-        align="end"
-        entries={[strings.screenReader, strings.largerText, strings.highContrast, strings.onScreenKeyboard].map(v => ({ value: v, label: v, isChecked: aids.includes(v) }))}
-        testID="lock-accessibility"
-        trigger={<IconButton icon={personArmsSpread} label={strings.accessibility} isRound />}
-        onAction={toggle}
-      />
-      <Menu
-        label={strings.keyboardLayout}
-        align="end"
-        entries={strings.layouts.map(v => ({ value: v, label: v, isChecked: v === layout }))}
-        testID="lock-layout"
-        trigger={<Button isPill label={`${strings.keyboardLayout}: ${layout}`}>{layout}</Button>}
-        onAction={setLayout}
-      />
-      <Menu
-        label={strings.power}
-        align="end"
-        entries={[{ value: "sleep", label: strings.sleep, icon: moon }, { value: "restart", label: strings.restart, icon: rotateCw }, { value: "off", label: strings.shutDown, icon: power }]}
-        testID="lock-power"
-        trigger={<IconButton icon={power} label={strings.power} isRound />}
-        onAction={() => undefined}
-      />
-    </>
-  );
+  const controls: LockBarItem[] = [
+    {
+      kind: "menu", label: strings.accessibility, testID: "lock-accessibility", trigger: personArmsSpread,
+      entries: [strings.screenReader, strings.largerText, strings.highContrast, strings.onScreenKeyboard]
+        .map(v => ({ value: v, label: v, isChecked: aids.includes(v) })),
+      onAction: toggle,
+    },
+    {
+      kind: "menu", label: strings.keyboardLayout, testID: "lock-layout", trigger: layout,
+      triggerLabel: `${strings.keyboardLayout}: ${layout}`,
+      entries: strings.layouts.map(v => ({ value: v, label: v, isChecked: v === layout })),
+      onAction: setLayout,
+    },
+    {
+      kind: "menu", label: strings.power, testID: "lock-power", trigger: power,
+      entries: [
+        { value: "sleep", label: strings.sleep, icon: moon },
+        { value: "restart", label: strings.restart, icon: rotateCw },
+        { value: "off", label: strings.shutDown, icon: power },
+      ],
+      onAction: () => undefined,
+    },
+  ];
 
   if (isOneBar) {
+    const statusItems: LockBarItem[] = machine === "desktop"
+      ? [{ kind: "status", label: strings.wired, testID: "lock-wired-tip", icon: networkIcon }]
+      : [
+          { kind: "status", label: strings.battery, testID: "lock-battery", icon: batteryMedium, text: "82%" },
+          {
+            kind: "menu", label: strings.wifi, testID: "lock-wifi", trigger: wifi,
+            triggerLabel: `${strings.wifi}: ${network}`,
+            entries: strings.networks.map(v => ({ value: v, label: v, isChecked: v === network })),
+            onAction: setNetwork,
+          },
+        ];
     return (
-      <Corner role="none" style={{ abs: [null, inset, inset, null] }}>
+      <LockBar label={strings.controls} testID="lock-controls" inset={inset} items={[...statusItems, ...controls]}>
         {children}
-        <OneBar $frosted={isFrosted} role="toolbar" aria-label={strings.controls} testID="lock-controls">
-          {machine === "laptop" ? <BarStatus role="image" aria-label={strings.battery}>{battery}</BarStatus> : <Tooltip label={strings.wired} side="bottom" testID="lock-wired-tip"><BarStatus role="image" aria-label={strings.wired}><Icon icon={networkIcon} size={16} stroke={1.75} /></BarStatus></Tooltip>}
-          {machine === "desktop" ? null : <Menu
-            label={strings.wifi}
-            align="end"
-            entries={strings.networks.map(v => ({ value: v, label: v, isChecked: v === network }))}
-            testID="lock-wifi"
-            trigger={<IconButton icon={wifi} label={`${strings.wifi}: ${network}`} isRound />}
-            onAction={setNetwork}
-          />}
-          {controls}
-        </OneBar>
-      </Corner>
+      </LockBar>
     );
   }
   return (
@@ -177,7 +134,7 @@ export const LockControls: FC<LockControlsProps> = props => {
         {status}
       </Pill>
       <Pill $frosted={isFrosted} role="toolbar" aria-label={strings.controls} testID="lock-controls" style={{ abs: [null, null, inset, inset] }}>
-        {controls}
+        <LockBarItems items={controls} />
       </Pill>
     </>
   );

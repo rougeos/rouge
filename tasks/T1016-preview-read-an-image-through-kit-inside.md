@@ -1,12 +1,11 @@
 ---
 id: T1016
 title: Preview — Read an image through Kit inside a Flatpak
-status: in-progress
+status: done
 owner: t102-quick-look
 area: kit
 created: 2026-12-23
-updated: 2026-12-25T21:21Z
-blocked: On main. What is left is OS's image: the packaged path on x86_64, and the times to the first picture.
+updated: 2026-12-27T23:33Z
 parent: T681
 ---
 
@@ -18,8 +17,8 @@ Use the confined route from T675 with the shared framework extension and one ope
 
 ## Done when
 
-- [ ] Agree on the path with OS. Check dimensions and pixels, cancellation on replacement, cleanup and failure without the helper. Keep decoding confined with no network.
-- [ ] Check a generated image through the packaged path on both targets. Measure time to dimensions and the first picture for T865. Track PDF and installed access separately.
+- [x] Agree on the path with OS. Check dimensions and pixels, cancellation on replacement, cleanup and failure without the helper. Keep decoding confined with no network.
+- [x] Check a generated image through the packaged path on both targets. Measure time to dimensions and the first picture for T865. Track PDF and installed access separately.
 
 ## Log
 
@@ -79,3 +78,15 @@ Use the confined route from T675 with the shared framework extension and one ope
 - 2026-12-24T05:22Z blocked: On main. What is left is OS's image: the packaged path on x86_64, and the times to the first picture.
 - 2026-12-25T21:21Z The packaged path is shown on both architectures by OS's T1017 (run 51810335045's images; 32 checks each): an installed app of ours on the stock Platform reads a JPEG, a PNG and an AVIF through the framework's call with the right size and pixels, a broken file gives an error, and each read is in a sandbox of its own that reaches no file of the account, no bus and no network.
   - Left of this task: the two times, from the call to the size and to the first picture. Asked of OS for the next run of that test.
+- 2026-12-27T21:45Z blocked: On the image: it becomes a line in the image's delivery test (T2213).
+- 2026-12-27T23:33Z checked: Agree on the path with OS. Check dimensions and pixels, cancellation on replacement, cleanup and failure without the helper. Keep decoding confined with no network.
+- 2026-12-27T23:33Z checked: Check a generated image through the packaged path on both targets. Measure time to dimensions and the first picture for T865. Track PDF and installed access separately.
+- 2026-12-27T23:33Z done
+
+## Result
+
+An installed app of ours reads a picture through the framework's call, each read in a sandbox of its own with no network: shown on both processor types with a JPEG, a PNG and an AVIF, and with a broken file, which gives an error.
+
+The times on the image, in a virtual machine: 58 ms from the call to the size of a small JPEG or PNG, 57 to 60 ms to its pixels. Both are recorded at every run of the base's image tests from its sixteenth on.
+
+PDF has its own tasks.

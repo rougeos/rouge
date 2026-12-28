@@ -7,18 +7,30 @@
 #       fails when it cannot look (`bst show` failing is a failure, not
 #       "none found"), and when the list names an element that does not
 #       exist (a renamed element must break the check, not slip through).
+#   os/tools/product-absent image [ROOT]
+#       the finished product image (task T1915; ROOT, default /, so this runs
+#       inside the image, with no git): no path of the list is there, and no
+#       unit, drop-in, environment file or script uses a test option. It
+#       fails on what it cannot read.
+#   os/tools/product-absent program FILE
+#       the compositor's stripped release program holds no name of a test
+#       option or variable (T1915, T1995). `image` asks the same of a
+#       compositor it finds.
 #   os/tools/product-absent self-test
-#       the check against a stand-in for BuildStream: one clean case that
-#       must pass, and the three that must fail.
+#       `check` against a stand-in for BuildStream, `image` against made-up
+#       roots: in each, a clean case that must pass and faults that must fail.
 #
 # BST_SHOW is the command that runs `bst show` (default: $BST, as the
 # workflows set it, else os/tools/bst); LIST the list file.
 set -uo pipefail
-cd "$(git rev-parse --show-toplevel)"
+SELF=$(cd "$(dirname "$0")" && pwd)/$(basename "$0")
+# `image` runs inside an image, which has no git.
+case "${1:-}" in image | program) ;; *) cd "$(git rev-parse --show-toplevel)" ;; esac
 LIST=${LIST:-os/files/product-absent}
 BST_SHOW=${BST_SHOW:-${BST:-os/tools/bst}}
 
-names() { while read -r n _; do case "$n" in ''|'#'*) ;; *) echo "$n" ;; esac; done < "$LIST"; }
+# The list's elements; a line that starts with `/` is a path (`image`).
+names() { while read -r n _; do case "$n" in ''|'#'*|/*) ;; *) echo "$n" ;; esac; done < "$LIST"; }
 
 check() {
   local listed n out rc bad=0 img
@@ -47,6 +59,230 @@ check() {
     [ $bad = 0 ] && echo "product-absent: $img carries none of the $(echo $listed | wc -w) listed elements"
   done
   return $bad
+}
+
+image() { judge image "$1"; }
+program() { judge program "$1"; }
+
+judge() {
+  python3 -I - "$1" "$2" "$LIST" <<'PY'
+import fnmatch, os, re, sys
+
+mode, root, listfile = sys.argv[1:4]
+# What Kit's build for people no longer knows (desktop/compositor,
+# src/test_hooks.rs): its options, each not followed by more of a word, and the
+# names of its variables, or their beginnings.
+OPTIONS = ["--headless", "--size", "--physical-size", "--internal", "--scale-way", "--control", "--control-path"]
+NAMES = ["ROUGE_COMPOSITOR_TEST_", "ROUGE_COMPOSITOR_SCREENS_TEST_", "ROUGE_SCANOUT_CHECK_", "ROUGE_KEYBOARD_FOLDER",
+         "ROUGE_KEYBOARD_REFUSE", "ROUGE_IDLE_AFTER_FILE", "ROUGE_CURSOR_DEBUG"]
+# A name that every build of the compositor holds: a file without it is not the
+# program this check means.
+EVERY_BUILD = b"ROUGE_COMPOSITOR_LOG"
+
+
+def hooks_in(path, shown):
+    """What of the checks' the compositor at `path` holds."""
+    try:
+        with open(path, "rb") as f:
+            data = f.read()
+    except OSError:
+        return [f"cannot read {shown}: a failure, not \"nothing found\""]
+    if not data.startswith(b"\x7fELF") or EVERY_BUILD not in data:
+        return [f"{shown} is not the compositor's program: a failure, not \"nothing found\""]
+    found = [o for o in OPTIONS if re.search(re.escape(o.encode()) + rb"(?![a-z-])", data)]
+    found += [n for n in NAMES if n.encode() in data]
+    return [f"{shown} is a build with the checks' hooks: it holds {f}" for f in found]
+
+
+if mode == "program":
+    bad = hooks_in(root, root)
+    for b in bad:
+        print(f"product-absent: {b}", file=sys.stderr)
+    if not bad:
+        print(f"product-absent: {root}: no test option or variable in the compositor ({os.path.getsize(root)} bytes read)")
+    sys.exit(1 if bad else 0)
+# Where units, drop-ins, environment files, shell pieces and kernel arguments are.
+CONFIG = ["usr/lib/systemd/system", "usr/lib/systemd/user", "etc/systemd/system", "etc/systemd/user",
+          "usr/lib/environment.d", "etc/environment.d", "etc/environment", "usr/share/rouge/shell.d",
+          "etc/rouge/shell.d", "usr/lib/bootc/kargs.d"]
+SCRIPTS = ["usr/bin", "usr/libexec", "usr/lib/rouge"]
+# In configuration and in scripts: the compositor's test options and variables.
+COMPOSITOR = [r"rouge-compositor\b.*\s--(headless|control|control-path|renderer|start[ =]+open)\b",
+              r"\bROUGE_(COMPOSITOR|SCANOUT_CHECK|KEYBOARD)_[A-Z_]+=", r"\bROUGE_IDLE_AFTER_FILE="]
+# In configuration alone: some of our programs name their own test variables.
+ONLY_CONFIG = [r"\bROUGE_(TEST|SESSION)_[A-Z_]+=", r"\bKIT_[A-Z_]*TEST[A-Z_]*=", r"\brouge\.(test|dev)\.",
+               r"--autologin\b", r"systemd\.import_credentials=(yes|1|true)",
+               r"/usr/libexec/rouge-(test|dev)/"]
+bad = []
+looked = {"units": 0, "environment files": 0, "scripts": 0}
+
+
+def cannot(what):
+    bad.append(f"cannot read {what}: a failure, not \"nothing found\"")
+
+
+def walk(top):
+    """Every path under `top` (or `top` itself, a file), as paths from the root."""
+    full = os.path.join(root, top)
+    if not os.path.isdir(full):
+        if os.path.lexists(full):
+            yield top
+        return
+    for d, dirs, files in os.walk(full, onerror=lambda e: cannot(e.filename)):
+        for n in dirs + files:
+            yield os.path.relpath(os.path.join(d, n), root)
+
+
+def target(path):
+    """The file a path leads to, its links followed inside the root."""
+    for _ in range(20):
+        full = os.path.join(root, path)
+        if not os.path.islink(full):
+            return path
+        t = os.readlink(full)
+        path = os.path.normpath(t.lstrip("/") if t.startswith("/") else os.path.join(os.path.dirname(path), t))
+    return None
+
+
+def text(path, script):
+    """The file's content; None where there is nothing for this check."""
+    end = target(path)
+    if end is None:
+        return cannot(f"/{path} (a loop of links)")
+    if end == "dev/null" or os.path.isdir(os.path.join(root, end)):
+        return None
+    if not os.path.isfile(os.path.join(root, end)):
+        # A link to nothing in the image is nothing to run; one into what is
+        # made at run time holds what this check cannot see.
+        if end.split("/")[0] in ("run", "var", "tmp", "home") or not os.path.islink(os.path.join(root, path)):
+            cannot(f"/{path} (it leads to /{end})")
+        return None
+    try:
+        with open(os.path.join(root, end), "rb") as f:
+            head = f.read(2)
+            if script and head != b"#!":
+                return None
+            return (head + f.read()).decode("utf-8", "replace")
+    except OSError:
+        return cannot(f"/{path}")
+
+
+try:
+    with open(listfile) as f:
+        listed = [line.split()[0] for line in f if line.startswith("/")]
+except OSError:
+    listed = []
+if not listed:
+    cannot(f"a path in {listfile}")
+if not os.path.isdir(os.path.join(root, "usr/lib/systemd/system")):
+    cannot(f"{root}/usr/lib/systemd/system (not an image's root?)")
+
+compositor = os.path.join(root, "usr/libexec/rouge-compositor")
+if os.path.lexists(compositor):
+    bad += hooks_in(compositor, "/usr/libexec/rouge-compositor")
+
+for path in (p for top in ("usr", "etc") for p in walk(top)):
+    if any(fnmatch.fnmatchcase("/" + path, pattern) for pattern in listed):
+        bad.append(f"/{path} is there, and only a test or development image may have it")
+
+for tops, patterns, script in ((CONFIG, COMPOSITOR + ONLY_CONFIG, False), (SCRIPTS, COMPOSITOR, True)):
+    for path in (p for top in tops for p in walk(top)):
+        content = text(path, script)
+        # Units and scripts: those read. Environment files: every entry, as the
+        # product's one is systemd's link to an /etc/environment that is not
+        # there.
+        if script:
+            looked["scripts"] += content is not None
+        elif os.path.isdir(os.path.join(root, path)):
+            pass
+        elif "environment" in path:
+            looked["environment files"] += 1
+        elif content is not None and path.startswith(("usr/lib/systemd/", "etc/systemd/")):
+            looked["units"] += 1  # drop-ins among them
+        if content is None:
+            continue
+        for line in content.replace("\\\n", " ").splitlines():
+            if line.lstrip().startswith(("#", ";")):
+                continue
+            for pattern in patterns:
+                found = re.search(pattern, line)
+                if found:
+                    bad.append(f"/{path} uses a test option: {found.group(0)[:100]}")
+
+counts = ", ".join(f"{n} {kind}" for kind, n in looked.items())
+print(f"product-absent: looked at {counts}")
+for kind, n in looked.items():
+    if not n:
+        bad.append(f"looked at no {kind}: a failure, not \"nothing found\"")
+
+for b in bad:
+    print(f"product-absent: {b}", file=sys.stderr)
+if not bad:
+    print("product-absent: no path of the list and no test option in this image")
+sys.exit(1 if bad else 0)
+PY
+}
+
+self_test_image() {
+  local t=$1 ok=0
+  printf 'a/listed.bst\n/usr/libexec/rouge-test*\n/usr/lib/systemd/*rouge-dev-*\n' > "$t/paths"
+  # A good root, then one fault of each kind on a copy of it.
+  local good="$t/good" u=usr/lib/systemd/system
+  mkdir -p "$good/$u" "$good/usr/bin" "$good/usr/lib/environment.d"
+  printf '# rouge-compositor --control\nExecStart=/usr/libexec/rouge-compositor --start locked\n' > "$good/$u/session.service"
+  printf '#!/bin/sh\nROUGE_TEST_WAIT=0\n' > "$good/usr/bin/own-test"
+  ln -s /dev/null "$good/$u/masked.service"
+  ln -s /usr/lib/gone.service "$good/$u/gone.service"
+  echo 'LANG=C.UTF-8' > "$good/usr/lib/environment.d/own.conf"
+  one() { # name, expected to pass?, command that changes $r
+    local r="$t/r" rc; rm -rf "$r"; cp -R "$good" "$r"; ( cd "$r" && eval "$3" )
+    LIST="$t/paths" image "$r" >/dev/null 2>&1; rc=$?
+    if { [ "$2" = pass ] && [ $rc = 0 ]; } || { [ "$2" = fail ] && [ $rc = 1 ]; }; then
+      echo "self-test: image: $1: ok"
+    else
+      echo "self-test: image: $1: FAILED (exit $rc)"; ok=1
+    fi
+  }
+  one "a clean image passes" pass true
+  one "a listed path" fail "mkdir -p usr/libexec/rouge-test"
+  one "a listed unit, as a link to nothing" fail "ln -s /x $u/rouge-dev-keys.service"
+  one "a unit with a test option" fail "printf 'ExecStart=/usr/libexec/rouge-compositor \\\\\\n --control\\n' > $u/a.service"
+  one "a unit that starts open" fail "echo 'ExecStart=/usr/libexec/rouge-compositor --start open' > $u/a.service"
+  one "a drop-in with a test variable" fail "mkdir $u/session.service.d && echo Environment=ROUGE_COMPOSITOR_TEST_INPUT=1 > $u/session.service.d/a.conf"
+  one "an environment file" fail "echo ROUGE_COMPOSITOR_RENDERER=pixman > usr/lib/environment.d/a.conf"
+  one "a script with a test option" fail "printf '#!/bin/sh\\nexec rouge-compositor --headless\\n' > usr/bin/a"
+  one "an automatic login" fail "echo 'ExecStart=-agetty --autologin root -' > $u/a.service"
+  one "a test credential" fail "echo ImportCredential=rouge.test.setup > $u/a.service"
+  one "a file it cannot read" fail "ln -s /run/made-later $u/a.service"
+  one "a loop of links" fail "ln -s a.service $u/a.service"
+  one "no unit to look at" fail "rm $u/session.service"
+  one "no environment file to look at" fail "rm usr/lib/environment.d/own.conf"
+  one "an environment file that is a link to nothing counts" pass "rm usr/lib/environment.d/own.conf && ln -s ../../../etc/environment usr/lib/environment.d/99-environment.conf"
+  one "no script to look at" fail "rm usr/bin/own-test"
+  # The compositor's program, made up: people's, then one with each hook.
+  printf '\177ELF\0--scale\0--shell-folders\0ROUGE_COMPOSITOR_LOG\0' > "$t/people"
+  is() { # name, expected exit, file
+    local rc; program "$3" >/dev/null 2>&1; rc=$?
+    if [ $rc = "$2" ]; then echo "self-test: program: $1: ok"; else echo "self-test: program: $1: FAILED (exit $rc)"; ok=1; fi
+  }
+  is "the people's build passes" 0 "$t/people"
+  local h
+  for h in --headless --size --physical-size --internal --scale-way --control --control-path \
+    ROUGE_COMPOSITOR_TEST_INPUT ROUGE_COMPOSITOR_SCREENS_TEST_BUSY ROUGE_SCANOUT_CHECK_SEE ROUGE_KEYBOARD_FOLDER \
+    ROUGE_KEYBOARD_REFUSE ROUGE_IDLE_AFTER_FILE ROUGE_CURSOR_DEBUG; do
+    cp "$t/people" "$t/hooked"; printf '%s\0' "$h" >> "$t/hooked"
+    is "a program with $h" 1 "$t/hooked"
+  done
+  printf 'not a program' > "$t/other"
+  is "a file that is not the compositor" 1 "$t/other"
+  is "no file" 1 "$t/missing"
+  one "the test build in an image" fail "mkdir -p usr/libexec && cp '$t/hooked' usr/libexec/rouge-compositor"
+  one "the people's build in an image" pass "mkdir -p usr/libexec && cp '$t/people' usr/libexec/rouge-compositor"
+  one "not an image's root" fail "rm -r usr/lib/systemd"
+  # The real list's path lines are read, and a list without one is a failure.
+  printf 'a/listed.bst\n' > "$t/paths"
+  one "a list with no path" fail true
+  return $ok
 }
 
 self_test() {
@@ -83,11 +319,14 @@ STUB
   # 4. the list names an element that does not exist.
   printf 'oci/image.bst\n' > "$t/exists"
   run; rc=$?; [ $rc != 0 ] && echo "self-test: a listed element that does not exist fails: ok" || { echo "self-test: a listed element that does not exist fails: FAILED (it passed)"; ok=0; }
+  self_test_image "$t" || ok=0
   [ $ok = 1 ] && echo "self-test: passed" || { echo "self-test: FAILED"; return 1; }
 }
 
 case "${1:-}" in
   check) shift; [ $# -gt 0 ] || { echo "product-absent: check IMAGE_ELEMENT..." >&2; exit 2; }; check "$@" ;;
+  image) image "${2:-/}" ;;
+  program) program "${2:-}" ;;
   self-test) self_test ;;
   *) sed -n '2,/^set -uo/p' "$0" | sed '$d' | sed 's/^# \{0,1\}//'; exit 2 ;;
 esac

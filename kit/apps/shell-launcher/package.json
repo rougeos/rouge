@@ -6,7 +6,8 @@
   "license": "MIT",
   "description": "The launcher (T972): the installed apps under one large search field, shown at Command-Space, a part of the desktop's one program (kit/apps/shell)",
   "exports": {
-    ".": "./src/launcher.tsx"
+    ".": "./src/launcher.tsx",
+    "./starts": "./src/startsUnderWay.ts"
   },
   "scripts": {
     "test": "node --test test/*.test.mjs"

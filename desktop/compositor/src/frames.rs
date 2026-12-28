@@ -23,17 +23,17 @@
 //!   through a small picture of each corner at the output's pixels,
 //!   multiplied by the same curve's coverage. The painter is not asked.
 //!
-//! Each window has its own copies of what it draws, so that no two
-//! elements of a frame share a buffer (the damage tracker follows
-//! elements by their buffer).
+//! The damage tracker follows an element by its id, so no two of a frame have the same one. A window
+//! has its own copy of what it draws, and with it that buffer's id. A shadow's picture is shared by the
+//! windows that want the same one (`Shadows`), so each window has ids of its own for its parts.
 
-use std::{cell::RefCell, collections::HashMap};
+use std::{cell::RefCell, collections::HashMap, rc::Rc};
 
 use smithay::{
     backend::{
         allocator::Fourcc,
         renderer::{
-            element::memory::MemoryRenderBuffer,
+            element::{Id, memory::MemoryRenderBuffer},
         },
     },
     desktop::Window,
@@ -43,7 +43,7 @@ use smithay::{
 };
 
 use crate::{
-    painter::{Appearance, Key, RADIUS_MAX, SHADOW, SPINNER, SPINNER_CELL_MAX, SPINNER_COLUMNS, SPINNER_PHASES},
+    painter::{Appearance, Key, RADIUS_MAX, SHADOW, SHADOW_SIDE_MAX, SPINNER, SPINNER_CELL_MAX, SPINNER_COLUMNS, SPINNER_PHASES},
     screens::ScreenId,
     state::{Comp, WinData},
 };
@@ -88,13 +88,35 @@ fn corner_run(r: u32) -> u32 {
     (1.25 * f64::from(r + 1) - 1.0).ceil() as u32
 }
 
-/// The shadow piece for a window of radius `r` (points), as a frame asks
-/// it: a square with room for the largest reach around the corners' curves.
-/// None when it is over the piece's bound (a large radius at a large scale).
-pub fn shadow_key(r: u32, active: bool, scale: f64, appearance: Appearance) -> Option<Key> {
+/// How much of the window the active shadow's picture holds inside each
+/// corner, in points. The design blurs it so widely (41 points) that a
+/// small box casts a weaker one than a window does: with only the corners'
+/// curve in it (23 points) it had half the design's strength beside the
+/// window. With this much it is within 2 of 255 (T832). The other windows'
+/// shadow, blurred 17 points, needs no more than the curve.
+const SHADOW_INSIDE: u32 = 60;
+
+/// Room past the reach, in points, for the end of the active window's blur:
+/// at the reach 2% of its strength is left, and the picture ended there in a
+/// faint straight line below the window (T832). The painter says how much of
+/// it the picture takes.
+const SHADOW_FADE: u32 = 8;
+
+/// The shadow piece for a window of radius `r` (points) whose shorter side
+/// is `short`, as a frame asks it: a square with room for the largest reach
+/// around the corners' curves, and for the active window's `SHADOW_INSIDE`
+/// and `SHADOW_FADE`, or what fits of them in the piece's bound (all of both
+/// up to scale 2). A window too small for two such corners is asked the
+/// curve's: they would be cut where they meet, and the shadow, stronger
+/// below than above, would show a step there. None when even the curve is
+/// over the bound (a large radius at a large scale).
+pub fn shadow_key(r: u32, active: bool, scale: f64, appearance: Appearance, short: u32) -> Option<Key> {
     let px = |v: u32| (v as f64 * scale).round() as u32;
     let s120 = (scale * 120.0).round() as u32;
-    let side = 2 * px(SHADOW_REACH_MAX + corner_run(r)) + 1;
+    // Odd: the picture's one middle pixel is what is stretched.
+    let side = |inside: u32| 2 * px(SHADOW_REACH_MAX + inside) + 1;
+    let curve = side(corner_run(r));
+    let side = if active && short >= 2 * SHADOW_INSIDE { side(SHADOW_INSIDE + SHADOW_FADE).min((SHADOW_SIDE_MAX - 1) | 1).max(curve) } else { curve };
     Key::new(SHADOW, (r << 1) | u32::from(!active), side, side, s120, appearance, "")
 }
 
@@ -257,15 +279,8 @@ pub type Cut = (u32, bool, Rectangle<i32, Logical>);
 /// A window's own copies, kept between frames.
 #[derive(Default)]
 pub struct WinFrame {
-    /// Which shadow piece the slices were cut from (its key and number).
-    shadow_from: Option<(Key, u64)>,
-    shadow: Vec<(MemoryRenderBuffer, i32, i32)>,
-    shadow_a: i32,
-    shadow_b: i32,
-    /// The shadow made in code the slices hold, when there is no piece: all
-    /// that its pixels come from (its radius in points, the scale's bits,
-    /// whether active, and whether dark).
-    shadow_made: Option<(u32, u64, bool, bool)>,
+    /// Its shadow, and the ids of its parts here: new ones with another picture, which is then drawn whole.
+    shadow: Option<(Rc<ShadowPicture>, Rc<[Id]>)>,
     /// A server frame's pieces.
     pub(crate) bar: crate::decorations::BarCopies,
     /// The dark layer's buffer, kept so that it keeps its id.
@@ -280,6 +295,50 @@ pub struct WinFrame {
     /// The radius its corners were drawn with in the last frame (0:
     /// square), for the control socket's `radius_drawn`.
     pub drawn: u32,
+}
+
+/// All that the pixels of a shadow come from.
+#[derive(Clone, PartialEq)]
+enum ShadowOf {
+    /// The painter's piece: its key and number.
+    Piece(Key, u64),
+    /// The one made in code, when there is no piece: its radius in points, the scale's bits, whether
+    /// active, and whether dark.
+    Made(u32, u64, bool, bool),
+}
+
+/// A shadow's picture, in slices.
+pub struct ShadowPicture {
+    of: ShadowOf,
+    slices: Vec<(MemoryRenderBuffer, i32, i32)>,
+    /// How far in its corners run, and the window's edges are, in pixels.
+    a: i32,
+    b: i32,
+}
+
+/// The pictures that shadows were drawn with last, the latest first. To make one takes a good part of a
+/// frame's time, and a window that gets or loses the keyboard wants another (T629). One that is dropped
+/// here stays with the windows that draw it.
+#[derive(Default)]
+pub struct Shadows(Vec<Rc<ShadowPicture>>);
+
+impl Shadows {
+    /// Both states of a window, in light and dark, at two scales. At scale 2 one takes up to 1 MB.
+    const KEPT: usize = 8;
+
+    /// The picture of that shadow, by `make` if it is not kept.
+    fn get(&mut self, of: &ShadowOf, make: impl FnOnce() -> (Vec<(MemoryRenderBuffer, i32, i32)>, i32, i32)) -> Rc<ShadowPicture> {
+        let picture = match self.0.iter().position(|p| p.of == *of) {
+            Some(i) => self.0.remove(i),
+            None => {
+                let (slices, a, b) = make();
+                Rc::new(ShadowPicture { of: of.clone(), slices, a, b })
+            }
+        };
+        self.0.insert(0, picture.clone());
+        self.0.truncate(Self::KEPT);
+        picture
+    }
 }
 
 impl WinFrame {
@@ -300,6 +359,7 @@ impl Comp {
         if !std::mem::take(&mut self.screens[screen].is_marked) {
             self.mark_windows(screen);
         }
+        self.entering_prepare(screen);
         self.frame_draws.clear();
         let s120 = (scale * 120.0).round() as u32;
         // Front to back, and the pointer before them: past the number of
@@ -336,7 +396,7 @@ impl Comp {
             };
             data.borrow_mut().frame.drawn = 0;
             if let Some(shape) = shape {
-                self.shadow_and_corners(w, data, shape, scale, &mut frame);
+                self.shadow_and_corners(w, data, shape, screen, scale, &mut frame);
             }
             // A change of how it is cut shows in no element's
             // own damage (the same surfaces, the same commits): its old and
@@ -451,7 +511,8 @@ impl Comp {
     /// `pointer`: the pointer's own cell, not the windows'.
     pub(crate) fn spinner_cell(&mut self, screen: ScreenId, pointer: bool, side: u32, s120: u32) -> Option<(MemoryRenderBuffer, bool)> {
         let phase = self.spin.phase;
-        let key = Key::new(SPINNER, 0, side * SPINNER_COLUMNS, side * SPINNER_COLUMNS, s120, Appearance::Light, "")?;
+        // The pointer's has its dark disc (state 0); over a window it is the bare ring (state 1).
+        let key = Key::new(SPINNER, u32::from(!pointer), side * SPINNER_COLUMNS, side * SPINNER_COLUMNS, s120, Appearance::Light, "")?;
         self.painter.want(&key);
         let n = side as i32;
         let slot = if pointer { &mut self.spin.cursor_copy } else { &mut self.spin.copy };
@@ -471,7 +532,7 @@ impl Comp {
                     None => false,
                 };
                 if !copied {
-                    still_ring(dst, n);
+                    still_ring(dst, n, pointer);
                 }
                 Ok(vec![Rectangle::from_size((n, n).into())])
             });
@@ -483,7 +544,7 @@ impl Comp {
     }
 
     /// A rounded window's shadow and corners.
-    fn shadow_and_corners(&mut self, w: &Window, data: &RefCell<WinData>, shape: Shape, scale: f64, frame: &mut Frame) {
+    fn shadow_and_corners(&mut self, w: &Window, data: &RefCell<WinData>, shape: Shape, screen: ScreenId, scale: f64, frame: &mut Frame) {
         let Shape { radius, shadow: around, bottom_only } = shape;
         let Some(tl) = w.toplevel() else { return };
         let full = crate::mode::mode_of(w) != crate::mode::Mode::Normal;
@@ -507,45 +568,49 @@ impl Comp {
             return;
         }
         let appearance = crate::shape::appearance(w);
-        let key = shadow_key(r, active, scale, appearance);
+        let key = shadow_key(r, active, scale, appearance, around.size.w.min(around.size.h).max(0) as u32);
         if let Some(key) = &key {
             self.painter.want(key);
         }
+        let piece = key.as_ref().and_then(|k| Some((k, self.painter.current(k)?)));
+        let of = match piece {
+            Some((key, p)) => ShadowOf::Piece(key.clone(), p.number),
+            // No piece (none yet, no painter, or refused): ours.
+            None => ShadowOf::Made(r, scale.to_bits(), active, appearance == Appearance::Dark),
+        };
         {
-            let mut wf = data.borrow_mut();
-            let wf = &mut wf.frame;
-            match key.as_ref().and_then(|k| Some((k, self.painter.current(k)?))) {
-                Some((key, p)) => {
-                    let n = key.width() as i32;
-                    if wf.shadow_from.as_ref().is_none_or(|(k, num)| k != key || *num != p.number) {
-                        let a = p.a.clamp(1, (n - 1) / 2);
-                        let b = p.b.clamp(0, a);
-                        let mut picture = p.px().unwrap_or_default().to_vec();
-                        clear_under(&mut picture, n, f64::from(r) * scale, b);
-                        wf.shadow = nine_slices(&picture, n, a);
-                        wf.shadow_a = a;
-                        wf.shadow_b = b;
-                        wf.shadow_from = Some((key.clone(), p.number));
-                        wf.shadow_made = None;
-                    }
-                }
-                // No piece (none yet, no painter, or refused): ours.
+            let wf = &mut data.borrow_mut().frame;
+            let (picture, ids) = match wf.shadow.take().filter(|(p, _)| p.of == of) {
+                Some(had) => had,
                 None => {
-                    let made = (r, scale.to_bits(), active, appearance == Appearance::Dark);
-                    if wf.shadow_made != Some(made) {
-                        let b = px(MADE_SHADOW_REACH) as i32;
-                        let a = px(MADE_SHADOW_REACH + corner_run(r)) as i32;
-                        let n = 2 * a + 1;
-                        let look = made_look(active, appearance == Appearance::Dark);
-                        wf.shadow = nine_slices(&made_shadow(n, px(r) as i32, b, look, scale as f32), n, a);
-                        wf.shadow_a = a;
-                        wf.shadow_b = b;
-                        wf.shadow_made = Some(made);
-                        wf.shadow_from = None;
-                    }
+                    let frames = &mut self.screens[screen].frames;
+                    let picture = self.shadows.get(&of, || {
+                        frames.shadows_made += 1;
+                        let (px, n, a, b) = match piece {
+                            Some((key, p)) => {
+                                let n = key.width() as i32;
+                                let a = p.a.clamp(1, (n - 1) / 2);
+                                let b = p.b.clamp(0, a);
+                                let mut px = p.px().unwrap_or_default().to_vec();
+                                clear_under(&mut px, n, f64::from(r) * scale, b);
+                                (px, n, a, b)
+                            }
+                            None => {
+                                let b = px(MADE_SHADOW_REACH) as i32;
+                                let a = px(MADE_SHADOW_REACH + corner_run(r)) as i32;
+                                let n = 2 * a + 1;
+                                let look = made_look(active, appearance == Appearance::Dark);
+                                (made_shadow(n, px(r) as i32, b, look, scale as f32), n, a, b)
+                            }
+                        };
+                        (nine_slices(&px, n, a), a, b)
+                    });
+                    let ids = picture.slices.iter().map(|_| Id::new()).collect();
+                    (picture, ids)
                 }
-            }
-            frame.shadow = Some(Shadow { slices: wf.shadow.clone(), a: wf.shadow_a, b: wf.shadow_b, around });
+            };
+            wf.shadow = Some((picture.clone(), ids.clone()));
+            frame.shadow = Some(Shadow { picture, ids, around });
         }
 
         let r = fit(g.size);
@@ -671,26 +736,24 @@ fn nine_slices(px: &[u8], n: i32, a: i32) -> Vec<(MemoryRenderBuffer, i32, i32)>
     ]
 }
 
-/// One part of a shadow to draw: its buffer, the part of it that is read
-/// (in its pixels), and where on the output.
-pub type PlacedSlice = (MemoryRenderBuffer, Rectangle<f64, Logical>, Rectangle<i32, Physical>);
+/// One part of a shadow to draw: its buffer, its id in this window, the part
+/// of the buffer that is read (in its pixels), and where on the output.
+pub type PlacedSlice = (MemoryRenderBuffer, Id, Rectangle<f64, Logical>, Rectangle<i32, Physical>);
 
-/// A window's shadow as it is drawn: the slices of its picture, how far in
-/// the picture's corners run (`a`) and the window's edges are (`b`), in
-/// pixels at the scale the scene is composed at, and the rectangle it goes
+/// A window's shadow as it is drawn: its picture, made for the scale the
+/// scene is composed at, the ids of its parts, and the rectangle it goes
 /// around (logical, absolute).
 #[derive(Clone)]
 pub struct Shadow {
-    slices: Vec<(MemoryRenderBuffer, i32, i32)>,
-    a: i32,
-    b: i32,
+    picture: Rc<ShadowPicture>,
+    ids: Rc<[Id]>,
     pub around: Rectangle<i32, Logical>,
 }
 
 impl Shadow {
     /// What it covers, in points, rounded outward.
     pub fn bounds(&self, scale: f64) -> Rectangle<i32, Logical> {
-        let e = (f64::from(self.b) / scale).ceil() as i32;
+        let e = (f64::from(self.picture.b) / scale).ceil() as i32;
         let (g, grown) = (self.around, |v: i32| v.saturating_add(2 * e));
         Rectangle::new((g.loc.x.saturating_sub(e), g.loc.y.saturating_sub(e)).into(), (grown(g.size.w), grown(g.size.h)).into())
     }
@@ -703,13 +766,14 @@ impl Shadow {
     /// and the line beside the edge was blurred and stood off it (T622). A
     /// window smaller than two corners has each cut where they meet.
     pub fn place(&self, g: Rectangle<i32, Physical>) -> Vec<PlacedSlice> {
+        let ShadowPicture { slices, a, b, .. } = &*self.picture;
         // The first corner, the edge and the last corner along one side:
         // where each is read from in its slice, where it is drawn, its length.
         let along = |at: i32, len: i32| {
-            let (at, whole) = (at.saturating_sub(self.b), len.saturating_add(2 * self.b));
-            let first = self.a.min(whole / 2);
-            let last = self.a.min(whole - first);
-            [(0, at, first), (0, at.saturating_add(first), whole - first - last), (self.a - last, at.saturating_add(whole - last), last)]
+            let (at, whole) = (at.saturating_sub(*b), len.saturating_add(2 * b));
+            let first = (whole / 2).min(*a);
+            let last = (whole - first).min(*a);
+            [(0, at, first), (0, at.saturating_add(first), whole - first - last), (a - last, at.saturating_add(whole - last), last)]
         };
         let (xs, ys) = (along(g.loc.x, g.size.w), along(g.loc.y, g.size.h));
         // In `nine_slices`' order: which part it is along each side.
@@ -721,14 +785,15 @@ impl Shadow {
             1 => (1, n - 2),
             _ => (from, shown),
         };
-        self.slices
+        slices
             .iter()
+            .zip(self.ids.iter())
             .zip(PARTS)
-            .filter_map(|((buf, w, h), (i, j))| {
+            .filter_map(|(((buf, w, h), id), (i, j))| {
                 let ((from_x, x, dw), (from_y, y, dh)) = (xs[i], ys[j]);
                 let ((sx, sw), (sy, sh)) = (read(i, from_x, dw, *w), read(j, from_y, dh, *h));
                 let src = Rectangle::new((f64::from(sx), f64::from(sy)).into(), (f64::from(sw), f64::from(sh)).into());
-                (dw > 0 && dh > 0 && sw > 0 && sh > 0).then(|| (buf.clone(), src, Rectangle::new((x, y).into(), (dw, dh).into())))
+                (dw > 0 && dh > 0 && sw > 0 && sh > 0).then(|| (buf.clone(), id.clone(), src, Rectangle::new((x, y).into(), (dw, dh).into())))
             })
             .collect()
     }
@@ -738,19 +803,28 @@ impl Shadow {
 pub type Draws = HashMap<u64, Frame>;
 
 /// The spinner when the painter has none: one still ring (no arc: nothing
-/// turns without the painter), light gray on a dark disc, drawn in code into
-/// `dst`, `n` pixels a side (premultiplied ARGB).
-fn still_ring(dst: &mut [u8], n: i32) {
+/// turns without the painter), light gray, drawn in code into `dst`, `n`
+/// pixels a side (premultiplied ARGB). The pointer's lies on a dark disc;
+/// over a window there is none, the dim layer being under it.
+fn still_ring(dst: &mut [u8], n: i32, pointer: bool) {
     let c = n as f32 / 2.0;
     let disc = c;
-    let (track, width) = (0.5875 * disc, (0.2375 * disc).max(1.0));
+    // The pointer's proportions are its drawing's (design/cursors); the window's are the
+    // library spinner's, a radius of 9 and a line of 1.9 in 24.
+    let (track, width) = if pointer {
+        (0.5875 * disc, (0.2375 * disc).max(1.0))
+    } else {
+        (n as f32 * 9.0 / 24.0, (n as f32 * 1.9 / 24.0).max(1.0))
+    };
+    // The pointer's ring is light gray on its disc; the window's is white on the dimmed window.
+    let (back, ink) = if pointer { (0.8, 0xd0) } else { (0.0, 0xff) };
     for y in 0..n {
         for x in 0..n {
             let d = ((x as f32 + 0.5 - c).powi(2) + (y as f32 + 0.5 - c).powi(2)).sqrt();
             let a_disc = (disc - d + 0.5).clamp(0.0, 1.0);
             let a_ring = (width / 2.0 - (d - track).abs() + 0.5).clamp(0.0, 1.0);
-            // A dark disc at 80%, the ring over it light gray.
-            let (v, a) = (0xd0 as f32 * a_ring, (0.8 * a_disc) * (1.0 - a_ring) + a_ring * a_disc);
+            // The disc at 80%, the ring over it.
+            let (v, a) = (ink as f32 * a_ring, (back * a_disc) * (1.0 - a_ring) + a_ring * a_disc);
             let v = (v * a_disc).round() as u8;
             let i = ((y * n + x) * 4) as usize;
             dst[i..i + 4].copy_from_slice(&[v, v, v, (a * 255.0).round() as u8]);
@@ -760,9 +834,13 @@ fn still_ring(dst: &mut [u8], n: i32) {
 
 #[cfg(test)]
 mod tests {
-    use super::{COVERED, SHADOW_REACH_MAX, Shadow, clear_under, corner_run, from_window, made_look, made_shadow, nine_slices, place, shadow_key};
-    use crate::painter::{Appearance, RADIUS_MAX};
-    use smithay::utils::Rectangle;
+    use super::{
+        COVERED, SHADOW_FADE, SHADOW_INSIDE, SHADOW_REACH_MAX, Shadow, ShadowOf, ShadowPicture, Shadows, clear_under, corner_run, from_window, made_look, made_shadow, nine_slices,
+        place, shadow_key,
+    };
+    use crate::painter::{Appearance, RADIUS_MAX, SHADOW_SIDE_MAX};
+    use smithay::{backend::renderer::element::Id, utils::Rectangle};
+    use std::rc::Rc;
 
     /// A of the second outside reading of T352: a part placed at the
     /// numbers' ends neither overflows nor panics.
@@ -869,12 +947,73 @@ mod tests {
                 }
             }
             for scale in [1.0, 1.25, 1.5, 1.75, 2.0, 3.0] {
-                let Some(key) = shadow_key(r, true, scale, Appearance::Light) else { continue };
-                // Half the window's side in the piece, in points.
-                let half = f64::from(key.width()) / 2.0 / scale - f64::from(SHADOW_REACH_MAX);
-                assert!(half >= 1.25 * f64::from(r) && half + 1.0 >= 1.25 * f64::from(r + 1), "radius {r} at {scale}: {half}");
+                for (active, short) in [(true, 600), (true, 119), (false, 600)] {
+                    let Some(key) = shadow_key(r, active, scale, Appearance::Light, short) else { continue };
+                    // Half the window's side in the piece, in points.
+                    let half = f64::from(key.width()) / 2.0 / scale - f64::from(SHADOW_REACH_MAX);
+                    assert!(half >= 1.25 * f64::from(r) && half + 1.0 >= 1.25 * f64::from(r + 1), "radius {r} at {scale}: {half}");
+                }
             }
         }
+    }
+
+    /// The active window's shadow is cast by a box large enough for the
+    /// design's strength (T832), within the piece's bound; above that, by
+    /// the largest that fits, and never by none that fitted before.
+    #[test]
+    fn the_active_shadow_is_cast_by_a_large_box() {
+        let side = |r, active, scale, short| shadow_key(r, active, scale, Appearance::Light, short).map(|k| k.width());
+        for scale in [1.0, 1.25, 1.5, 1.75, 2.0] {
+            let whole = 2 * (f64::from(SHADOW_REACH_MAX + SHADOW_FADE + SHADOW_INSIDE) * scale).round() as u32 + 1;
+            for r in 1..=RADIUS_MAX {
+                assert_eq!(side(r, true, scale, 600), Some(whole), "radius {r} at {scale}");
+            }
+            assert_eq!(side(18, true, scale, 2 * SHADOW_INSIDE), Some(whole));
+            assert_eq!(side(18, true, scale, 2 * SHADOW_INSIDE - 1), side(18, false, scale, 600));
+        }
+        assert_eq!(side(18, true, 3.0, 600), Some(SHADOW_SIDE_MAX - 1));
+        for r in 1..=RADIUS_MAX {
+            for scale in [2.25, 2.5, 3.0, 4.0] {
+                let (active, other) = (side(r, true, scale, 600), side(r, false, scale, 600));
+                assert_eq!(active.is_some(), other.is_some(), "radius {r} at {scale}");
+                assert!(active >= other && active.is_none_or(|s| s % 2 == 1), "radius {r} at {scale}: {active:?} {other:?}");
+            }
+        }
+    }
+
+    /// A clear shadow of `n` pixels a side.
+    fn shadow_of(n: i32, a: i32, b: i32) -> Shadow {
+        let slices = nine_slices(&vec![0; (n * n * 4) as usize], n, a);
+        let ids = slices.iter().map(|_| Id::new()).collect();
+        Shadow { picture: Rc::new(ShadowPicture { of: ShadowOf::Made(0, 0, false, false), slices, a, b }), ids, around: Rectangle::default() }
+    }
+
+    /// A shadow's picture is made once while it is among the last ones used, and again after that; one that
+    /// is anything else is another.
+    #[test]
+    fn a_shadow_is_made_once() {
+        let made = |radius: u32| ShadowOf::Made(radius, 1.0f64.to_bits(), true, false);
+        let (mut kept, mut count) = (Shadows::default(), 0);
+        let mut get = |of: &ShadowOf| {
+            let was = count;
+            let picture = kept.get(of, || {
+                count += 1;
+                (Vec::new(), 0, 0)
+            });
+            (picture, count - was)
+        };
+        let (first, n) = get(&made(0));
+        assert_eq!(n, 1);
+        let others = [ShadowOf::Made(0, 2.0f64.to_bits(), true, false), ShadowOf::Made(0, 1.0f64.to_bits(), false, false), ShadowOf::Made(0, 1.0f64.to_bits(), true, true)];
+        assert!(others.iter().all(|of| get(of).1 == 1));
+        // As many as are kept, with it used in between.
+        for radius in 1..=Shadows::KEPT as u32 {
+            assert_eq!(get(&made(radius)).1, 1);
+            let (again, n) = get(&made(0));
+            assert!(n == 0 && Rc::ptr_eq(&first, &again), "after {radius} others");
+        }
+        // The one used longest ago has gone, and is made again: another picture, the same shadow.
+        assert_eq!((get(&made(2)).1, get(&made(1)).1), (0, 1));
     }
 
     /// The shadow's picture is drawn pixel for pixel around the window, its
@@ -882,15 +1021,15 @@ mod tests {
     #[test]
     fn a_shadow_is_placed_by_the_pixel() {
         let (a, b, n) = (144, 104, 289);
-        let shadow = Shadow { slices: nine_slices(&vec![0; (n * n * 4) as usize], n, a), a, b, around: Rectangle::default() };
+        let shadow = shadow_of(n, a, b);
         for (w, h) in [(840, 455), (81, 80), (79, 300), (30, 31), (1, 1)] {
             let g = Rectangle::new((210, 53).into(), (w, h).into());
             let placed = shadow.place(g);
             let outer = Rectangle::new((210 - b, 53 - b).into(), (w + 2 * b, h + 2 * b).into());
             let mut covered = 0i64;
-            for (i, (_, src, at)) in placed.iter().enumerate() {
+            for (i, (_, _, src, at)) in placed.iter().enumerate() {
                 assert!(outer.contains_rect(*at), "{w}x{h}: {at:?} in {outer:?}");
-                assert!(placed[..i].iter().all(|(_, _, other)| !other.overlaps(*at)), "{w}x{h}: {at:?} over another");
+                assert!(placed[..i].iter().all(|(_, _, _, other)| !other.overlaps(*at)), "{w}x{h}: {at:?} over another");
                 covered += i64::from(at.size.w) * i64::from(at.size.h);
                 // One for one but along a stretch, which reads one pixel here.
                 assert!(src.size.w == 1.0 || src.size.w == f64::from(at.size.w), "{w}x{h}: {src:?} to {at:?}");
@@ -907,15 +1046,16 @@ mod tests {
     #[test]
     fn an_edge_is_read_inside_its_ends() {
         for (n, a, long) in [(289, 144, 3), (290, 144, 3), (289, 143, 3), (289, 140, 9)] {
-            let shadow = Shadow { slices: nine_slices(&vec![0; (n * n * 4) as usize], n, a), a, b: 104, around: Rectangle::default() };
-            assert!(shadow.slices[..4].iter().all(|(_, w, h)| (*w, *h) == (a, a)));
-            assert!(shadow.slices[4..6].iter().all(|(_, w, h)| (*w, *h) == (long, a)));
-            assert!(shadow.slices[6..].iter().all(|(_, w, h)| (*w, *h) == (a, long)));
+            let shadow = shadow_of(n, a, 104);
+            let slices = &shadow.picture.slices;
+            assert!(slices[..4].iter().all(|(_, w, h)| (*w, *h) == (a, a)));
+            assert!(slices[4..6].iter().all(|(_, w, h)| (*w, *h) == (long, a)));
+            assert!(slices[6..].iter().all(|(_, w, h)| (*w, *h) == (a, long)));
             let placed = shadow.place(Rectangle::from_size((840, 455).into()));
             assert_eq!(placed.len(), 8);
             let inside = f64::from(long) - 2.0;
-            assert!(placed[4..6].iter().all(|(_, src, _)| (src.loc.x, src.size.w) == (1.0, inside)));
-            assert!(placed[6..].iter().all(|(_, src, _)| (src.loc.y, src.size.h) == (1.0, inside)));
+            assert!(placed[4..6].iter().all(|(_, _, src, _)| (src.loc.x, src.size.w) == (1.0, inside)));
+            assert!(placed[6..].iter().all(|(_, _, src, _)| (src.loc.y, src.size.h) == (1.0, inside)));
         }
     }
 }

@@ -20,7 +20,7 @@ made again each frame, the frames drawn while the window is dragged, and the
 memory the blur holds (the control socket's `material`), and the choice
 pixman's rule made for a move (`auto_choice`).
 
-Usage (from desktop/compositor, after `cargo build --profile checked --bins --examples`):
+Usage (from desktop/compositor, after `cargo build --profile checked --features test-hooks --bins --examples`):
 
     python3 -I test/material-look.py --out DIR [--renderer gles,pixman] [--scale 1,2,1.5] [--print]
     python3 -I test/material-look.py --out DIR --match SNAPSHOTS [--renderer gles,pixman]
@@ -55,7 +55,7 @@ _spec.loader.exec_module(hc)
 
 SIZE = (1280, 800)
 # The design (D226): the tint over the blur; the window radius (window-context.ts).
-LIGHT, DARK = "ccffffff", "c21e1e1e"
+LIGHT, DARK = "d6f2f2f2", "d91b1b1b"
 RADIUS = 18
 OTHER = (80, 140, 520, 360)
 MAT = (380, 240, 560, 380)

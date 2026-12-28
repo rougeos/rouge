@@ -1,9 +1,10 @@
-// Copying a regular file of one open directory to another only if its name is free there (README.md).
+// Copying a regular file into an open directory only if its name is free there (README.md).
 // The operation is the framework's core's (crates/core/src/fs/copy.rs), run by the native module on a
 // thread of its own.
 import { getSystemErrorName } from "node:util";
 import { loadHost, type NativeCopyControl } from "@rouge-kit/react/platform";
-import { directoryDescriptor, itemBytes, nameBytes, type ItemOptions } from "./entry.ts";
+import { directoryDescriptor, meantItem, nameBytes, type ItemOptions } from "./entry.ts";
+import type { OpenFile } from "./openFile.ts";
 import type { Entry } from "./moveWithoutReplacing.ts";
 
 /** Where a copy that writes is. */
@@ -46,8 +47,8 @@ export type CopyResult =
   /** The destination's volume, or the person's share of it, is full. */
   | { readonly kind: "noSpace"; readonly side: "to" }
   /** The name in the source (`from`) or in the destination (`to`) is not one entry's name: refused
-   *  before any call. */
-  | { readonly kind: "invalidName"; readonly name: "from" | "to" }
+   *  before any call. With `reason`, the name is one that the disk does not take. */
+  | { readonly kind: "invalidName"; readonly name: "from" | "to"; readonly reason?: "fileSystem" }
   /** The system refused for another reason: its code, such as `EACCES` or `EIO`, about the source
    *  (`from`) or the destination (`to`). */
   | { readonly kind: "failed"; readonly code: string; readonly side: "from" | "to" };
@@ -57,20 +58,25 @@ const PROGRESS_MS = 100;
 /**
  * Copies the regular file `from` to `to`, only if the destination has no entry of that name. Until
  * the copy is whole and on the disk, nothing has the name. The source is only read. Given `item`,
- * another file that has come under the name is not copied: the one compared is the one read.
+ * another file is not copied: the one compared is the one read.
  *
- * Both directories may be closed as soon as this returns its promise. Rejects only for a mistake in
- * the caller's code (an argument of another type) or a native module that is missing or older than
- * this package.
+ * `from` is an entry of an open directory, or a file that is open for reading already, as
+ * `openRegularFile` gives: then no name is looked up, the file may have lost its own since, and its
+ * reading position is neither used nor moved.
+ *
+ * Directories and the file may be closed as soon as this returns its promise. Rejects only for a
+ * mistake in the caller's code (an argument of another type) or a native module that is missing or
+ * older than this package.
  */
-export async function copyWithoutReplacing(from: Entry, to: Entry, options: CopyOptions = {}): Promise<CopyResult> {
+export async function copyWithoutReplacing(from: Entry | OpenFile, to: Entry, options: CopyOptions = {}): Promise<CopyResult> {
   // No `await` before the native call: it duplicates the descriptors, which the caller may close
   // as soon as it has the promise.
-  const fromDirectory = directoryDescriptor(from.directory, "copyWithoutReplacing");
+  const file = "fd" in from ? openDescriptor(from) : undefined;
+  const entry = "fd" in from ? undefined : { directory: directoryDescriptor(from.directory, "copyWithoutReplacing"), name: from.name };
   const toDirectory = directoryDescriptor(to.directory, "copyWithoutReplacing");
-  const item = itemBytes(options, "copyWithoutReplacing");
-  const fromName = nameBytes(from.name, "copyWithoutReplacing");
-  if (!fromName) {
+  const item = meantItem(options, "copyWithoutReplacing");
+  const fromName = entry && nameBytes(entry.name, "copyWithoutReplacing");
+  if (entry && !fromName) {
     return { kind: "invalidName", name: "from" };
   }
   const toName = nameBytes(to.name, "copyWithoutReplacing");
@@ -78,7 +84,7 @@ export async function copyWithoutReplacing(from: Entry, to: Entry, options: Copy
     return { kind: "invalidName", name: "to" };
   }
   const host = loadHost();
-  if (!host.copyWithoutReplacing || !host.NativeCopyControl) {
+  if (!(entry ? host.copyWithoutReplacing : host.copyOpenFileWithoutReplacing) || !host.NativeCopyControl) {
     throw new Error("copyWithoutReplacing: the native module is older than @rouge-kit/fs; build it again");
   }
   const { signal, onProgress } = options;
@@ -90,7 +96,9 @@ export async function copyWithoutReplacing(from: Entry, to: Entry, options: Copy
   const cancel = () => control.cancel();
   signal?.addEventListener("abort", cancel);
   try {
-    const answer = await host.copyWithoutReplacing(fromDirectory, fromName, item, toDirectory, toName, control);
+    const answer = await (entry
+      ? host.copyWithoutReplacing!(entry.directory, fromName!, item.identity, toDirectory, toName, control, item.hold, item.index)
+      : host.copyOpenFileWithoutReplacing!(file!, item.identity, toDirectory, toName, control, item.hold, item.index));
     switch (answer.kind) {
       case "copied":
         if (!answer.isShared) {
@@ -104,7 +112,7 @@ export async function copyWithoutReplacing(from: Entry, to: Entry, options: Copy
       case "noSpace":
         return { kind: answer.kind, side: "to" };
       case "invalidName":
-        return { kind: answer.kind, name: answer.name };
+        return { kind: answer.kind, name: answer.name, ...(answer.reason && { reason: answer.reason }) };
       case "failed":
         return { kind: answer.kind, code: getSystemErrorName(-answer.errno), side: answer.side };
       default:
@@ -114,6 +122,15 @@ export async function copyWithoutReplacing(from: Entry, to: Entry, options: Copy
     reporter?.stop();
     signal?.removeEventListener("abort", cancel);
   }
+}
+
+/** The descriptor of a file the app opened. */
+function openDescriptor({ fd }: OpenFile): number {
+  // As for a directory: the native module would read another number as some descriptor.
+  if (!Number.isInteger(fd) || (fd | 0) !== fd) {
+    throw new TypeError("copyWithoutReplacing: expected an open file (a FileHandle or the file from openRegularFile)");
+  }
+  return fd;
 }
 
 /** Reads the copy's count on a timer: a thread that is busy reads it less often, and the copy waits

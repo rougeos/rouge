@@ -586,24 +586,68 @@ pub fn read_kinds(file: &Path) -> HashSet<String> {
     bytes.split(|&b| b == b'\n').filter_map(|line| one_kind(std::str::from_utf8(line).ok()?)).collect()
 }
 
+/// A text, and the language it is written in.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Text {
+    pub text: String,
+    /// A BCP 47 tag ([`language_tag`]). None where the file did not say.
+    pub language: Option<String>,
+}
+
 /// A kind's name in the best language there is, cleaned as an app's is, from the kind's own file in the MIME
 /// database.
-pub fn read_comment(file: &Path, locale: &Locale) -> Option<String> {
+pub fn read_comment(file: &Path, locale: &Locale) -> Option<Text> {
     let bytes = read_within(file, MAX_FILE_BYTES, &mut { MAX_FILE_BYTES }).ok()?;
     comment(std::str::from_utf8(&bytes).ok()?, locale)
 }
 
 /// The text of the best `<comment>`: one for each language (`xml:lang="pt-BR"`), and one without.
-fn comment(xml: &str, locale: &Locale) -> Option<String> {
+fn comment(xml: &str, locale: &Locale) -> Option<Text> {
     let all = xml.split("<comment").skip(1).filter_map(|element| {
         let (attributes, rest) = element.split_once('>')?;
         let (text, _) = rest.split_once("</comment>")?;
         let language = attributes.split_once("xml:lang=\"").and_then(|(_, rest)| rest.split_once('"'));
         let rank = language.map_or(Some(usize::MAX), |(language, _)| locale.rank(&language.replace('-', "_")))?;
-        Some((rank, text))
+        Some((rank, language, text))
     });
-    let (_, text) = all.min_by_key(|(rank, _)| *rank)?;
-    Some(clean(&unreferenced(text))).filter(|name| !name.is_empty())
+    let (_, language, text) = all.min_by_key(|(rank, ..)| *rank)?;
+    let text = Some(clean(&unreferenced(text))).filter(|name| !name.is_empty())?;
+    Some(Text { text, language: language.and_then(|(language, _)| language_tag(language)) })
+}
+
+/// The BCP 47 tag of a language as a file writes it: `pt_BR` or `pt-BR`, `sr@latin`, `zh_TW`. Put together
+/// from checked parts only, so that what reads tags (JavaScript's `Intl`) takes every one of them. None for
+/// `C`, `POSIX` and anything that is not a language, a script and a region.
+fn language_tag(written: &str) -> Option<String> {
+    let (rest, modifier) = written.split_once('@').map_or((written, None), |(r, m)| (r, Some(m)));
+    let mut parts = rest.split('.').next()?.split(['_', '-']).peekable();
+    let is_letters = |part: &str| part.bytes().all(|b| b.is_ascii_alphabetic());
+    let language = parts.next().filter(|l| (2..=3).contains(&l.len()) && is_letters(l))?;
+    let mut tag = language.to_ascii_lowercase();
+    // A modifier names a script, or a variant of the language; `euro`, a currency, is neither.
+    let script = match modifier {
+        Some("latin") => Some("Latn"),
+        Some("cyrillic") => Some("Cyrl"),
+        Some("devanagari") => Some("Deva"),
+        _ => None,
+    };
+    if let Some(written) = parts.next_if(|p| p.len() == 4 && is_letters(p)) {
+        let (first, others) = written.split_at(1);
+        tag = format!("{tag}-{}{}", first.to_ascii_uppercase(), others.to_ascii_lowercase());
+    } else if let Some(script) = script {
+        tag = format!("{tag}-{script}");
+    }
+    if let Some(region) = parts.next_if(|p| (p.len() == 2 && is_letters(p)) || (p.len() == 3 && p.bytes().all(|b| b.is_ascii_digit()))) {
+        tag = format!("{tag}-{}", region.to_ascii_uppercase());
+    }
+    if parts.next().is_some() {
+        return None;
+    }
+    let variant = modifier.filter(|m| script.is_none() && (5..=8).contains(&m.len()) && m.bytes().all(|b| b.is_ascii_alphanumeric()));
+    if let Some(variant) = variant {
+        tag = format!("{tag}-{}", variant.to_ascii_lowercase());
+    }
+    Some(tag)
 }
 
 /// XML's text with its references (`&amp;`, `&#38;`) read; any other is kept as it is written.
@@ -809,6 +853,42 @@ mod tests {
 
     fn command(exec: &str) -> Result<Vec<String>, BadCommand> {
         app(&format!("Icon=its-icon\nExec={exec}\n")).command(&[b"/tmp/a b"]).map(|c| c.into_iter().map(|a| String::from_utf8(a).unwrap()).collect())
+    }
+
+    #[test]
+    fn a_language_is_told_as_a_tag_or_not_at_all() {
+        let cases = [
+            ("fr", "fr"),
+            ("pt_BR", "pt-BR"),
+            ("pt-BR", "pt-BR"),
+            ("zh_TW", "zh-TW"),
+            ("zh-hant-hk", "zh-Hant-HK"),
+            ("es_419", "es-419"),
+            ("ast", "ast"),
+            ("sr@latin", "sr-Latn"),
+            ("sr_RS@latin", "sr-Latn-RS"),
+            ("be@latin", "be-Latn"),
+            ("uz@cyrillic", "uz-Cyrl"),
+            ("ca@valencia", "ca-valencia"),
+            ("ca_ES.UTF-8@valencia", "ca-ES-valencia"),
+            ("de_DE@euro", "de-DE"),
+        ];
+        for (written, tag) in cases {
+            assert_eq!(language_tag(written).as_deref(), Some(tag), "{written}");
+        }
+        for written in ["", "C", "C.UTF-8", "POSIX", "x-test", "e", "english", "fr_", "fr_BRA", "fr__FR", "fr_FR_x", "f1", "\u{e9}t", "@latin"] {
+            assert_eq!(language_tag(written), None, "{written}");
+        }
+    }
+
+    #[test]
+    fn a_comment_says_its_language() {
+        let xml = "<comment>Image</comment><comment xml:lang=\"sr@latin\">Slika</comment><comment xml:lang=\"zh_TW\">\u{5716}</comment><comment xml:lang=\"klingon\">x</comment>";
+        let of = |locale: &str| comment(xml, &Locale::new(locale)).map(|t| (t.text, t.language));
+        assert_eq!(of("sr_RS.UTF-8@latin"), Some(("Slika".into(), Some("sr-Latn".into()))));
+        assert_eq!(of("zh_TW"), Some(("\u{5716}".into(), Some("zh-TW".into()))));
+        assert_eq!(of("klingon"), Some(("x".into(), None)));
+        assert_eq!(of("tr_TR"), Some(("Image".into(), None)));
     }
 
     #[test]

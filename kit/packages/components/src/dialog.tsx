@@ -24,12 +24,19 @@
 // it does not get it, since Space would press what nobody sees. The scrolling part has it: Space and
 // the paging keys scroll, and Tab goes to the control and brings it into view.
 //
+// A dialog may offer a second choice beside its default (T1664): at the left end of the row,
+// Cancel and the default together at the right. In a row too narrow for that the second choice has
+// a line of its own above them; the layout decides it in the first frame. The focus at the opening
+// stays where it is without it, so that Space does not take the second choice unasked.
+// Cancel and the default stay on one line even when too long for it: the layout gives a wrapping
+// box inside a wrapping row only about its widest child's width, so the two would not stay together.
+//
 // The buttons are outside that part, so their row passes it Up and Down. The paging keys, Home and
 // End reach it by themselves: the renderer gives one that nothing took to the first area in the
 // dialog that scrolls, and to none behind it.
 import { native, notifyOnNextCommit, type HostNode, type KeyDownEvent } from "@rouge-kit/react";
 import { tiwi } from "@rouge-kit/style";
-import { useLayoutEffect, useRef, useState, type FC, type ReactNode } from "react";
+import { Children, useLayoutEffect, useRef, useState, type FC, type ReactNode } from "react";
 import { Button } from "./button.tsx";
 import { OnMaterial } from "./material-context.ts";
 import { useInPreview } from "./preview.tsx";
@@ -54,6 +61,13 @@ const ROUNDING = 1;
 // Props.
 //
 
+/** A second choice beside the default. It has no key of its own, and is never the default. */
+export interface DialogAlternate {
+  readonly label: Text;
+  readonly isDisabled?: boolean;
+  readonly onPress: () => void;
+}
+
 export interface DialogProps {
   /** A short, fixed phrase, one line: no file name, count or person in it (see above). */
   readonly title: Text;
@@ -68,10 +82,13 @@ export interface DialogProps {
   /** A destructive confirmation: the default button is then Cancel, as the Mac's guidelines ask. */
   readonly isDestructive?: boolean;
   readonly isWide?: boolean;
+  /** At the left end of the buttons; on a line of its own above them when the row is too narrow. */
+  readonly alternate?: DialogAlternate;
   readonly testID?: string;
   readonly children?: ReactNode;
   readonly onConfirm: () => void;
-  readonly onCancel: () => void;
+  /** Without it there is one button, which Return and Escape both press. */
+  readonly onCancel?: () => void;
 }
 
 //
@@ -122,7 +139,7 @@ const Title = tiwi.text`
   mx-4
   text-xl
   font-semibold
-  truncate
+  truncate-fade
 `;
 
 // What is between the title and the buttons. At rest at an end it has no fade there, so a dialog
@@ -150,7 +167,7 @@ const Middle = tiwi.scroll`
 
 const Description = tiwi.text`
   shrink-0
-  text-sm
+  text-xs
   text-secondary
   whitespace-normal
 `;
@@ -162,17 +179,39 @@ const Body = tiwi.view`
   gap-2
 `;
 
+// The second choice, then the pair: each at its own size, the pair taking the rest of the line, or
+// of the next one.
 const Actions = tiwi.view`
   flex
   flex-row
   justify-end
+  flex-wrap
   shrink-0
   gap-2
   mx-4
 
   ${{
     spaced: "mt-4",
+    // The second choice alone on its line stands at the left.
+    second: "justify-start",
   }}
+`;
+
+// The second choice's own box: never wider than the row, so that a longer label is cut.
+const Second = tiwi.view`
+  flex
+  flex-col
+  min-w-0
+  max-w-full
+`;
+
+// Cancel and the default, kept together and at the right.
+const Pair = tiwi.view`
+  flex
+  flex-row
+  justify-end
+  grow
+  gap-2
 `;
 
 //
@@ -187,18 +226,30 @@ const Actions = tiwi.view`
  *  container, and is not modal. */
 export const Dialog: FC<DialogProps> = props => {
   const {
-    title, description, confirmLabel = t`OK`, cancelLabel = t`Cancel`, isConfirmDisabled, isDestructive, isWide, testID,
+    title, description, confirmLabel = t`OK`, cancelLabel = t`Cancel`, isConfirmDisabled, isDestructive, isWide, alternate, testID,
     children, onConfirm, onCancel,
   } = props;
   const isPreview = useInPreview();
   const hasMiddle = !!description || !!children;
   const middle = useRef<HostNode>(null);
+  const pair = useRef<HostNode>(null);
   const [isReading, setIsReading] = useState(false);
+  // A modal gives the focus to its first control, which is then the second choice. With no
+  // children there is nothing else it could be, so Cancel has it from the first frame. A preview is
+  // not modal and takes no focus.
+  const isSecondFirst = !!alternate && !isPreview;
+  // Conditional children that are all absent are still an array of them.
+  const hasChildren = Children.toArray(children).length > 0;
+  useLayoutEffect(() => {
+    if (isSecondFirst && !hasChildren && pair.current) void native.focusFirst(pair.current);
+  }, []);
   // Asked of the first frame, once it is on screen: the places are known from then on.
   useLayoutEffect(() => {
     void notifyOnNextCommit().then(async () => {
       const focus = middle.current ? await native.focusPlace(middle.current) : undefined;
       if (focus && focus.visible[3] < Math.min(focus.rect[3], CONTROL) - ROUNDING) setIsReading(true);
+      // Children that take no focus: the second choice has it, and Cancel takes it now.
+      if (!focus && isSecondFirst && hasChildren && pair.current) void native.focusFirst(pair.current);
     });
   }, []);
   useLayoutEffect(() => {
@@ -209,7 +260,7 @@ export const Dialog: FC<DialogProps> = props => {
     if (middle.current && offset) native.scrollTo(middle.current, 0, offset[1] + (e.key === "ArrowUp" ? -LINE : LINE));
   };
   return (
-    <Scrim overlay={isPreview ? undefined : { modal: true, outside: false }} onDismiss={onCancel} testID={testID && `${testID}-scrim`}>
+    <Scrim overlay={isPreview ? undefined : { modal: true, outside: false }} onDismiss={onCancel ?? (isConfirmDisabled ? undefined : onConfirm)} testID={testID && `${testID}-scrim`}>
       <Panel $width={isWide ? "wide" : "regular"} role="dialog" aria-label={title} testID={testID}>
         {/* Opaque: a dialog put up from a control on the material is not on it (material-context.ts). */}
         <OnMaterial.Provider value={false}>
@@ -228,9 +279,16 @@ export const Dialog: FC<DialogProps> = props => {
                 {children ? <Body>{children}</Body> : undefined}
               </Middle>
             ) : undefined}
-            <Actions $spaced={!hasMiddle} keys={LINE_KEYS} onKeyDown={scrollLine}>
-              <Button isCancel isDefault={isDestructive} onPress={onCancel} testID={testID && `${testID}-cancel`}>{cancelLabel}</Button>
-              <Button variant={isDestructive ? "base" : "primary"} isDefault={!isDestructive} isDisabled={isConfirmDisabled} onPress={onConfirm} testID={testID && `${testID}-confirm`}>{confirmLabel}</Button>
+            <Actions $spaced={!hasMiddle} $second={!!alternate} keys={LINE_KEYS} onKeyDown={scrollLine}>
+              {alternate ? (
+                <Second>
+                  <Button isDisabled={alternate.isDisabled} onPress={alternate.onPress} testID={testID && `${testID}-alternate`}>{alternate.label}</Button>
+                </Second>
+              ) : undefined}
+              <Pair ref={pair}>
+                {onCancel ? <Button isCancel isDefault={isDestructive} onPress={onCancel} testID={testID && `${testID}-cancel`}>{cancelLabel}</Button> : undefined}
+                <Button variant={isDestructive && onCancel ? "base" : "primary"} isDestructive={isDestructive} isDefault={!isDestructive || !onCancel} isDisabled={isConfirmDisabled} onPress={onConfirm} testID={testID && `${testID}-confirm`}>{confirmLabel}</Button>
+              </Pair>
             </Actions>
           </ControlSizeContext.Provider>
         </OnMaterial.Provider>

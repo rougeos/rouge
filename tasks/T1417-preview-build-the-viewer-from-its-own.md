@@ -1,12 +1,11 @@
 ---
 id: T1417
 title: Preview — Build the viewer from its own app folder for an image trial
-status: in-progress
+status: done
 owner: Preview delivery agent
 area: apps
 created: 2026-12-24
-updated: 2026-12-24T11:47Z
-blocked: Private trial only. T1422 covers the matching extension, T103 installed delivery and T685 concurrent documents.
+updated: 2026-12-28T02:44Z
 parent: T103
 ---
 
@@ -40,3 +39,13 @@ Keep this off the installed image and out of the default handlers. T685 still ow
 - 2026-12-24T11:36Z blocked: Candidate is private to the trial. Check the actual image helper. T685 and T103 still own the conditions for a first installed launch.
 - 2026-12-24T11:47Z The T1419 trial proved the saved controller with both actual system decoders and a headless account process. T1422 prepares the package against the image’s own extension.
 - 2026-12-24T11:47Z blocked: Private trial only. T1422 covers the matching extension, T103 installed delivery and T685 concurrent documents.
+- 2026-12-27T09:47Z D542 calls for a different document to open in its own window. T2020 continues with two distinct single-image requests. The original candidate remains the control for opening one picture.
+- 2026-12-27T09:47Z blocked: The one-picture package is for comparison. T2020 checks independent windows before the installed checks in T103 and T701.
+- 2026-12-27T09:51Z T2020 accepted two different images in one process and kept each readable after closing the other. Each window used its own display scale. The test used a controlled host, simulated decoder and generated paths.
+- 2026-12-27T09:51Z blocked: Check the two-window candidate with the installed read-only grant and the packaged app in T103 and T701. Preserve the launch and scale checks when bringing in T643.
+- 2026-12-27T10:03Z T2022 added the standard Close Window role and shortcut in a private copy of T2020. All four presses targeted the right window. The embedded viewer left the shortcut to the host. Verify native focus, the File menu and exit after the last close on the installed desktop.
+- 2026-12-28T02:44Z done
+
+## Result
+
+The packaging study supplied the launch candidate and recorded the single-document limits. T103 retains the installed grant, window and scale checks with T701.

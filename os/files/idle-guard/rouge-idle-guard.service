@@ -1,0 +1,81 @@
+# The idle sleep (D166, D430; spec 22 section 12): rouge-idle-guard writes the
+# desktop's wait and orders the sleep. logind's own idle action is off, so
+# where this is not running the computer stays awake.
+[Unit]
+Description=Idle sleep guard
+# Its socket is where the times are read and set (com.rougeos.Sleep).
+Requires=rouge-idle-guard.socket
+# The saved times are in the machine area: no area, no guard.
+Requires=rouge-machine-area.service
+AssertPathIsMountPoint=/var/lib/rouge/area
+# Stopped before the area is closed: it would hold it open.
+PartOf=rouge-machine-area.service
+Wants=systemd-logind.service
+After=rouge-idle-guard.socket dbus.service systemd-logind.service rouge-machine-area.service rouge-sleep-lost.service systemd-tmpfiles-setup.service
+StartLimitIntervalSec=0
+
+[Service]
+Type=notify
+# 20 threads that mostly wait: one heap for all, or each takes 2 MiB of its own
+# (measured: 16 MiB against 3).
+Environment=MALLOC_ARENA_MAX=1
+ExecStart=/usr/libexec/rouge-idle-guard/rouge-idle-guard
+# A charger came or went (our udev rule), or the setting changed.
+ExecReload=/usr/bin/kill -HUP $MAINPID
+ExecStopPost=-/usr/bin/rm -f /run/rouge/sleep/idle-after /run/rouge/sleep/why
+Restart=always
+RestartSec=1
+RestartSteps=6
+RestartMaxDelaySec=60
+TimeoutStartSec=30
+# Root, for the sleep folder of the machine area, where the setting is kept, and
+# to order the sleep; no capability. It writes there and in /run/rouge/sleep
+# alone (os/docs/service.md).
+StateDirectory=rouge/area/services/sleep
+StateDirectoryMode=0700
+CapabilityBoundingSet=
+AmbientCapabilities=
+NoNewPrivileges=yes
+ProtectSystem=strict
+ReadOnlyPaths=/run
+ReadWritePaths=/run/rouge/sleep
+# The account service's own folder: nothing in it is the guard's business.
+# rouge-idle-guard.conf (tmpfiles.d) makes it, so that it is there to close.
+InaccessiblePaths=/run/rouge/accounts
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+DevicePolicy=closed
+PrivateNetwork=yes
+IPAddressDeny=any
+RestrictAddressFamilies=AF_UNIX
+PrivateIPC=yes
+KeyringMode=private
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+# Not ProtectProc=invisible: the caller check reads /proc (rouge-peer).
+ProcSubset=pid
+RestrictNamespaces=yes
+RestrictRealtime=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+MemoryDenyWriteExecute=yes
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+SystemCallFilter=~@privileged @resources @aio
+SystemCallErrorNumber=EPERM
+UMask=0077
+LimitCORE=0
+MemoryMax=64M
+MemorySwapMax=0
+# 20 threads for callers, the accepting one, the main one and room for two more;
+# and one for each question whether a caller is an administrator, 16 at most.
+TasksMax=48
+
+[Install]
+# Also each time the area is opened again.
+WantedBy=multi-user.target rouge-machine-area.service

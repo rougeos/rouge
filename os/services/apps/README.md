@@ -11,7 +11,9 @@ It runs as the person, in their own service manager. It is there from the sign-i
 | `src/main.rs` | the socket, who may call, and the answers to a `Refresh` |
 | `src/worker.rs` | the process of its own that answers each call, and its time limits |
 | `src/wire.rs` | the calls and answers, held to the interface file by a test |
-| `src/apps.rs` | List, Look, Access and Refresh |
+| `src/apps.rs` | List, Look, Access, About and Refresh |
+| `src/open.rs` | which apps are open, and the mark of it that `List` and `Watch` carry |
+| `src/changed.rs` | the marks of the sources and their catalogues, and which source supplied each |
 | `src/flatpak.rs` | the thirty or so functions of Flatpak's library it uses, and all the `unsafe` code that goes with them |
 | `src/sources.rs` | the sources the image names, and whether the account still checks them |
 | `src/refresh.rs` | one refresh at a time, shared by its callers |
@@ -19,13 +21,18 @@ It runs as the person, in their own service manager. It is there from the sign-i
 | `src/permissions.rs` | what an app gets and what it is refused, one by one, from what the library says |
 | `src/rules.rs` | the question of what an app gets, asked of a second unit: both ends |
 | `src/jobs.rs` | the jobs, one after the other, what is written down of them, and the service's own updates |
+| `src/languages.rs` | the person's languages in their account, that of their formats too, and the moment they change |
 | `src/halves.rs` | an install and an update in two halves, a removal and the cleaning: both ends |
 | `src/framework.rs` | whether an app and its framework fit |
 | `src/reserved.rs` | the ids that are kept for the system's own apps |
-| `src/bus.rs` | three errands on the buses: both ends |
+| `src/settings.rs` | what a first install puts in an app's settings |
+| `src/bus.rs` | five errands on the buses and to `rouge-answers`: both ends |
+| `src/hold.rs` | when the computer's idle sleep waits for an update |
 | `src/landlock.rs` | how the units without mounts close the person's files to themselves |
 | `src/lock.rs` | Flatpak's own locks, taken as it takes them |
 | `src/names.rs`, `src/bin/names.rs` | an app's name and version out of a source's catalogue, read in a process of its own |
+
+**A first install writes a few settings into the app's own folder** (D446), from the list `/usr/share/rouge/flatpak/settings` ([os/files/flatpak/settings](../../files/flatpak/settings)): only a file that is not there, never an existing one, and no link is followed. An update writes nothing. An app installed with the `flatpak` command gets nothing.
 
 **Each call is answered in a process of its own**: the same program, started for one call and ended after it. Flatpak's library looks at a request to stop only when bytes come, so a call to a silent source cannot be stopped from inside: it tries six times, a minute each (`common/flatpak-utils-http.c`). A process can be ended on time. The service itself only checks callers, reads calls and sends answers.
 
@@ -37,7 +44,15 @@ It runs as the person, in their own service manager. It is there from the sign-i
 - The first holds Flatpak's `repo-lock` from before it shuts itself in. Flatpak takes the file away when nobody holds it, and a Landlock rule is for the file it was made with.
 - What nobody put in place is taken away at the end of the job, never between the halves. Flatpak's repository is then pointed at the builds that are in place again, so that the next update is a small one.
 
-**The bus is a third unit's**, `rouge-apps-bus`, with three errands: the session's bus reads its service files again, is this connection one that costs, and the portals forget an app that was removed.
+**The bus is a third unit's**, `rouge-apps-bus`, with five errands: the session's bus reads its service files again, does the login service say that nobody uses the computer, and the two below. Whether the connection is one that costs is in the file of `rouge-network` ([os/services/network](../network/README.md)), which the service reads itself.
+
+**The hold on sleep is a fourth unit's**, `rouge-apps-hold`: `systemd-inhibit` with fixed words, there as long as the service's connection to it and five minutes at the most. It takes a block on idle only, which any of the person's programs may take anyway.
+
+**What the person answered to an app goes with it** (`os/services/answers`), so that another app of that name is asked about anew.
+
+- The portals and `rouge-answers` forget an app when its last copy is removed, and again when an app that was not there is installed, before it is in place.
+- When the service starts, `rouge-answers` forgets every app that is not installed any more: one can go by the `flatpak` command too. When the list of what is installed cannot be read, nothing is forgotten. The system's own apps are not Flatpak's and keep their answers. Any other program that is not installed as an app loses its at each start.
+- An answer that could not be forgotten is a line in the journal, and so is an image without `rouge-answers`. Neither stops an install or a removal.
 
 **What an app gets is asked of a unit of its own**, `rouge-apps-rules`: the same program, with one question on its standard input. Flatpak's library takes the image's rules only from files that are root's. In a person's unit with `ProtectSystem=` and its like no file is root's (`os/docs/service.md`, "The per-user unit"), and the service must keep those, since it reads what a source sends. So the second unit has none of them, and no network either. Before it reads the question it closes every file to itself but the rules, with Landlock.
 
@@ -48,6 +63,9 @@ Flatpak's functions are declared by hand. The published bindings (`libflatpak` 0
 - **Who can reach the socket.** The person's own programs: the folder is 0700 and the socket 0600. A Flatpak app does not see it. One that was given the folder is refused by `rouge-peer`'s check, before anything it sent is read.
 - **What it can do that its caller cannot.** Nothing. An install, too, is what `flatpak install` does for the same person. It runs as the person, and any unsandboxed program of theirs can write the same Flatpak folder and ask the same sources. That is why only those programs may call. A sandboxed App Store gets its own line later, with its own reading (T516).
 - **What a caller controls.** One message of at most 4,096 bytes, parsed straight into its type. An app's id and a source's name are held to Flatpak's own rules before they are used, and a source must be one the image names. No address, path or option can be given. A build is 64 digits, a job and an installation are 64 characters at the most.
+- **What the service itself reads of an open app.** While someone watches, it reads Flatpak's notes of each start once a second, with its own code and not the library's (`src/open.rs`): `pid`, and `info`, which holds what the app says of itself (its metadata, the maker's text). Both must be plain files, of at most 64 bytes and 256 KiB, opened without waiting, and of at most 512 starts; else, or where the note of an open app cannot be understood, what is open is said as not known. `info` is parsed by GLib's key file reader. An install or update of an app that says more than 64 KiB of itself is refused.
+- **What the service itself reads of the sources.** While someone watches, once a second: the account's `config` and each image source's keys, plain files of at most 256 KiB and 1 MiB, and where its catalogue's `active` link leads (`src/changed.rs`). What leaves is SHA-256 of them, and of an address without its sign-in and its query.
+- **What the service itself reads of the person's account.** Its own row in the list that `rouge-accounts` writes (root's file, at most 1 MiB): the languages and the formats, each up to its first `_`, `.` or `@`. They go into Flatpak's setting for this account and nowhere else.
 - **What a source controls.**
   - Its list and its catalogue. Both are signed, and Flatpak's library checks them. The service asks only a source whose checks are still on in the account; for one of ours, only at the image's address and with the image's keys (D406).
   - What Flatpak's library reads before a signature is checked: the answers of its server, over HTTPS.
@@ -74,7 +92,8 @@ Flatpak's functions are declared by hand. The published bindings (`libflatpak` 0
   - A maker's script runs in Flatpak's own sandbox, without the person's files and without a network, under the same filter.
   - **What stays open:** the person's files. A fault that took it over could read and change them. It could send them nowhere. A `flatpak install` in a terminal has the same open, with the network and the bus.
   - It is ended after an hour. A cut is safe: Flatpak puts a build in place with one rename.
-- **`rouge-apps-bus`.** One errand for each process, one of three fixed words, and an app's id, which is held to the same rule as everywhere. It has no network and is ended after ten seconds. Of the person's files it sees the folder of the portals' permissions, to read: `flatpak permission-reset` takes the names of their tables from there.
+- **`rouge-apps-bus`.** One errand for each process, one of five fixed words, and apps' ids. An id is held to the same rule as everywhere. A fault in the service could have answers forgotten, which are then asked again. It cannot give one: the socket of `rouge-answers` is closed to the service's unit, the apps, what the session starts of them (`exports`) and the person's own rules are read-only there, and no errand says yes. It has no network and is ended after ten seconds. Of the person's files it sees the folder of the portals' permissions, to read: `flatpak permission-reset` takes the names of their tables from there.
+- **`rouge-apps-hold`.** It reads its connection, and what is sent there goes nowhere. Any program of the person may connect. The worst of them holds off the idle sleep for as long as it keeps asking, five minutes at a time, which the portal's `Inhibit` and `systemd-inhibit` let it do anyway.
 - **What comes under an id that is kept for the system's own apps** stops the job, also when it is only a part that the app would bring.
 - **All three take a task only from the person's own unsandboxed programs**, by the same check as the service, before they read anything of it. Such a program can ask them directly. It can do nothing with them that it could not do with `flatpak`.
 - **io_uring is closed in every unit.** With it a program opens and connects sockets, and opens files, without the system calls that the units' filters look at.
@@ -87,7 +106,7 @@ Flatpak's functions are declared by hand. The published bindings (`libflatpak` 0
 - **Limits.** Sixteen connections at once, eight of them a `Watch` at the most. Twenty jobs may wait. A refresh is shared by its callers, so many callers do not start many. The unit bounds memory and tasks. When that memory is used up the kernel ends one process, and with it one call; the service goes on (`OOMPolicy=continue`).
 - **A source that fails** ends a Look and a job of its own apps, and of no others. A runtime that is not here is looked for in the app's own source first, and only when it is not there in the others, those first that had it the last time. One that fails is passed over as long as another has it; when none has, the answer is that failure and not `NoRuntime`. The first half names the runtime to Flatpak, which would ask every source for it, one after the other, and wait for each (T1309).
 - **When it cannot tell.** A caller it cannot place is refused. A source whose settings cannot be read is `BadSignature` and is not asked. A field it cannot fill is left out, with a word that says why.
-- **What is written, by the service itself.** Its own state folder: the jobs that are not done, the setting for updates, and when it last looked for them. And the account's Flatpak folder, by Flatpak's library: a source's list and its catalogue. Both are replaced whole: after a crash, or a refresh that is killed, one whole catalogue is there, the old one or already the new one. The unit hides everything else of the person's: their files, and their session's sockets. So a fault in what reads a source's bytes finds neither.
+- **What is written, by the service itself.** Its own state folder: the jobs that are not done, the setting for updates, when it last looked for them, and which source supplied each catalogue (digests only; one that cannot be read says nothing). And the account's Flatpak folder, by Flatpak's library: a source's list and its catalogue. Both are replaced whole: after a crash, or a refresh that is killed, one whole catalogue is there, the old one or already the new one. The unit hides everything else of the person's: their files, and their session's sockets. So a fault in what reads a source's bytes finds neither.
 - **The journal.** One line for each failure, with the library's words on one line. The service logs refusals, and calls that are not calls, once in a hundred. `rouge-apps-rules` logs each one: every question is a process of its own, which knows of no other.
 
 - **What a cut leaves.** The jobs that were not done are written down, so they are shown as `Interrupted`, and what lies there half done is taken away at the next start. A removal is made whole then: with no copy of the app left, its permissions and the portals' answers go. A whole download is kept for a day, for the same call. While a `flatpak` in a terminal holds one of its locks nothing is taken away, and the next job or start does it.

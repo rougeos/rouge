@@ -258,6 +258,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "kit-system-fake-computer"
+version = "0.0.1"
+dependencies = [
+ "serde_json",
+ "tokio",
+ "zbus",
+]
+
+[[package]]
 name = "kit-system-fake-helper"
 version = "0.0.1"
 dependencies = [

@@ -59,7 +59,7 @@ const GroupRow = tiwi.view`
 const GroupTitle = tiwi.text`
   text-xs
   font-medium
-  text-tertiary
+  text-secondary
   truncate
 `;
 
@@ -104,7 +104,7 @@ const Footer = tiwi.view`
 
 const Count = tiwi.text`
   text-xs
-  text-tertiary
+  text-secondary
   truncate
 `;
 

@@ -198,3 +198,14 @@ test("what is read, what is asked and the stand-in are as the service's interfac
   assert.deepEqual(Object.keys(told.prefs).sort(), fields(types.Preferences));
   assert.deepEqual(Object.keys(told.display).sort(), fields(types.ChannelState));
 });
+
+test("a write whose answer is lost is not known, never unsent", async (t) => {
+  const fake = await startFakeService(powerService, (call) => {
+    if (call.method === "Subscribe") return call.progress({ auto_brightness_capable: true, prefs: { auto_brightness: true } });
+    call.close();
+  });
+  t.after(() => fake.stop());
+  const { seen } = watching(t, fake.folder);
+  await until(() => seen.length === 1);
+  assert.deepEqual(await write(source, { isOn: false }), { kind: "unknown" });
+});

@@ -38,6 +38,21 @@ pub struct Record {
     pub gid: u32,
     pub real_name: String,
     pub admin: bool,
+    /// Whether Files lets them change their own app data (D534). The area's copy
+    /// alone has it: a person could write the one in their folder, and with
+    /// neither of the two others it is off again.
+    pub app_data_changes: bool,
+    /// The person's own language (`fr_CH.UTF-8`), keyboard layout (`ch`) and
+    /// its variant (`fr`, or empty), as the first setup asked them. None: the
+    /// computer's.
+    pub language: Option<String>,
+    /// Those that the person reads after it, in order. None without it.
+    pub more_languages: Vec<String>,
+    /// The locale of numbers, dates and paper (`de_CH.UTF-8`). None: that of
+    /// `language`.
+    pub formats: Option<String>,
+    pub layout: Option<String>,
+    pub variant: Option<String>,
     pub luks_uuid: String,
     /// SHA-256 of the image's volume key (spec 26 section 18.1), hex: the
     /// image a secret opens must be this account's. Empty in a record made
@@ -167,6 +182,54 @@ pub fn valid_real_name(s: &str) -> bool {
     s.chars().count() <= REAL_NAME_MAX && !s.chars().any(|c| c.is_control() || c == ':')
 }
 
+/// The longest of the three below.
+pub const LOCALE_MAX: usize = 128;
+const MORE_LANGUAGES_MAX: usize = 8;
+
+/// One name in them: only its form is checked, since whether the image has it
+/// can change with an update.
+fn locale_part(s: &str, more: &[u8]) -> bool {
+    s.starts_with(|c: char| c.is_ascii_alphanumeric()) && !s.contains("..")
+        && s.bytes().all(|b| b.is_ascii_alphanumeric() || more.contains(&b))
+}
+
+/// A language, as LANG has it.
+pub fn valid_language(s: &str) -> bool {
+    s.len() <= LOCALE_MAX && locale_part(s, b"_-.@")
+}
+
+pub fn valid_more_languages(all: &[String]) -> bool {
+    all.len() <= MORE_LANGUAGES_MAX && all.iter().all(|l| valid_language(l))
+}
+
+/// Keyboard layouts, as localed has them in XKBLAYOUT: one, or a list with
+/// commas.
+pub fn valid_layout(s: &str) -> bool {
+    s.len() <= LOCALE_MAX && s.split(',').all(|l| locale_part(l, b"_-"))
+}
+
+/// Their variants, as in XKBVARIANT, in the same order: a layout may have none.
+pub fn valid_variant(s: &str) -> bool {
+    s.len() <= LOCALE_MAX && s.split(',').all(|v| v.is_empty() || locale_part(v, b"_-"))
+}
+
+/// Null, or absent from a record made before it was kept.
+fn locale_name(v: &Value, k: &str, valid: fn(&str) -> bool) -> Res<Option<String>> {
+    match v.get(k) {
+        None | Some(Value::Null) => Ok(None),
+        Some(Value::String(s)) if valid(s) => Ok(Some(s.clone())),
+        _ => Err(format!("record: bad {k}")),
+    }
+}
+
+/// Null, or absent from a record made before it was kept. Without a language
+/// that they come after there are none.
+fn more_languages(v: &Value) -> Res<Vec<String>> {
+    let Some(all) = v.get("moreLanguages").filter(|all| !all.is_null()) else { return Ok(Vec::new()) };
+    serde_json::from_value(all.clone()).ok().filter(|all: &Vec<String>| valid_more_languages(all)).ok_or("record: bad moreLanguages")
+        .map(|all| if v["language"].is_null() { Vec::new() } else { all }).map_err(String::from)
+}
+
 fn real_name(v: &Value) -> Res<String> {
     let n = text(v, "realName")?;
     if !valid_real_name(&n) {
@@ -182,8 +245,18 @@ fn text(v: &Value, k: &str) -> Res<String> {
 impl Record {
     pub fn to_json(&self) -> Value {
         json!({"version": 1, "userName": self.user_name, "uid": self.uid, "gid": self.gid,
-               "realName": self.real_name, "admin": self.admin, "luksUuid": self.luks_uuid,
+               "realName": self.real_name, "admin": self.admin, "appDataChanges": self.app_data_changes, "luksUuid": self.luks_uuid,
+               "language": self.language, "moreLanguages": self.more_languages, "formats": self.formats, "layout": self.layout, "variant": self.variant,
                "vkCheck": self.vk_check, "keys": keys_json(&self.keys), "generation": self.generation, "provisional": self.provisional})
+    }
+
+    /// What the in-folder copy holds.
+    pub fn folder_json(&self) -> Value {
+        let mut v = self.to_json();
+        if let Some(fields) = v.as_object_mut() {
+            fields.remove("appDataChanges");
+        }
+        v
     }
 
     pub fn from_json(v: &Value) -> Res<Record> {
@@ -197,6 +270,12 @@ impl Record {
             gid: id32(v, "gid")?,
             real_name: real_name(v)?,
             admin: v.get("admin").and_then(Value::as_bool).ok_or("record: no admin")?,
+            app_data_changes: v.get("appDataChanges").and_then(Value::as_bool).unwrap_or(false),
+            language: locale_name(v, "language", valid_language)?,
+            more_languages: more_languages(v)?,
+            formats: locale_name(v, "formats", valid_language)?,
+            layout: locale_name(v, "layout", valid_layout)?,
+            variant: locale_name(v, "variant", valid_variant)?,
             luks_uuid: text(v, "luksUuid")?,
             vk_check: digest_field(v, "vkCheck", false)?,
             keys: keys_from(v.get("keys"))?,
@@ -288,6 +367,12 @@ impl Record {
             uid: id32(id, "uid")?,
             gid: id32(id, "gid")?,
             admin: id.get("admin").and_then(Value::as_bool).ok_or("token: no admin")?,
+            app_data_changes: false,
+            language: None,
+            more_languages: Vec::new(),
+            formats: None,
+            layout: None,
+            variant: None,
             luks_uuid: luks_uuid.to_string(),
             vk_check: digest_field(id, "vkCheck", true)?,
             keys: {
@@ -357,6 +442,12 @@ pub fn sample(name: &str) -> Record {
         gid: 1000,
         real_name: format!("{name} Example"),
         admin: true,
+        app_data_changes: false,
+        language: Some("fr_CH.UTF-8".into()),
+        more_languages: Vec::new(),
+        formats: None,
+        layout: Some("ch".into()),
+        variant: Some("fr".into()),
         luks_uuid: "0b7c2c5e-0000-4000-8000-000000000001".into(),
         vk_check: "a".repeat(64),
         keys: vec![Key { slot: 0, kind: KIND_PASSWORD.into(), fp: "b".repeat(64) },
@@ -374,6 +465,22 @@ mod tests {
     fn record_round_trip() {
         let r = sample("u1");
         assert_eq!(Record::from_json(&r.to_json()).unwrap(), r);
+    }
+
+    #[test]
+    fn the_app_data_switch_is_in_the_areas_copy_alone_and_off_where_it_is_not_said() {
+        let (off, key) = (sample("u1"), [7u8; 32]);
+        let on = Record { app_data_changes: true, ..off.clone() };
+        assert_eq!(Record::from_json(&on.to_json()), Ok(on.clone()));
+        // Both others are the same, on or off, and all else is in the folder's.
+        assert_eq!((on.folder_json(), on.token_json(&key)), (off.folder_json(), off.token_json(&key)));
+        assert_eq!(Record::from_json(&on.folder_json()), Ok(off.clone()));
+        assert!(!Record::from_token(&on.token_json(&key).unwrap(), &key, &on.luks_uuid, "u1").unwrap().app_data_changes);
+        for v in [Value::Null, json!("true"), json!(1), json!([true])] {
+            let mut j = on.to_json();
+            j["appDataChanges"] = v;
+            assert_eq!(Record::from_json(&j), Ok(off.clone()), "{j}");
+        }
     }
 
     #[test]
@@ -428,7 +535,9 @@ mod tests {
         }
         let mut recs: Vec<Value> = Vec::new();
         for (k, v) in [("uid", json!(4294967296u64)), ("uid", json!(-1)), ("gid", json!(1u64 << 40)), ("keys", json!([{"slot": 1u64 << 33, "kind": "password"}])),
-                       ("keys", json!("x")), ("realName", json!("a:b")), ("realName", json!("a\nb")), ("userName", json!("../x")),
+                       ("keys", json!("x")), ("realName", json!("a:b")), ("language", json!("fr\nX=1")),
+                       ("moreLanguages", json!("de")), ("moreLanguages", json!([""])), ("moreLanguages", json!([7])), ("moreLanguages", json!(vec!["de"; 9])), ("formats", json!("de\nX=1")),
+                       ("layout", json!("")), ("layout", json!(7)), ("variant", json!("..")), ("realName", json!("a\nb")), ("userName", json!("../x")),
                        ("realName", json!("x".repeat(10000)))] {
             let mut j = good.to_json();
             j[k] = v;
@@ -437,6 +546,38 @@ mod tests {
         for j in &recs {
             let r = std::panic::catch_unwind(|| Record::from_json(j));
             assert!(matches!(r, Ok(Err(_))), "record {j}: {r:?}");
+        }
+    }
+
+    #[test]
+    fn no_further_languages_can_be_null() {
+        let mut r = Record { language: Some("fr".into()), more_languages: vec!["de".into()], formats: Some("it".into()), ..sample("u1") };
+        assert_eq!(Record::from_json(&r.to_json()).unwrap(), r);
+        let mut j = r.to_json();
+        j["moreLanguages"] = Value::Null;
+        r.more_languages.clear();
+        assert_eq!(Record::from_json(&j).unwrap(), r);
+    }
+
+    // Every change of such a record would be refused.
+    #[test]
+    fn further_languages_without_a_first_are_dropped() {
+        let r = Record { language: None, formats: Some("it".into()), ..sample("u1") };
+        let j = Record { more_languages: vec!["de".into()], ..r.clone() }.to_json();
+        assert_eq!(Record::from_json(&j).unwrap(), r);
+    }
+
+    #[test]
+    fn a_language_and_a_keyboard_have_localeds_forms() {
+        let cases: [(fn(&str) -> bool, &[&str], &[&str]); 3] = [
+            (valid_language, &["C", "C.UTF-8", "fr_CH.UTF-8", "ca_ES.UTF-8@valencia"], &["", "-x", ".", "..", "a..b", "fr CH", "fr,de", "é"]),
+            (valid_layout, &["us", "fr,us", "in-kan"], &["", ",", "us,", ",us", "-us", "us,-x", "..", "ch(fr)", "a b"]),
+            (valid_variant, &["", "fr", ",oss", "oss,", "T3,,dvorak-alt-intl"], &["-x", "fr,_x", "..", "a.b", "(fr)", "a\n"]),
+        ];
+        for (valid, good, bad) in cases {
+            good.iter().for_each(|s| assert!(valid(s), "{s:?}"));
+            bad.iter().for_each(|s| assert!(!valid(s), "{s:?}"));
+            assert!(valid(&"a".repeat(LOCALE_MAX)) && !valid(&"a".repeat(LOCALE_MAX + 1)));
         }
     }
 

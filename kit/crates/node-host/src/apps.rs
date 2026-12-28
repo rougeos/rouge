@@ -6,7 +6,7 @@
 use std::ffi::OsString;
 use std::os::unix::ffi::OsStringExt;
 use std::path::PathBuf;
-use std::sync::{Mutex, OnceLock, PoisonError};
+use std::sync::{Arc, Mutex, OnceLock, PoisonError};
 
 use kit_core::apps::kinds::{self, Group, KindApps, Unavailable};
 use kit_core::apps::save::{self, Saved};
@@ -142,6 +142,7 @@ pub struct KindsAnswer {
 pub struct KindAnswer {
     pub group: String,
     pub name: Option<String>,
+    pub name_language: Option<String>,
     pub extensions: Vec<String>,
     pub found: AppsAnswer,
 }
@@ -153,14 +154,15 @@ impl From<KindApps> for KindAnswer {
             Group::Mail => "mail",
             Group::File => "file",
         };
-        KindAnswer { group: group.into(), name, extensions, found: Ok(found).into() }
+        let (name, name_language) = name.map_or((None, None), |name| (Some(name.text), name.language));
+        KindAnswer { group: group.into(), name, name_language, extensions, found: Ok(found).into() }
     }
 }
 
 /// One request to open files, or to start an app, made before it and kept by the caller to give it up. It
 /// serves once: used again, it would give the first one's answers.
 #[napi]
-pub struct OpenRequest(Request);
+pub struct OpenRequest(pub(crate) Request);
 
 #[napi]
 impl OpenRequest {
@@ -178,6 +180,19 @@ impl OpenRequest {
         self.0.for_press(taken.unwrap_or_else(|| Box::new(|_| std::sync::mpsc::channel().1)));
     }
 
+    /// No press goes with it, not even the one the app answers now: what opens comes up behind.
+    #[napi]
+    pub fn without_press(&self) {
+        // (A token that never comes.)
+        self.0.without_press();
+    }
+
+    /// Of a start: the app runs already (`kit_core::apps::Request::runs_already`).
+    #[napi]
+    pub fn runs_already(&self) {
+        self.0.runs_already();
+    }
+
     /// Gives the request up: what became of each file, in their order.
     #[napi]
     pub fn give_up(&self) -> Vec<AppsAnswer> {
@@ -186,20 +201,37 @@ impl OpenRequest {
 }
 
 /// Reads left waiting on a dead disk, counted over the process's requests.
-fn disks() -> &'static Disks {
+pub(crate) fn disks() -> &'static Disks {
     static DISKS: OnceLock<Disks> = OnceLock::new();
     DISKS.get_or_init(Disks::default)
 }
 
 /// `ask` on a thread of its own, its answer the promise's. The session's variables are read here,
 /// on the JavaScript thread, the one that may change them.
-fn on_a_thread<T: ToNapiValue + Send + 'static>(env: &Env, ask: impl FnOnce(&Places) -> T + Send + 'static) -> Result<Object<'_>> {
-    let (deferred, promise) = env.create_deferred::<T, _>()?;
+pub(crate) fn on_a_thread<T: ToNapiValue + Send + 'static>(env: &Env, ask: impl FnOnce(&Places) -> T + Send + 'static) -> Result<Object<'_>> {
+    on_a_thread_or(env, None, ask)
+}
+
+/// The same, resolved with `unmade`, where there is one, when the thread cannot be started.
+pub(crate) fn on_a_thread_or<T: ToNapiValue + Send + 'static>(env: &Env, unmade: Option<T>, ask: impl FnOnce(&Places) -> T + Send + 'static) -> Result<Object<'_>> {
+    type Resolve<T> = Box<dyn FnOnce(Env) -> Result<T> + Send>;
+    let (deferred, promise) = env.create_deferred::<T, Resolve<T>>()?;
+    // Held here too, so that it can still be resolved when there is no thread to take it.
+    let deferred = Arc::new(Mutex::new(Some(deferred)));
+    let theirs = Arc::clone(&deferred);
     let places = Places::from_env();
-    std::thread::Builder::new().name("kit-open".into()).spawn(move || {
+    let spawned = std::thread::Builder::new().name("kit-open".into()).spawn(move || {
         let answer = ask(&places);
-        deferred.resolve(move |_env| Ok(answer));
-    })?;
+        if let Some(deferred) = theirs.lock().unwrap_or_else(PoisonError::into_inner).take() {
+            deferred.resolve(Box::new(move |_env| Ok(answer)));
+        }
+    });
+    if let Err(e) = spawned {
+        let Some(unmade) = unmade else { return Err(e.into()) };
+        if let Some(deferred) = deferred.lock().unwrap_or_else(PoisonError::into_inner).take() {
+            deferred.resolve(Box::new(move |_env| Ok(unmade)));
+        }
+    }
     Ok(promise)
 }
 
@@ -221,7 +253,7 @@ pub fn take_press() -> TakenPress {
 /// Has the app that `request` opens come forward for the press that this one is answering, unless the
 /// request was given one taken earlier. The press is taken at once, while it is the person's last.
 /// `app`: which one, if the caller says so.
-fn for_press(request: &Request, app: Option<&str>) {
+pub(crate) fn for_press(request: &Request, app: Option<&str>) {
     if !request.has_press() {
         request.for_press(crate::backend().press_token(app));
     }

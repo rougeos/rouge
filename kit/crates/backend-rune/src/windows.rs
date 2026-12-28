@@ -224,6 +224,8 @@ pub(crate) fn closed_by_person(slot: Slot) -> Option<NodeId> {
     w.held = None;
     let node = w.node.take();
     t.closed.extend(node);
+    drop(t);
+    crate::front::set(slot, false);
     node
 }
 
@@ -751,6 +753,7 @@ pub(crate) fn opens(h: &mut Host, slot: Slot) {
 /// The window closes: the person asked for it, or the app took its node away.
 pub(crate) fn close(slot: Slot) {
     let Some(handle) = of_slot(slot) else { return };
+    crate::front::set(slot, false);
     if is_kept(slot) {
         // The renderer calls no hook of a close for it.
         #[cfg(feature = "overlay-surfaces")]
@@ -765,6 +768,7 @@ pub(crate) fn close(slot: Slot) {
 fn gone(h: &mut Host) {
     let slot = h.slot;
     table().windows.retain(|w| w.slot != slot);
+    crate::front::set(slot, false);
     // What a batch left it since it last took its share.
     let share = h.program.shares.borrow_mut().remove(&slot);
     unanswered(share.map(|s| s.effects).unwrap_or_default());
@@ -786,7 +790,14 @@ fn gone(h: &mut Host) {
 /// left, an app that ends with its last window ends.
 fn failed(h: &mut Host, why: &str, _tx: &mut Tx) {
     eprintln!("kit: a window could not be opened: {why}");
+    never_opened(h);
+}
+
+/// Its state goes as a closed one's does: it never runs what is asked of it, so a batch left for it would
+/// never count as applied, and the keys typed after that batch would wait for good.
+fn never_opened(h: &mut Host) {
     crate::closing::could_not_open(h.slot);
+    gone(h);
 }
 
 // ------------------------------------------------------------------ what a module keeps of each
@@ -827,6 +838,15 @@ impl<T: Default> PerWindow<T> {
 thread_local! {
     /// The renderer's own window for each of ours, from its making to its release.
     static MADE: RefCell<Vec<(Slot, WindowHandle)>> = const { RefCell::new(Vec::new()) };
+}
+
+/// Every window goes from the screen, for a process that is ending and has something left to
+/// finish (closing.rs): nobody sees the wait.
+pub(crate) fn hide_all() {
+    let made = MADE.with(|m| m.borrow().clone());
+    for (_, handle) in made {
+        handle.hide();
+    }
 }
 
 /// A window was made, before its first frame (the renderer's hook, on the drawing thread).
@@ -938,6 +958,48 @@ mod tests {
         assert_eq!(stays(&[1], &[], is_old, &[(0, 1)]), vec![(1, None), (0, None)]);
         // What becomes of the others is nothing to it.
         assert_eq!(stays(&[5], &[6], all, &[(0, 1)]), vec![(5, Some(6))]);
+    }
+
+    /// A batch that is submitted and left for the window `slot`, as `after_batch` leaves it, or for none: its
+    /// number, and a state of that window's, the only one that could take it.
+    fn left_for(slot: Option<Slot>) -> (u64, Host) {
+        let program = Rc::new(Program::default());
+        let number = crate::busy::batch_submitted();
+        let landing = Rc::new(crate::host::Landing { input: None, batch: number });
+        if let Some(slot) = slot {
+            program.shares.borrow_mut().entry(slot).or_default().landing.push(landing);
+        }
+        (number, Host::of_window(&program, slot.unwrap_or(1)))
+    }
+
+    fn batches_alone() -> MutexGuard<'static, ()> {
+        crate::busy::TEST_BATCHES.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    // A batch whose number stayed would hold every later key of the app.
+    #[test]
+    fn a_batch_that_touches_no_window_is_applied() {
+        let _alone = batches_alone();
+        let (number, _h) = left_for(None);
+        assert_eq!(crate::busy::not_applied(number), 0);
+    }
+
+    #[test]
+    fn a_window_that_closes_before_it_took_a_batch_holds_nothing() {
+        let _alone = batches_alone();
+        let (number, mut h) = left_for(Some(7));
+        assert_eq!(crate::busy::not_applied(number), 1);
+        gone(&mut h);
+        assert_eq!(crate::busy::not_applied(number), 0);
+    }
+
+    #[test]
+    fn a_window_that_never_opened_holds_nothing() {
+        let _alone = batches_alone();
+        let (number, mut h) = left_for(Some(8));
+        assert_eq!(crate::busy::not_applied(number), 1);
+        never_opened(&mut h);
+        assert_eq!(crate::busy::not_applied(number), 0);
     }
 
     #[test]

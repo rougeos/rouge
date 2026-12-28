@@ -1,6 +1,6 @@
 # Apple Silicon Kernel Audit Log
 
-This folder holds the commit-by-commit audit trace for `rougeos/linux-apple` (the Apple Silicon variant's kernel fork, [D195](../../../../decisions/D195-apple-kernel-fork.md)).
+This folder holds the commit-by-commit audit trace for `rougeos/linux-apple` (the Apple Silicon variant's kernel fork, [D195](../../../../decisions/D195-the-mac-kernel-lives-in-a-fork-of-our-own.md)).
 
 Every time we rebase `rougeos/linux-apple` onto a newer `aurora-silicon/linux` base, we audit the upstream changes against official mainline Linux before pushing or pinning the new revision:
 
@@ -21,3 +21,5 @@ Every time we rebase `rougeos/linux-apple` onto a newer `aurora-silicon/linux` b
 | Audit file | Mainline base | Upstream target | Scope | RED | YELLOW |
 | --- | --- | --- | --- | ---: | ---: |
 | [7.4.0-aurora-beta.md](7.4.0-aurora-beta.md) | `87b69755cfd3` (Linux 7.4) | `0039090a6437` (Aurora Beta `main`) | Full baseline tree audit + 240 delta commits (`c9eed8d04a73..0039090a6437`) + 42 carried commits | 0 | 5 |
+| [7.4.0-aurora-20261227.md](7.4.0-aurora-20261227.md) | `87b69755cfd3` (Linux 7.4) | `9a4bffc4757b` (Aurora `main`, PR #8570) | Incremental delta (`0039090a6437..9a4bffc4757b`, 926 non-merge commits) + 46 carried commits overlap | 0 | 0 |
+| [7.4.0-aurora-20261228.md](7.4.0-aurora-20261228.md) | `87b69755cfd3` (Linux 7.4) | `7aeb0afd7ccd` (Aurora `main`, PR #8383) | Incremental delta (`9a4bffc4757b..7aeb0afd7ccd`, 144 non-merge commits) + 47 carried commits overlap | 0 | 0 |

@@ -105,7 +105,8 @@ pub fn parents(w: &Window) -> impl Iterator<Item = Window> {
     successors(parent_of(w), parent_of).take(PARENTS_MAX + 1)
 }
 
-fn root_of(w: &Window) -> Window {
+/// The window that all of them belong to in the end, itself if it is no dialog.
+pub fn root_of(w: &Window) -> Window {
     parents(w).last().unwrap_or_else(|| w.clone())
 }
 
@@ -229,7 +230,7 @@ impl Comp {
     pub fn belongs_to(&self, w: &Window) -> Option<Window> {
         parent_of(w).or_else(|| {
             let last = data(w)?.borrow().belonged?;
-            self.space.elements().find(|o| win_id(o) == last).cloned()
+            self.windows().find(|o| win_id(o) == last).cloned()
         })
     }
 
@@ -251,7 +252,7 @@ impl Comp {
         if data(w)?.borrow().dialogs.is_empty() {
             return None;
         }
-        self.space.elements().rfind(|d| self.held_by(d).as_ref() == Some(w)).cloned()
+        self.windows().rfind(|d| self.held_by(d).as_ref() == Some(w)).cloned()
     }
 
     /// The dialog that holds a window, the one that holds that, and so on.
@@ -279,9 +280,10 @@ impl Comp {
         }
     }
 
-    /// The windows on the screen, bottom to top, and how they belong together.
-    fn order(&self) -> (Vec<Window>, Order) {
-        let windows: Vec<Window> = self.space.elements().cloned().collect();
+    /// The windows on the desktop of this one, or in sight with it, bottom to top, and how they
+    /// belong together.
+    fn order(&self, with: &Window) -> (Vec<Window>, Order) {
+        let windows: Vec<Window> = self.space.of(self.space.away(with)).cloned().collect();
         let over: Vec<Option<(u64, bool)>> =
             windows.iter().map(|w| data(w)?.borrow().over.as_ref().map(|o| (win_id(&o.window), o.through.is_some()))).collect();
         let at: HashMap<u64, usize> =
@@ -293,7 +295,7 @@ impl Comp {
     /// A window comes to the front with its group, and it alone is the active
     /// one.
     pub fn raise_group(&mut self, window: &Window) {
-        let (windows, order) = self.order();
+        let (windows, order) = self.order(window);
         let Some(target) = windows.iter().rposition(|w| w == window) else { return };
         let group = order.group(target);
         // (Often they are as they should be already.)
@@ -302,7 +304,7 @@ impl Comp {
                 self.space.raise_element(&windows[i], false);
             }
         }
-        for w in self.space.elements() {
+        for w in self.windows() {
             w.set_activated(w == window);
         }
     }
@@ -310,7 +312,7 @@ impl Comp {
     /// A window that nobody asked forward, with its dialogs, goes where it covers
     /// nothing that it should not (`Order::slot`). Nothing else changes its order.
     pub fn stack(&mut self, window: &Window) {
-        let (windows, order) = self.order();
+        let (windows, order) = self.order(window);
         let at = |w: &Window| windows.iter().rposition(|o| o == w);
         let Some(i) = at(window) else { return };
         let slot = order.slot(i, self.keyboard_window().ok().flatten().as_ref().and_then(at));
@@ -332,7 +334,7 @@ impl Comp {
     /// it is above by its parents.
     pub fn stand_together(&self, w: &Window, under: &Window) -> bool {
         let root = root_of(under);
-        self.space.elements().rev().skip_while(|o| *o != w).take_while(|o| *o != under).all(|o| root_of(o) == root)
+        self.space.of(self.space.away(w)).rev().skip_while(|o| *o != w).take_while(|o| *o != under).all(|o| root_of(o) == root)
     }
 
     /// **The one place where a window gets a parent, another or none** (rule 3).
@@ -378,8 +380,9 @@ impl Comp {
             is_short
         });
         self.set_over(w, over);
+        self.go_along(w);
         if let Some(parent) = parent_of(w) {
-            let at = |of: &Window| self.space.elements().position(|o| o == of);
+            let at = |of: &Window| self.space.of(self.space.away(w)).position(|o| o == of);
             if at(w).is_some_and(|i| Some(i) < at(&parent)) {
                 self.stack(w);
             }
@@ -410,7 +413,7 @@ impl Comp {
     /// Every window put above another through this use of a handle is let go.
     pub fn let_go(&mut self, through: &ObjectId) {
         let is_its = |w: &&Window| data(w).is_some_and(|d| d.borrow().over.as_ref().is_some_and(|o| o.through.as_ref() == Some(through)));
-        let its: Vec<Window> = self.space.elements().chain(self.unmapped.iter()).filter(is_its).cloned().collect();
+        let its: Vec<Window> = self.windows().chain(self.unmapped.iter()).filter(is_its).cloned().collect();
         for w in its {
             self.set_over(&w, None);
         }
@@ -462,6 +465,8 @@ impl Comp {
         let Some(root) = surface_of(&held).cloned() else { return };
         self.ping_window(dialog);
         self.put_inside(dialog);
+        // A finished menu goes too: it is off `client_grab` (finished.rs).
+        self.finished_goes();
         let menu = self.client_grab.as_ref().filter(|g| g.popup_root.as_ref() == Some(&root)).and_then(|g| Some((g.serial, g.popup.clone()?)));
         if let Some((serial, grab)) = menu {
             let to = if takes {
@@ -538,7 +543,7 @@ impl Comp {
         let (over, bar, area) = (self.frame_meant(&parent), Self::bar_of(dialog), self.place_area(self.window_screen(&parent)));
         let frame = Size::from((size.w, size.h.saturating_add(bar)));
         let beside = |d: &&Window| *d != dialog && parent_of(d).as_ref() == Some(&parent);
-        let others: Vec<_> = self.space.elements().rev().filter(beside).take(STEPS).map(|d| self.whole_of(d)).collect();
+        let others: Vec<_> = self.windows().rev().filter(beside).take(STEPS).map(|d| self.whole_of(d)).collect();
         let n = (0..STEPS).find(|n| !others.iter().any(|f| f.loc == centered(over, f.size, *n, area))).unwrap_or(0);
         let at = centered(over, frame, n, area);
         Some((at.x, at.y.saturating_add(bar)).into())

@@ -87,7 +87,7 @@ const Label = tiwi.text\`
   text-primary
 
   \${{
-    disabled: \`text-tertiary\`,
+    disabled: \`text-disabled\`,
   }}
 \`;
 
@@ -123,11 +123,11 @@ test("each rule catches what it names", () => {
     ["class strings", GOOD.replace('className="grow"', 'className="grow p-2"')],
     ["class strings", GOOD.replace('className="grow"', "className={x}")],
     ["one utility a line", GOOD.replace("items-center\n  gap-2", "items-center gap-2")],
-    ["one utility a line", GOOD.replace("disabled: \`text-tertiary\`", 'disabled: "text-tertiary opacity-50"')],
+    ["one utility a line", GOOD.replace("disabled: \`text-disabled\`", 'disabled: "text-disabled opacity-50"')],
     ["booleans", GOOD.replace("readonly isDisabled?: boolean", "readonly disabled?: boolean | undefined")],
     ["booleans", GOOD.replace("onChange: (isChecked: boolean)", "onChange: (checked: boolean)")],
     ["booleans", GOOD.replace("interface SwitchRowProps", "type OtherProps = { a: string } & ({ filled?: true } | { b: string });\n\ninterface SwitchRowProps")],
-    ["variant keys", GOOD.replace("disabled: \`text-tertiary\`", "isDisabled: \`text-tertiary\`").replace("$disabled={isDisabled}", "$isDisabled={isDisabled}")],
+    ["variant keys", GOOD.replace("disabled: \`text-disabled\`", "isDisabled: \`text-disabled\`").replace("$disabled={isDisabled}", "$isDisabled={isDisabled}")],
     ["spreads", GOOD.replace("<Layout>", "<Layout {...props}>")],
     ["spreads", GOOD.replace("const { label, isChecked, isDisabled, onChange } = props", "const { label, ...rest } = props")],
     ["static parts", GOOD + "\nSwitchRow.Hint = SwitchRowHint;\n"],

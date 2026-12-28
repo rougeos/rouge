@@ -124,7 +124,7 @@ const Empty = tiwi(Column)`
 
 const EmptyText = tiwi.text`
   text-sm
-  text-tertiary
+  text-secondary-material
 `;
 
 //

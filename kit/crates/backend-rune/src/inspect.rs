@@ -238,20 +238,30 @@ fn find_mut<'a>(n: &'a mut InspectNode, id: &str) -> Option<&'a mut InspectNode>
 
 /// `tree` with the names of its password fields. The renderer's dump leaves such a field's name out
 /// with its text, while a screen reader is given the name (T984); so is this: the one the app gave.
-/// What was typed is nowhere in the tree. `slot`: the window it is of; none for the shell surfaces together.
+/// What was typed is nowhere in the tree. One whose text the app never has says `empty` or `filled`
+/// (password.rs). `slot`: the window it is of; none for the shell surfaces together.
 fn with_password_names(mut tree: InspectNode, slot: Option<Slot>) -> Result<InspectNode, String> {
     let mut unnamed = Vec::new();
     each_unnamed_field(&mut tree, &mut |n| unnamed.extend(n.id.clone()));
     if unnamed.is_empty() {
         return Ok(tree);
     }
-    let names: HashMap<String, String> = in_window(slot.unwrap_or(OWN_WINDOW), move |host| {
+    let names: HashMap<String, (Option<String>, Option<&'static str>)> = in_window(slot.unwrap_or(OWN_WINDOW), move |host| {
         let t = host.tree();
         let find = |id: &str| if slot.is_some() { t.find_key_in(host.root, id) } else { t.find_key(id) };
-        let name = |id: &str| t.nodes.get(&find(id)?).filter(|n| n.props.secure)?.props.label.clone();
-        unnamed.into_iter().filter_map(|id| name(&id).map(|label| (id, label))).collect()
+        let of = |id: &str| {
+            let id = find(id)?;
+            let holds = t.inputs.get(&id).filter(|i| i.password.is_some()).map(|i| if i.told.empty { "empty" } else { "filled" });
+            Some((t.nodes.get(&id).filter(|n| n.props.secure)?.props.label.clone(), holds))
+        };
+        unnamed.into_iter().filter_map(|id| of(&id).map(|said| (id, said))).collect()
     })?;
-    each_unnamed_field(&mut tree, &mut |n| n.label = n.id.as_ref().and_then(|id| names.get(id).cloned()));
+    each_unnamed_field(&mut tree, &mut |n| {
+        if let Some((label, holds)) = n.id.as_ref().and_then(|id| names.get(id)) {
+            n.label = label.clone();
+            n.states.extend(holds.map(String::from));
+        }
+    });
     Ok(tree)
 }
 
@@ -273,6 +283,7 @@ fn our_role(rune: &str) -> String {
     match flat.as_str() {
         "textinput" | "multilinetextinput" | "passwordinput" | "searchinput" => "textbox".into(),
         "label" | "paragraph" => "text".into(),
+        "progressindicator" => "progressbar".into(),
         "scrollview" => "scroll".into(),
         "image" => "image".into(),
         "genericcontainer" | "group" | "window" | "pane" => "group".into(),

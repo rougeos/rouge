@@ -38,7 +38,15 @@ function read(): ClockController {
 export const useClock = controller(function useClock(): ClockController {
   const [clock, setClock] = useState(read);
 
-  useEffect(() => onMinute(() => setClock(read())), []);
+  useEffect(() => {
+    const look = () => setClock((was) => {
+      const is = read();
+      return is.now === was.now ? was : is;
+    });
+    // The minute may have turned since the first drawing read it.
+    look();
+    return onMinute(look);
+  }, []);
 
   return clock;
 });

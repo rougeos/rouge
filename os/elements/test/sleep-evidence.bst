@@ -2,6 +2,7 @@
 # journal is kept on disk across restarts and power cuts, and the TEST
 # image's preset file enables the unit that does it. The restart after a
 # panic and the crash logs are the product's (rouge/crash-logs.bst, D157).
+# License texts: none. Only our own files (MIT): that text is in the image with rouge/memory-guard.bst.
 kind: manual
 
 sources:

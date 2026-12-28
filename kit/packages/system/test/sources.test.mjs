@@ -2,19 +2,19 @@
 // never 0, and no battery is a value of its own. Run with Node's type stripping.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { apps, folders, mediaPositionAt, player, power, sound } from "../src/index.ts";
+import { apps, folders, mediaPositionAt, notices, player, power, sound } from "../src/index.ts";
 
 test("a battery, read as the helper writes it", () => {
   assert.deepEqual(
-    power.battery.read({ isPresent: true, percentage: 57, state: "discharging", timeToEmpty: 5400, timeToFull: null, health: 91.3, chargeCycles: null }),
-    { isPresent: true, percentage: 57, state: "discharging", timeToEmpty: 5400, timeToFull: undefined, health: 91.3, chargeCycles: undefined },
+    power.battery.read({ isPresent: true, percentage: 57, state: "discharging", timeToEmpty: 5400, timeToFull: null, health: 91.3, chargeCycles: null, warning: "low" }),
+    { isPresent: true, percentage: 57, state: "discharging", timeToEmpty: 5400, timeToFull: undefined, health: 91.3, chargeCycles: undefined, warning: "low" },
   );
 });
 
 test("no battery, and a value it cannot read", () => {
   assert.equal(power.battery.read({ isPresent: false }).isPresent, false);
   assert.deepEqual(power.battery.read({ isPresent: true, state: "sideways", percentage: "57" }), {
-    isPresent: true, percentage: undefined, state: undefined, timeToEmpty: undefined, timeToFull: undefined, health: undefined, chargeCycles: undefined,
+    isPresent: true, percentage: undefined, state: undefined, timeToEmpty: undefined, timeToFull: undefined, health: undefined, chargeCycles: undefined, warning: undefined,
   });
   assert.equal(power.battery.read(null).isPresent, false);
 });
@@ -99,6 +99,7 @@ test("the apps installed, by their ids, whatever the id", () => {
     assert.deepEqual([got.names.size, got.icons.size], [1, 0], JSON.stringify(icon));
   }
   for (const json of [null, undefined, 7, {}, { apps: null }, { apps: "x" }]) assert.equal(read(json).names.size, 0);
+  assert.deepEqual([{}, { isWhole: false }, { isWhole: 1 }, { isWhole: true }].map((json) => read(json).isWhole), [false, false, false, true]);
 });
 
 test("a source read in the app's own process shares its family with no other", () => {
@@ -109,4 +110,9 @@ test("a source read in the app's own process shares its family with no other", (
   for (const source of own) {
     assert.deepEqual(all.filter((other) => other.family === source.family), [source], source.name);
   }
+});
+
+test("what is said to a session", () => {
+  assert.deepEqual(notices.session.read({ lastChangesLost: true, stamp: "1.2" }, 0), { lastChangesLost: true, stamp: "1.2" });
+  assert.deepEqual(notices.session.read({ lastChangesLost: "yes" }, 0), { lastChangesLost: false, stamp: "" });
 });

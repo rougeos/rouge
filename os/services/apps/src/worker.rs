@@ -15,6 +15,7 @@ use crate::failure::{is_offline, of_network};
 use crate::wire::{Call, Reason};
 use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
+use std::collections::BTreeSet;
 use std::io::{BufRead, BufReader, Read, Write};
 use std::os::unix::process::CommandExt;
 use std::path::PathBuf;
@@ -43,7 +44,11 @@ pub enum Said {
     May(String),
     /// Every source was asked: the apps that have something newer, each with
     /// its source, and whether what they share has.
-    Newer { apps: Vec<(String, String)>, is_shared: bool },
+    Newer { apps: Vec<(String, String)>, shared: Vec<String> },
+    /// Every app of the account and of the image.
+    Installed(BTreeSet<String>),
+    /// The languages that Flatpak fetches because the service asked for them.
+    Speaks(Vec<String>),
 }
 
 /// The words of a process, a line each, as they come. Not waited for: a
@@ -86,7 +91,7 @@ impl Worker {
     pub fn answer(&self, call: &Call, on_percent: &dyn Fn(u32)) -> Said {
         let limits = if matches!(call, Call::Refresh { .. } | Call::Newer) { self.refresh } else { self.one };
         self.run(call, limits, on_percent).unwrap_or_else(|e| {
-            eprintln!("rouge-apps: {call:?}: {e}");
+            rouge_peer::log!("rouge-apps: {call:?}: {e}");
             Said::Failed(Reason::Failed)
         })
     }
@@ -108,7 +113,7 @@ impl Worker {
                 Ok(Err(e)) => break Err(format!("the worker's word is not one: {e}")),
                 Err(RecvTimeoutError::Disconnected) => break Err("the worker ended without an answer".into()),
                 Err(RecvTimeoutError::Timeout) => {
-                    eprintln!("rouge-apps: {call:?}: stopped, too slow");
+                    rouge_peer::log!("rouge-apps: {call:?}: stopped, too slow");
                     break Ok(Said::Failed(if call.asks_a_source() { of_network(is_offline) } else { Reason::Failed }));
                 }
             }
@@ -146,13 +151,16 @@ pub fn work() -> Result<(), String> {
         Call::List => said(apps.list()),
         Call::Look { id, source } => said(apps.look(id, source)),
         Call::Access { id } => said(apps.access(id)),
+        Call::About { id } => said(apps.about(id)),
         // A word that cannot be said has nobody to hear it.
         Call::Refresh { source, .. } => match apps.refresh(source, &|percent| drop(say(&Said::Fetched(percent)))) {
             Ok(changed) => Said::Done(changed),
             Err(reason) => Said::Failed(reason),
         },
         Call::Change(ask) => apps.may(ask).map_or_else(Said::Failed, Said::May),
-        Call::Newer => apps.ask_all(&|| drop(say(&Said::Fetched(0)))).map_or_else(Said::Failed, |(apps, is_shared)| Said::Newer { apps, is_shared }),
+        Call::Newer => apps.ask_all(&|| drop(say(&Said::Fetched(0)))).map_or_else(Said::Failed, |(apps, shared)| Said::Newer { apps, shared }),
+        Call::Installed => apps.ids().map_or_else(Said::Failed, Said::Installed),
+        Call::Speak { before, now } => apps.speak(before, now).map_or_else(Said::Failed, Said::Speaks),
         // Answered by the service itself.
         Call::Cancel { .. } | Call::Watch { .. } | Call::Settings | Call::SetUpdates { .. } => Said::Failed(Reason::Failed),
     })
@@ -184,7 +192,7 @@ mod tests {
         crate::tests::program(&program, script);
         let s = Duration::from_secs(1);
         let limits = Limits { silence: s, total: s };
-        let worker = Worker { program: program.clone(), apps: Apps::of_account(dir.clone(), dir.join("rules")), one: limits, refresh: limits };
+        let worker = Worker { program: program.clone(), apps: Apps::of_account(dir.clone(), &dir), one: limits, refresh: limits };
         let start = Instant::now();
         // Who hears it takes a while over each word, so that words wait.
         let said = worker.answer(&Call::List, &|_| std::thread::sleep(Duration::from_millis(20)));
@@ -239,9 +247,9 @@ mod tests {
     #[ignore = "not a test"]
     fn a_worker_whose_library_prints() {
         crate::flatpak::print_to_the_journal();
-        println!("{{\"Fetched\":1}}");
+        _ = std::io::Write::write_fmt(&mut std::io::stdout(), format_args!("{{\"Fetched\":1}}\n"));
         crate::flatpak::print_as_the_library("Pruning repo failed");
-        println!("{{\"Done\":true}}");
+        _ = std::io::Write::write_fmt(&mut std::io::stdout(), format_args!("{{\"Done\":true}}\n"));
     }
 
     #[test]

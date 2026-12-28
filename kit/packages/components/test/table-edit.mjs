@@ -8,7 +8,9 @@
 //     have their first ink at the same distance from their rows' sides and top, within one pixel;
 //   - the field, with its 2 pt focus ring, stays inside its row and its column, a name longer than
 //     the column included, and clear of the icon beside it;
-//   - a refused name differs from an open field by its border, and keeps the focus ring.
+//   - an open field stands out of its row, which is in the accent, by its own fill: the focus ring,
+//     the accent at half strength, does not show there;
+//   - a refused name differs from an open field by its border, which stands out of the row too.
 // The exit status is the number of failed checks.
 import { readFileSync, readdirSync } from "node:fs";
 import { join } from "node:path";
@@ -63,9 +65,9 @@ for (const mode of ["light", "dark"]) {
   for (let x = x0; x < x1; x++) { let is = true; for (let y = y0; y < y1; y++) is &&= dist(at(pic, x, y), fill) <= APART / 2; clear += is ? 1 : 0; }
   check(`clear-of-the-icon.${mode}`, clear >= 1, `${clear} of the ${x1 - x0} pixel columns beside the ring are the row's fill`);
   const refused = box("ten-still-refused-edit");
-  const [b0, b1, r0, r1] = [side(pic, field, 0.5), side(pic, refused, 0.5), side(pic, field, -1), side(pic, refused, -1)];
-  check(`refused.border.${mode}`, dist(b0, b1) > APART, `the border ${rgb(b0)} open, ${rgb(b1)} refused: wanted apart`);
-  check(`refused.keeps-the-ring.${mode}`, dist(r0, r1) <= 8 && dist(r1, fill) > APART, `the ring ${rgb(r0)} open, ${rgb(r1)} refused, over ${rgb(fill)}`);
+  const [b0, b1, inside] = [side(pic, field, 0.5), side(pic, refused, 0.5), side(pic, field, 2.5)];
+  check(`stands-out.${mode}`, dist(inside, fill) > APART, `the field ${rgb(inside)}, its row ${rgb(fill)}: wanted apart`);
+  check(`refused.border.${mode}`, dist(b0, b1) > APART && dist(b1, fill) > APART, `the border ${rgb(b0)} open, ${rgb(b1)} refused, the row ${rgb(fill)}: wanted apart`);
 }
 // Not process.exit() (toolbar-size.mjs says why).
 process.exitCode = failed;

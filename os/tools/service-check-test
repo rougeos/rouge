@@ -168,6 +168,16 @@ def filtered(fx, *filters):
                 SERVICE.replace("SystemCallFilter=~@aio\n", "".join(f"SystemCallFilter={f}\n" for f in filters)))
 
 
+def plus(fx, *lines):
+    """The skeleton's system unit with these lines more."""
+    return unit(fx, f"{UNIT}/rouge-example.service", SERVICE + "".join(f"{l}\n" for l in lines))
+
+
+def strict(fx, *lines):
+    """The same, with ProtectSystem=strict."""
+    return plus(fx, "ProtectSystem=strict", *lines)
+
+
 def link(fx, rel, target, listed=True):
     fx.link(rel, target)
     if listed:
@@ -220,7 +230,7 @@ PCONF = "usr/share/xdg-desktop-portal/rouge-portals.conf"
 PTEXT = {
     PBUS: "[D-BUS Service]\nName=org.freedesktop.impl.portal.desktop.rouge\nExec=/bin/false\nSystemdService=rouge-portal.service\n",
     PPORTAL: "[portal]\nDBusName=org.freedesktop.impl.portal.desktop.rouge\nInterfaces=org.freedesktop.impl.portal.Settings;\n",
-    PCONF: "# Which portals the desktop answers.\n[preferred]\ndefault=none\norg.freedesktop.impl.portal.Settings=rouge\n",
+    PCONF: "# Which backends answer the portals.\n[preferred]\ndefault=rouge;rouge-secrets\n",
 }
 
 
@@ -239,6 +249,51 @@ def portal(fx, where=None, old="", new="", gone=None):
     fx.write(fx.repo, "os/files/services/users", VREG + "rouge-portal person services/portal/portal.bst\n")
     fx.write(fx.repo, "os/elements/services/portal/portal.bst", "kind: manual\n")
     return fx.paths("rouge-portal", element="services/portal/portal.bst")
+
+
+NBUS = "usr/share/dbus-1/services/org.freedesktop.impl.portal.desktop.rouge-notices.service"
+NTEXT = "[D-BUS Service]\nName=org.freedesktop.impl.portal.desktop.rouge-notices\nExec=/bin/false\nSystemdService=rouge-portal-notices.service\n"
+
+
+def notices(fx, old="", new="", extra=()):
+    """The portal service with its second name, its unit and its bus file."""
+    portal(fx)
+    assert old in NTEXT
+    files = {NBUS: NTEXT.replace(old, new, 1),
+             f"{USER_UNIT}/rouge-portal-notices.service": "[Service]\nType=dbus\nSystemCallFilter=~@aio\n", **dict(extra)}
+    for rel, text in files.items():
+        fx.write(fx.out, rel, text)
+        fx.append(fx.repo, "os/files/services/portal/allowed-paths", rel + "\n")
+    return fx.paths("rouge-portal", element="services/portal/portal.bst")
+
+
+SBUS = "usr/share/dbus-1/services/org.freedesktop.impl.portal.desktop.rouge-secrets.service"
+SPORTAL = "usr/share/xdg-desktop-portal/portals/rouge-secrets.portal"
+
+
+def secrets(fx, where=None, old="", new="", extra=None):
+    """The Secret portal's backend as its element installs it."""
+    shutil.rmtree(fx.out)
+    files = {"usr/libexec/rouge-secrets/rouge-secrets": "x\n",
+             f"{USER_UNIT}/rouge-secrets.service": "[Service]\nType=dbus\nSystemCallFilter=~@aio\n",
+             SBUS: "[D-BUS Service]\nName=org.freedesktop.impl.portal.desktop.rouge-secrets\nExec=/bin/false\nSystemdService=rouge-secrets.service\n",
+             SPORTAL: "[portal]\nDBusName=org.freedesktop.impl.portal.desktop.rouge-secrets\nInterfaces=org.freedesktop.impl.portal.Secret;\nUseIn=rouge\n"}
+    if where:
+        assert old in files[where], (where, old)
+        files[where] = files[where].replace(old, new, 1)
+    if extra:
+        files[extra] = PTEXT[extra]
+    for rel, text in files.items():
+        fx.write(fx.out, rel, text)
+    fx.write(fx.repo, "os/files/services/secrets/allowed-paths", "".join(f + "\n" for f in files))
+    fx.write(fx.repo, "os/files/services/users", VREG + "rouge-secrets person services/secrets/secrets.bst\n")
+    fx.write(fx.repo, "os/elements/services/secrets/secrets.bst", "kind: manual\n")
+    return fx.paths("rouge-secrets", element="services/secrets/secrets.bst")
+
+
+def image_portal(fx, name):
+    fx.write(fx.root, name, "[portal]\n")
+    return fx.users()
 
 
 def portal_link(fx):
@@ -340,6 +395,48 @@ CASES = [
      lambda fx: filtered(fx, "~@aio", ""), 1, "must refuse @aio"),
     ("units: a unit of the base in the image that does not refuse @aio", "",
      lambda fx: (fx.write(fx.root, f"{UNIT}/rouge-machine-area.service", "[Service]\n"), fx.users())[1], 1, "must refuse @aio"),
+    # The run folder of a strict unit.
+    ("ok: a strict unit with the run folder read-only and a folder of its own in it", "",
+     lambda fx: strict(fx, "ReadOnlyPaths=/run", "ReadWritePaths=/run/rouge-example-run"), 0, ""),
+    ("ok: a strict unit whose run folder is an empty read-only one of its own", "",
+     lambda fx: strict(fx, "TemporaryFileSystem=/var/x /run:nodev,ro /srv:ro"), 0, ""),
+    ("units: a strict unit with a run folder of its own that it can write", "",
+     lambda fx: strict(fx, "TemporaryFileSystem=/run /srv:ro"), 1, "needs ReadOnlyPaths=/run"),
+    ("units: a later line that takes the run folder of its own back", "",
+     lambda fx: strict(fx, "TemporaryFileSystem=/run:ro", "TemporaryFileSystem="), 1, "needs ReadOnlyPaths=/run"),
+    ("units: a strict unit that does not say the run folder is read-only", "",
+     lambda fx: strict(fx), 1, "needs ReadOnlyPaths=/run"),
+    ("units: a later line that takes the run folder's line back", "",
+     lambda fx: strict(fx, "ReadOnlyPaths=/run", "ReadOnlyPaths="), 1, "needs ReadOnlyPaths=/run"),
+    ("units: a strict unit that keeps the whole run folder writable", "",
+     lambda fx: strict(fx, "ReadOnlyPaths=/run", "ReadWritePaths=/run"), 1, "needs ReadOnlyPaths=/run"),
+    ("units: a strict unit of the base in the image without the line", "",
+     lambda fx: (fx.write(fx.root, f"{UNIT}/rouge-machine-area.service", NO_AIO + "ProtectSystem=strict\n"), fx.users())[1],
+     1, "needs ReadOnlyPaths=/run"),
+    ("sources: a strict unit without the line, in a folder that no element list names", "",
+     lambda fx: (fx.write(fx.repo, "desktop/x/units/other.service", "[Service]\nProtectSystem=strict\n"), sources(fx))[1], 1,
+     "desktop/x/units/other.service: ProtectSystem=strict needs"),
+    # The kernel's settings.
+    ("ok: a unit that protects them, with a network of its own", "",
+     lambda fx: plus(fx, "ProtectKernelTunables=yes", "PrivateNetwork=yes"), 0, ""),
+    ("ok: a unit that protects them in the computer's network, with /sys read-only", "",
+     lambda fx: plus(fx, "ProtectKernelTunables=yes", "BindReadOnlyPaths=/etc/x /sys"), 0, ""),
+    ("ok: a unit that does not ask for it", "",
+     lambda fx: plus(fx, "ProtectKernelTunables=no"), 0, ""),
+    ("units: a unit that protects them in the computer's network, without the line", "",
+     lambda fx: plus(fx, "ProtectKernelTunables=true"), 1, "needs PrivateNetwork=yes, or BindReadOnlyPaths=/sys"),
+    ("units: a later line that takes the network of its own back", "",
+     lambda fx: plus(fx, "ProtectKernelTunables=yes", "PrivateNetwork=yes", "PrivateNetwork=no"), 1, "needs PrivateNetwork=yes, or"),
+    ("units: a later line that takes /sys back", "",
+     lambda fx: plus(fx, "ProtectKernelTunables=yes", "BindReadOnlyPaths=/sys", "BindReadOnlyPaths="), 1, "needs PrivateNetwork=yes, or"),
+    ("units: a folder in /sys is not all of it", "",
+     lambda fx: plus(fx, "ProtectKernelTunables=yes", "BindReadOnlyPaths=/sys/class"), 1, "needs PrivateNetwork=yes, or"),
+    ("units: a unit of the base in the image without the line", "",
+     lambda fx: (fx.write(fx.root, f"{UNIT}/rouge-machine-area.service", NO_AIO + "ProtectKernelTunables=yes\n"), fx.users())[1],
+     1, "needs PrivateNetwork=yes, or"),
+    ("sources: a unit without the line, in a folder that no element list names", "",
+     lambda fx: (fx.write(fx.repo, "desktop/x/units/other.service", "[Service]\nProtectKernelTunables=yes\n"), sources(fx))[1], 1,
+     "desktop/x/units/other.service: ProtectKernelTunables=yes needs"),
     ("units: a unit of the base that writes to the console", "",
      lambda fx: (fx.write(fx.root, f"{UNIT}/rouge-machine-area.service", NO_AIO + "StandardOutput=journal+console\n"), fx.users())[1], 1,
      "no unit writes to the console"),
@@ -399,13 +496,38 @@ CASES = [
     ("portal: portal: one more key", "", lambda fx: portal(fx, PPORTAL, "DBusName=", "Priority=1\nDBusName="), 1, "Priority= is not allowed in this file"),
     ("portal: portal: another desktop", "", lambda fx: portal(fx, PPORTAL, "DBusName=", "UseIn=gnome\nDBusName="), 1, "UseIn=gnome; it must be rouge"),
     ("portal: portal: UseIn= the desktop's", "", lambda fx: portal(fx, PPORTAL, "DBusName=", "UseIn=rouge\nDBusName="), 0, ""),
-    ("portal: conf: another default", "", lambda fx: portal(fx, PCONF, "default=none", "default=gtk"), 1, "default= must be none"),
-    ("portal: conf: no default", "", lambda fx: portal(fx, PCONF, "default=none\n", ""), 1, "default= must be none"),
-    ("portal: conf: another's portal", "", lambda fx: portal(fx, PCONF, "Settings=rouge", "Settings=gtk"), 1, "Settings=gtk; it must be rouge"),
-    ("portal: conf: named and not implemented", "", lambda fx: portal(fx, PCONF, "default=none\n", "default=none\norg.freedesktop.impl.portal.FileChooser=rouge\n"), 1, "FileChooser is named, and"),
-    ("portal: conf: implemented and not named", "", lambda fx: portal(fx, PPORTAL, "Settings;", "Settings;org.freedesktop.impl.portal.FileChooser;"), 1, "does not name org.freedesktop.impl.portal.FileChooser"),
+    ("portal: conf: another default", "", lambda fx: portal(fx, PCONF, "default=rouge;rouge-secrets", "default=gtk"), 1, "default=gtk; it must be rouge;rouge-secrets"),
+    ("portal: conf: the desktop's alone", "", lambda fx: portal(fx, PCONF, ";rouge-secrets", ""), 1, "default=rouge; it must be"),
+    ("portal: conf: no default", "", lambda fx: portal(fx, PCONF, "default=rouge;rouge-secrets\n", ""), 1, "has no default="),
+    ("portal: conf: a portal of its own", "", lambda fx: portal(fx, PCONF, "secrets\n", "secrets\norg.freedesktop.impl.portal.Secret=gtk\n"), 1, "Secret= is not allowed in this file"),
+    ("portal: portal: the desktop's takes the secrets", "", lambda fx: portal(fx, PPORTAL, "Settings;", "Settings;org.freedesktop.impl.portal.Secret;"), 1, "nobody else answers it"),
     ("portal: one of the three files missing", "", lambda fx: portal(fx, gone=PCONF), 1, "is not there as a regular file"),
     ("portal: one of the three as a link", "", portal_link, 1, "is not there as a regular file"),
+    # The second name (T1832): a bus file, no .portal file, and no Notification yet.
+    ("ok: notices: the second name passes", "", notices, 0, ""),
+    ("notices: bus: another name", "", lambda fx: notices(fx, "desktop.rouge-notices", "desktop.gtk"), 1, "as the file is named"),
+    ("notices: bus: a program in Exec=", "", lambda fx: notices(fx, "/bin/false", "/bin/sh"), 1, "it must be /bin/false"),
+    ("notices: bus: another's unit", "", lambda fx: notices(fx, "rouge-portal-notices.service", "pipewire.service"), 1, "is not one of the service's own user units"),
+    ("notices: a .portal file of its own", "", lambda fx: notices(fx, extra=[("usr/share/xdg-desktop-portal/portals/rouge-notices.portal", "[portal]\n")]), 1, "rouge-notices.portal: outside the paths a service may use"),
+    ("notices: another service with its bus file", "", lambda fx: (fx.write(fx.out, NBUS, NTEXT), allow(fx, NBUS), fx.paths())[-1], 1, f"{NBUS}: outside the paths a service may use"),
+    ("notices: the desktop's .portal file lists Notification", "", lambda fx: portal(fx, PPORTAL, "Settings;", "Settings;org.freedesktop.impl.portal.Notification;"), 1, "not listed yet"),
+    ("notices: conf: a line for Notification", "", lambda fx: portal(fx, PCONF, "secrets\n", "secrets\norg.freedesktop.impl.portal.Notification=rouge-notices\n"), 1, "Notification= is not allowed in this file"),
+    ("notices: conf: the second name in default=", "", lambda fx: portal(fx, PCONF, "rouge-secrets\n", "rouge-secrets;rouge-notices\n"), 1, "it must be rouge;rouge-secrets"),
+    ("portals: an image with a .portal file of the second name", "", lambda fx: image_portal(fx, "usr/share/xdg-desktop-portal/portals/rouge-notices.portal"), 1, "not ours"),
+    # The Secret portal's backend (T1536): a bus file and a .portal file, no settings.
+    ("ok: secrets: the Secret portal's backend passes", "", secrets, 0, ""),
+    ("secrets: the front end's settings", "", lambda fx: secrets(fx, extra=PCONF), 1, f"{PCONF}: outside the paths a service may use"),
+    ("secrets: the desktop's bus file", "", lambda fx: secrets(fx, extra=PBUS), 1, f"{PBUS}: outside the paths a service may use"),
+    ("secrets: a unit that is not its own", "", lambda fx: secrets(fx, SBUS, "rouge-secrets.service", "rouge-portal.service"), 1, "is not one of the service's own user units"),
+    ("secrets: one more interface", "", lambda fx: secrets(fx, SPORTAL, "Secret;", "Secret;org.freedesktop.impl.portal.FileChooser;"), 1, "and nothing else"),
+    # An image holds no portal backend but ours.
+    ("ok: portals: an image with ours", "", lambda fx: image_portal(fx, "usr/share/xdg-desktop-portal/portals/rouge-secrets.portal"), 0, ""),
+    ("ok: portals: an image with our settings", "", lambda fx: image_portal(fx, PCONF), 0, ""),
+    ("portals: an image with another's", "", lambda fx: image_portal(fx, "usr/share/xdg-desktop-portal/portals/gtk.portal"), 1, "portals/gtk.portal: not ours"),
+    ("portals: an image with other settings", "", lambda fx: image_portal(fx, "usr/share/xdg-desktop-portal/portals.conf"), 1, "portals.conf: not ours"),
+    ("portals: an image with settings in /etc", "", lambda fx: image_portal(fx, "etc/xdg-desktop-portal/portals.conf"), 1, "reads it before the image's own"),
+    ("portals: an image with settings in /etc/xdg", "", lambda fx: image_portal(fx, "etc/xdg/xdg-desktop-portal/portals.conf"), 1, "etc/xdg/xdg-desktop-portal: the front end reads"),
+    ("portals: an image with a backend in /usr/local", "", lambda fx: image_portal(fx, "usr/local/share/xdg-desktop-portal/portals/rouge-secrets.portal"), 1, "usr/local/share/xdg-desktop-portal: the front end reads"),
     # Links.
     ("links: to an absolute path", "", lambda fx: link(fx, f"{LIBEXEC}/shadow", "/etc/shadow"), 1, "a link to the absolute path"),
     ("links: '..' in the middle", "", lambda fx: link(fx, f"{LIBEXEC}/mid", "a/../rouge-example"), 1, "'..' may only lead the target"),
@@ -599,6 +721,17 @@ CASES = [
     ("registry: a variant named as the whole of the user's name", "",
      lambda fx: (fx.write(fx.repo, "os/files/services/users", VREG + "rouge-xv 851 variants/xv/x.bst\n"),
                  fx.write(fx.repo, "os/elements/variants/xv/x.bst", "kind: manual\n"), fx.users())[2], 1, "is not an element in services/xv/"),
+    # The user of a program that is not ours.
+    ("registry: a program that is not ours, with its own element", "",
+     lambda fx: (fx.write(fx.repo, "os/files/services/users", VREG + "rouge-wifi 860 rouge/network.bst\n"),
+                 fx.write(fx.repo, "os/elements/rouge/network.bst", "kind: manual\n"), fx.users())[2], 0, ""),
+    ("registry: such a program with another element", "",
+     lambda fx: (fx.write(fx.repo, "os/files/services/users", VREG + "rouge-wifi 860 services/wifi/wifi.bst\n"),
+                 fx.write(fx.repo, "os/elements/services/wifi/wifi.bst", "kind: manual\n"), fx.users())[2], 1, "is not rouge/network.bst"),
+    ("registry: such a program whose element does not exist", "",
+     lambda fx: (os.remove(os.path.join(fx.repo, "os/elements/rouge/network.bst")), fx.users())[1], 1, "does not exist under os/elements"),
+    ("registry: a service of ours with an element of the base", "",
+     lambda fx: (fx.write(fx.repo, "os/files/services/users", "rouge-example 850 rouge/network.bst\n"), fx.users())[1], 1, "is not an element in services/example/"),
     ("registry: a name without rouge-", "",
      lambda fx: (fx.append(fx.repo, "os/files/services/users", "example2 899 services/example2/example2.bst\n"),
                  fx.write(fx.repo, "os/elements/services/example2/example2.bst", "kind: manual\n"), fx.users())[2], 1, "is not of the form rouge-<name>"),
@@ -655,6 +788,14 @@ CASES = [
     ("sources: a sysusers.d file of os/files in the services' range", "",
      lambda fx: (fx.write(fx.repo, "os/files/new/sysusers/other.conf", "u other 860 -\n"), sources(fx))[1], 1,
      "os/files/new/sysusers/other.conf (installed as"),
+    ("sources: a user without a number, in a file of any name", "",
+     lambda fx: (fx.write(fx.repo, "os/files/new/screens.conf", 'u other - "x" -\n'), sources(fx))[1], 1,
+     "os/files/new/screens.conf:1: other has no number"),
+    ("sources: a locked user without a number", "",
+     lambda fx: (fx.write(fx.repo, "os/services/example/more.conf", "u! other\n"), sources(fx))[1], 1,
+     "os/services/example/more.conf:1: other has no number"),
+    ("sources: a user with a number and a group passes", "",
+     lambda fx: (fx.write(fx.repo, "os/files/new/screens.conf", "u other 500:users -\ng x -\n"), sources(fx))[1], 0, ""),
     ("sources: a fault of the registry", "",
      lambda fx: (fx.append(fx.repo, "os/files/services/users", "reserved machine\n"), sources(fx))[1], 1,
      "not 'reserved rouge-<name>'"),

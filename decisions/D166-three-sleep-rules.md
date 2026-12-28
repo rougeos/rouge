@@ -6,7 +6,7 @@ date: 2026-12-17
 decided_by: owner
 supersedes: []
 superseded_by: []
-refined_by: []
+refined_by: [D430]
 refines: [D119]
 specs:
   - specs/22-sleep-and-power.md

@@ -1,9 +1,9 @@
 // The middle of the black bar as one system (desktop/barCenter.tsx, T194) under test
 // (test/bar_center.py): a 1000 pt screen with the bar's black across its top, BarCenter in its
 // middle with the settled design's values (the pill from half its size on the now-playing
-// spring, the title and the artist cross-fading on their own), something playing, and buttons
-// under it that make system changes, step the track and hold the panel out as the entry's switch
-// does. A line under the buttons names what the middle holds, for the checks to read.
+// spring), something playing, and buttons under it that make system changes, step the track and
+// hold the panel out as the entry's switch does. A line under the buttons names what the middle
+// holds, for the checks to read.
 import { useState, type FC } from "react";
 import { render } from "@rouge-kit/react";
 import { tiwi } from "@rouge-kit/style";
@@ -12,7 +12,6 @@ import { BarCenter } from "../../desktop/barCenter.tsx";
 import { BAR_STEPS, type SystemChange, type SystemReport } from "../../desktop/bar-center.ts";
 import type { BarCenterHolds } from "../../desktop/useBarCenter.ts";
 import { NOW_PLAYING_TRACKS } from "../../desktop/nowPlaying.ts";
-import { NowPlayingTextChangeContext } from "../../desktop/nowPlayingTitle.tsx";
 
 //
 // Style.
@@ -90,27 +89,25 @@ const App: FC = () => {
         </Buttons>
         <Holds testID="bc-holds">{`Holds: ${holds}`}</Holds>
       </Area>
-      <NowPlayingTextChangeContext.Provider value="separate">
-        <BarCenter
-          playback={isPlaying ? "playing" : "paused"}
-          track={track}
-          elapsed={72}
-          report={report}
-          screenWidth={1000}
-          notchWidth={undefined}
-          hasOutline={false}
-          whilePanel="inPanel"
-          isReduced={false}
-          isPanelHeld={isPanelHeld}
-          isAnimated={false}
-          still={undefined}
-          testID="bc"
-          onHoldsChange={h => setHolds(h)}
-          onPrevious={() => setIndex(i => (i - 1 + count) % count)}
-          onPlayPause={() => setPlaying(p => !p)}
-          onNext={() => setIndex(i => (i + 1) % count)}
-        />
-      </NowPlayingTextChangeContext.Provider>
+      <BarCenter
+        playback={isPlaying ? "playing" : "paused"}
+        track={track}
+        elapsed={72}
+        report={report}
+        screenWidth={1000}
+        notchWidth={undefined}
+        hasOutline={false}
+        whilePanel="inPanel"
+        isReduced={false}
+        isPanelHeld={isPanelHeld}
+        isAnimated={false}
+        still={undefined}
+        testID="bc"
+        onHoldsChange={h => setHolds(h)}
+        onPrevious={() => setIndex(i => (i - 1 + count) % count)}
+        onPlayPause={() => setPlaying(p => !p)}
+        onNext={() => setIndex(i => (i + 1) % count)}
+      />
     </Layout>
   );
 };

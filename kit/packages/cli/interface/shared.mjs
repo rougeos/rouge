@@ -16,6 +16,7 @@ const read = (path) => readFileSync(join(KIT, path), "utf8");
 /** The variables an app's bundle reads, each with what it says. */
 export const ENVIRONMENT = {
   KIT_ADDON: "the native module's path",
+  KIT_APP_HELPER: "the path of the app's own compiled program (kit.helper)",
   KIT_APP_ID: "the app's id",
   KIT_LANG: "the language, given from outside",
   KIT_LAUNCHED_AT: "when the start began, in wall-clock milliseconds",
@@ -32,6 +33,7 @@ export const REPLACED = {};
 export const NOT_THE_INTERFACE = {
   KIT_DEBUG: "a trace",
   KIT_DEBUG_DB: "a trace",
+  KIT_FAKE_COMPUTER_PLAN: "a test's: what startFakeComputer's stand-in begins with",
   KIT_SYSTEM_HELPER: "a checkout's own helper; the start scripts clear it",
   KIT_TRACE: "a trace",
   KIT_TRACE_NATIVE: "a trace",

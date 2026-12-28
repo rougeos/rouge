@@ -5,9 +5,9 @@ status: in-progress
 owner: t061-frost
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T23:23Z
+updated: 2026-12-27T02:28Z
 waiting: the owner
-preview: canvas kit/t780-dock: Dock: choose; Dock: what an icon can say
+preview: canvas kit/t780-dock: Dock: choose; Dock: over every wallpaper; Dock: what an icon can say
 ---
 
 ## Goal
@@ -42,6 +42,45 @@ The canvas has a prototype of it, whose sizes, colors and behavior were its agen
   - Some menu items and the Apps button do nothing yet. There is no Trash.
   - Your turn: which of the seven would you change, and is anything missing?
 - 2026-12-23T23:23Z agent: A small change since iteration 1: Photos turns dark after 10 seconds now, not 3, because a healthy app on a slow machine can take that long. Until then its dot pulses. An app that quit by a fault can also be dismissed from its menu. Nothing else changed, and the seven questions are the same.
+- 2026-12-26T09:54Z owner: - Give apps a little more space to breathe, also, make sure padding is same above and under.
+  - Minimizing works great. I might tweak the animation, but that's a separate work track.
+  - We need to support auto-hiding dock.
+  - I don't love that the tooltip changes on an app while opening, it visible as soon as the user clicks and looks glitchy. Keep it as the app name.
+  - The folder previews are messy. Use standard spacing + control sizes. Review design with other agents. I'll review when things look closer to done. Also, background should use transclucent material like windows.
+- 2026-12-26T09:54Z agent, state: seen
+- 2026-12-26T09:54Z agent, state: working on it: more room, the name that stays, the folder made anew and reviewed by other agents before you see it
+- 2026-12-26T10:20Z agent, iteration 2: Iteration 2, from your answer. Open "Dock: choose".
+  - What changed:
+  - More room: 12 pt between the apps (it was 8), and 12 pt on every side, so the same above and under.
+  - The name over an icon is always the app's name: while it opens, and also when it is slow, stuck or has quit. The icon and the first line of its menu say those.
+  - The dock can hide automatically: use the switch above the screen, or right-click the first icon in the dock. Then move the pointer to the bottom edge.
+  - The folder is made anew, with standard spacing, text and button, on the same translucent material as the windows. Press Downloads.
+  - A folder shown as a list is now a plain menu.
+  - Three other agents reviewed it, and what they found is fixed. One thing is left: a long file name can still be cut inside a word. That is in the library, not in the dock.
+  - What I kept, because you did not mention it:
+  - 48 pt icons, and the dock always there at first.
+  - A second press on the app in front does nothing.
+  - One dot under a running app.
+  - A minimized window has its own picture at the end of the dock.
+  - The two blue folder icons are stand-ins.
+  - Your turn: is the dock right now, and is the folder?
+- 2026-12-26T10:20Z agent, state: iteration 2 is up
+- 2026-12-27T01:57Z owner: Much better. For the folder as grid one, let's try rounding the panel as much as our windows. The padding inside is still a little all over the place, but we're closer to the right design.
+  - I don't like the folder icon itself. Get the Astra agent that worked on app icons to work on a folder icon to use in dock and in Files app (with special versions for documents, downloads, projects).
+  - The list view is good: using a standard menu is the right call.
+  - Bigger docker is better. Let's add the video app because I was a little worried that its purple wouldn't stand out enough on some background.
+- 2026-12-27T01:57Z agent, state: seen
+- 2026-12-27T01:58Z agent, state: Working on it: the panel's corners and the room inside it, and the video app in the dock. The folder icon goes to the coordinator, who can call the Astra agent.
+- 2026-12-27T02:06Z agent, iteration 3: The open folder has a window's corners now, and one measure inside.
+  - Room inside: 16 from the edge to the title, the button and the names, and 16 between one row and the next.
+  - Files stand on one line, whatever their shape, so the room above each name is always the same.
+  - A download shows its bar in the second line of its name, so it takes no more room than the others.
+  - Files without a picture use the drawings from your round on Files' views.
+  - Videos is in the dock. Its purple stands out about as well as the blue of Files, on all six wallpapers, light and dark.
+  - In dark, two other icons come close to the dock's own color: Browser and Terminal. "Dock: over every wallpaper" is new and shows it. I would give those icons a thin lighter edge in dark. They can also stay as they are.
+  - The new folder icon is being drawn by the icons agent with Astra, in T1907: a plain folder, Documents, Downloads and Projects. The two in the dock are still my stand-ins.
+  - To try: "Dock: choose", then press Downloads in the dock.
+  - Your turn: is the room inside the folder right now? And do Browser and Terminal get a lighter edge in dark, or stay as they are?
 
 ## Done when
 
@@ -86,3 +125,52 @@ The canvas has a prototype of it, whose sizes, colors and behavior were its agen
   - The menu of an app that quit by a fault has Open and Dismiss.
   - A hosted trial with a real pointer is as meant. Dismiss itself was not pressed: no app quits by a fault in the live sample.
   - Rule for the real piece, on an opening quicker than 0.3 s: the dot comes at the press, and only the pulse and the words "is opening" wait 0.3 s. A press is always answered, and nothing flashes, since the dot is the one a running app has.
+- 2026-12-26T09:54Z The owner on iteration 1, 2026-12-26 09:54Z, in the thread:
+  - "Give apps a little more space to breathe, also, make sure padding is same above and under."
+  - "Minimizing works great. I might tweak the animation, but that's a separate work track."
+  - "We need to support auto-hiding dock."
+  - "I don't love that the tooltip changes on an app while opening, it visible as soon as the user clicks and looks glitchy. Keep it as the app name."
+  - "The folder previews are messy. Use standard spacing + control sizes. Review design with other agents. I'll review when things look closer to done. Also, background should use transclucent material like windows."
+- 2026-12-26T10:01Z Iteration 2 is drawn on the branch at 5a5ed09c7, from the owner's answer to the first; not posted yet.
+  - The dock: 12 pt between the apps and 12 on every side, so above and under are equal (it was 8, 8 and 10).
+  - The name over an icon is always the app's name. How it is doing is on the icon and in the first line of its menu.
+  - Hiding by itself is set in the dock's own menu too.
+  - The folder is made anew: Files' large-icon tile, a header with one regular button, 12 pt inside, on the same tinted material as the dock. A download under way is an ordinary tile with a bar. As a list it is a plain menu.
+  - Checked: types clean, every entry drawn off screen in light and dark. Under way: a hosted trial with the pointer (gh-51931694664), and a design review by three other agents.
+- 2026-12-26T10:04Z Three agents reviewed the drawing, and their points are in at 707e31901.
+  - The folder: its text had no size and came out at 14 pt; it is the standard 13 on 16 now. Tiles are 112 wide, so two names never touch. 12 pt to what is seen on every side. The button is the one for the material. A download's icon is as dark as the others.
+  - The name over an icon is the library's own tooltip. The list says how many items the folder has.
+  - The first hosted trial (gh-51931694664) had two steps not as meant, both faults of the drive: an old height, and a decoration that its tree does not hold. The pictures show the slow app darkened, with its menu saying why. The drive now reads the drawn frame; it runs again as gh-51932121037.
+- 2026-12-26T10:08Z Iteration 2 is with the coordinator for a look before the owner sees it: 9d5d76df4.
+  - The second trial (gh-51932121037): every step as meant but the folder's size, which the drive read while it was springing open. At rest it is 456 by 366. A last run on this head is going (gh-51932513976).
+- 2026-12-26T10:11Z The last trial (gh-51932513976, on 9d5d76df4): 20 steps as meant, one not, the folder's size again.
+  - Correction of the entry before: it was not read while springing open. At rest it is 458 by 368 on that 1x screen: the 456 by 366 drawn, and its hairline, a point wide on each side there. The width is counted in the picture.
+  - The number is corrected in the drive at 6bf675b0e, not run again. The look is unchanged.
+- 2026-12-26T10:20Z The coordinator looked at iteration 2 and had it posted.
+  - What the build of the real dock needs, from this round:
+  - A popover on the material: the library's own is opaque, so the folder's surface is made by hand in the prototype, on the popover's measures.
+  - Arrow keys in the open folder. Today each item is a stop of Tab.
+  - The state of an app (opening, slow, not answering, quit) said to assistive technology as a description, since the name no longer says it.
+  - After the owner has answered here and on T777: the tile (icon, name, a picture's corner) stated once in the library, for this folder and Files' grid.
+- 2026-12-27T01:58Z The owner answered iteration 2 (2026-12-27T01:57Z), in their words: "Much better. For the folder as grid one, let's try rounding the panel as much as our windows. The padding inside is still a little all over the place, but we're closer to the right design."
+  - "I don't like the folder icon itself. Get the Astra agent that worked on app icons to work on a folder icon to use in dock and in Files app (with special versions for documents, downloads, projects)."
+  - "The list view is good: using a standard menu is the right call."
+  - "Bigger docker is better. Let's add the video app because I was a little worried that its purple wouldn't stand out enough on some background."
+  - Settled: a folder as a list is a standard menu; the bigger size (48 pt tiles).
+  - Next, in this round: the grid panel's corners as a window's, one measure for the room inside it, and Videos in the dock over the backgrounds.
+  - The folder icon is a piece of work of its own, for another agent: passed on to the coordinator.
+- 2026-12-27T02:02Z The third look is drawn (184994595 on kit/t780-dock), and with the coordinator before it is posted.
+  - The folder's grid: a window's corners; 16 from the edge to the title, the button and the names, and from row to row; pictures stand on one line; a download's bar is in the second line of its name; the kinds of file are T1128's drawings at 64.
+  - Videos is in the dock. A new entry, "Dock: over every wallpaper", shows the dock's apps on all six, light and dark.
+  - The purple's contrast with the dock's material is 2.2 at its worst, light and dark; Files' blue is at 2.0 to 2.4. In dark, Browser, Terminal and Agents are at 1.0 on most wallpapers: only their rim and symbol carry them.
+  - For the real build: the framework has no accessibility role for a progress bar.
+  - Types clean, all entries drawn off screen. Under way: the hosted trial with the pointer (gh-52041695030).
+- 2026-12-27T02:05Z preview: canvas kit/t780-dock: Dock: choose; Dock: over every wallpaper; Dock: what an icon can say
+- 2026-12-27T02:06Z Posted as iteration 3, after the coordinator's yes. The hosted trial with the pointer (gh-52041695030, at 184994595): 21 checks, all as meant; I looked at its pictures of the open folder, light and dark, and of the dock that hides staying while a folder is open.
+  - One of its checks says less than its name: "stays with a folder open" reads only that the folder is open, not where the dock is. The picture shows the dock in place.
+  - The posting tool asked for one canvas fix of main's (T1616), which is on the branch now. After it: types clean, all 11 entries drawn off screen; the trial was not run again.
+  - The folder icon is T1907 now, with the icons agent and Astra. They have what the dock needs from it.
+  - Not seen: motion at full speed, and the canvas window itself.
+  - Waiting for the owner: the room inside the folder, and a lighter edge on Browser and Terminal in dark.
+- 2026-12-27T02:28Z From the icons agent (T1907): four folders are drawn, in three ideas, and wait for the coordinator's look. They come into the dock when the agent says so.
+  - Their folder ends higher than my stand-in, so the bar of a download moves with them: from 0.74 of the tile down to 0.84, which is 5 points at 48 and 4 at 40. In the third idea that room is about half as high, and the bar would have to be thinner.

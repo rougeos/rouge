@@ -19,7 +19,9 @@
 # capabilities), listens on no socket and takes no bus name: it reads the
 # system bus as the app's user (UPower, rouge/system.bst), and for sound
 # starts /usr/bin/pw-dump --monitor and /usr/bin/wpctl, both in the image
-# with PipeWire and WirePlumber, by their path and never through a shell. So
+# with PipeWire and WirePlumber, by their path and never through a shell; and
+# /usr/bin/pw-record, on what the default output plays, only while a piece
+# asks for the sound's levels (T1614). So
 # it is not a service under agents/outside-reviews.md, unless it one day
 # gains a socket or a bus name. It links glibc and the compiler's runtime
 # (libgcc_s, as the native module does) and no other library: no libdbus,
@@ -62,7 +64,7 @@ sources:
 - kind: git_repo
   url: github:rougeos/rouge.git
   track: main
-  ref: 013dce3f2bf62142ca5662c84077fad779c739a7
+  ref: 1df86d3c08c873a0e3988f008cd67ac7fa64cc4a
 - kind: cargo-vendor
   manifest: kit/system/Cargo.toml
   ref: 5f501f5b9201bc9f3d6c5c0afedcbe93aa55f01d41761f6c3f213f5e2f9f796f

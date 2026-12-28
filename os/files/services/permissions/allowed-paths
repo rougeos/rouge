@@ -1,0 +1,8 @@
+# Where the elements of the service rouge-permissions may install files, checked
+# by os/tools/service-check within its own outer bound. One pattern a line: `*`
+# any run of characters but `/`, `**` any run at all.
+usr/libexec/rouge-permissions/rouge-permissions
+usr/lib/systemd/user/rouge-permissions.service
+usr/lib/systemd/user/rouge-permissions.socket
+usr/lib/systemd/user/default.target.wants/rouge-permissions.socket
+usr/share/licenses/rouge-permissions/**

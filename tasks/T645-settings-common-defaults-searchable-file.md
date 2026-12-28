@@ -5,7 +5,7 @@ status: in-progress
 owner: apps coordinator
 area: apps
 created: 2026-12-23
-updated: 2026-12-24T13:39Z
+updated: 2026-12-28T02:43Z
 blocked: Waiting for the T372 design and the installed Settings launch to check the default across restarts. Kit T1290 covers changing viewers.
 parent: T572
 ---
@@ -46,3 +46,8 @@ Keep the same values as Files. Coordinate with Kit T372 for the design and T625 
 - 2026-12-24T13:02Z T1454 verified the installed default reader and writer on arm64. Files and Settings agreed on five readings across three processes. A private test preference returned to the same saved choice. Clearing it remains untested.
 - 2026-12-24T13:39Z T1475 checked 12 pairs of new reads on arm64. Without an explicit choice one remaining viewer was inferred. When the saved viewer disappeared, both apps reported it missing and did not silently choose its replacement.
   - Both readers used it again on return. The single choice remained byte-identical. Live updates and a way to reset a choice remain separate.
+- 2026-12-27T00:07Z T1855 reproduced a mismatch between generated Turkish file type names and the English tag from Kit’s interface. With that tag, izmir missed İzmir. The same matcher found it with tr-TR. T1858 asks Kit how to choose the locale. Technical file identifiers and extensions stayed searchable.
+- 2026-12-27T00:19Z In T1861 an English interface missed İzmir for izmir. Using Turkish rules for all labels also matched English Mail for MAİL. A private comparison kept translated groups in the message language and matched file types using the supplied session language.
+  - Keep technical keys independent of either language. T1858 needs to cover untagged names and when to refresh the list.
+- 2026-12-27T02:41Z Kit T1858 in the upcoming combined run provides nameLanguage for each kind. I read the contract in d646c0999. For an untagged kind use the interface language, as for translated groups. A change of session language takes effect on a new session. Keep technical identifiers exact.
+- 2026-12-28T02:43Z T1291 reproduced 30 cases in which a readback could miss a replaced viewer. With Kit T1290, recheck the displayed viewer when committing a default from the list or an invitation. Verify after restart.

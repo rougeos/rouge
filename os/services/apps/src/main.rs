@@ -13,18 +13,23 @@
 
 mod apps;
 mod bus;
+mod changed;
 mod failure;
 mod flatpak;
 mod framework;
 mod halves;
+mod hold;
 mod jobs;
 mod landlock;
+mod languages;
 mod lock;
 mod names;
+mod open;
 mod permissions;
 mod refresh;
 mod reserved;
 mod rules;
+mod settings;
 mod sources;
 #[cfg(test)]
 mod tests;
@@ -35,6 +40,7 @@ use apps::Apps;
 use flatpak::Half;
 use halves::Halves;
 use jobs::Jobs;
+use open::Marks;
 use refresh::Refreshes;
 use rouge_peer::{read_message, write_message, Caller, Slots};
 use std::os::fd::AsRawFd;
@@ -62,6 +68,10 @@ struct Service {
     refreshes: Arc<Refreshes>,
     jobs: Arc<Jobs>,
     watches: AtomicUsize,
+    /// Of the apps that are open, for `Watch`.
+    marks: Marks,
+    /// Of the sources and their catalogues, for `Watch`.
+    sources: Marks,
     /// Whose service this is.
     uid: u32,
     repeat: Duration,
@@ -72,7 +82,7 @@ struct Service {
 fn sparingly(count: &AtomicU64, what: &str) {
     let n = count.fetch_add(1, Ordering::Relaxed);
     if n.is_multiple_of(100) {
-        eprintln!("rouge-apps: {what} ({} so far)", n + 1);
+        rouge_peer::log!("rouge-apps: {what} ({} so far)", n + 1);
     }
 }
 
@@ -128,16 +138,23 @@ impl Service {
         let _ = write_message(s, &result.unwrap_or_else(|reason| wire::error(name, reason)), WRITE_TIME);
     }
 
-    /// The whole list of jobs, once, or with `more` each time that it is
-    /// another one.
+    /// The whole list of jobs and the marks of the open apps and of the
+    /// sources, once, or with `more` each time that any is another one.
     fn watch(&self, s: &mut UnixStream, name: &str, more: bool) {
-        if self.watches.fetch_add(1, Ordering::SeqCst) >= WATCHES {
+        let before = self.watches.fetch_add(1, Ordering::SeqCst);
+        if before >= WATCHES {
             self.watches.fetch_sub(1, Ordering::SeqCst);
             return drop(write_message(s, &wire::error(name, Reason::Busy), WRITE_TIME));
         }
+        // Nobody was looking: what was seen then may be long past.
+        if before == 0 {
+            self.marks.forget();
+            self.sources.forget();
+        }
         let (mut seen, mut sent) = (None, Instant::now());
         loop {
-            let now = self.jobs.list();
+            let mut now = self.jobs.list();
+            (now.open_mark, now.sources_mark) = (self.marks.get(), self.sources.get());
             if seen.as_ref() != Some(&now) || sent.elapsed() >= self.repeat {
                 let message = wire::answer(&now, more);
                 let is_last = !more || message.is_err();
@@ -146,7 +163,9 @@ impl Service {
                     break;
                 }
             }
-            self.jobs.wait(Duration::from_secs(1).min(self.repeat));
+            // Until a job says something, or a last look is old.
+            let due = self.marks.due().min(self.sources.due());
+            self.jobs.wait(due.max(Duration::from_millis(10)).min(Duration::from_secs(1)).min(self.repeat));
             if has_left(s) {
                 break;
             }
@@ -167,7 +186,7 @@ impl Service {
                 _ => Err(Reason::Failed),
             };
             self.refreshes.join(&source, work).map_err(|e| {
-                eprintln!("rouge-apps: Refresh {source}: {e}");
+                rouge_peer::log!("rouge-apps: Refresh {source}: {e}");
                 Reason::Failed
             })
         });
@@ -207,7 +226,7 @@ fn has_left(s: &UnixStream) -> bool {
 }
 
 fn die(what: &str, e: impl std::fmt::Display) -> ! {
-    eprintln!("rouge-apps: {what}: {e}");
+    rouge_peer::log!("rouge-apps: {what}: {e}");
     std::process::exit(1)
 }
 
@@ -216,7 +235,7 @@ fn main() {
         let folder = std::env::var_os(variable).map(PathBuf::from).filter(|p| p.is_absolute());
         folder.unwrap_or_else(|| die(variable, "it does not name a folder"))
     };
-    let of_account = || Apps::of_account(folder("FLATPAK_USER_DIR"), folder("XDG_RUNTIME_DIR").join("rouge-apps/rules"));
+    let of_account = || Apps::of_account(folder("FLATPAK_USER_DIR"), &folder("XDG_RUNTIME_DIR").join("rouge-apps"));
     let uid = std::fs::metadata("/proc/self").unwrap_or_else(|e| die("/proc/self", e)).uid();
     match std::env::args().nth(1).as_deref() {
         Some("--answer") => return worker::work().unwrap_or_else(|e| die("a worker", e)),
@@ -231,9 +250,11 @@ fn main() {
     let state = rouge_peer::state::state_dir().unwrap_or_else(|e| die("the state folder", e));
     let program = std::env::current_exe().unwrap_or_else(|e| die("this program", e));
     let s = Duration::from_secs;
+    let with_state = || Apps { state: state.clone(), ..of_account() };
+    let sources = Marks::of_sources(with_state());
     let worker = Worker {
         program,
-        apps: of_account(),
+        apps: with_state(),
         // The page promises an answer to Look within 30 seconds, and the end
         // of a refresh two minutes after the source's last word.
         one: Limits { silence: s(28), total: s(28) },
@@ -243,8 +264,8 @@ fn main() {
     // A first half may download some gigabytes over a slow line.
     let halves = Halves { pull: sockets.join("pull"), place: sockets.join("place"), limits: Limits { silence: s(300), total: s(12 * 3600) }, place_time: s(3700) };
     let jobs = Arc::new(Jobs::new(worker.clone(), halves, sockets.join("bus"), state));
-    jobs.begin().unwrap_or_else(|e| die("its threads", e));
-    let service = Service { worker, refreshes: Arc::default(), jobs, watches: AtomicUsize::new(0), uid, repeat: REPEAT };
+    jobs.begin(uid).unwrap_or_else(|e| die("its threads", e));
+    let service = Service { worker, refreshes: Arc::default(), jobs, watches: AtomicUsize::new(0), marks: Marks::of_session(), sources, uid, repeat: REPEAT };
     let e = rouge_peer::serve(&listener, &Slots::new(CONNECTIONS, CONNECTIONS), wire::error(wire::INTERFACE, Reason::NotAllowed), move |s, c| service.handle(s, c));
     die("accepting; stopping", e)
 }

@@ -13,6 +13,7 @@
 # /usr/lib/rouge/apps that declares kit.runsWithoutWindow, with its unit in
 # /usr/lib/systemd/user. So an app is added here and its element in
 # build-depends together.
+# License texts: none. Only our own files (MIT): that text is in the image with rouge/memory-guard.bst.
 kind: manual
 
 sources:

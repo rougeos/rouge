@@ -1,12 +1,11 @@
 ---
 id: T1474
 title: Files needs progress it can measure on a busy Home volume
-status: queued
+status: done
 owner: coordinator
 area: kit
 created: 2026-12-24
-updated: 2026-12-24T18:47Z
-blocked: Waits for the OS side's trial of the folder's loop device with direct I/O (T1482). If it stays as it is, Kit says plainly that its counts in Home are of what is in memory.
+updated: 2026-12-26T20:57Z
 parent: T1471
 ---
 
@@ -18,8 +17,8 @@ Of 225 timer ticks, 176 measured zero and 49 had too little information for a ra
 
 ## Done when
 
-- [ ] Compare the native completed byte count, range waits, final sync and callbacks with actual write timing on a controlled Home volume. Identify which layer accounts for the discrepancy and how this differs from the T847 and T914 trials.
-- [ ] Give Files useful progress during the copy or an explicit indication that only buffered counts are available. Preserve final confirmation, source safety, cancellation and the cheap shared copy path. Report what a rate may honestly describe and check the real service again.
+- [x] Compare the native completed byte count, range waits, final sync and callbacks with actual write timing on a controlled Home volume. Identify which layer accounts for the discrepancy and how this differs from the T847 and T914 trials.
+- [x] Give Files useful progress during the copy or an explicit indication that only buffered counts are available. Preserve final confirmation, source safety, cancellation and the cheap shared copy path. Report what a rate may honestly describe and check the real service again.
 
 ## Log
 
@@ -32,3 +31,13 @@ Of 225 timer ticks, 176 measured zero and 49 had too little information for a ra
   - It is still no promise that the bytes survive a power cut: only fsync or syncfs says that.
   - First reads of many small files one after another get slower (6,000 files of 16 KiB on a hosted computer: 0.4 s becomes 1.5; four at a time 0.24 becomes 0.42). To check here: which of our parts read many small files in a row.
   - Left when it is in an image: the copy in Files on a slow disk, its count and its Stop.
+- 2026-12-26T20:57Z checked: Compare the native completed byte count, range waits, final sync and callbacks with actual write timing on a controlled Home volume. Identify which layer accounts for the discrepancy and how this differs from the T847 and T914 trials.
+- 2026-12-26T20:57Z checked: Give Files useful progress during the copy or an explicit indication that only buffered counts are available. Preserve final confirmation, source safety, cancellation and the cheap shared copy path. Report what a rate may honestly describe and check the real service again.
+- 2026-12-26T20:57Z done
+
+## Result
+
+The counts that Files gets while it copies in Home now say what the disk did.
+  - The cause was the base's: a person's folder was written through a second memory of the disk, so only the last step waited. With direct writes (T1482) the same trial at the same 10 MiB a second was repeated on the test image by the apps' coordinator (T1785).
+  - Readings with a speed: 205 of 225, where it was 0. Two copies ran at 4.2 and 5.6 MiB a second, together 9.8. The last step took 0.02 and 0.6 s, where it was 19.7 and 3.0.
+  - The longest wait between two advances is 2.4 s. A speed says how fast the copy goes, never that the data is safe already.

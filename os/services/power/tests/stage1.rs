@@ -3769,3 +3769,45 @@ fn resolve_socket_path_validation() {
 fn _use_stream_ext<S: StreamExt>(_s: S) {
     let _ = SensorState::Ok;
 }
+
+/// The compositor reads our stderr and can be gone before us: the program
+/// must go on, and end as it should at the SIGTERM that follows.
+#[test]
+fn with_nobody_reading_its_log_it_goes_on_and_ends_with_its_state_saved() {
+    let dir = unique_temp_dir("closed-log");
+    let (state_dir, run_dir) = (dir.join("state"), dir.join("run"));
+    fs::create_dir_all(&state_dir).unwrap();
+    fs::create_dir_all(&run_dir).unwrap();
+    let (reader, writer) = io::pipe().expect("pipe");
+    drop(reader);
+    let mut child = std::process::Command::new(env!("CARGO_BIN_EXE_rouge-power"))
+        .env("XDG_STATE_HOME", &state_dir)
+        .env("XDG_RUNTIME_DIR", &run_dir)
+        .env("DBUS_SYSTEM_BUS_ADDRESS", "unix:path=/nonexistent/rouge-power-test")
+        .env_remove("WAYLAND_DISPLAY")
+        .env_remove("WAYLAND_SOCKET")
+        .stdout(std::process::Stdio::null())
+        .stderr(writer)
+        .spawn()
+        .expect("spawn rouge-power");
+
+    let sock = run_dir.join("rouge-power").join("power");
+    let saved = state_dir.join("rouge-power").join(STATE_FILE);
+    let end = Instant::now() + Duration::from_secs(5);
+    while !sock.exists() && child.try_wait().unwrap().is_none() && Instant::now() < end {
+        std::thread::sleep(Duration::from_millis(25));
+    }
+    assert!(sock.exists(), "it got no further than its first log lines");
+    assert!(!saved.exists(), "nothing is saved before it ends");
+    rustix::process::kill_process(
+        rustix::process::Pid::from_child(&child),
+        rustix::process::Signal::TERM,
+    )
+    .expect("SIGTERM");
+    let status = child.wait().expect("wait for rouge-power");
+
+    assert_eq!(status.code(), Some(0), "{status:?}");
+    assert!(!sock.exists(), "the socket is removed");
+    assert!(saved.exists(), "the state is saved");
+    let _ = fs::remove_dir_all(&dir);
+}

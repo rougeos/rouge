@@ -1,11 +1,11 @@
 ---
 id: T1516
 title: Lock: the compositor takes the password and has it checked (T1276, step 3)
-status: in-progress
+status: done
 owner: kit-coordinator
 area: kit
 created: 2026-12-24
-updated: 2026-12-26T05:57Z
+updated: 2026-12-27T22:00Z
 parent: T1276
 ---
 
@@ -23,11 +23,11 @@ The lock screen's approved look comes later, with a program of its own (step 5).
 
 ## Done when
 
-- [ ] The compositor collects the password itself, dead keys included, in one block that is zeroed as the page says, and nothing that was typed is in a log at any level
-- [ ] It asks the account service, and each answer of the contract is shown; an answer that comes after a sleep, after Escape or after 45 s opens nothing
-- [ ] The screen can be locked by hand, and never where the password could not be checked
-- [ ] Both outside readers have read it, and each finding is settled
-- [ ] Seen on an image: locked, a wrong password, the right one, open again
+- [x] The compositor collects the password itself, dead keys included, in one block that is zeroed as the page says, and nothing that was typed is in a log at any level
+- [x] It asks the account service, and each answer of the contract is shown; an answer that comes after a sleep, after Escape or after 45 s opens nothing
+- [x] The screen can be locked by hand, and never where the password could not be checked
+- [x] Both outside readers have read it, and each finding is settled
+- [x] Seen on an image: locked, a wrong password, the right one, open again
 
 ## Log
 
@@ -90,3 +90,29 @@ The lock screen's approved look comes later, with a program of its own (step 5).
 - 2026-12-26T05:57Z The merged branch compiles, and the lock's steps pass on both painters (733 checks, gh-51904438257).
   - A new check sees the field on two screens at two scales, each in its own size (43719b33e). A planted fault turns its four lines red (gh-51905438725).
   - Next: the second outside reading, on this head.
+- 2026-12-26T12:35Z The points of the second outside reading are being taken, on 43719b33e. First the checks, seen red on the source as it is; then one small diff to the coordinator before it is run.
+- 2026-12-26T12:36Z The points of a second outside reading are taken, few and small. The waits after wrong passwords follow the owner's answer on T1276.
+- 2026-12-26T12:38Z The points of the outside reading are written as one diff, with their checks, and are with the coordinator. Nothing of it is compiled or run yet.
+  - The build machine takes no job now: 14 GB free, and a run needs 15.
+  - The page has the owner's answers of 2026-12-26 (T1276).
+- 2026-12-26T12:38Z blocked: Waits for kit-coordinator: the word on the diff, and where its checks may run, as the build machine is short of disk.
+- 2026-12-26T12:41Z unblocked
+- 2026-12-26T12:53Z The points of the outside reading are taken: 89ee95990 on kit/lock-password.
+  - Each new check was red on the source before it. The repaired tree is green on the build machine (arm64): clippy, 385 unit tests, 372 checks with pixman and 41 with gles, 0 failed, 0 unjudged. Three faults put back were caught.
+  - The whole run comes with the joint tree (T426, T1041).
+- 2026-12-26T12:54Z The page's section 6 has the base's two answers: one count of wrong passwords for an account at both screens, and the recovery key is checked at any time. ed9cdca57, the page alone.
+- 2026-12-26T15:26Z checked: The compositor collects the password itself, dead keys included, in one block that is zeroed as the page says, and nothing that was typed is in a log at any level
+- 2026-12-26T15:26Z checked: It asks the account service, and each answer of the contract is shown; an answer that comes after a sleep, after Escape or after 45 s opens nothing
+- 2026-12-26T15:26Z checked: The screen can be locked by hand, and never where the password could not be checked
+- 2026-12-26T15:26Z checked: Both outside readers have read it, and each finding is settled
+- 2026-12-26T15:26Z On main in 4d1679ffb: the locked screen takes the password; the whole runs 51964774395 (kit) and 51965202683 (desktop) read job by job.
+  - Left: seen on an image, with a wrong password and the right one, once the image has this build.
+- 2026-12-26T19:00Z Tried by hand on one of the two real machines, on an image with this in it: a wrong password is answered with the cross in the field, and the right one opens. (Read by the OS coordinator.)
+- 2026-12-27T22:00Z checked: Seen on an image: locked, a wrong password, the right one, open again
+- 2026-12-27T22:00Z done
+
+## Result
+
+On main in 4d1679ffb since 2026-12-26; whole runs 51964774395 (kit) and 51965202683 (desktop).
+
+The locked screen takes the password in the compositor, has it checked by the account service, and was tried by hand on a real machine: a wrong password shows the cross, the right one opens.

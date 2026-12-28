@@ -6,7 +6,7 @@ date: 2026-12-23
 decided_by: owner
 supersedes: []
 superseded_by: []
-refined_by: [D513]
+refined_by: [D513, D533]
 refines: []
 specs:
   - specs/16-files-app.md
@@ -36,7 +36,7 @@ This follows the existing convention of keeping each app’s files together. The
 
 ## Consequences
 
-Files owns invalidation and eviction. Another app cannot rely on access to the cache directory. A thumbnail can outlive its source, so the design still needs a retention policy and checks for changed or missing files. The exclusion for `~/config/cache` does not automatically apply inside an app directory.
+Files owns invalidation and eviction. Another app cannot rely on access to the cache directory. A thumbnail can outlive its source, so [D533](D533-files-thumbnail-eviction.md) specifies eviction and a check before display (26 December 2026). The exclusion for `~/config/cache` does not automatically apply inside an app directory.
 
 The original decision left the size limit, retention after sign-out and reuse through Quick Look open. [D513](D513-app-data-cache-and-temporary-folders.md) settled retention later the same day and specified the app’s cache and temporary folders.
 

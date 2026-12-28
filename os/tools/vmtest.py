@@ -10,7 +10,11 @@ Firmware (x86_64): OVMF from Ubuntu's ovmf package. With secure_boot=True
 the Secure Boot build (needs SMM) and a variable store with our test keys
 enrolled are used.
 """
+import base64
 import glob
+import gzip
+import hashlib
+import json
 import os
 import re
 import shutil
@@ -24,6 +28,11 @@ import time
 # systemd's terminal context sequences (OSC 3008), which its shell profile
 # and services write around every command; they are not command output.
 OSC = re.compile(r"\x1b\][^\x07\x1b]*(?:\x07|\x1b\\)")
+
+
+# root's own login on a console. Either half will do: a kernel message can fall
+# in the middle of the line.
+LOGIN = r"\(automatic login\)|login: root"
 
 
 class Timeout(Exception):
@@ -56,7 +65,8 @@ class Facts(dict):
 class VM:
     def __init__(self, disk, log, *, arch="x86_64", vars_file, code, secure_boot=False,
                  tpm_dir=None, memory=4096, extra_drives=(), accel="kvm", drive_opts="",
-                 uefi_vars_json=None, console_log=None, netdev_opts="", extra_args=(), cpu=None):
+                 uefi_vars_json=None, console_log=None, netdev_opts="", extra_args=(), cpu=None,
+                 usb=False):
         self.disk, self.log_path = disk, log
         self.arch, self.vars_file, self.code = arch, vars_file, code
         self.secure_boot, self.tpm_dir = secure_boot, tpm_dir
@@ -75,6 +85,9 @@ class VM:
         # More QEMU arguments, appended last: for example a display device
         # and a QMP socket for screenshots (integrity test G1).
         self.extra_args = list(extra_args)
+        # A USB controller, for disks that are plugged in and pulled out while
+        # it runs: plug() and unplug().
+        self.usb = usb
         # The CPU model; by default the host's, or QEMU's "max" when emulated.
         self.cpu = cpu
         self.buf = b""
@@ -116,6 +129,10 @@ class VM:
         if self.tpm_dir:
             os.makedirs(self.tpm_dir, exist_ok=True)
             tsock = os.path.join(self.tpm_dir, "sock")
+            # A swtpm that was killed (power_cut) leaves its socket's file,
+            # which would be taken for the new one's before that listens.
+            if os.path.exists(tsock):
+                os.unlink(tsock)
             self.swtpm = subprocess.Popen(
                 ["swtpm", "socket", "--tpm2", "--tpmstate", f"dir={self.tpm_dir}",
                  "--ctrl", f"type=unixio,path={tsock}", "--flags", "startup-clear"])
@@ -135,6 +152,14 @@ class VM:
                      "-device", "virtconsole,chardev=con1"]
         args += ["-chardev", f"socket,id=ser0,path={sockpath},server=on,wait=on",
                  "-serial", "chardev:ser0"]
+        # QEMU's own control socket, for what_waits(), which works when the
+        # guest's shell is gone, and for qmp().
+        self.monitor = os.path.join(work, f".qmp-{os.getpid()}-{id(self)}.sock")
+        if os.path.exists(self.monitor):
+            os.unlink(self.monitor)
+        args += ["-qmp", f"unix:{self.monitor},server=on,wait=off"]
+        if self.usb:
+            args += ["-device", "qemu-xhci,id=plug,p2=8,p3=8"]
         args += self.extra_args
         self.logf = open(self.log_path, "ab")
         self.proc = subprocess.Popen(args, stdin=subprocess.DEVNULL)
@@ -186,6 +211,37 @@ class VM:
         if hasattr(self, "logf"):
             self.logf.close()
 
+    def what_waits(self):
+        """Have the guest's kernel print what its tasks wait for on the serial
+        console (and so in the log): the blocked ones, then every task with
+        its stack. Asked from outside, as SysRq over the serial line (a break,
+        then the letter), which login() allows in the guest."""
+        with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as s:
+            s.settimeout(10)
+            s.connect(self.monitor)
+            f = s.makefile("rw")
+
+            def ask(command, **arguments):
+                f.write(json.dumps({"execute": command, **({"arguments": arguments} if arguments else {})}) + "\n")
+                f.flush()
+                while line := f.readline():
+                    answer = json.loads(line)
+                    if "error" in answer:
+                        raise RuntimeError(f"QEMU, {command}: {answer['error']}")
+                    if "return" in answer:
+                        return
+                raise RuntimeError(f"QEMU, {command}: no answer")
+
+            f.readline()
+            ask("qmp_capabilities")
+            # "9": login() keeps the kernel's lines off the console, and
+            # only the heading of a dump gets through that. "1": as it was.
+            for letter in ("9", "w", "t", "1"):
+                ask("chardev-send-break", id="ser0")
+                time.sleep(0.2)
+                self.send(letter)
+                time.sleep(3)
+
     def power_cut(self):
         """Kill QEMU at once, as pulling the power would, and the software TPM
         with it: asked to stop (SIGTERM), swtpm would not be a chip that lost
@@ -205,6 +261,64 @@ class VM:
 
     def __exit__(self, *exc):
         self.stop()
+
+    # -- disks that come and go --------------------------------------------
+    def qmp(self, command, **arguments):
+        """One command of the machine's monitor (QMP); what it returned. An
+        error of QEMU's is a RuntimeError with its text."""
+        with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as s:
+            s.settimeout(30)
+            s.connect(self.monitor)
+            with s.makefile("rw") as f:
+                f.readline()  # the greeting
+                for name, args in (("qmp_capabilities", {}), (command, arguments)):
+                    f.write(json.dumps({"execute": name, "arguments": args}) + "\n")
+                    f.flush()
+                    while True:  # events come in between
+                        r = json.loads(f.readline())
+                        if "return" in r or "error" in r:
+                            break
+        if "error" in r:
+            raise RuntimeError(f"{command}: {r['error'].get('desc')}")
+        return r["return"]
+
+    def plug(self, name, image, *, serial, read_only=False, write_rate=None, bad_sector=None, disc=False):
+        """Plug a USB stick in: IMAGE (raw) with that serial number. With
+        WRITE_RATE it takes no more than so many bytes a second; writing to
+        BAD_SECTOR fails. DISC: a drive for optical discs, with IMAGE in it.
+        Needs usb=True."""
+        disk = {"driver": "raw", "read-only": read_only,
+                "file": {"driver": "file", "filename": image, "read-only": read_only}}
+        if bad_sector:
+            disk = {"driver": "blkdebug", "image": disk, "inject-error": [
+                {"event": "none", "iotype": "write", "sector": bad_sector, "errno": 5, "once": False}]}
+        if write_rate:
+            self.qmp("object-add", **{"qom-type": "throttle-group", "id": f"{name}-rate",
+                                      "limits": {"bps-write": write_rate}})
+            disk = {"driver": "throttle", "throttle-group": f"{name}-rate", "read-only": read_only, "file": disk}
+        self.qmp("blockdev-add", **{"node-name": name, **disk})
+        if disc:
+            self.qmp("device_add", driver="usb-bot", id=f"{name}-usb", bus="plug.0", serial=serial)
+            self.qmp("device_add", driver="scsi-cd", id=f"{name}-disc", bus=f"{name}-usb.0", drive=name)
+            self.qmp("qom-set", path=f"/machine/peripheral/{name}-usb", property="attached", value=True)
+            return
+        self.qmp("device_add", driver="usb-storage", id=f"{name}-usb", bus="plug.0", drive=name,
+                 serial=serial, removable=True)
+
+    def unplug(self, name, *, write_rate=None):
+        """Pull it out, without a word to the system in the machine."""
+        self.qmp("device_del", id=f"{name}-usb")
+        for _ in range(100):  # the drive is let go a moment after the device
+            try:
+                self.qmp("blockdev-del", **{"node-name": name})
+                break
+            except RuntimeError as e:
+                last = e
+                time.sleep(0.1)
+        else:
+            raise last
+        if write_rate:
+            self.qmp("object-del", id=f"{name}-rate")
 
     # -- console ----------------------------------------------------------
     def text(self):
@@ -242,14 +356,16 @@ class VM:
         """Wait for the automatic root login, then make the shell quiet. Kernel
         messages stop going to the console, so they cannot split a command's
         output; read them with dmesg or journalctl."""
-        p, _ = self.wait([r"\(automatic login\)", r"login: root"], timeout)
+        p, _ = self.wait([LOGIN], timeout)
         if p is None:
             raise Timeout("no automatic login on the serial console")
         self.boot_seconds = time.time() - self.start_time
         time.sleep(2)
         for _ in range(20):
             m = self.mark()
-            self.send("\nstty -echo; dmesg -n 1; unset PROMPT_COMMAND PS0; export TERM=dumb PS1='$ ' SYSTEMD_COLORS=0 SYSTEMD_PAGER= PAGER=cat; echo READY$((40+2))\n")
+            # kernel.sysrq: the image ships 16; the 8 and the 2 more are the
+            # dumps and the log level of what_waits(), in this test guest alone.
+            self.send("\nstty -echo; dmesg -n 1; sysctl -qw kernel.sysrq=26; unset PROMPT_COMMAND PS0; export TERM=dumb PS1='$ ' SYSTEMD_COLORS=0 SYSTEMD_PAGER= PAGER=cat; echo READY$((40+2))\n")
             p, _ = self.wait(r"READY42", 5, since=m)
             if p:
                 return self.boot_seconds
@@ -284,6 +400,32 @@ class VM:
         self.stop()
 
 
+# What unpacks a file that was sent over the console, in the guest: FILE.b64
+# holds the gzipped file; FILE is written only if what comes out has the
+# sha256 the host names.
+UNPACK = """import base64, gzip, hashlib, sys
+src, dst, want = sys.argv[1:]
+try:
+    raw = gzip.decompress(base64.b64decode(open(src, "rb").read()))
+except Exception as e:
+    sys.exit("push: " + dst + " cannot be unpacked: " + repr(e))
+got = hashlib.sha256(raw).hexdigest()
+if got != want:
+    sys.exit("push: " + dst + " is not what the host sent: sha256 " + got + ", not " + want)
+open(dst, "wb").write(raw)
+"""
+
+
+def packed(raw, dst):
+    """A file's bytes to send over the console: the text to append to
+    DST.b64, in pieces, and the command that then makes DST of it. Gzipped,
+    because every character costs the console time, and a test types its
+    scripts in after every boot (task T2270)."""
+    text = base64.b64encode(gzip.compress(raw, 9, mtime=0)).decode()
+    want = hashlib.sha256(raw).hexdigest()
+    return text, f"python3 -I -c '{UNPACK}' {dst}.b64 {dst} {want} && rm {dst}.b64"
+
+
 def answer(text, tag):
     """What a command printed: the console's text between its two marks."""
     out = OSC.sub("", text).replace("\r", "")
@@ -300,15 +442,16 @@ def firmware_x86(secure):
 
 
 def enrolled_vars(keys, out):
-    """An OVMF variable store with our test PK, KEK and db, Secure Boot on."""
+    """An OVMF variable store with our test PK, KEK and db, Secure Boot on.
+    db holds the offline issuers, not the key that signs (D440); a folder of
+    keys without them (the lab's) has its own db.crt and db-trust-*.crt."""
     guid = open(os.path.join(keys, "guid")).read().strip()
+    certificates = (sorted(glob.glob(os.path.join(keys, "offline-*.crt")))
+                    or [os.path.join(keys, "db.crt"), *sorted(glob.glob(os.path.join(keys, "db-trust-*.crt")))])
     subprocess.run(["virt-fw-vars", "--input", firmware_x86(True)[1], "--output", out,
                     "--set-pk", guid, os.path.join(keys, "PK.crt"),
-                    "--add-kek", guid, os.path.join(keys, "KEK.crt"),
-                    "--add-db", guid, os.path.join(keys, "db.crt")]
-                   # Firmware trusts a list (D121): db.crt plus any db-trust-*.crt.
-                   + [a for c in sorted(glob.glob(os.path.join(keys, "db-trust-*.crt")))
-                      for a in ("--add-db", guid, c)]
+                    "--add-kek", guid, os.path.join(keys, "KEK.crt")]
+                   + [a for c in certificates for a in ("--add-db", guid, c)]
                    + ["--sb"], check=True)
     return out
 
@@ -316,3 +459,30 @@ def enrolled_vars(keys, out):
 def fresh_vars(template, out):
     shutil.copyfile(template, out)
     return out
+
+
+def tidy_vars(path):
+    """Rewrites an OVMF variable store with its live entries alone, each byte
+    for byte: the machine must be off. The test firmware appends 21 entries at
+    every start and rewrites the store by itself on the 40th, which then takes
+    a minute (T2270)."""
+    with open(path, "rb") as f:
+        data = bytearray(f.read())
+    start = int.from_bytes(data[0x30:0x32], "little")  # the volume's header
+    # The store of authenticated variables: any other is not read here.
+    if data[0x28:0x2C] != b"_FVH" or data[start:start + 16].hex() != "782cf3aa7b949a43a1802e144ec37792":
+        raise ValueError(f"{path}: not an OVMF variable store")
+    end = start + int.from_bytes(data[start + 16:start + 20], "little")
+    at, kept = start + 28, bytearray()
+    while True:
+        at = (at + 3) & ~3
+        if at + 60 > end or data[at:at + 2] != b"\xaa\x55":
+            break
+        total = 60 + int.from_bytes(data[at + 36:at + 40], "little") + int.from_bytes(data[at + 40:at + 44], "little")
+        # Added, or being replaced with no successor yet.
+        if data[at + 2] in (0x3F, 0x3E):
+            kept += b"\xff" * (-len(kept) % 4) + data[at:at + total]
+        at += total
+    data[start + 28:end] = kept + b"\xff" * (end - start - 28 - len(kept))
+    with open(path, "wb") as f:
+        f.write(data)

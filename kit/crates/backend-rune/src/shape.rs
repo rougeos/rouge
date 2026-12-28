@@ -59,6 +59,8 @@ const RECTS_MAX: usize = 64;
 
 /// The windows are opened for our compositor's shape (the probe found the protocol).
 static ACTIVE: AtomicBool = AtomicBool::new(false);
+/// The compositor tells an app which of its windows wait (restore.rs; T426).
+static CAN_RESTORE: AtomicBool = AtomicBool::new(false);
 /// The app has said that a button of a window of its does nothing ([`controls_said`]), or a window was
 /// drawn busy. From then on a window with the compositor's own frame has a shape object too, for these
 /// alone.
@@ -132,6 +134,12 @@ fn is_told() -> bool {
     active() || (cfg!(target_os = "linux") && HAS_WORD.load(Ordering::Relaxed))
 }
 
+/// Whether the desktop can be asked which windows wait, as the probe found.
+#[cfg_attr(not(target_os = "linux"), allow(dead_code))]
+pub(crate) fn can_restore() -> bool {
+    CAN_RESTORE.load(Ordering::Relaxed)
+}
+
 /// Before the window opens: whether the compositor offers the shape protocol, for a window opened
 /// without its title bar. Never for a shell app (it opens no window) or a process the shell
 /// started with its end of a socket (`WAYLAND_SOCKET`: the painter), and not off Wayland. Asked once,
@@ -144,7 +152,10 @@ pub(crate) fn probe(shell: bool) {
     {
         let t0 = std::time::Instant::now();
         let found = match wl::probe(PROBE_BOUND) {
-            Ok(found) => found,
+            Ok((found, can_restore)) => {
+                CAN_RESTORE.store(can_restore, Ordering::Relaxed);
+                found
+            }
             Err(wl::ProbeError::TimedOut) => {
                 eprintln!(
                     "kit: the compositor did not answer the window shape probe within {} ms (waited {} ms); the window keeps its frame",
@@ -452,7 +463,7 @@ impl<T> std::ops::Deref for Held<T> {
 }
 
 #[cfg(target_os = "linux")]
-mod wl {
+pub(crate) mod wl {
     use std::io::ErrorKind;
     use std::os::fd::AsRawFd;
     use std::ptr::NonNull;
@@ -489,7 +500,7 @@ mod wl {
     const _PROTOCOL: &[u8] = include_bytes!("../../../../desktop/compositor/protocols/rouge-window-shape-v1.xml");
     const MANAGER: &str = "rouge_window_shape_manager_v1";
 
-    pub(super) enum ProbeError {
+    pub(crate) enum ProbeError {
         TimedOut,
         Failed,
     }
@@ -497,15 +508,15 @@ mod wl {
     #[derive(Default)]
     struct Probe {
         found: bool,
+        can_restore: bool,
         done: bool,
     }
 
     impl Dispatch<wl_registry::WlRegistry, ()> for Probe {
         fn event(s: &mut Self, _: &wl_registry::WlRegistry, e: wl_registry::Event, _: &(), _: &Connection, _: &QueueHandle<Self>) {
-            if let wl_registry::Event::Global { interface, .. } = e
-                && interface == MANAGER
-            {
-                s.found = true;
+            if let wl_registry::Event::Global { interface, .. } = e {
+                s.found |= interface == MANAGER;
+                s.can_restore |= interface == crate::restore::MANAGER;
             }
         }
     }
@@ -518,21 +529,33 @@ mod wl {
         }
     }
 
-    /// The globals, then a sync: whether the manager is among them, within `bound`. The
-    /// connection is ours and is closed when this returns.
-    pub(super) fn probe(bound: Duration) -> Result<bool, ProbeError> {
+    /// The globals, then a sync, within `bound`: whether the manager is among them, and the one that
+    /// says which windows wait. The connection is ours and is closed when this returns.
+    pub(super) fn probe(bound: Duration) -> Result<(bool, bool), ProbeError> {
         let conn = Connection::connect_to_env().map_err(|_| ProbeError::Failed)?;
         let mut queue: EventQueue<Probe> = conn.new_event_queue();
         let qh = queue.handle();
         let display = conn.display();
         let _registry = display.get_registry(&qh, ());
         let _sync = display.sync(&qh, ());
-        let deadline = Instant::now() + bound;
         let mut state = Probe::default();
+        wait_until(&conn, &mut queue, &mut state, Instant::now() + bound, |s| s.done)?;
+        Ok((state.found, state.can_restore))
+    }
+
+    /// Reads what the compositor says on a connection of ours until `done`, the deadline, or the
+    /// connection's end.
+    pub(crate) fn wait_until<S>(
+        conn: &Connection,
+        queue: &mut EventQueue<S>,
+        state: &mut S,
+        deadline: Instant,
+        done: impl Fn(&S) -> bool,
+    ) -> Result<(), ProbeError> {
         loop {
-            queue.dispatch_pending(&mut state).map_err(|_| ProbeError::Failed)?;
-            if state.done {
-                return Ok(state.found);
+            queue.dispatch_pending(state).map_err(|_| ProbeError::Failed)?;
+            if done(state) {
+                return Ok(());
             }
             let want_write = match conn.flush() {
                 Ok(()) => false,

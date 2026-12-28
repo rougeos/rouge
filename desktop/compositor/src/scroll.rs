@@ -21,9 +21,11 @@
 //! finger's scroll is divided by its client's factor (`Toolkit::points`,
 //! toolkit.rs) after the feel, and the same stroke moves every app's content
 //! as far (D222, T755). Not a wheel's: its clicks are the toolkits' own to
-//! scale. The protocol carries 256ths of a point; what a step leaves out is
-//! sent with the next (`Rest`), as a slow stroke divided by 12 would
-//! otherwise come out short.
+//! scale. The protocol carries 256ths of a point, and one toolkit counts in
+//! less fine steps (`Toolkit::steps`); what a step leaves out is sent with
+//! the next (`Rest`), as a slow stroke divided by 12 would otherwise come out
+//! short. The steps are of the app's own points, where its window is shown at
+//! another size (app_scale.rs).
 //! A client that reads a wheel's angle beside the distance is sent both
 //! (`Toolkit::wheel_units`).
 //!
@@ -38,7 +40,7 @@
 //! changes (the scale since the begin, the turn and the travel since the last
 //! change) and its end, sent the same way, as the input library gives them.
 //! An app zooms by it. A pinch of three fingers or more is the compositor's
-//! too, and so is every swipe.
+//! too, and so is every swipe (swipe.rs).
 //!
 //! One gesture at a time is sent, a hold or a pinch (`Holds`): a client gets
 //! a begin, then exactly one end for it. Smithay keeps each client's gesture
@@ -221,8 +223,8 @@ const NEW_STROKE_US: u64 = 100_000;
 /// The fingers' recent movements, for their speed.
 #[derive(Debug, Default)]
 pub struct Speed {
-    /// Each movement in the window: when, and how long (its length over both
-    /// axes, in units).
+    /// Each movement in the window: when, and how long (a scroll's length over
+    /// both axes, in units; a swipe's way, with its direction).
     recent: VecDeque<(u64, f64)>,
     /// When the movement before the window's first was made: the window's
     /// distance was travelled since then.
@@ -242,7 +244,7 @@ impl Speed {
         if last.is_some_and(|l| t < l || t - l > NEW_STROKE_US) {
             self.reset();
         }
-        self.recent.push_back((t, len.max(0.0)));
+        self.recent.push_back((t, len));
         while self.recent.len() > 1 && self.recent.front().is_some_and(|m| t - m.0 >= WINDOW_US) {
             self.before = self.recent.pop_front().map(|m| m.0);
         }
@@ -295,7 +297,7 @@ impl Comp {
                 (sent, Some(sent * units))
             }
             None if points == 1.0 => (v, None),
-            None => (self.scroll_rest.step(axis, v / points, 256.0), None),
+            None => (self.scroll_rest.step(axis, v / points, toolkit.steps() / crate::app_scale::of(&surface)), None),
         }
     }
 
@@ -304,6 +306,23 @@ impl Comp {
     pub fn scroll_input(&mut self, mut s: Scroll) {
         if self.lock.is_shut() {
             return;
+        }
+        // What began on a dark screen only lit it (unused.rs): of the fingers', all up to their lift.
+        let fingers = matches!(s.source, AxisSource::Finger | AxisSource::Continuous);
+        let is_lift = s.amount.iter().flatten().all(|v| *v == 0.0);
+        if self.unused.only_lights {
+            self.unused.is_scroll_swallowed = fingers && !is_lift;
+            return;
+        }
+        if self.unused.is_scroll_swallowed {
+            self.unused.is_scroll_swallowed = fingers && !is_lift;
+            if fingers {
+                return;
+            }
+        }
+        // A row of desktops on its way is there, and the scroll goes to what is under the pointer then.
+        if s.amount.iter().flatten().any(|v| *v != 0.0) && self.rows_rest() {
+            self.pointer_follow();
         }
         let finger = matches!(s.source, AxisSource::Finger | AxisSource::Continuous);
         // An old button's grab keeps the focus in a window that a dialog holds
@@ -379,6 +398,18 @@ impl Comp {
         if self.lock.is_shut() {
             return;
         }
+        // What began on a dark screen only lit it (unused.rs): all of it, up to its end.
+        match step {
+            Step::Begin { .. } => {
+                self.unused.swallowed_gesture = self.unused.only_lights.then(|| device.to_owned());
+                if self.unused.only_lights {
+                    return;
+                }
+            }
+            Step::Change { .. } if self.unused.swallowed_gesture.as_deref() == Some(device) => return,
+            Step::End { .. } if self.unused.swallowed_gesture.take_if(|d| d == device).is_some() => return,
+            _ => {}
+        }
         // A client's menu keeps the pointer's focus where it was when it
         // opened (from the keyboard, another client's surface): a gesture
         // begun then is not that other client's to have.
@@ -392,6 +423,12 @@ impl Comp {
             .as_ref()
             .filter(|g| g.popup_root.is_some() && held == Some((g.serial, true)))
             .map(|g| g.client.clone());
+        // Three or four that rest on a row of desktops on its way hold it (swipe.rs).
+        match (kind, step) {
+            (Kind::Hold, Step::Begin { fingers }) if self.screens[self.pointer_screen()].row.goes() => self.swipe_begins(device, fingers),
+            (Kind::Hold, Step::End { cancelled }) => self.swipe_lifts(device, cancelled, time),
+            _ => {}
+        }
         let may_begin = menu_client.is_none() || menu_client == focus_client;
         let sends = self.holds.on(device, kind, step, may_begin);
         // Two fingers stop a glide, as in our own apps (kit/docs/scrolling.md,
@@ -411,6 +448,7 @@ impl Comp {
     /// focus is still its surface), at a pause.
     pub fn cancel_hold(&mut self) {
         self.glide_leave();
+        self.swipe_ends();
         let sent = self.holds.cancel();
         self.send_gesture(sent, InputTime::now());
     }
@@ -418,6 +456,7 @@ impl Comp {
     /// A touchpad went away, with its gesture in progress if it had one.
     pub fn hold_device_removed(&mut self, device: &str) {
         self.glide_end();
+        self.swipe_device_removed(device);
         let sent = self.holds.removed(device);
         self.send_gesture(sent, InputTime::now());
     }

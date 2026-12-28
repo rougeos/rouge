@@ -8,7 +8,8 @@
 #
 #   flatpak-repo.sh DIR [wayland]
 #
-# With "wayland" (the session test, integrity G3; spec 34), the runtime also
+# With "wayland" (the session test, integrity G3; spec 34), there is also
+# com.rougeos.test.Sound (G24), and the runtime also
 # holds our Wayland test client (rouge-gfx-client, TEST image), the
 # libraries it links and libwayland-client, which it loads, and an app com.rougeos.test.Wayland runs it with the
 # Wayland socket and nothing else.
@@ -33,7 +34,7 @@ gpg --batch --export "$fpr" > "$dir/key.gpg"
 
 # The runtime: bash, and gdbus, busctl and fc-match when the machine has them
 # (the apps use them to reach D-Bus; busctl for the portal's Spawn, see SPAWN
-# in flatpak-guest.py; fc-match for the fonts' names, F15; genl for F22), the libraries they load and the loader, at
+# in flatpak-guest.py; fc-match for the fonts' names, F15; genl for F22; od for the bytes of F23), the libraries they load and the loader, at
 # their own paths below /usr (a path outside /usr, such as
 # /lib64/ld-linux-x86-64.so.2, goes to the same path below /usr: Flatpak
 # links /lib64 to /usr/lib64).
@@ -42,7 +43,9 @@ mkdir -p "$rt/usr/bin"
 for loader in /lib64/ld-linux-x86-64.so.2 /lib/ld-linux-aarch64.so.1; do
   [ -e "$loader" ] && break
 done
-for bin in /usr/bin/bash /usr/bin/gdbus /usr/bin/busctl /usr/bin/fc-match /usr/bin/genl; do
+# With "wayland" also the sound tools of com.rougeos.test.Sound (G24).
+for bin in /usr/bin/bash /usr/bin/gdbus /usr/bin/busctl /usr/bin/fc-match /usr/bin/genl /usr/bin/od \
+    ${with_wayland:+/usr/bin/pactl /usr/bin/pacat /usr/bin/head /usr/bin/wc}; do
   [ -e "$bin" ] || continue
   cp -L "$bin" "$rt$bin"
   for p in $("$loader" --list "$bin" | grep -o '/[^ ]*') "$loader"; do
@@ -171,6 +174,11 @@ ceil() {
   rm -rf "$d"
 }
 ceil None ''
+# F26: an app for the standard folders, and one that is not given ~/user.
+ceil Dirs ''
+ceil NoDirs ''
+# F27: an app that may use the graphics card.
+ceil Video '[Context]\ndevices=dri;\n'
 # One of every kind of permission, for what an app would get before it is
 # installed (F13), with an environment variable and a persistent folder,
 # which are none.
@@ -182,6 +190,24 @@ ceil GetsPart '[Context]\nshared=network;\nsockets=wayland;\ndevices=all;\n'
 ceil GetsNone '[Context]\nsockets=session-bus;\nfilesystems=host;\n\n[Session Bus Policy]\norg.freedesktop.Flatpak=talk\n'
 ceil GetsEvery '[Context]\nfilesystems=~/user;\n'
 ceil Cond '[Context]\ndevices=if:all:has-wayland;if:dri:has-input-device;\n'
+# A second name (F9, D414): an app that asks to own names outside its id;
+# another app, whose id one of them is; and an app under the id of one the
+# image's list has a line for.
+named() {
+  local id=$1 context=$2 d="$dir/named-$1"
+  mkdir -p "$d/files" "$d/export"
+  printf '[Application]\nname=%s\nruntime=org.rouge.Test.Platform/%s/1\nsdk=org.rouge.Test.Platform/%s/1\ncommand=bash\n\n[Session Bus Policy]\n%b' \
+    "$id" "$arch" "$arch" "$context" > "$d/metadata"
+  flatpak build-export --gpg-sign="$fpr" --gpg-homedir="$GNUPGHOME" "$dir/repo" "$d" stable >/dev/null
+  rm -rf "$d"
+}
+n=org.rouge.Names
+named $n.Office "$n.OfficeIpc0=own\n$n.OfficeFam.*=own\norg.rouge.names.officeCaps=own\n$n.Officepart=own\n$n.OfficeOther=own\n$n.OfficeOther.Sub=own\n$n.OfficeOTHER=own\n$n.OfficeOtherIpc=own\n$n.OfficeZ.*=own\norg.rouge.Names.Fam.one=own\norg.freedesktop.secrets=own\norg.freedesktop.ReserveDevice1.Audio0=own\norg.kde.*=own\norg.gnome.Bleachbit=own\n"
+named $n.OfficeOther "$n.Elsewhere=own\n"
+named $n.OfficeZ.App "$n.Elsewhere=own\n"
+# One whose id no app owns.
+named org.freedesktop.secrets "$n.Elsewhere=own\n"
+named org.bleachbit.BleachBit "org.gnome.Bleachbit=own\n"
 # An app whose id falls under the portals' names (it must not own it).
 d="$dir/ceil-portalid"
 mkdir -p "$d/files" "$d/export"
@@ -209,6 +235,13 @@ if [ "$with_wayland" = wayland ]; then
     > "$wl/export/share/applications/com.rougeos.test.Wayland.Deaf.desktop"
   flatpak build-export --gpg-sign="$fpr" --gpg-homedir="$GNUPGHOME" "$dir/repo" "$wl" stable >/dev/null
   rm -rf "$wl"
+  # An app with the sound permission and nothing else (integrity G24).
+  snd="$dir/sound"
+  mkdir -p "$snd/files" "$snd/export"
+  printf '[Application]\nname=com.rougeos.test.Sound\nruntime=org.rouge.Test.Platform/%s/1\nsdk=org.rouge.Test.Platform/%s/1\ncommand=bash\n\n[Context]\nsockets=pulseaudio;\n' \
+    "$arch" "$arch" > "$snd/metadata"
+  flatpak build-export --gpg-sign="$fpr" --gpg-homedir="$GNUPGHOME" "$dir/repo" "$snd" stable >/dev/null
+  rm -rf "$snd"
 fi
 flatpak build-update-repo --gpg-sign="$fpr" --gpg-homedir="$GNUPGHOME" "$dir/repo" >/dev/null
 

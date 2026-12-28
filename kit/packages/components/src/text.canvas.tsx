@@ -53,7 +53,7 @@ const Case = tiwi(Column)`
 
 const Caption = tiwi.text`
   text-xs
-  text-tertiary
+  text-secondary
 `;
 
 // The row of a message: an icon, a column of text that takes what is left, a button.

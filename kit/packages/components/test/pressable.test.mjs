@@ -79,7 +79,7 @@ function render(el) {
 test("with nothing given, a control's element takes its own props only", () => {
   // As the pressable() helper that usePressable replaced made them (checked equal while both existed).
   const press = () => {};
-  const none = { "aria-pressed": undefined, "aria-expanded": undefined, "aria-haspopup": undefined, disabled: undefined, defaultAction: undefined, cancelAction: undefined, onTrack: undefined, onFocus: undefined, onBlur: undefined, forceState: undefined, testID: undefined };
+  const none = { "aria-pressed": undefined, "aria-expanded": undefined, "aria-haspopup": undefined, disabled: undefined, defaultAction: undefined, cancelAction: undefined, isDestructive: undefined, onTrack: undefined, onFocus: undefined, onBlur: undefined, forceState: undefined, testID: undefined, pressHold: undefined };
   assert.deepEqual(hostOf({ label: "Save", onPress: press }, undefined), { ...none, role: "button", "aria-label": "Save", focusable: true, onPress: press });
   assert.deepEqual(hostOf({ label: "Save", isDisabled: true, onPress: press }, undefined), { ...none, role: "button", "aria-label": "Save", disabled: true, focusable: false, onPress: undefined });
   assert.deepEqual(hostOf({ label: "Save", isDisabled: false, isDefault: true, testID: "save" }, undefined), { ...none, role: "button", "aria-label": "Save", disabled: false, focusable: true, defaultAction: true, onPress: undefined, testID: "save" });
@@ -269,7 +269,7 @@ test("the other pressable controls take what a parent gives: a switch and a sele
 
 test("a Pressable's element is what usePressable makes, with its own few props after", () => {
   let expected;
-  const Probe = () => { expected = m.usePressable({ label: "Tile", testID: "tile", onPress: press }); return null; };
+  const Probe = () => { expected = m.usePressable({ label: "Tile", testID: "tile", hasPressHold: true, onPress: press }); return null; };
   const press = () => {};
   const r0 = render(h(Probe));
   act(() => r0.unmount());
@@ -280,6 +280,21 @@ test("a Pressable's element is what usePressable makes, with its own few props a
   assert.equal(element.props["aria-selected"], true);
   assert.deepEqual(element.props.keys, ["Delete"]);
   act(() => r.unmount());
+});
+
+test("a short click is held by buttons and pressables, and by nothing that shows it another way", () => {
+  for (const [control, seconds] of [
+    [h(m.Button, { testID: "it" }, "Go"), 0.08],
+    [h(m.IconButton, { testID: "it", icon: m.plus, label: "Add" }), 0.08],
+    [h(m.Pressable, { testID: "it", label: "Tile" }), 0.08],
+    [h(m.Pressable, { testID: "it", label: "Tile", hasPressHold: false }), undefined],
+    [h(m.Switch, { testID: "it", label: "On" }), undefined],
+    [h(m.Checkbox, { testID: "it", label: "On" }), undefined],
+  ]) {
+    const r = render(control);
+    assert.equal(byTestID(r, "it")[0].props.pressHold, seconds);
+    act(() => r.unmount());
+  }
 });
 
 test("a Pressable that is a toggle reports pressed when on and not when off", () => {

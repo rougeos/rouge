@@ -1,0 +1,5 @@
+# The TEST/dev image's signatures are kept beside it in the registry
+# (rouge/image-policy.bst, task T1546).
+docker:
+  ghcr.io/rougeos/rouge-dev:
+    use-sigstore-attachments: true

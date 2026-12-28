@@ -1,6 +1,6 @@
 // The system's apps service, com.rougeos.Apps (T807), as an app reads it: what is installed, what an
 // app of a source is, and a source's catalogue fetched again. One file for every app that asks it
-// (the App Store, Settings), so that a change of the service is made here once (T817). Its names
+// (Software, Settings), so that a change of the service is made here once (T817). Its names
 // and types are those of its interface file in os/services/apps, which test/appsService.test.mjs
 // holds this file to.
 //
@@ -13,6 +13,7 @@
 // earlier counts in both. Each names the build it speaks of (`source` and `commit`).
 // Every name in them comes from a stranger's package: draw it as plain text, cut to a length.
 import type { ServiceAddress, ServiceMethod } from "./serviceCall.ts";
+import { countOf, fieldsOf, listOf, oneOf, textOf, truthOf, type Fields } from "./serviceRead.ts";
 
 /** A value, or why there is none. `not-known`: the service cannot tell, or gives a reason that this
  *  file does not have yet. */
@@ -36,7 +37,8 @@ export interface InstalledApp {
    *  shown as that and never as "it does not". */
   readonly isInImage: boolean | undefined;
   readonly isRunning: boolean;
-  /** Whether its source has a newer build, as of when the source was last asked. */
+  /** Whether its source has an update for it, as of when the source was last asked. That can be language
+   *  files alone, for the build that is installed. */
   readonly hasUpdate: Given<boolean, "never-asked" | "not-offered" | "unknown-source" | "source-off">;
   /** When the installed build was made: seconds since 1970. */
   readonly builtAt: Given<number, "not-given">;
@@ -84,10 +86,15 @@ export function installationsOf(app: Pick<InstalledApp, "installation" | "otherB
 }
 
 export interface AppCatalogue {
-  /** The folder of its files, which a refresh replaces whole. */
+  /** The folder of its files: of this catalogue alone, and gone once another one is there. */
   readonly path: string;
   /** When the source last answered: seconds since 1970. */
   readonly askedAt: number;
+  /** Which catalogue it is. Only compare it. */
+  readonly mark: Given<string, never>;
+  /** The `mark` of the source that supplied it. The catalogue is the source's only when this is
+   *  there and equals the source's own `mark`. */
+  readonly sourceMark: Given<string, "not-known">;
 }
 
 export interface AppSource {
@@ -102,6 +109,9 @@ export interface AppSource {
    *  entry for a branch is the one whose flatpak bundle is app/ID/ARCH/BRANCH. */
   readonly branch: Given<string, "not-given">;
   readonly catalogue: Given<AppCatalogue, "never-fetched">;
+  /** Which source this is, under this name, on or off. Only compare it. Missing: it cannot be told,
+   *  so hold back what was read of it before. */
+  readonly mark: Given<string, never>;
 }
 
 export interface InstalledApps {
@@ -113,6 +123,12 @@ export interface InstalledApps {
   /** Bytes that the runtimes and extensions in the account take, all together. */
   readonly sharedDisk: Given<number, "not-measured">;
   readonly sources: readonly AppSource[];
+  /** A mark of the builds that are open now. When `watch` says another one, read `list` again. Only
+   *  compare it. Missing: it cannot be told, which does not mean that nothing is open. */
+  readonly openMark: Given<string, never>;
+  /** One mark of all the sources, their catalogues with them. When `watch` says another one, read
+   *  `list` again. Only compare it. */
+  readonly sourcesMark: Given<string, never>;
 }
 
 /** What else an app brings, as the machine lacks it. */
@@ -171,7 +187,26 @@ export interface InstalledAccess {
   readonly source: string;
   readonly branch: string;
   readonly commit: string;
-  readonly access: Given<AppPermissions, "not-readable" | "rules-not-readable" | "too-many">;
+  readonly access: Given<AppPermissions, "not-readable" | "rules-not-readable" | "answers-not-readable" | "too-many">;
+  /** Whether the first permission question is still pending for this install. Even when true, there
+   *  is a question only if `asks` is nonempty. A start at sign-in can skip questions. */
+  readonly isFirstStart: Given<boolean, "answers-not-readable">;
+  /** The permissions this build declares for the first start, in order. An empty list means none. */
+  readonly asks: Given<readonly string[], "not-readable">;
+}
+
+export interface AppAbout {
+  readonly id: string;
+  /** Only `source` names the app from the signed catalogue. An app can call itself anything. */
+  readonly name: Given<{ readonly text: string; readonly from: "source" | "app" | "not-known" }, "not-given">;
+  readonly source: string;
+  /** The source's title. */
+  readonly title: Given<string, "unknown-source">;
+  readonly maker: "ours" | "confirmed" | "not_confirmed";
+  /** The website or account the source checked. Only given for a confirmed maker. */
+  readonly publisher: string | undefined;
+  /** False also when the service cannot tell. */
+  readonly isRunning: boolean;
 }
 
 export interface OfferedApp {
@@ -256,6 +291,10 @@ export interface AppJobs {
   /** Whether the service makes updates by itself. `not-readable`: what was saved cannot be read, and
    *  no updates are made until it is set again. Show what this says, not what was pressed. */
   readonly updates: Given<"on" | "off", "not-readable">;
+  /** As `list`'s `openMark`, of this moment. */
+  readonly openMark: Given<string, never>;
+  /** As `list`'s `sourcesMark`, of this moment. */
+  readonly sourcesMark: Given<string, never>;
 }
 
 const NAME = "com.rougeos.Apps";
@@ -271,6 +310,8 @@ export const appsService: {
   readonly look: ServiceMethod<{ readonly id: string; readonly source: string }, OfferedApp>;
   /** What an installed app has now. */
   readonly access: ServiceMethod<{ readonly id: string }, InstalledAccess>;
+  /** Who an installed app is from. */
+  readonly about: ServiceMethod<{ readonly id: string }, AppAbout>;
   /** Goes on when nobody follows it; asked again meanwhile, it joins the one that runs. */
   readonly refresh: ServiceMethod<{ readonly source: string }, CatalogueRefresh>;
   /** Follow it (`followService`) for every change, or ask once (`callService`). At most eight
@@ -298,6 +339,8 @@ export const appsService: {
   // It asks the network, and answers within 30 s.
   look: { service, method: "Look", read: readOffered, timeoutMs: 35_000 },
   access: { service, method: "Access", read: readAccess },
+  // Reading the source's local catalogue can take 20 s.
+  about: { service, method: "About", read: readAbout, timeoutMs: 25_000 },
   // It gives a step at least every 10 s.
   refresh: { service, method: "Refresh", read: readRefresh, timeoutMs: 30_000 },
   // It gives the list at least every 10 s.
@@ -320,51 +363,19 @@ export function appsServiceError(error: string): AppsServiceError {
 // The readers. Each throws at an answer without what the page promises.
 //
 
-type Fields = Record<string, unknown>;
-
-function fieldsOf(v: unknown): Fields {
-  if (typeof v !== "object" || v === null || Array.isArray(v)) throw new Error("not an object");
-  return v as Fields;
-}
-
-function listOf<T>(v: unknown, read: (item: unknown) => T): T[] {
-  if (!Array.isArray(v)) throw new Error("not a list");
-  return v.map(read);
-}
-
-function textOf(v: unknown): string {
-  if (typeof v !== "string") throw new Error("not a text");
-  return v;
-}
-
-/** A whole number, 0 or more: a size, a time, a percentage. */
-function countOf(v: unknown): number {
-  if (!Number.isSafeInteger(v) || (v as number) < 0) throw new Error("not a whole number");
-  return v as number;
-}
-
-function truthOf(v: unknown): boolean {
-  if (typeof v !== "boolean") throw new Error("not a yes or no");
-  return v;
-}
-
 function percentOf(v: unknown): number {
   const percent = countOf(v);
   if (percent > 100) throw new Error("not a percentage");
   return percent;
 }
 
-/** `v` if it is one of `known`. */
-function oneOf<T extends string>(v: unknown, known: readonly T[]): T | "not-known" {
-  return known.find((k) => k === v) ?? "not-known";
-}
-
 /** The field or its reason. Both at once is no answer. Neither is `not-known`: a service older than
  *  this file has no word for a field it never heard of. */
 function given<T, Reason extends string>(o: Fields, name: string, read: (v: unknown) => T, reasons: readonly Reason[]): Given<T, Reason> {
-  if (o[name] !== undefined && o[`${name}_missing`] !== undefined) throw new Error("a value, and a reason for none");
+  const reason = o[`${name}_missing`];
+  if (o[name] !== undefined && reason !== undefined) throw new Error("a value, and a reason for none");
   return o[name] === undefined
-    ? { kind: "missing", reason: oneOf(o[`${name}_missing`], reasons) }
+    ? { kind: "missing", reason: reason === undefined ? "not-known" : oneOf(textOf(reason), reasons) }
     : { kind: "value", value: read(o[name]) };
 }
 
@@ -389,6 +400,8 @@ function readInstalled(answer: unknown): InstalledApps {
     imageApps,
     sharedDisk: given(o, "shared_disk", countOf, ["not-measured"]),
     sources: listOf(o.sources, readSource),
+    openMark: givenText(o, "open_mark", []),
+    sourcesMark: givenText(o, "sources_mark", []),
   };
 }
 
@@ -466,8 +479,9 @@ function readSource(item: unknown): AppSource {
     branch: givenText(o, "branch", ["not-given"]),
     catalogue: given(o, "catalogue", (v) => {
       const c = fieldsOf(v);
-      return { path: textOf(c.path), askedAt: countOf(c.asked) };
+      return { path: textOf(c.path), askedAt: countOf(c.asked), mark: givenText(c, "mark", []), sourceMark: givenText(c, "source_mark", []) };
     }, ["never-fetched"]),
+    mark: givenText(o, "mark", []),
   };
 }
 
@@ -500,7 +514,31 @@ function readAccess(answer: unknown): InstalledAccess {
     source: textOf(o.source),
     branch: textOf(o.branch),
     commit: textOf(o.commit),
-    access: given(o, "access", readPermissions, ["not-readable", "rules-not-readable", "too-many"]),
+    access: given(o, "access", readPermissions, ["not-readable", "rules-not-readable", "answers-not-readable", "too-many"]),
+    isFirstStart: given(o, "first_start", truthOf, ["answers-not-readable"]),
+    asks: given(o, "asks", (v) => {
+      const names = listOf(v, textOf);
+      if (names.some((name) => !name.trim())) throw new Error("empty permission name");
+      return names;
+    }, ["not-readable"]),
+  };
+}
+
+function readAbout(answer: unknown): AppAbout {
+  const o = fieldsOf(answer);
+  if ((o.name === undefined) !== (o.name_from === undefined)) throw new Error("a name without its origin, or the reverse");
+  const maker = textOf(o.maker);
+  return {
+    id: textOf(o.id),
+    name: given(o, "name", (v) => ({
+      text: textOf(v),
+      from: oneOf(textOf(o.name_from), ["source", "app"]),
+    }), ["not-given"]),
+    source: textOf(o.source),
+    title: givenText(o, "title", ["unknown-source"]),
+    maker: maker === "ours" || maker === "confirmed" ? maker : "not_confirmed",
+    publisher: maker === "confirmed" && o.publisher !== undefined ? textOf(o.publisher) : undefined,
+    isRunning: truthOf(o.running),
   };
 }
 
@@ -575,7 +613,7 @@ function readUpdates(o: Fields): AppJobs["updates"] {
 
 function readWatch(answer: unknown): AppJobs {
   const o = fieldsOf(answer);
-  return { jobs: listOf(o.jobs, readJob), updates: readUpdates(o) };
+  return { jobs: listOf(o.jobs, readJob), updates: readUpdates(o), openMark: givenText(o, "open_mark", []), sourcesMark: givenText(o, "sources_mark", []) };
 }
 
 function readJob(item: unknown): AppJob {

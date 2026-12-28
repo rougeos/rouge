@@ -28,7 +28,7 @@ xdg_wm_base                             | all      | D190              | always 
 zwp_linux_dmabuf_v1                     | all      | D190              | optional | 6
 
 xdg_activation_v1                       | all      | D240              | always   | 1
-wl_data_device_manager                  | all      | open (T781)       | always   | 3
+wl_data_device_manager                  | all      | D247              | always   | 3
 rouge_material_manager_v1               | all      | D240              | always   | 2
 zwp_pointer_gestures_v1                 | all      | D240              | always   | 3
 wp_presentation                         | all      | D240              | always   | 2
@@ -41,16 +41,17 @@ zxdg_decoration_manager_v1              | all      | D240              | always 
 org_kde_kwin_server_decoration_manager  | all      | D240              | always   | 1
 rouge_window_shape_manager_v1           | all      | D240              | always   | 4
 xdg_session_manager_v1                  | all      | D242              | always   | 1
-xdg_wm_dialog_v1                        | all      | open (T1541)      | always   | 1
-zxdg_exporter_v2                        | all      | open (T1541)      | always   | 1
+xdg_wm_dialog_v1                        | all      | D246              | always   | 1
+zxdg_exporter_v2                        | all      | D246              | always   | 1
 zwp_idle_inhibit_manager_v1             | all      | D241              | always   | 1
+rouge_popup_exit_manager_v1             | all      | D244              | always   | 2
 
 zxdg_importer_v2                        | programs | not ruled (T664)  | always   | 1
-rouge_popup_exit_manager_v1             | programs | not ruled (T769)  | always   | 1
 # The protocol's own rule: an app in a sandbox makes no sandbox. Without this
 # one Flatpak gives an app the ordinary socket and says nothing.
 wp_security_context_manager_v1          | programs | not ruled (T609)  | always   | 1
 rouge_awake_manager_v1                  | programs | not ruled (T1119) | always   | 1
+rouge_restore_manager_v1                | programs | D242              | always   | 2
 
 zwlr_layer_shell_v1                     | shell    | not ruled         | always   | -
 rouge_painter_manager_v1                | shell    | not ruled         | always   | -

@@ -58,6 +58,8 @@ pub enum Toolkit {
     Unknown,
     Gtk4,
     Gtk3,
+    /// wxWidgets on GTK 3: GTK 3 in all but the steps it counts in (`steps`).
+    Wx,
     QtWidgets,
     QtQuick,
     /// Qt Quick's controls drawn by KDE's desktop style: its scroll views go
@@ -74,6 +76,7 @@ impl Toolkit {
             Toolkit::Unknown => "unknown",
             Toolkit::Gtk4 => "gtk4",
             Toolkit::Gtk3 => "gtk3",
+            Toolkit::Wx => "wx",
             Toolkit::QtWidgets => "qt-widgets",
             Toolkit::QtQuick => "qt-quick",
             Toolkit::QtKde => "qt-kde",
@@ -93,11 +96,21 @@ impl Toolkit {
             // Its step follows the size of what scrolls, which only the app
             // knows: the window's height is close where the page fills it.
             // Never outside what was measured (windows of 200 to 700).
-            Toolkit::Gtk3 => (height.max(0.0).powf(2.0 / 3.0) / 10.0).clamp(3.4, 7.9),
+            Toolkit::Gtk3 | Toolkit::Wx => (height.max(0.0).powf(2.0 / 3.0) / 10.0).clamp(3.4, 7.9),
             Toolkit::QtWidgets => 6.0,
             Toolkit::Firefox => 4.0,
             Toolkit::Chromium => 12.0,
         }
+    }
+
+    /// The steps a finger's distance is sent in, so many to a point of the
+    /// app's own: as fine as the protocol carries. But wxWidgets counts in
+    /// whole 120ths of a wheel's click, of which GTK 3 makes 12 a point, and
+    /// drops what is left of one at each movement: a slow scroll moved
+    /// nothing. A quarter point is three of them (T1881; one of them, a 12th,
+    /// is not a number the protocol carries).
+    pub fn steps(self) -> f64 {
+        if self == Toolkit::Wx { 4.0 } else { 256.0 }
     }
 
     /// For a toolkit that reads a wheel's angle beside a finger's distance:
@@ -128,6 +141,10 @@ struct Marks {
     embedded: bool,
     /// It draws its own windows, whatever else it maps.
     own_drawing: bool,
+    /// wxWidgets, drawing with GTK 3.
+    wx: bool,
+    /// A library that brings SDL into apps whose windows are GTK's.
+    brings_sdl: bool,
 }
 
 impl Marks {
@@ -148,6 +165,10 @@ impl Marks {
             n if n.starts_with("chrome_100_percent.pak") => self.chromium = true,
             n if n.starts_with("libcef.so") => self.embedded = true,
             n if n.starts_with("libdecor") || n.starts_with("libSDL") => self.own_drawing = true,
+            // It plays sounds with SDL, so that says nothing of its windows.
+            n if n.starts_with("libwx_gtk3") => self.wx = true,
+            // GIMP's image library, GEGL, loads two plugins that need it.
+            n if n.starts_with("libgegl-0") => self.brings_sdl = true,
             _ => {}
         }
     }
@@ -192,7 +213,10 @@ impl Marks {
         if self.gtk4 {
             return Toolkit::Gtk4;
         }
-        if self.gtk3 && !self.own_drawing { Toolkit::Gtk3 } else { Toolkit::Unknown }
+        if self.gtk3 && self.wx {
+            return Toolkit::Wx;
+        }
+        if self.gtk3 && (self.brings_sdl || !self.own_drawing) { Toolkit::Gtk3 } else { Toolkit::Unknown }
     }
 }
 
@@ -347,7 +371,7 @@ impl Comp {
             None => tracing::info!("toolkit: {:?} not read within {} ms: unknown", data.process.and_then(Process::pid), WAIT.as_millis()),
         }
         for surface in waiting.iter().filter(|s| s.is_alive()) {
-            crate::state::ensure_initial_configure(self, surface);
+            crate::state::ensure_initial_configure(self, surface, false);
         }
         let _ = self.dh.flush_clients();
     }
@@ -421,6 +445,17 @@ mod tests {
         assert_eq!(of_list(&list(&["/usr/lib64/libdecor-0.so.0", "/usr/lib64/libdecor/plugins-1/libdecor-gtk.so", "/usr/lib64/libgtk-3.so.0"])), Toolkit::Unknown);
         assert_eq!(of_list(&list(&["/app/lib/libSDL2-2.0.so.0", "/usr/lib64/libgtk-3.so.0"])), Toolkit::Unknown);
         assert_eq!(of_list(&list(&["/app/lib/libSDL3.so.0", "/usr/lib64/libgtk-4.so.1"])), Toolkit::Gtk4);
+        // wxWidgets maps SDL for its sounds.
+        let wx = ["/app/lib/libwx_gtk3u_core-3.4.so.0", "/usr/lib/libSDL3.so.0", "/usr/lib/libgtk-3.so.0"];
+        assert_eq!(of_list(&list(&wx)), Toolkit::Wx);
+        assert_eq!(of_list(&list(&[wx[0], wx[2]])), Toolkit::Wx);
+        assert_eq!(of_list(&list(&wx[..2])), Toolkit::Unknown);
+        assert_eq!(of_list(&list(&["/app/lib/libwx_gtk2u_core-3.0.so.0", wx[1], wx[2]])), Toolkit::Unknown, "not drawing with GTK 3");
+        // GIMP, as it was at its first window.
+        let gimp = ["/app/lib/libgegl-0.4.so.0", "/usr/lib/libSDL2-2.0.so.0", "/usr/lib/libSDL3.so.0", "/usr/lib/libdecor-0.so.0", "/usr/lib/libgtk-3.so.0"];
+        assert_eq!(of_list(&list(&gimp)), Toolkit::Gtk3);
+        assert_eq!(of_list(&list(&gimp[..4])), Toolkit::Unknown, "without GTK 3");
+        assert_eq!(of_list(&list(&gimp[1..])), Toolkit::Unknown, "without its library");
     }
 
     #[test]

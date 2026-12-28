@@ -4,8 +4,10 @@
 # the two cannot drift apart (task T084: layerkeep was missing from
 # base.yml's list and rebuilt in every run).
 #
-#   os/tools/own-elements ARCH KERNEL ACCOUNTS [cache|kernel|vtools|node|kit|kitbuild|again-GROUP] [VARIANT]
+#   os/tools/own-elements ARCH KERNEL [cache|kernel|vtools|node|kit|kitbuild|again-GROUP] [VARIANT]
 #   os/tools/own-elements check
+#   os/tools/own-elements license-texts [DIR]
+#   os/tools/own-elements self-test
 #
 #   cache   our elements kept in GitHub's cache between runs, without the
 #           kernel (kept apart) and the images (not cached); the default
@@ -27,8 +29,8 @@
 #           and Nvidia's modules; Node; bootc and the framework's module and
 #           tools; every other element of the cache list, and the images
 #
-# KERNEL and ACCOUNTS are the build options of the same names (rouge or
-# fdsdk; own or homed). VARIANT, the option `variant` (default generic): for
+# KERNEL is the build option of the same name (rouge or fdsdk). VARIANT, the
+# option `variant` (default generic): for
 # a hardware variant that brings its own kernel, `kernel` lists that kernel
 # and its relink kit (variants/VARIANT/), which base.yml's variant job keeps
 # in an entry of their own (os/docs/hardware-variant.md). Prints one element
@@ -47,8 +49,123 @@
 #              it: the desktop, the framework, its apps and the portal speak
 #              to each other, and one left behind goes unseen (task T1292). A
 #              hardware variant's own elements move by themselves.
+#           4. with its license texts in the image, or with a word why not
+#              (`license-texts` below).
 #           Exit 1 with the names.
+#
+#   license-texts  every element under DIR (default os/elements), the
+#           variants' too, that installs something (every kind but the ones
+#           that only compose: junction, stack, filter, compose,
+#           collect_initial_scripts, file-owners) has one of
+#           - a command that puts texts under /usr/share/licenses
+#             (%{install-licenses}, %{licensedir}, or an install or cp line
+#             into a folder of licenses); with crates of its own (a cargo
+#             source, its own or an include's), into crates/ there;
+#           - the comment `# License texts: none. WHY`;
+#           - the comment `# License texts for: NAME` in another element,
+#             which brings them, in the same images.
+#           An element named *-licenses.bst has the pins of what it names.
+#           Reads the files only; nothing is built.
+#   self-test  license-texts on elements made up to pass and to fail.
 set -euo pipefail
+
+# license_texts DIR: the check of `license-texts` above; names on stderr.
+license_texts() (
+  cd "$1"
+  bad=0
+  say() { echo "own-elements: license texts: $*" >&2; bad=1; }
+  included() { sed -n '/^(@):/,/^$/s/^- \(include\/[^ ]*\)$/\1/p' "$1"; }
+  code() { # an element's own lines and those of the files it includes
+    local inc
+    grep -v '^[[:space:]]*#' "$1" || true
+    for inc in $(included "$1"); do grep -v '^[[:space:]]*#' "../${inc}" || true; done
+  }
+  kind_of() { sed -n 's/^kind: *\([A-Za-z_-]*\).*/\1/p' "$1" | head -1; }
+  brings() { code "$1" | grep -E '%\{install-licenses\}|%\{(project_)?licensedir\}|(install |cp ).*/licenses/' >/dev/null; }
+  cargo() { # its own sources, or those of a file it includes
+    local inc
+    ! grep -E '^- kind: cargo' "$1" >/dev/null || return 0
+    for inc in $(included "$1"); do
+      ! grep -E '^- kind: cargo' "../${inc}" >/dev/null || return 0
+    done
+    return 1
+  }
+  pins() { # the refs of an element's sources, or of the element it includes
+    local f="$1" inc
+    if ! grep -q '^sources:' "$f"; then
+      inc="$(sed -n '/^(@):/,/^$/s/^- elements\/\([^ ]*\)$/\1/p' "$f")"
+      f="${inc:-$f}"
+    fi
+    sed -n 's/^  ref: *//p' "$f"
+  }
+  elements="$(find . -name '*.bst' | sed 's#^\./##' | grep -v '^plugins/' | LC_ALL=C sort)"
+  named="$(sed -n 's/^# License texts for: *//p' ${elements})"
+  for f in ${elements}; do
+    for of in $(sed -n 's/^# License texts for: *//p' "$f"); do
+      [ -f "${of}" ] || { say "$f names ${of}, which is not there"; continue; }
+      brings "$f" || say "$f brings no texts, and says it brings those of ${of}"
+      case "$f" in
+        *-licenses.bst)
+          for r in $(pins "$f"); do
+            pins "${of}" | grep -xF -- "${r}" >/dev/null || say "$f is pinned at ${r}, which ${of} is not: move them together"
+          done ;;
+      esac
+    done
+    case "$(kind_of "$f")" in junction|stack|filter|compose|collect_initial_scripts|file-owners) continue ;; esac
+    if grep -E '^# License texts: none\. .*[A-Za-z]' "$f" >/dev/null; then
+      ! brings "$f" || say "$f brings texts and says it brings none"
+    elif grep -xF -- "$f" <<<"${named}" >/dev/null; then
+      :
+    elif ! brings "$f"; then
+      say "$f installs no license text: install them under /usr/share/licenses, or say why not (# License texts: none. WHY)"
+    elif cargo "$f" && ! code "$f" | grep -F '/crates' >/dev/null; then
+      say "$f has crates and installs no text of theirs (as services/apps/apps.bst does, under crates/)"
+    fi
+  done
+  [ "${bad}" = 0 ]
+)
+
+self_test() {
+  local t n=0 failed=0
+  t="$(mktemp -d)"; trap 'rm -rf "${t}"' RETURN
+  expect() { # expect ok|WORDS NAME: the check of ${t}/elements passes, or says WORDS
+    local out st=0
+    n=$((n + 1))
+    out="$(license_texts "${t}/elements" 2>&1)" || st=$?
+    if [ "$1" = ok ]; then [ "${st}" = 0 ] && return
+    elif [ "${st}" != 0 ] && grep -qF -- "$1" <<<"${out}"; then return; fi
+    echo "own-elements self-test: $2: status ${st}: ${out}" >&2; failed=1
+  }
+  fresh() { rm -rf "${t}/elements" "${t}/include"; mkdir -p "${t}/elements" "${t}/include"; }
+  el() { printf '%s\n' "${@:2}" > "${t}/elements/$1"; }
+  local install='  - install -Dm644 LICENSE "%{install-root}%{datadir}/licenses/x/LICENSE"'
+  fresh; el a.bst 'kind: manual' "${install}"; el s.bst 'kind: stack'; expect ok "texts and a stack"
+  fresh; el a.bst 'kind: manual'; expect "a.bst installs no license text" "a new element with none"
+  fresh; el a.bst 'kind: import'; expect "a.bst installs no license text" "an import"
+  fresh; el a.bst 'kind: manual' '# %{install-licenses}'; expect "a.bst installs no license text" "a command in a comment"
+  fresh; el a.bst 'kind: manual' "  licensedir: '%{datadir}/licenses/x'"; expect "a.bst installs no license text" "a variable nothing uses"
+  fresh; el a.bst 'kind: manual' '    %{install-licenses}'; expect ok "install-licenses"
+  fresh; el a.bst '# License texts: none. Only our files.' 'kind: manual'; expect ok "a word why"
+  fresh; printf '%s\n' "${install}" > "${t}/include/i.yml"; el a.bst 'kind: manual' '(@):' '- include/i.yml'; expect ok "texts an included file installs"
+  fresh; el a.bst '# License texts: none.' 'kind: manual'; expect "a.bst installs no license text" "none without a word"
+  fresh; el a.bst '# License texts: none. Ours.' 'kind: manual' "${install}"; expect "says it brings none" "both"
+  fresh; el a.bst 'kind: manual'; el b.bst '# License texts for: a.bst' 'kind: manual' "${install}"; expect ok "another brings them"
+  fresh; el b.bst '# License texts for: gone.bst' 'kind: manual' "${install}"; expect "gone.bst, which is not there" "a name that is gone"
+  fresh; el a.bst 'kind: manual'; el b.bst '# License texts for: a.bst' '# License texts: none. Ours.' 'kind: manual'; expect "b.bst brings no texts" "one that brings nothing for another"
+  fresh; el a.bst 'kind: manual' 'sources:' '- kind: cargo2' "${install}"; expect "a.bst has crates" "crates of its own"
+  fresh; printf '%s\n' 'sources:' '- kind: cargo2' > "${t}/include/c.yml"; el a.bst 'kind: manual' '(@):' '- include/c.yml' '' "${install}"; expect "a.bst has crates" "crates of an include"
+  fresh; el a.bst 'kind: manual' 'sources:' '- kind: cargo-vendor' '  - install x "%{install-root}%{licensedir}/crates/x"'; expect ok "crates with their texts"
+  fresh; el k.bst 'kind: manual' 'sources:' '- kind: git_repo' '  ref: v1' 'config:'
+  el v.bst 'kind: manual' '(@):' '- elements/k.bst' ''
+  el k-licenses.bst '# License texts for: k.bst' '# License texts for: v.bst' 'kind: manual' 'sources:' '- kind: git_repo' '  ref: v1' "${install}"; expect ok "the same pin"
+  sed 's/ref: v1/ref: v2/' "${t}/elements/k-licenses.bst" > "${t}/elements/new"; mv "${t}/elements/new" "${t}/elements/k-licenses.bst"; expect "is pinned at v2" "another pin"
+  [ "${failed}" = 0 ] && echo "own-elements: self-test: ${n} cases passed"
+}
+
+case "${1:-}" in
+  license-texts) license_texts "${2:-$(cd "$(dirname "$0")/.." && pwd)/elements}"; exit ;;
+  self-test) self_test; exit ;;
+esac
 if [ "${1:-}" = check ]; then
   here="$(cd "$(dirname "$0")" && pwd)"
   elements="$(cd "${here}/../elements" && find . -name '*.bst' | sed 's#^\./##' | sort)"
@@ -64,8 +181,8 @@ if [ "${1:-}" = check ]; then
   # Not cached: what composes an image.
   uncached=(-e '^oci/')
   # Not compared: what an image is made from (its files are compared in the
-  # image), and the other account service, which main does not ship.
-  uncompared=(-e '^oci/\(.*/\)\?\(filesystem\|init-scripts\|owners\|stack\)\.bst$' -e '^rouge/accounts-homed\.bst$')
+  # image).
+  uncompared=(-e '^oci/\(.*/\)\?\(filesystem\|init-scripts\|owners\|stack\)\.bst$')
   bad=0
   left() { # left LISTED PATTERN...: the elements neither listed nor of a kind left out
     local listed="$1"; shift
@@ -74,19 +191,20 @@ if [ "${1:-}" = check ]; then
   refuse() { # refuse WHAT NAMES
     [ -z "$2" ] || { echo "own-elements: in no $1 (add each to one, or to the kinds left out on purpose, with the reason):" >&2; sed 's/^/  /' <<<"$2" >&2; bad=1; }
   }
-  cached="$(for a in x86_64 aarch64; do for acc in own homed; do for w in cache kernel node kit kitbuild; do
-    "$0" "$a" rouge "$acc" "$w"; done; done; done | sort -u)"
-  grouped="$(for a in x86_64 aarch64; do for w in kernel node rust image; do "$0" "$a" rouge own "again-$w"; done; done | sort -u)"
+  cached="$(for a in x86_64 aarch64; do for w in cache blobs kernel node kit kitbuild; do
+    "$0" "$a" rouge "$w"; done; done | sort -u)"
+  grouped="$(for a in x86_64 aarch64; do for w in kernel node rust image; do "$0" "$a" rouge "again-$w"; done; done | sort -u)"
   refuse "cache list" "$(left "${cached}" "${uncached[@]}")"
   refuse "group of the reproducibility check" "$(left "${grouped}" "${uncompared[@]}")"
   pins="$(cd "${here}/../elements" && grep -r -A3 --exclude-dir=variants 'url: github:rougeos/rouge\.git' . | sed -n 's#^\./\(.*\.bst\)-  ref: #\1 #p' | sort -k2)"
   [ "$(cut -d' ' -f2 <<<"${pins}" | sort -u | grep -c .)" = 1 ] || { echo "own-elements: our own repository at more than one commit, or at none:" >&2; sed 's/^/  /' <<<"${pins}" >&2; bad=1; }
+  license_texts "${here}/../elements" || bad=1
   [ "${bad}" = 0 ] || exit 1
   count() { printf '%s\n' "$1" | wc -l | tr -d ' '; }
   echo "own-elements: every element is in a cache list ($(count "${cached}") listed) and in a group of the reproducibility check ($(count "${grouped}")); $(count "${pins}") are built from our repository, all at ${pins##* }"
   exit 0
 fi
-arch="$1"; kernel="$2"; accounts="$3"; what="${4:-cache}"; variant="${5:-generic}"
+arch="$1"; kernel="$2"; what="${3:-cache}"; variant="${4:-generic}"
 
 kernel_elements() {
   if [ "${variant}" != generic ]; then
@@ -108,10 +226,12 @@ nvidia() { [ "${arch}" = x86_64 ] && [ "${kernel}" = rouge ]; }
 
 cache_elements() {
   printf '%s\n' rouge/bootc.bst rouge/bootc-config.bst
-  if [ "${accounts}" = homed ]; then echo rouge/accounts-homed.bst
-  else printf '%s\n' rouge/accounts.bst test/accounts-test-hook.bst test/session.bst; fi
-  printf '%s\n' rouge/machine-area.bst rouge/bluetooth.bst rouge/upower-config.bst rouge/sleep.bst rouge/presets.bst rouge/system.bst rouge/initial-scripts.bst rouge/update.bst \
-    rouge/initramfs.bst rouge/oci-tools.bst rouge/seal-tools.bst rouge/layerkeep.bst rouge/crash-logs.bst rouge/game-controllers.bst rouge/firmware.bst rouge/memory.bst rouge/hardening.bst rouge/fonts.bst rouge/desktop-fonts.bst rouge/not-opened.bst \
+  # Our kernel's license texts (T1730): small, but it stages the kernel's
+  # whole source.
+  if [ "${kernel}" = rouge ]; then echo rouge/kernel-licenses.bst; fi
+  printf '%s\n' rouge/accounts.bst rouge/session.bst test/accounts-test-hook.bst test/session.bst
+  printf '%s\n' rouge/machine-area.bst rouge/computer.bst rouge/bluetooth.bst rouge/network.bst rouge/upower-config.bst rouge/sleep.bst rouge/idle-guard.bst rouge/presets.bst rouge/system.bst rouge/initial-scripts.bst rouge/update.bst \
+    rouge/initramfs.bst rouge/oci-tools.bst rouge/seal-tools.bst rouge/layerkeep.bst rouge/crash-logs.bst rouge/game-controllers.bst rouge/firmware.bst rouge/memory.bst rouge/memory-guard.bst rouge/metadata-room.bst rouge/hardening.bst rouge/cannot-start.bst rouge/sound.bst rouge/game-mode.bst rouge/gpu-cdi.bst rouge/fonts.bst rouge/locales-left-out.bst rouge/desktop-fonts.bst rouge/emoji-font.bst rouge/not-opened.bst rouge/esp-pieces.bst rouge/system-programs.bst \
     rouge/flatpak.bst rouge/flatpak-config.bst rouge/xdg-desktop-portal.bst rouge/xdg-desktop-portal-files.bst \
     test/autologin.bst test/dev.bst test/install.bst test/sleep-evidence.bst test/memory-tests.bst test/node-addon.bst test/btvirt.bst
   # test/btvirt.bst, the last of these, is in the TEST image only and never in
@@ -125,16 +245,43 @@ cache_elements() {
   echo services/apps/apps.bst
   # The picture of the song that plays (task T882), with the framework.
   echo services/now-playing/now-playing.bst
+  # An X11 app's own X server (task T919): the program, a Rust build of its
+  # own crates, and its units with their small check.
+  printf '%s\n' rouge/xwayland-satellite.bst services/x11/x11.bst
   # The graphics test tools (task T069), TEST image only.
   printf '%s\n' test/anvil.bst test/gfx-client.bst test/kmscube.bst test/graphics-helper.bst test/graphics.bst
+  # The TEST/dev image's signature policy and keys (task T1546).
+  echo rouge/image-policy.bst
   # Our own compositor (task T240), TEST/dev image only for now.
-  echo rouge/compositor.bst
+  printf '%s\n' rouge/compositor.bst test/compositor-hooks.bst
   # The desktop's portal backend (task T341), TEST/dev image only: a small
   # Rust build.
   echo services/portal/portal.bst
+  # An app's own secret (task T1536), TEST/dev image only: a small Rust build.
+  echo services/secrets/secrets.bst
+  # Sign out, restart and shut down (task T878), with what the base lets it
+  # do: TEST/dev image only for now; a small Rust build.
+  printf '%s\n' services/leave/leave.bst rouge/leave-rights.bst
+  # What an app may do, each person's answers (task T1733), TEST/dev image
+  # only: a small Rust build.
+  printf '%s\n' services/answers/answers.bst rouge/answers-rights.bst
+  # The questions about it (the same task), TEST/dev image only: a small Rust
+  # build.
+  echo services/permissions/permissions.bst
+  # The computer's networks (task T898), with what the base gives the service:
+  # TEST/dev image only for now; a small Rust build.
+  printf '%s\n' services/network/network.bst rouge/network-rights.bst
+  # Whether a network wants a sign-in page (task T751), with that service.
+  echo services/online/online.bst
+  # External disks (task T2034), with what the base gives the service:
+  # TEST/dev image only for now.
+  printf '%s\n' services/disks/disks.bst rouge/disks-rights.bst
   # Unprivileged per-user power and brightness session service (task T601),
   # TEST/dev image only: a small Rust build.
   echo services/power/power.bst
+  # The setup screens' user and units (task T1561), TEST/dev image only, with
+  # what the base lets them do and the stand-in for their program (T1757).
+  printf '%s\n' services/setup/setup.bst rouge/setup-rights.bst test/setup-standin.bst
   # The framework's launcher and the desktop's program (T257, T809), TEST/dev
   # image only; small, so in this entry.
   echo kit/launcher.bst
@@ -145,7 +292,7 @@ cache_elements() {
   # only; a small Rust build (58 crates), so in this entry.
   echo kit/system.bst
   # The battery menu's power modes (task T899): TEST/dev image only; one
-  # small C program.
+  # small Rust build.
   echo rouge/power-modes.bst
   # The picture helper (task T675): TEST/dev image only; one crate.
   echo rouge/picture-helper.bst
@@ -156,6 +303,9 @@ cache_elements() {
   # T245), in no image. Only the repository: the elements it is made of
   # are copies of files kept elsewhere, needed again only to make it again.
   echo delivery/repo.bst
+  # Software's catalog reader (T2068), in no image: a small Rust build for
+  # its app's package.
+  echo delivery/app-store-catalog-reader.bst
   if nvidia; then printf '%s\n' nvidia/kernel-modules.bst nvidia/userspace.bst nvidia/settings.bst nvidia/stack.bst; fi
   # The product image's stack, which the TEST image's holds: base.yml's
   # image job builds it, and the job that composes the product images after
@@ -169,24 +319,33 @@ again_kernel() {
 }
 again_rust() {
   echo rouge/bootc.bst
-  "$0" "${arch}" "${kernel}" "${accounts}" kit
-  "$0" "${arch}" "${kernel}" "${accounts}" kitbuild
+  "$0" "${arch}" "${kernel}" kit
+  "$0" "${arch}" "${kernel}" kitbuild
+}
+
+# Large and cheap to copy from their sources, and the same on nearly every
+# branch: an entry of their own, so that main's serves them all and no branch
+# keeps a second copy (task T2107: 1.1 of the 1.8 GB of our elements' entry).
+blob_elements() {
+  echo rouge/firmware.bst
+  if nvidia; then echo nvidia/userspace.bst; fi
 }
 
 case "${what}" in
-  cache) cache_elements ;;
+  cache) cache_elements | grep -vxF -f <(blob_elements) ;;
+  blobs) blob_elements ;;
   kernel) kernel_elements ;;
   vtools) vtools_elements ;;
   node) echo rouge/nodejs.bst ;;
   kit) echo kit/node-host.bst ;;
   kitbuild) printf '%s\n' kit/tools/oxc-parser.bst kit/tools/esbuild.bst kit/tools/npm-packages.bst ;;
   again-kernel) again_kernel ;;
-  again-node) "$0" "${arch}" "${kernel}" "${accounts}" node ;;
+  again-node) "$0" "${arch}" "${kernel}" node ;;
   again-rust) again_rust ;;
   again-image)
     cache_elements | grep -vxF -f <(again_kernel; again_rust)
     printf '%s\n' oci/image.bst oci/test/image.bst
     if nvidia; then echo oci/nvidia/image.bst; fi
     ;;
-  *) echo "own-elements: cache, kernel, vtools, node, kit, kitbuild or again-GROUP" >&2; exit 1 ;;
+  *) echo "own-elements: cache, blobs, kernel, vtools, node, kit, kitbuild or again-GROUP" >&2; exit 1 ;;
 esac
