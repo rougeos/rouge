@@ -1,0 +1,46 @@
+# A short-lived trial on a branch of its own. Nothing is taken from it.
+name: job
+on:
+  push:
+    branches: ['trial/z-**']
+permissions:
+  contents: read
+defaults:
+  run:
+    shell: bash
+jobs:
+  job:
+    strategy:
+      fail-fast: false
+      matrix:
+        way: [a, b]
+    name: ${{ matrix.way }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 300
+    steps:
+    - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      with:
+        persist-credentials: false
+    - name: Prepare
+      run: |
+        sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc || true
+        df -h "$RUNNER_TEMP"
+        W=$RUNNER_TEMP/w; mkdir -p "$W/out"; cp *.sh *.py "$W/"; echo "W=$W" >> "$GITHUB_ENV"
+        docker run --name prep registry.fedoraproject.org/fedora:44 dnf install -y -q gcc gcc-c++ clang lld llvm compiler-rt cmake ninja-build python3 git tar xz make file tmux zlib-ng-compat-devel libzstd-devel libxml2-devel findutils diffutils
+        docker commit prep tools >/dev/null
+        docker run --rm tools sh -c 'clang --version; gcc --version | head -1; nproc; free -g'
+    - name: Fetch, with a hash for each
+      run: python3 -I "$W/fetch.py" "$W" ${{ matrix.way }}
+    - name: Build without a network
+      run: bash "$W/${{ matrix.way }}.sh" "$W"
+    - name: Results
+      if: always()
+      run: |
+        cat "$W/out/times" "$W/out/fetched" | tee -a "$GITHUB_STEP_SUMMARY" || true
+    - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+      if: always()
+      with:
+        name: out-${{ matrix.way }}
+        path: ${{ env.W }}/out
+        retention-days: 7
+        if-no-files-found: ignore
