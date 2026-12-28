@@ -191,9 +191,6 @@ const Rows = tiwi.view`
         outline-none
       `,
     },
-    // The pane's divider has the last 10 pt: what takes the focus takes the presses over all of
-    // its box, so the box ends before them (as in sidebar.tsx).
-    marginFree: "me-2.5",
   }}
 `;
 
@@ -204,7 +201,8 @@ const Body = tiwi.view`
   min-h-0
 
   ${{
-    // The list goes on to the pane's end, where its scroll bar is.
+    // In a split view the rows end where the pane's divider begins; the list goes on over it to the
+    // pane's end, where its scroll bar is (as in sidebar.tsx).
     width: {
       box: "w-full",
       pane: `
@@ -248,7 +246,7 @@ const Scroller = tiwi(TemplateList<Rec>)`
   ${{
     bounce: "bounce-always-y",
     fade: "scroll-fade",
-    marginFree: "pe-2.5",
+    reaching: "pe-2.5",
   }}
 `;
 
@@ -264,9 +262,9 @@ const Outer = tiwi.view`
   h-full
 
   ${{
-    room: {
+    end: {
       own: "pe-2.5",
-      divider: "pe-0",
+      pane: "pe-0",
     },
   }}
 `;
@@ -681,7 +679,7 @@ export const List: FC<ListProps> = props => {
   }, [items, order, s.state.selected, s.state.cursor, family, look, isAlternating]);
 
   const ends = useSidebarEnds();
-  const isMarginFree = useContext(PaneMarginContext) && isInSidebar;
+  const hasPaneMargin = useContext(PaneMarginContext) && isInSidebar;
   const titleText = { size: m.text, lh: m.line };
   // 12 pt text sits high in its line: lowered as the small controls' labels are (scale.ts `lower`).
   const lower = isTwoLine ? undefined : labelStyle(m);
@@ -708,7 +706,6 @@ export const List: FC<ListProps> = props => {
       // With a row selected in a look that shows the focus, no ring of the list's own, not even
       // the renderer's default (focus.ts, NO_FOCUS_RING); a cursor row off the selection keeps its.
       $ring={s.state.selected.size > 0 && selectionShowsFocus(look) ? "quiet" : focusRing}
-      $marginFree={isMarginFree}
       className={className}
       role="listbox"
       aria-label={label}
@@ -722,7 +719,7 @@ export const List: FC<ListProps> = props => {
       onFocus={() => s.setFocused(true)}
       onBlur={() => s.setFocused(false)}
     >
-      <Body ref={s.bodyRef} $width={isMarginFree ? "pane" : "box"} measure role="none">
+      <Body ref={s.bodyRef} $width={hasPaneMargin ? "pane" : "box"} measure role="none">
         {items.length === 0 ? (
           <EmptyLayout role="none"><Empty $material={isOnMaterial} testID={`${testID}-empty`}>{emptyText}</Empty></EmptyLayout>
         ) : (
@@ -735,12 +732,12 @@ export const List: FC<ListProps> = props => {
               initialScroll={shown !== undefined ? { row: shown } : undefined}
               $bounce={shouldBounce}
               $fade={isInSidebar}
-              $marginFree={isMarginFree}
+              $reaching={hasPaneMargin}
               style={isInSidebar ? ends : undefined}
               testID={`${testID}-list`}
               row={(r) => (
                 <RowFrame role="none" style={{ h: rowHeight }}>
-                  <Outer role="none" $room={isMarginFree ? "divider" : "own"}>
+                  <Outer role="none" $end={hasPaneMargin ? "pane" : "own"}>
                     <Band role="none" $band={r.band.is("even", "odd")}>
                       <Line
                         $sel={r.sel.is(...SELS)}

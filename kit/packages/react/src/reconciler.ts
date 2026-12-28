@@ -1227,7 +1227,7 @@ function inputOf(m: any): Input | undefined {
   if (m.t === "system-menu-closed") return { early: m.early, window: "a menu of the system's" };
   let top = nodes.get(m.id ?? m.root);
   while (top?.parent) top = top.parent;
-  if (top?.type !== "window") return { early: m.early };
+  if (top?.type !== "window") return { early: m.early, began: m.began === undefined ? undefined : { at: m.began, isRepeat: !!m.repeat } };
   const id = top.props.window?.id;
   return { early: m.early, window: id === undefined ? "the app's window" : `the window ${JSON.stringify(id)}` };
 }
@@ -2137,22 +2137,6 @@ export const native = {
    *  rows). Called from a layout effect, it travels with the commit. */
   setValue: (name: string, value: number) => { ops.push(["sv", name, value]); scheduleFlush(); },
   focus: (n: HostNode) => { ops.push(["f", n.id]); scheduleFlush(); },
-  /** Focuses what takes the focus at the start in this part of the window: the first element
-   *  inside `within` that asks for it (`autoFocus`). False when none does. */
-  focusStart: (within: HostNode): boolean => {
-    const isInside = (n: HostNode) => {
-      let at = n.parent;
-      while (at && at !== within) at = at.parent;
-      return at === within;
-    };
-    for (const n of nodes.values()) {
-      if (n.wire.autofocus && isInside(n)) {
-        native.focus(n);
-        return true;
-      }
-    }
-    return false;
-  },
   scrollTo: (n: HostNode, x: number, y: number) => { ops.push(["s", n.id, x, y]); scheduleFlush(); },
   /** Shows a place in a list, a scroll area or a multi-line input at once, in the frame that draws
    *  this update: its start, its end, so many points from its start, or a template list's row by

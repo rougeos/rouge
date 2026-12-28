@@ -243,9 +243,6 @@ const List = tiwi.view`
 
   ${{
     quiet: "outline-none",
-    // The pane's divider has the last 10 pt: what takes the focus takes the presses over all of
-    // its box, so the box ends before them.
-    marginFree: "me-2.5",
   }}
 `;
 
@@ -260,8 +257,9 @@ const Rows = tiwi(TemplateList<Rec>)`
 
   ${{
     bounce: "bounce-always-y",
-    // The rows end with the box; the list goes on to the pane's end, where its scroll bar is.
-    marginFree: `
+    // In a split view the rows end where the pane's divider begins; the list goes on over it to the
+    // pane's end, where its scroll bar is.
+    reaching: `
       pe-2.5
       -me-2.5
       w-auto
@@ -282,9 +280,9 @@ const Outer = tiwi.view`
   h-full
 
   ${{
-    room: {
+    end: {
       own: "pe-2.5",
-      divider: "pe-0",
+      pane: "pe-0",
     },
   }}
 `;
@@ -697,7 +695,7 @@ export const Sidebar: FC<SidebarProps> = props => {
   // The list on the content panel's lines (T167, T176, T298; design/components.md, "Scroll edge
   // treatments"): its rows start on its top edge; the rest is every sidebar's (sidebar-ends.ts).
   const ends = useSidebarEnds();
-  const isMarginFree = useContext(PaneMarginContext);
+  const hasPaneMargin = useContext(PaneMarginContext);
   const insets = useMemo(() => ({ pt: topInset, ...ends }), [topInset, ends]);
 
   const n = Math.min(actions.length, 4);
@@ -706,7 +704,6 @@ export const Sidebar: FC<SidebarProps> = props => {
     <List
       ref={wrapRef}
       $quiet={menu?.isOpen || (selectionShowsFocus(look) && flat.some((f) => f.item && f.item.id === sel))}
-      $marginFree={isMarginFree}
       measure
       className={className}
       role="tree"
@@ -731,7 +728,7 @@ export const Sidebar: FC<SidebarProps> = props => {
     >
       <Rows
         $bounce={shouldBounce}
-        $marginFree={isMarginFree}
+        $reaching={hasPaneMargin}
         items={records}
         keyField="key"
         countedField="isItem"
@@ -757,7 +754,7 @@ export const Sidebar: FC<SidebarProps> = props => {
               </Header>
             ))}
             {when(r.isItem, (
-              <Outer role="none" $room={isMarginFree ? "divider" : "own"} onContextMenu={menu ? (at: { x: number; y: number }) => live.current.menu(String(r.key), at) : undefined}>
+              <Outer role="none" $end={hasPaneMargin ? "pane" : "own"} onContextMenu={menu ? (at: { x: number; y: number }) => live.current.menu(String(r.key), at) : undefined}>
                 <Pill
                   $behind={isOnMaterial ? "material" : "chrome"}
                   $tone={r.tone.is(...TONES)}

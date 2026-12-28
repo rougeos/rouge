@@ -1,12 +1,13 @@
-// The split view as our apps use it (T822; the owner, 2026-12-26: "our multi-panel apps, will look
-// more like the files app with multiple panels"): the sidebar on the window's material as in Files,
-// and beside it rounded panels with the material between them. Files with a preview, Messages with a
-// thread, Mail, and Files in a narrow window. The line under each window is what an app would keep.
+// The split view (T822) as our apps use it (the owner, 2026-12-26: "our multi-panel apps, will look
+// more like the files app with multiple panels"), one entry for each way that panes share the room
+// (the owner, 2026-12-28): Files, whose preview keeps its width; Messages, whose two panels keep
+// their ratio; Mail, whose last panel grows; and Files in a narrow window. The slider under each is
+// the window's width, and the line beside it is what an app would keep.
 import { useState, type FC, type ReactNode } from "react";
 import { entry } from "@rouge-kit/canvas";
 import { tiwi } from "@rouge-kit/style";
 import {
-  archive, chevronLeft, chevronRight, fileText, folder, house, image, inbox, music, panelLeft, send, trash, video, type Icon as IconData,
+  archive, chevronLeft, chevronRight, fileText, folder, house, image, inbox, music, panelLeft, panelRight, send, trash, video, type Icon as IconData,
 } from "@rouge-kit/icons";
 import { Column } from "./column.tsx";
 import { Icon } from "./icon.tsx";
@@ -16,6 +17,7 @@ import { List, type ListItem } from "./list.tsx";
 import { Row } from "./row.tsx";
 import { SearchField } from "./searchField.tsx";
 import { Sidebar, type SidebarSection } from "./sidebar.tsx";
+import { Slider } from "./slider.tsx";
 import { SplitView, type SplitViewPane } from "./splitView.tsx";
 import { Table, type TableColumn } from "./table.tsx";
 import { Toolbar, ToolbarSpace, ToolbarTitle } from "./toolbar.tsx";
@@ -104,7 +106,10 @@ const LETTER = [
 interface SampleProps {
   readonly title: string;
   readonly subtitle?: string;
+  /** The window's width at the start, and the most the entry has room for. */
   readonly width: number;
+  readonly maxWidth: number;
+  /** With the sizes an app starts with. The first and, where it can be hidden, the last have a button in the toolbar. */
   readonly panes: readonly SplitViewPane[];
 }
 
@@ -124,6 +129,15 @@ const Stack = tiwi.view`
   flex
   flex-col
   gap-3
+`;
+
+const Below = tiwi(Row)`
+  items-center
+  gap-controls
+`;
+
+const WidthBox = tiwi.view`
+  w-[180px]
 `;
 
 const Readout = tiwi.text`
@@ -225,21 +239,27 @@ const Talk: FC<TalkProps> = props => {
   );
 };
 
-/** A window over `panes`: it keeps their widths and what is hidden, as an app would. */
+/** A window over `panes`: it keeps their sizes and what is hidden, as an app would. */
 const Sample: FC<SampleProps> = props => {
-  const { title, subtitle, width, panes } = props;
-  const [widths, setWidths] = useState<Record<string, number>>({});
-  const [isHidden, setHidden] = useState(false);
-  const shown = panes.map((p, i): SplitViewPane => ({
-    ...p,
-    width: p.width === undefined ? undefined : widths[p.id] ?? p.width,
-    isCollapsible: i === 0,
-    isCollapsed: i === 0 && isHidden,
-  }));
-  const kept = shown.filter((p) => p.width !== undefined).map((p) => `${p.label} ${p.width} pt${p.isCollapsed ? " (hidden)" : ""}`);
+  const { title, subtitle, width, maxWidth, panes } = props;
+  const [windowWidth, setWindowWidth] = useState(width);
+  const [sizes, setSizes] = useState<Record<string, number>>({});
+  const [hidden, setHidden] = useState<Record<string, boolean>>({});
+  const shown = panes.map((p): SplitViewPane => {
+    if (p.width !== undefined) {
+      return { ...p, width: sizes[p.id] ?? p.width, isCollapsed: hidden[p.id] };
+    }
+    return p.share === undefined ? p : { ...p, share: sizes[p.id] ?? p.share, isCollapsed: hidden[p.id] };
+  });
+  const kept = shown.flatMap((p) => {
+    const size = p.width === undefined ? p.share && `${Math.round(p.share * 100)}%` : `${p.width} pt`;
+    return size ? [`${p.label} ${size}${p.isCollapsed ? " (hidden)" : ""}`] : [];
+  });
+  const toggle = (id: string) => setHidden((all) => ({ ...all, [id]: !all[id] }));
+  const first = shown[0], last = shown[shown.length - 1];
   const toolbar = (
     <Toolbar label={title}>
-      <IconButton icon={panelLeft} label="Sidebar" onPress={() => setHidden((v) => !v)} testID="split-toggle" />
+      <IconButton icon={panelLeft} label="Sidebar" onPress={() => toggle(first.id)} testID="split-toggle" />
       <JoinedButtons label="Navigation">
         <IconButton icon={chevronLeft} label="Back" isDisabled />
         <IconButton icon={chevronRight} label="Forward" isDisabled />
@@ -247,19 +267,23 @@ const Sample: FC<SampleProps> = props => {
       <ToolbarTitle title={title} subtitle={subtitle} />
       <ToolbarSpace />
       <SearchBox><SearchField variant="light" /></SearchBox>
+      {last.isCollapsible ? <IconButton icon={panelRight} label={last.label} onPress={() => toggle(last.id)} testID="split-toggle-last" /> : undefined}
     </Toolbar>
   );
   return (
     <Stack>
-      <WindowFrame title={title} layout="unified" width={width} height={560} toolbar={toolbar}>
+      <WindowFrame title={title} layout="unified" width={windowWidth} height={560} toolbar={toolbar}>
         <SplitView
           panes={shown}
           testID="split"
-          onResize={(pane, w) => setWidths((all) => ({ ...all, [pane]: w }))}
-          onCollapsedChange={(_, isCollapsed) => setHidden(isCollapsed)}
+          onResize={(pane, size) => setSizes((all) => ({ ...all, [pane]: size }))}
+          onCollapsedChange={(pane, isCollapsed) => setHidden((all) => ({ ...all, [pane]: isCollapsed }))}
         />
       </WindowFrame>
-      <Readout testID="split-readout">{`The app keeps: ${kept.join(", ")}`}</Readout>
+      <Below role="none">
+        <WidthBox role="none"><Slider label="Window width" min={680} max={maxWidth} step={1} size="small" value={windowWidth} onChange={setWindowWidth} testID="split-window" /></WidthBox>
+        <Readout testID="split-readout">{`Window ${windowWidth} pt. The app keeps: ${kept.join(", ")}`}</Readout>
+      </Below>
     </Stack>
   );
 };
@@ -269,13 +293,13 @@ const FilesSample: FC<FilesSampleProps> = props => {
   const [selected, setSelected] = useState("Garden plan.pdf");
   const item = ITEMS.find((i) => i.name === selected);
   return (
-    <Sample title="Documents" subtitle={`${ITEMS.length} items`} width={width} panes={[
-      { id: "favorites", label: "Sidebar", width: 200, minWidth: 160, content: <Sidebar label="Places" sections={PLACES} defaultSelected="documents" /> },
-      { id: "files", label: "Files", width: 420, minWidth: 260, isPanel: true, content: (
+    <Sample title="Documents" subtitle={`${ITEMS.length} items`} width={width} maxWidth={980} panes={[
+      { id: "favorites", label: "Sidebar", width: 200, minWidth: 160, isSidebar: true, isCollapsible: true, content: <Sidebar label="Places" sections={PLACES} defaultSelected="documents" /> },
+      { id: "files", label: "Files", minWidth: 260, content: (
         <Table label="Documents" rows={ITEMS} rowKey={(i) => i.name} columns={COLUMNS} rowHeight={26} selected={[selected]} shouldBounce shouldAutoFocus
           onSelectionChange={(keys) => setSelected(keys[0] ?? "")} />
       ) },
-      { id: "preview", label: "Preview", minWidth: 200, isPanel: true, content: (
+      { id: "preview", label: "Preview", width: 360, minWidth: 200, isCollapsible: true, content: (
         <Preview>
           {item ? <Icon icon={item.icon} size={64} /> : undefined}
           <PreviewName>{item?.name ?? "No selection"}</PreviewName>
@@ -287,18 +311,18 @@ const FilesSample: FC<FilesSampleProps> = props => {
 };
 
 const MessagesSample: FC = () => (
-  <Sample title="Maya Okafor" width={1060} panes={[
-    { id: "conversations", label: "Sidebar", width: 260, minWidth: 200, content: <List label="Conversations" items={CONVERSATIONS} defaultSelected={["maya"]} isInSidebar /> },
-    { id: "conversation", label: "Conversation", width: 440, minWidth: 300, isPanel: true, content: <Talk messages={TALK} /> },
-    { id: "thread", label: "Thread", minWidth: 260, isPanel: true, content: <><Page><Heading>Thread</Heading></Page><Talk messages={REPLIES} /></> },
+  <Sample title="Maya Okafor" width={1060} maxWidth={1060} panes={[
+    { id: "conversations", label: "Sidebar", width: 260, minWidth: 200, isSidebar: true, isCollapsible: true, content: <List label="Conversations" items={CONVERSATIONS} defaultSelected={["maya"]} isInSidebar /> },
+    { id: "conversation", label: "Conversation", minWidth: 300, content: <Talk messages={TALK} /> },
+    { id: "thread", label: "Thread", share: 0.45, minWidth: 260, content: <><Page><Heading>Thread</Heading></Page><Talk messages={REPLIES} /></> },
   ]} />
 );
 
 const MailSample: FC = () => (
-  <Sample title="Inbox" subtitle="4 messages" width={1060} panes={[
-    { id: "mailboxes", label: "Sidebar", width: 200, minWidth: 160, content: <Sidebar label="Mailboxes" sections={MAILBOXES} defaultSelected="inbox" /> },
-    { id: "list", label: "List", width: 320, minWidth: 220, isPanel: true, content: <List label="Messages" items={CONVERSATIONS} defaultSelected={["maya"]} /> },
-    { id: "message", label: "Message", minWidth: 300, isPanel: true, content: (
+  <Sample title="Inbox" subtitle="4 messages" width={1060} maxWidth={1060} panes={[
+    { id: "mailboxes", label: "Sidebar", width: 200, minWidth: 160, isSidebar: true, isCollapsible: true, content: <Sidebar label="Mailboxes" sections={MAILBOXES} defaultSelected="inbox" /> },
+    { id: "list", label: "List", width: 320, minWidth: 220, content: <List label="Messages" items={CONVERSATIONS} defaultSelected={["maya"]} /> },
+    { id: "message", label: "Message", minWidth: 300, content: (
       <Page>
         <Heading>The plan for the garden</Heading>
         {LETTER.map((line) => <Paragraph key={line}>{line}</Paragraph>)}
@@ -317,4 +341,4 @@ const keywords = ["divider", "resizable panels", "splitter"];
 export const FilesPanels = entry("Panels: Files with a preview", () => <FilesSample width={980} />, { group, keywords, padding: 24, size: [1040, 660], background: "sunken" });
 export const MessagesPanels = entry("Panels: Messages with a thread", () => <MessagesSample />, { group, keywords, padding: 24, size: [1120, 660], background: "sunken" });
 export const MailPanels = entry("Panels: Mail", () => <MailSample />, { group, keywords, padding: 24, size: [1120, 660], background: "sunken" });
-export const NarrowPanels = entry("Panels: a narrow window", () => <FilesSample width={680} />, { group, keywords, padding: 24, size: [740, 660], background: "sunken" });
+export const NarrowPanels = entry("Panels: a narrow window", () => <FilesSample width={680} />, { group, keywords, padding: 24, size: [1040, 660], background: "sunken" });
