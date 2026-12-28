@@ -775,7 +775,7 @@ def greeter(hc, renderer, target, rt, say):
         who = signs_in(a, l)
         say(nobody is None and ok and who == mei, f"who was picked is not in the list: nobody is chosen, and no key counts, until they are: {nobody}, {who}")
         a.people = others
-        ok = l.shows(None) and l.says([("drawn", 2)], l.word("get_ready", 2, picked=True, user=ann)) and l.shows((0, None))
+        ok = l.shows((0, None)) and l.says([("drawn", 2)], l.word("get_ready", 2, picked=True, user=ann)) and l.shows((0, None))
         ok = ok and l.says([("drawn", 3)], l.word("get_ready", 3, picked=True, user=mei)) and l.shows(None)
         ok = ok and l.says([("drawn", 4)], l.word("get_ready", 4, picked=True)) and l.shows((0, None))
         a.people = everyone
