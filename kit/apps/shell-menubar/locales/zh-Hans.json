@@ -775,7 +775,7 @@
     "K6b1KSgf": {
       "source": "Not responding. It closes without saving.",
       "where": [
-        "src/unfinishedApp.tsx:57"
+        "src/unfinishedApp.tsx:56"
       ],
       "state": "draft",
       "translation": "无响应。将不保存并关闭。"
