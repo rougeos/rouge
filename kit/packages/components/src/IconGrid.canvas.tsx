@@ -208,7 +208,6 @@ const Trial: FC = () => {
   const [count, setCount] = useState<(typeof COUNTS)[number]["value"]>("few");
   const [selection, setSelection] = useState<readonly string[]>([]);
   const [opened, setOpened] = useState<string | undefined>(undefined);
-  const [inView, setInView] = useState(0);
 
   return (
     <Screen>
@@ -224,9 +223,8 @@ const Trial: FC = () => {
         testID="ig"
         onSelectionChange={setSelection}
         onOpen={(keys) => setOpened(keys[0])}
-        onItemsInView={(keys) => setInView(keys.length)}
       />
-      <Foot role="none"><Caption testID="ig-foot">{`${selection.length} selected, ${inView} in view or beside it, last opened: ${opened ?? "none"}`}</Caption></Foot>
+      <Foot role="none"><Caption testID="ig-foot">{`${selection.length} selected, last opened: ${opened ?? "none"}`}</Caption></Foot>
     </Screen>
   );
 };
@@ -235,10 +233,7 @@ const Trial: FC = () => {
 // Entries.
 //
 
-// A grid is empty for one frame, until it knows its width and lays out its lines (T2395: the core
-// is to lay them out). So each entry's grids are declared as moving, and the rest is still judged.
-
-export const Grid = entry("Icon grid", () => <Trial />, { group: "Components/Icon Grid", size: [900, 640], padding: 0, moving: ["ig", "ig-foot"] });
+export const Grid = entry("Icon grid", () => <Trial />, { group: "Components/Icon Grid", size: [900, 640], padding: 0 });
 
 export const Selected = entry("Icon grid: a selected item", () => (
   <Preview>
@@ -253,7 +248,7 @@ export const Selected = entry("Icon grid: a selected item", () => (
       ))}
     </Cases>
   </Preview>
-), { group: "Components/Icon Grid", size: "content", moving: ["igl-focused", "igl-unfocused"] });
+), { group: "Components/Icon Grid", size: "content" });
 
 export const Sizes = entry("Icon grid: sizes", () => (
   <Cases role="none">
@@ -266,7 +261,7 @@ export const Sizes = entry("Icon grid: sizes", () => (
       </Labeled>
     ))}
   </Cases>
-), { group: "Components/Icon Grid", size: "content", moving: ["igs-48", "igs-64", "igs-96"] });
+), { group: "Components/Icon Grid", size: "content" });
 
 export const Widths = entry("Icon grid: widths and long names", () => (
   <Cases role="none">
@@ -279,4 +274,4 @@ export const Widths = entry("Icon grid: widths and long names", () => (
       </Labeled>
     ))}
   </Cases>
-), { group: "Components/Icon Grid", size: "content", moving: ["igw-250", "igw-400", "igw-510"] });
+), { group: "Components/Icon Grid", size: "content" });

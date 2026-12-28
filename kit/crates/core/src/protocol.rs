@@ -707,9 +707,16 @@ pub enum Event {
     #[serde(rename = "zoom")]
     Zoom { id: NodeId, scale: f32, x: f32, y: f32, phase: &'static str, wheel: bool },
     /// The rows a virtual list shows, from `first` up to `last` (exclusive). Sent when they
-    /// change; `first <= last <= count`, empty only for an empty list (T471).
+    /// change; `first <= last <= count`, empty only for an empty list (T471). A list whose items lie
+    /// side by side tells its items in view, and `columns`, how many stand in a line.
     #[serde(rename = "range")]
-    Range { id: NodeId, first: usize, last: usize },
+    Range {
+        id: NodeId,
+        first: usize,
+        last: usize,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        columns: Option<usize>,
+    },
     /// A frame being drawn needs rows of a virtual list that the core does not have, and waits
     /// for them (D70: no frame shows an empty slot that should have content). The interface
     /// renders rows `first` up to `last` (exclusive) at once, ahead of other work, and marks the

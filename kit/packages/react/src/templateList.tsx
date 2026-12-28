@@ -30,6 +30,14 @@ export interface TemplateListProps<T extends object> {
    *  a heading between the rows is not. Without it every row is. */
   readonly countedField?: keyof T & string;
   readonly rowHeight: number;
+  /** The records stand side by side, each this wide, in points: as many to a line as fit between the
+   *  list's paddings, the room left over shared evenly between them. `rowHeight` is then a line's,
+   *  with the space to the next. The lines are right in the first frame and in each frame of a
+   *  resize. */
+  readonly itemWidth?: number;
+  /** With `itemWidth`: the record, by its key, that keeps its height in the view when a line comes to
+   *  hold another number of them. While it is out of view, and without it, the first one shown does. */
+  readonly keptKey?: string;
   /** The row, written once; `r` stands for any record. */
   readonly row: (r: Fields<T>) => ReactNode;
   readonly className?: string;
@@ -51,8 +59,10 @@ export interface TemplateListProps<T extends object> {
    *  included. Worked out from `rowHeight` alone, so it is off by what a padding above the rows
    *  or rows of other heights move. Called when the indexes change (opening, scrolling, a change
    *  of the list's height), at most once a frame, never twice in a row with the same ones; not
-   *  when only the items under them change. */
-  readonly onVisibleRange?: (first: number, last: number) => void;
+   *  when only the items under them change. `columns` is how many records stand in a line (1 without
+   *  `itemWidth`), also told when only that changes: for what a key does next. What the list draws must
+   *  not depend on it, since it would follow a frame late. */
+  readonly onVisibleRange?: (first: number, last: number, columns: number) => void;
   /** One record's row drawn by React in the place of the template's, for what a template cannot
    *  express: a text field, state of its own. The record is named by its key; its row moves with it
    *  when the items are sorted, keeps its state, and is not drawn while no item has the key. Every
@@ -65,7 +75,7 @@ export interface TemplateListProps<T extends object> {
 //
 
 function TemplateListBody<T extends object>(props: TemplateListProps<T>) {
-  const { items, keyField, countedField, rowHeight, row, className, style, testID, hasScrollBar, listRef, initialScroll, shouldFollowEnd, onVisibleRange, reactRow } = props;
+  const { items, keyField, countedField, rowHeight, itemWidth, keptKey, row, className, style, testID, hasScrollBar, listRef, initialScroll, shouldFollowEnd, onVisibleRange, reactRow } = props;
   // Made once, at the first render; an error names what the template cannot express.
   const cap = useRef<Captured | null>(null);
   cap.current ??= capture(row as (r: unknown) => ReactNode, toWire);
@@ -87,7 +97,7 @@ function TemplateListBody<T extends object>(props: TemplateListProps<T>) {
   const reactKey = reactRow?.key;
   const reactIndex = useMemo(() => (reactKey === undefined ? -1 : items.findIndex((it) => String((it as any)[keyField]) === reactKey)), [items, keyField, reactKey]);
   return (
-    <tlist ref={listRef} template={cap.current.root} keyField={keyField} countedField={countedField} items={items} estimate={rowHeight}
+    <tlist ref={listRef} template={cap.current.root} keyField={keyField} countedField={countedField} items={items} estimate={rowHeight} itemWidth={itemWidth} keptKey={keptKey}
       onRowAction={onRowAction} testID={testID} className={className} style={style} scrollBar={hasScrollBar} initialScroll={initialScroll} followEnd={shouldFollowEnd} onRange={onVisibleRange}>
       {reactRow && reactIndex >= 0 ? <view key={reactKey} index={reactIndex} style={{ h: rowHeight, w: "full" }}>{reactRow.content}</view> : undefined}
     </tlist>

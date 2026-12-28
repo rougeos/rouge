@@ -506,6 +506,8 @@ export interface TListProps extends BaseProps {
   countedField?: string;
   items: readonly unknown[];
   estimate: number;
+  itemWidth?: number;
+  keptKey?: string;
   /** Where it shows from when it is built, before its first frame is drawn: its start, its end,
    *  or a row by key (centred). */
   initialScroll?: ScrollPlace;
@@ -514,7 +516,7 @@ export interface TListProps extends BaseProps {
   followEnd?: boolean;
   /** `false`: no scroll bar. */
   scrollBar?: boolean;
-  onRange?: (first: number, last: number) => void;
+  onRange?: (first: number, last: number, columns: number) => void;
   onRowAction?: (key: string, action: number, mods: { shift: boolean; cmd: boolean; alt: boolean; count: number; isActivating: boolean }, at?: { x: number; y: number }) => void;
 }
 
