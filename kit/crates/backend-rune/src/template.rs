@@ -155,9 +155,13 @@ pub fn list(h: &Host, id: NodeId, ver: u64, key: &str, inh: &Inherited, env: Env
         SCRATCH.with(|s| s.borrow_mut().entry(id).or_default().host.tree_mut().rows_of = tree.mac_list_around(id));
     }
     let count = data.records.len();
-    let est = tree.nodes.get(&id).and_then(|n| n.props.estimate).unwrap_or(kit_core::theme::VLIST_DEFAULT_ESTIMATE);
+    let est = row_height(&tree, id);
     let inh = inh.clone();
     let list_key = key.to_string();
+    // A list whose rows are put in order by dragging (reorder.rs), and the drag it shows.
+    let is_reorderable = data.reorder_fields.is_some();
+    let held = if is_reorderable { crate::reorder::drawn(h, id).map(|d| d.block) } else { None };
+    let drag_revision = if is_reorderable { crate::reorder::revision() } else { 0 };
     // Rows are built as they scroll into view, outside this build: they keep its groups.
     let groups = crate::group_focus::context();
     // A list that follows its end lands added rows at their full height at once (D70): the
@@ -186,11 +190,29 @@ pub fn list(h: &Host, id: NodeId, ver: u64, key: &str, inh: &Inherited, env: Env
                         crate::rows::row_root();
                         build(h, c, &inh, env, None)
                     }
-                    None => crate::group_focus::within(&groups, || row(h, id, i, &inh, env)).unwrap_or_else(|| el().h(est).w_full().motion(rune::Spring::NONE)),
+                    None => {
+                        let build_row = || crate::group_focus::within(&groups, || row(h, id, i, &inh, env)).unwrap_or_else(|| el().h(est).w_full().motion(rune::Spring::NONE));
+                        let Some(block) = held.as_deref() else { return build_row() };
+                        let part = crate::reorder::part(h, id, i, block);
+                        if matches!(part, Some(crate::reorder::Part::Under)) {
+                            return el().h(0.0).w_full().motion(rune::Spring::NONE);
+                        }
+                        // What is dragged leaves its place to the room made where it would go.
+                        if part.is_some() {
+                            return build_row().opacity(0.0);
+                        }
+                        let row = build_row();
+                        let key = h.tree().lists.get(&id).map(|d| d.key(i)).unwrap_or_default();
+                        match crate::reorder::aside(h, id, est, i, &key) {
+                            Some(aside) if crate::paint::is_motion_reduced() => row.live_offset(&aside),
+                            Some(aside) => row.live_offset(aside.smooth(crate::paint::spring(kit_core::theme::LAYOUT_SPRING))),
+                            None => row,
+                        }
+                    }
                 }
             },
         )
-        .virtual_rows_version(ver);
+        .virtual_rows_version(ver ^ (drag_revision << 40));
     // A row's place among those a reader counts. The renderer asks for it only while one reads, and the
     // rows that do not count are looked for when it first does.
     let rows = if data.counted_field.is_some() {
@@ -217,7 +239,73 @@ pub fn list(h: &Host, id: NodeId, ver: u64, key: &str, inh: &Inherited, env: Env
     // below it grows or shrinks, the window is resized) or its rows' do, in the frame laid out
     // with the change, with no glide (D70). Scrolled up, it keeps its place.
     let view = if follow { view.keep_end_in_view() } else { view };
-    view.child(rows)
+    if !is_reorderable {
+        return view.child(rows);
+    }
+    view.scroll_drag_auto_scroll(crate::reorder::edge_scroll()).child(rows.drawn_rect_into(&crate::reorder::content_rect(id)))
+}
+
+fn row_height(tree: &kit_core::tree::Tree, id: NodeId) -> f32 {
+    tree.nodes.get(&id).and_then(|n| n.props.estimate).unwrap_or(kit_core::theme::VLIST_DEFAULT_ESTIMATE)
+}
+
+/// The drag of a list's rows, put on the box around its scroll view (`e`; `is_boxed` once the scroll
+/// bar has made one). Outside the scroll view, a finger's pan stays a pan: the renderer lets a scroll
+/// view inside what claims a drag win. The dragged row's copy is drawn here too, over the list and
+/// so over its fade.
+pub(crate) fn draggable_rows(h: &Host, e: El, is_boxed: bool, id: NodeId, inh: &Inherited, env: Env) -> El {
+    let tree = h.tree();
+    if tree.lists.get(&id).is_none_or(|d| d.reorder_fields.is_none()) {
+        return e;
+    }
+    let est = row_height(&tree, id);
+    let lift = slotted(&tree, id, "reorder-lift");
+    drop(tree);
+    let around = if is_boxed {
+        e
+    } else {
+        let (_, _, outer, viewport) = e.wrap_scroll_area((file!(), line!(), column!()));
+        outer.child(viewport)
+    };
+    let takes = move |e: El, is_horizontal: bool| {
+        e.on_drag(move |h: &mut Host, d: &mut rune::Drag, tx: &mut rune::Tx| crate::reorder::input(h, id, est, d, tx))
+            .drag_threshold(crate::reorder::THRESHOLD)
+            .claims_drag_axis(is_horizontal)
+    };
+    // The renderer's claim is of one axis, and a press that first travels along the other is given up
+    // for good: a second box around the first takes those that set off sideways.
+    let (_, _, outer, inner) = takes(around, false).wrap_scroll_area((file!(), line!(), column!()));
+    let around = takes(outer.child(inner), true);
+    let Some(d) = crate::reorder::drawn(h, id) else { return around };
+    let Some(copy) = copy_of(h, id, &d.block, inh, env) else { return around };
+    let lift = lift.map(|c| build(h, c, inh, env, None));
+    around.child(col().absolute(0.0, 0.0).w_full().h(est).inert().live_offset(&d.copy).children(lift).child(col().absolute(0.0, 0.0).w_full().h(est).child(copy)))
+}
+
+/// The child of list `id` drawn as its part `name`.
+fn slotted(tree: &kit_core::tree::Tree, id: NodeId, name: &str) -> Option<NodeId> {
+    tree.nodes.get(&id)?.children.iter().copied().find(|c| tree.nodes.get(c).is_some_and(|c| c.props.slot.as_deref() == Some(name)))
+}
+
+/// The dragged row drawn once more, from nodes of its own that no action or test name leads to.
+fn copy_of(h: &Host, list: NodeId, key: &str, inh: &Inherited, env: Env) -> Option<El> {
+    let tree = h.tree();
+    let data = tree.lists.get(&list)?;
+    let t = data.template.as_ref()?;
+    let rec = (0..data.records.len()).find(|&i| data.key(i) == key).and_then(|i| data.records.get(i))?;
+    let mut sc = Scratch::default();
+    let root = instantiate(&mut sc, data, list, key, t, rec, 0, now_ms(), &mut 0)?;
+    // Its own ids, and no press reaches it (`inert`): what it registered is taken away again.
+    if let Some(a) = ACTIONS.lock().unwrap().as_mut() {
+        for id in sc.ids.values() {
+            a.remove(id);
+        }
+    }
+    for n in sc.host.tree_mut().nodes.values_mut() {
+        n.props.id = None;
+        n.key = format!("drag-{}", n.key);
+    }
+    Some(build(&sc.host, root, inh, env, None))
 }
 
 /// The key of row `i`'s element in list `list`.

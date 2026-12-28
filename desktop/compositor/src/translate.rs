@@ -126,7 +126,10 @@ fn is_id(id: &str) -> bool {
     !id.starts_with('.') && !id.is_empty() && id.bytes().all(|b| b.is_ascii_alphanumeric() || matches!(b, b'.' | b'-' | b'_'))
 }
 
-/// Flatpak's installations, the person's before the system's (as app_folders.rs has them).
+/// The installation that the image carries, for our apps that are Flatpaks (T515).
+const IMAGE_APPS: &str = "/usr/share/rouge/flatpak/core";
+
+/// Flatpak's installations, the image's, then the person's before the system's (as app_folders.rs has them).
 fn installations(variable: impl Fn(&str) -> Option<OsString>) -> Vec<PathBuf> {
     let path = |name: &str| variable(name).map(PathBuf::from).filter(|p| p.is_absolute());
     let home = path("HOME");
@@ -138,7 +141,7 @@ fn installations(variable: impl Fn(&str) -> Option<OsString>) -> Vec<PathBuf> {
         }
     };
     let system = path("FLATPAK_SYSTEM_DIR").unwrap_or_else(|| "/var/lib/flatpak".into());
-    persons.into_iter().chain([system]).collect()
+    [IMAGE_APPS.into()].into_iter().chain(persons).chain([system]).collect()
 }
 
 /// The text of a regular file that is not too large. None: there is no file.
@@ -366,6 +369,16 @@ mod tests {
         assert_eq!(mask(COMMAND | CONTROL, Shape::Control), COMMAND | CONTROL);
         assert_eq!(mask(CONTROL | SHIFT, Shape::Control), CONTROL | SHIFT);
         assert_eq!(mask(0, Shape::Control), 0);
+    }
+
+    #[test]
+    fn the_images_installation_is_read_first() {
+        let set = |name: &str| match name {
+            "FLATPAK_USER_DIR" => Some("/person".into()),
+            "FLATPAK_SYSTEM_DIR" => Some("/computer".into()),
+            _ => None,
+        };
+        assert_eq!(installations(set), ["/usr/share/rouge/flatpak/core", "/person", "/computer"].map(PathBuf::from));
     }
 
     #[test]

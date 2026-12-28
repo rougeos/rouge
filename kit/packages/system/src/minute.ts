@@ -1,5 +1,5 @@
 // One tick at each minute of the wall clock, shared by all that follow it in a program (the menu bar's
-// clock and battery, the locked screen's), so that it wakes once a minute and at no other time: one
+// clock, the locked screen's), so that it wakes once a minute and at no other time: one
 // timer for the process, set to the next minute's start and set again when it fires, none while
 // nothing listens.
 //

@@ -57,6 +57,7 @@ const UNNAMED = [
   ["shell-controls/src/levelBar.tsx", "black", "on the accent's fill, black in light and dark"],
   ["shell-notices/src/noticeTile.tsx", "white", "on the tile's own color"],
   ["settings/src/areaTile.tsx", "white", "on the tile's own color, white in light and dark"],
+  ["app-store/src/discover.tsx", "white", "on the featured app's picture, white in light and dark"],
   ["shell-painter/src/cursorPiece.tsx", "white", "the pointer's drawing"],
   ["shell-painter/src/cursorPiece.tsx", "black", "the pointer's drawing"],
   ["shell-painter/src/cursorPiece.tsx", "[#828282]", "the pointer's drawing"],
@@ -64,6 +65,7 @@ const UNNAMED = [
   ["shell-painter/src/spinnerPhase.tsx", "[#828282]", "the pointer's drawing"],
   ["shell-painter/src/spinnerPhase.tsx", "white", "the ring over a stuck window, on its dimming"],
   ["components/src/windowControl.tsx", "black/55", "the sign in a window's light, on the light's color"],
+  ["components/src/table.tsx", "accent-ink/70", "a row that is not there now, selected: the accent's ink follows the accent, and no name is paler (T772)"],
 ];
 
 /** Views that hand the accent to the icon in them: [file, template]. Their words have a color of

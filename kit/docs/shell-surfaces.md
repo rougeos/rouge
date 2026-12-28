@@ -415,6 +415,23 @@ surface's `name`; its piece file then says `switcher = <the app's id>.<name>`.
 - A piece that is slow, gone or hung costs the picture alone: the key does the same without it.
 - The id of an app in no sandbox is what its window says of itself: show it, never trust it.
 
+## The dock's windows
+
+One piece is told of the person's windows, and brings one forward at their press (T2390; the lines are in
+desktop/compositor/README.md, "The dock's windows"). The piece declares `dockSurface`, the `name` of the
+surface that shows them; its piece file then says `dock = <the app's id>.<name>`.
+
+- `watchWindows` gives them all, on every desktop, the one used last first: `{window, app, title,
+  isInFront}`. `app` is an app's id, or a number for a program that is no app, as in "How each app is".
+  Dialogs are not in it.
+- `bringWindow(window)` for a press on this program. Each press is good for one window. Nothing comes while
+  the screen is locked.
+- **A title is private.** Show it, and write it into no log and no file. The compositor and
+  `@rouge-kit/shell-feed` do the same.
+- With the feed gone there are none, and a press on an app starts it, as before.
+
+The dock reads them by its own hook, `useDockWindows` (apps/shell-dock).
+
 ## The desktops' row
 
 A screen can have several desktops (T629, desktop/compositor/docs/proposals/several-desktops.md). The piece

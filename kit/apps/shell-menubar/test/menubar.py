@@ -48,9 +48,12 @@ window, test/app/shell.tsx in the components' tests):
 - the clock follows the session's zone (TZ): the clock of a bar in a zone 5:30 east of UTC and
   of a bar in UTC, read in the same minute, say that minute in each zone, in the bar's words
   ("Thu Jan 15  4:40 PM");
-- the battery is the machine's: with a fake power-supply folder (`--power-supply`) holding a
-  battery at 57% on battery power, it reads "Battery 57%"; with one holding only the mains and a
-  mouse's own battery (scope Device), there is none;
+- the battery is the power service's (T2223), a stand-in (kit/system's fake-power) on a system bus
+  of its own: it reads "Battery 57%", and a press opens its menu with the charge, the power source and
+  the time, which follow the service while it is open: on battery, charging, full, and with no
+  estimate, where no time is said; "Battery Settings…" is there only once Settings is installed, and
+  starts it; the item goes with the service and comes back with it; there is none where the service
+  says the computer has no battery, nor where there is no service;
 - started with no display at all, it exits 69, which the compositor reads as "do not start me
   again", and says why on one line and nothing else, five times of five (the image's Node test
   reads the same, os/files/test-node; T810).
@@ -66,7 +69,7 @@ headless session:
     python3 apps/shell-menubar/test/menubar.py     # after building the bar and test/app/shell.tsx
 
 Each check prints PASS or FAIL with what it saw; the exit status is the number of failures."""
-import errno, fcntl, json, os, select, shutil, socket, subprocess, sys, tempfile, threading, time
+import errno, fcntl, json, os, select, shutil, socket, subprocess, sys, tempfile, threading, time, traceback
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 KIT = os.path.abspath(os.path.join(HERE, "..", "..", ".."))
@@ -77,6 +80,7 @@ from kitapp import CLI, NODE, App, InspectError, centre, find, ids, pointer  # n
 from checks import check, failures  # noqa: E402
 from driving import typed  # noqa: E402
 from shell import colour_at, log_tail, near, output_size, pixels, shown_surface, sway, window, window_y_once_moved  # noqa: E402
+from upower import FAKE_POWER, UPower  # noqa: E402
 
 PROGRAM = os.path.join(KIT, "apps", "shell")
 # The apps the image ships with a window (os/elements/apps/files.bst, os/elements/kit/play.bst),
@@ -128,16 +132,6 @@ def span(cols):
     return 0 if not cols else cols[-1] - cols[0] + 1
 
 
-def power_supply(root, supplies):
-    """A folder laid out as /sys/class/power_supply, one subfolder a supply, one file an attribute."""
-    for name, attributes in supplies.items():
-        os.makedirs(os.path.join(root, name))
-        for key, value in attributes.items():
-            with open(os.path.join(root, name, key), "w") as f:
-                f.write(value + "\n")
-    return root
-
-
 def image_folder(root):
     """A folder laid out as the image's /usr, as far as an app's name goes: the shipped apps'
     declarations and an entry of another app."""
@@ -148,30 +142,35 @@ def image_folder(root):
     return root
 
 
-def entry(root, app_id, name):
+def entry(root, app_id, name, more=""):
     """Installs a desktop entry in `root`, as an installer does: written beside, then put in place."""
     folder = os.path.join(root, "share", "applications")
     os.makedirs(folder, exist_ok=True)
     with open(os.path.join(folder, ".new"), "w") as f:
-        f.write(f"[Desktop Entry]\nType=Application\nName={name}\n")
+        f.write(f"[Desktop Entry]\nType=Application\nName={name}\n{more}")
     os.rename(os.path.join(folder, ".new"), os.path.join(folder, app_id + ".desktop"))
 
 
-def start_bar(feed, zone, n, power, sound, image, home=None):
-    """The program from its own folder, in `zone`, reading its battery from `power`, its sound from the
+def start_bar(feed, zone, n, system_bus, sound, image, home=None):
+    """The program from its own folder, in `zone`, with the system bus at `system_bus` (None: none, so
+    that no service of the machine's is heard), its sound from the
     stand-in server whose state is `sound` and the apps' names from `image`, handed `feed` (one end
     of a socket pair, or None) inheritable, as the compositor hands it. A second program beside the
     first needs a `home` of its own: the desktop's database is one program's alone, and another one
     stands still for five seconds at its start, waiting for it."""
     env = {"TZ": zone, "KIT_SYSTEM_HELPER": HELPER or HELPERS[-1], "KIT_SYSTEM_TOOLS": STANDIN, "FAKE_SOUND": sound,
-           "KIT_SYSTEM_IMAGE": image, "FLATPAK_SYSTEM_DIR": os.path.join(image, "flatpak")}
+           "KIT_SYSTEM_IMAGE": image, "FLATPAK_SYSTEM_DIR": os.path.join(image, "flatpak"),
+           "DBUS_SYSTEM_BUS_ADDRESS": system_bus or "unix:path=/nonexistent",
+           # Where Settings is looked for when it is asked for a page, its unit too, and no check of which
+           # process holds its name (all for the test build of the module).
+           "KIT_TEST_IMAGE_SHARE": os.path.join(image, "share"), "KIT_TEST_IMAGE_UNITS": os.path.join(image, "units"),
+           "KIT_TEST_OWNER_UNCHECKED": "1"}
     if home is not None:
         env["HOME"] = home
     if feed is not None:
         fcntl.fcntl(feed, fcntl.F_SETFD, 0)
         env["ROUGE_SHELL_FEED"] = str(feed)
-    return App(bundle=BUNDLE, painter="shipped", n=n, cwd=PROGRAM, pass_fds=(feed,) if feed is not None else (), env=env,
-               args=("--power-supply", power))
+    return App(bundle=BUNDLE, painter="shipped", n=n, cwd=PROGRAM, pass_fds=(feed,) if feed is not None else (), env=env)
 
 
 def send(ours, *messages):
@@ -351,15 +350,11 @@ def no_display_check():
 def main():
     no_display_check()
     w = window()
-    power = tempfile.mkdtemp(prefix="menubar-power-")
-    on_battery = power_supply(os.path.join(power, "on-battery"), {
-        "AC": {"type": "Mains", "online": "0"},
-        "BAT0": {"type": "Battery", "scope": "System", "present": "1", "capacity": "57", "status": "Discharging"},
-    })
-    no_battery = power_supply(os.path.join(power, "no-battery"), {
-        "AC": {"type": "Mains", "online": "1"},
-        "hid-mouse-battery": {"type": "Battery", "scope": "Device", "present": "1", "capacity": "30", "status": "Discharging"},
-    })
+    if FAKE_POWER is None:
+        check("menubar.battery", False, {"error": "no stand-in power service: kit/system's release build has it"})
+        return
+    upower = UPower()
+    upower.start()
     sound, utc_sound = sound_state(), sound_state()
     image = image_folder(tempfile.mkdtemp(prefix="menubar-image-"))
     utc_home = tempfile.mkdtemp(prefix="menubar-home-")
@@ -368,7 +363,7 @@ def main():
     # There from the bar's start: a bar that followed the service would be seen to.
     lights = FakePower()
     lights.start()
-    bar = start_bar(theirs.fileno(), ZONE, 11, on_battery, sound, image)
+    bar = start_bar(theirs.fileno(), ZONE, 11, upower.address, sound, image)
     theirs.close()
     utc = None
     try:
@@ -503,9 +498,6 @@ def main():
         check("menubar.system-menu-locks", said == ['{"lock":"now"}'], {"said": said})
         send(ours, {"focus": None})
 
-        battery = label(bar, "menu-bar-battery")
-        check("menubar.battery", battery == "Battery 57%", {"battery": battery})
-
         # Only the bar takes the pointer: the window's button is under the surface's clear part.
         n = lambda text: int((text or "pressed -1").split()[-1])
         x0, y0 = centre(w, "sh-press")
@@ -592,7 +584,7 @@ def main():
         # A second bar in UTC, which the compositor puts under the first; both clocks read in the
         # same minute, away from a minute's turn. The words are compared space for space as words:
         # how the tree gives the two spaces before the time is not what is checked.
-        utc = start_bar(None, "UTC", 12, no_battery, utc_sound, image, home=utc_home)
+        utc = start_bar(None, "UTC", 12, None, utc_sound, image, home=utc_home)
         utc.wait_sockets(30)
         shown_surface(utc)
         time.sleep(1.0)
@@ -605,11 +597,9 @@ def main():
         check("menubar.clock-follows-the-zone", all(words(said[k]) == words(want[k]) for k in want),
               {"said": said, "want": want})
 
-        no_battery_label = label(utc, "menu-bar-battery")
-        check("menubar.no-battery", no_battery_label is None and find(utc.tree(), "menu-bar-clock") is not None,
-              {"battery": no_battery_label})
+        battery_checks(bar, utc, upower, image)
     except Exception as e:
-        check("menubar.run", False, {"error": str(e)[:800]})
+        check("menubar.run", False, {"error": str(e)[:800], "at": traceback.format_exc()[-1500:]})
     finally:
         sway("[pid=%d]" % w.p.pid, "floating", "enable")
         bar.stop()
@@ -617,10 +607,10 @@ def main():
             utc.stop()
         ours.close()
         lights.stop()
+        upower.close()
         if failures:
             log_tail(bar)
         w.stop()
-        shutil.rmtree(power, ignore_errors=True)
         shutil.rmtree(sound, ignore_errors=True)
         shutil.rmtree(utc_sound, ignore_errors=True)
         shutil.rmtree(image, ignore_errors=True)
@@ -728,6 +718,93 @@ def volume_checks(bar, ours, sound, lights):
           gone_told and back_told and without is None and back is None and len(writes(sound)) == before,
           {"told": [gone_told, back_told], "key_without_service": without, "service_back": back,
            "writes": writes(sound)[before:]})
+
+
+def battery_checks(bar, utc, upower, image):
+    """The battery's item and menu over the stand-in power service."""
+    # A menu's trigger has the menu's id.
+    item = "menu-bar-battery"
+
+    def rows():
+        tree = bar.tree()
+        found = {row: find(tree, "menu-bar-battery-menu-" + row) for row in ("charge", "source", "time", "settings")}
+        return {row: (node.get("label"), node.get("description")) for row, node in found.items() if node is not None}
+
+    def rows_once(want, timeout=5):
+        end = time.time() + timeout
+        got = rows()
+        while time.time() < end and got != want:
+            time.sleep(0.1)
+            got = rows()
+        return got
+
+    def menu(charge, source, status=None, **more):
+        said = {"charge": ("Battery", charge), "source": (source, None), **more}
+        if status is not None:
+            said["time"] = (status, None)
+        return said
+
+    on_battery, adapter = "Power Source: Battery", "Power Source: Power Adapter"
+    said = label_once(bar, item, "Battery 57%")
+    check("menubar.battery", said == "Battery 57%", {"item": said})
+
+    def case(name, change, label_want, want):
+        if change:
+            upower.tell(**change)
+        got = rows_once(want)
+        said = label_once(bar, item, label_want)
+        check("menubar." + name, got == want and said == label_want, {"item": said, "rows": got})
+
+    # The bar is a layer at the screen's corner, with no window that the session knows of.
+    x, y, w, h = find(bar.tree(), item)["bounds"]
+    pointer("move", int(x + w / 2), int(y + h / 2))
+    time.sleep(0.2)
+    pointer("click")
+    case("battery-menu", None, "Battery 57%", menu("57%", on_battery, "About 1 h 30 min Left"))
+    case("battery-charging", {"State": 1, "Percentage": 58, "TimeToEmpty": 0, "TimeToFull": 7200},
+         "Battery 58%, charging", menu("58%", adapter, "2 h Until Full"))
+    case("battery-full", {"State": 4, "Percentage": 100, "TimeToFull": 0},
+         "Battery 100%, on power", menu("100%", adapter, "Fully Charged"))
+    case("battery-no-estimate", {"State": 2, "Percentage": 57}, "Battery 57%", menu("57%", on_battery))
+
+    # Settings, installed while the menu is open: the row comes. A press asks it for its battery's page, on
+    # the bus, as its entry says it is reached. A stand-in holds its name and answers; the call is heard.
+    calls = os.path.join(image, "settings-calls")
+    with open(calls, "w") as heard:
+        monitor = subprocess.Popen(["dbus-monitor", "--session", "interface='org.freedesktop.Application'"], stdout=heard)
+    standin = subprocess.Popen(["dbus-test-tool", "echo", "--session", "--name=com.rougeos.Settings"])
+    os.makedirs(os.path.join(image, "units"))
+    open(os.path.join(image, "units", "app-com.rougeos.Settings.service"), "w").close()
+    entry(image, "com.rougeos.Settings", "Settings", "Exec=true\nDBusActivatable=true\nMimeType=x-scheme-handler/rouge-settings;\n")
+    want = menu("57%", on_battery, settings=("Battery Settings…", None))
+    try:  # either of the two left running would hold the whole run open
+        got = rows_once(want)
+        if "settings" in got:
+            bar.inspect.act(find(bar.tree(), "menu-bar-battery-menu-settings")["id"], surface="menu-bar")
+        end = time.time() + 10
+        while "rouge-settings:battery" not in open(calls).read() and time.time() < end:
+            time.sleep(0.1)
+    finally:
+        for process in (monitor, standin):
+            process.kill()
+            process.wait()
+    asked = open(calls).read()
+    closed = rows_once({})
+    check("menubar.battery-settings", got == want and "rouge-settings:battery" in asked and closed == {},
+          {"rows": got, "asked": asked[-600:], "after": closed})
+
+    upower.stop()
+    gone = label_once(bar, item, None)
+    upower.start()
+    back = label_once(bar, item, "Battery 57%")
+    check("menubar.battery-service-goes-and-comes-back", gone is None and back == "Battery 57%",
+          {"without it": gone, "with it again": back})
+
+    upower.tell(IsPresent=False)
+    gone = label_once(bar, item, None)
+    # And the second bar, which has no power service at all.
+    check("menubar.no-battery", gone is None and label(utc, item) is None and find(utc.tree(), "menu-bar-clock") is not None,
+          {"none, the service says": gone, "no service": label(utc, item)})
 
 
 def light_checks(bar, ours, sound, power):

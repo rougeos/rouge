@@ -25,7 +25,7 @@ import { TopBar } from "./topBar.tsx";
 import { useDoNotDisturb, useHasNewNotices } from "@rouge-kit/shell-notices";
 import { useAppName } from "./useAppName.ts";
 import { useBarCenter } from "./useBarCenter.ts";
-import { useBattery, type BatteryCharge } from "@rouge-kit/system/battery";
+import { useBattery, type KnownBattery } from "@rouge-kit/shell-db/battery";
 import { useCenterRules } from "./useCenterRules.ts";
 import { useClock } from "./useClock.ts";
 import { useDesktops } from "./useDesktops.ts";
@@ -33,6 +33,8 @@ import { useFocusedApp, type FocusedApp } from "./useFocusedApp.ts";
 import { useWifi } from "@rouge-kit/shell-controls/useWifi";
 import { bluetoothFixture, fixtureHeadphones } from "@rouge-kit/shell-controls/bluetoothFixture";
 import { useBluetooth } from "@rouge-kit/shell-controls/useBluetooth";
+import { soundFixture } from "@rouge-kit/shell-controls/soundFixture";
+import { useSound } from "@rouge-kit/shell-controls/useSound";
 import { useNowPlaying, type NowPlayingController } from "./useNowPlaying.ts";
 import { useNowPlayingLevels } from "./useNowPlayingLevels.ts";
 import { NowPlayingArtwork } from "./nowPlayingArtwork.tsx";
@@ -62,7 +64,7 @@ type Playing = "none" | "playing" | "paused" | "noArtist" | "long" | "stream" | 
 interface State {
   readonly label: string;
   readonly app: FocusedApp | undefined;
-  readonly battery: BatteryCharge | undefined;
+  readonly battery: KnownBattery | undefined;
 }
 
 //
@@ -102,25 +104,27 @@ const TASKS: FocusedApp = { appId: "com.rougeos.Tasks", title: "Tasks" };
 /** The one app installed here; any other id shows as itself. */
 const INSTALLED = new Map([[TASKS.appId, "Tasks"]]);
 
+const charge = (percentage: number, state: KnownBattery["state"]): KnownBattery => ({ percentage, state, timeToEmpty: undefined, timeToFull: undefined });
+
 // Each case's focused app and battery. Made up: no real window or machine.
 const CASES: Readonly<Record<Case, State>> = {
-  tasks: { label: "Tasks focused", app: TASKS, battery: { level: 82, state: "discharging" } },
-  none: { label: "No focused app", app: undefined, battery: { level: 82, state: "discharging" } },
+  tasks: { label: "Tasks focused", app: TASKS, battery: charge(82, "discharging") },
+  none: { label: "No focused app", app: undefined, battery: charge(82, "discharging") },
   long: {
     label: "A long app name",
     app: { appId: "org.example.ReallyQuiteLongApplicationNameThatKeepsGoingOnAndOnForTheSakeOfIt", title: "Untitled" },
-    battery: { level: 64, state: "discharging" },
+    battery: charge(64, "discharging"),
   },
   marks: {
     label: "An app id of stacked marks",
     // A window may set any app id: one letter under a pile of combining marks above and below,
     // which the name's box must clip (T431's review).
     app: { appId: "Z" + "\u0300\u0301\u0302\u0303\u0304\u0306\u0307\u0308\u030a\u030b\u0316\u0317\u0318\u0319\u031c\u031d\u031e\u031f".repeat(6), title: "" },
-    battery: { level: 64, state: "discharging" },
+    battery: charge(64, "discharging"),
   },
-  charging: { label: "Charging", app: TASKS, battery: { level: 46, state: "charging" } },
-  full: { label: "Full, on power", app: TASKS, battery: { level: 100, state: "full" } },
-  low: { label: "Low battery", app: TASKS, battery: { level: 8, state: "discharging" } },
+  charging: { label: "Charging", app: TASKS, battery: charge(46, "charging") },
+  full: { label: "Full, on power", app: TASKS, battery: charge(100, "full") },
+  low: { label: "Low battery", app: TASKS, battery: charge(8, "discharging") },
   noBattery: { label: "No battery", app: TASKS, battery: undefined },
 };
 
@@ -213,6 +217,7 @@ const fakesOf = (state: State, center: Center, player: NowPlayingController, des
     failure: undefined, question: undefined, setOn: () => undefined, join: () => undefined,
   })),
   fake(useBluetooth, () => bluetoothFixture([fixtureHeadphones])),
+  fake(useSound, () => soundFixture()),
   fake(useDoNotDisturb, () => ({ isOn: false, set: () => undefined })),
   fake(useHasNewNotices, () => false),
   fake(useBarCenter, () =>
@@ -636,7 +641,7 @@ export const BatteryLevels = entry("Menu bar: battery levels", () => (
     <Levels>
       {LEVELS.flatMap((level) => [false, true].map((isCharging) => (
         <Cell key={`${level}-${isCharging}`}>
-          <Fakes fakes={[fake(useBattery, () => ({ battery: { level, state: isCharging ? "charging" : "discharging" } }))]}>
+          <Fakes fakes={[fake(useBattery, () => ({ battery: charge(level, isCharging ? "charging" : "discharging") }))]}>
             <BatteryStatus />
           </Fakes>
           <CellLabel>{`${level}%${isCharging ? " +" : ""}`}</CellLabel>

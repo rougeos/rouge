@@ -169,9 +169,16 @@ some machines 0) for the cycles, and with 0 for the health. A null is never sent
 
 ### `sound`
 
-One source, `sound.output`: the default output's `name`, `volume` (on the cubic scale volume
-controls show, as the session manager's tool does: 1 is full, above 1 amplified) and `isMuted`,
-with `isPresent` false when the server has no default output. The sound server (PipeWire) has no
+`sound.output`: the default output's `name`, `volume` (on the cubic scale volume controls show, as
+the session manager's tool does: 1 is full, above 1 amplified) and `isMuted`, with `isPresent`
+false when the server has no default output.
+
+`sound.devices`, served only while watched: `outputs` and `inputs`, each a list of `id` (the
+server's number for the node), `name` (no control character, nothing that turns the text's
+direction, 200 characters at most) and `isDefault`. A write names one, `{"output":N}` or
+`{"input":N}`: the number must be one of that list's, and it is given to `wpctl set-default`. The
+session manager saves the choice in its state folder (`XDG_STATE_HOME/wireplumber`) and follows it
+again after a restart, and when a device that had gone comes back. The sound server (PipeWire) has no
 bus interface, so the helper starts its own tools, by their path (`/usr/bin`), with an argument
 vector and never through a shell, and links no library of theirs:
 
@@ -291,6 +298,9 @@ nothing has to be put together from what a player said and what it answered.
   - An answer or a signal of more than 8 MB is not opened, and its memory goes back to the system. A player that answers so is as if it were not
     there, and is not read again until it goes. The bound is far above the largest picture taken inside
     a message (1 MB), so that a player that sends a larger one loses its picture and not its place.
+  - Of an answer or a signal, only the properties asked for are read, each by the types the interface
+    has for one (`kit-artwork`'s `says.rs`), and the first 256 texts of a list. One of another type is as
+    if it were not said, and the rest is read.
   - A read is of a player by its number: one that leaves and comes back on its connection is another
     player, and the answer of a read begun before is not taken for it.
   - What waits is bounded: a mark a connection, the 64 messages zbus holds for the helper, 64 reads
