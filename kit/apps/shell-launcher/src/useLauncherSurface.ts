@@ -8,9 +8,11 @@
 //
 // One thread draws all of the program's surfaces, and a first picture can take most of a second
 // where the graphics driver has nothing kept (T1046). So the panel, which nobody sees yet, is made
-// once the program's first frame is on the screen: the bar's.
+// once the display server has the program's first pictures, the bar's among them. Not once they are on
+// the screen: one that the compositor keeps off it never is, and the panel would be made only at its
+// key (T2487).
 import { useCallback, useEffect, useState } from "react";
-import { controller, notifyOnNextCommit } from "@rouge-kit/react";
+import { controller, surfacesHanded } from "@rouge-kit/react";
 import { watchLauncher, type LauncherEvent } from "@rouge-kit/shell-feed";
 
 //
@@ -26,12 +28,6 @@ export interface LauncherSurfaceController {
 }
 
 //
-// The program's first frame.
-//
-
-const firstFrame = notifyOnNextCommit();
-
-//
 // Controller.
 //
 
@@ -41,7 +37,13 @@ export const useLauncherSurface = controller(function useLauncherSurface(): Laun
 
   useEffect(() => {
     let isMounted = true;
-    const keep = () => void firstFrame.then(() => isMounted && setIsKept(true));
+    let isAsked = false;
+    const keep = () => {
+      if (!isAsked) {
+        isAsked = true;
+        void surfacesHanded().then(() => isMounted && setIsKept(true));
+      }
+    };
     const see = (event: LauncherEvent) => {
       // "wanted": the key found no panel ready, so this may not wait for a "closed" that came before,
       // nor for a bar that does not come.
