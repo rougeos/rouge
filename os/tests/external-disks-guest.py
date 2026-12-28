@@ -1028,6 +1028,31 @@ def plain():
     eject("plain-eject", ANN, d, a)
 
 
+# On the stick that another computer has written (os/tests/fixtures/ntfs-names), and here.
+THEIRS, OURS = "Grüße Zürich 你好 😀.txt", "Übung 写字 😀"
+
+
+def ntfs():
+    """An NTFS stick from another computer: Ann reads what is on it and saves something."""
+    d, a = plugged("NTF01")
+    p = open_it("ntfs-open", ANN, a)
+    say("ntfs-theirs", "ann: a file with a name from there", person(ANN, "sh", f"cat {shlex.quote(f'{p}/{THEIRS}')}")[1])
+    say("ntfs-ours", "ann: saves a file, and one in a new folder", person(
+        ANN, "sh", f"cd {p} && echo of ann > '{OURS}.txt' && mkdir '{OURS}' && echo of ann > '{OURS}/in.txt' && echo saved")[1])
+    eject("ntfs-eject", ANN, d, a)
+
+
+def ntfs_next():
+    """The same stick, and Bob is there now."""
+    front(BOB)
+    d, a = plugged("NTF01", user=BOB)
+    p = open_it("ntfs-next-open", BOB, a)
+    say("ntfs-next-changes", "bob: changes ann's file and adds one to ann's folder", person(
+        BOB, "sh", f"cd {p} && echo of bob >> '{OURS}.txt' && echo of bob > '{OURS}/new.txt' && cat '{OURS}.txt' '{OURS}/new.txt'")[1])
+    eject("ntfs-next-eject", BOB, d, a)
+    front(ANN)
+
+
 def case():
     """The same as a hard disk in a USB case. Without our rule, udev asks such a disk
     for its name at each event, also during an eject, and this one does not know that."""

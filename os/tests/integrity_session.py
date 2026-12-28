@@ -2,6 +2,7 @@
 integrity.py, which lists its files."""
 import contextlib
 import json
+import lzma
 import os
 import re
 import shutil
@@ -2035,6 +2036,8 @@ def t_external_disks():
             "holds.json names the volume and the app, the person's alone to read, and names nothing once it has ended. "
             "A card in the computer's own reader is opened also when it is put in after the service's start, and at no moment does the file say "
             "that it cannot be read, unless that stays so. "
+            "On an NTFS stick, a name with accents, Chinese letters and a picture is the same here and on another computer, and what one "
+            "person has saved the next one can change. "
             "Each of the base's text files is tried with and without it")
     guest = os.path.join(os.path.dirname(os.path.abspath(__file__)), "external-disks-guest.py")
     slow = 10_000_000
@@ -2043,15 +2046,19 @@ def t_external_disks():
     for name, table in {"two": f"label: gpt\nsize=512MiB, type={data}\ntype={data}\n",
                         "a": "label: dos\ntype=c\n", "b": "label: dos\ntype=c\n",
                         "odd": "label: dos\nsize=64MiB, type=7\ntype=83\n", "bad": "label: dos\ntype=7\n",
-                        "in": f"label: gpt\ntype={data}\n", "card": "label: dos\ntype=c\n", "plain": ""}.items():
+                        "in": f"label: gpt\ntype={data}\n", "card": "label: dos\ntype=c\n", "plain": "",
+                        "ntfs": "label: dos\nstart=2048, type=7\n"}.items():
         img[name] = os.path.join(A.work, f"g29-{name}.img")
         with open(img[name], "wb") as f:
             f.truncate((3 << 30) if name == "two" else (128 << 20))
         if table:
             sh("sfdisk", "-q", img[name], input=table)
+    with open(img["ntfs"], "r+b") as f:
+        f.seek(2048 * 512)
+        f.write(lzma.open(os.path.join(os.path.dirname(guest), "fixtures/ntfs-names/volume.img.xz")).read())
     img["disc"] = os.path.join(A.work, "g29-disc.img")
     disc_image(img["disc"], "FILM", "who.txt", "DSC01-1\n")
-    serial = {"two": "TWO01", "a": "AAA01", "b": "BBB01", "odd": "ODD01", "bad": "BAD01", "plain": "PLN01", "disc": "DSC01"}
+    serial = {"two": "TWO01", "a": "AAA01", "b": "BBB01", "odd": "ODD01", "bad": "BAD01", "plain": "PLN01", "disc": "DSC01", "ntfs": "NTF01"}
     said, order, t0 = {}, [], time.time()
     v = vm(overlay("G29"), "G29", usb=True, extra_args=[
         "-drive", f"file={img['in']},if=none,format=raw,id=inside", "-device", "virtio-blk-pci,drive=inside,serial=IN01",
@@ -2156,6 +2163,17 @@ def t_external_disks():
             plug(name, **kw)
             g(case)
             v.unplug(name)
+        # NTFS from another computer, and what is on the disk itself after a file was saved here.
+        plug("ntfs")
+        g("ntfs")
+        v.unplug("ntfs")
+        with open(img["ntfs"], "rb") as f:
+            raw = f.read()
+        said["ntfs-raw"] = "; ".join(("the name in UTF-16" if "Übung 写字 😀.txt".encode("utf-16-le") in raw else "another name",
+                                      "with a number of its owner" if b"$LXUID" in raw else "no number of its owner"))
+        plug("ntfs")
+        g("ntfs-next")
+        v.unplug("ntfs")
         # A slow disk: a copy lasts as long as the disk needs, and the eject is short.
         plug("two", write_rate=slow)
         g("limit")
@@ -2286,6 +2304,10 @@ def t_external_disks():
         "disc-reads": "0: DSC01-1", "disc-eject": r"ok on .*", "disc-after": "not listed",
         "two-number": "its own, its own, its own", "disc-number": "its own", "card-number": "its own, its own",
         "disc-first": r" \| ".join([r"optical, [^;|]* \d+, safe; p0 FILM \d+ iso9660 closed"] * 8),
+        # Names and files between computers, and between people.
+        "ntfs-open": r"ok /run/media/ann/\S+ \(.*", "ntfs-theirs": "0: from another computer", "ntfs-ours": "0: saved", "ntfs-eject": off,
+        "ntfs-raw": "the name in UTF-16; no number of its owner",
+        "ntfs-next-open": r"ok /run/media/bob/\S+ \(.*", "ntfs-next-changes": "0: of ann / of bob / of bob", "ntfs-next-eject": off,
         # `done` is said when it is true.
         "bad-eject": r"NotEjected failed .*", "bad-eject-file": r"failed, asked by person, power -; " + unsure + r"p1 BAD \d+ exfat closed",
         "bad-later": "no entry; " + unsure + r"p1 BAD \d+ exfat closed", "bad-killed-before": "no entry; " + unsure + r"p1 BAD \d+ exfat closed",
