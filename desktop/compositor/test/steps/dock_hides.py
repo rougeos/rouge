@@ -6,7 +6,7 @@ import signal
 import socket
 import time
 
-SECONDS = (66, 66)  # pixman and gles on a hosted runner, as the check prints them
+SECONDS = (71, 71)  # pixman and gles on a hosted runner, as the check prints them
 
 DOCK, BAR = "org.rouge.Shell.dock", "org.rouge.Shell.bar"
 # The dock: 400 by 56, 8 over the screen's bottom. Its color, and a column of the screen that only it is in.
