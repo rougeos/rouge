@@ -15,7 +15,8 @@
     "restoresApps": true,
     "showsAwakeApps": true,
     "launcherSurface": "launcher",
-    "areaSurface": "column"
+    "areaSurface": "column",
+    "languages": ["en", "de", "es", "fr", "it", "ko", "pt-BR", "zh-Hans"]
   },
   "scripts": {
     "build": "kit-react build --entry src/main.tsx --out dist/app.mjs --css src/app.css",

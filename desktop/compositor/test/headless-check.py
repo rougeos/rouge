@@ -8508,7 +8508,7 @@ def pieces_review(renderer, target, work):
     one = os.path.join(rt, "one")
     os.mkdir(one)
     piece(one, "envp", cmd("envp"))
-    planted = {"NODE_OPTIONS": "--require=/nonexistent-t253.js", "LD_PRELOAD": "/nonexistent-t253.so", "KIT_T253": "1", "KIT_LANG": "de",
+    planted = {"NODE_OPTIONS": "--require=/nonexistent-t253.js", "LD_PRELOAD": "/nonexistent-t253.so", "KIT_T253": "1", "KIT_LANG": "de", "PANGO_LANGUAGE": "en:ja",
                "XDG_CONFIG_HOME": rt + "/cfg", "XDG_CACHE_HOME": rt + "/cache", "XDG_DATA_HOME": rt + "/data",
                "XDG_STATE_HOME": rt + "/state", "XDG_DATA_DIRS": rt + "/dirs", "XDG_CURRENT_DESKTOP": "Rouge"}
     bases = ("XDG_CONFIG_HOME", "XDG_CACHE_HOME", "XDG_DATA_HOME", "XDG_STATE_HOME")
@@ -8519,7 +8519,7 @@ def pieces_review(renderer, target, work):
         answers = {}
         for g in got:
             who = "shell" if g("env KIT_T253") == "env KIT_T253 1" else "piece"
-            answers[who] = {v: (lambda a: a.split(" ", 2)[2] if a.startswith("env ") else a)(g(f"env {v}")) for v in ("NODE_OPTIONS", "LD_PRELOAD", "XDG_RUNTIME_DIR", "PATH", "WAYLAND_DISPLAY", "XDG_DATA_DIRS", "XDG_CURRENT_DESKTOP", "KIT_LANG", *bases)}
+            answers[who] = {v: (lambda a: a.split(" ", 2)[2] if a.startswith("env ") else a)(g(f"env {v}")) for v in ("NODE_OPTIONS", "LD_PRELOAD", "XDG_RUNTIME_DIR", "PATH", "WAYLAND_DISPLAY", "XDG_DATA_DIRS", "XDG_CURRENT_DESKTOP", "KIT_LANG", "PANGO_LANGUAGE", *bases)}
             answers[who]["stdin"] = g("stdin").removeprefix("stdin ")
             if who == "shell":
                 answers[who]["spew"] = g("spew 10000")
@@ -8538,6 +8538,8 @@ def pieces_review(renderer, target, work):
           f"{renderer}: B6: a folder piece is told which desktop it is on, for the Command key (T1796): {pa.get('XDG_CURRENT_DESKTOP')}")
     check(pa.get("KIT_LANG") == "de",
           f"{renderer}: B6: a folder piece is given the framework's language override (T1921): {pa.get('KIT_LANG')}")
+    check(pa.get("PANGO_LANGUAGE") == "en:ja",
+          f"{renderer}: B6: a folder piece is given all the languages the person reads (T2209): {pa.get('PANGO_LANGUAGE')}")
     check(sa.get("NODE_OPTIONS") == planted["NODE_OPTIONS"], f"{renderer}: B6: a --shell line keeps the compositor's environment: {sa.get('NODE_OPTIONS')}")
     check(pa.get("stdin") == "/dev/null" and sa.get("stdin") == "/dev/null", f"{renderer}: B7: standard input is /dev/null: {pa.get('stdin')}, {sa.get('stdin')}")
     text = lines_of("wayland-env")

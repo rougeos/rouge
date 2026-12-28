@@ -54,6 +54,13 @@ now takes what is typed, secure fields too, and needs nothing from the app. One 
 from a popover drawn in the window ([overlays.md](overlays.md)): it keeps its focus when another
 popover opens, so one that closes as the focus leaves it does not close then.
 
+## 2026-12-27: dates and times by the language and the region (T2209)
+
+**New.** `formatDate(date, { weekday, month, day, year }, timeZone?)` and `formatTime(date, timeZone?)`
+of `@rouge-kit/intl` write a date and a time in the app's language, in the region of the person's
+formats and on their 12- or 24-hour clock. **Act** for an app that writes day names, month names or
+"AM" and "PM" itself: take these instead.
+
 ## 2026-12-27: only a window that a person has seen comes back after a restart (T2165)
 
 **Note:** an app changes nothing. A window that was never in sight, or is under 50 by 50 points, is not one that its

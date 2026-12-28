@@ -36,8 +36,8 @@
     "CSzi3mag": {
       "source": "No Items",
       "where": [
-        "src/list.tsx:591",
-        "src/table.tsx:796"
+        "src/list.tsx:603",
+        "src/table.tsx:825"
       ],
       "state": "draft",
       "translation": "Keine Objekte"
@@ -94,7 +94,7 @@
       "source": "Open",
       "where": [
         "src/quickLookContent.tsx:147",
-        "src/table.tsx:1096"
+        "src/table.tsx:1151"
       ],
       "state": "draft",
       "translation": "Öffnen"
@@ -142,7 +142,7 @@
     "9KhsGCcg": {
       "source": "Collapse {$name}",
       "where": [
-        "src/sidebar.tsx:450"
+        "src/sidebar.tsx:471"
       ],
       "state": "draft",
       "translation": "„{$name}“ einklappen"
@@ -150,7 +150,7 @@
     "D8kJDDim": {
       "source": "Expand {$name}",
       "where": [
-        "src/sidebar.tsx:450"
+        "src/sidebar.tsx:471"
       ],
       "state": "draft",
       "translation": "„{$name}“ ausklappen"
@@ -166,7 +166,7 @@
     "1T0hk7Db": {
       "source": "{$title} Width",
       "where": [
-        "src/table.tsx:1210"
+        "src/table.tsx:1266"
       ],
       "state": "draft",
       "translation": "Breite von {$title}"
@@ -182,7 +182,7 @@
     "yz7wBucq": {
       "source": "Close",
       "where": [
-        "src/windowFrame.tsx:268"
+        "src/windowFrame.tsx:258"
       ],
       "state": "draft",
       "translation": "Schließen"
@@ -190,7 +190,7 @@
     "3TSz9SDS": {
       "source": "Minimize",
       "where": [
-        "src/windowFrame.tsx:268"
+        "src/windowFrame.tsx:258"
       ],
       "state": "draft",
       "translation": "Minimieren"
@@ -198,7 +198,7 @@
     "ACjxWW89": {
       "source": "Zoom",
       "where": [
-        "src/windowFrame.tsx:269"
+        "src/windowFrame.tsx:259"
       ],
       "state": "draft",
       "translation": "Zoomen"
@@ -206,7 +206,7 @@
     "KDlKdHhz": {
       "source": "Window Controls",
       "where": [
-        "src/windowFrame.tsx:269"
+        "src/windowFrame.tsx:259"
       ],
       "state": "draft",
       "translation": "Fenstersteuerung"
