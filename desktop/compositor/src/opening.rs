@@ -47,8 +47,9 @@
 //!   and `OPENING`, counted from the press, end it too, and the keyboard is
 //!   given back. A button does first what it does to what is under the pointer:
 //!   what it gives the keyboard to has it, and after a press on the desktop
-//!   nobody. A surface that takes the keyboard exclusively (a system prompt)
-//!   ends it, and it is given back after.
+//!   nobody. A press on the bar or the dock is good for a menu all the same
+//!   (state.rs, `bar_keeps_press`). A surface that takes the keyboard
+//!   exclusively (a system prompt) ends it, and it is given back after.
 //! - **An app that does not open:** the shell may have its launcher back to say
 //!   so, as long as nothing was typed (launcher.rs, `launcher_asked`), for an
 //!   app that was started from the panel, and only for that one. Nobody has the
@@ -70,7 +71,7 @@ use smithay::{
 
 use crate::{
     decorations::{DOUBLE_PRESS, DOUBLE_PRESS_MOVE},
-    state::Comp,
+    state::{Comp, tree_root},
 };
 
 /// How long after its press an app's window is waited for. To be tuned: the
@@ -199,7 +200,9 @@ impl Comp {
         if is_down && waits {
             (w.is_pressed, w.is_typed) = (true, true);
         } else if is_down || (w.is_pressed && self.buttons_down.is_empty()) {
-            self.opening_over("a button");
+            // The bar's menu is asked for with this press, after the keyboard went back.
+            let press = self.last_press.as_ref().filter(|_| is_down).map(|p| (p.serial, tree_root(&p.surface)));
+            self.bar_keeps_press(press, |state| state.opening_over("a button"));
         }
     }
 

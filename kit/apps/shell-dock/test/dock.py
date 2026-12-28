@@ -12,7 +12,8 @@
   with the keyboard left where it is;
 - one whose window waits is said to take long, one that does not answer to be so, once it was pressed on;
   their menus offer Force Quit in place of Open, and Force Quit ends the start that runs;
-- the name is over an icon at once, and away while the menu is there, which opens over the icon;
+- the name is over an icon at once, and away while the menu is there, which opens over the icon, also while
+  an app opens;
 - Keep in Dock is there after a restart;
 - the button opens the launcher, and a press on it while the launcher is there closes it;
 - with the compositor's feed cut, the kept apps stay and no dot does; at rest nothing is drawn.
@@ -27,7 +28,7 @@ there: without one all of it is UNJUDGED, except where the workflow requires one
     python3 apps/shell-dock/test/dock.py
 
 Each check prints PASS or FAIL with what it saw; the exit status is the number of failures."""
-import glob, json, os, shutil, signal, sqlite3, subprocess, sys, time
+import glob, json, os, re, shutil, signal, sqlite3, subprocess, sys, time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 KIT = os.path.abspath(os.path.join(HERE, "..", "..", ".."))
@@ -190,7 +191,13 @@ class Dock(Desktop):
         """Opens an app's menu: it, and its items from the top."""
         self.press(id, RIGHT)
         menu = f"dock-{id}-place-menu"
-        top = wait_for(lambda: self.node(menu), 5, 0.02) or {}
+        def shown():
+            tree = self.tree()
+            return tree if find(tree, menu) else None
+        tree = wait_for(shown, 5, 0.005) or {}
+        # In the menu's first frame: a moment later the pointer has left the icon by itself.
+        self.is_named_with_menu = find(tree, f"dock-{id}-name-tip") is not None
+        top = find(tree, menu) or {}
         rows = [row for row in (find(top, f"{menu}-{value}") for value in ("open", "quit", "keep")) if row]
         return top, sorted(rows, key=lambda row: row["bounds"][1])
 
@@ -288,6 +295,13 @@ def as_it_ships():
             d.press(SETTINGS)
             came = wait_for(lambda: d.front() == SETTINGS, 5)
             check("dock.a-press-on-one-behind-brings-it", runs and bool(behind and came), {"runs": runs, "behind_first": bool(behind), "front": d.front()})
+            # In front, and reached as the one behind was: asked again, it would lose the keyboard for a moment.
+            time.sleep(0.5)
+            d.press(SETTINGS)
+            fronts, end = set(), time.monotonic() + 0.7
+            while time.monotonic() < end:
+                fronts.add(d.front())
+            check("dock.a-press-on-the-app-in-front-does-not-ask-it", fronts == {SETTINGS}, {"front_meanwhile": sorted(map(str, fronts))})
         finally:
             reached.stop()
         d.comes(SETTINGS, None)
@@ -331,8 +345,14 @@ def as_it_ships():
         wait_for(lambda: d.node(f"dock-{FILES}-name-tip"), 1, 0.01)
         top, rows = d.menu(FILES)
         labels = [r.get("label") for r in rows]
+        at_once = d.is_named_with_menu
+        # Nor does the name come back as the pointer does, from the next icon.
+        d.over(*d.place(MAIL))
+        time.sleep(0.2)
+        d.over(x, y)
+        time.sleep(0.5)
         named = d.node(f"dock-{FILES}-name-tip") is not None
-        check("dock.the-menu", labels == ["Open", "Keep in Dock"] and not named, {"rows": labels, "name_shown": named, "bounds": top.get("bounds")})
+        check("dock.the-menu", labels == ["Open", "Keep in Dock"] and not at_once and not named, {"rows": labels, "name_shown_with_it": at_once, "name_shown": named, "bounds": top.get("bounds")})
         kept = d.pick(rows, "Keep in Dock")
         went = wait_for(lambda: d.row() == [id for id in [*KEPT, OTHER] if id != FILES], 5)
         check("dock.kept-no-more", kept and bool(went), {"picked": kept, "row": d.row()})
@@ -406,7 +426,21 @@ def small():
         seen.add(d.usable())
         bar, tile = d.bar()["bounds"], d.node(f"dock-{FILES}")["bounds"]
         check("dock.small", d.usable() == 76 and bar[3] == 60 and tile[2:4] == [40, 40], {"kept": d.usable(), "bar": bar, "tile": tile})
-        check("dock.the-room-is-right-from-the-first", seen <= {0, 76}, {"kept_meanwhile": sorted(seen)})
+        # Each area the windows had, from the log: a wrong one is over before it can be asked for.
+        areas = re.findall(r"the usable area is now \S+ \d+x(\d+)", d.text())
+        check("dock.the-room-is-right-from-the-first", seen <= {0, 76} and set(areas) <= {"772", "696"}, {"kept_meanwhile": sorted(seen), "areas": areas})
+
+        # A menu while an app opens: the press on it ends that, and gives the keyboard back to a window.
+        front = d.open(NOTES)
+        d.comes(NOTES, "Running")
+        d.press(MAIL)
+        given = d.token(MAIL)
+        _, rows = d.menu(FILES)
+        time.sleep(0.5)
+        stays = d.node(f"dock-{FILES}-place-menu") is not None
+        check("dock.a-menu-while-an-app-opens", bool(given) and len(rows) == 2 and stays, {"token_given": bool(given), "rows": [r.get("label") for r in rows], "stays": stays})
+        d.away(FILES)
+        front.close()
     finally:
         d.stop("small")
 

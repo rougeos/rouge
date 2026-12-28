@@ -2934,9 +2934,9 @@ pub struct Activating {
 }
 
 pub struct LastPress {
-    serial: Serial,
+    pub(crate) serial: Serial,
     button: u32,
-    surface: WlSurface,
+    pub(crate) surface: WlSurface,
 }
 
 /// A grab given to a client (`Comp::client_grab`).
@@ -3290,7 +3290,7 @@ impl CompositorHandler for Comp {
 }
 
 /// The surface a tree of subsurfaces hangs on (itself, for one that is in none).
-fn tree_root(surface: &WlSurface) -> WlSurface {
+pub(crate) fn tree_root(surface: &WlSurface) -> WlSurface {
     let mut root = surface.clone();
     while let Some(parent) = get_parent(&root) {
         root = parent;
@@ -3568,6 +3568,18 @@ impl Comp {
                     self.keyboard_to_top();
                 }
             }
+        }
+    }
+
+    /// `moves` gives the keyboard back to a window, which drops the serials of the clients it left
+    /// (`focus_changed`). A press just made on a layer surface, a bar, is kept: its serial, and the
+    /// surface it was on. The bar's menu may still be asked for with it, as with a press on a bar while
+    /// no app opens, and with none before it. Only the shell has layer surfaces.
+    pub(crate) fn bar_keeps_press(&mut self, press: Option<(Serial, WlSurface)>, moves: impl FnOnce(&mut Self)) {
+        let kept = press.filter(|(_, on)| on.alive() && self.layer_of(on).is_some()).and_then(|(serial, on)| Some((serial, on.client()?.id())));
+        moves(self);
+        if let Some(kept) = kept.filter(|k| !self.recent_input.contains(k)) {
+            self.recent_input.push_back(kept);
         }
     }
 
