@@ -222,6 +222,14 @@ export function disksAt({ file, socket, isMountRoot = isRootOfMount }: DisksPlac
     eject: countOf(eject),
     askedByOther: other === undefined ? undefined : new AccountName(textOf(other)),
   });
+  /** A NotEjected's, which `callService` has not read: what is not understood says nothing. */
+  const failedSaid = (parameters: Fields) => {
+    try {
+      return ejectSaid(parameters);
+    } catch {
+      return undefined;
+    }
+  };
   const ejectCall: ServiceMethod<{ readonly attachment: string }, ReturnType<typeof ejectSaid>> = {
     service, method: "Eject", timeoutMs: Infinity, read: (answer) => ejectSaid(fieldsOf(answer)),
   };
@@ -451,7 +459,7 @@ export function disksAt({ file, socket, isMountRoot = isRootOfMount }: DisksPlac
     const refused = notDone(result);
     if (refused) return refused;
     const reply = result.kind === "done" ? result.value
-      : result.kind === "failed" && typeof result.parameters.eject === "number" ? ejectSaid(result.parameters) : undefined;
+      : result.kind === "failed" ? failedSaid(result.parameters) : undefined;
     const end = signal?.aborted ? undefined : await endOf(attachment, previous, reply?.eject, signal);
     await reread(following);
     if (!end) return { kind: "notKnown" };

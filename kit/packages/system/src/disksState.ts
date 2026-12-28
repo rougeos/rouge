@@ -318,7 +318,7 @@ export function canBeTakenOut({ disks, ejected }: DisksState, attachment: string
   const now = disks.find((disk) => disk.attachment === attachment);
   // A disk that stays on stays in the list: one that is not there is gone, or is somebody else's.
   if (now === undefined) return last.power === "off" ? last.eject : undefined;
-  const isInUse = now.alsoOpenFor.length > 0 || now.closing !== undefined || now.volumes.some(
+  const isInUse = now.isUsedByAnother || now.alsoOpenFor.length > 0 || now.closing !== undefined || now.volumes.some(
     (volume) => volume.opening !== undefined || volume.state === "opening" || volume.state === "open" || volume.state === "closing",
   );
   return isInUse ? undefined : last.eject;

@@ -884,3 +884,11 @@ test("shared: where people cannot share, the stand-in gives the disk to the othe
   await until(() => state().disks[0]?.volumes.length === 1, "free");
   assert.equal(state().disks[0].isUsedByAnother, false);
 });
+
+test("eject: a NotEjected that is not understood says nothing, and the file tells the end", async (t) => {
+  const { disks } = await plain(t, (call, { write }) => {
+    write(structuredClone(EXAMPLES["state-ejected-busy"].state));
+    call.fail("NotEjected", { eject: 812350003, reason: "busy", asked_by_other: 7 });
+  });
+  assert.equal((await disks.eject(ID)).kind, "busy");
+});

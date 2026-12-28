@@ -311,4 +311,8 @@ test("a disk that somebody else has open is not said to be free to take out", ()
   Object.assign(state, { can: ["shared_open"] });
   Object.assign(state.disks[0], { used_by: "bob", also_open_for: ["bob"] });
   assert.equal(canBeTakenOut(readNext(state), ID), undefined);
+  // Theirs alone, though the list beside `used_by` is empty.
+  delete state.can;
+  Object.assign(state.disks[0], { also_open_for: [], volumes: [] });
+  assert.equal(canBeTakenOut(readNext(state), ID), undefined);
 });
