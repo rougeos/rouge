@@ -28,8 +28,14 @@ frame recorder, KIT_WATCH_DRAWN, read through the inspect request `lists`). A la
   in every frame, the share of its way it has gone is within 0.1 of the share of its way the
   text's box has grown, and at least two frames are between its rests. Without the spring
   (`.today.*`) the same numbers are printed and not judged: the row and what is in it jump.
-- `cross-fade.align`: in a 320 point box, the arriving layer starts at the box's start, is
+- `cross-fade.align`: in a 320 point box, the arriving text starts at the box's start, is
   centered in it, or ends at its end, in every frame of a change.
+- `cross-fade.keeps.*` (T545): a text whose box is only as wide as it, centered in a 320 point bar
+  (a window's title; `.center`) or at the end of one (`.end`), the box at once or on a spring
+  (`.spring`), changed to a longer text and back (`.longer`, `.shorter`). In every frame, the
+  middle (or the end) of every text drawn, the leaving one and the arriving one, is within half a
+  point of the bar's. Printed: the farthest each strays. `.seeded.*`: the centered one with no
+  `align` must stray by more than 10 points: the check sees the fault.
 - `cross-fade.element`: an element keyed by contentKey (a square, then a card twice as wide):
   the two layers cross, and the word after it slides.
 - `cross-fade.flood`, `.every-frame`: 200 changes in a second, and one every 16 ms: a change during
@@ -313,10 +319,35 @@ def past_end(frames, row_id, id):
     return {"frames": len(rows), "travel": round(travel, 1), "most past the row's end": round(past, 2), "bound": PAST_END, "within": past <= PAST_END}
 
 
+# How far a text may stray from the point it keeps, in points: a place drawn on a whole pixel.
+KEEPS = 0.5
+
+
+def keeps(a, frames, way):
+    """cross-fade.keeps.*: see the header. `way` is longer or shorter."""
+    for name, id, share in (("center", "ck-center", 0.5), ("center.spring", "ck-center-spring", 0.5), ("end", "ck-end", 1), ("end.spring", "ck-end-spring", 1), ("seeded", "ck-seeded", 0.5)):
+        x, _, w, _ = find(a.tree(), f"{id}-bar")["bounds"]
+        want = x + w * share
+        strays, both, path = {"leaving": 0, "arriving": 0}, 0, []
+        for t, f in frames:
+            texts = {k: n for k, n in f.items() if re.fullmatch(re.escape(id) + r"-\d+-text", k) and f.get(k[:-5], n)["opacity"] > 0.01}
+            states = {"leaving" if f.get(k[:-5], n)["exiting"] else "arriving": n["rect"][0] + n["rect"][2] * share - want for k, n in texts.items()}
+            both += len(states) == 2
+            path.append([round(t - frames[0][0]), {k: round(v, 2) for k, v in states.items()}])
+            for k, v in states.items():
+                strays[k] = max(strays[k], abs(v), key=abs)
+        seen = {"frames": len(frames), "with both texts": both, "strays by": {k: round(v, 2) for k, v in strays.items()}}
+        print(f"MEASURE cross-fade.keeps.{name}.{way}: {json.dumps(seen)}", flush=True)
+        if name == "seeded":
+            check(f"cross-fade.keeps.{name}.{way}", both > 0 and strays["leaving"] > 10, seen)
+        else:
+            check(f"cross-fade.keeps.{name}.{way}", both > 0 and max(strays.values()) <= KEEPS, {**seen, "path": path[:12]})
+
+
 def main():
     os.makedirs(OUT, exist_ok=True)
     bundle = os.path.join(HERE, "app", "dist", "crossFade.mjs")
-    watch = ",".join(f"{b},{b}-*" for b in ("cf", "ci", "cl", "cc", "ccs", "cw", "cws", "ct", "ctb", "ctx", "ce", "cm", "ca-start", "ca-center", "ca-end"))
+    watch = ",".join(f"{b},{b}-*" for b in ("cf", "ci", "cl", "cc", "ccs", "cw", "cws", "ct", "ctb", "ctx", "ce", "cm", "ca-start", "ca-center", "ca-end", "ck-center", "ck-center-spring", "ck-end", "ck-end-spring", "ck-seeded"))
     a = App(bundle=bundle, size="720x1120", env={"KIT_WATCH_DRAWN": watch})
     try:
         a.wait_first_frame()
@@ -405,8 +436,8 @@ def main():
         for align in ("start", "center", "end"):
             box = find(a.tree(), f"ca-{align}-box")["bounds"]
             for _, f in frames:
-                n = f.get(f"ca-{align}-1")
-                if not n or n["exiting"]:
+                n = f.get(f"ca-{align}-1-text")
+                if not n or f[f"ca-{align}-1"]["exiting"]:
                     continue
                 x, w = n["rect"][0], n["rect"][2]
                 want = {"start": box[0], "center": box[0] + (box[2] - w) / 2, "end": box[0] + box[2] - w}[align]
@@ -414,6 +445,12 @@ def main():
                     off.setdefault(align, []).append([round(x, 2), round(want, 2)])
         seen = {al: bool(any(f"ca-{al}-1" in f for _, f in frames)) for al in ("start", "center", "end")}
         check("cross-fade.align", all(seen.values()) and not off, {"seen": seen, "off": {k: v[:4] for k, v in off.items()}})
+        # What a text keeps through a change, when its box is only as wide as it: longer, then
+        # shorter.
+        keeps(a, frames, "longer")
+        keeps(a, record(a, lambda: press(a, "c-next")), "shorter")
+        press(a, "c-next")
+        settle(a)
         # The name: the new text as soon as the tree changes, while the old text still fades out,
         # and the old text nowhere in the tree (every box here shows the same text).
         press(a, "c-next")

@@ -5,6 +5,11 @@
 //   ci   the same text, its box at once (resize instant), between ci-before and ci-after
 //   cl   the same text, live (a status)
 //   ca-start, ca-center, ca-end   the same text in 320 point boxes (ca-start-box, …)
+//   ck-center, ck-center-spring, ck-end, ck-end-spring   the same text, its box only as wide as it,
+//        centered in a 320 point bar between two growing sides (ck-center-bar), as a window's
+//        title, or at the end of one after a growing side (ck-end-bar): a change moves the box's
+//        start edge (T545). The box at once, and on a spring. ck-seeded the centered one with no
+//        align, the fault the check must see
 //   ce   an element, keyed: a 24 point square or a 48 by 32 card
 //   cm   mounted by cm-show, after the app's first frame (in an animated batch)
 //   cc   the same text between cc-before and cc-after, in a row (cc-row) centered in a 320 point
@@ -45,6 +50,14 @@ const QUICK = ["Quick one", "Quick two, a longer one", "Quick three"] as const;
 // Props.
 //
 
+interface BarProps {
+  readonly text: string;
+  readonly align?: "center" | "end";
+  readonly isCentered: boolean;
+  readonly resize: "animated" | "instant";
+  readonly testID: string;
+}
+
 interface LineProps {
   readonly text: string;
   readonly resize?: "animated" | "instant";
@@ -83,6 +96,15 @@ const Box = tiwi(Row)`
   h-7
   text-lg
   text-primary
+`;
+
+const Bars = tiwi(Row)`
+  gap-6
+`;
+
+// What grows on each side of a bar's text.
+const Side = tiwi.view`
+  grow
 `;
 
 const Centered = tiwi(Column)`
@@ -158,6 +180,18 @@ const TextLine: FC<LineProps> = props => {
   );
 };
 
+const BarLine: FC<BarProps> = props => {
+  const { text, align, isCentered, resize, testID } = props;
+
+  return (
+    <Box testID={`${testID}-bar`}>
+      <Side />
+      <CrossFade align={align} resize={resize} testID={testID}>{text}</CrossFade>
+      {isCentered ? <Side /> : undefined}
+    </Box>
+  );
+};
+
 const App: FC = () => {
   const [text, setText] = useState<string>(TEXTS[0]);
   const [isCard, setIsCard] = useState(false);
@@ -179,6 +213,17 @@ const App: FC = () => {
           <CrossFade align={align} className="grow" testID={`ca-${align}`}>{text}</CrossFade>
         </Box>
       ))}
+      <Bars>
+        <BarLine text={text} align="center" isCentered resize="instant" testID="ck-center" />
+        <BarLine text={text} align="center" isCentered resize="animated" testID="ck-center-spring" />
+      </Bars>
+      <Bars>
+        <BarLine text={text} align="end" isCentered={false} resize="instant" testID="ck-end" />
+        <BarLine text={text} align="end" isCentered={false} resize="animated" testID="ck-end-spring" />
+      </Bars>
+      <Bars>
+        <BarLine text={text} isCentered resize="instant" testID="ck-seeded" />
+      </Bars>
       <Centered>
         <Line testID="cc-row">
           <Words testID="cc-before">by</Words>
