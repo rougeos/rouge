@@ -38,7 +38,7 @@ const SOCKET: &str = "/run/rouge/greet";
 /// Who is answered: this user's session of this PAM service
 /// (rouge-greeter.service).
 const GREETER: &str = "rouge-greeter";
-const GREETER_UNIT: &str = "rouge-greeter.service";
+pub(crate) const GREETER_UNIT: &str = "rouge-greeter.service";
 /// Its connections at once: the list and a sign-in, and as many again for
 /// those it has given up and we have not yet seen closed.
 const CONNECTIONS: usize = 4;
@@ -179,6 +179,9 @@ pub fn attempt(w: &mut dyn World, user: &str, password: Password, gone: &dyn Fn(
                 v["reason"] = json!(reply["reason"].as_str().unwrap_or("error"));
             }
         }
+        if let Some(set) = reply.get("password_set") {
+            v["password_set"] = set.clone();
+        }
         return Some(v);
     }
     // Only a folder that this try opened is closed again: what the sign-in
@@ -251,7 +254,7 @@ pub fn attempt(w: &mut dyn World, user: &str, password: Password, gone: &dyn Fn(
 
 // --- the system -------------------------------------------------------------------
 
-fn session_unit(user: &str) -> String {
+pub(crate) fn session_unit(user: &str) -> String {
     format!("rouge-session@{user}.service")
 }
 
@@ -302,7 +305,7 @@ fn may_cover(user: &str, ask: impl Fn(&[&str]) -> Option<String>) -> bool {
 }
 
 /// The session's number in a `/proc/PID/cgroup` of a process in its scope.
-fn session_of(cgroup: &str) -> Option<&str> {
+pub(crate) fn session_of(cgroup: &str) -> Option<&str> {
     let scope = cgroup.lines().find_map(|l| l.strip_prefix("0::/user.slice/user-"))?;
     scope.split_once("/session-")?.1.strip_suffix(".scope").filter(|s| s.bytes().all(|b| b.is_ascii_alphanumeric()))
 }
@@ -332,6 +335,8 @@ fn until(limit: Duration, mut done: impl FnMut() -> Option<bool>) -> bool {
 struct System<'a> {
     caller: Option<&'a UnixStream>,
     screen: &'static str,
+    /// The sign-in was made with the recovery key.
+    by_key: bool,
 }
 
 impl World for System<'_> {
@@ -381,6 +386,7 @@ impl World for System<'_> {
             Err(Refused::Early(s)) => return json!({"answer": "early", "seconds": s}),
             Err(Refused::Busy) => return json!({"answer": "busy"}),
         };
+        self.by_key = tries::is_recovery_key(password.bytes());
         let mut reply = own::screen_signin(self.caller, user, password);
         match reply["answer"].as_str() {
             Some("done") => {
@@ -483,7 +489,7 @@ impl World for System<'_> {
     }
 
     fn signed_in(&mut self, user: &str) {
-        own::screen_shown(user);
+        own::screen_shown(user, self.by_key);
     }
 }
 
@@ -501,7 +507,7 @@ fn remove(path: &str) -> bool {
 /// Take back the tries that the service's last run left under way. Before the
 /// service answers anything, so that no request acts on their folders first.
 pub fn recover() {
-    undo_left(&mut System { caller: None, screen: GREETER_UNIT });
+    undo_left(&mut System { caller: None, screen: GREETER_UNIT, by_key: false });
     ask_where_the_screen_is(|| property(GREETER_UNIT, "ActiveState"), ask_rules);
 }
 
@@ -638,7 +644,7 @@ fn serve(mut s: UnixStream, leader: OwnedFd) {
 pub(crate) fn answered(s: &UnixStream, leader: RawFd, screen: &'static str, user: &str, password: Password) -> bool {
     let gone = || hung_up(s.as_raw_fd()) || check::ended(leader);
     let mut to = s;
-    let answer = attempt(&mut System { caller: Some(s), screen }, user, password, &gone, &mut |v| {
+    let answer = attempt(&mut System { caller: Some(s), screen, by_key: false }, user, password, &gone, &mut |v| {
         if !check::ended(leader) {
             let _ = to.write_all(format!("{v}\n").as_bytes());
         }
@@ -879,6 +885,8 @@ mod tests {
             tried(done(false), fails);
         }
         tried(json!({"answer": "wrong", "seconds": 3}), "");
+        tried(json!({"answer": "wrong", "seconds": 0, "password_set": {"what": "password_by_administrator", "time": 1798459200,
+                                                                       "by": {"name": "eve", "display_name": "Eve"}}}), "");
         tried(json!({"answer": "early", "seconds": 9}), "");
         tried(json!({"answer": "busy"}), "");
         for why in ["error", "closing", "space", "memory", "image", "repair", "account"] {

@@ -1304,7 +1304,7 @@ def t_play():
             "each time, its unit app-com.rougeos.Settings.service active in app.slice and its main process "
             "owning its name: from the launcher with the keyboard, by its name without it, as no press of a person's came with "
             "the call, until its title bar is pressed. It asks for this machine's power readings (kit-system power among the "
-            "unit's processes) and Control with W leaves neither window nor process, both times. G7-settings.png is kept, to be looked at: the machine has no "
+            "unit's processes) and Control with W leaves neither window nor process, both times. Task Manager (T853), typed in the launcher, opens one window the same way and leaves neither with Control and W (G7-task-manager.png). G7-settings.png is kept, to be looked at: the machine has no "
             "battery, so its page is titled Power and says 'No battery detected', with no charge level and no made-up "
             "reading. Recorded: the time from that key to the panel's first frame; pictures G7-launcher.png, G7-launcher-typed.png, G7-launcher-quagga.png, G7-launcher-zebra.png, G7-play.png, G7-fitted.png, G7-spelling.png, G7-japanese.png, G7-before-tall.png, G7-cursor-*.png, G7-opened.png and G7-return.png, the journal's 'could not paint' lines, and "
             "ours' lines on the session's pause and return. The locked screen's program (kit/apps/lock, T2296) is a piece "
@@ -1579,6 +1579,13 @@ def t_play():
               "difference fails, but for the units of os/tools/run-not-yet, and so does a line of that list that is no "
               "longer needed, and a look at fewer than nine in ten of those that have a process. Names units and locks only")
     checks22, ev22 = {}, []
+    title34 = "The image's apps are there, sandboxed, and stored once"
+    crit34 = ("In the signed-in user's session: `flatpak list` names com.rougeos.TestSample in the installation \"rouge\", the "
+              "image's own (task T515); `flatpak info` finds it there and says its permissions; the user cannot remove it; the Platform's C library there and /usr's are one file "
+              "(one inode), and every file of the installation reads, so composefs accepts it; `flatpak run` opens the "
+              "app's window; inside it no font cache was built. Recorded: how many of the installation's files and bytes "
+              "are hard links.")
+    checks34, ev34 = {}, []
     # G16, recorded from the same machine and session (task T897).
     title16 = "Only the system changes the networks, and only the system hears of them"
     crit16 = ("Root saves a Wi-Fi network for the whole computer, with a virtual radio there. The person at the screen, and an "
@@ -1732,6 +1739,7 @@ def t_play():
             record("G19", title19, crit19, False, f"the TEST image lacks the play set or the painter:\n{out}")
             record("G21", title21, crit21, False, f"the TEST image lacks the play set or the painter:\n{out}")
             record("G22", title22, crit22, False, f"the TEST image lacks the play set or the painter:\n{out}")
+            record("G34", title34, crit34, False, f"the TEST image lacks the play set or the painter:\n{out}")
             record("G16", title16, crit16, False, f"the TEST image lacks the play set or the painter:\n{out}")
             return
         v.run("mkdir -p /run/g7 && chmod 755 /run/g7", check=True)
@@ -3250,7 +3258,7 @@ def t_play():
             n == "XDG_DATA_DIRS" or n.startswith("FLATPAK_") for names in given for n in names)
         ev.append(f"--- the variables of each program of the shell:\n{t.strip()}")
         # Without that line the compositor takes no word of a question, and
-        # nobody could answer one. No list of the image asks one yet.
+        # nobody could answer one: no app that asks would start (G38).
         rc_q, _ = v.run("grep -q '^questions = ' /usr/share/rouge/shell.d/shell.shell", timeout=30)
         checks["the shell's piece names the surface of the system's questions"] = rc_q == 0
         _, t = v.run("grep -E '^(launcher|switcher|questions) ' /usr/share/rouge/shell.d/shell.shell", timeout=30)
@@ -3259,7 +3267,7 @@ def t_play():
         print(f"launcher: ms from the key to its first frame (no graphics card): {ms}", flush=True)
 
         # G8, the session's compositor killed four times (T1032, kit T574). Its
-        # unit's own limit, three starts in 60 s, would end the session at the
+        # unit's own limit, three starts in 180 s, would end the session at the
         # fourth (G5), and each return would open the play set's windows
         # again: both are kept out for this step. It stands by itself: it waits
         # for the session to be in front with its compositor up, and leaves it
@@ -3480,6 +3488,64 @@ def t_play():
             ok_g and [is_gtk(w) for w in ws if w.get("mapped")] == [True])
         ev.append(f"--- the tests' app ended (rc {rc_k}) {o_k}; windows for the GTK picture: {json.dumps(ws)[:2000]} {error}")
 
+        # G34 (T515): the apps that come with the image, from its own installation.
+        t34 = time.time()
+        core, sample = "/usr/share/rouge/flatpak/core", "com.rougeos.TestSample"
+        rc_a, o_a = rcrun(f"{mgr} flatpak list --app --columns=application,installation", timeout=60)
+        checks34["flatpak list names the sample app in the image's installation"] = (
+            rc_a == 0 and re.search(rf"^{re.escape(sample)}\s+.*rouge", o_a, re.M) is not None)
+        # As the desktop's portal asks, which reads an app's right to save from it (T2404): with no
+        # installation named, Flatpak has to find the image's by itself.
+        rc_n, o_n = rcrun(f"{mgr} flatpak info {sample}", timeout=60, lines=20)
+        rc_p, o_p = rcrun(f"{mgr} flatpak info --show-permissions {sample}", timeout=60, lines=20)
+        checks34["flatpak info finds it in the image's installation"] = (
+            rc_n == 0 and re.search(r"Installation:.*rouge", o_n) is not None)
+        checks34["flatpak info says what it may do"] = rc_p == 0 and "[Context]" in o_p and "wayland" in o_p
+        # Word for word what the save dialog asks (desktop/portal/src/dialogs/entry.rs, T2410),
+        # the architecture and branch from the entry's line. The sample's rights open no folder
+        # of the person's, so Home and a folder in it are both hidden to it.
+        _, o_e = v.run(f"grep -m1 ^Exec= {core}/exports/share/applications/{sample}.desktop | cut -c1-300")
+        words = o_e.split()
+        arch = [w for w in words if w.startswith("--arch=")][:1]
+        branch = [w.removeprefix("--branch=") for w in words if w.startswith("--branch=")][:1]
+        rc_d, o_d = rcrun(f"{mgr} mkdir -p /home/{u}/user/Ordinary", timeout=60, lines=3)
+        asked = []
+        for folder in (f"/home/{u}/user", f"/home/{u}/user/Ordinary"):
+            question = " ".join(["flatpak info", f"--file-access={folder}", *arch, "--", sample, *branch])
+            rc_q, o_q = rcrun(f"{mgr} {question}", timeout=60, lines=3)
+            asked.append((question, rc_q, o_q))
+        checks34["flatpak info says, as the save dialog asks it, that the person's folders are hidden from it"] = (
+            rc_d == 0 and bool(arch) and bool(branch)
+            and all(rc == 0 and re.search(r"^hidden\r?$", o, re.M) is not None for _, rc, o in asked))
+        rc_u, o_u = rcrun(f"{mgr} flatpak uninstall --installation=rouge -y --noninteractive {sample}", timeout=90)
+        checks34["a person cannot remove it"] = rc_u != 0 and v.run(f"test -d {core}/app/{sample}/current/active/files")[0] == 0
+        _, o_i = v.run(f"stat -c '%i %h' /usr/lib/*-linux-gnu/libc.so.6 {core}/runtime/org.freedesktop.Platform/*/26.08/active/files/lib/*-linux-gnu/libc.so.6")
+        inodes = [l.split() for l in o_i.splitlines() if re.fullmatch(r"\d+ \d+", l.strip())]
+        checks34["the Platform's C library and /usr's are one file"] = len(inodes) == 2 and inodes[0] == inodes[1] and int(inodes[0][1]) >= 2
+        _, o_c = v.run(f"cd {core} && for s in '-links +1' '-links 1'; do find app runtime -type f $s -printf '%s\\n' | "
+                       "awk -v k=\"$s\" '{n++; b+=$1} END {print k\": \"n+0\" files, \"b+0\" bytes\"}'; done; "
+                       "find . -type f -exec cat {} + > /dev/null && echo all-read; findmnt -n -o FSTYPE,OPTIONS / | cut -c1-200", timeout=600)
+        # What a download still carries a second time, for a person to read: no check.
+        _, o_big = v.run(f"cd {core} && find app runtime -type f -links 1 -printf '%s %p\\n' | sort -rn | head -10 | cut -c1-220", timeout=300)
+        checks34["every file of the installation reads"] = "all-read" in o_c
+        rc_r, o_r = rcrun(f"{mgr} systemd-run --user --quiet --collect --slice=app.slice --unit=app-{sample}@7e34.service "
+                          f"flatpak run {sample}", timeout=90, lines=3)
+
+        def is_sample(w):
+            return (w.get("sandbox") or {}).get("app") == sample and w.get("mapped")
+        seen, ws = wait_windows({"the sample app": is_sample}, seconds=90)
+        checks34["it opens its window from the image"] = rc_r == 0 and seen["the sample app"]
+        time.sleep(4)
+        rc_f, o_f = rcrun(f"{mgr} flatpak run --command=sh {sample} -c 'find \"$XDG_CACHE_HOME/fontconfig\" -type f 2>/dev/null | wc -l'",
+                          timeout=90, lines=3)
+        checks34["its first start built no font cache"] = rc_f == 0 and re.search(r"^0$", o_f, re.M) is not None
+        rcrun(f"{mgr} flatpak kill {sample}", timeout=60, lines=3)
+        ev34.append(f"--- list (rc {rc_a})\n{o_a}\n--- info (rc {rc_n})\n{o_n}\n--- its permissions (rc {rc_p})\n{o_p}\n"
+                    f"--- its entry's line: {o_e}\n" + "".join(f"--- {q} (rc {rc})\n{o}\n" for q, rc, o in asked) +
+                    f"--- uninstall (rc {rc_u})\n{o_u}\n--- inodes\n{o_i}\n--- the installation\n{o_c}\n--- its ten largest files that are no links\n{o_big}\n"
+                    f"--- start (rc {rc_r}) {o_r}; windows: {json.dumps(ws)[:2000]}\n--- its caches (rc {rc_f})\n{o_f}\n"
+                    f"--- took {round(time.time() - t34)} s")
+
         # T2387: Settings, an app of the image that lives only while it has a window: opened by
         # its name in the launcher and by its name on the session's bus, each time in its own
         # unit, and gone with that window. Its picture is for a person to look at: nothing here
@@ -3571,6 +3637,28 @@ def t_play():
             pressed and set_gone(set_close()))
         ev.append(f"--- Settings after the press: {json.dumps(st)[:2000]}\n--- Settings took {round(time.time() - t_set)} s")
 
+        # T853: Task Manager, an app of the image as Settings is, opened by its
+        # entry's name in the launcher ("task" alone would find Tasks too) and gone
+        # with its window. The state is read as Settings' is, under its own names.
+        set_id, set_unit = "com.rougeos.TaskManager", "app-com.rougeos.TaskManager.service"
+        set_keys(("meta_l", True), ("spc", True), ("spc", False), ("meta_l", False))
+        time.sleep(1)
+        set_keys(*[("spc" if k == " " else k, down) for k in "task manager" for down in (True, False)])
+        time.sleep(1)
+        set_keys(("ret", True), ("ret", False))
+        st = set_until(set_open, 60)
+        checks["Task Manager, typed in the launcher, opens one window with the keyboard, in its unit in app.slice"] = set_open(st)
+        ev.append(f"--- Task Manager from the launcher: {json.dumps(st)[:2000]}")
+        if not st["windows"]:
+            # A panel that found nothing is still up.
+            set_keys(("esc", True), ("esc", False))
+        was_open = set_open(st)
+        time.sleep(4)
+        screendump(qsock, "G7-task-manager")
+        st = set_close()
+        checks["Task Manager ends with its last window"] = was_open and set_gone(st)
+        ev.append(f"--- Task Manager after Control and W: {json.dumps(st)[:2000]}")
+
         # The way a crash is read, proven in every full run (T1888), last so that no
         # check needs Files after it: its unit started if it is not running, ended
         # with SIGABRT, its core written. The report is of the whole boot, so of
@@ -3625,6 +3713,8 @@ def t_play():
         ev21.append("--- the harness failed: the traceback is in G7's evidence")
         checks22["harness"] = False
         ev22.append("--- the harness failed: the traceback is in G7's evidence")
+        checks34["harness"] = False
+        ev34.append("--- the harness failed: the traceback is in G7's evidence")
     ok = all(checks.values()) and bool(checks)
     record("G7", title, crit, ok, f"checks: {checks}\n" + "\n".join(ev))
     record("G8", title8, crit8, all(checks8.values()) and bool(checks8), f"checks: {checks8}\n" + "\n".join(ev8))
@@ -3643,6 +3733,7 @@ def t_play():
     record("G19", title19, crit19, all(checks19.values()) and bool(checks19), f"checks: {checks19}\n" + "\n".join(ev19))
     record("G21", title21, crit21, all(checks21.values()) and bool(checks21), f"checks: {checks21}\n" + "\n".join(ev21))
     record("G22", title22, crit22, all(checks22.values()) and bool(checks22), f"checks: {checks22}\n" + "\n".join(ev22))
+    record("G34", title34, crit34, all(checks34.values()) and bool(checks34), f"checks: {checks34}\n" + "\n".join(ev34))
     record("G16", title16, crit16, all(checks16.values()) and bool(checks16), f"checks: {checks16}\n" + "\n".join(ev16))
 
 

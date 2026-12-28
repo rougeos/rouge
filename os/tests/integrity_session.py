@@ -6,10 +6,12 @@ import os
 import re
 import shutil
 import tempfile
+import threading
 import time
 import traceback
 
 from integrity_lib import *  # noqa: E402,F401,F403
+from integrity_play import press_key  # noqa: E402
 import vmtest  # noqa: E402
 import person_times  # noqa: E402
 
@@ -840,7 +842,7 @@ def t_session():
              "to clients across a restart. (h) The menu bar, a piece of the shell and ours' child, is one process "
              "before the kill and one again after it, a new one, the new compositor's child. In a new session, the "
              "third death within "
-             "120 seconds (StartLimitBurst=3 counts the first start) leaves the unit failed, the session unit ended, no "
+             "180 seconds (StartLimitBurst=3 counts the first start) leaves the unit failed, the session unit ended, no "
              "display session for the user, the screen on virtual terminal 1, no Wayland socket, no menu bar process "
              "and nothing in any session's cgroup of the user, and sign-out exits 0 "
              "and unmounts. (f) Ours failing before ready on its first start (given a DRM device that does not "
@@ -1793,6 +1795,85 @@ except (ValueError, KeyError, TypeError):
     record("G24", title24, crit24, ok24, f"checks: {checks24}\n" + "\n".join(ev24))
     ok31 = verdict(checks31, lost and len(checks31) < 13) if lost else all(checks31.values()) and len(checks31) == 13
     record("G31", title31, crit31, ok31, f"checks: {checks31}\n" + "\n".join(ev31))
+
+
+def t_desktop_watch():
+    """G42 (tasks T2442, T2425; spec 34): a desktop that hangs in front of a
+    person, stood in for by SIGSTOP to its compositor, in a VM with the sign-in
+    screen (os/tests/desktop-watch-guest.py). The password is typed on the
+    machine's keyboard. After a hang that nothing ends, the test ends too."""
+    title = "A desktop that hangs is ended by its unit's watch and starts again locked; three in a row end at the sign-in screen"
+    crit = ("The session runs the product's own command line with the control socket added, so it starts locked. Unlocked, its "
+            "compositor is stopped by SIGSTOP and nothing is pressed or moved: the process is gone 19.5 to 32 s later (30 s after its "
+            "last sign of life, which may be 10 s old) and the unit's Result is `watchdog`; systemd says killed by ABRT, not dumped, "
+            "and coredumpctl and /var/lib/systemd/coredump have nothing of it. The unit starts again (NRestarts one higher, a new "
+            "process, a new login session), `lock_state` says locked, the account service says that it checks the password, and "
+            "the password opens it. Two more, each stopped 10 s after its start, are ended the same way; the fourth start is "
+            "refused (StartLimitBurst=3 within 180 s) and the sign-in screen is in front. Written down: the seconds from the "
+            "stop to the end, to READY=1 and to the password's check, from the signal to the end of the process, the whole "
+            "course, and each other picture on the screen meanwhile (G42-*.png)")
+    here = os.path.dirname(os.path.abspath(__file__))
+    folder = tempfile.mkdtemp(prefix="g42-")
+    qsock = os.path.join(folder, "qmp.sock")
+    args = ["-vga", "none", "-device", "virtio-vga,xres=1280,yres=800", "-qmp", f"unix:{qsock},server=on,wait=off",
+            *smbios_cred("rouge.test.greeter", "1")]
+    # No account and no developer's key: it would show the first start's setup.
+    for unit in ("rouge-screen.service", "rouge-screen@.service", "rouge-screen-late.service", "rouge-screen-ended.service"):
+        args += smbios_cred(f"systemd.unit-dropin.{unit}~90-g42", "[Service]\nEnvironment=ROUGE_SETUP_UNLESS=/usr\n")
+    ev, checks = [], {}
+    t0 = time.time()
+    v = vm(overlay("G42"), "G42", extra_args=args)
+
+    def look(name, over):
+        """What a person sees meanwhile: the seconds at which the screen shows another picture, each kept."""
+        begin, last = time.time(), None
+        while not over.wait(0.5):
+            now = person_times.screen(qsock, folder)
+            if last is None or person_times.changed(last, now):
+                ev.append(f"--- {name}: a new picture on the screen after {time.time() - begin:.1f} s")
+                person_times.keep(now, A.out, f"G42-{name}")
+            last = now
+
+    def phase(name):
+        """Whether all was well."""
+        over = threading.Event()
+        looks = threading.Thread(target=look, args=(name, over), daemon=True)
+        looks.start()
+        rc, out = v.run(f"python3 -I /run/g42/desktop-watch-guest.py {name} 2>&1", timeout=300)
+        over.set()
+        looks.join(30)
+        out = out.replace("\r", "")
+        got = {n: ok == "True" for n, ok in re.findall(r"^check (.+?): (True|False)", out, re.M)}
+        checks.update(got)
+        if rc != 0 or not got or not re.search(rf"^end {name}$", out, re.M):
+            checks[f"the guest ran to its end: {name}"] = False
+        ev.append(f"--- {name}  [{time.time() - t0:.0f} s]\n{out[-6000:]}")
+        print(ev[-1], flush=True)
+        return all(checks.values())
+
+    def typed():
+        for key in (*"g42trial12345", "ret"):
+            press_key(qsock, key)
+        return True
+
+    try:
+        v.start()
+        v.login(300)
+        v.run("mkdir -p /run/g42 && chmod 755 /run/g42", check=True)
+        for name in ("desktop-watch-guest.py", "greeter-guest.py"):
+            push_file(v, os.path.join(here, name), f"/run/g42/{name}")
+        # Each only if all was well before it.
+        _ = phase("setup") and typed() and phase("opened") and phase("first") and typed() and phase("again") and phase("row")
+        v.poweroff()
+    except (vmtest.Timeout, RuntimeError, IndexError) as e:
+        ev.append(f"--- the test ended early: {type(e).__name__}: {e}\n{tail(v)}")
+        checks["ran to its end"] = False
+    finally:
+        v.stop()
+    ev.insert(0, f"--- G42 took {time.time() - t0:.0f} s")
+    record("G42", title, crit, bool(checks) and all(checks.values()), f"checks: {checks}\n" + "\n".join(ev))
+
+
 def t_session_anvil():
     """G6 (tasks T240, T301; spec 34): the TEST compositor (anvil) in a user's
     session, chosen for one session with `rouge-session start USER
@@ -2023,8 +2104,11 @@ def t_external_disks():
     crit = ("rouge-disks runs as its own user without a capability. The person at the screen finds each external disk in a file of "
             "their own, and none inside the computer; somebody behind finds and opens nothing, and learns nothing. With one volume of "
             "two held, an eject is `busy` and that volume stays as it was. Who lets go at `closing` is waited for; a slow disk is "
-            "written out whole before `done`, and is whole with the disk pulled out at once; a disk that fails to write is never `done`, nor is one "
-            "that counts an error for another reason, and after a sleep the file says that this may be why; "
+            "written out whole before `done`, and is whole with the disk pulled out at once; a copy to it lasts until it is there, but for 16 MiB; whether the whole disk can be taken out is said "
+            "for it in a word, which is taken back before anything on it is opened, and is not `safe` after an eject or an opening that failed, nor while an environment has a mount of its own; a volume that nobody uses is closed when the desktop agrees, "
+            "never while something holds it, and the disk is whole when it is pulled out then; a disk that fails to write is never `done`, nor is one "
+            "that counts an error for another reason right after a writing, and after a sleep the file says that this may be why; "
+            "a question that a disk does not know, asked while nothing is written, changes nothing where the disk has no memory of its own; "
             "one that is pulled out meanwhile is `gone`. A call for a disk that has gone never reaches the next one, also after a sleep. "
             "After a sign-out the disk is closed and the next person can open it. Ended in the middle of an eject, the service starts "
             "again and finds how things are. An app that has looked at a file no longer keeps the disk, because of the desktop's portal. "
@@ -2134,12 +2218,34 @@ def t_external_disks():
         plug("b")
         g("stale")
         v.unplug("b")
-        for name, case, kw in (("a", "read-only", {"serial": "ROA01", "read_only": True}), ("odd", "odd", {}), ("plain", "plain", {}),
+        # Whether the whole disk can be taken out. (After those with the same label twice:
+        # a disk that was ejected keeps its number in the file, and the next one gets another.)
+        for case in ("said-first", "used", "inside", "open-fails"):
+            plug("a")
+            g(case)
+            v.unplug("a")
+        # Pulled out while it rests, without an eject.
+        for case in ("rest", "rested"):
+            plug("a")
+            g(case)
+            v.unplug("a")
+        plug("a")
+        g("named")
+        v.unplug("a")
+        for name, case, kw in (("a", "read-only", {"serial": "ROA01", "read_only": True}), ("odd", "odd", {}), ("plain", "plain", {}), ("plain", "case", {"case": True}),
                                ("disc", "disc", {"read_only": True, "disc": True}), ("bad", "bad", {"bad_sector": (64 << 20) // 512})):
             plug(name, **kw)
             g(case)
             v.unplug(name)
-        # A slow disk: written out whole, and pulled out right after `done`.
+        # A slow disk: a copy lasts as long as the disk needs, and the eject is short.
+        plug("two", write_rate=slow)
+        g("limit")
+        v.unplug("two", write_rate=slow)
+        plug("two")
+        g("whole limit")
+        v.unplug("two")
+        # The same with as much waiting in memory as fits: written out whole, and pulled
+        # out right after `done`.
         plug("two", write_rate=slow)
         g("slow")
         v.unplug("two", write_rate=slow)
@@ -2169,7 +2275,18 @@ def t_external_disks():
         g("rights")
         g("form")
         v.unplug("a")
-        # An error with nothing written, after a sleep and without one.
+        # Questions that a disk does not know, with nothing written, and after a write
+        # that was lost.
+        plug("a", memory=False)
+        g("asked")
+        v.unplug("a")
+        plug("a")
+        g("asked asked-memory")
+        v.unplug("a")
+        plug("bad", bad_sector=(64 << 20) // 512)
+        g("asked-bad")
+        v.unplug("bad")
+        # One right after a writing, after a sleep and without one.
         for case in ("word", "no-word"):
             plug("a")
             g(f"error {case}")
@@ -2193,7 +2310,7 @@ def t_external_disks():
     finally:
         v.stop()
     refused = r"NotAuthorized(CanObtain)?: .*"
-    stick = r"stick, \S.* \d+; "
+    safe, used, unsure = (rf"stick, \S.* \d+, {word}; " for word in ("safe", "not_safe", "not_known"))
     off = r"ok off .*"
     done = r"done, asked by person, power off; not listed"
     want = {
@@ -2207,34 +2324,55 @@ def t_external_disks():
         "file-inside": "0; filesystem", "unit-stranger": "kept from it by the bus",
         "call-root": r"Refused not_allowed .*", "call-word": r"BadRequest .*", "call-extra": r"BadRequest .*",
         "call-nothing": r"Refused gone .*", "call-nothing-behind": r"Refused behind .*",
-        "two-file": stick + r"p1 DATA 1 vfat closed; p2 MORE 1 exfat closed", "two-file-behind": "0 disks",
+        "two-file": safe + r"p1 DATA 1 vfat closed; p2 MORE 1 exfat closed", "two-file-behind": "0 disks",
         "two-behind-open": r"Refused behind .*", "two-behind-eject": r"Refused behind .*",
         "two-open-1": r"ok /run/media/ann/[0-9a-f]{8}-\d+-p1-\d+ .*", "two-again": "True",
-        "two-file-open": stick + r"p1 DATA 1 vfat open; p2 MORE 1 exfat open", "two-writes": r"0: TWO01-1 / wrote",
+        "two-file-open": used + r"p1 DATA 1 vfat open; p2 MORE 1 exfat open", "two-writes": r"0: TWO01-1 / wrote",
         "two-behind-reads": r"[12]: .*Permission denied.*",
-        "busy-eject": r"NotEjected busy p2 .*", "busy-eject-file": r"busy p2, asked by person, power -; " + stick + r"p1 DATA 1 vfat closed; p2 MORE 1 exfat open",
+        "busy-eject": r"NotEjected busy p2 .*", "busy-eject-file": r"busy p2, asked by person, power -; " + used + r"p1 DATA 1 vfat closed; p2 MORE 1 exfat open",
         "busy-left": "the same opening, reads TWO01-2", "busy-reopen": r"ok .*",
         "let-go-eject": off, "let-go-eject-file": done, "let-go-eject-gone": "gone", "let-go-holder": "holds, let go",
+        # Whether the whole disk can be taken out: taken back before anything is opened, and
+        # not said only because every volume is closed.
+        "first-said": "safe, not mounted; not_safe, not mounted; not_safe, mounted", "first-open": r"ok /run/media/ann/\S+", "first-eject": off, "first-eject-file": done,
+        "used-eject": r"NotEjected failed .*", "used-eject-file": "failed, asked by person, power -; " + unsure + r"p1 SAME \d+ vfat closed",
+        "used-killed": unsure + r"p1 SAME \d+ vfat closed", "used-again": off, "used-again-file": done,
+        "inside-eject": r"NotEjected failed .*", "inside-eject-file": "failed, asked by person, power -; " + unsure + r"p1 SAME \d+ vfat closed",
+        "inside-writes": "goes on; not_known", "inside-over": "not_known", "inside-again": off, "inside-again-file": done,
+        "fails-open": r"NotOpened .*", "fails-file": "safe; " + unsure + r"p1 SAME \d+ vfat failed", "fails-killed": unsure + r"p1 SAME \d+ vfat closed",
+        "fails-since": "a higher one",
+        # A volume that nobody uses: closed only at the desktop's word and while nothing holds it.
+        "rest-open": r"ok /run/media/ann/\S+.*", "rest-silent": "as before, not_safe",
+        "rest-held-word": r'\["ok", \{"is_soon": true\}\]', "rest-held": "as before, not_safe",
+        "rest-free-word": r'\["ok", \{"is_soon": true\}\]', "rest-closed": "closed closed, not mounted, safe, no entry",
+        "rested-file": "was open False, was writing no, during a sleep False", "rested-check": "0",
+        "rested-open": r"ok .*", "rested-whole": r"(\d+) of \1 MB whole.*", "rested-eject": off,
+        # A disk that is pulled out keeps the name of its volume.
+        "named-file": "gone: as before", "named-gone": r"SAME \d+",
         # Pulled out, put back, and taken for another one.
         "pull-file": "not listed; was open True, was writing not_known, during a sleep False", "pull-folders": "gone",
         "pull-writer": r"stopped at (write|writing out): .*", "pull-late": r"Refused gone .*",
         "back-attachment": "a new attachment", "back-data": r"(\d+) of \1 MB whole.*", "back-eject": off,
-        "same-file": stick + r"p1 SAME 1 vfat open \| " + stick + r"p1 SAME 2 vfat open", "same-reads": "AAA01-1, BBB01-1",
-        "same-eject-a": off, "same-other": stick + r"p1 SAME 2 vfat open, reads BBB01-1", "same-eject-b": off,
+        "same-file": used + r"p1 SAME 1 vfat open \| " + used + r"p1 SAME 2 vfat open", "same-reads": "AAA01-1, BBB01-1",
+        "same-eject-a": off, "same-other": used + r"p1 SAME 2 vfat open, reads BBB01-1", "same-eject-b": off,
         "stale-names": r".*: the same name", "stale-open": r"Refused gone .*", "stale-eject": r"Refused gone .*",
-        "stale-file": stick + r"p1 SAME \d+ vfat closed", "stale-eject-b": off,
+        "stale-file": safe + r"p1 SAME \d+ vfat closed", "stale-eject-b": off,
         # Kinds of disks.
         "readonly-open": r"ok /run/media/\S+ switch .*", "readonly-write": r"1: .*Read-only file system", "readonly-eject": off,
-        "odd-file": stick + r"p1 \S+ \d+ \S+ not_readable; p2 \S+ \d+ crypto_LUKS encrypted",
+        "odd-file": safe + r"p1 \S+ \d+ \S+ not_readable; p2 \S+ \d+ crypto_LUKS encrypted",
         "odd-open-1": r"Refused not_readable .*", "odd-open-2": r"Refused encrypted .*", "odd-eject": off,
         "plain-open": r"ok /run/media/ann/[0-9a-f]{8}-\d+-p0-\d+ .*", "plain-reads": "0: PLN01-1", "plain-eject": off,
-        "disc-file": r"optical, \S.* \d+; p0 FILM \d+ iso9660 closed", "disc-open": r"ok /run/media/\S+ (file_system|switch) .*",
+        "case-open": r"ok .*", "case-errors": "0", "case-reads": "0: PLN01-1", "case-eject": off, "case-eject-file": done,
+        "disc-file": r"optical, \S.* \d+, safe; p0 FILM \d+ iso9660 closed", "disc-open": r"ok /run/media/\S+ (file_system|switch) .*",
         "disc-reads": "0: DSC01-1", "disc-eject": r"ok on .*", "disc-after": "not listed",
         "two-number": "its own, its own, its own", "disc-number": "its own", "card-number": "its own, its own",
-        "disc-first": r" \| ".join([r"optical, [^;|]* \d+; p0 FILM \d+ iso9660 closed"] * 8),
+        "disc-first": r" \| ".join([r"optical, [^;|]* \d+, safe; p0 FILM \d+ iso9660 closed"] * 8),
         # `done` is said when it is true.
-        "bad-eject": r"NotEjected failed .*", "bad-eject-file": r"failed, asked by person, power -; " + stick + r"p1 BAD \d+ exfat closed",
+        "bad-eject": r"NotEjected failed .*", "bad-eject-file": r"failed, asked by person, power -; " + unsure + r"p1 BAD \d+ exfat closed",
+        "bad-later": "no entry; " + unsure + r"p1 BAD \d+ exfat closed", "bad-killed-before": "no entry; " + unsure + r"p1 BAD \d+ exfat closed",
         "bad-again": r"NotEjected failed .*", "bad-killed": r"NotEjected failed .*", "bad-disk": "still on",
+        "limit-set": r"1 \d\d? MiB; 0", "limit-copy": "as long as the disk needs .*", "limit-eject": "ok off.*", "limit-wait": "short .*",
+        "limit-whole": r"60 of 60 MB whole.*",
         "slow-moves": r"[3-9]|\d\d", "slow-eject": "ok off; ok off; one eject", "slow-whole": r"60 of 60 MB whole.*",
         # Pulled out in the middle of an eject, there are two orders. The disk is seen
         # to be gone first; or the last of it cannot be written first, and it leaves the
@@ -2248,9 +2386,9 @@ def t_external_disks():
         "holds-file": "ann:600 the volume, for the app", "holds-ended": "nothing held",
         "handed-with": off, "handed-back-old": r"ended: .*", "handed-back-new": r"reads: .*", "handed-back-old-still": r"ended: .*",
         # Who is at the screen.
-        "locked-open": r"Refused locked .*", "behind-file-front": r"stick, \S.* \d+; used by ann", "behind-file": stick + r"p1 DATA \d+ vfat closed; p2 MORE \d+ exfat open",
+        "locked-open": r"Refused locked .*", "behind-file-front": r"stick, \S.* \d+, not_safe; used by ann", "behind-file": used + r"p1 DATA \d+ vfat closed; p2 MORE \d+ exfat open",
         "behind-front-open": r"Refused in_use .*", "behind-front-eject": r"Refused in_use .*", "behind-open": r"Refused behind .*", "behind-eject": off,
-        "signout": "0", "signout-closed": r"done, asked by sign_out, power on; " + stick + r"p1 DATA \d+ vfat closed; p2 MORE \d+ exfat closed",
+        "signout": "0", "signout-closed": r"done, asked by sign_out, power on; " + safe + r"p1 DATA \d+ vfat closed; p2 MORE \d+ exfat closed",
         "signout-file": "gone", "signout-data": r"60 of 60 MB whole.*", "signout-bob-eject": off,
         # Each text file, with it and without it.
         "right-bus-with": "0 objects", "right-bus-without": r"[1-9]\d* objects",
@@ -2264,21 +2402,27 @@ def t_external_disks():
         **{f"{x}-{k}": w for x in ("sleep", "swap") for k, w in {
             "slept": "1", "disk": r"a new attachment; .*", "file": r"was open True, was writing not_known, during a sleep True", "folder": "gone",
             "held": r"who.txt from the held folder: (?!AAA01|BBB01).*", "eject": off}.items()},
+        "asked-disk": "write through", "asked-errors": r"3, [1-9]\d*", "asked-eject": off, "asked-eject-file": done,
+        "asked-memory-disk": "write back", "asked-memory-errors": r"3, [1-9]\d*", "asked-memory-eject": r"NotEjected failed .*",
+        "asked-memory-eject-file": r"failed, asked by person, power -; " + unsure + r"p1 SAME \d+ vfat closed",
+        "asked-bad-write": "errors", "asked-bad-eject": r"NotEjected failed .*",
+        "asked-bad-eject-file": r"failed, asked by person, power -; " + unsure + r"p1 BAD \d+ exfat closed",
         "word-slept": "over",
         **{f"{x}-{k}": w for x, slept in (("word", ", after a sleep"), ("no-word", "")) for k, w in {
-            "errors": "1", "eject": r"NotEjected failed .*", "eject-file": rf"failed{slept}, asked by person, power -; " + stick + r"p1 SAME \d+ vfat closed",
+            "errors": "1", "eject": r"NotEjected failed .*", "eject-file": rf"failed{slept}, asked by person, power -; " + unsure + r"p1 SAME \d+ vfat closed",
             "again-eject": off, "again-eject-file": done}.items()},
         # A card in the computer's own reader, which was empty when the service started.
         "card-made": "0", "card-without-driver": "not loaded, not loaded", "card-without": r"(NotOpened|Refused gone) .*",
-        "card-with-driver": "not loaded, loaded", "card-again": "done", "card-blank-file": r"card, [^;]* \d+; p0 - \d+ - not_readable",
+        "card-with-driver": "not loaded, loaded", "card-again": "done", "card-blank-file": r"card, [^;]* \d+, safe; p0 - \d+ - not_readable",
         # One reading each: at no moment something else.
-        **{f"card-{x}file": r"card, [^;]* \d+; p1 EOS \d+ vfat closed" for x in ("without-", "", "again-")}, "card-open": r"ok /run/media/ann/\S+ \(.*",
-        "card-reads": "0: EOS01-1 / wrote", "card-eject": r"ok on .*", "card-eject-file": r"done, asked by person, power on; card, .* vfat closed",
+        **{f"card-{x}file": r"card, [^;]* \d+, safe; p1 EOS \d+ vfat closed" for x in ("without-", "", "again-")}, "card-open": r"ok /run/media/ann/\S+ \(.*",
+        "card-reads": "0: EOS01-1 / wrote", "card-limit": r"1 \d\d? MiB", "card-eject": r"ok on .*", "card-eject-file": r"done, asked by person, power on; card, .*, safe; p1 EOS \d+ vfat closed",
+        "card-together": "no end and not_safe, then done and safe",
         # And the file of whoever asked says it each time.
         **{f"{x}-eject{y}-file": done for x, y in (("back", ""), ("same", "-a"), ("same", "-b"), ("stale", "-b"), ("readonly", ""), ("odd", ""),
                                                    ("plain", ""), ("behind", ""), ("signout-bob", ""), ("sleep", ""), ("swap", ""))},
         "killed-again-file": done, "handed-with-file": done, "disc-eject-file": r"done, asked by person, power on; .*",
-        "end-unit": "active, started again 2 times", "end-memory": r"\d+ [1-3]?\d", "end-names": "0",
+        "end-unit": "active, started again 4 times", "end-memory": r"\d+ [1-3]?\d", "end-names": "0",
     }
     wrong = [f"{k}: {said.get(k)!r}, not {w}" for k, w in want.items() if not re.fullmatch(w, said.get(k) or "", re.S)]
     wrong += [f"{k}: {x}" for k, x in said.items() if k.startswith("broken ")]
@@ -2294,7 +2438,9 @@ def t_two_people():
     image's own. Checked: a terminal for each session, held by root's
     rouge-terminal@N, the sign-in screen at the end of the session in front,
     nothing at the end of one behind, and no way for a person to change what
-    is in front (os/tests/two-people-guest.py)."""
+    is in front (os/tests/two-people-guest.py). Last, the account service's
+    change from one to the other, with a stand-in for both desktops
+    (os/tests/change-guest.py, T1940): it says what that does not show."""
     title = "Two people signed in at once: a terminal for each, and the account service alone changes who is in front"
     crit = ("Two people who sign in at the sign-in screen have their sessions on terminals 8 and 9, each told so, and "
             "each terminal is root's once the desktop is up and held by rouge-terminal@N from before the compositor's start, "
@@ -2304,7 +2450,12 @@ def t_two_people():
             "with the session of a compositor that is killed; one that dies in front starts again in front, and past its limit the sign-in screen comes; the end of a session behind changes nothing and frees its terminal; the end of the one in front "
             "brings the sign-in screen and leaves the other behind it; a terminal with a text login is skipped and the "
             "login left; a machine with no developer's key has no rule that lets anybody switch. PLAYED BY THE TEST: "
-            "the word that a frame is shown (T1934) and, where no session has ended, the sign-in screen coming forward")
+            "the word that a frame is shown (T1934) and, where no session has ended, the sign-in screen coming forward. "
+            "The account service's change between the two (T1940; switched on for this test alone): the other comes "
+            "forward and `done` is heard, there and back; one behind is refused; the other drawing nothing, showing "
+            "nothing, or its session ending leaves or brings back the one who asked. PLAYED BY THE TEST there: BOTH "
+            "desktops, so it is no proof that the locked screen is what is seen, of the time to a real first frame, or "
+            "of where the keys go")
     here = os.path.dirname(os.path.abspath(__file__))
     args = ["-vga", "none", "-device", "virtio-vga,xres=1280,yres=800",
             # With the sign-in screen (os/tools/vmtest.py).
@@ -2317,8 +2468,8 @@ def t_two_people():
     t0 = time.time()
     v = vm(overlay("G27"), "G27", memory=6144, extra_args=args)
 
-    def phase(name):
-        rc, out = v.run(f"python3 -I /run/g27/two-people-guest.py {name} 2>&1", timeout=600)
+    def phase(name, script="two-people-guest.py"):
+        rc, out = v.run(f"python3 -I /run/g27/{script} {name} 2>&1", timeout=600)
         out = out.replace("\r", "")
         for n, ok in re.findall(r"^check (.+?): (True|False)", out, re.M):
             checks[n] = ok == "True" and checks.get(n, True)
@@ -2335,12 +2486,13 @@ def t_two_people():
             record("G27", title, crit, "recorded", "this image has no sign-in screen")
             return
         v.run("mkdir -p /run/g27 && chmod 755 /run/g27", check=True)
-        for name in ("two-people-guest.py", "greeter-guest.py"):
+        for name in ("two-people-guest.py", "greeter-guest.py", "change-guest.py"):
             push_file(v, os.path.join(here, name), f"/run/g27/{name}")
         v.run("chmod 644 /run/g27/*.py", check=True)
         for name in ("setup", "both", "refusals", "restart-behind", "locked-mark", "crash-front", "end-behind", "end-front",
-                     "text-login", "another"):
+                     "text-login", "another", "hang-front"):
             phase(name)
+        phase("change", "change-guest.py")
         checks["ran to its end"] = True
         v.poweroff()
     except (vmtest.Timeout, RuntimeError, IndexError) as e:
@@ -2352,6 +2504,53 @@ def t_two_people():
     record("G27", title, crit, bool(checks) and all(checks.values()), f"checks: {checks}\n" + "\n".join(head + ev))
 
 
+def t_person_net():
+    """G35 (task T2143): the network of a signed-in person's apps and
+    containers (os/tests/person-net-guest.py)."""
+    title = "A person's apps and containers have a network of their own"
+    crit = ("Two signed-in people each have one. From a sandboxed app with the right to use the network: outside is "
+            "reached over IPv4 and IPv6, TCP and UDP, by a datagram larger than a packet too; no address of this computer is, nor the other person's "
+            "listeners, over TCP, UDP (alone or to many) or by an echo, and nothing sent to many leaves by the line; two apps of one person reach each other; names "
+            "the computer knows are answered, and by the forwarder over UDP and TCP one that only a resolver outside "
+            "knows; one app runs across the network's coming, going and changing, with a long transfer unchanged; neither the "
+            "app nor a child it has made by the portal's Spawn can change an address, a route or a rule. A container "
+            "of Podman's service is in the same network and reaches nothing of the computer either. The holder ended, "
+            "an app and a container that run keep their network; stopped by hand, it makes a new one, which the helper "
+            "takes up. The computer starting with no network, the helper or pasta alone ended, the computer's rules "
+            "flushed, a helper without either of its restrictions, no holder or one that does not answer, and every "
+            "fault of the launcher's file end in no network or no start, never in the computer's network, and no "
+            "start waits longer than its bound. A person without subordinate numbers has a network. With IPv6 alone an IPv4 "
+            "connection fails at once")
+    here = os.path.dirname(os.path.abspath(__file__))
+    ev, checks = [], {}
+    t0 = time.time()
+    v = vm(overlay("G35"), "G35", memory=4096)
+    try:
+        v.start()
+        v.login(300)
+        v.run("mkdir -p /run/g35 && chmod 755 /run/g35", check=True)
+        for name in ("person-net-guest.py", "person-net-probe.py", "flatpak-repo.sh"):
+            push_file(v, os.path.join(here, name), f"/run/g35/{name}")
+        v.run("chmod 644 /run/g35/*.py /run/g35/*.sh", check=True)
+        for part in ("setup", "look", "broken", "containers", "ipv6"):
+            rc, out = v.run(f"python3 -I /run/g35/person-net-guest.py {part} 2>&1", timeout=1800)
+            out = out.replace("\r", "")
+            for n, ok in re.findall(r"^check (.+?): (True|False)", out, re.M):
+                checks[n] = ok == "True" and checks.get(n, True)
+            if rc != 0 or not re.search(rf"^end {part}$", out, re.M):
+                checks[f"the guest ran to its end: {part}"] = False
+            ev.append(f"--- {part}  [{time.time() - t0:.0f} s]\n{out[-8000:]}")
+            print(ev[-1], flush=True)
+        v.poweroff()
+    except (vmtest.Timeout, RuntimeError, IndexError) as e:
+        ev.append(f"--- the test ended early: {type(e).__name__}: {e}\n{tail(v)}")
+        checks["ran to its end"] = False
+    finally:
+        v.stop()
+    record("G35", title, crit, bool(checks) and all(checks.values()),
+           f"checks: {checks}\n" + "\n".join(ev))
+
+
 def t_app_view():
     """G28 (task T1983): with two people signed in as in G27, what an app of one
     can learn about the other's programs, and a dev environment's container too
@@ -2359,8 +2558,8 @@ def t_app_view():
     title = "Two people signed in at once: an app of one learns nothing about the other's programs"
     crit = ("A sandboxed app with the permissions of an ordinary app but the right to use the network, and a container "
             "without a network, of one of two signed-in people: neither sees anything of the other person's programs or "
-            "of the system's services that is not in its list. What comes with the right to use the network is counted "
-            "here and decided in T2143. The same look finds the other's program where nothing hides it and for root, and "
+            "of the system's services that is not in its list, and nor does an app with the right to use the network, "
+            "which is in its person's own network (T2143). The same look finds the other's program where nothing hides it and for root, and "
             "is red for an app once the image's permission ceiling gives it the system bus")
     here = os.path.dirname(os.path.abspath(__file__))
     args = ["-vga", "none", "-device", "virtio-vga,xres=1280,yres=800", *smbios_cred("rouge.test.greeter", "1")]

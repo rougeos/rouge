@@ -5,6 +5,8 @@
         ROOT (default /) is an image's root, so this runs inside the image.
         Fails when a removed file is back, when a file that must stay is
         gone, or when a description is left that names a removed library.
+        A runtime of the image's app installation is judged by its own files:
+        its descriptions are read by what runs on that runtime.
     image-absent self-test
         the check against made-up roots: a good one, and each fault.
 
@@ -58,6 +60,8 @@ PRESENT = [
 
 # Files that describe a library or a program to whoever loads it.
 DESCRIPTIONS = re.compile(r"\.(icd|pc|cmake)$|^usr/share/fwupd/remotes\.d/")
+# A runtime of the app installation (T515): its files are all its apps see.
+RUNTIME = re.compile(r"^usr/share/rouge/flatpak/[^/]+/runtime/[^/]+/[^/]+/[^/]+/[^/]+/files/")
 GONE = re.compile(rb"RusticlOpenCL|clang-cpp|LLVMSPIRV|libclc|/installed-tests/|share/foomatic")
 
 
@@ -111,7 +115,8 @@ def check(root):
                 and not os.path.islink(full):
             with open(full, "rb") as f:
                 m = GONE.search(f.read())
-            if m:
+            own = RUNTIME.match(p)
+            if m and not (own and any(q.startswith(own.group()) and m.group().decode() in q for q in paths)):
                 bad.append(f"{p} names what is not in the image ({m.group().decode()})")
     return bad + firmware_problems(root, paths)
 
@@ -145,6 +150,7 @@ def self_test():
                         f.write(text)
             return check(t)
 
+    runtime = "usr/share/rouge/flatpak/core/runtime"
     cases = [("a good root", run(good), None)]
     for what, patterns in ABSENT:
         for x in patterns:
@@ -160,6 +166,12 @@ def self_test():
          run(good, drop=(f"{NVIDIA}/tu102/gsp/gsp-570.144.bin.zst",)), "no 570.144"),
         ("an .icd naming a removed library",
          run({**good, "etc/OpenCL/vendors/x.icd": "libRusticlOpenCL.so.1\n"}), "names what is not"),
+        ("a runtime's .icd, its library in another runtime",
+         run({**good, f"{runtime}/a/x86_64/1/c/files/lib/OpenCL/vendors/x.icd": "libRusticlOpenCL.so.1\n",
+              f"{runtime}/b/x86_64/1/c/files/lib/libRusticlOpenCL.so.1": ""}), "names what is not"),
+        ("a runtime's .icd with its library in the runtime",
+         run({**good, f"{runtime}/a/x86_64/1/c/files/lib/OpenCL/vendors/x.icd": "libRusticlOpenCL.so.1\n",
+              f"{runtime}/a/x86_64/1/c/files/lib/libRusticlOpenCL.so.1": ""}), None),
     ]
     failed = 0
     for name, bad, expect in cases:

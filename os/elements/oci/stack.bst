@@ -8,6 +8,9 @@ kind: stack
 depends:
 - rouge/system.bst
 - rouge/initramfs.bst
+# Answers org.freedesktop.Flatpak for each person, in place of the helper that
+# rouge/flatpak.bst leaves out (T2355, D457).
+- services/environments/environments.bst
 
 # A hardware variant's own elements other than its kernel, which
 # rouge/system.bst takes (os/docs/hardware-variant.md).

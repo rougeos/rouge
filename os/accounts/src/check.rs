@@ -7,6 +7,9 @@
 //! rouge-lock's, which has no member; the unit of a person's session
 //! (rouge-session@.service) holds it.
 //!
+//! The compositor's words of a change between people also come here
+//! (between.rs).
+//!
 //! On the connection, any number of times: one line `{"op":"check","length":N}`,
 //! then the N bytes of the password; one line of answer. The bytes go into one
 //! locked block that is zeroed after every request. The one exception is the
@@ -20,6 +23,7 @@
 //! The compositor connects when the session starts and keeps the connection,
 //! so it knows before it locks that the check exists.
 
+use crate::between::{Out, Sessions, Word, WRITE};
 use crate::form;
 use crate::tries::{self, Refused, Said};
 use serde_json::{json, Value};
@@ -43,10 +47,15 @@ const PER_ACCOUNT: usize = 4;
 /// Threads that serve connections at once, on the whole computer. A thread
 /// outlives its connection's place while its check is still under way.
 const THREADS: usize = 32;
+/// How many of them one session has beyond the connections it holds at once,
+/// so that one that connects and closes again and again cannot use up all.
+const LEFT_BEHIND: usize = 3;
 /// The longest a request takes to arrive, from its first byte.
 const ARRIVE: Duration = Duration::from_secs(10);
-/// The longest request line (a real one is under 40 bytes).
+/// The longest request line, its end included (a check's is under 40 bytes).
 const LINE_MAX: usize = 64;
+/// The same where changes between people are made.
+const WORDS_MAX: usize = 256;
 
 /// What a check came to.
 #[derive(Debug, PartialEq)]
@@ -86,7 +95,14 @@ pub fn caller(peer: &dyn Peer, account: &dyn Fn(u32) -> Option<String>) -> Optio
 /// The connections held, at most one a session, and the threads that serve
 /// them.
 #[derive(Default)]
-pub struct Held(Mutex<(Vec<(u64, String, u32, UnixStream)>, usize)>);
+pub struct Held(Mutex<HeldNow>);
+
+#[derive(Default)]
+struct HeldNow {
+    connections: Vec<(u64, String, u32, UnixStream)>,
+    /// The threads that live, by the session of the connection each serves.
+    threads: Vec<(u64, String)>,
+}
 
 /// A held connection and its thread, until it is dropped.
 pub struct Place {
@@ -95,7 +111,7 @@ pub struct Place {
 }
 
 impl Held {
-    fn all(&self) -> MutexGuard<'_, (Vec<(u64, String, u32, UnixStream)>, usize)> {
+    fn all(&self) -> MutexGuard<'_, HeldNow> {
         self.0.lock().unwrap_or_else(|e| e.into_inner())
     }
 
@@ -103,10 +119,11 @@ impl Held {
     pub fn take(self: &Arc<Self>, session: &Session, stream: &UnixStream, most: usize) -> Option<Place> {
         static NEXT: AtomicU64 = AtomicU64::new(0);
         let mut all = self.all();
-        let (connections, threads) = &mut *all;
+        let HeldNow { connections, threads } = &mut *all;
         // One whose other end is closed holds no place, seen or not yet.
         connections.retain(|(.., s)| !crate::turns::hung_up(s.as_raw_fd()));
-        if *threads >= THREADS
+        if threads.len() >= THREADS
+            || threads.iter().filter(|(_, id)| *id == session.id).count() >= most + LEFT_BEHIND
             || connections.iter().filter(|(_, id, ..)| *id == session.id).count() >= most
             || connections.iter().filter(|(_, _, u, _)| *u == session.uid).count() >= PER_ACCOUNT
         {
@@ -114,7 +131,7 @@ impl Held {
         }
         let number = NEXT.fetch_add(1, Ordering::Relaxed);
         connections.push((number, session.id.clone(), session.uid, stream.try_clone().ok()?));
-        *threads += 1;
+        threads.push((number, session.id.clone()));
         Some(Place { held: self.clone(), number })
     }
 }
@@ -122,8 +139,8 @@ impl Held {
 impl Drop for Place {
     fn drop(&mut self) {
         let mut all = self.held.all();
-        all.0.retain(|(n, ..)| *n != self.number);
-        all.1 -= 1;
+        all.connections.retain(|(n, ..)| *n != self.number);
+        all.threads.retain(|(n, _)| *n != self.number);
     }
 }
 
@@ -202,12 +219,38 @@ pub(crate) fn awaited(s: RawFd, leader: RawFd, end: Option<Instant>) -> Option<(
     }
 }
 
-/// The next request's line: the length it gives. The connection may be silent
+/// What a line asks.
+#[derive(Debug, PartialEq)]
+enum Request {
+    /// The password's bytes follow, this many.
+    Check(usize),
+    /// The compositor takes words: those of this version of the line.
+    People(u64),
+    /// Somebody else is to be brought forward: this account, or the greeter.
+    Change(Option<String>),
+    /// An answer to a word, with the change's number.
+    Said(Word, u64),
+}
+
+impl Request {
+    /// A field that is not known is passed over.
+    fn of(line: &[u8]) -> Option<Request> {
+        let v: Value = serde_json::from_slice(line).ok()?;
+        match v["op"].as_str()? {
+            "check" => v["length"].as_u64().filter(|l| (1..=form::MAX as u64).contains(l)).map(|l| Request::Check(l as usize)),
+            "people" => v["version"].as_u64().filter(|n| *n >= 1 && v["shown"].is_boolean()).map(Request::People),
+            "change" => (v["user"].is_null() || v["user"].is_string()).then(|| Request::Change(v["user"].as_str().map(String::from))),
+            op => Some(Request::Said(Word::of(op)?, v["change"].as_u64()?)),
+        }
+    }
+}
+
+/// The next request's line. The connection may be silent
 /// for as long as it likes before it, while the leader lives. Read a byte at a
 /// time, so that no byte of the password is taken with it. Err(None): the
 /// connection is over.
-fn read_line(s: &mut UnixStream, leader: RawFd, arrive: Duration) -> Result<(usize, Instant), Option<Answer>> {
-    let mut line = [0u8; LINE_MAX];
+fn read_line(s: &mut UnixStream, leader: RawFd, arrive: Duration, most: usize) -> Result<(Request, Instant), Option<Answer>> {
+    let mut line = [0u8; WORDS_MAX];
     awaited(s.as_raw_fd(), leader, None).ok_or(None)?;
     loop {
         match s.read(&mut line[..1]) {
@@ -220,17 +263,13 @@ fn read_line(s: &mut UnixStream, leader: RawFd, arrive: Duration) -> Result<(usi
     let end = Instant::now() + arrive;
     let mut n = 1;
     while line[n - 1] != b'\n' {
-        if n == LINE_MAX {
+        if n == most {
             return Err(Some(Answer::Unavailable("request")));
         }
         read_by(s, &mut line[n..n + 1], end).ok_or(None)?;
         n += 1;
     }
-    let v: Value = serde_json::from_slice(&line[..n]).map_err(|_| Some(Answer::Unavailable("request")))?;
-    match v["length"].as_u64() {
-        Some(l) if v["op"] == "check" && (1..=form::MAX as u64).contains(&l) => Ok((l as usize, end)),
-        _ => Err(Some(Answer::Unavailable("request"))),
-    }
+    Request::of(&line[..n]).map(|r| (r, end)).ok_or(Some(Answer::Unavailable("request")))
 }
 
 /// Tell an admitted connection that it is, before anything is read; nothing
@@ -240,39 +279,90 @@ pub(crate) fn ready(s: &mut UnixStream, leader: RawFd) -> bool {
     !ended(leader) && s.write_all(b"{\"answer\":\"ready\"}\n").is_ok()
 }
 
-/// Answer the requests of an admitted connection until it ends, or the
-/// process of `leader` (a pidfd) does. `check` gets the password in its one
-/// form.
-pub fn serve(mut s: UnixStream, leader: RawFd, block: &mut Block, arrive: Duration, check: &dyn Fn(&UnixStream, &[u8]) -> Answer) {
-    let _ = s.set_write_timeout(Some(ARRIVE));
+/// Answer the requests of an admitted connection, one of `session`'s (its
+/// number and its account), until it ends, or the process of `leader` (a
+/// pidfd) does. `check` gets the password in its one form.
+pub fn serve(mut s: UnixStream, leader: RawFd, block: &mut Block, arrive: Duration, sessions: &Arc<Sessions>,
+             session: (&str, &str), check: &dyn Fn(&UnixStream, &[u8]) -> Answer) {
+    // Every line goes out through it, a change's words too: those are not to be
+    // held up by one that takes nothing.
+    let write = if sessions.makes_changes() { WRITE } else { ARRIVE };
+    let Ok(out) = Out::new(&s, leader, write).map(Arc::new) else { return };
+    requests(&mut s, leader, block, arrive, sessions, session, &out, check);
+    sessions.gone(&out);
+}
+
+#[allow(clippy::too_many_arguments)]
+fn requests(s: &mut UnixStream, leader: RawFd, block: &mut Block, arrive: Duration, sessions: &Arc<Sessions>,
+            (session, name): (&str, &str), out: &Arc<Out>, check: &dyn Fn(&UnixStream, &[u8]) -> Answer) {
+    let say = |a: &Answer| out.say(a.line().trim_end());
     // The place is held and the block is locked: a password can be asked.
-    if !ready(&mut s, leader) {
+    // `people`: a compositor may say its words here; `others`: changes between
+    // people are made here (between.rs). Where they are not, nothing on this
+    // connection says that there is such a thing.
+    let makes_changes = sessions.makes_changes();
+    let (first_line, most) = match makes_changes {
+        true => (r#"{"answer":"ready","people":1,"others":true}"#, WORDS_MAX),
+        false => (r#"{"answer":"ready"}"#, LINE_MAX),
+    };
+    if !out.say(first_line) {
         return;
     }
+    // Words of a change are taken only from one that has said `people`, which
+    // is the first thing said on a connection.
+    let (mut is_people, mut is_first) = (false, true);
     loop {
-        let (length, end) = match read_line(&mut s, leader, arrive) {
+        let (request, end) = match read_line(s, leader, arrive, most) {
             Ok(l) => l,
             Err(Some(a)) => {
-                let _ = s.write_all(a.line().as_bytes());
+                say(&a);
                 return;
             }
             Err(None) => return,
         };
-        let (raw, out) = block.parts();
+        // A line may have come from a process that was handed the connection.
+        if ended(leader) {
+            return;
+        }
+        let first = std::mem::replace(&mut is_first, false);
+        let length = match request {
+            Request::Check(length) => length,
+            Request::People(version) if first && makes_changes => {
+                is_people = true;
+                // What both know: ours is the first.
+                sessions.spoke(session, name, version.min(1), out);
+                continue;
+            }
+            Request::Change(user) if is_people => {
+                // Not for one whose place another connection has taken.
+                let Some(from) = sessions.own(session, out) else { return };
+                sessions.change(from, user.as_deref());
+                continue;
+            }
+            Request::Said(word, change) if is_people => {
+                sessions.heard(session, change, word);
+                continue;
+            }
+            Request::People(_) | Request::Change(_) | Request::Said(..) => {
+                say(&Answer::Unavailable("request"));
+                return;
+            }
+        };
+        let (raw, form) = block.parts();
         let mut answering = None;
-        let answer = read_by(&mut s, &mut raw[..length], end).map(|()| {
+        let answer = read_by(s, &mut raw[..length], end).filter(|()| !ended(leader)).map(|()| {
             // A stop of the service waits for this answer (own.rs, `Requests`),
             // from when its bytes are here: not for a caller that sends none.
             answering = Some(crate::own::under_way());
-            match std::str::from_utf8(&raw[..length]).ok().and_then(|t| form::write(t, out)) {
-                Some(n) => check(&s, &out[..n]),
+            match std::str::from_utf8(&raw[..length]).ok().and_then(|t| form::write(t, form)) {
+                Some(n) => check(s, &form[..n]),
                 None => Answer::Unavailable("request"),
             }
         });
         block.wipe();
         let Some(answer) = answer else { return };
         // Nothing is said once the leader has ended.
-        if ended(leader) || s.write_all(answer.line().as_bytes()).is_err() {
+        if !say(&answer) {
             return;
         }
         drop(answering);
@@ -330,11 +420,12 @@ pub fn start(account: impl Fn(u32) -> Option<String> + Send + 'static,
     // Without the group there is no socket: never one that is open to all.
     let gid = gid_of(GROUP).ok_or_else(|| io::Error::other("no group rouge-lock"))?;
     let listener = listen(SOCKET, Open::Group(gid))?;
+    let sessions = Arc::new(Sessions::of_the_image());
     std::thread::Builder::new().name("check".into()).spawn(move || {
-        let admit = |peer: &Real| caller(peer, &account);
-        accept(&listener, "password check", 1, &admit, Arc::new(move |name: String, stream, leader: OwnedFd| {
+        let admit = |peer: &Real| caller(peer, &account).map(|(name, s)| ((name, s.id.clone()), s));
+        accept(&listener, "password check", 1, &admit, Arc::new(move |(name, session): (String, String), stream, leader: OwnedFd| {
             match Block::new() {
-                Ok(mut block) => serve(stream, leader.as_raw_fd(), &mut block, ARRIVE, &|s, pw| {
+                Ok(mut block) => serve(stream, leader.as_raw_fd(), &mut block, ARRIVE, &sessions, (&session, &name), &|s, pw| {
                     counted(tries::shared(), &name, s, pw, Instant::now() + tries::WAIT, check)
                 }),
                 Err(e) => rouge_peer::log!("password check: no locked memory: {e}"),
@@ -483,7 +574,7 @@ mod tests {
         drop(first);
         assert!(held.take(&session("1", 1000), &c, 1).is_none());
         drop((again, others));
-        let (connections, threads) = { let all = held.all(); (all.0.len(), all.1) };
+        let (connections, threads) = { let all = held.all(); (all.connections.len(), all.threads.len()) };
         assert_eq!((connections, threads), (0, 0), "every place given back");
     }
 
@@ -544,7 +635,7 @@ mod tests {
             let (got, seen) = std::sync::mpsc::channel();
             let held = near.try_clone().unwrap();
             let t = std::thread::spawn(move || {
-                serve(far, fd.as_raw_fd(), &mut Block::new().unwrap(), ARRIVE, &|_, pw| {
+                serve(far, fd.as_raw_fd(), &mut Block::new().unwrap(), ARRIVE, &Arc::default(), ("1", "ann"), &|_, pw| {
                     got.send(pw.to_vec()).unwrap();
                     Answer::Right
                 });
@@ -578,7 +669,7 @@ mod tests {
         (&near).write_all(&request(b"right")).unwrap();
         let mut left = Some(&mut leader);
         let left = std::cell::RefCell::new(&mut left);
-        serve(far, fd.as_raw_fd(), &mut Block::new().unwrap(), ARRIVE, &|_, _| {
+        serve(far, fd.as_raw_fd(), &mut Block::new().unwrap(), ARRIVE, &Arc::default(), ("1", "ann"), &|_, _| {
             let l = left.borrow_mut().take().unwrap();
             l.kill().unwrap();
             l.wait().unwrap();
@@ -591,30 +682,51 @@ mod tests {
 
     /// A connection served by `serve`; what `check` was given, in order.
     fn served(arrive: Duration) -> (UnixStream, std::sync::mpsc::Receiver<Vec<u8>>, std::thread::JoinHandle<Vec<u8>>) {
+        let (near, seen, t) = served_among(&Arc::default(), arrive);
+        told_ready(&near);
+        (near, seen, t)
+    }
+
+    /// `served`, among these sessions, its first line not read yet.
+    fn served_among(sessions: &Arc<Sessions>, arrive: Duration) -> (UnixStream, std::sync::mpsc::Receiver<Vec<u8>>, std::thread::JoinHandle<Vec<u8>>) {
+        let theirs = sessions.clone();
         let (near, far) = UnixStream::pair().unwrap();
         let (got, seen) = std::sync::mpsc::channel();
         let t = std::thread::spawn(move || {
             let mut block = Block::new().unwrap();
             // This process stands for the leader.
             let leader = pidfd(std::process::id());
-            serve(far, leader.as_raw_fd(), &mut block, arrive, &|_, pw| {
+            serve(far, leader.as_raw_fd(), &mut block, arrive, &theirs, ("1", "ann"), &|_, pw| {
                 got.send(pw.to_vec()).unwrap();
                 if pw == b"right" { Answer::Right } else { Answer::Wrong(0) }
             });
             block.0.to_vec()
         });
         near.set_read_timeout(Some(Duration::from_secs(5))).unwrap();
-        told_ready(&near);
         (near, seen, t)
     }
 
+    /// `served` where changes between people are made.
+    #[allow(clippy::type_complexity)]
+    fn served_with_words() -> ((UnixStream, Arc<Sessions>), std::sync::mpsc::Receiver<Vec<u8>>, std::thread::JoinHandle<Vec<u8>>) {
+        let sessions = Sessions::switched_on();
+        let (near, seen, t) = served_among(&sessions, ARRIVE);
+        told(&near, READY_FOR_WORDS);
+        ((near, sessions), seen, t)
+    }
+
     const READY: &[u8] = b"{\"answer\":\"ready\"}\n";
+    const READY_FOR_WORDS: &[u8] = b"{\"answer\":\"ready\",\"people\":1,\"others\":true}\n";
 
     /// The first line of an admitted connection, and nothing beyond it.
-    fn told_ready(mut s: &UnixStream) {
-        let mut got = [0; READY.len()];
+    fn told_ready(s: &UnixStream) {
+        told(s, READY);
+    }
+
+    fn told(mut s: &UnixStream, line: &[u8]) {
+        let mut got = vec![0; line.len()];
         s.read_exact(&mut got).unwrap();
-        assert_eq!(got, READY);
+        assert_eq!(got, line);
     }
 
     fn answer(r: &mut BufReader<&UnixStream>) -> String {
@@ -634,7 +746,7 @@ mod tests {
         near.shutdown(std::net::Shutdown::Both).unwrap();
         let leader = pidfd(std::process::id());
         let start = Instant::now();
-        serve(far, leader.as_raw_fd(), &mut Block::new().unwrap(), ARRIVE, &|_, _| unreachable!());
+        serve(far, leader.as_raw_fd(), &mut Block::new().unwrap(), ARRIVE, &Arc::default(), ("1", "ann"), &|_, _| unreachable!());
         assert!(start.elapsed() < Duration::from_secs(1));
     }
 
@@ -646,7 +758,7 @@ mod tests {
         child.kill().unwrap();
         child.wait().unwrap();
         let start = Instant::now();
-        serve(far, leader.as_raw_fd(), &mut Block::new().unwrap(), ARRIVE, &|_, _| unreachable!());
+        serve(far, leader.as_raw_fd(), &mut Block::new().unwrap(), ARRIVE, &Arc::default(), ("1", "ann"), &|_, _| unreachable!());
         assert!(start.elapsed() < Duration::from_secs(1));
         let mut got = Vec::new();
         near.read_to_end(&mut got).unwrap();
@@ -734,6 +846,194 @@ mod tests {
             assert!(start.elapsed() >= arrive && start.elapsed() < Duration::from_secs(3), "{:?}", start.elapsed());
             assert!(seen.try_recv().is_err());
             assert!(block.iter().all(|b| *b == 0), "a part of a password stayed");
+        }
+    }
+
+    #[test]
+    fn a_word_said_during_a_check_arrives_whole_and_before_its_answer() {
+        let (near, far) = UnixStream::pair().unwrap();
+        let sessions = Sessions::switched_on();
+        let (began, checking) = std::sync::mpsc::channel();
+        let (let_go, held) = std::sync::mpsc::channel::<()>();
+        let theirs = sessions.clone();
+        let t = std::thread::spawn(move || {
+            let leader = pidfd(std::process::id());
+            serve(far, leader.as_raw_fd(), &mut Block::new().unwrap(), ARRIVE, &theirs, ("1", "ann"), &|_, _| {
+                began.send(()).unwrap();
+                held.recv().unwrap();
+                Answer::Right
+            });
+        });
+        near.set_read_timeout(Some(Duration::from_secs(5))).unwrap();
+        let mut r = BufReader::new(&near);
+        assert_eq!(answer(&mut r).as_bytes(), READY_FOR_WORDS);
+        // Not one that has said `people`: nothing is said to it.
+        assert!(!sessions.say("1", "{\"say\":\"lock\",\"change\":1}"));
+        (&near).write_all(b"{\"op\":\"people\",\"version\":1,\"shown\":true}\n").unwrap();
+        (&near).write_all(&request(b"right")).unwrap();
+        checking.recv().unwrap();
+        assert!(sessions.say("1", "{\"say\":\"lock\",\"change\":1}"));
+        assert!(!sessions.say("2", "{\"say\":\"lock\",\"change\":1}"));
+        assert_eq!(answer(&mut r), "{\"say\":\"lock\",\"change\":1}\n");
+        let_go.send(()).unwrap();
+        assert_eq!(answer(&mut r), "{\"answer\":\"right\"}\n");
+        // Nobody is in front, so none may ask; an answer to no change is passed over.
+        (&near).write_all(b"{\"op\":\"locked\",\"change\":1}\n{\"op\":\"change\",\"user\":\"tom\"}\n").unwrap();
+        assert_eq!(answer(&mut r), Answer::Unavailable("error").line());
+        near.shutdown(std::net::Shutdown::Write).unwrap();
+        t.join().unwrap();
+        assert!(!sessions.say("1", "{}"), "one that is gone");
+    }
+
+    #[test]
+    fn the_version_both_know_is_kept_with_the_connection() {
+        for (said, kept) in [(1, 1), (7, 1)] {
+            let ((s, sessions), _seen, t) = served_with_words();
+            (&s).write_all(format!("{{\"op\":\"people\",\"version\":{said},\"shown\":false}}\n").as_bytes()).unwrap();
+            let end = Instant::now() + Duration::from_secs(5);
+            while sessions.connected("1").is_none() && Instant::now() < end {
+                std::thread::sleep(Duration::from_millis(10));
+            }
+            assert_eq!(sessions.connected("1").map(|s| s.version), Some(kept));
+            s.shutdown(std::net::Shutdown::Write).unwrap();
+            t.join().unwrap();
+        }
+    }
+
+    #[test]
+    fn a_session_that_connects_and_closes_again_and_again_has_few_threads() {
+        let held = Arc::new(Held::default());
+        let taken: Vec<_> = (0..1 + LEFT_BEHIND)
+            .map(|_| {
+                let (a, _) = UnixStream::pair().unwrap();
+                held.take(&session("1", 1000), &a, 1).expect("a closed one holds no connection")
+            })
+            .collect();
+        let (a, _far) = UnixStream::pair().unwrap();
+        assert!(held.take(&session("1", 1000), &a, 1).is_none());
+        assert!(held.take(&session("2", 1001), &a, 1).is_some(), "another session");
+        drop(taken);
+        assert!(held.take(&session("1", 1000), &a, 1).is_some(), "once a thread has ended");
+    }
+
+    #[test]
+    fn people_is_said_once_and_first() {
+        let people = b"{\"op\":\"people\",\"version\":1,\"shown\":false}\n";
+        let check = b"{\"op\":\"check\",\"length\":5}\nright";
+        for before in [&people[..], &check[..]] {
+            let ((mut s, _), _seen, t) = served_with_words();
+            s.write_all(before).unwrap();
+            s.write_all(people).unwrap();
+            let mut said = String::new();
+            s.read_to_string(&mut said).unwrap();
+            assert!(said.ends_with("{\"answer\":\"unavailable\",\"reason\":\"request\"}\n"), "{said}");
+            t.join().unwrap();
+        }
+    }
+
+    #[test]
+    fn nothing_is_done_for_a_leader_that_has_ended_in_the_middle_of_a_request() {
+        for cut in [3, b"{\"op\":\"check\",\"length\":5}\nri".len()] {
+            let whole = b"{\"op\":\"check\",\"length\":5}\nright";
+            let mut child = std::process::Command::new("sleep").arg("60").spawn().unwrap();
+            let leader = pidfd(child.id());
+            let (near, far) = UnixStream::pair().unwrap();
+            let t = std::thread::spawn(move || {
+                let mut block = Block::new().unwrap();
+                serve(far, leader.as_raw_fd(), &mut block, ARRIVE, &Arc::default(), ("1", "ann"), &|_, _| {
+                    panic!("checked for a leader that has ended")
+                });
+            });
+            told_ready(&near);
+            (&near).write_all(&whole[..cut]).unwrap();
+            std::thread::sleep(Duration::from_millis(200));
+            child.kill().unwrap();
+            child.wait().unwrap();
+            let _ = (&near).write_all(&whole[cut..]);
+            t.join().unwrap();
+        }
+    }
+
+    #[test]
+    fn a_word_that_was_begun_before_its_leader_ended_is_not_heard() {
+        let sessions = Sessions::switched_on();
+        let making = sessions.begin("1").unwrap();
+        let (n, answers) = (making.change, making.heard.clone());
+        let mut child = std::process::Command::new("sleep").arg("60").spawn().unwrap();
+        let (leader, theirs) = (pidfd(child.id()), sessions.clone());
+        let (near, far) = UnixStream::pair().unwrap();
+        let t = std::thread::spawn(move || {
+            let mut block = Block::new().unwrap();
+            serve(far, leader.as_raw_fd(), &mut block, ARRIVE, &theirs, ("1", "ann"), &|_, _| unreachable!());
+        });
+        told(&near, READY_FOR_WORDS);
+        let word = format!("{{\"op\":\"drawn\",\"change\":{n}}}\n");
+        (&near).write_all(format!("{{\"op\":\"people\",\"version\":1,\"shown\":true}}\n{word}{{").as_bytes()).unwrap();
+        assert_eq!(answers.next(Instant::now() + ARRIVE), Some(Word::Drawn));
+        std::thread::sleep(Duration::from_millis(200));
+        child.kill().unwrap();
+        child.wait().unwrap();
+        let _ = (&near).write_all(word[1..].as_bytes());
+        t.join().unwrap();
+        assert_eq!(answers.next(Instant::now()), None);
+    }
+
+    /// Every byte that a connection got, and the passwords that were checked,
+    /// as they were before there were words for a change (task T1940): this
+    /// table was run on that service too.
+    #[test]
+    fn where_no_changes_are_made_a_connection_is_as_it_was_before_there_were_any() {
+        const REFUSED: &str = "{\"answer\":\"unavailable\",\"reason\":\"request\"}\n";
+        const CHECK: &str = "{\"op\":\"check\",\"length\":5}\nright";
+        let long = format!("{{\"op\":\"check\",\"length\":5,\"x\":\"{}\"}}\nright", "x".repeat(40));
+        for (sent, said, checked) in [
+            ("", "", 0),
+            (CHECK, "{\"answer\":\"right\"}\n", 1),
+            ("{\"op\":\"people\",\"version\":1,\"shown\":true}\n", REFUSED, 0),
+            (&format!("{CHECK}{{\"op\":\"people\",\"version\":1,\"shown\":true}}\n{CHECK}"), &format!("{{\"answer\":\"right\"}}\n{REFUSED}"), 1),
+            ("{\"op\":\"change\",\"user\":\"tom\"}\n", REFUSED, 0),
+            ("{\"op\":\"change\"}\n", REFUSED, 0),
+            ("{\"op\":\"locked\",\"change\":1}\n", REFUSED, 0),
+            (&long, REFUSED, 0),
+        ] {
+            let (near, seen, t) = served_among(&Arc::default(), ARRIVE);
+            (&near).write_all(sent.as_bytes()).unwrap();
+            told(&near, format!("{{\"answer\":\"ready\"}}\n{said}").as_bytes());
+            let _ = near.shutdown(std::net::Shutdown::Write);
+            t.join().unwrap();
+            // And nothing more; an error where the service had not read all.
+            assert_eq!((&near).read(&mut [0; 512]).unwrap_or(0), 0, "{sent:?}");
+            assert_eq!(seen.try_iter().count(), checked, "{sent:?}");
+        }
+    }
+
+    #[test]
+    fn only_where_changes_are_made_is_a_line_given_up_after_a_second() {
+        for (sessions, is_given_up) in [(Arc::default(), false), (Sessions::switched_on(), true)] {
+            let (near, mut far) = UnixStream::pair().unwrap();
+            // Its buffer full: the first line cannot be written.
+            far.set_nonblocking(true).unwrap();
+            while far.write(&[0; 4096]).is_ok() {}
+            far.set_nonblocking(false).unwrap();
+            let t = std::thread::spawn(move || {
+                let leader = pidfd(std::process::id());
+                serve(far, leader.as_raw_fd(), &mut Block::new().unwrap(), ARRIVE, &sessions, ("1", "ann"), &|_, _| unreachable!());
+            });
+            std::thread::sleep(WRITE + Duration::from_secs(1));
+            assert_eq!(t.is_finished(), is_given_up);
+            drop(near);
+            t.join().unwrap();
+        }
+    }
+
+    #[test]
+    fn a_word_of_a_change_from_one_that_has_not_said_people_ends_the_connection() {
+        for bad in ["{\"op\":\"change\"}\n", "{\"op\":\"drawn\",\"change\":1}\n", "{\"op\":\"people\",\"shown\":true}\n",
+                    "{\"op\":\"drawn\"}\n"] {
+            let ((s, _), _seen, t) = served_with_words();
+            (&s).write_all(bad.as_bytes()).unwrap();
+            assert_eq!(answer(&mut BufReader::new(&s)), Answer::Unavailable("request").line(), "{bad:?}");
+            t.join().unwrap();
         }
     }
 

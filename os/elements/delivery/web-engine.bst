@@ -27,10 +27,10 @@ sources:
 - kind: git_repo
   url: github:rougeos/rouge.git
   track: main
-  ref: 6429447392827b3e43dd9766828b59319bb3172f
+  ref: a9c965b0422a0284e0ef98885ebad8d110f6de03
 - kind: cargo-vendor
   manifest: kit/Cargo.toml
-  ref: ebac97bce4169829f5b5727000575413e6b6caaf2ed5baf369b1923ebfa3da5f
+  ref: 3999c098ce140bbd749400900c5fa8ada917d9c6b8d8cdbe68b69be97d082004
 - kind: local
   path: files/web-engine
   directory: os-web

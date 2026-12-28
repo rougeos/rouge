@@ -12,6 +12,7 @@ use std::sync::OnceLock;
 
 /// The step of a request that tries a secret on a key slot: its derivation.
 const OPENING: &str = "opening a key slot";
+const HEADER: &str = "reading the folder's header";
 
 type Cd = *mut c_void;
 
@@ -165,13 +166,13 @@ pub fn check_segment(hdr: &serde_json::Value) -> Res<()> {
     Ok(())
 }
 
-fn sym<T>(h: *mut c_void, name: &str) -> Res<T> {
+pub fn sym<T>(h: *mut c_void, name: &str) -> Res<T> {
     let c = CString::new(name).expect("symbol name");
     // SAFETY: dlsym on a handle from dlopen; the pointer is turned into the
     // function type the header declares for that symbol.
     let p = unsafe { libc::dlsym(h, c.as_ptr()) };
     if p.is_null() {
-        return Err(format!("libcryptsetup: no symbol {name}"));
+        return Err(format!("a library has no symbol {name}"));
     }
     Ok(unsafe { std::mem::transmute_copy::<*mut c_void, T>(&p) })
 }
@@ -265,13 +266,14 @@ impl Drop for Device {
             // SAFETY: cd came from crypt_init and is freed once.
             unsafe { (l.free)(self.cd) };
         }
+        timed("letting a loop device go", || drop(self._loop.take()));
     }
 }
 
 /// The loop device for `image`, and the path libcryptsetup is given.
 fn backing(image: &std::fs::File, name: &str) -> Res<(Option<std::fs::File>, String)> {
     // A file opened only for reading gets a device that cannot be written.
-    let (dev, path) = crate::sys::loop_from(image, name)?;
+    let (dev, path) = timed("making a loop device", || crate::sys::loop_from(image, name))?;
     Ok((Some(dev), path))
 }
 
@@ -303,12 +305,13 @@ impl Device {
     }
 
     fn load(image: std::fs::File, lp: Option<std::fs::File>, dev: &str, name: &str) -> Res<Device> {
-        let (cd, l) = init(dev)?;
+        let (cd, l) = timed(HEADER, || init(dev))?;
         let d = Device { cd, path: name.to_string(), image, _loop: lp };
         let path = name;
         let t = cstr("LUKS2")?;
         // SAFETY: cd is valid; no type-specific parameters.
-        let mut r = unsafe { (l.load)(d.cd, t.as_ptr(), std::ptr::null_mut()) };
+        let load = || unsafe { (l.load)(d.cd, t.as_ptr(), std::ptr::null_mut()) };
+        let mut r = timed(HEADER, load);
         // EINVAL: not a LUKS2 header, or one whose copies are both damaged.
         // libcryptsetup also gives EINVAL when one copy fails with an I/O
         // error and the other does not validate, which may pass: so it
@@ -316,9 +319,10 @@ impl Device {
         // (review M2). Anything else (an I/O error, no memory) may pass, and
         // is reported as an error to retry (final review, L1).
         if r == -libc::EINVAL {
-            std::thread::sleep(std::time::Duration::from_millis(200));
-            // SAFETY: as above.
-            r = unsafe { (l.load)(d.cd, t.as_ptr(), std::ptr::null_mut()) };
+            r = timed("reading the folder's header again", || {
+                std::thread::sleep(std::time::Duration::from_millis(200));
+                load()
+            });
         }
         if r == -libc::EINVAL {
             return Err(format!("{NOT_LUKS}: {}", err(&format!("crypt_load {path}"), r)));
@@ -427,7 +431,9 @@ impl Device {
         let n = cstr(name)?;
         let k = vk.bytes();
         // SAFETY: valid cd, name and key buffer.
-        let r = unsafe { (l.activate_by_volume_key)(self.cd, n.as_ptr(), k.as_ptr().cast(), k.len(), ACTIVATE_FLAGS) };
+        let r = timed("opening the volume", || unsafe {
+            (l.activate_by_volume_key)(self.cd, n.as_ptr(), k.as_ptr().cast(), k.len(), ACTIVATE_FLAGS)
+        });
         if r < 0 {
             return Err(err(&format!("open {}", self.path), r));
         }
@@ -576,7 +582,7 @@ impl Keys for Device {
         // does, through whichever loop device; a direct write drops the
         // cached pages it replaces.
         let mut area = vec![0u8; len as usize];
-        self.image.read_exact_at(&mut area, off).map_err(|e| format!("read key slot {slot}: {e}"))?;
+        timed("reading a key slot", || self.image.read_exact_at(&mut area, off)).map_err(|e| format!("read key slot {slot}: {e}"))?;
         let mut h = Sha256::new();
         h.update(b"rouge-account slot v1\n");
         h.update(reduced.to_string().as_bytes());
@@ -921,9 +927,9 @@ mod tests {
         let dev = Device::open_path(&path).unwrap();
         let key = |slot, kind: &str| Key { slot, kind: kind.into(), fp: dev.fingerprint(slot).unwrap() };
         area.write_record(&Record {
-            user_name: "u1".into(), uid: 1000, gid: 1000, real_name: "U".into(), admin: true, app_data_changes: false, known: Vec::new(), language: None, more_languages: Vec::new(), formats: None, layout: None, variant: None, luks_uuid: dev.uuid(),
+            user_name: "u1".into(), uid: 1000, gid: 1000, real_name: "U".into(), admin: true, luks_uuid: dev.uuid(),
             vk_check: vk_check(&dev.uuid(), &vk), keys: vec![key(0, KIND_PASSWORD), key(1, KIND_RECOVERY)],
-            generation: 1, provisional: false,
+            generation: 1, ..Record::default()
         }).unwrap();
         drop(dev);
         let images = OneImage(path.clone());

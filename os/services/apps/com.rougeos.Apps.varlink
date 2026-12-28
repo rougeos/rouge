@@ -231,6 +231,10 @@ type Given (
   asked: bool
 )
 
+# What the app asks for and does not have now, with what the person said so far.
+# While the first start is still to come nobody has said yes: what belongs to a
+# word in `asks` of Look or Access (files: the person's folders, home and the
+# like) is then in here too, and is not refused for good. The person is asked.
 type Refused (
   # As the app asks for it.
   what: Permission,
@@ -364,7 +368,16 @@ method Look(id: string, source: string) -> (
   # What the app would get here. What its id was granted earlier counts.
   permissions: ?Permissions,
   # not-given, not-readable, too-many, rules-not-readable
-  permissions_missing: ?string
+  permissions_missing: ?string,
+  # What the person will be asked when they open the app for the first time: the
+  # words of the image's list that this build declares, in the list's order.
+  # Present and empty: none, and always on an image that asks about nothing.
+  # Access's `asks` has them on such an image too, beside a `first_start` that
+  # is false there. An image that asks also asks about an app whose publisher
+  # nobody confirmed, even if this is empty.
+  asks: ?[]string,
+  # not-given, not-readable
+  asks_missing: ?string
 )
 
 # What an installed app gets now, with what was granted to it and what the
@@ -412,11 +425,11 @@ method About(id: string) -> (
   # The source's name, and its title: "Flathub".
   source: string,
   title: ?string,
-  # unknown-source: not one of the image's
+  # unknown-source: not one of the image's, or the app comes with the image
   title_missing: ?string,
-  # ours: from our own source. confirmed: its source checked who publishes it, or
-  # the image itself says so: of all of a source's apps (Flatport's), or of one
-  # (a TEST image, of the tests' apps).
+  # ours: from our own source, or it comes with the image. confirmed: its source
+  # checked who publishes it, or the image itself says so: of all of a source's
+  # apps (Flatport's), or of one (a TEST image, of the tests' apps).
   # not_confirmed: nobody has, or it is not known
   maker: (ours, confirmed, not_confirmed),
   # What they were confirmed by, a website or an account, as an address:

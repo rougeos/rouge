@@ -4,7 +4,7 @@
 
 use crate::base::{Content, People, Person};
 use crate::disks::Disk;
-use crate::messages::{self, Ejected, Kind, Label, Name, State, Vanished, VolumeState};
+use crate::messages::{self, Ejected, Kind, Label, Name, Rest, State, Vanished, VolumeState};
 
 /// The entries that each of the two lists keeps.
 const KEPT_MAX: usize = 20;
@@ -112,6 +112,11 @@ impl File {
                 opening: open.map(|o| o.number),
                 folder: open.map(|o| o.folder.clone()),
                 read_only: open.and_then(|o| o.read_only(v)),
+                rest: match state {
+                    VolumeState::Open => open.filter(|o| o.is_resting_soon()).map(|_| Rest::Soon),
+                    VolumeState::Closed => d.rested.get(&v.place).filter(|r| r.person == me.name).map(|_| Rest::Closed),
+                    _ => None,
+                },
             }
         };
         let disks: Vec<messages::Disk> = shown
@@ -127,6 +132,7 @@ impl File {
                     volumes: if used_by.is_some() { Vec::new() } else { d.at.volumes.iter().map(|v| volume(d, v, &mut of_volumes)).collect() },
                     used_by,
                     closing: d.closing(people),
+                    taking_out: d.taking_out,
                 }
             })
             .collect();
@@ -141,6 +147,11 @@ impl File {
             push(&mut self.state.vanished, was(disk));
             self.is_written = false;
         }
+    }
+
+    /// Whether this person can read how this eject ended.
+    pub fn tells(&self, eject: u64) -> bool {
+        self.is_written && self.state.ejected.iter().any(|e| e.eject == eject)
     }
 
     /// Of a disk that this person found in the file: how its eject ended.

@@ -1,0 +1,12 @@
+{
+  "volume_key": "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f202122232425262728292a2b2c2d2e2f303132333435363738393a3b3c3d3e3f",
+  "area_key": "404142434445464748494a4b4c4d4e4f505152535455565758595a5b5c5d5e5f",
+  "persons_seed": "dd81eb40058e62d11e9a55bdd0b589ffb2580d37661db24a53f6a06f70e4ce76",
+  "persons_public": "52b20fa6189a361d6acc4c28bfc6929ade28f1ab10bb64fa8bc0bba570509e78",
+  "pair_seed": "606162636465666768696a6b6c6d6e6f707172737475767778797a7b7c7d7e7f",
+  "pair_public": "bad762e098446cbcc58b30c7e804f82847b8b911185996582af9f27bfd4e875f",
+  "third_key": "808182838485868788898a8b8c8d8e8f909192939495969798999a9b9c9d9e9f",
+  "administrators": {"public": "bad762e098446cbcc58b30c7e804f82847b8b911185996582af9f27bfd4e875f", "mac": "7a558b64d3752d79b81253e97290aeb927b5f5ac353058add565e52cc1cb2a49"},
+  "ann": {"version": 1, "userName": "ann", "uid": 1000, "gid": 1000, "realName": "Ann", "admin": true, "luksUuid": "0b7c2c5e-0000-4000-8000-000000000001", "vkCheck": "42b74cb0269ccd323331e718bc713f1bb4fedbf526e7c676fb37538193592cc9", "keys": [{"slot": 0, "kind": "password", "fp": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"}, {"slot": 1, "kind": "recovery", "fp": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"}], "generation": 3, "public": "52b20fa6189a361d6acc4c28bfc6929ade28f1ab10bb64fa8bc0bba570509e78", "copy": {"pair": "bad762e098446cbcc58b30c7e804f82847b8b911185996582af9f27bfd4e875f", "locked": "1045e1e902b78d7f74c668716b022bd513378d552a526d6533ef16e286749c3d85ca6bb10f63d7bc8b21bdd1d275d15aac3440dff80c0ff74499ba7f24b8dcc2c0c93ec778f6f5db97566864649c224f"}, "grant": 5},
+  "ben": {"version": 1, "userName": "ben", "uid": 1001, "gid": 1001, "realName": "Ben", "admin": false, "luksUuid": "0b7c2c5e-0000-4000-8000-000000000002", "vkCheck": "1cedb133a67ec0fef7a93db61a5f6756d787b401a1bd53e988d37441c7860527", "keys": [{"slot": 0, "kind": "password", "fp": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"}, {"slot": 1, "kind": "recovery", "fp": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"}, {"slot": 2, "kind": "administrator", "fp": "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd"}], "generation": 3, "wayIn": {"pair": "bad762e098446cbcc58b30c7e804f82847b8b911185996582af9f27bfd4e875f", "locked": "0a4244187e020c1b51d51502593322001217c1db3bc91bf837491c9b718076055ac6166481b040670cb2cb276f63889c1741b04732ddc1e0821d7f27ad51e085d8c5eb4a8a3f7965e6abd3238ba57398"}, "grant": 7}
+}

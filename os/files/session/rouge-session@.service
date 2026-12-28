@@ -24,11 +24,15 @@ AssertPathIsMountPoint=/home/%i
 # rouge-screen-ended.path watches, so that no end is lost among others.
 OnSuccess=rouge-session-ended@%i.service
 OnFailure=rouge-session-ended@%i.service
-# Three starts within 120 seconds, the first included; the fourth is refused.
+# Three starts within 180 seconds, the first included; the fourth is refused.
 # A start that hangs is killed after 20 s and session-down may take 10 s more,
 # so three of them, with RestartSec=, take up to 93 s and reach the limit too.
+# A desktop that hangs later is ended by its watch (T2425) up to 30 s after it
+# stopped: three that each hang within 25 s of their start reach the limit as
+# well, and with 120 s they would go on without end (T2442). The price: three
+# crashes within three minutes end at the sign-in screen.
 StartLimitBurst=3
-StartLimitIntervalSec=120
+StartLimitIntervalSec=180
 
 [Service]
 User=%i

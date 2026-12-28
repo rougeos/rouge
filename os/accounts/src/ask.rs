@@ -12,11 +12,13 @@
 use crate::check::{self, Block};
 use crate::first;
 use crate::own;
+use crate::pair::{self, Pair};
 use crate::people::REVISION_MAX;
 use crate::record::{self, Record, Res, KIND_PASSWORD, KIND_RECOVERY};
 use crate::signin::Password;
 use crate::steps::{self, Ctx, Did, NewKey, RecoveryKey};
 use crate::store::Area;
+use crate::tries;
 use crate::turns;
 use crate::util;
 use rouge_peer::{read_message, read_secret, write_message, ReadError, Slots};
@@ -56,6 +58,8 @@ pub enum Said {
     Value(&'static str),
     /// Refused: this parameter belongs to another account.
     Taken(&'static str),
+    /// Refused until the person of this account has signed in once.
+    NeedsSignIn(String),
     /// `password` is not right: the seconds until the next try.
     Wrong(u64),
     /// `password` was not looked at: the seconds until it can be.
@@ -74,6 +78,7 @@ impl Said {
             Said::Refused(reason) => ("Refused", json!({"reason": reason})),
             Said::Value(field) => ("Refused", json!({"reason": "value", "field": field})),
             Said::Taken(field) => ("Refused", json!({"reason": "taken", "field": field})),
+            Said::NeedsSignIn(account) => ("Refused", json!({"reason": "needs_sign_in", "account": account})),
             Said::Wrong(seconds) => ("Refused", json!({"reason": "wrong", "seconds": seconds})),
             Said::Early(seconds) => ("Refused", json!({"reason": "early", "seconds": seconds})),
             Said::NotKnown => ("NotKnown", json!({})),
@@ -121,11 +126,14 @@ fn revision<'de, D: Deserializer<'de>>(d: D) -> Result<u64, D::Error> {
 enum Asked {
     Change(Change),
     SetPassword(SetPassword),
-    NewRecoveryKey { revision: u64, password: Password },
-    RemoveOwn { revision: u64, password: Password },
+    /// `protects`: advanced protection goes on with the new key.
+    NewRecoveryKey { own: Own, protects: bool },
+    Unprotect(Own),
+    RemoveOwn(Own),
     Add { password: Password, new: Add },
     Remove { password: Password, target: Target, signed_in: bool },
     SetAdministrator { password: Password, target: Target, administrator: bool },
+    ResetPassword { password: Password, target: Target, new_password: Password },
     SetAppDataChanges { target: Target, on: bool },
 }
 
@@ -135,9 +143,14 @@ pub struct Target {
     pub revision: u64,
 }
 
-pub struct SetPassword {
+/// The caller's own account, as they saw it, and their password.
+pub struct Own {
     pub revision: u64,
     pub password: Password,
+}
+
+pub struct SetPassword {
+    pub own: Own,
     pub new_password: Password,
 }
 
@@ -291,7 +304,7 @@ fn read(message: &[u8], is_administrator: impl FnOnce() -> Res<bool>) -> Result<
             asked.fault().map_or(Ok(Asked::Change(asked)), |field| Err(Said::Value(field)))
         }
         // The parser would copy a text with an escape, to read it.
-        Some("SetPassword" | "RemoveOwn" | "NewRecoveryKey") if message.contains(&b'\\') => Err(Said::BadRequest),
+        Some("SetPassword" | "RemoveOwn" | "NewRecoveryKey" | "Protect" | "Unprotect") if message.contains(&b'\\') => Err(Said::BadRequest),
         Some("SetPassword") => {
             #[derive(Deserialize)]
             #[serde(deny_unknown_fields)]
@@ -303,14 +316,13 @@ fn read(message: &[u8], is_administrator: impl FnOnce() -> Res<bool>) -> Result<
             }
             let w: Written = parameters(message)?;
             let mut asked = SetPassword {
-                revision: w.revision,
-                password: password(w.password, "password")?,
+                own: Own { revision: w.revision, password: password(w.password, "password")? },
                 new_password: password(w.new_password, "new_password")?,
             };
             own::fit_to_set(asked.new_password.bytes()).map_err(|_| Said::Value("new_password"))?;
             Ok(Asked::SetPassword(asked))
         }
-        Some(method @ ("RemoveOwn" | "NewRecoveryKey")) => {
+        Some(method @ ("RemoveOwn" | "NewRecoveryKey" | "Protect" | "Unprotect")) => {
             #[derive(Deserialize)]
             #[serde(deny_unknown_fields)]
             struct Written<'a> {
@@ -319,8 +331,12 @@ fn read(message: &[u8], is_administrator: impl FnOnce() -> Res<bool>) -> Result<
                 password: &'a str,
             }
             let w: Written = parameters(message)?;
-            let (revision, password) = (w.revision, password(w.password, "password")?);
-            Ok(if method == "RemoveOwn" { Asked::RemoveOwn { revision, password } } else { Asked::NewRecoveryKey { revision, password } })
+            let own = Own { revision: w.revision, password: password(w.password, "password")? };
+            Ok(match method {
+                "RemoveOwn" => Asked::RemoveOwn(own),
+                "Unprotect" => Asked::Unprotect(own),
+                _ => Asked::NewRecoveryKey { own, protects: method == "Protect" },
+            })
         }
         Some("SetAppDataChanges") => {
             #[derive(Deserialize)]
@@ -336,7 +352,7 @@ fn read(message: &[u8], is_administrator: impl FnOnce() -> Res<bool>) -> Result<
         }
         // Nothing waits for it on this connection, or not any more.
         Some("Confirm") => Err(if is_confirm(message) { Said::Refused("changed") } else { Said::BadRequest }),
-        Some(method @ ("Add" | "Remove" | "SetAdministrator")) => match is_administrator() {
+        Some(method @ ("Add" | "Remove" | "SetAdministrator" | "ResetPassword")) => match is_administrator() {
             Ok(true) => read_administrators(method, message),
             Ok(false) => Err(Said::Refused("not_allowed")),
             Err(_) => Err(Said::Refused("failed")),
@@ -395,6 +411,22 @@ fn read_administrators(method: &str, message: &[u8]) -> Result<Asked, Said> {
             let target = Target { account: w.account, revision: w.revision };
             Ok(Asked::Remove { password: password(w.password, "password")?, target, signed_in: w.signed_in })
         }
+        "ResetPassword" => {
+            #[derive(Deserialize)]
+            #[serde(deny_unknown_fields)]
+            struct Written<'a> {
+                password: &'a str,
+                account: String,
+                #[serde(deserialize_with = "revision")]
+                revision: u64,
+                new_password: &'a str,
+            }
+            let w: Written = parameters(message)?;
+            let target = Target { account: w.account, revision: w.revision };
+            let (proof, mut new_password) = (password(w.password, "password")?, password(w.new_password, "new_password")?);
+            own::fit_to_set(new_password.bytes()).map_err(|_| Said::Value("new_password"))?;
+            Ok(Asked::ResetPassword { password: proof, target, new_password })
+        }
         _ => {
             #[derive(Deserialize)]
             #[serde(deny_unknown_fields)]
@@ -445,12 +477,35 @@ pub fn is_administrator(area: &Area, uid: u32, name: &str) -> Res<bool> {
 /// another's by now.
 pub const CHANGED: &str = "Changed: the account is not as it was seen";
 const LAST: &str = "LastAdministrator: the computer needs one";
+/// Before the account whose person has to sign in first: they have no public half
+/// yet, so no copy of the administrators' pair can be theirs.
+const NEEDS_SIGN_IN: &str = "NeedsSignIn: ";
 /// Who asks for something about another account.
 pub const NOT_ALLOWED: &str = "NotAllowed: no administrator, or not any more";
 pub const ITSELF: &str = "Itself: the account is the caller's own";
 const SIGNED_IN: &str = "SignedIn: its person is signed in, and the call said they were not";
 pub const TAKEN: &str = "Taken: another account has the name";
 const SAME: &str = "Same: the new password is the one before";
+/// Refusals that go by the word that the caller gets.
+/// Nobody can give this person a new password.
+const PROTECTED: &str = "protected";
+/// Somebody else had a key of the caller's, or may have: whoever has it could give
+/// others a new password as the caller.
+const OWN_KEYS: &str = "own_keys";
+/// The caller has no copy of the administrators' pair before another one uses their
+/// password.
+const ANOTHER: &str = "another_administrator";
+/// An administrator knows the person's password, or may, and could still open
+/// everything.
+const OWN_PASSWORD: &str = "own_password";
+
+/// The refusal `e` as one of these.
+pub fn word(e: &str) -> Option<&'static str> {
+    if e == steps::NO_WAY_IN {
+        return Some(PROTECTED);
+    }
+    [PROTECTED, OWN_KEYS, ANOTHER, OWN_PASSWORD].into_iter().find(|w| *w == e)
+}
 
 /// The record of the account `name`, if it is still that of the user `uid` and
 /// as it was at `revision`.
@@ -458,30 +513,91 @@ pub fn as_seen(area: &Area, uid: u32, name: &str, revision: u64) -> Res<Record> 
     area.read_record(name)?.filter(|r| r.uid == uid && r.generation == revision).ok_or_else(|| CHANGED.into())
 }
 
-/// Whether the computer has an administrator beside the account `name` (D131). By
-/// the records: one who has not signed in since theirs was taken back in counts
-/// too. One whose right or account a change that was cut takes away does not, nor
-/// one whose record cannot be read.
-pub fn has_another_administrator(area: &Area, name: &str) -> Res<bool> {
-    let is_one = |other: &String| match area.record_to_be(other) {
-        Ok(r) => r.is_some_and(|r| r.admin),
+/// The administrators (D131). By the records: one who has not signed in since theirs
+/// was taken back in counts too. One whose right or account a change that was cut
+/// takes away does not, nor one whose record cannot be read, of which `said` is
+/// told.
+fn administrators(area: &Area, said: impl Fn(String)) -> Res<Vec<Record>> {
+    let one = |name: String| match area.record_to_be(&name) {
+        Ok(r) => r.filter(|r| r.admin),
         Err(e) => {
-            rouge_peer::log!("whether {other:?} is an administrator: {e}");
-            false
+            said(format!("whether {name:?} is an administrator: {e}"));
+            None
         }
     };
-    Ok(area.record_names()?.iter().filter(|other| *other != name).any(is_one))
+    Ok(area.record_names()?.into_iter().filter_map(one).collect())
 }
 
-fn is_last(area: &Area, r: &Record) -> Res<bool> {
-    Ok(r.admin && !has_another_administrator(area, &r.user_name)?)
+fn to_the_journal(e: String) {
+    rouge_peer::log!("{e}");
+}
+
+pub fn has_another_administrator(area: &Area, name: &str) -> Res<bool> {
+    Ok(administrators(area, to_the_journal)?.iter().any(|r| r.user_name != name))
+}
+
+/// What the rules ask of all accounts together.
+pub struct Administrators {
+    pub who: Vec<Record>,
+    /// Their pair, where there is one that somebody can open.
+    pub pair: Option<String>,
+}
+
+impl Administrators {
+    /// `key`: the area's; `said`: as in `administrators`.
+    pub fn look(area: &Area, key: &[u8], said: impl Fn(String)) -> Res<Administrators> {
+        Ok(Administrators { who: administrators(area, said)?, pair: pair::current_in(area, key)? })
+    }
+
+    fn of(ctx: &Ctx) -> Res<Administrators> {
+        Administrators::look(ctx.area, &ctx.key, to_the_journal)
+    }
+}
+
+/// Whether the computer can do without the administrator `r`, by a call of the account
+/// `by`, theirs or another administrator's. Where they have a copy of the
+/// administrators' pair, so must another one: with the last copy nobody could give
+/// anybody a new password any more. `is_given`: whoever could get a copy by this
+/// call has got it.
+pub fn is_dispensable(all: &Administrators, by: &str, r: &Record, is_given: bool) -> Res<()> {
+    if !r.admin {
+        return Ok(());
+    }
+    let others: Vec<_> = all.who.iter().filter(|o| o.user_name != r.user_name).collect();
+    let Some(other) = others.first() else { return Err(LAST.into()) };
+    let pair = all.pair.as_ref().filter(|p| pair::has_copy(r, p));
+    if pair.is_none_or(|p| others.iter().any(|o| pair::has_copy(o, p))) {
+        Ok(())
+    } else if by != r.user_name {
+        // Whoever asks has none either, so this call gives none.
+        Err(ANOTHER.into())
+    } else if others.iter().all(|o| o.public.is_none()) {
+        Err(format!("{NEEDS_SIGN_IN}{}", other.luks_uuid))
+    } else if is_given {
+        Err("no other administrator could be given a copy of the pair".into())
+    } else {
+        Ok(())
+    }
+}
+
+/// Whether the right of an administrator may be given to `r`, or taken from them.
+/// `by` and `is_given`: as in `is_dispensable`.
+pub fn is_settable(all: &Administrators, by: &str, r: &Record, administrator: bool, is_given: bool) -> Res<()> {
+    if !administrator {
+        is_dispensable(all, by, r, is_given)
+    } else if !r.admin && all.who.iter().any(|o| o.user_name == by && !are_own_keys(o)) {
+        Err(OWN_KEYS.into())
+    } else if !r.admin && r.public.is_none() {
+        Err(format!("{NEEDS_SIGN_IN}{}", r.luks_uuid))
+    } else {
+        Ok(())
+    }
 }
 
 /// Whether the account may be removed by its person: as they saw it, and not the
-/// last administrator's.
-pub fn may_be_removed(area: &Area, uid: u32, name: &str, revision: u64) -> Res<()> {
-    let own = as_seen(area, uid, name, revision)?;
-    if is_last(area, &own)? { Err(LAST.into()) } else { Ok(()) }
+/// last administrator's. `is_given`: as in `is_dispensable`.
+pub fn may_be_removed(ctx: &Ctx, uid: u32, name: &str, revision: u64, is_given: bool) -> Res<()> {
+    is_dispensable(&Administrators::of(ctx)?, name, &as_seen(ctx.area, uid, name, revision)?, is_given)
 }
 
 /// The name of the account that `target` is about, whatever became of it since.
@@ -500,16 +616,95 @@ fn seen_by(area: &Area, by: (u32, &str), target: &Target) -> Res<Record> {
     area.records()?.into_iter().find(seen).ok_or_else(|| CHANGED.into())
 }
 
-/// The other account that the administrator `by` may remove. `signed_in`: they
-/// know that its person's session ends with it; `state` is `own::state`. It is
-/// never the last administrator's, since `by` is one too.
-pub fn may_be_removed_by(area: &Area, by: (u32, &str), target: &Target, signed_in: bool, state: impl Fn(&str) -> &'static str) -> Res<Record> {
-    // Whatever they saw of it: that never becomes another answer.
+/// That the administrator `by` does not ask about themself. Whatever they saw of the
+/// account: that never becomes another answer.
+fn not_itself(area: &Area, by: (u32, &str), target: &Target) -> Res<()> {
     let is_own = area.read_record(by.1)?.is_some_and(|own| own.uid == by.0 && own.luks_uuid == target.account);
     if is_own && is_administrator(area, by.0, by.1)? {
         return Err(ITSELF.into());
     }
-    let r = seen_by(area, by, target)?;
+    Ok(())
+}
+
+/// Whether nobody else is known to have a key of the person of `r`, nor may. Before
+/// that an administrator gives nobody a new password, and nobody the right to.
+fn are_own_keys(r: &Record) -> bool {
+    r.known.is_empty()
+}
+
+/// What the administrator `r` still waits for before they can give anybody a new
+/// password, by the word of the interface. `pair`: the administrators', where there
+/// is one that somebody can open.
+pub fn reset_waits_for(r: &Record, pair: Option<&str>) -> Option<&'static str> {
+    if !r.admin {
+        None
+    } else if !are_own_keys(r) {
+        Some(OWN_KEYS)
+    } else {
+        pair.filter(|p| !pair::has_copy(r, p)).map(|_| ANOTHER)
+    }
+}
+
+/// Whether the administrator `own` can give the person of `r` a new password. What
+/// keeps `own` from it comes first: whoever can do it for nobody is not told who is
+/// protected. `pair`: as in `reset_waits_for`.
+pub fn is_resettable(own: &Record, r: &Record, pair: Option<&str>) -> Res<()> {
+    if let Some(word) = reset_waits_for(own, pair) {
+        return Err(word.into());
+    }
+    pair.is_some_and(|p| pair::has_way_in(r, p)).then_some(()).ok_or_else(|| PROTECTED.into())
+}
+
+/// The other account whose person the administrator `by` may give a new password.
+pub fn may_be_reset_by(ctx: &Ctx, by: (u32, &str), target: &Target) -> Res<Record> {
+    not_itself(ctx.area, by, target)?;
+    let r = seen_by(ctx.area, by, target)?;
+    let own = ctx.area.read_record(by.1)?.ok_or(NOT_ALLOWED)?;
+    is_resettable(&own, &r, pair::current(ctx)?.as_deref()).map(|()| r)
+}
+
+/// Whether the person of `r` may switch advanced protection to what it is not now.
+/// An administrator has no key of the others in their folder, so there is nothing to
+/// switch. T2340, before the first release: a child may not switch it on.
+pub fn may_switch_protection(r: &Record, pair: Option<&str>) -> Res<()> {
+    if r.admin {
+        Err(NOT_ALLOWED.into())
+    } else if !pair::has_key(r) {
+        // Off is what it would be for nobody.
+        pair.map(drop).ok_or_else(|| steps::NO_PAIR.into())
+    } else if r.known.iter().any(|k| k.trim_end_matches('?') == KIND_PASSWORD) {
+        // It would say that nobody else has a way in.
+        Err(OWN_PASSWORD.into())
+    } else {
+        Ok(())
+    }
+}
+
+/// That the person of `r` may switch advanced protection off, or find it off: the
+/// pair that their new key is locked for.
+pub fn may_be_unprotected(ctx: &Ctx, r: &Record) -> Res<String> {
+    if r.admin {
+        return Err(NOT_ALLOWED.into());
+    }
+    pair::current(ctx)?.ok_or_else(|| steps::NO_PAIR.into())
+}
+
+/// That the person of `r` may switch advanced protection on. It takes no pair to end
+/// a key.
+pub fn may_be_protected(r: &Record) -> Res<()> {
+    if !r.admin && !pair::has_key(r) {
+        return Err(PROTECTED.into());
+    }
+    may_switch_protection(r, None)
+}
+
+/// The other account that the administrator `by` may remove. `signed_in`: they
+/// know that its person's session ends with it; `state` is `own::state`.
+/// `is_given`: as in `is_dispensable`.
+pub fn may_be_removed_by(ctx: &Ctx, by: (u32, &str), target: &Target, signed_in: bool, state: impl Fn(&str) -> &'static str, is_given: bool) -> Res<Record> {
+    not_itself(ctx.area, by, target)?;
+    let r = seen_by(ctx.area, by, target)?;
+    is_dispensable(&Administrators::of(ctx)?, by.1, &r, is_given)?;
     match state(&r.user_name) {
         "unknown" => Err("whether its person is signed in cannot be read".into()),
         "inactive" => Ok(r),
@@ -518,10 +713,11 @@ pub fn may_be_removed_by(area: &Area, by: (u32, &str), target: &Target, signed_i
     }
 }
 
-/// The account whose right the administrator `by` may set.
-pub fn may_be_set_by(area: &Area, by: (u32, &str), target: &Target, administrator: bool) -> Res<Record> {
-    let r = seen_by(area, by, target)?;
-    if !administrator && is_last(area, &r)? { Err(LAST.into()) } else { Ok(r) }
+/// The account whose right the administrator `by` may set. `is_given`: as in
+/// `is_dispensable`.
+pub fn may_be_set_by(ctx: &Ctx, by: (u32, &str), target: &Target, administrator: bool, is_given: bool) -> Res<Record> {
+    let r = seen_by(ctx.area, by, target)?;
+    is_settable(&Administrators::of(ctx)?, by.1, &r, administrator, is_given).map(|()| r)
 }
 
 /// The account whose app data switch (D534) `by` may set to `on`: an
@@ -537,10 +733,13 @@ pub fn may_be_switched_by(area: &Area, by: (u32, &str), target: &Target, on: boo
     r.filter(|r| !on || r.app_data_changes || r.generation == target.revision).ok_or_else(|| CHANGED.into())
 }
 
-/// Whether the administrator `by` may add an account of this `name`.
-pub fn may_be_added_by(ctx: &Ctx, by: (u32, &str), name: &str) -> Res<()> {
+/// Whether the administrator `by` may add an account of this `name`, and give it their
+/// right.
+pub fn may_be_added_by(ctx: &Ctx, by: (u32, &str), name: &str, administrator: bool) -> Res<()> {
     if !is_administrator(ctx.area, by.0, by.1)? {
         Err(NOT_ALLOWED.into())
+    } else if administrator && !ctx.area.read_record(by.1)?.is_some_and(|own| are_own_keys(&own)) {
+        Err(OWN_KEYS.into())
     } else if steps::is_taken(ctx, name)? {
         Err(TAKEN.into())
     } else {
@@ -563,18 +762,25 @@ pub fn change(ctx: &Ctx, uid: u32, name: &str, want: &Change, begin: impl FnOnce
             if after.language.is_none() && !after.more_languages.is_empty() {
                 return Said::Value("language");
             }
-            put(op, ctx, &r, |r| want.put(r), begin)
+            put(op, ctx, &r, after, begin)
         }
         Err(e) => not_begun(op, name, &e),
     }
 }
 
 /// The right of the account `name` given or taken by the administrator `by`, as
-/// `change` makes a change, with the administrators' lock held too.
-pub fn set_administrator(ctx: &Ctx, by: (u32, &str), name: &str, target: &Target, administrator: bool, begin: impl FnOnce()) -> Said {
+/// `change` makes a change, with the administrators' lock held too. `pair`: theirs,
+/// for a copy.
+pub fn set_administrator(ctx: &Ctx, by: (u32, &str), name: &str, target: &Target, administrator: bool, pair: Option<&Pair>, begin: impl FnOnce()) -> Said {
     let op = "set-administrator";
-    match may_be_set_by(ctx.area, by, target, administrator) {
-        Ok(r) if r.user_name == name => put(op, ctx, &r, |r| r.admin = administrator, begin),
+    match may_be_set_by(ctx, by, target, administrator, true) {
+        Ok(r) if r.user_name == name => {
+            let mut after = r.clone();
+            match pair::set_right(&mut after, administrator, pair) {
+                Ok(()) => put(op, ctx, &r, after, begin),
+                Err(e) => not_begun(op, name, &e),
+            }
+        }
         Ok(_) => not_begun(op, name, CHANGED),
         Err(e) => not_begun(op, name, &e),
     }
@@ -584,26 +790,25 @@ pub fn set_administrator(ctx: &Ctx, by: (u32, &str), name: &str, target: &Target
 pub fn set_app_data_changes(ctx: &Ctx, by: (u32, &str), name: &str, target: &Target, on: bool, begin: impl FnOnce()) -> Said {
     let op = "set-app-data-changes";
     match may_be_switched_by(ctx.area, by, target, on) {
-        Ok(r) if r.user_name == name => put(op, ctx, &r, |r| r.app_data_changes = on, begin),
+        Ok(r) if r.user_name == name => put(op, ctx, &r, Record { app_data_changes: on, ..r.clone() }, begin),
         Ok(_) => not_begun(op, name, CHANGED),
         Err(e) => not_begun(op, name, &e),
     }
 }
 
-/// `put` made of the record `before`, which may be changed so.
-fn put(op: &str, ctx: &Ctx, before: &Record, put: impl Fn(&mut Record), begin: impl FnOnce()) -> Said {
+/// `after` in the place of the record `before`, which may be changed so.
+fn put(op: &str, ctx: &Ctx, before: &Record, mut after: Record, begin: impl FnOnce()) -> Said {
     let name = &before.user_name;
-    let mut after = before.clone();
-    put(&mut after);
     if after == *before {
         return Said::Done(before.generation);
     }
     if before.generation == REVISION_MAX {
         return not_begun(op, name, "there is no revision after this one");
     }
-    after.generation += 1;
     begin();
-    match steps::update(ctx, name, put) {
+    let updated = steps::update(ctx, name, |r| r.clone_from(&after));
+    after.generation += 1;
+    match updated {
         Ok(r) => Said::Done(r.generation),
         Err(e) => after_error(op, ctx, name, &e, before, |r| *r == after),
     }
@@ -625,20 +830,25 @@ pub fn removal_cut(area: &Area, before: &Record, was_closed: bool, left: &[Strin
     }
 }
 
-/// The new password set, as `change` makes a change. `proven` is called once
-/// `password` was found right, and `begin` before anything is written.
-pub fn set_password(ctx: &Ctx, uid: u32, name: &str, want: &mut SetPassword, proven: impl FnOnce(), begin: impl FnOnce()) -> Said {
+/// The new password set, as `change` makes a change. `proven` is called once the
+/// one before, or the recovery key, was found right, and `begin` before anything is
+/// written.
+pub fn set_password(ctx: &Ctx, uid: u32, name: &str, own: &mut Own, new: &mut Password, proven: impl FnOnce(), begin: impl FnOnce()) -> Said {
     let op = "set-password";
-    let before = match as_seen(ctx.area, uid, name, want.revision) {
-        Ok(r) if r.generation == REVISION_MAX => return not_begun(op, name, "there is no revision after this one"),
+    let before = match to_change(ctx.area, uid, name, own.revision) {
         Ok(r) => r,
         Err(e) => return not_begun(op, name, &e),
     };
-    let is_same = want.password.bytes() == want.new_password.bytes();
+    let (old, new) = (own.password.bytes(), new.bytes());
     let mut begun = false;
-    let r = steps::passwd_proven(ctx, name, want.password.bytes(), want.new_password.bytes(), || {
+    let r = steps::passwd_proven(ctx, name, old, new, || {
         proven();
         // It would count as one that nobody else knows.
+        let is_same = old == new || tries::is_recovery_key(old) && match steps::check(ctx, name, new) {
+            Ok(()) => true,
+            Err(e) if e.starts_with(steps::BAD_PASSWORD) => false,
+            Err(e) => return Err(e),
+        };
         if is_same {
             return Err(SAME.into());
         }
@@ -653,6 +863,90 @@ pub fn set_password(ctx: &Ctx, uid: u32, name: &str, want: &mut SetPassword, pro
     }
 }
 
+/// The account as its person saw it, for a change that leaves it with a revision
+/// that every reader has exactly.
+fn to_change(area: &Area, uid: u32, name: &str, revision: u64) -> Res<Record> {
+    can_change(as_seen(area, uid, name, revision)?)
+}
+
+fn can_change(r: Record) -> Res<Record> {
+    if r.generation == REVISION_MAX { Err("there is no revision after this one".into()) } else { Ok(r) }
+}
+
+/// A new password for the account `name` by the administrator `by`, whose copy of
+/// the `pair` is open, as `change` makes a change, with the administrators' lock held
+/// too. It is not said that it is the one before: they would learn that one.
+pub fn reset_password(ctx: &Ctx, by: (u32, &str), name: &str, target: &Target, pair: &Pair, new: &mut Password, begin: impl FnOnce()) -> Said {
+    let op = "reset-password";
+    let look = || {
+        let r = can_change(may_be_reset_by(ctx, by, target)?)?;
+        let own = ctx.area.read_record(by.1)?.filter(|own| own.grant == pair.grant && r.user_name == name).ok_or(CHANGED)?;
+        Ok::<_, String>((r, own))
+    };
+    let (before, own) = match look() {
+        Ok(found) => found,
+        Err(e) => return not_begun(op, name, &e),
+    };
+    let mut begun = false;
+    let r = steps::reset(ctx, name, pair, &own, new.bytes(), || {
+        begun = true;
+        begin();
+        Ok(())
+    });
+    let known = Record { known: [KIND_PASSWORD].iter().map(|k| k.to_string()).chain(before.known.iter().filter(|k| k.trim_end_matches('?') != KIND_PASSWORD).cloned()).collect(),
+                         ..before.clone() };
+    match r {
+        Ok(()) => Said::Done(before.generation + 1),
+        Err(e) if !begun => not_begun(op, name, &e),
+        // Which password is known is all that differs from any other change of it.
+        Err(e) => after_error(op, ctx, name, &e, &before, |r| r.known == known.known && has_another_key(&before, &Record { known: before.known.iter()
+            .filter(|k| k.trim_end_matches('?') != KIND_PASSWORD).cloned().collect(), ..r.clone() }, KIND_PASSWORD)),
+    }
+}
+
+/// Advanced protection off, as `change` makes a change: the administrators have a
+/// key to the folder again. `proven` and `begin` as in `set_password`.
+pub fn unprotect(ctx: &Ctx, uid: u32, name: &str, want: &mut Own, proven: impl FnOnce(), begin: impl FnOnce()) -> Said {
+    let op = "unprotect";
+    let look = || {
+        let r = to_change(ctx.area, uid, name, want.revision)?;
+        let pair = may_be_unprotected(ctx, &r)?;
+        Ok::<_, String>((r, pair))
+    };
+    let (before, public) = match look() {
+        Ok(found) => found,
+        Err(e) => return not_begun(op, name, &e),
+    };
+    if pair::has_way_in(&before, &public) {
+        return match steps::check(ctx, name, want.password.bytes()) {
+            Ok(()) => {
+                proven();
+                Said::Done(before.generation)
+            }
+            Err(e) => not_begun(op, name, &e),
+        };
+    }
+    let mut begun = false;
+    let r = steps::unprotect(ctx, name, want.password.bytes(), || {
+        proven();
+        begun = true;
+        begin();
+        Ok(())
+    });
+    let without = |r: &Record| {
+        let mut r = Record { grant: 0, generation: 0, ..r.clone() };
+        pair::end_way_in(&mut r);
+        r
+    };
+    match r {
+        Ok(r) => Said::Done(r.generation),
+        Err(e) if !begun => not_begun(op, name, &e),
+        Err(e) => after_error(op, ctx, name, &e, &before, |r| {
+            r.generation == before.generation + 1 && pair::has_way_in(r, &public) && without(r) == without(&before)
+        }),
+    }
+}
+
 /// Whether `after` is `before`, but for the slot of its key of this `kind`.
 fn has_another_key(before: &Record, after: &Record, kind: &str) -> bool {
     let (Some(old), Some(new)) = (before.slot(kind), after.slot(kind)) else { return false };
@@ -661,24 +955,32 @@ fn has_another_key(before: &Record, after: &Record, kind: &str) -> bool {
 }
 
 /// The recovery key that its person has kept, set as `change` makes a change.
-/// `before`: the account as it was when `new` was made.
-pub fn set_recovery_key(ctx: &Ctx, before: &Record, new: NewKey, begin: impl FnOnce()) -> Said {
-    let op = "new-recovery-key";
+/// `before`: the account as it was when `new` was made. `protects`: advanced
+/// protection goes on with it.
+pub fn set_recovery_key(ctx: &Ctx, before: &Record, new: NewKey, protects: bool, begin: impl FnOnce()) -> Said {
+    let op = if protects { "protect" } else { "new-recovery-key" };
     let name = &before.user_name;
     match ctx.area.read_record(name) {
         Ok(Some(r)) if r == *before => {}
         Ok(_) => return not_begun(op, name, CHANGED),
         Err(e) => return not_begun(op, name, &e),
     }
+    let mut to_be = before.clone();
+    if protects {
+        if let Err(e) = may_be_protected(before) {
+            return not_begun(op, name, &e);
+        }
+        pair::end_way_in(&mut to_be);
+    }
     let mut begun = false;
-    let r = steps::set_recovery_key(ctx, before, new, || {
+    let r = steps::set_recovery_key(ctx, before, new, protects, || {
         begun = true;
         begin();
     });
     let said = match r {
         Ok(()) => Said::Done(before.generation + 1),
         Err(e) if !begun => not_begun(op, name, &e),
-        Err(e) => after_error(op, ctx, name, &e, before, |r| has_another_key(before, r, KIND_RECOVERY)),
+        Err(e) => after_error(op, ctx, name, &e, before, |r| has_another_key(&to_be, r, KIND_RECOVERY)),
     };
     match said {
         Said::Done(revision) => Said::Confirmed(before.luks_uuid.clone(), revision),
@@ -728,8 +1030,13 @@ pub fn not_begun(op: &str, name: &str, e: &str) -> Said {
     if e == SAME {
         return Said::Value("new_password");
     }
+    if let Some(account) = e.strip_prefix(NEEDS_SIGN_IN) {
+        return Said::NeedsSignIn(account.into());
+    }
     let reason = if e.starts_with("Busy") {
         "busy"
+    } else if let Some(word) = word(e) {
+        word
     } else if e == CHANGED || e == steps::GONE || e.ends_with(steps::NO_ACCOUNT) {
         "changed"
     } else if e == LAST {
@@ -762,7 +1069,7 @@ pub fn reply(s: &mut UnixStream, said: &Said) -> bool {
 
 /// What the caller is told: a change is done once the files say so, and where
 /// one cannot be written it is not known to be.
-fn once_written(said: Said, are_written: impl Fn() -> bool) -> Said {
+pub fn once_written(said: Said, are_written: impl Fn() -> bool) -> Said {
     match said {
         Said::Done(_) | Said::Removed | Said::Confirmed(..) if !are_written() => Said::NotKnown,
         said => said,
@@ -879,13 +1186,13 @@ pub fn start() -> io::Result<()> {
             serve_one(&mut s, account.as_deref(), |name| own::is_administrator(uid, name), |s, name, asked| Next::Said(match asked {
                 Asked::Change(want) => own::change(s, uid, name, &want),
                 Asked::SetPassword(want) => own::set_password(s, uid, name, want),
-                Asked::NewRecoveryKey { revision, password } => {
-                    return own::new_recovery_key(s, uid, name, revision, password).map_or_else(Next::Said, Next::Waits);
-                }
-                Asked::RemoveOwn { revision, password } => return own::remove_own(s, uid, name, revision, password).map_or(Next::Nothing, Next::Said),
+                Asked::NewRecoveryKey { own, protects } => return own::new_recovery_key(s, uid, name, own, protects).map_or_else(Next::Said, Next::Waits),
+                Asked::Unprotect(own) => own::unprotect(s, uid, name, own),
+                Asked::RemoveOwn(own) => return own::remove_own(s, uid, name, own).map_or(Next::Nothing, Next::Said),
                 Asked::Add { password, new } => return own::add(s, (uid, name), password, new).map_or_else(Next::Said, Next::Waits),
                 Asked::Remove { password, target, signed_in } => own::remove(s, (uid, name), password, &target, signed_in),
                 Asked::SetAdministrator { password, target, administrator } => own::set_administrator(s, (uid, name), password, &target, administrator),
+                Asked::ResetPassword { password, target, new_password } => own::reset_password(s, (uid, name), password, &target, new_password),
                 Asked::SetAppDataChanges { target, on } => own::set_app_data_changes(s, (uid, name), &target, on),
             }));
         });
@@ -898,7 +1205,7 @@ pub fn start() -> io::Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::steps::tests::{At, Bed, Imgs};
+    use crate::steps::tests::{ann_and_ben, no_lock, At, Bed, Imgs};
     use crate::steps::NoHook;
     use crate::store::{crash, Intent};
     use std::io::{Read, Write};
@@ -927,8 +1234,8 @@ mod tests {
     /// How a change of the password ends, and whether `old` was found right.
     fn password_set(ctx: &Ctx, uid: u32, name: &str, revision: u64, old: &str, new: &str) -> (Said, bool) {
         let mut proven = false;
-        let mut want = SetPassword { revision, password: password_of(old), new_password: password_of(new) };
-        let said = set_password(ctx, uid, name, &mut want, || proven = true, || {});
+        let mut own = Own { revision, password: password_of(old) };
+        let said = set_password(ctx, uid, name, &mut own, &mut password_of(new), || proven = true, || {});
         (said, proven)
     }
 
@@ -946,7 +1253,7 @@ mod tests {
             let Some(call) = e.get("request") else { continue };
             let message = call.to_string();
             let as_administrator = read(message.as_bytes(), || Ok(true));
-            assert!(e["stage"].as_u64().unwrap_or(1) <= 4, "{call}");
+            assert_ne!(e["stage"], 5, "{call}");
             if e["name"] == "confirm" {
                 // First on its connection, where nothing waits for it.
                 assert_eq!((as_administrator.err(), is_confirm(message.as_bytes())), (Some(Said::Refused("changed")), true));
@@ -975,12 +1282,21 @@ mod tests {
                 }
                 Ok(Asked::Change(want)) => want.revision,
                 Ok(Asked::SetPassword(mut want)) => {
-                    assert_eq!((want.password.bytes(), want.new_password.bytes()), (&b"an example, not a password"[..], &b"another example"[..]));
-                    want.revision
+                    assert_eq!((want.own.password.bytes(), want.new_password.bytes()), (&b"an example, not a password"[..], &b"another example"[..]));
+                    want.own.revision
                 }
-                Ok(Asked::RemoveOwn { revision, mut password } | Asked::NewRecoveryKey { revision, mut password }) => {
-                    assert_eq!(password.bytes(), b"an example, not a password");
-                    revision
+                Ok(Asked::RemoveOwn(mut own) | Asked::Unprotect(mut own)) => {
+                    assert_eq!(own.password.bytes(), b"an example, not a password");
+                    own.revision
+                }
+                Ok(Asked::NewRecoveryKey { mut own, protects }) => {
+                    assert_eq!((own.password.bytes(), protects), (&b"an example, not a password"[..], e["name"] == "protect"));
+                    own.revision
+                }
+                Ok(Asked::ResetPassword { password, target, mut new_password }) => {
+                    another(password, &target, BEN);
+                    assert_eq!((target.revision, new_password.bytes()), (3, &b"another example"[..]));
+                    7
                 }
                 Ok(Asked::Add { mut password, mut new }) => {
                     assert_eq!((password.bytes(), new.first_password.bytes()), (&b"an example, not a password"[..], &b"another example"[..]));
@@ -992,7 +1308,7 @@ mod tests {
             assert_eq!(revision, 7, "{call}");
             now += 1;
         }
-        assert_eq!(now, 19);
+        assert_eq!(now, 22);
     }
 
     #[test]
@@ -1026,6 +1342,13 @@ mod tests {
             ("refused-memory", not_begun("test", "ann", turns::NO_MEMORY)),
             ("refused-last-administrator", not_begun("test", "ann", LAST)),
             ("refused-busy", not_begun("test", "ann", turns::BUSY)),
+            ("reset-password-done", Said::Done(4)),
+            ("unprotect-done", Said::Done(8)),
+            ("refused-needs-sign-in", not_begun("test", "ann", &format!("{NEEDS_SIGN_IN}c83e17d4-05b2-4f96-a1ce-7d42f6830b5c"))),
+            ("refused-protected", not_begun("test", "ann", steps::NO_WAY_IN)),
+            ("refused-own-keys", not_begun("test", "ann", OWN_KEYS)),
+            ("refused-another-administrator", not_begun("test", "ann", ANOTHER)),
+            ("refused-own-password", not_begun("test", "ann", OWN_PASSWORD)),
             ("refused-repair", not_begun("test", "ann", &format!("{}: ann: the password slot is gone", steps::NEEDS_REPAIR))),
             ("refused-failed", not_begun("test", "ann", "an image that cannot be read")),
             ("not-known", Said::NotKnown),
@@ -1041,12 +1364,12 @@ mod tests {
     fn every_call_of_the_interface_is_known_and_no_other() {
         let methods: Vec<&str> = include_str!("../com.rougeos.Accounts.varlink").lines()
             .filter_map(|l| l.strip_prefix("method ")?.split('(').next()).collect();
-        assert_eq!(methods.len(), 9);
+        assert_eq!(methods.len(), 12);
         for m in methods {
             // With what each needs.
             let parameters = match m {
                 "SetPassword" => json!({"revision": 7, "password": "eA==", "new_password": "eQ=="}),
-                "RemoveOwn" | "NewRecoveryKey" => json!({"revision": 7, "password": "eA=="}),
+                "RemoveOwn" | "NewRecoveryKey" | "Protect" | "Unprotect" => json!({"revision": 7, "password": "eA=="}),
                 "Confirm" => json!({}),
                 "SetAppDataChanges" => json!({"account": "x", "revision": 7, "app_data_changes": false}),
                 _ => json!({"revision": 7}),
@@ -1160,6 +1483,12 @@ mod tests {
         assert_eq!(call(1, &"YWFh".repeat(86)), Said::Value("new_password"), "258 bytes");
         let key = "Y2JkZWZnaGktamtsbnJ0dXYtY2JkZWZnaGktamtsbnJ0dXYtY2JkZWZnaGktamtsbnJ0dXYtY2JkZWZnaGktamtsbnJ0dXY=";
         assert_eq!(call(1, key), Said::Value("new_password"), "a recovery key's form");
+        // The same form for the one that an administrator gives.
+        let given = |new: &str| read(of("ResetPassword", &json!({"password": "eA==", "account": "x", "revision": 7, "new_password": new}).to_string()).as_bytes(), || Ok(true)).err();
+        assert_eq!(given(&format!("{}YQ==", "YWFh".repeat(85))), None);
+        for bad in ["", "/w==", &"YWFh".repeat(86), key] {
+            assert_eq!(given(bad), Some(Said::Value("new_password")), "{bad}");
+        }
     }
 
     #[test]
@@ -1247,6 +1576,31 @@ mod tests {
         }
     }
 
+    /// Nor of what an administrator's folder key makes: the bytes of their own pair, the
+    /// key on the way there, as HMAC takes it in too, and what the pair opened.
+    #[test]
+    fn no_copy_of_an_administrators_pair_is_left() {
+        // Every bit turned, so that they are not in one piece here.
+        let turned = |hex: &str, pad: u8| (0..32).map(|i| !(u8::from_str_radix(&hex[2 * i..2 * i + 2], 16).unwrap() ^ pad)).collect::<Vec<u8>>();
+        let (seed, key) = ("df30777ecaf8a9e69e5f5eb623383b99e0d7511a6c36e748935c0b6228578d21", "a9935e87cc11c15d3813a6132e11b7ecda4e55a788ad916b0dceb77574cb5544");
+        let looked_for = [("the pair", turned(seed, 0)), ("the key", turned(key, 0)), ("the key's inner block", turned(key, 0x36)), ("its outer block", turned(key, 0x5c)),
+                          ("what was locked", (0..32).map(|i| !(3 * i + 90)).collect())];
+        let found = || looked_for.iter().filter(|(_, u)| is_in_memory(u)).map(|(what, _)| *what).collect::<Vec<_>>();
+        let vk = steps::VolumeKey::new((0..64u8).map(|i| 255 - 3 * i).collect());
+        let person = crate::seal::persons_seed("memory-test", &vk).unwrap();
+        drop(vk);
+        let locked = {
+            let mut secret = rouge_peer::SecretMemory::new(32).unwrap();
+            secret.iter_mut().zip(0..).for_each(|(b, i)| *b = 3 * i + 90);
+            crate::seal::lock(&crate::seal::public(&person).unwrap(), crate::seal::COPY, b"", &secret).unwrap()
+        };
+        assert_eq!(found(), ["the pair"]);
+        let opened = crate::seal::open(&person, crate::seal::COPY, b"", &locked).unwrap();
+        assert_eq!(found(), ["the pair", "what was locked"]);
+        drop((person, opened));
+        assert_eq!(found(), Vec::<&str>::new());
+    }
+
     #[test]
     fn who_asks_for_more_than_their_own_is_refused_whatever_else_the_call_says() {
         for m in ["Add", "Remove", "SetAdministrator"] {
@@ -1307,7 +1661,7 @@ mod tests {
         let [ann, ben, _] = three(&b, false);
         let images = Imgs(b.disk.clone());
         let ctx = b.ctx(&images, &NoHook);
-        let may = |who: &Record, name: &str| may_be_added_by(&ctx, by(who), name).map_err(|e| not_begun("add", name, &e));
+        let may = |who: &Record, name: &str| may_be_added_by(&ctx, by(who), name, true).map_err(|e| not_begun("add", name, &e));
         assert_eq!((may(&ann, "dan"), may(&ann, "cat")), (Ok(()), Err(Said::Taken("name"))));
         // Who is none hears nothing of who there is.
         for name in ["dan", "cat"] {
@@ -1333,7 +1687,7 @@ mod tests {
         };
         let set = |ctx: &Ctx, before: &Record, new: NewKey| {
             let mut begun = false;
-            let said = set_recovery_key(ctx, before, new, || begun = true);
+            let said = set_recovery_key(ctx, before, new, false, || begun = true);
             (said, begun)
         };
         let opens = |k: &str| b.disk.opens("ann", k.as_bytes());
@@ -1482,8 +1836,8 @@ mod tests {
         // It is not begun, so ops.log has nothing of it. Another one is.
         for (new, said_to_be) in [("pw", &["proven"][..]), ("new", &["proven", "begun"])] {
             let said = std::cell::RefCell::new(Vec::new());
-            let mut want = SetPassword { revision: 1, password: password_of("pw"), new_password: password_of(new) };
-            set_password(&ctx, first.uid, "ann", &mut want, || said.borrow_mut().push("proven"), || said.borrow_mut().push("begun"));
+            let mut own = Own { revision: 1, password: password_of("pw") };
+            set_password(&ctx, first.uid, "ann", &mut own, &mut password_of(new), || said.borrow_mut().push("proven"), || said.borrow_mut().push("begun"));
             assert_eq!(*said.borrow(), said_to_be, "{new}");
         }
     }
@@ -1665,10 +2019,7 @@ mod tests {
         let first = record();
         let opens = |p: &str| b.disk.opens("ann", p.as_bytes());
 
-        // The key is not the password, whoever has it.
-        for wrong in ["wrong", &key] {
-            assert_eq!(password_set(&ctx, first.uid, "ann", 1, wrong, "new"), (Said::Wrong(0), false));
-        }
+        assert_eq!(password_set(&ctx, first.uid, "ann", 1, "wrong", "new"), (Said::Wrong(0), false));
         for (uid, name, revision) in [(first.uid + 1, "ann", 1), (first.uid, "ben", 1), (first.uid, "ann", 0), (first.uid, "ann", 2)] {
             assert_eq!(password_set(&ctx, uid, name, revision, "old", "new"), (Said::Refused("changed"), false));
         }
@@ -1687,12 +2038,167 @@ mod tests {
         assert_eq!(password_set(&ctx, first.uid, "ann", 2, "new", "x"), (Said::Refused("failed"), false));
         b.disk.slot_fails.set(None);
         // Memory for the check, and then none for the new one's slot.
-        let mut want = SetPassword { revision: 2, password: password_of("new"), new_password: password_of("x") };
-        let said = set_password(&ctx, first.uid, "ann", &mut want, || b.disk.no_turn.set(Some(turns::NO_MEMORY)), || {});
+        let mut own = Own { revision: 2, password: password_of("new") };
+        let said = set_password(&ctx, first.uid, "ann", &mut own, &mut password_of("x"), || b.disk.no_turn.set(Some(turns::NO_MEMORY)), || {});
         assert_eq!((said, record().generation, opens("new"), opens("x")), (Said::Refused("memory"), 2, true, false));
         b.disk.no_turn.set(None);
         b.area.write_record(&Record { generation: REVISION_MAX, ..record() }).unwrap();
         assert_eq!(password_set(&ctx, first.uid, "ann", REVISION_MAX, "new", "x"), (Said::Refused("failed"), false));
+    }
+
+    /// Their own recovery key does for a password that was forgotten, but not to set
+    /// the one that is there: whoever knows that would be taken for not knowing it.
+    #[test]
+    fn a_new_password_is_set_by_ones_own_recovery_key_too() {
+        let b = Bed::new("ask-password-key");
+        let key = b.account("ann", "old");
+        let images = Imgs(b.disk.clone());
+        let ctx = b.ctx(&images, &NoHook);
+        let uid = b.area.read_record("ann").unwrap().unwrap().uid;
+        let other = steps::new_recovery_key().unwrap();
+        assert_eq!(password_set(&ctx, uid, "ann", 1, &other, "new"), (Said::Wrong(0), false));
+        assert_eq!(password_set(&ctx, uid, "ann", 1, &key, "old"), (Said::Value("new_password"), true));
+        b.disk.no_turn.set(Some(turns::NO_MEMORY));
+        assert_eq!(password_set(&ctx, uid, "ann", 1, &key, "new").0, Said::Refused("memory"));
+        b.disk.no_turn.set(None);
+        assert!(b.area.events("ann").unwrap().is_empty());
+        assert_eq!(password_set(&ctx, uid, "ann", 1, &key, "new"), (Said::Done(2), true));
+        assert_eq!((["old", "new", &key].map(|p| b.disk.opens("ann", p.as_bytes())), b.area.events("ann").unwrap().is_empty()), ([false, true, true], false));
+    }
+
+    /// How a reset by Ann ends, and whether it was begun.
+    fn reset(ctx: &Ctx, pair: &Pair, ann: &Record, target: &Target, new: &str) -> (Said, bool) {
+        let mut begun = false;
+        let said = reset_password(ctx, by(ann), "ben", target, pair, &mut password_of(new), || begun = true);
+        (said, begun)
+    }
+
+    #[test]
+    fn an_administrator_gives_a_new_password_only_where_there_is_a_way_in() {
+        let b = Bed::new("ask-reset");
+        let key = ann_and_ben(&b);
+        let images = Imgs(b.disk.clone());
+        let ctx = b.ctx(&images, &NoHook);
+        let record = |name: &str| b.area.read_record(name).unwrap().unwrap();
+        let (ann, ben, pair) = (record("ann"), record("ben"), b.pair("ann", "pw"));
+        let refused = |why| (Said::Refused(why), false);
+        let put = |r: &Record| b.area.write_record(r).unwrap();
+        // Whose it is, and as it was seen.
+        assert_eq!(reset(&ctx, &pair, &ann, &target(&ann), "x"), (Said::Value("account"), false));
+        assert_eq!(reset(&ctx, &pair, &ben, &target(&ben), "x"), refused("not_allowed"));
+        assert_eq!(reset(&ctx, &pair, &ann, &Target { revision: 9, ..target(&ben) }, "x"), refused("changed"));
+        assert_eq!(reset(&ctx, &pair, &ann, &Target { account: "another".into(), revision: 1 }, "x"), refused("changed"));
+        // What Ann waits for, and then that nobody could: while she waits, a protected
+        // account is to her as any other.
+        for (theirs, own, why) in [
+            (Record { way_in: None, ..ben.clone() }, ann.clone(), "protected"),
+            (Record { admin: true, way_in: None, ..ben.clone() }, ann.clone(), "protected"),
+            (Record { way_in: None, ..ben.clone() }, Record { known: vec!["password".into()], ..ann.clone() }, "own_keys"),
+            (ben.clone(), Record { known: vec!["password".into()], ..ann.clone() }, "own_keys"),
+            (ben.clone(), Record { known: vec!["recovery?".into()], ..ann.clone() }, "own_keys"),
+            // Her right taken and given again meanwhile.
+            (ben.clone(), Record { grant: 9, ..ann.clone() }, "changed"),
+        ] {
+            (put(&theirs), put(&own));
+            assert_eq!(reset(&ctx, &pair, &ann, &target(&ben), "x"), refused(why));
+        }
+        // Another administrator has the last copy.
+        (put(&Record { copy: None, ..ann.clone() }), put(&Record { user_name: "dan".into(), uid: 1009, luks_uuid: "dan".into(), ..ann.clone() }));
+        for ben in [Record { way_in: None, ..ben.clone() }, ben.clone()] {
+            put(&ben);
+            assert_eq!(reset(&ctx, &pair, &ann, &target(&ben), "x"), refused("another_administrator"));
+        }
+        put(&ann);
+        assert_eq!(["old-pw", "x", &key].map(|p| b.disk.opens("ben", p.as_bytes())), [true, false, true]);
+        assert_eq!((record("ben"), b.area.read_intent("ben").unwrap()), (ben.clone(), None));
+
+        // Nothing is said of the one before, and it is known to Ann from now on.
+        put(&Record { known: vec!["recovery".into()], ..ben.clone() });
+        assert_eq!(reset(&ctx, &pair, &ann, &target(&ben), "old-pw"), (Said::Done(2), true));
+        assert_eq!(record("ben").known, ["password", "recovery"]);
+        assert_eq!(reset(&ctx, &pair, &ann, &target(&ben), "x"), refused("changed"));
+        assert_eq!(reset(&ctx, &pair, &ann, &target(&record("ben")), "x"), (Said::Done(3), true));
+        assert_eq!(["old-pw", "x", &key].map(|p| b.disk.opens("ben", p.as_bytes())), [false, true, true]);
+        let (events, _) = b.area.events("ben").unwrap().told();
+        assert_eq!((events.as_array().unwrap().len(), &events[0]["what"], &events[0]["by"]["name"]), (2, &json!("password_by_administrator"), &json!("ann")));
+    }
+
+    /// Cut by an error after each step of each of the two: what the caller is told is
+    /// so.
+    #[test]
+    fn a_reset_or_an_end_of_protection_that_is_cut_says_which_it_is() {
+        for step in 1..=7 {
+            let b = Bed::new(&format!("ask-reset-cut-{step}"));
+            ann_and_ben(&b);
+            let images = Imgs(b.disk.clone());
+            let record = |name: &str| b.area.read_record(name).unwrap().unwrap();
+            let (ann, ben, pair) = (record("ann"), record("ben"), b.pair("ann", "pw"));
+            let said = reset(&b.ctx(&images, &At { op: "reset", step, check: None }), &pair, &ann, &target(&ben), "x");
+            let done = step >= 4;
+            assert_eq!((said, record("ben").generation), ((if done { Said::Done(2) } else { Said::Refused("failed") }, true), 1 + done as u64), "{step}");
+            assert_eq!(["old-pw", "x"].map(|p| b.disk.opens("ben", p.as_bytes())), [!done, done], "{step}");
+
+            let protected = Record { way_in: None, keys: record("ben").keys[..2].to_vec(), ..record("ben") };
+            b.area.write_record(&protected).unwrap();
+            b.disk.lose_slot("ben", 2);
+            let password = if done { "x" } else { "old-pw" };
+            let mut own = Own { revision: protected.generation, password: password_of(password) };
+            // Seven only where a slot goes too.
+            let said = unprotect(&b.ctx(&images, &At { op: "unprotect", step, check: None }), ben.uid, "ben", &mut own, || {}, || {});
+            let revision = protected.generation;
+            assert_eq!(said, if done { Said::Done(revision + 1) } else { Said::Refused("failed") }, "{step}");
+            assert_eq!((record("ben").generation, pair.way_in(&record("ben")).unwrap().is_some()), (revision + done as u64, done), "{step}");
+        }
+    }
+
+    #[test]
+    fn protection_goes_on_with_a_key_of_ones_own_and_off_by_the_password() {
+        let b = Bed::new("ask-protect");
+        ann_and_ben(&b);
+        let images = Imgs(b.disk.clone());
+        let ctx = b.ctx(&images, &NoHook);
+        let record = |name: &str| b.area.read_record(name).unwrap().unwrap();
+        let (ann, ben, pair) = (record("ann"), record("ben"), b.pair("ann", "pw"));
+        let protect = |of: &Record| {
+            let new = NewKey::new(&steps::opened(&ctx, &of.user_name, if of.admin { b"pw" } else { b"old-pw" }).unwrap().1).unwrap().0;
+            set_recovery_key(&ctx, of, new, true, || {})
+        };
+        let off = |of: &Record, password: &str| {
+            let (mut proven, mut begun) = (false, false);
+            let mut own = Own { revision: of.generation, password: password_of(password) };
+            (unprotect(&ctx, of.uid, &of.user_name, &mut own, || proven = true, || begun = true), proven, begun)
+        };
+        // An administrator has nothing to switch, and nobody a folder that an
+        // administrator could still open with the password that they typed.
+        assert_eq!((protect(&ann), off(&ann, "pw")), (Said::Refused("not_allowed"), (Said::Refused("not_allowed"), false, false)));
+        // Said before a try is spent on it (own.rs).
+        assert_eq!((may_be_unprotected(&ctx, &ann), may_be_unprotected(&ctx, &ben)), (Err(NOT_ALLOWED.into()), Ok(pair.public.clone())));
+        assert_eq!(protect(&ben), Said::Refused("own_password"));
+        let ben = Record { known: vec!["recovery".into()], ..ben };
+        b.area.write_record(&ben).unwrap();
+        // It is off: the password is asked for all the same.
+        assert_eq!(off(&ben, "wrong"), (Said::Wrong(0), false, false));
+        assert_eq!(off(&ben, "old-pw"), (Said::Done(1), true, false));
+
+        assert_eq!(protect(&ben), Said::Confirmed(ben.luks_uuid.clone(), 2));
+        assert_eq!((pair.way_in(&record("ben")).unwrap().is_some(), record("ben").known, record("ben").keys.len()), (false, vec![], 2));
+        assert_eq!(protect(&record("ben")), Said::Refused("protected"));
+        assert_eq!(reset(&ctx, &pair, &ann, &target(&record("ben")), "x").0, Said::Refused("protected"));
+
+        assert_eq!(off(&record("ben"), "wrong"), (Said::Wrong(0), false, false));
+        assert_eq!(off(&Record { generation: 1, ..record("ben") }, "old-pw"), (Said::Refused("changed"), false, false));
+        assert_eq!(off(&record("ben"), "old-pw"), (Said::Done(3), true, true));
+        assert_eq!(reset(&ctx, &pair, &ann, &target(&record("ben")), "x").0, Said::Done(4));
+        // Without a pair that somebody can open there is nothing to lock it for, but the
+        // key that there is ends all the same: a copy may only be out of sight.
+        b.area.write_record(&Record { copy: None, ..ann }).unwrap();
+        let ben = Record { known: vec![], ..record("ben") };
+        b.area.write_record(&ben).unwrap();
+        let new = NewKey::new(&steps::opened(&ctx, "ben", b"x").unwrap().1).unwrap().0;
+        assert_eq!((may_be_protected(&ben), pair::current(&ctx)), (Ok(()), Ok(None)));
+        assert_eq!(set_recovery_key(&ctx, &ben, new, true, || {}), Said::Confirmed(ben.luks_uuid.clone(), 5));
+        assert_eq!(may_be_protected(&record("ben")), Err(PROTECTED.into()));
+        assert_eq!(off(&record("ben"), "x"), (Said::Refused("failed"), false, false));
     }
 
     /// Cut by an error after each step of spec 26 section 6.1. The caller is told
@@ -1722,7 +2228,9 @@ mod tests {
         let b = Bed::new("ask-remove");
         b.account("ann", "pw");
         let ann = b.area.read_record("ann").unwrap().unwrap();
-        let may = |uid, name: &str, revision| may_be_removed(&b.area, uid, name, revision).map_err(|e| not_begun("test", name, &e));
+        let images = Imgs(b.disk.clone());
+        let ctx = b.ctx(&images, &NoHook);
+        let may = |uid, name: &str, revision| may_be_removed(&ctx, uid, name, revision, true).map_err(|e| not_begun("test", name, &e));
         assert_eq!(may(ann.uid, "ann", 1), Err(Said::Refused("last_administrator")));
         // Another account changes nothing in that, but for an administrator's.
         let ben = Record { user_name: "ben".into(), uid: ann.uid + 1, admin: false, ..ann.clone() };
@@ -1732,7 +2240,7 @@ mod tests {
         for (uid, name, revision) in [(ann.uid, "ben", 1), (ben.uid, "ben", 2), (ben.uid, "cat", 1)] {
             assert_eq!(may(uid, name, revision), Err(Said::Refused("changed")));
         }
-        b.area.write_record(&Record { admin: true, ..ben.clone() }).unwrap();
+        b.area.write_record(&Record { admin: true, copy: ann.copy.clone(), ..ben.clone() }).unwrap();
         assert_eq!(may(ann.uid, "ann", 1), Ok(()));
         // Of no administrator at all, one is not the last.
         for r in [&ben, &Record { admin: false, ..ann.clone() }] {
@@ -1746,13 +2254,14 @@ mod tests {
     /// Ann, an administrator, Ben, one too where `ben` says so, and Cat, who is
     /// none, each with an image. A bed's accounts are all administrators at first.
     fn three(b: &Bed, ben: bool) -> [Record; 3] {
-        [("ann", true), ("ben", ben), ("cat", false)].map(|(name, admin)| {
+        let all = [("ann", true), ("ben", ben), ("cat", false)];
+        for (name, admin) in all {
             b.account(name, "pw");
             let n = name.as_bytes()[0] as u32;
-            let r = Record { admin, uid: 1000 + n, gid: 1000 + n, ..b.area.read_record(name).unwrap().unwrap() };
-            b.area.write_record(&r).unwrap();
-            r
-        })
+            b.area.write_record(&Record { admin, uid: 1000 + n, gid: 1000 + n, ..b.area.read_record(name).unwrap().unwrap() }).unwrap();
+        }
+        pair::give_to_all(&b.ctx(&Imgs(b.disk.clone()), &NoHook), &b.pair("ann", "pw"), &no_lock).unwrap();
+        all.map(|(name, _)| b.area.read_record(name).unwrap().unwrap())
     }
 
     fn by(r: &Record) -> (u32, &str) {
@@ -1767,11 +2276,13 @@ mod tests {
     fn an_administrator_may_remove_another_account_as_they_saw_it() {
         let b = Bed::new("ask-remove-another");
         let [ann, ben, cat] = three(&b, true);
+        let images = Imgs(b.disk.clone());
+        let ctx = b.ctx(&images, &NoHook);
         let may = |who: &Record, t: &Target, signed_in, state: &'static str| {
-            may_be_removed_by(&b.area, by(who), t, signed_in, |name| {
+            may_be_removed_by(&ctx, by(who), t, signed_in, |name| {
                 assert_eq!(name, "ben");
                 state
-            }).map(|r| r.user_name).map_err(|e| not_begun("test", "ben", &e))
+            }, true).map(|r| r.user_name).map_err(|e| not_begun("test", "ben", &e))
         };
         let (done, refused) = (Ok("ben".to_string()), |why| Err(Said::Refused(why)));
         // The page said they were signed out, or that their session ends.
@@ -1809,9 +2320,10 @@ mod tests {
         let images = Imgs(b.disk.clone());
         let ctx = b.ctx(&images, &NoHook);
         let record = |name: &str| b.area.read_record(name).unwrap().unwrap();
+        let pair = b.pair("ann", "pw");
         let set = |who: &Record, of: &Record, on| {
             let (mut begun, before) = (false, record(&of.user_name).generation);
-            let said = set_administrator(&ctx, by(who), &of.user_name, &target(of), on, || begun = true);
+            let said = set_administrator(&ctx, by(who), &of.user_name, &target(of), on, Some(&pair), || begun = true);
             assert_eq!(begun, record(&of.user_name).generation != before, "{said:?}");
             said
         };
@@ -1821,17 +2333,18 @@ mod tests {
         assert_eq!(set(&ben, &ann, false), Said::Refused("not_allowed"));
 
         assert_eq!(set(&ann, &ben, true), Said::Done(2));
-        // Nothing but the right is another than before.
-        assert_eq!(record("ben"), Record { admin: true, generation: 2, ..ben.clone() });
+        // Nothing but the right is another than before, and what comes with it.
+        assert_eq!(record("ben"), Record { admin: true, generation: 2, copy: record("ben").copy, grant: 1, ..ben.clone() });
+        assert_eq!(b.pair("ben", "pw").public, pair.public);
         assert_eq!(set(&ann, &ben, false), Said::Refused("changed"));
         // The account that was locked is the one that is meant, whatever it is called.
-        assert_eq!(set_administrator(&ctx, by(&ann), "cat", &target(&record("ben")), false, || panic!()), Said::Refused("changed"));
+        assert_eq!(set_administrator(&ctx, by(&ann), "cat", &target(&record("ben")), false, None, || panic!()), Said::Refused("changed"));
 
         // Ben's account came back with its folder and has not been signed in to
         // since: it counts, and its right can be taken as well.
         b.area.write_record(&Record { provisional: true, ..record("ben") }).unwrap();
-        assert_eq!(may_be_set_by(&b.area, by(&ann), &target(&ann), false), Ok(ann.clone()));
-        assert_eq!(may_be_removed(&b.area, ann.uid, "ann", 1), Ok(()));
+        assert_eq!(may_be_set_by(&ctx, by(&ann), &target(&ann), false, true), Ok(ann.clone()));
+        assert_eq!(may_be_removed(&ctx, ann.uid, "ann", 1, true), Ok(()));
         assert_eq!(set(&ann, &record("ben"), false), Said::Done(3));
         assert!(!record("ben").admin && record("ben").provisional);
         assert_eq!(set(&ann, &ann, false), Said::Refused("last_administrator"));
@@ -1934,7 +2447,7 @@ mod tests {
     fn a_cut_change_of_the_right_or_the_switch_counts_as_finished() {
         let b = Bed::new("ask-switch-cut");
         let [ann, ben, cat] = three(&b, true);
-        b.area.write_intent("ben", &Intent::Update { record: Record { admin: false, generation: 2, ..ben.clone() } }).unwrap();
+        b.area.write_intent("ben", &Intent::Update { record: Record { admin: false, generation: 2, ..ben.clone() }, sweep: vec![], entry: None }).unwrap();
         assert_eq!(may_be_switched_by(&b.area, by(&ben), &target(&cat), true), Err(NOT_ALLOWED.into()));
         assert_eq!(may_be_switched_by(&b.area, by(&ann), &target(&cat), true).map(|r| r.user_name), Ok("cat".into()));
         let images = Imgs(b.disk.clone());
@@ -1948,6 +2461,73 @@ mod tests {
         }
     }
 
+    /// The last copy of the pair is as the last administrator: it stays until
+    /// somebody else has one.
+    #[test]
+    fn the_last_administrator_with_a_copy_stays_until_another_has_one() {
+        let b = Bed::new("ask-last-copy");
+        let [ann, ben, cat] = three(&b, true);
+        let images = Imgs(b.disk.clone());
+        let ctx = b.ctx(&images, &NoHook);
+        let refused = |why| Err(Said::Refused(why));
+        // Ann's own right and account, then both of Ben's by her.
+        let may = |is_given| {
+            let ben = b.area.read_record("ben").unwrap().unwrap();
+            let said = |r: Res<()>| r.map_err(|e| not_begun("test", "x", &e));
+            [said(may_be_set_by(&ctx, by(&ann), &target(&ann), false, is_given).map(drop)), said(may_be_removed(&ctx, ann.uid, "ann", 1, is_given)),
+             said(may_be_set_by(&ctx, by(&ann), &target(&ben), false, is_given).map(drop)),
+             said(may_be_removed_by(&ctx, by(&ann), &target(&ben), true, |_| "active", is_given).map(drop))]
+        };
+        for (what, copy, public, first, then) in [
+            ("has one", ben.copy.clone(), ben.public.clone(), Ok(()), Ok(())),
+            ("can get one", None, ben.public.clone(), Ok(()), refused("failed")),
+            ("has to sign in", None, None, Err(Said::NeedsSignIn(ben.luks_uuid.clone())), Err(Said::NeedsSignIn(ben.luks_uuid.clone()))),
+        ] {
+            b.area.write_record(&Record { copy, public, ..ben.clone() }).unwrap();
+            assert_eq!(may(false), [first.clone(), first, Ok(()), Ok(())], "{what}");
+            assert_eq!(may(true), [then.clone(), then, Ok(()), Ok(())], "{what}");
+        }
+        // Ben's is the only one, and Ann has none to give: his right and account stay,
+        // whatever she typed, until he used his password. His own hang on her sign-in.
+        let ann_with = |copy, public| b.area.write_record(&Record { copy, public, ..ann.clone() }).unwrap();
+        b.area.write_record(&ben).unwrap();
+        for (public, his) in [(ann.public.clone(), Ok(())), (None, Err(Said::NeedsSignIn(ann.luks_uuid.clone())))] {
+            ann_with(None, public);
+            for is_given in [false, true] {
+                assert_eq!(may(is_given), [Ok(()), Ok(()), refused("another_administrator"), refused("another_administrator")], "{is_given}");
+            }
+            assert_eq!(may_be_removed(&ctx, ben.uid, "ben", ben.generation, false).map_err(|e| not_begun("test", "x", &e)), his);
+        }
+        ann_with(ann.copy.clone(), ann.public.clone());
+        // Where there is no pair, any administrator counts.
+        std::fs::remove_file(b.dir.join("accounts/administrators")).unwrap();
+        assert_eq!(may(true), [Ok(()), Ok(()), Ok(()), Ok(())]);
+
+        // Nobody becomes one by who has a key that another may have too, and nothing else
+        // waits for that.
+        for (known, pair) in [("password", true), ("recovery", true), ("password?", true), ("recovery?", false)] {
+            b.area.write_record(&Record { known: vec![known.into()], ..ann.clone() }).unwrap();
+            if pair {
+                b.area.write_pair(&ann.copy.as_ref().unwrap().pair, &b.key).unwrap();
+            } else {
+                std::fs::remove_file(b.dir.join("accounts/administrators")).unwrap();
+            }
+            let set = |of: &Record, on| may_be_set_by(&ctx, by(&ann), &target(of), on, false).map(drop).map_err(|e| not_begun("test", "x", &e));
+            assert_eq!((set(&cat, true), set(&ben, true), set(&ben, false)), (refused("own_keys"), Ok(()), Ok(())), "{known}");
+            assert_eq!(reset_waits_for(&b.area.read_record("ann").unwrap().unwrap(), None), Some("own_keys"));
+            let add = |administrator| may_be_added_by(&ctx, by(&ann), "new", administrator).map_err(|e| not_begun("test", "x", &e));
+            assert_eq!((add(true), add(false), may_be_added_by(&ctx, by(&ben), "new", true)), (refused("own_keys"), Ok(()), Ok(())), "{known}");
+            assert_eq!(set_administrator(&ctx, by(&ann), "cat", &target(&cat), true, None, || panic!()), Said::Refused("own_keys"));
+        }
+        b.area.write_record(&ann).unwrap();
+
+        // Who has not signed in since cannot become one.
+        let set = |of: &Record, on| may_be_set_by(&ctx, by(&ann), &target(of), on, false).map(drop).map_err(|e| not_begun("test", "x", &e));
+        assert_eq!((set(&cat, true), set(&ben, true)), (Ok(()), Ok(())));
+        b.area.write_record(&Record { public: None, ..cat.clone() }).unwrap();
+        assert_eq!((set(&cat, true), set(&cat, false)), (Err(Said::NeedsSignIn(cat.luks_uuid.clone())), Ok(())));
+    }
+
     /// Two administrators at each other: both were let through at first, then one
     /// is done, and the other is judged by what that left.
     #[test]
@@ -1959,12 +2539,12 @@ mod tests {
             let ctx = b.ctx(&images, &NoHook);
             let of = |name| if name == "ann" { &ann } else { &ben };
             for (who, whose) in [(&ann, of(first)), (&ben, of(second))] {
-                assert!(may_be_set_by(&b.area, by(who), &target(whose), false).is_ok());
+                assert!(may_be_set_by(&ctx, by(who), &target(whose), false, true).is_ok());
             }
-            assert_eq!(set_administrator(&ctx, by(&ann), first, &target(of(first)), false, || {}), Said::Done(2));
-            assert_eq!(set_administrator(&ctx, by(&ben), second, &target(of(second)), false, || panic!()), Said::Refused(want), "{first} {second}");
+            assert_eq!(set_administrator(&ctx, by(&ann), first, &target(of(first)), false, None, || {}), Said::Done(2));
+            assert_eq!(set_administrator(&ctx, by(&ben), second, &target(of(second)), false, None, || panic!()), Said::Refused(want), "{first} {second}");
             // A removal is judged the same way.
-            let removes = may_be_removed_by(&b.area, by(&ben), &target(&ann), true, |_| "active").map_err(|e| not_begun("test", "ann", &e));
+            let removes = may_be_removed_by(&ctx, by(&ben), &target(&ann), true, |_| "active", true).map_err(|e| not_begun("test", "ann", &e));
             assert_eq!(removes.err(), Some(Said::Refused(if first == "ben" { "not_allowed" } else { "changed" })));
             assert_eq!(b.area.records().unwrap().iter().filter(|r| r.admin).count(), 1);
         }
@@ -2016,14 +2596,16 @@ mod tests {
             let intent = match cut {
                 "wipe" => Intent::Wipe { uuid: ben.luks_uuid.clone(), vk_check: ben.vk_check.clone() },
                 "create" => Intent::Create { uid: ben.uid, published: true },
-                _ => Intent::Update { record: Record { admin: is, generation: 2, ..ben.clone() } },
+                _ => Intent::Update { record: Record { admin: is, copy: ann.copy.clone().filter(|_| is), generation: 2, ..ben.clone() }, sweep: vec![], entry: None },
             };
             b.area.write_intent("ben", &intent).unwrap();
+            let images = Imgs(b.disk.clone());
+            let ctx = b.ctx(&images, &NoHook);
             assert_eq!(is_administrator(&b.area, ben.uid, "ben"), Ok(is), "{intent:?}");
             assert_eq!(has_another_administrator(&b.area, "ann"), Ok(is), "{intent:?}");
             let last = if is { Ok(()) } else { Err(LAST.to_string()) };
-            assert_eq!(may_be_removed(&b.area, ann.uid, "ann", 1), last, "{intent:?}");
-            assert_eq!(may_be_set_by(&b.area, by(&ann), &target(&ann), false).map(drop), last, "{intent:?}");
+            assert_eq!(may_be_removed(&ctx, ann.uid, "ann", 1, true), last, "{intent:?}");
+            assert_eq!(may_be_set_by(&ctx, by(&ann), &target(&ann), false, true).map(drop), last, "{intent:?}");
             // The one who is judged is counted by no other name.
             assert_eq!(has_another_administrator(&b.area, "ben"), Ok(true));
             // What cannot be read counts for nobody, and is no answer about its own.

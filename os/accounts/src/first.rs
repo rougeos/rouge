@@ -101,7 +101,7 @@ fn asked(req: &Value) -> Result<(NewAccount<'_>, u64), &'static str> {
         return Err("name");
     }
     // The ID, the size and the rest of the answer are the service's to give.
-    Ok((NewAccount { user, uid: 0, real_name, admin: true, by_another: false, language: Some(language), layout: Some(layout), variant: Some(variant),
+    Ok((NewAccount { user, uid: 0, real_name, admin: true, by_another: false, pair: None, language: Some(language), layout: Some(layout), variant: Some(variant),
                      size: 0, password: b"" }, length))
 }
 

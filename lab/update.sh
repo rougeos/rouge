@@ -232,7 +232,7 @@ staged=$(ssh "bootc status --json" | python3 -c 'import json,sys; s=json.load(sy
 st=$(sed -n 's/^--- rouge-update exit status: //p' "$said_file" | tail -1)
 said=$(sed -n '/^--- rouge-update said:$/,/^--- rouge-update exit status: /p' "$said_file" | sed '1d;$d')
 rm -f "$said_file"
-if [ -n "$st" ] && { [ "$st" != 0 ] || { [ -z "$staged" ] && ! printf '%s\n' "$said" | grep -q 'already runs'; }; }; then
+if [ -n "$st" ] && { [ "$st" != 0 ] || { [ -z "$staged" ] && [[ "$said" != *'already runs'* ]]; }; }; then
   log "== rouge-update $( [ "$st" != 0 ] && echo "failed (exit status $st)" || echo "staged nothing") for $ref; it said:"
   printf '%s\n' "$said" | sed 's/^/   /' | tee -a "$out"
   log "nothing else was done: no restart"

@@ -48,14 +48,9 @@ struct Answer {
     gets: Result<Permissions, String>,
 }
 
-/// What an app of this id gets here, with this metadata, when the person said
-/// yes to these words.
-pub fn ask(socket: &Path, id: &str, metadata: Vec<u8>, allowed: Vec<String>) -> Or<Permissions> {
-    ask_both(socket, id, metadata, allowed).1
-}
-
-/// And which of the words that a person is asked about the app declares:
-/// whatever the person said, and whatever this computer's rules are.
+/// Which of the words that a person is asked about an app with this metadata
+/// declares, whatever the person said and whatever this computer's rules are;
+/// and what it gets here under this id when the person said yes to these words.
 pub fn ask_both(socket: &Path, id: &str, metadata: Vec<u8>, allowed: Vec<String>) -> (Or<Vec<String>>, Or<Permissions>) {
     const NOT_READ: Or<Vec<String>> = Err("not-readable");
     if metadata.len() > METADATA_MAX {

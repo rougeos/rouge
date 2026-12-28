@@ -3,12 +3,10 @@
 //! (disks.rs) know only this; real.rs is the computer, and the tests have one
 //! of their own.
 
-use std::collections::BTreeMap;
-
-use serde::{Deserialize, Serialize};
 use tokio::time::Instant;
 
 use crate::messages::{Kind, Name, ReadOnly, State};
+use crate::records::{Count, Records};
 
 /// Why something that was asked of udisks was not done.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -54,8 +52,9 @@ pub struct Disk {
     /// somebody who is no person.
     pub is_machines: bool,
     /// What is on it is known: it was looked at since it was put in, and every
-    /// partition that the kernel has found is there. That comes a moment after the
-    /// disk; until then it looks like one with nothing to read.
+    /// partition that the kernel has found is there, with its name. That comes a moment
+    /// after the disk; until then it looks like one with nothing to read. And it ends a
+    /// moment before the disk goes.
     pub is_whole: bool,
     /// What is said here is of the disk that was in its place before. An event is
     /// still to come that ends this.
@@ -90,12 +89,18 @@ impl Volume {
             _ => None,
         }
     }
+
+    /// Whether it can be opened for writing at all.
+    pub fn can_be_written(&self) -> bool {
+        !matches!(self.read_only(), Some(ReadOnly::Switch | ReadOnly::FileSystem))
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Content {
     Files,
     Encrypted,
+    /// Or not here: see `bus::disks`.
     Unreadable,
 }
 
@@ -128,67 +133,15 @@ pub struct People {
     pub is_sleeping: bool,
 }
 
-/// What a disk has counted that it could not do. It counts more than lost
-/// writing: an optical drive also each question that it does not know, and it is
-/// asked some at every opening.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "snake_case")]
-pub enum Errors {
-    /// Nothing was opened that can be written to since the last eject that ended
-    /// `done`, so nothing can be lost.
-    NotWritten,
-    /// What it answered with an error, and what it did not answer in time.
-    Counted(u64, u64),
-    /// This kind of disk does not count.
-    NotCounted,
-    NotKnown,
-}
-
-impl Errors {
-    /// Whether it is certain that there were none since, with this count now. One
-    /// that went down is no count of the same thing.
-    pub fn are_all(self, now: Errors) -> bool {
-        self == Errors::NotWritten || (self != Errors::NotKnown && self == now)
-    }
-
-    /// Whether it has counted more since, and nothing less.
-    pub fn are_fewer(self, now: Errors) -> bool {
-        matches!((self, now), (Errors::Counted(a, b), Errors::Counted(c, d)) if a <= c && b <= d && self != now)
-    }
-}
-
-/// What each disk had counted before its first volume that can be written to was
-/// opened, by its `seq`, until the computer starts again: also of a disk that is
-/// not on the list for a while. None: nothing was opened on it.
-#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
-pub struct Records {
-    of: BTreeMap<u64, Errors>,
-    /// Below this number, a disk that is not in here may have been.
-    lost_below: u64,
-}
-
-impl Records {
-    const MOST: usize = 256;
-
-    /// Of no disk, of those that are still to come neither.
-    pub fn not_known() -> Records {
-        Records { of: BTreeMap::new(), lost_below: u64::MAX }
-    }
-
-    pub fn get(&self, seq: u64) -> Option<Errors> {
-        self.of.get(&seq).copied().or_else(|| (seq < self.lost_below).then_some(Errors::NotKnown))
-    }
-
-    pub fn set(&mut self, seq: u64, errors: Option<Errors>) {
-        match errors {
-            Some(errors) => self.of.insert(seq, errors),
-            None => self.of.remove(&seq),
-        };
-        while self.of.len() > Records::MOST {
-            let oldest = self.of.pop_first().map_or(0, |(seq, _)| seq);
-            self.lost_below = self.lost_below.max(oldest + 1);
-        }
-    }
+/// What a disk had counted at a moment when nothing was on its way to it. Only of one
+/// without a memory of its own: one that has it can tell of a lost writing much later, with
+/// an error to whatever it is asked then.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Still {
+    pub count: Count,
+    /// How many writings, givings back of blocks and flushes have ended. One that
+    /// failed has ended too. What a program asks the disk is none of them.
+    pub ended: [u64; 3],
 }
 
 /// Why it is not known that a disk has everything.
@@ -215,6 +168,8 @@ pub trait Base: 'static {
     async fn hold(&self, disk: &Disk) -> Option<Self::Held>;
     /// Whether it is that disk still, and not only its name.
     fn is_there(&self, disk: &Disk, held: &Self::Held) -> bool;
+    /// The number of the disk that has this name now.
+    fn seq(&self, device: &str) -> Option<u64>;
 
     /// Has a volume looked at again, which gives its next folder a new name.
     async fn look_again(&self, volume: &Volume) -> Result<(), Fault>;
@@ -228,10 +183,16 @@ pub trait Base: 'static {
     async fn switch_off(&self, switch: &str) -> Result<(), Fault>;
     async fn open_tray(&self, tray: &str) -> Result<(), Fault>;
 
-    /// What it has counted since it was plugged in. Never `NotWritten`.
-    fn errors(&self, disk: &Disk) -> Errors;
-    /// Bytes written to it since it was plugged in.
-    fn written(&self, disk: &Disk) -> u64;
+    /// What it has counted since it was plugged in.
+    fn errors(&self, disk: &Disk) -> Count;
+    /// None: something is on its way to it, or it has a memory of its own, or neither can
+    /// be told.
+    fn still(&self, disk: &Disk) -> Option<Still>;
+    /// Bytes written to it since it was plugged in. None: not known.
+    fn written(&self, disk: &Disk) -> Option<u64>;
+    /// A number that changes with everything that is read from a volume or written to it.
+    /// None: it cannot be read.
+    fn moved(&self, volume: &Volume) -> Option<u64>;
     /// Whether something is being written to it at this moment.
     fn is_writing(&self, disk: &Disk) -> bool;
     /// Whether the volume at this folder can only be read now. None: there is
