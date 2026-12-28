@@ -161,6 +161,17 @@ test("advanced protection is not on when the page closes before the key is kept"
   assert.equal(page.value().own.hasAdvancedProtection, false);
 });
 
+test("a password of one's own after an administrator's adds what happened, once", async (t) => {
+  const bens = NEXT["list-own-new-password-by-an-administrator"].list;
+  const { fake, page } = await recorded(t, bens);
+  assert.equal(page.value().own.isPasswordKnownToAdministrator, true);
+  assert.deepEqual(await fake.service.setPassword({ revision: 7, password, newPassword: other }), { kind: "done", revision: 8 });
+  const { own } = page.value();
+  assert.deepEqual([own.isPasswordKnownToAdministrator, own.events[0].what, own.events[0].isNew], [false, "ownPassword", true]);
+  assert.deepEqual(await fake.service.setPassword({ revision: 8, password, newPassword: other }), { kind: "done", revision: 9 });
+  assert.equal(page.value().own.events.filter((event) => event.what === "ownPassword").length, 1);
+});
+
 test("each refusal of the examples is a typed end of each call that can have it", async (t) => {
   const ends = {
     "refused-needs-sign-in": { reason: "needsSignIn", accountId: BEN.account },
