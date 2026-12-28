@@ -15,6 +15,7 @@ ap.add_argument("--maps", action="store_true")
 ap.add_argument("--marks", action="store_true")
 ap.add_argument("--newer")
 ap.add_argument("--korean")
+ap.add_argument("--after", action="store_true")
 A = ap.parse_args()
 ROOT = os.path.abspath(A.root); LIB = os.path.join(ROOT, "usr/lib64")
 WORK = tempfile.mkdtemp(prefix="t1922-"); FILES = os.environ.get("KIT_JOB_FILES", WORK)
@@ -378,6 +379,7 @@ def korean(name):
     return rows
 
 
+exec(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "after.py")).read())
 T_, E_, B_, ONE, SPACE, GRAVE, ESCAPE, RIGHT, SEMICOLON, OTHER, SHIFT = 20, 18, 48, 2, 57, 41, 1, 106, 39, 70, 42
 SEQUENCES = (
     ("dead acute, e, b", (ACUTE, E_, B_)), ("dead acute, t, b", (ACUTE, T_, B_)), ("dead acute, 1, b", (ACUTE, ONE, B_)),
@@ -501,7 +503,7 @@ if A.sequences or A.maps:
 ends = {}
 for name in A.only.split(","):
     try:
-        ends[name] = korean(name) if A.korean else {} if A.none_only else trial(name)
+        ends[name] = after(name) if A.after else korean(name) if A.korean else {} if A.none_only else trial(name)
         if not A.korean and name != "sdl": ends[name] = {**ends[name], **none_added(name)}
     except Exception as e: ends[name] = None; print(f"NO  {name}: broke: {type(e).__name__}: {e}", flush=True)
 print("== " + "; ".join(f"{n}: " + ("broke" if r is None else f"{sum(r.values())} of {len(r)}") for n, r in ends.items()))
