@@ -1729,7 +1729,7 @@ mod tests {
     #[test]
     fn text_is_cleaned_and_cut() {
         assert_eq!(clean("a\u{0}b\nc\u{85}d\u{2028}e", 100).as_deref(), Some("a b c d e"));
-        assert_eq!(clean("\u{202e}evil\u{2066}x\u{2069}\u{200f}", 100).as_deref(), Some("evilx"));
+        assert_eq!(clean("\u{202e}evil\u{2066}x\u{2069}\u{200f}\u{61c}", 100).as_deref(), Some("evilx"));
         assert_eq!(clean(" \t\u{202e}\n ", 100), None);
         assert_eq!(clean(&"é".repeat(10_000), MAX_TEXT).map(|s| s.chars().count()), Some(MAX_TEXT));
     }

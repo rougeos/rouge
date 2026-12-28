@@ -94,7 +94,6 @@ def player_checks():
                             capture_output=True, text=True, check=True)
     bus_pid = int(daemon.stdout.split()[1])
     os.environ["DBUS_SESSION_BUS_ADDRESS"] = bus
-    power = m.power_supply(os.path.join(state, "power"), {"AC": {"type": "Mains", "online": "1"}})
     sound = m.sound_state()
     image = m.image_folder(tempfile.mkdtemp(prefix="menubar-image-"))
     home = os.path.join(state, "home")
@@ -129,7 +128,7 @@ def player_checks():
     was = dict(os.environ)
     os.environ.setdefault("XDG_CACHE_HOME", os.path.join(os.environ["HOME"], ".cache"))
     os.environ["KIT_WATCH_DRAWN"] = "bar-now-playing-level"
-    bar = m.start_bar(theirs.fileno(), "UTC", 21, power, sound, image, home)
+    bar = m.start_bar(theirs.fileno(), "UTC", 21, None, sound, image, home)
     os.environ.clear()
     os.environ.update(was)
     theirs.close()
