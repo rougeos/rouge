@@ -234,7 +234,10 @@ impl Comp {
     pub fn text_ask(&mut self, asks: bool) {
         if asks != self.text.asks {
             self.text.asks = asks;
-            self.text_moves();
+            // One that leaves its accents to us is asked all the time: it is told nothing, and its field stays.
+            if !self.text.on.as_ref().is_some_and(|(s, _)| toolkit::leaves_accents(s)) {
+                self.text_moves();
+            }
         }
     }
 

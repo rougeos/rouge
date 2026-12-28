@@ -303,9 +303,10 @@ enum Request {
     /// in the field of a number (text_input.rs, `Put`); and what that answers, with the field in use.
     TestText { ask: Option<bool>, field: Option<u64>, #[serde(default)] finished: String, #[serde(default)] unfinished: String, marked: Option<[usize; 2]> },
     /// A typing method added for the person (`Typing::is_added`); a small one (small_method.rs) turned
-    /// on or off, and what it does with the next questions. Answers how many were started and asked,
-    /// what waits, and what it still owes.
-    TestTyping { added: Option<bool>, on: Option<bool>, how: Option<crate::small_method::How> },
+    /// on or off, and what it does with the next questions; `without_sequences`: from now on as on a
+    /// system that has none of dead keys. Answers how many were started and asked, what waits, and what
+    /// it still owes.
+    TestTyping { added: Option<bool>, #[serde(default)] without_sequences: bool, on: Option<bool>, how: Option<crate::small_method::How> },
     /// For the check: `event` sleep, away or front.
     TestLock { event: String },
     /// Test input, refused unless the check turned it on (headless only).
@@ -1296,8 +1297,11 @@ fn handle_request(state: &mut Comp, req: Request) -> (Value, Option<Vec<u8>>) {
             });
             json!({"ok": true, "put": is_put, "field": field, "inputs": state.text.count()})
         }
-        Request::TestTyping { added, on, how } => {
+        Request::TestTyping { added, without_sequences, on, how } => {
             state.typing.is_added = added.unwrap_or(state.typing.is_added);
+            if without_sequences {
+                state.typing.accents = Default::default();
+            }
             if let Some(on) = on {
                 state.typing_turns(on);
             }

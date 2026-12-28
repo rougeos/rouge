@@ -117,10 +117,12 @@ pub struct Typing {
     question: Option<Key>,
     /// Nobody waits for the answer to the last question any more. Until it has come nothing is asked.
     owes: bool,
-    /// The answers in a row that came after `ANSWERS_WITHIN`.
-    lates: u32,
     /// Runs from a question to its answer.
     clock: Option<RegistrationToken>,
+    /// It has run for longer than `ANSWERS_WITHIN`.
+    is_overdue: bool,
+    /// The answers in a row that came only then.
+    lates: u32,
     /// The field that was last asked for, and what is shown unfinished in it.
     field: u64,
     shown: String,
@@ -132,6 +134,12 @@ pub struct Typing {
 }
 
 impl Typing {
+    /// Whether apps are offered text input: not where this system has no sequences, for then an accent
+    /// among letters that are sent as text would be lost.
+    pub fn is_offered(&self) -> bool {
+        self.is_added && self.accents.is_there()
+    }
+
     pub fn is_on(&self) -> bool {
         self.is_on
     }
@@ -208,16 +216,19 @@ impl Comp {
             self.typing.accents.forgets();
             self.typing.field = field;
         }
-        match self.typing.accents.hears(key.sym) {
+        let made = self.typing.accents.hears(key.sym);
+        if made != Made::Nothing {
+            // Held, it is one key of the sequence all the same.
+            self.key_repeat_stop();
+        }
+        match made {
             Made::Nothing => {}
-            // Held, it is one part all the same.
-            Made::Part => return self.key_repeat_stop(),
+            Made::Part => return,
             Made::Text(text) => {
                 self.typing_word_ends();
                 return self.typing_writes(Put { finished: &text, is_typed: true, ..Put::default() }, None, false);
             }
         }
-        // (After the accents: this forgets a sequence that has begun.)
         if self.typing.is_behind {
             self.typing_word_ends();
         }
@@ -229,10 +240,9 @@ impl Comp {
         let number = self.typing.asked;
         self.typing.question = Some(key);
         method.asks(&self.handle, number, key);
-        let mut is_late = false;
-        let clock = self.handle.insert_source(Timer::from_duration(ANSWERS_WITHIN), move |_, _, state| {
-            if !is_late {
-                is_late = true;
+        self.typing.is_overdue = false;
+        let clock = self.handle.insert_source(Timer::from_duration(ANSWERS_WITHIN), |_, _, state| {
+            if !std::mem::replace(&mut state.typing.is_overdue, true) {
                 state.typing_word_ends();
                 return TimeoutAction::ToDuration(ENDED_AFTER - ANSWERS_WITHIN);
             }
@@ -267,15 +277,14 @@ impl Comp {
         }
         self.typing_clock_stops();
         self.typing.owes = false;
+        self.typing.lates = if self.typing.is_overdue { self.typing.lates + 1 } else { 0 };
         let Some(key) = self.typing.question.take() else {
-            // It came too late. The method was told to forget that word.
-            self.typing.lates += 1;
+            // It came too late, or the keyboard had gone elsewhere. The method was told to forget that word.
             if self.typing.lates == LATES {
                 self.typing_ended("it was late each time");
             }
             return;
         };
-        self.typing.lates = 0;
         let put = Put { finished: &answer.finished, unfinished: &answer.unfinished, marked: answer.marked, is_typed: false };
         self.typing_writes(put, Some(key), answer.is_taken);
     }
@@ -302,10 +311,15 @@ impl Comp {
         }
     }
 
-    /// The word is finished as it is shown, and a sequence that was begun is over. A key that waits for its
-    /// answer goes on as it is.
-    pub fn typing_word_ends(&mut self) {
+    /// The person goes on elsewhere, or with something else than text: the word ends, and so does a sequence
+    /// that was begun.
+    pub fn typing_breaks_off(&mut self) {
         self.typing.accents.forgets();
+        self.typing_word_ends();
+    }
+
+    /// The word is finished as it is shown. A key that waits for its answer goes on as it is.
+    fn typing_word_ends(&mut self) {
         let key = self.typing.question.take();
         if key.is_none() && self.typing.shown.is_empty() {
             return;
@@ -363,10 +377,10 @@ impl Comp {
     /// Nothing is unfinished and nothing waits: the screen is about to lock, or the session pauses and the
     /// releases that would come won't.
     pub fn typing_settles(&mut self) {
-        self.typing_word_ends();
+        self.typing_breaks_off();
         while !self.typing.waiting.is_empty() {
             self.typing_goes_on();
-            self.typing_word_ends();
+            self.typing_breaks_off();
         }
     }
 

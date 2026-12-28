@@ -18,7 +18,10 @@
 //!   one more is not started, and its client is unknown.
 //! - **What a client gains by a false mark.** It can only lie about itself:
 //!   how far its own content scrolls, and how large its own windows are
-//!   shown (app_scale.rs).
+//!   shown (app_scale.rs). For a person who has added a typing method also:
+//!   it is offered text input, and learns with that when a method is turned
+//!   on or off while it has the keyboard; and with GTK 4's mark its keys come
+//!   as text.
 //! - **Unknown** is everything else, our own apps too: they get what the
 //!   protocol says, unchanged.
 //!
@@ -196,6 +199,12 @@ impl Marks {
         is_tried && !self.own_drawing
     }
 
+    /// Whether it leaves accents to us once it is offered text input: GTK 4 does. Not what has GTK 4 for its
+    /// dialogs alone.
+    fn leaves_accents(&self) -> bool {
+        self.takes_text() && self.toolkit() == Toolkit::Gtk4 && !self.qt_wayland && !self.ours
+    }
+
     fn toolkit(&self) -> Toolkit {
         // Chromium's engine inside another program (our own web view): that
         // program takes the scroll, not the engine's window.
@@ -299,9 +308,7 @@ impl Reads {
                 Some((Waits::Client(client), _)) => state.toolkit_is(&client, marks.toolkit(), Some(took)),
                 Some((Waits::Coming(Some(coming)), _)) => {
                     let (stream, data) = *coming;
-                    // GTK 4 makes no accents once it is offered this. It keeps its own where we have none.
-                    let leaves_accents = marks.gtk4;
-                    let takes_text = marks.takes_text() && (!leaves_accents || state.typing.accents.is_there());
+                    let (takes_text, leaves_accents) = (marks.takes_text(), marks.leaves_accents());
                     tracing::debug!("{:?} connects: text {} be put in its fields, read in {:.2} ms", data.process.and_then(Process::pid), if takes_text { "can" } else { "can't" }, took.as_secs_f64() * 1000.0);
                     state.let_in(stream, ClientState { takes_text, leaves_accents, ..data });
                 }
@@ -365,7 +372,7 @@ impl Comp {
     /// A program has connected. It is let in now, or once it is known whether text may be put in its
     /// fields.
     pub fn comes(&mut self, stream: UnixStream, data: ClientState) {
-        let Some(pid) = data.process.and_then(Process::pid).filter(|_| self.typing.is_added) else { return self.let_in(stream, data) };
+        let Some(pid) = data.process.and_then(Process::pid).filter(|_| self.typing.is_offered()) else { return self.let_in(stream, data) };
         let key = crate::clients::key_of(&data);
         match self.toolkits.start(Waits::Coming(Some(Box::new((stream, data)))), key, pid) {
             Ok(n) => {
@@ -483,6 +490,15 @@ mod tests {
             (&["/opt/x/chrome_100_percent.pak", "/opt/x/libcef.so"], false),
         ] {
             assert_eq!(marks_of(&list(files)).takes_text(), takes, "{files:?}");
+        }
+    }
+
+    #[test]
+    fn accents_are_left_to_us_by_gtk_4_and_not_by_what_has_it_beside() {
+        const GTK4: &str = "/usr/lib64/libgtk-4.so.1";
+        assert!(marks_of(&list(&[GTK4])).leaves_accents());
+        for beside in ["firefox/libxul.so", "chrome_100_percent.pak", "libQt6WaylandClient.so.6", "kit_node_host.node", "libSDL3.so.0", "libdecor-0.so.0"] {
+            assert!(!marks_of(&list(&[GTK4, &format!("/usr/lib64/{beside}")])).leaves_accents(), "{beside}");
         }
     }
 
