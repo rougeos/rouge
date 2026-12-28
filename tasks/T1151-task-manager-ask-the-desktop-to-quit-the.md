@@ -5,7 +5,7 @@ status: queued
 owner: kit-coordinator
 area: kit
 created: 2026-12-24
-updated: 2026-12-27T22:52Z
+updated: 2026-12-28T12:50Z
 blocked: T662: the common way in which the desktop asks an app to quit. T1148 is settled: D541 has both scopes.
 parent: T506
 ---
@@ -33,3 +33,4 @@ Example. Two copies are running. The person picks a target, then one copy exits 
 - 2026-12-27T00:07Z blocked: T662: the common way in which the desktop asks an app to quit. T1148 is settled: D541 has both scopes.
 - 2026-12-27T22:52Z Wish of the apps' coordinator (from T2233): an app is still running when another version with another name is installed under the same id. Its row then takes the new name.
   - To build with this task: each running copy says which installation it was started from and whether that is still the installed one, and keeps the name from the moment the desktop saw it start. A copy whose start nobody saw has the id alone.
+- 2026-12-28T12:50Z Kit confirmed to Apps that the read-only launch list can come before T662. T506 can use the original launch IDs, names, start times and available readings independently. Quit and Force Quit still depend on T662.

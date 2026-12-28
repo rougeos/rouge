@@ -46,7 +46,7 @@ function timeOf(posted: number, now: number): Text {
 }
 
 function words(row: NoticeRow, appName: string): Pick<NoticeView, "title" | "body"> {
-  const { bytes = 0, percent, network: name = "" } = dataOf(row);
+  const { bytes = 0, percent, network: name = "", apps: count = 0, gone = 0 } = dataOf(row);
   const isSmall = bytes < 1e9;
   const size = isSmall ? Math.round(bytes / 1e6) : Math.round(bytes / 1e8) / 10;
   const unit = isSmall ? t({ note: "Megabytes, after a number" })`MB` : t({ note: "Gigabytes, after a number" })`GB`;
@@ -61,6 +61,14 @@ function words(row: NoticeRow, appName: string): Pick<NoticeView, "title" | "bod
       return { title: t`Disk space is low`, body: t`${size} ${unit} is left. Delete files you no longer need.` };
     case "spaceOut":
       return { title: t`The disk is almost full`, body: t`${size} ${unit} is left. Apps may not be able to save your work.` };
+    case "appsLeft": {
+      const total = count + gone;
+      const stillHere = count === 1 ? t`1 of the ${total} apps that were open is still here.` : t`${count} of the ${total} apps that were open are still here.`;
+      return {
+        title: t`${plural(count, { one: "Open your app again?", other: "Open your apps again?" })}`,
+        body: gone > 0 ? stillHere : t`${plural(count, { one: "# app was open last time.", other: "# apps were open last time." })}`,
+      };
+    }
     case "joinFailed":
       return { title: t`Couldn’t Join ${name}`, body: "" };
     case "battery":
@@ -83,7 +91,10 @@ export function noticeView(row: NoticeRow, names: ReadonlyMap<string, string>, i
     icon: icons.get(row.app),
     ...words(row, name),
     time: timeOf(row.posted, now),
-    actions: row.kind === "appQuit" ? [{ id: "open", label: t`Open Again` }] : [],
+    actions:
+      row.kind === "appQuit" ? [{ id: "open", label: t`Open Again` }]
+      : row.kind === "appsLeft" ? [{ id: "open", label: t`Open` }, { id: "dismiss", label: t`Not Now` }]
+      : [],
     isCritical: CRITICAL.has(row.kind),
     isUnread: row.isSeen === 0,
     isOpenable: hasApp,

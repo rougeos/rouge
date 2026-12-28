@@ -155,6 +155,7 @@ const PREVIEW_STATES: readonly { label: string; preview: string; fakes: readonly
   { label: "Failed", preview: ROUND_PREVIEW, fakes: previewing(ROUND_PREVIEW, { state: "failed", reason: "no worktree on this machine has kit/t123-lock-screen checked out" }) },
   { label: "A website from a branch, closed", preview: "web branding/t1645-home: /", fakes: previewing("web branding/t1645-home: /", { state: "closed" }) },
   { label: "A page", preview: PAGE_PREVIEW, fakes: previewing(PAGE_PREVIEW, { state: "ready", host: "claude.ai" }) },
+  { label: "A page of a project on this machine", preview: PAGE_PREVIEW, fakes: previewing(PAGE_PREVIEW, { state: "ready", host: undefined }) },
   { label: "A page whose address is not here", preview: PAGE_PREVIEW, fakes: previewing(PAGE_PREVIEW, { state: "missing" }) },
 ];
 const ROUND_THREAD = splitThread(ROUND_BODY).thread ?? [];

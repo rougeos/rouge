@@ -9,6 +9,9 @@ rouge-test org.rouge.Names.*
 rouge-test org.bleachbit.BleachBit
 rouge-test org.freedesktop.portal.CeilOwn
 rouge-test org.freedesktop.secrets
+rouge-test org.bluez.obex
+rouge-test org.gtk.GLib.PAC
+rouge-test Com.Rougeos.Test.Second
 rouge-test com.rougeos.test.*
 as-file org.rouge.Test.*
 an-test org.rouge.Test

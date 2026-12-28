@@ -587,6 +587,13 @@ pub struct PressMods {
     pub early: Option<&'static str>,
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub activating: bool,
+    /// On a shell surface alone: when the pointer or the key that made this press went down, in
+    /// ms since 1970, as the program read it.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub began: Option<u64>,
+    /// On a shell surface alone: a held key that came again.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub repeat: bool,
 }
 
 fn single(n: &u32) -> bool {
@@ -789,6 +796,15 @@ pub enum Event {
         #[serde(skip_serializing_if = "Option::is_none")]
         root: Option<NodeId>,
     },
+    /// An item of a window's menu bar is run from outside the app: the one that the window's commands
+    /// ([`Op::Commands`]) give this number. The app runs it as its key would, or nothing where it is
+    /// gone or cannot run now. `root`: that window, by its node.
+    #[serde(rename = "menuitem")]
+    MenuItem {
+        number: u32,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        root: Option<NodeId>,
+    },
     /// A key named in a node's `keys` prop, pressed while that node or a descendant had focus.
     /// The key does nothing else (the node handles it). Names as for [`Event::Key`].
     #[serde(rename = "keydown")]
@@ -802,6 +818,9 @@ pub enum Event {
         repeat: bool,
         #[serde(skip_serializing_if = "Option::is_none")]
         early: Option<&'static str>,
+        /// As [`PressMods::began`].
+        #[serde(skip_serializing_if = "Option::is_none")]
+        began: Option<u64>,
     },
     /// The app's last window closed.
     #[serde(rename = "closed")]

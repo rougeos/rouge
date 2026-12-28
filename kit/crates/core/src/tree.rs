@@ -186,6 +186,10 @@ pub struct Tree {
     warnings: Vec<String>,
     /// What the log has named already ([`Tree::name_unread`]).
     unread: HashSet<String>,
+    /// The nodes that have been hidden from assistive technology (`aria-hidden`), and those of
+    /// them already named for holding what takes the focus ([`Tree::name_hidden_focus`]).
+    hidden_from_assistive: HashSet<NodeId>,
+    named_hidden_focus: HashSet<NodeId>,
     /// Set once any node has had a style with window-relative lengths: from then on, what a
     /// backend built depends on the window's exact size, not only on its breakpoint.
     pub window_relative: bool,
@@ -417,6 +421,9 @@ impl Tree {
                 } else if props.follow_end {
                     self.ask(id, Effect::Show(key.clone(), id, crate::props::ScrollPlace::End));
                 }
+                if props.assistive_hidden {
+                    self.hidden_from_assistive.insert(id);
+                }
                 self.rev += 1;
                 let inputs_below = (kind == Kind::Input) as u32;
                 self.nodes.insert(id, Box::new(Node { kind, raw, classes, props, parent: ROOT, children: vec![], ver: self.rev, inputs_below, key }));
@@ -478,6 +485,9 @@ impl Tree {
                 }
                 if was.draggable != props.draggable {
                     self.effects.push((About::Program, Effect::Draggable(id)));
+                }
+                if props.assistive_hidden {
+                    self.hidden_from_assistive.insert(id);
                 }
                 n.props = props;
                 if n.kind == Kind::TList && template_changed {
@@ -812,8 +822,29 @@ impl Tree {
             .collect()
     }
 
-    /// Problems found since the last call (props that could not be decoded).
+    /// Warns, once for each, of a part hidden from assistive technology that holds something the
+    /// keyboard's focus can reach: a person with a screen reader would land on nothing there.
+    fn name_hidden_focus(&mut self) {
+        let found: Vec<(NodeId, String)> = self
+            .hidden_from_assistive
+            .iter()
+            .filter(|id| !self.named_hidden_focus.contains(id))
+            .filter_map(|&id| {
+                let n = self.nodes.get(&id).filter(|n| n.props.assistive_hidden)?;
+                let at = self.first_focusable(id, &|_| false)?;
+                Some((id, format!("{}: hidden from assistive technology (aria-hidden), and {} in it takes the keyboard's focus: a screen reader would land on nothing", n.key, self.nodes[&at].key)))
+            })
+            .collect();
+        for (id, warning) in found {
+            self.named_hidden_focus.insert(id);
+            self.warnings.push(warning);
+        }
+    }
+
+    /// Problems found since the last call (props that could not be decoded, a focusable element
+    /// in a hidden part).
     pub fn take_warnings(&mut self) -> Vec<String> {
+        self.name_hidden_focus();
         std::mem::take(&mut self.warnings)
     }
 

@@ -1007,10 +1007,11 @@ def material(work, side):
     def told(id):
         m = s.a.inspect.call("window", surface=id).get("material") or {}
         w = s.window(id)
-        # In the middle of its bar, over the title.
+        # In the middle of its bar, over the title. The desktop: at the top, clear of the screen's
+        # corner, which is black (T431).
         x, y = int(w["x"] + w["size"][0] / 2), int(w["y"]) + 3
         rows = png_rows(ask(side.ctl, {"cmd": "picture"})["png"], y + 1)
-        return {"rects": m.get("rects"), "drawn": m.get("drawn"), "fill": m.get("fill"), "seen": list(rows[y][x * 4:x * 4 + 3]), "desktop": list(rows[0][:3])}
+        return {"rects": m.get("rects"), "drawn": m.get("drawn"), "fill": m.get("fill"), "seen": list(rows[y][x * 4:x * 4 + 3]), "desktop": list(rows[0][400:403])}
 
     def comes(is_on, *ids):
         """What each is told and shows, once all have the blur or none: the opaque fill as it is, or

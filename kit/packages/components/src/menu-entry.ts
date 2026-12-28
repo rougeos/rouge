@@ -3,6 +3,7 @@
 import type { Icon as IconData } from "@rouge-kit/icons";
 import type { ControlSize } from "./scale.ts";
 import type { Text } from "@rouge-kit/intl";
+import type { AppIconFile } from "@rouge-kit/system";
 
 /** One line of a menu: an item, a separator or a group's label. An item with `submenu` opens it.
  *  An item with `isSwitchedOn` is a switch: its label heads what stands below it, a press turns it
@@ -13,7 +14,16 @@ export type MenuEntry =
     readonly value: string;
     readonly label: Text;
     readonly icon?: IconData;
+    /** For an item that is an app: its icon, in the icon's place (`AppIcon`), `file` undefined for an
+     *  app with none. The system's own menu draws none. */
+    readonly app?: { readonly file: AppIconFile | undefined };
     readonly shortcut?: string;
+    /** A few faint words or a figure at the row's end, of what the row names: "Connecting…", "70%". A
+     *  switch has none, and the system's own menu (macOS) does not draw it. */
+    readonly detail?: Text;
+    /** With `isDisabled`: a line that warns. It takes no press and is drawn at the text's full
+     *  strength, not faded as what cannot be used. */
+    readonly isWarning?: boolean;
     readonly isDisabled?: boolean;
     readonly isChecked?: boolean;
     readonly isSwitchedOn?: boolean;

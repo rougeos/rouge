@@ -5,7 +5,7 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-22
-updated: 2026-12-28T11:36Z
+updated: 2026-12-28T12:23Z
 blocked: The T372 design, approved screen integration and a clean installed app following real UPower changes still need verification.
 parent: T118
 ---
@@ -159,3 +159,5 @@ Kit is designing the layout in T372. Start with one real setting or status, such
   - Say that the name is unavailable without claiming an account already exists. Check competing additions and refresh after a lost reply. This change is still on the OS branch.
 - 2026-12-28T11:36Z OS described the stage four account changes in T1813. Tell someone reusing their password to choose a different one. An unknown value for what an administrator knows should remain unknown. It does not add a sign-in step.
   - Check display names before Add or Change. Use typographic quotation marks instead of straight double quotes and reject backslashes. When confirmation is refused, even if the service is busy, explain that the displayed recovery key cannot be used and begin again with a fresh key.
+- 2026-12-28T12:23Z OS confirmed the stage four interface in T1813. After NotKnown, reread the account list. The change can have succeeded despite a failed list write.
+  - The administrator’s knowledge stays unknown until both the password and recovery key have been replaced. The Kit examples will need to include that case when the OS change lands.

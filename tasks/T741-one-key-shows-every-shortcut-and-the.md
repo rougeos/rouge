@@ -5,9 +5,7 @@ status: in-progress
 owner: t741-commands
 area: kit
 created: 2026-12-23
-updated: 2026-12-27T03:18Z
-blocked: waiting for the owner's answer
-waiting: the owner
+updated: 2026-12-28T13:32Z
 preview: canvas kit/t741-round-2: Launcher: an app's commands
 ---
 
@@ -24,13 +22,26 @@ What to settle in the design: how an app hands its commands to the desktop (ours
 
 ## Choice
 
-May our apps use our own small protocol for their menus, instead of the proposed standard (D151)?
+Should our own apps give their menus to the desktop by a small protocol of our own, rather than by the one proposed for all Linux desktops?
 
-1. Yes, ours for our apps, and read the menus other apps publish (the file in our registry comes last)
-2. The proposed standard for everything
+The top menu bar and the launcher both need an app's menus. You decided on 2026-12-15 to support the proposed standard early. You then asked for its shape, a plan for other makers' apps, and what Qt apps use.
+
+What differs for a person:
+
+- With ours, only the desktop can read an app's menu and press an item in it. It works as soon as we build it, and we keep it up ourselves.
+- With the proposed standard, any program on the person's session bus can read an app's menu and run its items. It is not agreed yet, and may still change.
+
+The same in both cases: Qt apps send their whole menu already (by DBusMenu, which KDE uses), and we read it. GTK 4 and Electron apps send nothing today, so for them the file in our registry that you proposed comes last.
+
+1. Yes: ours for our apps, and we read what other apps send
+2. No: the proposed standard for ours too
 3. Explain more
 
 Lean: 1
+
+## Answer
+
+- 2026-12-28T10:49Z wrote: I gave feedback.
 
 ## Thread
 
@@ -87,6 +98,13 @@ Lean: 1
   - Electron: nothing.
   - So for apps like the last two the file is the way, if we want them.
   - One thing to know, from Qt's documentation: a Qt app that hands its menu to the desktop stops showing it in its window, so we ask for menus only once our top bar shows them.
+- 2026-12-28T10:12Z owner: What protocol do Qt apps use for that?
+- 2026-12-28T10:44Z agent: To your question, what Qt apps use: a protocol called DBusMenu.
+  - The app puts its whole menu on the session's message bus: titles, shortcuts, what is gray and what is ticked. A desktop that wants menus says so on the same bus, and then Qt apps send theirs by themselves. KDE's desktop uses it for its menu bar at the top.
+  - We tried it with one Qt app: its whole menu came, with nothing changed in the app.
+  - The proposed standard is not another menu format. It only tells the desktop which window a menu belongs to, and the menu itself stays in DBusMenu or in GTK's own form. It was not agreed yet when we last looked, at the end of November.
+  - So reading Qt apps' menus does not depend on the standard, and with my pick (1) we do it from the start: our apps use ours, Qt apps' menus are read as they send them today.
+- 2026-12-28T10:49Z owner: Ok. We can do that. Use our own standard as part of windows API, and also support the DBus one. We should also prevent other apps from reading the menu of a different app. We should also make sure that our protocol allows updating the menu while the window is already open (to remove an item, or gray out).
 
 ## Done when
 
@@ -134,3 +152,36 @@ Lean: 1
 - 2026-12-27T02:58Z Posted the answer to the owner's two points in the thread and asked the protocol question again, with three options. Next: what three other apps publish (GTK 4, Qt 6, Electron), on a hosted runner
 - 2026-12-27T03:12Z Tried what three apps publish (hosted gh-52048607053): Qt 6 its whole menu once a desktop takes the registrar's name; GTK 4 Text Editor only action names; Electron nothing. On the page; follow-up for the thread with kit-coordinator
 - 2026-12-27T03:18Z Posted the three apps' result in the thread as a note. Waiting for the owner's answer on the protocol
+- 2026-12-28T10:12Z answered: option 3 (Explain more); I gave feedback.
+- 2026-12-28T10:44Z asked: Should our own apps give their menus to the desktop by a small protocol of our own, rather than by the one proposed for all Linux desktops? The top menu bar and the launcher both need an app's menus. You decided on 2026-12-15 to support the proposed standard early. You then asked for its shape, a plan for other makers' apps, and what Qt apps use. What differs for a person: - With ours, only the desktop can read an app's menu and press an item in it. It works as soon as we build it, and we keep it up ourselves. - With the proposed standard, any program on the person's session bus can read an app's menu and run its items. It is not agreed yet, and may still change. The same in both cases: Qt apps send their whole menu already (by DBusMenu, which KDE uses), and we read it. GTK 4 and Electron apps send nothing today, so for them the file in our registry that you proposed comes last. (1: Yes: ours for our apps, and we read what other apps send; 2: No: the proposed standard for ours too; 3: Explain more)
+- 2026-12-28T10:49Z answered: I gave feedback.
+- 2026-12-28T10:53Z Owner revisited the protocol choice (2026-12-28): do not build a custom menu protocol. Use the existing standard (DBusMenu + org_kde_kwin_appmenu_manager on Wayland, with xdg-appmenu later if finalized) for our own apps too, lock down D-Bus so no app can read or invoke another app's menu, and make the framework plug-and-play (apps declare standard commands/menus and the framework pipes them automatically with live updates).
+- 2026-12-28T11:03Z The owner's word in the thread, 2026-12-28 10:49Z: "Ok. We can do that. Use our own standard as part of windows API, and also support the DBus one. We should also prevent other apps from reading the menu of a different app. We should also make sure that our protocol allows updating the menu while the window is already open (to remove an item, or gray out)."
+  - After it, the choice was looked at again (10:53Z, above): no protocol of our own. One path, DBusMenu, for our apps and others'.
+  - What stays from the thread: no app reads another app's menu, and a menu changes while its window is open.
+- 2026-12-28T11:04Z Redesign started on kit/t741-dbusmenu (from main): DBusMenu for our apps and others', per the direction of 2026-12-28 10:53Z. Docs only
+- 2026-12-28T11:09Z New page on kit/t741-dbusmenu: menus by DBusMenu (lazy, per window), sender check and nameless connection, the owner-of-the-address check, limits, licenses, build order.
+  - Found: the crate wayland-protocols-plasma 0.3.12 carries appmenu.xml as LGPL-2.1-or-later; upstream's file today says MIT, so take that one and not the crate.
+  - Largest unknown: whether Qt names a Wayland window's menu to a compositor that is not KWin; a trial comes first.
+  - Asked os-coordinator five questions on the bus filter.
+- 2026-12-28T11:15Z OS answered the bus-filter questions from the shipped source (image test: T2367): the nameless menu connection is out of other sandboxes' reach. The page now says so, with their conditions.
+- 2026-12-28T12:47Z Handoff: kit/t741-round-2 143a5cff1 (look accepted, not landed) and kit/t741-dbusmenu 12da8c4fa (page, awaits review).
+  - Left: land the page; drop the launcher's two workarounds and land round 2, taking the page from kit/t741-dbusmenu; then the menu-address trial.
+- 2026-12-28T12:47Z Design page: kit/t741-dbusmenu 12da8c4fa, docs only, not read by the coordinator yet; it lands together with the refinement of D151.
+  - Leans on its two questions: a program that was given talk to another app's name can read that app's menu: accepted, and said when it is given; menus of GTK apps later (T2300)
+  - The protocol's file is taken from upstream under its MIT header. The first piece to build is a trial: do Qt and Electron give a window's menu address to a compositor that is not KDE's?
+- 2026-12-28T12:56Z started
+- 2026-12-28T12:56Z Resumed. Round 2 merges main (807a5e13d) now, and the trial of the menu address starts beside it
+- 2026-12-28T13:00Z Round 2 has main in it (d5bca1910, kit/t741-round-2): the launcher's two workarounds are gone and four new texts have drafts in seven languages. Hosted jobs run beside each other: gh-52300054288 (the padding, with the framework's repair taken out as the fault), gh-52300082435 (the focus, the same), and one for types, unit tests and pictures. The page's two questions are settled on kit/t741-dbusmenu (32312a8e4)
+- 2026-12-28T13:10Z The menu-address trial has run (gh-52300846117, kit/t741-appmenu-trial, not for landing; our compositor with KDE's interface, 11 rows, both controls seen): Qt 6 tells our compositor its window's menu address by itself, with nothing of KDE's installed, once the registrar's name is owned
+  - Qt 5 does so only with KDE's theme; without it, it calls the registrar with a window number
+  - Electron takes the interface and gives no address, but calls the registrar with a menu path. So "Electron publishes nothing" (2026-12-27) was wrong: that trial's registrar answered no calls. A second round reads that menu
+  - The launcher's two workarounds are gone and the framework carries both: padding 0 of 96 failed, 18 with the repair taken out (gh-52300054288); focus 0 of 5, 4 with it taken out (gh-52300082435)
+  - Round 2 is on main f2a40ee49 now, at e7d9e5a7c. A color name that main had removed was still in the canvas entry; repaired
+- 2026-12-28T13:12Z Round 2 at e7d9e5a7c: its hosted parts are green (gh-52300054288, gh-52300082435, gh-52301331713 with types, unit tests, scrolling and 14 pictures at each scale, looked at); the one whole kit run is 52302199675. The trial's second round is gh-52302166218
+- 2026-12-28T13:26Z The trial's rounds two and three (gh-52302166218, gh-52303264126): Electron 45 does give its whole menu to the registrar, by the same dbusmenu as Qt, when the library libdbusmenu-glib is there; without it, it keeps its menu in its window
+  - Both Qt apps and Electron take the menu out of their window once the registrar's name is owned (seen in pictures), so the name is owned only once our bar shows menus
+  - The whole kit run of round 2 (52302199675) goes on
+- 2026-12-28T13:32Z The trial is complete (rounds gh-52300846117, gh-52302166218, gh-52303264126, gh-52304457198): under our compositor, Qt 6, Qt 5 and Electron apps all give their menus, read and pressed over the bus. Qt 6 names its window to the compositor; Qt 5 and Electron come only by the registrar. The table is on the page, kit/t741-dbusmenu 23e47dedc
+  - Whole run 52302199675 (e7d9e5a7c): every arm64 job green but unit, red for one line, a test's list that named the launcher's old file; repaired
+  - The new whole run is on e30d4ab19, which holds that repair and the page

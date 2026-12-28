@@ -36,7 +36,8 @@
 //!   with, brings every fullscreen window out, flags the windows it touches
 //!   (those brought out, the keyboard's, the one under the pointer) and
 //!   starts the quiet time. Nothing a client does before or after undoes
-//!   it; a reserved key will call it too, in one line.
+//!   it. The key that locks calls it where nothing can be locked; a reserved
+//!   key will call it too, in one line.
 //! - **After a take-out**, two small states (`Escape` on the toplevel,
 //!   `Comp::last_take_out`): a flagged window is refused fullscreen (the
 //!   reply alone, one log line per take-out), through unmap and map, until
@@ -497,7 +498,8 @@ impl Comp {
         true
     }
 
-    /// The person's way out: the modifier press now (`button_input`), a
+    /// The person's way out: the modifier press now (`button_input`), the
+    /// key that locks where nothing can be locked (`key_input`), a
     /// reserved key later (one call of this). It depends on no hit test
     /// and on no window's mode, needs no motion, asks nothing of a client,
     /// and nothing a client did before or does after undoes it. In order:

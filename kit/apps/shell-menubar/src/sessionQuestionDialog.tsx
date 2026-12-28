@@ -95,6 +95,19 @@ export const SessionQuestionDialog: FC = () => {
     );
   }
 
+  if (question.kind === "signedIn" && question.administrators.length === 0) {
+    const names = question.people.join(", ");
+    const count = question.people.length + question.more;
+    return (
+      <Dialog
+        title={t`${select(end, { restart: "Cannot Restart Yet", shutDown: "Cannot Shut Down Yet", other: "You Cannot Be Signed Out Yet" })}`}
+        description={t`${names} ${plural(count, { one: "is signed in.", other: "are signed in." })}`}
+        testID="session-question"
+        onConfirm={confirm}
+      />
+    );
+  }
+
   if (question.kind === "signedIn") {
     const { people, administrators } = question;
     const names = people.join(", ");
@@ -134,8 +147,20 @@ export const SessionQuestionDialog: FC = () => {
     description = why ? why.replace(/[^.!?…]$/u, "$&.") : t`The system has to finish something first.`;
   } else {
     title = t`${select(end, { restart: "Could Not Restart", shutDown: "Could Not Shut Down", other: "You Could Not Be Signed Out" })}`;
-    // True while nothing is asked to close before the call.
-    description = t`Nothing has been closed.`;
+    // Which end is said to be not done: none where nothing was asked to close.
+    const closedFor = question.kind === "gaveUp" || question.hasClosed ? end : "none";
+    const notDone = t`${select(closedFor, {
+      restart: "The restart was not done.",
+      shutDown: "The shutdown was not done.",
+      signOut: "You have not been signed out.",
+      other: "Nothing has been closed.",
+    })}`;
+    if (question.kind === "gaveUp") {
+      const { appName } = question;
+      description = t`${appName} was not finished. ${notDone}`;
+    } else {
+      description = notDone;
+    }
   }
   return (
     <Dialog

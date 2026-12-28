@@ -2,10 +2,10 @@
 id: T2143
 title: Apps: what an app with the network right reaches on this computer itself
 status: in-progress
-owner: t1983-proc-list
+owner: t2143-app-network
 area: os
 created: 2026-12-27
-updated: 2026-12-28T11:59Z
+updated: 2026-12-28T14:03Z
 parent: T1940
 ---
 
@@ -99,3 +99,17 @@ Lean: 1
 - 2026-12-28T11:57Z G35 passed on the x86_64 image (8cb48fe7f). G28 and S1 passed on the commit before. Ready for the two outside readers; a full run is still needed before a merge.
 - 2026-12-28T11:59Z The network of their own for each person's apps works on the image: the test of it passed, also with no network at the start and with IPv6 alone. The code is read by the coordinator and is with both outside readers.
   - A simpler lock than designed is accepted: the helper cannot use the way to this computer's own addresses at all, and looks at each start that this holds.
+- 2026-12-28T12:14Z Two outside readers have read the network for each person's apps. One round of repairs:
+  - The part that holds the network can end and come back without running apps losing it.
+  - More room for name lookups, limits for the helper, and addresses inside that do not collide with a home or office network.
+  - The test asks more: one app that keeps running while the network comes and goes, and the same from inside a container.
+- 2026-12-28T12:46Z The repairs from the two readings are written and committed on the branch, not pushed. The session restarts: a handoff is in the build folder.
+- 2026-12-28T12:57Z Taken up again after the session change: the crate is built and tested first, then the size of the network's packets is measured again on a quiet machine.
+- 2026-12-28T13:09Z assigned: t2143-app-network
+- 2026-12-28T13:11Z The source checks pass on the repairs (36 passed, 3 need Linux), the units and the element lists among them.
+  - Waiting since 12:56Z for the shared build machine, which is busy and short of memory: the crate's build and tests are in its queue, and two trials are written and queued behind them.
+  - The first trial says what a larger packet inside breaks, the second what an app finds on a home network through the helper.
+- 2026-12-28T14:03Z The repairs build without a warning and their tests pass.
+  - Measured again on a quiet machine, three times each: with packets of 1500 bytes inside, a download ran at about a fifth of the speed it has with the largest size (65520), and an upload at 13 to 28 MiB/s against 238 or more.
+  - Nothing was seen that works with 1500 and fails with the largest. The other way round there is: a datagram over 1472 bytes never arrived with 1500, and arrives with 65520. So the largest is taken, and G35 gets a check for it.
+  - What an app finds on a home network through the helper is measured too, with nine ways that programs use. The table goes to the coordinator.

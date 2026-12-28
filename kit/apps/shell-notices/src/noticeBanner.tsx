@@ -24,6 +24,8 @@ interface NoticeBannerProps {
   readonly onOpen: (notice: NoticeView) => void;
   /** Its time is over, or the person closed it: it leaves the screen and stays in the column. */
   readonly onExpire: (id: number) => void;
+  /** Not Now: it is gone for good. */
+  readonly onClear: (ids: readonly number[]) => void;
 }
 
 //
@@ -31,7 +33,7 @@ interface NoticeBannerProps {
 //
 
 export const NoticeBanner: FC<NoticeBannerProps> = props => {
-  const { notice, testID, onOpen, onExpire } = props;
+  const { notice, testID, onOpen, onExpire, onClear } = props;
   const [isOver, setIsOver] = useState(false);
   useEffect(() => {
     if (isOver || notice.isCritical) {
@@ -58,7 +60,7 @@ export const NoticeBanner: FC<NoticeBannerProps> = props => {
       testID={testID}
       onOpen={notice.isOpenable ? () => onOpen(notice) : undefined}
       onClose={() => onExpire(notice.id)}
-      onAction={() => onOpen(notice)}
+      onAction={id => (id === "dismiss" ? onClear([notice.id]) : onOpen(notice))}
       onPointerOver={setIsOver}
     />
   );

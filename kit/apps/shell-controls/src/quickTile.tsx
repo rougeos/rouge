@@ -53,6 +53,8 @@ interface QuickTileProps {
   readonly menu?: MenuEntry[];
   /** Previews only: the menu open. */
   readonly isMenuInitiallyOpen?: boolean;
+  /** For a press on the toggle that leads to the menu: each new number above 0 opens it. */
+  readonly menuOpenRequest?: number;
   /** The tile's toggle, for the focus to go to (the first tile, when the Control Center opens). */
   readonly toggleRef?: Ref<HostNode>;
   /** As wide as one of the column's two tiles, where the row does not share its width out. */
@@ -187,10 +189,12 @@ const Chevron = tiwi(Pressable)`
       on: `
         border-black/15
         active:bg-accent-active
+        open:bg-accent-active
       `,
       off: `
         border-line-1
         active:bg-fill-3
+        open:bg-fill-3
       `,
     },
   }}
@@ -212,7 +216,7 @@ const Fact = tiwi(Row)`
 //
 
 export const QuickTile: FC<QuickTileProps> = props => {
-  const { label, status, icon, filledIcon, state, menuLabel, menu, isMenuInitiallyOpen, toggleRef, isFixedWidth, testID, onToggle, onMenu, onMenuOpenChange } = props;
+  const { label, status, icon, filledIcon, state, menuLabel, menu, isMenuInitiallyOpen, menuOpenRequest, toggleRef, isFixedWidth, testID, onToggle, onMenu, onMenuOpenChange } = props;
   const isOn = state === "on";
   const isDisabled = state === "unavailable";
   if (onToggle === undefined) {
@@ -247,6 +251,7 @@ export const QuickTile: FC<QuickTileProps> = props => {
           entries={menu}
           align="end"
           isInitiallyOpen={isMenuInitiallyOpen}
+          openRequest={menuOpenRequest}
           testID={`${testID}-detail`}
           trigger={
             <Chevron label={menuLabel} $look={isOn ? "on" : "off"}>

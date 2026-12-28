@@ -98,7 +98,6 @@ const ItemTitle = tiwi.h3`
 `
 
 const ItemMeta = tiwi.span`
-  font-mono
   text-code-xs
   text-secondary-solid
 `

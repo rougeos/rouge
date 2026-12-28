@@ -5,7 +5,7 @@ status: in-progress
 owner: t2200-system-menu
 area: kit
 created: 2026-12-27
-updated: 2026-12-28T08:22Z
+updated: 2026-12-28T13:18Z
 preview: canvas kit/t2200-menu: System menu and the end of a session
 ---
 
@@ -134,3 +134,38 @@ Lean: 1
 - 2026-12-28T07:58Z The coordinator accepted the first piece (kit/t2200-first 78ea717fa) for the 54th build. Next: the key as its own piece, then the second half.
 - 2026-12-28T08:02Z Key into the menu bar: hosted job gh-52250883342 passes (CLI, clippy, pieces tests, the compositor's checks, three checks with the real bar) and both put-in faults turn red. Main merged and pushed to kit/t2200-key (bbc3015b3); full run started. Not in it yet: ending a choice of the app switcher (T2208, not on main).
 - 2026-12-28T08:22Z Key branch: main with the switcher and the new session rules merged; a case added that Control-Escape while an app is being chosen ends the choice and opens nothing (the switcher's modifier is held, so the key is not the menu's). Job gh-52255932219. The earlier full run on the key (52252783572) passed before this merge. Second half started on kit/t2200-ending: the client for Prepare and the call on the same connection, with five cases against a stand-in; two put-in faults made them fail.
+- 2026-12-28T08:58Z The key is ready to land: kit/t2200-key c98a483bd. Kit run 52258274443 and compositor run 52258278477 (arm64 and x86_64) passed. Both started by hand, since the last push brought only docs from main.
+- 2026-12-28T09:01Z Coordinator: the key (c98a483bd) goes into the next train; the piece line in the base's launcher element is left to OS. Sent the coordinator the closing order for the second half; the compositor's part waits for that answer.
+- 2026-12-28T09:04Z Second half, compositor: written on kit/t2200-close (closing.rs, piece line 'ends = yes', the feed's end order and what is left), with a check step and three faults; job gh-52262330318 runs.
+- 2026-12-28T09:16Z The first piece (the menu's rows, Sleep and Lock Screen) is on main with 934a62375. The key, Control-Escape, is in the next build's trial (kit/joint-55a).
+- 2026-12-28T09:30Z Closing, the compositor's part: job gh-52264645955 passes (clippy, unit tests, the step closing with 14 checks) and four put-in faults turn it red (no press needed, a dialog sent close, the feed not looked at, the apps counted from the windows left). The check found one real fault first: an asked app's later window stopped counting once its first had gone. Main merged and pushed (kit/t2200-close 3a835bf85); full runs started.
+- 2026-12-28T09:49Z Full runs of the closing (3a835bf85): kit run 52266517931 passed. Compositor run 52266517986: one check red in two parts, app_states 'a window that turns out to be the app's ends its opening too' (T662); the same line is red on run 52255588671 of another branch, without this change. Failed parts run again.
+- 2026-12-28T09:53Z Correction: the red app_states line was this branch's, not a flicker (the coordinator read the cause: a new field in the feed's tuple moved the one read by position). The feed's kinds are now a struct read by name; the switcher's second piece merged in (332957130); a case for the lock added. Job gh-52270292329, then the full runs.
+- 2026-12-28T10:09Z Closing order: hosted gh-52270292329 all 15 closing cases pass on pixman and gles (lock case included); menu_key, switcher, app_states, launcher pass; five faults each seen red, the lock one among them.
+  - Main merged (6d5098bda); full kit run 52272862854 and desktop run 52272862868 started.
+- 2026-12-28T10:50Z Closing order handed to the coordinator: kit/t2200-close 6d5098bda.
+  - kit run 52272862854 and desktop run 52272862868 passed; check names compared with main's, none missing from a job that ran.
+- 2026-12-28T11:11Z Second half built on kit/t2200-ask d8eca031a: the three ends in the menu, the question on real data, windows closed first, then the call.
+  - Found: after Wait the order had no press left; added {"end":"later"} (told to the coordinator).
+  - 14 store tests pass locally; hosted jobs gh-52282691743 (types, plain tests, canvas) and gh-52282730054 (compositor, faults) running.
+- 2026-12-28T11:34Z kit/t2200-ask adeddea91: hosted gh-52284594962 closing passes on pixman and gles with the later order, three faults each red; gh-52282691743 types, 1572 plain tests, canvas snapshot pass.
+  - Full kit and desktop runs started.
+- 2026-12-28T12:37Z Second half handed to the coordinator: kit/t2200-ask 6da6d217d.
+  - Full kit and desktop runs passed; a one-off walk through Restart in the real bar on the compositor passed (leave service stood in).
+- 2026-12-28T12:47Z Handing off: kit/t2200-close 6d5098bda (not landed) and kit/t2200-ask 6da6d217d (handed in, not read), both pushed.
+  - Left: merge main into each and land in that order, then the spec's line for the later order.
+- 2026-12-28T12:47Z Rulings on the second half (kit/t2200-ask 6da6d217d, on kit/t2200-close 6d5098bda): yes to the order that waits, to an end that goes ahead when the list of unfinished work cannot be read within 3 s, and to one button when somebody else is signed in, until the service takes a password.
+  - Left: main merged (conflicts in feed.rs and others), the code of the closing order read by the coordinator, spec 34 section 5 gets its line for the order that waits
+- 2026-12-28T12:56Z started
+- 2026-12-28T12:56Z Resumed by a new session of t2200-system-menu: main is merged into kit/t2200-close and then kit/t2200-ask, for the 58th build.
+- 2026-12-28T13:00Z Main merged into both branches: kit/t2200-close 4cf937f88, kit/t2200-ask de5fa00ea.
+  - The base's menu line is out of launcher.bst, and a refusal of the switcher that the merge had doubled is taken out.
+  - Two check lines added for the order that waits: it needs a press, and a lock drops it.
+  - Hosted jobs run: gh-52300015771 (clippy, unit tests), gh-52300043909 and gh-52300071246 (steps, both renderers), gh-52300106040 and gh-52300142271 (ten faults).
+- 2026-12-28T13:00Z The closing order (closing.rs) and the store behind Restart and Sign Out (sessionEnd.ts) are read by the coordinator: nothing to change. What the merge of main changes is read again before landing.
+- 2026-12-28T13:12Z Main with the 57th build merged: kit/t2200-close 9e1ede039, kit/t2200-ask b4efd2c98. It goes into the 59th build (coordinator, #15734).
+  - Hosted, all passed: gh-52300015771 (clippy, 516 unit tests), gh-52300043909 and gh-52300071246 (closing, menu_key, switcher, switcher_row, app_states, launcher; 167 checks on each renderer).
+  - Ten faults of the closing order each seen red by the line named beforehand: gh-52300106040, gh-52300142271. Two of them are new, for the order that waits.
+  - The trial merge with T1734 passes: kit/t2200-trial-1734 0e729b8a1 (245 checks on each renderer).
+  - Whole kit and desktop runs started on b4efd2c98, with x86_64.
+- 2026-12-28T13:18Z In the 59th build (kit/joint-59a), joined with T1734; both whole runs started.
