@@ -114,7 +114,11 @@ with the same fields.
     and one line says so.
   - **A new `name`, or a `keyboard` changed to or from `onPress`, replaces the surface at once**: it
     is closed and another made, in one update. What is in it stays as it is: its components' state,
-    and what was typed.
+    and what was typed. To a screen reader it is a surface that comes: see the next.
+  - **What is live in it as it comes** (`role="status"`, `role="alert"`) is announced once it has stood for
+    a second, so that one that goes at once leaves no words behind; later ones as they are added. One that
+    goes to another display says nothing again, and one that is there before a screen reader starts says
+    nothing by itself (Linux).
   - **Those of one level** are stacked in the order they were shown. One that must be above
     another has a higher level.
   - **`useDisplayScale`** gives a component the scale of the display its own surface is on. A
@@ -467,7 +471,7 @@ surface that shows them; its piece file then says `dock = <the app's id>.<name>`
 - With the feed gone there are none, and a press on an app starts it, as before.
 - **It hides while it keeps no room** (T780): with `isSpaceReserved` off, the compositor has the surface off the
   screen until the pointer is at the edge under its `takesPointer` part, and moves it by itself. The program
-  is not told, and has nothing to do for it. `showDock()` has it shown for a few seconds, for what is to be
+  has nothing to do for it. A screen reader is told that what is in it is there and not showing. `showDock()` has it shown for a few seconds, for what is to be
   seen there at once: the dock says it as an app gets its mark. (desktop/compositor/README.md, "A dock that hides")
 
 The dock reads them by its own hook, `useDockWindows` (apps/shell-dock), and shows the minimized ones after
@@ -540,6 +544,9 @@ to the person what an app may do, at the app's first start (T1734): `apps/shell-
   can have a screen reader speak in any case. While the surface has not the keyboard (a question that
   nobody asked for, and the notice) no key leads to it yet (T2431), and another sentence says that a click
   answers it.
+- A question that comes without the keyboard is said once, "A question is waiting.", and no word of the app's
+  is in it. One that takes the keyboard is read as it does, and not said when it loses it later. One that
+  comes back after the lock screen came without the keyboard, and is said.
 - All that the card and the notice say is their accessible description, a sentence each, since a screen
   reader leaves out texts of one or two words. First that the last answer was not saved, if so, and what
   there is to warn of; then what is known of the app; and last what is the app's own text, its name and its
