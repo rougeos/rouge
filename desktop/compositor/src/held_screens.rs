@@ -37,6 +37,7 @@ impl Comp {
         if !self.held_screens.screens.contains(&screen) {
             self.held_screens.screens.push(screen);
             tracing::info!("the screen {} is gone while dark: it is kept", self.screens[screen].output.name());
+            self.held_told();
         }
         true
     }
@@ -46,7 +47,19 @@ impl Comp {
         let Some(at) = self.held_screens.screens.iter().position(|s| *s == screen) else { return false };
         self.held_screens.screens.remove(at);
         tracing::info!("the screen {} is back", self.screens[screen].output.name());
+        self.held_told();
         true
+    }
+
+    /// Whether it is away, and kept.
+    pub fn is_held(&self, screen: ScreenId) -> bool {
+        self.held_screens.screens.contains(&screen)
+    }
+
+    /// The lock waits for nothing on one that is away.
+    fn held_told(&mut self) {
+        let away = self.held_screens.screens.iter().fold(0, |all, s| all | s.bit());
+        self.lock.screens_away(away);
     }
 
     pub fn is_holding(&self) -> bool {
@@ -84,6 +97,7 @@ impl Comp {
         if gone.is_empty() {
             return;
         }
+        self.held_told();
         for screen in gone {
             if self.screens.has(screen)
                 && let Err(e) = self.remove_screen(screen)
@@ -99,5 +113,6 @@ impl Comp {
     pub fn held_drop(&mut self) {
         self.held_clock_off();
         self.held_screens.screens.clear();
+        self.held_told();
     }
 }
