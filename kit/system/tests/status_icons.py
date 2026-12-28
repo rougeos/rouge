@@ -8,6 +8,7 @@ are written as Flatpak writes them. Prints one PASS or FAIL line a case, and exi
 FAIL. The cases: the name taken by another and given back; whose an icon is (by its sandbox, by a
 name, by two connections of one instance, never another's, never a program's outside a sandbox), and
 that an app does not learn from the answers who else runs;
+what is kept over a restart of the desktop, and that a kept line gets nobody more than asking does;
 what is shown of it (title, state, picture) and what is not; when it goes; what an app is told of the
 others; an app that never answers, one that falls silent, one that speaks without end, one that
 registers and lets go without end, one that registers from hundreds of connections at once; what must
@@ -141,6 +142,7 @@ class Helper(Lines):
         assert got["source"] == "statusIcons.items", got
         self.lines.append((time.monotonic(), line))
         self.icons = got["value"]["icons"] if got["state"] == "value" else got["state"]
+        self.is_whole = got["state"] == "value" and got["value"]["isWhole"]
         return self.icons
 
     def until(self, is_right, timeout=3.0):
@@ -223,6 +225,47 @@ try:
     sync.do(connect=1)
     said = sync.do(register=sync.names[1])
     report(said == ["done"] and helper.until(shows(sync, "Sync")) is not None, "an-icon-on-another-connection-of-the-app", said)
+
+    # The desktop starts again, and no app registers anew.
+    path = os.path.join(state, "rouge-status-icons")
+
+    def kept():
+        with open(path) as f:
+            return f.read().splitlines()
+
+    named, gone, shy = App("Named"), App("Gone"), App("Shy")
+    for app in (named, gone, shy):
+        app.icon("/StatusNotifierItem", Title=app.id)
+    other.icon("/StatusNotifierItem", Title="Other")
+    named.do(take="org.example.Its", register="org.example.Its")
+    helper.until(shows(named, named.id))
+    gone.do(register=gone.names[0])
+    helper.until(shows(gone, gone.id))
+    stay = [f"{chat.names[0]} /a", f"{sync.names[1]} /StatusNotifierItem", f"{named.names[0]} org.example.Its/StatusNotifierItem"]
+    lines, mode = kept(), oct(os.stat(path).st_mode & 0o777)
+    report(lines == stay + [f"{gone.names[0]} /StatusNotifierItem"] and mode == "0o600", "each-icon-is-kept-for-the-account-alone", (lines, mode))
+    helper.proc.stdin.close()
+    helper.proc.wait(5)
+    gone.quit()
+    # (Lines that nobody's icon made: a program's outside a sandbox, another app's by the chat app, and none.)
+    with open(path, "ab") as f:
+        f.write(f"{other.names[0]} /StatusNotifierItem\n{chat.names[0]} {shy.names[0]}/StatusNotifierItem\n".encode() + b"\xff\n\n:1\n")
+    helper = Helper()
+    begun = time.monotonic()
+    took = helper.until(lambda icons: isinstance(icons, list) and len(icons) >= 3, 5)
+    back = [icon["app"] for icon in helper.icons or []]
+    report(took is not None and back == [chat.id, sync.id, named.id], "they-are-back-after-a-restart-in-their-order", (back, took))
+    was_whole = helper.is_whole
+    helper.until(lambda _: helper.is_whole, 15)
+    took = time.monotonic() - begun
+    report(not was_whole and helper.is_whole and 9.5 < took < 13, "and-whole-ten-seconds-later", (was_whole, helper.is_whole, round(took, 1)))
+    report([icon["app"] for icon in helper.icons] == back and kept() == stay, "a-line-gets-nobody-more-than-asking-does", (helper.icons and [icon["app"] for icon in helper.icons], kept()))
+    said = chat.do(register="/a") + sync.do(register=sync.names[1])
+    report(said == ["done"] * 2 and helper.quiet(1) == [] and kept() == stay, "one-that-registers-anew-is-the-same", (said, kept()))
+    named.quit()
+    helper.until(shows(named))
+    report(kept() == stay[:2], "one-that-went-is-kept-no-more", kept())
+    shy.quit()
 
     # (Each is refused by what it is: the icon is there, and would be shown.)
     said = chat.do(register=sync.names[1]) + chat.do(register=f"{sync.names[1]}/StatusNotifierItem") + chat.do(register=WATCHER)

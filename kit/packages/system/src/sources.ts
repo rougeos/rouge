@@ -366,12 +366,20 @@ export interface StatusIcon {
   readonly picture: MediaArtworkPixels | undefined;
 }
 
+export interface StatusIcons {
+  /** The oldest first. */
+  readonly icons: readonly StatusIcon[];
+  /** False for the first seconds after the desktop has come back, while an app that is not here may still
+   *  have an icon. Nothing may be decided by an icon's absence before it is true. */
+  readonly isWhole: boolean;
+}
+
 const ICON_STATES: readonly StatusIcon["state"][] = ["active", "attention", "passive"];
 
-function readStatusIcons(json: unknown): readonly StatusIcon[] {
+function readStatusIcons(json: unknown): StatusIcons {
   const o = (typeof json === "object" && json !== null ? json : {}) as Record<string, unknown>;
   const rows = (Array.isArray(o.icons) ? o.icons : []) as readonly (Record<string, unknown> | null)[];
-  return rows.flatMap((row): StatusIcon[] => {
+  const icons = rows.flatMap((row): StatusIcon[] => {
     const id = numberOf(row?.id);
     const state = ICON_STATES.find((s) => s === row?.state);
     if (id === undefined || typeof row?.app !== "string" || state === undefined) {
@@ -380,11 +388,12 @@ function readStatusIcons(json: unknown): readonly StatusIcon[] {
     const picture = (row.picture ?? {}) as Record<string, unknown>;
     return [{ id, appId: row.app, title: typeof row.title === "string" ? row.title : undefined, state, picture: readMediaArtworkPixels(picture.side, picture.pixels) }];
   });
+  return { icons, isWhole: o.isWhole === true };
 }
 
-const items: HelperSource<readonly StatusIcon[]> = { family: "statusIcons", name: "statusIcons.items", read: readStatusIcons, isAbsentWithoutHelper: true };
+const items: HelperSource<StatusIcons> = { family: "statusIcons", name: "statusIcons.items", read: readStatusIcons, isAbsentWithoutHelper: true };
 
-/** The statusIcons family: the icons of the apps that ask for one, the oldest first. For the desktop's
+/** The statusIcons family: the icons of the apps that ask for one. For the desktop's
  *  bar alone: while it is watched, this session tells its apps that there is a place for them.
  *  `unknown` while another program has that name. */
 export const statusIcons = { items } as const;

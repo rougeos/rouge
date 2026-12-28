@@ -56,14 +56,15 @@ test("how each start of an app goes and ended, read as the helper writes it, and
 test("the status icons of apps, read as the helper writes them", () => {
   const read = (json) => statusIcons.items.read(json, 0);
   const icon = { id: 4, app: "org.example.Chat", title: "3 new", state: "attention", picture: { side: 1, pixels: "AQID/w==" } };
-  assert.deepEqual(read({ icons: [icon, { ...icon, id: 5, title: null, state: "passive", picture: null }] }), [
+  assert.deepEqual(read({ icons: [icon, { ...icon, id: 5, title: null, state: "passive", picture: null }], isWhole: true }), { isWhole: true, icons: [
     { id: 4, appId: "org.example.Chat", title: "3 new", state: "attention", picture: { width: 1, height: 1, rgba: Buffer.from([1, 2, 3, 255]) } },
     { id: 5, appId: "org.example.Chat", title: undefined, state: "passive", picture: undefined },
-  ]);
+  ] });
   // One with no app, no number or no state is none; one with pixels that are not its size has no picture.
-  assert.deepEqual(read({ icons: [null, 7, { ...icon, app: null }, { ...icon, id: "4" }, { ...icon, state: "sideways" }] }), []);
-  assert.equal(read({ icons: [{ ...icon, picture: { side: 2, pixels: "AQID/w==" } }] })[0].picture, undefined);
-  assert.deepEqual([read({}), read(null)], [[], []]);
+  assert.deepEqual(read({ icons: [null, 7, { ...icon, app: null }, { ...icon, id: "4" }, { ...icon, state: "sideways" }] }).icons, []);
+  assert.equal(read({ icons: [{ ...icon, picture: { side: 2, pixels: "AQID/w==" } }] }).icons[0].picture, undefined);
+  // Nothing is decided by an icon that is not there unless the helper says that they are all here.
+  assert.deepEqual([read({}), read(null), read({ icons: [], isWhole: 1 })], Array(3).fill({ icons: [], isWhole: false }));
 });
 
 test("a position advanced at its rate, from when its line came, within the track", () => {

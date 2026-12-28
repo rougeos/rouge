@@ -36,7 +36,7 @@ export interface AppStatusIconsController {
 export const useAppStatusIcons = controller(function useAppStatusIcons(): AppStatusIconsController {
   const items = useSystemValue(statusIcons.items);
   const installed = useSystemValue(apps.names);
-  const shown = useMemo(() => (items.kind === "value" ? items.value : []).filter((item) => item.state !== "passive").reverse(), [items]);
+  const shown = useMemo(() => (items.kind === "value" ? items.value.icons : []).filter((item) => item.state !== "passive").reverse(), [items]);
 
   // Small ones, at most ten times a second: each goes with its object.
   const pictures = useMemo(() => shown.map(({ picture }) => {

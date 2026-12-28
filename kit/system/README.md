@@ -571,7 +571,7 @@ name that apps look for; `helper/src/status_icons.rs` has the name and the limit
 one icon.
 
 - **The value:** `{"icons":[{"id":4,"app":"org.example.Chat","title":TEXT|null,"state":"active"|"attention"|"passive",
-  "picture":{"side":48,"pixels":BASE64}|null}]}`, the oldest first. `id` is never given again. The pixels are red,
+  "picture":{"side":48,"pixels":BASE64}|null}],"isWhole":true|false}`, the oldest first. `id` is never given again. The pixels are red,
   green, blue and alpha, not multiplied, of a square of at most 48. `unknown` while another program has
   the name, which is tried for again, up to a minute apart; `noService` with no session bus.
 - **Whose an icon is** comes from the control group of the process behind the connection that has it, and
@@ -599,6 +599,13 @@ one icon.
   once, so one that is lost is lost until the app starts again.
 - **Registered again,** it stays the same icon, and the last registration is the one that counts, with its name:
   an answer to a read from before it is dropped.
+- **They are kept over a restart of the desktop,** as most apps register once: a line for each in
+  `$XDG_RUNTIME_DIR/rouge-status-icons` (`kept_icons.rs`), which is the account's alone (0600), is put in the place
+  of the last as a whole, and goes with the session. A line has the connection the icon is on and its address,
+  and nothing the app said. It is only a hint: it is looked up and read as a registration is, so that
+  whoever writes one gets no more by it than by asking. One that is over 600 bytes is dropped, not cut.
+- **`isWhole`** is true from 10 seconds after the last of those was looked up. Before that, an app that is not told
+  may still have an icon, and nothing may be decided by its absence.
 - **The lines go out in turn with the rest.** A reader that stops reading them stops the family. It is the bar's
   program, and without that there is no bar.
 
@@ -612,6 +619,7 @@ one icon.
 | A picture | 4 MB and 32 sizes an answer, 512 a side, and a size that is that of its pixels |
 | Reads | four a second for an icon, 16 at once |
 | Lines to the bar | ten a second |
+| What is kept | 32 lines, of 600 bytes each |
 
 What one app sends holds up another's registration, and does not have it refused: for that more than 1,024
 connections have to wait at once, each with its first. An icon that is there stays. What each connection has sent is

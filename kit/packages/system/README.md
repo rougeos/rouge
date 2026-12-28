@@ -325,8 +325,11 @@ export const useBusyApps = controller(function useBusyApps(): BusyAppsController
 
 ### `statusIcons.items`
 
-For the desktop's bar alone (T2301): the icons that apps ask to have there, a list of `StatusIcon`, the oldest
-first. While it is watched, the session's apps are told that there is a place for them.
+For the desktop's bar alone (T2301): the icons that apps ask to have there, `icons`, the oldest first. While
+it is watched, the session's apps are told that there is a place for them.
+
+`isWhole` is false for the first ten seconds or so after the desktop has come back: an app that is not here
+then may still have an icon. Nothing may be decided by an icon's absence before it is true. Each `StatusIcon`:
 
 | Field | |
 | --- | --- |

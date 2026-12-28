@@ -20,6 +20,7 @@ mod entry;
 mod folders;
 mod icons;
 mod input;
+mod kept_icons;
 mod levels;
 mod lines;
 mod notices;
