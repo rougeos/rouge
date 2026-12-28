@@ -22,7 +22,7 @@ ROOT = os.path.dirname(os.path.dirname(HERE))
 sys.path.insert(0, os.path.join(ROOT, "desktop", "compositor", "test", "toolkits"))
 import toolkits as tk  # noqa: E402
 
-CTRL, SHIFT, INSERT, DELETE, HOME, F4 = 29, 42, 110, 111, 102, 62
+CTRL, SHIFT, INSERT, DELETE, HOME, F4, META = 29, 42, 110, 111, 102, 62, 125
 A, S, C, V, X, B, Z = 30, 31, 46, 47, 45, 48, 44
 PAIRS = {
     "ctrl": {"copy": (CTRL, C), "cut": (CTRL, X), "paste": (CTRL, V)},
@@ -139,18 +139,42 @@ class Desk:
                 time.sleep(0.04)
         time.sleep(0.3)
 
-    def helper(self):
-        """A probe with a small window that has the keyboard."""
-        p = Probe(self.probe_bin, self.env)
-        p("toplevel 60 40 3355aa app=org.rouge.TrialProbe")
-        end = time.time() + 5
-        while time.time() < end and not any(w["mapped"] and w["focused"] and w["app_id"] == "org.rouge.TrialProbe" for w in self.windows()):
-            p("mods")  # the probe reads its events in a command only
-            time.sleep(0.05)
-        p("clipboard")  # its data device: without one it is told of no copy
-        w = next(w for w in self.windows() if w["app_id"] == "org.rouge.TrialProbe" and w["focused"])
-        self.click(w["x"] + w["width"] // 2, w["y"] + w["height"] // 2)  # a press of its own, to copy with
-        return p
+    def probe_window(self):
+        return next((w for w in self.windows() if w.get("mapped") and w["app_id"] == "org.rouge.TrialProbe"), None)
+
+    def drag(self, w, to_x, to_y):
+        """A window moved: a drag with the compositor's own keys held."""
+        self.key(CTRL, "press")
+        self.key(META, "press")
+        self.ctl.ask({"cmd": "test_drag", "x": w["x"] + w["width"] // 2, "y": w["y"] + w["height"] // 2, "to_x": to_x, "to_y": to_y})
+        self.key(META, "release")
+        self.key(CTRL, "release")
+        time.sleep(0.5)
+
+    def open_probe(self):
+        """The one probe, before the program: a small window that is then put in a corner, where
+        no program's window is. It sets and reads what is copied."""
+        self.owner = Probe(self.probe_bin, self.env)
+        self.owner("toplevel 80 60 3355aa app=org.rouge.TrialProbe")
+        end = time.time() + 10
+        while time.time() < end and not self.probe_window():
+            self.owner("mods")  # the probe reads its events in a command only
+        self.owner("clipboard")  # its data device: without one it is told of no copy
+        self.drag(self.probe_window(), 60, 80)
+        self.owner("mods")
+
+    def clear_of_the_probe(self):
+        w = self.program()
+        p = self.probe_window()
+        if w["x"] < p["x"] + p["width"] + 20 and w["y"] < p["y"] + p["height"] + 20:
+            self.drag(w, p["x"] + p["width"] + 40 + w["width"] // 2, max(w["y"], 120) + w["height"] // 2)
+
+    def to_probe(self):
+        p = self.probe_window()
+        self.click(p["x"] + p["width"] // 2, p["y"] + p["height"] // 2)
+        self.owner("mods")
+        now = self.probe_window()
+        assert now["focused"], f"the probe is not given the keyboard: {self.windows()}"
 
     def program(self):
         return next(w for w in self.windows() if w.get("mapped") and w["app_id"] != "org.rouge.TrialProbe")
@@ -162,31 +186,27 @@ class Desk:
             self.click(w["x"] + w["width"] - 40, w["y"] + w["height"] - 40)
 
     def set_clipboard(self, text):
-        if self.owner:
-            self.owner.end()
-        self.owner = self.helper()
+        self.to_probe()
         self.owner(f"copy {text}")
+        got = self.clipboard(back=False)
+        assert got == f"text {text}", f"the check's own copy does not arrive: {got}"
         self.back()
-        got = self.clipboard(), self.owner("mods")
-        assert got[0] == f"text {text}", f"the check's own copy does not arrive: {got}"
 
     def pump(self):
-        if self.owner:
-            self.owner("mods")
+        self.owner("mods")
 
-    def clipboard(self):
-        p = self.helper()
-        try:
-            got = p("paste")
-            if got != "asked":
-                return got
+    def clipboard(self, back=True):
+        if back:
+            self.to_probe()
+        got = self.owner("paste")
+        if got == "asked":
             for _ in range(3):
                 time.sleep(0.2)
                 self.pump()
-            return p("pasted")
-        finally:
-            p.end()
+            got = self.owner("pasted")
+        if back:
             self.back()
+        return got
 
 
 def field(desk, said, read):
@@ -332,6 +352,8 @@ def run(name, args, work):
     if toolkit in ("xfce4-terminal", "konsole", "kate"):
         argv = ["dbus-run-session", "--", *argv]
     read_stream = toolkit in ("gtk3", "gtk4", "qt6")
+    desk = Desk(args.ctl, args.probe, dict(env))
+    desk.open_probe()
     proc = subprocess.Popen(argv, env=env, stdout=subprocess.PIPE if read_stream else log, stderr=log, start_new_session=True)
     if read_stream:
         def follow():
@@ -348,12 +370,12 @@ def run(name, args, work):
         except OSError:
             return []
 
-    desk = Desk(args.ctl, args.probe, dict(env))
     try:
         end = time.time() + 60
-        while time.time() < end and not any(w.get("mapped") for w in desk.windows()):
+        while time.time() < end and not any(w.get("mapped") and w["app_id"] != "org.rouge.TrialProbe" for w in desk.windows()):
             time.sleep(0.3)
         time.sleep(4)
+        desk.clear_of_the_probe()
         w = desk.program()
         desk.click(w["x"] + w["width"] // 2, w["y"] + w["height"] // 2)
         if toolkit == "kate":
