@@ -9,8 +9,10 @@ const BUDGET_MS = 1_200;
 // Never publish a prefix, or mutate a map a subscriber may still hold.
 type Reading = "pending" | "stopped" | ReadonlyMap<string, EntryDetails | undefined>;
 
+type Reader = Pick<FolderCache, "get" | "observeDetails">;
+
 export class FolderReading {
-  private readonly cache: FolderCache;
+  private readonly cache: Reader;
   private readonly path: string;
   private readonly listing: FolderSnapshot;
   private readonly listeners = new Set<() => void>();
@@ -27,7 +29,7 @@ export class FolderReading {
   private quiet?: NodeJS.Timeout;
   current: Reading = "pending";
 
-  constructor(cache: FolderCache, path: string, listing: FolderSnapshot) {
+  constructor(cache: Reader, path: string, listing: FolderSnapshot) {
     this.cache = cache;
     this.path = path;
     this.listing = listing;
