@@ -51,11 +51,18 @@ const Fill = tiwi.view`
   bg-fill-3
 `;
 
-const Name = tiwi.text`
+// A short name is in the middle of its room; a long one fills it from its start and fades at its end.
+const NameRoom = tiwi.view`
   absolute
+  flex
+  flex-row
+  justify-center
+`;
+
+const Name = tiwi.text`
+  min-w-0
   text-xs
   text-primary
-  text-center
   truncate-fade
 `;
 
@@ -72,7 +79,11 @@ export const SwitcherCell: FC<SwitcherCellProps> = props => {
     <Cell label={item.name} isSelected={isSelected} isFocusable={false} style={{ w: tile, h: tile + NAME_LINE, pt: inset }} testID={testID} onPress={onPick}>
       {isSelected ? <Fill role="none" style={{ abs: [0, 0], w: tile, h: tile }} /> : null}
       <SwitcherPicture icon={item.icon} size={size} isStuck={item.isStuck} isAsking={item.isAsking} />
-      {isSelected ? <Name role="none" style={{ abs: [nameStart, tile + 4], w: nameWidth }}>{item.name}</Name> : null}
+      {isSelected ? (
+        <NameRoom role="none" style={{ abs: [nameStart, tile + 4], w: nameWidth }}>
+          <Name role="none">{item.name}</Name>
+        </NameRoom>
+      ) : null}
     </Cell>
   );
 };
