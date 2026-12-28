@@ -299,6 +299,15 @@ elsewhere = "/usr/share/licenses/rouge/flatpak on the image"
 decision = "D423"
 
 [[notice]]
+name = "systemd-boot, with our patch"
+license = "LGPL-2.1-or-later"
+used = "starting the computer"
+keeper = "os"
+text = ["os/patches/systemd/NOTICE"]
+elsewhere = "/usr/share/licenses/rouge/start-up-loader on the image"
+decision = "D423"
+
+[[notice]]
 name = "Noto 3D, the emoji font, changed by us"
 license = "OFL-1.1"
 used = "emoji, in every program"

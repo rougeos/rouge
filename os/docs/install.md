@@ -203,6 +203,14 @@ The new one is whole on the disk under its second name, and the one before is no
 
 It shuts the partition again at once, also when it is stopped. If that fails it is said. If it is killed, its unit shuts the partition (`ExecStopPost=`). Before a key is withdrawn the partition is seen to be read-only, whoever had opened it. No random seed for the loader is kept there. As on any computer, `fsck.vfat` looks at the partition at a start and writes only where it finds something.
 
+**Starting Windows from our list** (task T2351). The loader lists the Windows whose start-up program lies on the partition that the loader came from, by itself. Chosen there, or as what starts by default (`auto-windows`), the loader notes Windows' entry as the firmware's next start and restarts the computer. So Windows never starts through our loader.
+
+- It does so whether or not Windows' drive is encrypted. Windows binds its key to how it was started, so the start has to be the same before and after its encryption is turned on.
+- That is one patch of ours to systemd-boot, which has it as a setting, off, for encrypted drives only (`os/patches/systemd`). A setting would need a file on the shared partition. So the loader is our own build (`rouge/start-up-loader.bst`), the same one on every computer.
+- Its version is systemd's with a number of ours, `261.5-1`: newer than `261.5`, older than `261.6`. A computer that has the loader of before gets this one at its next start, beside Windows too. After going back to an older version of the system, the newer loader stays.
+- Where the firmware's list has no entry named "Windows Boot Manager", nothing is started: a sentence says so for ten seconds, and the list is shown again.
+- Not known yet: how real firmware takes it, and a computer with a second Windows on another disk, whose entry has the same name. The first of that name is taken.
+
 **An empty partition** is one in which no file system or other signature is recognised. That does not prove that it holds nothing, so the question says when it is not all zeros where it was looked at.
 
 **What says that it did not finish.** The root has its real type from the start, so the table cannot say it, as it does on a whole disk. The file system says it: its label is `rouge-incomplete` and the system is in the subvolume `@os-unfinished`. The signed start asks for `@os`, so nothing starts. The last two writes are, in this order, the subvolume's name `@os`, then the label `root`. An installation is unfinished when the label says so and there is no `@os` in the file system's own top, whichever subvolume it mounts by itself: the same command then installs again. With an `@os` it is a whole system, whatever the label, and is refused, since people may have used it. So is one that cannot be read. The command offers no way to clear a whole one: make the partition anew with the tool that made it.

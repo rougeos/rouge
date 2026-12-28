@@ -83,6 +83,8 @@ depends:
 # for installations in the users' folders (spec 03); they replace
 # freedesktop-sdk's components/flatpak.bst and xdg-desktop-portal.bst.
 - rouge/flatpak.bst
+# Written over freedesktop-sdk's own loader (T2351).
+- rouge/start-up-loader.bst
 - rouge/flatpak-config.bst
 - rouge/xdg-desktop-portal.bst
 # What lets one X11 app run on an X server of its own (D118, D196; task

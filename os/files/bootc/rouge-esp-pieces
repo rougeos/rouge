@@ -966,6 +966,9 @@ def choose_next(entries, conf, oneshot, default, preferred=None):
     # order and the default give it.
     if oneshot == SCREEN_ENTRY:
         oneshot = None
+    # Another system, the loader's own entry for Windows, may be what starts by
+    # itself. The answer is which version of ours runs when ours starts next.
+    default, preferred = (None if (x or "").lower() == "auto-windows" else x for x in (default, preferred))
     # The key d of the loader's list marks the preferred entry, by its name
     # without the counter. It goes before the default, but not with no tries left.
     if preferred and not oneshot:

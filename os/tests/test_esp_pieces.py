@@ -228,6 +228,12 @@ class NextEntry(unittest.TestCase):
             entries = {newer: self.ENTRIES[newer], older.replace(".conf", f"{tries}.conf"): self.ENTRIES[older]}
             self.assertEqual(E.choose_next(entries, "", None, None, older)[0], starts)
 
+    def test_windows_by_default_answers_for_ours(self):
+        older = "bootc_rouge-0.1-0.conf"
+        self.assertEqual(E.choose_next(self.ENTRIES, "", None, "auto-windows")[0], V1)
+        self.assertEqual(E.choose_next(self.ENTRIES, "", None, "auto-windows", older)[0], V2)
+        self.assertEqual(E.choose_next(self.ENTRIES, "", None, older, "auto-windows")[0], V2)
+
     def test_a_one_shot_for_the_screen_answers_what_follows_it(self):
         screen = E.SCREEN_ENTRY
         self.assertEqual(E.choose_next(self.ENTRIES, "", screen, None)[0], V1)
@@ -255,7 +261,7 @@ class NextEntry(unittest.TestCase):
         with self.assertRaises(E.Refused):
             E.choose_next(self.ENTRIES, "preferred bootc*\n", None, None)
         with self.assertRaises(E.Refused):
-            E.choose_next(self.ENTRIES, "", None, None, "auto-windows")
+            E.choose_next(self.ENTRIES, "", None, None, "auto-osx")
         with self.assertRaises(E.Refused):
             E.choose_next(self.ENTRIES, "", "bootc_*", None)
         with self.assertRaises(E.Refused):

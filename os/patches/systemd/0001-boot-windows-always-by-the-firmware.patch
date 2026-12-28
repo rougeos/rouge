@@ -1,0 +1,112 @@
+boot: the entry for Windows always starts it by way of the firmware
+
+Beside a Windows on the same start-up partition (task T2351) the loader lists
+that Windows by itself. Its setting reboot-for-bitlocker starts it by way of
+the firmware (BootNext and a restart) where it finds an encrypted drive.
+
+Changed here:
+
+- The setting is on without a loader.conf: that file would lie on the other
+  system's partition, where nothing of ours is written but the loader.
+- No search for an encrypted drive. Windows binds its key to how it was
+  started, so every start has to be the same one, also those before its
+  encryption is turned on.
+- Where the firmware lists no Windows, a sentence says so for ten seconds and
+  the list is shown again.
+
+The setting's own name and place stay, so that a new version of systemd is
+easy to compare. Against systemd 261.5.
+
+--- a/src/boot/boot.c
++++ b/src/boot/boot.c
+@@ -1603,6 +1603,7 @@
+                 .auto_entries = true,
+                 .auto_firmware = true,
+                 .reboot_on_error = REBOOT_AUTO,
++                .reboot_for_bitlocker = true,
+                 .secure_boot_enroll = ENROLL_IF_SAFE,
+                 .secure_boot_enroll_action = ENROLL_ACTION_REBOOT,
+                 .secure_boot_enroll_timeout_sec = ENROLL_TIMEOUT_DEFAULT,
+@@ -2173,54 +2174,16 @@
+ 
+ #if defined(__i386__) || defined(__x86_64__) || defined(__arm__) || defined(__aarch64__)
+ static EFI_STATUS call_boot_windows_bitlocker(const BootEntry *entry, EFI_FILE *root_dir, EFI_HANDLE parent_image) {
+-        _cleanup_free_ EFI_HANDLE *handles = NULL;
+-        size_t n_handles;
+         EFI_STATUS err;
+ 
+         assert(entry);
+ 
++        /* Rouge: always, whether or not a drive is encrypted now. An encryption that Windows turns on
++         * later is then bound to the same start as every one after it. */
++
+         // FIXME: Experimental for now. Should be generalized, and become a per-entry option that can be
+         // enabled independently of BitLocker, and without a BootXXXX entry pre-existing.
+-
+-        /* BitLocker key cannot be sealed without a TPM present. */
+-        if (!tpm_present())
+-                return EFI_NOT_FOUND;
+-
+-        err = BS->LocateHandleBuffer(
+-                        ByProtocol, MAKE_GUID_PTR(EFI_BLOCK_IO_PROTOCOL), NULL, &n_handles, &handles);
+-        if (err != EFI_SUCCESS)
+-                return err;
+-
+-        /* Look for BitLocker magic string on all block drives. */
+-        bool found = false;
+-        for (size_t i = 0; i < n_handles; i++) {
+-                EFI_BLOCK_IO_PROTOCOL *block_io;
+-                err = BS->HandleProtocol(handles[i], MAKE_GUID_PTR(EFI_BLOCK_IO_PROTOCOL), (void **) &block_io);
+-                if (err != EFI_SUCCESS || block_io->Media->BlockSize < 512 || block_io->Media->BlockSize > 4096)
+-                        continue;
+-
+-                EFI_DISK_IO_PROTOCOL *disk_io;
+-                err = BS->HandleProtocol(handles[i], MAKE_GUID_PTR(EFI_DISK_IO_PROTOCOL), (void **) &disk_io);
+-                if (err != EFI_SUCCESS) {
+-                        log_debug_status(err, "Failed to get disk I/O protocol: %m");
+-                        continue;
+-                }
+ 
+-                char buf[STRLEN("-FVE-FS-")];
+-                err = disk_io->ReadDisk(disk_io, block_io->Media->MediaId, /* Offset= */ 3, sizeof(buf), buf);
+-                if (err != EFI_SUCCESS)
+-                        continue;
+-
+-                if (memcmp(buf, "-FVE-FS-", STRLEN("-FVE-FS-")) == 0) {
+-                        found = true;
+-                        break;
+-                }
+-        }
+-
+-        /* If no BitLocker drive was found, we can just chainload bootmgfw.efi directly. */
+-        if (!found)
+-                return EFI_NOT_FOUND;
+-
+         _cleanup_free_ uint16_t *boot_order = NULL;
+         size_t boot_order_size;
+ 
+@@ -2261,6 +2224,15 @@
+ 
+         return EFI_NOT_FOUND;
+ }
++
++/* Where that cannot be done, say so and go back to the list. */
++static EFI_STATUS call_boot_windows(const BootEntry *entry, EFI_FILE *root_dir, EFI_HANDLE parent_image) {
++        (void) call_boot_windows_bitlocker(entry, root_dir, parent_image);
++
++        printf("This computer's own start menu does not list Windows, so it cannot be started from here.\n");
++        BS->Stall(10 * 1000 * 1000);
++        return EFI_SUCCESS;
++}
+ #endif
+ 
+ static void config_add_entry_windows(Config *config, EFI_HANDLE *device, EFI_FILE *root) {
+@@ -2293,7 +2265,7 @@
+                         u"\\EFI\\Microsoft\\Boot\\bootmgfw.efi");
+ 
+         if (e && config->reboot_for_bitlocker)
+-                e->call = call_boot_windows_bitlocker;
++                e->call = call_boot_windows;
+ #endif
+ }
+ 

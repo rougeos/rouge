@@ -1,0 +1,11 @@
+The patch in this folder is not under the repository's MIT licence.
+
+It changes systemd-boot, a part of systemd (https://github.com/systemd/systemd, version 261.5),
+which is under the GNU Lesser General Public License, version 2.1 or, at your option, any later
+version. The change is under the same licence. Its text is in LICENSE.LGPL2.1, as systemd ships it.
+
+  0001  the loader's entry for Windows always starts it by way of the firmware. Not reported; the
+        owner decides.
+
+It is applied when the image is built (os/elements/rouge/start-up-loader.bst), so the source of the
+loader in the image is that version of systemd with this file.
