@@ -6,7 +6,7 @@ import { createContext, createElement, type ReactNode, type RefObject } from "re
 // intl depends on nothing of ours (only on react): keep it so, or this import makes a cycle.
 import { onLanguageChange, t, textEngineTag } from "@rouge-kit/intl";
 import { commandLogoChanged, inWorker, loadHost, log, shellLock, useSyncConsole, type NativeHost } from "./platform.ts";
-import type { AccessibleAction, FocusPlace, Glyph, ScrollPlace, TextCaret } from "./elements.ts";
+import type { AccessibleAction, FocusPlace, Glyph, ScrollPlace, TextCaret, Zoom, ZoomTarget } from "./elements.ts";
 import { answerCopy, askCopy } from "./copyText.ts";
 import { answerCutText, askCutText } from "./cutText.ts";
 import { answerHeldWindows, knowWindow } from "./forgottenWindows.ts";
@@ -932,12 +932,15 @@ export function toWire(type: string, p: Props, share = false): Props {
     if (p.template) w.template = p.template;
     if (p.keyField) w.key = String(p.keyField);
     if (p.countedField) w.counted = String(p.countedField);
+    if (p.itemWidth) w.item_width = p.itemWidth;
+    if (p.keptKey != null) w.kept_key = p.keptKey;
     if (p.reorder) w.reorder = p.reorder;
   }
   if (p.layout) w.layout = true;
   if (p.horizontal) w.horizontal = true;
   if (p.vertical) w.vertical = true;
   if (p.panning === "free") w.panning = "free";
+  if (p.zoomable) w.zoomable = p.zoomable;
   if (p.scrollBar === false) w.no_scroll_bar = true;
   if (p.scrollValue) w.scroll_value = p.scrollValue;
   if (p.initialScroll != null) w.scroll_start = wirePlace(p.initialScroll);
@@ -1413,7 +1416,7 @@ function handle(m: any, traced = false) {
   }
   const p = node.props;
   const prev = currentPriority;
-  currentPriority = m.t === "scroll" || m.t === "hover" || m.t === "range" || m.t === "zoom" || m.t === "pointer" || m.t === "size" ? ContinuousEventPriority : DiscreteEventPriority;
+  currentPriority = m.t === "scroll" || m.t === "hover" || m.t === "range" || m.t === "zoom" || m.t === "zoomed" || m.t === "pointer" || m.t === "size" ? ContinuousEventPriority : DiscreteEventPriority;
   if (m.t === "rows" && !node.props.onRows && !node.props.onRange) {
     // Nobody renders rows for this list: answer so the frame stops waiting.
     answering = Math.max(answering ?? 0, m.req);
@@ -1477,7 +1480,7 @@ function handle(m: any, traced = false) {
       case "row": p.onRowAction?.(m.key, m.action, { shift: !!m.shift, cmd: !!m.cmd, alt: !!m.alt, count: m.count ?? 1, isActivating: !!m.activating }, m.at && { x: m.at[0], y: m.at[1] }); break;
       case "range":
         if (tracing) tracer().ranges.push([m.first, m.last, wall()]);
-        instantly(() => p.onRange?.(m.first, m.last));
+        instantly(() => p.onRange?.(m.first, m.last, m.columns ?? 1));
         break;
       case "rows": {
         // A frame is waiting for these rows: render them now, synchronously and without
@@ -1489,6 +1492,7 @@ function handle(m: any, traced = false) {
         flush(true);
         break;
       }
+      case "zoomed": p.onZoomSettled?.({ zoom: m.zoom, scale: m.scale, visible: m.visible, center: m.center }); break;
       case "zoom": p.onZoom?.({ scale: m.scale, x: m.x, y: m.y, phase: m.phase, wheel: !!m.wheel }); break;
       case "keydown": p.onKeyDown?.({ key: m.key, shift: !!m.shift, cmd: !!m.cmd, alt: !!m.alt, ctrl: !!m.ctrl, repeat: !!m.repeat, target: node }); break;
     }
@@ -2199,6 +2203,11 @@ export const native = {
    *  key (`ScrollPlace` says how each lands). Called from a layout effect, it travels with the
    *  commit that changed the rows. */
   show: (n: HostNode, place: ScrollPlace) => { ops.push(["sh", n.id, wirePlace(place)]); scheduleFlush(); },
+  /** Zooms a `zoomable` scroll area, about a place of it (its own points) or its middle. */
+  zoomTo: (n: HostNode, zoom: Zoom, about?: readonly [number, number]) => { ops.push(["zt", n.id, zoom, about ?? null]); scheduleFlush(); },
+  /** Where a `zoomable` scroll area is going, or stands; `fit` is the scale that shows all of the
+   *  content, and `commands` how many `zoomTo` it has carried out. `null` before it is drawn. */
+  zoom: (n: HostNode) => request<ZoomTarget | null>({ op: "zoom", id: n.id }),
   /** Brings an element into view by the smallest move, both ways: in the nearest area around it
    *  that scrolls up and down and the nearest that scrolls sideways. No move if it is already
    *  fully visible. At once, in the frame that draws this update: called from a layout effect, it

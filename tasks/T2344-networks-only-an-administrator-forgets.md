@@ -1,11 +1,11 @@
 ---
 id: T2344
 title: Networks: only an administrator forgets one, the Wi-Fi switch is each account's, and each network sees another address
-status: in-progress
+status: done
 owner: t2344-network-rules
 area: os
 created: 2026-12-28
-updated: 2026-12-28T14:19Z
+updated: 2026-12-28T19:13Z
 parent: T197
 ---
 
@@ -81,3 +81,25 @@ The fourth rule, that only the person at the screen changes networks, is built.
 - 2026-12-28T14:19Z Kit's test of the networks (network.test.mjs), run on the Mac with this branch's files: 26 of 27 pass, 1 is red. On main all 27 pass
   - The red one: Kit's client reads the refusal not_administrator as "other", since it does not have that word yet. The word is in this branch's examples, and so in Kit's copy of them
   - Needed in Kit, before or with the merge: the word in RefusedReason and in REFUSED of kit/packages/system/src/network.ts. Not changed here, it is Kit's code
+- 2026-12-28T14:55Z Seen in the TEST image, NetworkManager 1.58.1: yes, a saved network's version number changes on an edit by nmcli between our read and our write (2, then 3)
+  - A write with the old number is refused and the edit stays. A write without a number, as the service does until now, loses the edit
+- 2026-12-28T14:55Z The repair for that is committed locally, 87af120fc, to be read: the service sends the number it has read. 91 of 91 unit tests, clippy clean, its test goes red without it (gh-52319544190); check-sources 34 passed, 3 need Linux
+  - Not pushed: the image run 52313299398 goes on without it, and a full run has to follow it
+- 2026-12-28T14:56Z The coordinator has read the last repair: a change that root's own tools made to a saved network is no longer written over. It goes into the twentieth joint landing; that run is its image run.
+- 2026-12-28T15:02Z The image run of the network groups is green: 52313299398, on 5f287db8e
+  - Two commits have come after it, 87af120fc and 1603e94d9, and are pushed with [skip ci]. No image test has run with them: the full run of the joint branch has them
+- 2026-12-28T15:02Z Two questions of the coordinator to 87af120fc
+  - Can the service's own second write be refused by its first? No: each write to a network comes after a new look, and there is one for each profile
+  - Could it write an address for ever to a network that does not keep it? Yes, since 87af120fc. Now three tries, and then none until somebody has changed the network or the service starts again (1603e94d9)
+  - Shown on this code: 92 of 92 unit tests, clippy clean, the test red without the limit and red without the fresh start after a change (gh-52320645222); check-sources 34 passed, 3 need Linux
+- 2026-12-28T15:03Z Final for the twentieth joint landing. The last repair ends a circle: a saved network that does not keep the address it is given is given one three times at the most, until somebody changes it.
+- 2026-12-28T15:03Z 1603e94d9 is read and final for the twentieth image. Next: the full run of the joint branch
+- 2026-12-28T16:43Z blocked: The work is finished and in the twentieth joint branch, whose full run starts now. Closes when that is on main.
+- 2026-12-28T18:50Z In tonight's landing. Its full run is in its tests since 18:37Z; it goes to main once the red rows, all of them faults of tests, are green with their repairs on the same image.
+- 2026-12-28T18:58Z The test NW26 was red now and then on a right image. A made-up base station of the test never switched its own radio on after a start with Wi-Fi off, and mostly worked by luck.
+  - It switches it on by the switch's number now, and says whether it is on (7dd8cc73b). All seven network tests that use made-up radios run with that on tonight's image.
+- 2026-12-28T19:13Z done
+
+## Result
+
+On main (c679471ad, run 52346729081): whoever saved a network may forget it and an administrator any, Wi-Fi is on or off as each person left it, and each network sees an address of its own (D462, D465). NW26 shows it on the image.

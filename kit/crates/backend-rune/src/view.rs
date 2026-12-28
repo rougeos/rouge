@@ -126,6 +126,8 @@ pub(crate) fn build(h: &Host, id: NodeId, inh: &Inherited, env: Env, flow: Optio
         ver = mix(ver, crate::surface::revision());
         // A scene element is an effect slot or its plain form, by whether scenes are drawn (scene.rs).
         ver = mix(ver, crate::scene::revision());
+        // A zoomed content's box is laid out again (zoom_view.rs).
+        ver = mix(ver, crate::zoom_view::revision());
         // A picture settled or was asked for again (image.rs).
         ver = mix(ver, crate::image::revision());
         // A list's rows are being dragged (reorder.rs).
@@ -259,14 +261,14 @@ fn build_inner(h: &Host, id: NodeId, inh: &Inherited, env: Env, flow: Option<Cur
                 .min_h(0.0)
                 .on_scroll_offset(move |pos| {
                     shared().scrolls.insert(id, pos.offset);
-                    crate::rows::scrolled(id, &list_key, pos.offset[1], pos.viewport[1], est, count);
-                    crate::rows::report_range(id, pos.offset[1], pos.viewport[1], est, count);
+                    crate::rows::scrolled(id, &list_key, pos.offset[1], pos.viewport[1], est, None, count);
+                    crate::rows::report_range(id, pos.offset[1], pos.viewport[1], est, None, count);
                 })
                 .child(list)
         }
         Kind::Surface => crate::surface::element(id, &n.key, p.source.as_deref().unwrap_or(""), st.bws.unwrap_or([st.bw.unwrap_or(0.0); 4])),
         Kind::Scene => crate::scene::element(id, p.scene.as_deref(), p.params.as_ref(), p.shape.as_deref()),
-        Kind::TList => crate::template::list(h, id, n.ver, &n.key, &inh2, env),
+        Kind::TList => crate::template::list(h, id, n.ver, &n.key, st.pl.unwrap_or(0.0) + st.pr.unwrap_or(0.0), &inh2, env),
         // A text with runs inside: one paragraph (paragraph.rs). Its runs are drawn by it and
         // never built on their own.
         Kind::Text if kit_core::paragraph::Paragraph::is_paragraph(&tree, id) => {
@@ -555,7 +557,7 @@ fn build_inner(h: &Host, id: NodeId, inh: &Inherited, env: Env, flow: Option<Cur
         e = e.live_offset(&offset);
     }
     let is_parent_of_dragged = n.children.iter().any(|c| tree.nodes.get(c).is_some_and(|c| c.props.draggable.is_some()));
-    if p.listens(listen::MEASURE) || p.measure || p.draggable.is_some() || is_parent_of_dragged || p.handle_of.is_some() {
+    if p.listens(listen::MEASURE) || p.measure || p.zoomable.is_some() || p.draggable.is_some() || is_parent_of_dragged || p.handle_of.is_some() {
         let live = shared().rects.entry(id).or_insert_with(|| Live::new([0.0; 4])).clone();
         e = e.drawn_rect_into(&live);
     }
@@ -877,20 +879,29 @@ fn build_inner(h: &Host, id: NodeId, inh: &Inherited, env: Env, flow: Option<Cur
             crate::group_press::enter(id, p.forced().press);
             crate::group_focus::enter(&n.key, p.forced().focus, p.focusable == Some(true), p.selected);
         }
-        let mut holder = held.map(|st| crate::clip_box::holder(&n.key, &st, flow, dark));
         let mark = crate::corners::mark();
         crate::corners::enter(&tree, n, &st);
-        for &c in &n.children {
-            crate::corners::reach(c);
-            // What opens over the window is placed against the element, not against its holder.
-            let is_overlay = tree.nodes.get(&c).is_some_and(|n| n.props.overlay.is_some());
-            match holder.take_if(|_| !is_overlay) {
-                Some(inside) => holder = Some(child(h, inside, c, &inh2, env, flow)),
-                None => e = child(h, e, c, &inh2, env, flow),
+        if let Some(is) = p.zoomable.as_ref().filter(|_| n.kind == Kind::Scroll) {
+            let content = crate::zoom_view::content(id, n, is);
+            let content = n.children.iter().fold(content, |e, &c| {
+                crate::corners::reach(c);
+                child(h, e, c, &inh2, env, flow)
+            });
+            e = crate::zoom_view::view(e, id, content);
+        } else {
+            let mut holder = held.map(|st| crate::clip_box::holder(&n.key, &st, flow, dark));
+            for &c in &n.children {
+                crate::corners::reach(c);
+                // What opens over the window is placed against the element, not against its holder.
+                let is_overlay = tree.nodes.get(&c).is_some_and(|n| n.props.overlay.is_some());
+                match holder.take_if(|_| !is_overlay) {
+                    Some(inside) => holder = Some(child(h, inside, c, &inh2, env, flow)),
+                    None => e = child(h, e, c, &inh2, env, flow),
+                }
             }
-        }
-        if let Some(holder) = holder {
-            e = e.child(holder)
+            if let Some(holder) = holder {
+                e = e.child(holder)
+            }
         }
         crate::corners::leave(mark);
         if group {
@@ -932,6 +943,9 @@ fn build_inner(h: &Host, id: NodeId, inh: &Inherited, env: Env, flow: Option<Cur
         } else {
             crate::scroll_bar::attach(e, &n.key, dark, n.kind == Kind::Scroll && p.horizontal, &st)
         };
+        if p.zoomable.is_some() && n.kind == Kind::Scroll {
+            e = crate::zoom_view::follow_drawn(e, id);
+        }
         e = motion::presence_timing(e, &plan)
     }
     if n.kind == Kind::TList {
@@ -1031,6 +1045,7 @@ fn content(h: &Host, mut parent: El, env: Env) -> El {
 pub fn view(h: &Host, cx: &mut Cx<Host>) -> El {
     // Before the time of the view is counted: the app may answer here (docs/threads.md).
     crate::display_scale::seen(h, cx.env().scale);
+    crate::zoom_view::at_scale(cx.env().scale);
     let t0 = Instant::now();
     h.built.set(0);
     let (width, height) = cx.window_size();

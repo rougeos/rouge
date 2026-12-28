@@ -5,7 +5,7 @@ status: in-progress
 owner: t1922-typing-build
 area: kit
 created: 2026-12-27
-updated: 2026-12-28T16:41Z
+updated: 2026-12-28T17:35Z
 parent: T193
 ---
 
@@ -260,3 +260,6 @@ Lean: 1
 - 2026-12-28T16:41Z Switching (item 1 of what is left) is written on kit/t1922-switching: the person's list in keyboard.json, Control-Space and the key 한/영, with one method and with two.
   - A new step, switching, is green on both renderers. 12 of its 13 faults were seen; the 13th needs two methods in the list, which the step has now. The checks run again on 2f90a77b8.
   - Nothing is asked in the system's question, and with nobody's method in the list both keys are the app's.
+- 2026-12-28T17:35Z The 64th build is in both branches. kit/t1922-switching (d668a3622): unit tests 586, clippy both ways, eight steps green; all 14 faults of the switch seen; the whole desktop run is on its way.
+  - kit/t1922-bar-item, on top of it: the item in the menu bar, absent for a person with one way to type. The compositor tells the bar the list, which is on and why the keys may type plain letters; the bar's menu chooses. Three previews under Desktop/Typing.
+  - Its check with the desktop's program under our compositor also measures the time from a key to the text in our own app, which was still open.

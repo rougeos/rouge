@@ -72,6 +72,8 @@ LIMITS = {
     ("change", ""): (3, "0.3 s"),
     # And for what a password change does.
     ("set-password", ""): (8, "5.3 s"),
+    # The same without a derivation: the password was checked before it.
+    ("new-recovery-key", ""): (3, "not measured on a runner yet"),
     # A sign-out and a wipe in one.
     ("remove-own", ""): (3, "0.24 s"),
     ("remove", ""): (3, "0.31 s"),

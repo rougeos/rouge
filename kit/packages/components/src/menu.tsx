@@ -3,6 +3,7 @@ import { tiwi } from "@rouge-kit/style";
 import { useEffect, useRef, useState, type FC, type ReactNode } from "react";
 import { isMenuItem, MENU_SIZE, type MenuEntry } from "./menu-entry.ts";
 import { useAnchorKey, useHold } from "./menu-hold.ts";
+import { useMenuRowStop } from "./menu-row.ts";
 import { MenuList } from "./menuList.tsx";
 import { PressableContext } from "./usePressable.ts";
 import type { KeyDownEvent } from "@rouge-kit/react";
@@ -19,6 +20,9 @@ export interface MenuProps {
   /** Along the trigger's bottom edge: its start (default), centre or end. On a Mac the system's
    *  menu always opens at the start. */
   readonly align?: "start" | "center" | "end";
+  /** The key (test id) of an element that the menu opens over, in its middle, and not below its trigger:
+   *  an icon's place in the dock. */
+  readonly over?: string;
   /** Previews only: open. */
   readonly isInitiallyOpen?: boolean;
   /** Previews only: open, with this item's submenu showing. */
@@ -61,10 +65,11 @@ const TriggerBox = tiwi.view`
 
 /** A button that opens a menu of actions below it. */
 export const Menu: FC<MenuProps> = props => {
-  const { label, entries, align = "start", isInitiallyOpen, defaultSubmenu, openRequest, keysTo, hasKeys, within, testID, trigger, onAction, onOpenChange } = props;
+  const { label, entries, align = "start", over, isInitiallyOpen, defaultSubmenu, openRequest, keysTo, hasKeys, within, testID, trigger, onAction, onOpenChange } = props;
   const [isOpen, setIsOpen] = useState(!!isInitiallyOpen || !!defaultSubmenu);
   // The item chosen as the menu opens: the first that can be, when it was no pointer that opened it.
   const [initial, setInitial] = useState<string>();
+  const [place, setPlace] = useState<Text>();
   const key = useAnchorKey(testID);
   const box = useRef<any>(null);
   const tell = useRef(onOpenChange);
@@ -74,10 +79,17 @@ export const Menu: FC<MenuProps> = props => {
     tell.current?.(true);
     return () => tell.current?.(false);
   }, [isOpen]);
-  const hold = useHold(box, { open: () => { setInitial(undefined); setIsOpen(true); }, close: () => setIsOpen(false) });
-  const openByKey = () => {
-    setInitial(entries.filter(isMenuItem).find((i) => !i.isDisabled)?.value);
+  const row = useMenuRowStop(box, { open: () => openByKey(), close: () => setIsOpen(false) });
+  const open = (first: string | undefined) => {
+    setInitial(first);
+    setPlace(row?.place());
     setIsOpen(true);
+  };
+  const hold = useHold(box, { open: () => open(undefined), close: () => setIsOpen(false) });
+  const openByKey = () => {
+    const first = entries.filter(isMenuItem).find((i) => !i.isDisabled);
+    // Not a slider in a row of menus, which the arrows go along (menuRow.tsx).
+    open(row && first?.level !== undefined ? undefined : first?.value);
   };
   // A press that no pointer gesture owns: Space, or assistive technology.
   const onPress = () => {
@@ -100,9 +112,12 @@ export const Menu: FC<MenuProps> = props => {
       {isOpen ? (
         <MenuList
           label={label}
+          description={place}
           entries={entries}
           role="menu"
-          overlay={{ anchor: key, side: "bottom", align, gap: 2, modal: !hold.isHeld, fit: true, within }}
+          overlay={over
+            ? { anchor: over, side: "top", align: "center", gap: 4, modal: !hold.isHeld, fit: true, within }
+            : { anchor: key, side: "bottom", align, gap: 2, modal: !hold.isHeld, fit: true, within }}
           size={MENU_SIZE}
           initial={initial}
           openSubmenu={defaultSubmenu}
@@ -113,6 +128,7 @@ export const Menu: FC<MenuProps> = props => {
           onPick={(v) => { setIsOpen(false); onAction(v); }}
           onSwitch={onAction}
           onClose={() => setIsOpen(false)}
+          onSide={row?.step}
         />
       ) : undefined}
     </>

@@ -5,7 +5,7 @@ status: in-progress
 owner: t1940-between
 area: os
 created: 2026-12-27
-updated: 2026-12-28T14:34Z
+updated: 2026-12-28T19:18Z
 blocked: At work: a change of person, first by the account service alone, then with both people's programs going on (pieces 4a and 4b, which land together after both outside readings). The trial with a desktop that hangs is done: the next person comes forward in 0.14 s.
 parent: T1939
 ---
@@ -113,3 +113,44 @@ What is missing:
 - 2026-12-28T14:34Z Each of the 30 repairs taken out once fails its own test, on hosted runners. The unchanged code passes in all five groups.
   - The full test run there: 362 passed, 1 failed, 83 need root. The three tests in doubt pass, so that was the load of the Mac.
   - The one that failed is in a part this work does not change, and passed in earlier runs. It is with the coordinator.
+- 2026-12-28T14:58Z The image run 52312099616: the image is built, and G27 is red in its new part only. The cause is the test, not the service.
+  - It brought the second sign-in screen while the service was still closing the first one, so the second person never signed in.
+  - The part now waits for that, and stops with one line where a condition is not met. It runs alone against the same image: 52320587410.
+- 2026-12-28T14:59Z A second known limit, now in spec 26: a sign-in screen that is brought forward in the first moments after a sign-in is closed with the old one.
+  - What would lift it is the same as for the first: the screen rules ask the account service whether a change is under way (piece 4d).
+- 2026-12-28T15:33Z The image run with the change through the service is green: 52320587410 at 0e40c78c2, G27 with every one of its lines read, and the sign-in of two people beside it.
+  - With stand-ins for both desktops a change takes 0.12 s each way, so it shows neither the locked screen nor the time to a real desktop, and no "Done when" item is ticked for it.
+- 2026-12-28T15:45Z Where the image has changes between people switched off, the service now says and takes nothing of them: the check's connection is to the byte what it was before. Pushed at e3f641401; the image run is 52329034427.
+  - A lock that is owed is forgotten once the computer has slept, and what there has to be before an image switches changes on is written in spec 26 (18.4) and in the code.
+  - The full test run before the last commit: 366 passed, 83 need root, and 1 failed, the test that was in doubt.
+  - That test is repaired by the last commit. It found a library's own copy, which only unoptimised builds have; the build that ships is optimised.
+  - Nine repairs taken out one at a time each fail a test of their own.
+- 2026-12-28T16:01Z The account service's own tests with root's rights are green in the hosted run. Its test on the image is going.
+- 2026-12-28T16:01Z The outside reading of e3f641401 is in. The order of the locks, the way of a password, who may speak and the switched-off state were found right; review points on the limits and on who comes back are being repaired, each with a test that fails without it.
+  - What a session owed after a refused change is no longer kept: the desktop's side has confirmed that its own lock makes it unnecessary.
+- 2026-12-28T16:12Z The review points of the last outside reading are repaired in one commit, which waits for the coordinator's reading and for the end of the image run 52329034427.
+  - Waiting words lift no limit any more; one who has crashed during a change is brought back with their new session; and where they have none left, the sign-in screen comes.
+  - Each of 13 repairs taken out alone fails a test of its own, and the unchanged code passes (54 tests). The image test has two new cases, which have not run yet.
+  - A third known limit is in spec 26 (18.4). It takes two faults at once: the account service ends right after a switch, and the other's desktop hangs before its first picture.
+- 2026-12-28T16:15Z The points of the last reading are repaired and read by the coordinator (commit 729929cb1, not pushed yet: the run before it is still going). The unit tests are green, and each of 13 faults put in on purpose is found by its own test.
+  - Next: one run on the image with two new cases, then the landing after the twentieth joint branch, switched off.
+- 2026-12-28T16:23Z The image run 52329034427 at e3f641401 is green, and so is the one of the tests as root beside it. All 229 account rows are read: 227 pass, and two are recorded only, as before (O27, F8). The sign-in of two people passes with every line of the change read.
+  - The review points and one more line of evidence in the image test are pushed at acf1bbc71, after the coordinator's reading. Their image run is 52335998605; two cases of the change run in it for the first time.
+- 2026-12-28T17:10Z The image run 52335998605 is green, all of it.
+- 2026-12-28T17:11Z The image run 52335998605 at acf1bbc71 is green, and so is the one of the tests as root beside it. Every line of the change in G27 is read, and all 229 account rows: the same as in the run before.
+  - How long a change between two people takes, from the press to the other's first picture: 0.12 s and 0.15 s, on x86_64 in a virtual machine and with stand-ins for both desktops. The test allows 4 s.
+  - Not measured: aarch64, which this run has no image of, and a real desktop's first picture.
+  - Where something goes wrong: the one who asked is back 0.24 s after the other's session was killed, and 0.34 s after it ended for good. Where the one who asked has no session left, the sign-in screen is there after 5.4 s.
+  - No "Done when" item is ticked: the locked screens and the time to a real desktop need the desktop's half in an image, no camera has been tried, and the page's part of spec 26 is not on main yet.
+- 2026-12-28T17:24Z The merge with the twentieth is prepared for the twenty-second, and not pushed. It had two conflicts, both in one list of test parts, where both sides stay.
+  - The merged code passes its unit tests (400 passed, 91 need root). It has run on no image yet.
+  - Spec 26 (18.4) now has the lines of a change between two people as agreed with the desktop, with its limits and its three known gaps, in a section of its own.
+- 2026-12-28T17:25Z Prepared for the twenty-second joint branch: merged with the twentieth, and the whole line between the two sides is written out in spec 26, section 18.4. Read and approved.
+- 2026-12-28T18:42Z Ready, and waits for one thing: tonight's landing on main (its full run ends at about 19:20Z). This piece is merged onto that and gets its own run then.
+- 2026-12-28T19:13Z The password check's socket, open to our own sessions alone, is on main with the eighteenth joint branch (c679471ad).
+- 2026-12-28T19:14Z Taken up again: the eighteenth to twenty-first are on main (c679471ad). Merging main into base/between-people.
+- 2026-12-28T19:18Z Main (c679471ad) is merged and pushed once: f5ccb1918, for the twenty-second. No conflict; both sides' phases of G27 are there.
+  - Source checks of the merge: 37 passed, 0 failed, 4 not run on the Mac.
+  - Unit tests: os/accounts and os/peer are to the byte those that passed on 6fcb71ad6 (400 ok, 0 failed, 91 need root), so they were not run again here; the run on GitHub runs them once more.
+  - Image run 52366927466 and accounts-root 52366927321 are started. The wait ends at 21:23Z.
+  - The time of a change on aarch64 is still not measured. No run on GitHub gives it: G27 runs there on x86_64 alone. It needs an aarch64 image with this code, and G27 in a virtual machine on a Mac (os/tools/mac-vm test G27).

@@ -234,6 +234,7 @@ pub struct Comp {
     pub contexts: crate::sandbox::Contexts,
     /// Who is told that nobody is using the machine (idle.rs).
     pub idle: crate::idle::Idle,
+    pub alive: crate::alive::Alive,
     pub away: crate::away::Away,
     pub layouts: crate::layout::Layouts,
     pub shortcut_key: crate::shortcut_key::ShortcutKey,
@@ -401,6 +402,7 @@ pub struct Comp {
     pub questions: crate::questions::Questions,
     /// The core's speed asked for the thread that draws (speed.rs).
     pub speed: crate::speed::Speed,
+    pub unseen: crate::unseen::Unseen,
     /// The held system key that repeats, and its timer.
     pub key_repeat: Option<KeyRepeat>,
     /// The key that switches apps and windows (switcher.rs).
@@ -618,6 +620,7 @@ impl Comp {
             peers: crate::clients::Peers::new(0),
             contexts,
             idle,
+            alive: Default::default(),
             away: crate::away::Away::new(),
             layouts: Default::default(),
             shortcut_key: Default::default(),
@@ -700,6 +703,7 @@ impl Comp {
             opening: Default::default(),
             questions: Default::default(),
             speed: Default::default(),
+            unseen: Default::default(),
             key_repeat: None,
             switcher: Default::default(),
             switcher_row: Default::default(),
@@ -1423,8 +1427,9 @@ impl Comp {
     /// the usable area (the output less the reserving pieces, as windows are
     /// placed), so that a menu slides or flips off the bar and the dock rather
     /// than under them, as a menu does on macOS; a layer surface's (the bar's
-    /// own menus) within the whole output. The popup's offsets are the
-    /// client's numbers: the sums saturate rather than overflow.
+    /// own menus) within the whole output, less the bar for one that lies below
+    /// it (the dock's). The popup's offsets are the client's numbers: the sums
+    /// saturate rather than overflow.
     pub(crate) fn unconstrain_popup(&self, popup: &PopupSurface) {
         fn sub(a: Point<i32, Logical>, b: Point<i32, Logical>) -> Point<i32, Logical> {
             (a.x.saturating_sub(b.x), a.y.saturating_sub(b.y)).into()
@@ -1444,18 +1449,36 @@ impl Comp {
             target = crate::app_scale::own_area(target, crate::app_scale::of(&root));
             target.loc = sub(target.loc, get_popup_toplevel_coords(&PopupKind::Xdg(popup.clone())));
         } else {
+            // Read before the map is held: it takes the map too.
+            let usable = self.usable_rect(screen);
             let map = layer_map_for_output(&self.screens[screen].output);
             if let Some(l) = map.layer_for_surface(&root, WindowSurfaceType::TOPLEVEL)
                 && let Some(geo) = map.layer_geometry(l)
             {
                 // From the layer surface's place, which is from its own screen's corner.
-                target.loc = sub(sub(target.loc, self.output_rect(screen).loc), add(get_popup_toplevel_coords(&PopupKind::Xdg(popup.clone())), geo.loc));
+                let corner = target.loc;
+                target = below_the_bar(target, usable, geo.loc.y);
+                target.loc = sub(sub(target.loc, corner), add(get_popup_toplevel_coords(&PopupKind::Xdg(popup.clone())), geo.loc));
             }
         }
         popup.with_pending_state(|state| {
             state.geometry = state.positioner.get_unconstrained_geometry(target);
         });
     }
+}
+
+/// The output for the popups of a layer surface whose top is `y` below the
+/// output's: less what is reserved along the output's top, where the surface
+/// lies wholly below that.
+fn below_the_bar(output: Rectangle<i32, Logical>, usable: Rectangle<i32, Logical>, y: i32) -> Rectangle<i32, Logical> {
+    let reserved = usable.loc.y.saturating_sub(output.loc.y);
+    if usable.is_empty() || reserved <= 0 || y < reserved {
+        return output;
+    }
+    let mut room = output;
+    room.loc.y += reserved;
+    room.size.h -= reserved;
+    room
 }
 
 /// The most parents a surface has, its window's own counted: a program's
@@ -3444,6 +3467,10 @@ impl Comp {
         } else {
             self.refresh_pointer_focus();
         }
+        // (Not before its first picture is here: it may make none once it knows.)
+        if self.is_behind() {
+            self.tell_seen(std::iter::once(window));
+        }
         self.window_enters(window);
         self.schedule_redraw();
     }
@@ -4809,5 +4836,18 @@ mod tests {
         press(&mut fates, code, KeyFate::System(SystemKey::BrightnessDown));
         assert_eq!(release_decision(&mut fates, Some(code), code), (true, true));
         assert!(fates.is_empty());
+    }
+
+    #[test]
+    fn the_docks_popups_are_kept_below_the_bar_and_the_bars_own_are_not() {
+        let rect = |x, y, w, h| Rectangle::<i32, Logical>::new((x, y).into(), (w, h).into());
+        // A second output, its bar 28 high and its dock 88.
+        let (output, usable) = (rect(1200, 0, 600, 400), rect(1200, 28, 600, 284));
+        assert_eq!(below_the_bar(output, usable, 284), rect(1200, 28, 600, 372));
+        assert_eq!(below_the_bar(output, usable, 28), rect(1200, 28, 600, 372));
+        assert_eq!(below_the_bar(output, usable, 0), output);
+        // No bar, and pieces that reserve all of it.
+        assert_eq!(below_the_bar(output, rect(1200, 0, 600, 312), 284), output);
+        assert_eq!(below_the_bar(output, rect(1200, 400, 600, 0), 400), output);
     }
 }

@@ -719,6 +719,55 @@ const screenFile: WritableSource<ScreenSettings, ScreenWrite> = {
  *  and on a Mac. */
 export const screenLock = { settings: screenFile } as const;
 
+/** The desktop's wallpaper: the desktop's own copy of the picture chosen, by its path, to show it.
+ *  Undefined is the desktop's gradient. */
+export interface WallpaperSettings {
+  readonly picture: string | undefined;
+}
+
+/** The picture to take, by its path from the root: text, or the path's bytes where they are not
+ *  UTF-8. The desktop keeps a copy, so the file can be moved or removed afterwards. Undefined is
+ *  the gradient. */
+export interface WallpaperWrite {
+  readonly picture: string | Uint8Array | undefined;
+}
+
+/** Why a picture is not taken: the `detail` of a refused write. The wallpaper there was stays. */
+export type WallpaperRefusal =
+  /** Nothing is at that path. */
+  | "notFound"
+  /** A folder, or something else that is no file. */
+  | "notAFile"
+  /** It may not be read, or could not be to its end. */
+  | "notReadable"
+  /** The disk has no room for the copy. */
+  | "noSpace"
+  /** The file, or the picture in it, is over the limits of the desktop's decoder. */
+  | "tooLarge"
+  /** Not a kind of picture that is taken. */
+  | "unsupported"
+  | "damaged"
+  /** It took too long to decode. */
+  | "outOfTime";
+
+function readWallpaper(json: unknown): WallpaperSettings {
+  const o = (typeof json === "object" && json !== null ? json : {}) as Record<string, unknown>;
+  return { picture: typeof o.picture === "string" ? o.picture : undefined };
+}
+
+const wallpaperSettings: WritableSource<WallpaperSettings, WallpaperWrite> = {
+  family: "wallpaper",
+  name: "wallpaper.settings",
+  read: readWallpaper,
+  write: ({ picture }) => ({ picture: picture instanceof Uint8Array ? [...picture] : picture ?? null }),
+  isAbsentWithoutHelper: true,
+};
+
+/** The wallpaper family: the picture behind everything. `noService` where there is no helper: in a
+ *  sandbox, and on a Mac. A write is `done` once the copy is made and is the choice, which takes as
+ *  long as the file takes to be read; a later one ends it, `superseded`. */
+export const wallpaper = { settings: wallpaperSettings } as const;
+
 /** Whether the desktop looks for a sign-in page after joining a network. */
 export interface NetworkSettings {
   readonly isSignInCheckOn: boolean;

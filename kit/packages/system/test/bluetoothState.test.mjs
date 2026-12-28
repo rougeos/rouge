@@ -25,7 +25,7 @@ test("every state and every answer of the examples is read", () => {
   assert.deepEqual(powers, {
     "watch-no-adapter": "noAdapter", "watch-off": "off", "watch-off-by-switch": "offBySwitch", "watch-on-none-paired": "on",
     "watch-on": "on", "watch-off-takes-both-keyboards": "on", "watch-on-for-keyboard": "onForKeyboard",
-    "watch-connecting-and-failed": "on", "watch-may-not-forget": "on",
+    "watch-connecting-and-failed": "on", "watch-may-not-forget": "on", "watch-administrator": "on",
   });
   const on = readDetails(EXAMPLES["watch-on"].answer.parameters);
   assert.equal(on.offLeavesNoKeyboard, true);
