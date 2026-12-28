@@ -142,7 +142,9 @@ An app is offered text input **only if the person has added a method of fcitx5's
 
 **Accents in GTK 4.** Once GTK 4 is offered text input, it leaves accents and the Compose key to the desktop [M]. So for a person who has added a method, the compositor makes them in those apps, and uses text input there all the time. In [an earlier trial](text-insert.md#10-what-must-be-built-and-what-was-tried) letters sent as keys and accents as text came out in another order when typed all at once. With fcitx5 in the compositor's place, 48 of 48 tries were right, and without it none of 24 [M]. So the compositor sends the letters as text there too. For everyone else GTK 4 keeps doing it itself.
 
-- **A password in a GTK 4 app** goes the same way, letters and accents. GTK 4 makes no accents there either [S], so a password with one could not be typed. No method is ever asked about it.
+**In our compositor too** [M]. Accents among letters came out right in every app of the table that is offered text input, 40 ms and 5 ms apart, with a method on, with one added and off, and with none added. Offered text input without this, GTK 4 lost all 24.
+
+- **A password in a GTK 4 app** goes the same way, letters and accents. GTK 4 makes no accents there either [M], so a password with one could not be typed. No method is ever asked about it.
 - **In every app while a method is on,** the compositor makes them too: a letter that is sent as text never meets the dead key before it.
 - A dead key that waits for its letter is not shown. Some apps show it themselves today.
 - The sequences are the system's, as at the lock. The person's own file of them (`~/.XCompose`) does not count here, though it does in most apps today.
@@ -192,6 +194,8 @@ That was with the Wayland way under another desktop. **In our compositor,** with
 
 - What went wrong each time is the Return. In Qt 6 and GTK 3 the text sent *after* it is written before it. In Firefox it is lost, because the next word has begun by the time it is looked at.
 - It is in the app: both were sent in order. So it can happen when an app stands still for a moment and a person types Return and the next letter meanwhile.
+- **In Firefox it has also happened at a person's pace:** in one of 56 tries 40 ms apart, over four runs, a Return was lost. It is the only miss at that speed in any app.
+- **A shortcut in the middle of a word** is a key among texts as Return is. Its order held in GTK 3, Qt 6 and Firefox 40 ms and 5 ms apart. All at once it was wrong in 8 of 8 in Qt 6 and 5 of 8 in Firefox.
 - The compositor could hold the next text back until the app has dealt with the Return, but an app does not say when it has. I leave it, and it is a thing to watch for in piece 3.
 
 ## 7. The list of words
@@ -406,6 +410,12 @@ Hosted arm64 machines, Fedora 44's packages, unpacked and not installed. Throwaw
 | [52239745812](https://github.com/rougeos/rouge/actions/runs/52239745812) | Text put in by our compositor: GTK 3, GTK 4, Qt 6, ours | 45 of 48 points: the Returns of section 6 in GTK 3 and Qt 6, and our password field |
 | [52239753527](https://github.com/rougeos/rouge/actions/runs/52239753527) | The same: Electron | 12 of 12. Firefox and Chromium **broke** for the script's own reasons |
 | [52241977377](https://github.com/rougeos/rouge/actions/runs/52241977377) | The same: Firefox, Chromium, and ours again | 38 of 39; the one is Firefox's Return |
+| [52247789763](https://github.com/rougeos/rouge/actions/runs/52247789763) | No method added: GTK 3, Qt 6, Firefox, SDL 2 | 47 of 55. SDL is offered nothing; the eight only all at once |
+| [52247799222](https://github.com/rougeos/rouge/actions/runs/52247799222) | The same: Chromium, Electron, ours, GTK 4 | All of 55. GTK 4 is offered nothing |
+| [52248420234](https://github.com/rougeos/rouge/actions/runs/52248420234) | Accents made by our compositor: GTK 3, GTK 4, Qt 6, SDL 2 | 82 of 91; the nine only all at once |
+| [52248429415](https://github.com/rougeos/rouge/actions/runs/52248429415) | The same: Firefox, Chromium, Electron, ours | 116 of 120; the four are Firefox's, one of them a Return 40 ms apart |
+| [52248439459](https://github.com/rougeos/rouge/actions/runs/52248439459) | GTK 4 offered text input, and nobody making accents | All 24 lost, in a password field too |
+| [52249691616](https://github.com/rougeos/rouge/actions/runs/52249691616) | A shortcut in the middle of a word: GTK 3, Qt 6, Firefox | 87 of 96; the nine only all at once |
 
 **Not tried:** its limits; fcitx5 with our compositor; any of this on a real computer; x86_64; the private line from the compositor's own language; how long the desktop's program takes to draw a new list; Cangjie and other table methods; a build of fcitx5 without Wayland and X11; the figures on a slow or full computer.
 
