@@ -23,7 +23,8 @@ Each of these is a fault that was put back and seen here:
 19. a reason that stays when its sign has gone;
 20. another piece of the shell started here;
 21. a socket that any program can come to;
-22. an Escape on an empty field that leaves the choice where it is.
+22. an Escape on an empty field that leaves the choice where it is;
+23. the setup of a new computer taken for this screen (T2432).
 
 What this cannot try, and an image's test has to: that the service takes the compositor of the
 sign-in screen for what it is, and that the session it starts comes to the front."""
@@ -34,7 +35,7 @@ import re
 import socket
 import time
 
-SECONDS = (35, 0)
+SECONDS = (37, 0)
 LEFT, RIGHT = 105, 106
 LIMIT_S = 1.5  # for the 45 s of check.rs
 
@@ -357,6 +358,43 @@ def step(hc, renderer, target, work):
         if a:
             a.stop()
     program(hc, renderer, target, rt, say, right, everyone)
+    setup(hc, renderer, target, rt)
+
+
+def setup(hc, renderer, target, rt):
+    """The setup of a new computer (os/services/setup): a session of the same class, nobody's, that
+    starts open and has one program, by `--shell`."""
+    say = lambda ok, what: hc.check(bool(ok), f"{renderer}: the setup of a new computer: {what} (T2432)")
+    name, path, sock = "wayland-setup", os.path.join(rt, "setup-draws"), os.path.join(rt, "accounts-3")
+    probe = os.path.abspath(os.path.join(target, "examples", "probe-client"))
+    a, p = hc.Accounts(sock, "vexqjypzwkbm"), None
+    listener = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+    listener.bind(path)
+    listener.listen(4)
+    env = {"XDG_SESSION_CLASS": "greeter", "ROUGE_COMPOSITOR_TEST_CHECK": sock}
+    comp, ctl, _, log = hc.lock_start(renderer, target, rt, name, None, env, ("--no-shell-folders", "--shell", f"{probe} --connect {path}"), how="open")
+    try:
+        try:
+            p = hc.ShellProbe(listener, 10)
+        except TimeoutError:
+            pass
+        say(p, "its program is started")
+        # (Not in the middle, where the pointer is.)
+        shown = lambda: hc.pixel(hc.png_rgba(hc.ask(ctl, {"cmd": "picture"})["png"])[2], hc.SIZE[0] // 4, hc.SIZE[1] // 4)
+        up = p and p("layer setup top %d %d 3355aa anchor=tblr" % hc.SIZE)
+        say(p and hc.wait_for(lambda: shown() == (0x33, 0x55, 0xAA), 3, 0.05), f"and is on the screen: {up}, {shown()}")
+        say(os.path.exists(os.path.join(rt, name)), "a program that it starts has a socket to come to")
+        order = hc.ask(ctl, {"cmd": "lock"})
+        time.sleep(0.2)
+        say(hc.lock_state(ctl)["stage"] == "open" and not a.came, f"nobody is asked who can sign in, and it is not locked, as nothing could open it: {order}, {a.came}")
+    finally:
+        if p:
+            p.close()
+        if comp.poll() is None:
+            hc.stop(comp, log)
+        log.close()
+        listener.close()
+        a.stop()
 
 
 def program(hc, renderer, target, rt, say, right, everyone):
