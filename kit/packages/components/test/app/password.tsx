@@ -95,6 +95,7 @@ const App: FC = () => {
         <Button testID="do-reveal" onPress={() => setIsRevealed(before => !before)}>Reveal</Button>
         <Button testID="do-focus" onPress={() => first.focus()}>Focus</Button>
         <Button testID="do-forget" onPress={() => setHeard([])}>Forget</Button>
+        <Button testID="do-fill-hangul" onPress={() => setPlain("비밀번호열쇠")}>Hangul</Button>
         <Button testID="do-fill-1023" onPress={() => setPlain("k".repeat(1023))}>1,023</Button>
         <Button testID="do-fill-1025" onPress={() => setPlain("k".repeat(1025))}>1,025</Button>
       </Row>

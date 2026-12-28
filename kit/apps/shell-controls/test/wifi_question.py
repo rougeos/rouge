@@ -1,0 +1,125 @@
+#!/usr/bin/env python3
+"""The question for a network's password at the bar's item and the column's tile (T1897), in the desktop's
+own shell surfaces under our compositor: with "Show Password" on, the keyboard taken by a window closes it,
+and after a lock it is closed or back at dots; opened again it starts as dots. The Wi-Fi is made up
+(apps/shell/test/app/wifiQuestion.tsx). The compositor's binary as for the column's check. Linux:
+
+    python3 apps/shell-controls/test/wifi_question.py
+
+Each check prints PASS or FAIL with what it saw; the exit status is the number of failures."""
+import os, sys, time
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, HERE)
+import column  # noqa: E402 (it sets the paths to the rest)
+from column import BAR_HEIGHT, SCREEN_WIDTH, WIDTH, Column, ask, ask_ok, check, failures, find_words, wait_for  # noqa: E402
+
+column.BUNDLE = os.path.join(column.KIT, "apps", "shell", "dist", "wifiQuestion.mjs")
+# The key's code for a letter.
+LETTER = 30
+
+
+def run(place):
+    """`place`: "bar" or "column"."""
+    c = Column(services=False)
+    anchor = "menu-bar-wifi" if place == "bar" else "control-center-wifi"
+    at = f"wifi-question.{place}"
+    # The bar's surface is at the screen's corner; the column's at its end, under the bar.
+    dx, dy = (0, 0) if place == "bar" else (SCREEN_WIDTH - WIDTH, BAR_HEIGHT)
+
+    def click(node):
+        x, y, w, h = node["bounds"]
+        ask_ok(c.d.ctl, {"cmd": "test_click", "x": round(dx + x + w / 2), "y": round(dy + y + h / 2)})
+
+    def switch():
+        def walk(node):
+            if node.get("role") == "switch" and node.get("label") == "Show Password":
+                return node
+            return next((found for child in node.get("children") or [] if (found := walk(child))), None)
+        question = c.d.node(f"{anchor}-password")
+        return walk(question) if question else None
+
+    def is_on():
+        return "checked" in ((switch() or {}).get("states") or [])
+
+    def shown():
+        """The question, asked for from the menu, with the switch turned on."""
+        opener = "menu-bar-wifi-item" if place == "bar" else "control-center-wifi-detail"
+        if not wait_for(lambda: c.d.node(opener), 5):
+            return "no opener"
+        time.sleep(0.5)
+        click(c.d.node(opener))
+        row = wait_for(lambda: find_words(c.d.tree(), "Studio"), 5)
+        if not row:
+            return "no menu"
+        time.sleep(0.5)
+        click(row)
+        if not wait_for(switch, 5):
+            return "no question"
+        time.sleep(0.5)
+        # The keyboard is the question's: a letter typed is in its field.
+        c.d.key(LETTER)
+        if not wait_for(lambda: "filled" in ((c.d.node(f"{anchor}-password-field") or {}).get("states") or []), 3):
+            return "the letter did not arrive"
+        if is_on():
+            return "on before it was pressed"
+        click(switch())
+        return "shown" if wait_for(is_on, 3) else "the press did not turn it on"
+
+    def gone_or_dots():
+        time.sleep(1)
+        return not is_on()
+
+    try:
+        ready = bool(wait_for(lambda: c.d.node("menu-bar-clock"), 30)) and c.maximized()
+        window = c.windows()[0]["id"] if ready else None
+        if ready and place == "column":
+            c.press_clock()
+            ready = c.is_in()
+        opened = shown() if ready else "no desktop"
+        check(f"{at}.control-shown", opened == "shown", opened)
+        if opened != "shown":
+            return
+        ask_ok(c.d.ctl, {"cmd": "test_focus", "id": window})
+        closed = bool(wait_for(lambda: c.d.node(f"{anchor}-password") is None, 3))
+        check(f"{at}.the-keyboard-taken-closes-it", closed and c.d.focused() == [window],
+              {"closed": closed, "on": is_on(), "focused": c.d.focused(), "window": window})
+
+        if place == "column" and c.d.node("control-center") is None:
+            c.press_clock()
+            c.is_in()
+        opened = shown()
+        check(f"{at}.again-starts-as-dots", opened == "shown", opened)
+        if opened != "shown":
+            return
+        ask_ok(c.d.ctl, {"cmd": "lock"})
+        lock = lambda: ask(c.d.ctl, {"cmd": "lock_state"})["lock"]
+        locked = wait_for(lambda: lock()["stage"] != "open", 5)
+        dots = gone_or_dots()
+        check(f"{at}.the-lock-leaves-no-letters", bool(locked) and dots, {"stage": lock()["stage"], "question": c.d.node(f"{anchor}-password") is not None, "on": is_on()})
+        ask_ok(c.d.ctl, {"cmd": "unlock"})
+        opened_again = wait_for(lambda: lock()["stage"] == "open", 5)
+        check(f"{at}.none-after-the-lock", bool(opened_again) and gone_or_dots(), {"stage": lock()["stage"], "on": is_on()})
+    finally:
+        if failures:
+            print(c.d.text()[-3000:], flush=True)
+        c.stop(f"wifi-question-{place}")
+
+
+def main():
+    if not os.access(column.COMPOSITOR, os.X_OK):
+        if os.path.exists(os.path.join(column.KIT, "target", "compositor", "required")):
+            check("wifi-question.compositor", False, "no compositor, and this run must have one (arm64 in the workflow)")
+        else:
+            print("UNJUDGED wifi-question: SKIPPED, no compositor (KIT_COMPOSITOR)", flush=True)
+        return len(failures)
+    for place in ("bar", "column"):
+        try:
+            run(place)
+        except Exception as e:  # noqa: BLE001: a step that got stuck is a failure of its own
+            check(f"wifi-question.{place}.ran-to-its-end", False, repr(e))
+    return len(failures)
+
+
+if __name__ == "__main__":
+    sys.exit(main())

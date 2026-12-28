@@ -224,6 +224,8 @@ impl Tree {
             props.multiline = false;
         } else if props.revealed {
             props.revealed = false;
+            // Out of `raw` too, or it would come true when the element is given a password later.
+            raw.remove("revealed");
             self.warnings.push("only a field that asks for a password can show its letters (`revealed`)".into());
         }
         self.window_relative |= props.uses_window();
@@ -457,6 +459,9 @@ impl Tree {
                     raw.insert("password".into(), serde_json::json!({"key": first.key, "repeats": first.repeats}));
                     props.rare_mut().password = Some(first);
                     (props.secure, props.multiline) = (true, false);
+                    // What came with the other password is not for this one's letters: dots.
+                    raw.remove("revealed");
+                    props.revealed = false;
                     self.warnings.push(format!("input {id}: it keeps the password it was given first; another password, or an ordinary field, is another element, with a `key` of its own"));
                 }
                 if let Some(list) = &classes {

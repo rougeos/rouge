@@ -201,6 +201,29 @@ fn only_a_password_field_is_revealed() {
     assert_eq!(t.take_effects(), vec![Effect::InputConfigured(1)]);
 }
 
+// A `revealed` that was refused is gone: it does not come true by a later patch, and a refused change
+// of password leaves dots.
+#[test]
+fn a_refused_revealed_does_not_come_back() {
+    let mut t = Tree::default();
+    apply(&mut t, r#"[["c",1,"input",{"revealed":true}]]"#);
+    t.apply(Op::Patch { id: 1, changes: props(json!({"password": {"key": 7}})), classes: None }).unwrap();
+    assert!(t.inputs[&1].secure && !t.inputs[&1].revealed && !t.nodes[&1].props.revealed);
+
+    // Another password, refused, with letters asked for: the first one's field is dots.
+    t.apply(Op::Patch { id: 1, changes: props(json!({"revealed": true, "password": {"key": 8}})), classes: None }).unwrap();
+    assert_eq!(t.inputs[&1].password.map(|p| p.key), Some(7));
+    assert!(!t.inputs[&1].revealed && !t.nodes[&1].props.revealed);
+    t.apply(Op::Patch { id: 1, changes: props(json!({"placeholder": "Password"})), classes: None }).unwrap();
+    assert!(!t.inputs[&1].revealed);
+
+    // Shown, then patched to no password: refused, and dots.
+    t.apply(Op::Patch { id: 1, changes: props(json!({"revealed": true})), classes: None }).unwrap();
+    assert!(t.inputs[&1].revealed);
+    t.apply(Op::Patch { id: 1, changes: props(json!({"password": null})), classes: None }).unwrap();
+    assert!(t.inputs[&1].password.is_some() && t.inputs[&1].secure && !t.inputs[&1].revealed);
+}
+
 // A password field (`password`, D248): secure and of one line whatever else it says, its text never in
 // the tree, and what the interface knows of it told once.
 #[test]
