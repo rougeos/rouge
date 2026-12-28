@@ -222,7 +222,8 @@ fn encodes_events_as_the_interface_reads_them() {
     assert_eq!(v(Event::Hover { id: 2, on: false }), json!({"t": "hover", "id": 2, "on": false}));
     assert_eq!(v(Event::Scroll { id: 2, x: 0.0, y: 12.5 }), json!({"t": "scroll", "id": 2, "x": 0.0, "y": 12.5}));
     assert_eq!(v(Event::Size { id: 2, w: 300.0, h: 200.5 }), json!({"t": "size", "id": 2, "w": 300.0, "h": 200.5}));
-    assert_eq!(v(Event::Range { id: 2, first: 3, last: 40 }), json!({"t": "range", "id": 2, "first": 3, "last": 40}));
+    assert_eq!(v(Event::Range { id: 2, first: 3, last: 40, columns: None }), json!({"t": "range", "id": 2, "first": 3, "last": 40}));
+    assert_eq!(v(Event::Range { id: 2, first: 5, last: 40, columns: Some(5) }), json!({"t": "range", "id": 2, "first": 5, "last": 40, "columns": 5}));
     assert_eq!(v(Event::Rows { id: 2, first: 3, last: 40, req: 7 }), json!({"t": "rows", "id": 2, "first": 3, "last": 40, "req": 7}));
     assert_eq!(v(Event::FocusedFirst { ask: 3, found: true }), json!({"t": "focusedfirst", "ask": 3, "found": true}));
     assert_eq!(v(Event::FocusPlace { ask: 4, rect: None, visible: None }), json!({"t": "focusplace", "ask": 4}));

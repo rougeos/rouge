@@ -1,7 +1,6 @@
 # What the desktop, Settings and the setup of a new computer speak to about
 # networks (os/services/network/README.md). The skeleton's unit
-# (os/docs/service.md), without a state folder: what is saved is
-# NetworkManager's to keep.
+# (os/docs/service.md).
 [Unit]
 Description=The computer's networks
 Requires=rouge-network.socket
@@ -9,6 +8,11 @@ After=rouge-network.socket
 # NetworkManager starts it (os/files/network-rights), so that its file is
 # there before anybody calls. No order between the two: it waits for
 # NetworkManager by itself, and says so when that is not there.
+# Its folder is in the machine area. Where that does not open, systemd makes the
+# same folder in memory: networks work all the same, and what is kept is
+# forgotten at the next start, as NetworkManager's own is.
+Wants=rouge-machine-area.service
+After=rouge-machine-area.service
 # Without this line, five quick failures leave the service and its socket
 # down until the next start of the machine.
 StartLimitIntervalSec=0
@@ -22,11 +26,15 @@ ExecStopPost=/usr/bin/rm -f /run/rouge/network/state.json
 User=rouge-network
 Group=rouge-network
 UMask=0077
+# Who has Wi-Fi off, and who saved which network (D462, D465).
+StateDirectory=rouge/area/services/rouge-network
+StateDirectoryMode=0700
 # No capability at all.
 CapabilityBoundingSet=
 AmbientCapabilities=
 NoNewPrivileges=yes
-# The file system: read-only; no users' folders; a /tmp of its own; no
+# The file system: read-only but for that folder; no users' folders (it learns
+# from /sys which file system a person's folder is); a /tmp of its own; no
 # devices.
 ProtectSystem=strict
 # The run folder is read-only but for the one that holds its file. That one
@@ -69,10 +77,10 @@ SystemCallErrorNumber=EPERM
 # No password in a core file.
 LimitCORE=0
 # Its numbers: 42 threads, made at the start (the main one, the accepting
-# one, and PER_UID + TOTAL = 8 + 32 that serve), and a few to spare, so that
-# one of a library's would not end it. It starts no program.
+# one, and PER_UID + TOTAL = 8 + 32 that serve), 16 more for the questions
+# whether somebody is an administrator, and two to spare. It starts no program.
 MemoryMax=64M
 MemorySwapMax=0
-TasksMax=48
+TasksMax=60
 Restart=on-failure
 RestartSec=1

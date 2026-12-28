@@ -1,13 +1,15 @@
 ---
 id: T2417
 title: Files — Keep a folder in the dock from its context menu
-status: queued
+status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-28
-updated: 2026-12-28T16:34Z
-blocked: Waiting for Kit to support reading and changing a folder’s place in the dock under T774 and T780. The first dock folder alone does not provide this call.
+updated: 2026-12-28T19:00Z
+blocked: Waiting for the owner’s choice in iteration 1 between a check mark and changing the menu wording. The real Dock action also needs the Kit service.
+waiting: the owner
 parent: T774
+preview: canvas kit/t2417-keep-dock: Apps/Files/Keep a folder in the dock
 ---
 
 ## Goal
@@ -17,6 +19,12 @@ Let someone keep a folder in the dock while browsing in Files (D270, T774, T780)
 Try a checked “Keep in Dock” item for a single local folder in Home. Files would ask Kit to add or remove that folder and read the current state from the dock. Keep unavailable actions out of the menu.
 
 Keep this independent of the choices for Downloads in the dock and of the Favorites menu review in T1690. Leave network shares and removable disks for later.
+
+## Thread
+
+- 2026-12-28T18:57Z agent, iteration 1: Should the folder menu say “Keep in Dock” with a check mark, or switch between “Add to Dock” and “Remove from Dock”?
+  - The preview shows the check mark. Right-click Downloads in the sidebar, then click “Keep in Dock” to uncheck it. Right-click Downloads in the list to see the same change.
+  - Only the sample changes. Downloads stays in the sidebar and your real dock stays as it is.
 
 ## Done when
 
@@ -30,3 +38,17 @@ Keep this independent of the choices for Downloads in the dock and of the Favori
 - 2026-12-28T15:26Z Agreed with Kit on the first trial. Files supplies the real Home-relative path, including byte names. The dock recognizes standard locations and provides the check mark through a live list. With no list, hide the command.
   - A pinned location that stops being a folder disappears until a folder returns there. Asked Kit about two standard locations sharing a path and a full dock. The call and both reviews still need to happen.
 - 2026-12-28T16:34Z Kit is handing the folder command to the dock window work. Its proposed limit is 32 folders. Two standard places at the same path should occupy one spot, as should a location later designated as Downloads. Waiting for Kit’s tested change notifications and folder identifiers.
+- 2026-12-28T18:51Z unblocked: Kit confirmed the interface for a preview in #16874. The dock service and its reviews are still in progress. Use temporary data and leave the live dock alone.
+- 2026-12-28T18:51Z started
+- 2026-12-28T18:51Z At 6fbde1563 the dock supplies a live list. Kit identifies a folder by its actual path under Home, including byte names, and handles standard locations that share a path. A missing list hides the menu item. A check mark comes only from the list.
+  - Keep this preview separate from the Favorites wording in T1690. Kit will restore Remove from Dock with the live Files action in the same build.
+- 2026-12-28T18:52Z Kit gives both menus the row keys under the pointer. The preview will use those keys again on action, sharing a temporary list that starts with Downloads and comparing paths with Kit’s isInDock.
+- 2026-12-28T18:52Z Kit confirmed the preview can use the interface at 6fbde1563. The live service is under review. Kit will include fd7bfd756 to restore Remove from Dock only when Files can put folders back.
+- 2026-12-28T18:54Z Added Apps/Files/Keep a folder in the dock on kit/t2417-keep-dock. Documents starts selected and Downloads starts checked in the temporary list.
+  - Only this entry supplies a Dock list. Menu actions leave the sample folder tree and Favorites alone.
+  - Reviewed the changes and found no whitespace issues. Handed off the preview for the coordinator to render and try.
+- 2026-12-28T18:57Z preview: canvas kit/t2417-keep-dock: Apps/Files/Keep a folder in the dock
+- 2026-12-28T18:57Z Posted iteration 1 at 5f0a4e144 with a temporary list. Types passed. I inspected offscreen views in light and dark. With Documents selected, both Downloads menus show a check mark. The Desktop row has none.
+  - The views used preset menu targets. Changing the check mark in a live session and the installed desktop checks are still ahead.
+- 2026-12-28T18:57Z blocked: Waiting for the owner’s choice in iteration 1 between a check mark and changing the menu wording. The real Dock action also needs the Kit service.
+- 2026-12-28T19:00Z Both outside readings received, judged. The author has the list; the next head goes to both once more.

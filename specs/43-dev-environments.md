@@ -1,0 +1,175 @@
+# Dev environments: apps, terminals and links
+
+The design for environments that belong to a person, not to the computer, and for the apps that a person links to them (task T826, 2026-12-28).
+
+**Decided:** what follows from [D409](../decisions/D409-apps-and-dev-environments.md), D420, [D432](../decisions/D432-a-person-links-an-app-and-a-server-in-each-environment.md) and [D457](../decisions/D457-a-linked-app-opens-in-its-environment.md); the last section says what the owner answered. The rest is the design that the pieces are built from, and changes with what they find.
+
+**Built:** nothing is on an image yet. The helper with its first call is at work (T2355), dev mode's switch is agreed (T2352), and environments, the terminal and links are tasks of their own (T2353, T2354, T2356).
+
+"Tried" means in a virtual machine (aarch64, with the apps micro and CPU-X from Flathub) or in the earlier trial of T475. "Measured" means in the same machine.
+
+## In short
+
+Dev mode is one account's, for administrators. With it on, the account has environments: a name, folders, a container and a container engine that see only those folders. Our Terminal shows all of them, with sessions that outlive its windows. An app such as an editor is linked only when the person says so; what it then asks to run "on the host" runs in the environment's container. Nothing it asks for ever runs on the real host.
+
+## 1. Dev mode
+
+| | |
+| --- | --- |
+| Who | One account at a time. Only an administrator, for their own account, with their password |
+| Kept | The field `dev_mode` of the account's record, set by the account service's `SetDevMode` (T2352). No program of the person can set it |
+| On | Environments in Settings; Terminal; the offers of section 3. A first environment (folder Projects) is made. Nothing runs until used |
+| Off | Environments and their sessions stop (asking first), grants are removed, "in work" entries go. Records, folders and images stay |
+| An account no longer an administrator's | As off |
+
+With dev mode off, apps are refused exactly as today. It never loosens D413.
+
+**Who says whether it is on:** the account's file, `/run/rouge/accounts-list/<uid>.json`, and nothing of ours besides (T2352). Settings, the desktop and the helper each read it; the environments' interface has no call for it. Three states: on, off, not known (no file, for a moment while the account service starts again). The helper reads it again before it begins anything, begins only at "on", ends only at "off", and at "not known" does neither.
+
+## 2. The parts
+
+| Part | What it is |
+| --- | --- |
+| Environment | `~/config/environments/<id>/`: record (id, name, folders) and the engine's store. The id is random and never changes |
+| Its engine | Podman in a view holding only the environment's folders. Starts at first use, ends when no container runs (T475) |
+| Its container | One main container, where commands and sessions run. Which image is open |
+| A link | In the app's record, `~/apps/<app id>/`, by environment id, so a rename keeps it and removing the app removes it |
+| `rouge-environments` | One helper per signed-in person, with no right the person lacks. Starts engines, holds links, answers host commands, serves the terminal, passes the engine's socket |
+
+**The helper replaces Flatpak's session helper.** Host commands are a D-Bus call to `org.freedesktop.Flatpak`. Flatpak's helper owns that name, runs such commands on the real host, and also answers `RequestSession`, which `flatpak run` needs. Ours takes the name, writes `RequestSession` itself (about 150 lines) and has no code that runs an app's program on the host. No patch. The image drops Flatpak's unit and activation file, and every build tests who owns the name.
+
+**Rules it keeps.**
+
+- The caller is identified by the kernel: the app's bus proxy, its process handle (pidfd) and the `.flatpak-info` that the app cannot write. Sub-sandboxes, unsandboxed programs and sandboxed `RequestSession` are refused (tried, without pidfd).
+- The app's variables and arguments are data for the command. None reaches Podman on the host (tried).
+- Podman for an environment runs inside that engine's limited view, or through its socket.
+- Anything a container can write is opened without following links.
+- An external drive reaches an environment only as a mount that goes away with it, or not at all. A bind mount held by an engine keeps the drive from resting and from being taken out (the external drives' trial).
+
+**Host commands, as tried:** same folder path on both sides (any other working directory becomes the first folder), input, exit codes, extra descriptors, signals, Ctrl-C and terminal size work. A command killed by a signal reads as exit code 128+n. A stopped, removed or unlinked environment gives an error, never the host.
+
+**The network (one per person, T2143).** An app and a rootless container share `localhost` only if both are in the person's network. So nothing of ours forwards ports, and the old piece for it falls away: no forwarder, no list of ports in Settings, no rule of its own for a second account (two people's port 3000 do not meet). A port the environment's container listens on is reached as `localhost:<port>` when the port is published to the person's network, or when the main container uses that network as its own (proposed; not tried). Containers that a project starts itself (compose) publish ports as on any computer. The home network no longer reaches such a port; showing a site to a phone waits for T2334's switch.
+
+**What the helper does to start an engine there:**
+
+- It starts it through the same launcher as an app: wait for `rouge-person-net.service`, enter the person's network the way T2143 puts Podman's own services there (an engine joins the outer of its two layers, with Podman's mapping, and not the inner one that apps end in: to be checked against what T2143 lands), then build the engine's view of folders and start `podman system service`.
+- No holder, no engine: the start fails with a reason. Never the computer's network.
+- A holder that died: the helper stops the person's engines and starts them in the new network. Their containers and sessions end. Settings says why, and so does the last line each terminal shows: a person outside Settings must not see a terminal end for no reason. The helper keeps the cause and the sessions that ended until sign-out, so Settings and Terminal can read them after reconnecting.
+- Containers are started only by that engine, so none lands outside. `rouge-environments` itself stays where it is: its socket and D-Bus need no network.
+- An environment reaches an app that listens on `127.0.0.1` through `--map-host-loopback` in the image's `containers.conf` (T2143's line); not needed for a container in the person's own network.
+
+T2143's trial showed the shared `localhost` with containers from a Podman started inside; not with our limited view around it.
+
+## 3. Linking: only the person
+
+**Offered after an install** to an account with dev mode, when the app is filed under Development or asks to run host commands. The App Store tells the helper; the desktop shows the dialog.
+
+**Offered at the first host command** of an app with no link:
+
+1. **How the call reaches us.** Today the app's bus filter refuses the name before anyone hears it. With dev mode on, the account service writes a root-owned grant for that account, `talk org.freedesktop.Flatpak`, which applies to every app of the account **whose package asks for that name**. No other app, no other account. This needs our Flatpak ceiling patch to read grants per account (today they are per app for the whole machine, which links need changed anyway).
+2. **Refused at once, not held.** The call gets "Access denied: this app is not linked to a dev environment", which `flatpak-spawn` prints. A D-Bus call gives up after 25 s by default, too short to read a dialog and choose; editors also fire several such calls at start. The person runs the command again after linking. It works then without a restart, unless the app was already open when dev mode was turned on. The dialog keeps two things apart: the command can be run again now; the folders and the engine need the app to be opened again.
+3. **No nagging.** One open request for an app, one dialog at a time. "Don't Link" (`Answer` with no environment) is remembered until the person links the app in Settings or removes it. Closing the dialog is not that (`Dismiss`): it holds until sign-out. A request also ends by itself: app removed, link made in Settings, dev mode off, sign-out.
+4. **What the desktop is told:** the app id and installation, the copy's id, the reason and the environments. Never the command, its folder or other text the app sent. The dialog's last state says that the command has to be run again.
+5. **The dialog comes by itself,** so it never takes the keyboard, nothing in it can be pressed in its first moments, and it is never behind the lock. Environment names are the person's text, long or right to left; the desktop cuts them.
+
+**The copy's id is the compositor's too: yes.** `flatpak run` gives the same instance id to the sandbox's security context (`common/flatpak-run-wayland.c`, `set_instance_id`, line 238) and to `.flatpak-info`, and our compositor keeps it (`desktop/compositor/src/sandbox.rs`). It holds for apps on Wayland.
+
+**Locks.** A linked app has two: the grant and the helper's own check. An app that asks for the name and has no link has one in a dev account: the helper's check. So the name must be ours or nobody's. The patch can also narrow the grant to the host-command interface alone.
+
+**The change to the permissions, for the owner (D190):** "When dev mode is on for your account, any app whose package asks to run commands on the computer may send that request to Rouge's environment service, which runs nothing until you have linked the app, and never outside an environment."
+
+**What the dialog says:** "Editor can read and change everything in work, including what you type in its terminals." With "Link" and "Don't Link", and the environment to choose if there are several.
+
+**What a link gives.** For that account and app: host commands (if the package asks), a `filesystem` grant for each folder, and the engine's socket. The last two apply at the app's next start. The helper listens in the folder Flatpak already shares with that app, `$XDG_RUNTIME_DIR/app/<app id>/rouge-environments/<environment id>.sock`: one socket an environment, removed with the link. If the app is open when a link is made or removed, Settings says so and offers to start it again: a new link's folders and socket count from that start, and a removed link's folders stay open to the app until then, while its socket and its commands stop at once. What stays, and is said on unlink: the linked folders, files already open in them included, until the app closes. Nothing is closed, started again or run again by itself, so no work is lost. `DOCKER_HOST` names the first. An app that can use several sees both; one that cannot uses that one. Grant files must learn names with spaces. The link names the app's installation (the apps service's identifier): removing the app ends its links and remembered refusals, also when its data stays.
+
+**The app's own icon** opens the environment linked first. The link writes that environment into the person's Flatpak override for the app (`ROUGE_ENVIRONMENT`, `DOCKER_HOST`, the folders), so **every start gets it**: the icon, a file that is opened, another app, a terminal. No start waits for a call. The desktop follows the list of linked apps, so it knows the label before the press.
+
+- **"Editor in home".** The desktop asks `Prepare`, gets what `flatpak run` needs in addition, and starts the app itself.
+- **Which environment a copy is in** is read from its `.flatpak-info`, where `flatpak run` records that variable and the app cannot change it (read in the source). The helper takes only an environment the app is linked to.
+- **One at a time.** A file opened while the app runs goes to that copy, whatever its environment. Asking for another offers "Close and open in home". An app linked to two can reach both, and the person is told before the second link.
+- **After a sign-in** the desktop asks `Prepare` with the id it kept, so an app comes back where it was. An environment that is gone or unlinked has its own error, and nothing is opened.
+
+**What ends, and what stays.**
+
+| The person… | At once | Stays |
+| --- | --- | --- |
+| takes a link away | open socket connections close, host commands are killed, the next is refused | containers the app started. A process that cleared its variables runs on inside the environment, cut off (tried); "Stop" ends it |
+| removes the environment | sessions and containers stop, links and grants go, its store is deleted | the folders |
+| removes the app | links and grants go | the environment |
+| signs out | everything stops | records and links |
+
+## 4. Terminal and the session keeper
+
+**Where.** Inside the environment's container, one small process per session, started from a program mounted read-only from the system. With no session, nothing runs. Nothing on the host parses what a session prints but the Terminal. The helper connects to its socket from outside; the container's user must map to the person for that.
+
+| | |
+| --- | --- |
+| Windows | Several may attach; the last typed in sets the size, and all are told it |
+| Attaching again | The size, then the replay, then its end marked, then live output |
+| Ids | Never used twice. Attaching never starts a session |
+| A session ends | Its shell exits, the person ends it, the environment stops, or sign-out. Closing a window detaches |
+| Running unseen | Terminal and Settings list every session, detached ones too |
+| Who reaches it | Of the apps, Terminal only, through a socket in its own runtime folder |
+
+**What a program inside the environment can do to it,** a linked editor included: read and type into every session, end them, or stand in for one. It can do as much by changing the shell's start files. It cannot reach the host: the helper opens the socket without following links and bounds every message, and Terminal treats all output as untrusted (and asks before anything reads or sets the clipboard, T1031).
+
+**The keeper: two ways.**
+
+- **(a) zmx (MIT).** It exists, takes several windows and replays screen and history (10,000 lines; 3.7 MB idle and 12 MB full, measured). It needs Zig 0.17, which freedesktop-sdk lacks, and the compiled seed in Zig's source has to be looked at against D179. Client and daemon must speak the same version of its messages. From its source: it tells no other window the size, marks no end of the replay and reports no exit, so the helper would have to work out the first two and could not say "ended".
+- **(b) A small one of ours in Rust,** with the `vt100` crate (MIT), whose `contents_formatted()` writes the screen out again. Its connection is ours to design and its version is the helper's own. That call covers the visible screen only; history needs a second pass, and newer terminal features may be lost in a replay.
+
+**The trial: (a), zmx.** A minimal keeper in Rust on `vt100` 0.18.1 (about 180 lines) and zmx 1.0.2 ran the same programs in a container. tmux was the judge: what it showed running a program directly, against what a second client showed after detaching and attaching again, cell by cell, history included.
+
+| What was on the screen | Ours on `vt100` | zmx |
+| --- | --- | --- |
+| 138 lines with colours, wide letters, long lines | Text and colours right. **Lost:** curly underline, blink, strike-through, links, line drawing (shows as letters) | Tabs come back as spaces |
+| A full-screen editor, then a key, then quit | Identical | The editor's message line is blank until it redraws; after quitting, one line of the old screen is gone; one keypad mode lost |
+| A dialog with a frame | Frame shows as letters; some background colour lost | 9 cells without bold colour |
+| A fixed status line under scrolling output | **Breaks at the next output:** the status line scrolls away | Identical |
+| Output while detached (300 lines) | Identical | Identical |
+| Window title | Lost (easy to add) | Kept |
+| Memory with 10,000 lines | 28 MB at 80 columns, 64 MB at 200 | 12 MB (measured before, up to 120 columns) |
+
+Most of the losses of ours are the library's: it does not keep those styles, does not know line drawing, and does not tell the scrolling region. So (b) on `vt100` does not pass. A keeper of ours on a fuller library (`alacritty_terminal`, not tried) would need its own writer of the screen.
+
+**What (a) asks:** Zig 0.17 in the build, its compiled seed looked at first (D179); its LLVM need is met by building without it and compiling with the base's clang (tried); and patches of ours, or a helper that works round, for the size notice, the end of the replay and the exit status. Should the seed be refused, the fuller-library keeper is the next trial.
+
+**A terminal of another maker with a server in the environment** (D432). Where the connection between such an app and its server is not published, as with Rex, ours is separate, between Terminal and the helper; a second protocol can be added there. A person can install such a server in an environment themselves.
+
+**Later, not ruled out:** remote environments and other devices: a second transport for the same messages, an identity for each computer and account, and a "where" on each environment. No network listener in the first version. VPNs are their own tasks (D412).
+
+## 5. Interfaces for Apps and Kit
+
+Varlink, with errors as `Refused(reason)`, `NotKnown` and `BadRequest`, as in the [account service](26-account-service.md). The interface file is written out in full and comes with the first piece that offers it (T2353). App ids: `com.rougeos.Settings`, `com.rougeos.Store`, `com.rougeos.Terminal` (D227).
+
+| Who | Calls |
+| --- | --- |
+| Settings | `List` (with each session's id, name and windows; no right to attach), `Create`, `Rename`, `SetFolders`, `Stop`, `Remove`, `Link`, `Unlink`, `Links` |
+| The desktop | The same, and `Apps`, `Requests`, `Answer`, `Dismiss`, `Prepare`, `CopyEnvironment` |
+| App Store | `OfferLink(app, job, installation)`: checked when offered and when answered, once a job |
+| Terminal | `List`, `Sessions`, `NewSession`, `EndSession`, `Attach` |
+
+**What Apps builds:** the Environments page and an app's links in Settings, the switch beside T1607's, the Store's offer, Terminal. **What Kit and the desktop build:** the link dialog, "Editor in work", starting it, the environment's name in the menu bar. The account service's call for the switch is designed once, with T1607.
+
+## 6. Order of building
+
+Each piece is of use without the later ones.
+
+1. Dev mode's mark and switch, with T1607.
+2. Environments, engine and main container; the page in Settings. After T2143 has moved apps and Podman into the person's network.
+3. The keeper (zmx, if the Zig seed passes), the helper's terminal calls, Terminal.
+4. The helper takes Flatpak's name, `RequestSession` only; every app test stays green.
+5. Grants per account, the dev-mode grant, links, host commands.
+6. The two offers, the dialog, the apps menu.
+7. Folder grants and the engine's socket. VS Code and Zed tried in their windows on x86_64; `localhost` checked from an app to a server in an environment (section 2, "The network").
+8. An engine for one app alone.
+
+**Not verified:** a real editor's window; an environment's limited engine; either keeper inside an environment, two windows at once or a window of another size; a start made from a link's override; grants of single folders; the limited view inside the person's network, and `localhost` from it; x86_64.
+
+## 7. Answered by the owner (D457, 2026-12-28)
+
+All three as recommended:
+
+1. On accounts with dev mode, an app that asks to run commands may send that request to our service. Nothing runs until the person links it.
+2. A linked app's own icon opens it in the environment linked first.
+3. A linked editor can see and type into that environment's terminals. No wall inside the environment: programs of one user in one container reach each other, as with tmux. Nothing is offered or listed to an app for it.

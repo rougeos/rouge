@@ -489,10 +489,10 @@ def changes(s, note, evidence, source, repo, work, port):
     end, took = follow(job), round(time.time() - begun, 1)
     note("a job says which other source it waits for, and can be cancelled", made[0] == 0 and [(r["job"], r["step"], r.get("waits_for")) for r in rows] == [(job, "preparing", "flathub")]
          and end["row"].get("step") == "cancelled" and "waits_for" not in end["row"] and took < 10, (made, job, rows, end, took))
-    flathub("127.0.0.1 dl.flathub.org")
+    flathub("127.0.0.1 dl.flathub.org dl.flatport.org")
     fg.sh("ip link delete as-nowhere")
     begun, end = time.time(), do("Install", lost)
-    note("it fails when that source does", end["row"].get("error") == "SourceDown" and "waits_for" not in end["row"] and time.time() - begun < 30, end)
+    note("it fails when that source does", end["row"].get("error") == "SourceDown" and "waits_for" not in end["row"] and time.time() - begun < 30, end, needs_route=True)
 
     # A language is added: no new build, and yet something to fetch.
     def spoken():

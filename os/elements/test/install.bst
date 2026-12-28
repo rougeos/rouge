@@ -26,6 +26,8 @@ variables:
 config:
   install-commands:
   - install -Dm755 rouge-install "%{install-root}%{bindir}/rouge-install"
+  # The computer's start-up keys (task T2361); the engine does not call it yet.
+  - install -Dm755 rouge-enroll "%{install-root}%{bindir}/rouge-enroll"
   - install -Dm755 installer/rouge-installer "%{install-root}%{libexecdir}/rouge/installer/rouge-installer"
   - install -Dm644 installer/com.rougeos.Installer.varlink "%{install-root}%{datadir}/rouge/installer/com.rougeos.Installer.varlink"
   - install -Dm755 installer/rouge-stick-generator "%{install-root}%{indep-libdir}/systemd/system-generators/rouge-stick-generator"

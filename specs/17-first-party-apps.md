@@ -219,11 +219,11 @@ T889 follows the source and app ID from the catalog to the app page. The same ID
 
 **Choosing a source ([D459](../decisions/D459-three-sources-of-apps-in-one-order.md), T1600).** New consumer machines will prefer `rouge`, then `flatport`, then `flathub` for a new install. Show the source on the app page and let the person choose another available copy before pressing Install.
 
-For example, when FlatPort and Flathub both offer LibreOffice, the app page defaults to FlatPort. Someone who already installed LibreOffice from Flathub keeps getting updates from Flathub.
+For example, when Flatport and Flathub both offer LibreOffice, the app page defaults to Flatport. Someone who already installed LibreOffice from Flathub keeps getting updates from Flathub.
 
 The image sets the order once. When T1600 delivers that order in `List.sources`, check the sources in that order for the app ID and architecture. Skip disabled sources. Choose the first offer only once every earlier enabled source is known to lack the app. The current alphabetical list of third-party sources and the order of search results cannot decide this.
 
-If FlatPort is off, Flathub can be the default for LibreOffice. If FlatPort is on but its source mark or catalog is missing, leave the default unset. Explain that FlatPort is temporarily unavailable and let the person choose Flathub explicitly. This also covers a first sign-in before the catalog arrives.
+If Flatport is off, Flathub can be the default for LibreOffice. If Flatport is on but its source mark or catalog is missing, leave the default unset. Explain that Flatport is temporarily unavailable and let the person choose Flathub explicitly. This also covers a first sign-in before the catalog arrives.
 
 Keep an explicit choice through a catalog refresh. Pass the chosen source to both `Look` and `Install`. If that offer disappears, require a new choice before installing from another source.
 
@@ -231,9 +231,9 @@ Keep an explicit choice through a catalog refresh. Pass the chosen source to bot
 
 **Open for managed machines (T2338).** An organization might allow only `rouge`, or both `rouge` and `flatport`.
 
-**FlatPort catalog trial (T851).** Read validation details from the system’s FlatPort catalog only. Match the source, catalog and Flatpak bundle before displaying them. Keep the rating separate from [publisher confirmation](../decisions/D443-what-the-first-dialog-asks.md) and the app’s permission requests.
+**Flatport catalog trial (T851).** Read validation details from the system’s Flatport catalog only. Match the source, catalog and Flatpak bundle before displaying them. Keep the rating separate from [publisher confirmation](../decisions/D443-what-the-first-dialog-asks.md) and the app’s permission requests.
 
-Under T1600, the system confirms FlatPort apps without supplying a publisher address. Leave the address out. An author listed in the catalog cannot supply that confirmation.
+Under T1600, the system confirms Flatport apps without supplying a publisher address. Leave the address out. An author listed in the catalog cannot supply that confirmation.
 
 The trial uses seven `FlatPort::` keys in the signed AppStream catalog’s `<custom>` section. Software localizes the explanations offline.
 
@@ -371,6 +371,8 @@ Send one request at a time with the account, its displayed revision and the desi
 **Decided in [D526](../decisions/D526-storage-by-account.md) (T805).** Everyone sees their own breakdown. For other accounts the system supplies a single Other People total to ordinary sessions, without account names, identifiers or counts. Mark incomplete readings as partial without identifying anyone. Only administrators can see individual totals. Neither view exposes other people’s files.
 
 **Under review.** Start from Battery & Storage (T372). Put the app’s program, data and cache on its existing page. Account for retained data after removal. Let people find their largest files and reveal them in Files.
+
+**Low-space warnings (T1781, T2479, T802).** The desktop already warns when usable space runs low and again when the disk is almost full. Both warnings should open Storage in Settings. The installed app and the shared list of Settings links still lack that destination. Check that the warning and the page agree on what the person can use, excluding space reserved for recovery.
 
 OS T803 covers measurements. On the trial image the outer volume reported 969 GB used out of 976 GB with 3 GB of files. The system had already allocated space to the account. Show disk capacity, the account’s free space and possible growth separately. Do not present space allocated to an account as bytes of files. Count shared runtimes once on their own line. Leave unknown usage unattributed. A reclaimable estimate is part of used space, so keep it separate from the capacity bar. Cleanup actions remain open.
 

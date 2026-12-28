@@ -111,6 +111,7 @@ mod window_names;
 mod windows;
 #[cfg(target_os = "linux")]
 mod work_line;
+mod zoom_view;
 
 use std::rc::Rc;
 use std::sync::{Arc, Condvar, Mutex, OnceLock};
@@ -836,6 +837,7 @@ impl Backend for RuneBackend {
                 let r = r.map(|r| crate::popups::rect_in_window(id, r));
                 json!(r)
             }
+            Request::Zoom { id } => zoom_view::target(id),
             Request::Scroll { id } => json!(live::shared().scrolls.get(&id)),
             Request::Caret { id } => {
                 let sh = live::shared();

@@ -564,6 +564,7 @@ impl Host {
         crate::rows::forget_deleted(gone);
         crate::draggable::forget_deleted(gone);
         crate::reorder::forget_deleted(gone);
+        crate::zoom_view::forget_deleted(gone);
         crate::display_scale::forget_deleted(gone);
         crate::motion_reduced::forget_deleted(&mut self.program.moving.borrow_mut(), gone);
         let mut sh = shared();
@@ -787,6 +788,7 @@ impl Host {
                 tx.focus(key, ring)
             }
             Effect::Blur => tx.blur(),
+            Effect::ZoomTo(id, zoom, about) => crate::zoom_view::command(id, zoom, about, tx),
             Effect::InsertText(id, text) => {
                 self.waiting_inserts.push((id, text));
                 self.insert_waiting();

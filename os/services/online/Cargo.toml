@@ -3,10 +3,11 @@ name = "rouge-online"
 version = "0.1.0"
 edition = "2024"
 license = "MIT"
-description = "Whether the network that the computer is on wants a sign-in page first (os/services/online/README.md)"
+description = "Whether the network that the computer is on wants a sign-in page first, and whether the internet is there (os/services/online/README.md)"
 publish = false
 
 # A workspace and lock file of its own. No crate: it reads what strangers send.
+# HTTPS is the system's OpenSSL (src/tls.rs).
 [workspace]
 
 [[bin]]

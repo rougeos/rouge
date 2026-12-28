@@ -150,9 +150,9 @@ CONFIG_USB_DWC3_APPLE=m
 CONFIG_USB_UAS=m
 CONFIG_USB4=m
 CONFIG_USB4_APPLE_SOC=m
-CONFIG_USB4_CONFIGFS=m
-CONFIG_USB4_NET=m
-CONFIG_USB4_STREAM=m
+# Host-to-host Thunderbolt IP/DMA streaming disabled (T1917 parity; docks/DP/PCIe kept)
+# CONFIG_USB4_NET is not set
+# CONFIG_USB4_STREAM is not set
 
 # Built-in Mac Ethernet (Broadcom NetXtreme 1 GbE and Aquantia/Marvell 10 GbE)
 CONFIG_NET_VENDOR_BROADCOM=y
@@ -193,6 +193,11 @@ CONFIG_IIO_AOP_SENSOR_TEMP=m
 CONFIG_ZRAM=m
 CONFIG_ZRAM_BACKEND_ZSTD=y
 CONFIG_ZRAM_BACKEND_WKDM=y
+
+# Per-link routing tables and IPv6 router preference (specs/42-networks.md, T1917/T2345)
+CONFIG_IP_ADVANCED_ROUTER=y
+CONFIG_IP_MULTIPLE_TABLES=y
+CONFIG_IPV6_ROUTER_PREF=y
 
 # Audit-hardening disables (hardware/apple/docs/kernel-audit/7.4.0-aurora-beta.md):
 # keep experimental 4K user-page compat off (T604) and disable debug/import knobs.

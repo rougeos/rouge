@@ -431,6 +431,37 @@ class MacVmSlots(unittest.TestCase):
         self.assertEqual(second.wait(timeout=10), 0)
 
 
+class ReadySaid(unittest.TestCase):
+    """What the compositor's lines on READY=1 are taken for (G3, T1505, T2434)."""
+
+    # The two lines of run 52330790450.
+    BOUND = ("2026-12-28T16:22:28.121817Z  WARN rouge_compositor::shell: session: READY=1 at the bound (2000 ms); not waited for: "
+             "shell process `shell` (it reserves space, and no exclusive zone yet of `com.rougeos.Shell.dock`)\n")
+    SENT = "2026-12-28T16:22:28.122199Z  INFO rouge_compositor::shell: session: READY=1 sent 2001 ms after start (the bound); usable area 0,28 1280x739\n"
+    IN_TIME = "2026-12-28T16:22:27.221817Z  INFO rouge_compositor::shell: session: READY=1 sent 1104 ms after start (every shell process is in); usable area 0,28 1280x651\n"
+
+    def test_the_dock_alone_is_written_down(self):
+        self.assertEqual(integ.ready_said(self.BOUND + self.SENT), "dock late")
+        self.assertEqual(integ.ready_said((self.BOUND + self.SENT).replace("\n", "\r\n")), "dock late")
+        self.assertEqual(integ.ready_said(self.IN_TIME + self.BOUND + self.SENT), "dock late")
+
+    def test_in_time(self):
+        self.assertEqual(integ.ready_said(self.IN_TIME), "in")
+
+    def test_anything_else_missing_is_late(self):
+        dock = "`com.rougeos.Shell.dock`"
+        for missing in ("`com.rougeos.Shell.menu-bar`", f"`com.rougeos.Shell.menu-bar`, {dock}", f"{dock}, `com.rougeos.Shell.menu-bar`"):
+            self.assertEqual(integ.ready_said(self.BOUND.replace(dock, missing) + self.SENT), "late", missing)
+        other = "), `dev-strip` (it reserves space, and no exclusive zone yet)\n"
+        for line in (self.BOUND.replace(")\n", other), self.BOUND.replace("process `shell`", "process `dev-strip`"),
+                     self.BOUND.replace(f" of {dock}", ""), self.BOUND[:-10] + "\n"):
+            self.assertEqual(integ.ready_said(line + self.SENT), "late", line)
+
+    def test_what_is_not_said_is_late(self):
+        for said in ("", self.BOUND, self.SENT, self.BOUND + self.SENT + self.SENT):
+            self.assertEqual(integ.ready_said(said), "late", said)
+
+
 class ZonesAtTop(unittest.TestCase):
     """Which pieces of the shell reserve space along the top (G7, T809)."""
 
@@ -453,6 +484,48 @@ class ZonesAtTop(unittest.TestCase):
     def test_a_piece_started_again_after_the_area_was_whole(self):
         self.assertEqual(self.zones(("shell", "Exclusive(28)", "0,28 1280x772"), ("dev-strip", "Exclusive(33)", "0,0 1280x767"),
                                     ("shell", "Exclusive(28)", "0,28 1280x739")), {"shell": True, "dev-strip": False})
+
+
+class CoverParts(unittest.TestCase):
+    """The sign-in screen's cover (G20) on 1280x800: the middle is at 640, 400."""
+
+    def parts(self, *lit):
+        return {k: n for k, n in integ.cover_parts(lit, 1280, 800).items() if n}
+
+    def test_the_sign_the_name_and_the_field(self):
+        self.assertEqual(self.parts((640, 378), (655, 420)), {"middle": 2})
+        self.assertEqual(self.parts((598, 429), (681, 446), (430, 440)), {"name": 3})
+        self.assertEqual(self.parts((520, 456), (759, 491)), {"field": 2})
+
+    def test_what_is_none_of_the_covers(self):
+        self.assertEqual(self.parts((10, 10), (640, 520), (300, 440), (500, 470)), {"rest": 4})
+
+
+class StripIn(unittest.TestCase):
+    """Where the development strip lies in a picture (G7): 33 rows, its top one a line."""
+
+    STRIP, LINE, WALLPAPER, BLACK = (246, 246, 247), (214, 214, 216), (99, 90, 87), (0, 0, 0)
+
+    def strip(self, first, *below):
+        """The strip's top line at row `first`; `below`: the colours of the last rows, from the bottom up."""
+        def pixel(x, y):
+            if 800 - y <= len(below):
+                return below[799 - y]
+            return self.LINE if y == first else self.STRIP if first < y < first + 33 else self.WALLPAPER
+        return integ.strip_in(pixel, 800)
+
+    def test_along_the_bottom(self):
+        self.assertEqual(self.strip(767), (self.STRIP, 767))
+
+    def test_under_a_round_corner(self):
+        # Black, then the curve's soft edge.
+        self.assertEqual(self.strip(767, *[self.BLACK] * 6, (120, 120, 120), (190, 190, 190)), (self.STRIP, 767))
+
+    def test_above_the_dock(self):
+        self.assertEqual(self.strip(679, *[self.BLACK] * 6), (self.STRIP, 679))
+
+    def test_no_strip(self):
+        self.assertEqual(self.strip(900), (self.WALLPAPER, 800))
 
 
 class NoTpmWaits(unittest.TestCase):

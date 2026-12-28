@@ -642,6 +642,25 @@ way. The other steps run with `--wallpaper none`, so that one known color is beh
   going back makes one of the display's.
 - `--wallpaper none` is the plain color, with no picture and no color. Another word is refused.
 
+And a chosen picture (T1528, `test/steps/chosen_wallpaper.py`), on both renderers, with a program in
+the picture helper's place whose pictures say in each pixel where in the original it is from:
+- At 1, 1.25, 2 and 1.25 the shrink way the screen shows the picture's middle, unstretched, in the
+  right order of colors; it was asked for once, at the pass's pixels. The tint is its mean.
+- A second screen of the same size shares it. One of another size shows the middle of the picture
+  there is, then its own, which goes with the screen, also while a picture for another size is made. A
+  size whose picture fails keeps the one it had. A material's blur is of the picture, also after a
+  change.
+- A change is seen whole: with the parts 60 ms apart, no look at the screen finds two pictures.
+  With no pause made, no frame of a window that draws waits for it.
+- Nine answers and copies that are not to be shown give the gradient and its tint, one line in the
+  log each, and are asked for once. A file that names no copy changes nothing. A helper that hangs
+  is ended by the next choice. A choice that fails while the file names another, of which nobody hears,
+  is made when the file is back at it.
+- Locked, the picture is made and changes no pixel, and it is there in the opening's first frame. The opening
+  does not wait for a slow one. The sign-in screen reads no choice.
+
+The picture helper itself is not in it: its own test is G11 (os/docs/picture-helper.md).
+
 Then the focused window's feed (T431, `focus_feed`): a piece whose file says `feed = yes` has a
 feed that starts with `{"feed":1}` and `{"focus":null}`; a piece without the key, a `--shell`
 piece and an ordinary client have none, and the piece cannot write to its own. A window that takes

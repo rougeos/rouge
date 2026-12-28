@@ -5,7 +5,8 @@ status: in-progress
 owner: t2381-dead-share
 area: kit
 created: 2026-12-28
-updated: 2026-12-28T17:18Z
+updated: 2026-12-28T18:58Z
+blocked: The plan is on main (kit/docs/proposals/shares.md). Building it, the process beside each app, comes after the 66th build and waits for the base's answer on who ends the wait of a killed process at sign-out and before sleep.
 parent: T104
 ---
 
@@ -72,3 +73,4 @@ It begins once the base's design of T104 is settled.
 - 2026-12-28T17:18Z The plan's last text is one commit on main: branch kit/t2381-plan, a7c89588c, only kit/docs/proposals/shares.md. The portal's check, the two notes on shares and the plan are on main with the 64th.
   - Asked the base who ends the wait of a killed process at sign-out and before sleep, with the figures.
   - Not done, and a task of its own: the process beside each app. So none of this task's Done when items is true yet.
+- 2026-12-28T18:58Z blocked: The plan is on main (kit/docs/proposals/shares.md). Building it, the process beside each app, comes after the 66th build and waits for the base's answer on who ends the wait of a killed process at sign-out and before sleep.

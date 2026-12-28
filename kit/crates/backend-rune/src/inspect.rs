@@ -596,39 +596,38 @@ impl Inspector for RuneInspector {
         }
         // Idle includes pictures: none still loading (decoded off the frame's path, so the
         // renderer's own idle does not see them), then the frames their arrival asked for. And
-        // it includes the app: every event it was sent answered, every batch applied, and no
-        // input held for that answer (busy.rs, the input hold), within the timeout: the
-        // renderer's own idle sees none of them, and a held click is still to come. Every event,
-        // not only the input's: what is drawn to a measured size (`useViewSize`) is not in the
-        // window until the app has answered the event that told it the size (T2448).
+        // it includes the app: the input it was sent answered, its batches applied, and no input
+        // held for that answer (busy.rs, the input hold), within the timeout: the renderer's own
+        // idle sees none of them, and a held click is still to come.
         //
-        // Two reads in a row must find it so, with no frame drawn between them, as for a shell
-        // surface (`wait_overlay_idle`): an answer that lands after the renderer said idle is
-        // applied, and nothing outstanding, before the window has drawn it.
+        // And every size it was told (T2448): what is drawn to a measured size (`useViewSize`) is
+        // not in the window until the app has answered. Not the other events that no input made: a
+        // list that scrolls itself sends them without pause. Two reads in a row must find all this
+        // with no other size told between them: a size is told after the layout, which may follow
+        // the renderer saying idle, and an answer may be applied after it too.
         let end = std::time::Instant::now() + Duration::from_secs_f64(timeout_s);
         let mut asked: Option<Instant> = None;
         let mut before: Option<u64> = None;
         loop {
             answers(end);
             self.wait_windows_idle(surface, end)?;
-            let (events, batches) = crate::busy::outstanding();
+            let (sizes, told) = crate::busy::size_outstanding();
             let loading = crate::image::loading();
             let held = crate::busy::input_waiting() || crate::busy::input_outstanding() != (0, 0);
-            let quiet = (events, batches) == (0, 0) && !loading && !held;
-            let frame = self.frames(surface)?;
-            if quiet && before == Some(frame) {
+            let quiet = sizes == (0, 0) && !loading && !held;
+            if quiet && before == Some(told) {
                 return Ok(());
             }
-            before = quiet.then_some(frame);
+            before = quiet.then_some(told);
             if Instant::now() >= end {
-                return match (loading, events) {
+                return match (loading, sizes.0) {
                     (true, _) => Err(format!("not idle after {timeout_s} s: a picture is still loading")),
                     (false, 0) => Ok(()),
-                    (false, _) => Err(format!("not idle after {timeout_s} s: the app has not answered {events} events")),
+                    (false, _) => Err(format!("not idle after {timeout_s} s: the app has not answered the size it was told")),
                 };
             }
             // Asked, so that the wait is the app's answer time and not the watchdog's pace.
-            if events > 0 && asked.is_none_or(|t| t.elapsed() >= Duration::from_millis(50)) {
+            if sizes.0 > 0 && asked.is_none_or(|t| t.elapsed() >= Duration::from_millis(50)) {
                 crate::busy::ask();
                 asked = Some(Instant::now());
             }

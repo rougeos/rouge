@@ -854,8 +854,8 @@ def everything():
                      (app("Quiet"), "", "The quiet one"), (app("Grows"), FILES, "The grower"), (app("Later"), FILES, "The late one"), (app("Never"), FILES, "Nobody's"),
                      (app("Twice"), FILES, "Two of it"), (app("Gone"), FILES, "The leaver"), (app("Bus"), FILES, "The called one"), (app("Shared"), FILES, None), (app("Vouched"), "", None), (app("Moves"), FILES, "The mover"),
                      (app("Family"), "[Session Bus Policy]\norg.freedesktop.Notifications.*=talk\n", "The family"))
-        # Nothing answers for Flathub: nothing waits for it.
-        must("echo 127.0.0.1 dl.flathub.org >> /etc/hosts")
+        # Nothing answers for Flathub or Flatport: nothing waits for them.
+        must("echo 127.0.0.1 dl.flathub.org dl.flatport.org >> /etc/hosts")
         must(f"systemd-run --unit=rp-web python3 -m http.server {PORT} --bind 127.0.0.1 -d {repo.dir}/repo")
         with open("/run/rp/source.flatpakrepo", "w") as f:
             f.write("[Flatpak Repo]\nTitle=The test\n")
