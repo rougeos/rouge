@@ -247,6 +247,8 @@ fn follow(uid: u32, ns: &Namespaces, holder: UnixStream, keeper: Child, pasta: &
         }
         if got[2] != 0 {
             keeper = None;
+            // pasta has the interface, which is made anew each time.
+            sys::notify("READY=1", &[])?;
         }
         keep(uid, ns, &mut holder, got[1] != 0)?;
     }

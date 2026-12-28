@@ -7,6 +7,10 @@ After=user-runtime-dir@%i.service
 StartLimitIntervalSec=0
 
 [Service]
+# Ready once the interface inside is there and pasta has it. That waits for the
+# person's holder, however long.
+Type=notify
+TimeoutStartSec=infinity
 User=%i
 ExecCondition=/usr/libexec/rouge-person-net/rouge-person-net is-person
 ExecStart=/usr/libexec/rouge-person-net/rouge-person-net helper

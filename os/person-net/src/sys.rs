@@ -5,9 +5,10 @@ use std::fs::File;
 use std::io::{self, Read, Write};
 use std::net::{IpAddr, SocketAddr, SocketAddrV4, TcpStream, UdpSocket};
 use std::os::fd::{AsRawFd, FromRawFd, OwnedFd, RawFd};
+use std::os::linux::net::SocketAddrExt;
 use std::os::unix::ffi::OsStrExt;
 use std::os::unix::fs::MetadataExt;
-use std::os::unix::net::{UnixDatagram, UnixStream};
+use std::os::unix::net::{SocketAddr as LocalAddr, UnixDatagram, UnixStream};
 use std::path::Path;
 use std::time::Instant;
 
@@ -45,6 +46,19 @@ pub fn journal(priority: u8, line: &str) {
     if !sent || errors.ok() != std::env::var("JOURNAL_STREAM").ok() {
         eprintln!("rouge-person-net: {line}");
     }
+}
+
+/// One message to the service manager.
+pub fn notify(text: &str, files: &[RawFd]) -> Res<()> {
+    let Ok(to) = std::env::var("NOTIFY_SOCKET") else { return Ok(()) };
+    let address = match to.strip_prefix('@') {
+        Some(name) => LocalAddr::from_abstract_name(name),
+        None => LocalAddr::from_pathname(&to),
+    }
+    .map_err(|e| format!("{to}: {e}"))?;
+    let s = UnixDatagram::unbound().map_err(|e| format!("socket: {e}"))?;
+    s.connect_addr(&address).map_err(|e| format!("{to}: {e}"))?;
+    send_files(s.as_raw_fd(), text.as_bytes(), files)
 }
 
 pub fn unshare(flags: libc::c_int) -> Res<()> {
