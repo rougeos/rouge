@@ -30,10 +30,18 @@
     "ctMUMwJF": {
       "source": "{$place}, {$keys}",
       "where": [
-        "src/commandRow.tsx:84"
+        "src/commandRow.tsx:81"
       ],
       "state": "draft",
       "translation": "{$place}, {$keys}"
+    },
+    "KHZ426Yw": {
+      "source": "On, {$where}",
+      "where": [
+        "src/commandRow.tsx:86"
+      ],
+      "state": "draft",
+      "translation": "Activé, {$where}"
     },
     "CTqTgrf5": {
       "source": "Shortcuts",

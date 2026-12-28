@@ -18,8 +18,6 @@ interface ResultRowProps {
   readonly size: "regular" | "compact";
   readonly isSelected: boolean;
   readonly isDisabled?: boolean;
-  /** Undefined for one that has no check. */
-  readonly isChecked?: boolean;
   readonly children: ReactNode;
   readonly rowRef?: RefObject<HostNode | null>;
   readonly testID: string;
@@ -56,7 +54,7 @@ const Layout = tiwi(Row)`
 //
 
 export const ResultRow: FC<ResultRowProps> = props => {
-  const { label, description, size, isSelected, isDisabled, isChecked, children, rowRef, testID, onPress } = props;
+  const { label, description, size, isSelected, isDisabled, children, rowRef, testID, onPress } = props;
 
   return (
     <Layout
@@ -65,7 +63,6 @@ export const ResultRow: FC<ResultRowProps> = props => {
       aria-label={label}
       aria-description={description}
       aria-selected={isSelected}
-      aria-checked={isChecked}
       disabled={isDisabled}
       focusable={false}
       testID={testID}

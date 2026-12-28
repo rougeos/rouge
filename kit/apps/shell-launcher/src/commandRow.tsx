@@ -77,15 +77,16 @@ export const CommandRow: FC<CommandRowProps> = props => {
   const { name, isChecked, isDisabled } = command;
   const place = command.place.join(" › ");
   const keys = command.shortcut && formatShortcut(command.shortcut);
+  // (`aria-checked` of an option says that it is the selected one.)
+  const where = place && keys ? t`${place}, ${keys}` : place || keys;
 
   return (
     <ResultRow
       label={name}
-      description={place && keys ? t`${place}, ${keys}` : place || keys}
+      description={isChecked && where ? t`On, ${where}` : where}
       size={app ? "regular" : "compact"}
       isSelected={isSelected}
       isDisabled={isDisabled}
-      isChecked={isChecked}
       rowRef={rowRef}
       testID={`${testID}-command-${command.id}`}
       onPress={() => onRun(command)}

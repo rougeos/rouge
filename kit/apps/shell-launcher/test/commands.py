@@ -154,7 +154,7 @@ def from_the_menus(d):
         d.key(ESC)
         d.type("erase")
         without = wait_for(lambda: d.node("launcher-none"), 3, 0.02)
-        check("commands.found", found and rows[0][2] == "Text, ⌘B" and {"selected", "checked"} <= set(rows[0][3]) and bool(without),
+        check("commands.found", found and rows[0][2] == "On, Text, ⌘B" and "selected" in rows[0][3] and bool(without),
               {"rows": rows, "cannot run": d.names() if not without else "not there"})
         d.key(ESC)
         d.type("on")
@@ -263,12 +263,14 @@ def another_app(d):
     try:
         wait_for(lambda: d.in_front() == "Window z", 10, 0.05)
         w = Writer(d, d.address, {"key": "a"}, n=3)
-        wait_for(lambda: d.in_front() == "Window a", 10, 0.05)
+        # (It opens behind: nobody asked for it.)
+        wait_for(lambda: len(ask(d.ctl, {"cmd": "windows"})["windows"]) == 2, 10, 0.05)
+        is_first = d.front("Window a")
         settled(d)
         d.opens("bold")
         first = d.lists("Bold") and d.rows()[0][1]
         w.a.stop()
-        moved = wait_for(lambda: d.in_front() == "Window z", 5, 0.02)
+        moved = is_first and wait_for(lambda: d.in_front() == "Window z", 5, 0.02)
         d.key(ENTER)
         d.is_closed()
         time.sleep(1.5)
@@ -329,7 +331,8 @@ def that_do_not_answer(d):
         check("commands.late", bool(nothing and still) and d.lists("Bold"), {"at first": bool(nothing), "once it answered": bool(still), "with the next letter": d.names()})
         d.closes()
 
-        w.set({"key": "a", "count": 1990})
+        w.set({"key": "m", "count": 1990})
+        wait_for(lambda: d.in_front() == "Window m", 10, 0.02) or d.front("Window m")
         settled(d)
         # (Every one of them is found by its first letter, and four are shown.)
         d.is_ready()
@@ -359,7 +362,7 @@ def that_do_not_answer(d):
         d.key(ENTER)
         d.is_closed()
         ran = wait_for(w.ran, 5, 0.02)
-        check("commands.reader-gone", without and bool(again) and back and ran == ["a bold"], {"apps": without, "started again": bool(again), "found": back, "ran": ran})
+        check("commands.reader-gone", without and bool(again) and back and ran == ["m bold"], {"apps": without, "started again": bool(again), "found": back, "ran": ran})
         d.closes()
     finally:
         w.a.stop()
