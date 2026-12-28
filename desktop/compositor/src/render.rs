@@ -660,7 +660,7 @@ pub struct ShrinkCache {
     entering_pixman: crate::entering::Pictures<PixmanTexture>,
 }
 
-/// What is kept for a move of the lock, and is let go with it. The desktop's picture is the shrink way's
+/// What is kept for a move of the lock, and is let go with it (`ShrinkCache::lets_go`). The desktop's picture is the shrink way's
 /// (`ShrinkCache::picture`), also on a screen that is not drawn that way.
 #[derive(Default)]
 struct Moving {
@@ -758,10 +758,11 @@ impl ShrinkCache {
         usize::from(self.picture.gles.is_some()) + self.moving.soft.pictures()
     }
 
-    /// The whole cover is up: nothing is kept to draw the desktop from.
-    fn lets_go(&mut self) {
+    /// The lock's move is over (`Comp::lock_move_lets_go`). `is_drawn_from`: the screen is drawn from
+    /// the desktop's picture without one too, and it is not locked.
+    pub fn lets_go(&mut self, is_drawn_from: bool) {
         self.moving = Moving::default();
-        if self.picture.tracker.is_some() {
+        if !is_drawn_from && self.picture.tracker.is_some() {
             self.clear();
         }
     }
@@ -1852,12 +1853,8 @@ where
 pub fn compose_gles(r: &mut GlesRenderer, s: &SceneInput<'_>, cache: &mut ShrinkCache, screen: bool) -> Composed<GlesRenderer> {
     cache.seen_through.clear();
     if let Some(c) = held(r, s).or_else(|| covered(r, s)) {
-        // (Nothing of a window is held on under it, nor the desktop's picture. A capture's cover is up
-        // through a move that goes on.)
+        // (Nothing of a window is held on under it.)
         cache.entering_gles.clear();
-        if screen {
-            cache.lets_go();
-        }
         return c;
     }
     let (over, s) = over_desktop(r, s);
@@ -1877,9 +1874,6 @@ pub unsafe fn compose_pixman(r: &mut PixmanRenderer, s: &SceneInput<'_>, cache: 
     if let Some(c) = held(r, s).or_else(|| covered(r, s)) {
         // (As above.)
         cache.entering_pixman.clear();
-        if screen {
-            cache.lets_go();
-        }
         return c;
     }
     let (over, s) = over_desktop(r, s);
@@ -1897,9 +1891,6 @@ pub unsafe fn compose_pixman(r: &mut PixmanRenderer, s: &SceneInput<'_>, cache: 
 /// `Composed::whole` (else a picture or the check's timing, drawn whole
 /// anyway).
 fn desktop_gles(r: &mut GlesRenderer, s: &SceneInput<'_>, cache: &mut ShrinkCache, screen: bool) -> Composed<GlesRenderer> {
-    if s.moved.is_none() {
-        cache.moving = Moving::default();
-    }
     let moved = s.moved.filter(|_| !cache.moving.is_left_out);
     let sizes = shrink_sizes(s);
     // The lock's move needs the desktop as one picture, whichever way it is drawn.

@@ -635,7 +635,7 @@ impl Lock {
     }
 
     /// What `event` makes of it: the stage before, and the one now.
-    fn on(&mut self, event: Event, now: Instant, boot: Duration) -> (Stage, Stage) {
+    fn on(&mut self, event: Event, now: Instant, boot: Duration) -> (Stage, Stage, bool) {
         let was = self.stage;
         // Another session in front counts once ours has been there: one that
         // starts behind the sign-in screen keeps its permission.
@@ -661,7 +661,8 @@ impl Lock {
         };
         // The first frame of a screen has the whole cover, and then it goes.
         let starts_again = event == Event::Front && is == Stage::Opening;
-        if is != was || starts_again {
+        let is_anew = is != was || starts_again;
+        if is_anew {
             let is_reduced = self.is_motion_reduced;
             self.way = match (is, self.way) {
                 (Stage::Open | Stage::Locked, _) => None,
@@ -677,7 +678,7 @@ impl Lock {
         if !self.is_shut() {
             self.hint(false);
         }
-        (was, is)
+        (was, is, is_anew)
     }
 
     /// How much of the cover is seen, from 0 to 1. By the clock alone. (A first picture that is late
@@ -860,11 +861,15 @@ impl Comp {
     }
 
     /// A person's order to lock, by the key or the menu. Err: it is refused, as
-    /// nothing could open the screen again. While it is locked this does nothing:
+    /// nothing could open the screen again. While it is locked this does nothing, but
+    /// to a right password that waits for the next line on a sleep, which came before it:
     /// it must not end a check, or a piece that says it again and again would shut
     /// the person out.
     pub fn lock_order(&mut self, by: &str) -> Result<(), &'static str> {
         if self.lock.is_shut() {
+            if self.lock.opens.is_some() {
+                self.lock_on(Event::Order, by);
+            }
             return Ok(());
         }
         if !self.can_lock() {
@@ -900,9 +905,9 @@ impl Comp {
                 return;
             }
         }
-        if matches!(event, Event::Sleep | Event::Away | Event::Order)
-            && let Some(t) = self.lock.opens.take()
-        {
+        let taken_back = self.lock.opens.take_if(|_| matches!(event, Event::Sleep | Event::Away | Event::Order));
+        let is_taken_back = taken_back.is_some();
+        if let Some(t) = taken_back {
             self.handle.remove(t);
         }
         // It shuts: what was typed goes to its app, and not into the password. (What waits behind the key
@@ -912,9 +917,9 @@ impl Comp {
         }
         // Before anything is taken: who has the keyboard now has it again after.
         let had = self.keyboard_had();
-        let (was_shut, since) = (self.lock.is_shut(), self.lock.since);
+        let was_shut = self.lock.is_shut();
         self.lock.is_motion_reduced = self.reduced_motion;
-        let (was, is) = self.lock.on(event, Instant::now(), since_boot());
+        let (was, is, is_anew) = self.lock.on(event, Instant::now(), since_boot());
         match event {
             Event::Away => {
                 self.lock.off_screen();
@@ -943,8 +948,11 @@ impl Comp {
             }
         }
         // Also for a move that starts again.
-        if self.lock.since != since {
+        if is_anew {
             self.lock_clock();
+            if self.lock.way.is_none() {
+                self.lock_move_lets_go();
+            }
         }
         match (was_shut, self.lock.is_shut()) {
             (false, true) => {
@@ -959,8 +967,9 @@ impl Comp {
             _ => {}
         }
         // What was typed, and a check of it, belong to one stretch of the lock.
-        // It ends as the screen opens, and each of these begins another.
-        if matches!(event, Event::Sleep | Event::Away) || (was_shut && !self.lock.is_shut()) {
+        // It ends as the screen opens, and each of these begins another, an order too that takes a right
+        // password back.
+        if matches!(event, Event::Sleep | Event::Away) || is_taken_back || (was_shut && !self.lock.is_shut()) {
             // A sign-in that the service has goes on behind the session it brings.
             if event != Event::Away || !self.check.greet.is_asked() {
                 self.check_ends(by);
@@ -1256,6 +1265,15 @@ impl Comp {
                 self.lock_on(Event::MoveOver, "no move");
             }
         }
+    }
+
+    /// The move is over, or cut short: nothing is held of the desktop to draw it from. At once, and not
+    /// with the next frame: a screen that sleeps or is away has none.
+    fn lock_move_lets_go(&mut self) {
+        // (Open, a screen in the shrink way is drawn from its picture.)
+        let is_drawn_from = |s: &ScreenId| self.lock.stage == Stage::Open && self.draw_scale(*s) != self.scale(*s);
+        let kept: Vec<_> = self.screens.ids().filter(is_drawn_from).collect();
+        self.backend.move_lets_go(&kept);
     }
 
     /// The check's: a move stands with so much of the lock there, or goes on from its start (None).
@@ -1576,6 +1594,8 @@ mod tests {
             assert!(seen > 0.1 && seen < 0.9 && (l.strength(t1) - seen).abs() < 1e-9, "{event:?}: {seen}");
         }
         assert_eq!(l.strength(t1 + length(&l)), 1.0);
+        // Each says that its move is another one, whose end needs a clock, also in the same instant.
+        assert!(l.on(Event::Right, t1, SEC).2 && l.on(Event::Order, t1, SEC).2 && !l.on(Event::Order, t1, SEC).2);
         // What does not wait is whole at once, wherever a move is.
         for event in [Event::Sleep, Event::Away, Event::Unused] {
             for begins in [Event::Order, Event::Right] {

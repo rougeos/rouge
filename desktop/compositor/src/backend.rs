@@ -444,6 +444,31 @@ impl Backend {
         }
     }
 
+    /// That goes, now and not with the next frame, of which there may be none; but on `kept`, that are
+    /// drawn from the desktop's picture without a move too.
+    pub fn move_lets_go(&mut self, kept: &[ScreenId]) {
+        let renderer = match self {
+            Backend::Headless(h) => {
+                h.heads.iter_mut().for_each(|(id, head)| head.shrink.lets_go(kept.contains(id)));
+                match &mut h.gfx {
+                    HeadlessGfx::Gles { renderer, .. } => renderer,
+                    HeadlessGfx::Pixman { .. } => return,
+                }
+            }
+            Backend::Udev(u) => {
+                u.heads.iter_mut().for_each(|head| head.shrink.lets_go(kept.contains(&head.id)));
+                match &mut u.renderer {
+                    ScreenRenderer::Gles(renderer) => renderer,
+                    ScreenRenderer::Pixman(_) => return,
+                }
+            }
+        };
+        // (A picture on the card is only marked as gone until then.)
+        if let Err(e) = renderer.cleanup_texture_cache() {
+            tracing::warn!("the pictures of the lock's move are freed with the next frame: {e:?}");
+        }
+    }
+
     /// The first screen's gradient (wallpaper.rs): what the control socket reports.
     pub fn wallpaper_stats(&self) -> crate::wallpaper::Stats {
         let pixman = match self {

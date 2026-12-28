@@ -3020,7 +3020,8 @@ impl Soft {
         let (one, size) = (1 << halvings, src.size());
         // (On the grid of the last level, so that each level begins on a texel.)
         let reach = (3.0 * most / f64::from(one)).ceil() as i32 * one;
-        let is_new = self.of != (size, reach) || self.levels.is_empty();
+        // (Two scales can need the same reach and another number of levels.)
+        let is_new = self.of != (size, reach) || self.levels.len() != halvings as usize;
         if is_new {
             *self = Soft::default();
             let all: Size<i32, Physical> = (size.w + 2 * reach, size.h + 2 * reach).into();

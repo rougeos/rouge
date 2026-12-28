@@ -28551,16 +28551,18 @@ def lock_sleep(renderer, target, work):
         ok, took = stage_is(ctl, "opening", 3), time.monotonic() - t0
         say(early == "locked" and ok and 0.85 <= took <= 1.6 and "no line for the next sleep" in logged(),
             f"with the line refused it opens all the same after {took:.2f} s, and says so: {early}")
-        # An order that comes while it waits takes the right password back.
-        bus.sleeps(True)
-        let_go()
-        bus.sleeps(False)
-        time.sleep(0.2)
-        ask(ctl, {"cmd": "unlock"})
-        early = lock_state(ctl)["stage"]
-        ask(ctl, {"cmd": "lock"})
-        time.sleep(1.5)
-        say(early == "locked" and lock_state(ctl)["stage"] == "locked", f"the order to lock, while it waits: it stays locked: {early}, {lock_state(ctl)['stage']}")
+        # An order that comes while it waits takes the right password back. (The login service's goes the way
+        # of the person's: by the key, or the menu.)
+        for by, order in (("order to lock", lambda: ask(ctl, {"cmd": "lock"})), ("login service's order", lambda: bus.says_of_session("Lock"))):
+            bus.sleeps(True)
+            let_go()
+            bus.sleeps(False)
+            time.sleep(0.2)
+            ask(ctl, {"cmd": "unlock"})
+            early = lock_state(ctl)["stage"]
+            order()
+            time.sleep(1.5)
+            say(early == "locked" and lock_state(ctl)["stage"] == "locked", f"the {by}, while it waits: it stays locked: {early}, {lock_state(ctl)['stage']}")
         n = len(bus.sleep_lines)
         bus.refuses_sleep = False
         say(wait_for(lambda: len(bus.sleep_lines) > n, 8), "and goes on asking for a line")

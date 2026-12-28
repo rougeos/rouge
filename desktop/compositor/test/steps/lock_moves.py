@@ -8,6 +8,7 @@ import math
 import os
 import select
 import signal
+import socket
 import threading
 import time
 
@@ -188,6 +189,19 @@ def step(hc, renderer, target, work):
                 beside = hc.beside_cover(c.look())
                 say(now == "locked" and shown and beside is None, f"{event} in the middle of {stage}: locked at once, with the cover alone: {now}, {beside}")
 
+        # Nor is a frame waited for until its pictures go: here none can be drawn any more.
+        if is_card:
+            for stage, ends in (("locking", lambda: told_to(c.ctl, {"cmd": "test_lock", "event": "sleep"})), ("opening", lambda: hold(c, None))):
+                begins(c, stage, 0.5)
+                looked(c, 0.5)
+                had = state(c)["move_pictures"]
+                told_to(c.ctl, {"cmd": "test_fail_renders", "n": 100000})
+                ends()
+                at_end = hc.stage_is(c.ctl, "locked" if stage == "locking" else "open")
+                left = state(c)["move_pictures"]
+                told_to(c.ctl, {"cmd": "test_fail_renders", "n": 0})
+                say(had >= 2 and at_end and left == 0, f"{stage}, its pictures go as it ends, with no frame after: {had}, then {left}")
+
         # As it runs: no more of the desktop from frame to frame, by the clock; and turned round.
         def runs(*orders, until):
             """The strength of the frames, from the first order to the last stage; and how long that took."""
@@ -287,6 +301,21 @@ def step(hc, renderer, target, work):
         ok = hc.stage_is(c.ctl, "locked") and wait_for(lambda: state(c)["lock"]["shown"], 2)
         took = time.monotonic() - t0
         say(ok and took <= hc.LOCKING_S - 0.3 + hc.LATE_S and n <= 6, f"one that goes while it locks is not waited for, and its pictures go with it: {took:.2f} s, {n}")
+
+    # Another scale in the middle of one, with a blur that needs one picture more for the same reach. (Of its own: a
+    # compositor that ended is asked nothing.)
+    if is_card:
+        with hc.lock_with(renderer, target, rt, "wayland-lock-moves-scale", "right") as c:
+            told_to(c.ctl, {"cmd": "set_scale", "scale": 1.05, "way": "exact"})
+            begins(c, "locking", 0.95)
+            looked(c, 0.95)
+            had = state(c)["move_pictures"]
+            told_to(c.ctl, {"cmd": "set_scale", "scale": 1.25, "way": "exact"})
+            try:
+                then = wait_for(lambda: (n := state(c)["move_pictures"]) != had and n, 2, 0.05)
+            except (OSError, ValueError):
+                then = "it has ended"
+            say((had, then) == (4, 5), f"another scale in the middle of a move, whose blur needs a picture more: {had}, then {then}")
 
     # With less motion it fades, where it is, and is there soon.
     with hc.lock_with(renderer, target, rt, "wayland-lock-moves-reduced", "right", env={"ROUGE_REDUCED_MOTION": "1"}) as c:
@@ -401,7 +430,14 @@ def step(hc, renderer, target, work):
                 print(f"UNJUDGED {renderer}: the screen was not to go dark in the time that the sleep gives: {is_lit}, {took:.2f} s", flush=True)
         note.close()
         return
-    with hc.lock_draws(renderer, target, rt, "wayland-lock-moves-sleep", "right", env) as (c, born):
+    # (With the piece that says whether less motion is asked for.)
+    listener = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+    listener.bind(os.path.join(rt, "desk.sock"))
+    listener.listen(1)
+    probe = os.path.abspath(os.path.join(target, "examples", "probe-client"))
+    pieces = {"desk": f"command = {probe} --connect {rt}/desk.sock\nfeed = yes\narea = edge\n"}
+    with listener, hc.lock_draws(renderer, target, rt, "wayland-lock-moves-sleep", "right", env, pieces=pieces) as (c, born):
+        desk = hc.ShellProbe(listener)
         told_to(c.ctl, {"cmd": "test_motion", "x": 1, "y": H - 1})
         assert wait_for(lambda: bus.sleep_lines, 5), "the line on a sleep"
         d = born()
@@ -462,4 +498,32 @@ def step(hc, renderer, target, work):
         d.answers()
         say(ok and stages == ["locked"] and not early and not before and let_go(0.2) and is_its(),
             f"an order and a sleep in one turn: nor is its picture of before shown then: {ok}, {stages}, {early}, {before}, {c.program()}")
+
+        # One that came to its place only after the sleep is there: the next sleep does not wait for that again.
+        opened_again()
+        bus.sleeps(True)
+        assert wait_for(lambda: d.told()["stage"] == "locked", 2, 0.01)
+        n = len(bus.sleep_lines)
+        bus.sleeps(False)
+        assert wait_for(lambda: len(bus.sleep_lines) > n and not d.told()["rests"], 3, 0.01), "awake, with a line on the next sleep"
+        d.answers()
+        assert wait_for(is_its, 3)
+        d.p("layer-unmap one")
+        assert wait_for(is_cover, 3)
+        t0 = time.monotonic()
+        bus.sleeps(True)
+        gone, took = let_go(2.5), time.monotonic() - t0
+        say(gone and took <= 0.2, f"a program in its place that has no picture any more is not waited for at the next sleep: {took:.2f} s")
+        d.p("layer-map one %d %d 2040a0 argb" % hc.SIZE)
+
+        # Less motion is asked for while it is open: the picture that it has ready is the first of a move all the same.
+        opened_again()
+        d.answers()
+        desk("feed-write " + b'{"motion":"reduced"}\n'.hex())
+        assert wait_for(lambda: d.told()["moves"] is False, 2, 0.01), d.told()
+        told_to(c.ctl, {"cmd": "lock"})
+        ok = hc.stage_is(c.ctl, "locked") and wait_for(lambda: state(c)["lock"]["shown"], 1, 0.01)
+        before = is_cover()
+        d.answers()
+        say(ok and before and wait_for(is_its, 1), f"less motion, asked for while it is open: nor is the picture of before shown, which was one of a move: {before}, {c.program()}")
     note.close()

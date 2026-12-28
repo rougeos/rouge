@@ -736,7 +736,8 @@ impl Comp {
         if l.drawn == l.n {
             self.lock_program.late = None;
         }
-        if !self.lock_program.is_stale && l.is_at_rest() {
+        // (Also with a picture that it draws once the sleep is over: nothing else would say so.)
+        if !self.lock_program.is_stale && l.drawn >= l.fresh {
             self.lock_program.is_misplaced = false;
         }
         self.lock_program_unwatch();
@@ -773,6 +774,10 @@ impl Comp {
         // (Another picture at rest too: with a move, or with none.)
         if now.rests && (is_stale || !l.told.as_ref().is_some_and(|t| t.rests && t.moves == now.moves)) {
             l.rest = l.n;
+            // While it is open that is the picture a move begins with, and no other is shown for it.
+            if now.stage == Stage::Open {
+                l.fresh = l.n;
+            }
         }
         let whose = |t: &Told| t.who.as_ref().and_then(|who| who.chosen.clone());
         if l.told.as_ref().is_some_and(|t| whose(t) != whose(&now)) {
