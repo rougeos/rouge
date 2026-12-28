@@ -1,12 +1,10 @@
 // What the typed text finds: the apps, then the commands of the app in front, never more than a
 // screenful (launcherPanel.tsx), so they are plain rows. The focus stays in the field.
 import type { FC } from "react";
-import { AppIcon, Column, Icon } from "@rouge-kit/components";
-import { appWindow } from "@rouge-kit/icons";
+import { AppIcon, Column } from "@rouge-kit/components";
 import { Tr, t } from "@rouge-kit/intl";
 import { tiwi } from "@rouge-kit/style";
 import { CommandRow } from "./commandRow.tsx";
-import { ICON_SIZE } from "./iconSize.ts";
 import { ResultRow } from "./resultRow.tsx";
 import { ResultTitle } from "./resultTitle.tsx";
 import type { AppCommand } from "./useAppCommands.ts";
@@ -57,7 +55,7 @@ export const LauncherResults: FC<LauncherResultsProps> = props => {
       {apps.length > 0 ? <ResultTitle><Tr>Apps</Tr></ResultTitle> : null}
       {apps.map((app, i) => (
         <ResultRow key={app.id} label={app.name} size="regular" isSelected={i === selected} testID={`${testID}-${app.id}`} onPress={() => onOpen(app)}>
-          <AppIcon icon={app.icon} size={22} decodedSize={ICON_SIZE} standIn={<Icon icon={appWindow} size={18} />} />
+          <AppIcon icon={app.icon} size={22} />
           <Name role="none">{app.name}</Name>
         </ResultRow>
       ))}

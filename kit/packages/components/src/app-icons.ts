@@ -2,12 +2,13 @@
 // places is decoded once, and one that comes back is there in its first frame.
 //
 // An icon is a file that another app made. It is opened only if it is a regular file, and the base's
-// confined helper decodes it (`readPicture`), never this process.
+// confined helper decodes it (`readPixels`), never this process. Its pixels are looked at here once,
+// as it is decoded: whether it is a full square, and for a veil its shape alone.
 import { constants } from "node:fs";
 import { open, type FileHandle } from "node:fs/promises";
 import { openRegularFile, type OpenFile } from "@rouge-kit/fs";
-import { readPicture } from "@rouge-kit/pictures";
-import type { DecodedImage } from "@rouge-kit/react";
+import { readPixels } from "@rouge-kit/pictures";
+import { decodedImage, type DecodedImage, type DecodedImageResult, type DecodedPixels } from "@rouge-kit/react";
 import { log } from "@rouge-kit/react/platform";
 import type { AppIconFile } from "@rouge-kit/system";
 
@@ -50,6 +51,13 @@ const MAX_AGAIN = 3;
  *  that a launcher has its icons in place. Reading ahead stops there. */
 const MAX_UNSHOWN = 16 * 1024 * 1024;
 
+/** The same for veils: a few, since an app that does not answer is rare. */
+const MAX_UNSHOWN_VEILS = 1024 * 1024;
+
+/** Alpha from which a corner counts as opaque, and up to which a pixel counts as shadow. */
+const OPAQUE = 250;
+const SHADOW = 80;
+
 //
 // The store.
 //
@@ -68,6 +76,17 @@ export class AppIcons {
   constructor(read: ReadIcon, maxUnshown = MAX_UNSHOWN) {
     this.#read = read;
     this.#maxUnshown = maxUnshown;
+  }
+
+  /** A picture of this icon at any size, for a place to draw while its own is read. */
+  anyImage(icon: AppIconFile): DecodedImage | undefined {
+    const start = iconKey(icon, "");
+    for (const [key, kept] of this.#kept) {
+      if (kept.image && key.startsWith(start)) {
+        return kept.image;
+      }
+    }
+    return undefined;
   }
 
   /** The icon's picture, if it is decoded. */
@@ -224,6 +243,71 @@ export class AppIcons {
 
 /** The app's icons. */
 export const appIcons = new AppIcons(async (icon, side) => {
+  const pixels = await readIconPixels(icon, side);
+  return pixels && kept(decodeAppIcon(pixels));
+});
+
+/** The shapes of icons in black, for the veil of an app that does not answer: made only for those. */
+export const appIconVeils = new AppIcons(async (icon, side) => {
+  const pixels = await readIconPixels(icon, side);
+  return pixels && kept(decodedImage(silhouette(pixels)));
+}, MAX_UNSHOWN_VEILS);
+
+/** Has the icons of many apps read before anything shows them (`AppIcons.readAhead`), for a controller
+ *  whose app shows them later: `size` is the `<AppIcon>`'s there, in points, and `scale` the display's
+ *  (`useDisplayScale`). Returns the way to stop. */
+export function readAppIconsAhead(icons: readonly AppIconFile[], size: number, scale: number): () => void {
+  return appIcons.readAhead(icons, decodedSide(size, scale));
+}
+
+/** The pixels, each side, that an icon drawn `size` points wide is decoded at. Places of nearly one size
+ *  share one picture: up to 20 points an icon has its own, so that its lines stay sharp. */
+export function decodedSide(size: number, scale: number): number {
+  const decoded = size <= 20 || size > 96 ? size : size <= 48 ? 48 : 96;
+  return Math.ceil(decoded * scale);
+}
+
+/** The picture of an app's icon from its pixels, for an app that has them from somewhere else than
+ *  `apps.names` (a store's catalog) and draws them with `<AppIcon>`. */
+export function decodeAppIcon(pixels: DecodedPixels): DecodedImageResult {
+  const result = decodedImage(pixels);
+  if (result.kind === "decoded" && isFullSquare(pixels)) {
+    fullSquares.add(result.image);
+  }
+  return result;
+}
+
+/** Whether the picture is opaque into all four corners, so that `<AppIcon>` gives it our tile's shape. */
+export function isSquareIcon(image: DecodedImage): boolean {
+  return fullSquares.has(image);
+}
+
+const fullSquares = new WeakSet<DecodedImage>();
+
+function isFullSquare({ width, height, rgba }: DecodedPixels): boolean {
+  const corners = [0, width - 1, width * (height - 1), width * height - 1];
+  return width === height && corners.every(pixel => rgba[pixel * 4 + 3]! >= OPAQUE);
+}
+
+/** The picture's shape in black (exported for the test). What is as faint as a shadow (a drawn tile's is 30%) is left out, or
+ *  the veil would be a little darker around the icon than where there is none. */
+export function silhouette({ width, height, rgba }: DecodedPixels): DecodedPixels {
+  const black = new Uint8Array(rgba.length);
+  for (let at = 3; at < rgba.length; at += 4) {
+    black[at] = Math.round(Math.max(rgba[at]! - SHADOW, 0) * 255 / (255 - SHADOW));
+  }
+  return { width, height, rgba: black };
+}
+
+/** The picture, or none where the pixels are refused. It throws where there is no room for it now. */
+function kept(result: DecodedImageResult): DecodedImage | undefined {
+  if (result.kind === "tooLarge") {
+    throw new Error("there is no room for it now");
+  }
+  return result.kind === "decoded" ? result.image : undefined;
+}
+
+async function readIconPixels(icon: AppIconFile, side: number): Promise<DecodedPixels | undefined> {
   const directory = await open(icon.folder, constants.O_DIRECTORY | constants.O_RDONLY);
   try {
     const opened = await openRegularFile(directory, icon.file);
@@ -234,7 +318,7 @@ export const appIcons = new AppIcons(async (icon, side) => {
       throw new Error(`it cannot be opened (${opened.kind})`);
     }
     try {
-      const result = await readPicture({
+      const result = await readPixels({
         file: opened.file,
         size: { width: side, height: side },
         fit: "contain",
@@ -243,23 +327,16 @@ export const appIcons = new AppIcons(async (icon, side) => {
         // Never given up: an icon takes a moment, and is kept for the next time.
         signal: new AbortController().signal,
       });
-      if (result.kind === "failed" || result.kind === "noRoom" || result.kind === "outOfTime") {
+      if (result.kind === "failed" || result.kind === "outOfTime") {
         throw new Error(`it cannot be decoded now (${result.kind})`);
       }
-      return result.kind === "picture" ? result.image : undefined;
+      return result.kind === "pixels" ? result.pixels : undefined;
     } finally {
       await close(opened.file);
     }
   } finally {
     await close(directory);
   }
-});
-
-/** Has the icons of many apps read before anything shows them (`AppIcons.readAhead`), for a controller
- *  whose app shows them later: `side` is as for `<AppIcon>`, its size times the display's scale, rounded
- *  up. Returns the way to stop. */
-export function readAppIconsAhead(icons: readonly AppIconFile[], side: number): () => void {
-  return appIcons.readAhead(icons, side);
 }
 
 /** One that does not close loses nothing of what was read. */
@@ -272,7 +349,7 @@ async function close(file: FileHandle | OpenFile): Promise<void> {
 }
 
 /** One that was drawn anew has another stamp, and so another key. No path has a NUL. */
-export function iconKey(icon: AppIconFile, side: number): string {
+export function iconKey(icon: AppIconFile, side: number | ""): string {
   return [icon.folder, icon.file, icon.stamp, side].join("\0");
 }
 

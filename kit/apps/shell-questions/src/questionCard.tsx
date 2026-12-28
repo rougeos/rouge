@@ -2,8 +2,7 @@
 // warn of, the switches and the two buttons. It is the library's Dialog with what Dialog lacks: an
 // icon, no default button, and not taking the keyboard by itself.
 import { useEffect, useRef, type FC } from "react";
-import { AppIcon, Button, Column, Icon, Row } from "@rouge-kit/components";
-import { appWindow } from "@rouge-kit/icons";
+import { AppIcon, Button, Column, Row } from "@rouge-kit/components";
 import { Tr, t } from "@rouge-kit/intl";
 import { native, type HostNode } from "@rouge-kit/react";
 import { tiwi } from "@rouge-kit/style";
@@ -64,15 +63,6 @@ const Identity = tiwi(Row)`
   gap-3
   shrink-0
   mx-5
-`;
-
-const Picture = tiwi.view`
-  flex
-  items-center
-  justify-center
-  shrink-0
-  size-12
-  text-secondary
 `;
 
 const Names = tiwi(Column)`
@@ -188,8 +178,7 @@ export const QuestionCard: FC<QuestionCardProps> = props => {
       <Inside ref={inside} role="none">
         <Title role="heading">{title}</Title>
         <Identity role="none">
-          <AppIcon icon={installed.kind === "value" ? installed.value.icons.get(id) : undefined} size={48}
-            standIn={<Picture role="none"><Icon icon={appWindow} size={32} stroke={1.5} /></Picture>} />
+          <AppIcon icon={installed.kind === "value" ? installed.value.icons.get(id) : undefined} size={48} />
           <Names role="group">
             <Name>{name}</Name>
             {givenSource !== "" ? <Fact><Tr>From {source}</Tr></Fact> : undefined}

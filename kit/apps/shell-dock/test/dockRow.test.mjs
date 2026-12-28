@@ -1,0 +1,46 @@
+// Which apps the dock shows, in what order, and how each is (T780).
+import assert from "node:assert/strict";
+import test from "node:test";
+import { dockRow } from "../src/dockRow.ts";
+
+const installed = (...ids) => ({
+  apps: new Map(ids.map(id => [id, { id, isUnlisted: id.startsWith("helper") }])),
+  names: new Map(ids.map(id => [id, id.toUpperCase()])),
+  icons: new Map(),
+  isWhole: true,
+});
+const state = (appId, condition = "open", windows = 1) => ({ key: `key-${appId}`, appId, program: undefined, claimed: undefined, windows, condition });
+const row = (...args) => dockRow(...args).map(({ id, condition }) => [id, condition]);
+
+test("the kept apps in their order, then the others that run in the order they came", () => {
+  assert.deepEqual(
+    row(["b", "a"], installed("a", "b", "c", "d"), [state("d"), state("a"), state("c")], undefined),
+    [["b", "closed"], ["a", "running"], ["d", "running"], ["c", "running"]],
+  );
+});
+
+test("with nothing told of the apps, the kept ones stay and none is said to run", () => {
+  assert.deepEqual(row(["a", "b"], installed("a", "b", "c"), [], undefined), [["a", "closed"], ["b", "closed"]]);
+});
+
+test("a kept app that is not installed is not drawn, unless it runs", () => {
+  assert.deepEqual(row(["gone", "a"], installed("a"), [], undefined), [["a", "closed"]]);
+  assert.deepEqual(row(["gone", "a"], installed("a"), [state("gone")], undefined), [["gone", "running"], ["a", "closed"]]);
+});
+
+test("each condition as the dock shows it, and one that ended is not there", () => {
+  const all = ["open", "opening", "takingLong", "notAnswering", "quitUnexpectedly", "couldNotOpen"];
+  assert.deepEqual(row([], installed(...all), all.map(each => state(each, each)), undefined),
+    [["open", "running"], ["opening", "starting"], ["takingLong", "late"], ["notAnswering", "stuck"]]);
+  assert.deepEqual(row(["a"], installed("a"), [state("a", "quitUnexpectedly")], undefined), [["a", "closed"]]);
+});
+
+test("with no window, an app is there only if the launcher lists it; a program that is no app never is", () => {
+  assert.deepEqual(row([], installed("a", "helper"), [state("a", "open", 0), state("helper", "open", 0), state("unknown", "open", 0)], undefined), [["a", "running"]]);
+  assert.deepEqual(row([], installed("helper"), [state("helper"), state(undefined)], undefined), [["helper", "running"]]);
+});
+
+test("the app in front is the one whose window has the keyboard; a name falls back to the id", () => {
+  const [a, b] = dockRow(["a", "x"], installed("a"), [state("a"), state("x")], state("x"));
+  assert.deepEqual([a.isInFront, b.isInFront, a.name, b.name], [false, true, "A", "x"]);
+});

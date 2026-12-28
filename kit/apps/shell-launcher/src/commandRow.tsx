@@ -9,10 +9,9 @@
 import type { FC, RefObject } from "react";
 import { AppIcon, Icon } from "@rouge-kit/components";
 import { formatShortcut } from "@rouge-kit/commands";
-import { appWindow, check } from "@rouge-kit/icons";
+import { check } from "@rouge-kit/icons";
 import type { HostNode } from "@rouge-kit/react";
 import { tiwi } from "@rouge-kit/style";
-import { ICON_SIZE } from "./iconSize.ts";
 import { ResultRow } from "./resultRow.tsx";
 import type { AppCommand } from "./useAppCommands.ts";
 import type { LauncherApp } from "./useLauncherApps.ts";
@@ -86,7 +85,7 @@ export const CommandRow: FC<CommandRowProps> = props => {
       testID={`${testID}-command-${command.id}`}
       onPress={() => onRun(command)}
     >
-      {app ? <AppIcon icon={app.icon} size={22} decodedSize={ICON_SIZE} standIn={<Icon icon={appWindow} size={18} />} /> : null}
+      {app ? <AppIcon icon={app.icon} size={22} /> : null}
       <Name role="none" $disabled={isDisabled}>{name}</Name>
       <Place role="none" $selected={isSelected}>{app ? place.join(" › ") : ""}</Place>
       {app && isChecked ? <Icon icon={check} size={16} /> : null}

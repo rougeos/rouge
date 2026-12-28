@@ -1,0 +1,77 @@
+{
+  "language": "pt-BR",
+  "messages": {
+    "1iAfs_8J": {
+      "source": "Dock",
+      "where": [
+        "src/dockBar.tsx:86"
+      ],
+      "state": "draft",
+      "translation": "Dock"
+    },
+    "VDvaN2bU": {
+      "source": "Apps",
+      "where": [
+        "src/dockBar.tsx:87"
+      ],
+      "state": "draft",
+      "translation": "Aplicativos"
+    },
+    "NSqvPvTA": {
+      "source": "Keep in Dock",
+      "where": [
+        "src/dockMenus.ts:14"
+      ],
+      "state": "draft",
+      "translation": "Manter no Dock"
+    },
+    "1TNIigcr": {
+      "source": "Open",
+      "where": [
+        "src/dockMenus.ts:16"
+      ],
+      "state": "draft",
+      "translation": "Abrir"
+    },
+    "h3wZdcxK": {
+      "source": "Force Quit",
+      "where": [
+        "src/dockMenus.ts:18"
+      ],
+      "state": "draft",
+      "translation": "Forçar encerramento"
+    },
+    "RiQMUh3p": {
+      "source": "Running",
+      "where": [
+        "src/dockMenus.ts:23"
+      ],
+      "state": "draft",
+      "translation": "Em execução"
+    },
+    "fPIHTiXh": {
+      "source": "{$name} is opening",
+      "where": [
+        "src/dockMenus.ts:29"
+      ],
+      "state": "draft",
+      "translation": "{$name} está abrindo"
+    },
+    "_EaP0BXn": {
+      "source": "{$name} is taking long to open",
+      "where": [
+        "src/dockMenus.ts:31"
+      ],
+      "state": "draft",
+      "translation": "{$name} está demorando para abrir"
+    },
+    "wX_R2MIS": {
+      "source": "{$name} is not answering",
+      "where": [
+        "src/dockMenus.ts:33"
+      ],
+      "state": "draft",
+      "translation": "{$name} não está respondendo"
+    }
+  }
+}
