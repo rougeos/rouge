@@ -16,8 +16,8 @@ in front of it, apart from it, before each step. Linux's names begin `first-clic
   which press it was (`isActivating`), the next one not.
 - `.menu`: a right press opens its menu at once, on a destructive button too.
 - `.front`: a press in the window that is already in front waits for nothing.
-- `.late.*` (our compositor): an app held still through a press on a window behind, so that it reads the
-  press, the release and the keyboard's coming together, still takes that press for the one that brought
+- `.late.*` (our compositor): a press and release on a window behind that the compositor sends at once,
+  to an app held still or running, so that the app may hear of the keyboard before it judges the press, still takes that press for the one that brought
   the window forward: a destructive button does not run, a caret stays, a plain button acts. `.late.after-key`:
   and a press after the window got the keyboard without one, read together with that, is an ordinary one.
 
@@ -50,6 +50,10 @@ NAME = "os.mac.activating-press" if IS_MAC else "first-click"
 POINTER_SRC = os.path.join(KIT, "apps", "tasks", "test", "macpointer.swift")
 # The height that tells window `a` (600 and its title bar) from `b` (400), as firstClick.tsx has them.
 TALL = 520
+
+
+# The presses made for each of the two ways a late press is made (`late_steps`).
+LATE_TRIES = 4
 
 
 class Desk:
@@ -152,18 +156,21 @@ class OursDesk(Desk):
     def menu_is_open(self):
         return self.has("ctx-menu")
 
-    def late(self, id, at=0.5, first=None):
-        """A press in `id` of window a with the app held still until the compositor has sent all of it;
-        `first`: asked of the compositor before the press."""
+    def late(self, id, held, at=0.5, first=None):
+        """A press and release in `id` of window a that the compositor sends at once, so that the app has
+        the keyboard's coming by the time it judges the press. `held`: the app is held still until all
+        is sent. `first`: asked of the compositor before the press."""
         x, y, w, h = self.node(id)["bounds"]
         hand = self.hand("a")
-        os.kill(self.app.p.pid, signal.SIGSTOP)
+        if held:
+            os.kill(self.app.p.pid, signal.SIGSTOP)
         try:
             if first:
                 self.request(first)
             self.request({"cmd": "test_click", **hand.at(x + w * at, y + h / 2)})
         finally:
-            os.kill(self.app.p.pid, signal.SIGCONT)
+            if held:
+                os.kill(self.app.p.pid, signal.SIGCONT)
         self.rest()
 
     def secondary(self, id):
@@ -390,30 +397,40 @@ def steps(desk):
 
 def late_steps(desk):
     """Our compositor's alone: macOS says of each press whether it activates."""
+    # In which order the app judges such a press and hears of the keyboard is a matter of timing, so
+    # each is made several times, with the app held still and with it running.
+    tries = [True, False] * LATE_TRIES
     desk.front()
     desk.press("first")
     desk.chord("a")
     desk.backspace()
     desk.type("ab")
-    desk.behind()
-    desk.late("first", at=0.01)
-    desk.type("c")
-    judge("late.caret", desk.value("first") == "abc", desk.value("first"))
+    typed = []
+    for held in tries:
+        desk.behind()
+        desk.late("first", held, at=0.01)
+        desk.type("c")
+        typed.append(desk.value("first"))
+    judge("late.caret", typed == ["ab" + "c" * n for n in range(1, len(tries) + 1)], typed)
 
-    before = desk.out("deleted")
-    desk.behind()
-    desk.late("delete")
-    judge("late.destructive", desk.out("deleted") == before, [before, desk.out("deleted")])
+    deleted = [desk.out("deleted")]
+    for held in tries:
+        desk.behind()
+        desk.late("delete", held)
+        deleted.append(desk.out("deleted"))
+    judge("late.destructive", len(set(deleted)) == 1, deleted)
 
     before = desk.out("tracked")
-    desk.behind()
-    desk.late("act")
-    judge("late.plain", desk.out("tracked") == before + "1", [before, desk.out("tracked")])
+    for held in tries:
+        desk.behind()
+        desk.late("act", held)
+    judge("late.plain", desk.out("tracked") == before + "1" * len(tries), [before, desk.out("tracked")])
 
     before = desk.out("deleted")
-    desk.behind()
-    desk.late("delete", first={"cmd": "test_focus", "id": desk.window("a")["id"]})
-    judge("late.after-key", desk.out("deleted") == str(int(before) + 1), [before, desk.out("deleted")])
+    for held in (True, False):
+        desk.behind()
+        desk.late("delete", held, first={"cmd": "test_focus", "id": desk.window("a")["id"]})
+    judge("late.after-key", desk.out("deleted") == str(int(before) + 2), [before, desk.out("deleted")])
 
 
 def linux():
