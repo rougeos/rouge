@@ -136,7 +136,6 @@ const BottomBar = tiwi.div`
 `
 
 const MetaNote = tiwi.span`
-  font-mono
   text-code-xs
   text-secondary-solid
 `

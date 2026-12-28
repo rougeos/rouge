@@ -481,7 +481,11 @@ In the T988 trial on arm64 Linux, all 64 first requests with a busy queue starte
 
 In each workload, six of the 64 progressive images took longer than 100 ms. With both thumbnail slots busy, switching to a progressive photo took a median 0.8 ms to start the read. The median time from starting the decoder to receiving its first byte was 88.5 ms. OS T907 covers decoding and Kit T908 covers input and drawing.
 
-**Decided in [D547](../decisions/D547-quick-look-pdf-pages.md) (T1062).** Quick Look in Files can show every page of a PDF. Start with the first page, request later pages as needed and keep Left and Right available to switch files. Ignore late page replies after changing documents or closing the panel. The interaction for paging belongs to Kit T102, separate from the image motion review in T650.
+**Decided in [D547](../decisions/D547-quick-look-pdf-pages.md) (T1062).** Quick Look in Files can show every page of a PDF. Start with the first page and request later pages as needed. Ignore late page replies after changing documents or closing the panel.
+
+**PDF controls chosen by the owner (T102 and T1938, 2026-12-28).** Keep pages up to 520 pt wide for now, with no extra margin around the document. A button shows or hides page thumbnails beside the rounded panel. Remember that choice. Page Up and Page Down turn pages. Left and Right still switch files.
+
+**Under review in T102.** In the third preview each page and thumbnail keeps its own proportions. A landscape page fills the available page width without gray bands above or below it. The review of picture motion and the neutral close button stays in T650.
 
 In T1057 an isolated Quick Look trial used the same reader as Preview to decode the first page of a PDF. The existing panel declines PDFs before opening them. The trial returned the correct page for all 128 generated selections. On arm64 Linux the first page took a median 20 ms for a vector document and 129 ms for one starting with a 12 MP photo. With two thumbnail readers busy, the medians were 17 ms and 133 ms. These times end before drawing.
 

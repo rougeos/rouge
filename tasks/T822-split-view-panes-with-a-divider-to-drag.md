@@ -2,11 +2,10 @@
 id: T822
 title: Split view: panes with a divider to drag
 status: in-progress
-owner: t135-draggable
+owner: t822-split-view
 area: kit
 created: 2026-12-23
-updated: 2026-12-27T02:19Z
-waiting: the owner
+updated: 2026-12-28T13:25Z
 preview: canvas kit/t822-split-view: Panels: Files with a preview; Panels: Messages with a thread; Panels: Mail; Panels: a narrow window
 ---
 
@@ -49,6 +48,9 @@ The widths are the app's to keep, in its database (D501), as with a table's colu
   - The older examples without panels are gone
   - Still open from last time: today the last panel takes the room that is left, so in Files the preview grows with the window and the list stays. I would let a panel at the end keep a width of its own, so that the list or the conversation grows instead
   - Waiting for: does the resizer feel right now, and do you want that last point?
+- 2026-12-28T13:13Z owner: That works! Good job.
+  - For the panel size, I think that will depend on app logic. Some apps will want to keep a fixed size (files), others might want to keep both panel to the same total ratio. Others might grow only the last panel.
+- 2026-12-28T13:20Z agent: Thank you. It is being built with the three ways, and each app says which it wants: a panel that keeps its width while another grows, panels that keep their ratio, or only the last one growing. Nothing to do for you.
 
 ## Done when
 
@@ -150,3 +152,20 @@ The widths are the app's to keep, in its database (D501), as with a table's colu
   - gh-52042986552 (f3ee31b46, Linux arm64): a List in a sidebar resizes, scrolls and gives way to its scroll bar as a Sidebar does. The pictures of Messages and Mail are unchanged; Files and the narrow window differ by the longer sidebar.
   - Not seen yet: the pointer's shape over the room, x86_64, the preview on the Mac.
   - To settle before landing: Tab reaches the sidebar's divider before the sidebar's items; other content in a sidebar's pane that takes the focus up to the panel would cover the divider.
+- 2026-12-28T13:20Z assigned: t822-split-view
+- 2026-12-28T13:20Z The owner declares the design right, on iteration 3 (2026-12-28 13:13Z, in the thread): "That works! Good job."
+  - "For the panel size, I think that will depend on app logic. Some apps will want to keep a fixed size (files), others might want to keep both panel to the same total ratio. Others might grow only the last panel."
+  - The design is frozen at 2ef6cadcd: the four entries Panels: Files with a preview, Messages with a thread, Mail, a narrow window.
+  - Values it holds: 8 pt between two panels, which is the divider; the 10 pt between a sidebar's items and the panel, which is the sidebar's divider while the scroll bar is hidden; the sidebar 200 wide, at least 160; a list of messages 260, at least 200; the focus a ring in the gap; a double press or Return hides the sidebar; hiding by the button slides on Resize.
+  - New, and the app's to say: how the panes share the room when the window's width changes. The three ways are proposed to the coordinators before they are built.
+- 2026-12-28T13:23Z main is merged (9165a90b9): the canvas is main's, whole; nothing of the branch's own was in it.
+  - How panes share the room is proposed to the kit and the apps coordinators, and not built yet.
+  - A pane keeps a width in points, or a share of the room that the widths leave; exactly one says neither and takes what is left.
+  - So a divider always changes one pane's one number, and that is what the app is told at the release and gives back at the next start.
+  - New against the branch: the share, and a pane with a width after the one that takes the rest (Files' preview).
+- 2026-12-28T13:25Z Both coordinators say yes to the proposal as written (2026-12-28 13:24Z), with no field to add. To hold in the checks:
+  - A share given back at the next start, in a window of the same size, draws the divider on the same pixel; how many places a share is kept to is said.
+  - A drag begun while the shares are held at their least width: what is kept is the size seen at the release.
+  - Files, in ten window widths: the list grows and the preview does not change its width by a point.
+  - From Apps: at Files' least window (680), the preview hidden and brought back, then the window made wider; a window's own narrowing is never told as a drag.
+  - The canvas entries take the three rules (Files, Messages, Mail); no new question is posted to the owner.

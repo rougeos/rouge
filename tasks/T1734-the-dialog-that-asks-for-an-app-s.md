@@ -5,7 +5,7 @@ status: in-progress
 owner: t1734-first-dialog
 area: kit
 created: 2026-12-26
-updated: 2026-12-28T13:00Z
+updated: 2026-12-28T13:31Z
 parent: T1733
 preview: canvas kit/t1734-first-dialog: App's first dialog
 ---
@@ -127,3 +127,5 @@ Lean: 1
   - It may land: the question stays switched off until the base's half is on
   - Before it is switched on: an answer given through assistive technology must count. Today only the pointer and the keyboard do
 - 2026-12-28T13:00Z The compositor's and the program's halves (questions.rs, activation.rs, questionFlow.ts) are read by the coordinator at c12b41ae3: nothing to change. It joins the 58th build, switched off.
+- 2026-12-28T13:31Z On main with the 58th build (658bf0896), switched off until the base's service that keeps the answers is in the image.
+  - What is left: seeing it with a real app on an image, and answering it through assistive technology.

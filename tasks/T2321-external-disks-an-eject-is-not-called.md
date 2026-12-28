@@ -2,10 +2,10 @@
 id: T2321
 title: External disks: an eject is not called failed for a question that the stick refused
 status: in-progress
-owner: t2034-external-disks
+owner: t2305-disks
 area: os
 created: 2026-12-28
-updated: 2026-12-28T12:47Z
+updated: 2026-12-28T13:20Z
 parent: T2034
 ---
 
@@ -49,3 +49,10 @@ It never errs the other way: a drive is not called ejected when something is mis
   - The other four file systems' rounds wait for a machine, 30 minutes at the most
 - 2026-12-28T12:47Z The rule is pushed on base/disks-refused; its image test, run 52285736142, was still going at 12:48 UTC.
   - Left: reading that run, and the long rounds on exFAT, NTFS, ext4 and Btrfs
+- 2026-12-28T13:07Z Run 52285736142: one row of G29 was red, and the cause is the test. It is repaired locally (not pushed)
+  - The case of a disk that lost a write read the disk's count after the copy. With no more than 16 MiB waiting in memory (T2323) the disk refuses the write during the copy already
+  - Shown in a virtual machine, 3 rounds each: with the limit the six errors come during the copy, without it at the flush. The eject ended as failed each time, as it has to
+  - The other new cases passed on the image: the question that a disk does not know, the firmware updater's start, and the hard disk in a USB case without partitions
+- 2026-12-28T13:09Z assigned: t2305-disks
+- 2026-12-28T13:20Z The change (T2321's rule and the repairs of T2305) is read by the coordinator and with its readers. It stays as it is until they have ended
+  - Waiting in the queue of the build machine: the last check of one repair taken out, clippy, and the build for the rounds on exFAT, NTFS, ext4 and Btrfs

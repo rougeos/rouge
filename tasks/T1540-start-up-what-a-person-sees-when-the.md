@@ -2,10 +2,10 @@
 id: T1540
 title: Start-up: what a person sees when the computer cannot start
 status: in-progress
-owner: t054-fallback
+owner: t1540-stop-round
 area: os
 created: 2026-12-25
-updated: 2026-12-28T12:52Z
+updated: 2026-12-28T14:04Z
 parent: T054
 ---
 
@@ -157,3 +157,7 @@ Lean: 1
 - 2026-12-28T12:41Z priority: cleared
 - 2026-12-28T12:51Z The code's white square has rounded corners (base/stop-round, not on main yet). It goes with the eighteenth joint image. Left: the address, once its domain is named.
 - 2026-12-28T12:52Z The white square behind the code and the chosen row now have smooth round corners (base/stop-round 0de501bc4, not pushed). Pictures: build/t1540/pictures/*-round.png, each read by a decoder. The full test has not run.
+- 2026-12-28T12:57Z Review of the rounded corners begun: pictures, the whole screen test, the x86_64 boot and the diff (base/stop-round).
+- 2026-12-28T13:09Z assigned: t1540-stop-round
+- 2026-12-28T14:02Z Rounded corners reviewed (base/stop-round 6e7bda1c5, not pushed): canvas now sized for the corner tiles too; C1 to C7 pass on aarch64, x86_64 booted in QEMU, the code read from each picture at full and half size. Waits for the coordinator's reading.
+- 2026-12-28T14:04Z Coordinator read the rounded corners; base/stop-round pushed with no run of its own (93511e81a), for the next landing and its full run. Left: the help page's address, which waits for the owner's answer on the domain.
