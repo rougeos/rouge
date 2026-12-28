@@ -28,6 +28,8 @@
 //!   whose window came first ahead, `ATTENTION_MAX` at most. With no such
 //!   key none asks. A window asks until it has the keyboard or is no longer
 //!   shown (activation.rs).
+//!   While an app is chosen with Command-Tab, the piece that draws the row of them is told
+//!   `"switcher"`, and says what it drew and what was pressed on (switcher_row.rs).
 //! - **Whose window it is** (T2065): of an app in a sandbox, `app_id` is the id
 //!   that its sandbox gave (sandbox.rs), in `focus` and in `attention`, whatever
 //!   the window says; empty if it gave none, or none that is one. So such an app
