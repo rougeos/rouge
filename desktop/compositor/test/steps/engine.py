@@ -4,12 +4,13 @@ word: what is shown stays, no key is lost, and the next word is the method's aga
 are another check's (test/engine-limits-check.py): here nothing can make them."""
 import json
 import os
+import resource
 import shutil
 import signal
 import socket
 import time
 
-SECONDS = (30, 30)  # pixman and gles on a hosted runner, as the check prints them
+SECONDS = (14, 14)  # pixman and gles on a hosted runner, as the check prints them
 
 A, B, C, D, SPACE, BACKSPACE = 30, 48, 46, 32, 57, 14
 NORMAL, PASSWORD, PIN, HIDDEN, SENSITIVE = 0, 8, 9, 64, 128
@@ -118,9 +119,9 @@ def step(hc, renderer, target, work):
         # How it is started.
         one = started()[0]
         its_env = {name: value for name, value in one["env"].items() if name != "LC_CTYPE"}  # (Python's own)
-        say(its_env == {} and one["score"] == 600, f"it gets nothing of the session's environment, and is ended early when memory is short: {its_env}, {one['score']}")
+        say(its_env == {} and one["score"] == 600, f"it gets nothing of the session's environment, and is ended early when memory is short: {sorted(its_env)}, {one['score']}")
         most = {name: limit[1] for name, limit in one["limits"].items()}
-        say(most == {"AS": 512 << 20, "FSIZE": 64 << 20, "CORE": 0, "NOFILE": 256}, f"it has its limits: {most}")
+        say(most == {"AS": 256 << 20, "FSIZE": 64 << 20, "CORE": 1, "NOFILE": 256}, f"it has its limits: {most}")
         words = os.path.join(data, "fcitx5")
         binds = [one["args"][i + 1] for i, arg in enumerate(one["args"]) if arg == "--bind"]
         say(binds == [words] and os.stat(words).st_mode & 0o777 == 0o700, f"the one folder that it can write to is the learned words': {[os.path.relpath(b, rt) for b in binds]}")
@@ -183,6 +184,24 @@ def step(hc, renderer, target, work):
         does()
         r += types()
         say(r == ["[A]", "Ab"] and took < 2 and slowest < 0.1 and goes_on(starts), f"one that writes without end is ended after {took * 1000:.0f} ms, and nothing waited for more than {slowest * 1000:.0f}: {r}")
+        for what, keys in (("bytes that are nothing", "then-bytes"), ("its end", "last")):
+            starts = begins()
+            r = types(A)
+            does(keys)
+            r += types(B)
+            hc.wait_for(lambda: method()["starts"] == starts + 1, 5, 0.005)
+            does()
+            r += heard()
+            say(r == ["[A]", "[AB]", "AB"] and goes_on(starts), f"an answer with {what} right after it counts, and the word is finished with it: {r}")
+        begins()
+        does("nothing 60")
+        key(A)
+        a("t 0 disable commit")
+        r = types()
+        begins()
+        does("nothing 0")
+        stays = types(A)
+        say(r == ["+30", "-30"] and stays == [], f"a key that it takes and writes nothing for is the app's once the field is gone, and else nobody's: {r}, {stays}")
         for what, keys in (("says nothing", "silent"), ("answers a question that was not asked", "another")):
             starts = begins()
             r = types(A)
@@ -217,7 +236,7 @@ def step(hc, renderer, target, work):
         heard()
         was, r = method()["is_ready"], types(A, B)
         say(not was and r == ["[A]", "[AB]"], f"keys typed while it starts wait for it: {r}")
-        does(start="after 400")
+        does(start="after 2300")
         method(on=True, method="korean")
         a("t 0 enable commit")
         heard()
@@ -225,13 +244,40 @@ def step(hc, renderer, target, work):
         r = types(A)
         hc.wait_for(lambda: method()["is_ready"] and not method()["is_late"], 5, 0.005)
         r += types(B)
-        say(r == ["a", "[B]"] and method()["starts"] == starts, f"and for no longer than for any answer, which is dropped then: {r}")
+        say(r == ["a", "[B]"] and method()["starts"] == starts, f"and for no longer than for any answer, which is dropped then; a slow start goes on all the same: {r}")
         does(start="third")
         method(on=True, method="korean")
         third = hc.wait_for(lambda: next((row for row in lines("starts") if "third" in row), None), 5, 0.01)
         say(third == {"third": "ConnectionRefusedError", "is_there": False} or third == {"third": "FileNotFoundError", "is_there": False}, f"a third connection is refused: {third}")
 
-        # Somebody else on its socket, before it and beside it.
+        # Somebody else in its socket's place, who listens and takes nobody, and on its socket, before it and beside it.
+        method(on=False)
+        full, waiting = socket.socket(socket.AF_UNIX), []
+        full.bind(line)
+        full.listen(0)
+        for _ in range(8):
+            waiting.append(socket.socket(socket.AF_UNIX))
+            waiting[-1].setblocking(False)
+            if waiting[-1].connect_ex(line):
+                break
+        t = time.monotonic()
+        begins()
+        took, r = time.monotonic() - t, types(A)
+        say(took < 1 and r == ["[A]"], f"what is in its socket's place is taken away, and not waited for: {took * 1000:.0f} ms, {r}")
+        for s in (full, *waiting):
+            s.close()
+        does(start="after 1500")
+        method(on=True, method="korean")
+        worked = lambda: sum(int(n) for n in open(f"/proc/{comp.pid}/stat").read().rsplit(")", 1)[1].split()[11:13]) / os.sysconf("SC_CLK_TCK")
+        files = resource.prlimit(comp.pid, resource.RLIMIT_NOFILE)
+        resource.prlimit(comp.pid, resource.RLIMIT_NOFILE, (3, files[1]))
+        with socket.socket(socket.AF_UNIX) as s:
+            s.connect(line)
+            t = worked()
+            time.sleep(0.5)
+            t = worked() - t
+        resource.prlimit(comp.pid, resource.RLIMIT_NOFILE, files)
+        say(t < 0.1, f"with no descriptor left for a connection it does not try without end: {t * 1000:.0f} ms of work in 500")
         does(start="after 500")
         method(on=True, method="korean")
         others = []

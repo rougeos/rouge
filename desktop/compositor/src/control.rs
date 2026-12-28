@@ -1312,7 +1312,7 @@ fn handle_request(state: &mut Comp, req: Request) -> (Value, Option<Vec<u8>>) {
                 small.how = how;
             }
             let t = &state.typing;
-            let is_ready = !matches!(&t.asked_of, Some(crate::typing::AskedOf::Engine(engine)) if !engine.is_ready());
+            let is_ready = !t.is_starting();
             json!({"ok": true, "on": t.is_on(), "is_ready": is_ready, "starts": t.starts, "asked": t.asked, "waiting": t.waiting(), "is_busy": t.is_busy(), "is_late": t.is_late()})
         }
         Request::TestLock { event } => {

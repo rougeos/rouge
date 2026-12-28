@@ -110,7 +110,7 @@ class Conn:
     def __init__(self):
         self.socket = socket.socket(socket.AF_UNIX)
         self.socket.connect(LINE)
-        self.heard = b""
+        self.heard, self.tail = b"", b""  # `tail`: said in one with whatever is next
         self.socket.sendall(b"\0AUTH EXTERNAL\r\nDATA\r\nNEGOTIATE_UNIX_FD\r\nBEGIN\r\n")
         while self.heard.count(b"\r\n") < 3:
             self.hears()
@@ -130,7 +130,7 @@ class Conn:
             put(body, one, value)
         fields = [*fields, *([(8, ("g", sig))] if sig else [])]
         put(head, "(yyyyuua(yv))", (ord("l"), kind, 0, 1, len(body), Conn.serials, fields))
-        self.socket.sendall(head + bytes(-len(head) % 8) + body)
+        self.socket.sendall(head + bytes(-len(head) % 8) + body + self.tail)
         return Conn.serials
 
     def next(self):
@@ -198,6 +198,10 @@ def types():
             word = ""
         elif member == "ProcessKeyEventBatch":
             does, _, more = how("keys").partition(" ")
+            if does == "nothing":
+                time.sleep(int(more) / 1000)
+                line.answers(serial, "a(uv)b", [], True)
+                continue
             finished, letter = "", chr(values[0])
             is_taken = letter.isascii() and letter.isalpha()
             if is_taken:
@@ -226,7 +230,11 @@ def types():
             if does == "noise":
                 while True:
                     line.says(SIGNAL, [(1, ("o", "/field/1")), (2, ("s", "a.b")), (3, ("s", "C"))], "s", more * 100)
+            if does == "then-bytes":
+                line.tail = bytes(range(200))
             line.answers(serial, "a(uv)b", [(0, ("s", finished)), (1, shown)], is_taken)
+            if does == "last":
+                os._exit(0)
 
 
 pid = os.fork()

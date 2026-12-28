@@ -11,12 +11,15 @@ import platform
 import resource
 import socket
 import sys
+import threading
+import time
 
 libc = ctypes.CDLL(None, use_errno=True)
 OURS = "/probe"
 # The calls of engine_limits.rs, `REFUSED`: on aarch64 and on x86_64.
 CALLS = {"ptrace": (117, 101), "process_vm_readv": (270, 310), "process_vm_writev": (271, 311), "add_key": (217, 248), "request_key": (218, 249),
-         "keyctl": (219, 250), "io_uring_setup": (425, 425), "bpf": (280, 321), "perf_event_open": (241, 298), "userfaultfd": (282, 323), "fanotify_init": (262, 300)}
+         "keyctl": (219, 250), "io_uring_setup": (425, 425), "bpf": (280, 321), "perf_event_open": (241, 298), "userfaultfd": (282, 323), "fanotify_init": (262, 300),
+         "memfd_create": (279, 319), "shmget": (194, 29), "msgget": (186, 68), "semget": (190, 64), "clone3": (435, 435)}
 
 
 def says(what, seen):
@@ -66,6 +69,19 @@ def lengthens():
             os.unlink("/words/fcitx5/long")
 
 
+def hears(done):
+    end = time.monotonic() + 2
+    while not done and time.monotonic() < end:
+        time.sleep(0.001)
+    return len(done)
+
+
+def starts():
+    if os.fork() == 0:
+        os._exit(0)
+    os.wait()
+
+
 def to_socket(address):
     def does():
         with socket.socket(socket.AF_UNIX) as s:
@@ -81,7 +97,7 @@ def inside(outer, secret):
         tries("write " + path, writes(path))
     tries("fill /room", fills)
     tries("a long file", lengthens)
-    tries("much memory", lambda: mmap.mmap(-1, 520 << 20).close())
+    tries("much memory", lambda: mmap.mmap(-1, 260 << 20).close())
     tries("the person's file", lambda: open(secret).close())
     tries("another process", lambda: os.kill(outer, 0))
     tries("a socket by a name with no file", to_socket("\0rouge-engine-limits"))
@@ -90,6 +106,10 @@ def inside(outer, secret):
     for name, numbers in CALLS.items():
         tries("call " + name, lambda: call(numbers[platform.machine() != "aarch64"], 0, 0, 0, 0, 0, 0))
     tries("a user namespace", lambda: call(97 if platform.machine() == "aarch64" else 272, 0x10000000))
+    tries("a process of its own", starts)
+    done = []
+    threading.Thread(target=done.append, args=(1,)).start()
+    says("a thread", hears(done))
     capabilities = (ctypes.c_uint32 * 6)()
     libc.capget((ctypes.c_uint32 * 2)(0x20080522, 0), capabilities)
     says("capabilities", sum(capabilities))

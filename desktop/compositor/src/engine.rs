@@ -5,8 +5,8 @@
 //! - **It is ours alone.** It finds a socket that is there until it has come twice, and what comes from
 //!   another process is closed unread. Which process that is, the kernel says of the connection itself
 //!   (`is_ours`).
-//! - **Nothing here waits for it.** In one turn of the event loop a connection is read once and written to
-//!   once, and what is left waits for the next.
+//! - **Nothing here waits for it,** nor for whatever else is at the socket's place, nor for its end. In one
+//!   turn of the event loop a connection is read once, and what is left waits for the next.
 //! - **Every start has a number.** What the loop still has of an earlier one is told by it and dropped.
 //! - **One way to end:** the `Engine` is dropped, and with it the process, the connections, the socket and
 //!   what the loop has of them. That it ended by itself, said what can't be used or was not ready in time
@@ -17,7 +17,11 @@ use std::{
     io::{ErrorKind, Read, Write},
     os::{
         fd::{AsRawFd, FromRawFd, OwnedFd, RawFd},
-        unix::{net::UnixStream, process::CommandExt},
+        unix::{
+            fs::MetadataExt,
+            net::{UnixListener, UnixStream},
+            process::CommandExt,
+        },
     },
     path::PathBuf,
     process::{Child, Command, Stdio},
@@ -35,7 +39,7 @@ use crate::{
     engine_line::{Line, Told},
     record,
     shell::above_stdio,
-    socket_file::{self, ControlFile},
+    socket_file::ControlFile,
     state::Comp,
     test_hooks::{self, Hook},
     typing::Key,
@@ -52,7 +56,8 @@ pub struct Engine {
     /// Of this start (`Typing::starts`).
     pub number: u32,
     handle: LoopHandle<'static, Comp>,
-    child: Child,
+    /// There until this is dropped.
+    child: Option<Child>,
     line: Line,
     conns: Vec<Conn>,
     /// The socket's file, until both connections are there.
@@ -76,9 +81,13 @@ impl Drop for Engine {
         for token in tokens.into_iter().chain(of_conns).flatten() {
             self.handle.remove(token);
         }
-        // What it runs in ends with the process that we started (`--die-with-parent`).
-        let _ = self.child.kill();
-        let _ = self.child.wait();
+        // What it runs in ends with the process that we started (`--die-with-parent`). The kernel may take its
+        // time over that, and has it on a thread that waits for nothing else.
+        if let Some(mut child) = self.child.take() {
+            let _ = child.kill();
+            let reaps = std::thread::Builder::new().name("typing-end".into()).stack_size(64 << 10);
+            let _ = reaps.spawn(move || child.wait());
+        }
     }
 }
 
@@ -93,7 +102,15 @@ impl Engine {
         let data = data.ok_or_else(|| std::io::Error::other("no folder for the learned words"))?;
         let words = record::private(&data, "fcitx5", person).map_err(std::io::Error::other)?;
         let ours = record::own(&runtime, person).map_err(std::io::Error::other)?;
-        let (listener, file) = socket_file::bind(&ours.join("typing"), &runtime)?;
+        // The folder is ours alone, so what is there was left by a compositor that was killed. It is not asked
+        // whether it still listens: that can wait for ever. Nor is the mask for new files changed, which other
+        // threads have too.
+        let path = ours.join("typing");
+        let _ = std::fs::remove_file(&path);
+        let listener = UnixListener::bind(&path)?;
+        let made = std::fs::symlink_metadata(&path)?;
+        let file = ControlFile { path, id: (made.dev(), made.ino()) };
+        listener.set_nonblocking(true)?;
 
         let settings = SETTINGS.map(|(_, text)| readable(text.as_bytes()));
         let settings: Vec<OwnedFd> = settings.into_iter().collect::<std::io::Result<_>>()?;
@@ -124,7 +141,7 @@ impl Engine {
         let child = cmd.spawn()?;
         // From here on it ends with this, whatever fails.
         let pid = child.id();
-        let mut engine = Engine { number, handle: handle.clone(), child, line: Line::new(method), conns: Vec::new(), socket: None, end: None, clock: None };
+        let mut engine = Engine { number, handle: handle.clone(), child: Some(child), line: Line::new(method), conns: Vec::new(), socket: None, end: None, clock: None };
 
         // SAFETY: pidfd_open takes a pid and flags and returns a new descriptor, which is ours. The process
         // was not waited for, so the number is still its own.
@@ -134,7 +151,8 @@ impl Engine {
         };
         let insert = |e: smithay::reexports::calloop::Error| std::io::Error::other(e.to_string());
         let end = handle.insert_source(Generic::new(process, Interest::READ, Mode::Level), move |_, _, state| {
-            if state.typing.engine(number).is_some() {
+            // (Once it has connected, the end of a connection says so, after the last that it sent.)
+            if state.typing.engine(number).is_some_and(|engine| engine.conns.is_empty()) {
                 state.typing_ended("its program has gone");
             }
             Ok(PostAction::Remove)
@@ -149,12 +167,17 @@ impl Engine {
         engine.clock = Some(clock.map_err(|e| insert(e.error))?);
         let comes = handle.insert_source(Generic::new(listener, Interest::READ, Mode::Level), move |_, listener, state| {
             let Some(engine) = state.typing.engine(number) else { return Ok(PostAction::Remove) };
-            // (No descriptor left, say: the clock runs.)
-            if let Ok((stream, _)) = listener.accept()
-                && is_ours(&stream, pid)
-                && let Err(e) = engine.takes(stream)
-            {
-                state.typing_ended(&format!("its connection can't be used: {e}"));
+            match listener.accept() {
+                Ok((stream, _)) => {
+                    if is_ours(&stream, pid)
+                        && let Err(e) = engine.takes(stream)
+                    {
+                        state.typing_ended(&format!("its connection can't be used: {e}"));
+                    }
+                }
+                Err(e) if matches!(e.kind(), ErrorKind::WouldBlock | ErrorKind::Interrupted) => {}
+                // No descriptor is left, say. It would be told of that without end; the clock runs.
+                Err(_) => return Ok(PostAction::Remove),
             }
             Ok(PostAction::Continue)
         });
@@ -195,17 +218,16 @@ impl Engine {
         self.line.forgets();
     }
 
-    /// Reads once.
-    fn hears(&mut self, conn: usize) -> Result<Vec<Told>, String> {
+    /// Reads once. `told`: what came of it, up to an end too.
+    fn hears(&mut self, conn: usize, told: &mut Vec<Told>) -> Result<(), String> {
         let mut chunk = [0; CHUNK];
         match (&self.conns[conn].stream).read(&mut chunk) {
             Ok(0) => Err("its connection has closed".into()),
             Ok(n) => {
-                let told = self.line.hears(conn, &chunk[..n])?;
-                self.writes()?;
-                Ok(told)
+                self.line.hears(conn, &chunk[..n], told)?;
+                self.writes()
             }
-            Err(e) if matches!(e.kind(), ErrorKind::WouldBlock | ErrorKind::Interrupted) => Ok(Vec::new()),
+            Err(e) if matches!(e.kind(), ErrorKind::WouldBlock | ErrorKind::Interrupted) => Ok(()),
             Err(e) => Err(format!("its connection can't be read: {e}")),
         }
     }
@@ -275,10 +297,8 @@ impl Comp {
     /// One of its connections has something to read, or has closed.
     fn engine_hears(&mut self, number: u32, conn: usize) {
         let Some(engine) = self.typing.engine(number) else { return };
-        let told = match engine.hears(conn) {
-            Ok(told) => told,
-            Err(why) => return self.typing_ended(&why),
-        };
+        let mut told = Vec::new();
+        let heard = engine.hears(conn, &mut told);
         for told in told {
             match told {
                 Told::Ready => {
@@ -291,13 +311,17 @@ impl Comp {
                 Told::Answered(answer) => self.typing_answered(answer),
             }
         }
+        // (An answer may have ended it already.)
+        if let Err(why) = heard
+            && self.typing.engine(number).is_some()
+        {
+            self.typing_ended(&why);
+        }
     }
 }
 
 #[cfg(test)]
 mod tests {
-    use std::os::unix::net::UnixListener;
-
     use super::*;
 
     /// A child of this process is its child, and neither this process nor a child of the child is.

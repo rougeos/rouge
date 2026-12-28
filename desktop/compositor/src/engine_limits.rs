@@ -5,7 +5,8 @@
 //!   the system's files to read, and to write one folder for the learned words and a little room in memory.
 //!   There is no `/proc` and no `/dev`. Its settings are made here, at each start, and can't be changed.
 //! - **The kernel holds the rest:** how much memory it has and how long a file can be (`limits`), and a
-//!   short list of calls that it does not get (`filter`), which bubblewrap puts on last.
+//!   short list of calls that it does not get (`filter`), which bubblewrap puts on last. It starts no other
+//!   process, for each would have as much again.
 //! - One that can't have all of this is not started (engine.rs).
 
 use std::{ffi::OsString, os::fd::RawFd, path::Path};
@@ -84,15 +85,19 @@ pub fn arguments(line: &Path, words: &Path, settings: [RawFd; SETTINGS.len()], f
     all
 }
 
-/// Address space.
-const MEMORY: u64 = 512 << 20;
+/// Address space: more than twice what pinyin has at the most, 110 MiB. Korean has 17.
+const MEMORY: u64 = 256 << 20;
 /// The longest file that it writes.
 const FILE: u64 = 64 << 20;
+
+/// The longest core dump: none. With 0 a system that hands them to a program would still start that, with the
+/// memory to read; with 1 the kernel does not begin.
+const CORE: u64 = 1;
 
 /// The limits, for the process that calls this and those that it starts. Between fork and exec: it makes
 /// nothing but system calls.
 pub fn limits() -> std::io::Result<()> {
-    for (what, most) in [(libc::RLIMIT_AS, MEMORY), (libc::RLIMIT_FSIZE, FILE), (libc::RLIMIT_CORE, 0), (libc::RLIMIT_NOFILE, 256)] {
+    for (what, most) in [(libc::RLIMIT_AS, MEMORY), (libc::RLIMIT_FSIZE, FILE), (libc::RLIMIT_CORE, CORE), (libc::RLIMIT_NOFILE, 256)] {
         let limit = libc::rlimit { rlim_cur: most, rlim_max: most };
         // SAFETY: reads one rlimit of ours.
         if unsafe { libc::setrlimit(what, &limit) } != 0 {
@@ -103,12 +108,19 @@ pub fn limits() -> std::io::Result<()> {
 }
 
 /// The calls that it does not get: to look into another process or change it, the kernel's store of keys,
-/// and the large parts of the kernel that no method needs.
-const REFUSED: [i64; 11] = [
+/// memory that `limits` does not count, and the large parts of the kernel that no method needs.
+const REFUSED: [i64; 16] = [
     libc::SYS_ptrace, libc::SYS_process_vm_readv, libc::SYS_process_vm_writev,
     libc::SYS_add_key, libc::SYS_request_key, libc::SYS_keyctl,
+    libc::SYS_memfd_create, libc::SYS_shmget, libc::SYS_msgget, libc::SYS_semget,
     libc::SYS_io_uring_setup, libc::SYS_bpf, libc::SYS_perf_event_open, libc::SYS_userfaultfd, libc::SYS_fanotify_init,
+    // What it asks for is in memory, where a filter can't look. The C library then takes the older `clone`.
+    libc::SYS_clone3,
 ];
+#[cfg(target_arch = "x86_64")]
+const REFUSED_HERE: &[i64] = &[libc::SYS_fork, libc::SYS_vfork];
+#[cfg(not(target_arch = "x86_64"))]
+const REFUSED_HERE: &[i64] = &[];
 /// Whether a number is this or higher.
 const AT_LEAST: u32 = libc::BPF_JMP | libc::BPF_JGE | libc::BPF_K;
 /// On x86_64 the same calls can be made by other numbers, from here on.
@@ -119,9 +131,17 @@ pub fn filter() -> Vec<u8> {
     let no = || step(RETURN, refuse(libc::ENOSYS), 0, 0);
     let mut p = begins();
     p.extend([step(AT_LEAST, OTHER_NUMBERS, 0, 1), no()]);
-    for call in REFUSED {
-        p.extend([step(EQUAL, call as u32, 0, 1), no()]);
+    for call in REFUSED.iter().chain(REFUSED_HERE) {
+        p.extend([step(EQUAL, *call as u32, 0, 1), no()]);
     }
+    // A thread of this process, never a new process.
+    p.extend([
+        step(EQUAL, libc::SYS_clone as u32, 0, 4),
+        step(LOAD, ARGUMENT[0], 0, 0),
+        step(ANY_BIT, libc::CLONE_THREAD as u32, 1, 0),
+        step(RETURN, refuse(libc::EPERM), 0, 0),
+        step(RETURN, libc::SECCOMP_RET_ALLOW, 0, 0),
+    ]);
     // No socket but to a program on this computer. (It has no network either.)
     p.extend([
         step(EQUAL, libc::SYS_socket as u32, 0, 4),
