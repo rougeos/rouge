@@ -36,11 +36,13 @@ pub fn is_person(uid: u32) -> bool {
 
 /// One line for the journal, and for whoever reads our errors.
 pub fn journal(priority: u8, line: &str) {
-    eprintln!("rouge-person-net: {line}");
-    let line = line.replace('\n', " ");
-    let message = format!("PRIORITY={priority}\nSYSLOG_IDENTIFIER=rouge-person-net\nMESSAGE={line}\n");
-    if let Ok(s) = UnixDatagram::unbound() {
-        let _ = s.send_to(message.as_bytes(), "/run/systemd/journal/socket");
+    let whole = line.replace('\n', " ");
+    let message = format!("PRIORITY={priority}\nSYSLOG_IDENTIFIER=rouge-person-net\nMESSAGE={whole}\n");
+    let sent = UnixDatagram::unbound().and_then(|s| s.send_to(message.as_bytes(), "/run/systemd/journal/socket")).is_ok();
+    // In a unit, standard error is the journal already (systemd.exec(5)).
+    let errors = std::fs::metadata("/proc/self/fd/2").map(|m| format!("{}:{}", m.dev(), m.ino()));
+    if !sent || errors.ok() != std::env::var("JOURNAL_STREAM").ok() {
+        eprintln!("rouge-person-net: {line}");
     }
 }
 
