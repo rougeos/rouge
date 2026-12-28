@@ -119,7 +119,6 @@ import { runPosition, SELECTABLE_KEYS, useSelectable } from "./selectable.ts";
 import { rowInk, selectionFamily, selectionShowsFocus, useFocusPreview, useSelectionLook, type RowInk, type SelectionLook } from "./selection-look.ts";
 import type { SelectionMode } from "./selection.ts";
 import { FocusReturnContext } from "./usePressable.ts";
-import { useInWindowCard } from "./window-context.ts";
 import { t, type Text } from "@rouge-kit/intl";
 
 //
@@ -582,10 +581,7 @@ const CutNames = tiwi(CutTextTooltip)`
   w-full
 `;
 
-// The rows' inset (ROW_INSET), a content inset: the rows scroll through it, under the header. The
-// scroll bar's ends are written, so the inset does not move them: from the header's line, and to
-// the list's bottom, or clear of the rounded corners there in a window's card or framed
-// (`isRounded`, below).
+// The rows' inset (ROW_INSET), a content inset: the rows scroll through it, under the header.
 const Scroller = tiwi(TemplateList<Rec>)`
   grow
   min-h-0
@@ -593,13 +589,6 @@ const Scroller = tiwi(TemplateList<Rec>)`
   py-2
 
   ${{
-    bar: {
-      square: "scroll-bar-inset-y-0",
-      rounded: `
-        scroll-bar-inset-t-0
-        scroll-bar-inset-b-[4.5px]
-      `,
-    },
     bounce: "bounce-always-y",
   }}
 `;
@@ -827,12 +816,6 @@ export function Table<T>(props: TableProps<T>) {
     onSelectionChange, onSort, onColumnResize, onOpen, onKeyDown, onRowsInView,
   } = props;
   const forced = useForced(forceState);
-  // In the unified window's card, or framed, the list's bottom meets the rounded corners of a
-  // frame that clips it: its scroll bar keeps clear of them at that end (10 pt corners, 10 - 5.5;
-  // docs/scrolling.md, "The corner's clearance"). Its top is under the header, where nothing is
-  // rounded: no inset there (T176; the owner: "When there are no rounded corners, the scrollbar
-  // insets should be 0.").
-  const isRounded = useInWindowCard() || isFramed;
   const m = useMetrics(size);
   const headerLower = labelStyle(useMetrics("small"));
   const rowHeight = rowHeightGiven ?? ROW_HEIGHTS[size];
@@ -1321,7 +1304,6 @@ export function Table<T>(props: TableProps<T>) {
               listRef={s.listRef}
               initialScroll={shown !== undefined ? { row: shown } : undefined}
               onVisibleRange={onVisibleRange}
-              $bar={isRounded ? "rounded" : "square"}
               $bounce={shouldBounce}
               testID={`${testID}-list`}
               reactRow={editedRow}
