@@ -3149,6 +3149,12 @@ def t_play():
                           f"--unit=app-com.rougeos.test.Wayland@7e57.service "
                           f"flatpak run com.rougeos.test.Wayland shm --size 480x300 --seconds 120", timeout=90, lines=3)
         _, ws = wait_windows(both, seconds=60)
+        # The desktop brings back what a person has seen, no window that was covered as it came:
+        # it stands in front for a moment before Files covers it whole.
+        time.sleep(4)
+        record = f"/home/{u}/config/xdg/state/rouge-compositor/windows.json"
+        _, kept = v.run(f"python3 -I -c 'import json; print([e.get(\"app\") or e for e in json.load(open(\"{record}\"))[\"entries\"]])' 2>&1 | cut -c1-600")
+        ev.append(f"--- what the desktop would open again, before Files covers the tests' app: {kept}")
         front = next((w for w in ws if is_files(w)), None)
         free = uncovered(front.get("frame") or front, [w.get("frame") or w for w in ws if w is not front and w.get("mapped")]) if front else []
         if free:
@@ -3181,6 +3187,9 @@ def t_play():
             rc_in == 0 and rc_s == 0 and [len(at[n]) for n in both] == [1, 1]
             and at["the tests' app"][0] < at["Files"][0] and focused == ["com.rougeos.Files"])
         ev.append(f"--- signed in again (rc {rc_in}, {rc_s})\n{o_in}\n{o_s}\nwindows: {json.dumps(back)[:3000]}")
+        _, said = v.run("journalctl -b -o cat --no-pager _COMM=rouge-composito _COMM=rouge-compositor --since=-3min "
+                        "| grep -i 'last session\\|come back\\|comes back' | tail -5 | cut -c1-300")
+        ev.append(f"--- what the desktop says of it: {said}")
 
         # T1796: in our apps the logo key is Command. With W it closes Files' window.
         qmp_input([[{"type": "key", "data": {"down": down, "key": {"type": "qcode", "data": k}}}]
