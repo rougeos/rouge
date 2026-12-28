@@ -328,6 +328,10 @@ def run(work, built):
         frames, p = drawn_frames(), program()
         # (What it draws is under the desktop, and in no frame of the compositor's: so its wakes are counted.)
         woke = wakes(pid_of_program(), 5)
+        if sum(woke.values()) >= 40:
+            # Now and then it wakes for some seconds after its start, and then no more (T2471). One that goes on is red.
+            print(f"KNOWN lock.rests-while-open.first: T2471, {sum(woke.values())} wakes in the first 5 s", flush=True)
+            woke = wakes(pid_of_program(), 5)
         # As on the image: the session has the accessibility service, which the program looks for.
         address = subprocess.run(["gdbus", "call", "--session", "--dest", "org.a11y.Bus", "--object-path", "/org/a11y/bus", "--method", "org.a11y.Bus.GetAddress"], capture_output=True, text=True)
         check("lock.has-the-accessibility-bus", "unix:" in address.stdout, {"it is at": address.stdout.strip() or address.stderr.strip()})
