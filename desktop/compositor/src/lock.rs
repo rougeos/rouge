@@ -914,6 +914,7 @@ impl Comp {
         // (The piece that draws the system's questions is told whether it may show one.)
         if matches!(event, Event::Away | Event::Front) {
             self.feed_area();
+            self.unseen_moved();
         }
         if was_shut != self.lock.is_shut() {
             self.unused_lock_moved();

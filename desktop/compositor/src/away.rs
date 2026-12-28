@@ -12,6 +12,8 @@
 //!   that its own time counts from the wake. A sleep that was called off is no wake.
 //!   What tells them apart is the clock that goes on in a sleep: an input that is read
 //!   before the word that the machine woke counts as well.
+//! - **While another session is in front** it is told so from the start, whatever keeps the screen on,
+//!   and who is in front says whether somebody is there. Back in front, the time counts from then.
 //! - **A compositor that hangs** could not take its word back, and the machine would
 //!   sleep under somebody's hands. So while it says that nobody is there, and only
 //!   then, its unit is watched (`WATCHED`): the service manager ends it and starts it
@@ -163,6 +165,9 @@ impl Comp {
         // Read once it is watched, so that no change is missed.
         let first = times.look().flatten();
         self.idle_system(first);
+        if self.is_behind() {
+            self.idle_behind();
+        }
         let watched = folder.and_then(|fd| {
             self.handle
                 .insert_source(Generic::new(fd, Interest::READ, Mode::Level), move |_, fd, state| {
