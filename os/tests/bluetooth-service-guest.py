@@ -190,6 +190,11 @@ class Device:
 
     def stop(self):
         self.agent.stop()
+        # A virtual controller that is powered off and on while it advertises
+        # refuses to be connectable again, and is never heard again.
+        mgmt = pair.Management()
+        mgmt(1, 0x0029, 0)
+        mgmt(1, 0x0007, 0)
 
 
 def pairing(who, device, answer):
@@ -337,9 +342,10 @@ def run():
           end == "refused_here" and any(f["found"] == done["found"]["found"] for f in done["last"].get("found", [])), done)
     ask("ann", close=True)
     device.stop()
-    pair.forget()
     time.sleep(2)
 
+    # Without forgetting: the person who said no tries again, with a device
+    # that BlueZ knows from the search before.
     device = Device()
     done = pairing("ann", device, True)
     end = done.get("last", {}).get("ended", {}).get("end")
