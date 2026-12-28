@@ -29,7 +29,7 @@ export const MemoryQuestion: FC = () => {
   return (
     <ShellSurface name="memory" level="aboveAll" edge="top" align="center" offset={56} keyboard={question ? "whileShown" : "never"} pointer={question ? "all" : "none"} testID="memory-surface">
       <Ground role="none">
-        {question ? <MemoryQuestionDialog question={question} isFailed={isFailed} hasOwnSurface onEnd={end} onResume={resume} /> : undefined}
+        {question ? <MemoryQuestionDialog question={question} isFailed={isFailed} onEnd={end} onResume={resume} /> : undefined}
       </Ground>
     </ShellSurface>
   );

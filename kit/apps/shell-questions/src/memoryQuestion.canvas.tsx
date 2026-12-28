@@ -1,5 +1,6 @@
-// The question when memory runs out (T2487), over a plain desktop. The dialog is the one that ships;
-// the apps, their memory and what follows a press are made up.
+// The question when memory runs out (T2487), over a plain desktop that is dimmed, as the compositor
+// does it. The dialog is the one that ships, in a surface as large as its own; the apps, their memory
+// and what follows a press are made up.
 import { useState, type FC } from "react";
 import { entry, knob, setKnobs, useKnobs } from "@rouge-kit/canvas";
 import { Button, Column, Preview, Row, SegmentedControl } from "@rouge-kit/components";
@@ -83,6 +84,19 @@ const Screen = tiwi(Column)`
   to-[#8a6a52]
 `;
 
+const Dimmed = tiwi.view`
+  absolute
+  inset-0
+  bg-scrim
+`;
+
+// As large as the surface (memoryQuestion.tsx): a longer list scrolls.
+const Surface = tiwi.view`
+  relative
+  w-[672px]
+  h-[640px]
+`;
+
 const Controls = tiwi(Row)`
   flex-wrap
   items-center
@@ -109,7 +123,12 @@ const Desk: FC<{ readonly kind: Case }> = props => {
     <Screen role="none">
       <Fakes fakes={approvedIconFakes()}>
         {question ? (
-          <MemoryQuestionDialog question={question} isFailed={false} hasOwnSurface={false} onEnd={end} onResume={() => setQuestion(undefined)} />
+          <>
+            <Dimmed role="none" />
+            <Surface role="none">
+              <MemoryQuestionDialog question={question} isFailed={false} onEnd={end} onResume={() => setQuestion(undefined)} />
+            </Surface>
+          </>
         ) : <Button onPress={() => setQuestion(QUESTIONS[kind])}>Ask Again</Button>}
       </Fakes>
     </Screen>

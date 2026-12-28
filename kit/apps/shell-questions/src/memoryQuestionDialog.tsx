@@ -21,8 +21,6 @@ interface MemoryQuestionDialogProps {
   readonly question: MemoryQuestionView;
   /** The last order was not taken. */
   readonly isFailed: boolean;
-  /** It stands in a surface of its own, over a screen that the compositor dims. */
-  readonly hasOwnSurface: boolean;
   readonly onEnd: (app: PausedApp) => void;
   readonly onResume: () => void;
 }
@@ -53,7 +51,7 @@ const Failed = tiwi.text`
 //
 
 export const MemoryQuestionDialog: FC<MemoryQuestionDialogProps> = props => {
-  const { question, isFailed, hasOwnSurface, onEnd, onResume } = props;
+  const { question, isFailed, onEnd, onResume } = props;
   const { apps, otherBytes, stage } = question;
   let description;
   if (apps.length === 0) {
@@ -67,7 +65,7 @@ export const MemoryQuestionDialog: FC<MemoryQuestionDialogProps> = props => {
   }
 
   return (
-    <Dialog title={t`Your Computer Is Out of Memory`} description={description} confirmLabel={t`Resume`} isWide shouldFocusButtons hasOwnSurface={hasOwnSurface} testID="memory-question" onConfirm={onResume}>
+    <Dialog title={t`Your Computer Is Out of Memory`} description={description} confirmLabel={t`Resume`} isWide shouldFocusButtons hasOwnSurface testID="memory-question" onConfirm={onResume}>
       <Lists role="none">
         {apps.length > 0 ? (
           <Section testID="memory-apps">
