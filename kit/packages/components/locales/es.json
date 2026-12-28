@@ -37,8 +37,8 @@
       "source": "No Items",
       "where": [
         "src/iconGrid.tsx:372",
-        "src/list.tsx:606",
-        "src/table.tsx:904"
+        "src/list.tsx:654",
+        "src/table.tsx:941"
       ],
       "state": "draft",
       "translation": "No hay elementos"
@@ -48,7 +48,7 @@
       "where": [
         "src/iconGrid.tsx:583",
         "src/quickLookContent.tsx:150",
-        "src/table.tsx:1319"
+        "src/table.tsx:1359"
       ],
       "state": "draft",
       "translation": "Abrir"
@@ -165,7 +165,7 @@
       "source": "Collapse {$name}",
       "where": [
         "src/sidebar.tsx:684",
-        "src/table.tsx:1177"
+        "src/table.tsx:1217"
       ],
       "state": "draft",
       "translation": "Contraer {$name}"
@@ -174,7 +174,7 @@
       "source": "Expand {$name}",
       "where": [
         "src/sidebar.tsx:684",
-        "src/table.tsx:1177"
+        "src/table.tsx:1217"
       ],
       "state": "draft",
       "translation": "Expandir {$name}"
@@ -190,7 +190,7 @@
     "1T0hk7Db": {
       "source": "{$title} Width",
       "where": [
-        "src/table.tsx:1446"
+        "src/table.tsx:1486"
       ],
       "state": "draft",
       "translation": "Anchura de {$title}"
