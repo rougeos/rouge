@@ -1769,10 +1769,22 @@ impl Comp {
     /// (lock.rs) the VT keys and the system keys do as ever, and every other
     /// key is kept: it types the password. The key that locks is kept too.
     pub fn key_input(&mut self, code: smithay::input::keyboard::Keycode, state: smithay::backend::input::KeyState, time: smithay::backend::input::InputTime) {
-        if self.typing.waits(crate::typing::Waiting::Key(code, state, time)) {
+        let field = self.typing_field();
+        if self.typing.waits(crate::typing::Waiting::Key(code, state, time, field, std::time::Instant::now())) {
             return;
         }
-        if let Some(vt) = self.key_does(code, state, time).filter(|v| *v > 0) {
+        self.key_is_done(code, state, time, field);
+    }
+
+    /// `field`: the one that a typing method writes in now, if the key was typed there (typing.rs).
+    pub fn key_is_done(
+        &mut self,
+        code: smithay::input::keyboard::Keycode,
+        state: smithay::backend::input::KeyState,
+        time: smithay::backend::input::InputTime,
+        field: Option<u64>,
+    ) {
+        if let Some(vt) = self.key_does(code, state, time, field).filter(|v| *v > 0) {
             self.change_vt(vt);
         }
     }
@@ -1782,6 +1794,7 @@ impl Comp {
         code: smithay::input::keyboard::Keycode,
         state: smithay::backend::input::KeyState,
         time: smithay::backend::input::InputTime,
+        field: Option<u64>,
     ) -> Option<i32> {
         use smithay::input::keyboard::{FilterResult, keysyms};
         let pressed = state == smithay::backend::input::KeyState::Pressed;
@@ -1814,8 +1827,7 @@ impl Comp {
         // The key that locks; and what a key did to the password.
         let mut is_lock = false;
         let mut typed = Did::Nothing;
-        // The field that a typing method writes in, and the key it is asked about (typing.rs).
-        let field = if pressed { self.typing_field() } else { None };
+        // The key that a typing method is asked about.
         let mut asked = None;
         let kept = kb.input::<i32, _>(self, code, state, serial, time, |data, held, keysym| {
             let code = keysym.raw_code();
@@ -1992,6 +2004,10 @@ impl Comp {
         }
         let serial = smithay::utils::SERIAL_COUNTER.next_serial();
         self.key_fates.insert(key.code, KeyFate::Forwarded);
+        // The app repeats it.
+        if self.key_repeat.as_ref().is_some_and(|r| r.code == key.code) {
+            self.key_repeat_stop();
+        }
         kb.input_forward(self, key.code, smithay::backend::input::KeyState::Pressed, serial, key.time, false);
         self.key_went(key.code, serial, focus.as_ref());
         if let Some(c) = client {

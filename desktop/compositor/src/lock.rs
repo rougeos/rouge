@@ -724,6 +724,11 @@ impl Comp {
         {
             self.handle.remove(t);
         }
+        // What was typed goes to its app, and not into the password. (What waits behind the key that
+        // locks was typed after it.)
+        if !self.lock.is_shut() && !self.typing.is_going_on {
+            self.typing_settles();
+        }
         // Before anything is taken: who has the keyboard now has it again after.
         let had = self.keyboard_had();
         let (was_shut, since) = (self.lock.is_shut(), self.lock.since);

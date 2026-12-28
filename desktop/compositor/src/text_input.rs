@@ -49,7 +49,7 @@ use crate::{app_scale, shape, state::Comp};
 /// The text inputs of one client that count. It can make more, and those are told nothing.
 const PER_CLIENT: usize = 32;
 /// The longest text that is sent, in bytes: the protocol's own bound, for a message has one.
-const TEXT_MAX: usize = 4000;
+pub const TEXT_MAX: usize = 4000;
 
 pub struct TextInputs {
     _global: GlobalId,
@@ -80,7 +80,8 @@ impl TextInputs {
 /// The field that text goes to, as its app last said.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Field {
-    /// Another one each time an app enables a field: who found this one puts text in it, or nowhere.
+    /// Another one each time an app enables a field, or makes a password's of it or none any more: who
+    /// found this one puts text in it, or nowhere.
     pub number: u64,
     pub kind: Kind,
     /// Where it writes, in our points from the corner of the surface that has the keyboard, and inside
@@ -122,7 +123,7 @@ pub struct Put<'a> {
 impl Put<'_> {
     /// Whether the protocol can carry it. (A zero byte would end this program: the library takes a
     /// text for one without.)
-    fn is_sound(&self) -> bool {
+    pub fn is_sound(&self) -> bool {
         let is_text = |t: &str| t.len() <= TEXT_MAX && !t.contains('\0');
         is_text(self.finished) && is_text(self.unfinished) && self.marked.as_ref().is_none_or(|m| self.unfinished.get(m.clone()).is_some())
     }
@@ -162,7 +163,7 @@ struct Kept {
 
 impl Said {
     /// `is_with_picture`: a caret counts with the surface's next picture. `next`: a new field's number.
-    fn hears(&mut self, request: input::Request, is_with_picture: bool, next: impl FnOnce() -> u64) {
+    fn hears(&mut self, request: input::Request, is_with_picture: bool, mut next: impl FnMut() -> u64) {
         let is_commit = matches!(request, input::Request::Commit);
         if is_commit {
             self.commits = self.commits.wrapping_add(1);
@@ -188,7 +189,10 @@ impl Said {
             None => {}
         }
         let Some(field) = &mut self.field else { return };
-        field.kind = sent.kind.unwrap_or(field.kind);
+        let was = std::mem::replace(&mut field.kind, sent.kind.unwrap_or(field.kind));
+        if was.is_secret != field.kind.is_secret {
+            field.number = next();
+        }
         if is_with_picture {
             field.next_caret = sent.caret.or(field.next_caret);
         } else {
@@ -330,8 +334,10 @@ impl Dispatch2<ZwpTextInputManagerV3, Comp> for Manager {
             return;
         }
         its.push(input.clone());
-        // One made while its window has the keyboard counts from then on.
-        if let Some((surface, _)) = state.text.on.as_ref().filter(|(s, c)| *c == client.id() && s.is_alive()) {
+        // One made while its window has the keyboard counts from then on. (Asked of the seat too, as in
+        // `text_in_use`.)
+        let focus = state.seat.text_input().focus();
+        if let Some((surface, _)) = state.text.on.as_ref().filter(|(s, c)| *c == client.id() && s.is_alive() && focus.as_ref() == Some(s)) {
             said(&input).begins(true);
             input.enter(surface);
         }
@@ -340,14 +346,6 @@ impl Dispatch2<ZwpTextInputManagerV3, Comp> for Manager {
 
 impl Dispatch2<ZwpTextInputV3, Comp> for Input {
     fn request(&self, state: &mut Comp, _: &Client, res: &ZwpTextInputV3, req: input::Request, _: &DisplayHandle, _: &mut DataInit<'_, Comp>) {
-        // Nobody here asks for an action; the protocol has these two refused all the same.
-        if let input::Request::SetAvailableActions { available_actions } = &req {
-            let actions = available_actions.as_chunks::<4>().0;
-            if actions.iter().enumerate().any(|(i, a)| u32::from_ne_bytes(*a) == 0 || actions[..i].contains(a)) {
-                res.post_error(input::Error::InvalidAction, "no action, or one that is there twice");
-            }
-            return;
-        }
         self.0.lock().unwrap().hears(req, res.version() >= 2, || {
             state.text.last += 1;
             state.text.last
@@ -395,9 +393,12 @@ mod tests {
         assert!(after(false, [Enable]).field.is_none());
         let said = after(false, [Enable, caret(1, 2, 3, 4), Commit, kind(ContentHint::None, ContentPurpose::Password), caret(5, 6, 7, 8)]);
         assert!(said.field.is_some_and(|f| !f.kind.is_secret && f.caret == [1, 2, 3, 4]));
-        // A field that becomes a password is one from that commit on, and still the same field.
+        // A field that becomes a password's is one from that commit on, and another field; and once more
+        // as it is none any more.
         let said = after(false, [Enable, Commit, kind(ContentHint::None, ContentPurpose::Password), Commit]);
-        assert!(said.field.is_some_and(|f| f.kind.is_secret && f.number == 1));
+        assert!(said.field.is_some_and(|f| f.kind.is_secret && f.number == 2));
+        let said = after(false, [Enable, Commit, kind(ContentHint::HiddenText, ContentPurpose::Normal), Commit, Commit, kind(ContentHint::NoEmoji, ContentPurpose::Normal), Commit]);
+        assert!(said.field.is_some_and(|f| !f.kind.is_secret && f.number == 3));
         assert_eq!(said.commits, 2);
     }
 

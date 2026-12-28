@@ -4,8 +4,8 @@
 //!   t new N [v1]      N more of them, of the protocol's newest version here or its first: "inputs M", or
 //!                     "not offered"
 //!   t I WORD ...      the I-th one's requests, in one batch: enable, disable, commit, destroy,
-//!                     kind=HINT,PURPOSE (their numbers), caret=X,Y,W,H, around=BYTES (a text that long),
-//!                     actions=N,...; and `picture`, the window's surface committed. "ok", or "dead ..."
+//!                     kind=HINT,PURPOSE (their numbers), caret=X,Y,W,H, around=BYTES (a text that long);
+//!                     and `picture`, the window's surface committed. "ok", or "dead ..."
 //!   t flood I N       the I-th one enabled, spoken for and committed N times; `t flood I N never`:
 //!                     without the commits
 //!   t told            what each was told since the last time: "0:enter:main 0:unfinished:TEXT:B:E
@@ -104,7 +104,6 @@ impl Texts {
                         "kind" => input.set_content_type(ContentHint::from_bits_retain(n[0] as u32), ContentPurpose::try_from(n[1] as u32).unwrap()),
                         "caret" => input.set_cursor_rectangle(n[0], n[1], n[2], n[3]),
                         "around" => input.set_surrounding_text("a".repeat(n[0] as usize), 0, 0),
-                        "actions" => input.set_available_actions(n.iter().flat_map(|n| n.to_ne_bytes()).collect()),
                         "picture" => main.unwrap().surface.commit(),
                         _ => return format!("unknown: t {}", a.join(" ")),
                     }
