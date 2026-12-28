@@ -17,7 +17,7 @@ import { useDockApps } from "./useDockApps.ts";
 //
 
 const GROUP = "Desktop/Dock";
-const WIDTH = 1280;
+const WIDTH = 1440, AREA = 872;
 
 const app = (name: ApprovedApp, condition: DockCondition = "closed"): DockApp => ({
   id: `com.rougeos.${name}`,
@@ -60,6 +60,11 @@ const Screen = tiwi.view`
   overflow-hidden
 `;
 
+/** As tall as the screen under the menu bar: its lower end is what the dock stands on. */
+const Wallpaper = tiwi.view`
+  absolute
+`;
+
 const Bottom = tiwi.view`
   absolute
   inset-0
@@ -77,7 +82,7 @@ const Shown: FC<ShownProps> = props => {
   return (
     <Fakes fakes={[...approvedIconFakes(), fake(useDockApps, () => ({ apps, onLauncher: nothing, onPress: nothing, onAsk: nothing, onKeep: nothing, onForceQuit: nothing }))]}>
       <Screen role="none" style={{ w: WIDTH, h: height }}>
-        <WallpaperField wallpaper={WALLPAPERS.cold} w={WIDTH} h={height} />
+        <Wallpaper role="none" style={{ abs: [0, height - AREA] }}><WallpaperField wallpaper={WALLPAPERS.warm} w={WIDTH} h={AREA} /></Wallpaper>
         <Bottom role="none"><DockBar size={size} testID="dock" /></Bottom>
       </Screen>
     </Fakes>
