@@ -13,8 +13,8 @@
 // - Return or a press starts the app or runs the command, and the panel goes. On the answer it copies it,
 //   and the panel stays and says so. Escape takes the text away, then the panel.
 //
-// The key of the list of shortcuts turns the panel into that list. The launcher's own key is the
-// desktop's: it puts the panel away.
+// The key of the list of shortcuts turns the panel into that list. The launcher's own key puts the panel
+// away. On our desktop both are the compositor's.
 //
 // The keys act on what is on the screen (D175): they read what was last drawn. Once the person has
 // moved the selection, the list stays as it is until the text changes or the panel goes: an app that
