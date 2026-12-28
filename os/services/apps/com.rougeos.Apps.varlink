@@ -425,11 +425,11 @@ method About(id: string) -> (
   # The source's name, and its title: "Flathub".
   source: string,
   title: ?string,
-  # unknown-source: not one of the image's
+  # unknown-source: not one of the image's, or the app comes with the image
   title_missing: ?string,
-  # ours: from our own source. confirmed: its source checked who publishes it, or
-  # the image itself says so: of all of a source's apps (Flatport's), or of one
-  # (a TEST image, of the tests' apps).
+  # ours: from our own source, or it comes with the image. confirmed: its source
+  # checked who publishes it, or the image itself says so: of all of a source's
+  # apps (Flatport's), or of one (a TEST image, of the tests' apps).
   # not_confirmed: nobody has, or it is not known
   maker: (ours, confirmed, not_confirmed),
   # What they were confirmed by, a website or an account, as an address:

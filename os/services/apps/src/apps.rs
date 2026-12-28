@@ -640,7 +640,7 @@ impl Apps {
     /// nobody confirmed.
     pub fn about(&self, id: &str) -> Result<AboutAnswer, Reason> {
         let (account, image) = (self.in_account()?, self.in_image());
-        let (app, _) = Self::installed(id, &account, &image)?;
+        let (app, place) = Self::installed(id, &account, &image)?;
         let is_confirmed = sources::is_confirmed(&self.folders, &app.source, id);
         let by_name = || is_confirmed.then(|| Source { name: app.source.clone(), title: app.source.clone(), is_ours: false, is_confirmed: false, is_apps_only: false, kept: None });
         let source = sources::of_image(&self.folders).into_iter().find(|s| s.name == app.source).or_else(by_name);
@@ -650,6 +650,9 @@ impl Apps {
             sources::check(s, &self.account).inspect_err(|why| rouge_peer::log!("rouge-apps: who {id} is from is not known: {}: {why}", s.name)).is_ok()
         });
         let (listed, maker, publisher) = match checked {
+            // The image's own folder holds what its build put there and nothing
+            // else, whatever the build called the source.
+            _ if place == Place::Image => (None, Maker::Ours, None),
             Some(s) if s.is_ours => (None, Maker::Ours, None),
             Some(s) => {
                 let remotes = self.open()?.remotes().map_err(|e| failed("the account's sources", &e))?;

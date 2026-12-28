@@ -717,6 +717,13 @@ fn who_an_app_is_from() {
     assert_eq!(about(&none, EDITOR), ("The Editor".into(), false, Ok(SOURCE.into()), Maker::Confirmed, None));
     set_source(&none, SOURCE, "gpg-verify", "false");
     assert_eq!(about(&none, EDITOR), ("The Editor".into(), false, Ok(SOURCE.into()), Maker::NotConfirmed, None), "a source that is not checked");
+
+    // One that comes with the image is ours, whatever its build called the
+    // source. The account's own copy, which is the one that runs, is not.
+    let of_image = |account: &Path| Apps { image: none.account.clone(), account: account.into(), folders: Folders::of(&root().join("none")), ..none.clone() };
+    let empty = account("http://127.0.0.1:1/x").account;
+    assert_eq!(about(&of_image(&empty), EDITOR), ("The Editor".into(), false, Err("unknown-source"), Maker::Ours, None));
+    assert_eq!(about(&of_image(&none.account), EDITOR).3, Maker::NotConfirmed);
 }
 
 /// Makes the account's source one that the image keeps: its address and its
