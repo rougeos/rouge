@@ -135,7 +135,7 @@ def diagnose(u):
     note("its unit", u.direct("systemctl", "--user", "status", UNIT, "--no-pager", "-n", "0")[1])
     note("the system's log", sh("journalctl -b -o cat --no-pager | grep -iE 'segfault|trap |dumped core|kit-web|libcef|TestWeb|oom|denied' | tail -20")[1])
     listed = ("for f in /app/lib/web-engine/kit-web-engine /app/lib/web-engine/libcef.so; do echo \"== $f\"; "
-              "ld=/lib64/ld-linux-x86-64.so.2; [ -e $ld ] || ld=/lib/ld-linux-aarch64.so.1; $ld --list $f 2>&1 | grep -E 'not found|error'; done")
+              "ld=/lib64/ld-linux-x86-64.so.2; [ -e $ld ] || ld=/lib/ld-linux-aarch64.so.1; $ld --list $f 2>&1 | while read -r l; do case $l in *'not found'*|*rror*) echo $l ;; esac; done; done")
     note("libraries the engine lacks in the sandbox", u(f"flatpak run --user --command=bash {APP} -c {shlex.quote(listed)} 2>&1")[1])
     note("the engine started by hand", u(f"timeout 20 flatpak run --user --command=/app/lib/web-engine/kit-web-engine {APP} 2>&1; echo rc=$?")[1])
     u(f"flatpak kill {APP}; true")
