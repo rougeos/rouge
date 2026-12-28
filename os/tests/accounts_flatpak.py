@@ -138,6 +138,8 @@ def judge_environments(en):
     said = lambda key: (en.get(key) or [1, ""])[1]
     failed = lambda key: (en.get(key) or [0])[0] != 0
     denied = "this app is not linked to a dev environment"
+    # busctl says the error's kind for one it knows, and not its words.
+    refused = "Call failed: Access denied"
     ours = "rouge-environments.service"
     return {
         "name": g("owner").get("unit") == ours and en.get("upstream_files") == []
@@ -153,8 +155,8 @@ def judge_environments(en):
         # Without a grant the app's bus proxy stops the call: it never reaches us.
         "host": en.get("ran") is False and all(failed(k) for k in ("host_person", "host_spawn_person", "host_app",
                                                                    "host_app_granted", "host_spawn_app"))
-        and all(denied in said(k) for k in ("host_person", "host_app_granted", "host_spawn_app"))
-        and denied not in said("host_app"),
+        and all(refused in said(k) for k in ("host_person", "host_app_granted")) and denied in said("host_spawn_app")
+        and refused not in said("host_app"),
         "no_server": g("no_server").get("rc") == 0 and g("no_server").get("socket") == "0"
         and g("no_server").get("runtime") == "1" and g("server_again").get("added") == "1",
         "no_service": g("no_service").get("rc") == 0 and g("no_service").get("runtime") == "1"

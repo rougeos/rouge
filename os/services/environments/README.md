@@ -31,7 +31,7 @@ A restart or a crash of either unit leaves running apps their certificates: the 
 
 ### How many connections
 
-`p11-kit`'s client opens one connection for each process that loads the trust module (`p11-kit/rpc-client.c`, `rpc_unix_connect` from `C_Initialize`, 0.26.6). The unit allows 128 at once (`TasksMax=129`, one of them the server). Each is a process of about 1.7 MB while it is open. Past that, an app that starts gets the runtime's own certificates, after the 5 s that the check waits. `systemctl --user restart rouge-environments-certs` starts the server afresh.
+`p11-kit`'s client opens one connection for each process that loads the trust module (`p11-kit/rpc-client.c`, `rpc_unix_connect` from `C_Initialize`, 0.26.6). The unit allows 128 at once (`TasksMax=129`, one of them the server). Each is a process of about 1.7 MB while it is open. A running Chromium and a running LibreOffice each hold one (counted in a virtual machine, both without a window). Past that, an app that starts gets the runtime's own certificates, after the 5 s that the check waits. `systemctl --user restart rouge-environments-certs` starts the server afresh.
 
 ## If the service is down
 
