@@ -743,6 +743,12 @@ shares no build with the renderer.
       lies beside the desktop's area when the piece has its end edge moved in, on its feed (above, "The
       desktop's end edge"); written as `launcher`, and not the same name. The piece also says there
       whether motion is reduced. One piece has it, as with the launcher.
+    - `ends` (optional, `yes` or `no`, default `no`; needs `feed = yes`): the piece may order on its
+      feed, with a press on it, that the other windows be asked to close before a session ends
+      (`{"end":"begins"}`, `{"end":"back"}`; `src/closing.rs`). While the order stands the record of
+      what is open does not change or expire, apps that have named no window are sent close (not a
+      dialog, nor the window it holds), and the feed says what is left. The lock, or the piece's
+      feed going, takes the order back. One piece has it, the first that asks.
     - `menu` (optional): the namespace of the layer surface of the piece's that is the menu bar,
       written as `launcher` and not the same name. Control-Escape gives that surface the keyboard,
       then the key, so that the bar opens its menu with a popup of its own (`src/menu_key.rs`). If no
