@@ -14,8 +14,8 @@ machine area's key comes from it).
     os/tests/accounts.py check | jobs | args --job JOB | wanted
         [--mode short|full] [--parts JSON]   (the table of the parts, for accounts.yml)
 
-Parts: O (the ordinary path), FP (Flatpak: F1 to F3, F5 to F13, F15, F17 to F20, F22 to F28, os/tests/flatpak-guest.py;
-F14, os/tests/apps-service-guest.py), SV (the
+Parts: O (the ordinary path), FP (Flatpak: F1 to F3, F5 to F13, F15, F17 to F20, F22 to F30, os/tests/flatpak-guest.py;
+F14 and F31, os/tests/apps-service-guest.py), SV (the
 service skeleton rouge-example: SV1 to SV16, os/tests/service-guest.py), AN (rouge-answers, what each person said an
 app may do: AN1 to AN8, os/tests/answers-guest.py), RP (a start that waits for that
 answer: RP1 to RP8, os/tests/permissions-guest.py), CT (containers: CT1 to CT11,
@@ -1453,9 +1453,9 @@ LK = {
             "in; the image's header, the area, the mapping and loop devices are as they were, with either header copy "
             "damaged too; the service killed during a check leaves no loop device"),
     "LK2": ("Only that leader is answered", "closed with no answer: a child of the leader, a sandbox, a second "
-            "connection, the leader of another PAM service's session, root, the person's other programs; another account's "
-            "leader is told the password is wrong; the leader is answered still"),
-    "LK3": ("A flood and silence do not keep the lock screen out", "1,000 connections of another program are closed with "
+            "connection, the leader of another PAM service's session, root; the person's other programs cannot connect; "
+            "another account's leader is told the password is wrong; the leader is answered still"),
+    "LK3": ("A flood and silence do not keep the lock screen out", "1,000 connections of another program, one that may connect, are closed with "
             "no thread for them; the leader connects and checks during a flood, one from inside its session too; "
             "its silent connection stays; half a "
             "password and silence ends the connection after 10 s"),
@@ -2000,7 +2000,7 @@ TABLE = [
     Part("O", part_o, "O", "O", ids=numbered("O", 36, (24,))),
     Part("AD", part_ad, "O", "O", ids=numbered("AD", 3)),
     # The Flatpak tests (640 s).
-    Part("FP", part_fp, "short-1", "O", ids=numbered("F", 20, (4,)) + ("F22", "F23", "F24", "F25", "F26", "F27", "F28", "SPC7")),
+    Part("FP", part_fp, "short-1", "O", ids=numbered("F", 20, (4,)) + ("F22", "F23", "F24", "F25", "F26", "F27", "F28", "F29", "F30", "F31", "SPC7")),
     # Part P's power cuts (790 s).
     stressed("P-power", functools.partial(part_p, "power"), "short-2"),
     # Part P's kills (310 s), Part A (190 s), and the question at an app's first

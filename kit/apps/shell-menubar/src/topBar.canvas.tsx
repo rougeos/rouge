@@ -6,13 +6,13 @@
 //
 // The design was settled with the owner in T430's thread on 2026-12-22 ("Ok that's good. Ship it.
 // Icon size 16."): the status icons at 16 pt, the asterisk as the system menu's placeholder, the
-// battery drawn to its level (the icon set's batteryLevel). Wi-Fi and sound can be put beside the battery,
-// as the owner judged the icons' scale with them: those two are the canvas's only, as the bar has
-// no network or sound item yet. Sound is the set's filled twin; Wi-Fi is our own drawing, shaped
-// by the owner over several rounds here and now the set's (T676).
+// battery drawn to its level (the icon set's batteryLevel). Sound can be put beside the battery, as
+// the owner judged the icons' scale with it: it is the canvas's only, as the bar has no sound item
+// yet. It is the set's filled twin; Wi-Fi's glyph is our own drawing, shaped by the owner over
+// several rounds here and now the set's (T676), and the bar's own item (T1897).
 import { useEffect, useRef, useState, type FC } from "react";
 import { entry, knob, setKnobs, useKnobs } from "@rouge-kit/canvas";
-import { volume2, wifi } from "@rouge-kit/icons";
+import { volume2 } from "@rouge-kit/icons";
 import { Button, Icon, SegmentedControl } from "@rouge-kit/components";
 import { fake, Fakes, type Fake } from "@rouge-kit/react";
 import { tiwi } from "@rouge-kit/style";
@@ -24,12 +24,18 @@ import { BAR_SURFACE_HEIGHT, VOLUME_STEPS, overlayBoxes, type SystemChange } fro
 import { TopBar } from "./topBar.tsx";
 import { useDoNotDisturb, useHasNewNotices } from "@rouge-kit/shell-notices";
 import { useAppName } from "./useAppName.ts";
+import { useAppStatusIcons } from "./useAppStatusIcons.ts";
 import { useBarCenter } from "./useBarCenter.ts";
-import { useBattery, type Battery } from "./useBattery.ts";
+import { useBattery, type KnownBattery } from "@rouge-kit/shell-db/battery";
 import { useCenterRules } from "./useCenterRules.ts";
 import { useClock } from "./useClock.ts";
 import { useDesktops } from "./useDesktops.ts";
 import { useFocusedApp, type FocusedApp } from "./useFocusedApp.ts";
+import { useWifi } from "@rouge-kit/shell-controls/useWifi";
+import { bluetoothFixture, fixtureHeadphones } from "@rouge-kit/shell-controls/bluetoothFixture";
+import { useBluetooth } from "@rouge-kit/shell-controls/useBluetooth";
+import { soundFixture } from "@rouge-kit/shell-controls/soundFixture";
+import { useSound } from "@rouge-kit/shell-controls/useSound";
 import { useNowPlaying, type NowPlayingController } from "./useNowPlaying.ts";
 import { useNowPlayingLevels } from "./useNowPlayingLevels.ts";
 import { NowPlayingArtwork } from "./nowPlayingArtwork.tsx";
@@ -59,7 +65,7 @@ type Playing = "none" | "playing" | "paused" | "noArtist" | "long" | "stream" | 
 interface State {
   readonly label: string;
   readonly app: FocusedApp | undefined;
-  readonly battery: Battery | undefined;
+  readonly battery: KnownBattery | undefined;
 }
 
 //
@@ -99,25 +105,27 @@ const TASKS: FocusedApp = { appId: "com.rougeos.Tasks", title: "Tasks" };
 /** The one app installed here; any other id shows as itself. */
 const INSTALLED = new Map([[TASKS.appId, "Tasks"]]);
 
+const charge = (percentage: number, state: KnownBattery["state"]): KnownBattery => ({ percentage, state, timeToEmpty: undefined, timeToFull: undefined });
+
 // Each case's focused app and battery. Made up: no real window or machine.
 const CASES: Readonly<Record<Case, State>> = {
-  tasks: { label: "Tasks focused", app: TASKS, battery: { level: 82, state: "discharging" } },
-  none: { label: "No focused app", app: undefined, battery: { level: 82, state: "discharging" } },
+  tasks: { label: "Tasks focused", app: TASKS, battery: charge(82, "discharging") },
+  none: { label: "No focused app", app: undefined, battery: charge(82, "discharging") },
   long: {
     label: "A long app name",
     app: { appId: "org.example.ReallyQuiteLongApplicationNameThatKeepsGoingOnAndOnForTheSakeOfIt", title: "Untitled" },
-    battery: { level: 64, state: "discharging" },
+    battery: charge(64, "discharging"),
   },
   marks: {
     label: "An app id of stacked marks",
     // A window may set any app id: one letter under a pile of combining marks above and below,
     // which the name's box must clip (T431's review).
     app: { appId: "Z" + "\u0300\u0301\u0302\u0303\u0304\u0306\u0307\u0308\u030a\u030b\u0316\u0317\u0318\u0319\u031c\u031d\u031e\u031f".repeat(6), title: "" },
-    battery: { level: 64, state: "discharging" },
+    battery: charge(64, "discharging"),
   },
-  charging: { label: "Charging", app: TASKS, battery: { level: 46, state: "charging" } },
-  full: { label: "Full, on power", app: TASKS, battery: { level: 100, state: "full" } },
-  low: { label: "Low battery", app: TASKS, battery: { level: 8, state: "discharging" } },
+  charging: { label: "Charging", app: TASKS, battery: charge(46, "charging") },
+  full: { label: "Full, on power", app: TASKS, battery: charge(100, "full") },
+  low: { label: "Low battery", app: TASKS, battery: charge(8, "discharging") },
   noBattery: { label: "No battery", app: TASKS, battery: undefined },
 };
 
@@ -205,6 +213,13 @@ const fakesOf = (state: State, center: Center, player: NowPlayingController, des
   fake(useAppName, (appId) => ({ name: appId && (INSTALLED.get(appId) ?? appId) })),
   fake(useClock, () => ({ now: NOW, offset: 0 })),
   fake(useBattery, () => ({ battery: state.battery })),
+  fake(useWifi, () => ({
+    shown: { kind: "joined", name: "Home", bars: 3, internet: "usual" }, isOn: true, rows: [], isBusy: false,
+    failure: undefined, question: undefined, setOn: () => undefined, join: () => undefined,
+  })),
+  fake(useAppStatusIcons, () => ({ icons: [] })),
+  fake(useBluetooth, () => bluetoothFixture([fixtureHeadphones])),
+  fake(useSound, () => soundFixture()),
   fake(useDoNotDisturb, () => ({ isOn: false, set: () => undefined })),
   fake(useHasNewNotices, () => false),
   fake(useBarCenter, () =>
@@ -225,7 +240,7 @@ interface ScreenProps {
   readonly wallpaper: Wallpaper;
   /** The screen's height, in points: the whole screen, or a strip of its top. */
   readonly height: number;
-  /** Puts Wi-Fi and sound beside the battery, to judge the scale (the canvas's only). */
+  /** Puts sound beside the battery, to judge the scale (the canvas's only). */
   readonly hasExtras: boolean;
   /** What the middle of the bar holds. */
   readonly center: Center;
@@ -465,7 +480,6 @@ const Screen: FC<ScreenProps> = props => {
   };
   const extras = hasExtras ? (
     <>
-      <Icon icon={wifi} label="Wi-Fi" />
       <Icon icon={volume2} isFilled label="Sound" />
     </>
   ) : undefined;
@@ -529,9 +543,9 @@ export const OnTheLaptop = entry("Menu bar: on the laptop's screen", () => {
       </Controls>
       <Controls>
         <Control>
-          <Label>Wi-Fi and sound</Label>
+          <Label>Sound</Label>
           <SegmentedControl
-            label="Wi-Fi and sound"
+            label="Sound"
             options={[{ value: "hidden", label: "Hidden" }, { value: "shown", label: "Shown" }]}
             value={k.extras}
             size="small"
@@ -563,7 +577,7 @@ export const OnTheLaptop = entry("Menu bar: on the laptop's screen", () => {
         </Control>
       </Controls>
       <Note>
-        The early menu bar: the system menu's mark and the focused app's name at its start, the battery and the clock at its end, on the black band of the Desktop prototype. Wi-Fi and sound are here only to judge the icons' scale: the bar has no such items yet. The system menu opens nothing yet, and the app's menus come later, in the room left for them. The corners under the bar are drawn here as the compositor will draw them on the laptop. The middle shows the overlay of a system change, as settled in the Desktop prototype: Caps Lock, which the compositor's feed tells the bar, and the volume, read from the sound output and set by the volume keys, and the brightness of the display and of the keyboard's light, as the power service answers their keys; it grows out of the bar at a change (a change from the canvas's switch shows it at rest).
+        The early menu bar: the system menu's mark and the focused app's name at its start, Wi-Fi, the battery and the clock at its end, on the black band of the Desktop prototype. Sound is here only to judge the icons' scale: the bar has no such item yet. The system menu opens nothing yet, and the app's menus come later, in the room left for them. The corners under the bar are drawn here as the compositor will draw them on the laptop. The middle shows the overlay of a system change, as settled in the Desktop prototype: Caps Lock, which the compositor's feed tells the bar, and the volume, read from the sound output and set by the volume keys, and the brightness of the display and of the keyboard's light, as the power service answers their keys; it grows out of the bar at a change (a change from the canvas's switch shows it at rest).
       </Note>
     </Page>
   );
@@ -629,7 +643,7 @@ export const BatteryLevels = entry("Menu bar: battery levels", () => (
     <Levels>
       {LEVELS.flatMap((level) => [false, true].map((isCharging) => (
         <Cell key={`${level}-${isCharging}`}>
-          <Fakes fakes={[fake(useBattery, () => ({ battery: { level, state: isCharging ? "charging" : "discharging" } }))]}>
+          <Fakes fakes={[fake(useBattery, () => ({ battery: charge(level, isCharging ? "charging" : "discharging") }))]}>
             <BatteryStatus />
           </Fakes>
           <CellLabel>{`${level}%${isCharging ? " +" : ""}`}</CellLabel>

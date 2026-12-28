@@ -126,6 +126,9 @@ const KEPT = {
   // "Signed in" under the field comes and goes with the person above it, whose CrossFade takes 300 ms;
   // the owner judged the two together (T310). As it does, the note fades with a blur, at its size.
   "kit/packages/lock-look/src/lockPrompt.tsx": ["duration-300", "ease-out", "enter-fade", "exit-fade", "blur-fade"],
+  // A minimized window's picture in the dock's prototype, which comes as the window reaches its place
+  // (T780). The owner, 2026-12-26: "Minimizing works great." Its motion has a round of its own (T1941).
+  "kit/apps/prototypes/dock/windowMiniature.tsx": ["enter-delay-250", "enter-scale"],
   // The window animations, a page of kinds and curves to choose from (T146, T183).
   "kit/apps/prototypes/windows/motion.ts": ["bounce: 0", "bounce: 0.1", "bounce: 0.15", "bounce: 0.3"],
 };

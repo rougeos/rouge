@@ -576,7 +576,9 @@ what comes meanwhile. An app's side of it is in [app-structure.md](../app-struct
 
 ### What step 5 built: the starts
 
-The offer, the setting and the box are not built. The desktop's program starts what is listed
+The setting and the box are not built. The offer is a notification of the desktop's (kind `appsLeft`,
+`apps/shell-notices`): in memory alone, two counts and no app's id, with Open and Not Now; clearing it
+says no too. The desktop's program starts what is listed
 (`apps/shell/src/restoreStarts.ts`, `test/apps_again.py`).
 
 - **Each app is started once, with no press.** `started` is said as its unit runs, or as the start

@@ -60,6 +60,10 @@ export interface BaseProps {
   /** `"mixed"`: neither on nor off (reported as mixed; selects `checked:` styles). */
   "aria-checked"?: boolean | "mixed";
   "aria-disabled"?: boolean;
+  /** Leaves the element and everything inside it out of what assistive technology and agents are
+   *  told: decoration, or a second copy of what another element says. It still draws. Nothing in
+   *  it may take the keyboard's focus: a screen reader would land on nothing (the log names it). */
+  "aria-hidden"?: boolean;
   /** A toggle button's state (reported as checked; selects `checked:` styles). */
   "aria-pressed"?: boolean;
   /** A popup or region this element controls is open (selects `open:` styles). */
@@ -237,6 +241,11 @@ export interface BaseProps {
    *  in an app's own window; of one inside another, the inner counts. With none, the content is
    *  the whole window. */
   isWindowContent?: boolean;
+  /** This element is what a window takes its height from, when its `<Window size>` says
+   *  `height: "content"`: it is laid out at its own height. The components' `WindowFit` says it. */
+  isWindowFit?: boolean;
+  /** The room that one is given, around it: what the window draws outside it is added to its height. */
+  isWindowFitRoom?: boolean;
   /** A press on it destroys something: the press that brings its window forward does nothing on
    *  it or inside it. The library's buttons and `Pressable` take `isDestructive` and set this. */
   isDestructive?: boolean;
@@ -289,6 +298,9 @@ export interface OverlaySpec {
   margin?: number;
   /** At most as long as the room on its side; a long list inside scrolls. */
   fit?: boolean;
+  /** The key (`testID`) of an element it stays inside, by `margin`, instead of the window: with
+   *  `fit`, no longer than that either. It follows that element in the same frame. */
+  within?: string;
   /** Focus moves inside and stays; what is below is inert; outside presses and Escape dismiss. */
   modal?: boolean;
   /** With `modal`: whether a press outside dismisses (default true). */
@@ -395,6 +407,9 @@ export interface InputProps extends BaseProps {
   defaultValue?: string;
   placeholder?: HostText;
   secure?: boolean;
+  /** A field with a `password` draws its letters in the place of dots, and keeps all else that keeps
+   *  them to itself: nothing is copied, told or spelled. On any other field it is refused. */
+  revealed?: boolean;
   /** The field asks for this password (`usePassword`), which the app never has: no `onChangeText`,
    *  and an `onSubmit` with an empty text. It is secure and of one line, whatever else it is given,
    *  and takes no `value`. One field for one password, and for good: it keeps the first one it is given, so
@@ -489,6 +504,9 @@ export interface TListProps extends BaseProps {
   template: object;
   keyField?: string;
   countedField?: string;
+  /** The record fields by which rows are dragged into another order (TemplateList's `reorder`). */
+  reorder?: { readonly block: string; readonly group: string; readonly movable: string };
+  onReorder?: (key: string, before: string | null) => void;
   items: readonly unknown[];
   estimate: number;
   /** Where it shows from when it is built, before its first frame is drawn: its start, its end,
@@ -539,7 +557,7 @@ export interface ShellSurfaceElementProps extends BaseProps {
 /** A window of the app (window.tsx): at the top of the tree. `window` is what the app says of it, as
  *  `<Window>` has it. */
 export interface WindowElementProps extends BaseProps {
-  window?: Partial<Pick<WindowProps, "id" | "title" | "isClosable" | "isMinimizable" | "isLoading" | "initialSize" | "initialContentSize" | "minSize" | "parent" | "isModal" | "isRestorable">>;
+  window?: Partial<Pick<WindowProps, "id" | "title" | "isClosable" | "isMinimizable" | "isLoading" | "initialSize" | "size" | "initialContentSize" | "minSize" | "parent" | "isModal" | "isRestorable">>;
 }
 
 /** A picture fitted to its box (image.tsx): `image` on the wire as docs/protocol.md gives it,
@@ -571,7 +589,8 @@ export interface Intrinsics {
   shell_surface: ShellSurfaceElementProps;
   window: WindowElementProps;
   image: ImageElementProps;
-  view: BaseProps;
+  /** `slot`: which part of its list a child of a <tlist> is (TemplateList's lift). */
+  view: BaseProps & { slot?: string };
   text: TextProps;
   input: InputProps;
   scroll: ScrollProps;

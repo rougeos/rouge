@@ -30,6 +30,8 @@ jobs:
     - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
       with:
         node-version: '24'
+        cache: npm
+        cache-dependency-path: web/package-lock.json
     - name: Install
       run: node --version && npm --version && npm ci --no-audit --no-fund
     - name: Check tokens
@@ -38,7 +40,7 @@ jobs:
       run: npm run check:shots
     - name: Test help
       run: npm run test:help
-    - name: Typecheck
-      run: npm run typecheck
     - name: Build
       run: npm run build
+    - name: Typecheck the generated site
+      run: npm run check:types

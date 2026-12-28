@@ -29,7 +29,7 @@ export interface MenuBarMenu {
 export type ResolvedMenuItem =
   | {
     readonly kind: "command";
-    /** Names it in a drawn menu (`valueOf`): what the menu hands back when it is chosen. */
+    /** Names it in a drawn menu (`itemNamer`): what the menu hands back when it is chosen. */
     readonly value: string;
     readonly id: string;
     readonly title: Text;
@@ -43,6 +43,12 @@ export type ResolvedMenuItem =
   }
   | { readonly kind: "submenu"; readonly value: string; readonly title: Text; readonly items: readonly ResolvedMenuItem[] }
   | { readonly kind: "separator" };
+
+/** An item of a menu bar as its window publishes it: with its number (CommandRegistry.runMenuItem). */
+export type PublishedMenuItem = { readonly number: number } & (
+  | Exclude<ResolvedMenuItem, { readonly kind: "submenu" }>
+  | { readonly kind: "submenu"; readonly value: string; readonly title: Text; readonly items: readonly PublishedMenuItem[] }
+);
 
 //
 // Constants.
@@ -72,6 +78,11 @@ export function submenu(title: Text, items: readonly MenuItem[]): MenuItem {
 
 export const separator: MenuItem = { kind: "separator" };
 
+/** Every item of a tree, each before what is in it. */
+export function inOrder(items: readonly MenuItem[]): readonly MenuItem[] {
+  return items.flatMap(it => (it.kind === "submenu" ? [it, ...inOrder(it.items)] : [it]));
+}
+
 /** The platform's item for a role, standing in where nothing handles its command. */
 export function role(r: MenuRole): MenuItem {
   return { kind: "role", role: r };
@@ -93,15 +104,40 @@ export function valueOf(it: MenuItem): string {
   return "";
 }
 
-const slug = (title: Text) => sourceOf(title).toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
+const slug = (title: Text) => sourceOf(title).toLowerCase().replace(/[^\p{L}\p{M}\p{N}]+/gu, "-").replace(/^-|-$/g, "");
 
-/** The item with this value in a tree (items that share one run the same command alike). */
-export function itemAt(items: readonly MenuItem[], value: string): MenuItem | undefined {
+/** Names the items of one tree, asked for each before what is in it. An item's name is its value;
+ *  where an earlier item has the same and runs something else (two files of one name), it is
+ *  followed by which of them this is: `go.place:notes~2`. */
+export function itemNamer(): (it: MenuItem) => string {
+  const named = new Map<string, MenuItem[]>();
+  return it => {
+    const value = valueOf(it);
+    const same = named.get(value) ?? [];
+    named.set(value, same);
+    const known = same.findIndex(other => isAlike(other, it));
+    const at = known < 0 ? same.push(it) - 1 : known;
+    return at === 0 ? value : `${value}~${at + 1}`;
+  };
+}
+
+/** Whether two items with one value, and so one command, run the same. */
+function isAlike(a: MenuItem, b: MenuItem): boolean {
+  return a.kind !== "submenu" && b.kind !== "submenu" && inputOf(a) === inputOf(b);
+}
+
+const inputOf = (it: MenuItem) => (it.kind === "command" ? it.input : undefined);
+
+/** The item with this name in a tree (items that share one run the same command alike). */
+export function itemAt(items: readonly MenuItem[], name: string, nameOf = itemNamer()): MenuItem | undefined {
   for (const it of items) {
-    if (it.kind !== "separator" && valueOf(it) === value) {
+    if (it.kind === "separator") {
+      continue;
+    }
+    if (nameOf(it) === name) {
       return it;
     }
-    const inner = it.kind === "submenu" ? itemAt(it.items, value) : undefined;
+    const inner = it.kind === "submenu" ? itemAt(it.items, name, nameOf) : undefined;
     if (inner) {
       return inner;
     }

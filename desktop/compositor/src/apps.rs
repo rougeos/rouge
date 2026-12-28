@@ -357,6 +357,11 @@ impl Comp {
         Seen { of, rows, waiting: last, focus }
     }
 
+    /// Who each connected program with a window is (switcher.rs).
+    pub fn apps_who(&self) -> HashMap<ClientId, Which> {
+        self.seen().of
+    }
+
     /// Who a window's program is. What the window says itself counts before it is
     /// shown, too.
     pub fn which_of(&self, window: &WlSurface) -> Option<Which> {
@@ -545,6 +550,13 @@ impl Comp {
             self.handle.remove(t);
         }
         l
+    }
+
+    /// Nothing of that app is told as opening any more: a question of the system stands for its
+    /// start (questions.rs).
+    pub fn launch_over(&mut self, id: &str) {
+        self.launches_end(|l| l.id == id);
+        self.feed_apps();
     }
 
     fn launches_end(&mut self, ends: impl Fn(&Launch) -> bool) {

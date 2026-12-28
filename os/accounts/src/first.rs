@@ -297,7 +297,7 @@ fn setup(peer: &dyn Peer, uid: u32) -> Option<Session> {
 /// the image has no user for the setup screen.
 pub fn start() -> io::Result<()> {
     let Some(uid) = uid_of(c"rouge-setup") else { return Ok(()) };
-    let listener = check::listen(SOCKET, Some(uid))?;
+    let listener = check::listen(SOCKET, check::Open::User(uid))?;
     std::thread::Builder::new().name("first account".into()).spawn(move || {
         // Started again in the middle: a setup that still runs on a computer
         // with an account would hear from nobody.

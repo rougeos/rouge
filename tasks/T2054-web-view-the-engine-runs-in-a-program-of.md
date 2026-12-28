@@ -5,7 +5,8 @@ status: in-progress
 owner: t2054-engine-program
 area: kit
 created: 2026-12-27
-updated: 2026-12-28T04:35Z
+updated: 2026-12-28T15:24Z
+blocked: The coordinator: the last piece is being weighed and nothing of it lands for now. The first three pieces are on main; no agent is at work on it.
 ---
 
 ## Goal
@@ -161,3 +162,38 @@ Nothing of Chromium is compiled here. If pictures or keys arrive clearly later t
 - 2026-12-28T04:35Z The new cases of the macOS line are red on the branch as it was and green with the change.
   - Linux: the tests, the lints and 10 of 10 faults (gh-52217103514). Mac: the tests, three rounds of them, and 16 of 16 new faults (gh-52216687952).
   - The 44 older faults run once more, as their code changed (gh-52224522392). The commit comes after that.
+- 2026-12-28T05:18Z Committed locally: 71e41e816 (the points of the readings), and main with the fiftieth merged (847b25659). Not pushed yet.
+  - gh-52224522392 ended at the 45 minutes a job may take: the tests green, 22 of the 44 older faults seen, none missed. The other 22 run now (gh-52230402379). The whole run follows.
+- 2026-12-28T06:12Z gh-52230402379 judged none of the 22 faults it was for: the script's own helper waited for a child that the first fault leaves stopped, until the 45 minutes were over. The clean build was green in it (38 and 19 tests, three rounds).
+  - The helper is repaired and tried by itself; the 22 run again on the branch as pushed, 847b25659.
+- 2026-12-28T06:30Z The other 22 older faults are seen, none missed (gh-52237459623). With gh-52224522392 that is 44 of 44, and 16 of 16 new ones (gh-52216687952).
+  - The whole run of both systems is started on 847b25659.
+- 2026-12-28T07:16Z The macOS half is ready to be read: kit/t2054-mac-engine at 298031f5e.
+  - The whole run passed on both systems, 52239875047 on 847b25659: arm64, x86_64, macOS 15 and 27. The commit after it is Markdown only (the entry for app authors as a file of its own).
+  - All faults put back were seen: 44 older and 16 new on macOS, 10 on Linux.
+- 2026-12-28T07:28Z The macOS half is accepted and goes into the next joint build.
+  - Piece (g) begins: the way that ran the engine inside the app is taken out, on kit/t2054-in-process-out, from 298031f5e.
+- 2026-12-28T08:02Z Taking out the in-process way: the code and the pages are written, on kit/t2054-in-process-out. First results with the real engine and one way left:
+  - Linux (gh-52250305262): the probe's check 13 of 13, scales 34 of 34, states 13 of 13, and the pack's reading runs. macOS (gh-52250309625): the demo's three checks pass.
+  - That Linux job is red all the same: the probe is linted now and had a constant that nothing used (removed), and my script counted processes that had already ended. Both run again.
+- 2026-12-28T08:11Z On main with 4646f0429: on macOS too, the engine is a program of its own. What is left is the old way inside the app's process, being taken out.
+- 2026-12-28T08:36Z The in-process way is out, on kit/t2054-in-process-out with main merged. Seen with the real engine:
+  - Linux (gh-52252943746): lints, the tests of kit-web, the probe's check, scales, states and the pack's reading. macOS (gh-52252948285): states, latency, pages, show.
+  - Found on the way and repaired in a commit of its own: text from an input method never reached a page of the real engine. The probe has a check for it, red without the repair (gh-52254856132).
+  - What web-probe can no longer compare: the engine in the app's process against the engine in a program of its own. That was a moving page's hand-over, start of drawing and submit; a move and a key on a page at rest; the memory of the two; the engine's start marks. Each is still measured for the one way there is, except the start marks. No measurement we still need had the old way as its only control, so the probe does not keep it.
+- 2026-12-28T09:29Z The engine is only ever a program of its own: handed in on kit/t2054-in-process-out (d9448ccae).
+  - The whole run is green (52259027569, 39 jobs, both architectures, macOS and macOS 27). With the real engine: gh-52252943746 on Linux, gh-52252948285 and gh-52258013341 on macOS.
+  - Not covered by a check with the real engine: that a page is told it has the keyboard, and the new picture that is asked for after all were lent.
+- 2026-12-28T11:12Z The merge of main (51fc09a07) is pushed to kit/t2054-in-process-out and its whole run is going (52278449760): arm64 and macOS 15 have ended without a failure, macOS 27 and x86_64 are still running.
+  - When it is read, the head goes to kit-coordinator for the next train.
+- 2026-12-28T11:27Z The whole run on 51fc09a07 is read (52278449760): arm64, macOS 15 and macOS 27 are green; on x86_64 two lines are red, canvas.switch and spinner.back.
+  - Neither is of this piece, which changes no component and no canvas. The first is over its limit on main too, where it was left unjudged on a slower runner; the second passed in every other run that was read. Both jobs run once more on the same head; the head and both results are with kit-coordinator.
+- 2026-12-28T11:40Z Both red jobs of 52278449760 passed when run again, once, on the same head. canvas.switch was at 5.98 frames of 6, so it stays on its limit; spinner.back read the arc whole this time. Told to kit-coordinator as one red and one green each.
+  - 51fc09a07 is ready for the next train.
+- 2026-12-28T12:24Z The next piece is begun, on top of T2303's app half. Its check runs on a Mac now (gh-52294340994).
+- 2026-12-28T12:36Z The Mac job of the last piece has run (gh-52294340994). Its result and a question on how to go on are with kit-coordinator; nothing of the piece is handed in or pushed.
+- 2026-12-28T12:47Z Handed over. kit/t2054-in-process-out at 51fc09a07 is pushed and ready to land; its whole run is 52278449760.
+  - Left: landing it, one question on the last piece that is with kit-coordinator, and the design round of the notice when it is called for. No job is running.
+- 2026-12-28T13:19Z In the 59th build (kit/joint-59a); both whole runs started.
+- 2026-12-28T13:44Z On main with the 59th build (dee5decaf).
+- 2026-12-28T15:24Z blocked: The coordinator: the last piece is being weighed and nothing of it lands for now. The first three pieces are on main; no agent is at work on it.

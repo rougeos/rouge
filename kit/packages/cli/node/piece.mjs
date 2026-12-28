@@ -14,9 +14,12 @@
 // thickness puts that space in its first commit (T390); without `reserves = yes` the compositor
 // would not wait for the piece to start at all.
 //
-// From the declaration, not from a flag: `kit.readsShellFeed` writes `feed = yes`, and the
+// From the declaration, not from a flag: `kit.reservingSurfaces` writes that line too, and `zones =`
+// with those surfaces, for a piece that has several: the compositor waits for the space of each
+// (T780). `kit.readsShellFeed` writes `feed = yes`, and the
 // compositor hands that piece its feed to the shell's pieces (the focused window; T431). The
 // command is always an argv launch (no shell), which a piece that gets the feed must be.
+// `kit.drawsLock` writes `lock = yes` (T2218).
 //
 // The command it writes is `<launcher> start --app <installed> --bundle <installed>/<bundle>`.
 // The compositor splits a command on blanks and runs it with no shell, so every path must be
@@ -41,6 +44,7 @@ export function pathProblem(what, p) {
 export function shellPiece(decl, { name, installed, bundle = "dist/app.mjs", launcher = DEFAULT_LAUNCHER, order = 500, reserves = false }) {
   if (decl.hasWindow !== false) throw new Error(`the app has a window (kit.hasWindow is not false): only a piece of the desktop gets a shell piece`);
   if (typeof name !== "string" || !/^[A-Za-z0-9-]{1,64}$/.test(name)) throw new Error(`--name ${JSON.stringify(name)}: letters, digits and -, at most 64 (the shell surface's name)`);
+  if (decl.drawsLock && reserves) throw new Error("--reserves: the piece that draws the locked screen keeps no space from windows (kit.drawsLock)");
   const o = Number(order);
   if (!Number.isInteger(o) || o < 0 || o > 999) throw new Error(`--order ${JSON.stringify(order)}: a whole number from 0 to 999`);
   const installedNoSlash = typeof installed === "string" ? installed.replace(/\/+$/, "") : installed;
@@ -54,14 +58,22 @@ export function shellPiece(decl, { name, installed, bundle = "dist/app.mjs", lau
     `# ${who}: written by kit-react shell-piece from the app's package.json; do not edit.`,
     `command = ${launcher} start --app ${installedNoSlash} --bundle ${bundlePath}`,
     `order = ${o}`,
-    ...(reserves ? ["reserves = yes"] : []),
+    ...(reserves || decl.reservingSurfaces ? ["reserves = yes"] : []),
+    ...(decl.reservingSurfaces ? [`zones = ${decl.reservingSurfaces.map((s) => `${decl.id}.${s}`).join(" ")}`] : []),
+    ...(decl.drawsLock ? ["lock = yes"] : []),
     ...(decl.readsShellFeed ? ["feed = yes"] : []),
     ...(decl.readsShellFeed && decl.takesSystemKeys ? ["keys = system"] : []),
+    ...(decl.readsShellFeed && decl.readsAppStates ? ["apps = yes"] : []),
     ...(decl.readsShellFeed && decl.locksScreen ? ["may_lock = yes"] : []),
+    ...(decl.readsShellFeed && decl.ordersSessionEnd ? ["ends = yes"] : []),
     ...(decl.readsShellFeed && decl.restoresApps ? ["restores = yes"] : []),
     ...(decl.readsShellFeed && decl.showsAwakeApps ? ["awake = yes"] : []),
     ...(decl.readsShellFeed && decl.launcherSurface ? [`launcher = ${decl.id}.${decl.launcherSurface}`] : []),
+    ...(decl.readsShellFeed && decl.switcherSurface ? [`switcher = ${decl.id}.${decl.switcherSurface}`] : []),
+    ...(decl.readsShellFeed && decl.dockSurface ? [`dock = ${decl.id}.${decl.dockSurface}`] : []),
     ...(decl.readsShellFeed && decl.areaSurface ? [`area = ${decl.id}.${decl.areaSurface}`] : []),
+    ...(decl.readsShellFeed && decl.questionSurface ? [`questions = ${decl.id}.${decl.questionSurface}`] : []),
+    ...(decl.menuSurface ? [`menu = ${decl.id}.${decl.menuSurface}`] : []),
     "",
   ].join("\n");
 }

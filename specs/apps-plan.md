@@ -1,6 +1,6 @@
 # Apps working plan
 
-**Installed today** — Files can browse Home read-only. The next checks start with a clean installation and use each app the way a person launches it. The [board](14-task-board.md) holds evidence and outstanding work. The [app list](17-first-party-apps.md) records the product scope.
+**Installed today** — The pinned image can browse Home read-only. Files on `main` also supports [New Folder and Rename](16-files-app.md#new-folder-and-rename) in Home on Linux (T634). The [board](14-task-board.md) holds evidence and outstanding work. The [app list](17-first-party-apps.md) records the product scope.
 
 The [lead coordinator](../agents/coordinators.md#lead-coordinator) has the owner’s authority for priorities and approvals (T2284). Apps owns design follow-up, review, verification and landing. T2286 groups related changes and checks into one task and one branch per Kit cycle. Use the [shared listener](../agents/coordinators.md#checking-that-a-listener-wakes-its-session) for actual board and mailbox events.
 
@@ -9,12 +9,41 @@ The [lead coordinator](../agents/coordinators.md#lead-coordinator) has the owner
 1. **Check Files on the installed desktop with OS.** Desktop 45 passed List sorting and selection at both widths (T1133), the isolated thumbnail checks (T1735) and single-window placement after sign-out (T1490). Next check thumbnail reuse across sign-out in Files, the cache limit and eviction order. On desktop 47, compare manual launch, session restore, explicit Close and crash recovery (T1678). Check both close orders and restart with two windows once New Window lands (T1709). Verify access and storage before enabling Trash and Put Back (T1451).
 2. **Open and save a document across apps.** Connect the approved Open and Save layouts (T659) to Files. Review the choice of reading or saving (T1718) and the failure notices before enabling the system route (T935). Check links and keyboard focus in the live dialog (T943, T948). Open a picture and a PDF from Files, first in Quick Look (T650), then in Preview (T643, T103). Verify the installed read grant (T844), PDF delivery (T701), independent windows and closing either document. Save to an explicitly chosen location and check replacement, refusal and cancellation. Preserve the existing file on failure.
 3. **Install, launch and update an app.** Follow Software from search through the permission page to install (T508, T851). Open the app from Files (T771). Under [D448](../decisions/D448-every-app-has-a-home-of-its-own.md), warn before deleting documents in an app’s Home. Once OS ships T2297, check that Show App Data still reveals them after removing only the app and Settings counts them once (T802). Check the installed inventory and restart advice after a shared browser update (T1662, T2277). Open Settings from the related system control (T372, T498). Check real power changes, default viewers after restart (T645) and automatic update preferences (T852).
-4. **Browse and eject external disks safely.** OS tested Kit’s client from desktop 49 against the [disk service](../os/docs/external-disks.md) on arm64 with virtual FAT and exFAT drives (T2034, T2035). Desktop 50 includes the Files volume reader (T2031). Connect [Files and the chooser](16-files-app.md#external-disks) to an authorized volume and retire its listings when it closes. Review the sidebar (T2032), mounting (T2036) and access rules (T2034) before enabling them. On both architectures check two drives with matching names, a busy eject, reopening and unplugging during a transfer. Verify that closing either volume releases a queued selection (T2283). Only show removal advice while the current attachment still qualifies for that exact eject number (T2282).
+4. **Browse and eject external disks safely.** OS tested Kit’s client from desktop 49 against the [disk service](../os/docs/external-disks.md) on arm64 with virtual FAT and exFAT drives (T2034, T2035). Desktop 50 includes the Files volume reader (T2031). Connect [Files and the chooser](16-files-app.md#external-disks) to an authorized volume and retire its listings when it closes. Review the sidebar (T2032). Check that each person opens the disk independently and that eject names another person still using it without disrupting their work (D456, T2305, T111). On both architectures check two drives with matching names, a busy eject, reopening and unplugging during a transfer. Verify that closing either volume releases a queued selection (T2283). Only show removal advice while the current attachment still qualifies for that exact eject number (T2282).
 5. **Run Cosmos with a real web view.** Follow Kit T2054 on Mac and Linux, then open a page, follow a link, go back and confirm profile isolation in T503. Review all four combinations of tab placement and address entry (T2058). Preserve page state while switching layouts. Check horizontal sidebar swipes with Kit (T2061). The [browser study](cosmos-comparison.md) and Favorites comparison (T2189, T2064) separate open choices from the requested controls. Easels are excluded.
+6. **Design access to shared folders on the network.** Start with finding a server in Files and opening a film directly in a sandboxed editor (T2364). Work through a failed save, reconnect and a busy disconnect with OS and Kit alongside the external disk design (T2032). OS will bring the open choices together in T104 under [D169](../decisions/D169-great-built-in-smb.md) and Q164.
 
 ## Integration and review
 
-Before asking when disks should open, compare other systems and reported problems with ejecting (T2036). Work with OS and Kit on how to tell whether unplugging is safe, identify what is using the drive and help the person release it (T2031, T2032, T111).
+Bring Settings to the test PC (T498, T2387). Open Power and Sound from the launcher, check the readings against the desktop controls and confirm that missing hardware and an unavailable service look different. Ship working pages while the visual review in T372 continues.
+
+For Settings accounts, let the signed-in person change their own password (T2446, T498). Kit keeps the text of all three fields private (T1825). Check the available actions on each account with Kit (T2406, T2424). Adding a person, getting a new recovery key and turning on advanced protection wait for the system to show and confirm a key in T1984.
+
+For Files New Window (T1709), verify the focused window’s shortcut, independent navigation, both close orders and restoration of both folders on restart. Keep the preview’s File button out of the toolbar. Check desktop menu invocation with Kit in T2369.
+
+Give each Files window its visible folder name in the dock and window switcher (T2451, T2390). Check that the two names follow their own windows through navigation and restart.
+
+Check the [approved folder views](16-files-app.md#folder-views) in the live Files window (T775). Use one selection and search across Large Icons (T777), List and Columns (T776). Check editing names in place (T2382), resizing and two windows restoring different views (T786). Until T2382, rename temporarily uses List and then returns to the previous view.
+
+Use Kit’s folder and file drawings in all three views (T1126, T1907, T2386). Check the first frame, selection in active and inactive windows, and that real thumbnails take precedence.
+
+After T1709, review the [choice between a temporary window and Retry](16-files-app.md#window-state) when the window database is full or busy (T2370). Check that a later launch can save again without repeating a file operation.
+
+The owner approved [Task Manager](17-first-party-apps.md#task-manager) iteration 6 (T506). For Kit 65, show totals, app icons and individual launches where Kit can group them reliably (T1661, T2337, T2412). Verify search and sort after reopening and compare the list with the signed-in account’s apps on a clean image with two accounts active (T853). Keep Quit and Force Quit disabled until the desktop can recheck the selected launches (T1151, T662). Check that collapsing a group clears the selected child, a replacement launch survives confirmation and Quit protects unsaved work.
+
+The owner approved [Software](17-first-party-apps.md#browsing-software) iteration 7 for v1 (T508). Kit 63 includes Software and its catalog reader (T2377). Check the signed package and the installed service grant on both architectures (T2397, T515, T516). Try cancelling an import and reopening the last complete catalog (T2069). Review the switch to Kit’s app icon control with images supplied by the catalog service (T2330).
+
+Check Preview’s transition from pinching to scrolling on a trackpad in T643 iteration 9. Keep zoom continuous through 100%. Compare any jump with the recorded frames before bringing the shared control into the installed viewer (T1118, T1120).
+
+For a new install, follow the system’s source order ([D459](../decisions/D459-three-sources-of-apps-in-one-order.md), T1600, T851). On consumer machines that means Rouge, Flatport, then Flathub. Keep updates on the installed source. Refresh the catalog and verify the chosen source before installing. Carry the Flatport hardware test details through the reader and search index. Check them against the matching system catalog and bundle on both architectures (T2069).
+
+Try the first click on an installed system and decide what happens after power loss during sleep (T2036). Review the proposal for app and agent requests with OS and Kit (T2332). Use the [eject comparison](files-comparison.md#when-can-i-unplug-a-drive) and the idle drive trial (T2305) to check removal advice. Measure how quickly Files clears “Safe to unplug” when another app opens a drive. Check the status on returning to a session and help the person close the apps still using the drive (T2031, T2032, T111).
+
+Keep automatic closing off until Kit holds each volume before delivering files and all 50 handoffs in the [joint trial](16-files-app.md#external-disks) pass again (T2031, T2305, T2325). Check Open With, a selection split between apps, dragging to an app and the file dialog. Retry only files known to have missed delivery because the volume closed.
+
+Use Kit’s shared field error (T1900) for refused names in New Folder and both Save layouts (T2419). Check that the field regains focus without moving the buttons. Keep disk and service failures visible when focus moves.
+
+The eighteenth joint image is the first candidate for a test app to request a dialog from Files through Kit (T659). Verify which desktop it includes before testing. Sandboxed callers also need the portal front end in T1701.
 
 When checking app permissions (T498, T503), compare the installed app’s requests with the switches in Settings. Check microphone and camera separately once the OS reports them under [D450](../decisions/D450-a-package-names-the-microphone-in-a-section-of-ours.md). A playback-only app is the comparison case.
 
@@ -24,15 +53,27 @@ Kit’s combined run 52210602832 passed. The Files and Software changes are on m
 
 Use the [short CI path](../kit/docs/ci.md#a-change-to-our-apps-alone) for eligible changes under `apps/` (T2287). Apps reviews the unit and screen jobs on arm64 and x86_64 and can [land a green run](../agents/ci.md) directly. Mixed changes and missing compatible builds take the full route. Watch the full run on `main` and fix or revert a failing Apps change immediately.
 
-Keep the live transfer window, sidebar, stopping a copy, skipped conflicts and completed warnings together in T797 and T856. Revisit interrupted transfers there (T1689). Keep shortcut menus and reordering together in T1690 with T2060. Existing reviews for renaming, Open With, views and sidebar size stay in T634, T644, T775 and T875. Wait for the design decision before verifying a visual change.
+Image 19 includes the Files changes from image 18 and pins Files and Settings to Kit 63 with the compositor repair (T2391, T2432). Open Files from the launcher. In a generated Home, check that creating a folder and renaming one item leave the selection on the right row (T635, T1187). Try a conflicting name and a change of extension ([D560](../decisions/D560-files-rename-visible-name.md)), then move up one row with the keyboard.
+
+Check the Files sidebar and drawings together in Kit 64 (T875, T822, T1126). Check that each window keeps its width after a drag and a restart, and that narrowing a window or cancelling a drag leaves that preference alone. In Columns, hide the sidebar with the keyboard and check that Down still selects in the current folder (T2426).
+
+Use Kit’s shared empty pane in the Files browser (T866, T951). Keep the current view in place in List (T871), Large Icons and Columns (T2440). Check Retry and Go Up after a failed read, and Clear Search when nothing matches. Verify keyboard focus in a small window and recovery against a real folder.
+
+Keep the live transfer window, sidebar, stopping a copy, skipped conflicts and completed warnings together in T797 and T856. Revisit interrupted transfers there (T1689). Keep shortcut menus and reordering together in T1690 with T2060. Open With stays in T644.
 
 ## Later work
 
+- After Kit 65, try **Use as Wallpaper** on one picture in Files once the desktop can keep a copy (T2444, T1528). Check that moving the original leaves the wallpaper in place.
+- Once Kit supports pinning a folder from Files (T774, T780), try **Keep in Dock** in the context menus of local folders in Home and their sidebar shortcuts (T2417). Check that removing a dock shortcut leaves Favorites alone.
 - After the installed document and app launch checks, verify [Show in Folder](16-files-app.md#show-in-folder-from-another-app) from Chromium and GIMP (T2302). Coordinate sandbox path handling with OS.
 - Finish setup (T497), signed-in app resource use (T506), and Notes editing and recovery (T496, T978). Follow the [five parallel starts](../decisions/D515-first-apps-in-parallel.md).
 - Keep account access with the system. Settle the [adapter lifetime](adapter-access.md) in T2081 before connecting Mail, Calendar and Contacts. Coordinate the Google provider with Branding (T1951).
 - Start Video with local playback (T504), then browse a Plex or Jellyfin library (T1685). Compare DOCX, XLSX and PPTX round trips before choosing defaults for the [productivity suite](17-first-party-apps.md#productivity-suite) (T1636).
-- Coordinate Terminal with developer environments (T507, T742), the USB installer with OS (T745) and the agent manager with system actions (T746–T748). Confirm the app ID namespace before release ([D227](../decisions/D227-app-ids-under-com-rougeos.md)).
+- Coordinate Terminal with developer environments (T507, T742, T826). Check interrupted sessions, Control-C with and without selected text and Control-V under both shortcut settings (T1796, T2349).
+- In Settings, check pairing and removing Bluetooth devices and forgetting saved Wi-Fi networks across accounts (T498, T2224, T2344). Coordinate the startup system and delay with OS (T2351). Follow developer mode through creating an environment and linking an app from Settings or Software (T2352, T2353, T2357).
+- Follow the [VPN and location choices](17-first-party-apps.md#vpn-and-location-in-settings) in Settings (T498). Check the selected VPN and what happens when it fails after T2143 and T1114. Coordinate the first-start location offer in T497 with OS and Kit once T2056 has the service details.
+- Coordinate the [USB writer for Windows, Linux and macOS](17-first-party-apps.md#bootable-usb) with OS and Kit (T745). Review the destination and erase confirmation before writing to disposable media. This can follow launch.
+- Coordinate the agent manager with system actions (T746–T748). Confirm the app ID namespace before release ([D227](../decisions/D227-app-ids-under-com-rougeos.md)).
 
 ## Evidence
 

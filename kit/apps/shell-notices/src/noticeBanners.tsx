@@ -30,13 +30,13 @@ const Area = tiwi(Column)`
 //
 
 export const NoticeBanners: FC = () => {
-  const { banners, isShown, open, expire } = useBanners();
+  const { banners, isShown, open, expire, clear } = useBanners();
 
   return isShown ? (
     <ShellSurface name="banners" level="aboveAll" edge="top" align="end" keyboard="never" pointer="regions">
       <Area role="group" aria-label={t`Notification banners`} testID="banner-list">
         {banners.map(notice => (
-          <NoticeBanner key={notice.id} notice={notice} testID={`banner-${notice.kind}-${notice.id}`} onOpen={open} onExpire={expire} />
+          <NoticeBanner key={notice.id} notice={notice} testID={`banner-${notice.kind}-${notice.id}`} onOpen={open} onExpire={expire} onClear={clear} />
         ))}
       </Area>
     </ShellSurface>

@@ -1,6 +1,8 @@
 # rouge-online (T751): asks the network once whether it wants a sign-in page,
-# for rouge-network, which has no network of its own. As its own user with no
-# right, for one question at a time (os/services/online/README.md). No crate.
+# and a server of ours whether the internet is there, for rouge-network, which
+# has no network of its own. As its own user with no right, for one round of
+# questions at a time (os/services/online/README.md). No crate; HTTPS is the
+# system's OpenSSL.
 # In the TEST/dev image only until both outside readings are done
 # (os/files/product-absent).
 kind: manual
@@ -15,6 +17,7 @@ build-depends:
 
 depends:
 - freedesktop-sdk.bst:public-stacks/runtime-minimal.bst
+- freedesktop-sdk.bst:components/openssl.bst
 # The socket is given to that service's user.
 - services/network/network.bst
 

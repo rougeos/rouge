@@ -106,6 +106,9 @@ pub enum Op {
     /// Change props; a `null` value removes the prop. `classes` is there when they change: the new
     /// ones, or none.
     Patch { id: NodeId, changes: Map<String, Value>, classes: Option<Option<Arc<ClassList>>> },
+    /// The ops after it in this batch are of a change that moves, or of one that lands at once, whatever
+    /// [`Batch::animate`] says: both kinds can be in one batch, and so in one frame.
+    Animate { on: bool },
     /// Set a raw text node's text.
     Text { id: NodeId, text: String },
     /// Set a text input's value, unless the user has edited it since the edit numbered `ack`.
@@ -144,6 +147,10 @@ pub enum Op {
     /// Ask to be told once the window of this node shows a frame that holds this batch, by
     /// [`Event::PresentedIn`] with the same `ask`. No other window's frame answers it.
     PresentedIn { id: NodeId, ask: u64 },
+    /// Ask to be told once every shell surface that is shown has given the display server its picture
+    /// with this batch, by [`Event::Handed`] with the same `ask`. The display server may show it later,
+    /// or not at all.
+    Handed { ask: u64 },
     /// Replace `delete` records of a template list from `start` with `records` (a splice), which
     /// name their icons among `drawings` ([`StyleTable::expand_records`]).
     Records { id: NodeId, start: usize, delete: usize, records: Vec<Record>, drawings: Vec<Arc<Drawing>> },
@@ -165,7 +172,7 @@ pub struct Batch {
     pub notify: bool,
     /// The changes in this batch move as each element's motion asks ([`crate::motion`]):
     /// transitions, springs, enters and exits play. Without it the batch lands at once, as an
-    /// app's first render or a hot reload should.
+    /// app's first render or a hot reload should. An [`Op::Animate`] says otherwise of what follows it.
     pub animate: bool,
     pub ops: Vec<Op>,
     /// This batch answers the [`Event::Rows`] request with this number (and every earlier one):
@@ -199,6 +206,13 @@ pub struct Batch {
     pub tells_late_size: bool,
     /// The decoded pixels its ops name, held until they are applied ([`crate::image::named_in`]).
     pub pixels: Vec<Arc<crate::image::Pixels>>,
+}
+
+impl Batch {
+    /// Whether any change in it moves.
+    pub fn is_moving(&self) -> bool {
+        self.animate || self.ops.iter().any(|op| matches!(op, Op::Animate { on: true }))
+    }
 }
 
 /// What the person may do with a window: close it, minimize it. The app says so for a window that
@@ -446,6 +460,7 @@ pub fn decode_batch_with(styles: &mut StyleTable, s: &str) -> Result<Batch, Stri
             "v" => Op::Value { id: id_at(a, 1)?, value: str_at(a, 2), ack: u64_at(a, 3) },
             "a" => Op::Insert { parent: id_at(a, 1)?, child: id_at(a, 2)?, before: u64_at(a, 3) as NodeId },
             "d" => Op::Remove { parent: id_at(a, 1)?, child: id_at(a, 2)? },
+            "an" => Op::Animate { on: a.get(1).and_then(Value::as_bool).unwrap_or(false) },
             "f" => Op::Focus { id: id_at(a, 1)? },
             "b" => Op::Blur,
             "s" => Op::ScrollTo { id: id_at(a, 1)?, x: f32_at(a, 2), y: f32_at(a, 3) },
@@ -463,6 +478,7 @@ pub fn decode_batch_with(styles: &mut StyleTable, s: &str) -> Result<Batch, Stri
             "ff" => Op::FocusFirst { id: id_at(a, 1)?, ask: u64_at(a, 2) },
             "fp" => Op::FocusPlace { id: id_at(a, 1)?, ask: u64_at(a, 2) },
             "pi" => Op::PresentedIn { id: id_at(a, 1)?, ask: u64_at(a, 2) },
+            "hd" => Op::Handed { ask: u64_at(a, 1) },
             "rd" => {
                 let mut records = records.take().ok_or("rd: records must be an array")?;
                 let drawings = styles.expand_records(&mut records);
@@ -500,6 +516,7 @@ pub fn encode_batch(b: &Batch) -> String {
             Op::Value { id, value, ack } => json!(["v", id, value, ack]),
             Op::Insert { parent, child, before } => json!(["a", parent, child, before]),
             Op::Remove { parent, child } => json!(["d", parent, child]),
+            Op::Animate { on } => json!(["an", on]),
             Op::Focus { id } => json!(["f", id]),
             Op::Blur => json!(["b"]),
             Op::ScrollTo { id, x, y } => json!(["s", id, x, y]),
@@ -511,6 +528,7 @@ pub fn encode_batch(b: &Batch) -> String {
             Op::FocusFirst { id, ask } => json!(["ff", id, ask]),
             Op::FocusPlace { id, ask } => json!(["fp", id, ask]),
             Op::PresentedIn { id, ask } => json!(["pi", id, ask]),
+            Op::Handed { ask } => json!(["hd", ask]),
             Op::Records { id, start, delete, records, .. } => json!(["rd", id, start, delete, records]),
             Op::SetValue { name, value } => json!(["sv", name, value]),
             Op::Commands { root: ROOT, doc } => json!(["cm", doc]),
@@ -573,6 +591,13 @@ pub struct PressMods {
     pub early: Option<&'static str>,
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub activating: bool,
+    /// On a shell surface alone: when the pointer or the key that made this press went down, in
+    /// ms since 1970, as the program read it. None for a press that no device made.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub began: Option<u64>,
+    /// On a shell surface alone: a held key that came again.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub repeat: bool,
 }
 
 fn single(n: &u32) -> bool {
@@ -726,6 +751,10 @@ pub enum Event {
     /// `shown`: it went before it had.
     #[serde(rename = "presentedin")]
     PresentedIn { ask: u64, shown: bool },
+    /// The answer to [`Op::Handed`] `ask`: whether each of them has. Not `handed`: one went or was
+    /// hidden before it had, or none is shown.
+    #[serde(rename = "handed")]
+    Handed { ask: u64, handed: bool },
     #[serde(rename = "error")]
     Error { message: String },
     /// Asks the app to call `pong(seq)` as soon as it reaches this event: every event sent
@@ -764,6 +793,15 @@ pub enum Event {
         #[serde(skip_serializing_if = "Option::is_none")]
         root: Option<NodeId>,
     },
+    /// An item of a window's menu bar is run from outside the app: the one that the window's commands
+    /// ([`Op::Commands`]) give this number. The app runs it as its key would, or nothing where it is
+    /// gone or cannot run now. `root`: that window, by its node.
+    #[serde(rename = "menuitem")]
+    MenuItem {
+        number: u32,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        root: Option<NodeId>,
+    },
     /// A key named in a node's `keys` prop, pressed while that node or a descendant had focus.
     /// The key does nothing else (the node handles it). Names as for [`Event::Key`].
     #[serde(rename = "keydown")]
@@ -777,6 +815,9 @@ pub enum Event {
         repeat: bool,
         #[serde(skip_serializing_if = "Option::is_none")]
         early: Option<&'static str>,
+        /// As [`PressMods::began`].
+        #[serde(skip_serializing_if = "Option::is_none")]
+        began: Option<u64>,
     },
     /// The app's last window closed.
     #[serde(rename = "closed")]
@@ -954,6 +995,17 @@ pub enum Event {
     /// `placed` is then the place at the press. `input` as [`Event::Track`]'s.
     #[serde(rename = "drag")]
     Drag { id: NodeId, phase: &'static str, placed: [f32; 2], room: [f32; 2], canceled: bool, input: u64 },
+    /// The user dragged the row keyed `key` of template list `id` to another place ([`crate::reorder`]):
+    /// before the row keyed `before`, or after the last one that moves. `input` as [`Event::Track`]'s:
+    /// the list shows the place until the batch that names it.
+    #[serde(rename = "reorder")]
+    Reorder {
+        id: NodeId,
+        key: String,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        before: Option<String>,
+        input: u64,
+    },
     /// The pointer moved over a node listening for [`listen::POINTER`], to `x`, `y` in window
     /// points (a menu following the pointer toward its open submenu).
     #[serde(rename = "pointer")]

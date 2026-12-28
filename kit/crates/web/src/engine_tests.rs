@@ -4,12 +4,16 @@
 
 use std::collections::BTreeSet;
 use std::io::{BufRead, BufReader};
+use std::os::unix::process::CommandExt;
+use std::process::{Command, Stdio};
 use std::sync::atomic::{AtomicBool, AtomicU32, Ordering::SeqCst};
 
-use kit_core::surface::{Cursor, Lent};
+use kit_core::surface::{Cursor, Lent, Part};
 
 use super::*;
+use crate::line::closing::let_go;
 use crate::line::message::Want;
+use crate::line::{Way, pair};
 use crate::line::message::tests::{Chance, alone};
 use crate::serve::{Served, UNHEARD as SAID};
 
@@ -31,7 +35,7 @@ impl SurfaceHold for Nothing {
     fn popup(&self, _rect: Option<[f32; 4]>) {}
     fn cursor(&self, _cursor: Cursor) {}
     fn focus_next(&self, _forward: bool) {}
-    fn caret(&self, _rect: Option<[f32; 4]>) {}
+    fn caret(&self, _caret: Option<Caret>) {}
     fn clear(&self) {}
     fn stop(&self) {}
     fn end(&self) {}
@@ -94,8 +98,8 @@ impl SurfaceHold for NotedHold {
     fn focus_next(&self, _forward: bool) {
         self.0.note(self.1, "focus");
     }
-    fn caret(&self, rect: Option<[f32; 4]>) {
-        self.0.note(self.1, if rect.is_none() { "no caret" } else { "caret" });
+    fn caret(&self, caret: Option<Caret>) {
+        self.0.note(self.1, if caret.is_none() { "no caret" } else { "caret" });
     }
     fn clear(&self) {
         self.0.note(self.1, "clear");
@@ -131,7 +135,7 @@ struct Both {
 impl Both {
     fn new() -> Both {
         let app = Engine::new(PathBuf::new(), Box::new(|| None));
-        let mut both = Both { app, engine: Served::new(Line::new(pair().unwrap().0).unwrap()), pages: BTreeSet::new(), on_offer: BTreeSet::new(), questions: 0, offered: 0, done: vec![] };
+        let mut both = Both { app, engine: Served::new(Line::new(Way::new(pair().unwrap().0).unwrap())), pages: BTreeSet::new(), on_offer: BTreeSet::new(), questions: 0, offered: 0, done: vec![] };
         both.starts();
         both
     }
@@ -139,11 +143,11 @@ impl Both {
     /// A new engine, with numbers that begin again.
     fn starts(&mut self) {
         let (ours, theirs) = pair().unwrap();
-        self.engine = Served::new(Line::new(theirs).unwrap());
+        self.engine = Served::new(Line::new(Way::new(theirs).unwrap()));
         (self.pages, self.on_offer, self.questions, self.offered) = (BTreeSet::new(), BTreeSet::new(), 0, 0);
         let mut s = self.app.0.lock();
         s.runs += 1;
-        s.run = Some(Run::new(s.runs, Arc::new(Line::new(ours).unwrap())));
+        s.run = Some(Run::new(s.runs, Arc::new(Line::new(Way::new(ours).unwrap()))));
         drop(s);
         self.engine.line.send(ToApp::Hello { number: NUMBER, can: vec![] }, vec![]).unwrap();
         self.app_reads().unwrap();
@@ -522,15 +526,16 @@ fn what_is_too_long_is_said_or_comes_in_parts() {
     both.engine_reads();
     client.input(Input::Commit { text: long.clone() });
     both.engine_reads();
-    client.input(Input::Compose { text: long.clone(), cursor: usize::MAX });
+    let part = |to: usize| Part { from: 0, to, is_chosen: false };
+    client.input(Input::Compose { text: long.clone(), cursor: usize::MAX, parts: [vec![part(TYPED * 2), part(0)], vec![part(1); LIST + 1]].concat() });
     client.input(Input::Commit { text: String::new() });
     both.engine_reads();
     let (mut typed, mut parts, mut composed) = (String::new(), 0, String::new());
     for message in both.done.drain(..) {
         match message {
             ToEngine::Input { input: Input::Commit { text }, .. } => (typed, parts) = (typed + &text, parts + 1),
-            ToEngine::Input { input: Input::Compose { text, cursor }, .. } => {
-                assert_eq!(cursor, text.chars().count());
+            ToEngine::Input { input: Input::Compose { text, cursor, parts }, .. } => {
+                assert!(cursor == text.chars().count() && parts == vec![part(1); LIST]);
                 composed = text;
             }
             _ => {}
@@ -736,6 +741,48 @@ fn an_app_without_threads() {
     assert_eq!(starts.load(SeqCst), 0);
 }
 
+/// Each engine that broke a rule may leave something that takes its time to close.
+#[test]
+fn no_engine_is_started_while_too_much_is_held_up() {
+    alone("engine::tests::an_app_with_closings_held_up");
+}
+
+/// In a process of its own, as they are counted for all of it.
+#[test]
+#[ignore = "started by no_engine_is_started_while_too_much_is_held_up"]
+fn an_app_with_closings_held_up() {
+    /// Is closed when it is told, or nobody is left to tell.
+    struct Held(mpsc::Receiver<()>);
+    impl Drop for Held {
+        fn drop(&mut self) {
+            self.0.recv().ok();
+        }
+    }
+    let within = |is_so: &dyn Fn() -> bool| {
+        let since = Instant::now();
+        while !is_so() {
+            assert!(since.elapsed() < Duration::from_secs(20));
+            std::thread::yield_now();
+        }
+    };
+    let (app, starts) = counting();
+    let mut ends: Vec<_> = (0..4)
+        .map(|_| {
+            let (end, held) = mpsc::channel();
+            let_go(Held(held));
+            end
+        })
+        .collect();
+    within(&is_held_up);
+    let view = app.open(Arc::new(Nothing), ViewOptions::default(), Arc::new(|| {}));
+    assert!(view.state().unwrap().standing == Standing::Stopped && app.0.lock().run.is_none(), "at once");
+    ends.pop();
+    within(&|| !is_held_up());
+    view.reload();
+    minder_ends(&app);
+    assert_eq!(starts.load(SeqCst), 1, "with one less it is");
+}
+
 /// One that was killed, and that the system does not give back: somebody traces it, and does not look.
 #[test]
 fn a_program_that_does_not_end_holds_nobody_up() {
@@ -744,14 +791,15 @@ fn a_program_that_does_not_end_holds_nobody_up() {
     let mut program = c.stdin(Stdio::piped()).stdout(Stdio::piped()).spawn().unwrap();
     let (traces, said) = (program.stdin.take(), program.stdout.take().unwrap());
     assert!(BufReader::new(said).lines().map_while(Result::ok).any(|l| l.contains("traced: 0")));
-    let (tell, told) = mpsc::channel();
+    let ((tell, told), pid) = (mpsc::channel(), program.id() as libc::pid_t);
     std::thread::spawn(move || {
-        kill(program);
+        crate::program::end(pid);
         tell.send(()).ok();
     });
     assert_eq!(told.recv_timeout(GRACE / 2), Err(mpsc::RecvTimeoutError::Timeout), "it is not given back");
     assert_eq!(told.recv_timeout(GRACE), Ok(()), "and not waited for");
     drop(traces);
+    program.wait().ok();
 }
 
 #[test]

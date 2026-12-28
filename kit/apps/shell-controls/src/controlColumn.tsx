@@ -12,11 +12,14 @@ import { NoticeList } from "@rouge-kit/shell-notices";
 import { tiwi } from "@rouge-kit/style";
 import { AccessibilityTile } from "./accessibilityTile.tsx";
 import { BatteryTile } from "./batteryTile.tsx";
+import { BluetoothTile } from "./bluetoothTile.tsx";
 import { BrightnessBar } from "./brightnessBar.tsx";
 import { DarkModeTile } from "./darkModeTile.tsx";
 import { DoNotDisturbTile } from "./doNotDisturbTile.tsx";
 import { KeepAwakeTile } from "./keepAwakeTile.tsx";
+import { SoundTile } from "./soundTile.tsx";
 import { VolumeBar } from "./volumeBar.tsx";
+import { WifiTile } from "./wifiTile.tsx";
 
 //
 // Constants.
@@ -91,11 +94,14 @@ export const ControlColumn: FC<ControlColumnProps> = props => {
     <Scroller>
       <Layout role="dialog" aria-label={t`Controls and Notifications`} keys={KEYS} testID={testID} onKeyDown={onKey}>
         <Tiles role="group" aria-label={t`Quick Controls`} focusGroup testID={`${testID}-tiles`}>
+          <WifiTile toggleRef={takeFirst} testID={`${testID}-wifi`} />
+          <BluetoothTile toggleRef={takeFirst} testID={`${testID}-bluetooth`} />
           <DoNotDisturbTile toggleRef={takeFirst} testID={`${testID}-do-not-disturb`} />
           <AccessibilityTile toggleRef={takeFirst} testID={`${testID}-accessibility`} />
           <BatteryTile testID={`${testID}-battery`} />
           <DarkModeTile toggleRef={takeFirst} testID={`${testID}-dark`} />
           <KeepAwakeTile toggleRef={takeFirst} testID={`${testID}-keep-awake`} />
+          <SoundTile toggleRef={takeFirst} testID={`${testID}-sound`} />
         </Tiles>
         <Bars role="none">
           <BrightnessBar testID={`${testID}-brightness`} />

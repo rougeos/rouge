@@ -23,7 +23,13 @@ export interface PasswordInputProps {
   readonly variant?: "base" | "light";
   /** The control scale (scale.ts). */
   readonly size?: ControlSize;
+  /** Why the password cannot be used: "These passwords are not the same." As a text input's `error`. */
+  readonly error?: Text;
+  /** The red look alone, as a text input's. */
   readonly isInvalid?: boolean;
+  /** The letters are drawn in the place of the dots, as a "Show Password" switch asks. Nothing else
+   *  changes: nothing is copied, told to assistive technology or spelled. */
+  readonly isRevealed?: boolean;
   readonly isDisabled?: boolean;
   /** The field takes the keyboard focus as it appears, as `TextInput`'s does. */
   readonly shouldAutoFocus?: boolean;
@@ -41,7 +47,7 @@ export interface PasswordInputProps {
 //
 
 export const PasswordInput: FC<PasswordInputProps> = props => {
-  const { label, password, placeholder, variant, size, isInvalid, isDisabled, shouldAutoFocus, forceState, testID, onSubmit, onCancel } = props;
+  const { label, password, placeholder, variant, size, error, isInvalid, isRevealed, isDisabled, shouldAutoFocus, forceState, testID, onSubmit, onCancel } = props;
 
   return (
     <TextInput
@@ -50,7 +56,9 @@ export const PasswordInput: FC<PasswordInputProps> = props => {
       placeholder={placeholder}
       variant={variant}
       size={size}
+      error={error}
       isInvalid={isInvalid}
+      isRevealed={isRevealed}
       isDisabled={isDisabled}
       spelling="off"
       shouldAutoFocus={shouldAutoFocus}

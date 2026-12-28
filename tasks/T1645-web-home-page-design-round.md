@@ -2,12 +2,12 @@
 id: T1645
 title: Web: home page design round
 status: in-progress
-owner: web home agent
+owner: branding-coordinator
 area: branding
 created: 2026-12-26
-updated: 2026-12-27T16:28Z
+updated: 2026-12-28T13:50Z
 waiting: the owner
-preview: web branding/t1645-home-v2: /
+preview: web branding/t1645-directions: /
 ---
 
 ## Goal
@@ -36,6 +36,20 @@ Cover the product vision from specs/00-vision.md, core pillars, honest pre-relea
   - Chapter 3 (Your files, your rules.) and Chapter 4 (Built to stay out of the way.): Clean native remove-app dialog (Keep Its Data as default), USB Rewind setup, rollback safety card, and a zero-icon 1px hairline 3x2 craft matrix, closing into Guide, Engineering Decisions, Start-up Help, and GitHub.
   - Note on placeholder photography: the three editorial stills (detective doorway, station-platform video call, and Grandpa at the lake) are AI-generated placeholders for this design round (no real people) so you can judge pacing and framing; we will swap them for licensed or commissioned photography before public launch.
   - Open Preview on this task to inspect desktop, mobile, light, and dark, and leave any notes here.
+- 2026-12-28T11:13Z owner: I won't lie, just like with the Cosmos page, this is a total catastrophe. I don't know where the problem is, but we need to fully go back to the drawing board.
+  - The copy is terrible, the angle chosen to showcase the product is terrible, the web design is terrible. There's nothing worth keeping here, this needs a total rethink.
+- 2026-12-28T11:17Z agent, state: I’m starting over on the homepage. I’ll put different ways to introduce the OS side by side before building out a whole site.
+- 2026-12-28T11:54Z agent, iteration 3: Open Preview to compare three new homepage openings side by side. A starts with the desktop, B follows an AI agent finding a photo for a book cover, and C lets the reader choose a story.
+  - Open any one, then try bringing a window forward or restoring the first poster in Rewind. Compare takes you back. The desktop combines real app captures with illustrative artwork.
+  - your turn: Which opening would you keep, and where does the page lose your interest?
+- 2026-12-28T12:32Z owner: Option 1 is the only one where we kind of understand that we're talking about an OS. Also the screenshot doesn't show the menu bar.
+  - Header is okay, though too big, or it should adapt to fit the viewport or something.
+  - The rest is bad. It's just showcasing 3 apps... what are we even doing here. We're trying to showcase a full OS. You're compromising just so that you can keep the Apple design.
+- 2026-12-28T12:33Z agent, state: I made the opening too tall and reduced the tour to three app demos. I’m rebuilding it around the whole system, starting with the full desktop and menu bar in view.
+- 2026-12-28T12:47Z agent, iteration 4: Open Preview goes straight to the operating system. The header scales with the window. Switch between Files and Preview to see the menu bar change, or try tiling, the launcher and the lock screen.
+  - The tour shows how the system identifies an active microphone, keeps an AI agent on a separate desktop, and can go back an update while keeping today’s work. It also covers shared accounts, backups and development workspaces.
+  - Files and Preview are real captures. The shell and examples illustrate the design in progress.
+  - your turn: Which parts help you understand why you’d choose this OS, and what’s still missing?
 
 ## Done when
 
@@ -65,3 +79,37 @@ Cover the product vision from specs/00-vision.md, core pillars, honest pre-relea
   - Cleared multi-round independent visual critiques across desktop (1440px light/dark), tablet (1024px), and mobile (390px 2x) captures (9.2/10 Ship) with zero console errors, zero 404s, and zero horizontal overflow.
   - GitHub Actions web.yml green on run 52137569149 (24s).
   - Note: The three editorial stills (film-cellar.webp, sister-call.webp, grandpa-laughing.webp) are AI-generated placeholder art for this design round (no real people) and should be replaced with licensed or commissioned photography before public launch.
+- 2026-12-28T11:17Z started: Taking over the website. The next round starts from main with fresh copy, composition and product stories.
+- 2026-12-28T11:17Z Owner, 2026-12-28, on the last preview
+  - "The copy is terrible, the angle chosen to showcase the product is terrible, the web design is terrible. There's nothing worth keeping here, this needs a total rethink."
+- 2026-12-28T11:18Z preview cleared
+- 2026-12-28T11:21Z Compared the 2023 Sonoma preview text with the current macOS, iOS and iPadOS pages, plus desktop software layouts on Mobbin.
+  - Three openings will share one short feature tour. One leads with the desktop, one gives an agent its own screen, and one lets the visitor recover an earlier file.
+- 2026-12-28T11:23Z Opened the archived WWDC pages in an offscreen browser. The Sonoma page leads with the desktop across three screens, before the headline.
+  - The Widgets section uses a wide view followed by two close-ups. I’ll use that change of scale for the app tour.
+- 2026-12-28T11:25Z Owner, 2026-12-28
+  - "I think one angle might be sections of \"The best OS for...\" with different target users for whom its great. Just one possible idea, don't overindex on this."
+  - The third opening will explore different readers. The file history example moves into the shared tour.
+- 2026-12-28T11:31Z The local branch now compares three openings and uses the native Files and Preview captures and eight app icons.
+  - Two original images are placeholders for the design round. The example desktops use separate wallpapers so visitors can follow whose screen they’re looking at.
+- 2026-12-28T11:39Z A second reader preferred the desktop opening and found the repeated windows and disabled Restore button confusing.
+  - The agent now finds the original photo while the reader works on a cover. Each audience gets its own illustration. Rewind opens on a version the reader can restore.
+- 2026-12-28T11:43Z preview: web branding/t1645-directions: /
+- 2026-12-28T11:44Z Checked the comparison and stories from 320 to 1440 px in both appearances, including the laptop windows, Peek, agent focus, audience links and restoring a poster.
+  - TypeScript passed. A fresh launch with the Tasks app’s Vite runner loaded all three pages on branch commit 610fb5871. Adding a shared icon study after the latest feedback.
+- 2026-12-28T11:53Z Added the shared Rewind, Peek and Workbench icons from T2374 to the tour. The comparison links to the full feature set. Checked desktop, tablet and phone layouts and the feature links.
+- 2026-12-28T12:33Z Owner, 2026-12-28
+  - "Option 1 is the only one where we kind of understand that we're talking about an OS. Also the screenshot doesn't show the menu bar."
+  - "Header is okay, though too big, or it should adapt to fit the viewport or something."
+  - "The rest is bad. It's just showcasing 3 apps... what are we even doing here. We're trying to showcase a full OS. You're compromising just so that you can keep the Apple design."
+- 2026-12-28T12:36Z The first screen now has one job. Identify the OS and show its whole desktop on the available display. The tour will cover window management, the rules that apply across apps, what happens to personal work when the system changes, and how people and agents share a machine.
+  - I checked the actual shell. Its black menu bar includes the system asterisk, the name of the app in front, desktop dots, Wi-Fi, battery and time.
+- 2026-12-28T12:37Z The homepage opens directly on the OS now. I kept the poppy desktop, added the black shell bar and made the focused app name follow the windows. The desktop can also show tiling, the launcher and lock screen. Next I’m building the system-wide examples.
+- 2026-12-28T12:40Z The new tour follows a single postcard across an agent sorting the original photos and a system rollback to reconnect a printer. Added a separate section on sharing the computer and taking files, apps and settings to a new one. The new components pass type checking.
+- 2026-12-28T12:44Z Reviewed the full page in the off-screen browser. At 1020 by 678 the title, full laptop and desktop controls fit at once. Added a compact Explore menu at phone sizes. The menu bar follows the active window, and switching OS versions in the diagram keeps the app and document layers still.
+  - The decisions behind app rules and updates, the guide and the feature icon study all opened successfully.
+- 2026-12-28T12:47Z The final layout check covered twelve viewport sizes from 320 by 568 to 1440 by 900, in light and dark. The first pass cut off the laptop on landscape phones. That size now puts the copy beside the computer. The menu bar, laptop, controls and caption fit on all twelve.
+  - Checked the four desktop states and four system questions, undid the photo sort and switched the OS version. TypeScript passed. Signed design branch commit d402c288d.
+- 2026-12-28T12:47Z Opened the signed branch off screen through the same Vite runner the Tasks preview uses. The homepage loaded with its menu bar, and T2374 still displays all six icon options. Both requests returned 200 and both servers shut down.
+- 2026-12-28T13:37Z Owner reports a Vite timeout in Tasks. The launch record has the correct target. Checking the 45-second server start limit and the first request on that exact branch.
+- 2026-12-28T13:50Z T2388 landed in f65c34ca9. The homepage and thread opened through the Tasks launcher on main in 18.5 s. No Tasks restart or change to the design branch is needed.

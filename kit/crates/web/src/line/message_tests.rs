@@ -1,6 +1,10 @@
 use super::super::{Pixels, Plane};
 use super::*;
-use kit_core::surface::{Button, Layer, Mods};
+use kit_core::surface::{Button, Layer, Mods, Part};
+
+fn part(from: usize, to: usize) -> Part {
+    Part { from, to, is_chosen: true }
+}
 
 /// The words of number 1. A line that has to change here, but by a field more, is a new number
 /// (`NUMBER`): an engine of last month still says and hears these.
@@ -45,7 +49,11 @@ fn to_engine() -> Vec<(ToEngine, &'static str)> {
             format!(r#"{{"key":{{"key":"page-up","down":false,"repeat":false,{MODS},"native":0,"text":null}}}}"#),
         ),
         input(Input::Commit { text: "é".into() }, r#"{"commit":{"text":"é"}}"#.into()),
-        input(Input::Compose { text: "k".into(), cursor: 1 }, r#"{"compose":{"text":"k","cursor":1}}"#.into()),
+        input(Input::Compose { text: "k".into(), cursor: 1, parts: vec![] }, r#"{"compose":{"text":"k","cursor":1}}"#.into()),
+        input(
+            Input::Compose { text: "ka".into(), cursor: 1, parts: vec![part(0, 1)] },
+            r#"{"compose":{"text":"ka","cursor":1,"parts":[{"from":0,"to":1,"is_chosen":true}]}}"#.into(),
+        ),
         input(Input::Focus { on: true }, r#"{"focus":{"on":true}}"#.into()),
     ]
 }
@@ -76,7 +84,8 @@ fn to_app() -> Vec<(ToApp, &'static str)> {
         (ToApp::Popup { page: 1, place: Some([1.0, 2.0, 3.0, 4.5]) }, r#"{"is":"popup","page":1,"place":[1.0,2.0,3.0,4.5]}"#),
         (ToApp::Popup { page: 1, place: None }, r#"{"is":"popup","page":1,"place":null}"#),
         (ToApp::Cursor { page: 1, cursor: Cursor::ColResize }, r#"{"is":"cursor","page":1,"cursor":"col-resize"}"#),
-        (ToApp::Caret { page: 1, place: None }, r#"{"is":"caret","page":1,"place":null}"#),
+        (ToApp::Caret { page: 1, place: None, is_secret: false }, r#"{"is":"caret","page":1,"place":null}"#),
+        (ToApp::Caret { page: 1, place: Some([1.0, 2.0, 1.0, 0.0]), is_secret: true }, r#"{"is":"caret","page":1,"place":[1.0,2.0,1.0,0.0],"is_secret":true}"#),
         (ToApp::FocusLeaves { page: 1, forward: true }, r#"{"is":"focus-leaves","page":1,"forward":true}"#),
         (
             ToApp::Question { page: 1, question: 3, asks: Asks::Permission { wants: vec![Want::Camera, Want::Screen], origin: "https://b.example".into(), top: "https://a.example".into() } },
@@ -130,7 +139,7 @@ fn every_limit_holds() {
     let download = |name: &str| ToApp::Download { page: 1, download: 1, address: String::new(), name: name.into() };
     assert_eq!(download("..a report\\.é").check(), Ok(()));
     assert_eq!(download(&"\"".repeat(NAME)).check(), Ok(()), "a file system counts the bytes");
-    let caret = |place: [f32; 4]| ToApp::Caret { page: 1, place: Some(place) };
+    let caret = |place: [f32; 4]| ToApp::Caret { page: 1, place: Some(place), is_secret: false };
     assert_eq!(caret([-5.0, -5.0, 0.0, 0.0]).check(), Ok(()), "a caret has no width, and may lie outside");
     const AR24: u32 = 0x3432_5241;
     for (what, m) in [
@@ -191,7 +200,10 @@ fn every_limit_holds() {
         ("height", size(1.0, f32::NAN, 1.0)),
         ("scale", size(1.0, 1.0, 0.0)),
         ("commit", typed(Input::Commit { text: long(TYPED) })),
-        ("cursor", typed(Input::Compose { text: String::new(), cursor: usize::MAX })),
+        ("cursor", typed(Input::Compose { text: String::new(), cursor: usize::MAX, parts: vec![] })),
+        ("a part too far", typed(Input::Compose { text: String::new(), cursor: 0, parts: vec![part(0, TYPED + 1)] })),
+        ("a part that ends before it begins", typed(Input::Compose { text: String::new(), cursor: 0, parts: vec![part(1, 0)] })),
+        ("parts", typed(Input::Compose { text: String::new(), cursor: 0, parts: vec![part(0, 1); LIST + 1] })),
         ("pointer", typed(Input::PointerMove { x: f32::INFINITY, y: 0.0, mods: Mods::default() })),
     ] {
         assert!(m.check().is_err(), "{what}");
@@ -244,14 +256,18 @@ fn only_what_the_newer_one_replaces_is_merged() {
     let all: Vec<ToApp> = to_app().into_iter().map(|(m, _)| m).collect();
     let replaced: Vec<&ToApp> = all.iter().filter(|m| m.replaces(m)).collect();
     assert!(replaced.iter().all(|m| matches!(m, ToApp::State { .. } | ToApp::Popup { .. } | ToApp::Cursor { .. } | ToApp::Caret { .. } | ToApp::FocusLeaves { .. })));
-    assert!(replaced.len() == 7 && all.iter().all(|m| !(m.is_event() && m.replaces(m))));
+    assert!(replaced.len() == 8 && all.iter().all(|m| !(m.is_event() && m.replaces(m))));
     assert!(!ToApp::Cursor { page: 1, cursor: Cursor::Text }.replaces(&ToApp::Cursor { page: 3, cursor: Cursor::Text }), "of another page");
 }
 
 /// Runs a test that is ignored, in a process of its own.
-#[cfg(target_os = "linux")]
 pub fn alone(test: &str) {
-    let out = std::process::Command::new(std::env::current_exe().unwrap()).args(["--ignored", "--exact", test, "--nocapture"]).output().unwrap();
+    alone_with(test, &[]);
+}
+
+/// The same with these variables too.
+pub fn alone_with(test: &str, variables: &[(&str, &str)]) {
+    let out = std::process::Command::new(std::env::current_exe().unwrap()).args(["--ignored", "--exact", test, "--nocapture"]).envs(variables.iter().copied()).output().unwrap();
     let said = String::from_utf8_lossy(&out.stdout).into_owned() + &String::from_utf8_lossy(&out.stderr);
     assert!(out.status.success() && said.contains("1 passed"), "{said}");
 }

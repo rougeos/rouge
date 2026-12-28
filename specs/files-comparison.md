@@ -58,6 +58,8 @@ Windows also offers [File Locksmith](https://learn.microsoft.com/windows/powerto
 
 **After sleep.** Keep working if the connection survived. If it did not, a first click costs a step and lets the person check which disk came back. Automatic reopening is more convenient but [even matching USB details can miss a media swap](https://docs.kernel.org/driver-api/usb/persist.html). Never resume a write or renew an app’s access from a matching label.
 
+**What a five-second wait missed.** In the T2305 trial, OS disconnected a virtual drive five seconds after writing 200 small files and one 40 MiB file. All 201 files were missing on exFAT and NTFS. The exFAT filesystem check still reported no fault. FAT retained the files but recorded an unclean shutdown. When the service closed the drive first, FAT and exFAT retained all the files and passed their checks. This experiment tests data loss on virtual media. It gives no universal safe waiting time.
+
 **Proposal to try first.** Show the drive immediately and open it on first use. Test whether the system can make it safe again after work stops without requiring a manual eject (T2305). Keep Eject available for someone leaving now. The [Files design](16-files-app.md#external-disks) separates that experiment from what the system can promise today.
 
 ## Recommended order

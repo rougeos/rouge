@@ -5,8 +5,8 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-23
-updated: 2026-12-27T05:42Z
-blocked: Kit T951 supplies the shared empty state. Check its empty and failed listing variants in Files before installed verification.
+updated: 2026-12-28T17:27Z
+blocked: Waiting for Kit 65 to land T2440 and cbf99d74b together, then for the installed Files check at minimum size in both appearances.
 parent: T854
 preview: canvas kit/t866-files-recovery-labels: Apps/Files/Similar Names; Apps/Files/Folder Access; Apps/Files/Empty Folder; Apps/Files/No Matches
 ---
@@ -93,3 +93,20 @@ Start with a fresh offscreen design. Keep the approved spacing and selection beh
 - 2026-12-27T03:07Z T1932 takes the approved middle cut into the working Name column independently of the T951 recovery and empty states. The owner confirmed the distinction between a fade and keeping both ends of file names in T1626.
 - 2026-12-27T05:42Z T1932 landed in 1fd1c7954. The three revision and extension pairs are distinct at minimum size in both appearances. The complete accessible names and selection keys survived. Both Linux targets passed the new check. Recovery states still depend on T951.
 - 2026-12-27T05:42Z checked: Keep distinct endings and full accessible names in the working List, with Large Icons and Columns covered by T775. Preserve the original bytes for operations.
+- 2026-12-28T14:33Z Kit’s T951 trial on 485c6226c passed both Files empty-state cases. Both actions fit at 480 × 270 with long text. At 150 pt the pane scrolls the focused button into view. The focus ring is still to check on the running app.
+- 2026-12-28T17:09Z unblocked: Kit 62 includes EmptyState (6c8ec37c3). Connect the approved Files recovery actions and check focus at minimum size. Use the live browser and keep Open and Save separate.
+- 2026-12-28T17:09Z Integrating on kit/t866-live from 010fed933. Kit confirmed both recovery actions fit at 480 × 270 with long text and both can be reached by Tab at 150 points high. The real folder check is still open.
+- 2026-12-28T17:11Z Table can display EmptyState below the headings. IconGrid and List accept plain empty text only. Checking focus transitions with the shared pane in Large Icons and Columns and coordinating with Kit. The browser, real-cache tests and Linux keyboard checks are being updated together.
+- 2026-12-28T17:13Z Kit opened T2440 for the other two controls. Keep all three controls in place while their buttons appear and disappear, so the next arrow key stays in the folder. Kit plans to combine them with Files in 65 if both are checked by 20:45 UTC, otherwise 66.
+- 2026-12-28T17:16Z Combined Kit T2440 bc71b6925 with 010fed933 for the Files checks. Table keeps its app icon reader and now uses the shared focus handler. The Files commit will stay separate.
+  - The new List tests failed before the change and pass with it. The tests include a repeated failure, recovery with the same search, and a late reply after leaving a folder.
+  - Extracted eight messages for each language. All 125 messages in each of German and Korean are complete drafts.
+- 2026-12-28T17:20Z All 41 focused checks passed with the shared controls. On the Mac the full serial run reached its 160 second limit before completion, with host load above 99. Moving the full checks to the two hosted Linux runners. Kit 64 on main at 642944739 matches the Files and component sources used here.
+- 2026-12-28T17:22Z Pushed cbf99d74b on kit/t866-live over main 642944739 and a separate copy of Kit T2440 for the trial. The hosted runner did not yet see matching binaries at dispatch for either processor. Checking actual jobs 52346382458 and 52346458744 before retrying.
+- 2026-12-28T17:26Z The first arm64 job stopped before tests for lack of matching binaries. Its replacement is 52346881647. The x86_64 job 52346458744 found Kit 64 from 52345559535 and passed.
+  - Typecheck passed. Of 835 unit tests, 834 passed and one for an absent helper did not apply. All 132 Files behaviour checks passed and the 17 canvas entries rendered in both appearances.
+  - The running window shows the Retry focus ring in List, Large Icons and Columns at 680 × 360. A second denial returns focus to List. Restoring folder permission and retrying shows Recovered.md.
+- 2026-12-28T17:27Z Hosted arm64 52346881647 passed with the same results as x86_64 52346458744 on Kit 64. The ten light and dark pictures of the running recovery cases match byte for byte across processors. All 34 canvas pictures match too.
+  - Reviewed the focus rings and both actions at minimum size, including the narrow second column. Clear Search returns to the matching directory and Go Up selects its child. The tests run against real directories on hosted Linux.
+  - Sent Kit the Files commit cbf99d74b alone to follow T2440. The trial copy of the shared controls stays out. Production Open and Save remain disabled.
+- 2026-12-28T17:27Z blocked: Waiting for Kit 65 to land T2440 and cbf99d74b together, then for the installed Files check at minimum size in both appearances.

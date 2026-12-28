@@ -69,7 +69,7 @@ on:
         options: [none, pages16k, apple]
         default: none
       variant-publish:
-        description: 'With variant apple: publish its development image as ghcr.io/rougeos/rouge-dev:apple (task T1877); off main, a rehearsal'
+        description: 'With variant apple: publish its development image as ghcr.io/rougeos/rouge-apple-dev (task T1877); off main, a rehearsal'
         type: boolean
         default: false
       variant-only:
@@ -309,6 +309,10 @@ jobs:
     # The framework's native module (task T257), like Node: the renderer's
     # compile, in an entry of its own keyed on its element (whose pin moves
     # by hand), so a change elsewhere under os/ restores it.
+    # Only main takes an older entry by prefix. A branch that did would find
+    # the module there whenever the key moved and the element did not, hand
+    # nothing on to main, and keep the entry under the new key, which main
+    # cannot read (task T2107).
     - name: Restore the framework's native module from GitHub's cache
       if: env.OWN_CACHE == 'true'
       id: kit-cache
@@ -316,7 +320,7 @@ jobs:
       with:
         path: own-cache-kit
         key: ${{ env.KIT_KEY }}
-        restore-keys: own-${{ matrix.arch }}-kit-
+        restore-keys: ${{ github.ref == 'refs/heads/main' && format('own-{0}-kit-', matrix.arch) || '' }}
     # The framework's build tools (task T257: the parser's binding from Rust,
     # esbuild from Go, the npm packages as text), build-only: an entry of
     # their own, keyed on their elements, as the module's.
@@ -2189,17 +2193,18 @@ jobs:
           fi
           echo "test_signing_keys_absent_$v=yes" | tee -a out/image-${{ matrix.arch }}.txt
         done
-    # The play set and the painter (task T299, kit/play.bst and
-    # kit/painter.bst) in the TEST/dev image only: by file, beside the
-    # element names in os/files/product-absent. A step of its own: the step
-    # above is at GitHub's limit for one run block with expressions.
+    # The play set, the painter and the locked screen's program (tasks T299,
+    # T2296; kit/play.bst, kit/painter.bst, kit/lock.bst) in the TEST/dev
+    # image only: by file, beside the element names in
+    # os/files/product-absent. A step of its own: the step above is at
+    # GitHub's limit for one run block with expressions.
     - name: The play set and the painter, TEST image only
       run: |
         products="$PRODUCTS"
         sudo podman run --rm localhost/rouge-test:${{ matrix.arch }} sh -c 'ls -d /usr/lib/rouge/apps/* /usr/lib/rouge/dev/apps.list /usr/libexec/rouge-dev/rouge-dev-app /usr/share/rouge/shell.d/* /usr/lib/systemd/user/rouge-dev-apps.service /usr/lib/systemd/user/graphical-session.target.wants/rouge-dev-apps.service' | tee -a out/image-${{ matrix.arch }}.txt
         for v in $products; do
-          if sudo podman run --rm localhost/$v:${{ matrix.arch }} sh -c 'ls -d /usr/lib/rouge/apps /usr/lib/rouge/dev /usr/libexec/rouge-dev /usr/share/rouge/shell.d/dev-strip.shell /usr/share/rouge/shell.d/painter.shell /usr/lib/systemd/user/rouge-dev-apps.service /usr/lib/systemd/user/*.wants/rouge-dev-apps.service 2>/dev/null' | grep .; then
-            echo "the product image $v carries the play set or the painter" >&2; exit 1
+          if sudo podman run --rm localhost/$v:${{ matrix.arch }} sh -c 'ls -d /usr/lib/rouge/apps /usr/lib/rouge/dev /usr/libexec/rouge-dev /usr/share/rouge/shell.d/dev-strip.shell /usr/share/rouge/shell.d/painter.shell /usr/share/rouge/shell.d/lock.shell /usr/lib/systemd/user/rouge-dev-apps.service /usr/lib/systemd/user/*.wants/rouge-dev-apps.service 2>/dev/null' | grep .; then
+            echo "the product image $v carries the play set, the painter or the locked screen" >&2; exit 1
           fi
           echo "play_set_absent_$v=yes" | tee -a out/image-${{ matrix.arch }}.txt
         done
@@ -2451,7 +2456,7 @@ jobs:
           echo "index=$(tail -1 index.txt | sed 's/.* @ \([^ ]*\) .*/\1/')" >> "$GITHUB_OUTPUT"
         fi
         if [ -n "$VARIANT_DIGEST" ]; then
-          os/tools/dev-publish sign ghcr.io/rougeos/rouge-dev "$SHA-$VARIANT" "$d/key" "$d/passphrase" "$VARIANT_DIGEST"
+          os/tools/dev-publish sign "ghcr.io/rougeos/rouge-$VARIANT-dev" "$SHA" "$d/key" "$d/passphrase" "$VARIANT_DIGEST"
         fi
     - name: Delete the private key
       if: always()
@@ -2467,7 +2472,9 @@ jobs:
           sudo -E os/tools/dev-publish verify ghcr.io/rougeos/rouge-dev "$INDEX" | tee -a "$GITHUB_STEP_SUMMARY"
         fi
         if [ -n "$VARIANT_DIGEST" ]; then
-          sudo -E os/tools/dev-publish verify ghcr.io/rougeos/rouge-dev "$VARIANT_DIGEST" | tee -a "$GITHUB_STEP_SUMMARY"
+          # With a login: a new name starts private. That a computer can read it
+          # without one is asked before the tags move (variant-tag).
+          sudo -E env GH_TOKEN="${{ github.token }}" os/tools/dev-publish verify "ghcr.io/rougeos/rouge-$VARIANT-dev" "$VARIANT_DIGEST" | tee -a "$GITHUB_STEP_SUMMARY"
         fi
 
   dev-tag:
@@ -2648,8 +2655,9 @@ jobs:
       run: cat out/summary.md >> "$GITHUB_STEP_SUMMARY" 2>/dev/null || true
 
   # The variant's tags (task T1877), after its image is signed and read back:
-  # `apple-VERSION`, then `apple`, never backwards (os/tools/lab-tag), one run
-  # at a time. A branch's rehearsal does this in variant-dev.
+  # VERSION, then `latest`, of rouge-VARIANT-dev, never backwards
+  # (os/tools/lab-tag), one run at a time. First: that the name can be read with
+  # no login. A branch's rehearsal does this in variant-dev.
   variant-tag:
     name: variant tag
     needs: [lint-sources, variant-aarch64, variant-dev, dev-sign, plan]
@@ -2678,8 +2686,11 @@ jobs:
         VERSION: ${{ needs.plan.outputs.version }}
       run: |
         set -o pipefail
-        os/tools/dev-publish variant-steps ghcr.io/rougeos/rouge-dev "$VARIANT"
+        ref="ghcr.io/rougeos/rouge-$VARIANT-dev"
+        os/tools/dev-publish public "$ref@$DIGEST" | tee -a "$GITHUB_STEP_SUMMARY"
+        os/tools/dev-publish variant-steps "$ref" "$VARIANT"
         os/tools/lab-tag --profile "$VARIANT" move "$GITHUB_SHA" "$DIGEST" "$VERSION" | tee -a "$GITHUB_STEP_SUMMARY"
+        os/tools/dev-publish prune "$ref" --apply
 
   accounts:
     needs: [image-x86_64, plan]

@@ -35,6 +35,8 @@ pub(crate) struct Signals {
     /// The pointer's last press in the window as it went down, and the one before it.
     down: Option<Down>,
     down_before: Option<Down>,
+    /// When Return or Space last went down on a shell surface, until its press is told.
+    key_down: std::cell::Cell<Option<Instant>>,
 }
 
 /// An input as it began.
@@ -73,6 +75,15 @@ impl Signals {
             _ => self.down_before.or(self.down),
         };
         down.unwrap_or(Down { at, since: self.keyboard() })
+    }
+
+    /// When the pointer or the key of a press went down. `arrived`: the time of the input being handled,
+    /// which the renderer gives to a device's alone.
+    fn went_down(&self, presses: u32, arrived: Option<Instant>) -> Option<Instant> {
+        match presses {
+            0 => arrived.map(|at| self.key_down.take().unwrap_or(at)),
+            _ => Some(self.began(presses, arrived.unwrap_or_else(Instant::now)).at),
+        }
     }
 
     /// Why an input that began as `down` is too early to confirm something in `node`.
@@ -146,6 +157,32 @@ pub(crate) fn early(h: &Host, tx: &Tx, presses: u32) -> Option<&'static str> {
     let early = if tx.key_repeat() { Some("repeat") } else { h.signals.early(node, down) };
     crate::trace_window("input", &format!(r#""node":{node},"presses":{presses},"began":{:.1},"early":"{}""#, wall(down.at), early.unwrap_or("no")));
     early
+}
+
+/// When the input of a press being handled went down, in ms since 1970: the pointer's going down, or
+/// Return's or Space's for a press by a key. None for a press that no device made. Told on a shell
+/// surface alone, where `early` says nothing. `presses` as for [`early`].
+pub(crate) fn began(h: &Host, tx: &Tx, presses: u32) -> Option<u64> {
+    if !crate::shell::active() {
+        return None;
+    }
+    h.signals.went_down(presses, tx.input_time()).map(|at| wall(at) as u64)
+}
+
+/// When a key that is being handled went down, as [`began`] tells of a press.
+pub(crate) fn key_began(tx: &Tx) -> Option<u64> {
+    crate::shell::active().then(|| wall(arrived(tx)) as u64)
+}
+
+/// Notes when Return and Space go down, for [`began`]: a press by one may be told as it is let go.
+pub(crate) fn notes_keys(root: El) -> El {
+    root.on_key_preview(|h: &mut Host, k: &rune::KeyEvent, tx: &mut Tx| {
+        if !tx.key_repeat() && matches!(&k.key, rune::Key::Enter) | matches!(&k.key, rune::Key::Text(t) if t == " ") {
+            h.signals.key_down.set(Some(arrived(tx)));
+        }
+        tx.live_only();
+        false
+    })
 }
 
 /// After a batch: the window of `h` has something to draw for its node. The first frame with it is
@@ -259,6 +296,21 @@ mod tests {
         assert_eq!(s.early(3, s.began(3, at(850))), None);
         // A key and assistive technology have nothing to do with the pointer's.
         assert_eq!(s.early(3, s.began(0, at(499))), Some("shown"));
+    }
+
+    #[test]
+    fn the_time_a_press_began_is_said_only_of_a_devices_press() {
+        let (mut s, at) = window(0, Some(0));
+        s.goes_down(at(600), false);
+        assert_eq!(s.went_down(1, Some(at(700))), Some(at(600)));
+        // A key: when it went down where that was noted, else as it arrived.
+        s.key_down.set(Some(at(800)));
+        assert_eq!(s.went_down(0, Some(at(900))), Some(at(800)));
+        assert_eq!(s.went_down(0, Some(at(950))), Some(at(950)));
+        // No device's: none, also where a key went down and pressed nothing.
+        assert_eq!(s.went_down(0, None), None);
+        s.key_down.set(Some(at(1000)));
+        assert_eq!(s.went_down(0, None), None);
     }
 
     #[test]

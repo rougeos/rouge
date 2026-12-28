@@ -2,12 +2,11 @@
 id: T1796
 title: Desktop: Command is the key for shortcuts, in every app
 status: in-progress
-owner: t1796-command-key
+owner: kit-coordinator
 area: kit
 created: 2026-12-26
-updated: 2026-12-27T20:22Z
-blocked: waiting for the owner's answer
-waiting: the owner
+updated: 2026-12-28T15:11Z
+blocked: Waits for the next image on the test computer: Command and Control pressed on a real keyboard, in an app of ours, one of another maker and a terminal. All of it is on main since the 58th build.
 ---
 
 ## Goal
@@ -43,11 +42,15 @@ For someone who chose Control nothing is translated: every app works as it does 
 
 Lean: 1
 
+## Answer
+
+- 2026-12-28T09:21Z option 1: Yes to both; Yes we can virtualize the key, but maybe we could make it a flatpak flag whether the app supports the system info on default key or not, and that decides if we virtualize or not. No settings for now. For our own terminal, even if CTRL was chosen, I still want CTRL+C and CTRL+V to work directly to copy and paste. The trick will be to only handle as COPY when text is selected.
+
 ## Done when
 
 - [ ] A page says which key is Command on a Mac's keyboard and on a PC's, what an app of another maker gets for it, and what stays Control's; the owner has chosen
 - [x] In our own apps on our desktop Command-C copies, and menus, buttons and the list of shortcuts name the key as it is
-- [ ] The same holds in every app of another maker as far as the owner's choice goes, and a terminal keeps Control-C for itself
+- [x] The same holds in every app of another maker as far as the owner's choice goes, and a terminal keeps Control-C for itself
 
 ## Log
 
@@ -89,3 +92,36 @@ Lean: 1
 - 2026-12-27T18:17Z Step 3 (our own apps follow the choice while they run) read and accepted for the forty-fourth version, at 71f0e7042: green on both processor types, 52 checks each. Steps 4 and 5 wait for the owner's answer.
 - 2026-12-27T18:41Z Steps 1 and 2 are on main with 993d12960: the kept choice, and a renderer that can switch while a program runs. Step 3 is joined to the forty-fourth's tree.
 - 2026-12-27T20:22Z Step 3 is on main with 263f8fea7: our own apps follow the choice of Command or Control while they run. Steps 4 and 5 wait for the owner's answer.
+- 2026-12-28T09:04Z priority: high
+- 2026-12-28T09:21Z answered: option 1 (Yes to both); Yes we can virtualize the key, but maybe we could make it a flatpak flag whether the app supports the system info on default key or not, and that decides if we virtualize or not. No settings for now. For our own terminal, even if CTRL was chosen, I still want CTRL+C and CTRL+V to work directly to copy and paste. The trick will be to only handle as COPY when text is selected.
+- 2026-12-28T09:22Z The owner's answer (09:21Z) read and passed to the Kit coordinator with what it means for step 5, the start value and the Terminal. Nothing started before the coordinator's word.
+- 2026-12-28T09:52Z The owner's answer of 2026-12-28T09:21Z, whole, in their words:
+  - "option 1: Yes to both; Yes we can virtualize the key, but maybe we could make it a flatpak flag whether the app supports the system info on default key or not, and that decides if we virtualize or not. No settings for now. For our own terminal, even if CTRL was chosen, I still want CTRL+C and CTRL+V to work directly to copy and paste. The trick will be to only handle as COPY when text is selected."
+  - Now planning step 5 (with the flag), then step 4, for the Kit coordinator.
+- 2026-12-28T09:53Z The plan of steps 5 and 4 is on kit/t1796-translate-plan (0a3591a28), in kit/docs/proposals/command-key.md, and with the Kit coordinator. Nothing of it is built.
+- 2026-12-28T09:54Z Plan accepted by the Kit coordinator: no waiting for text input (Command-V in a foreign password field pastes, as meant), no Command for programs outside a sandbox. Which keys copy, cut and paste is settled by trial. Starting 5a and 5b on kit/t1796-translate.
+- 2026-12-28T09:57Z 5a and 5b written on kit/t1796-translate (6e5de70fe): translate.rs, the flag, the terminal, the modifiers told, and a step of the headless check. Desktop run 52270982809 is under way; faults and the trial of real programs (5c) follow.
+- 2026-12-28T10:04Z priority: cleared
+- 2026-12-28T10:12Z Desktop run 52270982809 green on arm64: the step command_for_others passes with pixman and gles (12 lines each), unit tests of translate.rs ok. Faults being put back in gh-52273439476.
+- 2026-12-28T10:43Z Every fault of 5a and 5b is caught (ee2a103d3): six in gh-52273439476, and the seventh, any sandbox taken for Flatpak's, in gh-52275195223 once the step reused an app's instance: 'an app of another sandbox is told Command ... (4, 4)' FAIL, clean 13 PASS before and after.
+  - The flag is agreed with OS: [X-Rouge] follows-shortcut-key=true, missing means translated; later a field of List in com.rougeos.Apps (T2363), the installed metadata until then. Next: the plan of the trial 5c.
+- 2026-12-28T10:43Z Plan of the trial 5c sent to the Kit coordinator: what is fetched (Fedora packages only, in a hosted job), what is asked of each program. Not started.
+- 2026-12-28T11:39Z Trial 5c: the harness gives rows (GTK 3 and 4, Qt 6, Chromium, Konsole, Kate); the run of all programs is started on trial/t1796-keys (gh-52287258569, gh-52287266317).
+- 2026-12-28T12:10Z Trial 5c ran on trial/t1796-keys (gh-52287258569 9 programs, gh-52287266317 8, gh-52289818619 Kate pane, gh-52289779213 ru layout with Kate field not run).
+  - Control-C/X/V work in every text field; terminals need Control-Shift-C/V.
+  - Ctrl-Insert and Shift-Insert are not safe in terminals (bytes to the program, primary selection).
+  - Table and proposed rule sent to kit-coordinator; translate.rs unchanged until answered.
+- 2026-12-28T12:16Z Step 5a/5b and step 4 are on kit/t1796-translate, main merged (df7575150):
+  - Alt-F4 closes the focused window with Control chosen.
+  - A new account's keyboard.json is written by the compositor: Command with a Mac's keyboard, else Control.
+  - Every app packaged by the framework says follows-shortcut-key.
+  - os/tests/integrity_play.py presses Control-W where it pressed the logo key and W (a VM now starts with Control); that image test is not run.
+  - Runs started: hosted gh-52292984851 (new checks and faults) and the desktop run.
+- 2026-12-28T12:45Z Desktop run 52294908657 is green on f5cc60ba6, arm64 and x86_64 (unit tests 520 passed on each, no FAIL line). kit/t1796-translate is ready for review and landing. Not run: the image test that now presses Control-W, an X11 app, a real keyboard.
+- 2026-12-28T12:46Z Handoff: kit/t1796-translate at f5cc60ba6, pushed, desktop run 52294908657 green. Left: review, landing, telling OS and Apps. Agent ends here; nothing runs.
+- 2026-12-28T13:00Z The compositor's half (translate.rs) is read by the coordinator at f5cc60ba6: nothing to change. It joins the 58th build.
+- 2026-12-28T13:31Z On main with the 58th build (658bf0896): Command works in apps of other makers, and in terminals for copy and paste only.
+  - An app that follows the choice itself says so in its package, so our own apps' packages must be built again.
+- 2026-12-28T13:31Z checked: The same holds in every app of another maker as far as the owner's choice goes, and a terminal keeps Control-C for itself
+- 2026-12-28T15:11Z assigned: kit-coordinator
+- 2026-12-28T15:11Z blocked: Waits for the next image on the test computer: Command and Control pressed on a real keyboard, in an app of ours, one of another maker and a terminal. All of it is on main since the 58th build.
