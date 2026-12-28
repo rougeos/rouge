@@ -10,6 +10,14 @@ import { wifiEntries, wifiGlyph, wifiPick } from "@rouge-kit/shell-controls/wifi
 import { StatusItem } from "./statusItem.tsx";
 
 //
+// Constants.
+//
+
+// Wi-Fi on and nothing joined: the empty fan, whole, at the secondary ink (design/status-items.md,
+// section 4.1). `wifiZero`'s own parts are all faint, which on the bar's black all but vanishes.
+const NOT_CONNECTED: FilledIcon = { name: "wifi-zero-bar", o: "", f: wifiZero.faint ?? "" };
+
+//
 // Props.
 //
 
@@ -19,12 +27,6 @@ interface WifiStatusProps {
 }
 
 //
-// Constants.
-//
-
-// Wi-Fi on and nothing joined: the empty fan, whole, at the secondary ink (design/status-items.md,
-// section 4.1). `wifiZero`'s own parts are all faint, which on the bar's black all but vanishes.
-const NOT_CONNECTED: FilledIcon = { name: "wifi-zero-bar", o: "", f: wifiZero.faint ?? "" };
 
 //
 // Component.

@@ -1,0 +1,63 @@
+// A menu whose first row is a switch (test/menu_switch.py, T1897): what stands below it comes and
+// goes as it is turned, and a note right under it has no icon while the rows after the separator
+// have one. A Switch of its own stands beside the menu, for what the row is compared with. With
+// MENU_SWITCH_HELD the row's switch is disabled.
+import { useState, type FC } from "react";
+import { render } from "@rouge-kit/react";
+import { wifi } from "@rouge-kit/icons";
+import { tiwi } from "@rouge-kit/style";
+import { Button, Menu, Switch, Text, type MenuEntry } from "../../src/index.ts";
+
+//
+// Constants.
+//
+
+const IS_HELD = !!process.env.MENU_SWITCH_HELD;
+
+//
+// Style.
+//
+
+const Page = tiwi.view`
+  flex
+  flex-col
+  items-end
+  gap-3
+  p-4
+`;
+
+//
+// Component.
+//
+
+const App: FC = () => {
+  const [isOn, setIsOn] = useState(!IS_HELD);
+  const [turns, setTurns] = useState(0);
+  const [picked, setPicked] = useState("");
+  const [closings, setClosings] = useState(0);
+  const entries: MenuEntry[] = [
+    { value: "switch", label: "Wi-Fi", isSwitchedOn: isOn, isDisabled: IS_HELD },
+    { value: "note", label: "A note", isDisabled: true },
+    ...(isOn ? [{ separator: true } as const, { value: "one", label: "One", icon: wifi }, { value: "two", label: "A much longer row than the switch's", icon: wifi }] : []),
+  ];
+  const onAction = (value: string) => {
+    if (value === "switch") {
+      setIsOn((was) => !was);
+      setTurns((n) => n + 1);
+    } else {
+      setPicked(value);
+    }
+  };
+  return (
+    <Page>
+      <Menu testID="menu" label="Network" align="end" entries={entries} onAction={onAction} onOpenChange={(isOpen) => !isOpen && setClosings((n) => n + 1)} trigger={<Button>Network</Button>} />
+      <Switch testID="plain" label="Plain" isInitiallyChecked />
+      <Text testID="out-on" role="status" aria-label={`out-on=${isOn ? "on" : "off"}`}>{isOn ? "on" : "off"}</Text>
+      <Text testID="out-turns" role="status" aria-label={`out-turns=${turns}`}>{turns}</Text>
+      <Text testID="out-picked" role="status" aria-label={`out-picked=${picked || "none"}`}>{picked}</Text>
+      <Text testID="out-closings" role="status" aria-label={`out-closings=${closings}`}>{closings}</Text>
+    </Page>
+  );
+};
+
+render(<App />);

@@ -4,7 +4,8 @@
 // networks near by while somebody shows them, and `join`, `leave` and `setWifi` what can be asked.
 //
 // A screen shows the state, never what a call said: the service writes the file before it answers,
-// and a call here resolves only once that file has been read again.
+// and a call here reads that file again before it resolves. It waits two seconds for that and no
+// longer (stateFile.ts), so a call can resolve while the state still shows what was before it.
 //
 // No password passes through here: a join that needs one ends as `needsPassword`, and nothing is
 // sent. The field that sends one is native (T1825).
@@ -73,13 +74,18 @@ export type UnavailableReason =
   | "notSent"
   | "other";
 export type NotJoinedReason =
-  | "wrongPassword" | "outOfReach" | "refused" | "noAddress" | "timedOut" | "replaced" | "interrupted" | "other";
+  | "wrongPassword" | "outOfReach" | "refused" | "noAddress" | "timedOut" | "interrupted" | "other"
+  /** Another join, or `leave`, took its place. The one that took it may itself have been turned
+   *  down. */
+  | "replaced";
 
 /** How a request ended that was not done. */
 export type NetworkFailure =
-  /** Not accepted: nothing was done. */
+  /** Not accepted: what was asked was not done. A join asked for before it may still be under way,
+   *  or may have been ended by it (one that is turned down only after the computer has looked
+   *  around): the state says which. The same holds for `unavailable`. */
   | { readonly kind: "refused"; readonly reason: RefusedReason }
-  /** It cannot be done now: nothing was done. */
+  /** It cannot be done now: what was asked was not done. */
   | { readonly kind: "unavailable"; readonly reason: UnavailableReason }
   /** It may or may not have happened. The state says what is so; nothing is sent again. */
   | { readonly kind: "notKnown" };
