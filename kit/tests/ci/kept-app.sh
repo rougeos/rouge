@@ -10,7 +10,7 @@
 # KEPT_FAULT=detached|norestart|nopress|nohelper puts a fault in, to see the check fail.
 set -euo pipefail
 repo=$(cd "$(dirname "$0")/../../.." && pwd)
-image=$(docker inspect -f '{{.Image}}' kit-box)
+image=$("$repo/kit/tests/ci/box-image.sh")
 name=kit-kept
 trap 'docker rm -f "$name" >/dev/null 2>&1 || true' EXIT
 docker rm -f "$name" >/dev/null 2>&1 || true

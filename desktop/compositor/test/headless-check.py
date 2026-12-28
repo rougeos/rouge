@@ -29,11 +29,12 @@ Usage (from desktop/compositor, after `cargo build --profile checked --features 
 
     python3 -I test/headless-check.py [--renderer pixman|gles|all] [--target DIR]
 
-Exits 0 when every step passes; prints PASS or FAIL lines as it goes.
+Exits 0 when every step passes and at least one check was made; prints PASS or FAIL lines as it goes.
 """
 import argparse
 import contextlib
 import ctypes
+import difflib
 import errno
 import gc
 import glob
@@ -75,16 +76,38 @@ FRAME_BAR, TITLE_FROM, TITLE_TO = 32, 74, 10
 FRAME_P95_BOUND_MS = {"pixman": 5.0, "gles": 16.7}
 
 failures = []
+# How many checks were made.
+CHECKS = [0]
 SLEPT = {"fixed": 0.0, "poll": 0.0}  # per step, for its time (main)
 DECODED = {"n": 0, "s": 0.0}
 LAST_PNG = [None, None]  # png_rgba's last picture and its decoding
 
 
 def check(ok, what):
+    CHECKS[0] += 1
     print(("PASS " if ok else "FAIL ") + what, flush=True)
     if not ok:
         failures.append(what)
     return ok
+
+
+def only_known(names, known, what):
+    """Ends the script where `names`, which its `--only` gave, has one that is not in `known`, and says the
+    nearest there are: left out in silence, the run would pass as if it had been in it (T2488)."""
+    wrong = [n for n in names if n not in known]
+    for n in wrong:
+        near = ", ".join(difflib.get_close_matches(n, known))
+        print(f"--only: no {what} is named {n!r}; {'near it: ' + near if near else 'none is near it'}", file=sys.stderr)
+    if wrong:
+        sys.exit(2)
+
+
+def ending(ran, made, failed):
+    """A run's last line, and its exit status: `ran` steps, in which `made` checks were made. With none it
+    is no pass, whatever the reason (T2488)."""
+    if not made:
+        return f"FAIL: no check was made in {ran} steps", 1
+    return f"{'FAIL' if failed else 'PASS'}: {failed} failed", 1 if failed else 0
 
 
 def watch_unseen():
@@ -9474,6 +9497,23 @@ def judge_frames(who, bound, what, ms, a, b, tag="frame time"):
         print(f"UNJUDGED {who}: frame time not judged, the machine is loaded, enough to be the reason: {seen} ({tag})", flush=True)
     else:
         check(verdict == "PASS", f"{who}: frame time, {seen} ({tag})")
+
+
+def wrong_names(_target):
+    """T2488: a name after `--only` that there is not is refused before anything is started, by this check
+    and by three beside it; and a run in which no check was made is no pass. (With an unknown name alone,
+    a run had no step, and passed.)"""
+    for script, only, wrong, near in (
+            ("headless-check", "lock_sleeps", "lock_sleeps", "lock_sleep"), ("headless-check", "run,edges", "edges", "edge"),
+            ("headless-check", "qqqq", "qqqq", "none"), ("frame-cost", "rest,scrol", "scrol", "scroll"),
+            ("scanout-check", "not fullscren", "not fullscren", "not fullscreen"), ("early-check", "sing-in", "sing-in", "sign-in")):
+        r = subprocess.run([sys.executable, "-I", os.path.join(os.path.dirname(os.path.abspath(__file__)), script + ".py"),
+                            "--target", "/nonexistent", "--only", only], capture_output=True, text=True, timeout=60)
+        check(r.returncode == 2 and r.stdout == "" and r.stderr.count("\n") == 1 and f"named {wrong!r}" in r.stderr and near in r.stderr.split(";")[-1],
+              f"{script}.py --only {only} is refused and starts nothing: exit {r.returncode}, {r.stderr.strip()[-200:]!r}, {r.stdout.strip()[-60:]!r} (T2488)")
+    ends = [ending(*n) for n in ((0, 0, 0), (2, 0, 0), (2, 9, 0), (2, 9, 1))]
+    check([status for _, status in ends] == [1, 1, 0, 1] and [line.split(":")[0] for line, _ in ends] == ["FAIL", "FAIL", "PASS", "FAIL"],
+          f"no step, or none that made a check, is no pass: {[(line.lower(), status) for line, status in ends]} (T2488)")
 
 
 def frame_rule(_target):
@@ -33486,7 +33526,7 @@ STEP_SECONDS = {
     "desktops_elsewhere": (2, 2), "layer_first": (2, 2), "own_size": (2, 2), "window_frames": (2, 2),
     "control_file": (1, 2), "frame_cost": (1, 2), "popup_parents": (1, 1), "surface_parents": (1, 1),
     "faults": (0, 1), "typed_log": (1, 0), "bad_options": (0, 0), "cascade": (0, 0), "copied_types": (0, 0),
-    "display_props": (0, 0), "frame_rule": (0, 0), "touchpad": (0, 0),
+    "display_props": (0, 0), "frame_rule": (0, 0), "touchpad": (0, 0), "wrong_names": (0, 0),
 }
 DEFAULT_SECONDS = 15
 SHARD_TOTAL = [0]
@@ -36104,7 +36144,7 @@ def main():
     ap.add_argument("--touchpad-target", help="where desktop/touchpad's tools are built (touchpad_replay)")
     a = ap.parse_args()
     steps = [run, protocol, popup_grabs, held_menu, menu_drag, key_release, popup_parents, surface_parents, shell, layer_first, callback_times, late_pass, cascade, windows_return, windows_come_back, machine_sleeps, keyboard_layout, keyboard_lock_key, session_ready, stage1, painter, painter_front, window_frames, server_frames, shapes, dark_fallback, corner_grips, window_align, grip_band, shape_review, modes, stuck, first_place, own_size, first_click, lesser, control_file, speed, display_props, shadow_reach, buffer_format, corners_any, corners_review, crowds, outermost, cursors, cursor_pictures, scrolling, toolkits, glides, holds, pinches, touchpad, desktop_corners, wallpaper, focus_feed, desktop_press, activation, dialogs, pointer_lookup, system_keys, launcher, launcher_edges, menu_key, edge, edge_ends, opening, opening_edges, named_app, focus_after_menu, popup_keyboard, bar_menus, pieces, pieces_review, faults, scales, scale_ways, scale_review, scale_follow, scale_follow_review, scale_after, scale_cost, materials, card_times, blur_look, material_move, material_shared, fills, popup_exit, window_exit, window_enter, typed_log, lock_password, lock_check, lock_table, lock_sleep, screen_unused, screen_held, lock_line, lock_input, lock_cover, lock_starts, fill_wallpaper, unreadable, connections, behind, asked_unread, buffers_held, sandboxed, copied_types, pasted, nobody_there, app_scaled, kept_awake, app_states, drag_picture, frame_cost, screens, screens_own, held_pictures, screens_go, screens_pace, desktops, desktops_elsewhere, desktops_row, row_pictures, row_moves, row_swipes, row_carries, row_windows, desktops_long]
-    files = file_steps({f.__name__ for f in (*steps, *ASKED, bad_options, frame_rule)})
+    files = file_steps({f.__name__ for f in (*steps, *ASKED, bad_options, frame_rule, wrong_names)})
     steps += files
     if a.touchpad_target:
         TOUCHPAD_TARGET[0] = a.touchpad_target
@@ -36112,9 +36152,11 @@ def main():
         os.makedirs(a.pictures, exist_ok=True)
         PICTURES[0] = a.pictures
     if a.only:
-        steps = [f for f in steps + ASKED if f.__name__ in a.only.split(",")]
+        steps, names = steps + ASKED, a.only.split(",")
+        only_known(names, [f.__name__ for f in steps], "step")
+        steps = [f for f in steps if f.__name__ in names]
     renderers = ["pixman", "gles"] if a.renderer == "all" else [a.renderer]
-    units = ([] if a.only else [(None, bad_options), (None, frame_rule)]) + [(r, s) for r in renderers for s in steps]
+    units = ([] if a.only else [(None, bad_options), (None, frame_rule), (None, wrong_names)]) + [(r, s) for r in renderers for s in steps]
     if a.shard:
         units = shard_of(units, a.shard)
     # Where each step's time goes (T365): its sleeps (fixed ones, and the
@@ -36168,8 +36210,9 @@ def main():
         ran = [f"{t[1]} {t[2]}" for t in times if t[2] in {f.__name__ for f in files}]
         print(f"--- from step files: {', '.join(ran) or 'none'}", flush=True)
     print(f"--- ran {len(times)} steps", flush=True)
-    print(f"{'FAIL' if failures else 'PASS'}: {len(failures)} failed", flush=True)
-    sys.exit(1 if failures else 0)
+    line, status = ending(len(times), CHECKS[0], len(failures))
+    print(line, flush=True)
+    sys.exit(status)
 
 
 if __name__ == "__main__":

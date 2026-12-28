@@ -931,6 +931,9 @@ jobs now start from an image that already holds all of that.
   first run after a toolchain move) or cannot be pulled (the registry does not answer), the job
   installs everything as before, from the pinned base. No job fails because the image is missing;
   it only takes a minute longer.
+  A step that starts a container beside the box, with what the box has in it, asks
+  `tests/ci/box-image.sh` for the image: the prepared one, or in such a job a copy of the box,
+  made once (T2488).
 - **Measured** on 2026-12-18 (T136): the images are 1275 MB (arm64) and 1334 MB (x86_64)
   unpacked, and 2469 MB and 2629 MB with Rust; making both took 3 minutes on arm64 and 1 on
   x86_64, pushing them about 2.5 and 1.7 minutes. Starting from them, the container step took
