@@ -15,6 +15,9 @@
 //   to the shell's pieces (the focused window, docs/shell-surfaces.md, "The compositor's feed");
 //   `kit-react shell-piece` then writes `feed = yes` in its piece file, and the compositor hands
 //   it the feed. Default false: the development strip, the background and the painter never have it.
+// - `endsWhenHung`: with `hasWindow: false`, true for a piece that ends itself when one of its
+//   threads stops answering, so that the compositor starts it again (T2211; docs/proposals/
+//   desktop-program.md, "A program that does not answer"). The desktop's one program.
 // - `takesSystemKeys`: with `readsShellFeed`, true for the one piece that is told on its feed of
 //   the system keys (volume, the lights, the media keys) and of Caps Lock, which no app then gets
 //   (T555; docs/shell-surfaces.md, "The compositor's feed"): `kit-react shell-piece` writes
@@ -98,7 +101,7 @@ export const APP_ID_NAMESPACE = "com.rougeos";
 
 /** Every field of the declaration. A package and an app's files in the image refuse any other
  *  (refuseUnknownFields): a new field is added here and in readDeclaration. */
-export const DECLARED_FIELDS = ["id", "name", "summary", "description", "icon", "hasWindow", "hasSurfaces", "readsShellFeed", "takesSystemKeys", "locksScreen", "restoresApps", "showsAwakeApps", "launcherSurface", "areaSurface", "minSize", "size", "titleBar", "isListedInCanvas", "languages", "runsWithoutWindow", "actions", "opens", "opensWithin", "links", "opensReadOnly", "helper"];
+export const DECLARED_FIELDS = ["id", "name", "summary", "description", "icon", "hasWindow", "hasSurfaces", "readsShellFeed", "takesSystemKeys", "locksScreen", "restoresApps", "showsAwakeApps", "launcherSurface", "areaSurface", "minSize", "size", "titleBar", "isListedInCanvas", "languages", "runsWithoutWindow", "endsWhenHung", "actions", "opens", "opensWithin", "links", "opensReadOnly", "helper"];
 
 /** Where the helper `name` lies in the folder of an installed app. */
 export const helperPath = (name) => `bin/${name}`;
@@ -214,6 +217,8 @@ export function readDeclaration(dir = process.cwd()) {
   if (kit.hasSurfaces === false && kit.hasWindow !== false) throw new Error(`${file}: kit.hasSurfaces is false only for an app without a window (kit.hasWindow false)`);
   if (kit.readsShellFeed !== undefined && typeof kit.readsShellFeed !== "boolean") throw new Error(`${file}: kit.readsShellFeed must be true or false`);
   if (kit.readsShellFeed === true && kit.hasWindow !== false) throw new Error(`${file}: kit.readsShellFeed is only for a piece of the desktop (kit.hasWindow false)`);
+  if (kit.endsWhenHung !== undefined && typeof kit.endsWhenHung !== "boolean") throw new Error(`${file}: kit.endsWhenHung must be true or false`);
+  if (kit.endsWhenHung === true && kit.hasWindow !== false) throw new Error(`${file}: kit.endsWhenHung is only for a piece of the desktop (kit.hasWindow false); an app that hangs is the person's to end`);
   if (kit.takesSystemKeys !== undefined && typeof kit.takesSystemKeys !== "boolean") throw new Error(`${file}: kit.takesSystemKeys must be true or false`);
   if (kit.takesSystemKeys === true && kit.readsShellFeed !== true) throw new Error(`${file}: kit.takesSystemKeys comes on the compositor's feed, so it needs kit.readsShellFeed`);
   if (kit.locksScreen !== undefined && typeof kit.locksScreen !== "boolean") throw new Error(`${file}: kit.locksScreen must be true or false`);
@@ -308,6 +313,7 @@ export function readDeclaration(dir = process.cwd()) {
   return {
     id: kit.id, name: kit.name, hasWindow: kit.hasWindow ?? true, hasSurfaces: kit.hasSurfaces ?? true,
     readsShellFeed: kit.readsShellFeed ?? false, takesSystemKeys: kit.takesSystemKeys ?? false, runsWithoutWindow: kit.runsWithoutWindow ?? false,
+    ...(kit.endsWhenHung ? { endsWhenHung: true } : {}),
     ...(kit.locksScreen ? { locksScreen: true } : {}),
     ...(kit.restoresApps ? { restoresApps: true } : {}),
     ...(kit.showsAwakeApps ? { showsAwakeApps: true } : {}),
@@ -359,7 +365,7 @@ export function windowOf(decl, { size, titleBar } = {}, envTitleBar = undefined)
 /**
  * Sets what the native module reads from the declaration (kit_core::backend::WindowSpec):
  * KIT_APP_ID (with `.Devel` in dev mode), KIT_SHELL for an app without a window, KIT_TITLE
- * from the name when none is set, KIT_MIN_SIZE from the minimum size, KIT_RUNS_WITHOUT_WINDOW
+ * from the name when none is set, KIT_ENDS_WHEN_HUNG for a piece that ends itself when it hangs, KIT_MIN_SIZE from the minimum size, KIT_RUNS_WITHOUT_WINDOW
  * for an app that runs without one, KIT_OPENS, the kinds it opens, separated by commas, and
  * KIT_OPENS_WITHIN, the place it opens them in, and KIT_LINKS, the schemes of the links it takes
  * (the launcher's own channel to the native module: the declaration is the only place an app states
@@ -375,6 +381,8 @@ export function applyDeclaration(decl, { dev = false, dir = process.cwd() } = {}
   else delete process.env.KIT_MIN_SIZE;
   if (decl.runsWithoutWindow) process.env.KIT_RUNS_WITHOUT_WINDOW = "1";
   else delete process.env.KIT_RUNS_WITHOUT_WINDOW;
+  if (decl.endsWhenHung) process.env.KIT_ENDS_WHEN_HUNG = "1";
+  else delete process.env.KIT_ENDS_WHEN_HUNG;
   if (decl.opens) process.env.KIT_OPENS = decl.opens.join(",");
   else delete process.env.KIT_OPENS;
   if (decl.opensWithin) process.env.KIT_OPENS_WITHIN = decl.opensWithin;

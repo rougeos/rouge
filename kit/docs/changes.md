@@ -27,6 +27,13 @@ Each entry says what changed, and one of:
 - **New**: something an app can start using.
 - **Note**: nothing to change; worth knowing.
 
+## 2026-12-28: the desktop's program that hangs is started again (T2211)
+
+**Note.** The desktop's one program ends itself when one of its threads does not answer for 10 s (60 s
+until its first frame), and the compositor starts it again. It asks for this in its `package.json`
+(`"endsWhenHung": true`, only with `"hasWindow": false`). An app with a window is never ended so.
+[proposals/desktop-program.md](proposals/desktop-program.md), "A program that does not answer".
+
 ## 2026-12-28: a popover in a surface of its own holds text fields (T2043)
 
 **Note.** A popover with a text field, in a popup of its own (a menu of the shell), ended the app; it

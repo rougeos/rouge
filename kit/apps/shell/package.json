@@ -9,6 +9,7 @@
     "id": "com.rougeos.Shell",
     "name": "Desktop",
     "hasWindow": false,
+    "endsWhenHung": true,
     "readsShellFeed": true,
     "takesSystemKeys": true,
     "locksScreen": true,
