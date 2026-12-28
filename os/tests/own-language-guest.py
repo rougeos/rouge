@@ -173,12 +173,29 @@ def started_by_the_bus(uid):
         return str((e, said))
 
 
-def visit(name, user, uid, own, more=None, change=None):
+# An app in Flatpak's sandbox, from the repository of flatpak-repo.sh. Its
+# runtime has a shell and no env.
+APP = "org.rouge.Test.Ask.None"
+IN_APP = 'while IFS= read -r -d "" x; do printf "%s\\n" "$x"; done < /proc/self/environ'
+
+
+def installs_the_app(program):
+    """By a person in their session, for themselves."""
+    made = sh("bash /run/g25/flatpak-repo.sh /run/g25/apps 2>&1", timeout=600)
+    did = [made] + [sh(f"{program} flatpak {x} 2>&1", timeout=300) for x in (
+        "remote-add --user --gpg-import=/run/g25/apps/key.gpg rouge-test file:///run/g25/apps/repo",
+        f"install --user -y --noninteractive rouge-test {APP}")]
+    check("app_installed", all(rc == 0 for rc, _ in did), [(rc, said[-200:]) for rc, said in did])
+
+
+def visit(name, user, uid, own, more=None, change=None, app=False):
     """One sign-in of `user`, with a session, and the sign-out. In each way into
     the session, and in each process it has, the language is `own`'s, with
     neither LANGUAGE nor an LC_ of any kind but `more`; and so is the keyboard.
     `change`: what they ask of their account before they sign out, in a program
-    of the session: the service takes it from no other place."""
+    of the session: the service takes it from no other place. What is started
+    after it in the same session still has the languages of the sign-in (spec
+    26, section 6). `app`: whether an app in a sandbox is asked too."""
     lang, layout = own
     want = {"LANG": lang, **(more or {})}
     # Started by the person's service manager, as their programs are.
@@ -197,16 +214,16 @@ def visit(name, user, uid, own, more=None, change=None):
         has(stack, languages(out(f"systemd-run -q --pipe --wait -p User={user} -p PAMName={stack} env").splitlines()))
     if more:
         has("bus", started_by_the_bus(uid))
-    # The compositor gives the desktop's own pieces a fixed list of variables
-    # (desktop/compositor/src/shell.rs) that has no PANGO_LANGUAGE: they do not
-    # draw with Pango. They are the processes of the session itself; apps are the
-    # service manager's.
-    pieces = {k: v for k, v in want.items() if k != "PANGO_LANGUAGE"}
+    if app:
+        if sh(f"{program} flatpak info --user {APP}")[0] != 0:
+            installs_the_app(program)
+        rc, said = sh(f"{program} flatpak run --command=bash {APP} -c \"$IN_APP\"", env={"IN_APP": IN_APP})
+        has("app", languages(said.splitlines()) if rc == 0 else (rc, said))
+    # The desktop's own pieces too: the compositor hands them all of these
+    # (desktop/compositor/src/shell.rs).
     seen = {}
     for pid in out(f"pgrep -u {uid}").split():
         got = of_process(pid)
-        if got == pieces and "/session-" in out(f"cat /proc/{pid}/cgroup"):
-            got = want
         if got is not None:
             seen.setdefault(json.dumps(got, sort_keys=True), []).append(out(f"cat /proc/{pid}/comm"))
     # One that was started with an environment of its own has none.
@@ -234,6 +251,7 @@ def visit(name, user, uid, own, more=None, change=None):
         except (ValueError, KeyError):
             ok = False
         check(f"{name}_changes", ok, (rc, said))
+        has("after_change", languages(out(f"{program} env").splitlines()))
     rc, said = sh(f"rouge-accounts signout {user}")
     check(f"{name}_signed_out", rc == 0 and wait(lambda: sh("systemctl -q is-active rouge-greeter")[0] == 0, 30), said)
 
@@ -390,8 +408,8 @@ def main():
     # The other languages and the formats that she took in her last session hold
     # from this one, and nothing of them is left in the one after she has given
     # them back.
-    visit("mia_more", MIA, mia, OWN, OF_MORE, change=BACK)
-    visit("mia_back", MIA, mia, OWN, change=JAPANESE)
+    visit("mia_more", MIA, mia, OWN, OF_MORE, change=BACK, app=True)
+    visit("mia_back", MIA, mia, OWN, change=JAPANESE, app=True)
     japanese = shapes_visit("mia_japanese", MIA, mia, "ja_JP.UTF-8", CHINESE)
     chinese = shapes_visit("mia_chinese", MIA, mia, "zh_CN.UTF-8")
     check("shapes_differ", japanese and chinese and japanese != chinese, (japanese, chinese))
