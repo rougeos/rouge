@@ -14,7 +14,7 @@ machine area's key comes from it).
     os/tests/accounts.py check | jobs | args --job JOB | wanted
         [--mode short|full] [--parts JSON]   (the table of the parts, for accounts.yml)
 
-Parts: O (the ordinary path), FP (Flatpak: F1 to F3, F5 to F13, F15, F19, F20, F22 to F28, os/tests/flatpak-guest.py;
+Parts: O (the ordinary path), FP (Flatpak: F1 to F3, F5 to F13, F15, F19, F20, F22 to F29, os/tests/flatpak-guest.py;
 F14, os/tests/apps-service-guest.py), SV (the
 service skeleton rouge-example: SV1 to SV16, os/tests/service-guest.py), AN (rouge-answers, what each person said an
 app may do: AN1 to AN8, os/tests/answers-guest.py), RP (a start that waits for that
@@ -1980,7 +1980,7 @@ TABLE = [
     Part("O", part_o, "O", "O", ids=numbered("O", 36, (24,))),
     Part("AD", part_ad, "O", "O", ids=numbered("AD", 3)),
     # The Flatpak tests (640 s).
-    Part("FP", part_fp, "short-1", "O", ids=numbered("F", 20, (4, 17, 18)) + ("F22", "F23", "F24", "F25", "F26", "F27", "F28", "SPC7")),
+    Part("FP", part_fp, "short-1", "O", ids=numbered("F", 20, (4, 17, 18)) + ("F22", "F23", "F24", "F25", "F26", "F27", "F28", "F29", "SPC7")),
     # Part P's power cuts (790 s).
     stressed("P-power", functools.partial(part_p, "power"), "short-2"),
     # Part P's kills (310 s), Part A (190 s), and the question at an app's first

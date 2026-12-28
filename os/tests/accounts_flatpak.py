@@ -210,6 +210,53 @@ def judge_folders(fo, h):
     }
 
 
+def judge_own_home(o):
+    """F29's verdicts, by name, from what flatpak-guest.py own_home() saw."""
+    def out(k):
+        v = o.get(k)
+        return v[1] if isinstance(v, (list, tuple)) and len(v) > 1 else (v or "")
+
+    def seen(k):
+        return kv_lines(out(k))
+
+    def is_as_before(k, more=()):
+        """Of the person's Home, only what an app is always shown."""
+        s = seen(k)
+        return (s.get("ran") == ["yes"] and not s.get("marker") and s.get("told") == ["absent"]
+                and set(s.get("entry", [])) == {"apps", "config", "user", ".fg-kept", *more}
+                and set(s.get("in_apps", [])) == {"org.rouge.Test.Ask.None"} and set(s.get("in_config", [])) <= {"flatpak", "xdg"}
+                and set(s.get("own_folder", [])) == {"data", "cache", "tmp", "config", ".local", "sandbox", "reserved"}
+                and not s.get("in_user"))
+    mine = {"fg-saved", ".fg-rc"}
+    first, second, person = seen("first"), seen("second"), seen("person_look")
+    disk, _, words = out("on_disk").partition("\n\n")
+    whole = seen("whole_look")
+
+    def refused(k):
+        return (o.get(k) or [0])[0] != 0 and "ran=yes" not in out(k)
+    return {
+        "kept": first.get("saved") == ["absent"] and second.get("saved") == ["saved"] and second.get("hidden") == ["hidden"],
+        # Its Home's own name on the disk, an ordinary folder, and of what is
+        # mounted there no more than the names.
+        "on the disk": disk.splitlines()[:1] == ["home u1 700 directory"] and "inode 256" not in disk.splitlines()
+                       and set(disk.splitlines()[2:]) == {f"home/{n}" for n in ("apps", "config", "user", ".fg-kept", ".fg-rc", "fg-saved")}
+                       and words.split() == ["saved", "new"],
+        "in a snapshot": out("snapshot").split() == ["saved"],
+        "sees no more": is_as_before("first") and is_as_before("second", mine) and is_as_before("without_again", mine),
+        "declared before the update": first.get("kept") == ["old"] and first.get("old_data") == ["old"] and second.get("kept_new") == ["new"],
+        "the person's folder": "fg-own-home" in person.get("in_user", []) and person.get("saved") == ["saved"]
+                               and person.get("told") not in (None, ["absent"]) and out("person_files").split() == ["theirs", "1"],
+        "a copy by the portal": "spawned=saved=saved" in out("sub") and "spawned=saved=absent" in out("sub_sandbox"),
+        "two at once": out("at_once_seen").split() == ["second=two"],
+        "a link or a file in the way": out("in_place").split() == ["in", "in", "mine", "two", "/home/u1/user/fg-target", "deep"]
+                                       and o.get("target") == "",
+        "a link for the folder": refused("linked_home") and refused("linked_config"),
+        "a whole Home declared": "data/fg-whole" in out("whole_at").splitlines() and "home/fg-whole" not in out("whole_at").splitlines()
+                                 and whole.get("saved") == ["absent"] and "fg-old" in whole.get("entry", []),
+        "deleted with the app": (o.get("uninstall") or [1])[0] == 0 and o.get("left") is False,
+    }
+
+
 def judge_session_places(se):
     """F16's verdicts, by name, from what flatpak-guest.py session_places() saw."""
     places = set(se.get("places") or [])
@@ -843,6 +890,21 @@ def part_fp():
            "person's own user-dirs.dirs is unchanged; an app started without ~/user is told nothing (our Flatpak's "
            "patch 0012; without it the app is told nothing and Downloads is a folder of its Home, lost when it ends)",
            bool(dirs_ok), json.dumps(di, indent=1)[:4000])
+
+    # F29: an app's own Home (patch 0016, D448).
+    oh = r.get("own_home", {})
+    f29 = judge_own_home(oh)
+    record("F29", "What an app saves in its Home is kept, and it sees no more of the person's Home",
+           "an app from before the change, with data and a declared folder: what it saves in its Home is there at the next "
+           "start, in home/ of its own folder (the person's, 0700, an ordinary folder, so in a snapshot), where of the "
+           "folders mounted in its Home only the names are left; the declared folder is found again, in data/. It finds in its Home "
+           "what it was always shown (apps with its own folder, config, and user, which is empty where it is not given that) and no marker laid in the person's; "
+           "given ~/user, it writes the person's and is told where the standard folders are, else it is told nothing. A copy that the "
+           "portal starts has the same Home, one shut off with --sandbox does not; two running at once share it. A link "
+           "or a file that the app left where a folder it declares has to be is set aside, and not followed; with a link "
+           "in the place of home/ or config/ it does not start, and the link's target is untouched. With --persist=. its Home is data/, as "
+           "before. --delete-data deletes it (our Flatpak's patch 0016; without it the Home is in memory and lost when the app ends)",
+           bool(oh) and all(f29.values()), ", ".join(f"{k} {v}" for k, v in f29.items()) + "\n" + json.dumps(oh, indent=1)[:9000])
 
     # F27: the video decoder's files (patch 0013, D442).
     vd = r.get("video_decoder", {})

@@ -657,6 +657,147 @@ def dirs(user):
     return res
 
 
+# --- F29: an app's own Home (patch 0016; D448, T2297) --------------------------
+
+# Inside the app, one act per start ($1). The test's runtime has bash and no
+# ls, mkdir or ln. `look` says every name it finds in its Home, one level down
+# too, and whether it finds what it must not (MARKERS).
+OWN_HOME_SH = r"""
+set -u
+shopt -s nullglob dotglob
+names() { local p=$1 f; shift; for f in "$@"; do echo "$p=${f##*/}"; done; }
+has() { [ -e "$2" ] && echo "$1=$(<"$2")" || echo "$1=absent"; }
+case "$1" in
+  look)
+    names entry "$HOME"/*; names in_apps "$HOME"/apps/*; names in_config "$HOME"/config/*; names in_user "$HOME"/user/*
+    names own_folder "${XDG_DATA_HOME%/*}"/*
+    for m in MARKERS; do [ -e "$m" ] && echo "marker=$m"; done
+    has saved "$HOME/fg-saved"; has hidden "$HOME/.fg-rc"; has kept "$HOME/.fg-kept/old"; has kept_new "$HOME/.fg-kept/new"
+    has old_data "$XDG_DATA_HOME/fg-old"; has told "$XDG_CONFIG_HOME/user-dirs.dirs" ;;
+  save)
+    echo saved > "$HOME/fg-saved"; echo hidden > "$HOME/.fg-rc"; echo new > "$HOME/.fg-kept/new"
+    echo x > "$HOME/config/fg-in-config"; echo x > "$HOME/apps/fg-in-apps" ;;
+  user) echo theirs > "$HOME/user/fg-own-home" ;;
+  document)
+    for f in "$HOME/fg-saved" "$XDG_DATA_HOME/fg-old"; do
+      echo "${f##*/}=$(busctl --user call org.freedesktop.portal.Documents /org/freedesktop/portal/documents \
+        org.freedesktop.portal.Documents Add hbb 3 true false 3<"$f" 2>&1)"
+    done ;;
+  put) echo "$3" > "$HOME/$2" ;;
+  wait) echo here > "$HOME/fg-first"; SECONDS=0
+    until [ -e "$HOME/fg-second" ] || (( SECONDS > 60 )); do read -rt 0.2 <> <(:); done
+    has second "$HOME/fg-second" > "$XDG_DATA_HOME/fg-waited" ;;
+esac
+echo ran=yes
+"""
+# The app asks the Flatpak portal for a second copy of itself: with its own
+# data ($1 = 0), or shut off from it ($1 = 4, --sandbox).
+OWN_HOME_SPAWN = r"""
+ay() { local s=$1 i; printf '%d' $((${#s} + 1)); for ((i = 0; i < ${#s}; i++)); do printf ' %d' "'${s:i:1}"; done; printf ' 0'; }
+out="${XDG_DATA_HOME%/*}/sandbox/sub/fg-home-$1"
+[ "$1" = 4 ] && opts=(1 sandbox-expose as 1 sub) || opts=(0)
+W='shopt -s nullglob dotglob; for f in "$HOME"/*; do l="$l ${f##*/}"; done; echo "saved=$([ -e "$HOME/fg-saved" ] && echo "$(<$HOME/fg-saved)" || echo absent)$l" > '"$out"
+busctl --user call org.freedesktop.portal.Flatpak /org/freedesktop/portal/Flatpak org.freedesktop.portal.Flatpak Spawn \
+  'ayaaya{uh}a{ss}ua{sv}' $(ay /) 3 $(ay bash) $(ay -c) $(ay "$W") 0 0 "$1" "${opts[@]}"
+SECONDS=0
+until [ -s "$out" ] || (( SECONDS > 30 )); do read -rt 0.2 <> <(:); done
+echo "spawned=$(<"$out")"
+"""
+
+
+def own_home(user):
+    """What an app saves in its Home is there at the next start, in home/ of
+    its own folder; the folders it declares stay in data/; it sees no more of
+    the person's Home than before. The account is one from before: the app has
+    data, a declared folder with a file, and no home/."""
+    home, app = f"/home/{user}", "org.rouge.Test.Ask.None"
+    top, own = f"{home}/apps/{app}", f"{home}/apps/{app}/home"
+    target = f"{home}/user/fg-target"
+    markers = [f"{home}/config/fg-marker", f"{home}/config/xdg/config/fg-marker", f"{home}/config/flatpak/fg-marker",
+               f"{home}/apps/fg-other-app/data/fg-marker", f"{home}/user/fg-marker", f"{top}/app.toml", f"{top}/home"]
+    res = {"install": as_user(user, f"flatpak install --user -y --noninteractive rouge-test {app}", timeout=600)}
+    as_user(user, f"rm -rf {top}; mkdir -p {top}/data/.fg-kept {target} && echo id={app} > {top}/app.toml && "
+                  f"echo old > {top}/data/.fg-kept/old && echo old > {top}/data/fg-old")
+    for m in markers[:5]:
+        as_user(user, f"mkdir -p {os.path.dirname(m)} && echo marker > {m}")
+    for name, text in (("own-home.sh", OWN_HOME_SH.replace("MARKERS", " ".join(markers))), ("own-home-spawn.sh", OWN_HOME_SPAWN)):
+        with open(f"{WORK}/{name}", "w") as f:
+            f.write(text)
+        os.chmod(f"{WORK}/{name}", 0o644)
+    # Every app is given ~/user by the system's override; the flag takes it back
+    # and leaves an empty folder of that name.
+    without = "--nofilesystem=~/user"
+    kept = f"{without} --persist=.fg-kept"
+
+    def inside(what, extra=kept, script="own-home.sh"):
+        return as_user(user, f"flatpak run {extra} --command=bash {app} -c \"$(cat {WORK}/{script})\" x {what} 2>&1", timeout=120)
+
+    def host(cmd):
+        return sh(f"cd {top} && {cmd}")[1]
+
+    res["first"] = inside("look")
+    res["save"] = inside("save")
+    res["second"] = inside("look")
+    res["on_disk"] = host("stat -c '%n %U %a %F' home; stat -c 'inode %i' home; find home -mindepth 1 | sort; "
+                          "echo; cat home/fg-saved data/.fg-kept/new")
+    snap = f"{home}/user/fg-own-snapshot"
+    res["snapshot"] = as_user(user, f"btrfs -q subvolume snapshot {home}/apps {snap} && cat {snap}/{app}/home/fg-saved; rm -rf {snap}")
+
+    # With the person's folder: theirs is written, and nothing of it is kept in the app's Home.
+    person = "--filesystem=~/user --persist=.fg-kept"
+    res["person"] = inside("user", person)
+    res["person_look"] = inside("look", person)
+    res["person_files"] = sh(f"cat {home}/user/fg-own-home; find {own}/user | wc -l")[1]
+    res["without_again"] = inside("look")
+
+    # Recorded, not judged: a file handed to the documents portal by its
+    # descriptor, one of the Home and one of data/.
+    res["document"] = inside("document")
+
+    # A copy that the portal starts for the app, and two starts at once.
+    as_user(user, f"mkdir -p {top}/sandbox/sub")
+    res["sub"] = inside("0", script="own-home-spawn.sh")
+    res["sub_sandbox"] = inside("4", script="own-home-spawn.sh")
+    res["at_once"] = as_user(user, f"systemd-run --user --collect --unit=fg-own-home flatpak run {kept} --command=bash {app} "
+                                   f"-c \"$(cat {WORK}/own-home.sh)\" x wait")
+    for _ in range(60):
+        if os.path.exists(f"{own}/fg-first"):
+            break
+        time.sleep(0.5)
+    res["at_once_second"] = inside("put fg-second two")
+    for _ in range(60):
+        if os.path.exists(f"{top}/data/fg-waited"):
+            break
+        time.sleep(0.5)
+    res["at_once_seen"] = host("cat data/fg-waited")
+    as_user(user, "systemctl --user stop fg-own-home.service")
+
+    # What the app left in the place of a folder that it declares later: a
+    # link to a folder of the person's, and a file. Flatpak mounts no folder
+    # that is declared below one that the person's Home lacks: that one is an
+    # ordinary place of the app's Home, and a file of the app's stays there.
+    as_user(user, f"ln -s {target} {own}/.fg-link; echo mine > {own}/.fg-file; mkdir {own}/.fg-two && echo two > {own}/.fg-two/deep")
+    res["link"] = inside("put .fg-link/f in", f"{without} --persist=.fg-link")
+    res["file"] = inside("put .fg-file/f in", f"{without} --persist=.fg-file/.")
+    res["deep"] = inside("look", f"{without} --persist=.fg-two/deep")
+    res["in_place"] = host("cat data/.fg-link/f data/.fg-file/f home/.fg-file.set-aside home/.fg-two/deep; readlink home/.fg-link.set-aside; ls -A home/.fg-two")
+    # A link in the place of home/ itself, and of one of the others: no start.
+    for name in ("home", "config"):
+        as_user(user, f"cd {top} && mv {name} {name}.away && ln -s {target} {name}")
+        res[f"linked_{name}"] = inside("put fg-escaped x")
+        as_user(user, f"cd {top} && rm {name} && mv {name}.away {name}")
+    res["target"] = sh(f"ls -A {target}")[1]
+    # An app that keeps its whole Home has it in data/, as before.
+    res["whole"] = inside("put fg-whole x", f"{without} --persist=.")
+    res["whole_at"] = host("ls -d data/fg-whole home/fg-whole 2>&1")
+    res["whole_look"] = inside("look", f"{without} --persist=.")
+
+    res["uninstall"] = as_user(user, f"flatpak uninstall --user -y --noninteractive --delete-data {app}", timeout=600)
+    res["left"] = os.path.exists(top)
+    as_user(user, f"rm -rf {target} {home}/user/fg-own-home {home}/apps/fg-other-app " + " ".join(markers[:5]))
+    return res
+
+
 # --- F27: the video decoder's files (D442, T1737) ----------------------------
 #
 # Our Flatpak's patch 0013: an app that may use the graphics card is also given
@@ -2587,6 +2728,7 @@ def main():
     step("message_size", lambda: message_size(user))
     step("aside", lambda: aside(user))
     step("dirs", lambda: dirs(user))
+    step("own_home", lambda: own_home(user))
     step("video_decoder", lambda: video_decoder(user))
     step("ceiling", lambda: ceiling(user))
     # Signs the user out and in again.

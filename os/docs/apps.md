@@ -114,7 +114,7 @@ with the processor.
 
 ## The folders of an app
 
-An app's files are in `~/apps/<id>/` (T756, [D513](../../decisions/D513-app-data-cache-and-temporary-folders.md)). For a Flatpak, `flatpak run` makes the folders (`FLATPAK_APP_DATA_DIR=~/apps/{id}` and patch `os/patches/flatpak/0005`); for an app of the image, the launcher does (`os/files/kit-launcher/kit-react`), at each start that finds one missing.
+An app's files are in `~/apps/<id>/` (T756, [D513](../../decisions/D513-app-data-cache-and-temporary-folders.md)). For a Flatpak, `flatpak run` makes the folders (`FLATPAK_APP_DATA_DIR=~/apps/{id}` and the patches `0005` and, for `home/`, `0016` in `os/patches/flatpak/`); for an app of the image, the launcher does (`os/files/kit-launcher/kit-react`), at each start that finds one missing.
 
 | Folder | The app's variable | In history and backups | An app of the image |
 | --- | --- | --- | --- |
@@ -125,6 +125,7 @@ An app's files are in `~/apps/<id>/` (T756, [D513](../../decisions/D513-app-data
 | `config/` | `XDG_CONFIG_HOME` | yes | the session's settings folder |
 | `.local/state/` | `XDG_STATE_HOME` | yes | the session's state folder |
 | `sandbox/` | `FLATPAK_SANDBOX_DIR`, files shared with a sub-sandbox | yes | none |
+| `home/` | `HOME`: it stands where the person's Home would be | yes | none: it has the person's |
 
 ### An app of the image
 
@@ -138,7 +139,17 @@ An app's files are in `~/apps/<id>/` (T756, [D513](../../decisions/D513-app-data
 
 ### Both
 
-- **What a Flatpak sees.** Each of the seven is a mount of its own, 0700 (`reserved/` only where it is as it should be). The rest of `~/apps/<id>/` is hidden: `app.toml` (the app's record) and `.ld.so/` (Flatpak's cache of the app's library list). An app cannot replace one of the seven by a link. `/tmp` is private and in memory, as before. `--persist` keeps its folders in `data/`.
+- **What a Flatpak sees.** Each of the seven is a mount of its own, 0700 (`reserved/` only where it is as it should be). The rest of `~/apps/<id>/` is hidden: `app.toml` (the app's record) and `.ld.so/` (Flatpak's cache of the app's library list). An app cannot replace one of the seven by a link. `/tmp` is private and in memory, as before. `--persist` keeps its folders in `data/`. `home/` is shown as the app's Home alone (below).
+- **A Flatpak's own Home (`home/`, T2297, [D448](../../decisions/D448-every-app-has-a-home-of-its-own.md)).** What an app saves in its Home, by a Save dialog of its own or without asking, is there at its next start. Before, that Home was in memory and went with the app.
+  - It is an ordinary folder, 0700, opened as the others are: with a link in its place the app does not start. It is made at an app's first start after the update.
+  - The app has it as its Home only. `~/apps/<id>/home` is not there for it.
+  - The person's own Home is no more to be seen than before. What an app is given of it (`user/`) is mounted in this Home, beside `apps/` and `config/`, which hold what they always did. Those two are in memory: what an app writes directly in them goes with it, as before.
+  - On the disk each of these leaves an empty folder of its name in `home/`, and so does a folder that the app declares.
+  - A folder that an app declares (`--persist`) stays in `data/`. If the app had left a link or a file in its place in `home/`, that is renamed to `<name>.set-aside`, not followed and not deleted, and the journal says so.
+  - Flatpak leaves out a declared folder below one that the person's Home does not have, such as `.local/share/x`. Such a folder went with the app before. It is now a folder of `home/` like any other, and kept.
+  - An app that declares its whole Home (`--persist=.`) has it in `data/`, as before, and gets no `home/`.
+  - Copies of the app that run at once share it, and so does one that the app starts through the portal. One started shut off (`--sandbox`) has a Home in memory.
+  - The file portals do not know the folder: an app cannot hand a file in its Home to another app by the "open with" portal. It could not before either.
 - **The app's own secret (D418, T1536).** `~/apps/<id>/secret`, 64 bytes, made by `rouge-secrets` when the app first asks the portal for it (`os/services/secrets/`). The app does not see the file. It goes where the folder goes: deleted with `--delete-data`, back with a restore. An Electron or Chromium app does not yet use it for its own cookies and passwords, which it locks with a key built into it: what protects those is that no other app can read the folder, and the folder's encryption.
 - **Out of history.** `cache/`, `tmp/` and `reserved/` are btrfs subvolumes, which a snapshot of `apps` leaves out. The app's start makes them, as the person, if they are missing. It also repairs the empty placeholders of a restored snapshot, and replaces a plain folder by a subvolume, whose files are then lost. Off btrfs `cache/` and `tmp/` are plain folders, and there is no `reserved/`. A Flatpak's start also replaces a link or a file at one of the three by the folder; a link's target is not touched.
 - **Room set aside (`reserved/`, T2062, [D554](../../decisions/D554-window-state-reserve.md)).** For the small database that remembers windows, which has to take a small change on a full account.
