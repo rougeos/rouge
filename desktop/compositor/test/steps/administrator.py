@@ -8,7 +8,7 @@ import json
 import os
 import time
 
-SECONDS = (16, 0)
+SECONDS = (19, 0)
 LINES = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "administrator-lines.jsonl")
 
 
