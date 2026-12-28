@@ -368,6 +368,7 @@ fn spec(overlay: &'static str, slot: Slot, s: &ShellSurface) -> OverlaySpec<Host
         })
         .on_frame_drawn(move |rt: &rune::Runtime<Host>| {
             crate::caret::drawn(rt);
+            crate::view::keys_drawn(rt);
             crate::rows::frame_drawn(rt);
             crate::material::frame_drawn(slot);
         })
@@ -476,6 +477,8 @@ fn on_availability(h: &mut Host, a: Availability, tx: &mut Tx) {
     let slot = h.slot;
     match a {
         Availability::Available => {
+            // As a window of the app is called: else a screen reader says the display server's name for it.
+            tx.set_title(crate::window::app_name());
             let (handle, wants_keys, is_first) = {
                 let mut table = table();
                 table.is_ever_shown = true;

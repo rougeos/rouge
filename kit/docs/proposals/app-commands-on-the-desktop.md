@@ -160,6 +160,8 @@ is no menu gets an error from the app's own object, and nobody else's.
 | One reply | 1 MB; each property is read by its type, and the others passed over unopened. The bus library has it in memory by then, so the bus's own limit bounds that | dropped |
 | Icons | not drawn at first; later PNG, 16 KB, 64 px | left out |
 | What the launcher reads of one app | a line of 1,048,576 characters: 2,000 items with common titles are a quarter of it | none of that app's commands |
+| How often the launcher reads | once for each opening | other menus, or another window in front, are read at the next opening |
+| Rows in the launcher | 11: 8 apps, 4 commands. An app whose name begins with what was typed is never left out for a command | the others are not shown |
 | An answer | 1 s | see below |
 | Signals from one app | 20 a second | not listened to for a second, then one reading |
 | Reading the whole menu | 3 s, and 64 menus that are filled as they open | what was read by then |
@@ -226,8 +228,10 @@ side.
    both outside readers. A window has an address only once it has drawn a frame and has menus.
 6. **Launcher:** the front app's commands (the round-2 design). Written, for our own apps: they need the name
    `com.rougeos.Menus` alone, so the registrar's is not taken yet. The menus are read once as the launcher opens. An answer
-   that comes after the first letter counts from the next one, so that no row moves under a hand. The list of shortcuts, in
-   the same panel at Command-?: written. It has the shortcuts of the app in front and those of the desktop that it can run.
+   that comes after the first letter counts from the next one, so that no row moves under a hand. Commands that can run
+   no more, as another window is in front or the app has other menus, go at once: they are the last rows.
+   The list of shortcuts, in the same panel at Command-?: written. It has the shortcuts of the app in front and those of
+   the desktop that it can run.
 7. **Bar:** menus that open and follow changes (D80).
 8. Menus in Files and Preview (apps).
 9. Later: apps that register several windows' menus, X11 windows, GTK menus, `xdg-dbus-annotation`, icons.

@@ -68,12 +68,16 @@ fn to_app() -> Vec<(ToApp, &'static str)> {
         (ToApp::Hello { number: 1, can: vec![] }, r#"{"is":"hello","number":1,"can":[]}"#),
         (ToApp::Here { mark: 4 }, r#"{"is":"here","mark":4}"#),
         (
-            ToApp::State { page: 1, life: Life::Live, address: Some(address()), title: "T".into(), loading: true, can_back: false, can_forward: true },
+            ToApp::State { page: 1, life: Life::Live, address: Some(address()), title: "T".into(), loading: true, can_back: false, can_forward: true, ended: None },
             r#"{"is":"state","page":1,"life":"live","address":"https://a.example/","title":"T","loading":true,"can_back":false,"can_forward":true}"#,
         ),
         (
-            ToApp::State { page: 1, life: Life::Live, address: None, title: "".into(), loading: true, can_back: false, can_forward: false },
+            ToApp::State { page: 1, life: Life::Live, address: None, title: "".into(), loading: true, can_back: false, can_forward: false, ended: None },
             r#"{"is":"state","page":1,"life":"live","title":"","loading":true,"can_back":false,"can_forward":false}"#,
+        ),
+        (
+            ToApp::State { page: 1, life: Life::Crashed, address: None, title: "".into(), loading: false, can_back: false, can_forward: false, ended: Some(Ended { cause: Cause::OutOfMemory, code: -9 }) },
+            r#"{"is":"state","page":1,"life":"crashed","title":"","loading":false,"can_back":false,"can_forward":false,"ended":{"cause":"out-of-memory","code":-9}}"#,
         ),
         (ToApp::LoadFailed { page: 1, address: address(), reason: "R".into() }, r#"{"is":"load-failed","page":1,"address":"https://a.example/","reason":"R"}"#),
         (picture(Pixels::Memory { stride: 16 }), r#"{"is":"picture","page":1,"layer":"main","picture":9,"width":4,"height":2,"pixels":{"in":"memory","stride":16}}"#),
@@ -130,7 +134,7 @@ fn what_is_not_known_is_ignored() {
 #[test]
 fn every_limit_holds() {
     let long = |n: usize| "x".repeat(n + 1);
-    let state = |address: String, title: String| ToApp::State { page: 1, life: Life::Live, address: Some(address), title, loading: false, can_back: false, can_forward: false };
+    let state = |address: String, title: String| ToApp::State { page: 1, life: Life::Live, address: Some(address), title, loading: false, can_back: false, can_forward: false, ended: None };
     let ask = |wants: usize, origin: String, top: String| ToApp::Question { page: 1, question: 1, asks: Asks::Permission { wants: vec![Want::Camera; wants], origin, top } };
     let card = |fourcc: u32, modifier: u64, planes: &[(u32, u32)]| picture(Pixels::Card { fourcc, modifier, planes: planes.iter().map(|&(offset, stride)| Plane { offset, stride }).collect() });
     let sized = |width: u32, height: u32, stride: u32| ToApp::Picture(Picture { page: 1, layer: Layer::Main, picture: 1, width, height, pixels: Pixels::Memory { stride } });
@@ -229,7 +233,7 @@ fn a_text_is_as_long_as_it_is_written() {
         assert!(written(part) <= most && written(part) + written(&next) > most && all.starts_with(part));
     }
     // The longest that there is of each fits in one message.
-    let state = ToApp::State { page: u32::MAX, life: Life::Crashed, address: Some("\"".repeat(ADDRESS / 2)), title: "\0".repeat(WORDS / 6), loading: true, can_back: true, can_forward: true };
+    let state = ToApp::State { page: u32::MAX, life: Life::Crashed, address: Some("\"".repeat(ADDRESS / 2)), title: "\0".repeat(WORDS / 6), loading: true, can_back: true, can_forward: true, ended: None };
     assert!(write(&state, 0).is_ok());
 }
 
@@ -256,7 +260,7 @@ fn only_what_the_newer_one_replaces_is_merged() {
     let all: Vec<ToApp> = to_app().into_iter().map(|(m, _)| m).collect();
     let replaced: Vec<&ToApp> = all.iter().filter(|m| m.replaces(m)).collect();
     assert!(replaced.iter().all(|m| matches!(m, ToApp::State { .. } | ToApp::Popup { .. } | ToApp::Cursor { .. } | ToApp::Caret { .. } | ToApp::FocusLeaves { .. })));
-    assert!(replaced.len() == 8 && all.iter().all(|m| !(m.is_event() && m.replaces(m))));
+    assert!(replaced.len() == 9 && all.iter().all(|m| !(m.is_event() && m.replaces(m))));
     assert!(!ToApp::Cursor { page: 1, cursor: Cursor::Text }.replaces(&ToApp::Cursor { page: 3, cursor: Cursor::Text }), "of another page");
 }
 
@@ -336,4 +340,23 @@ fn no_bytes_do_harm() {
     assert!(taken.iter().all(|n| *n > 1000), "{taken:?}");
     let deep = [b"{\"is\":\"closed\",\"page\":".as_slice(), &[b'['; 30_000]].concat();
     assert!(read::<ToApp>(&deep, 0).is_err(), "lists in lists");
+}
+
+/// An engine and an app may be of different ages: what one does not say or know is no fault of the line's.
+#[test]
+fn an_end_is_said_or_not_and_its_cause_is_one_of_ours() {
+    let ended = |more: &str| {
+        let state = format!(r#"{{"is":"state","page":1,"life":"crashed","title":"","loading":false,"can_back":false,"can_forward":false{more}}}"#);
+        match read::<ToApp>(state.as_bytes(), 0) {
+            Ok(ToApp::State { ended, .. }) => Ok(ended),
+            other => Err(format!("{other:?}")),
+        }
+    };
+    assert_eq!(ended(""), Ok(None), "an engine from before");
+    // As an app from before reads what is new to it.
+    assert_eq!(ended(r#","a-field-of-later":{"a":1}"#), Ok(None));
+    assert_eq!(ended(r#","ended":{"cause":"https://a.example/","code":1}"#), Ok(Some(Ended { cause: Cause::Unknown, code: 1 })));
+    for none in [r#","ended":{"cause":"killed","code":4294967296}"#, r#","ended":{"cause":"killed","code":"9"}"#] {
+        assert!(ended(none).is_err(), "{none}");
+    }
 }

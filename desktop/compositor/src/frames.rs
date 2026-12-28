@@ -31,7 +31,12 @@
 //! has its own copy of what it draws, and with it that buffer's id. A shadow's picture is shared by the
 //! windows that want the same one (`SlicedPictures`), and so is a rim's, so each window has ids of its own for its parts.
 
-use std::{cell::RefCell, collections::HashMap, rc::Rc};
+use std::{
+    cell::RefCell,
+    collections::HashMap,
+    rc::Rc,
+    time::{Duration, Instant},
+};
 
 use smithay::{
     backend::{
@@ -221,8 +226,8 @@ pub struct Frame {
     /// dark layer over its content, in front of its surfaces and behind its
     /// bar (a window that is not rounded; else `dim_round`).
     pub dim: Option<(Rectangle<i32, Logical>, SolidColorBuffer)>,
-    /// Its spinner, in front of the dark layer.
-    pub spinner: Option<Slice>,
+    /// Its spinner, in front of the dark layer, and how strong it is.
+    pub spinner: Option<(Slice, f32)>,
     /// Its rounded outline, on either renderer (logical, absolute; the
     /// radius in points; only the bottom corners round): what its material
     /// is cut by (blur.rs).
@@ -327,6 +332,8 @@ pub struct WinFrame {
     dim: Option<SolidColorBuffer>,
     /// A rounded window's dark layer: one black pixel, stretched.
     dim_px: Option<MemoryRenderBuffer>,
+    /// Its spinner, there or on its way. None: none is seen.
+    ring: Option<Ring>,
     /// How it is cut in the frame being prepared: a change against what a screen last showed is
     /// drawn in full. A picture or a timing pass prepares a frame that no screen's damage tracker
     /// ever sees, so what a screen last showed is moved on only after that screen's frame
@@ -335,6 +342,29 @@ pub struct WinFrame {
     /// The radius its corners were drawn with in the last frame (0:
     /// square), for the control socket's `radius_drawn`.
     pub drawn: u32,
+}
+
+/// The spinner over a window whose app is not answering, since it came or began to go (T1936). With
+/// reduced motion it does not turn, and has one fade each way, in its place; else it is there, and
+/// gone, at once.
+#[derive(Clone, Copy, Debug)]
+struct Ring {
+    is_going: bool,
+    since: Instant,
+    /// How strong it was then.
+    from: f64,
+}
+
+impl Ring {
+    /// How strong it is `t` after that.
+    fn strength(self, t: Duration) -> f64 {
+        let left = crate::leaving::faded(t.as_secs_f64());
+        if self.is_going { self.from * left } else { 1.0 - (1.0 - self.from) * left }
+    }
+
+    fn now(self) -> f64 {
+        self.strength(self.since.elapsed())
+    }
 }
 
 /// A window's own hold on a picture that is shared, and the ids of its parts in this window.
@@ -397,10 +427,16 @@ impl SlicedPictures {
 }
 
 impl WinFrame {
-    /// Its app answers again: what it kept for the stuck look goes.
-    pub fn stuck_ended(&mut self) {
+    /// Its app answers again, or its picture goes: what it kept for the stuck look goes, its spinner
+    /// by a fade where motion is reduced.
+    pub fn stuck_ended(&mut self, is_reduced: bool) {
         self.dim = None;
         self.dim_px = None;
+        if !is_reduced {
+            self.ring = None;
+        } else if let Some(r) = self.ring.filter(|r| !r.is_going) {
+            self.ring = Some(Ring { is_going: true, since: Instant::now(), from: r.now() });
+        }
     }
 }
 
@@ -474,11 +510,7 @@ impl Comp {
             frame.clip = self.mode_clip(w);
             frame.backdrop = self.mode_backdrop_draw(w);
             frame.offset = self.mode_offset(w);
-            if stuck {
-                spinning |= self.stuck_prepare(w, data, screen, scale, s120, &mut frame);
-            } else if data.borrow().frame.dim.is_some() || data.borrow().frame.dim_px.is_some() {
-                data.borrow_mut().frame.stuck_ended();
-            }
+            spinning |= self.stuck_prepare(w, data, screen, scale, &mut frame, stuck);
             if frame.draws() {
                 self.frame_draws.insert(crate::state::win_id(w), frame);
             }
@@ -500,6 +532,24 @@ impl Comp {
         }
     }
 
+    /// A window's spinner in this frame: how strong it is, and whether the next frame's is another.
+    fn ring_prepare(&self, wf: &mut WinFrame, is_stuck: bool) -> Option<(f32, bool)> {
+        if is_stuck && wf.ring.is_none_or(|r| r.is_going) {
+            let from = if self.reduced_motion { wf.ring.map_or(0.0, Ring::now) } else { 1.0 };
+            wf.ring = Some(Ring { is_going: false, since: Instant::now(), from });
+        } else if !is_stuck && (wf.dim.is_some() || wf.dim_px.is_some() || wf.ring.is_some_and(|r| !r.is_going)) {
+            wf.stuck_ended(self.reduced_motion);
+        }
+        let ring = wf.ring?;
+        let held = if ring.is_going { self.leaving.held } else { self.entering.held };
+        let strength = ring.strength(held.unwrap_or_else(|| ring.since.elapsed()));
+        if ring.is_going && strength <= 0.0 {
+            wf.ring = None;
+            return None;
+        }
+        Some((strength as f32, held.is_none() && (ring.is_going || strength < 1.0)))
+    }
+
     /// A window whose app is not answering (D202; docs/window-frames.md):
     /// the dark layer over its content, cut as its surfaces are, and the
     /// spinner centered on it, clipped to it, none on a content under
@@ -508,8 +558,15 @@ impl Comp {
     /// frame whatever the number of windows; the still ring drawn in code
     /// when there is no sheet. Nothing here waits on the painter, and
     /// nothing looks at other windows (S5). True if this window's spinner
-    /// turns: a sheet, motion not reduced, and the spinner on `screen`.
-    fn stuck_prepare(&mut self, w: &Window, data: &RefCell<WinData>, screen: ScreenId, scale: f64, s120: u32, frame: &mut Frame) -> bool {
+    /// turns: a sheet, motion not reduced, and the spinner on `screen`; or
+    /// if it fades there. One that answers again (`is_stuck` false) has
+    /// what is left of its spinner alone (`ring_prepare`), any other
+    /// nothing.
+    fn stuck_prepare(&mut self, w: &Window, data: &RefCell<WinData>, screen: ScreenId, scale: f64, frame: &mut Frame, is_stuck: bool) -> bool {
+        let ring = self.ring_prepare(&mut data.borrow_mut().frame, is_stuck);
+        if !is_stuck && ring.is_none() {
+            return false;
+        }
         let Some(loc) = self.space.element_location(w) else { return false };
         let content = Rectangle::new(loc + frame.offset, crate::shape::geometry(w).size);
         let content = match frame.clip {
@@ -517,7 +574,7 @@ impl Comp {
             None => Some(content),
         };
         let Some(content) = content.filter(|c| !c.is_empty()) else { return false };
-        {
+        if is_stuck {
             let mut wd = data.borrow_mut();
             let wf = &mut wd.frame;
             if frame.round.is_some() {
@@ -537,6 +594,7 @@ impl Comp {
         // On a rounded window it is drawn only whole: centered on a content
         // of at least its size, its disc is inside the rounded body; cut by
         // a smaller one, it would reach into the cut corners (F8).
+        let Some((strength, is_fading)) = ring else { return false };
         let min = if frame.round.is_none() { SPINNER_MIN } else { SPINNER_SIDE };
         if content.size.w < min || content.size.h < min {
             return false;
@@ -547,16 +605,16 @@ impl Comp {
         );
         let Some(shown) = at.intersection(content) else { return false };
         let side = ((SPINNER_SIDE as f64 * scale).round() as u32).clamp(1, SPINNER_CELL_MAX);
-        let turning = !self.reduced_motion && self.space.output_geometry(&self.screens[screen].output).is_some_and(|area| area.overlaps(shown));
-        let Some((buf, sheet)) = self.spinner_cell(screen, false, side, s120) else { return false };
+        let is_here = self.space.output_geometry(&self.screens[screen].output).is_some_and(|area| area.overlaps(shown));
+        let Some((buf, sheet)) = self.spinner_cell(screen, false, side, (scale * 120.0).round() as u32) else { return false };
         // The part of the cell shown, in its pixels.
         let k = side as f64 / SPINNER_SIDE as f64;
         let src = Rectangle::<f64, Logical>::new(
             ((shown.loc.x - at.loc.x) as f64 * k, (shown.loc.y - at.loc.y) as f64 * k).into(),
             (shown.size.w as f64 * k, shown.size.h as f64 * k).into(),
         );
-        frame.spinner = Some((buf, src, shown));
-        turning && sheet
+        frame.spinner = Some(((buf, src, shown), strength));
+        is_here && (is_fading || (sheet && !self.reduced_motion))
     }
 
     /// The shared spinner cell for this frame, `side` pixels: copied from
@@ -954,12 +1012,28 @@ fn still_ring(dst: &mut [u8], n: i32, pointer: bool) {
 #[cfg(test)]
 mod tests {
     use super::{
-        COVERED, MADE_RIM, NineSlice, Picture, SHADOW_FADE, SHADOW_INSIDE, SHADOW_REACH_MAX, SlicedPicture, SlicedPictures, Source, clear_under, corner_run, from_window, made_look,
+        COVERED, MADE_RIM, NineSlice, Picture, Ring, SHADOW_FADE, SHADOW_INSIDE, SHADOW_REACH_MAX, SlicedPicture, SlicedPictures, Source, clear_under, corner_run, from_window, made_look,
         made_rim, made_shadow, nine_slices, place, rim_key, rim_width, shadow_key,
     };
     use crate::painter::{Appearance, RADIUS_MAX, SHADOW_SIDE_MAX};
     use smithay::{backend::renderer::element::Id, utils::Rectangle};
-    use std::rc::Rc;
+    use std::{
+        rc::Rc,
+        time::{Duration, Instant},
+    };
+
+    #[test]
+    fn a_spinner_that_turns_back_goes_on_from_how_it_is() {
+        let ms = Duration::from_millis;
+        let ring = |is_going, from| Ring { is_going, since: Instant::now(), from };
+        for (is_going, from, at) in [(false, 0.0, [0.0, 0.5, 1.0]), (true, 1.0, [1.0, 0.5, 0.0]), (false, 0.4, [0.4, 0.7, 1.0]), (true, 0.4, [0.4, 0.2, 0.0])] {
+            let seen = [0, 90, 180].map(|t| ring(is_going, from).strength(ms(t)));
+            assert!(seen.iter().zip(at).all(|(a, b)| (a - b).abs() < 1e-9), "{is_going} from {from}: {seen:?}");
+            assert_eq!(ring(is_going, from).strength(ms(5000)), at[2], "and stays");
+        }
+        // With motion it is there from the first.
+        assert_eq!(ring(false, 1.0).strength(ms(0)), 1.0);
+    }
 
     /// A of the second outside reading of T352: a part placed at the
     /// numbers' ends neither overflows nor panics.

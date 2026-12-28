@@ -53,3 +53,28 @@ test("the keys of another program's menu, in the notation; one that has no name 
     assert.equal(shortcutOfKeys(keys), undefined, JSON.stringify(keys));
   }
 });
+
+test("a shortcut of another program's menu can be shown, whatever its key is: one character before and after its case is changed, or none", () => {
+  for (const key of ["ß", "İ", "ﬁ", "ΐ", "ŉ"]) {
+    assert.equal(shortcutOfKeys(["Control", key]), undefined, key);
+    assert.equal(shortcutOfKeys([key]), undefined, key);
+  }
+  assert.equal(shortcutOfKeys(["Control", "é"]), "Ctrl+É");
+  let shown = 0;
+  for (let code = 0; code <= 0x10ffff; code += 1) {
+    const key = String.fromCodePoint(code);
+    // (Of the many that have no case, the first ones alone.)
+    if (code < 0x3100 || key.toUpperCase() !== key || key.toLowerCase() !== key) {
+      const text = shortcutOfKeys(["Super", key]);
+      if (text !== undefined) {
+        shown += 1;
+        assert.doesNotThrow(() => [formatShortcut(text, "mac"), formatShortcut(text, "other")], `U+${code.toString(16)}`);
+      }
+    }
+  }
+  assert.ok(shown > 10_000, String(shown));
+});
+
+test("our own shortcut with such a letter is written so that it can be read again", () => {
+  assert.equal(strokeText(parseStroke("Mod+ß")), "Mod+ß");
+});

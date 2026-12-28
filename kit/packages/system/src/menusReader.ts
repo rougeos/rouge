@@ -3,6 +3,9 @@
 // pause, 1 s and then twice as long each time, 30 s at most. For the desktop's one program.
 //
 // On an image without it, or with one that speaks otherwise, there are no menus: said once in the log.
+//
+// It takes its lines at once, as nothing in it waits for an app. If it does not, no line is kept for it here: the
+// caller says again what is so once it takes them again, and after some seconds it is ended and started again.
 import { helperCandidates, readHelper } from "./family.ts";
 
 export interface MenusReaderOptions {
@@ -10,19 +13,23 @@ export interface MenusReaderOptions {
   readonly onStart: () => void;
   /** A line of its own, read. */
   readonly onLine: (line: Record<string, unknown>) => void;
-  /** It has ended. */
+  /** It takes lines again, after one that it did not take. */
+  readonly onRoom: () => void;
+  /** It has ended: nothing more is heard of it. */
   readonly onEnd: () => void;
 }
 
 export interface MenusReader {
-  /** Gives it a line, if it runs. */
-  readonly say: (line: object) => void;
+  /** Gives it a line: false if it does not run, or has not taken those before. */
+  readonly say: (line: object) => boolean;
 }
 
 const FIRST_PAUSE_MS = 1000;
 const LAST_PAUSE_MS = 30_000;
 /** After one that ran so long the pause is the first one again. */
 const STEADY_MS = 60_000;
+/** One that takes no line for so long is ended. */
+const STUCK_MS = 5000;
 
 /** It is beside the helper, wherever that may be. */
 function programPath(): string | undefined {
@@ -34,9 +41,9 @@ function programPath(): string | undefined {
 const log = (text: string) => process.stderr.write(`rouge-menus: ${text}\n`);
 
 /** Starts it, for the life of this process. */
-export function startMenusReader({ onStart, onLine, onEnd }: MenusReaderOptions): MenusReader {
+export function startMenusReader({ onStart, onLine, onRoom, onEnd }: MenusReaderOptions): MenusReader {
   const path = programPath();
-  let say: MenusReader["say"] = () => {};
+  let say: MenusReader["say"] = () => false;
   let pauseMs = FIRST_PAUSE_MS;
 
   const start = (program: string) => {
@@ -44,12 +51,30 @@ export function startMenusReader({ onStart, onLine, onEnd }: MenusReaderOptions)
     const startedAt = performance.now();
     let isRefused = false;
     let hasEnded = false;
+    /** While it has not taken what it was given. */
+    let stuck: ReturnType<typeof setTimeout> | undefined;
     // (Two memory pools: family.ts.)
     const child = spawn(program, [], { env: { ...process.env, MALLOC_ARENA_MAX: "2" }, stdio: ["pipe", "pipe", "inherit"] });
     child.stdin.on("error", () => {});
-    child.stdout.setEncoding("utf8").on("data", readHelper("menus", {
+    child.stdin.on("drain", () => {
+      clearTimeout(stuck);
+      stuck = undefined;
+      onRoom();
+    });
+    const read = readHelper("menus", {
       onAccept: () => {
-        say = (line) => child.stdin.write(`${JSON.stringify(line)}\n`);
+        say = (line) => {
+          if (stuck !== undefined) {
+            return false;
+          }
+          if (!child.stdin.write(`${JSON.stringify(line)}\n`)) {
+            stuck = setTimeout(() => {
+              log("it takes no lines");
+              child.kill("SIGKILL");
+            }, STUCK_MS);
+          }
+          return true;
+        };
         onStart();
       },
       onRefuse: (first) => {
@@ -58,23 +83,30 @@ export function startMenusReader({ onStart, onLine, onEnd }: MenusReaderOptions)
         child.stdin.end();
       },
       onLine: (line) => {
-        let read: Record<string, unknown>;
+        let said: unknown;
         try {
-          read = JSON.parse(line);
-        } catch {
+          said = JSON.parse(line);
+        } catch {}
+        if (typeof said === "object" && said !== null) {
+          onLine(said as Record<string, unknown>);
+        } else {
           // (Nothing of it: it has an app's words.)
-          log(`a line of ${line.length} characters is not JSON`);
-          return;
+          log(`a line of ${line.length} characters is not one of its own`);
         }
-        onLine(read);
       },
-    }));
+    });
+    child.stdout.setEncoding("utf8").on("data", (chunk: string) => {
+      if (!hasEnded) {
+        read(chunk);
+      }
+    });
     const over = (why: string) => {
       if (hasEnded) {
         return;
       }
       hasEnded = true;
-      say = () => {};
+      clearTimeout(stuck);
+      say = () => false;
       onEnd();
       if (isRefused) {
         log(`it ${why}`);
@@ -89,7 +121,8 @@ export function startMenusReader({ onStart, onLine, onEnd }: MenusReaderOptions)
       isRefused ||= e.code === "ENOENT" || e.code === "EACCES";
       over(`could not be started (${e.message})`);
     });
-    child.on("exit", (code, signal) => over(signal ? `was ended by ${signal}` : `ended with ${code}`));
+    // (Not `exit`: what it said last can still come then.)
+    child.on("close", (code, signal) => over(signal ? `was ended by ${signal}` : `ended with ${code}`));
   };
 
   if (path === undefined) {

@@ -17,8 +17,9 @@ const here = path.dirname(fileURLToPath(import.meta.url));
 
 // The direction: a few numbers, so a change of roundness, edge or shadow is one edit here.
 // (Three directions were drafted on the 2026-12-17 page; the owner found three variants messy,
-// so one remains.) The arrow, the hands, the resizes and the pointers with a sign are drawn by hand,
-// in ../drawn/; this file draws the other kinds (text, crosshair, wait).
+// so one remains.) The arrow, the hands, the resizes, the pointers with a sign, the four-way move,
+// the cell's plus and the two magnifying glasses are drawn by hand, in ../drawn/; this file draws
+// the other kinds (text, vertical-text, crosshair, wait).
 export const DIRECTIONS = {
   generated: { name: "Ours (draft)", note: "rounded corners (1.6), 1 pt white edge, no shadow",
     r: 1.6, tipR: 0.7, edge: 1, shadow: false },
@@ -121,6 +122,9 @@ const DRAW = {
     const stemEdge = `<rect x="${11 - d.edge}" y="${top}" width="${1 + 2 * d.edge}" height="${bot - top}" fill="${EDGE}"/>`;
     return { content: stemEdge + ser + `<rect x="11" y="${top}" width="1" height="${bot - top}" fill="${INK}"/>`, hot: [11, 12] };
   },
+  // The I-beam turned a quarter turn, for text that runs downward. The turn is about (12, 12), so
+  // that the stem stays on a whole point; the hot spot turns with it.
+  "vertical-text": (d) => ({ content: `<g transform="rotate(90 12 12)">${DRAW.text(d).content}</g>`, hot: [11, 11] }),
   crosshair: (d) => {
     // Four 1-point bars on whole points around an open centre, 13 pt across.
     const a = 5, g = 9.5;

@@ -6,7 +6,7 @@ TARGET_DIR holds the programs of kit-system-fake-menus (cargo's release folder).
 control groups of the apps' processes are a file (KIT_FAKE_GROUPS). Prints one PASS or FAIL line a
 case, and exits non-zero on any FAIL.
 """
-import json, os, queue, signal, socket, subprocess, sys, tempfile, threading, time
+import json, os, queue, resource, signal, socket, subprocess, sys, tempfile, threading, time
 from concurrent.futures import ThreadPoolExecutor
 
 from gi.repository import Gio, GLib
@@ -280,7 +280,7 @@ def whose_menu(desk, a, b, boxed, twin, bare):
     report(titles(got) == TOP and "items" not in got["items"][0] and calls == ["GetLayout 0 1"], "a-windows-own", f"{got}, {calls}")
     b.calls()
     got = desk.front(13, is_process(a), b.name)
-    for ask in ({"open": 1}, {"all": True}, {"press": 5}):
+    for ask in ({"open": 1}, {"all": 1}, {"press": 5}):
         desk.ask(13, **ask)
     calls = b.calls()
     report(state_of(got) == "none" and calls == [], "another-programs", f"{got}, it was called {calls}")
@@ -350,7 +350,7 @@ def a_press(desk, a):
     desk.rest(0.1), a.calls()
     for window, binding, press in ((51, desk.binding[51], 5), (50, first, 5), (50, None, 5), (50, now, 6)):
         desk.say({"window": window, "binding": binding, "press": press})
-    for ask in ({"open": 1}, {"all": True}):
+    for ask in ({"open": 1}, {"all": 1}):
         desk.say({"window": 50, "binding": first, **ask})
     got, calls = desk.rest(), a.calls()
     refused = [{"window": w, "binding": b, "press": 5, "state": "refused"} for w, b in ((51, desk.binding[51]), (50, first), (50, None))]
@@ -452,7 +452,7 @@ def an_app_that_is_slow(desk, a):
     a.tell({"slow": 900})
     desk.rest(0.1)
     at = time.monotonic()
-    desk.ask(50, all=True)
+    desk.ask(50, all=1)
     time.sleep(0.1)
     desk.ask(50, open=1)
     one = desk.until(lambda l: l.get("menu") == 1)
@@ -468,13 +468,23 @@ def an_app_that_is_slow(desk, a):
 
 def the_whole_menu(desk, a):
     """For the launcher: a menu that is filled as it opens is there too."""
-    desk.ask(50, all=True), desk.ask(50, all=True)
+    desk.ask(50, all=2)
     got = desk.until(lambda l: "all" in l)
     calls, more = a.calls(), desk.rest()
     inner = next((i for i in got["items"][1].get("items", []) if i["title"] == "More"), {})
-    report(titles(got) == TOP and titles(inner) == ["Deep"] and more == []
+    report(got["all"] == 2 and titles(got) == TOP and titles(inner) == ["Deep"] and more == []
            and sorted(c for c in calls if c.startswith("About")) == ["AboutToShow 1", "AboutToShow 2", "AboutToShow 8"]
            and not any(c.startswith("Event") for c in calls), "the-whole-menu", f"{got}, {calls}, {more}")
+    # Asked again while it is read: read anew, and only that is told.
+    a.tell({"slow": 300})
+    desk.ask(50, all=3)
+    time.sleep(0.4)
+    a.tell({"menu": [item(1, "Now", [item(5, "Other")])]})
+    desk.ask(50, all=4)
+    got, more = desk.until(lambda l: "all" in l), [l for l in desk.rest(1.5) if "all" in l]
+    a.tell({"slow": 0, "menu": MENU, "isSaid": True})
+    desk.rest(0.5), a.calls()
+    report(got["all"] == 4 and titles(got) == ["Now"] and more == [], "the-last-that-is-asked-for", f"{got}, {more}")
 
 
 def too_much(desk, a, twin):
@@ -522,7 +532,7 @@ def too_much(desk, a, twin):
     got = desk.front(60, sandbox(78), twin.name)
     took = time.monotonic() - at
     report(state_of(got) == "silent" and 0.8 < took < 2.5, "a-silent-app", f"{got}, {took:.2f} s")
-    desk.ask(60, all=True)
+    desk.ask(60, all=1)
     at = time.monotonic()
     got = desk.front(61, is_process(a), a.name)
     took = time.monotonic() - at
@@ -816,11 +826,11 @@ def an_icons_menu():
     # What is in it: some of it filled as it opens, and some deeper than menus go.
     deep = [item(1, "A", [item(2, "B", [item(3, "C", [item(4, "D", [item(5, "E", [item(6, "F")])], isLazy=True)])])]), item(7, "Empty", [item(8, "Filled")], isLazy=True)]
     a.tell({"slow": 0, "menu": deep}), a.calls()
-    reader.say({"begins": True, "all": True})
+    reader.say({"begins": True, "all": 1})
     got, calls = value(), a.calls()
-    reader.say({"all": True})
+    reader.say({"all": 2})
     everything, filling = value(), a.calls()
-    report("all" not in got and calls == OPENED and everything.get("all") is True and titles(everything["items"][1]) == ["Filled"]
+    report("all" not in got and calls == OPENED and everything.get("all") == 2 and titles(everything["items"][1]) == ["Filled"]
            and "AboutToShow 7" in filling and not any(call.startswith("Event") for call in filling), "the-whole-of-one-that-is-open", f"{got}, {calls}, {everything}, {filling}")
     a.tell({"menu": deep, "isSaid": True}), value(0.6), a.calls()
     reader.say({"open": 0})
@@ -901,6 +911,10 @@ try:
     with open(f"/proc/{desk.proc.pid}/limits") as f:
         most = next(l.split()[3:5] for l in f if l.startswith("Max data size"))
     report(most == [str(64 << 20)] * 2, "a-limit-of-its-own-memory", most)
+    # (It may not raise one that it was given.)
+    lower = subprocess.run([os.path.join(target, "kit-system-fake-menus")], env=bus.env, stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=20,
+                           preexec_fn=lambda: resource.setrlimit(resource.RLIMIT_DATA, (48 << 20, 48 << 20)))
+    report(lower.returncode == 1 and lower.stdout == "" and "no limit of its own memory" in lower.stderr, "not-without-its-limit", lower)
     the_readers_name(desk, b)
     whose_menu(desk, a, b, boxed, twin, bare)
     a_press(desk, a)

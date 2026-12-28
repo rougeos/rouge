@@ -13,9 +13,9 @@
 //! - `{"front":{"window":12,"isOnly":true,"client":{…},"menus":{"service":"…","path":"…"}}}`: the window in
 //!   front, as the compositor's feed has it, or `null`.
 //! - `{"window":12,"binding":3,"open":5}` and `"close":5`: the person opened or closed that menu;
-//!   `"all":true`: the whole menu is wanted, for the launcher; `"press":5`: the person chose that item,
-//!   and the compositor has said that the app has the keyboard. Of a window that is not in front, or
-//!   another binding than its present one: nothing is done.
+//!   `"all":7`: the whole menu is wanted, for the launcher, by a number that the answer has: only the last
+//!   one asked for is answered; `"press":5`: the person chose that item, and the compositor has said that the app
+//!   has the keyboard. Of a window that is not in front, or another binding than its present one: nothing is done.
 //!
 //! Out:
 //! - `{"family":"menus","protocol":1}` first, as the desktop's helper says it.
@@ -23,7 +23,7 @@
 //! - `{"registered":{…}}`, as above: the menus of that connection now, for the shell to keep; none when
 //!   it has gone.
 //! - `{"window":12,"binding":3,"state":"ready","items":[…]}`: its top menus, again at each change; with
-//!   `"menu":5`, the items of that open menu; with `"all":true`, everything. The state is `none` for
+//!   `"menu":5`, the items of that open menu; with `"all":7`, everything. The state is `none` for
 //!   a window with no menu to show, and `silent` for an app that did not answer in time.
 //! - `{"window":12,"binding":3,"press":5,"state":"refused"}`: that press was not sent.
 //!
@@ -99,6 +99,7 @@ pub fn run(group_of: GroupOf) -> ExitCode {
     kit_system::give_large_pieces_back();
     if let Err(why) = setrlimit(Resource::Data, Rlimit { current: Some(MOST_MEMORY), maximum: Some(MOST_MEMORY) }) {
         eprintln!("rouge-menus: no limit of its own memory: {why}");
+        return ExitCode::FAILURE;
     }
     let runtime = tokio::runtime::Builder::new_current_thread()
         .enable_all()
@@ -322,8 +323,8 @@ impl Desk {
                 menu.ask(Ask::Open(id));
             } else if let Some(id) = id("close") {
                 menu.ask(Ask::Close(id));
-            } else if line["all"] == true {
-                menu.ask(Ask::All);
+            } else if let Some(n) = line["all"].as_u64() {
+                menu.ask(Ask::All(n));
             }
         }
     }

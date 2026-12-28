@@ -2,8 +2,8 @@
 // controller (kit/docs/app-structure.md; T741, kit/docs/proposals/app-commands-on-the-desktop.md).
 //
 // The app is asked once, as the panel opens, and says all of its menus. What changes in them while the
-// panel is there is not followed: it is there at the next opening. If another window comes to the front
-// meanwhile, its app is asked. An app that says nothing, or late, holds up nobody.
+// panel is there is not followed: it is there at the next opening. If its window is not in front any more, or
+// has other menus, there are no commands until then. An app that says nothing, or late, holds up nobody.
 //
 // The desktop's own are those that the list can run. Their keys are Command's whatever key the person chose
 // for the apps' shortcuts: they are the compositor's (desktop/compositor/src/launcher.rs, lock.rs).
@@ -43,7 +43,8 @@ export interface FrontCommands {
 }
 
 export interface AppCommandsController {
-  /** Undefined until the app has answered, and where it has no commands to say. */
+  /** Undefined until the app has answered, where it has no commands to say, and as soon as those that it said
+   *  can run no more. */
   readonly front: FrontCommands | undefined;
   /** The desktop's own, which work in every app. */
   readonly desktopCommands: readonly AppCommand[];
