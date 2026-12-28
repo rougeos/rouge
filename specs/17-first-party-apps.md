@@ -155,6 +155,8 @@ The first person sees one continuous flow ([D528](../decisions/D528-first-setup-
 3. Create the first administrator account. Show a recovery key once for a local account. Only the system handles passwords and recovery keys.
 4. At first sign-in, [finish with appearance](../decisions/D551-first-setup-appearance.md) (D551). Later users start here too. Use the computer’s language and keyboard unless the account already has a preference. Offer theme, wallpaper and accent. Show the selected wallpaper immediately, then use the lock screen’s transition into the desktop.
 
+Offer [location services](#vpn-and-location-in-settings) during setup ([D467](../decisions/D467-finding-where-the-computer-is.md), T497, T2056). Explain what the computer sends and who receives it before asking. A person can leave the service off and enter a place manually. The wording and position in the sequence remain open.
+
 Ask about mail and calendar when first used. Offer a choice of app when a file needs one. Backup belongs later. Matching the accent to the wallpaper by default and offering a reminder about backup after a few days are proposals.
 
 On restart, the system resumes unfinished computer setup from confirmed answers and the actual account state. If the administrator already exists, setup must not create another one. After sign-in Onboarding resumes at the [first applicable unanswered question](10-reactive-data.md#onboarding-without-a-step-counter) for that account, restoring unfinished choices and respecting explicit skips. Personal setup never replays the recovery key.
@@ -177,7 +179,11 @@ In Terminal, Control-C copies selected text. With no selection, send Control-C t
 
 When Terminal reconnects, check which sessions are still running before attaching. A dropped connection alone says nothing about the program. The proposed service reports which sessions ended because the network restarted, the person stopped the environment or the engine failed. Terminal and Settings can explain that outcome until sign-out (T507, T826).
 
-Under [D457](../decisions/D457-a-linked-app-opens-in-its-environment.md), the app’s own icon opens the environment linked first. Explain that a linked app can also read and type in that environment’s terminals. The proposed link dialog distinguishes two steps. A person retries the command that prompted the link. Reopening the app gives it the linked folders and container engine. On unlink, explain that the running app keeps folder access until it closes (T826).
+Under [D457](../decisions/D457-a-linked-app-opens-in-its-environment.md), the app’s own icon opens the environment linked first. Explain that a linked app can also read and type in that environment’s terminals.
+
+In the proposed link dialog (T826, T2357), tell the person to retry the command that prompted the link. Reopening the app gives it the linked folders and container engine. If the app was already running when the person turned on developer mode, it needs to reopen before retrying the command too.
+
+When removing a link in Settings, explain what stops immediately and what stays available. Under the proposal, commands and the engine connection stop immediately. The running app can still access the linked folders, including files already open in them, until it closes. Leave closing the app, reopening it and retrying commands to the person.
 
 ## Task Manager
 
@@ -206,6 +212,8 @@ Checking a box leaves the words returned by `readDocument` unchanged. Comparing 
 [Software](../decisions/D552-software-name.md) appears under the icon and in the window (T1667). The app ID is `com.rougeos.Store`, matching its [icon](../kit/design/app-icons/com.rougeos.Store.svg) and the name proposed in T1903. Keep the package identifier `@rouge-apps/app-store`. The T2004 trial uses a separate test ID.
 
 T889 follows the source and app ID from the catalog to the app page. The same ID can appear in two sources. The system service supplies the catalog location and the details of a specific build.
+
+**Linking a development environment ([D432](../decisions/D432-a-person-links-an-app-and-a-server-in-each-environment.md), T851).** With developer mode on, offer a link after installing an app in the Development category or one that requests host commands. In the proposed flow (T826, T2357), Software passes the app ID, successful install job and resulting installation to the service. The desktop offers the link once per job and the service checks the installation again when the person answers. If the offer fails or the person declines, the app stays installed.
 
 **Choosing a source ([D459](../decisions/D459-three-sources-of-apps-in-one-order.md), T1600).** New consumer machines will prefer `rouge`, then `flatport`, then `flathub` for a new install. Show the source on the app page and let the person choose another available copy before pressing Install.
 
@@ -325,6 +333,14 @@ Pair Bluetooth devices in Settings. Under [D465](../decisions/D465-who-saved-a-n
 Warn an administrator before removing another person’s item. Treat unknown ownership the same way. Explain that removal affects everyone on the computer without identifying who saved the network or paired the device. Other users need administrator approval. Until the desktop can ask for it (T878), explain that an administrator can do this.
 
 Use the actions offered for the current saved network or pairing (T2344, T2252). If it disappears while the question is open, refresh the list. Never apply the answer to a new entry with the same name.
+
+## VPN and location in Settings
+
+**VPN ([D466](../decisions/D466-choosing-and-losing-a-vpn.md), T498, T1114).** Let each person choose one VPN app at a time. Any app that declares this role can offer it. Explain at first launch that the app can see where traffic goes. Start with permission off.
+
+If the app crashes, the system tries restarting it. If that fails, the system goes online without the VPN and tells the person. Offer a switch to stay offline instead. A separate switch lets other devices on this VPN reach this person’s programs. Both switches start off.
+
+**Location ([D467](../decisions/D467-finding-where-the-computer-is.md), T498, T2056).** Let the person change the choice made during setup. When enabled, the system can request an approximate location through its own cloud service. When disabled, offer a manually entered place. Either source still requires the person’s permission for each app. The service providers and exact disclosure remain open.
 
 ## App permissions in Settings
 

@@ -5,7 +5,7 @@ status: in-progress
 owner: t1876-into
 area: os
 created: 2026-12-26
-updated: 2026-12-28T10:12Z
+updated: 2026-12-28T11:07Z
 parent: T1558
 ---
 
@@ -99,3 +99,12 @@ Lean: 1
   - Two findings:
   - The installer writes no start entry today. Beside Windows it must, also on a disk of its own, or the list may never be seen.
   - The part of the installer that writes start-up keys is not built. Without it, a computer with both systems works with Secure Boot off only.
+- 2026-12-28T10:20Z The page is accepted. Pieces 1 and 2 are being built now, as one first push:
+  - The image and the updater learn a separate partition for our boot images.
+  - The installer's command learns to install beside a start-up partition that belongs to another system.
+  - The warning under 100 GB comes with them, as a change of its own. The part that writes keys is a task of its own, T2361.
+- 2026-12-28T11:07Z Pieces 0, 1 and 2 are written; not pushed yet.
+  - The other system's start-up partition is mounted read-only on the installed computer: measured on a test image, not one bit of it changes then, while an ordinary mount marks and changes it.
+  - The warning under 100 GB is in the installer's service, its stand-in and the command.
+  - Test I19 (beside a stand-in for Windows) is written and gets a job of its own in the updates tests; it has not run yet.
+  - The unit tests and all 34 source checks pass. Trials on disk images are waiting for the shared build machine.
