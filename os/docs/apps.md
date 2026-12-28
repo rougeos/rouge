@@ -103,7 +103,7 @@ Our compositor offers every app, sandboxed or not, `xdg_session_manager_v1` vers
 
 Flatpak gives each start a socket of its own through the compositor's security context (`wp_security_context_manager_v1`), so the compositor knows which app is asking and offers it only its part of what it has (the desktop's [design](../../desktop/compositor/docs/proposals/security-context.md); the table is `desktop/compositor/src/globals.rs`). The portal's sub-sandboxes get the same. A compositor without the protocol would get the ordinary socket from Flatpak, and nothing would say so.
 
-The list is [`os/tests/offered-globals`](../tests/offered-globals): each Wayland global, who is offered it (every program, every program but a sandboxed app, or the shell's own pieces), who ruled that ([D240](../../decisions/D240-what-every-app-may-do-on-the-desktop.md) for most of an app's), and the highest version looked at. Some names say "not ruled" or "open": they are offered as the table has them, and nobody has decided it.
+The list is [`os/tests/offered-globals`](../tests/offered-globals): each Wayland global, who is offered it (every program, every program but a sandboxed app, or the shell's own pieces), who ruled that ([D240](../../decisions/D240-what-every-app-may-do-on-the-desktop.md) for most of an app's), and the highest version looked at. The one for text input is offered only once a person has added a typing method ([D469](../../decisions/D469-programs-may-take-text-from-a-typing-method.md)). Some names say "not ruled" or "open": they are offered as the table has them, and nobody has decided it.
 
 Two checks hold it:
 

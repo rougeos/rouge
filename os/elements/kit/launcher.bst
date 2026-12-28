@@ -32,7 +32,7 @@ sources:
 - kind: git_repo
   url: github:rougeos/rouge.git
   track: main
-  ref: 658bf08968d790595b87fbcd9d6167ff3e094c32
+  ref: eb12d5516ecb2a41657c312c6a28840643d367de
 - kind: local
   path: files/kit-launcher
   directory: os-launcher
@@ -116,9 +116,14 @@ config:
   # line the key switches unseen), its `questions = ` (T1734: kit.questionSurface question, what an app
   # may do, asked at its first start; without the line a question cannot be answered), its `restores = yes` (T1806: the compositor tells it which apps
   # of the last session to start again); `--reserves` its `reserves = yes`, the
-  # bar keeping its band from windows; and `awake = yes` (T868:
+  # bar and the dock keeping their bands from windows, and `zones = ` (T780:
+  # kit.reservingSurfaces menu-bar and dock, both of which the session's start
+  # waits for); `awake = yes` (T868:
   # kit.showsAwakeApps, what keeps the screen on, for the Control Center;
-  # without it no app can). The lines are checked.
+  # without it no app can); `apps = yes` (T662: kit.readsAppStates, how each app
+  # is, for the dock); `may_lock = yes` (kit.locksScreen, Lock Screen in the
+  # system menu); and `ends = yes` (T2200: kit.ordersSessionEnd, windows are
+  # asked to close before Restart, Shut Down and Sign Out). The lines are checked.
   - |
     cd kit/apps/shell
     node ../../packages/cli/node/cli.mjs build --entry src/main.tsx --out dist/app.mjs --css src/app.css
@@ -131,7 +136,8 @@ config:
     for want in "command = %{bindir}/kit-react start --app %{appsdir}/shell --bundle %{appsdir}/shell/dist/app.mjs" \
                 "reserves = yes" "feed = yes" "keys = system" "restores = yes" "launcher = com.rougeos.Shell.launcher" \
                 "area = com.rougeos.Shell.column" "menu = com.rougeos.Shell.menu-bar" "switcher = com.rougeos.Shell.switcher" \
-                "questions = com.rougeos.Shell.question" "awake = yes"; do
+                "questions = com.rougeos.Shell.question" "awake = yes" "apps = yes" "may_lock = yes" "ends = yes" \
+                "zones = com.rougeos.Shell.menu-bar com.rougeos.Shell.dock"; do
       found=no
       while IFS= read -r line; do [ "$line" = "$want" ] && found=yes; done < ../../../shell.shell
       [ "$found" = yes ] || { echo "shell.shell: no line '$want'"; exit 1; }
