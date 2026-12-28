@@ -231,8 +231,8 @@ writes, since a folder's colors follow the accent. `drawOwnSvg(svg, side)` makes
 rows name the same few pictures.
 
 - **Not for a file, and not for an app.** What came from outside is decoded in the confined process
-  ([packages/pictures](../packages/pictures)). A text over 32 KiB is refused (our largest is 7 KB), and so is a drawing that is
-  not square. It is no part of what `@rouge-kit/react` exports.
+  ([packages/pictures](../packages/pictures)). A text over 32 KiB is refused (our largest is 7 KB), and
+  so is a drawing that is not square. It is no part of what `@rouge-kit/react` exports.
 - **What it costs**, on a hosted arm64 runner, each the middle of eight drawings:
 
   | The tile, in points | At scale 1 | At scale 2 |
@@ -246,6 +246,15 @@ rows name the same few pictures.
   one picture for each icon, size, accent and scale, whoever shows it. A turn draws for 8 ms at most and
   finishes the picture it is at. The others come in the next turns, a frame each, and their places are
   empty until then. What no control shows any more is let go.
+- **Why in turns.** A folder with six kinds of file that opens in the grid at 96 points, with nothing
+  drawn yet, from the press to the frame with its first tiles (`tests/bench/drawn_icons.py`, the middle of
+  12 on one hosted runner; all at once, of 6):
+
+  | | Scale 1 | Scale 2 |
+  | --- | --- | --- |
+  | signs | 25 ms | 26 ms |
+  | drawings, in turns | 35 ms, every icon there at 51 | 40 ms, every icon there at 73 |
+  | drawings, all at once | 36 ms | 67 ms |
 
 ## Formats
 

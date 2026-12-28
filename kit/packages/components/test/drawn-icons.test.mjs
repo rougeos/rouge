@@ -160,6 +160,16 @@ test("a thumbnail stands over a drawn icon, which is still named under it", asyn
   assert.deepEqual(shown, [["icon", without("g0")], ["image", without("d0")], ["image", without("a0")], ["image", { f: "p0" }]]);
 });
 
+test("a row whose name is edited keeps its drawing, the pale one on the accent", async () => {
+  const [, ordinary] = icon(records(await show(table({ selected: ["r0"] })))[0]);
+  const pale = news().find((d) => d.name === "folder on the accent").id;
+  const edit = { row: "r0", column: "name", label: "Name", text: "Item 0", onCommit() {}, onCancel() {} };
+  const ops = await show(table({ selected: ["r0"], edit }));
+  // The row is elements of its own then, made beside the list's.
+  const made = ops.filter((o) => o[0] === "c" && o[2] === "image").map((o) => o[3].image.source.pixels);
+  assert.deepEqual(made, [ordinary, pale]);
+});
+
 /** The icon grid with its lines, once its width is told: `columns` places. */
 const grid = async (items, columns, props) => {
   const element = h(IconGrid, { key: "grid", label: "Files", items, itemKey: rowKey, title: (r) => r.name, icon: (r) => r.icon, iconSize: 96, ...props });
