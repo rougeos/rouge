@@ -53,4 +53,6 @@ config:
   - install -Dm644 50-rouge-boot-failed.conf "%{install-root}%{unitdir}/emergency.service.d/50-rouge-boot-failed.conf"
   - install -Dm644 50-rouge-boot-failed.conf "%{install-root}%{unitdir}/rescue.service.d/50-rouge-boot-failed.conf"
   - install -Dm644 -t "%{install-root}%{unitdir}" rouge-boot-clear.service
+  # A version on trial, or gone back to, where Windows starts by itself (T2351).
+  - install -Dm644 -t "%{install-root}%{unitdir}" rouge-boot-start.service rouge-boot-restart.service
   - install -Dm644 -t "%{install-root}%{unitdir}" rouge-start-failed@.service

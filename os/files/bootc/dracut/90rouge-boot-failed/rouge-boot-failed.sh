@@ -50,6 +50,7 @@ rouge_boot_failed() {
 
     version=
     counted=
+    tries=
     where=${ROUGE_TEST_ESP:-/run/rouge-boot-failed}
     # The partition the boot image came from, which holds the entries too. Every
     # one of ours says it; the loader's own may be another system's (T1619).
@@ -65,11 +66,12 @@ rouge_boot_failed() {
             if [ "$f" = "$entries/$base.conf" ]; then
                 # Written out here: /boot may have the partition mounted too,
                 # and then the umount below writes nothing.
-                mv "$f" "$entries/$base+2-1.conf" && sync -f "$where" && counted=yes
+                mv "$f" "$entries/$base+2-1.conf" && sync -f "$where" && counted=yes && tries=yes
             elif [ -e "$vars/LoaderBootCountPath-$loader" ]; then
                 # The loader counted this start itself. Where it could not
                 # rename the entry it starts it all the same, and says nothing.
                 counted=yes
+                case $f in *+0-*.conf) ;; "$entries/$base+"*-*.conf) tries=yes ;; esac
             else
                 # No try left, and started all the same: a person's choice.
                 case $f in *+0.conf | *+0-*.conf) counted=yes ;; esac
@@ -85,6 +87,29 @@ rouge_boot_failed() {
         [ -e "$var" ] && chattr -i "$var" 2>/dev/null
         printf "\\007\\000\\000\\000${4:-%s}" "$3" 2>/dev/null >"$var"
     }
+    # TEXT for the loader (UTF-16 of ASCII, ended by a NUL), as write takes it
+    # with %b: a NUL in all its digits, or one that comes after it is taken in.
+    wide() {
+        name=
+        rest=$1
+        while [ -n "$rest" ]; do
+            after=${rest#?}
+            name="$name${rest%"$after"}\\0000"
+            rest=$after
+        done
+        printf %s "$name\\0000\\0000"
+    }
+    # Where a person chose that Windows starts by itself (T2351), the next try
+    # comes to this version before it, by its full name, while it has one left.
+    if [ "$(text LoaderEntryDefault)" = auto-windows ] && [ "$(text LoaderEntryPreferred)" != auto-windows ]; then
+        case $base in *[!A-Za-z0-9._-]*) tries= ;; esac
+        if [ -n "$tries" ]; then
+            write LoaderEntryPreferred "$loader" "$(wide "$base.conf")" %b
+        elif [ -e "$vars/LoaderEntryPreferred-$loader" ]; then
+            chattr -i "$vars/LoaderEntryPreferred-$loader" 2>/dev/null
+            rm -f "$vars/LoaderEntryPreferred-$loader"
+        fi
+    fi
     case $version in *[!A-Za-z0-9._-]*) version= ;; esac
     unit=${ROUGE_FAILED_UNIT:-}
     case $unit in *[!A-Za-z0-9@._\\-]*) unit= ;; esac
@@ -104,15 +129,7 @@ rouge_boot_failed() {
         # The screen, asked for once. Were it asked for again above that, a
         # screen that cannot run would mean restarts without end.
         if [ "$n" -eq 3 ]; then
-            # "rouge-cannot-start.efi" in UTF-16.
-            name=
-            rest=rouge-cannot-start.efi
-            while [ -n "$rest" ]; do
-                after=${rest#?}
-                name="$name${rest%"$after"}\\000"
-                rest=$after
-            done
-            write LoaderEntryOneShot "$loader" "$name\\000\\000" %b && return 0
+            write LoaderEntryOneShot "$loader" "$(wide rouge-cannot-start.efi)" %b && return 0
         fi
     fi
     off

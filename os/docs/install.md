@@ -353,7 +353,20 @@ A version that was good and then stops in emergency or rescue mode is counted th
 
 While the version that runs is on trial, nothing is installed: `rouge-update` typed by hand (and `--again`) says it is waiting until the start has been checked, which takes seconds, and goes on; after 60 s it gives up and says so. `--again` that only cancels a queued going back installs nothing: it neither waits nor is refused. `rouge-update --auto` leaves it for the next time. `rouge-update back` works at once. A version installed with the updater's own command (`bootc`) is not on trial. Nor is any version on a computer whose firmware does not let the system read the boot loader's counting: `rouge-update` says so in one line when it installs.
 
-`rouge-update` removes a default boot entry when it installs a version: one chosen by name would override the trial. That is `LoaderEntryDefault`, and `LoaderEntryPreferred`, which the key `d` of the boot loader's list writes. Another system marked with `d` stays (`auto-windows`).
+`rouge-update` removes a default boot entry when it installs a version: one chosen by name would override the trial. That is `LoaderEntryDefault`, and `LoaderEntryPreferred`, which the key `d` of the boot loader's list writes.
+
+**Where Windows starts by itself** (task T2351) a person has chosen it: `LoaderEntryDefault` is `auto-windows`. That choice stays. Chosen with the key `d`, it is moved there. A version that waits for a restart still gets its tries:
+
+| What happens | What starts |
+| --- | --- |
+| A restart for an update | the new version, up to three times: `LoaderEntryPreferred` names it, and the loader passes over a version without tries |
+| That version is good | Windows from then on: the name goes first, then the counter |
+| It fails three times | Windows. The version before sets it aside once somebody chooses it in the list |
+| A restart after `rouge-update back` | the version gone back to, once (`LoaderEntryOneShot`) |
+| The computer is switched off instead | Windows. The update gets its tries when somebody chooses our system |
+| Any other restart | Windows |
+
+`rouge-boot-restart.service` writes this at the end of a system that restarts, after `bootc` has put the new entry in its place. `rouge-boot-start.service` (early in a start) and the program that counts a failed start write it again for the next try, where this one is written down on the partition. Without a choice of Windows neither runs, and nothing is written.
 
 ### After going back (task T265, D185)
 

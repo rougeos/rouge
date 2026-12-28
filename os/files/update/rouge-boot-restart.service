@@ -1,0 +1,24 @@
+# The last step of a system that ends, where the loader has been told what to
+# start by itself (task T2351): at a restart for an update, or to go back, that
+# version comes before Windows. Its stop is the work: ordered before bootc's
+# finalize, it stops after it, when a new version's entry is in its place.
+[Unit]
+Description=Restart into the version that waits, also before Windows (rouge-update boot restart)
+ConditionPathExists=|/sys/firmware/efi/efivars/LoaderEntryPreferred-4a67b082-0a4c-41cf-b6c7-440b29bb8c4f
+ConditionPathExists=|/sys/firmware/efi/efivars/LoaderEntryDefault-4a67b082-0a4c-41cf-b6c7-440b29bb8c4f
+DefaultDependencies=no
+After=local-fs.target
+WantsMountsFor=/boot
+Before=bootc-finalize-staged.service final.target
+Conflicts=final.target
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStop=/usr/bin/rouge-update boot restart
+TimeoutStopSec=1min
+SystemCallFilter=~@aio
+SystemCallErrorNumber=EPERM
+
+[Install]
+WantedBy=multi-user.target

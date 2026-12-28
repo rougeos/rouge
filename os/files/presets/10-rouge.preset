@@ -120,6 +120,10 @@ enable rouge-boot-deadline.timer
 enable rouge-boot-fallback.service
 # Removes what a failed start wrote down, after the next good one (T1540).
 enable rouge-boot-clear.service
+# A version on trial, or gone back to, comes before a Windows that starts by
+# itself (T2351); skipped where the loader was told nothing.
+enable rouge-boot-start.service
+enable rouge-boot-restart.service
 # Withdraws an older signing key (T1937); it runs only on an image that carries
 # a notice.
 enable rouge-update-keys.service

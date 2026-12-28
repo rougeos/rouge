@@ -3419,23 +3419,28 @@ def t_install_beside():
         os.unlink(path)
 
 
-def start_entry(m, name, disk, number, path):
-    """The firmware's list of what it starts, of a machine that is off: one
-    entry, the program at path on partition NUMBER of the raw disk image, as an
-    installer writes it (by the partition's id)."""
+def start_entry(m, name, disk, number, path, then=()):
+    """The firmware's list of what it starts, of a machine that is off: the
+    program at path on partition NUMBER of the raw disk image, as an installer
+    writes it (by the partition's id), and after it those of `then`, each a
+    (name, path) on the same partition."""
     with open(disk, "rb") as f:
         f.seek(1024 + 128 * (number - 1))
         row = f.read(128)
     first, last = (int.from_bytes(row[a:a + 8], "little") for a in (32, 40))
-    where = (b"\x04\x01" + struct.pack("<HIQQ", 42, number, first, last - first + 1) + row[16:32] + b"\x02\x02")
-    words = (path.replace("/", "\\") + "\0").encode("utf-16-le")
-    where += b"\x04\x04" + struct.pack("<H", 4 + len(words)) + words + b"\x7f\xff\x04\x00"
-    entry = struct.pack("<IH", 1, len(where)) + (name + "\0").encode("utf-16-le") + where
+
+    def option(name, path):
+        where = (b"\x04\x01" + struct.pack("<HIQQ", 42, number, first, last - first + 1) + row[16:32] + b"\x02\x02")
+        words = (path.replace("/", "\\") + "\0").encode("utf-16-le")
+        where += b"\x04\x04" + struct.pack("<H", 4 + len(words)) + words + b"\x7f\xff\x04\x00"
+        return struct.pack("<IH", 1, len(where)) + (name + "\0").encode("utf-16-le") + where
+    entries = {0x77 + i: option(*x) for i, x in enumerate([(name, path), *then])}
     spec = os.path.join(A.work, "entry.json")
     with open(spec, "w") as f:
         json.dump({"version": 2, "variables": [
             {"name": n, "guid": "8be4df61-93ca-11d2-aa0d-00e098032b8c", "attr": 7, "data": d.hex()}
-            for n, d in (("Boot0077", entry), ("BootOrder", b"\x77\0"))]}, f)
+            for n, d in (*((f"Boot{n:04X}", x) for n, x in entries.items()),
+                         ("BootOrder", b"".join(struct.pack("<H", n) for n in entries)))]}, f)
     sh("virt-fw-vars", "--inplace", m.vars, "--set-json", spec)
 
 
@@ -3451,6 +3456,7 @@ def t_install_windows():
     V = Verdicts({"I19": ["set up", "the question", "the other system starts after a cut", "cut before the name", "somebody else's file",
                           "installs after the cut", "starts", "an ordinary start", "the other system starts", "an older loader",
                           "another build of the loader", "update", "a version that does not start", "back", "a withdrawn key",
+                          "Windows by default: going back", "Windows by default: an update", "Windows by default: a restart",
                           "the rest as it was"]})
     note = lambda key, good, line: V.note("I19", key, good, line)  # noqa: E731
     ids = {n: f"{n * 8}-aaaa-4bbb-8ccc-0123456789ab" for n in "145"}
@@ -3642,7 +3648,7 @@ def t_install_windows():
     try:
         # From right after the installation on.
         bits = esp_bits()
-        start_entry(mm, "Rouge", disk, 1, "/EFI/ROUGE/BOOTX64.EFI")
+        start_entry(mm, "Rouge", disk, 1, "/EFI/ROUGE/BOOTX64.EFI", [("Windows Boot Manager", "/EFI/Microsoft/Boot/bootmgfw.efi")])
         v = mm.start()
         v.login(300)
         ver, fol = booted_digest(v), followed(v)
@@ -3794,6 +3800,8 @@ def t_install_windows():
         v.poweroff()
         bits = esp_bits()
         mm.stop()
+        # From here on Windows' stand-in writes its words on the console.
+        mm.extra_args = clean + ["-vga", "none"]
         v = mm.start()
         v.login(300)
         v.run(INSECURE)
@@ -3802,12 +3810,41 @@ def t_install_windows():
              and kept and extra == [FOLDER, THERE] and starts,
              f"entries {names}; the notice: {said_.strip()}; our loader there is signed by {who}, the update by {want}, the version before by "
              f"{signer_of('a')}; {files}\n{told}\nand the next start: {starts}")
+
+        # A person chose that Windows starts by itself (T2351): what waits for a
+        # restart comes before it, and a restart with nothing waiting goes there.
+        MARKS = ("for n in OneShot Preferred Default; do f=/sys/firmware/efi/efivars/LoaderEntry$n-4a67b082-0a4c-41cf-b6c7-440b29bb8c4f; "
+                 "[ -e $f ] && echo \"$n=$(tail -c +5 $f | tr -d '\\0')\"; done; echo MARKS")
+
+        def marks(v):
+            """What the loader is told to start, {OneShot, Preferred, Default}."""
+            return dict(re.findall(r"^(OneShot|Preferred|Default)=(\S+)", v.run(MARKS)[1], re.M))
+        three, chosen = image_digest(v), {"Default": "auto-windows"}
+        _, out = v.run("bootctl set-default auto-windows && systemctl start rouge-boot-restart.service && rouge-update back 2>&1; echo RC=$?", timeout=900)
+        came = reboot_until_login(v)[0]
+        was, now_ = image_digest(v), marks(v)
+        note("Windows by default: going back", "RC=0" in out and came and was not in (None, three) and now_ == chosen,
+             f"runs {was}, the update before {three}; the loader is told {now_}\n{out.strip()[-500:]}")
+        rc, out = v.run("rouge-update --again 2>&1", timeout=900)
+        came = reboot_until_login(v)[0]
+        ok, names = uncounted(v)
+        ran, now_ = image_digest(v), marks(v)
+        _, units = v.run("systemctl show -P Result rouge-boot-start.service rouge-boot-restart.service")
+        note("Windows by default: an update", rc == 0 and came and ok and ran == three and now_ == chosen and units.split() == ["success"] * 2,
+             f"--again: status {rc}, then runs {ran}; entries {names}; the loader is told {now_}; the two units: {units.split()}\n{out.strip()[-500:]}")
         kept, extra, files = theirs(v)
-        v.poweroff()
+        mark = v.mark()
+        v.send("\nsystemctl reboot\n")
+        p, _ = v.wait([OTHER_SAYS, vmtest.LOGIN], 300, since=mark)
+        text = re.sub(r"\x1b\[[0-9;=]*[A-Za-z]", " ", v.text()[mark:])
+        shown, begun = "Boot in 5s" in text, re.findall(r"BdsDxe: starting (Boot[0-9A-F]{4})", text)
+        note("Windows by default: a restart", p == OTHER_SAYS and shown and begun[:2] == ["Boot0077", "Boot0078"],
+             f"the firmware starts {begun}, ours first and then the other system by its own entry; our list was shown before: {shown}; it says: {p}")
+        mm.stop()
         again = esp_bits() == bits
         note("the rest as it was", kept and extra == [FOLDER, THERE] and changed and again,
              f"after all of it: {files}; its start-up partition, every bit from that other build of the loader to going back: {changed}, "
-             f"and in a start after the withdrawn key: {again}")
+             f"and from the withdrawn key to Windows by default: {again}")
     except Exception as e:  # noqa: BLE001
         note("harness", False, f"harness error: {e!r}")
     finally:
@@ -3823,7 +3860,9 @@ def t_install_windows():
            "A loader of an older version there is replaced, and so is one whose signing key an update withdraws; one of the same version "
            "in other bytes stays, and starts. "
            "From the installation on a start, a power cut in it and a shut-down change no bit there, with that other build too, nor do an "
-           "update, a version that fails three times in the initramfs and is left by itself, that version again, and going back",
+           "update, a version that fails three times in the initramfs and is left by itself, that version again, and going back. "
+           "With the other system chosen to start by itself, going back and an update still come to ours at their restart, and a restart "
+           "with nothing waiting shows our list and then has the firmware start the other system",
            "pass" if V.passed("I19") else "fail", "\n".join(V.ev["I19"]))
     os.unlink(disk)
 
