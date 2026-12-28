@@ -309,7 +309,7 @@ enum Request {
     /// (small_method.rs) where none is named, and what that does with the next questions; `without_sequences`: from now on as on a
     /// system that has none of dead keys. Answers whether it types already, how many were started and
     /// asked, what waits, and what it still owes.
-    TestTyping { added: Option<bool>, #[serde(default)] without_sequences: bool, on: Option<bool>, method: Option<crate::typing::Method>, how: Option<crate::small_method::How> },
+    TestTyping { added: Option<bool>, list: Option<Vec<crate::typing::Method>>, #[serde(default)] without_sequences: bool, on: Option<bool>, method: Option<crate::typing::Method>, how: Option<crate::small_method::How> },
     /// For the check: `event` sleep, away or front.
     TestLock { event: String },
     /// Test input, refused unless the check turned it on (headless only).
@@ -1301,8 +1301,11 @@ fn handle_request(state: &mut Comp, req: Request) -> (Value, Option<Vec<u8>>) {
             });
             json!({"ok": true, "put": is_put, "field": field, "inputs": state.text.count()})
         }
-        Request::TestTyping { added, without_sequences, on, method, how } => {
+        Request::TestTyping { added, list, without_sequences, on, method, how } => {
             state.typing.is_added = added.unwrap_or(state.typing.is_added);
+            if let Some(list) = list {
+                state.typing_lists(list);
+            }
             if without_sequences {
                 state.typing.accents = Default::default();
             }
@@ -1314,7 +1317,7 @@ fn handle_request(state: &mut Comp, req: Request) -> (Value, Option<Vec<u8>>) {
             }
             let t = &state.typing;
             let is_ready = !t.is_starting();
-            json!({"ok": true, "on": t.is_on(), "is_ready": is_ready, "starts": t.starts, "asked": t.asked, "waiting": t.waiting(), "is_busy": t.is_busy(), "is_late": t.is_late(), "is_app_reading": t.is_app_reading(), "runs": t.asked_of.is_some()})
+            json!({"ok": true, "on": t.is_on(), "method": t.on(), "is_ready": is_ready, "starts": t.starts, "asked": t.asked, "waiting": t.waiting(), "is_busy": t.is_busy(), "is_late": t.is_late(), "is_app_reading": t.is_app_reading(), "runs": t.asked_of.is_some()})
         }
         Request::TestLock { event } => {
             let event = match event.as_str() {

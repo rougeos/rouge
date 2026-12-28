@@ -253,6 +253,26 @@ def step(hc, renderer, target, work):
         control_space()
         field()
 
+        # Two of them. (The checks' own is in no person's list.)
+        ask("test_typing", list=["korean", "small"])
+        if method()["on"]:
+            control_space()
+        ask("test_typing", list=["korean"])
+        ask("test_typing", list=["korean", "small"])
+        went = []
+        for times in (1, 1, 2, 1, 1, 3):
+            control_space(times)
+            went.append(method()["method"])
+        field()
+        r = types(A, SPACE)
+        say(went == ["korean", None, "small", None, "small", "small"] and r == ["[A]", "A "], f"with two methods a press goes back to the one before, and with Control held on through the list: {went}, then {r}")
+        file_says(methods=korean, shortcutKey="command")
+        hc.wait_for(lambda: ask("info")["shortcut_key"] == "command", 5)
+        if not method()["on"]:
+            control_space()
+        hc.wait_for(is_ready, 5, 0.01)
+        field()
+
         # No list any more.
         types(A)
         file_says(methods=[])
