@@ -241,3 +241,4 @@ By the coordinator of the framework, 2026-12-28:
    and Electron before steps 6 and 7 go on, since an app has already taken the menu out of those windows.
 5. The owner's: may installed apps show their menus in the bar and the launcher (D184)? If not, their sandbox must not
    see the registrar's name either, or Qt and Electron would take the menu out of their window with nowhere to show it.
+   If so, each sandbox needs that name: our apps to see who owns it, Qt 5 and Electron to talk to it (T2367).
