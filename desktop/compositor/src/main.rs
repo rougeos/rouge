@@ -15,6 +15,7 @@ mod away;
 mod backend;
 mod behind;
 mod check;
+mod closing;
 mod clients;
 #[cfg(feature = "test-hooks")]
 mod control;
@@ -688,6 +689,7 @@ fn run(args: Args, start: Instant, notify: Option<String>, credentials: Option<P
                 state.menu_takes_pointer_back();
                 state.pointer_follow();
                 state.restore_turn();
+                state.closing_follow();
                 state.sessions_follow();
                 state.behind_look();
                 let _ = state.dh.flush_clients();

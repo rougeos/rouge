@@ -1,0 +1,111 @@
+"""The closing of what cannot say it is unsaved, before an end (T933, closing.rs)."""
+import json
+import os
+import socket
+import time
+
+SECONDS = (8, 8)  # pixman and gles on a hosted runner
+
+BAR = "org.rouge.Shell.menu-bar"
+
+
+def step(hc, renderer, target, work):
+    rt = os.path.join(work, f"{renderer}-closing")
+    folder = os.path.join(rt, "shell.d")
+    os.makedirs(folder, 0o700)
+    probe = os.path.abspath(os.path.join(target, "examples", "probe-client"))
+    path = os.path.join(rt, "desk.sock")
+    listener = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+    listener.bind(path)
+    listener.listen(4)
+    with open(os.path.join(folder, "desk.shell"), "w") as f:
+        f.write(f"command = {probe} --connect {path}\nfeed = yes\nends = yes\n")
+    comp, ctl, cenv, log = hc.start(renderer, target, rt, f"wayland-closing-{renderer}", {
+        "ROUGE_COMPOSITOR_TEST_INPUT": "1", "ROUGE_COMPOSITOR_TEST_PING_MS": "500"}, ("--shell-folders", folder))
+    probes, desk = [], None
+    say = lambda ok, what: hc.check(ok, f"{renderer}: {what} (T933)")
+
+    def press():
+        for state in ("press", "release"):
+            hc.told_to(ctl, {"cmd": "test_button", "x": 10, "y": 10, "state": state})
+        time.sleep(0.2)
+
+    def order(word):
+        desk("feed-write " + (json.dumps({"end": word}) + "\n").encode().hex())
+        time.sleep(0.5)
+
+    def ending():
+        """What the piece was last told is left, or None."""
+        lines = json.loads(desk("feed"))["lines"]
+        return (json.loads(lines[-1]).get("ending") or {}).get("left")
+
+    def closes(p):
+        return int(p("pings").split()[3])
+
+    def ends():
+        return hc.ask(ctl, {"cmd": "test_places"})["restore"]["ends"]
+
+    def window():
+        p = hc.Probe(target, cenv)
+        probes.append(p)
+        p("toplevel 300 200 3355aa")
+        return p
+
+    try:
+        desk = hc.ShellProbe(listener)
+        desk(f"layer {BAR} top 0 28 222222 anchor=tlr exclusive=28 keyboard=none")
+        # One with a window, one with a dialog over its window, one that will not answer, and
+        # one that named its window to the compositor and so is not asked.
+        plain, asking, deaf, named = window(), window(), window(), hc.Probe(target, cenv)
+        probes.append(named)
+        r = asking("d open dlg 120 80 cc2222 over=main")
+        named("s get s1 - 0")
+        r2 = named("s open w 200 150 228844 name=a in=s1")
+        time.sleep(0.5)
+        say(ending() is None, f"no end ordered, nothing about one on the feed: {ending()}; {r} {r2}")
+
+        order("begins")
+        say(ending() is None and closes(plain) == 0 and not ends(), f"an order with no press on the piece does nothing: {ending()}, {closes(plain)} closes")
+
+        deaf("nopong on")
+        press()
+        order("begins")
+        time.sleep(1.5)
+        left = ending()
+        say(closes(plain) == 1 and ends(), f"with a press, a window is asked to close and the end is under way: {closes(plain)} closes")
+        say(closes(asking) == 0, f"a dialog and the window it holds are not asked: {closes(asking)} closes")
+        say(closes(named) == 0, f"an app that named its window is not asked: {closes(named)} closes")
+        say(left is not None and len(left) == 3 and sorted(a["answers"] for a in left) == [False, True, True],
+            f"the piece is told the three left, one not answering: {left}")
+
+        press()
+        order("begins")
+        say(closes(plain) == 1, f"a second order while one stands asks nobody again: {closes(plain)} closes")
+
+        # A window that opens meanwhile is not asked, and counts for its app.
+        plain("d open more 100 80 aaaa22")
+        time.sleep(0.3)
+        plain("drop-main")
+        time.sleep(0.5)
+        say(closes(plain) == 1 and len(ending()) == 3, f"a window opened meanwhile is not asked, and its app is still left: {closes(plain)} closes, {ending()}")
+        plain.close()
+        time.sleep(0.5)
+        say(len(ending()) == 2, f"an app that has gone is left out: {ending()}")
+
+        asking("d close dlg")
+        time.sleep(0.5)
+        say(closes(asking) == 1, f"the dialog gone, its window is asked: {closes(asking)} closes")
+
+        order("back")
+        say(ending() is None and not ends(), f"taken back: nothing on the feed, and the session goes on: {ending()}")
+
+        press()
+        order("begins")
+        say(ends(), "a new press gives a new order")
+        desk("feed-close")
+        say(bool(hc.wait_for(lambda: not ends(), 5)), "the piece's feed gone, the order is taken back: the record runs on")
+    finally:
+        for p in probes + ([desk] if desk else []):
+            p.close()
+        listener.close()
+        hc.stop(comp, log)
