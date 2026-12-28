@@ -2,12 +2,10 @@
 id: T1663
 title: Web: standalone product sub-site architecture (Cosmos and Apple ecosystem support)
 status: in-progress
-owner: web subsites agent
+owner: branding-coordinator
 area: branding
 created: 2026-12-26
-updated: 2026-12-27T15:32Z
-waiting: the owner
-preview: web branding/t1663-cosmos-v4: /cosmos
+updated: 2026-12-28T11:21Z
 ---
 
 ## Goal
@@ -66,6 +64,12 @@ Each sub-site shares the Rouge visual family (surfaces, hairlines, Inter/Fira Co
   - Obsidian Agents chapter (Skerry Ferries timetable vs. booking email) showing live permission controls (Ask again / Stop), per-tab status pill, and symmetrical row highlighting.
   - Clean 1:1 Rouge family preview using our alpha-transparent continuous-corner Files capture, followed by a hairline specs grid.
   - Open Preview on this task to test light, dark, desktop, and mobile, and leave any notes here.
+- 2026-12-28T10:00Z owner: This is a regression compared to the previous option.
+  - Let's go back to the drawing board, and give me multiple options side by side on a canvas so that I can point you in the right direction. Try different popular styles.
+  - Also, give this preview app a way to go back/forward.
+- 2026-12-28T10:01Z agent, state: Heard — two things right away:
+  - 1. Adding Back and Forward navigation buttons (plus standard keyboard shortcuts) to the web preview app and landing that on main first.
+  - 2. Going back to the drawing board on /cosmos with a side-by-side multi-style direction canvas (5 genuinely distinct popular web styles you can compare at a glance and open full-screen) so you can point us straight at the visual direction you want.
 
 ## Done when
 
@@ -122,3 +126,10 @@ Each sub-site shares the Rouge visual family (surfaces, hairlines, Inter/Fira Co
 - 2026-12-27T15:32Z Completed full studio rebuild of /cosmos on branding/t1663-cosmos-v4 (commits 14e273e4f, a5b570c36, 2c6a3fc49, 67755726e).
   - Passed multi-round independent visual critiques across desktop (1440px light/dark) and mobile (390px 2x) captures with zero console errors, zero 404s, and zero horizontal overflow.
   - GitHub Actions web.yml green on run 52130663904 (26s).
+- 2026-12-28T11:17Z started: Taking over the browser page. T2350 already added Back and Forward to the preview app.
+- 2026-12-28T11:17Z Owner, 2026-12-28
+  - "Let's go back to the drawing board, and give me multiple options side by side on a canvas so that I can point you in the right direction. Try different popular styles."
+- 2026-12-28T11:18Z preview cleared
+- 2026-12-28T11:18Z The unpublished comparison on this branch shows two full pages and part of a third at desktop width. All five open with the same pitch.
+  - I’m fitting all five openings into the comparison and giving each its own browser story. The interactive windows still use sample pages pending T2058.
+- 2026-12-28T11:21Z Found a local five-way comparison that had never reached the thread. Reviewing it against the brief for distinct choices side by side.

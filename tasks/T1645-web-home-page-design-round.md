@@ -2,12 +2,10 @@
 id: T1645
 title: Web: home page design round
 status: in-progress
-owner: web home agent
+owner: branding-coordinator
 area: branding
 created: 2026-12-26
-updated: 2026-12-27T16:28Z
-waiting: the owner
-preview: web branding/t1645-home-v2: /
+updated: 2026-12-28T11:23Z
 ---
 
 ## Goal
@@ -36,6 +34,9 @@ Cover the product vision from specs/00-vision.md, core pillars, honest pre-relea
   - Chapter 3 (Your files, your rules.) and Chapter 4 (Built to stay out of the way.): Clean native remove-app dialog (Keep Its Data as default), USB Rewind setup, rollback safety card, and a zero-icon 1px hairline 3x2 craft matrix, closing into Guide, Engineering Decisions, Start-up Help, and GitHub.
   - Note on placeholder photography: the three editorial stills (detective doorway, station-platform video call, and Grandpa at the lake) are AI-generated placeholders for this design round (no real people) so you can judge pacing and framing; we will swap them for licensed or commissioned photography before public launch.
   - Open Preview on this task to inspect desktop, mobile, light, and dark, and leave any notes here.
+- 2026-12-28T11:13Z owner: I won't lie, just like with the Cosmos page, this is a total catastrophe. I don't know where the problem is, but we need to fully go back to the drawing board.
+  - The copy is terrible, the angle chosen to showcase the product is terrible, the web design is terrible. There's nothing worth keeping here, this needs a total rethink.
+- 2026-12-28T11:17Z agent, state: I’m starting over on the homepage. I’ll put different ways to introduce the OS side by side before building out a whole site.
 
 ## Done when
 
@@ -65,3 +66,11 @@ Cover the product vision from specs/00-vision.md, core pillars, honest pre-relea
   - Cleared multi-round independent visual critiques across desktop (1440px light/dark), tablet (1024px), and mobile (390px 2x) captures (9.2/10 Ship) with zero console errors, zero 404s, and zero horizontal overflow.
   - GitHub Actions web.yml green on run 52137569149 (24s).
   - Note: The three editorial stills (film-cellar.webp, sister-call.webp, grandpa-laughing.webp) are AI-generated placeholder art for this design round (no real people) and should be replaced with licensed or commissioned photography before public launch.
+- 2026-12-28T11:17Z started: Taking over the website. The next round starts from main with fresh copy, composition and product stories.
+- 2026-12-28T11:17Z Owner, 2026-12-28, on the last preview
+  - "The copy is terrible, the angle chosen to showcase the product is terrible, the web design is terrible. There's nothing worth keeping here, this needs a total rethink."
+- 2026-12-28T11:18Z preview cleared
+- 2026-12-28T11:21Z Compared the 2023 Sonoma preview text with the current macOS, iOS and iPadOS pages, plus desktop software layouts on Mobbin.
+  - Three openings will share one short feature tour. One leads with the desktop, one gives an agent its own screen, and one lets the visitor recover an earlier file.
+- 2026-12-28T11:23Z Opened the archived WWDC pages in an offscreen browser. The Sonoma page leads with the desktop across three screens, before the headline.
+  - The Widgets section uses a wide view followed by two close-ups. I’ll use that change of scale for the app tour.
