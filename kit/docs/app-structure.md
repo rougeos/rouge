@@ -694,11 +694,12 @@ A whole one is `packages/components/test/app/severalWindows.tsx` (`Question`).
 
 ## The first click in a window behind
 
-The click that brings a window forward acts as any other (D213), with two exceptions that the framework
+The click that brings a window forward acts as any other (D213), with three exceptions that the framework
 makes by itself:
 
 - on text (a field, or text that can be selected) it moves no caret, drops no selection and moves no focus;
-- on a control marked `isDestructive` it does nothing.
+- on a control marked `isDestructive` it does nothing;
+- in a web view it does nothing at all: what a press does in a page is not the app's to say.
 
 So an app marks each button that destroys something (`Button`, `IconButton`, `Pressable`, `CommandButton`;
 `Dialog`'s `isDestructive` marks its confirm button). It writes no rule of its own. A right click opens its
@@ -782,6 +783,28 @@ changes form while it is open, such as a save dialog that opens out to browse (T
 - **The top edge and the horizontal middle stay.** On Wayland this is the desktop's to do: ours does it for a
   window with a `parent`, and leaves the top left of any other where it is.
 - There is no animation.
+
+#### A height that the content decides
+
+Give numbers where the app knows the height. Give `height: "content"` where a text decides it, such as a
+translated line that wraps, and put a `<WindowFit>` (the components') around what the window shows:
+
+```tsx
+<Window size={isSimple ? { width: 440, height: "content" } : kept ?? { width: 980, height: 600 }}>
+  <WindowFrame title={title} isAppWindow onClose={cancel}>
+    {isSimple ? <WindowFit>{options}{save}</WindowFit> : <Browser />}
+  </WindowFrame>
+</Window>
+```
+
+- **The window is as high as the `<WindowFit>`, with what is around the window's content** (its bar), and
+  takes that again whenever it changes.
+- **Nothing in a `<WindowFit>` fills.** A part that grows into the room it is given has no height of its
+  own; a list there has one the app gives.
+- **For a moment the new content shows in the window as it was** (two frames on Linux, one on macOS),
+  since the height is known only once the content is laid out: a line that comes is cut off meanwhile. With
+  numbers there is no such moment on Linux; macOS shows one frame of it for any new size.
+- With no `<WindowFit>` in the window it keeps its size, and in development the log says so.
 
 ### A window that opens at the size it kept
 
