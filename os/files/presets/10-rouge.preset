@@ -5,8 +5,7 @@
 # `disable *`, turns off every unit this file does not name, whatever the
 # components' own preset files say. A unit is on only if it is enabled here.
 #
-# The TEST image adds its own file (05-rouge-test.preset, test elements), and
-# the build option accounts=homed adds 05-rouge-accounts-homed.preset. The
+# The TEST image adds its own file (05-rouge-test.preset, test elements). The
 # integrity test S1 fails if a unit that no `enable` line of ours names is
 # enabled in the booted image, or if a line here names no enabled unit.
 #
@@ -92,7 +91,7 @@ enable audit-rules.service
 enable systemd-journald-audit.socket
 
 # --- Ours -------------------------------------------------------------------
-# The machine area (D110) and the account service (D114, D134). Their
+# The machine area (D110) and the account service (D134). Their
 # elements also ship static links; enabling them here keeps them on the list.
 enable rouge-machine-area.service
 # The computer's language, keyboard, time zone and name, kept in the area
@@ -180,7 +179,7 @@ enable dracut-shutdown.service
 #   the next version (rouge-update, through the account service for room);
 #   off too until the update policy is decided.
 # - systemd-homed and its units: our own account service replaced it
-#   (D134); the homed build option enables them in its own file.
+#   (D134).
 # - bootc-publish-rhsm-facts.service (Red Hat), ostree-remount.service (not
 #   an ostree boot), mdadm's RAID check timers (no RAID), sshd.service
 #   (off in the product; the TEST/dev image enables it in its own file,

@@ -23,7 +23,7 @@ GITHUB_REPOSITORY, as on a runner; deleting needs `actions: write`.
         newer one (KEY-run-...) exists, and the fdsdk-all entry that a run
         on main saved again supersedes (task T138).
     gh-cache one PREFIX KEY
-        For the entries of our elements (PREFIX own-ARCH-KERNEL-ACCOUNTS-).
+        For the entries of our elements (PREFIX own-ARCH-KERNEL-).
         On a branch, keep the entry KEY, which this run restored or saved
         (else the newest: KEY's save was refused), and delete at once those
         older than it, never a newer one. Nothing without a KEY. On main,
@@ -203,7 +203,7 @@ def self_test():
     def entry(n, key, ref="refs/heads/base/a"):
         return {"id": n, "key": key, "ref": ref, "created_at": f"2026-01-01T00:00:{n:02}Z", "size_in_bytes": 1}
 
-    el, other = "own-x86_64-rouge-own-", "own-x86_64-kernel-"
+    el, other = "own-x86_64-rouge-", "own-x86_64-kernel-"
     old, new, last = el + "a" * 20, el + "b" * 20, el + "c" * 20
     listed = [entry(1, old), entry(2, new), entry(3, last), entry(4, other + "d" * 20), entry(5, other + "e" * 20),
               entry(6, other + "f" * 20), entry(7, old, "refs/heads/main"), entry(8, new, "refs/heads/main"),
