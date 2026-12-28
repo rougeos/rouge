@@ -3,12 +3,14 @@
 as root after btvirt:
 
     python3 -I bluetooth-service-guest.py run
+    python3 -I bluetooth-service-guest.py sleep   (after run; the test wakes it)
+    python3 -I bluetooth-service-guest.py part bs2|bs6|bs12   (one row alone)
     python3 -I bluetooth-service-guest.py session NAME    (in a person's session)
     python3 -I bluetooth-service-guest.py boxed           (inside a sandbox)
 
 The computer is the first virtual controller, the device to pair with the
 second, over Low Energy, with a bluetoothctl of the test's as its agent. The
-last line printed by `run` is {"BS1": {check: bool}, ...}, for BS1, BS3, BS4 and BS7
+last line printed by `run` is {"BS1": {check: bool}, ...}, for BS1 to BS4 and BS6
 to BS12."""
 import importlib.util
 import json
@@ -316,17 +318,149 @@ def switches(seconds=10):
     return total() - before
 
 
-def run():
-    os.makedirs(RUN, exist_ok=True)
-    os.chmod(RUN, 0o1777)
-    for n in range(3):
-        pair.adapter(n, "Alias", "s", f"device-{n}")
-    out = {t: {} for t in ("BS1", "BS3", "BS4", "BS7", "BS8", "BS9", "BS10", "BS11", "BS12")}
+def power_of_adapter():
+    return pair.adapter(0, "Powered")
+
+
+def off_holds():
+    """The adapter is off and stays off, and the file says so."""
+    time.sleep(8)
+    return power_of_adapter() == "false" and '"on":false' in state()
+
+
+def bs2(check):
+    off = call("SetPower", {"on": False})
+    check("BS2", "switched off", "error" not in off and power_of_adapter() == "false" and '"on":false' in state(), [off, state()])
+    for unit, what in ((UNIT, "the service"), ("bluetooth.service", "bluetoothd")):
+        sh("systemctl", "restart", unit)
+        check("BS2", f"off stays off over a restart of {what}", off_holds(), [power_of_adapter(), state()])
+    said = pair.adapter(0, "Powered", "b", "true")
+    check("BS2", "switched on by another, it is switched off again", said == 0 and off_holds(), [said, power_of_adapter(), state()])
+    on = call("SetPower", {"on": True})
+    check("BS2", "and the person switches it on", "error" not in on and power_of_adapter() == "true", [on, state()])
+
+
+def asks_us():
+    """The second controller pairs with the computer, which has no Add open and
+    did not ask for it. What the device saw, and whether anything is kept."""
+    ours, its = pair.adapter(0, "Address"), pair.adapter(1, "Address")
+    agent = pair.Agent("DisplayYesNo")
+    said = set()
+    try:
+        # No default-agent: the computer's question goes to the service's.
+        agent.send(f"select {its}")
+        agent.send("scan bredr")
+        path = f"/org/bluez/hci1/dev_{ours.replace(':', '_')}"
+        found = until(lambda: path in pair.objects(), 30)
+        agent.text = ""
+        os.write(agent.fd, f"pair {ours}\n".encode())
+        end = time.monotonic() + 45
+        while found and time.monotonic() < end and not pair.END.search(agent.text):
+            pair.read([agent], 0.3)
+            for m in pair.ASKS["compare"].finditer(agent.text):
+                if m.start() not in said:
+                    said.add(m.start())
+                    os.write(agent.fd, b"yes\n")
+        ended = pair.END.search(agent.text)
+        time.sleep(2)
+
+        theirs = f"/org/bluez/hci0/dev_{its.replace(':', '_')}"
+        kept = [f"{side} {prop}" for side, at in (("computer", theirs), ("device", path)) for prop in ("Paired", "Bonded", "Trusted")
+                if pair.busctl("get-property", "org.bluez", at, "org.bluez.Device1", prop).stdout.strip() == "b true"]
+        return {"found": bool(found), "asked": bool(said), "end": ended.group(0) if ended else None, "kept": kept,
+                "said": "" if ended else agent.text[-700:]}
+    finally:
+        agent.stop()
+
+
+def bs6(check):
+    pair.forget()
+    pair.adapter(0, "Discoverable", "b", "true")
+    for what, word in (("as the computer is", "false"), ("made pairable by root", "true")):
+        pair.adapter(0, "Pairable", "b", word)
+        time.sleep(1)
+        got = asks_us()
+        refused = got["found"] and got["end"] is not None and got["end"] != "Pairing successful"
+        check("BS6", f"{what}: a pairing nobody asked for fails", refused, got)
+        check("BS6", f"{what}: nothing is kept", not got["kept"], got)
+        pair.forget()
+        time.sleep(2)
+    check("BS6", "the question reached the computer", got["asked"], got)
+    pair.adapter(0, "Pairable", "b", "false")
+    pair.adapter(0, "Discoverable", "b", "false")
+
+
+def bs12(check):
+    pair.forget()
+    time.sleep(10)
+    idle = switches()
+    watching = Connection()
+    watching.send("Watch", more=True)
+    watching.next()
+    open_ = switches()
+    watching.s.close()
+    check("BS12", "with nobody watching the service hardly wakes", idle <= 5, idle)
+    check("BS12", "with a Watch open it looks by the clock", open_ > idle + 5, [idle, open_])
+
+
+def results(*tests):
+    out = {t: {} for t in tests}
     log = []
 
     def check(test, what, ok, said=""):
         out[test][what] = bool(ok)
         log.append(f"{test} {what}: {'ok' if ok else 'NOT OK'} {said}")
+
+    return out, log, check
+
+
+def names():
+    for n in range(3):
+        pair.adapter(n, "Alias", "s", f"device-{n}")
+
+
+def part(name):
+    out, log, check = results(name.upper())
+    names()
+    {"bs2": bs2, "bs6": bs6, "bs12": bs12}[name](check)
+    print("\n".join(log))
+    print(json.dumps(out))
+
+
+def asleep():
+    """The computer goes to sleep in the middle of a question; whoever runs the
+    test wakes it."""
+    def sleeps():
+        with open("/sys/power/suspend_stats/success") as f:
+            return int(f.read())
+
+    out, log, check = results("BS7")
+    front("ann")
+    pair.forget()
+    time.sleep(2)
+    device = Device()
+    _, asked = to_a_question("ann")
+    check("BS7", "sleep: there was a question", asked)
+    before = sleeps()
+    sh("systemctl", "suspend")
+    check("BS7", "sleep: the computer slept and woke", until(lambda: sleeps() > before, 90), [before, sleeps()])
+    got = reply_of("ann", lambda p: False, 15)
+    check("BS7", "sleep: the Add ends as sleep", error(got) == ("Stopped", "sleep"), got)
+    check("BS7", "sleep: nothing is paired, pairable or searching", until(lambda: left() == NOTHING, 10), left())
+    device.stop()
+    print("\n".join(log))
+    print(json.dumps(out))
+
+
+def run():
+    os.makedirs(RUN, exist_ok=True)
+    os.chmod(RUN, 0o1777)
+    names()
+    out, log, check = results("BS1", "BS2", "BS3", "BS4", "BS6", "BS7", "BS8", "BS9", "BS10", "BS11", "BS12")
+
+    # First, while the second controller is still as it starts, and with no Add.
+    bs6(check)
+    bs2(check)
 
     for name in PEOPLE:
         sign_in(name)
@@ -423,16 +557,7 @@ def run():
         time.sleep(2)
         device.stop()
 
-    pair.forget()
-    time.sleep(10)
-    idle = switches()
-    watching = Connection()
-    watching.send("Watch", more=True)
-    watching.next()
-    open_ = switches()
-    watching.s.close()
-    check("BS12", "with nobody watching the service hardly wakes", idle <= 5, idle)
-    check("BS12", "with a Watch open it looks by the clock", open_ > idle + 5, [idle, open_])
+    bs12(check)
 
     print("\n".join(log))
     print(json.dumps(out))
@@ -443,4 +568,4 @@ def boxed():
 
 
 if __name__ == "__main__":
-    {"run": run, "session": lambda: session(sys.argv[2]), "boxed": boxed}[sys.argv[1]]()
+    {"run": run, "sleep": asleep, "part": lambda: part(sys.argv[2]), "session": lambda: session(sys.argv[2]), "boxed": boxed}[sys.argv[1]]()

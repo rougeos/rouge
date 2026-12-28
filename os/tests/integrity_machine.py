@@ -202,18 +202,22 @@ def t_bluetooth_questions():
 
 
 def t_bluetooth_service():
-    """BS1, BS3, BS4, BS7 to BS12: rouge-bluetooth with the virtual controllers
+    """BS1 to BS4, BS6 to BS12: rouge-bluetooth with the virtual controllers
     (task T2252, os/docs/bluetooth-service.md). The guest's part is in
     bluetooth-service-guest.py."""
     titles = {
         "BS1": ("The file and Watch say how the computer's Bluetooth is", "On with one adapter, the list to the person at the screen; "
                 "switched off is in the file when the call is answered"),
+        "BS2": ("Switched off stays off", "Over a restart of the service and of bluetoothd, and after another switches the adapter on; "
+                "the person switches it on again"),
+        "BS6": ("A pairing that nobody asked for is refused", "With no Add open a second virtual controller pairs with the computer, as "
+                "it is and made pairable by root: it fails and nothing is kept"),
         "BS3": ("A pairing with a number to compare asks the person", "Nothing is paired before the answer; no pairs nothing and leaves the "
                 "row; yes pairs, trusted, and the device is in the list"),
         "BS4": ("No, Cancel and no answer pair nothing", "After Cancel and after 30 s without an answer nothing is paired, and the "
                 "adapter is neither pairable nor searching"),
-        "BS7": ("A pairing is given up with its caller", "The caller goes away, the screen locks, another person comes, each in the middle of "
-                "a question: nothing paired, pairable or searching"),
+        "BS7": ("A pairing is given up with its caller", "The caller goes away, the screen locks, another person comes, the computer sleeps, "
+                "each in the middle of a question: nothing paired, pairable or searching"),
         "BS12": ("Nothing wakes by the clock with nobody watching", "With an adapter on and nothing under way the service gives up "
                  "the processor at most 5 times in 10 s, and more with a Watch open"),
         "BS11": ("Connect, Disconnect and Forget", "Each is so when it is answered; a forgotten device is in no list"),
@@ -230,13 +234,27 @@ def t_bluetooth_service():
             push_file(v, os.path.join(os.path.dirname(os.path.abspath(__file__)), f), f"/run/bsg/{f}")
         _, up = v.run(BT_START, timeout=120)
         _, out = v.run("python3 -I /run/bsg/bluetooth-service-guest.py run 2>&1", timeout=900)
+        # The sleep in the middle of a question. A key on the serial console
+        # wakes the machine, as for SL1: its clock's alarm does not.
+        v.run("echo enabled > /sys/class/tty/ttyS0/power/wakeup 2>/dev/null; echo s2idle > /sys/power/mem_sleep; true")
+        v.run("systemd-run -q --unit=rouge-test-bs-sleep sh -c 'python3 -I /run/bsg/bluetooth-service-guest.py sleep > /run/bsg/sleep.out 2>&1'")
+        for _ in range(12):
+            time.sleep(5)
+            v.send("\n")
+        v.run("true", timeout=60)
+        _, slept = v.run("while systemctl is-active -q rouge-test-bs-sleep; do sleep 1; done; cat /run/bsg/sleep.out", timeout=200)
         _, log = v.run("journalctl -b -u rouge-bluetooth -u bluetooth --no-pager -o short-monotonic | cut -c1-200 | tail -60")
         v.poweroff()
     try:
         results = json.loads(out.strip().splitlines()[-1])
     except (ValueError, IndexError):
         results = {}
-    ev = f"{up}\n{out}\n[the logs]\n{log}"
+    try:
+        woke = json.loads(slept.strip().splitlines()[-1])["BS7"]
+    except (ValueError, IndexError, KeyError):
+        woke = {"sleep: an answer from the guest": False}
+    results.setdefault("BS7", {}).update(woke)
+    ev = f"{up}\n{out}\n[the sleep]\n{slept}\n[the logs]\n{log}"
     for tid, (title, crit) in titles.items():
         checks = results.get(tid, {})
         record(tid, title, crit, bool(checks) and all(checks.values()), ev if tid == "BS1" else "as BS1's evidence")

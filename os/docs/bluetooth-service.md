@@ -1,6 +1,6 @@
 # The Bluetooth service (`rouge-bluetooth`, T2252)
 
-**State: written; its image tests are not all there yet.** [com.rougeos.Bluetooth.varlink](../services/bluetooth/com.rougeos.Bluetooth.varlink) is the truth for names, limits and ends; [examples.jsonl](../services/bluetooth/examples.jsonl) has a line for each. What the desktop needs of it is in [Kit's page](../../kit/docs/proposals/bluetooth.md). It is shaped as [rouge-network](../services/network/README.md) is.
+**State: written; on the TEST image with virtual controllers.** [com.rougeos.Bluetooth.varlink](../services/bluetooth/com.rougeos.Bluetooth.varlink) is the truth for names, limits and ends; [examples.jsonl](../services/bluetooth/examples.jsonl) has a line for each. What the desktop needs of it is in [Kit's page](../../kit/docs/proposals/bluetooth.md). It is shaped as [rouge-network](../services/network/README.md) is.
 
 The service stands between the desktop and BlueZ. It holds the one pairing agent, registered from the computer's start, and keeps one bit of its own, that the person switched Bluetooth off: BlueZ does not remember it, and switches every adapter on as it starts. Pairings are BlueZ's, in the machine area (T896).
 
@@ -69,24 +69,26 @@ On or off over a restart follows the answer for Wi-Fi (T898), with one exception
 
 ## Tests
 
-In the unit tests, against a BlueZ of their own, every line of `examples.jsonl` is held to the code. On the TEST image, with the virtual controllers, each with the fault that has to make it red:
+In the unit tests, against a BlueZ of their own, every line of `examples.jsonl` is held to the code. On the TEST image, with the virtual controllers:
 
-| Test | What | Its fault |
+| Test | What | Seen red with |
 | --- | --- | --- |
-| BS1 | The file and `Watch`: each state; names only in `Watch` | a name written into the file |
-| BS2 | `SetPower`, and on or off after a restart | the reply before the adapter is so |
-| BS3 | A pairing with a number to compare, yes; trusted; connected again after a restart | the agent says yes before `Answer` |
-| BS4 | No, `Cancel`, and no answer in 30 s | a pairing that stays |
-| BS5 | A number to type here and one to type on the device (the other side an agent with a display only, or a keyboard only), an old device's code | the wrong question |
-| BS6 | A pairing nobody asked for, with no `Add` and during one for another device | the default answer is yes |
-| BS7 | The caller goes away, the screen locks, another person comes, sleep, in the middle of a question | the adapter left pairable |
-| BS8 | Who is refused: another account, a sandbox, the sign-in screen, the setup for a kind it may not add; the person at the screen served in the same run | the check left out |
-| BS9 | The service and BlueZ each killed and started again | the agent not registered again |
-| BS10 | A device with a marked name: no name and no address in the journal or the file | a log line with the name |
-| BS11 | `Connect`, `Disconnect`, `Forget` for everybody | a forgotten device still listed |
-| BS12 | With nobody watching the service hardly wakes; with a `Watch` open it does | a look by the clock at rest |
+| BS1 | The file and `Watch`: on and off; the list to the person at the screen | |
+| BS2 | Switched off stays off over a restart of the service and of bluetoothd, and after another switches the adapter on | the kept bit ignored |
+| BS3 | A pairing with a number to compare: nothing before the answer; yes pairs and trusts; after a no the person tries again | |
+| BS4 | `Cancel`, and no answer in 30 s: nothing paired, pairable or searching | |
+| BS5 | Which questions two virtual controllers can ask (BlueZ alone) | |
+| BS6 | A pairing nobody asked for, with no `Add`: it fails and nothing is kept, with the computer as it is and made pairable by root | the agent's refusal taken out |
+| BS7 | The caller goes away, the screen locks, another person comes, the computer sleeps, in the middle of a question | |
+| BS8 | Somebody signed in behind, a sandboxed app and a system service are refused and change nothing; root may | |
+| BS9 | The service and BlueZ each killed and started again: a pairing works, with the service's agent | |
+| BS10 | No name and no address in the service's log or the file | |
+| BS11 | `Connect`, `Disconnect`, `Forget` | |
+| BS12 | With nobody watching the service hardly wakes; with a `Watch` open it does | the look by the clock always on |
 
-**What two virtual controllers can ask** (tried in run 52208772454, the pairing side with the service's capability, `KeyboardDisplay`; the test is `BS5`, and comes to `os/tests/` with the service):
+Three were seen red, each once, on a virtual machine on a Mac; the others have not been. That the setup of a new computer adds keyboards and pointers only, and that a question about a device other than the one being paired is refused, the unit tests check.
+
+**What two virtual controllers can ask** (tried in run 52208772454, the pairing side with the service's capability, `KeyboardDisplay`; the test is `BS5`):
 
 | Over | Asked and paired |
 | --- | --- |
