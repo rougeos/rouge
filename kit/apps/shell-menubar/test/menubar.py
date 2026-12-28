@@ -752,8 +752,9 @@ def wake_checks(sound, image):
         send(ours, {"focus": None, "area": {"end": 0, "backs": 0}, "locked": False, "wakes": wakes})
 
     def shown():
-        said = label(bar, "menu-bar-clock")
-        return None if said is None else said.split()
+        # (Where the clock opens the column that is its name, and the time is its description.)
+        clock = find(bar.tree(), "menu-bar-clock") or {}
+        return (clock.get("description") or clock.get("label") or "").split()
 
     def shows_soon(timeout):
         """How long it took until the bar says the minute that it is, or None."""

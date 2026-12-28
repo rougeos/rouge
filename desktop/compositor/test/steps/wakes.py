@@ -6,6 +6,7 @@ It draws nothing of its own to tell, so with gles it returns at once."""
 import json
 import os
 import socket
+import threading
 import time
 
 SECONDS = (5, 0)  # pixman and gles
@@ -17,8 +18,18 @@ def step(hc, renderer, target, work):
     rt = os.path.join(work, renderer + "-wakes")
     os.mkdir(rt, 0o700)
     say = lambda ok, what: hc.check(ok, f"{renderer}: {what} (T1866)")
+    tools = os.path.join(rt, "bin")
+    os.mkdir(tools, 0o700)
+    with open(os.path.join(tools, "systemctl"), "w") as f:
+        f.write("#!/bin/sh\nexit 0\n")
+    os.chmod(os.path.join(tools, "systemctl"), 0o755)
+    # With a service manager there is a login service to hear.
+    note = socket.socket(socket.AF_UNIX, socket.SOCK_DGRAM)
+    note.bind(os.path.join(rt, "notify"))
+    threading.Thread(target=lambda: [None for _ in iter(lambda: note.recv(4096), b"")], daemon=True).start()
     bus = hc.LoginBus(os.path.join(rt, "bus"))
-    env = {"DBUS_SYSTEM_BUS_ADDRESS": f"unix:path={rt}/bus"}
+    env = {"DBUS_SYSTEM_BUS_ADDRESS": f"unix:path={rt}/bus", "NOTIFY_SOCKET": note.getsockname(), "ROUGE_IDLE_AFTER_FILE": os.path.join(rt, "idle-after"),
+           "PATH": tools + ":" + os.environ.get("PATH", "")}
     path = os.path.join(rt, "bar")
     probe = os.path.abspath(os.path.join(target, "examples", "probe-client"))
     with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as listener:
@@ -30,7 +41,7 @@ def step(hc, renderer, target, work):
             lines = lambda: [json.loads(l) for l in json.loads(bar("feed"))["lines"]]
             counts = lambda: [l["wakes"] for l in lines() if "wakes" in l]
             try:
-                hc.wait_for(lambda: bus.sleep_lines and counts(), 5)
+                assert hc.wait_for(lambda: bus.sleep_lines and counts(), 5), f"no word with the login service, or with the bar: {bus.sleep_lines}, {counts()}"
                 time.sleep(0.3)
                 say(set(counts()) == {0} and "wakes" not in c.menu("feed"),
                     f"the piece that has the bar is told that there was no wake yet, and no other piece is told anything: {counts()}")
