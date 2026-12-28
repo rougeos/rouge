@@ -43,6 +43,8 @@ const ITEMS: readonly Item[] = [
   { id: "image", name: "Coast.png" },
   { id: "sheet", name: "Figures.xlsx" },
 ];
+/** As many as one line of the grid holds. */
+const LINE = ITEMS.slice(0, 4);
 const COLUMNS: readonly TableColumn<Item>[] = [{ id: "name", title: "Name", value: item => item.name, icon: item => drawnIcons[item.id] }];
 const PLACES = ITEMS.map(({ id, name }) => ({ id, title: name, icon: drawnIcons[id] }));
 const FOCUSED = { focus: true };
@@ -113,7 +115,7 @@ const Pane = tiwi(Column)`
 
 const GridPane = tiwi(Column)`
   w-[624px]
-  h-[270px]
+  h-[140px]
 `;
 
 //
@@ -163,7 +165,7 @@ const ControlsSheet: FC<AppearanceSheetProps> = props => {
       </Line>
       <Label>The icon grid</Label>
       <GridPane>
-        <IconGrid label="Files" items={ITEMS} itemKey={item => item.id} title={item => item.name} icon={item => drawnIcons[item.id]} defaultSelected={["documents"]} />
+        <IconGrid label="Files" items={LINE} itemKey={item => item.id} title={item => item.name} icon={item => drawnIcons[item.id]} defaultSelected={["documents"]} />
       </GridPane>
     </Sheet>
   );
