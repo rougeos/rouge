@@ -1,7 +1,6 @@
 //! One menu: a task of its own, so that an app that does not answer holds up nothing else. It ends as its
 //! `Menu` does, and what is open then is closed in the app.
 use std::collections::BTreeSet;
-use std::future::pending;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering::Relaxed};
 use std::time::Duration;

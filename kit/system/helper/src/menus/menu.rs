@@ -471,7 +471,12 @@ mod tests {
     fn a_number_is_one_items() {
         let menu = |id: i32, inside: Vec<Value<'static>>| item(id, &[label(&format!("Menu {id}"))], inside);
         let plain = |id: i32, text: &str| item(id, &[label(text)], vec![]);
-        let read = read(vec![menu(1, vec![plain(2, "Two"), menu(1, vec![plain(3, "Three")]), plain(0, "Top")]), plain(2, "Again"), menu(0, vec![plain(4, "Four")]), plain(3, "Free")]);
+        let read = read(vec![
+            menu(1, vec![plain(2, "Two"), menu(1, vec![plain(3, "Three")]), plain(0, "Top")]),
+            plain(2, "Again"),
+            menu(0, vec![plain(4, "Four")]),
+            plain(3, "Free"),
+        ]);
         assert_eq!(read.unwrap(), [json!({ "id": 1, "title": "Menu 1", "isMenu": true, "items": [{ "id": 2, "title": "Two" }] }), json!({ "id": 3, "title": "Free" })]);
         // Nor is the menu that was asked for in itself.
         let body = (1u32, (5i32, Says::new(), vec![plain(5, "Five"), plain(6, "Six")]));
