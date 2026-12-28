@@ -5,10 +5,11 @@ status: in-progress
 owner: kit-coordinator
 area: kit
 created: 2026-12-27
-updated: 2026-12-27T03:19Z
+updated: 2026-12-28T03:06Z
 blocked: waiting for the owner's answer
 waiting: the owner
 parent: T193
+priority: high
 ---
 
 ## Goal
@@ -69,3 +70,4 @@ Lean: 1
 - 2026-12-27T03:19Z asked: Typing Chinese and Korean needs a program that turns keys into syllables or offers words to choose from. We looked at what exists. Nothing has been tried yet. Three choices, with my pick for each: (1) What do we ship to do the typing? My pick: fcitx5, an existing open program, with its Korean and Chinese engines, under our own look and our own page in Settings. It is the soonest and types best. What it costs: its license is LGPL, not MIT. It stays a separate program, and we have to offer its source and our changes to it. It is a lot of other people's code that sees what you type, so it gets no network access, and it is never used in a field marked as a password, nor on the lock and sign-in screens. The other ways: a small service of our own around the same kind of libraries, which is all ours in behavior but takes much longer and still uses LGPL libraries. Or IBus, the other known program, whose engines are GPL. (2) Which Chinese can be typed in the first release? My pick: Simplified and Traditional. Traditional is one more engine and some tables. The other way: Simplified first, Traditional later. This is only about typing. Which translations we ship is the question in T1923. (3) How do you switch between Korean or Chinese and Latin letters? My pick: as on a Mac. Once you have added Chinese or Korean, a tap on Caps Lock switches, and so does Control-Space, and the Korean key on keyboards that have one. A tap on Caps Lock then no longer locks capitals. Nothing changes for people who type only Latin letters. The other way: Control-Space only, and Caps Lock stays as it is. Apps that use Control-Space lose it. Open before we ship: one maker of a competing word list says the Chinese word list of fcitx5 comes from a commercial product. We settle where it comes from first. The whole comparison is in kit/docs/proposals/typing-chinese-and-korean.md. Shall we go this way? (1: Yes to all three; 2: Yes, except the ones I name; 3: Explain more)
 - 2026-12-27T03:19Z checked: A page compares the engines that could ship for Chinese and for Korean: what each types well, its license, its size, what it needs from the system, and where a word list comes from
 - 2026-12-27T03:19Z The page is on main (kit/docs/proposals/typing-chinese-and-korean.md). Its three choices are with the owner. Its idea for T332: the way into other makers' text fields is offered only to a person who has added Chinese or Korean, so that accents in GTK 4 apps stay as they are for everyone else. Not tried.
+- 2026-12-28T03:06Z priority: high

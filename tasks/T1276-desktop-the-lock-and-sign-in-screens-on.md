@@ -5,7 +5,8 @@ status: in-progress
 owner: t1276-lock-signin
 area: kit
 created: 2026-12-24
-updated: 2026-12-27T22:00Z
+updated: 2026-12-28T02:39Z
+blocked: Its parts have tasks of their own: the lock's program (T2218, at work), what works while locked (T2219), the moves (T2220), several people (T1939, with the owner). It closes with them.
 ---
 
 ## Goal
@@ -111,3 +112,4 @@ Lean: 1
 - 2026-12-27T03:32Z Recorded as D252: a second person signs in beside the first, from the first version. The page that comes before the work is T1939's. The base system's coordinator is told and asked what they take.
   - Still open for the owner, and asked when the page is written: what a desktop behind may go on doing, how many people at once, and who may sign another person out.
 - 2026-12-27T22:00Z The page's steps that had no task have one now: the lock program (T2218), what works while locked (T2219), the moves (T2220). Step 6 is T2204, step 11 is T2205.
+- 2026-12-28T02:39Z blocked: Its parts have tasks of their own: the lock's program (T2218, at work), what works while locked (T2219), the moves (T2220), several people (T1939, with the owner). It closes with them.

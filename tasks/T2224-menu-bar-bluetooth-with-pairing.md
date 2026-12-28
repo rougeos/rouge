@@ -2,11 +2,10 @@
 id: T2224
 title: Menu bar: Bluetooth, with pairing
 status: in-progress
-owner: t2224-bluetooth
+owner: t2224-client
 area: kit
 created: 2026-12-27
-updated: 2026-12-27T23:57Z
-blocked: Waits for the network menu's round (T1897), whose look the Bluetooth menu takes, and for the base's interface file
+updated: 2026-12-28T03:09Z
 parent: T193
 ---
 
@@ -36,3 +35,11 @@ It begins with a study and a design page: the way to the service under it is the
 - 2026-12-27T23:57Z The page is on main (e1937fc30): `kit/docs/proposals/bluetooth.md`. The base's coordinator has it for the interface file.
   - The two questions for the owner come with the look of the bar's menus, after the network menu's round (T1897).
 - 2026-12-27T23:57Z blocked: Waits for the network menu's round (T1897), whose look the Bluetooth menu takes, and for the base's interface file
+- 2026-12-28T02:00Z The base's interface file for Bluetooth is read against this task's page: the menu, the window and every question can be drawn from it. Four points sent back: switching off must say by itself whether the computer is left without a keyboard (with two Bluetooth keyboards no single one is the last); two devices with one name get a number, as disks do; searching again keeps the rows; which devices stay listed when more than 32 are near.
+- 2026-12-28T02:56Z The base's interface for the Bluetooth service is on main (T2252): our client with a stand-in can begin.
+- 2026-12-28T03:07Z unblocked
+- 2026-12-28T03:07Z assigned: t2224-client
+- 2026-12-28T03:07Z Our client begins: the state, the calls, adding a device and a stand-in, over the interface on main. Nothing is drawn before the look of the bar's menus is answered (T1897).
+- 2026-12-28T03:07Z started
+- 2026-12-28T03:08Z t2224-client read the interface, the page and what exists; a plan for the client went to kit-coordinator. No code yet.
+- 2026-12-28T03:09Z The client's plan is read and answered: the state, the calls and adding a device come first; the names wait for the disks' landing (T2035).

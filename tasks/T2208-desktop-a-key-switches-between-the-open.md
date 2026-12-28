@@ -5,10 +5,11 @@ status: in-progress
 owner: t2208-switch-windows
 area: kit
 created: 2026-12-27
-updated: 2026-12-27T22:31Z
+updated: 2026-12-28T03:06Z
 blocked: waiting for the owner's answer
 waiting: the owner
 preview: canvas kit/t2208-switcher: Switcher: play it
+priority: high
 ---
 
 ## Goal
@@ -66,3 +67,4 @@ Lean: 1
 - 2026-12-27T22:18Z The coordinator's five points on look A are drawn (453a1b3bc): large icons in tiles that hug them, the name below, two even rows past what one row holds, Software, own glyphs for the made-up apps. Pictures and the two questions are with kit-coordinator. Nothing is posted to the owner.
 - 2026-12-27T22:31Z preview: canvas kit/t2208-switcher: Switcher: play it
 - 2026-12-27T22:31Z asked: **A key that switches between apps: Command-Tab, as on a Mac.** Today that key does nothing on our desktop. Open Preview shows a desktop that you can try it on. Press Tab in it; the buttons at the bottom do what letting go of the key would, since a preview cannot see that. The switches at the top show both looks, and apps or windows. The other entries of the group show few and many apps, an app that does not answer, and dark mode. A quick tap goes back to the app you used before, with no panel. Held a moment, the panel is there, whole, with nothing moving in. Tab goes on, Shift-Tab back, Escape cancels, and letting go chooses. **There are two things to choose.** **First, the look.** A: a row of large icons, the name of the chosen one below. This is my pick. B: a list, each app with the title of its front window. **Second, what Alt-Tab does for somebody who chose Control for shortcuts.** You said that choice is there "so that people coming from windows can use CTRL like they're used to". On Windows, Alt-Tab goes between single windows and not between apps. Apps, my pick: the same for everybody, whichever key they chose. A second window of the same app is on the key above Tab. Single windows: what a hand from Windows expects. Each window is one step further, and in look A two windows of one app show the same icon until you reach them. (1: A, and Alt-Tab goes between apps; 2: A, and Alt-Tab goes between single windows; 3: B, and Alt-Tab goes between apps; 4: B, and Alt-Tab goes between single windows; 5: Not yet, see my note)
+- 2026-12-28T03:06Z priority: high

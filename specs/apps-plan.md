@@ -14,7 +14,7 @@ The [lead coordinator](../agents/coordinators.md#lead-coordinator) has the owner
 
 ## Integration and review
 
-Keep completed copies and cancellations intact when the database is busy. Review the combined Kit run and confirm the Files and Software trees on main before closing T2258, T2259, T2262 and T2277. Kit T2287 covers a shorter route for Apps-only changes. Use the shared run until that route lands.
+Kit’s combined run 52210602832 passed. The Files and Software changes are on main (T2258, T2259, T2262, T2277). Check Finish and session shutdown separately in T856, release of disk selections in T2031 and restart advice after shared repairs in T851. Keep using the combined Kit run until the shorter route for Apps changes lands (T2287).
 
 Keep the live transfer window, sidebar, stopping a copy, skipped conflicts and completed warnings together in T797 and T856. Revisit interrupted transfers there (T1689). Keep shortcut menus and reordering together in T1690 with T2060. Existing reviews for renaming, Open With, views and sidebar size stay in T634, T644, T775 and T875. Wait for the design decision before verifying a visual change.
 
