@@ -5,7 +5,7 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-27
-updated: 2026-12-27T22:43Z
+updated: 2026-12-27T23:50Z
 blocked: waiting for the owner's answer
 waiting: the owner
 parent: T503
@@ -60,3 +60,5 @@ Lean: 1
 - 2026-12-27T22:23Z T2230 adds a five-item move to the study. A URL can stand for two different histories or the same chart in two folders. The proposal keeps the available names and paths, with a choice of destination profile. Both import choices remain optional.
 - 2026-12-27T22:40Z Two old Arc guides now redirect to the shutdown page. Replaced those links with walkthroughs of Favorites and sidebar swipes. The Journal example separates two choices. A Favorite can resume an article whether or not a link to another site opens in Peek.
 - 2026-12-27T22:43Z The offline copy now has Save draft and Open draft. Save a partial shortlist, then open the JSON file from the review to continue. Browsing the examples leaves your choices alone. Copy reply prepares the text for this task. Nothing is submitted automatically.
+- 2026-12-27T23:50Z T2248 reopened the saved shortlist in a fresh Chromium profile. All 51 fields matched, including unanswered ones. Declining replacement protected an edit. Each example can be tried without selecting a preference.
+  - The check used generated answers. The choice of layout, Favorites and features remains open.

@@ -3,7 +3,7 @@
 # like the build machine the suites pass on. Nobody waits for it: an agent pushes its branch and
 # reads the result later (kit/tests/tools/ci).
 #
-# Fifteen jobs per architecture: the build, then unit, unit-rust, pictures, conformance, and the
+# Sixteen jobs per architecture: the build, then unit, unit-rust, pictures, conformance in two, and the
 # behaviour checks in ten shards (each part declares its shard, packages/components/test/parts/), then a check that the shards ran every
 # behaviour part once (tests/ci/shards.py). arm64 is the reference; x86_64 reports but does not
 # fail the run until it is proven, and runs on main always but on a kit/ branch only when asked or
@@ -163,6 +163,7 @@ jobs:
           kit/target/addon/kit-system-fake-player
           kit/target/addon/kit-refusing-driver.so
           kit/target/release/vinput
+          kit/target/release/kit-web-stand-in
           kit/target/release/examples/scroll_trace
         retention-days: 7
         if-no-files-found: error
@@ -533,7 +534,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        suite: [conformance, unit, unit-rust, pictures]
+        suite: [conformance, conformance-frames, unit, unit-rust, pictures]
     steps: &test-steps
     - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       with:
@@ -610,12 +611,12 @@ jobs:
     - name: Start the Fedora 44 container
       timeout-minutes: 25
       run: |
-        chmod +x kit/target/release/vinput kit/target/release/examples/scroll_trace kit/target/addon/kit-system kit/target/addon/kit-system-fake-{helper,units,power,player}
+        chmod +x kit/target/release/vinput kit/target/release/kit-web-stand-in kit/target/release/examples/scroll_trace kit/target/addon/kit-system kit/target/addon/kit-system-fake-{helper,units,power,player}
         if [ -f kit/target/compositor/rouge-compositor ]; then chmod +x kit/target/compositor/rouge-* kit/target/compositor/probe-client; fi
         # A compositor job runs with every test job, on both architectures: a part that needs it
         # fails without it, never UNJUDGED (T437, T990).
         mkdir -p kit/target/compositor && touch kit/target/compositor/required
-        kit/tests/ci/box.sh start ${{ matrix.suite == 'unit-rust' && '--rust' || '' }}
+        kit/tests/ci/box.sh start ${{ matrix.suite == 'unit-rust' && '--card --rust' || '' }}
     - name: Run ${{ matrix.suite }}
       run: kit/tests/ci/suite.sh ${{ matrix.suite }}
     - name: File operations on btrfs and ext4, and an item's identity after a remount
@@ -640,8 +641,9 @@ jobs:
         printf 'crashed-run\t%s\t%s\n' "$code" "$(( $(date +%s) - t ))" >>"$KIT_CI_LOGS/stages.tsv"
         exit "$code"
     - name: An app's small state on a full volume
-      # On the runner itself, as the step above: it mounts.
-      if: ${{ !cancelled() && matrix.suite == 'unit-rust' }}
+      # On the runner itself, as the steps above: it mounts. After `unit`, which has room for it and
+      # has what it needs (T2140).
+      if: ${{ !cancelled() && matrix.suite == 'unit' }}
       timeout-minutes: 8
       run: |
         t=$(date +%s); code=0
@@ -680,7 +682,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        suite: [conformance, unit, unit-rust, pictures]
+        suite: [conformance, conformance-frames, unit, unit-rust, pictures]
     steps: *test-steps
 
   # The behaviour checks, split in shards evened by measured time (each part declares its shard in
@@ -732,7 +734,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        suite: [conformance, unit, unit-rust, pictures]
+        suite: [conformance, conformance-frames, unit, unit-rust, pictures]
     steps: *test-steps
 
   behaviour-x86_64-after:

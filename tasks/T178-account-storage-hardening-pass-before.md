@@ -5,7 +5,8 @@ status: in-progress
 owner: t178-room
 area: os
 created: 2026-12-18
-updated: 2026-12-27T21:32Z
+updated: 2026-12-27T23:12Z
+blocked: Accepted; in the fifteenth joint branch, whose full run is going.
 ---
 
 ## Goal
@@ -211,3 +212,7 @@ This task is that list, taken in one pass and reviewed by an outside harness bef
   - A sign-in that fails before the folder is opened gives back exactly the room it had set aside. From the opening on, nothing is given back.
   - At the service's stop nothing is opened any more until it has ended.
 - 2026-12-27T21:32Z The accounts' root tests are green on 61e4b7416 (all four jobs). The full run is building its images.
+- 2026-12-27T23:12Z The full run on the branch's head has ended: every accounts part and the root tests are green.
+  - One test was red, and by its own fault: it read the journal before the last lines were written. That test is repaired in the joint branch.
+  - The branch is merged into the fifteenth, whose full run is going.
+- 2026-12-27T23:12Z blocked: Accepted; in the fifteenth joint branch, whose full run is going.

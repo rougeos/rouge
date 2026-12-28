@@ -5,7 +5,10 @@ status: in-progress
 owner: t2200-system-menu
 area: kit
 created: 2026-12-27
-updated: 2026-12-27T22:13Z
+updated: 2026-12-27T23:57Z
+blocked: waiting for the owner's answer
+waiting: the owner
+preview: canvas kit/t2200-menu: System menu and the end of a session
 ---
 
 ## Goal
@@ -22,6 +25,29 @@ What the menu holds was asked in T430 and is still open (D210, "Still open"). It
 - the key that opens the first menu from anywhere (T1790).
 
 A row that does nothing yet is not drawn.
+
+## Choice
+
+**The menu behind the mark at the far left, and what happens when you restart.** Today the mark opens nothing, and nobody can restart, shut down or sign out from the desktop.
+
+Open Preview shows a small desktop with the menu in its bar. The buttons under it change what is going on: nothing unfinished, one app at work, several, somebody else signed in. Then choose Restart, Shut Down or Sign Out in the menu.
+
+**The menu:** About This Computer, Settings, Lock Screen, Sleep, Restart, Shut Down, Sign Out. A row whose window does not exist yet is left out until it does.
+
+**When it asks.** With nothing unfinished, it acts at once, with no question. It asks only when an app is in the middle of something, such as copying photos: Wait lets the computer restart by itself once the app is done, and the bar shows that it is waiting. With somebody else signed in it asks for an administrator, as you decided, and says no more than "Marie is signed in".
+
+**How apps end.** The desktop first closes every window, as if you had pressed its close button. So an app of another maker can still ask whether to save a letter. Today such an app is simply ended, and the letter is lost.
+
+**The key.** Control-Escape opens this menu from anywhere, also over a full screen app. The arrows go through it, and Escape puts the cursor back where it was. Two other keys would do: Control-F2, which macOS uses for this, or a tap on the Command (Windows) key alone, which people from Windows know from their Start menu. I picked Control-Escape because it opened the Start menu before there was a Windows key, it is on every keyboard, and nothing opens by accident.
+
+On this Mac the preview may not get Control-Escape; Control and the period do the same there.
+
+1. Yes, as drawn
+2. Yes, but always ask before Restart and Shut Down
+3. Yes, but another key (say which)
+4. Not yet, see my note
+
+Lean: 1
 
 ## Done when
 
@@ -60,3 +86,14 @@ A row that does nothing yet is not drawn.
 - 2026-12-27T22:01Z Agreed with the base how an end of the session goes: it is prepared first, on a connection that stays open, so that every refusal is said before a window has closed; closing the connection cancels it; ten minutes at most.
 - 2026-12-27T22:11Z Design round redrawn after the coordinator's look: kit/t2200-menu at f698e6ba5, pictures of every state in light and dark from hosted job gh-52178627073. Sent to the coordinator for a look before the owner sees it. The check of the dialog with one button is still running.
 - 2026-12-27T22:13Z Check of the dialog with one button (hosted job gh-52178736959, f698e6ba5): 0 failures clean; with Escape unwired, the Escape check fails and no other. The Return and no-Cancel checks have not been seen to fail.
+- 2026-12-27T22:35Z kit/t2200-menu at f4a157798: the approved icons in the entry, and the key shown in it (Control-Escape, with Control and the period as a stand-in). In headless Linux it opens the menu from the letter, the arrows move, and Escape or the same key gives the keyboard back (gh-52181524192, 0 failures). Not tried on a Mac. Sent to the coordinator for the round's text.
+- 2026-12-27T22:36Z preview: canvas kit/t2200-menu: System menu and the end of a session
+- 2026-12-27T22:36Z asked: **The menu behind the mark at the far left, and what happens when you restart.** Today the mark opens nothing, and nobody can restart, shut down or sign out from the desktop. Open Preview shows a small desktop with the menu in its bar. The buttons under it change what is going on: nothing unfinished, one app at work, several, somebody else signed in. Then choose Restart, Shut Down or Sign Out in the menu. **The menu:** About This Computer, Settings, Lock Screen, Sleep, Restart, Shut Down, Sign Out. A row whose window does not exist yet is left out until it does. **When it asks.** With nothing unfinished, it acts at once, with no question. It asks only when an app is in the middle of something, such as copying photos: Wait lets the computer restart by itself once the app is done, and the bar shows that it is waiting. With somebody else signed in it asks for an administrator, as you decided, and says no more than "Marie is signed in". **How apps end.** The desktop first closes every window, as if you had pressed its close button. So an app of another maker can still ask whether to save a letter. Today such an app is simply ended, and the letter is lost. **The key.** Control-Escape opens this menu from anywhere, also over a full screen app. The arrows go through it, and Escape puts the cursor back where it was. Two other keys would do: Control-F2, which macOS uses for this, or a tap on the Command (Windows) key alone, which people from Windows know from their Start menu. I picked Control-Escape because it opened the Start menu before there was a Windows key, it is on every keyboard, and nothing opens by accident. On this Mac the preview may not get Control-Escape; Control and the period do the same there. (1: Yes, as drawn; 2: Yes, but always ask before Restart and Shut Down; 3: Yes, but another key (say which); 4: Not yet, see my note)
+- 2026-12-27T22:37Z Plan for closing windows before a session ends sent to the coordinator (read in the compositor's record.rs, restore.rs, decorations.rs, apps.rs; nothing built). The library's part (Menu's openRequest, the dialog with one button, with checks) waits for the coordinator's word that step 1 is on main.
+- 2026-12-27T23:27Z kit/t2200-end (from the forty-sixth's commit) at 1abcfd90c: the dialog with one button and Menu's openRequest, each with its check (a new part menu-key). Its full run and a hosted job with faults are going.
+- 2026-12-27T23:39Z The posted round is at 02e9bf9d1: the titles of an end that cannot happen or failed are shorter, since one did not fit its line. Drawn off screen (gh-52188997758); nothing else changed.
+- 2026-12-27T23:41Z kit/t2200-end at 1abcfd90c: with faults put back (gh-52188091859, clean run 0 failures) the checks of the one-button dialog and of the menu's key have each been seen to fail, but the one that no menu is there before the key. Escape needs both its routes cut. The branch's full run 52188059998 is still going.
+- 2026-12-27T23:55Z Step 1 is on main with f92f43261: the calls to sign out, restart, shut down and sleep, each answer with its own case, with a stand-in. The whole run 52187839185 was read job by job on both processor types and macOS, with none red.
+  - Nothing has met the real login service yet. The menu itself waits for the owner's answer to the round.
+- 2026-12-27T23:57Z To build into the client with the menu (from the base, T2221): a first call whose connection ends with no reply is "not known". Nothing is sent again by itself; the time in the service's README is waited out from the call, and then the person is offered to try again.
+  - The same holds after "ready", once the call is sent. Before the call is sent, an ended connection means that nothing was begun.

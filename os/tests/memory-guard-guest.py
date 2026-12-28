@@ -54,7 +54,8 @@ def send(s, method, parameters=None, more=False):
 
 
 def leader(where):
-    """Writes each state it is told to where/state, and makes the calls it
+    """Writes each state it is told to where/state, the first one of each
+    pause to where/first too, with what was available then, and makes the calls it
     finds in where/order, the answer to where/answer. While where/hold is
     there it stays away from the socket."""
 
@@ -63,7 +64,7 @@ def leader(where):
             f.write(text)
         os.replace(f"{where}/{name}.new", f"{where}/{name}")
 
-    watch, orders, buf = None, None, b""
+    watch, orders, buf, paused = None, None, b"", False
     while True:
         try:
             if os.path.exists(f"{where}/hold"):
@@ -85,7 +86,11 @@ def leader(where):
                 buf += got
                 while b"\0" in buf:
                     message, buf = buf.split(b"\0", 1)
-                    put("state", json.dumps(json.loads(message)["parameters"]))
+                    told = json.loads(message)["parameters"]
+                    if told["paused"] and not paused:
+                        put("first", json.dumps(dict(told, available=meminfo("MemAvailable"))))
+                    paused = told["paused"]
+                    put("state", json.dumps(told))
             if os.path.exists(f"{where}/order"):
                 method, parameters = json.load(open(f"{where}/order"))
                 os.unlink(f"{where}/order")
@@ -391,6 +396,10 @@ class Test:
                    f"after {time.monotonic() - began:.1f} s: {got}; {self.state()}")
         self.check("frozen-not-ended", self.of(hog, "cgroup.freeze") == "1" and "populated 1" in self.of(hog, "cgroup.events"),
                    self.of(hog, "cgroup.events"))
+        # Nothing has been tried yet when the desktop first hears of a pause.
+        with open(f"{DIR}/{USER}/first") as f:
+            first_told = json.load(f)
+        self.check("enough-at-first", first_told.get("enough") is True, str(first_told))
         self.check("says-pausing", "pausing apps" in journal(since), journal(since)[-300:])
         # The loop goes before what takes the memory, and no other thread does
         # (60-rouge-pausing.conf).
@@ -412,12 +421,23 @@ class Test:
         rc, out = self.user("stop", hog, timeout=10)
         self.check("manager-refuses-a-stop", rc > 0, out[-200:])
         # A paused app's memory is pushed to the compressed swap: pausing
-        # alone frees nothing.
-        pushed = self.wait(lambda: int(self.of(hog, "memory.swap.current") or 0) >= 100 << 20
-                           and meminfo("MemAvailable") >= 800, 40)
-        self.check("pushed-out", pushed and self.state().get("enough") is True,
-                   f"swapped {int(self.of(hog, 'memory.swap.current') or 0) >> 20} MiB, resident "
-                   f"{int(self.of(hog, 'memory.current') or 0) >> 20} MiB, available {meminfo('MemAvailable')} MiB, {self.state()}")
+        # alone frees nothing. Where that ends: either there is 1 GiB to have,
+        # or it comes to give nothing more while short, and the desktop is
+        # told. How long it takes is the machine's; which of the two, the
+        # load's.
+        settled = self.wait(lambda: meminfo("MemAvailable") >= 1024 or self.state().get("enough") is False, 90)
+        # Judged there, against what was available when the pause was first
+        # told of. With nothing pushed out the two figures are about the same:
+        # the app is frozen and takes and gives nothing. (What the kernel
+        # swapped out on its own before the pause counts as swapped here too,
+        # so that figure alone says nothing.)
+        now, began = meminfo("MemAvailable"), first_told["available"]
+        swapped = int(self.of(hog, "memory.swap.current") or 0) >> 20
+        self.check("pushed-out", settled and swapped >= 100 and now - began >= 200,
+                   f"swapped {swapped} MiB, resident {int(self.of(hog, 'memory.current') or 0) >> 20} MiB, "
+                   f"available {began} MiB at the pause and {now} MiB now, {self.state()}")
+        self.check("enough-in-the-end", settled and self.paused_with(hog),
+                   f"available {now} MiB, enough: {self.state().get('enough')}")
         # A paused group cannot be renamed by its owner, so its path holds.
         rc, out = run("setpriv", f"--reuid={self.uid}", f"--regid={self.uid}", "--clear-groups", "python3", "-I", "-c",
                       "import os,sys; os.rename(*sys.argv[1:])", self.group(hog), self.group(hog) + ".away")

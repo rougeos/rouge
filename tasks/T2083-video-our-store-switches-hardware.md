@@ -5,7 +5,8 @@ status: in-progress
 owner: t2071-video
 area: os
 created: 2026-12-27
-updated: 2026-12-27T21:11Z
+updated: 2026-12-27T22:51Z
+blocked: Accepted; lands with the fifteenth joint branch, whose image is built. After that: the weekly look at the browsers (os/docs/apps-service.md).
 parent: T2071
 ---
 
@@ -85,3 +86,4 @@ Before it reaches people, it is tried properly on a real Nvidia card: jumping in
 - 2026-12-27T21:01Z Run 52166344639 on 8d8988115 ([accounts]): every job green. F14 ran its 82 checks with none failed, the first install's write among them, on a real image.
 - 2026-12-27T21:06Z Read whole and accepted. It goes with the fifteenth joint branch once it is joined with the first dialog's change of the same service.
 - 2026-12-27T21:11Z Merged base/joint-15 into base/video-settings and pushed with [skip ci]. Unit tests on the Linux machine: 136 passed, 2 failed for want of the patched Flatpak (stand-ins), 1 ignored. F14 now counts 83 checks.
+- 2026-12-27T22:51Z blocked: Accepted; lands with the fifteenth joint branch, whose image is built. After that: the weekly look at the browsers (os/docs/apps-service.md).

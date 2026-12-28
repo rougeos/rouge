@@ -235,8 +235,9 @@ def counted_done(jobs):
     b = by.get("build (arm64)")
     if b and b["status"] == "completed" and b["conclusion"] != "success":
         return done("macos (arm64)")  # nothing else on arm64 will run
-    # Listed together with `unit` from T2140 on; a run of an older commit has none to wait for.
-    if "unit-rust (arm64)" in by and not done("unit-rust (arm64)"):
+    # Listed together with the jobs they were split from, from T2140 on; a run of an older commit
+    # has none of them to wait for.
+    if any(n in by and not done(n) for n in ("unit-rust (arm64)", "conformance-frames (arm64)")):
         return False
     return all(done(n) if isinstance(n, str) else all(done(m) for m in n[0]) or done(n[1]) for n in COUNTED)
 

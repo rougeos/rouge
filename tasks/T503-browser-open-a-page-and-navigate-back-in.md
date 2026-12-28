@@ -5,7 +5,7 @@ status: in-progress
 owner: apps coordinator
 area: apps
 created: 2026-12-22
-updated: 2026-12-27T22:41Z
+updated: 2026-12-28T00:23Z
 blocked: Waiting for Kit to provide the proposed WebPage lifetime and navigation state through the supported sandboxed web view. The summary in T1658 is on main.
 parent: T118
 ---
@@ -77,3 +77,14 @@ Use Kit’s Chromium web view and plan for Linux, macOS and Windows (D69). Confi
   - A new web package in the forty-sixth tree carries WebView and its types. The component still lacks the proposed history interface.
 - 2026-12-27T22:41Z T2234 tried the separate web package in both sample windows with a recording host. All eight submissions sent one navigation each. Changing the layout or address control kept the same surface. Giving the displayed address back as the starting address added 32 navigations.
   - Returning from another tab reopened the last address without Back history. The app still needs a page per tab and Kit’s profile and restore work. The host only counted calls.
+- 2026-12-27T23:11Z In T2240 a redirect erased the draft when the address identified the editor. Sharing one editor let Studio submit a Personal draft in all four layouts. Scoping the edit to the profile and tab kept the draft during a redirect or a cancelled swipe. A completed switch isolated it.
+  - Kit’s current component gave one address. The proposed pending address and its source were supplied separately in the example. Actual key delivery and the choice of whether to resume unfinished typing remain open.
+- 2026-12-27T23:12Z A replayed Submit on a blank tab could open the old destination and undo a visit in the other profile. The T2240 comparison that checked the current edit kept all 22 intended navigations without replaying the old ones. A title change alone left all four held submissions usable.
+  - Check native input and the selected action when palette items change order. The public previews remain as they were.
+- 2026-12-27T23:27Z T2243 found that a title update can put a second tab with the same address and label under the original row. Activating by row ran a different action in ten of 16 generated cases. Replaying an earlier action could also restore a closed tab or undo a later visit.
+  - Resolve a delayed choice against current results while its profile, tab and Favorite still match. The trial preserved all twelve valid actions. A new press of Enter depends on which row is visibly selected. Keep that design choice open.
+- 2026-12-27T23:56Z Kit 9603da638 landed the web package on main. Its package tree and both workspace files match the T2234 rehearsal. I checked that the proposed manifest change still applies. No app on main imports the old symbols.
+  - Use WebView from @rouge-kit/web with a fixed initial address. A view still owns one page. The examples remain local samples until the design and page lifetime work are settled.
+- 2026-12-28T00:01Z Kit confirmed no ready host with the real engine is kept. The current Linux checks exercise React with a stand-in and the real engine in Rust. T2253 will try the two together using only generated local articles. This does not check the pending design or real profiles.
+- 2026-12-28T00:12Z T2253 ran the actual Kit component with the separate engine on Linux arm64. The page followed the link to A winter crossing and returned to The outer islands with Forward available. One request reached each article. The public samples still use local content and separate tab histories are open.
+- 2026-12-28T00:23Z T2254 kept one live Linux arm64 page while the surrounding controls changed the available space six times. Both articles were requested once each. The link remained clickable after moving. Back, Forward and Back survived the changes. This used a component fixture. The two Cosmos previews and the separate page and profile work are unchanged.
