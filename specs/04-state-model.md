@@ -143,7 +143,7 @@ What sharing removes: a Bluetooth keyboard works at the sign-in screen; a networ
   - This replaces the unit that was to read `shared/hostname`: since systemd takes the place of its files from its environment, hostnamed's own file can be the store.
   - A person's own language and keyboard win once that person is chosen on the sign-in screen. There is one time zone, the computer's: a person has none of their own (D421).
   - First-boot setup proposes a name and the user may change it. Who may change it later: administrators only (D112). Who may change the other three later is not decided (D421); today systemd's services ask for an administrator.
-- **VPNs are sandboxed apps** (D412): the system has none of its own, so nothing of a VPN is kept here or added to NetworkManager. The app keeps its settings in its own folder, and the interface through which it gets its tunnel is open (Q401).
+- **VPNs are sandboxed apps** (D412): the system has none of its own, so nothing of a VPN is kept here or added to NetworkManager. The app keeps its settings in its own folder. Which VPN app a person has picked, whether they stay offline without it, and whether its devices may reach their programs are that person's settings ([D466](../decisions/D466-choosing-and-losing-a-vpn.md)). The interface through which the app gets its tunnel is designed (T1114).
 - **A cable with a login (802.1X) is not offered yet.** D35 has it for each person. From the first stage of our own manager, cables are systemd-networkd's; whether such a login is the computer's or the person's is open ([spec 42](42-networks.md), section 9).
 
 ### 3.4 Layout and writers

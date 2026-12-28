@@ -5,7 +5,7 @@ status: in-progress
 owner: t2034-external-disks
 area: os
 created: 2026-12-28
-updated: 2026-12-28T10:18Z
+updated: 2026-12-28T11:09Z
 parent: T2034
 ---
 
@@ -35,3 +35,12 @@ It never errs the other way: a drive is not called ejected when something is mis
   - Nothing was refused at a restart of udisks or of our service, at a change event for every disk, or for lsblk and blkid
   - What the kernel tells whoever holds the volume and the partition open: together every write that failed, on all five file systems, but not a flush that failed for another program. And the service may not hold a person's volume
   - Next: the service sets a higher count aside only when it is certain that nothing was being written while it rose. Tried first against a disk that fails at random
+- 2026-12-28T10:59Z Two causes seen in a virtual machine, and repaired on a branch:
+  - A program asks the disk something that it does not know, as the firmware updater does when it starts. What a disk counts while nothing is being written to it is now left out. Each line of that rule has a test that is red without it
+  - A hard disk in a USB case, without partitions: the system asks it for its name again in the middle of each eject, so that eject always ended as failed. A rule now gives it the names that it had when it was plugged in. No disk is called anything else for it
+  - Next: rounds on five file systems with a disk that fails at random, where a wrong word must not come up once, then the image test
+- 2026-12-28T11:09Z Rounds with a disk that fails at random, the real service, FAT, 40 rounds:
+  - 6 rounds with a real failure: all 6 ended as failed, none as done
+  - 34 rounds without one: 14 ended as done, 20 as failed though nothing was lost. In 16 of these 20 there was writing and questions at the same time, which the rule cannot tell apart and does not try to
+  - 4 of the 20 had no writing. Likely the question came before the first flush or in the last second before the eject. The next rounds note the times, to know it
+  - The other four file systems wait for a machine
