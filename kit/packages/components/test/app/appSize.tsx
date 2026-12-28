@@ -56,7 +56,7 @@ const Bar = tiwi.view`
   shrink-0
 
   ${{
-    isFit: "h-[30px]",
+    fit: "h-[30px]",
   }}
 `;
 
@@ -150,7 +150,7 @@ const App: FC = () => {
       title={isRenamed ? "Renamed" : "Sizes"} size={isGiven ? size : undefined} minSize={form === "browse" ? { width: 600, height: 360 } : { width: 440, height: 120 }}
       onClose={() => process.exit(0)} onResizeEnd={keep}>
       <Page testID="as-page" $form={form}>
-        <Bar $isFit={isFit} />
+        <Bar $fit={isFit} />
         <Area isWindowContent>
           {form === "nofit" ? (
             <Area>{content}</Area>
