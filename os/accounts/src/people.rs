@@ -64,7 +64,6 @@ fn list(all: &All, reader: &Record) -> Value {
 fn row(p: &Person, reader: &Record, all: &Administrators) -> Value {
     let (r, pair) = (&p.record, all.pair.as_deref());
     let own = r.user_name == reader.user_name;
-    let has_way_in = pair.is_some_and(|p| pair::has_way_in(r, p));
     // Before that they cannot become an administrator, nor take the last one's place.
     let needs_sign_in = !own && r.public.is_none();
     let mut may = Vec::new();
@@ -115,7 +114,7 @@ fn row(p: &Person, reader: &Record, all: &Administrators) -> Value {
     }
     if own {
         if !r.admin {
-            v["advanced_protection"] = json!(!has_way_in);
+            v["advanced_protection"] = json!(!pair::has_key(r));
         }
         if let Some(word) = ask::reset_waits_for(r, pair) {
             v["reset_waits_for"] = json!(word);
@@ -360,7 +359,7 @@ mod tests {
             assert_eq!(list(&all, &reader), *want, "{}", e["name"]);
             seen += 1;
         }
-        assert_eq!(seen, 25);
+        assert_eq!(seen, 26);
     }
 
     /// The interface ties the three together: no display name, and nothing is
@@ -479,7 +478,7 @@ mod tests {
                         ("remove", remove(false)), ("administrator", ask::may_be_set_by(&ctx, by, &seen(), !r.admin, false).is_ok()),
                         ("app_data_changes", ask::may_be_switched_by(&b.area, by, &seen(), !r.app_data_changes).is_ok()),
                         ("reset_password", ask::may_be_reset_by(&ctx, by, &seen()).is_ok()),
-                        ("add", own && ask::may_be_added_by(&ctx, by, "new").is_ok()),
+                        ("add", own && ask::may_be_added_by(&ctx, by, "new", false).is_ok()),
                         ("change", own), ("password", own), ("recovery_key", own),
                     ];
                     for (word, is_allowed) in calls {
@@ -540,15 +539,17 @@ mod tests {
         for (known, is_open, pair, is_protected, may) in [(&[][..], true, Some(PAIR), false, true), (&["recovery"], true, Some(PAIR), false, true),
             (&["password", "recovery"], true, Some(PAIR), false, false), (&["password?"], true, Some(PAIR), false, false),
             (&["password?"], false, Some(PAIR), true, true), (&[], false, Some(PAIR), true, true),
-            // A lock of a pair that is no more opens nothing, and without one there is nothing to switch.
-            (&[], true, Some("another"), true, true), (&[], true, None, true, false)] {
+            // The key counts, whoever can open the lock on it: a pair may only be out of sight.
+            (&[], true, Some("another"), false, true), (&[], true, None, false, true), (&["password"], true, None, false, false),
+            // Without one and without a pair there is nothing to switch.
+            (&[], false, None, true, false)] {
             let p = ben(known, is_open);
             let own = seen(&p, true, true, pair, false);
             assert_eq!((&own["advanced_protection"], says(&own, "advanced_protection")), (&json!(is_protected), may), "{known:?} {is_open} {pair:?}");
             assert!(!says(&own, "reset_password"));
             for resets in [true, false] {
                 let theirs = seen(&p, false, true, pair, resets);
-                assert_eq!((says(&theirs, "reset_password"), theirs.get("advanced_protection")), (resets && !is_protected, None));
+                assert_eq!((says(&theirs, "reset_password"), theirs.get("advanced_protection")), (resets && is_open && pair == Some(PAIR), None));
             }
         }
         // What the reader waits for is theirs to know, and nobody else is offered it.

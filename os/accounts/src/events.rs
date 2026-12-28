@@ -29,6 +29,9 @@ fn clock() -> u64 {
 #[serde(rename_all = "snake_case")]
 pub enum What {
     PasswordByAdministrator,
+    /// It was begun, and nothing says that it was finished: at its end the one above
+    /// takes this one's place.
+    PasswordByAdministratorBegun,
     PasswordByRecoveryKey,
     PasswordByRepair,
     /// A sign-in or an unlock.
@@ -36,6 +39,8 @@ pub enum What {
     NewRecoveryKey,
     ProtectionOn,
     ProtectionOff,
+    /// On, since the administrators' key was of no use to anybody any more.
+    ProtectionByRepair,
 }
 
 /// The administrator who did it, as they were called then.
@@ -68,6 +73,11 @@ impl Event {
     pub fn now(what: What, by: Option<&Record>) -> Res<Event> {
         let by = by.map(|r| By { name: r.user_name.clone(), display_name: Some(r.real_name.clone()).filter(|n| !n.is_empty()) });
         Ok(Event { id: crate::record::hex(&random(16)?), what, by, time: clock(), fp: None })
+    }
+
+    /// The same, not finished yet.
+    pub fn begun(&self) -> Event {
+        Event { what: What::PasswordByAdministratorBegun, ..self.clone() }
     }
 
     pub fn is_password(&self) -> bool {
@@ -111,10 +121,15 @@ impl Events {
         })
     }
 
-    /// With `event`, if it is not there already.
+    /// With `event`, if it is not there already, and without what said that it was
+    /// begun.
     pub fn add(&mut self, event: &Event) -> bool {
-        if self.events.iter().any(|k| k.event.id == event.id) {
-            return false;
+        if let Some(at) = self.events.iter().position(|k| k.event.id == event.id) {
+            if self.events[at].event.what != What::PasswordByAdministratorBegun || event.what == What::PasswordByAdministratorBegun {
+                return false;
+            }
+            self.events.remove(at);
+            self.uncount(What::PasswordByAdministratorBegun);
         }
         let count = self.counts.entry(event.what).or_default();
         *count = Count { count: count.count.saturating_add(1), last: event.time };
@@ -125,6 +140,13 @@ impl Events {
             false
         });
         true
+    }
+
+    /// One of `what` less, which was the last.
+    fn uncount(&mut self, what: What) {
+        let before = self.events.iter().map(|k| &k.event).rev().find(|e| e.what == what).map(|e| e.time);
+        let left = self.counts.remove(&what).map(|c| c.count.saturating_sub(1)).filter(|n| *n > 0);
+        self.counts.extend(left.zip(before).map(|(count, last)| (what, Count { count, last })));
     }
 
     /// The person of `rec` signed in with their password. It says that they were
@@ -199,6 +221,25 @@ mod tests {
         let read = Events::read(later.to_string().as_bytes()).unwrap();
         assert_eq!((times(&read, What::PasswordByAdministrator), times(&read, What::RecoveryKeyUsed).len(), &read.counts), (vec![], 5, &all.counts));
         assert!(["", "{", "[]", "{}", r#"{"events": []}"#].iter().all(|t| Events::read(t.as_bytes()).is_none()));
+    }
+
+    /// Of a change that is not finished its person hears too, and of one that is, once.
+    #[test]
+    fn what_was_begun_stays_until_its_end_takes_its_place() {
+        let ann = sample("ann");
+        let mut all = Events::default();
+        let one = |time| Event { time, ..Event::now(What::PasswordByAdministrator, Some(&ann)).unwrap() };
+        let words = |all: &Events| all.told().0.as_array().unwrap().iter().map(|e| e["what"].as_str().unwrap()["password_by_administrator".len()..].to_string()).collect::<Vec<_>>();
+        let (first, second) = (one(1), one(2));
+        assert_eq!((all.add(&first.begun()), all.add(&first.begun()), words(&all)), (true, false, vec!["_begun".into()]));
+        assert_eq!((&all.told().0[0]["by"]["name"], all.told().1), (&json!("ann"), json!([{"what": "password_by_administrator_begun", "count": 1, "last": 1}])));
+        assert!(all.add(&second.begun()));
+        assert_eq!((all.add(&second), all.add(&second), all.add(&second.begun()), words(&all)), (true, false, false, vec!["".into(), "_begun".into()]));
+        assert_eq!(all.told().1, json!([{"what": "password_by_administrator", "count": 1, "last": 2}, {"what": "password_by_administrator_begun", "count": 1, "last": 1}]));
+        assert!(all.add(&first));
+        assert_eq!((words(&all), all.told().1), (vec!["".into(), "".into()], json!([{"what": "password_by_administrator", "count": 2, "last": 1}])));
+        // It is no word of whose password the account has.
+        assert!(!first.begun().is_password() && first.is_password());
     }
 
     #[test]

@@ -1033,10 +1033,12 @@ In the examples Ann is an administrator, Ben is not, and Cat becomes one later.
 - **It is made with the very first account,** before that account's record is written, or at the service's start where accounts exist and an administrator has a public half. Never at another moment, so a person's call finds one or none.
 - **Accounts from before** get their public half at their next sign-in. They have no third key, so they are protected until the person switches it off. So is an account that root's own `create` makes.
 - **Whoever becomes an administrator** gets a copy in the same write, if the one who does it has a copy, and loses their third key in the same change. Else they get one the next time that a copy is open. Somebody who has not signed in since has no public half yet: `needs_sign_in`.
-- **Whenever a copy is open,** the service also gives one to each administrator who lacks it and has a public half.
-- **An administrator whose own copy does not open** can still add somebody: the box is locked for the pair in the signed file. What needs the copy (`Add` of an administrator, the right given, `ResetPassword`) is `failed`, and what takes something away goes on.
+- **Whenever a copy is open,** the service also gives one to each administrator who lacks it and has a public half. A copy is open only in the calls that take an administrator's password: `Add`, `Remove`, `RemoveOwn`, `SetAdministrator` and `ResetPassword`. A sign-in opens none and gives none on. That could come later: the first computers have no accounts from before.
+- **A copy that does not open is none.** It goes from the record when its administrator's password is next used in one of those calls, the journal says so, and the call goes on as without a copy. By its name alone it would count for ever, and the last good one could leave. That the lock is at fault is known first: another one is made and opened with the same pair, and then this one is tried again. Where that fails, or there is no memory, the copy stays, and only what needs it is `failed`.
+- **Whether another administrator's copy opens** is not known before they use it. Until then it counts.
 - **The last administrator** (D131) for a person's call is the last one with a copy, once there is a pair. An administrator without one can neither remove that person nor take their right: the call is refused `another_administrator`, since it has no copy to give. Root's own `create`, `admin` and `wipe` keep the rule as it was: any other administrator counts. The list that Settings reads goes by the same rules as the calls, so it offers nobody to step down whom the call would refuse, and `needs_sign_in` marks the administrators who have to sign in first.
-- **If no copy is left at all,** the next start makes a new pair. Each box names its pair, so the old ones are known, and those ways in end. It waits while a record cannot be read or a change that was cut has not ended: either may have the last copy.
+- **If the only one with a copy never comes back,** the others can neither give a new password nor remove that person or take their right. No start makes a new pair, since there is a copy. Root's own commands are the way out: `rouge-accounts admin NAME off`, or `wipe`, and then a restart.
+- **If no copy is left at all,** the next start makes a new pair. Each box names its pair, so the old ones are known, and those ways in end. It waits while a record cannot be read or a change that was cut has not ended: either may have the last copy. The journal says that the pair was lost, and for which accounts a new one waits. Whoever loses their third key by it has an entry in their list.
 - **A folder that is taken back in** has lost its box with the record. Its third slot is destroyed under an intent at the next start, with a pair or without, and the account is protected.
 - **A first account whose pair was replaced while it waited** for its recovery key to be kept is not confirmed: its copy would open nothing. Only root's own `create` can do that, since the setup's requests take turns.
 
@@ -1053,7 +1055,7 @@ P is the password, R the recovery key, T the third key; 2 is the new one.
 | **`Unprotect`:** T's slot is added | P, R, T | P, R | P, R |
 | the commit | P, R, T | P, R | P, R, T |
 | the area's record | P, R, T | P, R, T | P, R, T |
-| **`ResetPassword`:** P2's slot is added | P, P2, R, T | P, R, T | P, R, T |
+| **`ResetPassword`:** P2's slot is added | P, P2, R, T | P, R, T | P, R, T, and an entry that it was begun |
 | the commit | P, P2, R, T | P, R, T | P2, R, T |
 | the area's record | P, P2, R, T | P2, R, T | P2, R, T |
 | P's slot is destroyed | P2, R, T | P2, R, T | P2, R, T |
@@ -1062,6 +1064,7 @@ P is the password, R the recovery key, T the third key; 2 is the new one.
 | T's slot is destroyed | P, R | P, R | P, R, and her copy |
 
 - **Each is searched over every cut,** as the password change of section 6.1 is, for these three columns and for exactly one entry.
+- **A change that is committed waits for its image,** as a record's change does: where another image or none is at the name, the intent stays, and the account can only be wiped. One that is not committed is dropped there.
 - **Before a slot is destroyed** where no commit of its own names it (a folder taken back in, a box of a pair that is no more), its fingerprint has to be the expected one, since the header's record can be old. After a commit the rule of section 6.1 stays: a slot that was wiped by half has no expected fingerprint any more.
 
 **The calls.**
@@ -1072,20 +1075,27 @@ P is the password, R the recovery key, T the third key; 2 is the new one.
   - Ben may be signed in. The lock then takes the new password and no longer the old one, so Ann can open his session and see his open work.
   - Both counts of wrong tries are set back, as at any new password.
 - **Who cannot reset yet.** While another administrator knows Ann's own password or recovery key, or may, she is refused `own_keys`: whoever has them could give others a new password as her. Without a copy she is refused `another_administrator`. Both come before `protected`, so that whoever can reset nobody does not learn who is protected.
+- **Nor who gives the right.** With `own_keys` she can make nobody an administrator, by `SetAdministrator` or by `Add`: that person could then do what she may not. To take a right, to remove and to add somebody who is none wait for nothing. `may` and `reset_waits_for` go by the same rule, with a pair or without.
+- **What `advanced_protection` says, and `Protect` asks,** goes by whether the record names a third key, not by whether somebody can use it now. A pair may only be out of sight, and to end a key takes no pair.
 - **`Protect`** works as `NewRecoveryKey` does and ends the third key in the same change. While an administrator knows Ben's password, or may, it is refused `own_password`: it would say that nobody else has a way in, and that would not be so.
 - **`Unprotect`** takes Ben's lock alone, since the pair changes only at the moments above. An administrator is refused `not_allowed` before a try is counted.
 - **`SetPassword` with the recovery key** has an entry. The same password again is `value`, `new_password`, as with the old password.
 
-**What tells the person** (`os/accounts/src/events.rs`). A list in a file of its own, read in their own row alone: a new password from an administrator, and who; one set with the recovery key, or by a repair; a sign-in or an unlock with the recovery key; a new recovery key; protection on or off.
+**What tells the person** (`os/accounts/src/events.rs`). A list in a file of its own, read in their own row alone: a new password from an administrator, and who; one that an administrator began to give and that was not finished; one set with the recovery key, or by a repair; a sign-in or an unlock with the recovery key; a new recovery key; protection on or off, or on because the third key was of no use any more.
 
 - **An entry of a change is part of its intent,** with an identity, so it is there exactly once.
+- **A reset has its entry before anything else is written:** that it was begun, and by whom. When the reset is finished, the entry of the new password takes its place in one write. When it is undone, or ends with an error, the first one stays.
 - **A sign-in or an unlock with the recovery key** writes its entry before the answer. If it cannot, the answer is `unavailable`. It stays also where the sign-in fails after that.
 - **What stays:** the last five of each kind, and for the life of the account a count and the latest time of each kind. No call removes or marks anything.
 - **An entry is new through the fifth sign-in** with a password that no administrator knows. The service counts them, never a file of the person's.
 - **An entry that this version cannot read** costs only itself. A damaged file counts as empty, so that it keeps nobody from their account, and the journal says so. While the disk gives an error for it, the person has no list file at all: the row would look as if nothing had happened. A change of that account, or of one whose record cannot be read afterwards, ends with `NotKnown`; a change of any other does not.
 - **The sign-in screen** says after a wrong password how the present one was set, if that was by an administrator, with the recovery key or by a repair ([34](34-session.md) section 2.1).
 
-**What stays as it was.** The folder's own key is the same through all of it (section 18.3): whoever kept a copy of the disk and has an old key can still open that copy.
+**What stays as it was.** Neither the folder's own key nor the administrators' pair changes in any of this (section 18.3).
+
+- **Whoever once had the right** and can read the machine area can open the boxes that are made later too: taking the right makes no new pair.
+- **An administrator's old password or recovery key,** with an older header of their folder and the machine area, opens the pair, also after they have new ones.
+- **Whoever kept a copy of the disk** and has an old key of a folder can open that copy, and today's folder too.
 
 **Before the first release that has the way in:** the machine area opens only for a system that we signed (T2362); the age groups are there (T2340); and every version that goes to people writes the entries.
 

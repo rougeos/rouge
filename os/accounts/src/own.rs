@@ -1068,7 +1068,7 @@ pub(crate) fn new_recovery_key(caller: &UnixStream, uid: u32, name: &str, own: a
     let end = Instant::now() + CHECK_WAIT;
     let look = || match ask::as_seen(&svc().area, uid, name, revision)? {
         r if r.generation == people::REVISION_MAX => Err("there is no revision after this one".to_string()),
-        r if protects => ask::may_be_protected(&ctx(), &r),
+        r if protects => ask::may_be_protected(&r),
         _ => Ok(()),
     };
     first_look(caller, end, name, look).map_err(|e| ask::not_begun(op, name, &e))?;
@@ -1097,7 +1097,7 @@ pub(crate) fn add(caller: &UnixStream, by: (u32, &str), password: signin::Passwo
     // Of all its waits together. A creation that has begun is not cut.
     let end = Instant::now() + CHECK_WAIT;
     let refused = |e: String| ask::not_begun(op, &new.name, &e);
-    let look = || ask::may_be_added_by(&ctx(), by, &new.name);
+    let look = || ask::may_be_added_by(&ctx(), by, &new.name, new.administrator);
     first_look(caller, end, &new.name, look).map_err(refused)?;
     let one = OneKey::take(caller, end, by.0, Some(&new.name)).map_err(refused)?;
     let opened = proven(caller, end, by.1, password, || still_administrator(by))?;
@@ -1136,7 +1136,7 @@ pub(crate) fn remove_own(caller: &mut UnixStream, uid: u32, name: &str, own: ask
         return Some(ask::not_begun(op, name, &e));
     }
     let pair = match proven(caller, end, name, password, || ask::as_seen(&svc().area, uid, name, revision).map(drop)) {
-        // One that does not open keeps nobody from going.
+        // No fault with it keeps anybody from going.
         Ok(pair) => pair.unwrap_or_default(),
         Err(said) => return Some(said),
     };
@@ -1171,12 +1171,16 @@ fn admins_by(caller: &UnixStream, end: Instant) -> Option<std::sync::MutexGuard<
 /// or how the call ends. `look` is made under the account's lock.
 ///
 /// An administrator's opens their copy of the administrators' pair too: given back
-/// for what follows, and gone with that. One that does not open is the error of what
-/// needs it, and of nothing else.
+/// for what follows, and gone with that. A copy that does not open is none from then
+/// on. Any other fault with it is the error of what needs it, and of nothing else.
 fn proven(caller: &UnixStream, end: Instant, name: &str, mut password: signin::Password, look: impl Fn() -> Res<()>) -> Result<Res<Option<Pair>>, ask::Said> {
     let opened = std::cell::RefCell::new(Ok(None));
     let check = |name: &str, caller: &UnixStream, secret: &[u8]| check_password(name, caller, secret, end, &look, |rec, vk| {
-        *opened.borrow_mut() = pair::open(&ctx(), &rec, &vk).inspect_err(|e| rouge_peer::log!("the administrators' pair, by {name:?}: {e}"));
+        *opened.borrow_mut() = pair::open_or_end(&ctx(), &rec, &vk).inspect_err(|e| rouge_peer::log!("the administrators' pair, by {name:?}: {e}"));
+        // Everybody's file goes by who has a copy.
+        if rec.copy.is_some() && matches!(*opened.borrow(), Ok(None)) {
+            refresh();
+        }
         Ok(())
     });
     said_of(check::counted(tries::asked(), name, caller, password.bytes(), end, check))?;
@@ -3062,7 +3066,7 @@ mod tests {
         let waiting = steps::make(&c, &new).unwrap().record;
         let (caller, _program) = UnixStream::pair().unwrap();
         let end = Instant::now() + CHECK_WAIT;
-        assert_eq!(first_look(&caller, end, "look-dan", || ask::may_be_added_by(&c, (ben.uid, "ben"), "look-dan")), Err(ask::NOT_ALLOWED.into()));
+        assert_eq!(first_look(&caller, end, "look-dan", || ask::may_be_added_by(&c, (ben.uid, "ben"), "look-dan", false)), Err(ask::NOT_ALLOWED.into()));
         assert_eq!(steps::confirm(&c, &waiting, || Ok(()), || Ok(())), Ok(()));
     }
 

@@ -118,8 +118,9 @@ type Account (
   # (SetPassword), recovery_key (NewRecoveryKey), remove (RemoveOwn for one's
   # own, Remove for another), administrator (SetAdministrator), app_data_changes
   # (SetAppDataChanges): to switch it to what it is not now. On the reader's own
-  # row also: add (Add), a new account; advanced_protection (Protect, Unprotect),
-  # to switch that to what it is not now. On another's also: reset_password
+  # row also: add (Add), a new account, one of an administrator only where
+  # reset_waits_for is not own_keys; advanced_protection (Protect, Unprotect), to
+  # switch that to what it is not now. On another's also: reset_password
   # (ResetPassword). A word is there only once its call is built, and only while the
   # call would not be refused for what the accounts are now.
   may: []string,
@@ -130,8 +131,10 @@ type Account (
   # administrator as long as nobody else can. Absent: no. Never on the reader's own
   # row.
   # Where the row of another administrator has neither remove nor administrator, only
-  # that person can give others a new password: they have to use their password in
-  # Settings, or sign in, once before.
+  # that person can give others a new password. They pass that on to the other
+  # administrators, each of whom has signed in once, when their password is right in
+  # an Add, Remove, RemoveOwn, SetAdministrator or ResetPassword. To sign in is not
+  # enough.
   needs_sign_in: ?bool,
 
   # ---- Of the reader's own account only ----
@@ -160,7 +163,8 @@ type Account (
   known_to_administrator: ?[]string,
 
   # Stage 6. Whether nobody can give this person a new password: with password
-  # and recovery key lost, their files are too. false: an administrator can.
+  # and recovery key lost, their files are too. false: the administrators have a key
+  # to their folder, also while none of them can use it.
   # Absent for an administrator, who has only their own recovery key. No other
   # person is told of it, but by reset_password missing in `may`.
   advanced_protection: ?bool,
@@ -168,8 +172,8 @@ type Account (
   # Stage 6. Why the reader, an administrator, cannot give anybody a new password
   # yet: own_keys, another administrator knows their password or recovery key, or
   # may, so they first need new ones of their own; another_administrator, one of
-  # the others has to use their password in Settings or sign in once. Absent:
-  # nothing.
+  # the others has to pass it on, as at needs_sign_in. Absent: nothing. With own_keys
+  # they can make nobody an administrator either (SetAdministrator, Add).
   reset_waits_for: ?string,
 
   # Stage 6. What happened to this account's keys, the last first: the last five
@@ -182,16 +186,20 @@ type Account (
 )
 
 # what: password_by_administrator, an administrator gave them a new password
-# (ResetPassword); password_by_recovery_key, it was set with their recovery key;
-# password_by_repair, it was set by a repair of the computer; recovery_key_used,
-# somebody signed in or unlocked the screen with their recovery key;
-# new_recovery_key; protection_on; protection_off. For a word that you do not
-# know, say that something about their password or recovery key changed.
+# (ResetPassword); password_by_administrator_begun, one began to and it was not
+# finished, so their password is the one before; password_by_recovery_key, it was
+# set with their recovery key; password_by_repair, it was set by a repair of the
+# computer; recovery_key_used, somebody signed in or unlocked the screen with their
+# recovery key; new_recovery_key; protection_on; protection_off;
+# protection_by_repair, the administrators' key to their folder was of no use any
+# more and the computer ended it, so advanced protection is on and their recovery key
+# is the one before. For a word that you do not know, say that something about their
+# password or recovery key changed.
 # time: seconds since 1970, by the computer's clock.
 # new: true through the fifth sign-in since with a password that no administrator
 # knows, and false from the sixth on. Show it without being asked as long as it is.
 # by: who did it, as they were called then. Absent: the person, or whoever had
-# their password or key.
+# their password or key; the computer, where a repair did it.
 type Event (
   what: string,
   time: int,
@@ -300,6 +308,7 @@ method SetAppDataChanges(account: string, revision: int, app_data_changes: bool)
 # The reply is the new person's recovery key, for the administrator to keep, once
 # (D464). There is no account until Confirm on the same connection, and there will
 # be none if that closes.
+# With administrator true, Refused `own_keys` as SetAdministrator is.
 # display_name is as in Change. One with a double quote or a backslash would need
 # a backslash in the call, which is BadRequest and does not say which field it
 # was: look at it before you send. Write no character as \u.
@@ -315,15 +324,17 @@ method Remove(password: string, account: string, revision: int, signed_in: bool)
 # Refused `needs_sign_in`, with `account`, where that person has to sign in once
 # before: the one who is to become an administrator, or the one who would be the
 # last. Refused `another_administrator` where the right of the only person is taken
-# who can give others a new password: they have to use their password in Settings,
-# or sign in, once before.
+# who can give others a new password, and has not passed it on (needs_sign_in in
+# Account).
+# Stage 6: Refused `own_keys`, as in reset_waits_for, where the right is given.
 method SetAdministrator(password: string, account: string, revision: int, administrator: bool) -> (revision: int)
 
 # Stage 6. A new password for another person, who forgot theirs; the caller's own
 # account is Refused `value`, `account`. Their files, their recovery key and a
 # session that is open stay as they are. new_password has the form of that of
 # SetPassword. The administrator knows it, and known_to_administrator says so until
-# the person has set their own. They find it in their `events`, with who did it.
+# the person has set their own. They find it in their `events`, with who did it,
+# also where it was begun and not finished.
 # It is not said when it is the one that they had.
 # Refused `own_keys` or `another_administrator`, as in reset_waits_for, whoever it is
 # about; and only then `protected` where nobody can (advanced protection, or an
@@ -345,7 +356,8 @@ method ResetPassword(password: string, account: string, revision: int, new_passw
 #   needs_sign_in: the person of `account` has to sign in once before
 #   protected: nobody can give this person a new password (ResetPassword), or
 #     nobody could already (Protect)
-#   own_keys: as in reset_waits_for (ResetPassword)
+#   own_keys: as in reset_waits_for (ResetPassword; Add and SetAdministrator where
+#     somebody is to become an administrator)
 #   another_administrator: as in reset_waits_for (ResetPassword), or as at
 #     SetAdministrator
 #   own_password: the caller first needs a password that no administrator knows

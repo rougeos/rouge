@@ -585,6 +585,8 @@ pub fn is_dispensable(all: &Administrators, by: &str, r: &Record, is_given: bool
 pub fn is_settable(all: &Administrators, by: &str, r: &Record, administrator: bool, is_given: bool) -> Res<()> {
     if !administrator {
         is_dispensable(all, by, r, is_given)
+    } else if !r.admin && all.who.iter().any(|o| o.user_name == by && !are_own_keys(o)) {
+        Err(OWN_KEYS.into())
     } else if !r.admin && r.public.is_none() {
         Err(format!("{NEEDS_SIGN_IN}{}", r.luks_uuid))
     } else {
@@ -624,15 +626,22 @@ fn not_itself(area: &Area, by: (u32, &str), target: &Target) -> Res<()> {
     Ok(())
 }
 
+/// Whether nobody else is known to have a key of the person of `r`, nor may. Before
+/// that an administrator gives nobody a new password, and nobody the right to.
+fn are_own_keys(r: &Record) -> bool {
+    r.known.is_empty()
+}
+
 /// What the administrator `r` still waits for before they can give anybody a new
 /// password, by the word of the interface. `pair`: the administrators', where there
 /// is one that somebody can open.
 pub fn reset_waits_for(r: &Record, pair: Option<&str>) -> Option<&'static str> {
-    let pair = pair.filter(|_| r.admin)?;
-    if !r.known.is_empty() {
+    if !r.admin {
+        None
+    } else if !are_own_keys(r) {
         Some(OWN_KEYS)
     } else {
-        (!pair::has_copy(r, pair)).then_some(ANOTHER)
+        pair.filter(|p| !pair::has_copy(r, p)).map(|_| ANOTHER)
     }
 }
 
@@ -658,15 +667,16 @@ pub fn may_be_reset_by(ctx: &Ctx, by: (u32, &str), target: &Target) -> Res<Recor
 /// An administrator has no key of the others in their folder, so there is nothing to
 /// switch. T2340, before the first release: a child may not switch it on.
 pub fn may_switch_protection(r: &Record, pair: Option<&str>) -> Res<()> {
-    let password = |k: &String| k.trim_end_matches('?') == KIND_PASSWORD;
-    match pair {
-        _ if r.admin => Err(NOT_ALLOWED.into()),
-        Some(p) if !pair::has_way_in(r, p) => Ok(()),
+    if r.admin {
+        Err(NOT_ALLOWED.into())
+    } else if !pair::has_key(r) {
         // Off is what it would be for nobody.
-        None => Err(steps::NO_PAIR.into()),
+        pair.map(drop).ok_or_else(|| steps::NO_PAIR.into())
+    } else if r.known.iter().any(|k| k.trim_end_matches('?') == KIND_PASSWORD) {
         // It would say that nobody else has a way in.
-        Some(_) if r.known.iter().any(password) => Err(OWN_PASSWORD.into()),
-        Some(_) => Ok(()),
+        Err(OWN_PASSWORD.into())
+    } else {
+        Ok(())
     }
 }
 
@@ -679,13 +689,13 @@ pub fn may_be_unprotected(ctx: &Ctx, r: &Record) -> Res<String> {
     pair::current(ctx)?.ok_or_else(|| steps::NO_PAIR.into())
 }
 
-/// That the person of `r` may switch advanced protection on.
-pub fn may_be_protected(ctx: &Ctx, r: &Record) -> Res<()> {
-    let pair = pair::current(ctx)?;
-    if !r.admin && !pair.as_ref().is_some_and(|p| pair::has_way_in(r, p)) {
+/// That the person of `r` may switch advanced protection on. It takes no pair to end
+/// a key.
+pub fn may_be_protected(r: &Record) -> Res<()> {
+    if !r.admin && !pair::has_key(r) {
         return Err(PROTECTED.into());
     }
-    may_switch_protection(r, pair.as_deref())
+    may_switch_protection(r, None)
 }
 
 /// The other account that the administrator `by` may remove. `signed_in`: they
@@ -723,10 +733,13 @@ pub fn may_be_switched_by(area: &Area, by: (u32, &str), target: &Target, on: boo
     r.filter(|r| !on || r.app_data_changes || r.generation == target.revision).ok_or_else(|| CHANGED.into())
 }
 
-/// Whether the administrator `by` may add an account of this `name`.
-pub fn may_be_added_by(ctx: &Ctx, by: (u32, &str), name: &str) -> Res<()> {
+/// Whether the administrator `by` may add an account of this `name`, and give it their
+/// right.
+pub fn may_be_added_by(ctx: &Ctx, by: (u32, &str), name: &str, administrator: bool) -> Res<()> {
     if !is_administrator(ctx.area, by.0, by.1)? {
         Err(NOT_ALLOWED.into())
+    } else if administrator && !ctx.area.read_record(by.1)?.is_some_and(|own| are_own_keys(&own)) {
+        Err(OWN_KEYS.into())
     } else if steps::is_taken(ctx, name)? {
         Err(TAKEN.into())
     } else {
@@ -954,7 +967,7 @@ pub fn set_recovery_key(ctx: &Ctx, before: &Record, new: NewKey, protects: bool,
     }
     let mut to_be = before.clone();
     if protects {
-        if let Err(e) = may_be_protected(ctx, before) {
+        if let Err(e) = may_be_protected(before) {
             return not_begun(op, name, &e);
         }
         pair::end_way_in(&mut to_be);
@@ -1563,6 +1576,31 @@ mod tests {
         }
     }
 
+    /// Nor of what an administrator's folder key makes: the bytes of their own pair, the
+    /// key on the way there, as HMAC takes it in too, and what the pair opened.
+    #[test]
+    fn no_copy_of_an_administrators_pair_is_left() {
+        // Every bit turned, so that they are not in one piece here.
+        let turned = |hex: &str, pad: u8| (0..32).map(|i| !(u8::from_str_radix(&hex[2 * i..2 * i + 2], 16).unwrap() ^ pad)).collect::<Vec<u8>>();
+        let (seed, key) = ("df30777ecaf8a9e69e5f5eb623383b99e0d7511a6c36e748935c0b6228578d21", "a9935e87cc11c15d3813a6132e11b7ecda4e55a788ad916b0dceb77574cb5544");
+        let looked_for = [("the pair", turned(seed, 0)), ("the key", turned(key, 0)), ("the key's inner block", turned(key, 0x36)), ("its outer block", turned(key, 0x5c)),
+                          ("what was locked", (0..32).map(|i| !(3 * i + 90)).collect())];
+        let found = || looked_for.iter().filter(|(_, u)| is_in_memory(u)).map(|(what, _)| *what).collect::<Vec<_>>();
+        let vk = steps::VolumeKey::new((0..64u8).map(|i| 255 - 3 * i).collect());
+        let person = crate::seal::persons_seed("memory-test", &vk).unwrap();
+        drop(vk);
+        let locked = {
+            let mut secret = rouge_peer::SecretMemory::new(32).unwrap();
+            secret.iter_mut().zip(0..).for_each(|(b, i)| *b = 3 * i + 90);
+            crate::seal::lock(&crate::seal::public(&person).unwrap(), crate::seal::COPY, b"", &secret).unwrap()
+        };
+        assert_eq!(found(), ["the pair"]);
+        let opened = crate::seal::open(&person, crate::seal::COPY, b"", &locked).unwrap();
+        assert_eq!(found(), ["the pair", "what was locked"]);
+        drop((person, opened));
+        assert_eq!(found(), Vec::<&str>::new());
+    }
+
     #[test]
     fn who_asks_for_more_than_their_own_is_refused_whatever_else_the_call_says() {
         for m in ["Add", "Remove", "SetAdministrator"] {
@@ -1623,7 +1661,7 @@ mod tests {
         let [ann, ben, _] = three(&b, false);
         let images = Imgs(b.disk.clone());
         let ctx = b.ctx(&images, &NoHook);
-        let may = |who: &Record, name: &str| may_be_added_by(&ctx, by(who), name).map_err(|e| not_begun("add", name, &e));
+        let may = |who: &Record, name: &str| may_be_added_by(&ctx, by(who), name, true).map_err(|e| not_begun("add", name, &e));
         assert_eq!((may(&ann, "dan"), may(&ann, "cat")), (Ok(()), Err(Said::Taken("name"))));
         // Who is none hears nothing of who there is.
         for name in ["dan", "cat"] {
@@ -2151,8 +2189,15 @@ mod tests {
         assert_eq!(off(&Record { generation: 1, ..record("ben") }, "old-pw"), (Said::Refused("changed"), false, false));
         assert_eq!(off(&record("ben"), "old-pw"), (Said::Done(3), true, true));
         assert_eq!(reset(&ctx, &pair, &ann, &target(&record("ben")), "x").0, Said::Done(4));
-        // Without a pair that somebody can open there is nothing to lock it for.
+        // Without a pair that somebody can open there is nothing to lock it for, but the
+        // key that there is ends all the same: a copy may only be out of sight.
         b.area.write_record(&Record { copy: None, ..ann }).unwrap();
+        let ben = Record { known: vec![], ..record("ben") };
+        b.area.write_record(&ben).unwrap();
+        let new = NewKey::new(&steps::opened(&ctx, "ben", b"x").unwrap().1).unwrap().0;
+        assert_eq!((may_be_protected(&ben), pair::current(&ctx)), (Ok(()), Ok(None)));
+        assert_eq!(set_recovery_key(&ctx, &ben, new, true, || {}), Said::Confirmed(ben.luks_uuid.clone(), 5));
+        assert_eq!(may_be_protected(&record("ben")), Err(PROTECTED.into()));
         assert_eq!(off(&record("ben"), "x"), (Said::Refused("failed"), false, false));
     }
 
@@ -2457,6 +2502,24 @@ mod tests {
         // Where there is no pair, any administrator counts.
         std::fs::remove_file(b.dir.join("accounts/administrators")).unwrap();
         assert_eq!(may(true), [Ok(()), Ok(()), Ok(()), Ok(())]);
+
+        // Nobody becomes one by who has a key that another may have too, and nothing else
+        // waits for that.
+        for (known, pair) in [("password", true), ("recovery", true), ("password?", true), ("recovery?", false)] {
+            b.area.write_record(&Record { known: vec![known.into()], ..ann.clone() }).unwrap();
+            if pair {
+                b.area.write_pair(&ann.copy.as_ref().unwrap().pair, &b.key).unwrap();
+            } else {
+                std::fs::remove_file(b.dir.join("accounts/administrators")).unwrap();
+            }
+            let set = |of: &Record, on| may_be_set_by(&ctx, by(&ann), &target(of), on, false).map(drop).map_err(|e| not_begun("test", "x", &e));
+            assert_eq!((set(&cat, true), set(&ben, true), set(&ben, false)), (refused("own_keys"), Ok(()), Ok(())), "{known}");
+            assert_eq!(reset_waits_for(&b.area.read_record("ann").unwrap().unwrap(), None), Some("own_keys"));
+            let add = |administrator| may_be_added_by(&ctx, by(&ann), "new", administrator).map_err(|e| not_begun("test", "x", &e));
+            assert_eq!((add(true), add(false), may_be_added_by(&ctx, by(&ben), "new", true)), (refused("own_keys"), Ok(()), Ok(())), "{known}");
+            assert_eq!(set_administrator(&ctx, by(&ann), "cat", &target(&cat), true, None, || panic!()), Said::Refused("own_keys"));
+        }
+        b.area.write_record(&ann).unwrap();
 
         // Who has not signed in since cannot become one.
         let set = |of: &Record, on| may_be_set_by(&ctx, by(&ann), &target(of), on, false).map(drop).map_err(|e| not_begun("test", "x", &e));

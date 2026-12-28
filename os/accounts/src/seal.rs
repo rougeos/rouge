@@ -153,6 +153,10 @@ pub fn bound(fields: &[&[u8]]) -> Vec<u8> {
     fields.iter().flat_map(|f| (f.len() as u16).to_be_bytes().into_iter().chain(f.iter().copied())).collect()
 }
 
+/// The lock is for another pair or another use, or it is damaged. No other error says
+/// so, and none is this one because the library or the memory failed.
+pub const DOES_NOT_OPEN: &str = "a lock does not open";
+
 /// `secret` locked for whoever has the other half of `public`. Only with the same
 /// `what` and `bound` does it open.
 pub fn lock(public: &[u8], what: &[u8], bound: &[u8], secret: &[u8]) -> Res<Vec<u8>> {
@@ -173,20 +177,41 @@ pub fn lock(public: &[u8], what: &[u8], bound: &[u8], secret: &[u8]) -> Res<Vec<
     (ok && half_len == HALF && text_len == secret.len() + MORE - HALF).then_some(locked).ok_or_else(|| "it could not be locked".into())
 }
 
-/// What `lock` was given, with the pair that `seed` makes. It says nothing of why
-/// one does not open.
+/// What `lock` was given, with the pair that `seed` makes. A lock that does not open
+/// may be thrown away, and OpenSSL does not say why one does not. So another is
+/// opened first, with the same pair, and then this one once more.
 pub fn open(seed: &[u8], what: &[u8], bound: &[u8], locked: &[u8]) -> Res<SecretMemory> {
+    match open_once(seed, what, bound, locked) {
+        Err(e) if e == DOES_NOT_OPEN => {
+            let other = lock(&public(seed)?, what, bound, &[0; HALF])?;
+            open_once(seed, what, bound, &other).map_err(|_| "no lock could be opened")?;
+            open_once(seed, what, bound, locked)
+        }
+        r => r,
+    }
+}
+
+fn open_once(seed: &[u8], what: &[u8], bound: &[u8], locked: &[u8]) -> Res<SecretMemory> {
     let mut u = Use::new(RECEIVER)?;
     u.pair(seed)?;
-    let (half, text) = locked.split_at_checked(HALF).ok_or("a lock is too short")?;
-    let mut n = locked.len().checked_sub(MORE).filter(|n| *n > 0).ok_or("a lock is too short")?;
+    let (half, text) = locked.split_at_checked(HALF).ok_or(DOES_NOT_OPEN)?;
+    let mut n = locked.len().checked_sub(MORE).filter(|n| *n > 0).ok_or(DOES_NOT_OPEN)?;
     let mut secret = crate::pair::memory(n)?;
     // SAFETY: as in `lock`; `key` is the one that `pair` made.
     let ok = unsafe {
         (u.lib.decap)(u.context, half.as_ptr(), half.len(), u.key, what.as_ptr(), what.len()) == 1
             && (u.lib.open)(u.context, secret.as_mut_ptr(), &mut n, bound.as_ptr(), bound.len(), text.as_ptr(), text.len()) == 1
     };
-    (ok && n == secret.len()).then_some(secret).ok_or_else(|| "a lock does not open".into())
+    #[cfg(test)]
+    let ok = ok && FAIL.replace(FAIL.get().saturating_sub(1)) == 0;
+    (ok && n == secret.len()).then_some(secret).ok_or_else(|| DOES_NOT_OPEN.into())
+}
+
+#[cfg(test)]
+thread_local! {
+    /// How many of this thread's next locks do not open, as where OpenSSL finds no
+    /// memory.
+    pub static FAIL: std::cell::Cell<u32> = const { std::cell::Cell::new(0) };
 }
 
 #[cfg(test)]
@@ -213,11 +238,17 @@ mod tests {
         for i in 0..locked.len() {
             let mut other = locked.clone();
             other[i] ^= 1;
-            assert!(open(&seed, BOX, &on, &other).is_err(), "byte {i}");
+            assert_eq!(open(&seed, BOX, &on, &other).err(), Some(DOES_NOT_OPEN.into()), "byte {i}");
         }
         for n in 0..locked.len() {
-            assert!(open(&seed, BOX, &on, &locked[..n]).is_err(), "{n} bytes");
+            assert_eq!(open(&seed, BOX, &on, &locked[..n]).err(), Some(DOES_NOT_OPEN.into()), "{n} bytes");
         }
+        // It is not the lock's fault where no other one opens, nor where it does then.
+        FAIL.set(1);
+        assert_eq!(*open(&seed, BOX, &on, &locked).unwrap(), secret);
+        FAIL.set(2);
+        assert_eq!(open(&seed, BOX, &on, &locked).err(), Some("no lock could be opened".into()));
+        assert_eq!(FAIL.get(), 0);
     }
 
     #[test]

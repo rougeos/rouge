@@ -7102,16 +7102,18 @@ def ac16(say):
     # Before the step that decides, and after.
     for step, done in ((3, False), (4, True)):
         t0, old, new = time.time_ns(), S["users"][ACD]["pw"], new_password(ACD)
-        revision, told = list_generation(ACD), happened(ACD)[1]["password_by_administrator"]
+        revision, told = list_generation(ACD), happened(ACD)[1]
         finish = held_call(say, ACD, "reset", step, reset(ACA, new), by=ACA)
         service_killed()
         got = finish()
         note(t0, op=op, user=ACD, what=f"held at step {step}, then killed")
         row = own_row(ACD)
         opens = key_opens(ACD, old, new, key)
-        say(f"killed at step {step}: no reply, the {'new' if done else 'old'} password alone opens, and it is told {'once more' if done else 'to nobody'}",
+        word = "password_by_administrator" + ("" if done else "_begun")
+        say(f"killed at step {step}: no reply, the {'new' if done else 'old'} password alone opens, and they are told {'of it' if done else 'that it was begun'}",
             [got.get("reply"), row, opens, slots_of(ACD)], got.get("reply") == {"closed": ""} and opens == [not done, done, True]
-            and row.get("revision") == revision + done and len(slots_of(ACD)) == 3 and happened(ACD)[1]["password_by_administrator"] == told + done)
+            and row.get("revision") == revision + done and len(slots_of(ACD)) == 3 and happened(ACD)[0][0] == [word, True, ACA]
+            and happened(ACD)[1] == {**told, word: told.get(word, 0) + 1})
         if done:
             S["users"][ACD]["pw"] = new
         list_until(ACA, lambda r: ACD in r["rows"])
@@ -7235,9 +7237,13 @@ def ac18(say):
     added(ACA, administrator=True)
     say("adding somebody gives a copy to who has none", [waits, own_row(ACB)], waits == "another_administrator" and "reset_waits_for" not in own_row(ACB))
     asks(ACA, of_row("SetAdministrator", ACA, ACB, administrator=False))
-    row = own_row(ACD)
-    say("one who was added as an administrator needs keys of their own first", row, row.get("reset_waits_for") == "own_keys"
-        and "advanced_protection" not in row and len(slots_of(ACD)) == 2)
+    row, theirs = own_row(ACD), list_read(ACD)["rows"][ACB]
+    refused = [asks(ACD, call)["reply"] for call in (
+        of_row("SetAdministrator", ACD, ACB, administrator=True),
+        account_call("Add", password=base64_of(S["users"][ACD]["pw"]), name="ac-new", display_name="New", first_password=base64_of(new), administrator=True))]
+    say("one who was added as an administrator needs keys of their own first, also to make another one", [row, theirs, refused],
+        row.get("reset_waits_for") == "own_keys" and "advanced_protection" not in row and len(slots_of(ACD)) == 2
+        and "administrator" not in theirs["may"] and refused == [refusal("own_keys")] * 2)
 
     # A folder taken back in, whose lock went with the record.
     added(ACA)
@@ -7250,57 +7256,33 @@ def ac18(say):
     say("a folder taken back in: nobody has a way in, and there is no slot that says otherwise", [reply, slots_of(ACD), row], ok
         and len(slots_of(ACD)) == 2 and row.get("advanced_protection") is True and row.get("known_to_administrator") == ["unknown"])
 
-    # Every copy lost.
+    # The only copy damaged: it is none from the next use of its password on, and the
+    # next start makes a new pair.
     added(ACA)
-    sh(["systemctl", "stop", "rouge-accounts.service"], timeout=300)
-    for user in (ACA, ACB):
-        at = f"{AREA}/users/{user}.json"
-        with open(at) as f:
-            record = json.load(f)
-        record["copy"] = None
-        with open(at, "w") as f:
-            json.dump(record, f)
-    sh(["systemctl", "start", "rouge-accounts.service"], timeout=300)
+    at = f"{AREA}/users/{ACA}.json"
+    with open(at) as f:
+        record = json.load(f)
+    was = record["copy"]["locked"]
+    record["copy"]["locked"] = was[:-1] + ("0" if was[-1] != "0" else "1")
+    with open(at, "w") as f:
+        json.dump(record, f)
+    refused = asks(ACA, reset(ACA, new))
+    with open(at) as f:
+        copy = json.load(f)["copy"]
+    theirs = list_read(ACA)["rows"][ACD]
+    say("a copy that does not open is gone, and nothing else is another", [refused["reply"], copy, theirs, own_row(ACD), slots_of(ACD)],
+        refused["reply"] == refusal("changed") and copy is None and theirs["may"] == OF_ANOTHER and len(slots_of(ACD)) == 3
+        and own_row(ACD)["advanced_protection"] is False and happened(ACD) == ([], {}))
+    sh(["systemctl", "restart", "rouge-accounts.service"], timeout=300)
     for user in (ACA, ACB, ACD):
         account_in(user)
     row, refused = own_row(ACD), asks(ACA, reset(ACA, new))
-    say("no copy is left: a new pair, and the ways in of the old one end", [slots_of(ACD), row, refused["reply"], own_row(ACA).get("reset_waits_for")],
+    say("no copy is left: a new pair, and the ways in of the old one end, which is told", [slots_of(ACD), row, refused["reply"], own_row(ACA).get("reset_waits_for")],
         len(slots_of(ACD)) == 2 and row.get("advanced_protection") is True and refused["reply"] == refusal("protected")
-        and "reset_waits_for" not in own_row(ACA))
+        and happened(ACD) == ([["protection_by_repair", True, None]], {"protection_by_repair": 1}) and "reset_waits_for" not in own_row(ACA))
     r = asks(ACD, account_call("Unprotect", revision=list_generation(ACD), password=base64_of(S["users"][ACD]["pw"])))
     got = asks(ACA, reset(ACA, new))
     say("switched off by the person, there is one for the new pair", [r["reply"], got["reply"]], "error" not in r["reply"] and "error" not in got["reply"])
-
-    # The administrator's own copy damaged: only who is to get one waits for it.
-    fe("wipe", ACD)
-    S["users"].pop(ACD)
-
-    def copy_is(change):
-        """The copy in the record of ACA is changed so; what it was."""
-        at = f"{AREA}/users/{ACA}.json"
-        with open(at) as f:
-            record = json.load(f)
-        was = record["copy"]["locked"]
-        record["copy"]["locked"] = change(was)
-        with open(at, "w") as f:
-            json.dump(record, f)
-        return was
-
-    whole = copy_is(lambda was: was[:-1] + ("0" if was[-1] != "0" else "1"))
-    refused = asks(ACA, account_call("Add", password=base64_of(S["users"][ACA]["pw"]), name=ACD, display_name="Dan",
-                                     first_password=base64_of(new_password(ACD)), administrator=True))
-    nothing = not os.path.exists(f"{AREA}/users/{ACD}.json") and not os.path.exists(f"{IMAGES}/{ACD}.home")
-    added(ACA)
-    row = own_row(ACD)
-    say("a copy that does not open: no administrator is added, and anybody else is, with a third key", [refused["reply"], nothing, slots_of(ACD), row],
-        refused["reply"] == refusal("failed") and nothing and len(slots_of(ACD)) == 3 and row.get("advanced_protection") is False)
-    # Nothing mends such a copy, so the test puts the whole one back. The key of
-    # whoever was added meanwhile is one that it opens.
-    failed, damaged = asks(ACA, reset(ACA, new)), copy_is(lambda _: whole)
-    got = asks(ACA, reset(ACA, new))
-    say("no reset with it, and one with the copy as it was", [failed["reply"], damaged == whole, got["reply"]],
-        failed["reply"] == refusal("failed") and damaged != whole and damaged[:-1] == whole[:-1] and "error" not in got["reply"]
-        and key_opens(ACD, new) == [True])
     fe("wipe", ACD)
     S["users"].pop(ACD)
 

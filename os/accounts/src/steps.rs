@@ -395,8 +395,11 @@ pub fn reset(ctx: &Ctx, user: &str, pair: &Pair, by: &Record, new: &[u8], begin:
     }
     drop(secret);
     begin()?;
-    let entry = Some(Event::now(What::PasswordByAdministrator, Some(by))?);
-    replace(ctx, &*keys, &rec, (vk, new), Change { op: "reset", kind: KIND_PASSWORD, sweep: Vec::new(), entry })
+    let entry = Event::now(What::PasswordByAdministrator, Some(by))?;
+    // Before anything else is written, and it stays where the change is undone: its
+    // person hears of it however this ends.
+    ctx.area.add_event(user, &entry.begun())?;
+    replace(ctx, &*keys, &rec, (vk, new), Change { op: "reset", kind: KIND_PASSWORD, sweep: Vec::new(), entry: Some(entry) })
 }
 
 /// What it takes to replace a key: the volume key, and the new secret.
@@ -739,6 +742,11 @@ fn finish_replace(ctx: &Ctx, keys: &dyn Keys, user: &str, change: &Change, (m, n
 /// Write the record with the caller's change as its next generation. The slot of a
 /// key that it takes out is destroyed.
 pub fn update(ctx: &Ctx, user: &str, change: impl FnOnce(&mut Record)) -> Res<Record> {
+    update_told(ctx, user, None, change)
+}
+
+/// The same, with what its person will read of it.
+pub fn update_told(ctx: &Ctx, user: &str, entry: Option<Event>, change: impl FnOnce(&mut Record)) -> Res<Record> {
     no_change_in_progress(ctx, user)?;
     let mut rec = record_of(ctx, user)?;
     let before = rec.clone();
@@ -746,9 +754,9 @@ pub fn update(ctx: &Ctx, user: &str, change: impl FnOnce(&mut Record)) -> Res<Re
     rec.generation += 1;
     let keys = own_image(ctx, &before)?;
     let sweep = dropped(&before, &rec, &*keys)?;
-    ctx.area.write_intent(user, &Intent::Update { record: rec.clone(), sweep: sweep.clone(), entry: None })?;
+    ctx.area.write_intent(user, &Intent::Update { record: rec.clone(), sweep: sweep.clone(), entry: entry.clone() })?;
     ctx.hook.at("update", user, 1)?;
-    finish_update(ctx, &*keys, &rec, &sweep, None, "update", 2)?;
+    finish_update(ctx, &*keys, &rec, &sweep, entry.as_ref(), "update", 2)?;
     Ok(rec)
 }
 
@@ -1218,9 +1226,12 @@ pub fn recover(ctx: &Ctx, user: &str) -> Res<Option<Recovered>> {
     ctx.area.sync_intents()?;
     let same_image = |uuid: &str| -> Res<bool> { Ok(ctx.images.exists(user)? && ctx.images.open(user)?.uuid() == uuid) };
     let (did, done) = match intent {
+        // Committed, it waits for its image as a record's change does: the new slot
+        // is there, and the old ones still have to go.
+        Intent::Passwd { uuid, verified: true, .. } if !same_image(&uuid)? => return Err(IMAGE_MISMATCH.into()),
         Intent::Passwd { kind, uuid, .. } if !same_image(&uuid)? => {
             // The image this change was about is gone or was replaced: there
-            // is nothing of it to finish or undo.
+            // is nothing of it to undo.
             ctx.area.remove_intent(user)?;
             (Did::Dropped, format!("{} change about another image dropped", called(&kind)))
         }
@@ -3764,6 +3775,8 @@ pub mod tests {
         assert_eq!(b.area.read_record("u1").unwrap().unwrap().keys.len(), 2);
     }
 
+    /// The entry is there before the folder has a slot of the new password, whether the
+    /// record names it or not, and stays where the reset is undone.
     #[test]
     fn every_reachable_state_of_a_reset_keeps_a_password_and_one_entry() {
         let b = Bed::new("x-reset");
@@ -3784,25 +3797,30 @@ pub mod tests {
             if pass(b, "ben", &rk)? != Some(true) || !way_in(b, "ben", &pair)? {
                 return Err("the recovery key or the administrators' does not pass".into());
             }
+            if b.disk.opens("ben", b"new-pw") && entries(b, "ben", What::PasswordByAdministrator)?.1 == 0 {
+                return Err("a slot of the new password, and no entry".into());
+            }
             Ok(())
         };
         let ends = RefCell::new(std::collections::BTreeSet::new());
         let after = |b: &Bed| -> Res<()> {
             instant(b)?;
             let is_new = is_reset(b)?;
-            if entries(b, "ben", What::PasswordByAdministrator)? != (is_new as u64, is_new as usize) || b.area.read_intent("ben")?.is_some() {
-                return Err("another count of entries, or an intent".into());
+            let ((done, all), (begun, _)) = (entries(b, "ben", What::PasswordByAdministrator)?, entries(b, "ben", What::PasswordByAdministratorBegun)?);
+            // Asked for once more after a cut, there is one for each.
+            if done != is_new as u64 || all as u64 != done + begun || begun > 1 + !is_new as u64 || b.area.read_intent("ben")?.is_some() {
+                return Err(format!("{done} entries, {begun} of one that was begun, or an intent"));
             }
             let rec = b.area.read_record("ben")?.ok_or("no record")?;
             if rec.known != [KIND_PASSWORD, KIND_RECOVERY] || b.area.events("ben")?.of_password(&rec).is_some() != is_new {
                 return Err(format!("known to another: {:?}, or no word of whose password it is", rec.known));
             }
-            ends.borrow_mut().insert(is_new);
+            ends.borrow_mut().insert((is_new, begun > 0));
             settled(b, "ben", if is_new { "new-pw" } else { "old-pw" })
         };
         let (n, bad) = explore(&b, "ben", &op, &instant, &after);
         report("reset", n, &bad);
-        assert_eq!(ends.into_inner().len(), 2, "one of the two ends was never met");
+        assert_eq!(ends.into_inner().len(), 4, "one of the ends was never met");
     }
 
     #[test]
@@ -3940,13 +3958,55 @@ pub mod tests {
         let after = |b: &Bed| -> Res<()> {
             instant(b)?;
             let rec = b.area.read_record("ben")?.ok_or("no record")?;
-            if rec.keys.len() != 2 || b.area.read_intent("ben")?.is_some() {
-                return Err(format!("{rec:?}"));
+            if rec.keys.len() != 2 || entries(b, "ben", What::ProtectionByRepair)? != (1, 1) || b.area.read_intent("ben")?.is_some() {
+                return Err(format!("{rec:?}, or not one entry"));
             }
             settled(b, "ben", "old-pw")
         };
         let (n, bad) = explore(&b, "ben", &op, &instant, &after);
         report("a folder taken back in", n, &bad);
+    }
+
+    /// As a record's change does (`own_image`): else a key that was to go would open the
+    /// folder once its image is back.
+    #[test]
+    fn a_committed_change_waits_for_its_image() {
+        for what in ["protect", "reset"] {
+            let b = Bed::new(&format!("commit-waits-{what}"));
+            let rk = ann_and_ben(&b);
+            let imgs = Imgs(b.disk.clone());
+            let (pair, ann) = (b.pair("ann", "pw"), b.area.read_record("ann").unwrap().unwrap());
+            let cut = |step| {
+                let hook = At { op: what, step, check: None };
+                let c = b.ctx(&imgs, &hook);
+                match what {
+                    "reset" => reset(&c, "ben", &pair, &ann, b"new-pw", || Ok(())),
+                    _ => opened(&c, "ben", b"old-pw").and_then(|(rec, vk)| set_recovery_key(&c, &rec, NewKey::new(&vk)?.0, true, || {})),
+                }.unwrap_err();
+            };
+            let c = b.ctx(&imgs, &NoHook);
+            let (his, hers) = (|| b.disk.imgs.borrow_mut().remove("ben").unwrap(), || b.disk.imgs.borrow()["ann"].clone());
+            // Not committed, there is nothing that waits.
+            cut(3);
+            let image = his();
+            assert_eq!(recover(&c, "ben").unwrap().unwrap().did, Did::Dropped);
+            b.disk.imgs.borrow_mut().insert("ben".into(), image);
+            b.disk.with("ben", |i| i.slots.retain(|s, _| *s < 3));
+            cut(4);
+            let (image, before) = (his(), b.area.read_record("ben").unwrap());
+            for another in [None, Some(hers())] {
+                another.map(|i| b.disk.imgs.borrow_mut().insert("ben".into(), i));
+                assert_eq!(recover(&c, "ben").err(), Some(IMAGE_MISMATCH.into()), "{what}");
+                assert!(b.area.read_intent("ben").unwrap().is_some() && b.area.read_record("ben").unwrap() == before);
+                assert_eq!((begin_request(&c, "ben", false).is_err(), begin_request(&c, "ben", true).is_ok()), (true, true));
+            }
+            b.disk.imgs.borrow_mut().insert("ben".into(), image);
+            assert_eq!(recover(&c, "ben").unwrap().unwrap().did, Did::Finished);
+            let opens = ["old-pw", "new-pw", &rk].map(|p| b.disk.opens("ben", p.as_bytes()));
+            assert_eq!((opens, pair.way_in(&b.area.read_record("ben").unwrap().unwrap()).unwrap().is_some()),
+                       if what == "reset" { ([false, true, true], true) } else { ([true, false, false], false) });
+            assert_eq!(b.disk.with("ben", |i| i.slots.len()), if what == "reset" { 3 } else { 2 });
+        }
     }
 
     #[test]
