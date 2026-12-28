@@ -535,8 +535,8 @@ it is not told. `useBarKeys` has the bar's stops in Tab's order; an item that is
 that list. A `Menu` on such a surface takes its keys through `keysTo`, and `hasKeys` draws the ring on its trigger.
 The compositor dismisses every popup of the piece, so the menu is drawn in the surface itself (`within`), which is
 the display's whole size. What is to be pressed there says `takesPointer`, as everywhere on a surface with
-`pointer="regions"`: the bar, the question, and the whole display while a menu is open, so that a press beside
-it closes it.
+`pointer="regions"`: the bar, the question, and the whole display while a menu is open, so that its rows
+take a press, and one beside them closes it and does nothing else.
 
 What is started there, Sleep, Restart and Shut Down and nothing else, it asks the compositor for (`askToStart`), and
 the state says what became of it (`state.leave`). The desktop's program does it (`watchLeave` and `sayLeaves` of

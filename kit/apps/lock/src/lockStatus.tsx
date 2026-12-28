@@ -53,7 +53,8 @@ interface LockStatusProps {
 // Style.
 //
 
-// A press anywhere closes the menu that is open, on a surface that lets the pointer through elsewhere.
+// While a menu is open the pointer is its own on the whole display, on a surface that lets it through elsewhere:
+// a press on a row chooses it, and one beside them closes the menu and does nothing else.
 const Outside = tiwi.view`
   absolute
   inset-0
