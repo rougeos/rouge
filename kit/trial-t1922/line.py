@@ -474,7 +474,78 @@ def words():
     point(result["shipped"] > 20, "the shipped list gets most of the sentences (else the trial's readings are at fault)", result)
 
 
-ROUNDS = {f.__name__: f for f in (line, ends, learned, words)}
+SHIFT, ALT, LOGO = 1 << 0, 1 << 3, 1 << 6
+SPECIAL.update(Shift=0xFFE1, Hangul=0xFF31, Hanja=0xFF34, Romaja=0xFF36, Zenkaku=0xFF2A, grave=0x60)
+SILENT = {"config": "[Hotkey]\n" + "".join(f"{k}=\n" for k in ("TriggerKeys", "AltTriggerKeys", "ActivateKeys", "DeactivateKeys", "EnumerateForwardKeys", "EnumerateBackwardKeys",
+          "EnumerateGroupForwardKeys", "EnumerateGroupBackwardKeys", "PrevPage", "NextPage", "PrevCandidate", "NextCandidate", "TogglePreedit")) + "EnumerateWithTriggerKeys=False\n[Behavior]\nShowInputMethodInformation=False\n",
+          "conf/pinyin.conf": "PageSize=9\nEmojiEnabled=False\nSymbolsEnabled=False\nForgetWord=\nFilterByStroke=\nQuickPhraseKey=\nVAsQuickphrase=False\nFirstRun=False\n",
+          "conf/chttrans.conf": "Hotkey=\n[EnabledIM]\n", "conf/punctuation.conf": "Hotkey=\n", "conf/fullwidth.conf": "Hotkey=\n"}
+SHORTCUTS = [("Control-Space", " ", CONTROL), ("Command-Space", " ", LOGO), ("Shift alone", "Shift", 0), ("the Hangul key", "Hangul", 0), ("the Romaja key", "Romaja", 0),
+             ("Zenkaku", "Zenkaku", 0), ("Control-Option-P", "P", CONTROL | ALT), ("Control-Shift-F", "F", CONTROL | SHIFT), ("Control-period", ".", CONTROL),
+             ("the stroke filter", "grave", 0), ("forgetting a word", "7", CONTROL)]
+
+
+def silent():
+    print("\n######## F. Its own shortcuts and help lines, as it is shipped and with all of them taken off")
+    for name, config in (("as shipped", {"config": ""}), ("taken off", SILENT)):
+        w = Line("silent-" + name.split()[0], ["keyboard-us", "pinyin"], config)
+        did = []
+        try:
+            for what, key, state in SHORTCUTS:
+                w.method("pinyin")
+                w.keys("ma")
+                w.pump(0.02)
+                before = [r[1] for r in w.list[4]]
+                w.key(key, state)
+                if key == "Shift":
+                    w.ask(w.field, "org.fcitx.Fcitx.InputContext1", "ProcessKeyEvent", GLib.Variant("(uuubu)", (0xFFE1, 50, SHIFT, True, 0)))
+                w.pump(0.05)
+                help_lines = "".join(s for s, _ in w.list[2] + w.list[3])
+                now = w.control("CurrentInputMethod")[0]
+                if help_lines or now != "pinyin":
+                    did.append(f"{what}: {help_lines or 'now ' + now}")
+                w.method("keyboard-us")
+                w.pump(0.02)
+            print(f"   {name}: {len(did)} of {len(SHORTCUTS)} did something:", did)
+            if config is SILENT:
+                point(did == [], "with them taken off none switches and none shows a line of its own")
+                point(not re.search("[\U0001F300-\U0001FAFF]", "".join(before)), "and no emoji is among the words", before)
+            else:
+                point(len(did) >= 3, "as shipped the same presses do something", len(did))
+        finally:
+            w.close()
+    for method, keys, shown in (("hangul", "gks", "한"), ("pinyin", "nihao", "nihao"), ("chewing", "su3cl3", "你好")):
+        w = Line("silent-end-" + method, ["keyboard-us", method], SILENT)
+        try:
+            w.keys(keys)
+            w.method("keyboard-us")
+            w.pump(0.1)
+            point(w.text == shown, f"a switch in the middle of a word, {method}", w.text)
+            w.method(method)
+            w.pump(0.05)
+            warm = w.key("a") if method == "pinyin" else 0
+            w.key("Escape")
+            print(f"      after a letter and Escape at the switch ({warm:.0f} ms), the next key takes {w.key(keys[0]):.1f} ms")
+        finally:
+            w.close()
+    w = Line("silent-forget", ["keyboard-us", "pinyin"], SILENT)
+    try:
+        for _ in range(3):
+            w.keys("nihao")
+            w.ic("SelectCandidate", GLib.Variant("(i)", (w.rows().index("拟好"),)))
+            w.pump(0.02)
+        w.control("Save")
+        w.stop(signal.SIGKILL)
+        kept = sorted(os.listdir(f"{w.dir}/data/fcitx5/pinyin"))
+        shutil.rmtree(f"{w.dir}/data/fcitx5")
+        w.begin()
+        w.keys("nihao")
+        point(w.rows()[0] == "你好" and kept != [], "stopped, its folder of learned words removed, started: as new", (kept, w.rows()[:2]))
+    finally:
+        w.close()
+
+
+ROUNDS = {f.__name__: f for f in (line, ends, learned, words, silent)}
 broken = 0
 for name in sys.argv[1:] or ROUNDS:
     try:
