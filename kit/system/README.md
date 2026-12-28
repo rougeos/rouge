@@ -291,6 +291,9 @@ nothing has to be put together from what a player said and what it answered.
   - An answer or a signal of more than 8 MB is not opened, and its memory goes back to the system. A player that answers so is as if it were not
     there, and is not read again until it goes. The bound is far above the largest picture taken inside
     a message (1 MB), so that a player that sends a larger one loses its picture and not its place.
+  - Of an answer or a signal, only the properties asked for are read, each by the types the interface
+    has for one (`kit-artwork`'s `says.rs`), and the first 256 texts of a list. One of another type is as
+    if it were not said, and the rest is read.
   - A read is of a player by its number: one that leaves and comes back on its connection is another
     player, and the answer of a read begun before is not taken for it.
   - What waits is bounded: a mark a connection, the 64 messages zbus holds for the helper, 64 reads
