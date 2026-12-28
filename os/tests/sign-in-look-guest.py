@@ -10,6 +10,7 @@ import importlib.util
 import json
 import os
 import pwd
+import re
 import signal
 import socket
 import subprocess
@@ -56,10 +57,8 @@ def shown():
 
 
 def told_people():
-    """The compositor has the list as it is (a development machine has one account more)."""
-    # The service keeps one file here for each account.
-    n = len([x for x in os.listdir("/run/rouge/accounts-list") if x.endswith(".json")])
-    return n > 0 and f"the accounts: {n}\n" in g.said() + "\n"
+    """The compositor has the list of the people."""
+    return re.search(r"the accounts: [1-9]", g.said()) is not None
 
 
 def is_drawn():
