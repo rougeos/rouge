@@ -104,7 +104,7 @@ test("a key that nothing in the column took", (t) => {
   e.do("hear", { key: "ArrowRight" });
   e.do("hear", { key: "ArrowLeft" });
   assert.deepEqual(e.steps, [1, -1]);
-  e.do("hear", { key: "ArrowDown" });
+  e.do("goIn");
   e.do("hear", { key: "ArrowRight" });
   assert.deepEqual([e.steps.length, e.state()], [2, { isWanted: true, row: undefined }], "gone in, the arrows are the column's");
   e.do("hear", { key: "Escape" });

@@ -137,8 +137,6 @@ export const useDesktopEdge = controller(function useDesktopEdge(): DesktopEdgeC
       close();
     } else if (key === "ArrowRight" || key === "ArrowLeft") {
       edge.row?.step(key === "ArrowRight" ? 1 : -1);
-    } else if (key === "ArrowDown" || key === "Tab") {
-      goIn();
     }
   }, []);
   const openFrom = useCallback((from: BarRow) => {

@@ -11,10 +11,13 @@ sound's menu and the clock's Control Center are the stops. Control-Escape opens 
   Right move it and the menu stays.
 - `bar-walk.column-goes-in`: in the Control Center Down goes to the first tile, and so does Tab; from then
   on Right goes to the next tile and not along the bar.
-- `bar-walk.on-the-way`: an arrow, or Escape, that comes while the edge is still moving in is not lost.
+- `bar-walk.on-the-way`: an arrow, or Escape, 80 ms after the one that brings the Control Center is not lost,
+  though the edge is still moving in.
 - `bar-walk.escape`: from each of the three, and from inside the Control Center, the window has the keyboard
   again and what is typed goes to its field.
 - `bar-walk.pointer`: opened by a press on the clock, the Control Center has the focus on its first tile.
+- `bar-walk.after-a-press`: the arrows go along the bar as before once something on it was pressed, whatever
+  the pointer rests on. The grab of the next menu was asked for with that old press, and refused.
 - `bar-walk.reader`: what a screen reader is told over AT-SPI, at each: the menu's or the column's name, its
   place ("2 of 3") and what has the focus; and the bar's item says that it opens something and that it is
   open.
@@ -216,6 +219,9 @@ def run():
         is_in = c.is_in()
         first = wait_for(lambda: c.focused_in_column() == TILES[0], 3, 0.05)
         check("bar-walk.pointer", is_in and bool(first), w.seen())
+        w.escape()
+        wrong = w.to(CLOCK)
+        check("bar-walk.after-a-press", not wrong, {"wrong": wrong, **w.seen()})
         w.escape()
 
         reader(w)
