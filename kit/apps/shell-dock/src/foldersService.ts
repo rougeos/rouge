@@ -3,10 +3,10 @@
 // other services are (packages/system, serviceCall.ts): one JSON object and a zero byte each way.
 //
 // It is in the desktop's one program because that one alone writes the dock's table. All parts of the
-// desktop share the thread that draws, so nothing of a caller is read there:
+// desktop share one thread for their code, called the dock's own here, so nothing of a caller is read there:
 //
 // - A thread of its own has the socket, reads the calls and looks at the paths. A caller that floods it,
-//   or a disk that does not answer, holds that thread and nothing else. The thread that draws gets a
+//   or a disk that does not answer, holds that thread and nothing else. The dock's own thread gets a
 //   change once it is known to be sound, one at a time, `APART_MS` from the one before.
 // - A few connections at once, one call on each, `MAX_CALL` bytes long at most, held to while it is
 //   read. A call that is not whole after `WHOLE_MS` is dropped with its connection, and one whose caller
@@ -59,7 +59,7 @@ interface Bounds {
   readonly maxWaiting: number;
 }
 
-/** From the thread that draws. */
+/** From the dock's own thread. */
 type Order =
   | { readonly kind: "list"; readonly folders: readonly unknown[] }
   | { readonly kind: "outcome"; readonly turn: number; readonly outcome: KeepOutcome | undefined }
@@ -82,7 +82,7 @@ export const BOUNDS: Bounds = {
   maxCall: 4096,
   // What fits in such a call.
   maxPath: 2900,
-  // Each folder on the way is watched, on the thread that draws (folderItems.ts).
+  // Each folder on the way is watched, on the dock's own thread (folderItems.ts).
   maxDepth: 64,
   wholeMs: 2000,
   apartMs: 250,
@@ -395,7 +395,6 @@ function serve(port: MessagePort, { socket: place, home, first, bounds, name }: 
       followers.forEach(to => write(to, { parameters: { folders: list }, continues: true }, false));
     } else {
       try {
-        rmSync(made, { force: true }); // Where it ends as it starts.
         // Another program's may be there by now.
         if (mine !== undefined && lstatSync(place).ino === mine) {
           unlinkSync(place);

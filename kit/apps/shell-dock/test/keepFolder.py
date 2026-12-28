@@ -63,19 +63,6 @@ class Keeping(Folders):
         last = self.lines[-1] if self.lines else None
         return [base64.b64decode(f["path"]) if isinstance(f, dict) else f for f in last] if isinstance(last, list) else last
 
-    def threads(self):
-        """The processor's time that each of the program's threads has taken, by its number and name."""
-        taken = {}
-        for pid in self.processes():
-            for tid in os.listdir(f"/proc/{pid}/task"):
-                try:
-                    with open(f"/proc/{pid}/task/{tid}/stat") as f:
-                        name, fields = f.read().split("(", 1)[1].rsplit(")", 1)
-                except OSError:
-                    continue  # It ended.
-                taken["first" if tid == pid else f"{name} {tid}"] = sum(map(int, fields.split()[11:13])) / os.sysconf("SC_CLK_TCK")
-        return taken
-
     def kept(self, path):
         return self.node(f"dock-folder-path:{path.decode('latin1')}")
 
@@ -201,7 +188,7 @@ def flooded(d):
     points = [d.place(id) for id in KEPT]
 
     def sweep():
-        trips, frames, began, spent = [], d.app.frames(), time.monotonic(), d.threads()
+        trips, frames, began = [], d.app.frames(), time.monotonic()
         for i in range(CROWD // 10):
             d.over(*points[i % len(points)])
             for _ in range(10):
@@ -211,11 +198,10 @@ def flooded(d):
                 time.sleep(0.005)
         trips.sort()
         seconds = time.monotonic() - began
-        return {"frames": d.app.frames() - frames, "seconds": round(seconds, 2), "busy": round((d.threads()["first"] - spent["first"]) / seconds, 2), "p50": round(trips[len(trips) // 2], 2), "p99": round(trips[int(len(trips) * 0.99)], 2), "most": round(trips[-1], 2)}
+        return {"frames": d.app.frames() - frames, "seconds": round(seconds, 2), "p50": round(trips[len(trips) // 2], 2), "p99": round(trips[int(len(trips) * 0.99)], 2), "most": round(trips[-1], 2)}
 
     sweep()
     calm = [sweep() for _ in range(3)]
-    before = d.threads()
     p = d.ask("flood", b"Projects/plain")
     counts = []
     threading.Thread(target=lambda: counts.extend(int(line) for line in p.stdout), daemon=True).start()
@@ -225,12 +211,10 @@ def flooded(d):
     finally:
         p.kill()
     spent = d.seconds()
-    most = sorted(((round(s - before.get(name, 0), 2), name) for name, s in d.threads().items()), reverse=True)[:6]
-    print(f"MEASURE keepfolder: seconds of the processor in the flood by thread: {most}", flush=True)
     print(f"MEASURE keepfolder: {counts} calls a second; the thread that draws, calm {calm}, and in the flood {flood}; the program has {d.megabytes():.0f} MB", flush=True)
     middle = lambda runs, what: sorted(run[what] for run in runs)[1]  # noqa: E731
     check("keepfolder.a-flood-costs-no-picture", len(counts) > 1 and min(counts[1:]) > 200 and middle(flood, "frames") >= 0.95 * middle(calm, "frames") and middle(flood, "p99") < max(16, 2 * middle(calm, "p99")),
-          {"frames": [middle(calm, "frames"), middle(flood, "frames")], "p99_ms": [middle(calm, "p99"), middle(flood, "p99")], "busy": [middle(calm, "busy"), middle(flood, "busy")], "calls": counts})
+          {"frames": [middle(calm, "frames"), middle(flood, "frames")], "p99_ms": [middle(calm, "p99"), middle(flood, "p99")], "calls": counts})
     time.sleep(1)
     rested = d.seconds()
     time.sleep(2)

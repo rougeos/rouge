@@ -243,7 +243,7 @@ export function followFolder(path: string | Uint8Array, onReading: (reading: Fol
   };
 
   /** The first `count` folders on the way, each for the one name taken from it, and the last for all that is
-   *  in it. The reader has looked at them just now: this is the thread that draws, and a link or a share is not
+   *  in it. The reader has looked at them just now: this is the dock's own thread, and a link or a share is not
    *  for it to find out. */
   const startWatches = (count: number) => {
     watchers.forEach(watcher => watcher.close());

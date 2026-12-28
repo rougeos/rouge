@@ -1,5 +1,5 @@
 // The dock's service for its folders (T780, T2417): what it tells and takes, and that it holds to its
-// bounds whatever a caller sends. Node alone: the thread that draws is this test's own here.
+// bounds whatever a caller sends. Node alone: the dock's own thread is this test's own here.
 import assert from "node:assert/strict";
 import { chmodSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { createConnection, createServer } from "node:net";
@@ -32,7 +32,7 @@ const isThere = path => {
   }
 };
 
-/** A service of its own with a Home beside it. `asked` is what came to the thread that draws. */
+/** A service of its own with a Home beside it. `asked` is what came to the dock's own thread. */
 async function served(t, { onKeep = (_, isKept) => (isKept ? "kept" : "letGo"), bounds = {}, prepare = () => {}, folders = [] } = {}) {
   const root = newFolder();
   const home = join(root, "user"), socket = join(root, "com.rougeos.Dock");
@@ -302,7 +302,7 @@ test("a connection that is over leaves nothing behind", async t => {
   assert.deepEqual(ended, []);
 });
 
-test("a flood does not hold the thread that draws", async t => {
+test("a flood does not hold the dock's own thread", async t => {
   const { socket, asked } = await served(t);
   const { Worker } = await import("node:worker_threads");
   // From threads of their own, so that what they cost is not measured here.
