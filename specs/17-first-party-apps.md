@@ -197,6 +197,18 @@ Checking a box leaves the words returned by `readDocument` unchanged. Comparing 
 
 T889 follows the source and app ID from the catalog to the app page. The same ID can appear in two sources. The system service supplies the catalog location and the details of a specific build.
 
+**Choosing a source ([T1600](../tasks/T1600-apps-a-second-catalogue-of-other-makers.md), decided by the owner on 28 December 2026).** New consumer machines include three sources. When several offer the same app ID for this computer, Software prefers `rouge`, then `flatport`, then `flathub` for a new install. Show the source on the app page and let the person choose another available copy before pressing Install.
+
+For example, when FlatPort and Flathub both offer LibreOffice, the app page defaults to FlatPort. Someone who already installed LibreOffice from Flathub keeps getting updates from Flathub.
+
+Resolve the default across the available copies of the same ID, independently of which search result appears first. Keep an explicit source choice through a catalog refresh. If that offer disappears, require a new choice before installing from another source.
+
+**Open for managed machines.** An organization might allow only `rouge`, or both `rouge` and `flatport`.
+
+**FlatPort catalog trial (T851).** Read validation details from the system’s FlatPort catalog only. Match the source, catalog and Flatpak bundle before displaying them. Keep the rating separate from [publisher confirmation](../decisions/D443-what-the-first-dialog-asks.md) and the app’s permission requests.
+
+Check the tier, display system, sandbox and disclosure codes in signed AppStream metadata. Localize the explanations in Software. Use the recorded version, architecture and date to say what was tested. A test on x86_64 says nothing about an arm64 build, and a rebuild may keep the same version. Omit the rating while testing is pending or evidence is missing. The published fields and the installed display still need checking.
+
 **Read-only sandbox trial (T516, T851).** The service will supply catalog text and icon bytes. Software will read the text from its own cache and decode images through Kit’s picture helper inside the sandbox. Use the exact cached PNG name and the source and catalog marks for a listing. For an installed build, accept SVG as well as PNG. The sandboxed launch and data exchange still need verification.
 
 - Request one size per batch. Try up to 24 catalog icons or 16 installed icons within the request byte limit. Prioritize a single 128 px image for the open page over the 64 px list images. Try the other declared size if needed.
