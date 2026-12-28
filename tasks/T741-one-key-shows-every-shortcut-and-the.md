@@ -5,7 +5,7 @@ status: in-progress
 owner: t741-commands
 area: kit
 created: 2026-12-23
-updated: 2026-12-28T12:47Z
+updated: 2026-12-28T13:00Z
 preview: canvas kit/t741-round-2: Launcher: an app's commands
 ---
 
@@ -170,3 +170,6 @@ Lean: 1
 - 2026-12-28T12:47Z Design page: kit/t741-dbusmenu 12da8c4fa, docs only, not read by the coordinator yet; it lands together with the refinement of D151.
   - Leans on its two questions: a program that was given talk to another app's name can read that app's menu: accepted, and said when it is given; menus of GTK apps later (T2300)
   - The protocol's file is taken from upstream under its MIT header. The first piece to build is a trial: do Qt and Electron give a window's menu address to a compositor that is not KDE's?
+- 2026-12-28T12:56Z started
+- 2026-12-28T12:56Z Resumed. Round 2 merges main (807a5e13d) now, and the trial of the menu address starts beside it
+- 2026-12-28T13:00Z Round 2 has main in it (d5bca1910, kit/t741-round-2): the launcher's two workarounds are gone and four new texts have drafts in seven languages. Hosted jobs run beside each other: gh-52300054288 (the padding, with the framework's repair taken out as the fault), gh-52300082435 (the focus, the same), and one for types, unit tests and pictures. The page's two questions are settled on kit/t741-dbusmenu (32312a8e4)

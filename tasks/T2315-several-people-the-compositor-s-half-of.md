@@ -5,7 +5,7 @@ status: in-progress
 owner: t2315-between-people
 area: kit
 created: 2026-12-28
-updated: 2026-12-28T12:47Z
+updated: 2026-12-28T13:07Z
 parent: T1939
 ---
 
@@ -80,3 +80,10 @@ Piece 5 of [several-people.md](desktop/compositor/docs/proposals/several-people.
 - 2026-12-28T12:47Z Handed over at the coordinator's restart. Branch kit/t2315-between-people = 575697b55, pushed, with the repairs after both readings; nothing uncommitted.
   - Four hosted jobs on that head still run and are not read: gh-52296659702 (clean), gh-52296671808, gh-52296684398, gh-52296696510 (30 faults put back).
   - Left: read them, repair what they show, one whole desktop run on both processor types, then landing.
+- 2026-12-28T12:55Z started
+- 2026-12-28T12:56Z The clean job of the repaired head is green: gh-52296659702, 575697b55, arm64: 535 unit tests, clippy both ways, 92 lines of the step, 90 of the sign-in screen, 366 of the lock, 0 failed. The cover's pictures are as ruled.
+  - The step takes 83.6 s there; that goes into its file. The three jobs with faults put back still run.
+- 2026-12-28T13:07Z The three jobs with faults put back are read (575697b55): 27 of 30 were caught, 25 of them in a round that ended by itself.
+  - Not caught: `relock`, `old_menu` and `old_sign`. Each time the step looked where another line of the code does the same: after an `open`, with a program not at rest, once the next connection was there.
+  - `who` and `no_cover` had red lines, but the step broke off before its end.
+  - Repaired in the step alone, bc5d008ff; nothing under src has changed. Three jobs run on it, each with the clean step first: gh-52301421462, gh-52301434127, gh-52301446126.

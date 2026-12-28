@@ -1,11 +1,11 @@
 ---
 id: T1893
 title: Segmented control: the selection moves to the segment that was chosen
-status: in-progress
+status: done
 owner: t1893-build
 area: kit
 created: 2026-12-27
-updated: 2026-12-28T12:46Z
+updated: 2026-12-28T13:05Z
 preview: canvas kit/t1893-segmented: Segmented control: the selection moves (compare)
 ---
 
@@ -31,7 +31,7 @@ It is a design round: a preview with choices comes first, and nothing changes in
 
 ## Done when
 
-- [ ] A canvas entry shows today's control beside at least three forms of the movement, on two, three and five segments, of equal and of different widths, with text and with icons, in a toolbar and on plain ground, in light and dark
+- [x] A canvas entry shows today's control beside at least three forms of the movement, on two, three and five segments, of equal and of different widths, with text and with icons, in a toolbar and on plain ground, in light and dark
 - [x] Quick presses in a row, a press while it still moves, the arrow keys with Space, a choice made by the app and a disabled segment have all been tried, and none of them jumps
 - [x] With Reduce Motion on, nothing travels
 - [x] The owner has chosen the form and its length
@@ -66,3 +66,9 @@ It is a design round: a preview with choices comes first, and nothing changes in
 - 2026-12-28T11:22Z checked: It is built in the library for every segmented control, with a check, pictures and an entry in kit/docs/changes.md
 - 2026-12-28T11:22Z Whole kit run 52278478751 on 81c6f8c2f passed, arm64, x86_64 and macOS (26 and 27): no FAIL line in the behaviour logs, segmented checks 19 of 19 on both. Core test for the hidden-focus warning seen red with the check taken out (gh-52278515995: 649 passed clean). Handed in to the coordinator for landing.
 - 2026-12-28T12:46Z Hand-off: kit/t1893-build at 81c6f8c2f43727a14d0b0fbeca4c38ad7177d685, pushed, whole run 52278478751 passed. Left: landing (merge t454's padding if it landed first). No job running.
+- 2026-12-28T13:05Z done
+- 2026-12-28T13:05Z checked: A canvas entry shows today's control beside at least three forms of the movement, on two, three and five segments, of equal and of different widths, with text and with icons, in a toolbar and on plain ground, in light and dark
+
+## Result
+
+On main with the 57th build (97088bf3b). The raised segment stretches toward the one chosen and closes up behind, in 0.2 s, as the owner chose. With Reduce Motion it is there at once. Apps is told.
