@@ -22,7 +22,7 @@ done
 # program, or give the engine switches of theirs.
 unset KIT_WEB_ENGINE KIT_WEB_ENGINE_ERRORS KIT_WEB_FLAGS KIT_WEB_DATA
 web=$(dirname "$kit")/web-engine/kit-web-engine
-: # PLANTED FAULT (DL7): no KIT_WEB_ENGINE
+[ ! -x "$web" ] || export KIT_WEB_ENGINE="$web"
 export KIT_ADDON="$kit/kit/kit_node_host.node"
 export KIT_FONT_INTERFACE="$kit/kit/fonts/InterVariable.ttf:$kit/kit/fonts/InterVariable-Italic.ttf"
 export KIT_FONT_CODE="$kit/kit/fonts/FiraCode-VF.ttf"

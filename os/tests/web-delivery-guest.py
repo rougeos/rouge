@@ -139,7 +139,11 @@ def start(u):
     note("what the app says of its page", said)
     note("its journal", u.direct("journalctl", "--user", "-u", UNIT, "-o", "cat", "--no-pager", "-n", "30")[1])
     if "firstFrameMs" not in said:
-        diagnose(u)
+        # What it finds is for reading only: it must never keep the checks from being made.
+        try:
+            diagnose(u)
+        except Exception:  # noqa: BLE001
+            note("the diagnosis stopped", traceback.format_exc())
     return said
 
 
@@ -153,8 +157,6 @@ def diagnose(u):
               "ld=/lib64/ld-linux-x86-64.so.2; [ -e $ld ] || ld=/lib/ld-linux-aarch64.so.1; $ld --list $f 2>&1 | while read -r l; do case $l in *'not found'*|*rror*) echo $l ;; esac; done; done")
     note("libraries the engine lacks in the sandbox", u(f"flatpak run --user --command=bash {APP} -c {shlex.quote(listed)} 2>&1")[1])
     note("the engine started by hand", u(f"timeout 20 flatpak run --user --command=/app/lib/web-engine/kit-web-engine {APP} 2>&1; echo rc=$?")[1])
-    u(f"flatpak kill {APP}; true")
-    note("the app run in the foreground", u(f"timeout 40 flatpak run --user --env=KIT_WEB_DEBUG=1 {APP} 2>&1 | tail -30; echo rc=$?")[1])
     u(f"flatpak kill {APP}; true")
 
 
