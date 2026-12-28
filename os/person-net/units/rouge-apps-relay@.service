@@ -1,0 +1,57 @@
+# Asks the home network for the apps of one person which devices are there
+# (os/person-net/README.md, The relay). The interface inside is made anew each
+# time the helper starts, so this ends with the helper and is started by it,
+# after the helper has said that the interface is there.
+[Unit]
+Description=Search of the home network for the apps of user %i
+BindsTo=rouge-apps-net@%i.service
+After=rouge-apps-net@%i.service
+StartLimitIntervalSec=0
+
+[Service]
+User=%i
+ExecCondition=/usr/libexec/rouge-person-net/rouge-person-net is-person
+ExecStart=/usr/libexec/rouge-person-net/rouge-person-net relay
+Restart=always
+RestartSec=1
+MemoryMax=32M
+TasksMax=4
+# 17 files of its own, and for each cable or Wi-Fi 6 sockets and one for each of
+# 32 open questions: 131 with two cards and one in a dock.
+LimitNOFILE=256
+# Not to this computer's own programs by 127.0.0.1 or ::1. A rule against the
+# loopback interface would stop the answers inside, too.
+IPAddressDeny=localhost
+Slice=rougenet.slice
+MemorySwapMax=0
+LimitCORE=0
+NoNewPrivileges=yes
+CapabilityBoundingSet=
+# The person's holder; both networks; what changes on this computer's.
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6 AF_NETLINK
+# It enters the person's network, and makes no namespace of another kind.
+RestrictNamespaces=user net
+RestrictRealtime=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+MemoryDenyWriteExecute=yes
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+SystemCallFilter=~@privileged @resources @aio
+SystemCallErrorNumber=EPERM
+ProtectSystem=strict
+ReadOnlyPaths=/run
+InaccessiblePaths=-/home -/root -/var
+PrivateTmp=yes
+PrivateDevices=yes
+PrivateIPC=yes
+KeyringMode=private
+ProtectProc=invisible
+# The kernel's settings take two lines in the computer's own network.
+ProtectKernelTunables=yes
+BindReadOnlyPaths=/sys
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes

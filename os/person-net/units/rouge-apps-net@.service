@@ -4,6 +4,8 @@
 Description=Network of the apps of user %i
 BindsTo=user@%i.service
 After=user-runtime-dir@%i.service
+# What searches the home network for the apps: started anew with each start.
+Wants=rouge-apps-relay@%i.service
 StartLimitIntervalSec=0
 
 [Service]

@@ -10,7 +10,7 @@ outside it can be reached.
 | `hold` (`rouge-person-net.service` and `.socket`, the person's) | Makes the network, keeps it and gives it to who asks; answers names inside on `127.0.0.53` by passing each question to the computer's resolver. |
 | `helper` (`rouge-apps-net@UID.service`, the system's, as the person) | Runs `pasta`, which joins the network to the computer's. |
 | `enter` | Flatpak's launcher (`/usr/share/flatpak/network-launcher`, patch 0017): puts a sandbox into the network before it is built. |
-| `relay` (no unit starts it yet) | Asks the home network for an app which devices are there, and brings the answers in (task T2333). |
+| `relay` (`rouge-apps-relay@UID.service`, the system's, as the person) | Asks the home network for an app which devices are there, and brings the answers in (task T2333). |
 | `podman` | Runs Podman's service inside (`podman.service.d`). |
 
 ## The namespaces
@@ -90,6 +90,14 @@ WS-Discovery.
 
 It runs as the person and has no right over anything. Its sockets inside, which
 may send under a device's address, are opened by a child that ends at once.
+It asks only for the addresses that apps have inside. It reads them when it
+starts, and again when a question comes from another one, at most once a second.
+
+It starts with the helper and ends with it, as the interface inside is made anew
+at each start of the helper; the helper's unit is ready only once `pasta` has that
+interface. A relay that ends by itself is started again and the helper stays. Its
+unit cannot keep it off the loopback interface, as the helper's does: an answer to
+an app goes through the one inside. It keeps it off `127.0.0.1` and `::1`.
 
 What it does not do:
 
@@ -97,6 +105,8 @@ What it does not do:
   that address means nothing inside.
 - A computer with two cards in the same network hears our question by the other
   one, and so may a program on it that listens there.
+- A firewall, which this system does not have, would have to let the answers in:
+  the kernel does not take one for the reply to a question that was sent to all.
 - A network that gives each computer a single IPv6 address (DHCPv6 without a
   prefix) does not say who else is in it: an answer over IPv6 from such an
   address is dropped. The same device is found over IPv4.
@@ -136,9 +146,8 @@ What it does not do:
 ## Not covered
 
 - `flatpak enter` and `flatpak build` do not go through the launcher.
-- Multicast and broadcast: an app cannot search the home network (casting,
-  finding a printer or a player by itself). What it is given by name or address
-  it reaches.
+- Multicast and broadcast, but for the three ways that the relay knows. What an app
+  is given by name or address it reaches.
 - A datagram that is larger than the computer's own line takes (1500 bytes on
   most, less on some VPNs) is split there, also when the program marks it as not
   to be split; a program outside gets an error at once. It arrives where the
