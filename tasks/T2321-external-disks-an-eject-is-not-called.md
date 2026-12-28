@@ -5,7 +5,7 @@ status: in-progress
 owner: t2305-disks
 area: os
 created: 2026-12-28
-updated: 2026-12-28T18:27Z
+updated: 2026-12-28T20:07Z
 parent: T2034
 ---
 
@@ -62,3 +62,4 @@ It never errs the other way: a drive is not called ejected when something is mis
 - 2026-12-28T17:02Z Still going: this repair is part of T2305's range, whose agent is running the last tests. It lands with it, after the twentieth joint branch.
 - 2026-12-28T17:56Z The records are one word for each disk now (base/disks-refused, not pushed). In one range with T2305, at the coordinator.
 - 2026-12-28T18:27Z One more case is covered: a disk is not called safe when something else was opened on it during an opening that failed. In T2305's range, at the coordinator.
+- 2026-12-28T20:07Z Written and in the twenty-second joint branch's tree. Its image run (52367461543) is under way; its rows close the open points.

@@ -5,7 +5,7 @@ status: in-progress
 owner: t-page-stops
 area: os
 created: 2026-12-28
-updated: 2026-12-28T19:02Z
+updated: 2026-12-28T21:03Z
 ---
 
 ## Goal
@@ -42,3 +42,6 @@ No app of the image has a web view yet, so nobody meets this today.
   - The app asks for shared textures also on a computer that draws in software, which does not need them. Kit decides on turning them off there; then the page's test runs 20 times by hand on one image.
 - 2026-12-28T19:01Z Proof branch base/page-stops-proof made (local): a page drawn without shared textures where the computer draws in software, in turns with the page as it is. Waiting for the coordinator's word.
 - 2026-12-28T19:02Z A page drawn without shared textures where the computer draws in software is being tried against the page as it is, 60 starts each.
+- 2026-12-28T20:42Z Waiting for three runs, 40 starts each, where a page is drawn without shared textures where the computer draws in software: 52364177239, 52381526493, 52381542277.
+- 2026-12-28T21:01Z Tried on the test machine, 60 starts each: a page is drawn without shared textures where the computer draws in software, against the page as it is. All 120 pages were drawn; the result is with the coordinator.
+- 2026-12-28T21:03Z 60 starts each: 2 pages stopped as it is, none without shared textures where the computer draws in software; the first frame takes the same time. Kit was asked to take it in for real, with a restart in software as the second step.

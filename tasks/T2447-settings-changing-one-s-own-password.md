@@ -5,7 +5,7 @@ status: in-progress
 owner: t-settings-image
 area: os
 created: 2026-12-28
-updated: 2026-12-28T18:46Z
+updated: 2026-12-28T20:16Z
 parent: T2446
 ---
 
@@ -42,3 +42,4 @@ The account is made for the test and goes with the machine. The page comes with 
 - 2026-12-28T18:46Z The row is written, on the local branch base/t2447 (893b3223b amended, on top of T515's 7bdde4675), not pushed. Parsed and check-sources passed; not run in a machine. It runs after the Settings rows of G7 and needs the page (66th).
 - 2026-12-28T18:46Z The test is written and has not run yet: in the installed Settings, two different new passwords, a wrong current one, then a right change; sign out, the old one is refused and the new one opens the account and its folder.
   - It waits for the page, which comes with the desktop's sixty-sixth version.
+- 2026-12-28T20:16Z Settings' own password page is finished on the apps' side (T2446, green on arm64 and x86_64) and goes into the desktop's sixty-sixth version. This task's rows are written against that version, for the twenty-third joint branch, and run in a throw-away test machine only.
