@@ -47,7 +47,10 @@ const ItemBox = tiwi(Pressable)`
   }}
 `;
 
+// As wide for one Korean letter as for two Latin ones, so that a switch moves nothing beside it.
 const Letters = tiwi.text`
+  min-w-[18px]
+  text-center
   text-xs
 
   ${{

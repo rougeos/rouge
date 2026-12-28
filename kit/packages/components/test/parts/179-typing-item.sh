@@ -1,0 +1,9 @@
+# How a person with several ways to type sees it in the menu bar (T1922): the desktop's program under
+# our compositor, with a stand-in for the program that makes Korean of the keys. UNJUDGED without the
+# compositor's binary (apps/shell-menubar).
+part typing-item 1
+build() {
+  (cd "$kit/apps/shell" && timeout 120 node "$cli" build --entry src/main.tsx --css src/app.css --out dist/app.mjs) || return
+  (cd "$kit/packages/components/test/app" && timeout 120 node "$cli" build --entry shell.tsx --css app.css --out dist/shell.mjs)
+}
+run() { timeout 180 python3 apps/shell-menubar/test/typing_item.py; }
