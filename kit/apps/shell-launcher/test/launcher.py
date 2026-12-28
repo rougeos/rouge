@@ -284,22 +284,24 @@ def blurred(d, on):
     return heard
 
 
-def blur_behind(d, surface, place, edge):
-    """Whether the desktop is blurred behind the plate of the program's `surface`. `place`: where it is in that
-    surface, and its corners' radius; `edge`: where on the screen a window behind it ends at its end side.
-    With the blur on, the compositor is told that place, paints the plate's background, and no step is seen
-    at the edge; with it off, the plate is the opaque color there; on again, as before."""
+def blur_behind(d, surface, place, corner, y):
+    """Whether what is behind the plate of the program's `surface` is blurred, with the test client's blocks
+    of color (`02000000`) behind it. `place`: the plate in that surface, with its corners' radius; `corner`:
+    where it begins on the screen; `y`: a row of it with nothing of its own in it, from its top. With the blur
+    on, the compositor is told that place, paints the plate's background, and no step from block to block is
+    seen along the row; with it off, all of the row is the opaque color; on again, as before."""
     told, seen = lambda: (d.app.call("window").get("material") or {}).get(surface) or {}, []
     for on in (True, False, True):
         ask(d.ctl, {"cmd": "set_material", "on": on})
         heard = bool(wait_for(lambda: told().get("drawn") is on, 5, 0.02))
         time.sleep(0.4)
         rows, now = d.picture(), told()
-        sides = [pixel(rows, edge[0] + by, edge[1]) for by in (-3, 2)]
-        seen.append({"heard": heard, "rects": now.get("rects"), "fill": now.get("fill"), "sides": sides, "step": max(abs(a - b) for a, b in zip(*sides))})
+        row = [pixel(rows, round(corner[0]) + x, round(corner[1]) + y) for x in range(place[4], int(place[2]) - place[4])]
+        step = max(abs(p - q) for a, b in zip(row, row[1:]) for p, q in zip(a, b))
+        seen.append({"heard": heard, "rects": now.get("rects"), "fill": now.get("fill"), "step": step, "colors": sorted(set(row))[::max(1, len(set(row)) // 4)]})
     on, off, again = seen
-    is_blurred = [s["heard"] and s["rects"] == [place] and bool(s["fill"]) and s["step"] <= 4 and s["sides"][0] != OPAQUE for s in (on, again)]
-    return all(is_blurred) and off["heard"] and off["sides"] == [OPAQUE, OPAQUE], {"place": place, "edge": edge, "on": on, "off": off, "on again": again}
+    is_blurred = [s["heard"] and s["rects"] == [place] and bool(s["fill"]) and s["step"] <= 4 and OPAQUE not in s["colors"] for s in (on, again)]
+    return all(is_blurred) and off["heard"] and off["colors"] == [OPAQUE], {"place": place, "corner": corner, "on": on, "off": off, "on again": again}
 
 
 def first_pictures(d, scale=1.0):
