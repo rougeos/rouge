@@ -133,12 +133,17 @@ class Receiver:
 class Notices:
     """The desktop with its services' stand-ins, and what makes each thing happen."""
 
-    def __init__(self):
+    def __init__(self, is_read=False):
+        """`is_read`: a screen reader is there before the desktop is."""
         self.stand = tempfile.mkdtemp(prefix="t1781-", dir="/tmp")
         for name in ("units", "space", "notices"):
             os.mkdir(os.path.join(self.stand, name))
         self.buses = []
         session, system = self.bus("session"), self.bus("system")
+        self.session = session
+        if is_read:
+            subprocess.run(["gdbus", "call", "--address", session, "--dest", "org.a11y.Bus", "--object-path", "/org/a11y/bus", "--method",
+                            "org.freedesktop.DBus.Properties.Set", "org.a11y.Status", "IsEnabled", "<true>"], capture_output=True, text=True, check=True, timeout=10)
         self.fakes = {
             "units": self.fake("kit-system-fake-units", session, "fake-units: ready"),
             "power": self.fake("kit-system-fake-power", system, "fake-power: ready"),
@@ -169,8 +174,10 @@ class Notices:
 
     def bus(self, name):
         address = f"unix:path={os.path.join(self.stand, name)}"
+        # What a bus starts has its files and its settings here: an accessibility bus of its own would else take
+        # the place of the test session's, and take the file with it as it ends.
         daemon = subprocess.run(["dbus-daemon", "--session", "--fork", "--print-pid=1", f"--address={address}"],
-                                capture_output=True, text=True, check=True)
+                                env=dict(os.environ, XDG_RUNTIME_DIR=self.stand, GSETTINGS_BACKEND="memory"), capture_output=True, text=True, check=True)
         self.buses.append(int(daemon.stdout.split()[0]))
         return address
 
@@ -611,17 +618,12 @@ def checks_of_apps(n):
     check("notices.no-words-of-an-apps-in-the-log", not any(word in d.text() for word in words), {"log": len(d.text())})
 
 
-def assistive(is_on):
-    subprocess.run([os.path.join(KIT, "tests", "lib", "session.sh"), "assistive", "on" if is_on else "off"], check=is_on, capture_output=True, timeout=10)
-
-
 def heard():
     """What a screen reader is told of an app's notices."""
-    assistive(True)
-    n = Notices()
+    n = Notices(is_read=True)
     try:
         up = bool(wait_for(lambda: n.d.node("menu-bar-clock"), 30))
-        reader, told = Client(n.d.pid()), []
+        reader, told = Client(n.d.pid(), session=n.session), []
         for id, title, body in (("1", "Mia", "Lunch?"), ("2", "Ben", "Are you there?")):
             with reader.events() as e:
                 n.receiver.send(CHAT, id, title, body)
@@ -635,7 +637,6 @@ def heard():
         check("notices.heard.run", False, {"error": repr(e)})
     finally:
         n.stop()
-        assistive(False)
 
 
 def main():
