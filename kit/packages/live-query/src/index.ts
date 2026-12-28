@@ -25,7 +25,7 @@
 //   undone (the transaction, or the savepoint it was run in, fails), it is run again at once, so
 //   its next read is what SQLite holds, and its readers are told when the transaction ends (T509).
 import { useCallback, useSyncExternalStore } from "react";
-import { emptyIfDamaged, openSqlite, readUserVersion, watchFile, type OpenOptions, type Param, type SyncDb } from "@rouge-kit/react/platform";
+import { emptyIfDamaged, openSqlite, readUserVersion, watchFile, writeBegins, type OpenOptions, type Param, type SyncDb } from "@rouge-kit/react/platform";
 import { appFolders } from "@rouge-kit/system/app-folders";
 
 /** The answer for a database whose `user_version` is above the newest the app knows: it was left as
@@ -369,7 +369,14 @@ export class LiveDb {
     if (this.depth === 0 && this.beginWithinRoom) {
       return this.transaction(() => this.run(sql, params, tables));
     }
-    const r = this.raw.run(sql, params);
+    // Inside a transaction it is that one's write (`transaction`).
+    const over = this.depth === 0 ? writeBegins() : undefined;
+    let r: { changes: number };
+    try {
+      r = this.raw.run(sql, params);
+    } finally {
+      over?.();
+    }
     if (r.changes > 0) {
       for (const t of tables) {
         this.pending.add(t);
@@ -398,10 +405,17 @@ export class LiveDb {
     if (this.depth > 0) {
       return this.savepoint(fn);
     }
-    if (this.beginWithinRoom) {
-      this.beginWithinRoom();
-    } else {
-      this.raw.exec("BEGIN IMMEDIATE");
+    // A process that is told to end waits from the lock's wait to the commit, or to the undoing.
+    const over = writeBegins();
+    try {
+      if (this.beginWithinRoom) {
+        this.beginWithinRoom();
+      } else {
+        this.raw.exec("BEGIN IMMEDIATE");
+      }
+    } catch (error) {
+      over();
+      throw error;
     }
     this.depth = 1;
     let value: T;
@@ -433,6 +447,7 @@ export class LiveDb {
       throw error;
     } finally {
       this.depth = 0;
+      over();
     }
     // What was run inside is what was committed; the publish re-runs what the commit wrote.
     const undone = this.undone;

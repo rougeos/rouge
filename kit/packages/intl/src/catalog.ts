@@ -34,7 +34,7 @@ const MOST_CHARACTERS = 10_000;
 //
 
 /** A BCP 47 tag in its canonical form, or none: `fr_CH.UTF-8` is `fr-CH`. */
-function tagOf(name: string): string | undefined {
+export function tagOf(name: string): string | undefined {
   try {
     return Intl.getCanonicalLocales(name.replace(/[.@].*$/, "").replaceAll("_", "-"))[0];
   } catch {

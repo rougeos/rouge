@@ -5,7 +5,7 @@ status: in-progress
 owner: Files actions agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-27T21:24Z
+updated: 2026-12-28T02:13Z
 blocked: Waiting for the owner to review iteration 6 in Open Preview.
 waiting: the owner
 parent: T651
@@ -264,3 +264,4 @@ A person should be able to attach a picture in another app, try several pictures
   - The mock Attach action loses the folder. Save can still target Home when a folder there is highlighted. The Files request controller keeps the path and treats confirmation on a folder as navigation. Iteration 6 is unchanged.
 - 2026-12-27T21:24Z T2198 has a private draft for the next round. Both Attach routes return the selected picture with its folder. The proposed Open Folder action enters a highlighted directory and retains the typed name.
   - The drawings show the two distinct Mail returns at 680 points and name the folder in Replace. Check focus, compact mode and the translated cases from T2197 before adopting. Iteration 6 is unchanged.
+- 2026-12-28T02:13Z Check the same D407 roles and the T2197 duplicate names through Attach, Save and Replace in each D262 language. Keep the selected paths exact after a language change. Wait for design approval before interaction checks.

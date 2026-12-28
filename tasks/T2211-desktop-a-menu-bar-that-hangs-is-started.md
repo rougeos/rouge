@@ -5,7 +5,7 @@ status: in-progress
 owner: t2211-hung-bar
 area: kit
 created: 2026-12-27
-updated: 2026-12-27T22:50Z
+updated: 2026-12-28T01:35Z
 ---
 
 ## Goal
@@ -27,3 +27,9 @@ The step is written and not built: `kit/docs/proposals/desktop-program.md`, "The
 - 2026-12-27T22:34Z started
 - 2026-12-27T22:49Z Plan answered by kit-coordinator: measure first. Probe at 5c355f4c8 (temporary); hosted jobs gh-52183633397 (arm64) and gh-52183644149 (x86_64) started.
 - 2026-12-27T22:50Z Plan accepted: the program watches itself with one small thread that needs none of its locks, asks once in ten seconds at rest, and ends the program when nothing answers. The two limits are measured first, on both processor types.
+- 2026-12-28T00:00Z Measured (hosted arm64 and x86_64): longest standstill at start 10.9 s with every core busy, 190 ms after the first frame. Limits to build: 60 s until the first frame, 10 s after. Not measured: real GPU, suspend, dark screen.
+- 2026-12-28T00:04Z Built at 1917b244f (hung.rs, kit.endsWhenHung, hung.py in part hung-program, shard 10). First hosted job: gh-52192156532.
+- 2026-12-28T00:18Z First hosted run of the new check: 9 rows pass; 3 broke off only because the job had not built the test window's bundle. Now: the clean run gh-52193886162, faults gh-52193896567 (never ends; app not asked; counts clock time) and gh-52193907076 (limit 7.5 s; start limit 10 s; needs a frame).
+- 2026-12-28T00:46Z The faults found a fault in the check: its hold could begin inside the start's question (60 s), so the 8 s rows proved nothing; and the 1 s timer slack stretched each tick to about 3.5 s. Both mended at 70b789b42 (slack at rest only, holds of 9 s). Rerun: clean gh-52197338308, faults gh-52197348419 and gh-52197358709.
+- 2026-12-28T01:14Z Each of the six faults turned its own row red (gh-52197348419, gh-52197358709); clean 12 of 12 (gh-52197338308). Main merged; the whole kit run with x86_64 pushed at d4e8b8d1a.
+- 2026-12-28T01:35Z Read whole by the coordinator and accepted. Before it lands its check gets shorter: with it, one of the ten shards takes minutes longer than all others, and nearly all of that is waiting.

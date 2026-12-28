@@ -11,6 +11,7 @@ Four calls change nothing for an app:
 | `List()` | the apps installed, and the sources | no |
 | `Look(id, source)` | one app of a source, as it would be installed now | yes |
 | `Access(id)` | what an installed app gets here now, and what it asks for and is refused | no |
+| `About(id)` | who an installed app is from: what the question at its first start says of it | no |
 | `Refresh(source)` | fetches the source's catalogue, and says how far it is | yes |
 
 The others change one, or are about those that do. They are in [Installing, updating, removing](#installing-updating-removing) and [Updates by themselves](#updates-by-themselves):
@@ -156,7 +157,7 @@ An app that someone installed for the whole computer (`flatpak install --system`
 - `in_image: false` means "not seen". Do not show it as "not part of the system".
 - An app of which the source has another build has `update_missing: "not-known"`.
 - `Look` leaves `can` out for an app that the account does not have, and `Install` gives `Failed` for it.
-- `Access` gives `Failed`, not `UnknownApp`, for one that the account does not have.
+- `Access` and `About` give `Failed`, not `UnknownApp`, for one that the account does not have.
 
 For a reader written before this field, `can` is a field that is missing with its reason beside it (rule 1), and `image_apps` is a new one (rule 2). It then takes `in_image: false` for a fact, so read `image_apps` too.
 
@@ -277,11 +278,13 @@ The person's languages are what `LANG` says in their service manager: their own 
 - `List` does not say when only a runtime lacks it.
 - A language that a translation was never made in counts as fetched after that.
 
-**The person's own new language is fetched at once, before the next sign-in** (T2089). Without its files an app can lose all its words in the new session, not only the new ones.
+**A language that the person adds in their account is fetched at once, before the next sign-in** (T2089, T172): their own, each other one that they read, and the one of their formats. Without its files an app can lose all its words in the new session, not only the new ones.
 
 - The service watches the person's own row in the accounts' list (`/run/rouge/accounts-list/<uid>.json`), from two minutes after its start. Nobody calls it for this.
-- It adds the language to Flatpak's own setting `extra-languages`, for the account, and takes out the one it had added before. What the person set there themselves stays, and so do the files of the old language.
-- Then the daily round is due at once, by the rules of [Updates by themselves](#updates-by-themselves): what the person asked for goes first; it waits for a network and for one that does not cost; it does nothing while updates are off. What waits is not lost when the service ends.
+- It adds the languages to Flatpak's own setting `extra-languages`, for the account, and takes out those it had added before that are no longer there. An app that is installed later has them all from the start. What the person set there themselves stays, and so do the files of the old language.
+- With a language that was not there before, the daily round is due at once, by the rules of [Updates by themselves](#updates-by-themselves): what the person asked for goes first; it waits for a network and for one that does not cost; it does nothing while updates are off. What waits is not lost when the service ends.
+- One language less, or another order, fetches nothing.
+- Nothing is fetched before the person has signed in: the service is theirs, and runs only while they are.
 - `List` says `update: true` meanwhile, and `Watch` shows the round as it does each day's.
 - An open app gets the files as it gets an update: when it is closed, or when nobody uses the computer.
 - The computer's language, for someone who has chosen none of their own, comes with the daily updates after the next sign-in.
@@ -292,6 +295,8 @@ What it costs, measured on 2026-12-27 in a virtual machine (4 processors, aarch6
 | --- | --- | --- | --- |
 | French | 18 s | 9 MB | 27 MB |
 | then Chinese, too | 16 s | 14 MB | 43 MB |
+
+Each further language, and a language that only the formats have, costs about as much again.
 
 `can` is one of:
 
@@ -305,7 +310,7 @@ What it costs, measured on 2026-12-27 in a virtual machine (4 processors, aarch6
 
 ## Access(id)
 
-For an app that is installed: what the copy that runs gets here now, with what was granted to it counted in. It reads only what is on the machine.
+For an app that is installed: what the copy that runs gets here now, with what was granted to it and what the person allowed counted in. It reads only what is on the machine.
 
 ```json
 {"parameters": {
@@ -314,13 +319,54 @@ For an app that is installed: what the copy that runs gets here now, with what w
   "source": "flathub",
   "branch": "stable",
   "commit": "5c1f…64 characters…",
-  "access": {"gets": [ … ], "refused": [ … ]}
+  "access": {"gets": [ … ], "refused": [ … ]},
+  "first_start": false,
+  "asks": ["notifications", "files"]
 }}
 ```
 
 `branch` and `commit` are the installed build's, and `source` is where it came from. `access` has the same form as `permissions` in `Look`.
 
+**`first_start`** is true while the person was not asked about this install of the app. When it is opened next, it asks for every word that the app declares, whatever was said before. A program that shows switches says that in their place.
+
+- An app that was removed and installed again is another install, with its old data or without.
+- It is false once they were asked, or once the app was opened with nothing to ask. On an image that asks about nothing it is always false.
+- It does not say whether the app declares any of the words: `asks` does. One that declares none has no switches to replace.
+- When the answers cannot be read, `first_start_missing` is `answers-not-readable`. It does not depend on `access`: either can be there without the other.
+
+**`asks`** has the words of the image's list ([os/services/answers/words](../services/answers/words)) that the app declares, in the list's order: what its first question is about, and what has a switch.
+
+- Present and empty: there is nothing to ask.
+- It is the same whether this image asks or not, and whatever the person said. What the app gets is `access`.
+- When what the app says of itself cannot be read, `asks_missing` is `not-readable`. A service from before this field has neither of the two.
+
 An app that is not installed gives `UnknownApp`, or `Failed` while the system's own apps cannot be read.
+
+## About(id)
+
+Who an installed app is from. `rouge-permissions` asks it for the question at a first start ([os/services/permissions](../services/permissions/README.md)). It reads only what is on the machine, but for an app that is not ours the source's whole catalogue: up to 20 seconds.
+
+```json
+{"parameters": {
+  "id": "org.gnome.Maps",
+  "name": "Maps",
+  "name_from": "source",
+  "source": "flathub",
+  "title": "Flathub",
+  "maker": "confirmed",
+  "publisher": "gitlab.gnome.org/World",
+  "running": false
+}}
+```
+
+- **`name_from`** is `source` for the name in the source's signed catalogue, `app` for the one that the app gives itself. An app can call itself anything.
+- **`maker`** is `ours` for an app of our own source, `confirmed` when the source's signed catalogue says that it checked who publishes the app, else `not_confirmed`. No catalogue here, or one that cannot be read, is `not_confirmed` too.
+- **`publisher`** is what the source confirmed them by, a website or an account, as an address. It is left out when the source does not say it, or says it in a form that is not one.
+- **What an app says of itself never counts.** Flathub's words are read where only Flathub writes them: it takes every `flathub::` key out of an app's own `<custom>` when it publishes the app. In `<metadata>` it leaves them, so nothing is read there.
+- **`title_missing`** is `unknown-source` for a source that the image does not have.
+- **The TEST image confirms the tests' own apps itself:** `/usr/share/rouge/flatpak/confirmed`, a line for each app or family of them. `title` is then the source's name, if the image does not have the source. A product image with that file is refused (`os/files/product-absent`).
+
+An app that is not installed gives `UnknownApp`.
 
 ## Permissions
 
@@ -356,6 +402,7 @@ Whole examples, for tests: the `.json` files in [`os/tests/flatpak-would-get/`](
 | `not-readable` | what the app says of itself cannot be read |
 | `too-many` | it says more than 64 KiB of itself, or asks for more than 500 things. Of Flathub's 4,224 apps the largest says 25 KiB, and the most demanding asks for 43 |
 | `rules-not-readable` | this computer's own rules are missing or broken. It is the computer's fault, not the app's: do not show it as "everything is refused" |
+| `answers-not-readable` | `Access` only: what the person allowed this app cannot be read. It is the computer's fault too. Until it can be read, the app starts without what it was allowed |
 
 The lists are whole or not there, never shortened.
 
@@ -461,6 +508,7 @@ A job's `restart` is what was true when the job ended, and stays. What is true n
 - `UpdateAll` makes a job for each app that has something to fetch, and one for what several apps share. Its own row is `downloading` with the share of them that ended, and ends when they have. One that fails has its own row and does not stop the others. To cancel it cancels them.
   - It ends `done` when at least one of them did. When none did and one or more failed, it is `failed` too: with the first of their errors, or with `Offline` if that is one of them.
 - An app, its runtime and its extensions come together, what is needed before the app that needs it. If the app, its runtime or its framework fails, nothing is changed after it. Another extension that fails, a translation for one, does not stop the app: the journal names it, and the next update tries again.
+- **A first install writes a few settings** into the app's own `config` folder (D446), after the app is in place: the lines of `os/files/flatpak/settings` for this computer's graphics card. Only a file that is not there is written, so a person's own file, and one kept from before a removal, stay as they are. An update writes nothing. A write that fails is a line in the journal.
 - **Our apps and the framework** (T427). An app names the step of the framework it was built for, and the framework the steps it serves. They are compared before anything is downloaded, also for the installed apps when an update brings another framework. If they do not fit, the job ends with `NoFramework`, and `too_old` says which has to be made anew: `app`, or `framework` (a later try can help). One that does not say its step yet is not checked.
 
 ### Remove
@@ -472,6 +520,34 @@ A job's `restart` is what was true when the job ended, and stays. What is true n
 - An app that is open goes on until it is closed, with its runtime. It is no longer in `List`. Its `cache` and `tmp` then stay.
 - With `in_image: true` the system's copy is back. It uses the same folders and permissions: those stay with it.
 - A runtime that the person installed by its name in a terminal stays.
+
+## Video decoding in the store's apps
+
+The settings that a first install writes (D446) are about video. The list is [`os/files/flatpak/settings`](../files/flatpak/settings).
+
+**What a person sees**
+
+- mpv decodes on the graphics card where it knows that to be safe (`hwdec=auto-safe`), on every computer.
+- On an Nvidia card, Chromium, Chrome and Brave decode H.264, VP9 and HEVC films on the card. AV1 films are decoded by the processor.
+- AV1 is left to the processor because an AV1 film beside one of another format can end the browser's graphics process on these cards. With AV1 left to the processor it did not happen in any try.
+- Tried on an Nvidia card with Chromium only. Chrome and Brave were not played: only Chromium's source was read.
+
+**How their own line wins**
+
+- The file is written only where there is none, and never again while it is there: an edit stays, through updates and through a removal and a new install.
+- mpv: a later line in `mpv.conf` wins over an earlier one, and the command line wins over the file.
+- The browsers: removing a line takes back what it did. `features-=VaapiOnNvidiaGPUs`, or "Hardware video decode: disabled" in `chrome://flags`, puts all video on the processor.
+- A person who deletes the whole file gets it again only by removing the app and installing it anew.
+
+**When a browser's version moves**
+
+A newer browser can drop either line without a word. Nothing in the build sees it: the image has no browser and the test machines have no Nvidia card. So it is looked at by hand, once a week with the weekly review, on a computer with an Nvidia card, in each of the three browsers installed from the store:
+
+1. `chrome://gpu`, "Driver Bug Workarounds": `disable_accelerated_av1_decode` is listed.
+2. `chrome://gpu`, "Video Acceleration Information": H.264, VP9 and HEVC are among the decode profiles, and no AV1 is.
+3. Play an AV1 film and an H.264 film, and look in `chrome://media-internals`: the AV1 film's decoder is `Dav1dVideoDecoder`, the other's is `VaapiVideoDecoder`.
+
+These three were read in Chromium's source; the trial itself asked the browser which decoder it used, and did not open these pages.
 
 ## Updates by themselves
 
@@ -524,7 +600,7 @@ All are `com.rougeos.Apps.<name>`, with empty parameters. The details are in the
 | `BadSignature` | Look, Refresh, a job | the source's list is not signed as it must be. Nothing was taken | that the source cannot be trusted now |
 | `UnknownSource` | Look, Refresh, Install, Update | not one of `List`'s `sources` | |
 | `SourceOff` | Look, Refresh, Install, Update | turned off or removed in this account | |
-| `UnknownApp` | Look, Access, an install's job | Look, Install: the source has no such app for this kind of machine. Access: the app is not installed | |
+| `UnknownApp` | Look, Access, About, an install's job | Look, Install: the source has no such app for this kind of machine. Access, About: the app is not installed | |
 | `InImage` | Look, Install, Update, Remove | the system carries the app, whichever copy runs. It is never installed anew: a newer build is an update, and `List` says if there is one. Update, Remove: the account has no copy of its own | |
 | `NoCatalogue` | Refresh | the source answers, but publishes no catalogue. `Look` still works for its apps, without a name | |
 | `NoRoom` | Refresh, SetUpdates, a job | the disk is full | |

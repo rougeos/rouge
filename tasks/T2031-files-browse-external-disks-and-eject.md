@@ -5,8 +5,8 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-27
-updated: 2026-12-27T22:57Z
-blocked: Next are the T2032 design review, the mounting choice in T2036 and the system trial in T2034. Connecting Files requires the Kit volume and item interfaces in T2035 and T2037.
+updated: 2026-12-28T02:04Z
+blocked: Awaiting the sidebar review (T2032), mounting and access choices (T2036 and T2034) and Kit’s connection to the disk service (T2035).
 parent: T117
 ---
 
@@ -143,3 +143,21 @@ Start with a focused design round and the interface with the system. Check the i
   - Kit recorded those three cases in T2035. The installed service and client remain to be checked.
 - 2026-12-27T22:57Z Two Files trials found a risk when different disks share a name. In T2238 an old retry looked up by name reached the replacement. In T2237 a path matched both saved copies after wake, even though the system could not confirm writes on just one disk.
   - Rechecking identity blocked the old actions. An extra link between the copy, the open volume and its closing event separated the two copies in simulation. How to retain that evidence remains open. The installed service and media checks still lie ahead.
+- 2026-12-28T00:15Z T2255 covers the extra pause in T2250. A drive can close while the queue waits to record the start of a copy. Test both original volumes and the unaffected request behind it with simulated disks.
+- 2026-12-28T00:22Z In T2255 replacing either drive while a copy waited sent nothing to the replacement. A destination could become read-only even after the queue accepted a copy. Checking again at handoff caught that change. All 26 database reopens started nothing. The disks and copy calls were simulated.
+- 2026-12-28T00:54Z T2260 reproduced an unstarted entry after canceling a queued disk copy during contention. Saving just the cancellation again corrected all six brief lock cases. Require an unchanged pending request with no result or progress.
+  - The canceled copy never ran. The trial simulated removal. It cannot establish that the disk is safe to unplug.
+- 2026-12-28T01:03Z T2262 saved an individual cancellation during the brief wait from T2259. The next copy could start on time. Both Linux trials passed 92 checks.
+  - This protects the database record. Native release of the volume still needs a separate check before telling anyone it is safe to unplug.
+- 2026-12-28T01:24Z T2269 follows the copy across a gap in the observations. If Files was closed when the volume began closing, the final disk record may identify a disk without identifying the affected copy.
+- 2026-12-28T01:30Z Two T2269 histories gave identical final disk records despite closing different openings. Report the uncertainty on the disk and preserve the copy results. Neither history established a lost file.
+  - OS confirmed that a disappearance with was_writing set to no can follow a failed eject on the earlier image. Keep the warning for that attachment. Check the corrected events on the next OS integration.
+- 2026-12-28T01:40Z T2272 passed 14 simulated cases with two readers. Preserve a known failed eject for the same attachment if the removal record outlives the eject. A fresh reader cannot infer success from the old no. A same-name replacement inherited no warning.
+  - The updated G29 expects uncertainty when failure comes first. The installed system, real devices and notice delivery remain unverified.
+- 2026-12-28T01:47Z The fifteenth base change 46115f82d brings the disk service and examples to main. Kit’s held items and named sidebar actions are also on main. The published image and the Files connection still need checking.
+  - On that image give a newly inserted disk about a second before reporting it unreadable. A failed eject followed by was_writing=no gives no assurance about the data. Check both again on the sixteenth image.
+- 2026-12-28T01:47Z blocked: Awaiting the sidebar review (T2032), mounting and access choices (T2036 and T2034) and Kit’s connection to the disk service (T2035).
+- 2026-12-28T02:01Z Kit proposed an authorized folder and a closing signal for each opening. I asked for the eject number on replies as well as state. A notice from an earlier successful eject can outlive another attempt in a powered reader.
+  - Keep uncertain writes distinct from confirmed ones. A busy result needs a fresh signal for each surviving opening. The proposal still needs checking on the installed system.
+- 2026-12-28T02:02Z Kit accepted the closing signal as a call on the opened volume. Read it anew for each hold. Check the current disk list again when drawing any safe removal notice. A completed eject alone cannot say whether the disk is safe now.
+- 2026-12-28T02:04Z Kit confirmed that each numbered outcome and record will carry its eject number. Disk and volume numbers stay separate for matching labels. The file list will share its localized size formatter with the disk rows.

@@ -42,7 +42,3 @@ export const USERS: readonly LockUser[] = [
 
 /** The first `n` people. */
 export const usersOf = (n: number): readonly LockUser[] => USERS.slice(0, n);
-
-/** A person's initials: the first letter of their first and last names. */
-export const initialsOf = (name: string): string =>
-  name.split(" ").filter(w => w.length > 0).map(w => w[0]!).slice(0, 2).join("").toUpperCase();

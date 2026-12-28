@@ -58,6 +58,13 @@ pub fn may(who: Who, screen: Option<&AtScreen>) -> bool {
     }
 }
 
+/// Of those, who may have the network asked whether it wants a sign-in page.
+/// Not the setup of a new computer: whether that may is the owner's question
+/// (T751), and this line alone is the answer.
+pub fn may_check(who: Who) -> bool {
+    who != Who::Program(SETUP)
+}
+
 type Active = unsafe extern "C" fn(*const c_char, *mut *mut c_char, *mut libc::uid_t) -> c_int;
 type Word = unsafe extern "C" fn(*const c_char, *mut *mut c_char) -> c_int;
 

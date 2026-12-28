@@ -5,7 +5,7 @@ status: in-progress
 owner: t2218-lock-program
 area: kit
 created: 2026-12-27
-updated: 2026-12-27T23:57Z
+updated: 2026-12-28T01:34Z
 parent: T1276
 ---
 
@@ -65,3 +65,28 @@ The shared pieces of the lock screen's look come from the setup's draft (T1945).
   - Not seen by any check, and why:
   - Right to left: the framework cannot be set to it today, so no picture can be made.
   - The gold on a graphics card: the runners have none and draw its plain form; only the numbers sent to it are compared.
+- 2026-12-28T00:19Z The check of the line between the compositor and the program sees all 18 of its planted faults (gh-52193101256 the last of them).
+  - The trial of the program showed gaps in what it says of a wait; repaired on the branch at 8585b18e4, not checked yet:
+  - a fourth wrong password brings a wait, and the program said only "Try again";
+  - a wait that was over stayed on the screen, as no line comes for its end;
+  - a busy service was shown as too many attempts;
+  - hours were given in minutes, and a slow check said nothing.
+  - The line now gives the time of a wait also when it is past, so the two are told apart.
+- 2026-12-28T00:31Z The program's own check passed twice clean at 094a7a454 and saw 7 of its 9 faults (gh-52193555945); the other two moved the background, which stands still on the hosted machines, and are written anew.
+  - The trial (gh-52193544385) found a true fault: a display that is connected just as the program starts put its picture on the main display and took the place of the one there, until the hang rule started the program again.
+  - Repaired with a new prop of a shell surface, isDisplayRequired: it is on its own display or nowhere.
+  - An error that nothing catches now ends the program, and it is started again.
+  - The sleep looks as agreed: at the wake the approved picture without the time, then with it, never an old time.
+  - All of it runs again on hosted machines at c198eafe0 (gh-52195446340, gh-52195461302).
+- 2026-12-28T00:35Z Hand-in 2, the line between the compositor and the program, is with the coordinator to read: 080f512a8.
+  - The desktop's whole workflow is green on both types, 8 of 8 parts each (run 52194033388, at 8585b18e4, which has T2209's piece of the compositor too).
+  - All 19 planted faults are seen (gh-52194009581 the last).
+- 2026-12-28T00:58Z The coordinator's reading of the line is worked in, at 4810ffda1 (the line alone) and da82f8b67 (with the program).
+  - The page and the README say what the control socket of a test build tells, and that no program the lock's program starts has its socket.
+  - New steps: a touchpad's fingers and two drags over the locked screen move nothing under it; the socket's end in a child; the accessibility bus is there while the wakes are counted. Their faults are running (gh-52198454322, gh-52198780987, gh-52198786599).
+  - Correction of an earlier entry: an error in a timer always ended the program, by the framework's own rule. What was repaired is an error in a render.
+  - The program's check was red once on a clean build (gh-52197644172): it began to count frames 1.5 s after the minute's turn, and the move of the digits took longer on that runner. It now waits until the new minute is drawn and at rest.
+- 2026-12-28T01:02Z The first part, the look as a package, is on main with 1df86d3c0. The whole run 52196525433 was read job by job on both processor types and macOS, with none red; the desktop's own run 52194160182 too.
+  - The second, the line between the compositor and the program, is with readers who did not write it.
+- 2026-12-28T01:34Z The line: main is merged (its dark screens and this program agree now: the dark waits for the picture without the time, in a step with both), and what the three readings asked for is written, each with its case in the step. Its checks run on both processor types (gh-52203033522, gh-52203046819). The drag's and the swipe's faults over the locked screen are seen (gh-52200156701).
+  - The program's branch: three small repairs after the kit's whole run 52197657368 (the interface's count, an entry with a spread, a third variable in the feed's check).

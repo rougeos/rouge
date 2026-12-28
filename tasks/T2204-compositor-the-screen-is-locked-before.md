@@ -5,7 +5,7 @@ status: in-progress
 owner: t2204-when-it-locks
 area: kit
 created: 2026-12-27
-updated: 2026-12-27T22:57Z
+updated: 2026-12-28T01:02Z
 parent: T1276
 ---
 
@@ -39,3 +39,6 @@ The rule is decided (spec 22, D135, D427) and the way is written: `desktop/compo
 - 2026-12-27T22:49Z unchecked: Asked to sleep in each state (open, locking, locked, unlocking), the computer wakes with the locked screen, also when a piece of the desktop hangs or the graphics card is slow
 - 2026-12-27T22:50Z Read whole by the coordinator and accepted for the next landing. Desktop workflow 52181890939 is green on both processor types. The first item is open again until a real machine has shown it: the check plays the login service.
 - 2026-12-27T22:57Z After a wake the whole picture is drawn again also where an input had ended the quiet before (0ef3f4ed7). Hosted gh-52183725451: lock_sleep 0 failed, clippy 0; with the line taken out, its new check fails.
+- 2026-12-28T00:37Z Handed in and accepted; I have no work left on it. I am on T2205.
+- 2026-12-28T01:02Z On main with 1df86d3c0. The whole run 52196525433 was read job by job on both processor types and macOS, with none red; the desktop's own run 52194160182 too.
+  - Left: the real thing. A real computer's sleep by the menu, the lid, a key and by itself; two screens; a monitor and the charger connected, one of them pulled out (D427). The base's and the Mac's coordinators have the list for an image that carries it.

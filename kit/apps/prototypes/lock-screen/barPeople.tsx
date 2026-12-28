@@ -11,10 +11,10 @@
 import { useContext, type FC } from "react";
 import { tiwi } from "@rouge-kit/style";
 import { Menu, Pressable, Row } from "@rouge-kit/components";
-import { Avatar } from "./avatar.tsx";
+import { Avatar, Frost } from "@rouge-kit/lock-look";
+import { AVATAR } from "./metrics.ts";
 import type { LockUser } from "./users.ts";
 import { strings } from "./strings.ts";
-import { Frost } from "../frost.ts";
 
 //
 // Constants.
@@ -100,7 +100,7 @@ const BarPerson: FC<BarPersonProps> = props => {
 
   return (
     <Person label={strings.userLabel(user.name, user.isSignedIn)} isSelected={isChosen} isFocusable={false} testID={`lock-other-${user.id}`} $chosen={isChosen ? "yes" : "no"} onPress={onPress}>
-      <Avatar name={user.name} color={user.color} size="bar" />
+      <Avatar name={user.name} color={user.color} size={AVATAR.bar} />
     </Person>
   );
 };

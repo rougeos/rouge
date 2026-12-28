@@ -13,11 +13,14 @@ of them is reported:
   - an OPEN-ANY value, which keeps a whole kind as broad as Flatpak's own
     behaviour: "open, awaiting D184's rulings";
   - a line inside an "#open" ... "#end" block: asked again, not ruled;
-  - a line inside a "#yes" ... "#end" block: given only on the person's
-    yes, which on a product image comes through a grant file.
+  - a line inside a "#yes" ... "#end" block: what a person is to be asked
+    about, given to every app while no dialog can ask them.
 The block markers are comments to Flatpak. An image with no ceiling file
 grants nothing to any app: that passes on a product image and fails on a
-TEST image, which must carry its file.
+TEST image, which must carry its file. A product image's ceiling must say
+that the person is asked, with "ask files" and "ask notifications": without
+the lines our Flatpak asks nobody, and an app that needs files starts without
+them. What is asked about is not given besides.
 
 Beyond the form: a product image may not list the session or system bus
 socket (the raw socket passes every name and portal rule); fallback-x11
@@ -41,7 +44,7 @@ BUS_KINDS = {"see", "talk", "own", "system-see", "system-talk", "system-own", "a
 OPEN = "OPEN-ANY"
 KINDS = ["shared", "socket", "device", "feature", "filesystem", "see", "talk", "own",
          "system-see", "system-talk", "system-own", "a11y-own", "policy", "usb",
-         "portal", "portal-service", "run", "own-for"]
+         "portal", "portal-service", "run", "own-for", "ask"]
 NAMES = {
     "shared": {"network", "ipc"},
     "socket": {"x11", "wayland", "pulseaudio", "session-bus", "system-bus", "fallback-x11",
@@ -49,6 +52,7 @@ NAMES = {
     "device": {"dri", "all", "kvm", "shm", "input", "usb"},
     "feature": {"devel", "multiarch", "bluetooth", "canbus", "per-app-dev-shm"},
     "run": {"devel", "runtime"},
+    "ask": {"files", "notifications"},
 }
 
 
@@ -60,9 +64,14 @@ NEVER_DIRS = ["xdg-run/app", "/run/user", "/var/run"]
 IFACE = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*(\.[A-Za-z_][A-Za-z0-9_]*)+$")
 
 
+def normal(value):
+    """The folder that a filesystem value names, spelt in one way."""
+    return re.sub(r"/(\./)*(?=/)", "", re.sub(r"(/\.)+(?=/|$)", "", value.split(":")[0])).rstrip("/")
+
+
 def never_dir(value):
     """Whether a filesystem value names one, however it is spelt."""
-    path = re.sub(r"/(\./)*(?=/)", "", re.sub(r"(/\.)+(?=/|$)", "", value.split(":")[0])).rstrip("/")
+    path = normal(value)
     return path in ("/run", "xdg-run") or any(path == d or path.startswith(d + "/") for d in NEVER_DIRS)
 
 
@@ -109,7 +118,33 @@ def own_for_error(value, listed):
     return None
 
 
-BLOCKS = {"#open": "open, asked again (D190), not ruled", "#yes": "given only on the person's yes"}
+BLOCKS = {"#open": "open, asked again (D190), not ruled", "#yes": "given to every app, to be asked about"}
+
+
+# What "files" asks about: these whole, the folders under ~/ that are not
+# hidden, and the folders below with all under them. is_of_the_person in our
+# Flatpak patch 0014 has the same, and the self-test compares them.
+USER_WHOLE = ["host", "host-root", "home"]
+USER_FOLDERS = USER_DIRS + ["/home", "/var/home", "/media", "/run/media", "/mnt"]
+PATCH = os.path.join(os.path.dirname(os.path.realpath(__file__)), "../patches/flatpak/0014-the-persons-answer.patch")
+
+
+def gives_user_folder(value):
+    """Whether a filesystem value gives something that "files" asks about."""
+    path = normal(value)
+    if path.startswith("~/"):
+        return not path.startswith("~/.")
+    return path in (OPEN, "~", *USER_WHOLE) or any(path == d or path.startswith(d + "/") for d in USER_FOLDERS)
+
+
+def asked_in_patch(text):
+    """The two lists above, as the patch has them."""
+    code = "\n".join(line[1:] for line in text.split("\n") if line.startswith("+"))
+    folders = re.search(r"\buser_folders\[\] = \{(.*?)NULL\s*\};", code, re.S)
+    whole = re.search(r"^is_of_the_person \(.*?^\}", code, re.S | re.M)
+    if not folders or not whole:
+        return None, None
+    return re.findall(r'strcmp \(fs, "([^"]+)"\) == 0', whole[0]), re.findall(r'"([^"]+)"', folders[1])
 
 
 def listed_in(lines):
@@ -161,8 +196,8 @@ def parse(data):
             errors.append(f'line {n}: {kind} "{value}" is not a bus name')
         elif kind == "policy" and value != OPEN and not re.match(r"^[^.=]+\.[^=]+=[^!]", value):
             errors.append(f'line {n}: policy "{value}" is not SUBSYSTEM.KEY=VALUE')
-        elif kind == "portal-service" and value == OPEN:
-            errors.append(f"line {n}: portal-service takes no {OPEN}: list each")
+        elif kind in ("portal-service", "ask") and value == OPEN:
+            errors.append(f"line {n}: {kind} takes no {OPEN}: list each")
         elif kind.startswith("portal") and value != OPEN and (not value.startswith("org.freedesktop.portal.")
                                                              or value == "org.freedesktop.portal.Desktop"
                                                              or (kind == "portal" and not IFACE.match(value))):
@@ -197,7 +232,13 @@ def lint(image, data):
     for value in ("inherit-wayland-socket", OPEN):
         if ("socket", value) in listed:
             errors.append(f"socket {value}: inherit-wayland-socket is never given")
+    if ("ask", "files") in listed:
+        for value in sorted(v for k, v in listed if k == "filesystem" and gives_user_folder(v)):
+            errors.append(f"filesystem {value}: given without the answer that ask files waits for")
     if image == "product":
+        for word in sorted(NAMES["ask"]):
+            if ("ask", word) not in listed:
+                errors.append(f"no line ask {word}: on a product image the person is asked")
         for bus in ("session-bus", "system-bus"):
             if ("socket", bus) in listed:
                 errors.append(f"socket {bus}: the raw bus passes every name and portal rule; not on a product image")
@@ -213,7 +254,7 @@ def lint(image, data):
         print(f"flatpak-ceiling: refused: a product image may carry no {OPEN}, #open or #yes line "
               f"({len(opens)} here)", file=sys.stderr)
         return 1
-    print(f"flatpak-ceiling: {image}: {len(opens)} line(s) open or on a yes")
+    print(f"flatpak-ceiling: {image}: {len(opens)} line(s) open, or to be asked about")
     return 0
 
 
@@ -251,15 +292,35 @@ def folders(root):
 
 
 def self_test():
-    good = (HEADER + "\n# a comment\nshared network\nsocket wayland\nportal org.freedesktop.portal.FileChooser\n").encode()
+    unasked = (HEADER + "\n# a comment\nshared network\nsocket wayland\nportal org.freedesktop.portal.FileChooser\n").encode()
+    good = unasked + b"ask files\nask notifications\n"
     opened = good + b"talk OPEN-ANY\n"
     asked = good + b"#open\ntalk org.freedesktop.FileManager1\n#end\n"
-    yes = good + b"#yes\nfilesystem ~/user\n#end\n"
+    yes = good + b"#yes\nportal org.freedesktop.portal.Notification\n#end\n"
     cases = [
         ("test, #open block reported", "test", asked, 0),
         ("product, #open block refused", "product", asked, 1),
         ("test, #yes block reported", "test", yes, 0),
         ("product, #yes block refused", "product", yes, 1),
+        ("test, nobody is asked", "test", unasked, 0),
+        ("test, the user's folder without a question", "test", unasked + b"#yes\nfilesystem ~/user\n#end\n", 0),
+        ("product, nobody is asked", "product", unasked, 1),
+        ("product, not asked about files", "product", unasked + b"ask notifications\n", 1),
+        ("product, not asked about notifications", "product", unasked + b"ask files\n", 1),
+        ("product, a question that is a comment", "product", unasked + b"ask files\n#ask notifications\n", 1),
+        ("asked, and given all the same", "test", good + b"filesystem ~/user\n", 1),
+        ("asked, and given to read", "test", good + b"#yes\nfilesystem ~/user:ro\n#end\n", 1),
+        ("asked, and a part given", "product", good + b"filesystem ~/user/Music\n", 1),
+        ("asked, and the whole home given", "test", good + b"filesystem home\n", 1),
+        ("asked, and the host given", "test", good + b"filesystem host:ro\n", 1),
+        ("asked, and another folder of theirs given", "product", good + b"filesystem ~/Downloads:ro\n", 1),
+        ("asked, and every home given", "test", good + b"filesystem /var/home\n", 1),
+        ("asked, and one home given, spelt otherwise", "test", good + b"filesystem /./home//someone\n", 1),
+        ("asked, and the disks given", "test", good + b"filesystem /run/media/:ro\n", 1),
+        ("a folder of another name", "product", good + b"filesystem /mntx\n", 0),
+        ("asked, and every folder given", "test", good + b"filesystem OPEN-ANY\n", 1),
+        ("a question of no kind", "test", good + b"ask camera\n", 1),
+        ("ask OPEN-ANY refused", "test", good + b"ask OPEN-ANY\n", 1),
         ("unclosed block", "test", good + b"#open\nshared ipc\n", 1),
         ("#end without a block", "test", good + b"#end\n", 1),
         ("nested block", "test", good + b"#open\n#yes\n#end\n", 1),
@@ -275,7 +336,7 @@ def self_test():
         ("/run refused", "test", good + b"filesystem /run\n", 1),
         ("a service's folder under /run", "product", good + b"filesystem /run/example\n", 0),
         ("another folder of xdg-run", "product", good + b"filesystem xdg-run/application\n", 0),
-        ("a ~/ path", "product", good + b"filesystem ~/Downloads:ro\n", 0),
+        ("a hidden ~/ path", "product", good + b"filesystem ~/.themes:ro\n", 0),
         ("product, session bus refused", "product", good + b"socket session-bus\n", 1),
         ("product, system bus refused", "product", good + b"socket system-bus\n", 1),
         ("test, session bus allowed", "test", good + b"socket session-bus\n", 0),
@@ -325,6 +386,11 @@ def self_test():
         ok = got == want
         bad += not ok
         print(f"self-test: {'ok  ' if ok else 'FAIL'} {name}: exit {got}, want {want}", file=sys.stderr)
+    with open(PATCH) as f:
+        asked = asked_in_patch(f.read())
+    ok = asked == (USER_WHOLE, USER_FOLDERS)
+    bad += not ok
+    print(f"self-test: {'ok  ' if ok else 'FAIL'} the patch asks about the same folders: {asked}", file=sys.stderr)
     return 1 if bad else 0
 
 

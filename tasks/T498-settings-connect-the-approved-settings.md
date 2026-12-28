@@ -5,7 +5,7 @@ status: in-progress
 owner: apps-t498
 area: apps
 created: 2026-12-22
-updated: 2026-12-27T20:54Z
+updated: 2026-12-28T02:19Z
 blocked: The T372 design, approved screen integration and a clean installed app following real UPower changes still need verification.
 parent: T118
 ---
@@ -122,3 +122,9 @@ Kit is designing the layout in T372. Start with one real setting or status, such
   - After a late save, compare the latest draft with the new saved order. Even putting the original order back may be a new edit. Check the actual session after sign-in before showing a saved language as active.
 - 2026-12-27T20:54Z OS group 14 landed in 8cfe21dde. I compared the account list and service with the candidate used for T2173. Both files match.
   - Use the account ID, displayed revision and chosen value for app data changes. The non-administrator confirmation still needs the Kit dialog. The language and format changes still need a sign-in check on the published image.
+- 2026-12-28T01:14Z T2205 landed the shared screen lock delay in Kit. T2267 will exercise it with a disposable provider while T372 remains in review.
+- 2026-12-28T01:20Z T2267 verified the automatic screen lock controller against a disposable provider. Only a successful reading with no choice means the ten-minute default. Preserve explicit durations, even outside the menu, and Never. Disable edits while the reading is missing.
+  - The native helper and installed behavior remain to check after the design round.
+- 2026-12-28T01:33Z Kit plans to export ScreenSettings and ScreenWrite from the system package in its next integration. Keep inferring the type until the public exports land.
+- 2026-12-28T01:38Z I checked 814e05b7c in the Kit integration. The system package now re-exports ScreenSettings and ScreenWrite there. Use them after it lands.
+- 2026-12-28T02:19Z In T372 the Reset App button has no handler. When connecting the app settings page, include a reset question and protect the final reset action with the same destructive confirmation as Uninstall (T2281).

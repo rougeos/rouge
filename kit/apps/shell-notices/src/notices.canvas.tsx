@@ -5,12 +5,12 @@
 import type { FC } from "react";
 import { entry } from "@rouge-kit/canvas";
 import { Column, Row } from "@rouge-kit/components";
-import { t } from "@rouge-kit/intl";
 import { fake, Fakes } from "@rouge-kit/react";
 import { tiwi } from "@rouge-kit/style";
 import { NoticeBanner } from "./noticeBanner.tsx";
 import { NoticeList } from "./noticeList.tsx";
-import type { NoticeView } from "./noticeView.ts";
+import { noticeView, type NoticeView } from "./noticeView.ts";
+import type { NoticeRow } from "./rules.ts";
 import { useNoticeList } from "./useNoticeList.ts";
 
 //
@@ -19,36 +19,33 @@ import { useNoticeList } from "./useNoticeList.ts";
 
 const GROUP = "Desktop/Notices";
 
-const notice = (id: number, over: Partial<NoticeView> & Pick<NoticeView, "kind" | "title" | "body">): NoticeView => ({
-  id,
-  app: "",
-  posted: 0,
-  appName: t`System`,
-  icon: undefined,
-  time: "9:30 AM",
-  actions: [],
-  isCritical: true,
-  isUnread: false,
-  isOpenable: false,
-  ...over,
-});
+// The notices are made by the desktop's own `noticeView` from rows, so that their words, days and
+// times are those of the language the canvas is started in.
+const NOW = new Date(2026, 0, 15, 12, 0).getTime();
+const TODAY = new Date(2026, 0, 15, 9, 30).getTime();
+const TUESDAY = new Date(2026, 0, 13, 9, 30).getTime();
+const MONDAY = new Date(2026, 0, 12, 9, 30).getTime();
 
-const QUIT = notice(1, {
-  kind: "appQuit", app: "com.example.Sketch", appName: "Sketch", title: "Sketch quit unexpectedly", body: "You can open it again.",
-  actions: [{ id: "open", label: "Open Again" }], isCritical: false, isUnread: true, isOpenable: true,
-});
-const BATTERY = notice(2, { kind: "battery", title: "Battery is low", body: "7% is left. Plug in the power adapter.", isUnread: true });
-const LOW = notice(3, { kind: "spaceLow", title: "Disk space is low", body: "4.2 GB is left. Delete files you no longer need.", isCritical: false });
-const OUT = notice(4, { kind: "spaceOut", title: "The disk is almost full", body: "310 MB is left. Apps may not be able to save your work." });
-const CUT = notice(5, { kind: "changesLost", title: "Recent changes may be missing", body: "The computer lost power before everything was saved. Check your latest work.", time: "Tue" });
+const NAMES: ReadonlyMap<string, string> = new Map([["com.example.Sketch", "Sketch"], ["com.example.Chat", "Chat"]]);
+
+const notice = (id: number, over: Partial<NoticeRow>): NoticeView => noticeView({
+  id, kind: null, app: "", appKey: "", title: null, body: null, data: "{}", posted: TODAY, isSeen: 1, ...over,
+}, NAMES, new Map(), NOW);
+
+const QUIT = notice(1, { kind: "appQuit", app: "com.example.Sketch", isSeen: 0 });
+const BATTERY = notice(2, { kind: "battery", data: JSON.stringify({ percent: 7 }), isSeen: 0 });
+const LOW = notice(3, { kind: "spaceLow", data: JSON.stringify({ bytes: 4.2e9 }) });
+const OUT = notice(4, { kind: "spaceOut", data: JSON.stringify({ bytes: 310e6 }) });
+const CUT = notice(5, { kind: "changesLost", posted: TUESDAY });
 const MESSAGE = notice(7, {
-  kind: "app", app: "com.example.Chat", appName: "Chat", title: "Mia", body: "Lunch at noon? The place by the river has a table outside, and Ben would come too if we are done by two.",
-  isCritical: false, isUnread: true, isOpenable: true,
+  app: "com.example.Chat", title: "Mia", body: "Lunch at noon? The place by the river has a table outside, and Ben would come too if we are done by two.",
+  isSeen: 0,
 });
-const CALL: NoticeView = { ...MESSAGE, id: 8, title: "Missed call from Ben", body: "", isUnread: false, time: "Mon" };
+const CALL = notice(8, { app: "com.example.Chat", title: "Missed call from Ben", body: "", posted: MONDAY });
+const EARLIER_QUIT = notice(6, { kind: "appQuit", app: "com.example.Sketch", posted: MONDAY });
 
 const BANNERS: readonly NoticeView[] = [BATTERY, MESSAGE, QUIT];
-const GROUPS: readonly (readonly NoticeView[])[] = [[BATTERY], [MESSAGE], [CALL], [QUIT, { ...QUIT, id: 6, isUnread: false, time: "Mon" }], [LOW], [OUT], [CUT]];
+const GROUPS: readonly (readonly NoticeView[])[] = [[BATTERY], [MESSAGE], [CALL], [QUIT, EARLIER_QUIT], [LOW], [OUT], [CUT]];
 
 //
 // Style.

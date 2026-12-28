@@ -111,7 +111,6 @@ struct Wanted {
     needs_state: bool,
 }
 
-/// What was asked of a node in a popup's overlay.
 /// The wake that ends a finished popup's stay (`State::finishing`).
 const FINISHING: WakeKey = WakeKey::new(u64::from_le_bytes(*b"kit-fini"));
 
@@ -520,7 +519,10 @@ pub(crate) fn route(h: &Host, fx: Effect) -> Option<Effect> {
         Effect::Focus(key) | Effect::Reveal(key) => find(key),
         Effect::ScrollTo(_, id, ..) | Effect::Show(_, id, _) | Effect::Follow(_, id) => Some(*id),
         Effect::InsertText(id, _) | Effect::Edit(id, _) => Some(*id),
-        Effect::FocusFirst(id, _) | Effect::FocusPlace(id, _) | Effect::PresentedIn(id, _) => Some(*id),
+        // Not `FocusPlace` or `PresentedIn`: they ask and move nothing, and a choice waits for the
+        // window's own answer to the first as its sign that a frame is drawn (`afterDrawn`): from
+        // a popup it came at another time, and what was copied then was lost.
+        Effect::FocusFirst(id, _) => Some(*id),
         // Every popup that has the focus loses it, and nothing held takes it after.
         Effect::Blur => {
             drop_held_focus(h.slot);

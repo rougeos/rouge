@@ -1,7 +1,7 @@
 //! The calls of Flatpak's library that the service makes, and nothing else
 //! of it. Declared here by hand: the published bindings (`libflatpak`, MIT)
 //! bring some forty crates for these ninety functions, and know none that
-//! our own patches add (`flatpak_get_permissions_here`, patch 0006). Every
+//! our own patches add (`flatpak_get_permissions_with`, patches 0006 and 0014). Every
 //! `unsafe` of the service but the kernel's is in this file. No call is given
 //! a cancellable: see worker.rs.
 //! The declarations are Flatpak 1.18.6's (`common/flatpak-*.h`).
@@ -165,7 +165,8 @@ mod ffi {
         pub fn flatpak_transaction_progress_set_update_frequency(p: Object, milliseconds: c_uint);
         pub fn flatpak_transaction_progress_get_status(p: Object) -> *mut c_char;
         pub fn flatpak_transaction_progress_get_progress(p: Object) -> c_int;
-        pub fn flatpak_get_permissions_here(app: Text, metadata: File, gets: *mut File, refused: *mut File, e: Failure) -> c_int;
+        pub fn flatpak_get_permissions_with(app: Text, metadata: File, allowed: *const Text, gets: *mut File, refused: *mut File, e: Failure) -> c_int;
+        pub fn flatpak_get_words_declared(metadata: File, e: Failure) -> Texts;
     }
 }
 
@@ -1025,9 +1026,18 @@ impl KeyFile {
     }
 }
 
+/// The words that an app's package declares, of those that a person is asked
+/// about, in the order of the image's list (patch 0014).
+pub fn words_declared(metadata: &KeyFile) -> Result<Vec<String>, Error> {
+    // SAFETY: the metadata is only read; the list is ours.
+    let words = call(|e| unsafe { ffi::flatpak_get_words_declared(metadata.0.as_ptr(), e) })?;
+    Ok(unsafe { texts(words.as_ptr()) })
+}
+
 /// What an app gets on this computer and what it asks for and does not get,
-/// from its metadata, as a start works it out. Reads files only.
-pub fn permissions_here(id: &str, metadata: &KeyFile) -> Result<(KeyFile, KeyFile), Error> {
+/// from its metadata and the words that the person said yes to, as a start
+/// works it out. Reads files only.
+pub fn permissions_here(id: &str, metadata: &KeyFile, allowed: &[String]) -> Result<(KeyFile, KeyFile), Error> {
     // When this computer's rules cannot be read the library gives the app
     // nothing, says so on the standard error, and calls that a success. Here
     // it is a failure: whatever it prints during this call, the answer is not
@@ -1047,10 +1057,13 @@ pub fn permissions_here(id: &str, metadata: &KeyFile) -> Result<(KeyFile, KeyFil
     });
 
     let id = name(id);
+    let allowed: Vec<CString> = allowed.iter().map(|word| name(word)).collect();
+    let allowed: Vec<*const c_char> = allowed.iter().map(|word| word.as_ptr()).chain([null()]).collect();
     let (mut gets, mut refused) = (null_mut(), null_mut());
     HEARD.set(Some(String::new()));
-    // SAFETY: the metadata is only read; the two files it makes are ours.
-    let done = did(|e| unsafe { ffi::flatpak_get_permissions_here(id.as_ptr(), metadata.0.as_ptr(), &mut gets, &mut refused, e) });
+    // SAFETY: the metadata and the list, which ends with a null, are only
+    // read; the two files it makes are ours.
+    let done = did(|e| unsafe { ffi::flatpak_get_permissions_with(id.as_ptr(), metadata.0.as_ptr(), allowed.as_ptr(), &mut gets, &mut refused, e) });
     let heard = HEARD.take().unwrap_or_default();
     let made = (NonNull::new(gets).map(KeyFile), NonNull::new(refused).map(KeyFile));
     done?;

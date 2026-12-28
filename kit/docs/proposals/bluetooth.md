@@ -23,11 +23,11 @@ Settled already: a menu in the bar and a Control Center tile that opens the same
 
 **The last keyboard or pointer.** Switching Bluetooth off, disconnecting or forgetting asks first when the computer would be left with no keyboard, or no pointer: "Turn Bluetooth off? Your keyboard will stop working." Cancel is the default. The service says which device is the last one **(assumed feasible: it can see the other input devices)**.
 
-**A new computer whose only keyboard and mouse are Bluetooth.** Before any account exists, nothing can be pressed. So the setup screens search by themselves when they find no keyboard or no pointer, and say "Put your keyboard and mouse in pairing mode". A keyboard is paired first: typing the number shown is the person's yes. A mouse is then accepted with that keyboard; only with no keyboard of any kind is the first mouse found taken without a press. A cable keyboard always works. This is the setup's page, built by Apps.
+**A new computer whose only keyboard and mouse are Bluetooth.** Before any account exists, nothing can be pressed. So the setup screens search by themselves when they find no keyboard or no pointer, and say "Put your keyboard and mouse in pairing mode". A keyboard is paired first: typing the number shown is the person's yes. A mouse is then accepted with that keyboard; only with no keyboard of any kind is the first mouse found taken without a press. That exception is the setup's alone: the service grants it to the setup while the computer has no account, and never to a desktop. A cable keyboard always works. This is the setup's page, built by Apps.
 
 **After setup**, a paired keyboard reconnects by itself, at the sign-in screen and the lock too. Nothing is paired there. A keyboard that lost its pairing needs a cable keyboard to get in **(assumed)**. Waking from sleep is T1585.
 
-**Off and on over a restart.** As shipped, BlueZ switches the adapter on at every start (`AutoEnable`, on by default, `src/main.conf` line 417). Bluetooth should take the answer that the owner gives for Wi-Fi (T898, rule b). If "off" is kept, the service still switches it on when there is no other keyboard.
+**Off and on over a restart.** As shipped, BlueZ switches the adapter on at every start (`AutoEnable`, on by default, `src/main.conf` line 417). Bluetooth should take the answer that the owner gives for Wi-Fi (T898, rule b). If "off" is kept, the service still switches it on when there is no other keyboard, and its state says that this is the reason, so that the menu can say why Bluetooth is on.
 
 ### What others do
 
@@ -68,7 +68,7 @@ With (b):
 
 **What the desktop needs of the service** (for the interface file):
 
-- State: adapter present; on, off, or off by a switch; each paired device with an identifier (never its address), name, kind, connected or connecting, battery or none, and whether it is the last keyboard or pointer. Names go only to callers the service allows, never into a file everyone reads.
+- State: adapter present; on (and whether only because there is no other keyboard), off, or off by a switch; each paired device with an identifier (never its address), name, kind, connected or connecting, battery or none, and whether it is the last keyboard or pointer. Names go to the callers that the service allows, over their connection. Its state file, which every program can read, has three things: whether there is an adapter, whether it is on, and a number that goes up with each change.
 - Calls: watch the state; switch on and off; connect, disconnect, forget.
 - **Add**, one long call on a connection that stays open: it searches, lists what is near, takes "pair this one", sends each question and gets its answer. Closing the connection cancels everything. One in the whole computer at a time; a second caller is told it is busy.
 - Ends, apart from each other: paired; refused by the person; refused by the device; out of reach; timed out; not known.

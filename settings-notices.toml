@@ -29,15 +29,19 @@ text = [
     "os/services/answers/LICENSE",
     "os/services/apps/LICENSE",
     "os/services/audio-dsp/LICENSE",
+    "os/services/disks/LICENSE",
     "os/services/example/LICENSE",
     "os/services/idle-guard/LICENSE",
     "os/services/leave/LICENSE",
     "os/services/network/LICENSE",
+    "os/services/online/LICENSE",
+    "os/services/permissions/LICENSE",
     "os/services/power/LICENSE",
     "os/services/power-modes/LICENSE",
     "os/services/secrets/LICENSE",
     "os/services/x11/LICENSE",
     "os/system-programs/LICENSE",
+    "os/video-translator/LICENSE",
     "hardware/apple/biometrics/LICENSE",
     "hardware/apple/fwextract/LICENSE",
     "hardware/apple/hil/LICENSE",
@@ -377,6 +381,27 @@ used = "the Apple variant"
 keeper = "mac"
 elsewhere = "/usr/share/licenses/rouge-avd-fw-apple on the image"
 
+# The video translator (T2078), for Macs. No image and no package carries it yet; `ships` changes
+# with the package that does.
+
+[[notice]]
+name = "libva's interface, in the video translator"
+license = "MIT"
+used = "nothing we ship yet: video in apps, on Macs"
+keeper = "os"
+text = ["os/video-translator/NOTICE"]
+files = ["os/video-translator/src/border/va_abi.rs"]
+ships = false
+
+[[notice]]
+name = "The kernel's video interface, in the video translator"
+license = "BSD-3-Clause"
+used = "nothing we ship yet: video in apps, on Macs"
+keeper = "os"
+text = ["os/video-translator/NOTICE"]
+files = ["os/video-translator/src/border/kernel_abi.rs"]
+ships = false
+
 # Apps: the folders under apps/ ask for no npm package of their own. What their bundles hold is
 # the framework's: the lines above and the root lock below.
 
@@ -399,7 +424,7 @@ keeper = "kit"
 lock = "kit/Cargo.lock"
 ships = true
 keeper = "kit"
-args = ["-p", "kit-node-host", "--no-default-features", "--features", "hunspell"]
+args = ["-p", "kit-node-host", "--no-default-features", "--features", "hunspell,overlay-surfaces"]
 
 [[packages]]
 lock = "kit/system/Cargo.lock"
@@ -464,6 +489,11 @@ ships = true
 keeper = "os"
 
 [[packages]]
+lock = "os/services/disks/Cargo.lock"
+ships = true
+keeper = "os"
+
+[[packages]]
 lock = "os/services/idle-guard/Cargo.lock"
 ships = true
 keeper = "os"
@@ -475,6 +505,16 @@ keeper = "os"
 
 [[packages]]
 lock = "os/services/network/Cargo.lock"
+ships = true
+keeper = "os"
+
+[[packages]]
+lock = "os/services/online/Cargo.lock"
+ships = true
+keeper = "os"
+
+[[packages]]
+lock = "os/services/permissions/Cargo.lock"
 ships = true
 keeper = "os"
 
@@ -491,6 +531,18 @@ keeper = "os"
 [[packages]]
 lock = "os/services/secrets/Cargo.lock"
 ships = true
+keeper = "os"
+
+[[packages]]
+# In no image and no package yet (T2078).
+lock = "os/video-translator/Cargo.lock"
+ships = false
+keeper = "os"
+
+[[packages]]
+# Tests with changed bytes; never in anything we ship.
+lock = "os/video-translator/fuzz/Cargo.lock"
+ships = false
 keeper = "os"
 
 [[packages]]

@@ -1,0 +1,52 @@
+# rouge-permissions: the questions about what an app may do
+
+One small service for each person (task T1733). It puts the question about an app to the desktop, and tells the starts that wait for the answer when they may go on. It keeps nothing: the answers are in `rouge-answers` ([os/services/answers](../answers/README.md)), and Flatpak reads them there itself. It never says what an app gets.
+
+Varlink on `$XDG_RUNTIME_DIR/rouge-permissions/questions`, one call a connection. The names, the types and the errors are in [com.rougeos.Permissions.varlink](com.rougeos.Permissions.varlink), and the tests hold the code to that file.
+
+## Who calls it
+
+| Who | Calls | For |
+| --- | --- | --- |
+| Our Flatpak, at a start (patch 0014, [os/docs/flatpak-ceiling.md](../../docs/flatpak-ceiling.md)) | `Start` | may this app start? |
+| The desktop's piece that draws the questions | `Watch`, `Shown`, `Answer`, `Close` | the one question to show now, and what became of it |
+
+Nothing asks today: the desktop does not draw the questions yet, and no image has the ceiling's `ask` lines that make Flatpak call.
+
+## What a start gets
+
+"First" is an app that the person was never asked about, in this install of it. "Later" is one that they were, and a new build of it asks for more.
+
+| The start | First | Later |
+| --- | --- | --- |
+| There is nothing to ask and nothing to warn of | goes, and that is kept | the same |
+| The person answers | goes | goes |
+| The person closes the question | `closed` | goes with what it had, and the next start asks again |
+| The question is not on the screen within 10 seconds: no desktop, a locked screen, another person in front | `nobody-to-ask` | goes with what it had |
+| It must not ask (`may_ask` false) | `nobody-to-ask`, at once | goes with what it had, at once |
+| `rouge-answers` does not say what was answered | goes: Flatpak reads the same, and gives nothing | the same |
+| `rouge-apps` does not say who the app is from | asked, with a warning and every switch off | asked, with every switch off |
+
+- **What is asked:** each word that the app declares and that has no answer yet. An answer counts only for the install that it names: the first start of an install asks for everything.
+- **A risk is asked about too, once.** An app that declares nothing, and that nobody confirmed or whose source is not known, has a question without a switch at its first start.
+- **Where a switch starts:** on when the app is ours or its source confirmed who publishes it, else off.
+- **A word that the dialog leaves out is a no.** The journal then says which word, since it may be one that the dialog does not know.
+- **Two starts of one app** share a question, when they ask for the same and are of the same build. When one is answered, every other question about that app is looked at again: there may be nothing left to ask.
+- **Questions come one after the other.** Each has its own 10 seconds from when it is its turn, and 10 again when another dialog takes the place of the old. One that waits its turn is taken back after 2 minutes, and so is one that is never shown while dialogs come and go. With no dialog at all no start waits longer than 10 seconds.
+- **On the screen a question has no limit.** It ends with an answer, when it is closed, or when no start waits for it any more: the app was removed, or whoever started it gave up. Time never makes a yes.
+- **`Answer` and `Close` count only after `Shown`,** so that nothing answers what nobody has seen, and `Shown` only while a dialog has its `Watch` open. Another `Watch` takes the place of the old one, and its question has to be shown anew.
+- **A start that waits** hears `waiting` at least every 10 seconds, so that Flatpak can tell a long question from a broken service.
+
+## Threat list
+
+- **Who can reach the socket.** The person's own programs: the folder is 0700 and the socket 0600. A Flatpak app does not see it. One that was given the folder is refused by `rouge-peer`'s check, before anything it sent is read.
+- **What it can do that its caller cannot.** Nothing. It runs as the person, and any unsandboxed program of theirs can call `rouge-answers` itself ([D183](../../../decisions/D183-an-apps-name-only-restricts.md)).
+- **What it cannot tell.** The desktop from another unsandboxed program of the person. Such a program can take the dialog's place, or answer. It already has what a yes gives.
+- **What an app can do.** Choose its own name, and the words it declares. The name is marked as the app's own (`name_from`) when the source's signed catalogue has none. Who publishes it comes from that catalogue alone, never from the app.
+- **What it reads that others control.** One call of at most 4,096 bytes within 10 s, into its type; the replies of the two services, at most 64 KiB. An app's id is held to Flatpak's rule, and an install and a build to the one of `rouge-answers`.
+- **Too many callers.** 24 connections, of them 16 starts, on 48 threads made at the start. One more is closed without an answer, and Flatpak tries again for 10 seconds. The two services that it asks may be full too: it tries again for 5 seconds, and the start that waits is told so meanwhile and may leave. A program of the person that holds them all keeps questions from being asked: apps then start with less, or not at all.
+- **When it fails** an app gets less. It says `go` only when there is nothing to ask, when the answer is kept, or for an app that then gets what it had. What an app gets is what `rouge-answers` says after that.
+
+## Tests
+
+The unit tests run in the element's build, with a `rouge-answers` and a `rouge-apps` that the tests play. On the image: part `RP` of the accounts test (`os/tests/permissions-guest.py`), with our Flatpak, the two real services, a small signed repository, a dialog that the test plays, and a ceiling with the `ask` lines.

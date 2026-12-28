@@ -4,7 +4,7 @@
     "JiwWxs-V": {
       "source": "Web page",
       "where": [
-        "src/webView.tsx:99"
+        "src/webView.tsx:102"
       ],
       "state": "draft",
       "translation": "웹 페이지"
