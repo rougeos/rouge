@@ -44,10 +44,11 @@ pub(crate) fn before_view(h: &Host, is_moving: bool, is_again: bool) {
     let state = &h.at_once;
     let new = h.tree_mut().take_changes(|tree, id| tree.root_of(id).is_none_or(|root| h.draws(root)));
     let mut changes = state.changes.borrow_mut();
-    if !is_again {
-        changes.clear();
+    if is_again {
+        changes.extend(new);
+    } else {
+        *changes = new;
     }
-    changes.extend(new);
     let is_mixed = is_moving && changes.values().any(|c| c.lands || c.comes_at_once || c.loses_at_once);
     if !state.is_mixed.replace(is_mixed) && !is_mixed {
         return;
@@ -202,6 +203,8 @@ mod tests {
         apply(&mut tree, r#"["u",2,{"overlay":{"anchor":"n1"}}]"#);
         tree.take_changes(|_, _| true);
         let mut told_of = |ops: &str| {
+            // As each batch says for itself (host.rs).
+            tree.animate(false);
             apply(&mut tree, ops);
             let changes = tree.take_changes(|_, _| true);
             let mut told: Vec<_> = told(&tree, &changes).into_iter().collect();
