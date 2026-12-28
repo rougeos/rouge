@@ -1940,7 +1940,7 @@ def t_external_disks():
             "for it in a word, which is taken back before anything on it is opened, and is not `safe` after an eject or an opening that failed, nor while an environment has a mount of its own; a volume that nobody uses is closed when the desktop agrees, "
             "never while something holds it, and the disk is whole when it is pulled out then; a disk that fails to write is never `done`, nor is one "
             "that counts an error for another reason right after a writing, and after a sleep the file says that this may be why; "
-            "a question that a disk does not know, asked while nothing is written, changes nothing; "
+            "a question that a disk does not know, asked while nothing is written, changes nothing where the disk has no memory of its own; "
             "one that is pulled out meanwhile is `gone`. A call for a disk that has gone never reaches the next one, also after a sleep. "
             "After a sign-out the disk is closed and the next person can open it. Ended in the middle of an eject, the service starts "
             "again and finds how things are. An app that has looked at a file no longer keeps the disk, because of the desktop's portal. "
@@ -2107,8 +2107,11 @@ def t_external_disks():
         v.unplug("a")
         # Questions that a disk does not know, with nothing written, and after a write
         # that was lost.
-        plug("a")
+        plug("a", memory=False)
         g("asked")
+        v.unplug("a")
+        plug("a")
+        g("asked asked-memory")
         v.unplug("a")
         plug("bad", bad_sector=(64 << 20) // 512)
         g("asked-bad")
@@ -2228,7 +2231,9 @@ def t_external_disks():
         **{f"{x}-{k}": w for x in ("sleep", "swap") for k, w in {
             "slept": "1", "disk": r"a new attachment; .*", "file": r"was open True, was writing not_known, during a sleep True", "folder": "gone",
             "held": r"who.txt from the held folder: (?!AAA01|BBB01).*", "eject": off}.items()},
-        "asked-errors": r"3, [1-9]\d*", "asked-eject": off, "asked-eject-file": done,
+        "asked-disk": "write through", "asked-errors": r"3, [1-9]\d*", "asked-eject": off, "asked-eject-file": done,
+        "asked-memory-disk": "write back", "asked-memory-errors": r"3, [1-9]\d*", "asked-memory-eject": r"NotEjected failed .*",
+        "asked-memory-eject-file": r"failed, asked by person, power -; " + unsure + r"p1 SAME \d+ vfat closed",
         "asked-bad-write": "errors", "asked-bad-eject": r"NotEjected failed .*",
         "asked-bad-eject-file": r"failed, asked by person, power -; " + unsure + r"p1 BAD \d+ exfat closed",
         "word-slept": "over",

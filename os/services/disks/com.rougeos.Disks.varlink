@@ -136,6 +136,8 @@ type Why (writing, open)
 #   safe: it can be taken out without an eject. Nothing on it is open, and
 #     everything is written. The word is taken back first, and only then is
 #     anything on it opened, for anybody: every file says `not_safe` by then.
+#     After an Open that failed and surely opened nothing, the word is again what
+#     it was before that.
 #   not_safe: something on it is open, being opened or being closed, by you or
 #     by somebody else. It does not say that something is being written.
 #   not_known: nothing on it is open, but not everything may have been written.

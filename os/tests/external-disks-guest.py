@@ -1307,11 +1307,13 @@ def signout():
     eject("signout-bob-eject", BOB, d, a)
 
 
-def asked():
+def asked(case="asked"):
     """Questions that the disk does not know, while it is open and nothing is written
-    to it: the test's own, and what the firmware updater asks when it starts."""
+    to it: the test's own, and what the firmware updater asks when it starts. A disk
+    with a memory of its own can tell of a lost write in the same way."""
     d, a = plugged("AAA01")
-    p = open_it("asked-open", ANN, a)
+    say(f"{case}-disk", "what the disk says of a memory of its own", read(f"/sys/block/{d}/queue/write_cache"))
+    p = open_it(f"{case}-open", ANN, a)
     person(ANN, "big", f"{p}/asked.bin", 5)
     person(ANN, "sh", f"sync -f {p}")
     time.sleep(4)
@@ -1322,8 +1324,8 @@ def asked():
     own = errors(d) - n
     sh("systemctl restart fwupd.service", timeout=120)
     time.sleep(4)
-    say("asked-errors", "errors that it counted: for the test's questions, and for the firmware updater's", f"{own}, {errors(d) - n - own}")
-    eject("asked-eject", ANN, d, a)
+    say(f"{case}-errors", "errors that it counted: for the test's questions, and for the firmware updater's", f"{own}, {errors(d) - n - own}")
+    eject(f"{case}-eject", ANN, d, a)
 
 
 def asked_bad():

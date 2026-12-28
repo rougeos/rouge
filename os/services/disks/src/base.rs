@@ -141,11 +141,12 @@ pub struct People {
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Errors {
-    /// Nothing was opened that can be written to since the last eject that ended
-    /// `done`, so nothing can be lost.
+    /// Nothing was opened that can be written to since the last closing that ended
+    /// well, so nothing can be lost.
     NotWritten,
-    /// The same, and its last eject ended `failed`: something may use it still.
-    NotSettled,
+    /// Something was lost, and somebody was told. Since then only what cannot be written
+    /// to was opened, so no more can be lost.
+    OnlyRead,
     /// What it answered with an error, and what it did not answer in time.
     Counted(u64, u64),
     /// This kind of disk does not count.
@@ -154,15 +155,20 @@ pub enum Errors {
 }
 
 impl Errors {
-    /// Of what is kept of a disk: whether nothing can be lost on it.
+    /// Of what is kept of a disk: whether nothing is missing on it.
     pub fn is_written(kept: Option<Errors>) -> bool {
-        matches!(kept, None | Some(Errors::NotWritten | Errors::NotSettled))
+        matches!(kept, None | Some(Errors::NotWritten))
+    }
+
+    /// Whether nothing can be lost on it now.
+    pub fn is_only_read(kept: Option<Errors>) -> bool {
+        matches!(kept, None | Some(Errors::NotWritten | Errors::OnlyRead))
     }
 
     /// Whether it is certain that there were none since, with this count now. One
     /// that went down is no count of the same thing.
     pub fn are_all(self, now: Errors) -> bool {
-        Errors::is_written(Some(self)) || (self != Errors::NotKnown && self == now)
+        Errors::is_only_read(Some(self)) || (self != Errors::NotKnown && self == now)
     }
 
     /// Whether it has counted more since, and nothing less.
@@ -171,29 +177,33 @@ impl Errors {
     }
 }
 
-/// What a disk had counted at a moment when nothing was on its way to it.
+/// What a disk had counted at a moment when nothing was on its way to it. Only of one
+/// without a memory of its own: one that has it can tell of a lost writing much later, with
+/// an error to whatever it is asked then.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Still {
     pub errors: Errors,
     /// How many writings, givings back of blocks and flushes have ended. One that
     /// failed has ended too. What a program asks the disk is none of them.
     pub ended: [u64; 3],
-    /// How much was written, and how much given back.
-    pub amount: [u64; 2],
-    /// It has a memory of its own, in which what was written waits for a flush.
-    pub has_memory: bool,
 }
 
-/// What each disk had counted before its first volume that can be written to was
-/// opened, by its `seq`, until the computer starts again: also of a disk that is
-/// not on the list for a while. None: nothing was opened on it.
+/// What each disk had counted when its account began, by its `seq`, until the computer
+/// starts again: also of a disk that is not on the list for a while. An account begins with
+/// the first volume that is opened and can be written to. None: nothing was opened on it.
+///
+/// And two marks. Each is set before udisks or the disk is asked anything, so that a process
+/// after this one finds it, and only what it was set for takes it away.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Records {
     of: BTreeMap<u64, Errors>,
-    /// Those that were closed to rest, and not everything is known to be on them.
-    /// Nobody was told, so the next opening is no new account: an eject has to say it.
-    #[serde(default)]
-    untold: BTreeSet<u64>,
+    /// Something of it is being opened. Until that has ended, nobody knows what was
+    /// written to it.
+    opening: BTreeSet<u64>,
+    /// A closing of it has begun, or something was lost on it. Either a closing takes it
+    /// away that ends well, or somebody was told. Until then the next opening begins no new
+    /// account: nobody would ever hear of what the last one has lost.
+    unsettled: BTreeSet<u64>,
     /// Below this number, a disk that is not in here may have been.
     lost_below: u64,
 }
@@ -206,34 +216,81 @@ impl Records {
         Records { lost_below: u64::MAX, ..Records::default() }
     }
 
-    pub fn get(&self, seq: u64) -> Option<Errors> {
-        self.of.get(&seq).copied().or_else(|| (seq < self.lost_below).then_some(Errors::NotKnown))
+    /// As the next process takes them over. It does not know how far a closing has come:
+    /// the kernel says once that it could not write something, and not again.
+    pub fn taken_over(mut self) -> Records {
+        let Records { of, unsettled, .. } = &mut self;
+        of.iter_mut().filter(|(seq, e)| unsettled.contains(seq) && !Errors::is_only_read(Some(**e))).for_each(|(_, e)| *e = Errors::NotKnown);
+        self
     }
 
-    pub fn set(&mut self, seq: u64, errors: Option<Errors>) {
-        match errors {
-            Some(errors) => self.of.insert(seq, errors),
-            None => self.of.remove(&seq),
-        };
+    pub fn get(&self, seq: u64) -> Option<Errors> {
+        let is_known = !self.opening.contains(&seq) && (seq >= self.lost_below || self.of.contains_key(&seq));
+        if is_known { self.of.get(&seq).copied() } else { Some(Errors::NotKnown) }
+    }
+
+    /// Also of one that is not in here any more: that can have been so.
+    pub fn is_unsettled(&self, seq: u64) -> bool {
+        self.unsettled.contains(&seq) || (seq < self.lost_below && !self.of.contains_key(&seq))
+    }
+
+    /// Whether everything is on it, and nothing uses it.
+    pub fn is_safe(&self, seq: u64) -> bool {
+        Errors::is_written(self.get(seq)) && !self.is_unsettled(seq)
+    }
+
+    pub fn set(&mut self, seq: u64, errors: Errors) {
+        if self.is_unsettled(seq) {
+            // One that had to go, and is here again.
+            self.unsettled.insert(seq);
+        }
+        self.of.insert(seq, errors);
         while self.of.len() > Records::MOST {
             // Not the one that is wanted now, however old it is.
             let Some(oldest) = self.of.keys().copied().find(|s| *s != seq) else { break };
             self.of.remove(&oldest);
-            self.untold.remove(&oldest);
+            self.opening.remove(&oldest);
+            self.unsettled.remove(&oldest);
             self.lost_below = self.lost_below.max(oldest + 1);
         }
     }
 
-    /// Also of one that is not in here any more: that can have been so.
-    pub fn is_untold(&self, seq: u64) -> bool {
-        self.untold.contains(&seq) || (seq < self.lost_below && !self.of.contains_key(&seq))
+    /// An opening begins that begins a new account if it succeeds.
+    pub fn opens(&mut self, seq: u64) {
+        // (Not known, if nobody saw how the last one ended.)
+        self.set(seq, self.get(seq).unwrap_or(Errors::NotWritten));
+        self.opening.insert(seq);
     }
 
-    pub fn set_untold(&mut self, seq: u64, is_untold: bool) {
-        if is_untold {
-            self.untold.insert(seq);
-        } else {
-            self.untold.remove(&seq);
+    /// It has ended. `errors`: None: nothing was opened, and all is as before.
+    pub fn opened(&mut self, seq: u64, errors: Option<Errors>) {
+        self.opening.remove(&seq);
+        errors.into_iter().for_each(|errors| self.set(seq, errors));
+    }
+
+    /// A closing begins. Whether it is the first that has not ended well.
+    pub fn unsettle(&mut self, seq: u64) -> bool {
+        // (An opening under way has a mark of its own.)
+        let errors = self.of.get(&seq).copied().or_else(|| self.get(seq));
+        self.set(seq, errors.unwrap_or(Errors::NotWritten));
+        self.unsettled.insert(seq)
+    }
+
+    pub fn settle(&mut self, seq: u64) {
+        self.unsettled.remove(&seq);
+    }
+
+    /// Something was lost on it, or may have been.
+    pub fn fail(&mut self, seq: u64) {
+        self.set(seq, Errors::NotKnown);
+        self.unsettled.insert(seq);
+    }
+
+    /// Somebody can read that a closing has failed. Where nothing can be lost, something
+    /// uses the disk: that stays until a closing ends well.
+    pub fn told(&mut self, seq: u64) {
+        if !Errors::is_only_read(self.get(seq)) {
+            self.settle(seq);
         }
     }
 }
@@ -274,15 +331,13 @@ pub trait Base: 'static {
     /// Has the disk write out what it holds. While what comes back is kept,
     /// nobody else can use the disk.
     async fn flush(&self, disk: &Disk) -> Result<Self::Held, NotOut>;
-    /// Has the disk put down what it holds in a memory of its own, while others go on
-    /// using it. Whether it did.
-    async fn put_down(&self, disk: &Disk) -> bool;
     async fn switch_off(&self, switch: &str) -> Result<(), Fault>;
     async fn open_tray(&self, tray: &str) -> Result<(), Fault>;
 
-    /// What it has counted since it was plugged in. Never `NotWritten` or `NotSettled`.
+    /// What it has counted since it was plugged in. Never `NotWritten` or `OnlyRead`.
     fn errors(&self, disk: &Disk) -> Errors;
-    /// None: something is on its way to it, or that cannot be told.
+    /// None: something is on its way to it, or it has a memory of its own, or neither can
+    /// be told.
     fn still(&self, disk: &Disk) -> Option<Still>;
     /// Bytes written to it since it was plugged in. None: not known.
     fn written(&self, disk: &Disk) -> Option<u64>;

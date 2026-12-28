@@ -154,9 +154,11 @@ mod tests {
         // For the next process: what this one kept, and nothing from a file that is not whole.
         assert_eq!(files.remembered().unwrap(), Records::default());
         for mut records in [Records::default(), Records::not_known()] {
-            for (seq, errors) in [(41, Errors::Counted(3, 1)), (42, Errors::NotCounted), (43, Errors::NotKnown), (44, Errors::NotWritten), (45, Errors::NotSettled)] {
-                records.set(seq, Some(errors));
+            for (seq, errors) in [(41, Errors::Counted(3, 1)), (42, Errors::NotCounted), (43, Errors::NotKnown), (44, Errors::NotWritten), (45, Errors::OnlyRead)] {
+                records.set(seq, errors);
             }
+            records.unsettle(41);
+            records.opens(42);
             files.remember(&records).unwrap();
             assert_eq!(Files::new(&root).unwrap().remembered().unwrap(), records);
         }

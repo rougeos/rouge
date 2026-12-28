@@ -163,21 +163,28 @@ impl Device {
     /// What it has counted, if nothing was on its way to it at that moment. The kernel
     /// counts a writing as under way from before the disk hears of it until after its
     /// error is counted, and as ended then. So if two of these have the same `ended`,
-    /// there was no writing between them, whatever the disk has counted meanwhile.
+    /// there was no writing between them, whatever the disk has counted meanwhile. Not of a
+    /// disk with a memory of its own, in which what was written waits for a flush.
     pub fn still(&self, device: &str) -> Option<Still> {
         let ended = || {
             let stat = self.read(device, "stat")?;
             let all: Vec<u64> = stat.split_ascii_whitespace().map(|n| n.parse().ok()).collect::<Option<_>>()?;
             // The ninth: how many are under way, readings too.
             let is_still = all.len() >= 17 && all[8] == 0;
-            is_still.then(|| ([all[4], all[11], all[15]], [all[6], all[13]]))
+            is_still.then(|| [all[4], all[11], all[15]])
         };
         let (before, errors, after) = (ended()?, self.errors(device), ended()?);
-        let is_counted = matches!(errors, Errors::Counted(..)) && self.read(device, "queue/iostats")? == "1";
         // A kernel that calls it anything else is not one that is known here.
-        let has_memory = self.read(device, "queue/write_cache")? != "write through";
-        let (ended, amount) = after;
-        (is_counted && before == after).then_some(Still { errors, ended, amount, has_memory })
+        let has_no_memory = self.read(device, "queue/write_cache")? == "write through";
+        let is_counted = matches!(errors, Errors::Counted(..)) && self.is_counting(device);
+        (is_counted && has_no_memory && before == after).then_some(Still { errors, ended: after })
+    }
+
+    /// Whether the kernel counts what is read and written. A partition's folder is in that
+    /// of its disk, which says it for both.
+    fn is_counting(&self, device: &str) -> bool {
+        let is_on = self.read(device, "queue/iostats").or_else(|| self.read(device, "../queue/iostats"));
+        is_on.is_some_and(|is_on| is_on == "1")
     }
 
     /// The names of the partitions that the kernel has found on it. It lists them
@@ -199,6 +206,9 @@ impl Device {
 
     /// The third and the seventh: sectors read and written. Of a partition, its own.
     pub fn moved(&self, device: &str) -> Option<u64> {
+        if !self.is_counting(device) {
+            return None;
+        }
         Some(self.stat(device, 2)?.wrapping_add(self.stat(device, 6)?))
     }
 
@@ -272,7 +282,19 @@ mod tests {
         fs::write(root.join("b8:16"), "S:disk/by-id/x\nE:ROUGE_LABELS=no\nE:ROUGE_LABEL=MY\\x20DISK\nE:ROUGE_EXTERNAL=1\n").unwrap();
         let device = Device { sys: root.clone(), udev: root.clone(), mounts: root.join("none") };
         assert_eq!((device.seq("sdb"), device.written("sdb"), device.last_event()), (Some(41), Some(160 * 512), Some(4163)));
-        assert_eq!((device.moved("sdb"), device.moved("sdb1"), device.written("sdb1")), (Some(240), None, None), "what cannot be read is not nothing");
+        assert_eq!((device.moved("sdb"), device.moved("sdb1"), device.written("sdb1")), (None, None, None), "what cannot be read is not nothing");
+        // A partition as the kernel has it: a folder in that of its disk, and a link to it.
+        fs::create_dir_all(root.join("devices/sdd/sdd1")).unwrap();
+        fs::create_dir_all(root.join("devices/sdd/queue")).unwrap();
+        for name in ["sdd", "sdd/sdd1"] {
+            std::os::unix::fs::symlink(root.join("devices").join(name), root.join("class/block").join(name.rsplit('/').next().unwrap())).unwrap();
+        }
+        fs::write(root.join("devices/sdd/stat"), "  10 0 80 5   20 0 160 9 0 5 5 0 0 0 0 1 0\n").unwrap();
+        fs::write(root.join("devices/sdd/sdd1/stat"), "  5 0 30 5   7 0 60 9 0 5 5 0 0 0 0 1 0\n").unwrap();
+        for (iostats, whole, part) in [("1\n", Some(240), Some(90)), ("0\n", None, None)] {
+            fs::write(root.join("devices/sdd/queue/iostats"), iostats).unwrap();
+            assert_eq!((device.moved("sdd"), device.moved("sdd1")), (whole, part), "nothing moves where nothing is counted: {iostats}");
+        }
         assert_eq!(device.errors("sdb"), Errors::Counted(31, 2));
         // One that cannot be read is not one that is not counted.
         for file in ["device/ioerr_cnt", "device/iotmo_cnt"] {
@@ -295,17 +317,18 @@ mod tests {
             }
             device.still("sdb")
         };
-        let is = Still { errors: Errors::Counted(0, 0), ended: [20, 7, 4], amount: [160, 56], has_memory: true };
-        assert_eq!(still(&stat(0), "1\n", "write back\n"), Some(is.clone()));
-        assert_eq!(still(&stat(0), "1\n", "write through\n"), Some(Still { has_memory: false, ..is }));
-        assert_eq!(still(&stat(1), "1\n", "write back\n"), None, "something is under way");
-        assert_eq!(still(&stat(0), "0\n", "write back\n"), None, "the kernel does not count");
-        assert_eq!(still("10 0 80 5 20 3 160 9 0 5 5\n", "1\n", "write back\n"), None, "nor the flushes");
+        assert_eq!(still(&stat(0), "1\n", "write through\n"), Some(Still { errors: Errors::Counted(0, 0), ended: [20, 7, 4] }));
+        for memory in ["write back\n", "\n", "none\n"] {
+            assert_eq!(still(&stat(0), "1\n", memory), None, "it has a memory of its own, or may have one: {memory}");
+        }
+        assert_eq!(still(&stat(1), "1\n", "write through\n"), None, "something is under way");
+        assert_eq!(still(&stat(0), "0\n", "write through\n"), None, "the kernel does not count");
+        assert_eq!(still("10 0 80 5 20 3 160 9 0 5 5\n", "1\n", "write through\n"), None, "nor the flushes");
         fs::write(sdb.join("device/ioerr_cnt"), "\n").unwrap();
-        assert_eq!(still(&stat(0), "1\n", "write back\n"), None, "nor its errors");
+        assert_eq!(still(&stat(0), "1\n", "write through\n"), None, "nor its errors");
         // A writing ends after its errors were read and before the second reading: whether
         // they have its error is not known. (A pipe is read once somebody writes to it.)
-        still(&stat(0), "1\n", "write back\n");
+        still(&stat(0), "1\n", "write through\n");
         let pipe = sdb.join("device/ioerr_cnt");
         fs::remove_file(&pipe).unwrap();
         let name = std::ffi::CString::new(pipe.as_os_str().as_encoded_bytes()).unwrap();

@@ -10,9 +10,13 @@ SUBSYSTEM!="block", GOTO="rouge_disks_named"
 KERNEL!="sd*[!0-9]", GOTO="rouge_disks_named"
 ATTR{removable}!="0", GOTO="rouge_disks_named"
 TEST=="%k1", GOTO="rouge_disks_named"
+# Not when a dock has another disk in its place by now. That one has a new number, and udev
+# has made no link with it yet.
+TEST!="/dev/disk/by-diskseq/$env{DISKSEQ}", GOTO="rouge_disks_named"
 SUBSYSTEMS=="usb", IMPORT{db}="ID_SERIAL"
 
-# What the disk itself has told. Of one that did not, usb_id finds the rest again.
+# What the disk itself has told. Of one that did not know the question, this ends here:
+# it would only be asked again. udev has usb_id find the other names at each event.
 ENV{ID_SERIAL}!="?*", GOTO="rouge_disks_named"
 IMPORT{db}="ID_ATA"
 ENV{ID_ATA}!="1", GOTO="rouge_disks_named"
