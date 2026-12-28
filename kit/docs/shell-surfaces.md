@@ -394,7 +394,7 @@ the window's number, whether it is the app's only one, whose it is, and where it
 is handed over first: `{"app_menu":"press","window":12,"n":5}`, with a press as the lock's order. The compositor
 answers `"now"` once that window has the keyboard and its app answers, and `"refused"` if another window is in front by
 then. In `@rouge-kit/shell-feed`: `watchFrontWindow`, `handOverTo`. A part takes the menus themselves from
-`@rouge-kit/shell-app-menus` (`readFrontMenus`, `chooseInAppMenu`), and what an app calls its items goes into no log.
+`@rouge-kit/shell-app-menus` (`readFrontMenus`; `watchAppMenuBar` and `openInAppMenu`; `chooseInAppMenu`), and what an app calls its items goes into no log.
 
 The one piece that declares `ordersSessionEnd` (the menu bar; `ends = yes`, T933) has `"canEnd":true`
 in its state line. Before a sign-out, a restart or a shutdown it says `{"end":"begins"}`, with a press

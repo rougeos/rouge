@@ -7,7 +7,7 @@ ours whose windows say what has run in them (packages/components/test/app/export
 - `.opens`: a press opens a menu under its title, with its keys, its check, what cannot run now and the menu in it.
   `.keeps-the-front`: the window is still the one in front meanwhile.
 - `.runs`: a press on a row runs it once, in the window that has the keyboard again, and the menu is away.
-  `.cannot-run`: one that cannot run now does nothing, and the menu stays.
+  `.a-menu-in-it`: so does a row of a menu in the menu. `.cannot-run`: one that cannot run now does nothing, and the menu stays.
 - `.changes-while-open`: what the app changes meanwhile is there at once.
 - `.keys`: from the system menu Right goes on to the app's, title by title, and to what is after them; Return runs the
   row that is chosen. `.escape`: the window has the keyboard again, and nothing ran.
@@ -134,21 +134,29 @@ def an_app(d):
         wait_for(w.ran, 5, 0.02)
         time.sleep(QUIET_S)
         check("app-menus.runs", shut and w.ran() == ["a bold"], {"shut": shut, "ran": w.ran(), "in front": d.in_front()})
+        d.opens_menu("Text", "Recent")
+        d.click(d.row("Recent"))
+        inside = wait_for(lambda: d.row("One"), 5, 0.01)
+        if inside:
+            d.click(inside)
+        d.is_shut("Window a")
+        wait_for(lambda: len(w.ran()) == 2, 5, 0.02)
+        check("app-menus.a-menu-in-it", bool(inside) and w.ran()[1:] == ["a one"], {"row": inside, "ran": w.ran()})
 
         d.opens_menu("Edit", "Erase_All")
         gray = d.row("Erase_All")
         d.click(gray)
         time.sleep(QUIET_S)
         still = d.open()
-        check("app-menus.cannot-run", "disabled" in gray["states"] and still == ["Edit"] and w.ran() == ["a bold"], {"row": gray, "open": still, "ran": w.ran()})
+        check("app-menus.cannot-run", "disabled" in gray["states"] and still == ["Edit"] and len(w.ran()) == 2, {"row": gray, "open": still, "ran": w.ran()})
         w.set({"key": "a", "isBold": True, "canErase": True}, {"key": "b"})
         lit = wait_for(lambda: "disabled" not in (d.row("Erase_All") or {"states": ["disabled"]}).get("states", []), 3, 0.01)
         d.click(d.row("Erase_All"))
         d.is_shut("Window a")
-        ran = wait_for(lambda: len(w.ran()) == 2, 5, 0.02)
-        check("app-menus.changes-while-open", bool(lit) and bool(ran) and w.ran()[1:] == ["a erase"], {"lit": bool(lit), "ran": w.ran()})
+        ran = wait_for(lambda: len(w.ran()) == 3, 5, 0.02)
+        check("app-menus.changes-while-open", bool(lit) and bool(ran) and w.ran()[2:] == ["a erase"], {"lit": bool(lit), "ran": w.ran()})
 
-        # The keys. (A row in a menu of the menu is told by Right, and Left goes back.)
+        # The keys.
         walked, chosen = [d.from_the_keys()], []
         for name in ("Text", "Edit"):
             d.key(RIGHT)
@@ -158,15 +166,15 @@ def an_app(d):
         chosen = d.rows()
         d.key(ENTER)
         shut = d.is_shut("Window a")
-        wait_for(lambda: len(w.ran()) == 3, 5, 0.02)
-        check("app-menus.keys", all(walked) and shut and w.ran()[2:] == ["a bold"], {"walked": walked, "rows": chosen, "shut": shut, "ran": w.ran()})
+        wait_for(lambda: len(w.ran()) == 4, 5, 0.02)
+        check("app-menus.keys", all(walked) and shut and w.ran()[3:] == ["a bold"], {"walked": walked, "rows": chosen, "shut": shut, "ran": w.ran()})
         d.from_the_keys()
         d.key(RIGHT)
         wait_for(lambda: d.open() == ["Text"], 5, 0.01)
         d.key(ESC)
         shut = d.is_shut("Window a")
         time.sleep(QUIET_S)
-        check("app-menus.escape", shut and len(w.ran()) == 3, {"shut": shut, "ran": w.ran()})
+        check("app-menus.escape", shut and len(w.ran()) == 4, {"shut": shut, "ran": w.ran()})
 
         d.front("Window b")
         settled(d)
@@ -174,9 +182,9 @@ def an_app(d):
         rows = d.rows()
         d.click(d.row("Bold"))
         d.is_shut("Window b")
-        wait_for(lambda: len(w.ran()) == 4, 5, 0.02)
+        wait_for(lambda: len(w.ran()) == 5, 5, 0.02)
         time.sleep(QUIET_S)
-        check("app-menus.of-the-window-in-front", "checked" not in rows[0][1] and w.ran()[3:] == ["b bold"], {"rows": rows, "ran": w.ran()})
+        check("app-menus.of-the-window-in-front", "checked" not in rows[0][1] and w.ran()[4:] == ["b bold"], {"rows": rows, "ran": w.ran()})
 
         # Another in front, with a menu of the first open: its row is pressed where it was, at once and later.
         d.opens_menu("Text", "Bold")
@@ -186,7 +194,7 @@ def an_app(d):
         away = wait_for(lambda: d.open() == [], 5, 0.01)
         d.key(ENTER)
         time.sleep(1)
-        check("app-menus.another-in-front", bool(away) and w.ran()[4:] == [] and d.has("Text", "Edit"), {"open": d.open(), "ran": w.ran()[4:], "titles": d.titles()})
+        check("app-menus.another-in-front", bool(away) and w.ran()[5:] == [] and d.has("Text", "Edit"), {"open": d.open(), "ran": w.ran()[5:], "titles": d.titles()})
         d.front("Window b")
         settled(d)
         d.opens_menu("Text", "Bold")
@@ -195,7 +203,7 @@ def an_app(d):
         d.key(ENTER)
         time.sleep(1)
         mine = d.is_shut("Window a") and d.has("Text", "Edit")
-        ran = w.ran()[4:]
+        ran = w.ran()[5:]
         settled(d)
         d.opens_menu("Text", "Bold")
         its = d.rows()
