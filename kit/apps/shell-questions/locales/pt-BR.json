@@ -284,6 +284,14 @@
       "state": "draft",
       "translation": "Há uma pergunta à espera. Control-Command-N leva até lá."
     },
+    "2uq3pJ7c": {
+      "source": "A question is waiting.",
+      "where": [
+        "src/questions.tsx:76"
+      ],
+      "state": "draft",
+      "translation": "Há uma pergunta à espera."
+    },
     "WD58TDgr": {
       "source": "The publisher of this app isn’t confirmed.",
       "where": [

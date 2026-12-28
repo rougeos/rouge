@@ -284,6 +284,14 @@
       "state": "draft",
       "translation": "Une question attend une réponse. Control-Command-N y mène."
     },
+    "2uq3pJ7c": {
+      "source": "A question is waiting.",
+      "where": [
+        "src/questions.tsx:76"
+      ],
+      "state": "draft",
+      "translation": "Une question attend une réponse."
+    },
     "WD58TDgr": {
       "source": "The publisher of this app isn’t confirmed.",
       "where": [

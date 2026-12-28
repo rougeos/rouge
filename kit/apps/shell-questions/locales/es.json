@@ -284,6 +284,14 @@
       "state": "draft",
       "translation": "Hay una pregunta pendiente. Control-Command-N lleva a ella."
     },
+    "2uq3pJ7c": {
+      "source": "A question is waiting.",
+      "where": [
+        "src/questions.tsx:76"
+      ],
+      "state": "draft",
+      "translation": "Hay una pregunta pendiente."
+    },
     "WD58TDgr": {
       "source": "The publisher of this app isn’t confirmed.",
       "where": [

@@ -284,6 +284,14 @@
       "state": "draft",
       "translation": "C’è una domanda in attesa. Control-Command-N porta lì."
     },
+    "2uq3pJ7c": {
+      "source": "A question is waiting.",
+      "where": [
+        "src/questions.tsx:76"
+      ],
+      "state": "draft",
+      "translation": "C’è una domanda in attesa."
+    },
     "WD58TDgr": {
       "source": "The publisher of this app isn’t confirmed.",
       "where": [
