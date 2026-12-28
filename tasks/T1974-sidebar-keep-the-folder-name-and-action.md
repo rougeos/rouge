@@ -5,7 +5,7 @@ status: in-progress
 owner: t1974-sidebar-badge
 area: kit
 created: 2026-12-27
-updated: 2026-12-28T15:59Z
+updated: 2026-12-28T16:13Z
 waiting: the owner
 parent: T1690
 preview: canvas kit/t1974-sidebar-badge: Sidebar: a long badge
@@ -58,3 +58,4 @@ The missing folder still has a shortcut. A person deciding whether to remove it 
 - 2026-12-28T15:35Z gh-52325815935 (931a5a008) green: clippy, snapshots 155/155 at both scales, sidebar parts 94/0; the long badge's pictures looked at. Head 78f369911 (a comment) given to the Kit coordinator.
 - 2026-12-28T15:44Z For the 64th: 7de3de5e3 hides a word badge from a screen reader; the extra group and viewport of 931a5a008 are gone with it. Run gh-52328931695.
 - 2026-12-28T15:59Z Kit coordinator: on main with the 63rd build (0076a2596). Whole runs of kit and of the compositor green on arm64 but for one known line of a check (T2396); x86_64 runs on main now.
+- 2026-12-28T16:13Z gh-52332533840 (857765c15) green; with aria-hidden taken off the word, sidebar-badge.not-read alone goes red on all six word rows.

@@ -508,7 +508,9 @@ function isLocale(value: unknown): boolean {
  *  A call ends as `changed` for another revision than the row has. SetAppDataChanges follows the
  *  pre-prompt rules for permission, unchanged values and older revisions. Change checks the languages
  *  and formats and keeps the revision when nothing changes. `Protect` and `Unprotect` switch the row's
- *  `advanced_protection` and add the event to its own. Other calls check no rights: a test gives the
+ *  `advanced_protection` and add the event to its own. `SetPassword` where an administrator had or may have
+ *  had the password ends that and adds `own_password`, as for the password before: the recovery key in its
+ *  place is not told apart. Other calls check no rights: a test gives the
  *  refusals of a new password and of advanced protection (`protected`, `own_keys`, `needs_sign_in` with its
  *  `account`, `wrong` for a recovery key) by `call.fail`, and what Ann or Ben sees by its list.
  *  A test that wants another end takes the call in `onCall`: `call.fail`
@@ -582,19 +584,22 @@ export async function startFakeAccounts(
       return answer({ revision });
     }
     if (row === undefined || row.revision !== given.revision) return refuse("changed");
-    // The row with the switch as it is after, and what happened as the service notes it.
-    const protection = (own: AccountRow, isOn: boolean) => {
-      const what = isOn ? "protection_on" : "protection_off";
+    // The row with what happened, as the service notes it.
+    const noted = (own: AccountRow, what: string) => {
       const time = Math.floor(Date.now() / 1000);
       const events = (own.events ?? []) as readonly AccountRow[];
       const counts = (own.event_counts ?? []) as readonly AccountRow[];
       const count = counts.find((one) => one.what === what);
       return {
-        ...own, revision: (own.revision as number) + 1, advanced_protection: isOn,
+        ...own,
         events: [{ what, time, new: true }, ...events],
         event_counts: [...counts.filter((one) => one !== count), { what, count: ((count?.count ?? 0) as number) + 1, last: time }],
       };
     };
+    const protection = (own: AccountRow, isOn: boolean) => ({
+      ...noted(own, isOn ? "protection_on" : "protection_off"),
+      revision: (own.revision as number) + 1, advanced_protection: isOn,
+    });
     if (call.method === "NewRecoveryKey" || call.method === "Protect") {
       return offer(async () => {
         const rows = (now as { readonly accounts: readonly AccountRow[] }).accounts;
@@ -617,6 +622,11 @@ export async function startFakeAccounts(
       return answer({});
     }
     const next: Record<string, unknown> = { ...row, revision: (given.revision as number) + 1 };
+    const known = (row.known_to_administrator ?? []) as readonly string[];
+    if (call.method === "SetPassword" && known.some((word) => word !== "recovery_key")) {
+      const left = known.filter((word) => word === "recovery_key");
+      Object.assign(next, noted(next, "own_password"), { known_to_administrator: left.length ? left : undefined });
+    }
     if (call.method === "SetAdministrator") next.administrator = given.administrator;
     if (call.method === "Change") {
       const { display_name: displayName, language, more_languages: moreLanguages, formats, keyboard } = given as {

@@ -11,6 +11,7 @@ import { dialogRequest, type CheckChoice, type Dialog } from "./dialogRequest.ts
 import { FileDialogs } from "./fileDialogs.tsx";
 import { fileRequestServer } from "./fileRequests.ts";
 import { Files } from "./files.tsx";
+import { FilesWindow } from "./filesWindow.tsx";
 import { FolderCache } from "./folderCache.ts";
 import { FolderCacheContext } from "./useFolder.ts";
 import { FilesWindowContext } from "./useWindowState.ts";
@@ -328,7 +329,7 @@ export async function startFiles(
         }
       });
       browser.frame = (
-        <Window
+        <FilesWindow
           key={instance}
           id={id}
           initialSize={row === undefined ? undefined : windows.size(row)}
@@ -350,7 +351,7 @@ export async function startFiles(
               </FolderCacheContext.Provider>
             </FilesWindowContext.Provider>
           )}
-        </Window>
+        </FilesWindow>
       );
     };
     const show = (browser: Browser, visit?: VisitHandler) => {

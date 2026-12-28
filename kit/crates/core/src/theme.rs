@@ -33,6 +33,9 @@ pub const LAYOUT_SPRING: (f32, f32) = (0.3, 0.0);
 /// The spring a dragged element returns to rest with, when its `drag` prop names none: the
 /// standard's Follow (`motion-follow`; D229).
 pub const DRAG_RETURN_SPRING: (f32, f32) = (0.3, 0.0);
+/// The way of a zoom that is commanded, and back from past a limit: the standard's Resize and
+/// Follow (D229), one number.
+pub const ZOOM_SPRING: (f32, f32) = (0.3, 0.0);
 /// The smoothing spring on bound values (`bind`).
 pub const BIND_SMOOTHING: (f32, f32) = (0.35, 0.0);
 /// Shortest spring a `motion` style may ask for, in seconds.

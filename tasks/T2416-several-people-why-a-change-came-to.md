@@ -1,11 +1,11 @@
 ---
 id: T2416
 title: Several people: why a change came to nothing is not shown hours later
-status: in-progress
+status: done
 owner: t2315-between-people
 area: kit
 created: 2026-12-28
-updated: 2026-12-28T15:58Z
+updated: 2026-12-28T17:17Z
 parent: T1939
 ---
 
@@ -20,7 +20,7 @@ Found as the page with the lines was read against the account service's half (T1
 ## Done when
 
 - [x] What is heard behind another session is not shown when that screen comes to the front; seen red once
-- [ ] On main, with the page that has the base's changes
+- [x] On main, with the page that has the base's changes
 
 ## Log
 
@@ -37,3 +37,12 @@ Found as the page with the lines was read against the account service's half (T1
   - The connection's end takes back what `get_ready` and `open` gave, and leaving the front locks from every stage.
   - One limit, said to both coordinators: what `open` has opened stays open in front if the connection ends then. So the service must go on and switch away, and not take the lost connection as a reason to stay.
   - The page says `lock` once now, and the step between_people has the check that was missing: the connection ends in front, opened by the word, by the password, or only picked. Commit a5100f14a on kit/t2315-sign-behind, after what the 64th takes; it runs with two faults in gh-52331422074.
+- 2026-12-28T16:14Z a5100f14a is proven: gh-52333212793, the clean step 95 lines, none failed. With a desktop that the service's word opened not locked as it leaves the front, two lines are red in a whole round, the new one among them.
+  - The first try at this fault (gh-52331422074) was too wide and broke the step off, so it does not count. In the same job the other fault, what the word gave outlives the connection, was caught in a whole round.
+  - The Kit coordinator takes it into the 64th with the rest.
+- 2026-12-28T17:17Z checked: On main, with the page that has the base's changes
+- 2026-12-28T17:17Z done
+
+## Result
+
+On main with the 64th build (642944739). Why a change came to nothing is not shown hours later.

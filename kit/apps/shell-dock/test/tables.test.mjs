@@ -2,10 +2,10 @@
 // one in memory, with the words of the desktop's (@rouge-kit/shell-db, store.ts).
 import assert from "node:assert/strict";
 import test from "node:test";
-import { FIRST_KEPT, keptOf, setKept, sizeOf } from "../src/tables.ts";
+import { FIRST_KEPT, foldersOf, keptOf, removeFolder, setFolderView, setKept, sizeOf } from "../src/tables.ts";
 
 function plainStore() {
-  const tables = { dockApps: new Map(), dockSettings: new Map() };
+  const tables = { dockApps: new Map(), dockFolders: new Map(), dockSettings: new Map() };
   let depth = 0;
   const written = [];
   const note = what => written.push([depth, what]);
@@ -18,6 +18,7 @@ function plainStore() {
     together: change => { depth += 1; try { return change(); } finally { depth -= 1; } },
   };
 }
+const folders = store => foldersOf(store.all("dockFolders"), store.all("dockSettings"));
 const kept = store => keptOf(store.all("dockApps"), store.all("dockSettings"));
 
 test("until the person changes them, the kept apps are the first ones, and no row says so", () => {
@@ -55,4 +56,31 @@ test("the size is the regular one but for the word small", () => {
   assert.equal(sizeOf([]), "regular");
   assert.equal(sizeOf([{ id: "size", value: "small" }]), "small");
   assert.equal(sizeOf([{ id: "size", value: "huge" }]), "regular");
+});
+
+test("Downloads is in the dock until the person takes it away, and no row says so", () => {
+  const store = plainStore();
+  assert.deepEqual(folders(store), [{ word: "downloads", view: "grid" }]);
+  assert.equal(store.written.length, 0);
+});
+
+test("a folder taken away stays away, and the apps are as they were", () => {
+  const store = plainStore();
+  removeFolder(store, "downloads");
+  assert.deepEqual(folders(store), []);
+  setFolderView(store, "downloads", "list");
+  assert.deepEqual(folders(store), [], "a view does not bring it back");
+  assert.deepEqual(kept(store), FIRST_KEPT);
+  assert.ok(store.written.every(([depth]) => depth === 1), JSON.stringify(store.written));
+});
+
+test("how a folder opens is kept, and a word that this program does not know is the grid", () => {
+  const store = plainStore();
+  setFolderView(store, "downloads", "list");
+  assert.deepEqual(folders(store), [{ word: "downloads", view: "list" }]);
+  setFolderView(store, "downloads", "grid");
+  assert.deepEqual(folders(store), [{ word: "downloads", view: "grid" }]);
+  store.put("dockFolders", { id: "downloads", position: 0, view: "fan" });
+  store.put("dockFolders", { id: "later", position: 1, view: "grid" });
+  assert.deepEqual(folders(store), [{ word: "downloads", view: "grid" }]);
 });

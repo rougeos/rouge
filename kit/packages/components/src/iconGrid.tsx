@@ -6,11 +6,10 @@
 // Its interface is the table's, word for word where the meaning is the same, so that one selection,
 // one `reveal` and one `contentKey` can serve both views of a folder.
 //
-// Built on the template list (docs/lists.md): a line is one record with a field set for each of its
-// places, so only the lines near the view are built, and scrolling asks nothing of the app. The line
-// is written once, with MAX_COLUMNS places, and a record fills those that its width has. A change of
-// width that changes how many fit makes the lines again (FitCount says when), and what the person
-// was at stays in view: the keyboard's item if it was, else the first one shown.
+// Built on the template list (docs/lists.md), with an item's width: an item is one record, and the core
+// finds how many fit in a line as it lays the frame out. So only the items near the view are built,
+// scrolling and resizing ask nothing of the app, and every frame has its items in their places. What
+// the person was at stays in view: the keyboard's item if it was, else the first one shown.
 //
 // The selection is the list's and the table's (selection.ts), with lines of several items.
 // A selected item shows one shape behind its icon and another behind its name (owner, T775), so that
@@ -23,22 +22,24 @@
 //
 // A press on the empty ground between and after the items clears the selection, unless Shift or
 // Command is held, and gives the grid the focus.
-import { useCallback, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useLayoutEffect, useMemo, useRef, type ReactNode } from "react";
 import type { Icon as IconData } from "@rouge-kit/icons";
 import { t, useLocale, type Text } from "@rouge-kit/intl";
 import { Image, native, TemplateList, when, type DecodedImage, type KeyDownEvent, type PressEvent } from "@rouge-kit/react";
 import { tiwi } from "@rouge-kit/style";
 import { Column } from "./column.tsx";
+import { CellField, EDITING_KEYS, type ItemEdit } from "./cellField.tsx";
 import { CutTextTooltip } from "./cutTextTooltip.tsx";
+import { EmptyContent } from "./emptyContent.tsx";
 import { isDrawnIcon, type DrawnIcon } from "./drawn-icons.ts";
 import { DrawnIconPicture } from "./drawnIconPicture.tsx";
-import { FitCount } from "./fitCount.tsx";
 import { useForced, type ForcedState } from "./preview.tsx";
 import { Row } from "./row.tsx";
 import { useMetrics, wrappingLabelStyle } from "./scale.ts";
 import { GRID_KEYS, useSelectable } from "./selectable.ts";
 import { selectionFamily, selectionShowsFocus, useFocusPreview, useSelectionLook, type SelectionLook } from "./selection-look.ts";
 import type { SelectionMode } from "./selection.ts";
+import { useEditedRow } from "./useEditedRow.ts";
 import { useDrawnIcons } from "./useDrawnIcons.ts";
 
 //
@@ -48,7 +49,6 @@ import { useDrawnIcons } from "./useDrawnIcons.ts";
 export type IconGridSize = 48 | 64 | 96;
 
 type Tone = "primary" | "secondary" | "accent";
-type Place = 0 | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 | 11 | 12 | 13 | 14 | 15 | 16 | 17 | 18 | 19 | 20 | 21 | 22 | 23;
 
 const SELS = ["rest", "off", "f", "a", "t"] as const;
 type Sel = (typeof SELS)[number];
@@ -56,43 +56,37 @@ type Sel = (typeof SELS)[number];
 const INKS = ["secondary", "primary", "accent"] as const;
 type Ink = (typeof INKS)[number];
 
-/** One item in its line. */
+/** An item's record, as the template reads it. */
 interface Cell {
   readonly key: string;
   readonly title: string;
-  readonly icon: IconData | DrawnIcon;
+  readonly glyph: IconData | undefined;
+  /** The icon's picture, when it is a drawing. */
+  readonly drawing: DecodedImage | undefined;
   readonly ink: Ink;
   readonly picture: DecodedImage | null;
-  /** The icon's, when it is a drawing. */
-  readonly drawing: DecodedImage | undefined;
   readonly sel: Sel;
   readonly isSelected: boolean;
+  /** A disabled item fades whole, as a list's row does. */
+  readonly isFaded: boolean;
   /** The keyboard's item, when it draws the focus ring. */
   readonly isCursor: boolean;
   /** It opens nothing (`isOpenable`). */
   readonly isShut: boolean;
 }
 
-// A line's record, as the template's row reads it: `p` is whether its width has the place, and the
-// others are the place's item. A place without an item, or that the width does not have, has no
-// fields at all, which the core reads as unset.
-type Line = { readonly key: string }
-  & { readonly [P in `p${Place}`]: boolean }
-  & { readonly [P in `k${Place}` | `t${Place}`]: string }
-  & { readonly [P in `g${Place}`]: IconData | undefined }
-  & { readonly [P in `d${Place}`]: DecodedImage | undefined }
-  & { readonly [P in `i${Place}`]: Ink }
-  & { readonly [P in `m${Place}`]: DecodedImage | null }
-  & { readonly [P in `s${Place}`]: Sel }
-  & { readonly [P in `o${Place}` | `c${Place}` | `f${Place}` | `x${Place}`]: boolean };
+/** What differs between the template and the item React draws. */
+interface CellValues {
+  readonly ink: any;
+  readonly sel: any;
+  readonly hasNoPicture: any;
+}
 
 //
 // Constants.
 //
 
-const MAX_COLUMNS = 24;
-const PLACES = Array.from({ length: MAX_COLUMNS }, (_, i) => i as Place);
-/** The narrowest an item may be, by its icon's size: room for the name's words, and 16 between two
+/** An item's width, by its icon's size: room for the name's words, and 16 between two
  *  names at least. The first is the tile of a folder in the dock (T780). */
 const WIDTHS: Record<IconGridSize, number> = { 48: 112, 64: 128, 96: 144 };
 // An item's padding above and below, the space between its icon and its name's shape, and the space between two
@@ -143,6 +137,8 @@ export interface IconGridProps<T> {
   readonly look?: SelectionLook;
   /** Shown when there are no items. */
   readonly emptyText?: Text;
+  /** As the table's and the list's: shown in the place of `emptyText` when there are no items. */
+  readonly emptyContent?: ReactNode;
   /** As the table's: the grid takes the keyboard focus as it appears. */
   readonly shouldAutoFocus?: boolean;
   /** Keep this item in view, as the table's. */
@@ -150,6 +146,11 @@ export interface IconGridProps<T> {
   /** What the grid shows (a folder's id), as the table's: when it changes, the grid shows its
    *  start, or the `reveal` item, in the frame that draws the new items. */
   readonly contentKey?: string | number;
+  /** One item's name being edited, for as long as the app gives it: a field in the name's place,
+   *  centered, one line, with the error under it over what is below; nothing moves. As the table's
+   *  `edit`: the field belongs to the item and moves with it, and the app has the last word on when
+   *  it ends. */
+  readonly edit?: ItemEdit;
   /** Previews only: `focus` draws the grid as keyboard-focused. */
   readonly forceState?: readonly ForcedState[];
   readonly className?: string;
@@ -195,16 +196,7 @@ const Body = tiwi(Column)`
   w-full
 `;
 
-// Where the lines are laid out across, for the count of what fits.
-const Across = tiwi.view`
-  absolute
-  top-0
-  start-2
-  end-2
-  h-0
-`;
-
-const Scroller = tiwi(TemplateList<Line>)`
+const Scroller = tiwi(TemplateList<Cell>)`
   grow
   min-h-0
   w-full
@@ -212,28 +204,20 @@ const Scroller = tiwi(TemplateList<Line>)`
   scroll-bar-inset-y-0
 `;
 
-// Around the lines, whose scroll view fills the room.
+// Around the items, whose scroll view fills the room.
 const CutNames = tiwi(CutTextTooltip)`
   grow
   min-h-0
   w-full
 `;
 
-const Items = tiwi(Row)`
+// An item with the space under it, up to the next line.
+const Tile = tiwi(Column)`
   w-full
-  items-start
-`;
-
-// The places of a line share its width evenly, a last line's missing items keeping theirs.
-const PlaceBox = tiwi(Column)`
-  grow
-  w-0
-  items-center
 `;
 
 const Item = tiwi(Column)`
   items-center
-  h-full
   px-0.5
   pt-2
   pb-1
@@ -362,6 +346,13 @@ const Name = tiwi.text`
   truncate-middle
 `;
 
+// The edited name's place: as tall as the name's shape of one line.
+const NameEdit = tiwi(Row)`
+  w-full
+  justify-center
+  items-center
+`;
+
 const EmptyLayout = tiwi(Column)`
   grow
   items-center
@@ -379,15 +370,14 @@ const Empty = tiwi.text`
 export function IconGrid<T>(props: IconGridProps<T>) {
   const {
     label, items, itemKey, title, icon, isIconFilled = false, iconTone, picture, isDisabled, isOpenable, iconSize = 64, selectionMode = "multiple",
-    selected, defaultSelected, look: ownLook = "accent", emptyText = t`No Items`, shouldAutoFocus, reveal, contentKey,
-    forceState, className, testID = "grid", onSelectionChange, onOpen, onKeyDown, onItemsInView,
+    selected, defaultSelected, look: ownLook = "accent", emptyText = t`No Items`, emptyContent, shouldAutoFocus, reveal, contentKey,
+    edit, forceState, className, testID = "grid", onSelectionChange, onOpen, onKeyDown, onItemsInView,
   } = props;
   const forced = useForced(forceState);
   const { direction } = useLocale();
   const m = useMetrics();
-  // Nothing is drawn until the width is known: a guess would move every item a frame later.
-  const [fitting, setFitting] = useState<number | undefined>(undefined);
-  const columns = Math.min(MAX_COLUMNS, fitting ?? 1);
+  // How many items stand in a line, as the last frame drew them: for the keys alone.
+  const columns = useRef(1);
   // The shape behind a name of one line is as tall as a row of a list (owner, T775); a second line adds a line.
   const itemHeight = PAD_TOP + iconSize + NAME_GAP + m.height + (NAME_LINES - 1) * m.line + PAD_BOTTOM;
   const lineHeight = itemHeight + LINE_GAP;
@@ -396,14 +386,18 @@ export function IconGrid<T>(props: IconGridProps<T>) {
   const disabled = useMemo(() => new Set(isDisabled ? items.filter(isDisabled).map(itemKey) : []), [items, itemKey, isDisabled]);
   const shut = useMemo(() => new Set(isOpenable ? items.filter((item) => !isOpenable(item)).map(itemKey) : []), [items, itemKey, isOpenable]);
   const places = useMemo(() => new Map(order.map((k, i) => [k, i])), [order]);
-  const lineOf = (key: string) => `l${Math.floor((places.get(key) ?? 0) / columns)}`;
+  // An edit of an item that is here. The grid looks as focused from the frame that opens it.
+  const editIndex = edit ? places.get(edit.item) ?? -1 : -1;
+  const editing = editIndex >= 0 ? edit : undefined;
+  const isEditing = useRef(false);
+  isEditing.current = !!editing;
   const s = useSelectable({
     order, disabled, rowHeight: lineHeight, inset: INSET, mode: selectionMode, selected, defaultSelected, onSelectionChange,
-    grid: { columns, rowOf: lineOf, isRtl: direction === "rtl" },
+    grid: { columns, isRtl: direction === "rtl" },
     text: (k) => (places.has(k) ? title(items[places.get(k)!]!) : ""),
   });
   const isPreview = useFocusPreview();
-  const isFocused = s.focused || !!forced.forceState?.includes("focus") || isPreview;
+  const isFocused = s.focused || !!editing || !!forced.forceState?.includes("focus") || isPreview;
   const look = useSelectionLook(ownLook, "list");
   const family = selectionFamily(look, isFocused);
   const drawnOf = useDrawnIcons(iconSize);
@@ -422,20 +416,20 @@ export function IconGrid<T>(props: IconGridProps<T>) {
     s.onKey(e);
   };
 
-  // The items in view, from the lines the list shows.
+  // The items in view.
   const range = useRef<readonly [number, number] | undefined>(undefined);
   const report = useRef(onItemsInView);
   report.current = onItemsInView;
   const reported = useRef<readonly string[] | undefined>(undefined);
-  const now = useRef({ order, columns });
-  now.current = { order, columns };
+  const now = useRef(order);
+  now.current = order;
   const reportInView = useCallback(() => {
-    const { order: o, columns: n } = now.current, r = range.current;
+    const o = now.current, r = range.current;
     if (!report.current || (o.length > 0 && !r)) {
       return;
     }
     // A line earlier than the range, which leaves out the inset above the lines.
-    const keys = r ? o.slice(Math.max(0, r[0] - 1) * n, r[1] * n) : [];
+    const keys = r ? o.slice(Math.max(0, r[0] - columns.current), r[1]) : [];
     const was = reported.current;
     if (was && was.length === keys.length && was.every((k, i) => k === keys[i])) {
       return;
@@ -443,44 +437,42 @@ export function IconGrid<T>(props: IconGridProps<T>) {
     reported.current = keys;
     report.current(keys);
   }, []);
-  const onVisibleRange = useCallback((first: number, last: number) => {
+  const { isAway: isEditAway, onRange: onEditRange, show: showEdit, leave: leaveEdit, onFocus: onEditFocus } = useEditedRow(s.listRef, editing?.item, editIndex, editing?.item);
+  const onVisibleRange = useCallback((first: number, last: number, inLine: number) => {
     range.current = [first, last];
+    columns.current = inLine;
     reportInView();
+    onEditRange(first, last);
   }, [reportInView]);
 
-  // Where the list goes with a change, in the frame that draws it: as the table's for the item to
-  // reveal and for other content, and for other lines, to what the person was at.
+  // Where the list goes with a change, in the frame that draws it, as the table's: for the item to
+  // reveal and for other content.
   const shown = reveal !== undefined && places.has(reveal) ? reveal : undefined;
-  const sent = useRef<{ list: unknown; item: string | undefined; content: unknown; columns: number }>({ list: undefined, item: shown, content: contentKey, columns });
+  const sent = useRef<{ list: unknown; item: string | undefined; content: unknown }>({ list: undefined, item: shown, content: contentKey });
   useLayoutEffect(() => {
     const list = s.listRef.current;
     const was = sent.current;
-    sent.current = { list, item: shown, content: contentKey, columns };
+    sent.current = { list, item: shown, content: contentKey };
     if (!list || was.list !== list) {
       return;
     }
     const r = range.current;
     if (was.content !== contentKey) {
-      native.show(list, shown !== undefined ? { row: lineOf(shown) } : "start");
+      native.show(list, shown !== undefined ? { row: shown } : "start");
       range.current = r && [0, r[1] - r[0]];
     } else if (shown !== undefined && shown !== was.item) {
-      native.show(list, { row: lineOf(shown) });
-    } else if (was.columns !== columns && r) {
-      const [from, to] = [r[0] * was.columns, r[1] * was.columns];
-      const at = s.state.cursor !== null ? places.get(s.state.cursor) : undefined;
-      const kept = at !== undefined && at >= from && at < to ? at : from;
-      native.show(list, from === 0 ? "start" : { visible: `l${Math.floor(kept / columns)}` });
+      native.show(list, { row: shown });
     }
-  }, [shown, contentKey, columns, items.length === 0]);
+  }, [shown, contentKey, items.length === 0]);
   useLayoutEffect(() => {
     if (order.length === 0) {
       range.current = undefined;
     }
     reportInView();
-  }, [order, columns, reportInView, !onItemsInView]);
+  }, [order, reportInView, !onItemsInView]);
 
   // Read at each render, as the table's: an app may look the pictures up in a map it changes. The
-  // same ones again are the same list, which prepares no line.
+  // same ones again are the same list, which prepares no record.
   const read = picture && items.map((item) => picture(item));
   const kept = useRef(read);
   if (read?.length !== kept.current?.length || read?.some((v, i) => v !== kept.current?.[i])) {
@@ -488,55 +480,118 @@ export function IconGrid<T>(props: IconGridProps<T>) {
   }
   const pictures = kept.current;
 
-  // A line keeps its record while its items, their pictures and their selection are unchanged.
-  const cache = useRef(new Map<string, { sources: readonly unknown[]; line: Line }>());
-  const lines = useMemo<Line[]>(() => {
-    const next = new Map<string, { sources: readonly unknown[]; line: Line }>();
-    const out = Array.from({ length: Math.ceil(items.length / columns) }, (_, l) => {
-      const key = `l${l}`;
-      const cells = items.slice(l * columns, (l + 1) * columns).map((item, i): Cell & { item: T } => {
-        const k = order[l * columns + i]!;
-        const isSelected = s.state.selected.has(k);
-        const shown = icon(item);
-        return {
-          item, key: k, title: title(item), icon: shown, drawing: isDrawnIcon(shown) ? drawnOf(shown, false) : undefined, picture: pictures?.[l * columns + i] ?? null, isSelected,
-          sel: disabled.has(k) ? "off" : isSelected ? family : "rest",
-          ink: iconTone?.(item) ?? "secondary",
-          isCursor: s.state.cursor === k && !(isSelected && selectionShowsFocus(look)),
-          isShut: shut.has(k),
-        };
-      });
-      const sources = [columns, ...cells.flatMap((c) => [c.item, c.picture, c.drawing, c.sel, c.isCursor, c.isShut])];
-      const old = cache.current.get(key);
-      if (old && old.sources.length === sources.length && old.sources.every((v, i) => v === sources[i])) {
-        next.set(key, old);
-        return old.line;
+  // An item keeps its record while it, its picture and its selection are unchanged.
+  const cache = useRef(new Map<string, { sources: readonly unknown[]; cell: Cell }>());
+  const cells = useMemo<Cell[]>(() => {
+    const next = new Map<string, { sources: readonly unknown[]; cell: Cell }>();
+    const out = items.map((item, i): Cell => {
+      const k = order[i]!;
+      const shape = icon(item);
+      const drawing = isDrawnIcon(shape) ? drawnOf(shape, false) : undefined;
+      const picture = pictures?.[i] ?? null;
+      const isSelected = s.state.selected.has(k);
+      const sel = disabled.has(k) ? "off" : isSelected ? family : "rest";
+      const isCursor = s.state.cursor === k && !(isSelected && selectionShowsFocus(look));
+      const sources = [item, picture, drawing, sel, isCursor, shut.has(k)];
+      const old = cache.current.get(k);
+      if (old?.sources.every((v, n) => v === sources[n])) {
+        next.set(k, old);
+        return old.cell;
       }
-      const fields: Record<string, unknown> = { key };
-      for (let i = 0; i < columns; i++) {
-        const c = cells[i];
-        fields[`p${i}`] = true;
-        if (c) {
-          Object.assign(fields, {
-            [`k${i}`]: c.key, [`t${i}`]: c.title, [`g${i}`]: isDrawnIcon(c.icon) ? undefined : c.icon, [`d${i}`]: c.drawing, [`i${i}`]: c.ink, [`m${i}`]: c.picture,
-            [`s${i}`]: c.sel, [`o${i}`]: c.isSelected, [`c${i}`]: c.isCursor, [`x${i}`]: c.isShut,
-            // A disabled item fades whole, as a list's row does.
-            [`f${i}`]: c.sel === "off",
-          });
-        }
-      }
-      const line = fields as unknown as Line;
-      next.set(key, { sources, line });
-      return line;
+      const cell: Cell = {
+        key: k, title: title(item), glyph: isDrawnIcon(shape) ? undefined : shape, drawing, ink: iconTone?.(item) ?? "secondary", picture,
+        sel, isSelected, isFaded: sel === "off", isCursor, isShut: shut.has(k),
+      };
+      next.set(k, { sources, cell });
+      return cell;
     });
     cache.current = next;
     return out;
-  }, [items, order, columns, s.state.selected, s.state.cursor, disabled, family, look, title, icon, iconTone, pictures, drawnOf, shut]);
+  }, [items, order, s.state.selected, s.state.cursor, disabled, family, look, title, icon, iconTone, pictures, drawnOf, shut]);
 
   const text = { size: m.text, lh: m.line };
   // Selected or not, so that a selection moves nothing.
   const namePadding = wrappingLabelStyle(m);
   const box = { w: iconSize, h: iconSize };
+
+  // An item, written once for the template and for the one item React draws (`editing`).
+  const drawItem = (r: Cell, v: CellValues, field?: ReactNode) => (
+    <Tile role="none" style={{ h: lineHeight }}>
+      <Item
+        role="gridcell"
+        aria-label={r.title}
+        aria-selected={r.isSelected}
+        aria-disabled={r.isFaded}
+        testID={`${testID}-${r.key}`}
+        focusable={false}
+        pressSelects
+        $faded={r.isFaded}
+        style={{ h: itemHeight }}
+        onPress={(e: PressEvent) => {
+          // The press that left the field, where the app kept the edit.
+          if (isEditing.current) {
+            return;
+          }
+          const key = String(r.key);
+          s.live.current(key, { shift: e.shift, cmd: e.cmd, alt: e.alt });
+          // The second press of a double press opens what the first selected.
+          if (e.count >= 2 && !e.shift && !e.cmd) {
+            open.current(key);
+          }
+        }}
+        accessibleActions={onOpen ? [{ name: t`Open`, isDisabled: r.isShut, onInvoke: () => {
+          // Asked while a name is edited: the draft, the field and the selection stay.
+          if (isEditing.current) {
+            return;
+          }
+          const key = String(r.key);
+          s.live.current(key, { shift: false, cmd: false, alt: false });
+          open.current(key);
+        } }] : undefined}
+      >
+        {field ? undefined : <Cursor role="none" $cur={r.isCursor} />}
+        <IconBox role="none" $ink={v.ink} style={box}>
+          <IconBack role="none" $sel={v.sel} />
+          {when(v.hasNoPicture, when(r.glyph, <Glyph glyph={r.glyph!} filled={isIconFilled} stroke={1.25} style={box} />))}
+          {when(v.hasNoPicture, when(r.drawing, <DrawnIconPicture picture={r.drawing!} size={iconSize} windows="all" testID={`${testID}-${r.key}-drawing`} />))}
+          {when(r.picture, <Picture source={{ pixels: r.picture! }} $size={`${iconSize}`} testID={`${testID}-${r.key}-picture`} isDecorative />)}
+        </IconBox>
+        {field ? (
+          <NameEdit role="none" style={{ h: m.height }}>{field}</NameEdit>
+        ) : (
+          <NameBox role="none" $sel={v.sel} style={namePadding}>
+            <Name style={text}>{r.title}</Name>
+          </NameBox>
+        )}
+      </Item>
+    </Tile>
+  );
+  const edited = editing ? cells[editIndex] : undefined;
+  const editedItem = editing && edited ? {
+    key: editing.item,
+    content: drawItem(edited, { ink: edited.ink, sel: edited.sel, hasNoPicture: edited.picture === null }, (
+      <CellField
+        key={editing.item}
+        label={editing.label}
+        text={editing.text}
+        initialSelection={editing.initialSelection}
+        error={editing.error}
+        reasonAlign="center"
+        isAway={isEditAway}
+        isPreview={!!forced.forceState?.includes("focus")}
+        metrics={m}
+        height={m.height - 4}
+        testID={`${testID}-edit`}
+        onChange={editing.onChange}
+        onCommit={editing.onCommit}
+        onCancel={editing.onCancel}
+        onShow={showEdit}
+        leaveRef={leaveEdit}
+      />
+    )),
+  } : undefined;
+
+  const hasEmptyContent = items.length === 0 && emptyContent != null && emptyContent !== false;
 
   return (
     <Frame
@@ -550,70 +605,39 @@ export function IconGrid<T>(props: IconGridProps<T>) {
       focusable
       autoFocus={shouldAutoFocus}
       forceState={forced.forceState}
-      keys={GRID_KEYS}
+      // While a name is edited its field has the keys: a letter typed there selects no item. The controls of an
+      // empty grid keep theirs, as a list's.
+      keys={editing ? EDITING_KEYS : hasEmptyContent ? undefined : GRID_KEYS}
       onKeyDown={onKey}
-      onFocus={() => s.setFocused(true)}
-      onBlur={() => s.setFocused(false)}
+      // Its own focus or that of what is in it: the field of an edit gives it back without the
+      // selection ever changing its color.
+      onFocusWithin={s.setFocused}
+      onFocus={onEditFocus}
     >
-      <Across role="none"><FitCount width={WIDTHS[iconSize]} onChange={setFitting} /></Across>
-      <Body ref={s.bodyRef} measure role="none" focusable={false} onPress={(e: PressEvent) => s.pressEmpty({ shift: e.shift, cmd: e.cmd, alt: e.alt })}>
-        {items.length === 0 ? (
+      <Body ref={s.bodyRef} measure role="none" focusable={false} onPress={(e: PressEvent) => {
+        // The press that left the field, where the app kept the edit.
+        if (!isEditing.current) {
+          s.pressEmpty({ shift: e.shift, cmd: e.cmd, alt: e.alt });
+        }
+      }}>
+        {hasEmptyContent ? (
+          <EmptyContent holder={s.wrapRef}>{emptyContent}</EmptyContent>
+        ) : items.length === 0 ? (
           <EmptyLayout role="none"><Empty testID={`${testID}-empty`}>{emptyText}</Empty></EmptyLayout>
-        ) : fitting === undefined ? undefined : (
+        ) : (
           <CutNames isEnabled testID={testID}>
             <Scroller
-              items={lines}
+              items={cells}
               keyField="key"
               rowHeight={lineHeight}
+              itemWidth={WIDTHS[iconSize]}
+              keptKey={s.state.cursor ?? undefined}
               listRef={s.listRef}
-              initialScroll={shown !== undefined ? { row: lineOf(shown) } : undefined}
+              initialScroll={shown !== undefined ? { row: shown } : undefined}
               onVisibleRange={onVisibleRange}
               testID={`${testID}-list`}
-              row={(r) => (
-                <Items role="row" style={{ h: lineHeight }}>
-                  {PLACES.map((i) => when(r[`p${i}`], (
-                    <PlaceBox key={i} role="none" style={{ h: itemHeight }}>
-                      {when(r[`k${i}`], (
-                        <Item
-                          role="gridcell"
-                          aria-label={r[`t${i}`]}
-                          aria-selected={r[`o${i}`]}
-                          aria-disabled={r[`f${i}`]}
-                          testID={`${testID}-${r[`k${i}`]}`}
-                          focusable={false}
-                          pressSelects
-                          $faded={r[`f${i}`]}
-                          style={{ w: WIDTHS[iconSize] }}
-                          onPress={(e: PressEvent) => {
-                            const key = String(r[`k${i}`]);
-                            s.live.current(key, { shift: e.shift, cmd: e.cmd, alt: e.alt });
-                            // The second press of a double press opens what the first selected.
-                            if (e.count >= 2 && !e.shift && !e.cmd) {
-                              open.current(key);
-                            }
-                          }}
-                          accessibleActions={onOpen ? [{ name: t`Open`, isDisabled: r[`x${i}`], onInvoke: () => {
-                            const key = String(r[`k${i}`]);
-                            s.live.current(key, { shift: false, cmd: false, alt: false });
-                            open.current(key);
-                          } }] : undefined}
-                        >
-                          <Cursor role="none" $cur={r[`c${i}`]} />
-                          <IconBox role="none" $ink={r[`i${i}`].is(...INKS)} style={box}>
-                            <IconBack role="none" $sel={r[`s${i}`].is(...SELS)} />
-                            {when(r[`m${i}`].not(), when(r[`g${i}`], <Glyph glyph={r[`g${i}`]} filled={isIconFilled} stroke={1.25} style={box} />))}
-                            {when(r[`m${i}`].not(), when(r[`d${i}`], <DrawnIconPicture picture={r[`d${i}`]} size={iconSize} windows="all" testID={`${testID}-${r[`k${i}`]}-drawing`} />))}
-                            {when(r[`m${i}`], <Picture source={{ pixels: r[`m${i}`] }} $size={`${iconSize}`} testID={`${testID}-${r[`k${i}`]}-picture`} isDecorative />)}
-                          </IconBox>
-                          <NameBox role="none" $sel={r[`s${i}`].is(...SELS)} style={namePadding}>
-                            <Name style={text}>{r[`t${i}`]}</Name>
-                          </NameBox>
-                        </Item>
-                      ))}
-                    </PlaceBox>
-                  )))}
-                </Items>
-              )}
+              reactRow={editedItem}
+              row={(r) => drawItem(r as unknown as Cell, { ink: r.ink.is(...INKS), sel: r.sel.is(...SELS), hasNoPicture: r.picture.not() })}
             />
           </CutNames>
         )}

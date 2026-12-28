@@ -54,12 +54,11 @@ pub(crate) fn apply(mut app: App<Host>, p: PlatformBehavior, slot: Slot) -> App<
     if crate::busy::hold_on() {
         rune::set_input_hold(crate::busy::hold_verdict);
     }
-    // Our scrolling on macOS (the system's momentum is dropped), and the scroll recorder
-    // (scroll_record.rs), both see each scroll event here; so does the hold trace (busy.rs,
-    // `KIT_HOLD_TRACE`), each discrete input, and the probe log (probe_log.rs, `KIT_PROBE_RECORD`).
-    if cfg!(target_os = "macos") || scroll_record::enabled() || probe_log::enabled() || crate::rows::watches_drawn() || crate::busy::hold_trace() {
-        app = app.on_window_event(on_scroll_event);
-    }
+    // Our scrolling on macOS (the system's momentum is dropped), a view that zooms (zoom_view.rs,
+    // when the fingers lift) and the scroll recorder (scroll_record.rs) all see each scroll event
+    // here; so does the hold trace (busy.rs, `KIT_HOLD_TRACE`), each discrete input, and the probe
+    // log (probe_log.rs, `KIT_PROBE_RECORD`).
+    app = app.on_window_event(on_scroll_event);
     let records_first_rows = crate::first_rows::is_on();
     if scroll_record::enabled() {
         app = app.on_visibility(scroll_record::visibility);
@@ -94,6 +93,8 @@ pub(crate) fn apply(mut app: App<Host>, p: PlatformBehavior, slot: Slot) -> App<
             #[cfg(target_os = "linux")]
             crate::window_names::frame_drawn(slot);
         }
+        // After the recorder, which tells what was drawn: the next frame of a zoom on its way.
+        crate::zoom_view::step();
     });
     // Just before a frame is handed over: the window's shape as that frame draws it (shape.rs), for
     // every window on Linux, as above. And when each drawing began, for a surface's timings.
@@ -162,6 +163,9 @@ pub(crate) fn on_scroll_event<S>(_: &mut S, ev: &WindowEvent, tx: &mut Tx) -> bo
     #[cfg(not(target_os = "macos"))]
     let os_momentum = false;
     scroll_record::event(ev, os_momentum);
+    if !os_momentum {
+        crate::zoom_view::fingers(ev);
+    }
     probe_log::event(ev, os_momentum, tx.input_time());
     crate::rows::note_button(ev);
     if crate::busy::hold_trace()
