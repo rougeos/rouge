@@ -709,6 +709,9 @@ pub struct Rare {
     /// The window's corners are this round, in points, where the platform rounds and shades the
     /// window for the app (a window opened without its title bar). Elsewhere it does nothing.
     pub window_radius: Option<f32>,
+    /// In the shell surface that is the desktop's dock: the compositor draws a minimized window's
+    /// small picture over this element ([`WindowPicture`]). Elsewhere it does nothing (T2393).
+    pub window_picture: Option<WindowPicture>,
 }
 }
 
@@ -732,6 +735,17 @@ impl std::ops::Deref for Props {
 pub struct WindowControls {
     pub start: f32,
     pub center: f32,
+}
+
+/// Whose small picture the compositor draws over the element, cut to its corners.
+#[derive(Deserialize, Clone, Copy, Debug, PartialEq)]
+pub struct WindowPicture {
+    /// The compositor's number for the window.
+    pub window: u64,
+    /// Where what the surface draws stays in front of the picture, from the element's corner: x, y,
+    /// width and height, in points.
+    #[serde(default)]
+    pub front: Option<[f32; 4]>,
 }
 
 /// A range control's value and bounds: `v` between `min` and `max`, moved `step` at a time.

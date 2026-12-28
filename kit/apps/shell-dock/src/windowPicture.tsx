@@ -1,0 +1,81 @@
+// A minimized window's small picture (T2393): the window as it was last seen, whole and at its own
+// proportions, with its app's icon at the corner. The compositor has the picture and draws it here; the dock
+// knows its size and no more.
+import type { FC } from "react";
+import { AppIcon } from "@rouge-kit/components";
+import { useLocale } from "@rouge-kit/intl";
+import { WindowPicturePlace } from "@rouge-kit/react/window-picture";
+import { tiwi } from "@rouge-kit/style";
+import type { AppIconFile } from "@rouge-kit/system";
+import { DRAWN } from "./dockGeometry.ts";
+
+//
+// Props.
+//
+
+interface WindowPictureProps {
+  readonly window: number;
+  /** The picture's width and height, in pixels. */
+  readonly size: readonly [number, number];
+  /** The app's. */
+  readonly icon: AppIconFile | undefined;
+  readonly tile: number;
+  /** The pointer is pressed on it: what darkens the tile is in front of the picture too. */
+  readonly isHeld: boolean;
+  readonly testID: string;
+}
+
+//
+// Style.
+//
+
+const Frame = tiwi.view`
+  absolute
+  rounded-[3px]
+  corner-continuous
+  border-hairline
+  border-line-3
+  shadow-xs
+`;
+
+// Within the frame's line.
+const Place = tiwi(WindowPicturePlace)`
+  absolute
+  inset-0
+  rounded-[3px]
+  corner-continuous
+`;
+
+const Badge = tiwi.view`
+  absolute
+`;
+
+//
+// Component.
+//
+
+export const WindowPicture: FC<WindowPictureProps> = props => {
+  const { window, size: [w, h], icon, tile, isHeld, testID } = props;
+  const { direction } = useLocale();
+
+  const share = tile / Math.max(w, h);
+  const [width, height] = [Math.max(Math.round(w * share), 2), Math.max(Math.round(h * share), 2)];
+  const [start, top] = [Math.floor((tile - width) / 2), Math.floor((tile - height) / 2)];
+
+  // The icon's file has a margin of its own.
+  const badge = Math.round(tile * 0.42);
+  const side = badge * DRAWN;
+  const [badgeStart, badgeTop] = [tile - badge + 3 - (side - badge) / 2, tile - badge + 1 - (side - badge) / 2];
+  // A point more on each side, for the frame's line.
+  const x = badgeStart - start - 1;
+  const front = [direction === "rtl" ? width - x - side - 2 : x, badgeTop - top - 1, side + 2, side + 2] as const;
+
+  return (
+    <>
+      <Frame role="none" style={{ abs: [start, top], w: width, h: height }}>
+        <Place window={window} front={isHeld ? [0, 0, width, height] : front} testID={testID} />
+      </Frame>
+      <Badge role="none" style={{ abs: [badgeStart, badgeTop], w: side, h: side }}><AppIcon icon={icon} size={side} /></Badge>
+    </>
+  );
+};

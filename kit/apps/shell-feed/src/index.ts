@@ -71,7 +71,8 @@
 //   `"windows":[{"window":12,"id":"…","title":"…","front":true}]` (`program` in place of `id` for what is no
 //   app): the person's windows on every desktop, the one used last first, dialogs left out, 64 at most. The program
 //   says `{"bring":12}` for a press of the person's: that window comes forward. What a window is
-//   called is private: no line of a log here has it. It says `{"dock":"look"}` too, as an app that could
+//   called is private: no line of a log here has it. One that is minimized has `"minimized":true`, and
+//   `"picture":[48,30]` where the compositor has a small picture of it, in pixels: the size alone (T2393). It says `{"dock":"look"}` too, as an app that could
 //   not open gets its mark: a dock that hides is shown for a few seconds.
 //
 // - For the piece that may order an end (`ordersSessionEnd`, `ends = yes`; T933), the state line
@@ -229,6 +230,9 @@ export interface ToldWindow {
   readonly isInFront: boolean;
   /** It is in the dock, and not on its desktop. */
   readonly isMinimized: boolean;
+  /** Of a minimized one: the width and height, in pixels, of the small picture that the compositor has of
+   *  it and draws where the dock says (`WindowPicturePlace`, T2393). None: it has none. */
+  readonly picture: readonly [number, number] | undefined;
 }
 
 /** How each app is, all of it at each change. */
@@ -518,15 +522,21 @@ function publishWindows(value: unknown): void {
   windowsListeners.forEach((listener) => listener(toldWindows));
 }
 
+/** A picture's size, or undefined for what is none. */
+function sizeOf(value: unknown): readonly [number, number] | undefined {
+  const [width, height] = Array.isArray(value) ? (value as unknown[]) : [];
+  return typeof width === "number" && typeof height === "number" && width > 0 && height > 0 ? [width, height] : undefined;
+}
+
 /** The windows a line names, or undefined for one that says nothing of them. */
 function windowsOf(value: unknown): readonly ToldWindow[] | undefined {
   if (!Array.isArray(value)) {
     return undefined;
   }
   return value.flatMap((row: unknown) => {
-    const { window, id, program, title, front, minimized } = (row !== null && typeof row === "object" ? row : {}) as Record<string, unknown>;
+    const { window, id, program, title, front, minimized, picture } = (row !== null && typeof row === "object" ? row : {}) as Record<string, unknown>;
     const app = typeof id === "string" ? { id } : typeof program === "number" ? { program } : undefined;
-    return typeof window === "number" && app !== undefined ? [{ window, app, title: typeof title === "string" ? title : "", isInFront: front === true, isMinimized: minimized === true }] : [];
+    return typeof window === "number" && app !== undefined ? [{ window, app, title: typeof title === "string" ? title : "", isInFront: front === true, isMinimized: minimized === true, picture: sizeOf(picture) }] : [];
   });
 }
 

@@ -348,12 +348,17 @@ pub(crate) fn report(slot: Slot) -> serde_json::Value {
     let buttons: Option<[bool; 3]> = None;
     let may = self::controls(slot);
     let drawn = of(slot).drawn_on.borrow().clone().unwrap_or_default();
+    #[cfg(target_os = "linux")]
+    let pictures = crate::window_pictures::report();
+    #[cfg(not(target_os = "linux"))]
+    let pictures = serde_json::Value::Null;
     serde_json::json!({
         "titleBar": if ASKED_HIDDEN.load(Ordering::Relaxed) { "hidden" } else { "shown" },
         "frameless": frameless(),
         "shaped": crate::shape::active(),
         "shape": crate::shape::report(slot),
         "material": crate::material::report(slot),
+        "windowPictures": pictures,
         "controls": controls,
         "closable": may.closable,
         "minimizable": may.minimizable,

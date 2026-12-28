@@ -371,6 +371,8 @@ fn spec(overlay: &'static str, slot: Slot, s: &ShellSurface) -> OverlaySpec<Host
             crate::view::keys_drawn(rt);
             crate::rows::frame_drawn(rt);
             crate::material::frame_drawn(slot);
+            #[cfg(target_os = "linux")]
+            crate::window_pictures::frame_drawn(slot);
         })
         .options(options)
         .keyboard_dispatch(crate::platform::INPUT_AT_ONCE.0)

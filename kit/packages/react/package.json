@@ -13,6 +13,7 @@
     "./own-svg": "./src/ownSvg.ts",
     "./password-call": "./src/passwordCall.ts",
     "./recovery-key": "./src/recoveryKey.ts",
+    "./window-picture": "./src/windowPicture.ts",
     "./addon": "./node/addon.mjs",
     "./runs-record": "./node/runs.mjs"
   },

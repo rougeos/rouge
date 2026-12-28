@@ -1156,6 +1156,15 @@ shares no build with the renderer.
   - *No window is lost:* when the dock goes, they wait 5 s for its next start; then all come back to their
     desktops, behind what is there, and the keyboard stays. As a session ends, those that are asked to close come
     back for their question, and are minimized again if the end is called off.
+  - *Its small picture* (T2393, `src/pictures.rs`): made once as the window goes, of the picture its fade has: the
+    window's body without its shadow, 48 points at its screen's scale on the longer side, 144 pixels at most. 64
+    windows have one, 5.3 MB in all. It is in memory alone, for as long as the window is minimized, through the
+    lock as well. No program gets it: the dock is told its size on the feed and says where it belongs
+    ([protocols/rouge-window-pictures-v1.xml](protocols/rouge-window-pictures-v1.xml), offered to the desktop's
+    pieces), and it is drawn over the dock's own pixels and under its menus. A dock that lies has a window's
+    picture in the wrong place of its own surface, and no more. A window has none, and the dock shows its app's
+    icon, where its fade has none: it was not in sight, or was full screen, more went at once than a quarter of a
+    second has room for, or the renderer is another since.
 - **A window's shape** (task T120, stage 4, the compositor's half; `rouge_window_shape_v1` in
   [protocols/rouge-window-shape-v1.xml](protocols/rouge-window-shape-v1.xml), all of its handling
   in `src/shape.rs`). Offered to every client, it describes only the client's own window: its
@@ -1979,7 +1988,8 @@ What a client can and cannot do today:
   its feed, and to no app: which windows are open, on every desktop, and what each is called, is private.
   - The state line has `"windows":[{"window":12,"id":"org.example.Mail","title":"Inbox","front":true}]`, the
     one used last first and 64 at most. `id` is the app as in "How each app is", and `program` stands in its
-    place for what is none. `"minimized":true` is there for one that is minimized. A window's number is ours and
+    place for what is none. `"minimized":true` is there for one that is minimized. With it,
+    `"picture":[48,30]` is the size in pixels of its small picture, where it has one. A window's number is ours and
     is never used again. A dialog is not listed.
   - A title is a claim and private. It is cleaned as the feed's others and cut at 128 characters, and no line of
     the log and no answer of the control socket's `feed` has one.
@@ -2812,7 +2822,7 @@ it (`mod_drag`), and docs/window-frames.md describes it as interim.
 
 The wallpaper's change as a motion, a picture for each screen or for light and dark; panels; animations; the shape protocol (a window's own radius); several outputs; hot-plug;
 Xwayland; the lock's program; screen capture protocols; input injection; the pointer path of T106;
-the reserved action of T107; a minimized window's picture in the dock, and its way there (T1941); a server frame's hover look; the start-up picture as the first
+the reserved action of T107; a minimized window's way to its place in the dock (T1941); a server frame's hover look; the start-up picture as the first
 frame; a configuration file for the shell's processes; the rule for a new window without an
 activation token (designed in `docs/activation.md`, T511); per-client quotas; a BuildStream element.
 

@@ -12,6 +12,7 @@
 - the menu of one that runs has its windows by their titles, the one in front checked, and brings the one
   that is chosen; no title is in the program's log (T2390);
 - a minimized window is after the apps, by its title, and a press there or on its app brings it back (T2390);
+  its small picture is in its place, under its app's icon and darker while it is pressed (T2393);
 - one whose window waits is said to take long, one that does not answer to be so, once it was pressed on;
   their menus offer Force Quit in place of Open, and Force Quit ends the start that runs;
 - one that quit by a fault, kept or not, or could not open, is marked and says so, until it is started again
@@ -392,11 +393,38 @@ def as_it_ships():
         last = max(d.node(f"dock-{id}")["bounds"][0] for id in d.row())
         check("dock.a-minimized-window-is-after-the-apps", item.get("label") == f"{PRIVATE} plans" and item.get("description") == "Minimized window" and item["bounds"][0] > last,
               {"item": {k: item.get(k) for k in ("label", "description", "bounds")}, "the_last_app_starts_at": last})
+
+        # Its small picture, which the compositor draws where the dock says: the window's color in the item's
+        # middle, its app's icon at the corner, and both darker while it is pressed. (Its window is 300 by 200
+        # and its frame's bar over it, so the picture is as wide as the tile.)
+        x, y = (round(v) for v in d.place(f"window-{first}"))
+        told = lambda: ((d.app.call("window") or {}).get("windowPictures") or {}).get("dock")  # noqa: E731
+        at = lambda x, y: pixel(d.picture(), x, y)[:3]  # noqa: E731
+        seen = wait_for(lambda: near(at(x, y), (0x33, 0x55, 0xAA)), 3)
+        rows = d.picture()
+        line = [pixel(rows, x + off, y)[:3] for off in range(-22, 14)]
+        corner = [pixel(rows, x + off, y + 12)[:3] for off in range(8, 24)]
+        check("dock.a-minimized-window-has-its-picture", bool(seen) and all(near(c, (0x33, 0x55, 0xAA)) for c in line) and any(not near(c, (0x33, 0x55, 0xAA), 20) for c in corner),
+              {"middle": at(x, y), "along": sorted(set(line))[:4], "corner": corner[::3], "told": told(), "row": d.row()})
+        if files := os.environ.get("KIT_JOB_FILES"):
+            with open(os.path.join(files, "dock.png"), "wb") as f:
+                f.write(ask(d.ctl, {"cmd": "picture"})["png"])
+        ask(d.ctl, {"cmd": "test_button", "x": x, "y": y, "state": "press"})
+        dark = wait_for(lambda: near(at(x, y), (0x24, 0x3C, 0x77), 6), 2, 0.02)
+        pressed = at(x, y)
+        # (Not on it any more, so that it brings nothing.)
+        d.over(x, 200)
+        ask(d.ctl, {"cmd": "test_button", "x": x, "y": 200, "state": "release"})
+        light = wait_for(lambda: near(at(x, y), (0x33, 0x55, 0xAA)), 2, 0.02)
+        check("dock.a-press-darkens-the-picture-too", bool(dark and light), {"pressed": pressed, "after": at(x, y)})
+
         back = lambda: focused() == first and d.node(f"dock-window-{first}") is None  # noqa: E731
         if item:
             d.press(f"window-{first}")
         came = wait_for(back, 5)
         check("dock.a-press-on-it-brings-it-back", bool(item and came), {"front": focused(), "meant": first})
+        gone = wait_for(lambda: not told(), 3)
+        check("dock.and-its-picture-goes-with-its-place", bool(gone), {"told": told()})
         again = minimize()
         d.press(NOTES)
         came = wait_for(back, 5)

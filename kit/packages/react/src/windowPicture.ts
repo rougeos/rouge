@@ -1,0 +1,31 @@
+// Where the desktop's dock has the small picture of a minimized window (T2393, docs/shell-surfaces.md, "A
+// minimized window's picture"). Apart from the package's main entry, since it is for the dock and for no app:
+// the compositor draws the picture and gives it to nobody.
+import { createElement, type FC } from "react";
+import type { CompiledStyle } from "./elements.ts";
+
+//
+// Props.
+//
+
+export interface WindowPicturePlaceProps {
+  /** The compositor's number for the window (`ToldWindow.window`). */
+  readonly window: number;
+  /** Where what the dock draws stays in front of the picture: x, y, width and height, in points from this
+   *  place's left top corner. */
+  readonly front?: readonly [number, number, number, number];
+  readonly className?: string;
+  readonly style?: CompiledStyle;
+  readonly testID?: string;
+}
+
+//
+// Component.
+//
+
+/** The picture fills it, over what the dock draws there and under its menus, cut to its corners (one radius,
+ *  `corner-continuous`). */
+export const WindowPicturePlace: FC<WindowPicturePlaceProps> = props => {
+  const { window, front, ...place } = props;
+  return createElement("view", { role: "none", windowPicture: front ? { window, front } : { window }, ...place });
+};
