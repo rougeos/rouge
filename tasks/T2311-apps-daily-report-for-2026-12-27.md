@@ -5,7 +5,7 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-28
-updated: 2026-12-28T06:35Z
+updated: 2026-12-28T06:44Z
 parent: T118
 ---
 
@@ -21,3 +21,5 @@ Read the Apps board for 27 December in local time. Compare the changes on main w
 
 - 2026-12-28T06:35Z started
 - 2026-12-28T06:35Z Read the local board and the commits under apps for 27 December. Checked the four answer records, twelve design replies and the 23 items currently awaiting a response. Checking which results came from installed applications.
+- 2026-12-28T06:37Z Cross-checked the installed desktop 45 results against T1133, T1735 and T1490, and the reader landing against run 52225469368. The 23 waiting tasks match the live inbox in order. Checked D554 through D559 and kept the unapproved and uninstalled parts separate.
+- 2026-12-28T06:44Z Verified the approved dialog host on main at f20008fe4 and added the sandboxed Software trial agreed with OS. Rechecked the 23 items in inbox order, all 41 referenced tasks, six decision records and local links.

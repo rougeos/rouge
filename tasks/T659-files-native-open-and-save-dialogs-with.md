@@ -2,10 +2,11 @@
 id: T659
 title: Files — Native Open and Save dialogs with Quick Look
 status: in-progress
-owner: Files actions agent
+owner: apps-coordinator
 area: apps
 created: 2026-12-23
-updated: 2026-12-28T06:34Z
+updated: 2026-12-28T06:42Z
+blocked: Waiting for review of the access choice and failure messages in iteration 8. Quick Look and live window sizing need Kit T2309. The installed check needs an image with the dialog, then T1701 and T935 for a sandboxed caller.
 waiting: the owner
 parent: T651
 preview: canvas kit/t659-save-layout: Open with Access; Open with Read Only; Open a Read-Only Selection; Save in Downloads; Simple Save; Attach a Picture; Save with Quick Look; Save in Nested Folders; Save a Long Name; Save in a Byte Folder; Save in a Literal Folder; Save in Mixed Scripts; Save a Picture
@@ -324,3 +325,11 @@ A person should be able to attach a picture in another app, try several pictures
   - A sandboxed caller also needs the portal front end in T1701. There is no date for that check. Keep T935 disabled until the full path can be verified.
 - 2026-12-28T06:34Z Reviewed, signed and pushed 05c40ffe3 on kit/t659-integration for both architecture checks. It contains only the approved layouts, the request host and its checks. The access examples remain local on kit/t659-save-layout.
   - The shipped entry point remains off. Quick Look in the chooser and shrinking from Browse need the Kit changes in T2309. The test caller still needs an installed check.
+- 2026-12-28T06:36Z Kit confirmed the optional Quick Look action for its next build. T2309 will let Files change the size of the same parented window and preserve the size the person chose in Browse. First use explicit dimensions, then measured height when Kit supports it.
+  - Until the app notification path in T1599 is available on an image, show errors in the dialog. The sandboxed route still needs T1701 and T935. Branch run 52240483935 is in progress.
+- 2026-12-28T06:39Z assigned: apps-coordinator
+- 2026-12-28T06:39Z The clean-install screen jobs passed in 2m08s on arm64 and 2m22s on x86_64. These render the examples and check Files at Home. Unit results are still pending. The installed dialog and portal checks remain separate.
+- 2026-12-28T06:41Z Run 52240483935 on 05c40ffe3 passed the Apps-only path. Unit took 5m36s on arm64 and 5m21s on x86_64. Both clean-install screen jobs also passed.
+  - Merged to main in f20008fe4. The Files tree matches the checked branch exactly. The entry point leaves desktop requests disabled. A full main run and an installed trial remain.
+- 2026-12-28T06:42Z Full main run 52241466661 is queued behind 52239163671. Set a single bounded wake on the run. Keep the integration and preview worktrees while T659 remains active.
+- 2026-12-28T06:42Z blocked: Waiting for review of the access choice and failure messages in iteration 8. Quick Look and live window sizing need Kit T2309. The installed check needs an image with the dialog, then T1701 and T935 for a sandboxed caller.
