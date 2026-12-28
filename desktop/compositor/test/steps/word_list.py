@@ -59,13 +59,13 @@ def step(hc, renderer, target, work):
 
         def told(of=piece):
             """The newest that the piece was told, once it has been told of what is there now."""
-            n = report()["number"]
+            now = report()
             lines = []
 
             def is_new():
                 lines[:] = [json.loads(l) for l in json.loads(of("feed"))["lines"]]
                 said = [l["words"] for l in lines if "words" in l]
-                return said and (said[-1] is None or said[-1]["n"] == n)
+                return bool(said) and (said[-1] or {}).get("n") == (now["number"] if now["has_words"] else None)
 
             hc.wait_for(is_new, 2, 0.01)
             return [l["words"] for l in lines if "words" in l][-1]

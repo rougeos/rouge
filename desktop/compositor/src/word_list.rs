@@ -131,7 +131,7 @@ impl Comp {
     pub fn word_list_report(&self) -> Value {
         let list = &self.word_list;
         let mut report = list.kept.report();
-        (report["at"], report["above"]) = (json!([list.at.x, list.at.y]), list.is_above.into());
+        (report["at"], report["above"], report["has_words"]) = (json!([list.at.x, list.at.y]), list.is_above.into(), list.told.is_some().into());
         report
     }
 
