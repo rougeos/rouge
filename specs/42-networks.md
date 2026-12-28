@@ -266,6 +266,10 @@ IPv4 and IPv6 are the old and the new kind of internet address. Most networks ha
 | L4 | A phone by Wi-Fi, USB and Bluetooth; its hotspot is gone after a sleep | 3 | Real phones |
 | L5 | Each common login of an organization; a wrong server name; an expired certificate; a refused login; an old server | 4 | VM. Wrong server: no password is sent. Refused: two tries at most |
 
+**Stage 1 and these tests.** The interface has no word for "no address" on a cable until stage 2. So stage 1 passes C2 and C3 with "joining", and never "joined".
+
+**How C1 is counted.** A build does it three times. Before the cable is the default it is done 20 times in all, as four runs of five at the same time, each on a machine that starts afresh, and then on a real computer.
+
 **How long it must run.** All tests of a stage pass in five builds in a row. Then the test computer and the ones we use ourselves run it for four weeks without going back. Then it is the default.
 
 **On both kinds of processor.** The build's own machines for aarch64 cannot start a virtual machine at a usable speed. There the tests of a stage run by hand on a Mac before the stage becomes the default, and are not in every build.

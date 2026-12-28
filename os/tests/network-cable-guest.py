@@ -218,7 +218,9 @@ def part_late():
     begin(late=True)
     PROGRAM.gives(1, "cable1")
     PROGRAM.reads()
-    for i in range(3):
+    # Three in a build. Before the cable is the default, 20 in all (C1), as
+    # four runs of five side by side.
+    for i in range(int(os.environ.get("ROUGE_TEST_LATE_TIMES", "3"))):
         t = again()
         PROGRAM.asks_again()
         took = [joined(1, 60, t, f) for f in ("-4", "-6")]
