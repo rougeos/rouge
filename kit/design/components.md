@@ -294,6 +294,8 @@ Shared by menus, selects and dialogs. When a popup closes, focus goes back to th
 - **Shimmer text:** text whose fill is swept by a lighter band (40% of the ink) every 1.4 s; plain text under reduced motion.
 - **Activity dots:** dots that pulse in a wave (opacity 15% to 82%, 650 ms, staggered); still under reduced motion.
 - **Accessibility:** a busy or status label on the container; the animation itself hidden.
+- **A share** (`value`, 0 to 1, T1925): the same ring fills from twelve o'clock, clockwise. It moves to a new share as the progress bar does; a share that goes down is set at once; done closes the ring, and short of done a small gap stays open. With `value` undefined the arc turns, and it goes from one to the other and back as one movement. A screen reader hears a status while the total is not known and a progress bar in whole percents (to the nearest; 100 only when done) while it is, read when asked for and not announced at each percent. `isImmediate` leaves out the 0.3 s wait, only where the ring takes the place of what was just pressed.
+- **Ring or bar.** The ring stands where a control or an icon would: in a row, in the place of the button that started the work, with any words beside it. The bar is for work that has a line of its own, with room to read how far it is: a copy, an installation that fills a dialog. Show one of them for one piece of work, not both. Keep the same spinner mounted through all its phases (preparing, downloading, installing), and change only `value`. On a selected row use the `text` tone: the accent cannot be seen on the accent.
 
 ## 20a. Progress bar
 

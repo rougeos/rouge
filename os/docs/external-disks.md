@@ -19,7 +19,7 @@ Task T2034. How Files and the desktop see the disks that a person plugs in, open
 | Let go in time | when a volume goes to `closing`, close what is open in it at once; leave a write under way alone |
 | Say that it can be taken out | when `ejected` has `done` for that attachment. For no other reason |
 | Say who still uses a disk | `ejected` has `busy` with the volumes. Who holds them, the person's own programs can find out; this service does not say |
-| Say that a disk was pulled out too early | `vanished`, unless `during_sleep` is true |
+| Say that a disk was pulled out too early | `vanished`, unless `during_sleep` is true. Whether something may be missing on it says `was_writing` |
 
 **Show what the file says, never what a reply said.** The file comes before the reply, so after a lost reply it tells how things are.
 
@@ -61,10 +61,12 @@ One file goes through the document portal, as from anywhere else. An app gets no
 
 ## What a person sees change
 
+- **A disk is in the file once what is on it is known.** That takes a moment after it was put in. A disc is there when its drive has read it, which can take longer. So `not_readable` can be said as soon as it is there: no screen has to wait first, to see whether it stays so. The one exception is a disk whose partitions take longer than five seconds to be found.
 - **An eject has no limit in time.** Everything is written out first, which can take minutes on a slow stick. `closing.written` goes up meanwhile. How much is left is not known, so there is no percentage.
 - **A write is never cut off.** An eject during a copy ends `busy`. Volumes that nobody held are closed then. The others stay open, with the same `opening` and folder as before.
 - **`done` with `power: on`** is just as good: the reader or drive stays on, and the card or disk can be taken out.
 - **`failed` stays.** When the disk could not write something, each further eject of it ends `failed` too, until a volume of it is opened again. It ends so too when the service cannot know whether everything was written. The disk stays on. Say that not everything may be on it; the person can still take it out.
+- **A disk that went without a `done`** is in `vanished`. With `was_writing` `yes` or `not_known`, something may be missing on it. With `no`, nothing is. Do not go by `was_open` for that: after an eject that ended `failed`, nothing is open any more, and it still is `not_known`, however much later the disk is taken out.
 - **`failed` with `after_sleep`** is the milder one: the computer slept while the disk was open, and the disk has counted an error since. A good disk can do that for a sleep alone, with nothing lost, but the two cannot be told apart. Say that it is not known whether everything was written, and offer to open the disk and eject it again. If nothing else is wrong, that ends `done`.
 - **A copy is finished** when its data has been written out (`fsync`), not when the last piece was handed over.
 - **A disk belongs to whoever opened one of its volumes first,** with all of them, until they are closed. Others see that it is in use, and by whom.
@@ -95,3 +97,18 @@ Only root and `rouge-disks` may speak to udisks, the disk service under ours. Ea
 The service checks who calls: a person's own program outside a sandbox, and for most calls the person at the screen. It asks udisks for nothing but opening, closing and switching off, and does not take its word for the last two: before `done`, it opens the disk for itself alone, has it written out, and compares the disk's own count of errors.
 
 A volume is opened by the kernel alone. The image is not built with a program that would do it in the kernel's place, such as ntfs-3g (`os/elements/rouge/disks-rights.bst`): it could still write after the volume is closed.
+
+## The framework's client against the service
+
+The framework's client (`@rouge-kit/system/disks`) has a trial of its own, [disksTrial.mjs](../../kit/packages/system/test/disksTrial.mjs): it finds a stick, opens it and writes to it, is refused an eject while it holds a file, lets go, and ejects. It is run by hand, because it needs two files that are not in the repository. On a Mac, with `os/tools/mac-vm` ([mac-vm.md](mac-vm.md)):
+
+1. **The trial in one file.** Bundle it with esbuild and the settings of `kit/packages/cli/node/build.mjs` (for Node, as a module, with the `require` line of its banner).
+2. **The framework's native module**, `kit_node_host.node`, of about the same commit as the client: `gh run download RUN -n kit-bin-ARM64`, from a green run of the workflow `kit`.
+3. **The machine.** `mac-vm make RUN_ID` and `mac-vm start`. Put both files, `os/tests/external-disks-guest.py` and `os/tests/guest_lib.py` into `/run/g29`, readable for everybody. `python3 -I /run/g29/external-disks-guest.py setup` makes two people and signs them in, `ann` at the screen.
+4. **The stick**, and no other external disk. A raw file with one partition, plugged in over the machine's `qmp.sock`: `blockdev-add` with a `node-name`, then `device_add` with `driver=usb-storage`, `bus=usb-bus.0`, that `drive`, a `serial` and `removable=true`. `external-disks-guest.py make SERIAL exfat:TRIAL` puts a file system on it. Then pull it out (`device_del`, `blockdev-del`) and plug it in again, as a person would.
+5. **The trial**, as `ann`, in a unit of that person's service manager, as an app is (root becomes that person as `as_user` in `external-disks-guest.py` does):
+   `systemd-run --user --wait --pipe --collect -E KIT_ADDON=/run/g29/kit_node_host.node /usr/bin/node /run/g29/disks-trial.mjs`
+
+It prints `PASS` for `state`, `open`, `busy` and `done`. The service's journal has one line for it, `not ejected: Busy`, which is the refusal that the trial asks for.
+
+Last run on 2026-12-28 (UTC), with the image of run 52221675647 (aarch64), the client of daccc5323 and the module of run 52211272587: all four passed, on a stick with FAT and on one with exFAT. The file that the trial had written was on the exFAT stick afterwards. Not tried: a real stick, and x86_64.

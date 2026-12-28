@@ -1,4 +1,6 @@
 #![cfg(target_os = "linux")]
+use std::os::fd::{FromRawFd, OwnedFd};
+
 use super::*;
 
 fn short(address: &str) -> String {
@@ -78,8 +80,8 @@ fn a_page_lends_no_more_than_is_taken() {
 #[test]
 fn pictures_go_in_the_order_of_their_numbers() {
     let (ours, theirs) = crate::line::pair().unwrap();
-    let app: Line<ToEngine, ToApp> = Line::new(ours).unwrap();
-    let served = Arc::new(Served::new(Line::new(theirs).unwrap()));
+    let app: Line<ToEngine, ToApp> = Line::new(Way::new(ours).unwrap());
+    let served = Arc::new(Served::new(Line::new(Way::new(theirs).unwrap())));
     let size = kit_core::surface::SurfaceSize { width: 1.0, height: 1.0, scale: 1.0 };
     assert!(served.keep(ToEngine::NewPage { page: 1, address: String::new(), transparent: false, rate: 0, size }));
     served.hear();
@@ -113,7 +115,7 @@ fn pictures_go_in_the_order_of_their_numbers() {
 #[test]
 fn a_page_that_waits_for_anothers_room_gets_it() {
     let (ours, _theirs) = crate::line::pair().unwrap();
-    let line = Line::new(ours).unwrap();
+    let line = Line::new(Way::new(ours).unwrap());
     let mut pages = Pages::default();
     let far = |page: u32| ToApp::Visit { page, address: format!("x:{}", "x".repeat(32_000)) };
     let size = kit_core::surface::SurfaceSize { width: 1.0, height: 1.0, scale: 1.0 };
@@ -140,8 +142,8 @@ fn a_page_that_waits_for_anothers_room_gets_it() {
 #[test]
 fn an_engine_too_far_behind_says_so() {
     let (ours, theirs) = crate::line::pair().unwrap();
-    let app: Line<ToEngine, ToApp> = Line::new(ours).unwrap();
-    let served = Arc::new(Served::new(Line::new(theirs).unwrap()));
+    let app: Line<ToEngine, ToApp> = Line::new(Way::new(ours).unwrap());
+    let served = Arc::new(Served::new(Line::new(Way::new(theirs).unwrap())));
     let reads = std::thread::spawn({
         let served = served.clone();
         move || served.read(&|| {})
@@ -159,7 +161,7 @@ fn an_engine_too_far_behind_says_so() {
 
 #[test]
 fn a_size_is_done_where_the_older_one_stood() {
-    let served = Served::new(Line::new(crate::line::pair().unwrap().0).unwrap());
+    let served = Served::new(Line::new(Way::new(crate::line::pair().unwrap().0).unwrap()));
     let size = |width: f32| ToEngine::Resize { page: 1, size: kit_core::surface::SurfaceSize { width, height: 1.0, scale: 1.0 } };
     for m in [size(1.0), ToEngine::Close { page: 3 }, size(2.0)] {
         assert!(served.keep(m));

@@ -438,7 +438,7 @@ Sources: [TPM2 PCR measurements](https://systemd.io/TPM2_PCR_MEASUREMENTS/) and 
 
 ### 3.4 Should a user's folder be bound to the TPM as well as the password?
 
-**Today's design (D28)** opens each folder with the password alone, through systemd-homed. **The question (Q25):** require the password *and* this machine's TPM, under our signed policy.
+**The design when this was written (D28)** opened each folder with the password alone, through systemd-homed; since D134 our own service opens folders ([26](26-account-service.md)). **The question (Q25):** require the password *and* this machine's TPM, under our signed policy.
 
 **What binding adds:**
 
@@ -462,7 +462,7 @@ The third row is the decisive one. **Without binding, the integrity guarantee pr
 | homed has no TPM support | Cannot be done with homed as it is: homed supports password, PKCS#11, FIDO2 and a recovery key; the feature request is open since 2023 ([homectl](https://www.freedesktop.org/software/systemd/man/latest/homectl.html), [systemd#30339](https://github.com/systemd/systemd/issues/30339)) | See below |
 | Backups | Unaffected: [20](20-backup.md) keys backups by password and recovery key, not by the TPM | — |
 
-**How to build it without forking homed** (to prove, on top of the account service of D114):
+**How to build it without forking homed** (written before D134; homed is no longer used):
 
 - Our sign-in screen does not pass the typed password to homed directly. It passes `K = HMAC(TPM-resident key, password)`. That is the same TPM-resident key, usable only under our signed policy, that already derives the machine area's key ([04](04-state-model.md) section 8.4).
 - homed stores K's keyslot as if K were the password. A recovery-key keyslot stays beside it.
@@ -893,6 +893,8 @@ What the TPM's secrets are bound to is Q138 and comes later, with a recovery way
 
 **Decided (D428, 2026-12-26):** the first installer asks for this step, leads the person through it, and goes on without it after one more confirmation.
 
+**Decided (D463, 2026-12-28):** a person can keep Windows and install beside it. Windows makes the room itself, and its encryption is paused before the keys are changed. Such a computer keeps Microsoft's certificates for Windows beside ours.
+
 | Route | How | Verdict |
 | --- | --- | --- |
 | **Firmware setup mode** (GNOME OS's way) (**recommended**) | The user clears the Secure Boot keys in firmware setup (vendor-specific menus). Our installer then writes: a new per-machine PK; KEKs (our two offline ones; Microsoft's only where a Microsoft certificate is in db); db (our two offline certificates, D440, plus only the Microsoft certificates this machine needs); the current dbx. Then it turns Secure Boot on. systemd-boot can do the writing itself (`secure-boot-enroll`, keys under `/loader/keys/`), and bootc can place the files at install ([loader.conf](https://www.freedesktop.org/software/systemd/man/latest/loader.conf.html), [bootc key management](https://bootc.dev/blog/2026-may-05-sealed-images-key-management/)) | Strongest result: our key in db, no third party in the chain, PKfail's leaked keys replaced. The hard part is guiding users through vendor menus. systemd warns that leaving Microsoft's certificates out can "soft-brick" machines whose GPU or storage option ROMs need them |
@@ -902,7 +904,7 @@ What the TPM's secrets are bound to is Q138 and comes later, with a recovery way
 **Which Microsoft certificates stay in db.** With Secure Boot off, as at installation, the firmware's log records the drivers that ran but no approval. So the installer reads each card's ROM, unpacks its boot drivers and reads who signed them, and checks the log's list of drivers against them. When it cannot tell, it keeps both third-party certificates (UEFI CA 2011, Option ROM UEFI CA 2023) and says so. A driver signed by nobody starts under no certificate: it says so and leaves Secure Boot off. It keeps only what the hardware needs:
 
 - the Option ROM CA 2023 and the third-party CA, where a GPU or storage ROM needs them;
-- the Windows CA only if the user wants to dual-boot Windows.
+- the Windows CA only if the user wants to dual-boot Windows (D463).
 
 Each certificate kept is a path for other signed code to run before ours. The TPM's PCR 7 binding catches that path (3.2), and the sign-in picture shows it.
 

@@ -5,7 +5,7 @@ status: queued
 owner: os-coordinator
 area: os
 created: 2026-12-27
-updated: 2026-12-27T18:17Z
+updated: 2026-12-28T10:04Z
 parent: T898
 ---
 
@@ -27,3 +27,6 @@ It goes with the next change of the kernel, because a change of that element reb
 - 2026-12-27T18:17Z T1114's trial (VPN apps in the sandbox) needs three more entries in the kernel's settings, to come with the same change:
   - routing rules by person, for IPv4 and for IPv6
   - the packet filter's match by control group
+- 2026-12-28T08:00Z The same kernel change also leaves out the network between two computers over a Thunderbolt cable (USB4_NET): nothing of ours offers it. With it the kernel is told not to greet another computer at such a cable (thunderbolt.xdomain=0, a line in kargs.d).
+- 2026-12-28T10:04Z One more line for this change of the kernel (T1901, T2345): on aarch64 the option for several route tables over IPv4 is off (IP_ADVANCED_ROUTER with IP_MULTIPLE_TABLES). The x86_64 image has both.
+  - Our own network manager needs it for its first stage on aarch64, and the VPN service (T1114) needs the same one.

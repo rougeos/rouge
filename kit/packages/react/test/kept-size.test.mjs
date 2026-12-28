@@ -77,3 +77,20 @@ test("a handler that throws does not stop the next", async () => {
   await resized(501, 401);
   assert.equal(n, 2);
 });
+
+test("a size the app gives goes with the window, again only when its value changes, and is not sent when it is none", async () => {
+  const given = (size) => h(kit.Window, { key: "g", onClose() {}, size }, h("view", {}));
+  const sizes = () => batches.flatMap((batch) => batch.ops.flatMap(([op, , a, b]) => {
+    const said = op === "c" && a === "window" ? b.window : op === "u" ? a.window : undefined;
+    return said ? [said.size ?? null] : [];
+  }));
+  await sent(given({ width: 440, height: 175 }));
+  assert.deepEqual(sizes(), [[440, 175]]);
+  await sent(given({ width: 440, height: 175 }));
+  assert.deepEqual(sizes(), [], "a new object with the same numbers is no change");
+  await sent(given({ width: 680, height: 480 }));
+  assert.deepEqual(sizes(), [[680, 480]]);
+  await sent(given({ width: 0, height: 480 }));
+  assert.deepEqual(sizes(), [null], "what is no size counts as none");
+  await sent(null);
+});

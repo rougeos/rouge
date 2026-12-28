@@ -38,7 +38,7 @@ specifications.
 | Spectrum | a PipeWire capture stream on the default sink's monitor | an unsandboxed session process may open it under WirePlumber's default policy (OS; not tried). 26 bands by frequency, 20 a second, computed in the piece, only while the indicator shows something playing. A sandboxed app cannot and should not (OS) |
 
 Kit has no D-Bus or PipeWire binding today (R: `git grep` in `kit/crates`, `kit/packages`). The
-menu bar reads the battery from sysfs in TypeScript (R: `apps/shell-menubar/src/useBattery.ts`);
+menu bar reads the battery from sysfs in TypeScript (R: `packages/system/src/useBattery.ts`);
 Caps Lock comes on the compositor's feed, read in TypeScript as the focus is. The rest is reached
 through controller hooks (`useVolume`, `useBrightness`, `useNowPlaying`, `useSpectrum`) that the
 prototype's fakes already stand for; what is behind them is open (below).

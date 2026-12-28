@@ -243,10 +243,469 @@
       "state": "draft",
       "translation": "Caps Lock desativado"
     },
+    "JcfItAnx": {
+      "source": {
+        "match": [
+          "begun"
+        ],
+        "restart": "Restarting…",
+        "shutDown": "Shutting Down…",
+        "other": "Signing Out…"
+      },
+      "where": [
+        "src/sessionCover.tsx:36"
+      ],
+      "state": "draft",
+      "translation": {
+        "match": [
+          "begun"
+        ],
+        "restart": "Reiniciando…",
+        "shutDown": "Desligando…",
+        "other": "Encerrando sessão…"
+      }
+    },
+    "qcwc8u-Q": {
+      "source": "{$appName} has work that has to finish first.",
+      "where": [
+        "src/sessionQuestionDialog.tsx:42"
+      ],
+      "state": "draft",
+      "translation": "{$appName} tem um trabalho que precisa terminar antes."
+    },
+    "TKunsEJY": {
+      "source": "Something on this computer has to finish first.",
+      "where": [
+        "src/sessionQuestionDialog.tsx:43"
+      ],
+      "state": "draft",
+      "translation": "Algo neste computador precisa terminar antes."
+    },
+    "_XWs6y1o": {
+      "source": "Cannot Sleep Yet",
+      "where": [
+        "src/sessionQuestionDialog.tsx:46"
+      ],
+      "state": "draft",
+      "translation": "Ainda não é possível entrar em repouso"
+    },
+    "qJb6G2Jg": {
+      "source": "Try Again",
+      "where": [
+        "src/sessionQuestionDialog.tsx:48",
+        "src/sessionQuestionDialog.tsx:144"
+      ],
+      "state": "draft",
+      "translation": "Tentar novamente"
+    },
+    "WwNqHEeN": {
+      "source": "Sign Out {$personName}?",
+      "where": [
+        "src/sessionQuestionDialog.tsx:58"
+      ],
+      "state": "draft",
+      "translation": "Encerrar a sessão de {$personName}?"
+    },
+    "LQNfLlvj": {
+      "source": {
+        "match": [
+          "end"
+        ],
+        "restart": "Restart the Computer?",
+        "other": "Shut Down the Computer?"
+      },
+      "where": [
+        "src/sessionQuestionDialog.tsx:59"
+      ],
+      "state": "draft",
+      "translation": {
+        "match": [
+          "end"
+        ],
+        "restart": "Reiniciar o computador?",
+        "other": "Desligar o computador?"
+      }
+    },
+    "rASZ2Tk-": {
+      "source": "Someone else’s work is not finished.",
+      "where": [
+        "src/sessionQuestionDialog.tsx:67"
+      ],
+      "state": "draft",
+      "translation": "O trabalho de outra pessoa não terminou."
+    },
+    "eb22vK_s": {
+      "source": "{$appName} is not finished yet.",
+      "where": [
+        "src/sessionQuestionDialog.tsx:69"
+      ],
+      "state": "draft",
+      "translation": "{$appName} ainda não terminou."
+    },
+    "LUmgxQTm": {
+      "source": {
+        "match": [
+          "count"
+        ],
+        "one": "{$count} app is not finished yet.",
+        "other": "{$count} apps are not finished yet."
+      },
+      "where": [
+        "src/sessionQuestionDialog.tsx:71"
+      ],
+      "state": "draft",
+      "translation": {
+        "match": [
+          "count"
+        ],
+        "one": "{$count} app ainda não terminou.",
+        "many": "{$count} apps ainda não terminaram.",
+        "other": "{$count} apps ainda não terminaram."
+      }
+    },
+    "jr1AvgAV": {
+      "source": {
+        "match": [
+          "end"
+        ],
+        "restart": "The computer can wait and restart by itself.",
+        "shutDown": "The computer can wait and shut down by itself.",
+        "other": "The computer can wait and sign you out by itself."
+      },
+      "where": [
+        "src/sessionQuestionDialog.tsx:74"
+      ],
+      "state": "draft",
+      "translation": {
+        "match": [
+          "end"
+        ],
+        "restart": "O computador pode esperar e reiniciar sozinho.",
+        "shutDown": "O computador pode esperar e desligar sozinho.",
+        "other": "O computador pode esperar e encerrar sua sessão sozinho."
+      }
+    },
+    "SGhimgzd": {
+      "source": "{$unfinished} {$wait}",
+      "where": [
+        "src/sessionQuestionDialog.tsx:82"
+      ],
+      "state": "draft",
+      "translation": "{$unfinished} {$wait}"
+    },
+    "hQOBwUd5": {
+      "source": "Wait",
+      "where": [
+        "src/sessionQuestionDialog.tsx:83"
+      ],
+      "state": "draft",
+      "translation": "Esperar"
+    },
+    "_W9-8Thn": {
+      "source": {
+        "match": [
+          "end"
+        ],
+        "restart": "Restart Anyway",
+        "shutDown": "Shut Down Anyway",
+        "other": "Sign Out Anyway"
+      },
+      "where": [
+        "src/sessionQuestionDialog.tsx:84",
+        "src/sessionWaitingItem.tsx:56"
+      ],
+      "state": "draft",
+      "translation": {
+        "match": [
+          "end"
+        ],
+        "restart": "Reiniciar mesmo assim",
+        "shutDown": "Desligar mesmo assim",
+        "other": "Encerrar mesmo assim"
+      }
+    },
+    "FkTcdtS6": {
+      "source": {
+        "match": [
+          "count"
+        ],
+        "one": "{$names} is signed in.",
+        "other": "{$names} are signed in."
+      },
+      "where": [
+        "src/sessionQuestionDialog.tsx:102"
+      ],
+      "state": "draft",
+      "translation": {
+        "match": [
+          "count"
+        ],
+        "one": "{$names} está com a sessão iniciada.",
+        "many": "{$names} estão com a sessão iniciada.",
+        "other": "{$names} estão com a sessão iniciada."
+      }
+    },
+    "BEzOXWHf": {
+      "source": {
+        "match": [
+          "end"
+        ],
+        "shutDown": "A shutdown needs an administrator’s password.",
+        "other": "A restart needs an administrator’s password."
+      },
+      "where": [
+        "src/sessionQuestionDialog.tsx:103"
+      ],
+      "state": "draft",
+      "translation": {
+        "match": [
+          "end"
+        ],
+        "shutDown": "Para desligar é preciso a senha de um administrador.",
+        "other": "Para reiniciar é preciso a senha de um administrador."
+      }
+    },
+    "eVTVkT7x": {
+      "source": {
+        "match": [
+          "end"
+        ],
+        "shutDown": "The computer shuts down once the windows are closed.",
+        "other": "The computer restarts once the windows are closed."
+      },
+      "where": [
+        "src/sessionQuestionDialog.tsx:107"
+      ],
+      "state": "draft",
+      "translation": {
+        "match": [
+          "end"
+        ],
+        "shutDown": "O computador desliga quando as janelas forem fechadas.",
+        "other": "O computador reinicia quando as janelas forem fechadas."
+      }
+    },
+    "OgI3cvQv": {
+      "source": "{$signedIn} {$needed} {$then}",
+      "where": [
+        "src/sessionQuestionDialog.tsx:112"
+      ],
+      "state": "draft",
+      "translation": "{$signedIn} {$needed} {$then}"
+    },
+    "qOVbhKsg": {
+      "source": {
+        "match": [
+          "end"
+        ],
+        "shutDown": "Shut Down",
+        "other": "Restart"
+      },
+      "where": [
+        "src/sessionQuestionDialog.tsx:113"
+      ],
+      "state": "draft",
+      "translation": {
+        "match": [
+          "end"
+        ],
+        "shutDown": "Desligar",
+        "other": "Reiniciar"
+      }
+    },
+    "FaptqtOC": {
+      "source": "Administrator",
+      "where": [
+        "src/sessionQuestionDialog.tsx:119"
+      ],
+      "state": "draft",
+      "translation": "Administrador"
+    },
+    "8ZsakTZc": {
+      "source": "Password",
+      "where": [
+        "src/sessionQuestionDialog.tsx:123",
+        "src/sessionQuestionDialog.tsx:123"
+      ],
+      "state": "draft",
+      "translation": "Senha"
+    },
+    "gfatagLc": {
+      "source": {
+        "match": [
+          "end"
+        ],
+        "restart": "Cannot Restart Yet",
+        "shutDown": "Cannot Shut Down Yet",
+        "other": "You Cannot Be Signed Out Yet"
+      },
+      "where": [
+        "src/sessionQuestionDialog.tsx:131"
+      ],
+      "state": "draft",
+      "translation": {
+        "match": [
+          "end"
+        ],
+        "restart": "Ainda não é possível reiniciar",
+        "shutDown": "Ainda não é possível desligar",
+        "other": "Ainda não é possível encerrar a sessão"
+      }
+    },
+    "b1EvaDyh": {
+      "source": "The system has to finish something first.",
+      "where": [
+        "src/sessionQuestionDialog.tsx:134"
+      ],
+      "state": "draft",
+      "translation": "O sistema precisa terminar algo antes."
+    },
+    "WJF0Dm9b": {
+      "source": {
+        "match": [
+          "end"
+        ],
+        "restart": "Could Not Restart",
+        "shutDown": "Could Not Shut Down",
+        "other": "You Could Not Be Signed Out"
+      },
+      "where": [
+        "src/sessionQuestionDialog.tsx:136"
+      ],
+      "state": "draft",
+      "translation": {
+        "match": [
+          "end"
+        ],
+        "restart": "Não foi possível reiniciar",
+        "shutDown": "Não foi possível desligar",
+        "other": "Não foi possível encerrar a sessão"
+      }
+    },
+    "qxONp0Mn": {
+      "source": "Nothing has been closed.",
+      "where": [
+        "src/sessionQuestionDialog.tsx:138"
+      ],
+      "state": "draft",
+      "translation": "Nada foi fechado."
+    },
+    "DA8GpY1-": {
+      "source": {
+        "match": [
+          "end"
+        ],
+        "restart": "Restart is waiting for {$appName}",
+        "shutDown": "Shut Down is waiting for {$appName}",
+        "other": "Sign Out is waiting for {$appName}"
+      },
+      "where": [
+        "src/sessionWaitingItem.tsx:57"
+      ],
+      "state": "draft",
+      "translation": {
+        "match": [
+          "end"
+        ],
+        "restart": "A reinicialização está esperando {$appName}",
+        "shutDown": "O desligamento está esperando {$appName}",
+        "other": "O encerramento está esperando {$appName}"
+      }
+    },
+    "dEgA5A3C": {
+      "source": "Cancel",
+      "where": [
+        "src/sessionWaitingItem.tsx:62",
+        "src/sessionWaitingItem.tsx:64"
+      ],
+      "state": "draft",
+      "translation": "Cancelar"
+    },
+    "RF3zJcpf": {
+      "source": "About This Computer",
+      "where": [
+        "src/systemMenu.tsx:57"
+      ],
+      "state": "draft",
+      "translation": "Sobre este computador"
+    },
+    "uVbUP83i": {
+      "source": "Settings…",
+      "where": [
+        "src/systemMenu.tsx:58"
+      ],
+      "state": "draft",
+      "translation": "Ajustes…"
+    },
+    "57mYwImI": {
+      "source": "Sleep",
+      "where": [
+        "src/systemMenu.tsx:61"
+      ],
+      "state": "draft",
+      "translation": "Repouso"
+    },
+    "syqaxr0l": {
+      "source": "Restart…",
+      "where": [
+        "src/systemMenu.tsx:62"
+      ],
+      "state": "draft",
+      "translation": "Reiniciar…"
+    },
+    "6z9W13KB": {
+      "source": "Restart",
+      "where": [
+        "src/systemMenu.tsx:62"
+      ],
+      "state": "draft",
+      "translation": "Reiniciar"
+    },
+    "GpEeA0tp": {
+      "source": "Shut Down…",
+      "where": [
+        "src/systemMenu.tsx:63"
+      ],
+      "state": "draft",
+      "translation": "Desligar…"
+    },
+    "ptoeFx-w": {
+      "source": "Shut Down",
+      "where": [
+        "src/systemMenu.tsx:63"
+      ],
+      "state": "draft",
+      "translation": "Desligar"
+    },
+    "TVjQaWt2": {
+      "source": "Lock Screen",
+      "where": [
+        "src/systemMenu.tsx:66"
+      ],
+      "state": "draft",
+      "translation": "Bloquear tela"
+    },
+    "JxM1yV0j": {
+      "source": "Sign Out {$personName}…",
+      "where": [
+        "src/systemMenu.tsx:67"
+      ],
+      "state": "draft",
+      "translation": "Encerrar a sessão de {$personName}…"
+    },
+    "WU_o9Utm": {
+      "source": "Sign Out {$personName}",
+      "where": [
+        "src/systemMenu.tsx:67"
+      ],
+      "state": "draft",
+      "translation": "Encerrar a sessão de {$personName}"
+    },
     "oull3baR": {
       "source": "System menu",
       "where": [
-        "src/systemMenu.tsx:33"
+        "src/systemMenu.tsx:77",
+        "src/systemMenu.tsx:83"
       ],
       "state": "draft",
       "translation": "Menu do sistema"
@@ -254,7 +713,7 @@
     "H09FjAtE": {
       "source": "Menu bar",
       "where": [
-        "src/topBar.tsx:90"
+        "src/topBar.tsx:105"
       ],
       "state": "draft",
       "translation": "Barra de menus"
@@ -262,10 +721,18 @@
     "uAQUqIoZ": {
       "source": "Status",
       "where": [
-        "src/topBar.tsx:97"
+        "src/topBar.tsx:113"
       ],
       "state": "draft",
       "translation": "Status"
+    },
+    "K6b1KSgf": {
+      "source": "Not responding. It closes without saving.",
+      "where": [
+        "src/unfinishedApp.tsx:57"
+      ],
+      "state": "draft",
+      "translation": "Não responde. Fecha sem salvar."
     },
     "v05deFvr": {
       "source": "Network: connected by cable",

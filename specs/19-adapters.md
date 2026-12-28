@@ -63,7 +63,7 @@ Share discovery, authorization, status, version negotiation and disconnect handl
 
 For the Video player, try two servers with a library called Movies and a film with the same title and item number. Let the person distinguish the servers before choosing. If they switch accounts while the first library loads, a late reply must leave the new account’s list alone. Test that case again after disconnecting and reconnecting (T1685).
 
-In [Files](16-files-app.md), a cached folder listing, downloaded bytes and an unsynced local edit have different lifetimes. A cloud item may have no local path. Protect dirty copies from eviction and preserve conflicting versions on reconnect. Mounts, opening a file in another app, offline pinning and backup policy remain open.
+In [Files](16-files-app.md), cloud file adapters follow two paths (owner, 2026-12-28): they may belong to a configured system account (such as Apple or Google), or be exposed directly by an installed app in the manner of macOS File Provider extensions. A cached folder listing, downloaded bytes and an unsynced local edit have different lifetimes. A cloud item may have no local path. Protect dirty copies from eviction and preserve conflicting versions on reconnect. The app-exposed file provider contract, mounts, opening a file in another app, offline pinning and backup policy remain open.
 
 ## One click, even offline
 

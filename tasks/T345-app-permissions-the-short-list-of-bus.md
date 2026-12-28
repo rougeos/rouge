@@ -5,8 +5,8 @@ status: in-progress
 owner: coordinator
 area: os
 created: 2026-12-21
-updated: 2026-12-28T05:56Z
-priority: high
+updated: 2026-12-28T07:28Z
+blocked: Built and in the seventeenth joint branch. Waits for that branch's run on an image, then it lands.
 ---
 
 ## Goal
@@ -98,3 +98,15 @@ Lean: 1
 - 2026-12-28T05:55Z answered: option 1 (Yes, the list as above)
 - 2026-12-28T05:56Z checked: Both put to the owner on the board in a form to rule on, with the trash, and the rulings recorded
 - 2026-12-28T05:56Z Approved as it stands: D451. Now the two lines leave the test image's list, the open marks go, and the product's list is written.
+- 2026-12-28T05:57Z The coordinator's last item started: the test list's two lines, the product list in source, docs and test, on base/bus-names.
+- 2026-12-28T05:57Z priority: cleared
+- 2026-12-28T06:02Z Pushed to base/bus-names with [image] [integrity:play]:
+  - the test list without the old screen saver name and the game mode portal, no #open block left;
+  - the product's list in os/files/flatpak-ceiling/ceiling, linted by check-sources, installed by nothing;
+  - G18 also checks the old name is not the app's, with a granted start as its control.
+  - Local checks pass (check-sources 35 ok, 3 need Linux; lint; service-check self-test; the test's scripts tried against a real bus proxy). Waiting for the run.
+- 2026-12-28T06:40Z Run 52236176878: sources lint green; both image jobs still building after 38 minutes; the play group follows.
+- 2026-12-28T07:24Z Run 52236176878 green, group play whole (20 rows PASS, G18 with its control: without the grant the old name is not found, with it it is).
+  - Added after it, [skip ci]: the lint holds the product's list to the test list, run by check-sources (36 passed, 3 need Linux).
+- 2026-12-28T07:28Z Read whole and merged into the seventeenth's branch. Group play is green on an image (run 52236176878): an app is told that nobody has the old name for keeping the screen on, and the portal works. A check now holds the product's list to the test list.
+- 2026-12-28T07:28Z blocked: Built and in the seventeenth joint branch. Waits for that branch's run on an image, then it lands.

@@ -160,6 +160,14 @@ impl Device {
         }
     }
 
+    /// The names of the partitions that the kernel has found on it. It lists them
+    /// before it tells anybody of the disk.
+    pub fn partitions(&self, device: &str) -> Vec<String> {
+        let all = is_name(device).then(|| fs::read_dir(self.sys.join("class/block").join(device)).ok()).flatten();
+        let parts = all.into_iter().flatten().flatten().filter(|e| e.path().join("partition").exists());
+        parts.filter_map(|e| e.file_name().into_string().ok()).collect()
+    }
+
     pub fn written(&self, device: &str) -> u64 {
         // The seventh: sectors of 512 bytes, whatever the disk's own are.
         let stat = self.read(device, "stat").unwrap_or_default();
@@ -249,6 +257,10 @@ mod tests {
         assert!(!device.is_held("sdb") && !device.is_removable("sdb"));
         fs::write(sdb.join("holders/dm-0"), "").unwrap();
         assert!(device.is_held("sdb"));
+        assert_eq!(device.partitions("sdb"), Vec::<String>::new());
+        fs::create_dir_all(sdb.join("sdb1")).unwrap();
+        fs::write(sdb.join("sdb1/partition"), "1\n").unwrap();
+        assert_eq!((device.partitions("sdb"), device.partitions("sdc"), device.partitions("../block/sdb")), (vec!["sdb1".into()], vec![], vec![]));
         assert_eq!(device.property("8:16", "ROUGE_LABEL").as_deref(), Some(r"MY\x20DISK"));
         assert_eq!(device.property("8:17", "ROUGE_LABEL"), None);
         fs::remove_dir_all(root).unwrap();

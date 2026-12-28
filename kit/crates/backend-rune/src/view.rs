@@ -285,11 +285,17 @@ fn build_inner(h: &Host, id: NodeId, inh: &Inherited, env: Env, flow: Option<Cur
                 _ => ts.size,
             };
             let c = inh2.color.as_ref().map(|c| c.resolve(dark)).unwrap_or(theme::text(dark));
+            if let Some(share) = st.arc {
+                let stroke = p.stroke.unwrap_or(2.0);
+                crate::arc::element(id, share, &mut st, size, stroke, color(c))
+            } else {
+            crate::arc::saw_icon(id, &st);
             match &p.glyph {
                 Some(g) => rune::icon(icons::drawing(g, p.stroke.unwrap_or(2.0), p.filled), size).color(color(c)),
                 // No glyph: its room alone. A reader is told nothing of it: VoiceOver reads a row by the
                 // first thing in it, and said nothing for a sidebar's row without an icon.
                 None => el().size(size, size).role(role(Role::None)),
+            }
             }
         }
         Kind::Input => {
@@ -1004,6 +1010,8 @@ pub fn view(h: &Host, cx: &mut Cx<Host>) -> El {
     let (width, height) = cx.window_size();
     if !crate::shell::active() {
         crate::resized::seen(h.slot, cx, (width, height));
+        crate::app_size::seen(h.slot, cx);
+        crate::min_size::seen(h.slot, (width, height));
     }
     let mut env = Env {
         dark: h.program.dark_override.get().unwrap_or_else(|| cx.system_dark()),

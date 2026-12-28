@@ -3,7 +3,7 @@ Description=Machine area (shared config and account cards)
 # The image file is on @machine; the TPM is needed for its secret.
 RequiresMountsFor=/var/lib/rouge/machine
 After=systemd-tmpfiles-setup.service
-Before=systemd-homed.service rouge-accounts.service
+Before=rouge-accounts.service
 
 [Service]
 Type=oneshot
