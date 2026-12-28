@@ -39,7 +39,7 @@
 #      kernel that panics (GP), and (GN) a version that never gets good, are left
 #      after three starts and not taken again by themselves; power cuts.
 #      GF: a start that fails (T1540): emergency mode, the initramfs, no
-#      sign-in screen, and nothing to write to.
+#      sign-in screen, nothing to write to, and a default that names the version.
 #      G also takes signatures (task T1546): what is not signed by a key the
 #      image accepts is not staged.
 # The images of G, GF, ST and B require a signature from the tests' registry (the

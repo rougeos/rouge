@@ -3956,6 +3956,54 @@ def t_trial_nothing():
            "in 5 minutes, and does, with no restart", "pass" if ok else "fail", "\n".join(ev))
 
 
+def t_trial_default():
+    """G8: a default that names a version which fails at every start. The loader
+    starts it again after its three tries too, so the count of restarts ends it."""
+    tid = "G8"
+    ev, ok = [], True
+    m = Machine(tid, overlay(tid))
+    # As text, on the serial line: the screen of a computer that cannot start.
+    screen = r"It tried several times and then stopped"
+    try:
+        v = m.start()
+        v.login(300)
+        v.run(INSECURE)
+        good, names = uncounted(v)
+        rc, out = v.run(f"bootctl set-default {names[0]}")
+        ev.append(f"entries {names}; the default set to the first: status {rc} {out.strip()}")
+        ok &= good and len(names) == 1 and rc == 0
+        v.poweroff()
+        m.stop()
+        m.extra_args = ["-vga", "none"] + credential(
+            "systemd.extra-unit.rouge-test-fail.service",
+            b"[Unit]\nDefaultDependencies=no\nConditionPathExists=!/etc/initrd-release\nBefore=local-fs.target\n"
+            b"OnFailure=emergency.target\nOnFailureJobMode=replace-irreversibly\n"
+            b"[Service]\nType=oneshot\nExecStart=/usr/bin/false\n") + credential(
+            "systemd.unit-dropin.local-fs.target~70-rouge-test", b"[Unit]\nWants=rouge-test-fail.service\n")
+        v = m.start()
+
+        def kernels():
+            return len(re.findall(r"Linux version \d", v.text()))
+        shown, end = None, time.time() + 900
+        while shown is None and v.alive() and kernels() < 8 and time.time() < end:
+            shown, _ = v.wait([screen], 10)
+        at_screen = kernels()
+        time.sleep(60 if shown else 0)
+        failed = v.text().count("could not finish starting")
+        ev.append(f"the screen came: {bool(shown)}, after {at_screen} starts, {failed} of them said that they failed; a "
+                  f"minute later {kernels()} starts, the machine runs: {v.alive()}")
+        ok &= bool(shown) and at_screen == kernels() == failed == 6 and v.alive()
+    except Exception as e:  # noqa: BLE001
+        ok = False
+        ev.append(f"harness error: {e!r}")
+    finally:
+        m.stop()
+    record(tid, "A default that names a version which always fails ends at the screen, not in restarts without end",
+           "Three starts use the version's tries up; the loader starts it all the same, and after three more, counted "
+           "in the variable, the screen of a computer that cannot start is there and stays",
+           "pass" if ok else "fail", "\n".join(ev))
+
+
 def t_trial_panic():
     """G2: a kernel that panics: back by itself after three starts; said why;
     not taken again; the next version is. Then the same again (--again) with
@@ -4466,7 +4514,7 @@ def main():
                          "Needs the tag ours in the layout")
     ap.add_argument("--seed", type=int, default=None, help="for the cuts' moments (default: from the clock, printed)")
     ap.add_argument("--trial", default="", choices=["", "good", "failed", "panic", "never"],
-                    help="G: a version on trial (task T054). good: G1; failed: G4 to G7 (tag two); panic: G2 (tags two, "
+                    help="G: a version on trial (task T054). good: G1; failed: G4 to G8 (tag two); panic: G2 (tags two, "
                          "panic); never: G3 (tag stall)")
     ap.add_argument("--between", default="", metavar="BETWEEN,NEWEST,LATER",
                     help="ST1 to ST3: a version that may not be skipped (task T1489), on a disk that follows the tag "
@@ -4531,6 +4579,7 @@ def main():
             t_trial_failed("G5", "D")
             t_trial_no_screen()
             t_trial_nothing()
+            t_trial_default()
         if A.trial == "panic":
             t_trial_panic()
         if A.trial == "never":

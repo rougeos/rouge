@@ -5,7 +5,7 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-22
-updated: 2026-12-28T21:06Z
+updated: 2026-12-28T21:11Z
 blocked: Waiting for T372 design approval, a live change and the clean installation check. The updated test PC passed the launcher and readings check.
 parent: T118
 ---
@@ -246,3 +246,5 @@ Kit is designing the layout in T372. Start with one real setting or status, such
   - The output label includes the entire chipset description. Asked OS to provide a clearer name shared by all apps, keeping different outputs distinguishable.
 - 2026-12-28T21:01Z blocked: Waiting for T372 design approval, a live change and the clean installation check. The updated test PC passed the launcher and readings check.
 - 2026-12-28T21:06Z OS opened T2477 to give outputs and inputs familiar names in the base and prefer a connected display over an unused digital output. Device identifiers stay stable. Compare the same name in Settings, the sound menu and an app when the image ships.
+- 2026-12-28T21:11Z Kit is preparing the Keyboard page under T1922. I checked the active Apps work and the Settings branches for another typing page. There is no overlap. Review adding, ordering and removing typing methods, switching and forgetting learned words before connecting live changes.
+  - T802 tracks the Storage destination for the desktop’s two low-space warnings. The link is still missing from the installed app.
