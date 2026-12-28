@@ -14,6 +14,8 @@ The [lead coordinator](../agents/coordinators.md#lead-coordinator) has the owner
 
 ## Integration and review
 
+When checking app permissions (T498, T503), compare the installed app’s requests with the switches in Settings. Check microphone and camera separately once the OS reports them under [D450](../decisions/D450-a-package-names-the-microphone-in-a-section-of-ours.md). A playback-only app is the comparison case.
+
 Kit’s combined run 52210602832 passed. The Files and Software changes are on main (T2258, T2259, T2262, T2277). Check Finish and session shutdown separately in T856, release of disk selections in T2031 and restart advice after shared repairs in T851.
 
 Use the [short CI path](../kit/docs/ci.md#a-change-to-our-apps-alone) for eligible changes under `apps/` (T2287). Apps reviews the unit and screen jobs on arm64 and x86_64 and can [land a green run](../agents/ci.md) directly. Mixed changes and missing compatible builds take the full route. Watch the full run on `main` and fix or revert a failing Apps change immediately.

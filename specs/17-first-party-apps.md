@@ -94,6 +94,16 @@ Back returns to an earlier history entry. To tell which save is newer, the propo
 
 Today the engine refuses site questions. Camera and microphone withdrawal and a press held through a replacement still need live checks. How to signal a waiting question in another profile and which answers to remember remain open.
 
+[D255](../decisions/D255-web-pages-inside-apps.md) calls for camera and microphone support in the first Cosmos release. Its Flatpak must declare both under [D450](../decisions/D450-a-package-names-the-microphone-in-a-section-of-ours.md). The system’s answer applies to Cosmos. A site still needs permission in the profile and tab that asked. Check that withdrawing access in Settings stops capture while playback continues (T503).
+
+The following reasons are proposed for translation with the app.
+
+```ini
+[X-Rouge-Permissions]
+microphone=To let you speak on calls and record voice messages on sites you allow
+camera=To let you join video calls and take photos on sites you allow
+```
+
 **A tab that closes itself (T2097).** A site can open a page that starts a download, opens another tab and closes before the browser can show it. In [Kit’s proposal](../kit/docs/proposals/web-view-component.md#23-one-tab-of-a-browser), the controller can see that the page has closed when it accepts the offer. Keep the page offscreen and retain its handlers until the final close notification. The download and the surviving tab both belong to the profile that opened the page.
 
 For the engine check, deliver the page’s visit, download and new tab in that order, then repeat with the new tab before the download. Start delivery after the accepting handler returns. The surviving tab receives its own visit after its own handler returns, possibly after the first page’s close notification. Both orders worked in the model. Actual delivery, download lifetime and account isolation still need the live engine (T2054, T503).
@@ -260,6 +270,12 @@ The system can turn its automatic update into a manual one with the same job ID.
 
 An app can close while its Software page stays open (T1652). Use the [open build mark](../os/docs/apps-service.md) from the service to refresh the local list. A job remembers what was running when it finished. Only the current list can say whether the old version is still open. If the service cannot tell, omit the restart advice and any claim that the app is up to date. A failed read leaves the prior information marked as stale.
 
+## App permissions in Settings
+
+For each installed app, use [Access](../os/docs/apps-service.md#accessid) to find the permissions it declares (T498, T1743). Show microphone and camera separately when each appears in `asks`. Sound playback alone gives no reason to show a microphone switch. A present, empty list means the app declares none. A missing or unreadable list leaves that unknown.
+
+If `first_start` is true and `asks` contains permissions, explain the first launch question in place of switches. Once answered, read the person’s choices from [Answers](../os/services/answers/README.md). A reason supplied by the app describes what it wants to do. Only the person can grant access.
+
 ## Storage in Settings
 
 **Decided in [D519](../decisions/D519-settings-storage.md) (T802).** Show where space goes by app, file and user.
@@ -289,6 +305,7 @@ Apple and Google each have a provider package, with multiple accounts per provid
 ## How they are built and delivered (D203 and D402)
 
 - Each first-party app has its own folder under `apps/` at the repository root. The owner confirmed the layout and distribution in T118.
+- Under [D450](../decisions/D450-a-package-names-the-microphone-in-a-section-of-ours.md), an app in our registry that records sound or video declares `microphone` or `camera` in `[X-Rouge-Permissions]` with a localized reason for each input it uses. Keep the ordinary Linux recording path so the same Flatpak works on other distributions.
 - On Rouge, most apps ship individually as signed Flatpaks from our own source, in Flatpak's native format as plain files on Cloudflare ([D406](../decisions/D406-app-source-native-format-keys-in-the-image.md)). Each manifest declares the stock Freedesktop Platform and one shared framework extension ([D402](../decisions/D402-first-party-apps-shared-framework-own-platform.md)). We publish the platform too, so a core installation or update can work without Flathub.
 - First-party releases carry two signatures for key rotation. The source's format is settled ([D406](../decisions/D406-app-source-native-format-keys-in-the-image.md)); OS T245 builds it. Use local signed repositories in the same format until it publishes.
 - Files, Settings and the desktop's own pieces ship directly in the OS image. JavaScript and TSX can shorten iteration. The owner named Files and the store as candidates for a later Rust rewrite to avoid shipping Node outside Flatpak. This leaves store packaging and the timing of any rewrite open ([D203](../decisions/D203-how-our-apps-are-built-and-delivered.md)).
