@@ -901,6 +901,22 @@ def rested():
     sh(f"{as_user(ANN)} systemctl --user start rouge-portal.service")
 
 
+def named():
+    """What a pull does, its two steps held apart: the partitions go first, and the disk
+    a moment later. The notice has the volume's name all the same."""
+    d, a = plugged("AAA01")
+    before = shown(of(ANN, "disks", a))
+    sh(f"partx --delete /dev/{d}")
+    time.sleep(0.7)
+    now = shown(of(ANN, "disks", a))
+    say("named-file", "ann's file, once the partition is gone", f"{'gone' if not os.path.exists(f'/sys/block/{d}/{d}1') else 'still there'}: {'as before' if now == before else now}")
+    with open(f"/sys/block/{d}/device/delete", "w") as f:
+        f.write("1")
+    wait(lambda: of(ANN, "vanished", a), 10)
+    x = of(ANN, "vanished", a) or {"volumes": []}
+    say("named-gone", "the volumes that the notice names", ", ".join(label(v) for v in x["volumes"]))
+
+
 def busy():
     """One of two volumes is held."""
     d, a = plugged("TWO01", 2)

@@ -551,9 +551,14 @@ impl<B: Base> Disks<B> {
             let is_early = inner.is_early(&at);
             inner.is_held_back |= is_early && is_partial(&at);
             if let Some(disk) = inner.disks.iter_mut().find(|d| d.at.seq == at.seq) {
-                // An eject finds out by itself what became of what was open.
-                let is_missing = |v: &&base::Volume| disk.under.is_none() && disk.open.contains_key(&v.place) && at.volumes.iter().all(|w| w.place != v.place);
-                let missing: Vec<base::Volume> = disk.at.volumes.iter().filter(is_missing).cloned().collect();
+                // A disk that is pulled out loses its partitions first. It keeps them here for
+                // as long as that can take, with their names, open or not.
+                let is_missing = |v: &&base::Volume| (v.place != 0 || disk.open.contains_key(&0)) && at.volumes.iter().all(|w| w.place != v.place);
+                let mut missing: Vec<base::Volume> = disk.at.volumes.iter().filter(is_missing).cloned().collect();
+                if disk.under.is_some() {
+                    // An eject finds out by itself what became of what was open.
+                    missing.iter_mut().for_each(|v| v.mount = None);
+                }
                 disk.missing = if missing.is_empty() { None } else { disk.missing.or_else(|| Some(Instant::now())) };
                 if disk.missing.is_some_and(|since| since.elapsed() < GOES) {
                     inner.is_held_back = true;
@@ -561,6 +566,12 @@ impl<B: Base> Disks<B> {
                     at.volumes.retain(|v| v.place != 0);
                     at.volumes.extend(missing);
                     at.volumes.sort_by_key(|v| v.place);
+                }
+                if is_partial(&at) {
+                    // A name that is not there is not known again, or not any more.
+                    for v in at.volumes.iter_mut().filter(|v| v.name.is_none()) {
+                        v.name = disk.at.volumes.iter().find(|w| w.place == v.place).and_then(|w| w.name.clone());
+                    }
                 }
                 if is_early && disk.open.is_empty() {
                     // It stays as it was, but for what would go off with it.

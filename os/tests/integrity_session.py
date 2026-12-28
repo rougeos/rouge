@@ -2058,6 +2058,9 @@ def t_external_disks():
             plug("a")
             g(case)
             v.unplug("a")
+        plug("a")
+        g("named")
+        v.unplug("a")
         for name, case, kw in (("a", "read-only", {"serial": "ROA01", "read_only": True}), ("odd", "odd", {}), ("plain", "plain", {}),
                                ("disc", "disc", {"read_only": True, "disc": True}), ("bad", "bad", {"bad_sector": (64 << 20) // 512})):
             plug(name, **kw)
@@ -2154,6 +2157,8 @@ def t_external_disks():
         "rest-free-word": r'\["ok", \{"is_soon": true\}\]', "rest-closed": "closed closed, not mounted, safe, no entry",
         "rested-file": "was open False, was writing no, during a sleep False", "rested-check": "0",
         "rested-open": r"ok .*", "rested-whole": r"(\d+) of \1 MB whole.*", "rested-eject": off,
+        # A disk that is pulled out keeps the name of its volume.
+        "named-file": "gone: as before", "named-gone": r"SAME \d+",
         # Pulled out, put back, and taken for another one.
         "pull-file": "not listed; was open True, was writing not_known, during a sleep False", "pull-folders": "gone",
         "pull-writer": r"stopped at (write|writing out): .*", "pull-late": r"Refused gone .*",

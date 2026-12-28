@@ -1162,7 +1162,7 @@ fn an_open_volume_that_goes_before_its_disk() {
         let t = Trial::new(vec![disk()]);
         let (number, folder) = opened(t.open(ANN, "boot-41-p1").await);
         t.change(|w| w.disks = vec![with(&[])]).await;
-        assert_eq!(is(&t), [open(1)]);
+        assert_eq!(is(&t), [open(1), closed(2), closed(3)]);
         assert_eq!(opened(t.open(ANN, "boot-41-p1").await), (number, folder), "not closed by anybody");
         t.change(|w| w.disks.clear()).await;
         assert_eq!(was(&t), not_known);
@@ -1209,7 +1209,7 @@ fn an_open_volume_that_goes_before_its_disk() {
         let t = Trial::new(vec![disk()]);
         opened(t.open(ANN, "boot-41-p1").await);
         t.change(|w| (w.disks, w.flush_fails) = (vec![with(&[])], true)).await;
-        assert_eq!(is(&t), [open(1)]);
+        assert_eq!(is(&t), [open(1), closed(2), closed(3)]);
         assert!(has_failed(&t.eject(ANN, "boot-41").await));
         t.change(|w| w.disks.clear()).await;
         assert_eq!(was(&t), [(false, Writing::NotKnown)]);
@@ -2157,6 +2157,60 @@ fn everybody_reads_the_same_word_with_the_same_number() {
         seen.push(t.taking_out(BOB));
         assert_eq!(seen.iter().map(|s| s.0).collect::<Vec<_>>(), [Safety::Safe, Safety::NotSafe, Safety::NotKnown, Safety::Safe]);
         assert!(seen.is_sorted_by(|a, b| a.1 < b.1), "{seen:?}");
+    });
+}
+
+/// A stick that is pulled out: its partition goes a moment before the disk does, and the
+/// disk itself is all that is left then. Nobody reads of that moment, and the notice has
+/// the name that the person knows.
+#[test]
+fn a_stick_that_is_pulled_out_keeps_its_name() {
+    trial(|| async {
+        for (is_open, is_ejected) in [(false, false), (true, false), (true, true)] {
+            let t = Trial::new(vec![stick(41, "sda", &["HOLIDAY"])]);
+            if is_open {
+                opened(t.open(ANN, "boot-41-p1").await);
+            }
+            t.change(|_| {}).await;
+            let before = t.states(ANN);
+            t.fake.world.borrow_mut().writing.insert("sda1".into(), Duration::from_secs(5));
+            let eject = is_ejected.then(|| t.eject_later(ANN, "boot-41"));
+            sleep(Duration::from_millis(100)).await;
+            t.change(|w| w.disks[0].volumes = vec![base::Volume { place: 0, path: "sda".into(), name: None, content: Content::Unreadable, mount: None, ..w.disks[0].volumes[0].clone() }]).await;
+            let now = t.file(ANN).disks[0].volumes.clone();
+            assert_eq!(now.iter().map(|v| v.volume.as_str()).collect::<Vec<_>>(), ["boot-41-p1"], "{is_open} {is_ejected}");
+            assert!(is_ejected || t.states(ANN) == before);
+            t.change(|w| w.disks.clear()).await;
+            let gone = t.file(ANN).vanished.clone();
+            let names: Vec<_> = gone.iter().flat_map(|g| &g.volumes).map(|v| (v.volume.as_str(), v.name.clone())).collect();
+            assert_eq!(names, [("boot-41-p1", Name::of(b"HOLIDAY"))], "{is_open} {is_ejected}");
+            assert_eq!(gone[0].was_open, is_open);
+            if let Some(eject) = eject {
+                assert!(matches!(eject.await.unwrap(), Reply::NotEjected { end: Ended::Gone, .. }));
+            }
+        }
+    });
+    // Its record at udev, with the name in it, goes before its place in udisks' list does.
+    trial(|| async {
+        for is_open in [false, true] {
+            let t = Trial::new(vec![stick(41, "sda", &["HOLIDAY"])]);
+            if is_open {
+                opened(t.open(ANN, "boot-41-p1").await);
+            }
+            t.change(|_| {}).await;
+            t.change(|w| (w.disks[0].is_whole, w.disks[0].volumes[0].name) = (false, None)).await;
+            assert_eq!(t.file(ANN).disks[0].volumes[0].name, Name::of(b"HOLIDAY"), "{is_open}");
+            t.change(|w| w.disks.clear()).await;
+            assert_eq!(t.file(ANN).vanished[0].volumes[0].name, Name::of(b"HOLIDAY"), "{is_open}");
+        }
+    });
+    // Where the partitions are gone for good, the file says so in the end.
+    trial(|| async {
+        let t = Trial::new(vec![stick(41, "sda", &["HOLIDAY"])]);
+        t.change(|_| {}).await;
+        t.change(|w| w.disks[0].volumes = vec![base::Volume { place: 0, path: "sda".into(), name: None, content: Content::Unreadable, mount: None, ..w.disks[0].volumes[0].clone() }]).await;
+        sleep(Duration::from_secs(4)).await;
+        assert_eq!(t.states(ANN), [VolumeState::NotReadable]);
     });
 }
 

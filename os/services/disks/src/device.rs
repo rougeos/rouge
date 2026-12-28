@@ -191,6 +191,11 @@ impl Device {
         fs::read_to_string(self.sys.join("kernel/uevent_seqnum")).ok()?.trim_ascii().parse().ok()
     }
 
+    /// Whether udev knows it. It forgets a disk that goes before udisks does.
+    pub fn is_known(&self, numbers: &str) -> bool {
+        self.udev.join(format!("b{numbers}")).exists()
+    }
+
     /// What udev keeps of a device under one of our names.
     pub fn property(&self, numbers: &str, name: &str) -> Option<String> {
         let text = fs::read(self.udev.join(format!("b{numbers}"))).ok()?;

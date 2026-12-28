@@ -54,8 +54,9 @@ pub struct Disk {
     /// somebody who is no person.
     pub is_machines: bool,
     /// What is on it is known: it was looked at since it was put in, and every
-    /// partition that the kernel has found is there. That comes a moment after the
-    /// disk; until then it looks like one with nothing to read.
+    /// partition that the kernel has found is there, with its name. That comes a moment
+    /// after the disk; until then it looks like one with nothing to read. And it ends a
+    /// moment before the disk goes.
     pub is_whole: bool,
     /// What is said here is of the disk that was in its place before. An event is
     /// still to come that ends this.

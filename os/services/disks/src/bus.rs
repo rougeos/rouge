@@ -184,7 +184,10 @@ pub fn disks(objects: &Objects, of: &Device, mounts: &[Mounted]) -> Vec<Disk> {
         // Also a part that is not shown. Those of the last card are there for a while.
         let parts = all(PARTITION).filter(|(_, _, p)| self::path(p, "Table").as_deref() == Some(*path));
         let told: Vec<_> = parts.filter_map(|(_, o, _)| o.get(BLOCK)).chain([*block]).map(seq_told).collect();
-        let is_whole = told.iter().all(|s| *s == Some(seq)) && of.partitions(&name).iter().all(is_known);
+        // Without udev's word for a file system its name is not known.
+        let parts = all(PARTITION).filter(|(_, _, p)| self::path(p, "Table").as_deref() == Some(*path));
+        let mut files = parts.filter(|(_, o, _)| o.contains_key(FILES)).filter_map(|(_, o, _)| o.get(BLOCK));
+        let is_whole = told.iter().all(|s| *s == Some(seq)) && of.partitions(&name).iter().all(is_known) && files.all(|b| of.is_known(&numbers(b)));
         let is_of_last = told.iter().any(|s| s.is_some_and(|s| s != seq));
         let kind = kind(&name, drive_of, of.is_removable(&name));
         // A disk is switched off only if no other one would go with it, such as
@@ -445,6 +448,10 @@ mod tests {
         }
 
         fn block(&mut self, name: &str, minor: u32, drive: &str, usage: &str, kind: &str) {
+            let known = self.device.udev.join(format!("b8:{minor}"));
+            if !known.exists() {
+                fs::write(known, "").unwrap();
+            }
             let mut bytes = format!("/dev/{name}").into_bytes();
             bytes.push(0);
             let numbers = libc::makedev(8, minor);
@@ -523,7 +530,11 @@ mod tests {
             list.block(&format!("sda{place}"), place, "a", usage, kind);
             list.part(&format!("sda{place}"), "sda", place);
         }
+        // As at a pull: udev has forgotten it, and udisks not yet.
+        fs::remove_file(list.device.udev.join("b8:2")).unwrap();
+        assert_eq!(list.read(&[]).iter().map(|d| (d.is_whole, d.volumes[0].name.clone())).collect::<Vec<_>>(), [(false, None)]);
         list.label(2, r"MY\x20HOLIDAY");
+        assert!(list.read(&[])[0].is_whole);
         // The system's own disk, on USB too: udev has said nothing of it.
         list.block("sdb", 16, "a", "filesystem", "ext4");
         list.seq("sdb", 16, 40, false);
