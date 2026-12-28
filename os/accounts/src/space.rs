@@ -3116,11 +3116,36 @@ pub fn after_mount(user: &str, plan: &Plan, image: &File, path: &str) -> Res<u64
         resize_at_sign_in(user, &dir, plan.grow_to, Duration::from_secs(60), "grown")?;
         crate::sys::syncfs(dir.as_raw_fd()).map_err(|e| format!("sync after the growth: {e}"))?;
     }
+    top_up(user, image, &dir)?;
     // The rule, checked before the folder is given to its user (review 2,
     // finding 7): every block of the mounted file system allocated.
     let (size, _) = dev_info(&dir)?;
     check_rule(user, image, size)?;
     Ok(size)
+}
+
+/// The plan judged the minimum on the superblock, which reads higher than
+/// what files can use (80 MiB, measured): a folder whose real free room is
+/// under it grows by the rest, as far as the partition above half its
+/// reserve and the image allow. Nothing is refused here: a folder that cannot
+/// grow opens as it is, so that its person can delete files.
+fn top_up(user: &str, image: &File, dir: &File) -> Res<()> {
+    let max = max_fs(image)?;
+    let short = round_up(min_free_for(max).saturating_sub(statfs(dir)?.1));
+    let (size, _) = dev_info(dir)?;
+    if short == 0 || size >= max {
+        return Ok(());
+    }
+    let Some(_space) = lock_within(FOLDER_WAIT) else { return Ok(()) };
+    let (psize, pfree) = partition()?;
+    let by = short.min(pfree.saturating_sub(reserve(psize) / 2)).min(max - size);
+    let (_, reached) = allocate_upto(image, DATA_OFFSET + size, DATA_OFFSET + size + by)?;
+    let to = round_down(reached - DATA_OFFSET);
+    if to > size {
+        resize_at_sign_in(user, dir, to, Duration::from_secs(60), "grown")?;
+        crate::sys::syncfs(dir.as_raw_fd()).map_err(|e| format!("sync after the growth: {e}"))?;
+    }
+    Ok(())
 }
 
 /// A sign-in's resize: told to stop if everyone is being signed out. Only a
@@ -6315,6 +6340,28 @@ mod root {
         assert_eq!(sums(), whole);
         rule_holds("fa");
         sign_out("fa");
+    }
+
+    // Task T354: the minimum is what the folder has free for files, not what
+    // its superblock reads.
+    #[test]
+    #[ignore = "root, private mount namespace, dm-crypt and btrfs, a few GiB"]
+    fn a_sign_in_gives_the_minimum_in_real_free_room() {
+        let base = setup("t354-min", "8G");
+        let _torn = Torn(base.clone());
+        let vk = create("ma", 4 << 30);
+        fill_nearly_all();
+        sign_in("ma", &vk).unwrap();
+        sh(&format!("cd {}/user && dd if=/dev/urandom of=big bs=1M 2>/dev/null; sync -f .", folder::home_of("ma")));
+        let free = || statfs(&opened("ma").dir).unwrap().1;
+        rouge_peer::log!("MEASURE filled: {} MiB free", free() >> 20);
+        folder::close("ma").unwrap();
+        sign_in("ma", &vk).unwrap();
+        rouge_peer::log!("MEASURE signed in: {} MiB free", free() >> 20);
+        assert!(free() + 8 * M >= min_free_for(4 << 30), "{} MiB free", free() >> 20);
+        rule_holds("ma");
+        unfill();
+        sign_out("ma");
     }
 
     /// A growth that a request stops while its room is being set aside grows
