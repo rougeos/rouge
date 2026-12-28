@@ -1,6 +1,7 @@
 # Files on a share: calls that never hold up an app
 
-**State: a plan, nothing is built** (T2381, 2026-12-28). It belongs to the base system's design of shared folders (T104).
+**State: a plan, agreed by Kit, the base system and Apps on 2026-12-28; nothing is built** (T2381). It belongs to the base
+system's design of shared folders (T104). A trial against a real server comes first (section 10).
 
 A share is a folder of another computer, attached under `/run/rouge-shares/`. When that computer goes away, a call on the
 share waits in the kernel, for seconds or without an end. This page says how an app goes on meanwhile.
@@ -38,8 +39,9 @@ fault in it harms one app.
   number of the connection in the base's state file, which stays the same over an interruption.
 - **It ends:**
   - when nothing is open and nothing was asked for 30 s, so that it does not keep "Disconnect" from working;
-  - when the state says `disconnecting`: it closes what it can at once, then ends;
-  - when the connection's number is gone;
+  - when the state says `disconnecting`: it closes what it can at once, then ends. After 5 s the base calls the folder `busy`;
+  - when there is a state file without the connection's number. **No file is "not known":** the process stays, and new calls are
+    refused;
   - with the app, by the kernel's signal at the end of a parent.
 - **It is always ended by `SIGKILL`,** also by itself. A waiting call is broken off by a signal that ends the process, and by no
   other (read).
@@ -77,8 +79,8 @@ if it ran, and hold up its next start.
 An error by which the kernel says that the server is gone ("host is down") is `interrupted` too. A list that comes in parts counts from
 its last part.
 
-**This differs from T104's page,** which ends every call after 2 s. With the state still `connected`, a server that is only slow would
-be shown as gone, and no later change of the state would lift it. To be agreed (section 7).
+The base system asks the server itself, over a connection of its own that touches no file. So a server that does not answer is
+`interrupted` in the state after 2 s, and one whose files are only slow stays `connected`.
 
 ### Changing: a rename, a removal, a new folder
 
@@ -100,7 +102,7 @@ tells its state, and the app goes on:
 | `saving` | Under way | nothing for 2 s |
 | `waiting` | The server has not confirmed it | "Not saved on studio yet" |
 | `saved` | The server has confirmed it (`fsync`), and it has its name | "Saved" |
-| `failed`, with a code | No room, no right. The old file is as it was | the reason |
+| `failed`, with a code | No room, no right. The old file is as it was, but not where the app could only write into the file itself | the reason |
 | `notKnown` | The wait was ended by force, or the process was lost | "This may not have been saved" |
 
 - **The app keeps its own copy of the text until `saved`,** in its database on this computer (D501). It may be closed before that,
@@ -109,14 +111,17 @@ tells its state, and the app goes on:
   one is confirmed. Where an app has one file and not its folder, it can only write into the file itself.
 - **`fsync`'s "input/output error" on a share is `notKnown`,** not `failed`: after an end by force it came although all had arrived
   (seen).
-- **After `notKnown`,** once the server is back, the package reads the file and compares it with what was to be saved. The same:
-  `saved`. Not the same: the app asks the person, since somebody else may have changed the file.
+- **After `notKnown` the package compares by itself,** once the server is back, and tells the app the result:
+  - It only reads, on the same connection and the same file, and compares with exactly what was sent. It never saves again.
+  - It reads past this computer's memory. What is remembered here proves nothing about the server.
+  - The same: `saved`, for that version of the text alone. Newer changes stay not saved.
+  - Not the same: the app keeps its copy and lets the person look at both. Not to be told: it stays `notKnown`.
 
 ## 4. Further calls are refused at once
 
 The package keeps one gate for each connection, in the app's own process:
 
-- **It closes** when the state is not `connected`, or when a call was `interrupted`. Each further call then ends as `interrupted`
+- **It closes** when the state is not `connected`, when there is no state file, or when a call was `interrupted`. Each further call then ends as `interrupted`
   without a message to the process. A change is `notBegun`.
 - **It opens** when the state goes back to `connected` with a new `since`; or when one of the calls left waiting returns with an answer
   of the server. If none is left, the process makes one small call and waits for it.
@@ -142,9 +147,11 @@ switch (list.kind) {
 - **A share does not tell of changes made by others** (assumed). Files reads the folder in front again when its window comes to the
   front.
 - **Pictures and previews:** their helpers take an open file. For a share, the process reads the file into memory first, up to a
-  limit, and gives that. How large is open: a PDF of 500 MB cannot go this way.
-- **What the package refuses on a share today** stays so: a rename and a move that never replace are `unsupported` there, and no item
-  has an identity. What Files offers instead is a question for Files (T2364).
+  limit, and gives that. A PDF of 500 MB cannot go this way. Until the limit is measured, a large file has no preview and says so.
+- **Rename and Move stay off on a share** (Apps, by D505): the kernel's client asks the server for a rename that replaces, so another
+  person's file could be lost. A way in steps, with a second name for the same file, is in the trial. What Apps prefers is a rename that the
+  server itself refuses when the name is taken; that needs a change in the kernel's client. Files says why it is off, and offers a
+  copy where that is safe.
 
 ## 6. In a sandbox, and outside
 
@@ -164,23 +171,20 @@ switch (list.kind) {
 
 ## 7. What the state file must say
 
-For the base system. *There* means that T104's draft has it.
+The base system has said yes to all nine (2026-12-28).
 
 1. **`interrupted` within 2 s,** also when the connection stands and the server does not answer, and without anybody's touching the
-   share. *There as a word; the 2 s for a server that hangs are to be confirmed.*
-2. **`connected` only when calls are answered again,** not when the server can merely be reached.
-3. **`since` new at each change; the connection's number kept over an interruption** and never given twice. *There.*
-4. **What `connected` means for a slow server,** for one whose disks start. We need "it answers, but slowly" to be `connected`, and the
-   2 s of T104's page to be "say so" and not "end it".
-5. **`disconnecting` before anything is let go,** and how long users of the folder have until it is `busy`. *The word is there, the
-   time is not.*
-6. **When waiting calls were ended by force:** a number that goes up each time, for each connection. An app can then tell "not
-   known" from a real fault of the disk.
-7. **What a stopped service leaves.** An old file that says `connected` for good would mislead every app. We ask that the file goes
-   when the service ends.
-8. **The folder's path and the root above it fixed,** so that a path is known as a share's also with no state file. *There.*
-9. **For a sandbox:** whether a file or a folder that an app was given lies on a share, and that place's `link`, in a form that the
-   app can read and that tells nothing of other places.
+   share.
+2. **`connected` again only when one real call on the share was answered,** not when the server can merely be reached.
+3. **`since` new at each change; the connection's number kept over an interruption** and never given twice.
+4. **A server that answers while its files are slow stays `connected`.** The app's 30 s hold then.
+5. **`disconnecting` before anything is let go,** and 5 s from then until `busy`.
+6. **A number that goes up each time waiting calls were ended by force,** for each connection. An app can then tell "not known" from a
+   real fault of the disk.
+7. **The file goes when the service ends, by a fault too,** and comes back with the same numbers.
+8. **The folder's path and the root above it are fixed,** so that a path is known as a share's also with no state file.
+9. **For a sandbox:** whether a file or a folder that an app was given lies on a share, and that place's `link`, telling nothing of
+   other places. Its form comes with the base's trial of how a single file gets into a sandbox.
 
 ## 8. What it costs
 
@@ -207,12 +211,16 @@ call, which is how Files needs it anyway.
 
 ## 10. Open
 
+**First a trial against a real server,** written by Kit and run by the base system on the image:
+
+- Does an ended process stay until its data has arrived? If so, its app looks as if it still ran (section 1).
+- Does a rename in steps ever lose a file, whoever else works in the folder?
+- What does a call say whose answer was lost, and what is then true at the server?
+- Does reading past this computer's memory show what the server has (section 3)?
+
 | Question | Whose |
 | --- | --- |
-| 2 s ends the call, or says that it is slow, while the state is `connected` (section 3) | Kit and the base |
-| Does an ended process stay until its data has arrived, and does its app then look as if it ran (section 1) | Kit, tried with the base's test server |
+| Whether a rename in steps is good enough for D505, with the trial's results | Apps |
 | How an app in a sandbox learns that a file is on a share (section 7, 9) | the base |
-| `notKnown` after a save: does the package compare by itself, or only when the app asks | Kit and Apps |
-| How a file on a share gets to a preview, and how large it may be | Kit and Files |
-| Renames and moves on a share, which cannot promise that nothing is replaced | Files |
+| How large a file on a share may be for a preview | Kit and Files, by measurement |
 | The numbers: 30 s, four calls, 64 in line, 1 MB | Kit, by measurement |
