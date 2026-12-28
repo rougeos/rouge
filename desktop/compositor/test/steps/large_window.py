@@ -186,8 +186,22 @@ def step(hc, renderer, target, work):
             minimize(p, w)
             still()
 
-        # Two at a time: the second large one goes at once, since a frame has no time for both; a small one does not.
+        # One whose lower part its menu hides. It is enlarged smoothly and not in blocks, which shows at the menu's
+        # edge; and its app is told of its frames, though the last band drawn of it has the menu alone.
+        ask(cmd="hold_entering", ms=100)
         a, one = app("one", *LARGE)
+        high = 220
+        a(f"popup-at 0 {LARGE[1] - high} {LARGE[0]} {high} 22aa22")
+        got, told = seen(one)[0], a("frame 1000")
+        edge = round((one["y"] + LARGE[1] / 2 + (LARGE[1] / 2 - high) * back(100)[1]) * SCALE)
+        over, under = got[edge - 20], got[edge + 20]
+        between = [c for c in got[edge - 8:edge + 8] if not hc.close(c, over, 3) and not hc.close(c, under, 3)]
+        say(not hc.close(over, under, 30) and 1 <= len(between) <= 4 and told == "done 1",
+            f"one with a menu over its lower part, on its way back: from {over} to {under} by {between}, and its app is told of the frame: {told}")
+        a("popup-destroy")
+        ask(cmd="hold_entering")
+
+        # Two at a time: the second large one goes at once, since a frame has no time for both; a small one does not.
         b, two = app("two", *LARGE)
         c, three = app("three", *SMALL)
         still()

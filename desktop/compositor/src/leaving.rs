@@ -943,6 +943,11 @@ impl<T: Texture + Clone> LeavingElement<T> {
     pub(crate) fn new(context: ContextId<T>, tex: T, id: Id, commit: CommitCounter, strength: f64, geo: Rect) -> LeavingElement<T> {
         LeavingElement { inner: at_strength(id, context, tex.clone(), strength as f32), tex, geo, commit }
     }
+
+    /// Whether its picture is at half its size (`halved`), and so to be enlarged.
+    fn is_halved(&self) -> bool {
+        2 * u64::from(self.tex.width()) * u64::from(self.tex.height()) < pixels(self.geo)
+    }
 }
 
 fn at_strength<T: Texture>(id: Id, context: ContextId<T>, tex: T, strength: f32) -> TextureRenderElement<T> {
@@ -972,7 +977,7 @@ impl LeavingElement<PixmanTexture> {
             return Ok(());
         }
         let (mut now, mut after) = (1.0, self.inner.alpha());
-        if src.size.w * src.size.h * 2.0 < pixels(self.geo) as f64 {
+        if self.is_halved() {
             size = (self.tex.width() as i32, self.tex.height() as i32).into();
             (now, after) = (after, now);
         }
@@ -1023,8 +1028,8 @@ impl<T: Texture> Element for LeavingElement<T> {
 
 impl<R, T> RenderElement<R> for LeavingElement<T>
 where
-    R: Renderer<TextureId = T>,
-    T: Texture,
+    R: Renderer<TextureId = T> + MaterialDraw,
+    T: Texture + Clone,
 {
     fn draw(
         &self,
@@ -1035,7 +1040,15 @@ where
         opaque_regions: &[Rect],
         cache: Option<&smithay::utils::user_data::UserDataMap>,
     ) -> Result<(), R::Error> {
-        RenderElement::<R>::draw(&self.inner, frame, src, dst, damage, opaque_regions, cache)
+        let is_halved = self.is_halved();
+        if is_halved {
+            R::enlarge_smoothly(frame, true)?;
+        }
+        let drawn = RenderElement::<R>::draw(&self.inner, frame, src, dst, damage, opaque_regions, cache);
+        if is_halved {
+            R::enlarge_smoothly(frame, false)?;
+        }
+        drawn
     }
 }
 
@@ -1097,20 +1110,16 @@ pub(crate) fn halved(
     mut draw: impl FnMut(&mut PixmanRenderer, &mut pixman::Image<'static, 'static>, Rect) -> Result<(), String>,
 ) -> Result<PixmanTexture, String> {
     let (w, h) = (region.size.w, region.size.h);
-    let half: Size<i32, Physical> = (w / 2, h / 2).into();
-    let mut image = image_of(r, half)?;
+    let mut image = image_of(r, (w / 2, h / 2).into())?;
     let most = (BAND / w / 2 * 2).max(2);
     for y in (0..h).step_by(most as usize) {
         let band = Rectangle::new((region.loc.x, region.loc.y.saturating_add(y)).into(), (w, most.min(h - y)).into());
         let mut full = image_of(r, band.size)?;
         draw(r, &mut full, band)?;
-        r.upscale_filter(TextureFilter::Linear).map_err(|e| format!("{e:?}"))?;
-        let mut target = r.bind(&mut image).map_err(|e| format!("{e:?}"))?;
-        let mut frame = r.render(&mut target, half, Transform::Normal).map_err(|e| format!("{e:?}"))?;
-        let to = Rect::new((0, y / 2).into(), (w / 2, band.size.h / 2).into());
-        let of = Rectangle::from_size((f64::from(w), f64::from(band.size.h)).into());
-        frame.render_texture_from_to(&PixmanTexture::from(full), of, to, &[Rectangle::from_size(to.size)], &[], Transform::Normal, 1.0).map_err(|e| format!("{e:?}"))?;
-        let _ = frame.finish().map_err(|e| format!("{e:?}"))?;
+        // Not by the renderer: it has one filter, and the next band is to be drawn with the pass's.
+        full.set_transform(pixman::Transform::new([[2, 0, 0], [0, 2, 0], [0, 0, 1]])).map_err(|e| format!("{e:?}"))?;
+        full.set_filter(pixman::Filter::Bilinear, &[]).map_err(|e| format!("{e:?}"))?;
+        image.composite32(pixman::Operation::Src, &full, None, (0, 0), (0, 0), (0, y / 2), (w / 2, band.size.h / 2));
     }
     Ok(PixmanTexture::from(image))
 }
@@ -1304,5 +1313,38 @@ mod tests {
         assert_eq!(placed(at, middle, 1.0, 2.0, (600, 400).into()), Rect::new((552, 352).into(), (496, 296).into()));
         // Far from anything: no overflow.
         placed(Rect::new((i32::MIN, i32::MAX).into(), (i32::MAX, i32::MAX).into()), (0.0, 0.0), 1.0, 1e9, (i32::MAX, i32::MIN).into());
+    }
+
+    /// Each band is drawn with the filter that the pass has, the second as the first.
+    #[test]
+    fn a_picture_at_half_its_size_is_the_same_in_each_band() {
+        use smithay::backend::renderer::ExportMem;
+        let mut r = PixmanRenderer::new().unwrap();
+        r.upscale_filter(TextureFilter::Nearest).unwrap();
+        // Two pixels by two, each made four by four: two by two in the picture.
+        let (o, w) = ([0u8, 0, 0, 255], [255u8; 4]);
+        let four = r.import_memory(&[o, w, w, o].concat(), Fourcc::Abgr8888, (2, 2).into(), false).unwrap();
+        let region = Rect::new((-7, 5).into(), (1024, 2048).into());
+        let mut bands = Vec::new();
+        let tex = halved(&mut r, region, |r, image, band| {
+            bands.push(band.loc.y - region.loc.y);
+            let mut target = r.bind(image).unwrap();
+            let mut frame = r.render(&mut target, band.size, Transform::Normal).unwrap();
+            let to = Rect::from_size((8, 8).into());
+            frame.render_texture_from_to(&four, Rectangle::from_size((2.0, 2.0).into()), to, &[to], &[], Transform::Normal, 1.0).unwrap();
+            let _ = frame.finish().unwrap();
+            Ok(())
+        });
+        let tex = tex.unwrap();
+        assert_eq!((tex.width(), tex.height()), (512, 1024));
+        assert_eq!(bands, [0, 1024]);
+        let map = r.copy_texture(&tex, Rectangle::from_size((512, 1024).into()), Fourcc::Abgr8888).unwrap();
+        let px = r.map_texture(&map).unwrap();
+        for band in bands {
+            for (x, y) in (0..4).flat_map(|y| (0..4).map(move |x| (x, y))) {
+                let at = (((band / 2 + y) * 512 + x) * 4) as usize;
+                assert_eq!(px[at..at + 4], if x / 2 == y / 2 { o } else { w }, "at {x},{y} of the band at {band}");
+            }
+        }
     }
 }
