@@ -41,6 +41,8 @@ mod group_focus;
 mod group_press;
 mod caret;
 mod host;
+#[cfg(target_os = "linux")]
+mod hung;
 mod icons;
 mod image;
 mod inspect;
@@ -496,6 +498,11 @@ pub(crate) fn app_for(slot: Slot) -> App<Host> {
 pub use graphics_drivers::keep_graphics_drivers;
 
 fn run_loop(w: WindowSpec) {
+    // First: a start that hangs is ended too.
+    #[cfg(target_os = "linux")]
+    if w.ends_when_hung {
+        hung::start();
+    }
     // For a program written in Rust, which has no launcher; the launcher has done it by now.
     keep_graphics_drivers();
     // This thread draws, in an app written in Rust too.

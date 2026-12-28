@@ -10,6 +10,7 @@
 #include <stdio.h>
 #include <sound/asound.h>
 #include <sound/tlv.h>
+#include <sys/eventfd.h>
 #include <sys/ioctl.h>
 #include <time.h>
 
@@ -213,6 +214,8 @@ CHECK(POLLHUP == 0x0010);
 CHECK(POLLNVAL == 0x0020);
 CHECK(O_NONBLOCK == 04000);
 CHECK(O_CLOEXEC == 02000000);
+CHECK(EFD_NONBLOCK == 04000);
+CHECK(EFD_CLOEXEC == 02000000);
 #if defined(__x86_64__)
 CHECK(O_NOFOLLOW == 0400000);
 #elif defined(__aarch64__)

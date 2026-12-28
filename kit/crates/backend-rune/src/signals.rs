@@ -107,11 +107,17 @@ pub(crate) fn notes_presses(e: El, is_window: bool) -> El {
         // first. One that gives the keyboard first proves nothing, and the press is held to its time. So is a
         // press that waited for the app's answer (busy.rs) until the keyboard was there too.
         let is_without_keyboard = is_window
-            && tx.press_activation() == Some(PressActivation::Activating)
+            && is_activating(tx)
             && (cfg!(target_os = "macos") || h.signals.focused.is_none());
         h.signals.goes_down(arrived(tx), is_without_keyboard);
         tx.live_only();
     })
+}
+
+/// Whether the press being handled is the one that brought its window forward, as far as the
+/// renderer can tell. Never a touch, a key or assistive technology.
+pub(crate) fn is_activating(tx: &Tx) -> bool {
+    tx.press_activation() == Some(PressActivation::Activating)
 }
 
 /// Notes since when the pointer is in the window, for the same.

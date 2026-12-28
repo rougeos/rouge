@@ -47,21 +47,20 @@ For Apps, put major architecture choices in the owner’s Tasks inbox before com
 
 A running listener can still leave an answer unattended. In T487 the Apps listener recorded a reply within a second. A follow-up to the same conversation worked while it was active. When it went idle, the harness suspended the follow-up code and a Files reply waited 37 minutes (T484).
 
-Keep an active wait on the subscriptions. Test delivery while the receiving conversation is idle. If the harness suspends callbacks between turns, an independent active session can watch under a separate name and wake the coordinator with just the event IDs. The coordinator keeps its own subscriptions, reads the original task or message and handles it. A wake-up is never itself an instruction from the owner.
+In T580 two mailbox deliveries arrived 15 seconds apart. A listener was absent for at least 28 seconds even after the coordinator had read the messages. T525 used an independent active conversation to wake an idle one. T2286 replaced that backup with [tools/codex-watch](../tools/codex-watch) and retired the five-minute idle reminder.
 
-During Apps design review, watch the current thread directly alongside the area. For example, T525 used `tools/task listen --as apps-coordinator --area apps --task T484 --unread-after 1`. The area alone reports a thread only after a delay and only if no agent has acknowledged it. The design agent keeps a separate watch on its task. Wait on the board and `agentcom listen --as apps-coordinator` concurrently so a quiet channel cannot hold up the other. Read the whole batch, restart the listener immediately and check the original thread for every reply in the batch.
+For Apps in Codex, check that the current thread ID belongs to the coordinator. Run the bridge as one attached session job in the main checkout. It owns both blocking listeners under the coordinator’s existing name and restarts each independently. Supply every current design thread with a separate `--task` argument. This example covers two designs.
 
-In Codex, the independent Apps watch runs in an active subagent under a different listener name, `apps-wake-backup`. Give it the coordinator's current `CODEX_THREAD_ID` and check the destination against the list of conversations. It sends the task ID to that thread with `send_message_to_thread`, even if the coordinator was active a moment ago. A context refresh can delay the coordinator while the design agent acknowledges a reply. The destination matters. In T525 Codex rejected direct app-server input to a subagent. Two successive replies woke an idle copy of the coordinator conversation and each received its own acknowledgment.
+```sh
+tools/codex-watch --thread "$CODEX_THREAD_ID" --as apps-coordinator --area apps \
+  --task T659 --task T2058 --unread-after 1
+```
 
-On resuming, check `tools/task inbox --area apps`, `tools/task status --area apps`, the current design thread and `agentcom history --as apps-coordinator`. Check the live registrations with `tools/task listen --who` and `agentcom list`. A saved listener position only says what the command printed. Restart missing listeners and re-establish the independent wait if the session stopped.
+An additional listener under the same name replaces its predecessor. Restart the bridge with the complete list when coverage changes. Design agents still watch their own tasks under their own names. Keep the session job attached and check both subscriptions after a restart.
 
-In T580 two messages arrived 15 seconds apart. The coordinator read both in history, yet its mailbox listener stayed absent across checks spanning 28 seconds. The board listeners kept running. Apps recovered by running the mailbox in its own session job. Leave a healthy board wait in place when restarting the mailbox. Check history back to the last handled message, including messages that have already been marked delivered. Verify that the next message reaches the new listener and that it starts listening again.
+The bridge queues a wake containing identifiers and event kinds. Read the actual messages using `agentcom history --as apps-coordinator` and open each task or design reply on the board. A wake alone gives no instructions or approval. Check `tools/task inbox --area apps`, `tools/task status --area apps`, `tools/task listen --who` and `agentcom list`. Check history back to the last handled ID even if the mailbox is empty.
 
-The Apps backup also reads the coordinator’s mailbox history every five seconds. A listener can finish and restart between those checks. The backup sends the coordinator the new incoming IDs together, even when the listener is already back. It skips outgoing messages to other agents. During a continuing outage it repeats the alert after 15 seconds and again a minute later. New deliveries and task replies still wake the coordinator independently.
-
-The Apps backup watches the board, design replies and mailbox, including missing subscriptions. The lead coordinator retired the five-minute idle reminder on 2026-12-27 (T2286). Idle implementation alone does not wake the coordinator.
-
-Test with an isolated board and separate listener state. Check that a reply starts a turn on an idle recipient, that the recipient reads the reply and records its action, and that a second reply also gets through. Include two replies close together and a reply while the primary listener is down. Never write simulated owner replies to the project board.
+A successful queue command can still report a failed resume. If delivery stalls, check the session job’s output and the pending identifiers in `build/codex-watch/`. Confirm the target, recover missed messages from the originals and restart the bridge. T2286 tested an idle receiver with an isolated board and mailbox, including consecutive events. Repeat that check with separate listener state when changing delivery. Keep test events off the project board.
 
 ## Reusing the reference app
 

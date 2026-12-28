@@ -5,7 +5,8 @@ status: in-progress
 owner: t2128-shorter-checks
 area: kit
 created: 2026-12-27
-updated: 2026-12-27T20:49Z
+updated: 2026-12-28T02:39Z
+blocked: Built. Left is the figure: main's last three runs took 12.6, 12.9 and 14.8 minutes, and the goal is 14 or less in three. The next runs of main say it.
 parent: T1394
 ---
 
@@ -51,3 +52,4 @@ The way: the compositor is built once for a processor type and handed on, eight 
 - 2026-12-27T20:22Z The third commit is on main with 263f8fea7; main's desktop run with it is 52166187560.
 - 2026-12-27T20:49Z Desktop runs on main with the change: 13:26 (the forty-third's, 52154117251, first attempt; one part was red and run again), 18:19 (52162052746, one part started about 5 min after the others, waiting for a runner), 12:35 (the forty-fourth's, 52166187560).
   - Two of three are at 14 minutes or less.
+- 2026-12-28T02:39Z blocked: Built. Left is the figure: main's last three runs took 12.6, 12.9 and 14.8 minutes, and the goal is 14 or less in three. The next runs of main say it.

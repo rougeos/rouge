@@ -233,6 +233,8 @@ pub struct Comp {
     pub shortcut_key: crate::shortcut_key::ShortcutKey,
     /// What the screen does when nobody uses the machine (unused.rs).
     pub unused: crate::unused::Unused,
+    /// Screens that left while dark (held_screens.rs).
+    pub held_screens: crate::held_screens::HeldScreens,
     /// Who started us, as a unit (session.rs).
     pub manager: crate::session::Manager,
     /// What keeps the screen on, and which apps the person stopped (awake.rs).
@@ -582,6 +584,7 @@ impl Comp {
             layouts: Default::default(),
             shortcut_key: Default::default(),
             unused: crate::unused::Unused::new(),
+            held_screens: Default::default(),
             manager: Default::default(),
             awake,
             apps: Default::default(),

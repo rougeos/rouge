@@ -235,8 +235,9 @@ type Vanished (
 )
 
 # Whether something was still to be written when it went.
-#   no: nothing was open, or only for reading.
+#   no: nothing was open for writing since the last eject that ended `done`.
 #   yes: it was being closed.
+#   not_known: it was open for writing, or its last eject did not end `done`.
 type Writing (no, yes, not_known)
 
 

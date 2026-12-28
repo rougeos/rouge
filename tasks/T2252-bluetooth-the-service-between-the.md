@@ -5,7 +5,7 @@ status: in-progress
 owner: os-coordinator
 area: os
 created: 2026-12-27
-updated: 2026-12-28T02:39Z
+updated: 2026-12-28T03:25Z
 parent: T193
 ---
 
@@ -41,3 +41,5 @@ The interface file and its examples come first. Kit reads them before anything i
 - 2026-12-28T02:39Z The interface, its examples and the page are read and go to main by themselves, so that the desktop's side can begin. The service is being written now.
   - The trial with two virtual devices: every question that a new device can put comes as expected; "no" pairs nothing, and a question left alone ends by itself.
   - Three cases take a real device: a number typed on an ordinary Bluetooth keyboard, the digits typed so far, and a code for an old keyboard.
+- 2026-12-28T03:25Z The service is written and on base/bluetooth-service (f2f17a9bd): 15 unit tests and clippy green on a hosted x86_64 runner, source checks 33 passed.
+  - The image build with the BS1 tests is run 52216724903. Still to do: the other BS tests and their faults, both outside readers.

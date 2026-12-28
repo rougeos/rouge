@@ -1,12 +1,11 @@
 ---
 id: T2262
 title: Files — Save a waiting copy’s cancellation without clearing progress
-status: in-progress
-owner: apps-cancel-save
+status: done
+owner: apps-coordinator
 area: apps
 created: 2026-12-28
-updated: 2026-12-28T02:33Z
-blocked: Waiting for the combined Kit run and landing after T2259. The native disk handoff remains separate in T2031.
+updated: 2026-12-28T03:10Z
 parent: T2031
 ---
 
@@ -20,7 +19,7 @@ Remove the copy from the queue straight away. Never reclaim it, delay Stop or ch
 
 - [x] Show two readers and a fresh open with the canceled entry saved. The canceled copy never starts. A neighbor starts once.
 - [x] Preserve changed rows including pending progress. Keep Finish, Stop, immediate end and a second refusal bounded. Check a cancellation during the T2259 delay.
-- [ ] Review the change and the Linux results on both architectures and land with Kit.
+- [x] Review the change and the Linux results on both architectures and land with Kit.
 
 ## Log
 
@@ -46,3 +45,15 @@ Remove the copy from the queue straight away. Never reclaim it, delay Stop or ch
 - 2026-12-28T02:14Z The Files source and test tree in Kit’s combined run 48 at ef933b95a matches 66271a527, including all three transfer changes. Waiting for the workflow results and landing.
 - 2026-12-28T02:25Z Kit run 52206645922 at ef933b95a passed the Linux unit jobs on arm64 and x86_64. The combined run and landing remain pending.
 - 2026-12-28T02:33Z I read the final verdict for Kit run 52206645922 at ef933b95a. The reference arm64 jobs, Mac and both Linux unit jobs passed. The x86_64 comparison had failures in row menus, first click and launcher timing. The Files tree matches the reviewed changes. Awaiting landing.
+- 2026-12-28T02:51Z assigned: apps-coordinator
+- 2026-12-28T03:10Z unblocked
+- 2026-12-28T03:10Z I checked the change on main at a9276989f against 463dbf36c. The apps/files tree matches at that step.
+  - The final tree on main at 3631de379 matches Kit run 52210602832 at 75d4dbf77. I read the successful unit and behavior results on both Linux architectures and the macOS arm64 result.
+- 2026-12-28T03:10Z checked: Review the change and the Linux results on both architectures and land with Kit.
+- 2026-12-28T03:10Z done
+
+## Result
+
+Canceling a waiting copy removes it immediately. Files can retry saving the cancellation once without clearing newer progress or starting the copy.
+
+Both Linux architectures passed all 92 focused checks and the Files type check. Checking the release of a real external disk selection remains in T2031 and T2283.

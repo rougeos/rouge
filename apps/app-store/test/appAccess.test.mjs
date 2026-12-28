@@ -1069,7 +1069,7 @@ test("two readers and the action owner share setting changes without reopening W
   await s.select({ id });
   await s.calls[0].answer(currentList);
   const watch = s.calls[1];
-  const jobs = [{ ...completed, id: "other" }];
+  const jobs = [{ ...completed, id: "other", changed: false }];
   await watch.progress({ jobs, updates: "on" });
   const [first, second] = s.readers;
   const on = first.at(-1);
@@ -1484,14 +1484,16 @@ test("another window removes the app while List is pending, including a return t
   assert.deepEqual(s.calls.map(c => c.method), ["List", "Watch", "Access", "List", "List"]);
 });
 
-test("a completion on another page keeps this offer and adds no Look on return", async t => {
+test("a completion without changes on another page keeps this offer and adds no Look on return", async t => {
   for (const count of [1, 100]) {
     const other = { ...updatable, id: "other" };
     const s = await installedPage(t, { ...available, apps: [updatable, other] }, { id: other.id, offer });
     await s.calls[2].answer({ ...listing, id: other.id, can: "AlreadyInstalled" });
     await s.calls[3].answer({ ...other, access: empty });
     const previous = s.current.store.page;
-    const jobs = Array.from({ length: count }, (_, i) => ({ ...updated, id: i ? "app" + i : id, job: "j" + i }));
+    const jobs = Array.from({ length: count }, (_, i) => ({
+      ...updated, id: i ? "app" + i : id, job: "j" + i, changed: false, restart: false,
+    }));
     await s.calls[1].progress(snapshot(...jobs));
     await s.calls[1].progress(snapshot());
     assert.equal(s.current.store.page.offered, previous.offered);
@@ -3440,6 +3442,134 @@ test("T1337 a failed sweep refreshes once without changing the automatic update 
 });
 
 const automaticGroup = { ...group, by: "itself" };
+
+const sharedEnd = { kind: "update", id_missing: "shared", by: "itself", job: "shared",
+  step: "done", changed: true, restart: false };
+const otherEnd = { ...completed, id: "org.example.Other", job: "other" };
+const closedApp = { ...updatable, version: "1", running: false, open: [] };
+const repaired = { ...closedApp, update: false };
+
+for (const [label, end] of [
+  ["a standalone shared update", sharedEnd],
+  ["another app's install", otherEnd],
+  ["another app's update", { ...otherEnd, kind: "update" }],
+]) {
+  const other = { ...repaired, id: otherEnd.id, installation: "other", others: [] };
+  const before = { ...available, apps: end.kind === "install" ? [closedApp] : [closedApp, other] };
+  const after = { ...available, apps: [repaired, other] };
+
+  test(`T2277 ${label} refreshes both installed readers without changing the app version`, async t => {
+    const s = await twoDetails(t, { id }, before);
+    const watch = s.calls[1];
+    const stale = s.current.update;
+    assert.equal(typeof stale, "function");
+    await act(() => { watch.deliver(snapshot(end)); stale(); });
+    await watch.progress(snapshot(end));
+    const reads = s.calls.filter(c => c.method === "List").slice(2);
+    assert.equal(reads.length, 2);
+    for (const read of reads) await read.answer(after);
+    await watch.progress({ ...snapshot(end), updates: "off" });
+    for (const view of [s.current, s.peer]) {
+      assert.equal(view.store.page.installed.commit, closedApp.commit);
+      assert.equal(view.store.page.installed.version.value, closedApp.version);
+      assert.equal(view.update, undefined);
+      assert.equal(view.needsRestart, false);
+      assert.equal(view.request, undefined);
+      assert.equal(view.job, undefined);
+    }
+    assert.deepEqual(s.calls.map(c => c.method),
+      ["List", "Watch", "List", "Access", "Access", "List", "List", "Access", "Access"]);
+  });
+
+  test(`T2277 Updates rechecks once after ${label} without adopting its job`, async t => {
+    const s = await session(t, useStoreUpdates);
+    const watch = s.calls[1];
+    await s.calls[0].answer(before);
+    await watch.progress(snapshot({ ...sharedEnd, changed: false, job: "unchanged" },
+      { ...otherEnd, changed: false, job: "unchanged-install" }));
+    assert.equal(s.calls.length, 2);
+    await watch.progress(snapshot(end));
+    assert.equal(s.calls.at(-1).method, "List");
+    await watch.progress(snapshot(end));
+    await s.calls.at(-1).answer(after);
+    await watch.progress({ ...snapshot(end), updates: "off" });
+    assert.equal(s.current.store.inventory.apps[0].hasUpdate.value, false);
+    assert.equal(s.current.job, undefined);
+    assert.deepEqual(s.calls.map(c => c.method), ["List", "Watch", "List"]);
+  });
+}
+
+test("T2277 a shared end during List leaves the uninstalled lookup alone until an installed page opens", async t => {
+  const s = await session(t, useStoreActions);
+  await s.select({ id: "another", offer });
+  await s.calls[1].progress(snapshot(sharedEnd));
+  await s.calls[0].answer(openList("one", closedApp));
+  const look = s.calls.at(-1);
+  assert.equal(look.method, "Look");
+  await s.calls[1].progress(snapshot(sharedEnd, otherEnd));
+  assert.equal(s.calls.at(-1), look);
+  assert.equal(look.signal.aborted, false);
+  await s.select(page);
+  assert.equal(s.calls.at(-1).method, "List");
+  await s.calls.at(-1).answer(openList("one", repaired));
+  assert.equal(s.current.update, undefined);
+  assert.deepEqual(s.calls.map(c => c.method), ["List", "Watch", "Look", "List", "Access"]);
+});
+
+test("T2277 a shared end during the first List cannot leave an installed app offering a repair", async t => {
+  const s = await session(t, useStoreActions);
+  await s.select(page);
+  await s.calls[1].progress(snapshot(sharedEnd));
+  await s.calls[0].answer(openList("one", closedApp));
+  assert.deepEqual(s.calls.map(c => c.method), ["List", "Watch", "List"]);
+  await s.calls.at(-1).answer(openList("one", repaired));
+  assert.equal(s.current.update, undefined);
+  assert.deepEqual(s.calls.map(c => c.method), ["List", "Watch", "List", "Access"]);
+});
+
+test("T2277 a changed peer neither settles a pending update nor supplies its restart advice", async t => {
+  const s = await installedPage(t, currentList);
+  const watch = s.calls[1];
+  await act(s.current.update);
+  const receipt = s.calls.at(-1);
+  await watch.progress(snapshot(otherEnd));
+  assert.equal(s.current.request.isPending, true);
+  assert.equal(s.current.job, undefined);
+  assert.equal(s.calls.at(-1), receipt);
+  const done = { ...completed, kind: "update", changed: false };
+  await watch.progress(snapshot(done, otherEnd));
+  await receipt.answer({ job: done.job });
+  assert.equal(s.calls.at(-1).method, "List");
+  await watch.progress(openWatch("repaired", done, otherEnd));
+  await s.calls.at(-1).answer(openList("repaired", { ...updatable, update: false, restart: true }));
+  assert.equal(s.current.job.job, done.job);
+  assert.equal(s.current.job.hasChanged, false);
+  assert.equal(s.current.needsRestart, true);
+  await watch.progress(openWatch("quit", done, otherEnd));
+  assert.equal(s.current.needsRestart, undefined);
+  await s.calls.at(-1).answer(openList("quit", repaired));
+  assert.equal(s.current.needsRestart, false);
+  assert.deepEqual(s.calls.map(c => c.method), ["List", "Watch", "Access", "Update", "List", "Access", "List", "Access"]);
+});
+
+test("T2277 a shared repair leaves a missing group receipt's independent check alive", async t => {
+  const s = await session(t, useStoreUpdates);
+  await s.calls[0].answer(openList("one", closedApp));
+  await s.calls[1].progress(snapshot());
+  await act(s.current.updateAll);
+  await s.calls.at(-1).finish({ kind: "unknown", reason: "closed" });
+  const check = s.calls.at(-1);
+  await s.calls[1].progress(snapshot(sharedEnd));
+  assert.equal(s.calls.at(-1).method, "List");
+  await s.calls.at(-1).answer(openList("one", repaired));
+  assert.equal(check.signal.aborted, false);
+  assert.equal(s.current.request.isPending, true);
+  assert.equal(s.current.job, undefined);
+  await check.answer(snapshot(sharedEnd));
+  assert.equal(s.current.request.isPending, false);
+  assert.equal(s.current.job, undefined);
+  assert.deepEqual(s.calls.map(c => c.method), ["List", "Watch", "UpdateAll", "Watch", "List"]);
+});
 
 test("T2166 a round can leave an open app waiting without changing a build or posting an app job", async t => {
   const s = await installedPage(t, openList("one", { ...updatable, update: false }));

@@ -29,6 +29,9 @@ export interface PressableControlProps {
   readonly isDefault?: boolean;
   /** The window's cancel action: Escape runs it, unless a popup or the focused field uses Escape. */
   readonly isCancel?: boolean;
+  /** A press destroys something that does not come back (delete, force quit): the click that
+   *  brings its window forward does not run it (D213). Its look is its own. */
+  readonly isDestructive?: boolean;
   /** A popup this control opens is open: it looks pressed and reports expanded. */
   readonly isOpen?: boolean;
   /** The kind of popup this control opens. */
@@ -85,6 +88,7 @@ export interface PressableHost {
   readonly focusable: boolean;
   readonly defaultAction: boolean | undefined;
   readonly cancelAction: boolean | undefined;
+  readonly isDestructive: boolean | undefined;
   readonly onPress: (() => void) | undefined;
   readonly onTrack: ((e: TrackEvent) => void) | undefined;
   readonly onFocus: (() => void) | undefined;
@@ -155,6 +159,7 @@ export function usePressable(p: PressableInput): PressableHost {
     focusable: !isDisabled,
     defaultAction: p.isDefault,
     cancelAction: p.isCancel,
+    isDestructive: p.isDestructive,
     onPress: isDisabled ? undefined : onPress,
     onTrack: isDisabled ? undefined : onTrack,
     onFocus: returnFocus && (() => { hasFocus.current = true; }),

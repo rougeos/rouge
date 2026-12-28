@@ -5,7 +5,7 @@ status: in-progress
 owner: Files transfers agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-27T03:53Z
+updated: 2026-12-28T02:43Z
 blocked: Waiting for the owner’s review of the single transfer window, sidebar and bar motion in iteration 8.
 waiting: the owner
 parent: T117
@@ -198,3 +198,4 @@ In iteration 7 the owner chose one window for all transfers (D550). Show the sam
 - 2026-12-27T03:53Z In a private offscreen replay with the sample clock running, 26 frames over five seconds showed the unknown-size segment continuing through the middle. After the first one-second report the measured fill grew from 151 to 240 px with movement in every 200 ms sample. No live input, native window checks or workflow.
 - 2026-12-27T03:53Z preview: canvas kit/t797-single: Apps/Files/Copy and move; Apps/Files/Copy and move — sidebar; Apps/Files/Copy and move — last browser closed; Apps/Files/Copy and move — folder
 - 2026-12-27T03:53Z blocked: Waiting for the owner’s review of the single transfer window, sidebar and bar motion in iteration 8.
+- 2026-12-28T02:43Z Keep the related transfer work in this review and one implementation. T1410 and T1416 show a completed move or copy whose destination needs checking. T1421 keeps results until explicit close. T1480 shows a single copy stopping. T1481 distinguishes an explicit Skip from Stop. Keep the active preview unchanged until the design is agreed. Verify these together on the real queue and in native windows before landing.

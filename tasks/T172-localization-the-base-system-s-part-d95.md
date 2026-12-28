@@ -5,7 +5,7 @@ status: in-progress
 owner: t172-languages
 area: os
 created: 2026-12-18
-updated: 2026-12-28T02:11Z
+updated: 2026-12-28T03:31Z
 ---
 
 ## Goal
@@ -25,7 +25,7 @@ The OS owes:
 - [ ] The session's environment carries the user's languages and region, with a test
 - [x] A machine language setting that the screens before sign-in read
 - [ ] Early-boot text in the machine's language, with the way it is drawn chosen and measured (initrd size)
-- [ ] Our services' user-facing messages are ids with values; the extraction check runs in the OS lint job
+- [ ] Our services' messages to a person are codes with values; the OS lint job checks every interface file for prose without a code
 - [x] Locale data in the image settled with the kit coordinator and the language list (Q153)
 
 ## Log
@@ -124,3 +124,15 @@ The OS owes:
   - The first waits for the owner's word on the text (T1540). The menu is drawn before any language is known and stays. The folders keep their names on the disk; showing them translated is passed on to Files.
   - The program that draws the two screens is about 60 KB today; with all eight languages it would be about 350 KB, most of it Chinese and Korean letters.
 - 2026-12-28T02:11Z Correction to the list: the folders that a person's own folder starts with are named by D407. Files' translated names for them are in design already (T658, T1690), with the real names kept on the disk.
+- 2026-12-28T03:19Z G25 is green in run 52206368007, with the sandboxed app and the change that waits for the next sign-in.
+  - The three planted faults run in a local VM now. A first try proved nothing: that disk carried a key for remote access, so the computer had an account already.
+  - My mistake: the lint commit was pushed without naming its job and began a full run. It was cancelled within a minute, and the lint alone runs now (52215894890).
+- 2026-12-28T03:24Z The three planted faults are seen by G25 in a local VM, each in its own visit:
+  - A variable taken from the sandboxed app: the app's check is red.
+  - A change that reaches the running session: the check after the change is red.
+  - LANG taken from the person's service manager: the checks of the manager and of a program it starts are red.
+  - One more check was red there, and is no fault of the branch: main's image still has the older desktop, whose pieces get no PANGO_LANGUAGE. The branch's own run, with the newer desktop, is green.
+- 2026-12-28T03:31Z base/languages-session read by the coordinator and merged into the sixteenth (326bf9716), with an exception for a Bluetooth device's own name.
+  - Each of G25's three new checks turned red on its planted fault.
+  - It needs the desktop's version of the sixteenth, which it has there.
+- 2026-12-28T03:31Z reworded item 4 of 'Done when'; it was: Our services' user-facing messages are ids with values; the extraction check runs in the OS lint job
