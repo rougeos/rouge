@@ -110,7 +110,9 @@ An overlay's motion is its own style, as any element's ([motion.md](motion.md)):
   window's and what opens next has the keyboard; it takes no input, it is drawn, and it is
   destroyed 0.1 s after the menu has left the tree, or when another menu opens in the same window.
   The menus above a submenu leave with it. A key pressed in the same instant as the choice is
-  already on its way to the menu's surface, and is lost (T2001). On a compositor without version 2
+  already on its way to the menu's surface, and is lost: the window has the keyboard back about
+  4 ms after Return (3.5 to 4.3 ms, hosted arm64), sooner than a person types the next key (T2001).
+  On a compositor without version 2
   the popup goes at once.
 - **A menu that takes another's place.** In a commit that opens a menu or a list box, whatever that
   commit closes goes at once: along a menu bar, or between submenus, two menus are never drawn
@@ -243,9 +245,19 @@ changes for a component or an app.
   `needs_state`). So a popover holds fields, secure ones too, whether they are there as it opens or
   arrive later (T2043). A handler of another kind that a layout calls has to be named there. What
   takes the focus while the popup is measured is not the popup: neither that focus nor its loss as
-  the popup takes the content is told to the app (`popups::is_focus_told`). What the app itself asks
-  of a popup in a surface of its own (`Tx::focus`, a password's `focus()`) does not reach it: it is
-  done on the window's tree.
+  the popup takes the content is told to the app (`popups::is_focus_told`).
+- **What the app asks of a popup.** The window's tree has the popup's elements, its runtime draws
+  them: what the app asks to be done to a node in an overlay that has a popup (`Tx::focus`, a
+  password's `focus()`, `focusFirst`, a scroll, a reveal, an edit) is held and done on the popup's own
+  (popups.rs, `route`), once that is open (T2217). The last request for the focus wins, and one for
+  a popup that is gone is dropped, with "nothing found" for one that waits for an answer. A blur
+  takes the focus from the window and from each popup, and opens none. What only asks
+  (`focusPlace`, `presentedIn`) is still answered from the window, which finds nothing of a
+  popup's there: a menu's choice waits for the place of its row as its sign that a frame is drawn
+  (`native.afterDrawn`), and answered by the popup it ran at another time, and what it copied was
+  lost.
+- **macOS and X11.** Popups in surfaces of their own are built for them and read, not run: the
+  checks of this file run on Wayland.
 
 Its price, from the press to the menu's first frame, against the same menu drawn in the window
 (medians, our compositor, remote run 20261223-003630-0c11):
