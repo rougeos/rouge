@@ -1,0 +1,149 @@
+# A trial of T2425, never to land: how late the compositor's loop turns with the weights that a
+# session has. It reads the repository and writes nothing.
+name: t2425-trial
+on:
+  push:
+    branches: [kit/t2425-trial]
+permissions:
+  contents: read
+jobs:
+  weights:
+    name: weights (${{ matrix.runner }})
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [ubuntu-24.04-arm, ubuntu-24.04]
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 75
+    defaults:
+      run:
+        shell: bash
+    steps:
+    - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      with:
+        persist-credentials: false
+    - name: Install the development packages
+      run: |
+        "$GITHUB_WORKSPACE/os/tools/ci-apt-install" --no-install-recommends \
+          pkg-config libseat-dev libinput-dev libudev-dev libdrm-dev libgbm-dev \
+          libxkbcommon-dev libpixman-1-dev libwayland-dev \
+          libegl1 libgles2 libegl-mesa0 libgl1-mesa-dri
+    - name: Install the toolchain
+      working-directory: desktop/compositor
+      run: |
+        if ! command -v rustup >/dev/null; then
+          curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y --profile minimal --default-toolchain none
+          echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
+          export PATH="$HOME/.cargo/bin:$PATH"
+        fi
+        rustup show active-toolchain || rustup toolchain install
+    - name: The timer in the loop, and the compositor in a group of its own
+      run: |
+        cat > "$RUNNER_TEMP/late.py" <<'END_OF_FILE'
+        p = "desktop/compositor/src/main.rs"
+        s = open(p).read()
+        a = "    // The first frame: drawn in full before anything is committed.\n"
+        assert s.count(a) == 1
+        s = s.replace(a, r'''    // The measurement (T2425): a timer each 100 ms, and how late it comes.
+            if let Ok(file) = std::env::var("ROUGE_LATE_FILE") {
+                use smithay::reexports::calloop::timer::{TimeoutAction, Timer};
+                use std::{io::Write, time::{Duration, Instant}};
+                let every = Duration::from_millis(100);
+                let stat = || -> (f64, f64) {
+                    let s = std::fs::read_to_string("/proc/thread-self/schedstat").unwrap_or_default();
+                    let mut n = s.split_whitespace().map(|v| v.parse::<f64>().unwrap_or(0.0) / 1e6);
+                    (n.next().unwrap_or(0.0), n.next().unwrap_or(0.0))
+                };
+                let what = format!("{socket_name} {}", if std::env::args().any(|a| a == "gles") { "gles" } else { "other" });
+                let (mut due, mut was, mut is_first) = (Instant::now(), stat(), true);
+                state
+                    .handle
+                    .insert_source(Timer::immediate(), move |_, _, state| {
+                        let (now, is) = (Instant::now(), stat());
+                        let is_bench = crate::BENCHED.swap(false, std::sync::atomic::Ordering::Relaxed);
+                        let late = (now - due).as_secs_f64() * 1000.0;
+                        if is_first || late >= 50.0 {
+                            let line = format!(
+                                "{} {late:.0} ms run {:.0} wait {:.0} at {:.0} {what}\n",
+                                if is_first { "FIRST" } else if is_bench { "BENCH" } else { "LATE" }, is.0 - was.0, is.1 - was.1, state.ms_since_start()
+                            );
+                            if let Ok(mut f) = std::fs::OpenOptions::new().create(true).append(true).open(&file) {
+                                let _ = f.write_all(line.as_bytes());
+                            }
+                        }
+                        (is_first, was) = (false, stat());
+                        due = Instant::now() + every;
+                        TimeoutAction::ToInstant(due)
+                    })
+                    .map_err(|e| e.to_string())?;
+            }
+
+        ''' + a)
+        s += "\n/// The measurement's: a request of the check that draws many frames in one turn.\npub static BENCHED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);\n"
+        open(p, "w").write(s)
+        import glob, re
+        found = 0
+        for p in glob.glob("desktop/compositor/src/**/*.rs", recursive=True):
+            s = open(p).read()
+            m = re.search(r"fn bench_frames\([^{]*\{\n", s)
+            if m:
+                found += 1
+                open(p, "w").write(s[:m.end()] + "        crate::BENCHED.store(true, std::sync::atomic::Ordering::Relaxed);\n" + s[m.end():])
+        assert found == 1, found
+
+        p = "desktop/compositor/test/headless-check.py"
+        s = open(p).read()
+        a = "        env=env, stdout=log, stderr=subprocess.STDOUT, preexec_fn=preexec_fn)\n    ctl = os.path.join(rt, name + \".control\")\n"
+        assert s.count(a) == 1
+        s = s.replace(a, a.replace("preexec_fn=preexec_fn", "preexec_fn=in_its_group(preexec_fn)"))
+        s = s.replace("def start(renderer, target, rt, name,", '''def in_its_group(then):
+            """The compositor in the group of COMP_GROUP (the measurement's)."""
+            def begin():
+                if group := os.environ.get("COMP_GROUP"):
+                    with open(group + "/cgroup.procs", "w") as f:
+                        f.write("0")
+                if then:
+                    then()
+            return begin
+
+
+        def start(renderer, target, rt, name,''', 1)
+        open(p, "w").write(s)
+        END_OF_FILE
+        python3 "$RUNNER_TEMP/late.py"
+        git diff --stat
+    - name: Build
+      working-directory: desktop/compositor
+      run: cargo build --locked --profile checked --features test-hooks --bins --examples
+    - name: Measure
+      working-directory: desktop/compositor
+      env:
+        OUT: ${{ runner.temp }}/t2425
+      run: |
+        set +e
+        G=/sys/fs/cgroup/t2425; mkdir -p "$OUT"
+        sudo bash -c "grep -qw cpu /sys/fs/cgroup/cgroup.subtree_control || echo +cpu > /sys/fs/cgroup/cgroup.subtree_control
+          mkdir -p $G/check $G/comp $G/apps; echo +cpu > $G/cgroup.subtree_control
+          echo 1000 > $G/comp/cpu.weight; echo 1000 > $G/check/cpu.weight; echo 100 > $G/apps/cpu.weight
+          chown -R $(id -u):$(id -g) $G; echo $$ > $G/check/cgroup.procs"
+        echo "machine: $(uname -m), $(nproc) processors, kernel $(uname -r); weights: compositor $(cat $G/comp/cpu.weight), others $(cat $G/apps/cpu.weight); this shell in $(cut -d: -f3 /proc/$$/cgroup)"
+        export ROUGE_LATE_FILE=$OUT/late.txt
+        top(){ grep -h "^$1" "$ROUGE_LATE_FILE" | sort -k2,2nr | head -"$2"; }
+        run(){ # LABEL RENDERER GROUP STEPS...
+          local label=$1 r=$2 group=$3; shift 3
+          for step in "$@"; do
+            : > "$ROUGE_LATE_FILE"; was=$(awk '/^usage_usec/{print $2}' "$G/$group/cpu.stat")
+            COMP_GROUP=$G/$group timeout 130 python3 -I test/headless-check.py --renderer "$r" --only "$step" --target target/checked > "$OUT/log" 2>&1; rc=$?
+            echo "=== $label $r $step: exit $rc, $(grep -c ^FAIL "$OUT/log") red, $(grep -c ^FIRST "$ROUGE_LATE_FILE") compositors, $(grep -c ^LATE "$ROUGE_LATE_FILE") late; group $group ran $(( ($(awk '/^usage_usec/{print $2}' "$G/$group/cpu.stat") - was) / 1000 )) ms"
+            top LATE 3; top BENCH 1
+          done
+        }
+        for r in pixman gles; do run idle $r comp speed scale_follow; done
+        for n in 8 40; do
+          hogs=(); for i in $(seq $((n * $(nproc)))); do (echo 0 > $G/apps/cgroup.procs; exec sh -c 'while :; do :; done') & hogs+=($!); done
+          sleep 2; echo "##### $n a core: $(wc -l < $G/apps/cgroup.procs) programs in the others' group"
+          for r in pixman gles; do run "session-weights-$n" $r comp speed scale_follow materials screens_go; done
+          for r in pixman gles; do run "as-equals-$n" $r apps speed scale_follow; done
+          kill "${hogs[@]}" 2>/dev/null; wait "${hogs[@]}" 2>/dev/null || true
+        done
+        echo ended
