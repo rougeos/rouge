@@ -4099,6 +4099,8 @@ fn main() {
                 let (mgr, dev) = cx.clipboard();
                 let source: WlDataSource = mgr.create_data_source(&cx.qh, ());
                 source.offer("text/plain".into());
+                source.offer("text/plain;charset=utf-8".into());
+                source.offer("UTF8_STRING".into());
                 cx.more_types(&source);
                 (cx.state.copied, cx.state.picture) = (words.join(" "), 0);
                 dev.set_selection(Some(&source), cx.state.input_serial);
@@ -4198,7 +4200,7 @@ fn main() {
                     let mut got = Vec::new();
                     std::io::Read::read_to_end(&mut read, &mut got).expect("what is pasted");
                     match std::str::from_utf8(&got) {
-                        Ok(text) => format!("text {text}"),
+                        Ok(text) => format!("text {}", text.replace('\n', "\\n")),
                         Err(_) => format!("bytes {} sum {}", got.len(), got.iter().map(|b| u64::from(*b)).sum::<u64>()),
                     }
                 }
