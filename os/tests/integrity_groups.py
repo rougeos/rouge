@@ -204,6 +204,8 @@ GROUPS = {
     "people": [
         # Two people signed in at once (T1980): one boot.
         "G27",
+        # What wakes a computer that does nothing (T2279): one boot, about 70 s of it waiting.
+        "IW1",
         # What an app of one of them can learn about the other's programs (T1983): one boot.
         "G28",
     ],
