@@ -117,6 +117,7 @@ mod unused;
 mod udev;
 mod waiting;
 mod wallpaper;
+mod way;
 
 use std::{path::PathBuf, time::Instant};
 

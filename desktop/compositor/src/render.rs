@@ -2147,6 +2147,9 @@ where
         if let Some(e) = s.edge {
             beside_the_edge(r, &mut out, s, e, &map, scale);
         }
+        if crate::way::trial() == Some(crate::way::Trial::Over) {
+            crate::leaving::draw_windows(r, &mut out, s.gone_windows, s.of_screen, scale, |_| true);
+        }
         layers(r, &mut out, s, &map, &rest, scale);
     }
     windows(r, &mut out, s, out_geo, scale);
@@ -2391,7 +2394,7 @@ where
 {
     for w in s.windows().rev() {
         // What has gone from over it (leaving.rs).
-        if !s.gone_windows.is_empty() {
+        if !s.gone_windows.is_empty() && crate::way::trial() != Some(crate::way::Trial::Over) {
             let id = crate::state::win_id(w);
             crate::leaving::draw_windows(r, out, s.gone_windows, s.of_screen, scale, |over| over == Some(id));
         }
@@ -2457,7 +2460,7 @@ where
         }
         s.entering.has(crate::state::win_id(w), own, out.len());
     }
-    if !s.gone_windows.is_empty() {
+    if !s.gone_windows.is_empty() && crate::way::trial() != Some(crate::way::Trial::Over) {
         let shown: Vec<u64> = s.windows().map(crate::state::win_id).collect();
         crate::leaving::draw_windows(r, out, s.gone_windows, s.of_screen, scale, |over| over.is_none_or(|id| !shown.contains(&id)));
     }

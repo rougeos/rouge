@@ -282,20 +282,34 @@ struct Kept {
     look: Look,
     id: Id,
     commit: CommitCounter,
+    /// (way.rs) Its way, and where it is drawn now.
+    way: Option<(crate::way::Way, Rect)>,
 }
 
 impl Kept {
     fn new(scale: f64, at: Rect, middle: (f64, f64), picture: Picture, (exit, from): (Exit, Start), since: Instant) -> Kept {
-        Kept { scale, at, middle, picture, exit, from, since, look: exit.look(from, Duration::ZERO), id: Id::new(), commit: CommitCounter::default() }
+        Kept { scale, at, middle, picture, exit, from, since, look: exit.look(from, Duration::ZERO), id: Id::new(), commit: CommitCounter::default(), way: None }
     }
 
     /// Where it is drawn, in the pass's pixels: `o` the popup's surface there, or the output's corner.
     fn place(&self, o: Point<i32, Physical>, scale: f64) -> Rect {
+        if let Some((_, now)) = self.way {
+            return now;
+        }
         placed(self.at, self.middle, self.look.size, scale / self.scale, o)
     }
 
     /// As it is at `now`, or `held` that long after it went. False: it has ended.
     fn look_at(&mut self, now: Instant, held: Option<Duration>) -> bool {
+        if let Some((way, drawn)) = &mut self.way {
+            let t = held.unwrap_or_else(|| now.saturating_duration_since(self.since)).as_secs_f64();
+            let at = way.place(self.at, t, self.scale);
+            if at != *drawn {
+                *drawn = at;
+                self.commit.increment();
+            }
+            return held.is_some() || !way.is_there(t);
+        }
         let look = self.exit.look(self.from, held.unwrap_or_else(|| now.saturating_duration_since(self.since)));
         if look != self.look {
             self.look = look;
@@ -452,6 +466,8 @@ pub struct Leaving {
     windows_spent: Spent,
     /// The check's: each is drawn as it is this long after it went, and stays so.
     held: Option<Duration>,
+    /// (way.rs)
+    pub log: crate::way::Log,
     pub stats: Stats,
     pub window_stats: Stats,
 }
@@ -503,6 +519,7 @@ impl Leaving {
             windows_shown: Vec::new(),
             windows_spent: Spent::default(),
             held: None,
+            log: Default::default(),
             stats: Stats::default(),
             window_stats: Stats::default(),
         }
@@ -514,6 +531,11 @@ impl Leaving {
     }
 
     /// The pixels of the windows leaving.
+    /// (way.rs) The size the first is drawn at.
+    pub fn drawn_size(&self) -> Option<Size<i32, Physical>> {
+        self.windows.first().map(|g| g.kept.place(Point::default(), g.kept.scale).size)
+    }
+
     pub fn windows_pixels(&self) -> u64 {
         self.windows.iter().map(|g| pixels(g.kept.at)).sum()
     }
@@ -565,6 +587,7 @@ impl Leaving {
             "pixels": self.gone.iter().map(|g| pixels(g.kept.at)).sum::<u64>(),
             "leaving": self.gone.iter().map(|g| g.kept.report()).collect::<Vec<_>>(),
             "window_stats": self.window_stats,
+            "log": self.log.0,
             "window_pixels": self.windows_pixels(),
             "windows": self.windows.iter().map(|g| g.kept.report()).collect::<Vec<_>>(),
         })
@@ -802,7 +825,9 @@ impl Comp {
         let Some(room) = self.leaving.windows_spent.room(now, pixels(within), WINDOWS_MAX) else {
             return Err("as many as may be were made just now".into());
         };
-        let room = if self.backend.is_pixman() { room.min(MOVING_MAX.saturating_sub(self.entering.pixels() + self.leaving.windows_pixels())) } else { room };
+        let room = if crate::way::trial().is_some() {
+            u64::MAX
+        } else if self.backend.is_pixman() { room.min(MOVING_MAX.saturating_sub(self.entering.pixels() + self.leaving.windows_pixels())) } else { room };
         let bare = Frame::default();
         let frame = frame.as_ref().or_else(|| self.frame_draws.get(&id)).unwrap_or(&bare);
         // As render.rs's `content` places it.
@@ -815,7 +840,10 @@ impl Comp {
         self.leaving.windows_spent.cost(cost);
         self.leaving.window_stats.last_cost = cost;
         let exit = if self.reduced_motion { Exit::Fade } else { Exit::Standard };
-        Ok(Kept::new(scale, place, middle, picture, (exit, from), now))
+        let mut kept = Kept::new(scale, place, middle, picture, (exit, from), now);
+        let body = self.frame_rect(w).unwrap_or_else(|| Rectangle::new(now_at, crate::shape::geometry(w).size));
+        kept.way = crate::way::Way::new(body, area, false).map(|way| (way, place));
+        Ok(kept)
     }
 
     /// The middle of a window: its frame's, or its content's. In the pixels of a pass at `scale` of
@@ -845,6 +873,7 @@ impl Comp {
     /// The check's: every fade held at `t`, or let run.
     pub fn hold_leaving(&mut self, t: Option<Duration>) {
         self.leaving.held = t;
+        self.leaving.log.0.clear();
         self.schedule_redraw();
     }
 }

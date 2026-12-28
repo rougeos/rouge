@@ -963,6 +963,7 @@ impl Comp {
         let is_told = h.test_fences;
         h.fail_renders -= u32::from(injected);
         let (mut failed, mut spared, mut fence, mut is_measured) = (None, None, None, false);
+        let mut spent = [0.0f64; 2];
         let result = if injected { Err("injected failure (test)".to_string()) } else { match (&mut h.gfx, &mut head.buffer) {
             (HeadlessGfx::Gles { renderer, .. }, Buffer::Gles(fb)) => {
                 let times = card_times::frame_begin(renderer);
@@ -1008,16 +1009,18 @@ impl Comp {
                 let from = Instant::now();
                 let mut c = unsafe { compose_pixman(renderer, &input, &mut head.shrink, true) };
                 crate::cost::step(input.cost, "compose", from);
+                spent[0] = from.elapsed().as_secs_f64() * 1000.0;
                 let from = Instant::now();
                 failed = c.failed.take();
                 let inner = c.inner.take();
-                let age = if c.whole { 0 } else { age };
+                let age = if c.whole { 0 } else if crate::way::trial().is_some() { 2 } else { age };
                 let res;
                 (res, spared) = crate::render::draw_sparing(&mut c.elems, |elems| {
                     let mut target = renderer.bind(fb).map_err(|e| e.to_string())?;
                     head.damage.render_output(renderer, &mut target, age, elems, BG).map(|r| (damaged(r.damage), r.states)).map_err(|e| format!("{e:?}"))
                 });
                 crate::cost::step(input.cost, "render (damage and drawing)", from);
+                spent[1] = from.elapsed().as_secs_f64() * 1000.0;
                 res.map(|(d, st)| {
                     let st = crate::render::merged(st, inner, &c.elems, &input, &mut head.shrink);
                     let scale = input.output.current_scale().fractional_scale();
@@ -1039,6 +1042,12 @@ impl Comp {
         if let Ok((Some(px), _)) = &result {
             head.seq += 1;
             self.screens[screen].frames.damaged_px += *px;
+            if crate::way::trial().is_some() && (self.entering.has_any() || self.leaving.has_window_on(screen)) {
+                let size = self.leaving.drawn_size().unwrap_or_default();
+                let whole = t.elapsed().as_secs_f64() * 1000.0;
+                let began = t.saturating_duration_since(self.start).as_secs_f64() * 1000.0;
+                self.leaving.log.0.push([began, whole, spent[0], spent[1], *px as f64, f64::from(size.w), f64::from(size.h)]);
+            }
         }
         let result = result.map(|(d, st)| (d.is_some(), st));
         let after = Instant::now();

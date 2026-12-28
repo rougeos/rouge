@@ -84,6 +84,8 @@ struct Enter {
     middle: (f64, f64),
     /// What it counts for in the bounds.
     pixels: u64,
+    /// (way.rs) Its way, and how long it has been on it.
+    way: Option<(crate::way::Way, f64)>,
 }
 
 /// Where a pass has the parts of a window that enters: from one of its elements up to another.
@@ -126,6 +128,11 @@ impl Entering {
         let i = self.windows.iter().position(|e| e.id == id)?;
         let e = self.windows.remove(i);
         Some(Start { strength: e.look.strength, speed: e.speed })
+    }
+
+    /// (way.rs)
+    pub fn has_any(&self) -> bool {
+        !self.windows.is_empty()
     }
 
     /// The pixels of the windows entering.
@@ -176,7 +183,9 @@ impl Comp {
         match self.may_enter(w) {
             Ok(pixels) => {
                 let (look, speed) = look(Duration::ZERO, self.reduced_motion);
-                self.entering.windows.push(Enter { id, since: None, look, speed, middle: Default::default(), pixels });
+                let body = self.frame_rect(w).or_else(|| Some(smithay::utils::Rectangle::new(self.space.element_location(w)?, crate::shape::geometry(w).size)));
+                let way = body.and_then(|body| crate::way::Way::new(body, self.output_rect(self.window_screen(w)), true)).map(|way| (way, 0.0));
+                self.entering.windows.push(Enter { id, since: None, look, speed, middle: Default::default(), pixels, way });
                 self.entering.stats.entered += 1;
             }
             Err(why) => {
@@ -213,7 +222,9 @@ impl Comp {
         let of = |size: Size<i32, smithay::utils::Logical>| pixels(Rect::from_size(size.to_physical_precise_round(scale)));
         let own = of(self.frame_rect(w).map_or_else(|| crate::shape::geometry(w).size, |r| r.size));
         let out = of(self.output_rect(screen).size);
-        let (moving, most) = if self.backend.is_pixman() {
+        let (moving, most) = if crate::way::trial().is_some() {
+            (0, u64::MAX)
+        } else if self.backend.is_pixman() {
             (self.entering.pixels() + self.leaving.windows_pixels(), MOVING_MAX.min(2 * out))
         } else {
             (self.entering.pixels(), 2 * out)
@@ -260,6 +271,11 @@ impl Comp {
             e.middle = self.middle_of(w, at, at, corner, scale);
             let since = *e.since.get_or_insert(first);
             (e.look, e.speed) = look(held.unwrap_or_else(|| now.saturating_duration_since(since)), is_reduced);
+            if let Some((way, t)) = &mut e.way {
+                *t = held.unwrap_or_else(|| now.saturating_duration_since(since)).as_secs_f64();
+                (e.look, e.speed) = (Look { strength: 1.0, size: 1.0 }, 0.0);
+                return held.is_some() || !way.is_there(*t);
+            }
             held.is_some() || e.look.strength <= 1.0 - ENDED
         });
         self.entering.windows = windows;
@@ -351,7 +367,8 @@ where
                 (false, Picture { window: span.id, tex, size: region.size, parts, states: shown, id, commit, last: Default::default() })
             }
         };
-        let now = (placed(region, middle, e.look.size, 1.0, Point::default()), e.look.strength);
+        let at = e.way.map_or_else(|| placed(region, middle, e.look.size, 1.0, Point::default()), |(way, t)| way.place(region, t, scale));
+        let now = (at, e.look.strength);
         if !is_same || now != p.last {
             p.commit.increment();
             p.last = now;
