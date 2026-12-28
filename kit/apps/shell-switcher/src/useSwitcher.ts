@@ -1,21 +1,15 @@
 // The choice as the compositor tells it, with each app's name and icon, and what is said back: the
 // controller of the row of apps (kit/docs/app-structure.md).
 import { useEffect, useMemo, useState } from "react";
+import { t } from "@rouge-kit/intl";
 import { controller, surfacesHanded } from "@rouge-kit/react";
 import { chooseSwitched, saySwitcherDrawn, watchSwitcher, type SwitcherState } from "@rouge-kit/shell-feed";
-import { apps as installedApps, useSystemValue, type AppIconFile } from "@rouge-kit/system";
+import { apps as installedApps, useSystemValue } from "@rouge-kit/system";
+import { switchItems, type SwitchItem } from "./switchItems.ts";
 
 //
 // Types.
 //
-
-export interface SwitchItem {
-  readonly id: string;
-  readonly name: string;
-  readonly icon: AppIconFile | undefined;
-  readonly isStuck: boolean;
-  readonly isAsking: boolean;
-}
 
 export interface SwitcherController {
   readonly choice: { readonly items: readonly SwitchItem[]; readonly selected: number } | undefined;
@@ -38,10 +32,10 @@ export const useSwitcher = controller(function useSwitcher(): SwitcherController
     return stop;
   }, []);
 
-  const items = useMemo(() => state?.apps.map(({ id, isStuck, isAsking }) => {
-    const known = installed.kind === "value" ? installed.value : undefined;
-    return { id, name: known?.names.get(id) || id, icon: known?.icons.get(id), isStuck, isAsking };
-  }), [state, installed]);
+  const items = useMemo(
+    () => state && switchItems(state.apps, installed.kind === "value" ? installed.value : undefined, t`Unnamed App`),
+    [state, installed],
+  );
 
   return {
     choice: state && items ? { items, selected: state.selected } : undefined,

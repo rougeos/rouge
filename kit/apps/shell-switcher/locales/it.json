@@ -8,6 +8,14 @@
       ],
       "state": "draft",
       "translation": "Cambia app"
+    },
+    "qkqfXnlP": {
+      "source": "Unnamed App",
+      "where": [
+        "src/useSwitcher.ts:36"
+      ],
+      "state": "draft",
+      "translation": "App senza nome"
     }
   }
 }

@@ -10,7 +10,7 @@ import type { AppIconFile } from "@rouge-kit/system";
 import { WallpaperField } from "../../prototypes/materials/wallpaperField.tsx";
 import { WALLPAPERS } from "../../prototypes/materials/wallpaper-tint.ts";
 import { SwitcherRow } from "./switcherRow.tsx";
-import type { SwitchItem } from "./useSwitcher.ts";
+import type { SwitchItem } from "./switchItems.ts";
 
 //
 // Constants.
@@ -46,7 +46,7 @@ function picture(name: string): DecodedImage {
 /** Never opened: the entries stand in for the reading of it. */
 const file = (name: string): AppIconFile => ({ folder: "/usr/share/icons", file: name, stamp: "1" });
 
-const app = (name: string): SwitchItem => ({ id: name, name, icon: name in COLORS ? file(name) : undefined, isStuck: false, isAsking: false });
+const app = (name: string): SwitchItem => ({ key: name, name, icon: name in COLORS ? file(name) : undefined, isStuck: false, isAsking: false });
 
 const ALL: readonly SwitchItem[] = Object.keys(COLORS).map(app);
 const FIVE = ALL.slice(0, 5);
@@ -58,10 +58,10 @@ const MARKED: readonly SwitchItem[] = [app("Files"), { ...app("Videos"), isStuck
 const MANY: readonly SwitchItem[] = [
   ...ALL,
   app("Remote Desktop Connection Manager"),
-  ...Array.from({ length: 15 }, (_, i): SwitchItem => ({ ...ALL[i % ALL.length]!, id: `again-${i}` })),
+  ...Array.from({ length: 15 }, (_, i): SwitchItem => ({ ...ALL[i % ALL.length]!, key: `again-${i}` })),
 ];
 
-const LONG: readonly SwitchItem[] = [app("Remote Desktop Connection Manager"), ...FIVE, { ...app("Office Text Documents and Spreadsheets"), id: "office" }];
+const LONG: readonly SwitchItem[] = [app("Remote Desktop Connection Manager"), ...FIVE, { ...app("Office Text Documents and Spreadsheets"), key: "office" }];
 
 //
 // Props.

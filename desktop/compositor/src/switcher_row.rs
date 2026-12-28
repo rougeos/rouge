@@ -22,6 +22,7 @@ use std::time::Duration;
 use serde_json::{Value, json};
 use smithay::{
     desktop::{LayerSurface, layer_map_for_output},
+    output::Output,
     reexports::{
         calloop::{
             RegistrationToken,
@@ -50,8 +51,9 @@ pub const APPS_MAX: usize = 64;
 #[derive(Default)]
 pub struct SwitcherRow {
     surface: Option<LayerSurface>,
-    /// It is on the screen, in the output's layer map.
-    is_shown: bool,
+    /// The output in whose layer map it is, while it is on the screen. The main one may be another
+    /// by the time it goes.
+    shown_on: Option<Output>,
     /// How often it came on the screen.
     shows: u64,
     /// What the piece is told of the choice, without its number. None: nobody chooses.
@@ -79,7 +81,7 @@ impl SwitcherRow {
     /// Its surface, while it is off the screen: what goes to every surface of the output goes to
     /// it too.
     pub fn kept(&self) -> Option<&LayerSurface> {
-        self.surface.as_ref().filter(|_| !self.is_shown)
+        self.surface.as_ref().filter(|_| self.shown_on.is_none())
     }
 
     /// The feed's `switcher`.
@@ -100,7 +102,7 @@ impl Comp {
     /// The control socket's `switcher`.
     pub fn switcher_row_report(&self) -> Value {
         let r = &self.switcher_row;
-        json!({"surface": r.surface.is_some(), "shown": r.is_shown, "shows": r.shows, "number": r.number, "drawn": r.drawn, "choosing": r.told.is_some()})
+        json!({"surface": r.surface.is_some(), "shown": r.shown_on.is_some(), "shows": r.shows, "number": r.number, "drawn": r.drawn, "choosing": r.told.is_some()})
     }
 
     /// At the end of each turn of the loop, when what came in it is done: its commits before what
@@ -149,7 +151,7 @@ impl Comp {
     /// On the screen, if it may be now.
     fn switcher_row_show(&mut self) {
         let r = &self.switcher_row;
-        if r.is_shown || !r.is_due || r.told.is_none() || r.drawn != r.number {
+        if r.shown_on.is_some() || !r.is_due || r.told.is_none() || r.drawn != r.number {
             return;
         }
         let Some(l) = r.surface.clone().filter(|l| l.alive() && has_buffer(l.wl_surface())) else { return };
@@ -159,15 +161,14 @@ impl Comp {
             tracing::warn!("the row of apps does not come: {e}");
             return;
         }
-        self.switcher_row.is_shown = true;
+        self.switcher_row.shown_on = Some(output);
         self.switcher_row.shows += 1;
         self.layers_changed();
     }
 
     fn switcher_row_hide(&mut self) {
-        let Some(l) = self.switcher_row.surface.clone().filter(|_| self.switcher_row.is_shown) else { return };
-        self.switcher_row.is_shown = false;
-        let output = self.screens[self.main_screen()].output.clone();
+        let Some(output) = self.switcher_row.shown_on.take() else { return };
+        let Some(l) = self.switcher_row.surface.clone() else { return };
         layer_map_for_output(&output).unmap_layer(&l);
         self.layers_changed();
     }
@@ -226,7 +227,7 @@ impl Comp {
         let has = has_buffer(surface);
         let had = std::mem::replace(&mut self.switcher_row.had_buffer, has);
         self.switcher_row.asked = l.cached_state().size;
-        if self.switcher_row.is_shown {
+        if self.switcher_row.shown_on.is_some() {
             if has {
                 self.switcher_row_place(surface);
                 return false;
@@ -250,7 +251,7 @@ impl Comp {
     /// The screen changed: it is told the size that it may have now.
     pub fn switcher_row_lay(&mut self) {
         let Some(l) = self.switcher_row.surface.clone().filter(IsAlive::alive) else { return };
-        if self.switcher_row.is_shown {
+        if self.switcher_row.shown_on.is_some() {
             self.switcher_row_place(l.wl_surface());
         } else if is_configured(l.wl_surface()) {
             tell_size(&l, self.switcher_row_size(), false);
@@ -286,7 +287,7 @@ impl Comp {
 
     /// The piece says that the app at `at` of the state `n` was pressed on.
     pub fn switcher_row_chosen(&mut self, n: u64, at: usize) {
-        if self.switcher_row.is_shown && self.switcher_row.is_pressed && n == self.switcher_row.number {
+        if self.switcher_row.shown_on.is_some() && self.switcher_row.is_pressed && n == self.switcher_row.number {
             self.switcher_choose_at(at);
         }
     }
@@ -294,7 +295,7 @@ impl Comp {
     /// A button goes down at `pos`, while one chooses. True: it was beside the row, ends the choice
     /// and is nobody's. A press on the row, or with no row seen, is left to the caller.
     pub fn switcher_row_press(&mut self, pos: Point<f64, Logical>) -> bool {
-        if !self.switcher_row.is_shown {
+        if self.switcher_row.shown_on.is_none() {
             self.switcher_cancel();
             return false;
         }

@@ -4,7 +4,7 @@ import type { FC } from "react";
 import { Pressable } from "@rouge-kit/components";
 import { tiwi } from "@rouge-kit/style";
 import { SwitcherPicture } from "./switcherPicture.tsx";
-import type { SwitchItem } from "./useSwitcher.ts";
+import type { SwitchItem } from "./switchItems.ts";
 
 //
 // Constants.

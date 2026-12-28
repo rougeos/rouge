@@ -6,7 +6,7 @@ import { tiwi } from "@rouge-kit/style";
 import { Column, Row } from "@rouge-kit/components";
 import { t } from "@rouge-kit/intl";
 import { SwitcherCell } from "./switcherCell.tsx";
-import type { SwitchItem } from "./useSwitcher.ts";
+import type { SwitchItem } from "./switchItems.ts";
 
 //
 // Constants.
@@ -87,14 +87,14 @@ export const SwitcherRow: FC<SwitcherRowProps> = props => {
         <Line key={line} role="none">
           {items.slice(line * perLine, (line + 1) * perLine).map((item, column) => (
             <SwitcherCell
-              key={item.id}
+              key={item.key}
               item={item}
               tile={tile}
               icon={icon}
               nameStart={nameStart(column)}
               nameWidth={nameWidth}
               isSelected={line * perLine + column === selected}
-              testID={`${testID}-${item.id}`}
+              testID={`${testID}-${item.key}`}
               onPick={() => onPick(line * perLine + column)}
             />
           ))}
