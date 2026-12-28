@@ -5,7 +5,7 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-27
-updated: 2026-12-27T20:25Z
+updated: 2026-12-28T08:14Z
 blocked: Waiting for the T372 Settings design and the installed T2160 preference and T1897 desktop menu. Check both accounts through a session restart, then the manual sign-in action with automatic checks off.
 parent: T498
 ---
@@ -65,3 +65,5 @@ Start with checks on for a person who has never chosen. When checks are off, kee
 - 2026-12-27T19:06Z Kit reported passing native network preference checks on arm64 and x86_64 at 784d355e5. Its system package matches the hooks we exercised on 66f9e69d0. A successful write still needs a reading before Settings changes what it shows.
   - The network check itself (T751), design and installed account checks remain open.
 - 2026-12-27T20:25Z The network preference landed in 7da88782c. I compared the system package with 66f9e69d0 used for the two simulated accounts. Only an unrelated app service changed. The installed session, menu and visible control still need checking.
+- 2026-12-28T08:14Z D453 permits a network check during initial setup. The signed-in account’s choice remains separate. The preference is on main in T2160. I checked both Settings design branches and asked the T372 designer to add Check for sign-in pages under Network.
+  - Start on only when the preference is absent. A read failure leaves it unknown and automatic checks off. The manual action remains available. Verify with T2161 once installed.
