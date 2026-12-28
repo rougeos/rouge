@@ -5,7 +5,7 @@ status: in-progress
 owner: t2398-sign-in
 area: kit
 created: 2026-12-28
-updated: 2026-12-28T15:47Z
+updated: 2026-12-28T17:15Z
 parent: T1276
 ---
 
@@ -97,3 +97,18 @@ Found by the base system's work on joint branch 19 (T2391).
   - both outside readings run (kit-coordinator)
 - 2026-12-28T15:47Z The first of the two outside readings is in, and a round of repairs has begun by kit-coordinator's judgement of it. Commit 301a4c7d1 before it: only the check and the record of its time changed since 7117a8772.
 - 2026-12-28T15:47Z Kit coordinator: both readings received, judged; one round of repairs. The pictures looked at and right.
+- 2026-12-28T16:07Z The round of changes after the readings is written: the compositor's part 9c0e4cb0f, the program's 2c7297fb3 (all seven languages, new texts as drafts).
+  - Types, the source rules and the line's plain tests pass; each of 16 faults put into the line's reader turns the test red that was named for it.
+  - Running on hosted runners: the compositor's unit tests, clippy, five steps and four faults; both parts of the program's check; the approved pictures against main.
+- 2026-12-28T16:21Z Compositor's part green in a hosted run: 556 unit tests, clippy, the steps greeter, between_people, lock_line, lock_input and closing with 0 failed; four faults put in on purpose are red as named.
+  - Both parts under this compositor: the locked screen green; the sign-in screen with 45 lines green and 3 of the new ones red. Two of these were wrong in the check itself and are repaired; the third, a press while the list changes, is being looked into with a trial.
+  - The approved pictures are as on main, but for the sentence that was ordered to change.
+- 2026-12-28T16:40Z Clean with the branch's own compositor: the sign-in screen four times and the locked screen once, 0 failed, nothing unjudged (job gh-52336767296).
+  - The press while the list changes was the check's mistake: a trial shows that a press goes to the person it began on, wherever their picture is then. The check now waits until the program has the press.
+  - Beside a long name that two people share, the sign-in name stands whole.
+  - Under way: 42 faults put in on purpose, in six jobs, and what the program reads, with a control.
+- 2026-12-28T16:52Z Kit coordinator: read and accepted for the 65th build, together with T2316's first part.
+- 2026-12-28T17:15Z Ready to land at ef42ac8f3, together with T2315's branch as kit-coordinator said.
+  - Sign-in screen and locked screen: 0 failed on arm64 and on x86_64, each with the sign-in screen four times. 42 of 42 faults put in on purpose are red as named; two of them were replaced on the way, as they could not fail any more.
+  - At the sign-in screen the program does not open the accounts list: 0 times as it is, 3 times with the old reading put back.
+  - Not proven: the real unit on a booted image, the kit workflow on this branch, and the texts in seven languages, which are drafts.

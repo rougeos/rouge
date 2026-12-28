@@ -35,6 +35,18 @@ if (process.argv[2] === "area") {
     say("canLock", canLock);
     say("sent", askForLock());
   }).now ?? null);
+} else if (process.argv[2] === "levels") {
+  globalThis.__kitShellFeed = 3;
+  const { sayLevel, watchSystemKeys } = await import("../src/index.ts");
+  const levels = {
+    volumeUp: { kind: "volume", level: 1.5, isMuted: false },
+    mute: { kind: "volume", level: 0.4375, isMuted: true },
+    brightnessDown: { kind: "brightness", level: 0.00004, isMuted: false },
+    brightnessUp: { kind: "brightness", level: 0 / 0, isMuted: false },
+  };
+  // Before any line: nothing is said.
+  sayLevel(levels.mute);
+  watchSystemKeys((key) => sayLevel(levels[key]));
 } else if (process.argv[2] === "desktops") {
   globalThis.__kitShellFeed = 3;
   const { askForDesktop, watchDesktops } = await import("../src/index.ts");
@@ -86,15 +98,17 @@ if (process.argv[2] === "area") {
   });
 } else if (process.argv[2] === "windows") {
   globalThis.__kitShellFeed = 3;
-  const { bringWindow, watchWindows } = await import("../src/index.ts");
+  const { bringWindow, showDock, watchWindows } = await import("../src/index.ts");
   // Before any line: nothing is said.
   bringWindow(1);
+  showDock();
   watchWindows((windows) => {
     process.stdout.write(`SAW ${JSON.stringify(windows ?? null)}\n`);
     if (windows?.length === 2) {
       // No number of a window's: the compositor would hear nothing more.
       [Number.NaN, Infinity, 1.5, -1, 2 ** 60].forEach(bringWindow);
       bringWindow(windows[1].window);
+      showDock();
     }
   });
 } else if (process.argv[2] === "program") {
@@ -216,6 +230,14 @@ if (process.argv[2] === "area") {
     assert.equal(back, '{"lock":"now"}\n');
   });
 
+  test("what a key made of a level is said only while the compositor asks for it, which is behind the lock (T2219)", async () => {
+    const key = (name) => ({ key: name, repeat: false });
+    const lines = [{ feed: 1 }, { focus: null }, key("mute"), { focus: null, levels: true }, key("volumeUp"), key("brightnessUp"), key("mute"), key("brightnessDown"), { focus: null }, key("mute")];
+    const { back } = await seen(lines.map((l) => `${JSON.stringify(l)}\n`), "levels");
+    // (Amplified above full is said as full, and what is no number is not said.)
+    assert.equal(back, '{"level":"volume","at":10000,"muted":false}\n{"level":"volume","at":4375,"muted":true}\n{"level":"brightness","at":0,"muted":false}\n');
+  });
+
   test("the launcher is opened for a press only where the compositor says that it takes the word (T780)", async () => {
     const lines = (more) => [false, true].map((capsLock) => ({ focus: null, launcher: "closed", launcherOpenings: 0, ...more, capsLock })).map((l) => `${JSON.stringify(l)}\n`);
     const back = async (more) => (await seen(['{"feed":1}\n', ...lines(more)], "launcher")).back;
@@ -268,7 +290,7 @@ if (process.argv[2] === "area") {
     const { saw, back } = await seen([...lines, `${lines[2].slice(0, -20)}\n`, "x".repeat(300_000)], "windows");
     const told = [{ window: 9, app: { program: 3 }, title: "Another private title", isInFront: true, isMinimized: false }, { window: 4, app: { id: "com.example.Mail" }, title: "A private title", isInFront: false, isMinimized: true }];
     assert.deepEqual(saw, [[], told, null, [told[1]], null]);
-    assert.equal(back, '{"bring":4}\n');
+    assert.equal(back, '{"bring":4}\n{"dock":"look"}\n');
     assert.match(logged, /not JSON.*\n[^]*no line end/);
     assert.doesNotMatch(logged, /private/);
   });

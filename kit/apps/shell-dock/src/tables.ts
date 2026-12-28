@@ -37,7 +37,7 @@ export type KeptFolder = {
 /** What came of keeping a folder, or letting it go. `full`: it was not added. */
 export type KeepOutcome = "kept" | "letGo" | "full";
 
-/** `dockSettings`: `size`, `isArranged` once the person has changed which apps are kept, and
+/** `dockSettings`: `size`, `isHiding` as `yes` for a dock that hides, `isArranged` once the person has changed which apps are kept, and
  *  `areFoldersArranged` once they have changed a folder. */
 export interface SettingRow extends Readonly<Record<string, unknown>> {
   readonly id: string;
@@ -83,6 +83,13 @@ export function keptOf(apps: readonly KeptRow[], settings: readonly SettingRow[]
 /** The size, or the first one for a word that this program does not know. */
 export function sizeOf(settings: readonly SettingRow[]): DockSize {
   return settings.find(({ id }) => id === "size")?.value === "small" ? "small" : "regular";
+}
+
+/** Whether it is away until the pointer is at the screen's edge. */
+export const isHidingOf = (settings: readonly SettingRow[]): boolean => settings.find(({ id }) => id === "isHiding")?.value === "yes";
+
+export function setHiding(store: Store, isHiding: boolean): void {
+  store.put("dockSettings", { id: "isHiding", value: isHiding ? "yes" : "no" });
 }
 
 /** Keeps an app, after the others, or keeps it no more. The first such change writes them all. */

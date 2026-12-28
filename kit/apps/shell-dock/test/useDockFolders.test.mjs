@@ -50,6 +50,7 @@ globalThis.dock = {
   serve: given => {
     const service = { ...given, told: 0, isOver: false };
     services.push(service);
+    if (service.isBroken = globalThis.dock.isBroken) throw new Error("no thread");
     return { tell: () => (service.told += 1), end: () => (service.isOver = true) };
   },
 };
@@ -93,4 +94,13 @@ test("there is a service only while it is known where the standard folders are, 
   assert.equal(services.length, 2);
   await act(async () => drawn.unmount());
   assert.equal(services[1].isOver, true);
+
+  // One that cannot start is tried again.
+  globalThis.dock.isBroken = true;
+  drawn = undefined;
+  await draw(STANDARD);
+  globalThis.dock.isBroken = false;
+  await act(() => sleep(5200));
+  assert.deepEqual(services.slice(2).map(({ isBroken }) => isBroken), [true, false]);
+  await act(async () => drawn.unmount());
 });

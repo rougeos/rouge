@@ -343,7 +343,7 @@ fn try_spawn(state: &mut Comp, i: usize) -> std::io::Result<()> {
     let feed = match state.shell[i].feed {
         true => {
             let p = &state.shell[i];
-            let (ours, theirs) = crate::feed::pair(p.awake || p.apps || p.restores || p.app_menus || p.may_lock || p.may_end || p.launcher.is_some() || p.switcher.is_some() || p.dock.is_some() || p.area.is_some() || p.questions.is_some())?;
+            let (ours, theirs) = crate::feed::pair(p.keys || p.awake || p.apps || p.restores || p.app_menus || p.may_lock || p.may_end || p.launcher.is_some() || p.switcher.is_some() || p.dock.is_some() || p.area.is_some() || p.questions.is_some())?;
             Some((ours, above_stdio(theirs)?))
         }
         false => None,
@@ -800,7 +800,8 @@ pub fn ready_in(state: &mut Comp, i: usize, how: &str) {
 /// waits, it is written to the log with the usable area
 /// after it (T351). Its process is let go at its first commit, or, one
 /// that reserves space, once a surface of it, or each one that its file names,
-/// holds a non-zero exclusive zone (the usable area has then changed for it).
+/// holds a non-zero exclusive zone (the usable area has then changed for it). A
+/// dock that hides has none.
 pub fn layer_committed(state: &mut Comp, i: usize, namespace: &str, first: bool, buffer: bool, zone: Option<ExclusiveZone>) {
     if buffer && state.shell[i].drew.is_none() {
         state.shell[i].drew = Some(Instant::now());
@@ -819,13 +820,16 @@ pub fn layer_committed(state: &mut Comp, i: usize, namespace: &str, first: bool,
         u.size.h
     );
     if state.shell[i].reserves {
-        if let Some(ExclusiveZone::Exclusive(n)) = zone
-            && n > 0
-            && let Some(left) = state.ready_wait.as_mut().and_then(|w| w.zones.get_mut(i))
-        {
+        // (A dock that keeps no room is one that hides, hiding.rs: it is in with its first commit.)
+        let how = match zone {
+            Some(ExclusiveZone::Exclusive(n)) if n > 0 => format!("holds its exclusive zone ({n}, `{namespace}`)"),
+            Some(_) if first && state.shell[i].dock.as_deref() == Some(namespace) => format!("is a dock that hides (`{namespace}`)"),
+            _ => return,
+        };
+        if let Some(left) = state.ready_wait.as_mut().and_then(|w| w.zones.get_mut(i)) {
             left.retain(|name| name != namespace);
             if left.is_empty() {
-                ready_in(state, i, &format!("a layer surface of it holds its exclusive zone ({n}, `{namespace}`), and none is missing"));
+                ready_in(state, i, &format!("a layer surface of it {how}, and none is missing"));
             }
         }
     } else if first {
@@ -882,6 +886,7 @@ fn send_ready(state: &mut Comp, why: &str) {
             u.size.h
         );
     }
+    state.alive_start();
 }
 
 #[cfg(test)]

@@ -1,7 +1,7 @@
 // What a secondary press on an app in the dock offers, and the words for how the app is (T780): its
 // windows, each brought forward by its line, the one in front checked and a minimized one named as such.
 // One that is slow to open, does not answer or ended by a fault says so in its menu's first line. And
-// what a folder offers, and lists where it is shown as a menu (T774).
+// what a folder offers, and lists where it is shown as a menu (T774); and the dock's own menu.
 import { plural, t, type Text } from "@rouge-kit/intl";
 import type { MenuEntry, MenuItem } from "@rouge-kit/components";
 import type { ToldWindow } from "@rouge-kit/shell-feed";
@@ -44,6 +44,9 @@ export function appMenu({ name, isKept, windows }: Pick<DockApp, "name" | "isKep
   }
   return [{ group: lineOf(name, condition) }, { value: "quit", label: t`Force Quit`, isDestructive: true }, ...kept];
 }
+
+/** The dock's own, on the Apps button. */
+export const dockMenu = (isHiding: boolean): MenuEntry[] => [{ value: "hide", label: t`Hide the Dock Automatically`, isChecked: isHiding }];
 
 /** Of a minimized window: a press on it does the same. */
 export const windowMenu = (): MenuEntry[] => [{ value: "bring", label: t`Bring Back` }];

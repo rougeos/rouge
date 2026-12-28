@@ -10,6 +10,7 @@
 // - Each folder on the way to one is watched once, for all that are followed through it. A watch ends with
 //   the first change that it tells, and begins again as the folder is looked at next: however much
 //   changes, that is one event.
+// - Something mounted over a folder tells nobody: it is found with the next change on the way there.
 //
 // Newest is by when a file came to be on this disk, not by its last change: an old photo downloaded
 // today is new here. (Its birth time; where the disk has none, its last change.)
@@ -21,7 +22,7 @@ import type { MessagePort, Worker } from "node:worker_threads";
 //
 
 export interface FolderItem {
-  /** The same through a rename. */
+  /** The same through a rename, but for one of two names of one file. */
   readonly id: string;
   /** The name as on disk: text, or its bytes where they are no text. */
   readonly name: string | Uint8Array;
@@ -177,8 +178,8 @@ function serve(port: MessagePort, { mostItems, pauseMs, apartMs, apartTimes, unw
   const { isUtf8 } = process.getBuiltinModule("node:buffer");
   const { lstatSync, opendirSync, readFileSync, readlinkSync, realpathSync, statSync, watch } = process.getBuiltinModule("node:fs");
   const HIDDEN = 0x2e;
-  /** As many links as the system goes by on one way. */
-  const MOST_LINKS = 40;
+  /** As many links as the system goes by on one way; and the names on it, those of the links' own ways with them. */
+  const MOST_LINKS = 40, MOST_NAMES = 1000;
   /** The kinds of file system that this computer keeps itself. A look at another may never come back: its
    *  server can be gone. */
   const OWN = ["bcachefs", "btrfs", "erofs", "exfat", "ext2", "ext3", "ext4", "f2fs", "iso9660", "ntfs3", "overlay", "squashfs", "tmpfs", "udf", "vfat", "xfs", "zfs"];
@@ -240,31 +241,37 @@ function serve(port: MessagePort, { mostItems, pauseMs, apartMs, apartTimes, unw
   /** Whether a link leads to a folder: by its look alone where it leads to another's file system. It is gone
    *  after name by name, since a link on the way can lead there too. */
   const leadsToFolder = (folder: string, link: string, away: readonly string[]): boolean => {
-    let at = folder, links = 0;
+    let at = folder, links = 0, names = 1;
+    /** The last is the next. */
     const left = [link];
     try {
       while (left.length > 0) {
-        const name = left.shift()!;
+        const name = left.pop()!;
         if (name === "..") {
           at = at.slice(0, at.lastIndexOf("/"));
-        } else if (name !== "" && name !== ".") {
-          const next = `${at}/${name}`;
-          if (away.includes(next)) {
-            return true;
-          }
-          const facts = lstatSync(bytes(next));
-          if (facts.isSymbolicLink()) {
-            const to = readlinkSync(bytes(next), "latin1");
-            at = to.startsWith("/") ? "" : at;
-            left.unshift(...to.split("/"));
-            links += 1;
-          } else if (facts.isDirectory()) {
-            at = next;
-          }
-          if (links > MOST_LINKS || !(facts.isSymbolicLink() || facts.isDirectory())) {
-            return false;
-          }
+          continue;
         }
+        const next = `${at}/${name}`;
+        if (away.includes(next)) {
+          return true;
+        }
+        const facts = lstatSync(bytes(next));
+        if (facts.isDirectory()) {
+          at = next;
+          continue;
+        }
+        if (!facts.isSymbolicLink()) {
+          return false;
+        }
+        const to = readlinkSync(bytes(next), "latin1");
+        const more = to.split("/").filter(part => part !== "" && part !== ".").reverse();
+        links += 1;
+        names += more.length;
+        if (links > MOST_LINKS || names > MOST_NAMES) {
+          return false;
+        }
+        at = to.startsWith("/") ? "" : at;
+        left.push(...more);
       }
       return true;
     } catch {
@@ -342,6 +349,12 @@ function serve(port: MessagePort, { mostItems, pauseMs, apartMs, apartTimes, unw
     place.watcher = undefined;
   };
 
+  /** Its watch is over, and all that are followed through it are looked at. */
+  const letGo = (place: Place) => {
+    unwatch(place);
+    place.followers.forEach(follower => lookSoon(follower));
+  };
+
   /** Whether the folder `is`, which is there now, is watched. */
   const isWatching = (place: Place, is: string): boolean => {
     if (place.watcher && place.is === is) {
@@ -352,10 +365,7 @@ function serve(port: MessagePort, { mostItems, pauseMs, apartMs, apartTimes, unw
     place.turn += 1;
     // Something in it, or it is not this folder any more. A disk can give a new one the number of the one
     // that went, so it is watched anew whatever the number.
-    const onChange = () => {
-      unwatch(place);
-      place.followers.forEach(follower => lookSoon(follower));
-    };
+    const onChange = () => letGo(place);
     try {
       place.watcher = watch(bytes(place.path), { persistent: false }, onChange).on("error", onChange);
       return true;
@@ -381,6 +391,8 @@ function serve(port: MessagePort, { mostItems, pauseMs, apartMs, apartTimes, unw
     let reading: FolderReading | undefined;
     /** Whether each change that matters will be told. */
     let isWatched = true;
+    /** How many of the way are there. */
+    let there = 0;
     try {
       const real = realpathSync(bytes(top!.path), "latin1"), away = awayFrom(real);
       const realOf = ({ path }: Place) => real + path.slice(top!.path.length);
@@ -398,6 +410,7 @@ function serve(port: MessagePort, { mostItems, pauseMs, apartMs, apartTimes, unw
           break;
         }
         isWatched = isWatching(place, `${facts.dev}:${facts.ino}`) && isWatched;
+        there += 1;
       }
       if (!reading && follower.readAt !== last.turn) {
         follower.readAt = last.turn;
@@ -405,7 +418,7 @@ function serve(port: MessagePort, { mostItems, pauseMs, apartMs, apartTimes, unw
       }
     } catch (error) {
       const code = codeOf(error), isGone = code === "ENOENT" || code === "ENOTDIR";
-      isWatched &&= isGone && top!.watcher !== undefined;
+      isWatched &&= isGone && there > 0;
       reading = { kind: isGone ? "missing" : "unreadable" };
     }
     if (reading && reading.kind !== "read") {
@@ -418,6 +431,8 @@ function serve(port: MessagePort, { mostItems, pauseMs, apartMs, apartTimes, unw
 
     follower.timer = undefined;
     follower.nextAt = startedAt + Math.max(apartMs, apartTimes * (performance.now() - startedAt));
+    // What was there is not on the way any more.
+    way.slice(there).filter(({ watcher }) => watcher).forEach(letGo);
     if (!isWatched) {
       lookSoon(follower, unwatchedMs);
     }

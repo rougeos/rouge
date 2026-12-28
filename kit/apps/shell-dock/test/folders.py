@@ -189,22 +189,35 @@ def as_a_card():
         names = list(items)
         check("folders.the-newest-in-their-order", names[:16] == want and len(names) == 60 and all(name.startswith("old ") for name in names[16:]) and d.title() == ["Downloads", "1,000 items"],
               {"first": names[:3], "count": len(names), "title": d.title()})
-        # In each picture that has the card, all that is in sight of the first line is there. What is not yet
-        # opaque is a part of the way from the desktop to its color.
+        # In each picture that has the card, all that is in sight of the first line is there. While the card
+        # comes all of it is a part of the way from the desktop to its color, the same part for all: so a
+        # picture's place is nearer to the picture on that way than to the card without one.
         first = [d.thumb(items[name]) for name in want[:4]]
         ground = (first[0][0] - 40, first[0][1])
-        shown, whole, read = [], [], {}
+        points = [ground, *first]
+        read = {}
+
+        def colors(data):
+            """Many are the same picture, and one takes half a second to read."""
+            rows = read[data] = read.get(data) or png_rows(data, ground[1] + 1)
+            return [pixel(rows, *point) for point in points]
+
+        under, rest = colors(before), colors(seen[-1][1])
+        far = max(range(3), key=lambda c: abs(rest[0][c] - under[0][c]))
+        shown, whole = [], []
         for ms, data in seen:
             if len(shown) == 12:
                 break  # The entrance is over.
-            # Many are the same picture, and one takes half a second to read.
-            rows = read[data] = read.get(data) or png_rows(data, ground[1] + 1)
-            if not near(pixel(rows, *ground), d.color(ground, before), 24):
+            now = colors(data)
+            if not near(now[0], under[0], 24):
                 shown.append(ms)
-                colors = [pixel(rows, *point) for point in first]
-                if all((r > b if i % 2 == 0 else b > r) and abs(r - b) > 24 for i, (r, _, b) in enumerate(colors)):
+                part = (now[0][far] - under[0][far]) / (rest[0][far] - under[0][far])
+                on_the_way = lambda at, to: [a + part * (b - a) for a, b in zip(at, to)]
+                off = lambda a, b: sum(abs(p - q) for p, q in zip(a, b))
+                if all(off(now[i], on_the_way(under[i], rest[i])) < off(now[i], on_the_way(under[i], rest[0])) for i in range(1, 5)):
                     whole.append(ms)
-        check("folders.whole-from-its-first-picture", len(shown) > 0 and shown == whole, {"ms_after_the_press": shown[:4], "pictures": len(shown), "whole": len(whole)})
+        at_rest = all((r > b if i % 2 == 0 else b > r) and abs(r - b) > 24 for i, (r, _, b) in enumerate(rest[1:]))
+        check("folders.whole-from-its-first-picture", at_rest and len(shown) > 0 and shown == whole, {"ms_after_the_press": shown[:4], "pictures": len(shown), "whole": len(whole), "at_rest": rest})
         print(f"MEASURE folders: with 1,000 files the card is on the screen {shown[0] if shown else None} ms after the press, at the latest", flush=True)
 
         # What changes while it is open.

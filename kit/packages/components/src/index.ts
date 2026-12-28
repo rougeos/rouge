@@ -51,6 +51,8 @@ export { formatShortcut, shortcutKeys, currentPlatform, type Platform } from "@r
 export { SCALE, CONTROL_SIZES, DEFAULT_SIZE, useMetrics, type ControlSize, type ControlMetrics, type Scale } from "./scale.ts";
 export { Menu, type MenuProps } from "./menu.tsx";
 export { MenuBar, type MenuBarProps, type MenuBarMenu } from "./menuBar.tsx";
+export { MenuRow, type MenuRowProps } from "./menuRow.tsx";
+export { useMenuRowStop, type MenuRowSide } from "./menu-row.ts";
 export { ContextMenu, type ContextMenuProps } from "./contextMenu.tsx";
 export { Select, type SelectProps, type SelectOption } from "./select.tsx";
 export { MENU_SIZE, SUBMENU_GAP, type MenuEntry, type MenuItem } from "./menu-entry.ts";
@@ -76,10 +78,12 @@ export { SearchField, type SearchFieldProps } from "./searchField.tsx";
 export { Sidebar, SIDEBAR_ROW_HEIGHT, type SidebarProps, type SidebarItem, type SidebarSection, type SidebarAction, type SidebarRowHeight } from "./sidebar.tsx";
 export { Table, type TableProps, type TableColumn, type TableEdit, type TableSort, type SortDirection } from "./table.tsx";
 export { IconGrid, type IconGridProps, type IconGridSize } from "./iconGrid.tsx";
+export type { ItemEdit } from "./cellField.tsx";
 export { List, type ListProps, type ListItem } from "./list.tsx";
 export { type SelectionMode } from "./selection.ts";
 // An app's own list (one the library's List cannot draw yet) draws its selection as the library's do.
 export { ROW_INKS, rowInk, SelectionLookContext, selectionFamily, useSelectionLook, type RowInk, type SelectionLook, type SelectionLooks } from "./selection-look.ts";
 export { accentInk, contrast, luminance, over } from "./accent-ink.ts";
+export { ZoomView, type ZoomViewHandle, type ZoomViewPlace, type ZoomViewProps, type ZoomViewState } from "./zoomView.tsx";
 export { CodeView, COPIED_MS, type CodeViewProps } from "./codeView.tsx";
 export { drawnRuns, tokenize, type SyntaxLanguage, type TokenKind, type Token, type TokenLines } from "./syntax.ts";
