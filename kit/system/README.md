@@ -682,7 +682,8 @@ lines, in and out, are at the top of `menus/src/lib.rs`.
   the log says which app and why.
 - **The registrar** (`menus/src/registrar.rs`), `com.canonical.AppMenu.Registrar`, by which Qt 5 and Electron say that
   they have a menu. It is taken only when the shell asks, since those apps then take the menu out of their windows, and
-  nobody can take it over. A caller touches only its own entries, with 32 at most, and nobody can read any. The number an app gives is
+  nobody can take it over. A caller touches only its own entries, with 32 at most, and nobody can read any. A call leaves
+  its word and never waits, so a program that calls without end holds up nobody else. The number an app gives is
   its own count, so a program with one menu has it in all its windows, and one with several has none.
 - **What an app sends** is held to limits (`menus/src/menu.rs`): 2,000 items, 5 levels, 255 characters a title, 1 MB an answer.
   Control and direction characters are taken out, and none of it goes in a log.
@@ -690,7 +691,7 @@ lines, in and out, are at the top of `menus/src/lib.rs`.
   of its own, which ends as another window comes to the front. Of an app that says more than 20 changes in a second, the rest
   is read once, a second later.
 - **A press** is sent once, to the window in front only, and never again.
-- **It ends** with its input, and with the bus. What was registered is told to the shell each time it changes, and the
+- **It ends** with its input, and with the bus. What was registered is told to the shell when it changes, at most 20 times a second, and the
   shell gives it to the program it starts next, since Qt 5 registers only once.
 
 `fake-menus/` is the same program with stand-in control groups, and a stand-in app with menus. Neither is ever shipped.

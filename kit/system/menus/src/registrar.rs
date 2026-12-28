@@ -34,8 +34,9 @@ pub type Said = BTreeMap<u32, Option<String>>;
 /// The same of every connection, by its name.
 ///
 /// The bus library makes one call to us at a time, and reads nothing more from the bus while such
-/// calls wait. So a call only leaves its word here and never waits: else a program that calls without end would
-/// hold up the bus's answers to us too. It writes over its own words, and keeps nobody else's out.
+/// calls wait. So a call only leaves its word here and never waits: else a program that calls
+/// without end would hold up the bus's answers to us too. It writes over its own words, and keeps
+/// nobody else's out.
 #[derive(Clone, Default)]
 pub struct Waiting(Arc<Mutex<BTreeMap<String, Said>>>);
 
