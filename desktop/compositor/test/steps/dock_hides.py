@@ -51,8 +51,8 @@ def step(hc, renderer, target, work):
 
     def top():
         """The dock's first line on the screen, from above; None: it is not on it."""
-        picture = hc.png_rgba(hc.ask(ctl, {"cmd": "picture"})["png"])[2]
-        return next((y for y in range(REST - 4, H) if hc.close(hc.pixel(picture, MID - WIDTH // 2 + 20, y), COLOR)), None)
+        column = hc.png_rgba(ask(cmd="picture", rect=[MID - WIDTH // 2 + 20, REST - 4, 4, H - REST + 4])["png"])[2]
+        return next((REST - 4 + y for y in range(H - REST + 4) if hc.close(hc.pixel(column, 1, y), COLOR)), None)
 
     def point(x, y, wait=0.0):
         ask(cmd="test_motion", x=x, y=y)
@@ -262,6 +262,25 @@ def step(hc, renderer, target, work):
         time.sleep(0.5)
         after = top()
         say((win("a")["mode"]["mode"] != "fullscreen", over, edge, word, after) == (True, None, None, None, None), f"over a full-screen window it is not shown, by the edge or by the word, nor after for that word: {over}, {edge}, {word}, {after}")
+        write("dock", {"dock": "look"})
+        came = comes()
+        away()
+        for state in ("press", "release"):
+            button(state, w["x"] + 60, w["y"] + 40)
+        a("fullscreen on")
+        a("frame 500")
+        full = win("a")["mode"]["mode"]
+        point(MID, EDGE, 0.8)
+        a("fullscreen off")
+        seen = [top()]
+        a("frame 100")
+        until = time.monotonic() + 0.8
+        while time.monotonic() < until:
+            seen.append(top())
+        seen = [y for y in seen if y is not None]
+        away()
+        say(came and full == "fullscreen" and seen and seen[0] > REST + 4 and seen[-1] == REST,
+            f"such a word does not count as heard; and as full screen ends with the pointer at the edge, the dock comes only then: {came}, {full}, {seen[:3]} to {seen[-1:]}")
 
         # A minimized window waits in it.
         a("minimize")
