@@ -2,12 +2,12 @@
 # that runs as a person may read and ask, first of all Settings (T1813). This
 # file is the truth for names and types. examples.jsonl beside it has one line
 # for each call, each way it can end and each kind of file, with its `stage`
-# where that is not the first. Stages 1 to 4 are built, and SetAppDataChanges but
-# for its stage 5.
+# where that is not the first. Stages 1 to 4 and 6 are built, and
+# SetAppDataChanges but for its stage 5.
 #
 # Reading:  /run/rouge/accounts-list/<uid>.json, one List, replaced whole.
 # Asking:   /run/rouge/accounts-ask, one call a connection. Only Confirm comes
-#           second, on the connection of its Add or NewRecoveryKey.
+#           second, on the connection of its Add, NewRecoveryKey or Protect.
 #
 # The file comes before the reply. When a call replies, the file says already
 # what the call did, or something newer. So show what the file says, never what
@@ -34,12 +34,12 @@
 # its padding, of what was typed. Every parameter named password, or with a name
 # that ends in _password, is one, and no other is. No file ever holds one.
 # `password` is always the caller's own; their recovery key does in its place,
-# but not in SetPassword and NewRecoveryKey. One that is empty, longer than 1024
+# but not in NewRecoveryKey, Protect, Unprotect and ResetPassword. One that is empty, longer than 1024
 # bytes or not UTF-8 is Refused `value`. A call that carries a password has no
 # backslash in it; one that has is BadRequest, unread.
 #
-# A recovery key is in the reply of Add and of NewRecoveryKey, once, and nowhere
-# else. Let the part of the window that the system draws show it, so that it is
+# A recovery key is in the reply of Add, NewRecoveryKey and Protect, once, and
+# nowhere else. Let the part of the window that the system draws show it, so that it is
 # never in an app's state, a log or a saved view. Close the connection when the
 # person leaves that page.
 #
@@ -118,9 +118,15 @@ type Account (
   # (SetPassword), recovery_key (NewRecoveryKey), remove (RemoveOwn for one's
   # own, Remove for another), administrator (SetAdministrator), app_data_changes
   # (SetAppDataChanges): to switch it to what it is not now. On the reader's own
-  # row also: add (Add), a new account. A word is there only once its call is
-  # built.
+  # row also: add (Add), a new account; advanced_protection (Protect, Unprotect),
+  # to switch that to what it is not now. On another's also: reset_password
+  # (ResetPassword). A word is there only once its call is built.
   may: []string,
+
+  # Stage 6. true: this person has to sign in once before they can become an
+  # administrator, so `may` has no administrator. Absent: no. Never on the
+  # reader's own row.
+  needs_sign_in: ?bool,
 
   # ---- Of the reader's own account only ----
 
@@ -145,7 +151,58 @@ type Account (
   # Absent: nothing. Never take unknown for that, nor a word you do not know.
   # With password, ask the person for one of their own (SetPassword). unknown goes
   # once they have a new password and a new recovery key.
-  known_to_administrator: ?[]string
+  known_to_administrator: ?[]string,
+
+  # Stage 6. Whether nobody can give this person a new password: with password
+  # and recovery key lost, their files are too. false: an administrator can.
+  # Absent for an administrator, who has only their own recovery key. No other
+  # person is told of it, but by reset_password missing in `may`.
+  advanced_protection: ?bool,
+
+  # Stage 6. Why the reader, an administrator, cannot give anybody a new password
+  # yet: own_keys, another administrator knows their password or recovery key, or
+  # may, so they first need new ones of their own; another_administrator, one of
+  # the others has to use their password in Settings or sign in once. Absent:
+  # nothing.
+  reset_waits_for: ?string,
+
+  # Stage 6. What happened to this account's keys, the last first: the last five
+  # of each `what`. Absent: nothing did.
+  events: ?[]Event,
+
+  # Stage 6. How often each of them happened, also those that `events` has no
+  # more. Absent with it.
+  event_counts: ?[]EventCount
+)
+
+# what: password_by_administrator, an administrator gave them a new password
+# (ResetPassword); password_by_recovery_key, it was set with their recovery key;
+# password_by_repair, it was set by a repair of the computer; recovery_key_used,
+# somebody signed in or unlocked the screen with their recovery key;
+# new_recovery_key; protection_on; protection_off. For a word that you do not
+# know, say that something about their password or recovery key changed.
+# time: seconds since 1970, by the computer's clock.
+# new: true until they have signed in five times since with a password that no
+# administrator knows. Show it without being asked as long as it is.
+# by: who did it, as they were called then. Absent: the person, or whoever had
+# their password or key.
+type Event (
+  what: string,
+  time: int,
+  new: bool,
+  by: ?Who
+)
+
+type Who (
+  name: string,
+  display_name: ?string
+)
+
+# last: the time of the last one.
+type EventCount (
+  what: string,
+  count: int,
+  last: int
 )
 
 # As the computer's own is named: layout ch with variant fr. Two layouts are
@@ -176,6 +233,8 @@ method Change(revision: int, display_name: ?string, language: ?string, more_lang
 
 # Stage 2. new_password: 1 to 256 bytes, and not of a recovery key's form. Once
 # `password` was right, the same one again is Refused `value`, `new_password`.
+# Stage 6: the caller's recovery key does as `password`, for a password that was
+# forgotten.
 method SetPassword(revision: int, password: string, new_password: string) -> (revision: int)
 
 # Stage 2. Removes the account and everything in it. The reply comes when all
@@ -187,8 +246,20 @@ method RemoveOwn(revision: int, password: string) -> ()
 # one ends, at Confirm.
 method NewRecoveryKey(revision: int, password: string) -> (recovery_key: string)
 
-# Stage 4. Second on the connection of an Add or a NewRecoveryKey: whoever is to
-# keep the key has it. The account is the new one, or the caller's own.
+# Stage 6. Advanced protection on: no administrator can give the caller a new
+# password any more. It comes with a new recovery key, the only way back in, which
+# is shown and confirmed as that of NewRecoveryKey: until Confirm nothing has
+# changed. Refused `own_password` while an administrator knows the caller's
+# password, or may: they could open everything still. Refused `protected` where it
+# is on, and `not_allowed` for an administrator, for whom there is none.
+method Protect(revision: int, password: string) -> (recovery_key: string)
+
+# Stage 6. Advanced protection off. Where it is off already, `password` is looked
+# at all the same, and the revision stays.
+method Unprotect(revision: int, password: string) -> (revision: int)
+
+# Stage 4. Second on the connection of an Add, a NewRecoveryKey or a Protect:
+# whoever is to keep the key has it. The account is the new one, or the caller's own.
 # Everything is looked at once more: `changed` where something came between, and
 # `not_allowed` for who is no administrator any more (Add). After any Refused,
 # `busy` too, nothing waits any more and the key opens nothing: begin again. The
@@ -231,7 +302,20 @@ method Add(password: string, name: string, display_name: string, first_password:
 method Remove(password: string, account: string, revision: int, signed_in: bool) -> ()
 
 # Stage 3. Of any account, the caller's own too.
+# Refused `needs_sign_in`, with `account`, where that person has to sign in once
+# before: the one who is to become an administrator, or the one who would be the
+# last.
 method SetAdministrator(password: string, account: string, revision: int, administrator: bool) -> (revision: int)
+
+# Stage 6. A new password for another person, who forgot theirs; the caller's own
+# account is Refused `value`, `account`. Their files, their recovery key and a
+# session that is open stay as they are. new_password has the form of that of
+# SetPassword. The administrator knows it, and known_to_administrator says so until
+# the person has set their own. They find it in their `events`, with who did it.
+# It is not said when it is the one that they had.
+# Refused `protected` where nobody can (advanced protection, or an administrator's
+# account); own_keys and another_administrator are as in reset_waits_for.
+method ResetPassword(password: string, account: string, revision: int, new_password: string) -> (revision: int)
 
 
 # ---- Every other end ----
@@ -245,6 +329,12 @@ method SetAdministrator(password: string, account: string, revision: int, admini
 #   early: `password` was not looked at; the next try in `seconds`
 #   declined: no administrator said yes to the desktop's question (stage 5)
 #   last_administrator: the computer needs one
+#   needs_sign_in: the person of `account` has to sign in once before
+#   protected: nobody can give this person a new password (ResetPassword), or
+#     nobody could already (Protect)
+#   own_keys, another_administrator: as in reset_waits_for (ResetPassword)
+#   own_password: the caller first needs a password that no administrator knows
+#     (Protect)
 #   signed_in: they are signed in, and the call said they were not
 #   value: `field` cannot be like that
 #   taken: `field` belongs to another account, or to one that is being added
@@ -255,7 +345,8 @@ method SetAdministrator(password: string, account: string, revision: int, admini
 #   failed: an error; the journal says which
 # field: with value and taken, the parameter's own name, such as new_password.
 # seconds: with wrong and early.
-error Refused (reason: string, field: ?string, seconds: ?int)
+# account: with needs_sign_in.
+error Refused (reason: string, field: ?string, seconds: ?int, account: ?string)
 
 # It is not known whether it was done, or it was and a file could not be written.
 error NotKnown ()

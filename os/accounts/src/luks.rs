@@ -165,13 +165,13 @@ pub fn check_segment(hdr: &serde_json::Value) -> Res<()> {
     Ok(())
 }
 
-fn sym<T>(h: *mut c_void, name: &str) -> Res<T> {
+pub fn sym<T>(h: *mut c_void, name: &str) -> Res<T> {
     let c = CString::new(name).expect("symbol name");
     // SAFETY: dlsym on a handle from dlopen; the pointer is turned into the
     // function type the header declares for that symbol.
     let p = unsafe { libc::dlsym(h, c.as_ptr()) };
     if p.is_null() {
-        return Err(format!("libcryptsetup: no symbol {name}"));
+        return Err(format!("a library has no symbol {name}"));
     }
     Ok(unsafe { std::mem::transmute_copy::<*mut c_void, T>(&p) })
 }
@@ -921,9 +921,9 @@ mod tests {
         let dev = Device::open_path(&path).unwrap();
         let key = |slot, kind: &str| Key { slot, kind: kind.into(), fp: dev.fingerprint(slot).unwrap() };
         area.write_record(&Record {
-            user_name: "u1".into(), uid: 1000, gid: 1000, real_name: "U".into(), admin: true, app_data_changes: false, known: Vec::new(), language: None, more_languages: Vec::new(), formats: None, layout: None, variant: None, luks_uuid: dev.uuid(),
+            user_name: "u1".into(), uid: 1000, gid: 1000, real_name: "U".into(), admin: true, luks_uuid: dev.uuid(),
             vk_check: vk_check(&dev.uuid(), &vk), keys: vec![key(0, KIND_PASSWORD), key(1, KIND_RECOVERY)],
-            generation: 1, provisional: false,
+            generation: 1, ..Record::default()
         }).unwrap();
         drop(dev);
         let images = OneImage(path.clone());

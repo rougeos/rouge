@@ -8,6 +8,7 @@
 //! finished or undone; at start-up every one is, before the socket opens.
 
 use crate::check::{self, Answer};
+use crate::events::{Event, What};
 use crate::first;
 use crate::folder::{self, Disk};
 use crate::form::{self, Formed};
@@ -15,6 +16,7 @@ use crate::greet;
 use crate::keyboard;
 use crate::memory_guard;
 use crate::mounts;
+use crate::pair::{self, Pair};
 use crate::procs;
 use crate::signin;
 use crate::slow;
@@ -22,7 +24,7 @@ use crate::answer;
 use crate::ask;
 use crate::people;
 use crate::space;
-use crate::record::Record;
+use crate::record::{Record, KIND_RECOVERY};
 use crate::subid;
 use crate::sys;
 use crate::tries;
@@ -255,7 +257,7 @@ static PEOPLE: Mutex<Option<people::Files>> = Mutex::new(None);
 /// replaces a newer one.
 fn tell_people() {
     if let Some(files) = PEOPLE.lock().unwrap_or_else(|e| e.into_inner()).as_mut() {
-        files.write(&people::look(&svc().area, state));
+        files.write(&people::look(&svc().area, &svc().key, state));
     }
 }
 
@@ -501,6 +503,8 @@ fn answer_of(r: &Res<()>) -> Answer {
         Answer::Unavailable("changed")
     } else if e == ask::NOT_ALLOWED {
         Answer::Unavailable("not_allowed")
+    } else if let Some(word) = ask::word(e) {
+        Answer::Unavailable(word)
     } else if e.ends_with(steps::NO_ACCOUNT) {
         Answer::Unavailable("account")
     } else {
@@ -526,6 +530,7 @@ fn op_create(req: &Value) -> R {
         real_name: s(req, "real_name").unwrap_or(name),
         admin: req.get("admin").and_then(Value::as_bool).unwrap_or(false),
         by_another: false,
+        pair: None,
         language: None,
         layout: None,
         variant: None,
@@ -606,9 +611,7 @@ fn give_lines(name: &str, uid: u32) -> Res<()> {
 /// The same for a caller that holds the refresh lock.
 fn give_lines_locked(name: &str, uid: u32) -> Res<()> {
     let mut with_new = svc().area.records()?;
-    with_new.push(Record { user_name: name.to_string(), uid, gid: uid, real_name: String::new(), admin: false, app_data_changes: false, known: Vec::new(), language: None,
-                           more_languages: Vec::new(), formats: None, layout: None, variant: None, luks_uuid: String::new(), vk_check: String::new(), keys: Vec::new(),
-                           generation: 0, provisional: false });
+    with_new.push(Record { user_name: name.to_string(), uid, gid: uid, ..Record::default() });
     subid::write(&with_new).map_err(|e| format!("{} and {} could not be written ({e}); no account was created", subid::SUBUID, subid::SUBGID))?;
     Ok(())
 }
@@ -724,7 +727,7 @@ pub(crate) fn account_for_tests(area: &Path, user: &str, size: u64, password: &s
     let key = area.key()?;
     let _ = SVC.set(Svc { area, disk: Disk { home: PathBuf::from(folder::IMAGES) }, key, snap: Snapshot::default() });
     // Not 1000 or 1001: a build runner's own.
-    steps::create(&ctx(), &NewAccount { user, uid: crate::record::UID_MAX - 1, real_name: user, admin: true, by_another: false, language: None, layout: None, variant: None, size,
+    steps::create(&ctx(), &NewAccount { user, uid: crate::record::UID_MAX - 1, real_name: user, admin: true, by_another: false, pair: None, language: None, layout: None, variant: None, size,
                                         password: password.as_bytes() }).map(drop)
 }
 
@@ -762,15 +765,18 @@ fn signin_with(name: &str, mut pw: impl Secret, noted: bool, caller: Option<&Uni
             // Already open: the full check (spec 26 section 18.1) on the
             // image as it is now, without opening anything.
             let keys = svc().disk.open(name)?;
-            drop(steps::authenticate(&rec, &*keys, pw.secret())?);
+            let (slot, vk) = steps::authenticate(&rec, &*keys, pw.secret())?;
             drop(pw);
+            let by_key = note_key_used(&rec, slot)?;
+            note_public(&rec, &vk);
+            drop(vk);
             folder::ensure_locked(&home, Some((rec.uid, rec.gid)))?;
             // Left open and unwatched (a sign-out that failed after its
             // shrink): every block allocated and watched again, or
             // it is not handed over (review 2, finding 2).
             let adopted = if space::is_registered(name) { None } else { Some(adopt(name)?) };
             if noted {
-                note_signin(name);
+                note_signin(name, by_key);
             }
             let signins = svc().area.read_note(name).signin;
             let lost = svc().area.read_note(name).lost;
@@ -790,11 +796,13 @@ fn signin_with(name: &str, mut pw: impl Secret, noted: bool, caller: Option<&Uni
         // system is given its space (D155): what it needs allocated, and
         // what is free toward its share (spec 26 section 6.5).
         let dev = svc().disk.device(name)?;
-        let slot = {
+        let (slot, by_key) = {
             let (slot, vk) = steps::authenticate(&rec, &dev, pw.secret())?;
             drop(pw);
+            let by_key = note_key_used(&rec, slot)?;
+            note_public(&rec, &vk);
             dev.activate_with_key(&folder::new_dm_name(name)?, &vk).map_err(maybe_full)?;
-            slot
+            (slot, by_key)
         };
         let activated = t0.elapsed().as_secs_f64();
         // The folder's own lock first (at most 30 s; no one else resizes it)
@@ -859,7 +867,7 @@ fn signin_with(name: &str, mut pw: impl Secret, noted: bool, caller: Option<&Uni
         tell_session(Path::new(answer::NOTICES), name, (rec.uid, rec.gid), lost, set_aside, false);
         let session = crate::session::at_signin(&home, rec.uid, rec.gid);
         if noted {
-            note_signin(name);
+            note_signin(name, by_key);
         }
         let signins = svc().area.read_note(name).signin;
         // Its share comes with a pass: at once, not at the next tick.
@@ -869,6 +877,32 @@ fn signin_with(name: &str, mut pw: impl Secret, noted: bool, caller: Option<&Uni
                   "fs_found": plan.found, "fs_size": size, "upgraded": plan.shrink_to.is_some(), "allocated_bytes": plan.allocated,
                   "space_seconds": plan.seconds, "taken_back": plan.taken_back, "space": space_v}))
     })
+}
+
+/// Whether the `slot` that a sign-in was made with is the recovery key's. Its use is
+/// written down for its person first: without that, the folder stays shut.
+fn note_key_used(rec: &Record, slot: u32) -> Res<bool> {
+    let by_key = rec.keys.iter().any(|k| k.slot == slot && k.kind == KIND_RECOVERY);
+    if by_key {
+        key_used(&rec.user_name)?;
+    }
+    Ok(by_key)
+}
+
+fn key_used(name: &str) -> Res<()> {
+    svc().area.add_event(name, &Event::now(What::RecoveryKeyUsed, None)?).inspect_err(|e| rouge_peer::log!("{name}: the recovery key's use: {e}"))?;
+    tell_people();
+    Ok(())
+}
+
+/// What a sign-in alone can tell the account's record of its folder's key. One that
+/// cannot be written keeps nobody out.
+fn note_public(rec: &Record, vk: &steps::VolumeKey) {
+    match pair::note_public(&ctx(), rec, vk) {
+        Ok(true) => refresh(),
+        Ok(false) => {}
+        Err(e) => rouge_peer::log!("{}: their public half: {e}", rec.user_name),
+    }
 }
 
 // --- what a person's own programs (ask.rs) ask of the service ---------------
@@ -929,26 +963,30 @@ fn first_look(caller: &UnixStream, end: Instant, name: &str, look: impl Fn() -> 
     })
 }
 
-pub(crate) fn set_password(caller: &UnixStream, uid: u32, name: &str, mut want: ask::SetPassword) -> ask::Said {
-    let op = "set-password";
+/// A change of the caller's own account that their password allows. `look`: that it
+/// may be, before a try is spent. `takes_key`: their recovery key does as well.
+/// `make` is given what to call once it was found right, and before anything is
+/// written.
+fn own_change(op: &str, caller: &UnixStream, name: &str, mut own: ask::Own, takes_key: bool, look: impl Fn() -> Res<()>,
+              make: impl FnOnce(&mut ask::Own, &mut dyn FnMut(), &mut dyn FnMut()) -> ask::Said) -> ask::Said {
     // Of all its waits together. A derivation that has begun is not cut.
     let end = Instant::now() + CHECK_WAIT;
-    if let Err(e) = first_look(caller, end, name, || ask::as_seen(&svc().area, uid, name, want.revision).map(drop)) {
+    if let Err(e) = first_look(caller, end, name, look) {
         return ask::not_begun(op, name, &e);
     }
-    let ticket = match tries::asked().enter(name, want.password.bytes(), end, &|| turns::hung_up(caller.as_raw_fd())) {
+    let ticket = match tries::asked().enter(name, own.password.bytes(), end, &|| turns::hung_up(caller.as_raw_fd())) {
         Ok(ticket) => ticket,
         Err(tries::Refused::Early(seconds)) => return ask::Said::Early(seconds),
         Err(tries::Refused::Busy) => return ask::Said::Refused("busy"),
     };
-    // No password has this form, and the key does not do in its place here.
-    if tries::is_recovery_key(want.password.bytes()) {
+    // No password has this form.
+    if !takes_key && tries::is_recovery_key(own.password.bytes()) {
         return ask::Said::Wrong(ticket.finish(tries::Said::Wrong));
     }
     turns::checking(end);
     let mut ticket = Some(ticket);
     let said = asked_change(op, caller, end, name, |begin| {
-        ask::set_password(&ctx(), uid, name, &mut want, || {
+        make(&mut own, &mut || {
             ticket.take().map(|t| t.finish(tries::Said::Right));
         }, begin)
     });
@@ -956,6 +994,21 @@ pub(crate) fn set_password(caller: &UnixStream, uid: u32, name: &str, mut want: 
         (ask::Said::Wrong(_), Some(ticket)) => ask::Said::Wrong(ticket.finish(tries::Said::Wrong)),
         (said, _) => said,
     }
+}
+
+/// One's own recovery key does in the place of a password that was forgotten.
+pub(crate) fn set_password(caller: &UnixStream, uid: u32, name: &str, want: ask::SetPassword) -> ask::Said {
+    let ask::SetPassword { own, mut new_password } = want;
+    let revision = own.revision;
+    own_change("set-password", caller, name, own, true, || ask::as_seen(&svc().area, uid, name, revision).map(drop),
+               |own, proven, begin| ask::set_password(&ctx(), uid, name, own, &mut new_password, proven, begin))
+}
+
+/// Advanced protection of the caller's own account off.
+pub(crate) fn unprotect(caller: &UnixStream, uid: u32, name: &str, own: ask::Own) -> ask::Said {
+    let revision = own.revision;
+    own_change("unprotect", caller, name, own, false, || ask::as_seen(&svc().area, uid, name, revision).map(drop),
+               |own, proven, begin| ask::unprotect(&ctx(), uid, name, own, proven, begin))
 }
 
 /// The keys that wait for their `Confirm`: whose program asked, and the name of
@@ -996,13 +1049,15 @@ impl OneKey {
 
 /// A new recovery key for the caller's own account, which counts at its `Confirm`.
 /// Only the password itself will do: whoever has the old key could else have the
-/// new one too.
-pub(crate) fn new_recovery_key(caller: &UnixStream, uid: u32, name: &str, revision: u64, mut password: signin::Password) -> Result<ask::Waits, ask::Said> {
-    let op = "new-recovery-key";
+/// new one too. `protects`: advanced protection goes on with it.
+pub(crate) fn new_recovery_key(caller: &UnixStream, uid: u32, name: &str, own: ask::Own, protects: bool) -> Result<ask::Waits, ask::Said> {
+    let ask::Own { revision, mut password } = own;
+    let op = if protects { "protect" } else { "new-recovery-key" };
     // Of all its waits together.
     let end = Instant::now() + CHECK_WAIT;
     let look = || match ask::as_seen(&svc().area, uid, name, revision)? {
         r if r.generation == people::REVISION_MAX => Err("there is no revision after this one".to_string()),
+        r if protects => ask::may_be_protected(&ctx(), &r),
         _ => Ok(()),
     };
     first_look(caller, end, name, look).map_err(|e| ask::not_begun(op, name, &e))?;
@@ -1020,7 +1075,7 @@ pub(crate) fn new_recovery_key(caller: &UnixStream, uid: u32, name: &str, revisi
     said_of(check::counted(tries::asked(), name, caller, password.bytes(), end, check))?;
     let (before, (new, key)) = made.into_inner().ok_or(ask::Said::Refused("failed"))?;
     let confirm = move |caller: &UnixStream, end| {
-        asked_change(op, caller, end, &before.user_name, |begin| ask::set_recovery_key(&ctx(), &before, new, begin))
+        asked_change(op, caller, end, &before.user_name, |begin| ask::set_recovery_key(&ctx(), &before, new, protects, begin))
     };
     Ok(ask::Waits { key, confirm: Box::new(confirm), undo: Box::new(|_| {}), one })
 }
@@ -1034,8 +1089,8 @@ pub(crate) fn add(caller: &UnixStream, by: (u32, &str), password: signin::Passwo
     let look = || ask::may_be_added_by(&ctx(), by, &new.name);
     first_look(caller, end, &new.name, look).map_err(refused)?;
     let one = OneKey::take(caller, end, by.0, Some(&new.name)).map_err(refused)?;
-    proven(caller, end, by.1, password, || still_administrator(by))?;
-    let account = NewAccount { user: &new.name, uid: 0, real_name: &new.display_name, admin: new.administrator, by_another: true, language: None,
+    let pair = proven(caller, end, by.1, password, || still_administrator(by))?.map_err(refused)?;
+    let account = NewAccount { user: &new.name, uid: 0, real_name: &new.display_name, admin: new.administrator, by_another: true, pair: pair.as_ref(), language: None,
                                layout: None, variant: None, size: 0, password: new.first_password.bytes() };
     let Created { record, recovery_key: key, .. } = make_held(account, || admins_by(caller, end), look).map_err(refused)?;
     let (by, waits) = ((by.0, by.1.to_string()), record.clone());
@@ -1053,25 +1108,30 @@ pub(crate) fn add(caller: &UnixStream, by: (u32, &str), password: signin::Passwo
 /// session ends with this, is told as it begins, once all is looked at and with
 /// the locks held; where they cannot be told, nothing is removed. None from then
 /// on: only the logs say how it ended.
-pub(crate) fn remove_own(caller: &mut UnixStream, uid: u32, name: &str, revision: u64, password: signin::Password) -> Option<ask::Said> {
+pub(crate) fn remove_own(caller: &mut UnixStream, uid: u32, name: &str, own: ask::Own) -> Option<ask::Said> {
     use ask::Said;
+    let ask::Own { revision, password } = own;
     let op = "remove-own";
     // Of all its waits together.
     let end = Instant::now() + CHECK_WAIT;
-    let look = || ask::may_be_removed(&svc().area, uid, name, revision);
-    if let Err(e) = first_look(caller, end, name, look) {
+    let look = |is_given| ask::may_be_removed(&ctx(), uid, name, revision, is_given);
+    if let Err(e) = first_look(caller, end, name, || look(false)) {
         return Some(ask::not_begun(op, name, &e));
     }
-    if let Err(said) = proven(caller, end, name, password, || ask::as_seen(&svc().area, uid, name, revision).map(drop)) {
-        return Some(said);
-    }
+    let pair = match proven(caller, end, name, password, || ask::as_seen(&svc().area, uid, name, revision).map(drop)) {
+        // One that does not open keeps nobody from going.
+        Ok(pair) => pair.unwrap_or_default(),
+        Err(said) => return Some(said),
+    };
     // The locks of `op_wipe`, in its order.
     let ul = user_lock(name);
     let Some(admins) = admins_by(caller, end) else { return Some(Said::Refused("busy")) };
+    give_copies(caller, end, pair.as_ref());
+    drop(pair);
     let hurry = turns::hurry(name);
     let Some(own) = slow::timed(USERS_LOCK, || lock_by(&ul, end, Some(caller))) else { return Some(Said::Refused("busy")) };
     // Also whether the wipe would refuse, which it could say to nobody later.
-    if let Err(e) = with_user_locked(name, true, || look().and_then(|()| steps::to_wipe(&ctx(), name))) {
+    if let Err(e) = with_user_locked(name, true, || look(true).and_then(|()| steps::to_wipe(&ctx(), name))) {
         return Some(ask::not_begun(op, name, &e));
     }
     if !ask::reply(caller, &Said::Begun) {
@@ -1092,9 +1152,39 @@ fn admins_by(caller: &UnixStream, end: Instant) -> Option<std::sync::MutexGuard<
 
 /// The password of the account `name`, whose program calls, checked and counted,
 /// or how the call ends. `look` is made under the account's lock.
-fn proven(caller: &UnixStream, end: Instant, name: &str, mut password: signin::Password, look: impl Fn() -> Res<()>) -> Result<(), ask::Said> {
-    let check = |name: &str, caller: &UnixStream, secret: &[u8]| check_password(name, caller, secret, end, &look, |_, _| Ok(()));
-    said_of(check::counted(tries::asked(), name, caller, password.bytes(), end, check))
+///
+/// An administrator's opens their copy of the administrators' pair too: given back
+/// for what follows, and gone with that. One that does not open is the error of what
+/// needs it, and of nothing else.
+fn proven(caller: &UnixStream, end: Instant, name: &str, mut password: signin::Password, look: impl Fn() -> Res<()>) -> Result<Res<Option<Pair>>, ask::Said> {
+    let opened = std::cell::RefCell::new(Ok(None));
+    let check = |name: &str, caller: &UnixStream, secret: &[u8]| check_password(name, caller, secret, end, &look, |rec, vk| {
+        *opened.borrow_mut() = pair::open(&ctx(), &rec, &vk).inspect_err(|e| rouge_peer::log!("the administrators' pair, by {name:?}: {e}"));
+        Ok(())
+    });
+    said_of(check::counted(tries::asked(), name, caller, password.bytes(), end, check))?;
+    Ok(opened.into_inner())
+}
+
+/// A copy of the `pair` for every administrator who has none and can get one. The
+/// caller holds the administrators' lock, and no account's.
+fn give_copies(caller: &UnixStream, end: Instant, pair: Option<&Pair>) {
+    let Some(pair) = pair else { return };
+    let locked = |name: &str, f: &mut dyn FnMut()| {
+        let ul = user_lock(name);
+        let held = slow::timed(USERS_LOCK, || lock_by(&ul, end, Some(caller)));
+        if held.is_some() {
+            f();
+        }
+    };
+    match pair::give_to_all(&ctx(), pair, &locked) {
+        Ok(done) if done.is_empty() => {}
+        Ok(done) => {
+            done.iter().for_each(|d| rouge_peer::log!("{d}"));
+            refresh();
+        }
+        Err(e) => rouge_peer::log!("the administrators' copies: {e}"),
+    }
 }
 
 /// How the call ends whose password was checked so.
@@ -1106,6 +1196,7 @@ fn said_of(answer: Answer) -> Result<(), ask::Said> {
         Answer::Early(seconds) => Said::Early(seconds),
         Answer::Busy => Said::Refused("busy"),
         Answer::Unavailable(why @ ("memory" | "repair" | "changed" | "not_allowed")) => Said::Refused(why),
+        Answer::Unavailable(why) if ask::word(why).is_some() => Said::Refused(why),
         Answer::Unavailable(_) => Said::Refused("failed"),
     })
 }
@@ -1128,17 +1219,16 @@ fn second_look(caller: &UnixStream, end: Instant, name: impl FnOnce() -> Res<Opt
 /// The first half of a call of the administrator `by` about another account:
 /// `look` says which one it is and that it may be, then `by`'s password is
 /// checked. No lock is held after it, so `look` is to be made again with both.
-/// The account's name, or how the call ends.
+/// The account's name and the administrators' pair, or how the call ends.
 fn asked_of(op: &str, caller: &UnixStream, end: Instant, by: (u32, &str), password: signin::Password, target: &ask::Target,
-            look: impl Fn() -> Res<Record>) -> Result<String, ask::Said> {
+            look: impl Fn() -> Res<Record>) -> Result<(String, Res<Option<Pair>>), ask::Said> {
     let found = look().or_else(|e| match e.as_str() {
         // No lock makes another answer of it.
         ask::ITSELF => Err(e),
         _ => second_look(caller, end, || ask::name_of(&svc().area, target), &look),
     });
     let name = found.map_err(|e| ask::not_begun(op, by.1, &e))?.user_name;
-    proven(caller, end, by.1, password, || still_administrator(by))?;
-    Ok(name)
+    Ok((name, proven(caller, end, by.1, password, || still_administrator(by))?))
 }
 
 fn still_administrator(by: (u32, &str)) -> Res<()> {
@@ -1152,18 +1242,20 @@ pub(crate) fn remove(caller: &UnixStream, by: (u32, &str), password: signin::Pas
     let op = "remove";
     // Of all its waits together.
     let end = Instant::now() + CHECK_WAIT;
-    let look = || ask::may_be_removed_by(&svc().area, by, target, signed_in, state);
-    let name = match asked_of(op, caller, end, by, password, target, look) {
-        Ok(name) => name,
+    let look = |is_given| ask::may_be_removed_by(&ctx(), by, target, signed_in, state, is_given);
+    let (name, pair) = match asked_of(op, caller, end, by, password, target, || look(false)) {
+        Ok((name, pair)) => (name, pair.unwrap_or_default()),
         Err(said) => return said,
     };
     // The locks of `op_wipe`, in its order.
     let ul = user_lock(&name);
     let Some(admins) = admins_by(caller, end) else { return Said::Refused("busy") };
+    give_copies(caller, end, pair.as_ref());
+    drop(pair);
     let hurry = turns::hurry(&name);
     let Some(own) = slow::timed(USERS_LOCK, || lock_by(&ul, end, Some(caller))) else { return Said::Refused("busy") };
     let looked = with_user_locked(&name, true, || {
-        let r = look()?;
+        let r = look(true)?;
         if r.user_name != name {
             return Err(ask::CHANGED.into());
         }
@@ -1192,17 +1284,46 @@ pub(crate) fn set_administrator(caller: &UnixStream, by: (u32, &str), password: 
     let op = "set-administrator";
     // Of all its waits together.
     let end = Instant::now() + CHECK_WAIT;
-    let look = || ask::may_be_set_by(&svc().area, by, target, administrator);
-    let name = match asked_of(op, caller, end, by, password, target, look) {
-        Ok(name) => name,
+    let look = || ask::may_be_set_by(&ctx(), by, target, administrator, false);
+    let (name, pair) = match asked_of(op, caller, end, by, password, target, look) {
+        Ok((_, Err(e))) if administrator => return ask::not_begun(op, by.1, &e),
+        Ok((name, pair)) => (name, pair.unwrap_or_default()),
         Err(said) => return said,
     };
     // The locks of `op_admin`, in its order.
     let Some(admins) = admins_by(caller, end) else { return ask::Said::Refused("busy") };
-    let said = asked_change(op, caller, end, &name, |begin| ask::set_administrator(&ctx(), by, &name, target, administrator, begin));
+    give_copies(caller, end, pair.as_ref());
+    let said = asked_change(op, caller, end, &name, |begin| ask::set_administrator(&ctx(), by, &name, target, administrator, pair.as_ref(), begin));
+    drop(pair);
     drop(admins);
     // What an administrator is told of the disk's space is another file's.
     publish();
+    said
+}
+
+/// A new password for another person from the administrator `by`, who gives their
+/// own. Their recovery key does not do: what it opens has an entry in the list of
+/// whose it is, and here there would be none.
+pub(crate) fn reset_password(caller: &UnixStream, by: (u32, &str), mut password: signin::Password, target: &ask::Target, mut new: signin::Password) -> ask::Said {
+    let op = "reset-password";
+    // Of all its waits together. A derivation that has begun is not cut.
+    let end = Instant::now() + CHECK_WAIT;
+    if tries::is_recovery_key(password.bytes()) {
+        return ask::Said::Wrong(0);
+    }
+    let (name, pair) = match asked_of(op, caller, end, by, password, target, || ask::may_be_reset_by(&ctx(), by, target)) {
+        Ok(found) => found,
+        Err(said) => return said,
+    };
+    let pair = match pair.and_then(|p| p.ok_or_else(|| ask::CHANGED.into())) {
+        Ok(pair) => pair,
+        Err(e) => return ask::not_begun(op, by.1, &e),
+    };
+    let Some(admins) = admins_by(caller, end) else { return ask::Said::Refused("busy") };
+    give_copies(caller, end, Some(&pair));
+    let said = asked_change(op, caller, end, &name, |begin| ask::reset_password(&ctx(), by, &name, target, &pair, &mut new, begin));
+    drop(pair);
+    drop(admins);
     said
 }
 
@@ -1276,7 +1397,25 @@ pub(crate) fn screen_signin(caller: Option<&UnixStream>, name: &str, pw: signin:
             }
         });
     }
-    signin::answered(r, kind)
+    let is_wrong = matches!(kind, Answer::Wrong(_));
+    let mut said = signin::answered(r, kind);
+    if let Some(set) = is_wrong.then(|| password_set(&svc().area, name)).flatten() {
+        said["password_set"] = set;
+    }
+    said
+}
+
+/// How the password that the account has now was set, for somebody who typed another
+/// one: only where that was not with the one before.
+fn password_set(area: &Area, name: &str) -> Option<Value> {
+    let rec = area.read_record(name).ok().flatten()?;
+    let events = area.events(name).inspect_err(|e| rouge_peer::log!("{e}")).ok()?;
+    let event = events.of_password(&rec)?;
+    let mut set = json!({"what": event.what, "time": event.time});
+    if let Some(by) = &event.by {
+        set["by"] = json!(by);
+    }
+    Some(set)
 }
 
 /// `f` with the account's lock held, waited for as long as a check waits.
@@ -1311,10 +1450,11 @@ pub(crate) fn screen_signout(name: &str) -> bool {
 }
 
 /// The session of `name` was shown: the last sign-in is theirs, and what a
-/// sign-out could not save has been said. The caller holds the account's lock.
-pub(crate) fn screen_shown(name: &str) {
+/// sign-out could not save has been said. `by_key`: it was made with the recovery
+/// key. The caller holds the account's lock.
+pub(crate) fn screen_shown(name: &str, by_key: bool) {
     let _ = with_user_locked(name, true, || {
-        note_signin(name);
+        note_signin(name, by_key);
         Ok(Value::Null)
     });
 }
@@ -1334,9 +1474,17 @@ fn notes_lock() -> &'static Mutex<()> {
     &L
 }
 
-fn note_signin(name: &str) {
-    let _l = notes_lock().lock().unwrap_or_else(|e| e.into_inner());
+fn note_signin(name: &str, by_key: bool) {
     let area = &svc().area;
+    // Whoever has the recovery key may be somebody else.
+    if !by_key {
+        match record(name).and_then(|r| area.change_events(name, |all| all.signed_in(&r))) {
+            Ok(true) => tell_people(),
+            Ok(false) => {}
+            Err(e) => rouge_peer::log!("{name}: the sign-in, for what is new to its person: {e}"),
+        }
+    }
+    let _l = notes_lock().lock().unwrap_or_else(|e| e.into_inner());
     let last = area.record_names().unwrap_or_default().iter().filter_map(|n| area.read_note(n).signin).max();
     let note = Note { signin: Some(last.map_or(1, |n| n.saturating_add(1))), unsaved: false, ..area.read_note(name) };
     if let Err(e) = area.write_note(name, &note) {
@@ -1831,7 +1979,9 @@ fn op_admin(req: &Value) -> R {
             return Err(format!("{name} is the last administrator; make another account an administrator first (D131)"));
         }
         let t0 = Instant::now();
-        steps::update(&ctx(), name, |r| r.admin = on)?;
+        let mut after = rec;
+        pair::set_right(&mut after, on, None)?;
+        steps::update(&ctx(), name, |r| *r = after)?;
         Ok(json!({"changed": true, "admin": on, "seconds": t0.elapsed().as_secs_f64()}))
     })
 }
@@ -2066,13 +2216,15 @@ fn changes_answers(op: &str, ok: bool) -> bool {
     matches!(op, "signout" | "signout-all" | "wipe" | "remove-own" | "remove" | "admin" | "reconcile") || (ok && matches!(op, "signin" | "create" | "confirm"))
 }
 
+/// `f` with the lock of the account `name` held.
+fn locked(name: &str, f: &mut dyn FnMut()) {
+    let ul = user_lock(name);
+    let _u = slow::lock(USERS_LOCK, &ul);
+    f();
+}
+
 /// Spec 26 section 6.7: bring the machine to a known state.
 fn reconcile() -> R {
-    let locked = |name: &str, f: &mut dyn FnMut()| {
-        let ul = user_lock(name);
-        let _u = slow::lock(USERS_LOCK, &ul);
-        f();
-    };
     let kernel = |name: &str, done: &mut Vec<String>| {
         // Each step only if the one before it succeeded (review 5, F6).
         match folder::clear_stale(name) {
@@ -2433,6 +2585,10 @@ pub fn run() {
         }
         Err(e) => rouge_peer::log!("reconcile failed: {e}"),
     }
+    match pair::settle(&ctx(), &locked) {
+        Ok(done) => done.iter().for_each(|d| rouge_peer::log!("{d}")),
+        Err(e) => rouge_peer::log!("the administrators' pair: {e}"),
+    }
     // The sign-in screen's tries that were left under way are taken back
     // before anything is answered too.
     greet::recover();
@@ -2448,7 +2604,9 @@ pub fn run() {
     let account = |uid| svc().snap.read().unwrap_or_else(|e| e.into_inner()).iter().find(|r| r.uid == uid).map(|r| r.user_name.clone());
     if let Err(e) = check::start(account, |name: &str, caller: &UnixStream, secret: &[u8]| {
         serving(caller);
-        check_password(name, caller, secret, Instant::now() + CHECK_WAIT, || Ok(()), |_, _| Ok(()))
+        // An unlock with the recovery key is written down before it is one.
+        let right = |_, _| if tries::is_recovery_key(secret) { key_used(name) } else { Ok(()) };
+        check_password(name, caller, secret, Instant::now() + CHECK_WAIT, || Ok(()), right)
     }) {
         // Sign-in and the rest go on without it.
         rouge_peer::log!("password check: {e}");
@@ -2488,6 +2646,27 @@ mod tests {
         let (done, ended) = std::sync::mpsc::channel();
         std::thread::spawn(move || done.send(read_request(&mut ours, &mut Vec::new())));
         assert_eq!(ended.recv_timeout(Duration::from_secs(5)), Ok(false));
+    }
+
+    /// Of the password that counts now alone, and not of one that somebody set with
+    /// the one before.
+    #[test]
+    fn whoever_types_an_old_password_is_told_how_the_new_one_was_set() {
+        use crate::steps::tests::{ann_and_ben, Bed, Imgs};
+        let b = Bed::new("own-password-set");
+        let key = ann_and_ben(&b);
+        let images = Imgs(b.disk.clone());
+        let ctx = b.ctx(&images, &steps::NoHook);
+        let said = || password_set(&b.area, "ben").map(|v| (v["what"].clone(), v["by"]["name"].clone(), v["time"].is_u64()));
+        assert_eq!(said(), None);
+        let ann = b.area.read_record("ann").unwrap().unwrap();
+        steps::reset(&ctx, "ben", &b.pair("ann", "pw"), &ann, b"new", || Ok(())).unwrap();
+        assert_eq!(said(), Some((json!("password_by_administrator"), json!("ann"), true)));
+        steps::passwd(&ctx, "ben", b"new", b"own").unwrap();
+        assert_eq!(said(), None);
+        steps::passwd_proven(&ctx, "ben", key.as_bytes(), b"another", || Ok(())).unwrap();
+        assert_eq!(said(), Some((json!("password_by_recovery_key"), Value::Null, true)));
+        assert_eq!(password_set(&b.area, "nobody"), None);
     }
 
     #[test]
@@ -2858,7 +3037,7 @@ mod tests {
         let c = b.ctx(&images, &steps::NoHook);
         let ben = Record { admin: false, ..b.area.read_record("ben").unwrap().unwrap() };
         b.area.write_record(&ben).unwrap();
-        let new = NewAccount { user: "look-dan", uid: 1009, real_name: "Dan", admin: false, by_another: true, language: None, layout: None, variant: None,
+        let new = NewAccount { user: "look-dan", uid: 1009, real_name: "Dan", admin: false, by_another: true, pair: None, language: None, layout: None, variant: None,
                                size: 1 << 30, password: b"first" };
         let waiting = steps::make(&c, &new).unwrap().record;
         let (caller, _program) = UnixStream::pair().unwrap();

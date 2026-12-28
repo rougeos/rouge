@@ -8,6 +8,9 @@
 //! alone. `look` reads the accounts as they are, `Files` writes what changed.
 
 use crate::answer;
+use crate::ask;
+use crate::events::Events;
+use crate::pair;
 use crate::record::{Record, Res, KIND_PASSWORD, KIND_RECOVERY};
 use crate::store::Area;
 use serde_json::{json, Value};
@@ -22,6 +25,8 @@ pub const REVISION_MAX: u64 = (1 << 53) - 1;
 pub struct Person {
     record: Record,
     state: &'static str,
+    /// What happened to their keys, for themself alone.
+    events: Res<Events>,
 }
 
 /// Every account whose record can be read, by name.
@@ -29,14 +34,16 @@ pub struct All {
     people: Vec<Person>,
     /// Whether that is every account there is.
     complete: bool,
+    /// The administrators' pair, where there is one that somebody can open.
+    pair: Option<String>,
 }
 
-/// The accounts as they are now.
-pub fn look(area: &Area, state: impl Fn(&str) -> &'static str) -> Res<All> {
-    let mut all = All { people: Vec::new(), complete: true };
+/// The accounts as they are now. `key`: the area's.
+pub fn look(area: &Area, key: &[u8], state: impl Fn(&str) -> &'static str) -> Res<All> {
+    let mut all = All { people: Vec::new(), complete: true, pair: pair::current_in(area, key)? };
     for name in area.record_names()? {
         match area.read_record(&name) {
-            Ok(Some(record)) if record.generation <= REVISION_MAX => all.people.push(Person { record, state: state(&name) }),
+            Ok(Some(record)) if record.generation <= REVISION_MAX => all.people.push(Person { record, state: state(&name), events: area.events(&name) }),
             // Wiped since the names were read.
             Ok(None) => {}
             _ => all.complete = false,
@@ -48,19 +55,26 @@ pub fn look(area: &Area, state: impl Fn(&str) -> &'static str) -> Res<All> {
 /// What the file of `reader` says.
 fn list(all: &All, reader: &Record) -> Value {
     let another = all.people.iter().any(|p| p.record.admin && p.record.user_name != reader.user_name);
+    let pair = all.pair.as_deref();
+    let resets = reader.admin && ask::reset_waits_for(reader, pair).is_none();
     let rows = all.people.iter().filter_map(|p| {
         let own = p.record.user_name == reader.user_name;
-        (own || reader.admin).then(|| row(p, own, another))
+        (own || reader.admin).then(|| row(p, own, another, pair, resets))
     });
     json!({"version": 1, "complete": all.complete || !reader.admin, "accounts": rows.collect::<Vec<_>>()})
 }
 
-/// `another`: there is an administrator beside the reader.
-fn row(p: &Person, own: bool, another: bool) -> Value {
+/// `another`: there is an administrator beside the reader; `pair`: as in `All`;
+/// `resets`: the reader could give others a new password.
+fn row(p: &Person, own: bool, another: bool, pair: Option<&str>, resets: bool) -> Value {
     let r = &p.record;
+    let has_way_in = pair.is_some_and(|p| pair::has_way_in(r, p));
+    // They cannot become an administrator before they have signed in once.
+    let needs_sign_in = !own && !r.admin && r.public.is_none();
     let mut may = match (own, r.provisional, r.admin, another) {
         // Only an administrator has another's row, so that one is never the last
         // (D131).
+        (false, ..) if needs_sign_in => vec!["remove"],
         (false, ..) => vec!["remove", "administrator"],
         (true, true, ..) => vec![],
         (true, false, false, _) => vec!["change", "password", "recovery_key", "remove"],
@@ -74,6 +88,12 @@ fn row(p: &Person, own: bool, another: bool) -> Value {
     }
     if own && r.admin && !r.provisional {
         may.push("add");
+    }
+    if own && !r.provisional && ask::may_switch_protection(r, pair).is_ok() {
+        may.push("advanced_protection");
+    }
+    if !own && has_way_in && resets {
+        may.push("reset_password");
     }
     let mut v = json!({"account": r.luks_uuid, "revision": r.generation, "own": own, "name": r.user_name, "administrator": r.admin,
                        "app_data_changes": r.app_data_changes, "may": may});
@@ -90,6 +110,20 @@ fn row(p: &Person, own: bool, another: bool) -> Value {
         words.sort();
         words.dedup();
         v["known_to_administrator"] = json!(words);
+    }
+    if needs_sign_in {
+        v["needs_sign_in"] = json!(true);
+    }
+    if own {
+        if !r.admin {
+            v["advanced_protection"] = json!(!has_way_in);
+        }
+        if let Some(word) = ask::reset_waits_for(r, pair) {
+            v["reset_waits_for"] = json!(word);
+        }
+        if let Some(events) = p.events.as_ref().ok().filter(|e| !e.is_empty()) {
+            (v["events"], v["event_counts"]) = events.told();
+        }
     }
     // Of a record taken back in, these are not known before the next sign-in,
     // and cannot be changed until then.
@@ -140,7 +174,10 @@ impl Files {
         let mut faults = Vec::new();
         let files: BTreeMap<String, (u32, String)> = match all {
             Ok(all) => {
-                let readers = all.people.iter().filter(|p| p.state == "active").map(|p| &p.record);
+                // Without what happened to their keys nobody is told the rest, as if
+                // nothing had.
+                let mut is_whole = |p: &&Person| p.events.as_ref().inspect_err(|e| faults.push(e.to_string())).is_ok();
+                let readers = all.people.iter().filter(|p| p.state == "active").filter(&mut is_whole).map(|p| &p.record);
                 readers.map(|r| (format!("{}.json", r.uid), (r.gid, format!("{}\n", list(all, r))))).collect()
             }
             Err(e) => {
@@ -166,19 +203,36 @@ impl Files {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::record::sample;
+    use crate::events::{Event, What};
+    use crate::record::{sample, Key, Locked, KIND_ADMINISTRATOR};
     use crate::store::temp_dir;
     use std::os::unix::fs::{MetadataExt, PermissionsExt};
 
     fn person(uid: u32, name: &str, admin: bool, state: &'static str) -> Person {
         // SAFETY: no arguments. The group a test may give a file to.
         let gid = unsafe { libc::getgid() };
-        Person { record: Record { uid, gid, admin, luks_uuid: format!("id-{name}"), ..sample(name) }, state }
+        let public = Some("d".repeat(64));
+        Person { record: Record { uid, gid, admin, public, luks_uuid: format!("id-{name}"), ..sample(name) }, state, events: Ok(Events::default()) }
+    }
+
+    const PAIR: &str = "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc";
+
+    /// With what the pair locked for them: an administrator's copy, or anybody
+    /// else's key for the administrators.
+    fn open(mut r: Record) -> Record {
+        let locked = Some(Locked { pair: PAIR.into(), text: vec![1] });
+        if r.admin {
+            r.copy = locked;
+        } else {
+            r.way_in = locked;
+            r.keys.push(Key { slot: 2, kind: KIND_ADMINISTRATOR.into(), fp: "d".repeat(64) });
+        }
+        r
     }
 
     fn everybody() -> All {
         All { people: vec![person(1000, "ann", true, "active"), person(1001, "ben", false, "active"), person(1002, "cat", false, "active"),
-                           person(1003, "dan", true, "active"), person(1004, "eve", true, "inactive")], complete: true }
+                           person(1003, "dan", true, "active"), person(1004, "eve", true, "inactive")], complete: true, pair: None }
     }
 
     /// The files of `dir`: each one's name, its inode and what it says.
@@ -201,15 +255,38 @@ mod tests {
         for line in include_str!("../examples.jsonl").lines() {
             let e: Value = serde_json::from_str(line).unwrap();
             // The files of a later stage say what is not built yet.
-            let Some(want) = e.get("list").filter(|_| e["stage"].as_u64().unwrap_or(1) <= 4) else { continue };
+            let Some(want) = e.get("list").filter(|_| e["stage"] != 5) else { continue };
             let text = |v: &Value| v.as_str().map(String::from);
             let known = |a: &Value| {
                 let says = |word: &str| a["known_to_administrator"].as_array().is_some_and(|all| all.iter().any(|w| w == word));
                 [("password", KIND_PASSWORD), ("recovery_key", KIND_RECOVERY)].iter()
                     .filter_map(|(word, kind)| if says(word) { Some(kind.to_string()) } else { says("unknown").then(|| format!("{kind}?")) }).collect()
             };
+            // What an administrator is told of who can give a new password follows
+            // from the copy and the key that each has.
+            let has_lock = |a: &Value| if a["administrator"] == true { a["reset_waits_for"] != "another_administrator" } else {
+                a["advanced_protection"] == false || a["may"].as_array().unwrap().iter().any(|w| w == "reset_password")
+            };
+            let events = |a: &Value| {
+                let mut all = Events::default();
+                for e in a["events"].as_array().into_iter().flatten().rev() {
+                    let by = text(&e["by"]["name"]).map(|n| Record { real_name: text(&e["by"]["display_name"]).unwrap(), ..sample(&n) });
+                    let what: What = serde_json::from_value(e["what"].clone()).unwrap();
+                    let mut event = Event::now(what, by.as_ref()).unwrap();
+                    event.time = e["time"].as_u64().unwrap();
+                    all.add(&event);
+                    // An old one is from before all the sign-ins.
+                    while e["new"] == false && all.told().0[0]["new"] == true {
+                        all.signed_in(&sample("x"));
+                    }
+                }
+                Ok(all)
+            };
+            let with = |lock: bool, r: Record| if lock { open(r) } else { r };
             let mut people: Vec<Person> = want["accounts"].as_array().unwrap().iter().map(|a| Person {
-                record: Record {
+                events: events(a),
+                record: with(has_lock(a), Record {
+                    public: a.get("needs_sign_in").is_none().then(|| "d".repeat(64)),
                     user_name: text(&a["name"]).unwrap(),
                     luks_uuid: text(&a["account"]).unwrap(),
                     generation: a["revision"].as_u64().unwrap(),
@@ -225,7 +302,7 @@ mod tests {
                     // Not said in a record that was made with a layout alone.
                     variant: text(&a["keyboard"]["variant"]).filter(|v| !v.is_empty()),
                     ..sample("x")
-                },
+                }),
                 state: match a.get("signed_in") {
                     None => "unknown",
                     Some(v) if v == true => "active",
@@ -239,11 +316,11 @@ mod tests {
             if !reader.admin {
                 people.push(person(1009, "marked", true, "active"));
             }
-            let all = All { people, complete: want["complete"] == true && reader.admin };
+            let all = All { people, complete: want["complete"] == true && reader.admin, pair: Some(PAIR.into()) };
             assert_eq!(list(&all, &reader), *want, "{}", e["name"]);
             seen += 1;
         }
-        assert_eq!(seen, 18);
+        assert_eq!(seen, 24);
     }
 
     /// The interface ties the three together: no display name, and nothing is
@@ -252,12 +329,12 @@ mod tests {
     fn of_a_record_taken_back_in_nothing_is_said_that_is_not_known() {
         let mut p = person(1000, "ann", false, "active");
         (p.record.language, p.record.layout) = (Some("de_CH.UTF-8".into()), Some("ch".into()));
-        let said = |p: &Person| ["display_name", "language", "keyboard"].map(|k| row(p, true, false).get(k).is_some());
-        assert_eq!((said(&p), &row(&p, true, false)["may"]), ([true; 3], &json!(["change", "password", "recovery_key", "remove"])));
+        let said = |p: &Person| ["display_name", "language", "keyboard"].map(|k| row(p, true, false, None, false).get(k).is_some());
+        assert_eq!((said(&p), &row(&p, true, false, None, false)["may"]), ([true; 3], &json!(["change", "password", "recovery_key", "remove"])));
         p.record.provisional = true;
-        assert_eq!((said(&p), &row(&p, true, false)["may"]), ([false; 3], &json!([])));
+        assert_eq!((said(&p), &row(&p, true, false, None, false)["may"]), ([false; 3], &json!([])));
         // To an administrator it is an account like the others.
-        let theirs = row(&p, false, true);
+        let theirs = row(&p, false, true, None, true);
         assert_eq!((&theirs["may"], &theirs["name"], theirs.get("display_name")), (&json!(["remove", "administrator", "app_data_changes"]), &json!("ann"), None));
     }
 
@@ -270,7 +347,7 @@ mod tests {
             p.record.app_data_changes = on;
             for provisional in [false, true] {
                 p.record.provisional = provisional;
-                let r = row(&p, own, true);
+                let r = row(&p, own, true, None, false);
                 assert_eq!(r["app_data_changes"], json!(on));
                 assert_eq!(r["may"].as_array().unwrap().contains(&json!("app_data_changes")), want, "{own} {admin} {on} {provisional}");
             }
@@ -283,7 +360,7 @@ mod tests {
     #[test]
     fn who_is_left_as_the_only_administrator_may_not_be_removed() {
         let two = [person(1000, "ann", true, "active"), person(1001, "ben", true, "active"), person(1002, "cat", false, "active")];
-        let mut all = All { people: two.into(), complete: true };
+        let mut all = All { people: two.into(), complete: true, pair: None };
         let may = |all: &All| {
             let rows = list(all, &all.people[0].record)["accounts"].as_array().unwrap().clone();
             rows.into_iter().map(|r| r["may"].clone()).collect::<Vec<_>>()
@@ -301,26 +378,86 @@ mod tests {
     #[test]
     fn what_an_administrator_knows_is_said_on_ones_own_row_alone() {
         let mut p = person(1000, "ann", false, "active");
-        assert_eq!(row(&p, true, false).get("known_to_administrator"), None);
+        assert_eq!(row(&p, true, false, None, false).get("known_to_administrator"), None);
         p.record.known = vec!["password".into(), KIND_RECOVERY.into()];
-        assert_eq!(row(&p, true, false)["known_to_administrator"], json!(["password", "recovery_key"]));
-        assert_eq!(row(&p, false, true).get("known_to_administrator"), None);
+        assert_eq!(row(&p, true, false, None, false)["known_to_administrator"], json!(["password", "recovery_key"]));
+        assert_eq!(row(&p, false, true, None, true).get("known_to_administrator"), None);
         for provisional in [false, true] {
             p.record.provisional = provisional;
             for (known, want) in [(["password?", "recovery?"], json!(["unknown"])), (["password", "recovery?"], json!(["password", "unknown"])),
                                   (["password?", "recovery"], json!(["recovery_key", "unknown"]))] {
                 p.record.known = known.map(String::from).into();
-                assert_eq!(row(&p, true, false)["known_to_administrator"], want);
-                assert_eq!(row(&p, false, true).get("known_to_administrator"), None);
+                assert_eq!(row(&p, true, false, None, false)["known_to_administrator"], want);
+                assert_eq!(row(&p, false, true, None, true).get("known_to_administrator"), None);
             }
         }
+    }
+
+    /// Who may give a new password to whom, and switch protection, by what each has.
+    #[test]
+    fn a_way_in_is_said_to_its_person_and_to_who_can_use_it() {
+        let ben = |known: &[&str], is_open: bool| {
+            let p = person(1001, "ben", false, "active");
+            let r = Record { known: known.iter().map(|k| k.to_string()).collect(), ..p.record };
+            Person { record: if is_open { open(r) } else { r }, ..p }
+        };
+        let says = |r: &Value, word: &str| r["may"].as_array().unwrap().iter().any(|w| w == word);
+        for (known, is_open, pair, is_protected, may) in [(&[][..], true, Some(PAIR), false, true), (&["recovery"], true, Some(PAIR), false, true),
+            (&["password", "recovery"], true, Some(PAIR), false, false), (&["password?"], true, Some(PAIR), false, false),
+            (&["password?"], false, Some(PAIR), true, true), (&[], false, Some(PAIR), true, true),
+            // A lock of a pair that is no more opens nothing, and without one there is nothing to switch.
+            (&[], true, Some("another"), true, true), (&[], true, None, true, false)] {
+            let p = ben(known, is_open);
+            let own = row(&p, true, true, pair, false);
+            assert_eq!((&own["advanced_protection"], says(&own, "advanced_protection")), (&json!(is_protected), may), "{known:?} {is_open} {pair:?}");
+            assert!(!says(&own, "reset_password"));
+            for resets in [true, false] {
+                let theirs = row(&p, false, true, pair, resets);
+                assert_eq!((says(&theirs, "reset_password"), theirs.get("advanced_protection")), (resets && !is_protected, None));
+            }
+        }
+        // What the reader waits for is theirs to know, and nobody else is offered it.
+        let mut ann = person(1000, "ann", true, "active");
+        let mut waits = |known: &[&str], has_copy: bool| {
+            ann.record.known = known.iter().map(|k| k.to_string()).collect();
+            ann.record.copy = None;
+            let ann = Person { record: if has_copy { open(ann.record.clone()) } else { ann.record.clone() }, state: "active", events: Ok(Events::default()) };
+            let all = All { people: vec![ann, ben(&[], true)], complete: true, pair: Some(PAIR.into()) };
+            let rows = list(&all, &all.people[0].record)["accounts"].clone();
+            assert_eq!(rows[0].get("advanced_protection"), None);
+            (rows[0]["reset_waits_for"].clone(), says(&rows[1], "reset_password"))
+        };
+        assert_eq!(waits(&[], true), (Value::Null, true));
+        for known in ["password", "recovery", "password?"] {
+            assert_eq!(waits(&[known], true), (json!("own_keys"), false));
+        }
+        assert_eq!(waits(&[], false), (json!("another_administrator"), false));
+    }
+
+    /// Nor is anybody told of their keys as if nothing had happened to them.
+    #[test]
+    fn who_cannot_be_told_what_happened_to_their_keys_is_told_nothing() {
+        let d = temp_dir("people-events");
+        let mut files = Files::new(&d.join("list"));
+        let mut all = everybody();
+        let mut used = Events::default();
+        used.add(&Event::now(What::RecoveryKeyUsed, None).unwrap());
+        all.people[1].events = Ok(used);
+        all.people[2].events = Err("cat: the entries: Input/output error".into());
+        files.write(&Ok(all));
+        assert_eq!(files.fault.as_deref(), Some("cat: the entries: Input/output error"));
+        let now = says(&d.join("list"));
+        assert_eq!(now.keys().collect::<Vec<_>>(), ["1000.json", "1001.json", "1003.json"]);
+        assert_eq!(now["1001.json"].1["accounts"][0]["events"][0]["what"], "recovery_key_used");
+        assert_eq!(now["1000.json"].1["accounts"][1].get("events"), None);
+        std::fs::remove_dir_all(d).unwrap();
     }
 
     #[test]
     fn from_the_first_step_of_a_sign_in_to_the_last_of_a_sign_out() {
         for (state, want) in [("inactive", json!(false)), ("opening", json!(true)), ("active", json!(true)), ("closing", json!(true)),
                               ("unknown", Value::Null)] {
-            assert_eq!(row(&person(1000, "ann", false, state), false, false)["signed_in"], want, "{state}");
+            assert_eq!(row(&person(1000, "ann", false, state), false, false, None, false)["signed_in"], want, "{state}");
         }
     }
 
@@ -331,7 +468,8 @@ mod tests {
         let mut files = Files::new(&dir);
         let mut all = everybody();
         let mut now = |all: &All| {
-            files.write(&Ok(All { people: all.people.iter().map(|p| Person { record: p.record.clone(), state: p.state }).collect(), complete: all.complete }));
+            files.write(&Ok(All { people: all.people.iter().map(|p| Person { record: p.record.clone(), state: p.state, events: p.events.clone() }).collect(),
+                                 complete: all.complete, pair: None }));
             assert_eq!(files.fault, None);
             says(&dir)
         };
@@ -361,7 +499,7 @@ mod tests {
         all.people[3].record.generation += 1;
         let third = now(&all);
         assert_eq!(written(&second, &third), ["1000.json", "1003.json"]);
-        assert_eq!(third["1003.json"].1["accounts"], json!([row(&all.people[3], true, true)]));
+        assert_eq!(third["1003.json"].1["accounts"], json!([row(&all.people[3], true, true, None, false)]));
 
         // Somebody's record cannot be read: the administrators are told that
         // the list is not whole, with every revision as it was.
@@ -443,7 +581,7 @@ mod tests {
             area.write_record(&Record { admin, generation, ..sample(name) }).unwrap();
         }
         let look = || {
-            let all = look(&area, |_| "active").unwrap();
+            let all = look(&area, &[7; 32], |_| "active").unwrap();
             (all.people.iter().map(|p| (p.record.user_name.clone(), p.record.generation)).collect::<Vec<_>>(), all.complete)
         };
         let row = |name: &str, generation| (name.to_string(), generation);
@@ -454,7 +592,7 @@ mod tests {
         std::fs::write(d.join("area/users/ben.json"), "{").unwrap();
         assert_eq!(look(), (vec![row("cat", 1)], false));
         std::fs::remove_dir_all(d.join("area/users")).unwrap();
-        assert!(super::look(&area, |_| "active").is_err());
+        assert!(super::look(&area, &[7; 32], |_| "active").is_err());
         std::fs::remove_dir_all(d).unwrap();
     }
 }

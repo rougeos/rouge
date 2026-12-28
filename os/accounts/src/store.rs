@@ -4,11 +4,15 @@
 //!   <area>/accounts/key               32 random bytes
 //!   <area>/accounts/users/<name>.json the record (authoritative)
 //!   <area>/accounts/intents/<name>.json a change in progress
+//!   <area>/accounts/administrators    the public half of their pair (pair.rs)
+//!   <area>/accounts/events/<name>.json what happened to the account's keys (events.rs)
 //!
 //! Every write is atomic: a temporary file in the same directory, fsync,
 //! rename over the target, fsync of the directory. A removal is an unlink and
 //! an fsync of the directory.
 
+use crate::events::{Event, Events};
+use crate::pair;
 use crate::record::{Record, KIND_PASSWORD, KIND_RECOVERY};
 use crate::slow::timed;
 use serde_json::Value;
@@ -202,12 +206,15 @@ pub enum Intent {
     /// it began, named by no record: the slot of a change that was cut); an
     /// ordinary password change sweeps nothing (spec 26 section 4; final
     /// review, L4). Missing in an intent written before it existed: empty.
+    /// `entry` is what the person will read of it, written once it is certain.
     /// Without a kind, as an earlier image writes it, it is a password's. Such an
     /// image takes a recovery key's for one: it undoes one that is not committed
     /// as we do, and drops the intent of one that is, touching no slot.
-    Passwd { kind: String, old: u32, new: u32, verified: bool, before: Vec<u32>, uuid: String, fp: String, sweep: Vec<u32> },
-    /// A record change: the new record.
-    Update { record: Record },
+    Passwd { kind: String, old: u32, new: u32, verified: bool, before: Vec<u32>, uuid: String, fp: String, sweep: Vec<u32>, entry: Option<Event> },
+    /// A record change: the new record. `sweep` lists the slots of the keys that it
+    /// has no more, and `entry` is as above. An earlier image leaves such a slot,
+    /// which no record names, and which nobody can open: its key was random.
+    Update { record: Record, sweep: Vec<u32>, entry: Option<Event> },
     /// An account being created, with its ID. `published` is set, durably,
     /// once its record is written and before the intent goes: an intent
     /// that comes back after that (its removal undone by a power cut) never
@@ -223,10 +230,10 @@ pub enum Intent {
 impl Intent {
     pub fn to_json(&self) -> Value {
         match self {
-            Intent::Passwd { kind, old, new, verified, before, uuid, fp, sweep } => serde_json::json!({
+            Intent::Passwd { kind, old, new, verified, before, uuid, fp, sweep, entry } => serde_json::json!({
                 "op": "passwd", "kind": kind, "old": old, "new": new, "phase": if *verified { "verified" } else { "adding" },
-                "before": before, "luksUuid": uuid, "fp": fp, "sweep": sweep}),
-            Intent::Update { record } => serde_json::json!({"op": "update", "record": record.to_json()}),
+                "before": before, "luksUuid": uuid, "fp": fp, "sweep": sweep, "entry": entry}),
+            Intent::Update { record, sweep, entry } => serde_json::json!({"op": "update", "record": record.to_json(), "sweep": sweep, "entry": entry}),
             Intent::Create { uid, published } => serde_json::json!({"op": "create", "uid": uid, "published": published}),
             Intent::Wipe { uuid, vk_check } => serde_json::json!({"op": "wipe", "luksUuid": uuid, "vkCheck": vk_check}),
         }
@@ -243,6 +250,11 @@ impl Intent {
                 .collect()
         };
         let num = |k: &str| v.get(k).and_then(Value::as_u64).map(|n| n as u32).ok_or_else(|| format!("intent: no {k}"));
+        // Never a reason to leave a change half done.
+        let entry = || -> Option<Event> {
+            let e = v.get("entry").filter(|e| !e.is_null())?;
+            serde_json::from_value(e.clone()).map_err(|e| rouge_peer::log!("intent: its entry: {e}")).ok()
+        };
         match v.get("op").and_then(Value::as_str) {
             Some("passwd") => Ok(Intent::Passwd {
                 kind: match v.get("kind").map_or(Some(KIND_PASSWORD), Value::as_str) {
@@ -268,8 +280,13 @@ impl Intent {
                 },
                 uuid: v.get("luksUuid").and_then(Value::as_str).ok_or("intent: no luksUuid")?.to_string(),
                 fp: v.get("fp").and_then(Value::as_str).unwrap_or("").to_string(),
+                entry: entry(),
             }),
-            Some("update") => Ok(Intent::Update { record: Record::from_json(v.get("record").ok_or("intent: no record")?)? }),
+            Some("update") => Ok(Intent::Update {
+                record: Record::from_json(v.get("record").ok_or("intent: no record")?)?,
+                sweep: v.get("sweep").map_or(Ok(Vec::new()), slots)?,
+                entry: entry(),
+            }),
             Some("create") => Ok(Intent::Create {
                 uid: num("uid")?,
                 published: v.get("published").and_then(Value::as_bool).unwrap_or(false),
@@ -312,7 +329,7 @@ impl Area {
     /// between the `mkdir` and that `fsync` leaves the name for the next to
     /// make durable (crash re-check, finding 3).
     pub fn open(root: &Path) -> Res<Area> {
-        for d in [root.to_path_buf(), root.join("users"), root.join("intents")] {
+        for d in [root.to_path_buf(), root.join("users"), root.join("intents"), root.join("events")] {
             if !d.exists() {
                 #[cfg(test)]
                 {
@@ -373,6 +390,25 @@ impl Area {
         Ok(k)
     }
 
+    /// The administrators' pair, by its public half. A file that is not as we write
+    /// it names none, and so does one that the area's `key` did not sign.
+    pub fn read_pair(&self, key: &[u8]) -> Res<Option<String>> {
+        let bytes = match fs::read(self.root.join("administrators")) {
+            Ok(b) => b,
+            Err(e) if e.kind() == ErrorKind::NotFound => return Ok(None),
+            Err(e) => return Err(format!("the administrators' pair: {e}")),
+        };
+        let public = serde_json::from_slice(&bytes).ok().and_then(|v| pair::from_file(&v, key));
+        if public.is_none() {
+            rouge_peer::log!("the administrators' pair: its file is not as this computer wrote it");
+        }
+        Ok(public)
+    }
+
+    pub fn write_pair(&self, public: &str, key: &[u8]) -> Res<()> {
+        write_atomic(&self.root.join("administrators"), pair::to_file(public, key)?.to_string().as_bytes(), 0o600)
+    }
+
     fn note_path(&self, name: &str) -> PathBuf {
         self.root.join("notes").join(format!("{name}.json"))
     }
@@ -413,6 +449,48 @@ impl Area {
             return Ok(false);
         }
         remove_durable(&self.note_path(name))
+    }
+
+    fn events_path(&self, name: &str) -> PathBuf {
+        self.root.join("events").join(format!("{name}.json"))
+    }
+
+    /// What happened to the account's keys. A file that is not as we write it is
+    /// none, so that nobody is kept from their account by it.
+    pub fn events(&self, name: &str) -> Res<Events> {
+        let text = match fs::read(self.events_path(name)) {
+            Ok(b) => b,
+            Err(e) if e.kind() == ErrorKind::NotFound => return Ok(Events::default()),
+            Err(e) => return Err(format!("{name}: the entries: {e}")),
+        };
+        Ok(Events::read(&text).unwrap_or_else(|| {
+            rouge_peer::log!("{name}: the entries: their file is not as this computer wrote it");
+            Events::default()
+        }))
+    }
+
+    /// `change` says whether it changed them, and so does this.
+    pub fn change_events(&self, name: &str, change: impl FnOnce(&mut Events) -> bool) -> Res<bool> {
+        static LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
+        let _l = LOCK.lock().unwrap_or_else(|e| e.into_inner());
+        let mut all = self.events(name)?;
+        let is_changed = change(&mut all);
+        if is_changed {
+            write_atomic(&self.events_path(name), &serde_json::to_vec(&all).map_err(|e| e.to_string())?, 0o600)?;
+        }
+        Ok(is_changed)
+    }
+
+    /// Durable when this returns, also where a service that was killed wrote it.
+    pub fn add_event(&self, name: &str, event: &Event) -> Res<()> {
+        match self.change_events(name, |all| all.add(event))? {
+            true => Ok(()),
+            false => fsync_dir(&self.root.join("events")),
+        }
+    }
+
+    pub fn remove_events(&self, name: &str) -> Res<bool> {
+        remove_durable(&self.events_path(name))
     }
 
     pub fn read_record(&self, name: &str) -> Res<Option<Record>> {
@@ -474,7 +552,7 @@ impl Area {
     pub fn record_to_be(&self, name: &str) -> Res<Option<Record>> {
         match self.read_intent(name)? {
             Some(Intent::Wipe { .. }) => Ok(None),
-            Some(Intent::Update { record }) => Ok(Some(record)),
+            Some(Intent::Update { record, .. }) => Ok(Some(record)),
             _ => self.read_record(name),
         }
     }
@@ -557,10 +635,43 @@ impl Area {
 
 /// `n` bytes from the kernel's random number generator.
 pub fn random(n: usize) -> Res<Vec<u8>> {
+    #[cfg(test)]
+    if let Some(bytes) = fixed::bytes(n) {
+        return Ok(bytes);
+    }
     let mut buf = vec![0u8; n];
     let mut f = File::open("/dev/urandom").map_err(|e| format!("/dev/urandom: {e}"))?;
     f.read_exact(&mut buf).map_err(|e| format!("/dev/urandom: {e}"))?;
     Ok(buf)
+}
+
+/// The random bytes of a search over cuts: made of the state that a run starts
+/// from, so that two runs which do the same leave the same.
+#[cfg(test)]
+pub mod fixed {
+    use sha2::{Digest, Sha256};
+    use std::cell::RefCell;
+
+    thread_local! {
+        static FROM: RefCell<Option<(String, u64)>> = const { RefCell::new(None) };
+    }
+
+    pub fn from(state: Option<String>) {
+        FROM.with(|f| *f.borrow_mut() = state.map(|s| (s, 0)));
+    }
+
+    pub fn is_on() -> bool {
+        FROM.with(|f| f.borrow().is_some())
+    }
+
+    pub fn bytes(n: usize) -> Option<Vec<u8>> {
+        FROM.with(|f| {
+            let mut f = f.borrow_mut();
+            let (state, given) = f.as_mut()?;
+            *given += 1;
+            Some((0u8..).flat_map(|i| Sha256::digest(format!("{given} {i} {state}"))).take(n).collect())
+        })
+    }
 }
 
 #[cfg(test)]
@@ -573,6 +684,7 @@ pub fn temp_dir(tag: &str) -> PathBuf {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::events::What;
 
     #[test]
     fn atomic_write_replaces_and_leaves_no_temporary() {
@@ -597,19 +709,55 @@ mod tests {
                                                            "before": [0, 1, 3], "luksUuid": "u", "fp": "f"})).unwrap();
         assert!(matches!(legacy, Intent::Passwd { ref sweep, .. } if sweep == &vec![0, 1, 3]), "{legacy:?}");
         assert!(matches!(legacy, Intent::Passwd { ref kind, .. } if kind == KIND_PASSWORD));
-        let key = Intent::Passwd { kind: KIND_RECOVERY.into(), old: 1, new: 2, verified: false, before: vec![0, 1], uuid: "u".into(), fp: String::new(), sweep: vec![] };
+        let key = Intent::Passwd { kind: KIND_RECOVERY.into(), old: 1, new: 2, verified: false, before: vec![0, 1], uuid: "u".into(), fp: String::new(), sweep: vec![], entry: None };
         let mut other = key.to_json();
         other["kind"] = serde_json::json!("another");
         assert!(Intent::from_json(&other).is_err());
-        for i in [key, Intent::Passwd { kind: KIND_PASSWORD.into(), old: 0, new: 2, verified: true, before: vec![0, 1], uuid: "u".into(), fp: "f".into(), sweep: vec![3] }, Intent::Create { uid: 1000, published: true },
+        let entry = Some(Event::now(What::PasswordByAdministrator, Some(&crate::record::sample("ann"))).unwrap());
+        for i in [key, Intent::Passwd { kind: KIND_PASSWORD.into(), old: 0, new: 2, verified: true, before: vec![0, 1], uuid: "u".into(), fp: "f".into(), sweep: vec![3], entry: entry.clone() },
+                  Intent::Update { record: crate::record::sample("u1"), sweep: vec![2], entry }, Intent::Create { uid: 1000, published: true },
                   Intent::Wipe { uuid: "u".into(), vk_check: "a".repeat(64) }] {
             a.write_intent("u1", &i).unwrap();
             assert_eq!(a.read_intent("u1").unwrap(), Some(i));
         }
         assert_eq!(a.intents().unwrap(), vec!["u1".to_string()]);
+        // As an earlier version wrote it, and with an entry of a later one.
+        let mut update = Intent::Update { record: crate::record::sample("u1"), sweep: vec![], entry: None };
+        let mut v = update.to_json();
+        for k in ["sweep", "entry"] {
+            v.as_object_mut().unwrap().remove(k);
+        }
+        assert_eq!(Intent::from_json(&v), Ok(update.clone()));
+        v["entry"] = serde_json::json!({"id": "x", "what": "another", "by": null, "time": 1});
+        assert_eq!(Intent::from_json(&v), Ok(update.clone()));
+        if let Intent::Update { sweep, .. } = &mut update {
+            sweep.push(32);
+        }
+        assert!(Intent::from_json(&update.to_json()).is_err());
         a.remove_intent("u1").unwrap();
         assert_eq!(a.read_intent("u1").unwrap(), None);
         assert_eq!(a.key().unwrap(), a.key().unwrap());
+        fs::remove_dir_all(&d).unwrap();
+    }
+
+    #[test]
+    fn an_entry_is_written_once_and_a_damaged_file_keeps_nobody_out() {
+        let d = temp_dir("events");
+        let a = Area::open(&d).unwrap();
+        assert!(a.events("u1").unwrap().is_empty());
+        let used = Event::now(What::RecoveryKeyUsed, None).unwrap();
+        for _ in 0..2 {
+            a.add_event("u1", &used).unwrap();
+            assert_eq!(a.events("u1").unwrap().told().1[0]["count"], 1);
+        }
+        std::fs::write(d.join("events/u1.json"), b"{\"events\": ").unwrap();
+        assert!(a.events("u1").unwrap().is_empty());
+        a.add_event("u1", &used).unwrap();
+        assert!(!a.events("u1").unwrap().is_empty() && a.events("u2").unwrap().is_empty());
+        assert!(a.remove_events("u1").unwrap() && !a.remove_events("u1").unwrap());
+        // What cannot be read is not none.
+        std::fs::create_dir(d.join("events/u1.json")).unwrap();
+        assert!(a.events("u1").is_err() && a.add_event("u1", &used).is_err());
         fs::remove_dir_all(&d).unwrap();
     }
 

@@ -1847,11 +1847,22 @@ AC = {
              "taken or the service killed before Confirm: nothing left; confirmed: the file says so at the reply; the service killed on each side of "
              "the record: no account, or a whole one; the new person is told what an administrator knows until each is replaced, which the same password again does not do, and then nothing of "
              "it opens; no key and no first password is in a log"),
+    "AC16": ("An administrator gives somebody a new password", "refused with no try: anybody else, their own account, somebody without a third key, an "
+             "old press, a value that cannot be, their own recovery key for the password; a wrong password is one; done: the file says so at the reply, "
+             "the new one opens the folder and the old one does not, every file is whole, the counts of wrong tries are set back, and the person is told "
+             "who did it; the service killed on each side of the step that decides: one of the two alone opens, and it is told only where it was done; a "
+             "password by the recovery key and a sign-in with it are told; no password is in a log"),
+    "AC17": ("A person switches advanced protection on and off", "not while an administrator knows their password, nor for an administrator; the page "
+             "closed: nothing has changed; confirmed: their password and the new key alone open the folder, and an administrator is refused; off by the "
+             "password alone, and then an administrator can again; the service killed on each side of the step that decides, for both"),
+    "AC18": ("Who can give a new password as administrators and folders come and go", "one is made an administrator and the other steps down: the new one "
+             "can; one made by root waits for another's password, and one who was added needs keys of their own; a folder taken back in and a lost pair: "
+             "nobody can, no slot is left over, and the person can allow it again"),
 }
 
 
 def part_ac():
-    """AC1 to AC15 (tasks T1813, T1607): what a person's own programs read and ask of the
+    """AC1 to AC18 (tasks T1813, T1607, T2341): what a person's own programs read and ask of the
     accounts, on a machine without accounts."""
     b = Box("AC")
     b.boot()
@@ -2003,7 +2014,7 @@ TABLE = [
     # 350 to 500 s.
     stressed("CDE", part_cde, "short-5", lines=("C", "D", "E")),
     # What a person's own programs ask of the accounts (110 s).
-    Part("AC", part_ac, "short-5", "O2", ids=numbered("AC", 15)),
+    Part("AC", part_ac, "short-5", "O2", ids=numbered("AC", 18)),
     # The requests at the moments when they are most likely to be slow, with
     # the lock screen's checks (370 s), and containers (150 s).
     Part("HC", part_hc, "short-6", "O", ids=numbered("HC", 7) + numbered("LK", 6) + numbered("WT", 3)),
