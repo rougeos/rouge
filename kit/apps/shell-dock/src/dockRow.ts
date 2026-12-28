@@ -2,6 +2,7 @@
 // the others that run. Worked out from what the desktop is told and from nothing else, so that with
 // the compositor's feed gone the kept apps stay and no app is said to run.
 import type { AppCondition, AppState } from "@rouge-kit/shell-app-states";
+import type { ToldWindow } from "@rouge-kit/shell-feed";
 import type { AppIconFile, AppNames } from "@rouge-kit/system";
 
 //
@@ -22,6 +23,8 @@ export interface DockApp {
   readonly isInFront: boolean;
   /** What is told of it now: none while it does not run. */
   readonly state: AppState | undefined;
+  /** On every desktop, the one used last first. */
+  readonly windows: readonly ToldWindow[];
 }
 
 //
@@ -42,7 +45,7 @@ const CONDITIONS: Readonly<Record<AppCondition, DockCondition>> = {
 // The row.
 //
 
-export function dockRow(kept: readonly string[], installed: AppNames, states: readonly AppState[], focused: AppState | undefined): DockApp[] {
+export function dockRow(kept: readonly string[], installed: AppNames, states: readonly AppState[], focused: AppState | undefined, windows: readonly ToldWindow[]): DockApp[] {
   const byId = new Map(states.flatMap(state => (state.appId === undefined ? [] : [[state.appId, state] as const])));
   const show = (id: string): DockApp => {
     const state = byId.get(id);
@@ -54,6 +57,7 @@ export function dockRow(kept: readonly string[], installed: AppNames, states: re
       isKept: kept.includes(id),
       isInFront: state !== undefined && state.key === focused?.key,
       state,
+      windows: windows.filter(({ app }) => "id" in app && app.id === id),
     };
   };
   // One that was removed is not drawn, and keeps its place for when it is back.

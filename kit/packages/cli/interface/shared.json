@@ -4,6 +4,7 @@
     "actions",
     "areaSurface",
     "description",
+    "dockSurface",
     "drawsLock",
     "endsWhenHung",
     "hasSurfaces",

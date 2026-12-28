@@ -10,7 +10,7 @@ const installed = (...ids) => ({
   isWhole: true,
 });
 const state = (appId, condition = "open", windows = 1) => ({ key: `key-${appId}`, appId, program: undefined, claimed: undefined, windows, condition });
-const row = (...args) => dockRow(...args).map(({ id, condition }) => [id, condition]);
+const row = (...args) => dockRow(...args, []).map(({ id, condition }) => [id, condition]);
 
 test("the kept apps in their order, then the others that run in the order they came", () => {
   assert.deepEqual(
@@ -41,6 +41,13 @@ test("with no window, an app is there only if the launcher lists it; a program t
 });
 
 test("the app in front is the one whose window has the keyboard; a name falls back to the id", () => {
-  const [a, b] = dockRow(["a", "x"], installed("a"), [state("a"), state("x")], state("x"));
+  const [a, b] = dockRow(["a", "x"], installed("a"), [state("a"), state("x")], state("x"), []);
   assert.deepEqual([a.isInFront, b.isInFront, a.name, b.name], [false, true, "A", "x"]);
+});
+
+test("each app has its own windows, in the order told; those of a program that is no app are nobody's (T2390)", () => {
+  const window = (number, app) => ({ window: number, app, title: "", isInFront: false });
+  const told = [window(3, { id: "b" }), window(1, { id: "a" }), window(7, { program: 4 }), window(2, { id: "b" })];
+  const apps = dockRow(["a", "c"], installed("a", "b", "c"), [state("a"), state("b", "open", 2)], undefined, told);
+  assert.deepEqual(apps.map(({ id, windows }) => [id, windows.map(w => w.window)]), [["a", [1]], ["c", []], ["b", [3, 2]]]);
 });
