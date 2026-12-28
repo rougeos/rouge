@@ -27,13 +27,6 @@ Each entry says what changed, and one of:
 - **New**: something an app can start using.
 - **Note**: nothing to change; worth knowing.
 
-## 2026-12-28: an app with a web view is packaged with the web engine (T1662)
-
-**Note.** `kit-react package` names the web engine's extension, beside the framework's, for an app
-whose package.json depends on `@rouge-kit/web`. Nothing else is written: no field, no file. An app
-without that dependency is packaged as before and never downloads the engine. With a framework that
-has no web engine yet, packaging such an app stops with a sentence that says so.
-
 ## 2026-12-28: when the screen locks by itself is the person's choice (T2205)
 
 **New.** `screenLock.settings` in `@rouge-kit/system`: `lockAfter`, seconds (30 to 86400) or `"never"`, not
