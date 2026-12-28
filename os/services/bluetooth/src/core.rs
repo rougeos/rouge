@@ -42,7 +42,7 @@ const OFF: &str = "off";
 enum Done {
     /// A call that changes something is over.
     Call { tell: SyncSender<Result<(), Fault>>, connected: Option<String>, end: Result<(), Fault> },
-    Paired { turn: u64, end: Result<(), Lost> },
+    Paired { turn: u64, path: String, end: Result<(), Lost> },
 }
 
 struct Asked {
@@ -134,17 +134,24 @@ pub async fn run(bus: Bus, hub: Arc<Hub>, folder: &Path, state_dir: PathBuf, sys
     };
     core.register().await;
     core.look().await;
-    core.publish()?;
+    // A tick that was missed while a call was waited for is not made up.
     let mut tick = tokio::time::interval(LOOK);
+    tick.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
+    core.publish()?;
     loop {
         let next = core.deadline();
         tokio::select! {
             h = heard.recv() => {
                 let Some(h) = h else { return Err("nothing is heard any more".into()) };
-                core.hear(h).await;
-                // What came with it, so that the list is read once.
-                while let Ok(h) = heard.try_recv() {
-                    core.hear(h).await;
+                // What came with it is taken too, so that BlueZ is read once
+                // for all of it, however much it says.
+                let mut is_stale = core.hear(h).await;
+                for _ in 0..heard.len() {
+                    let Ok(h) = heard.try_recv() else { break };
+                    is_stale |= core.hear(h).await;
+                }
+                if is_stale {
+                    core.look().await;
                 }
             }
             o = orders.recv() => {
@@ -230,6 +237,14 @@ impl Core {
         }
         self.set_power_as_left().await;
         self.check_add().await;
+        // Pairable during an Add alone. BlueZ starts so, and a service that
+        // was killed or a computer that slept may have left it so.
+        if self.add.is_none()
+            && let Some(a) = self.picture.as_ref().and_then(|p| p.adapter.as_ref()).filter(|a| a.is_powered && a.is_pairable)
+            && let Err(e) = self.bus.set_pairable(&a.path, false).await
+        {
+            log!("rouge-bluetooth: the adapter stays pairable: {}", e.name());
+        }
         if let Some(p) = &self.picture {
             let there = |path: &str| p.devices.iter().any(|d| d.path == path);
             let kept = self.add.as_ref().map(|a| a.rows.paths().map(str::to_owned).collect::<Vec<_>>()).unwrap_or_default();
@@ -253,6 +268,9 @@ impl Core {
         let (path, is_powered) = (adapter.path.clone(), adapter.is_powered);
         self.was_on_for_keyboard = self.is_off_kept && needs_keyboard;
         let wanted = !self.is_off_kept || needs_keyboard;
+        if wanted && !is_powered && self.besides.is_held_off {
+            return;
+        }
         if is_powered == wanted {
             // Off and to be off may still be bluetoothd's own switching on to
             // come: it is waited for.
@@ -267,18 +285,20 @@ impl Core {
         self.picture = self.bus.read().await.ok();
     }
 
-    async fn hear(&mut self, heard: Heard) {
+    /// True: something may be different, and is to be read.
+    async fn hear(&mut self, heard: Heard) -> bool {
         match heard {
-            Heard::Bluez | Heard::Login => self.look().await,
+            Heard::Bluez | Heard::Login => return true,
             Heard::BluezOwner => {
                 self.stop_add(Stopped::NotRunning).await;
                 self.is_to_be_set = true;
+                self.is_registered = false;
                 self.picture = None;
                 self.register().await;
-                self.look().await;
+                return true;
             }
             Heard::Sleep(true) => self.stop_add(Stopped::Sleep).await,
-            Heard::Sleep(false) => self.look().await,
+            Heard::Sleep(false) => return true,
             Heard::Asked(message, device, ask) => self.asked(message, device, ask).await,
             Heard::AskGone => {
                 if let Some(p) = self.add.as_mut().and_then(|a| a.pairing.as_mut()) {
@@ -286,6 +306,7 @@ impl Core {
                 }
             }
         }
+        false
     }
 
     /// Whether what is under way may go on.
@@ -355,7 +376,12 @@ impl Core {
                     // Before the caller hears its session: its list is there.
                     let _ = self.publish();
                 }
-                let _ = tell.send(end);
+                let is_begun = end.is_ok();
+                // Nobody would say that the connection is closed.
+                if tell.send(end).is_err() && is_begun {
+                    self.close_add().await;
+                    self.hub.tell(|t| t.add = None);
+                }
             }
             Order::Call { who, from, call, tell } => {
                 self.look().await;
@@ -496,7 +522,11 @@ impl Core {
     async fn switch(&mut self, adapter: &str, is_powered: bool, on: bool) -> Result<(), Fault> {
         let was_off_kept = self.is_off_kept;
         // Kept first: a restart in between leaves what was asked for.
-        self.keep_off(!on)?;
+        self.keep_off(!on);
+        // While the adapter still takes what ends a search and a pairing.
+        if !on {
+            self.stop_add(Stopped::Off).await;
+        }
         if is_powered != on
             && let Err(e) = self.bus.set_powered(adapter, on).await
         {
@@ -504,7 +534,7 @@ impl Core {
             if e == Lost::Lost {
                 return Err(Fault::NotKnown);
             }
-            self.keep_off(was_off_kept)?;
+            self.keep_off(was_off_kept);
             return Err(Fault::Unavailable(Unavailable::Failed));
         }
         self.is_to_be_set = false;
@@ -513,14 +543,14 @@ impl Core {
         Ok(())
     }
 
-    fn keep_off(&mut self, is_off: bool) -> Result<(), Fault> {
+    /// With a machine area that cannot be written the bit lasts as long as the
+    /// service.
+    fn keep_off(&mut self, is_off: bool) {
         let word: &[u8] = if is_off { b"yes" } else { b"no" };
-        rouge_peer::state::save(&self.state_dir, OFF, word, 4).map_err(|e| {
+        if let Err(e) = rouge_peer::state::save(&self.state_dir, OFF, word, 4) {
             log!("rouge-bluetooth: what was asked for is not kept: {e}");
-            Fault::Unavailable(Unavailable::Failed)
-        })?;
+        }
         self.is_off_kept = is_off;
-        Ok(())
     }
 
     /// The Add that this caller holds.
@@ -537,6 +567,9 @@ impl Core {
             return Err(Fault::Unavailable(Unavailable::Busy));
         }
         let row = path.and_then(|p| add.rows.get(&p).cloned()).ok_or(Fault::Refused(Refused::Changed))?;
+        if !add.who.sees().sees(row.kind) {
+            return Err(Fault::Refused(Refused::NotAllowed));
+        }
         let path = row.path;
         self.counted += 1;
         let turn = self.counted;
@@ -552,7 +585,7 @@ impl Core {
         let (bus, done) = (self.bus.clone(), self.done.clone());
         tokio::task::spawn_local(async move {
             let end = bus.pair(&path).await;
-            let _ = done.send(Done::Paired { turn, end });
+            let _ = done.send(Done::Paired { turn, path, end });
         });
         Ok(())
     }
@@ -569,7 +602,7 @@ impl Core {
                 let is_number = code.len() == 6 && code.bytes().all(|c| c.is_ascii_digit());
                 Some(code.parse::<u32>().ok().filter(|_| is_number).ok_or(Fault::Refused(Refused::Value("code")))?)
             }
-            (Some(code), true) if (1..=16).contains(&code.chars().count()) && !code.chars().any(char::is_control) => None,
+            (Some(code), true) if (1..=16).contains(&code.len()) && !code.chars().any(char::is_control) => None,
             _ => return Err(Fault::Refused(Refused::Value("code"))),
         };
         if !is_yes {
@@ -628,6 +661,19 @@ impl Core {
             }
             return;
         };
+        // After a no or a time that ran out, nothing more is said yes to. And
+        // who is at the screen is asked again: a yes may follow here by itself.
+        let is_over = under.is_refused_here || under.is_timed_out;
+        self.screen = self.bus.screen().await.ok().flatten();
+        let may = self.add.as_ref().is_some_and(|a| screen::may_change(a.who, self.screen.as_ref()).is_ok());
+        if is_over || !may {
+            self.bus.refuse(&message, ERROR_CANCELED).await;
+            if !may {
+                self.check_add().await;
+            }
+            return;
+        }
+        let Some(under) = self.add.as_mut().and_then(|a| a.pairing.as_mut()) else { return };
         let now = Instant::now();
         let (kind, number, typed, is_waiting) = match ask {
             // The pairing was the yes.
@@ -675,14 +721,26 @@ impl Core {
                 let _ = self.publish();
                 let _ = tell.send(end);
             }
-            Done::Paired { turn, end } => self.paired_end(turn, end).await,
+            Done::Paired { turn, path, end } => {
+                // What had ended stays paired when its Add is gone, and is to
+                // reconnect like any other.
+                let is_its = self.add.as_ref().and_then(|a| a.pairing.as_ref()).is_some_and(|p| p.turn == turn);
+                if !is_its && end.is_ok() && let Err(e) = self.bus.set_trusted(&path).await {
+                    log!("rouge-bluetooth: a paired device is not trusted: {}", e.name());
+                }
+                self.paired_end(turn, end).await
+            }
         }
     }
 
     async fn paired_end(&mut self, turn: u64, end: Result<(), Lost>) {
         self.look().await;
         let Some(add) = &mut self.add else { return };
-        let Some(under) = add.pairing.take_if(|p| p.turn == turn) else { return };
+        let Some(mut under) = add.pairing.take_if(|p| p.turn == turn) else { return };
+        if let Some(message) = under.asked.take().and_then(|a| a.message) {
+            self.bus.refuse(&message, ERROR_CANCELED).await;
+        }
+        let Some(add) = &mut self.add else { return };
         let path = under.path.clone();
         let end = match end {
             Ok(()) => End::Paired,
@@ -798,7 +856,7 @@ impl Core {
             let told = self.hub.told();
             told.person != person || told.setup != setup || told.screen != screen || add.as_ref().is_some_and(|a| told.add.as_ref() != Some(a))
         };
-        if is_new {
+        if is_new || self.hub.told().turn == 0 {
             self.hub.tell(|t| {
                 (t.person, t.setup, t.screen) = (person, setup, screen);
                 if add.is_some() {

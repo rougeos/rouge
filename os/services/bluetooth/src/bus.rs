@@ -125,6 +125,7 @@ impl Bus {
         }
         // On a task of its own: the library stops reading, answers too, when a
         // stream that nobody empties is full.
+        let replies = me.bus.clone();
         tokio::task::spawn_local(async move {
             while let Some(message) = stream.next().await {
                 let Ok(message) = message else { continue };
@@ -139,7 +140,10 @@ impl Bus {
                             continue;
                         }
                         let is_bluez = name == BLUEZ;
-                        owners.insert(name, now);
+                        match now.is_empty() {
+                            true => owners.remove(&name),
+                            false => owners.insert(name, now),
+                        };
                         if is_bluez { Heard::BluezOwner } else { Heard::Login }
                     }
                     // Any program can send a signal that looks the same.
@@ -150,6 +154,10 @@ impl Bus {
                     },
                     // And any program can call: BlueZ alone is answered.
                     Type::MethodCall if header.path().is_some_and(|p| p.as_str() == AGENT_PATH) && header.interface().is_some_and(|i| i.as_str() == AGENT) && is_from(BLUEZ) => {
+                        // These two ask nothing, and are still calls.
+                        if matches!(member.as_str(), "Cancel" | "Release") {
+                            let _ = replies.reply(&header, &()).await;
+                        }
                         match question(&member, &message) {
                             Some(Heard::Asked(_, device, ask)) => Heard::Asked(message.clone(), device, ask),
                             Some(other) => other,
@@ -316,7 +324,7 @@ fn picture(objects: &Objects) -> Picture {
         .iter()
         .filter_map(|(path, o)| Some((path.as_str(), o.get(ADAPTER)?)))
         .min_by_key(|(path, _)| (path.len(), *path))
-        .map(|(path, all)| (Adapter { path: path.to_owned(), is_powered: is(all, "Powered") }, is(all, "Discovering")));
+        .map(|(path, all)| (Adapter { path: path.to_owned(), is_powered: is(all, "Powered"), is_pairable: is(all, "Pairable") }, is(all, "Discovering")));
     let Some((adapter, is_searching)) = adapter else { return Picture::default() };
     let mut devices: Vec<Dev> = objects
         .iter()

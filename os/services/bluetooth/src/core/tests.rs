@@ -44,6 +44,9 @@ struct World {
     stranger: Option<std::num::NonZeroU32>,
     /// A question to ask about this device.
     to_ask: Option<String>,
+    to_authorize: Option<String>,
+    /// CancelPairing answers, and the Pair goes on waiting.
+    is_slow_to_cancel: bool,
     /// Calls that are refused, by member.
     refuses: Vec<&'static str>,
 }
@@ -60,7 +63,7 @@ impl World {
     fn objects(&self) -> HashMap<OwnedObjectPath, HashMap<String, HashMap<String, OwnedValue>>> {
         let path = |p: &str| OwnedObjectPath::try_from(p.to_owned()).unwrap();
         let mut all = HashMap::new();
-        let adapter = [("Powered", value(self.is_powered)), ("Discovering", value(self.is_searching))];
+        let adapter = [("Powered", value(self.is_powered)), ("Pairable", value(self.is_pairable)), ("Discovering", value(self.is_searching))];
         all.insert(path(ADAPTER), HashMap::from([("org.bluez.Adapter1".to_owned(), adapter.map(|(k, v)| (k.to_owned(), v)).into_iter().collect())]));
         for (p, d) in &self.devices {
             let mut list = vec![
@@ -82,6 +85,15 @@ impl World {
         let path = ObjectPath::try_from(device.to_owned()).unwrap();
         let call = zbus::Message::method_call(AGENT, member).unwrap().sender(BLUEZ_IS).unwrap().interface("org.bluez.Agent1").unwrap();
         let call = call.build(&(path, key)).unwrap();
+        let serial = call.primary_header().serial_num();
+        server.send(&call).await.unwrap();
+        serial
+    }
+
+    async fn ask_to_authorize(&mut self, server: &Connection, device: &str) -> std::num::NonZeroU32 {
+        let path = ObjectPath::try_from(device.to_owned()).unwrap();
+        let call = zbus::Message::method_call(AGENT, "RequestAuthorization").unwrap().sender(BLUEZ_IS).unwrap().interface("org.bluez.Agent1").unwrap();
+        let call = call.build(&(path,)).unwrap();
         let serial = call.primary_header().serial_num();
         server.send(&call).await.unwrap();
         serial
@@ -171,7 +183,8 @@ impl World {
                 self.pairing = Some((message.clone(), path, serial));
             }
             "CancelPairing" => {
-                if let Some((call, ..)) = self.pairing.take() {
+                if !self.is_slow_to_cancel
+                    && let Some((call, ..)) = self.pairing.take() {
                     server.reply_error(&call.header(), "org.bluez.Error.AuthenticationCanceled", &"").await.unwrap();
                 }
                 server.reply(&header, &()).await.unwrap();
@@ -209,6 +222,9 @@ async fn stand_in(mut world: World, mut to_do: Tasks<Task>) -> Connection {
                     if let Some(device) = world.to_ask.take() {
                         world.stranger = Some(world.ask(&server, "RequestConfirmation", &device, 1).await);
                     }
+                    if let Some(device) = world.to_authorize.take() {
+                        world.stranger = Some(world.ask_to_authorize(&server, &device).await);
+                    }
                     let changed = zbus::Message::signal(ADAPTER, "org.freedesktop.DBus.Properties", "PropertiesChanged").unwrap();
                     server.send(&changed.sender(BLUEZ_IS).unwrap().build(&()).unwrap()).await.unwrap();
                 }
@@ -227,7 +243,7 @@ fn bed(name: &str, kept: Option<&str>, prepare: impl FnOnce(&mut World)) -> Bed 
     if let Some(kept) = kept {
         std::fs::write(folder.join("state").join(OFF), kept).unwrap();
     }
-    let mut world = World { is_powered: true, ..World::default() };
+    let mut world = World { is_powered: true, is_pairable: true, ..World::default() };
     prepare(&mut world);
     let (orders, orders_rx) = unbounded_channel();
     let hub = Arc::new(Hub::new(orders));
@@ -457,4 +473,36 @@ fn a_device_that_cannot_be_trusted_is_not_said_to_be_paired_() {
     bed.call(Call::Answer { session, question: question.question, is_yes: true, code: None }).unwrap();
     let ended = bed.added("its end", |a| a.ended.clone());
     assert_eq!((ended.end, ended.device), (End::NotKnown, None));
+}
+
+#[test]
+fn nothing_is_said_yes_to_after_a_no() {
+    let bed = bed("late", None, |w| {
+        w.devices.insert(at("h"), headphones(false));
+        w.is_slow_to_cancel = true;
+    });
+    let session = bed.add();
+    let found = bed.added("the headphones", |a| a.found.first().map(|f| f.found.clone()));
+    bed.call(Call::Pair { session: session.clone(), found }).unwrap();
+    bed.added("a question", |a| a.pairing.as_ref()?.question.clone());
+    bed.call(Call::Cancel { session }).unwrap();
+    bed.change(|w| w.to_authorize = Some(at("h")));
+    let end = Clock::now() + Duration::from_secs(5);
+    while bed.world(|w| w.said_of_stranger.is_empty()) {
+        assert!(Clock::now() < end, "no answer");
+        std::thread::sleep(Duration::from_millis(5));
+    }
+    assert_eq!(bed.world(|w| w.said_of_stranger.clone()), vec![ERROR_CANCELED]);
+}
+
+#[test]
+fn outside_an_add_the_adapter_is_not_pairable() {
+    let bed = bed("pairable", None, |_| {});
+    let is_pairable = || bed.world(|w| w.is_pairable);
+    assert!(!is_pairable());
+    let session = bed.add();
+    assert!(is_pairable());
+    bed.hub.orders.send(Order::Closed { session }).unwrap();
+    bed.until("gone", |t| t.add.is_none().then_some(()));
+    assert!(!is_pairable());
 }

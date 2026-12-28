@@ -102,6 +102,10 @@ impl Service {
     fn answer(&self, s: &mut UnixStream, who: Who) -> Option<String> {
         // Before anything is read: the silent connections of others would hold
         // their places for as long as a message may take.
+        // A caller that the socket was started for waits for the first look.
+        if self.hub.told().turn == 0 {
+            self.hub.wait(0, READ_TIME);
+        }
         if !self.may(who) {
             return Some(NOT_ALLOWED.text());
         }
@@ -178,7 +182,7 @@ impl Service {
 
     fn added(&self, s: &mut UnixStream, session: &str) -> Option<String> {
         let mut sent = None;
-        let mut at = Instant::now() - EVERY;
+        let mut at: Option<Instant> = None;
         loop {
             let (turn, now) = {
                 let told = self.hub.told();
@@ -188,9 +192,9 @@ impl Service {
                 Some(Ok(now)) if sent.as_ref() != Some(&now) => {
                     // At most twice a second, but a question at once.
                     let is_asked = now.pairing.as_ref().is_some_and(|p| p.question.is_some());
-                    if is_asked || at.elapsed() >= EVERY {
+                    if is_asked || at.is_none_or(|t| t.elapsed() >= EVERY) {
                         send(s, &reply(&now, true)).ok()?;
-                        (sent, at) = (Some(now), Instant::now());
+                        (sent, at) = (Some(now), Some(Instant::now()));
                     }
                 }
                 Some(Err(fault)) => return Some(fault.text()),

@@ -218,12 +218,78 @@ def pairing(who, device, answer):
     return out
 
 
+def left():
+    """What a pairing that was given up must not leave behind."""
+    def is_on(prop):
+        return pair.busctl("get-property", "org.bluez", "/org/bluez/hci0", "org.bluez.Adapter1", prop).stdout.strip() == "b true"
+
+    address = pair.adapter(1, "Address")
+    path = f"/org/bluez/hci0/dev_{address.replace(':', '_')}"
+    paired = pair.busctl("get-property", "org.bluez", path, "org.bluez.Device1", "Paired").stdout.strip() == "b true"
+    return {"pairable": is_on("Pairable"), "searching": is_on("Discovering"), "paired": paired}
+
+
+NOTHING = {"pairable": False, "searching": False, "paired": False}
+
+
+def to_a_question(who):
+    """An Add and a pairing of WHO's, up to the question."""
+    first_reply = ask(who, add=True)
+    session_of = first_reply.get("parameters", {}).get("session")
+    got = reply_of(who, lambda p: any(f.get("name", {}).get("text") == NAME for f in p["found"]))
+    rows = [f for f in got.get("parameters", {}).get("found", []) if f.get("name", {}).get("text") == NAME]
+    if rows:
+        ask(who, call=["Pair", {"session": session_of, "found": rows[0]["found"]}])
+    return session_of, question(who) if rows else None
+
+
+def interruptions(check):
+    for what in ("no answer", "Cancel", "the caller goes away", "the screen locks", "another person comes"):
+        pair.forget()
+        time.sleep(2)
+        front("ann")
+        device = Device()
+        session_of, asked = to_a_question("ann")
+        check("BS7", f"{what}: there was a question", asked)
+        test = "BS4" if what in ("no answer", "Cancel") else "BS7"
+        if what == "Cancel":
+            ask("ann", call=["Cancel", {"session": session_of}])
+        elif what == "the caller goes away":
+            ask("ann", close=True)
+        elif what == "the screen locks":
+            active = sh("loginctl", "show-seat", "seat0", "-P", "ActiveSession")[1]
+            sh("loginctl", "lock-session", active)
+            sh("busctl", "call", "org.freedesktop.login1", f"/org/freedesktop/login1/session/_3{active}",
+               "org.freedesktop.login1.Session", "SetLockedHint", "b", "true")
+        elif what == "another person comes":
+            front("bob")
+        if test == "BS4":
+            end = reply_of("ann", lambda p: p.get("ended"), 45).get("parameters", {}).get("ended", {}).get("end")
+            want = "refused_here" if what == "Cancel" else "timed_out"
+            check("BS4", f"{what}: the pairing ends as {want}", end == want, end)
+            ask("ann", close=True)
+        elif what != "the caller goes away":
+            got = reply_of("ann", lambda p: False, 15)
+            want = "locked" if what == "the screen locks" else "behind"
+            check("BS7", f"{what}: the Add ends as {want}", error(got) == ("Stopped", want), got)
+        now = until(lambda: left() == NOTHING, 10) or left() == NOTHING
+        check(test, f"{what}: nothing is paired, pairable or searching", now, left())
+        if what == "the screen locks":
+            active = sh("loginctl", "show-seat", "seat0", "-P", "ActiveSession")[1]
+            sh("busctl", "call", "org.freedesktop.login1", f"/org/freedesktop/login1/session/_3{active}",
+               "org.freedesktop.login1.Session", "SetLockedHint", "b", "false")
+        device.stop()
+    front("ann")
+    pair.forget()
+    time.sleep(2)
+
+
 def run():
     os.makedirs(RUN, exist_ok=True)
     os.chmod(RUN, 0o1777)
     for n in range(3):
         pair.adapter(n, "Alias", "s", f"device-{n}")
-    out = {t: {} for t in ("BS1", "BS3", "BS8", "BS9", "BS10")}
+    out = {t: {} for t in ("BS1", "BS3", "BS4", "BS7", "BS8", "BS9", "BS10", "BS11")}
     log = []
 
     def check(test, what, ok, said=""):
@@ -259,12 +325,31 @@ def run():
     listed = until(lambda: ask("ann", watch=True).get("parameters", {}).get("devices"), 10) or []
     check("BS3", "the device is in the list, by its name", [d.get("name", {}).get("text") for d in listed] == [NAME], listed)
     ask("ann", close=True)
+
+    def has(prop):
+        path = done.get("path", "/")
+        return pair.busctl("get-property", "org.bluez", path, "org.bluez.Device1", prop).stdout.strip() == "b true"
+
+    def link():
+        return [d.get("link") for d in ask("ann", watch=True).get("parameters", {}).get("devices", [])]
+
+    ident = listed[0]["device"] if listed else ""
+    until(lambda: has("Connected"), 20)
+    for method, want, word in (("Disconnect", False, "not_connected"), ("Connect", True, "connected")):
+        got = ask("ann", call=[method, {"device": ident}])
+        check("BS11", f"{method} is so when it is answered", "error" not in got and has("Connected") == want
+              and until(lambda: link() == [word], 1), [got, link()])
+    got = ask("ann", call=["Forget", {"device": ident}])
+    check("BS11", "a forgotten device is in no list and BlueZ does not know it", "error" not in got
+          and until(lambda: link() == [], 1) and done.get("path", "/") not in pair.busctl("tree", "org.bluez", "--list").stdout.split(), [got, link()])
     device.stop()
 
     address = done.get("address", "")
     log_text = sh("journalctl", "-b", "-u", UNIT, "--no-pager", "-o", "cat")[1]
     check("BS10", "no name and no address in the file or the log", address and
           not any(w in state() + log_text for w in (NAME, address, address.replace(":", "_"))), log_text[-600:])
+
+    interruptions(check)
 
     check("BS8", "somebody signed in behind is refused", error(ask("bob", watch=True)) == ("Refused", "not_allowed")
           and error(ask("bob", call=["SetPower", {"on": False}])) == ("Refused", "not_allowed") and '"on":true' in state())

@@ -18,6 +18,7 @@ pub struct Picture {
 pub struct Adapter {
     pub path: String,
     pub is_powered: bool,
+    pub is_pairable: bool,
 }
 
 /// One device of the adapter's, paired or only near by.
@@ -230,6 +231,9 @@ impl Rows {
                 None => {}
             }
         }
+        // What would not be listed now goes: a device may say another kind.
+        let is_wrong = |r: &Row| !who.sees(r.kind) || (r.name.is_none() && !matches!(r.kind, Kind::Keyboard | Kind::Mouse));
+        self.rows.retain(|r| r.is_kept || !is_wrong(r));
         // A pairing takes a row out; another goes when BlueZ forgets its
         // device, which it does some 30 s after it was heard last.
         self.rows.retain(|r| match picture.devices.iter().find(|d| d.path == r.path) {
@@ -277,7 +281,7 @@ mod tests {
     }
 
     fn on(devices: Vec<Dev>) -> Picture {
-        Picture { adapter: Some(Adapter { path: "/a".into(), is_powered: true }), devices }
+        Picture { adapter: Some(Adapter { path: "/a".into(), is_powered: true, is_pairable: false }), devices }
     }
 
     #[test]
