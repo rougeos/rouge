@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
-"""G37's guest side (task T2308): what the image holds of fcitx5, and Korean typed with it in the limits
-that the desktop will start it in.
+"""G37's guest side (task T2308): what the image holds of fcitx5, and Korean and Chinese (pinyin)
+typed with it in the limits that the desktop will start it in.
 
     typing-guest.py                 as root in the TEST image: prints one line of JSON, the checks and
                                     what was seen
@@ -36,10 +36,18 @@ FILES = [
     *(f"{{lib}}/{name}" for name in (
         "libFcitx5Config.so.6", "libFcitx5Config.so.5.1.25", "libFcitx5Core.so.7", "libFcitx5Core.so.5.1.25",
         "libFcitx5Utils.so.2", "libFcitx5Utils.so.5.1.25", "libhangul.so.1", "libhangul.so.1.1.0",
-        "fcitx5/libdbus.so", "fcitx5/libdbusfrontend.so", "fcitx5/libhangul.so")),
+        "fcitx5/libdbus.so", "fcitx5/libdbusfrontend.so", "fcitx5/libhangul.so",
+        "libIMECore.so.0", "libIMECore.so.1.1.18", "libIMEPinyin.so.0", "libIMEPinyin.so.1.1.18",
+        "libboost_iostreams.so.1.90.0", "libime/zh_CN.lm",
+        "fcitx5/libpinyin.so", "fcitx5/libpunctuation.so")),
     *(f"/usr/share/fcitx5/{name}" for name in (
         "addon/dbus.conf", "addon/dbusfrontend.conf", "addon/hangul.conf", "addon/keyboard.conf",
-        "inputmethod/hangul.conf", "hangul/symbol.txt")),
+        "inputmethod/hangul.conf", "hangul/symbol.txt",
+        "addon/pinyin.conf", "addon/punctuation.conf", "inputmethod/pinyin.conf",
+        "punctuation/punc.mb.zh_CN", "punctuation/punc.mb.zh_HK", "punctuation/punc.mb.zh_TW",
+        "pinyin/symbols", "pinyin/chaizi.dict")),
+    "/usr/share/libime/sc.dict",
+    "/usr/share/libime/extb.dict",
     "/usr/share/libhangul/hanja/hanja.txt",
     "/usr/share/libhangul/hanja/mssymbol.txt",
 ]
@@ -60,10 +68,14 @@ OTHERS = {
 LICENSES = "/usr/share/licenses/rouge-typing"
 TEXTS = ["fcitx5/LGPL-2.1-or-later.txt", "fcitx5-hangul/LGPL-2.1-or-later.txt",
          "fcitx5-hangul/symbol-BSD-3-Clause.txt", "libhangul/COPYING", "libhangul/hanja-BSD-3-Clause.txt",
-         "libhangul/mssymbol-BSD-3-Clause.txt", "nlohmann-json/LICENSE.MIT"]
+         "libhangul/mssymbol-BSD-3-Clause.txt", "nlohmann-json/LICENSE.MIT", "boost/LICENSE_1_0.txt",
+         "libime/LGPL-2.1-or-later.txt", "libime/KenLM-LICENSE",
+         "fcitx5-chinese-addons/LGPL-2.1-or-later.txt", "pinyin-words/LGPL-2.1-or-later.txt",
+         "pinyin-words/NOTICE.txt"]
 
-# engine_limits.rs.
-PROGRAM = ["/usr/bin/fcitx5", "--disable", "all", "--enable", "dbus,dbusfrontend,keyboard,hangul"]
+# engine_limits.rs, as at 4a0704f66 (kit/t1922-words).
+PROGRAM = ["/usr/bin/fcitx5", "--disable", "all", "--enable",
+           "dbus,dbusfrontend,keyboard,hangul,pinyin,punctuation"]
 ENVIRONMENT = {"LANG": "C.UTF-8", "PATH": "/usr/bin", "HOME": "/room", "XDG_RUNTIME_DIR": "/room",
                "XDG_CACHE_HOME": "/room", "XDG_CONFIG_HOME": "/settings", "XDG_DATA_HOME": "/words",
                "XDG_DATA_DIRS": "/usr/share", "DBUS_SESSION_BUS_ADDRESS": "unix:path=/line",
@@ -72,6 +84,7 @@ SETTINGS = {
     "/settings/fcitx5/profile":
         "[Groups/0]\nName=Default\nDefault Layout=us\nDefaultIM=keyboard-us\n"
         "[Groups/0/Items/0]\nName=keyboard-us\nLayout=\n[Groups/0/Items/1]\nName=hangul\nLayout=\n"
+        "[Groups/0/Items/2]\nName=pinyin\nLayout=\n"
         "[GroupOrder]\n0=Default\n",
     "/settings/fcitx5/config":
         "[Hotkey]\nTriggerKeys=\nAltTriggerKeys=\nActivateKeys=\nDeactivateKeys=\n"
@@ -79,6 +92,13 @@ SETTINGS = {
         "EnumerateGroupBackwardKeys=\nPrevPage=\nNextPage=\nPrevCandidate=\nNextCandidate=\n"
         "TogglePreedit=\nEnumerateWithTriggerKeys=False\n[Behavior]\nShowInputMethodInformation=False\n",
     "/settings/fcitx5/conf/hangul.conf": "HanjaModeToggleKey=\n",
+    "/settings/fcitx5/conf/pinyin.conf":
+        "PageSize=9\nEmojiEnabled=False\nSymbolsEnabled=False\nExtBEnabled=False\nFirstRun=False\n"
+        "ForgetWord=\nFilterByStroke=\nQuickPhraseKey=\nVAsQuickphrase=False\n"
+        "ChooseCharFromPhrase=\nChooseLastCharFromPhrase=\n"
+        "[PrevPage]\n0=minus\n1=Page_Up\n[NextPage]\n0=equal\n1=Page_Down\n"
+        "[PrevCandidate]\n0=Up\n[NextCandidate]\n0=Down\n",
+    "/settings/fcitx5/conf/punctuation.conf": "Hotkey=\n",
 }
 LIMITS = {resource.RLIMIT_AS: 256 << 20, resource.RLIMIT_FSIZE: 64 << 20, resource.RLIMIT_CORE: 1,
           resource.RLIMIT_NOFILE: 256}
@@ -87,6 +107,10 @@ CAPABLE = 1 << 1 | 1 << 4 | 1 << 39
 # 한; the space finishes it and is not taken, so that the app gets the space itself.
 KEYS = [(0x67, 42), (0x6b, 45), (0x73, 39), (0x20, 65)]
 TYPED = "\ud55c"
+# Key codes of XKB for what pinyin is typed with, on the US layout.
+CODES = {c: first + i for row, first in (("qwertyuiop", 24), ("asdfghjkl", 38), ("zxcvbnm", 52))
+         for i, c in enumerate(row)} | {" ": 65, "1": 10, "2": 11}
+LEARNED = ["words/pinyin/user.dict", "words/pinyin/user.history"]
 
 # The calls that it does not get, by architecture: ptrace, process_vm_readv and writev, add_key,
 # request_key, keyctl, memfd_create, shmget, msgget, semget, io_uring_setup, bpf, perf_event_open,
@@ -307,6 +331,70 @@ def limited():
         resource.setrlimit(what, (most, most))
 
 
+class Engine:
+    """fcitx5 in the limits, asked over the stand-in bus as the compositor asks."""
+    TO, CONTEXT = "org.fcitx.Fcitx5", "org.fcitx.Fcitx.InputContext1"
+
+    def __init__(self, bus, line, words, settings, log):
+        self.bus, self.serial = bus, 0
+        files = [(name, memory(text.encode())) for name, text in settings.items()]
+        filter_fd = memory(calls_filter())
+        began = time.monotonic()
+        self.process = subprocess.Popen(["/usr/bin/bwrap", *arguments(line, words, files, filter_fd)], env={},
+                                        stdin=subprocess.DEVNULL, stdout=log, stderr=log, preexec_fn=limited,
+                                        pass_fds=[fd for _, fd in files] + [filter_fd])
+        for fd in [fd for _, fd in files] + [filter_fd]:
+            os.close(fd)
+        has = lambda: self.process.poll() is None and bus.bus("NameHasOwner", "s", self.TO)[0]
+        self.started = bool(wait(has, 10))
+        if not self.started:
+            return
+        self.field, _ = bus.call(self.TO, "/org/freedesktop/portal/inputmethod", "org.fcitx.Fcitx.InputMethod1",
+                                 "CreateInputContext", "a(ss)", [("program", "rouge-compositor")])
+        self.ask("SetCapability", "t", CAPABLE)
+        self.ask("FocusIn")
+        self.ready = round((time.monotonic() - began) * 1000)
+
+    def ask(self, member, signature="", *args):
+        return self.bus.call(self.TO, self.field, self.CONTEXT, member, signature, *args)
+
+    def method(self, name):
+        self.ask("Reset")
+        self.bus.call(self.TO, "/controller", "org.fcitx.Fcitx.Controller1", "SetCurrentIM", "s", name)
+
+    def type(self, keys):
+        """The text the keys gave, and whether each was taken."""
+        typed, taken = "", []
+        for sym, code in keys:
+            self.serial += 1
+            events, is_taken = self.ask("ProcessKeyEventBatch", "uuubu", sym, code, 0, 0, self.serial)
+            typed += "".join(value for kind, value in events if kind == 0)
+            taken.append(bool(is_taken))
+        return typed, taken
+
+    def pinyin(self, text):
+        typed = self.type([(ord(c), CODES[c]) for c in text])[0]
+        self.ask("Reset")
+        return typed
+
+    def status(self):
+        pids = fcitx5_pids()
+        status = {}
+        if len(pids) == 1:
+            with open(f"/proc/{pids[0]}/status") as f:
+                status = dict(row.split(":", 1) for row in f.read().splitlines() if ":" in row)
+        return {what: status.get(what, "none").split()[0] for what in ("Seccomp", "NoNewPrivs", "CapEff", "VmRSS")}
+
+    def end(self):
+        if self.process.poll() is None:
+            self.process.kill()
+            self.process.wait(10)
+
+
+def files_of(folder):
+    return sorted(os.path.relpath(os.path.join(at, name), folder) for at, _, names in os.walk(folder) for name in names)
+
+
 def person(folder):
     checks, seen = {}, {}
     walls = subprocess.run(["/usr/bin/bwrap", "--unshare-all", "--unshare-user", "--disable-userns", "--ro-bind", "/", "/",
@@ -323,50 +411,43 @@ def person(folder):
         if not wait(lambda: os.path.exists(line), 10):
             raise RuntimeError("the stand-in bus did not start")
         bus = Bus(line)
-        settings = [(name, memory(text.encode())) for name, text in SETTINGS.items()]
-        filter_fd = memory(calls_filter())
-        began = time.monotonic()
-        engine = subprocess.Popen(["/usr/bin/bwrap", *arguments(line, words, settings, filter_fd)], env={},
-                                  stdin=subprocess.DEVNULL, stdout=log, stderr=log, preexec_fn=limited,
-                                  pass_fds=[fd for _, fd in settings] + [filter_fd])
-        has = lambda: engine.poll() is None and bus.bus("NameHasOwner", "s", "org.fcitx.Fcitx5")[0]
-        checks["fcitx5 starts in the limits"] = bool(wait(has, 10))
-        if not checks["fcitx5 starts in the limits"]:
-            raise RuntimeError(f"it did not come, its end: {engine.poll()}")
-        to = "org.fcitx.Fcitx5"
-        field, _ = bus.call(to, "/org/freedesktop/portal/inputmethod", "org.fcitx.Fcitx.InputMethod1",
-                            "CreateInputContext", "a(ss)", [("program", "rouge-compositor")])
-        context = "org.fcitx.Fcitx.InputContext1"
-        bus.call(to, field, context, "SetCapability", "t", CAPABLE)
-        bus.call(to, field, context, "FocusIn")
-        bus.call(to, "/controller", "org.fcitx.Fcitx.Controller1", "SetCurrentIM", "s", "hangul")
-        seen["ready after, ms"] = round((time.monotonic() - began) * 1000)
-        typed, taken = "", []
-        for n, (sym, code) in enumerate(KEYS):
-            events, is_taken = bus.call(to, field, context, "ProcessKeyEventBatch", "uuubu", sym, code, 0, 0, n + 1)
-            typed += "".join(value for kind, value in events if kind == 0)
-            taken.append(bool(is_taken))
+        engine = Engine(bus, line, words, SETTINGS, log)
+        checks["fcitx5 starts in the limits"] = engine.started
+        if not engine.started:
+            raise RuntimeError(f"it did not come, its end: {engine.process.poll()}")
+        engine.method("hangul")
+        seen["ready after, ms"] = engine.ready
+        typed, taken = engine.type(KEYS)
         seen["typed"], seen["taken"] = typed, taken
         checks["one Korean syllable is typed"] = typed == TYPED and taken == [True, True, True, False]
-        pids = fcitx5_pids()
-        status = {}
-        if len(pids) == 1:
-            with open(f"/proc/{pids[0]}/status") as f:
-                status = dict(row.split(":", 1) for row in f.read().splitlines() if ":" in row)
-        it = {what: status.get(what, "none").split()[0] for what in ("Seccomp", "NoNewPrivs", "CapEff", "VmRSS")}
+        it = engine.status()
         seen["its status"] = it
         checks["it is in the limits itself"] = (it["Seccomp"], it["NoNewPrivs"], it["CapEff"].strip("0")) == ("2", "1", "")
-        engine.kill()
-        engine.wait(10)
+
+        engine.method("pinyin")
+        first, second, country = engine.pinyin("nihao "), engine.pinyin("nihao2"), engine.pinyin("zhongguo ")
+        seen["pinyin: nihao, its second choice, zhongguo"] = [first, second, country]
+        checks["pinyin's first choice for nihao is ni hao in Chinese"] = first == "\u4f60\u597d"
+        checks["a number takes the second choice, which is words"] = (
+            second not in ("", first) and all("\u4e00" <= c <= "\u9fff" for c in second))
+        checks["zhongguo is typed in Chinese"] = country == "\u4e2d\u56fd"
+        bus.call(Engine.TO, "/controller", "org.fcitx.Fcitx.Controller1", "Save")
+        wait(lambda: os.path.getsize(f"{words}/pinyin/user.history") if os.path.exists(f"{words}/pinyin/user.history") else 0, 10)
+        seen["memory with pinyin, VmRSS kB"] = engine.status()["VmRSS"]
+        written = [name for name in files_of(folder) if name not in ("bus", "fcitx5.log")]
+        seen["written"] = written
+        checks["what is learned is written in the person's folder for it, and nothing else"] = written == LEARNED
+        engine.end()
         checks["it ends with the program that started it"] = bool(wait(lambda: not fcitx5_pids(), 5))
     except (OSError, RuntimeError, subprocess.SubprocessError, KeyError, ValueError, struct.error) as e:
         checks["the typing was tried to its end"] = False
         seen["error"] = f"{type(e).__name__}: {e}"
     finally:
-        for process in (engine, daemon):
-            if process is not None and process.poll() is None:
-                process.kill()
-                process.wait(10)
+        if engine is not None:
+            engine.end()
+        if daemon.poll() is None:
+            daemon.kill()
+            daemon.wait(10)
         log.seek(0)
         seen["its log"] = log.read().decode(errors="replace")[-2000:]
         log.close()
@@ -377,7 +458,7 @@ def held(lib):
     """What the image holds."""
     want = sorted(f.format(lib=lib) for f in FILES)
     others = {f.format(lib=lib) for f in OTHERS}
-    named = re.compile(r"fcitx|libhangul", re.IGNORECASE)
+    named = re.compile(r"fcitx|libhangul|libime|libboost", re.IGNORECASE)
     found, texts = [], []
     for top in ("/usr", "/etc", "/var"):
         for folder, folders, files in os.walk(top):

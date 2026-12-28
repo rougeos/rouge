@@ -1537,16 +1537,21 @@ G33_GENERATORS = [
 
 
 def t_typing():
-    """G37 (task T2308): fcitx5 and its Korean engine as the image holds them,
-    in typing-guest.py."""
-    crit = ("The image holds of fcitx5, libhangul and fcitx5's Korean engine the files of rouge/typing.bst's list and no "
-            "other: none for a bus, a session or a service, none that starts by itself and none setuid; their license "
-            "texts are there. A signed-in person's program may make a user namespace. In the limits that the desktop "
-            "will start it in, as a copy of them, and with a dbus-daemon in the compositor's place, fcitx5 starts, types "
-            "one Korean syllable and ends with the program that started it")
+    """G37 (task T2308): fcitx5 with its Korean and pinyin engines as the image
+    holds them, in typing-guest.py."""
+    crit = ("The image holds of fcitx5 and its Korean and pinyin engines, with the libraries and data they load, the files "
+            "of rouge/typing.bst's list and no other: none for a bus, a session or a service, none that starts by itself "
+            "and none setuid; their license texts are there. A signed-in person's program may make a user namespace. In "
+            "the limits that the desktop will start it in, as a copy of them, and with a dbus-daemon in the compositor's "
+            "place, fcitx5 starts, types one Korean syllable, types Chinese by pinyin with words alone among the choices, "
+            "writes what it learns into the person's folder for it and nothing else, and ends with "
+            "the program that started it")
     checks_wanted = ["the files are the list's and no other", "the license texts are there", "none of them is setuid or setgid",
                      "a person's program may make a user namespace", "fcitx5 starts in the limits",
-                     "one Korean syllable is typed", "it is in the limits itself", "it ends with the program that started it"]
+                     "one Korean syllable is typed", "it is in the limits itself",
+                     "pinyin's first choice for nihao is ni hao in Chinese", "a number takes the second choice, which is words",
+                     "zhongguo is typed in Chinese", "what is learned is written in the person's folder for it, and nothing else",
+                     "it ends with the program that started it"]
     d = overlay("G37")
     with vm(d, "G37") as v:
         v.login(300)
@@ -1562,7 +1567,7 @@ def t_typing():
         got = {}
     checks = got.get("checks") or {}
     bad = [c for c in checks_wanted if checks.get(c) is not True] + [c for c in checks if c not in checks_wanted]
-    record("G37", "fcitx5 in the image is what is written down, and types Korean", crit, not bad,
+    record("G37", "fcitx5 in the image is what is written down, and types Korean and Chinese", crit, not bad,
            f"not so, or not said: {bad}\n" + (json.dumps(got.get("seen"), indent=1, ensure_ascii=False) if got else out[-3000:]))
 
 

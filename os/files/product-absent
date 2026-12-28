@@ -7,6 +7,8 @@
 # which also looks for test options in units, environment files and scripts.
 rouge/nodejs.bst      # Node (T231): whether the product carries it is the desktop's question
 rouge/typing.bst      # fcitx5 and its typing methods (T2308): TEST/dev image only, with the compositor that starts them
+# Taking it out of this list adds about 52 MB to /usr and 38,000,000 bytes packed to every product image
+# (Korean and pinyin): the same change raises the four pairs of lines in files/image-size-limits.
 rouge/compositor.bst  # our compositor (T240): TEST/dev image only until it is a deliberate change
 test/compositor-hooks.bst  # its build with the checks' hooks (T1915, T1995): TEST/dev image only, for good
 kit/node-host.bst     # the framework's native module (T257): TEST/dev image only for now
