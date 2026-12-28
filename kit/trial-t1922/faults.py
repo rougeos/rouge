@@ -56,7 +56,7 @@ FAULTS = {
     "backspace-breaks": ([("src/accents.rs", "matches!(sym, Keysym::BackSpace | Keysym::Escape)", "matches!(sym, Keysym::Escape)")], "takes back the dead key alone"),
     "sequence-goes-on": ([(TY, "        self.typing.accents.forgets();\n        self.typing_word_ends();", "        self.typing_word_ends();")], "a shortcut ends a sequence"),
     "dead-key-repeats": ([(TY, "if made != Made::Nothing {", "if matches!(made, Made::Text(_)) {")], "a dead key that is held is one"),
-    "accent-dropped": ([(AC, "(!accents.is_empty()).then(", "accents.is_empty().then(")], "a letter that no sequence has|and those that no sequence has"),
+    "accent-dropped": ([(AC, "(!accents.is_empty()).then(", "(!accents.is_empty() && dead.is_empty()).then(")], "a letter that no sequence has|and those that no sequence has"),
     "dead-to-app": ([(AC, "if is_dead(sym) || (is_open && sym == Keysym::Multi_key) {", "if is_dead(sym) && !is_open {")], "a dead key after a dead key"),
     "digit-with-accent": ([(AC, ".filter(|c| c.is_alphabetic())?", ".filter(|c| !c.is_control())?")], "a character that is no letter"),
     "escape-goes-on": ([(AC, "matches!(sym, Keysym::BackSpace | Keysym::Escape)", "matches!(sym, Keysym::BackSpace)")], "Escape ends a sequence"),
