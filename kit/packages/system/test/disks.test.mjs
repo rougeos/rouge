@@ -159,3 +159,70 @@ test("the state is followed: no folder, not known, a state, and not known again"
   await until(() => told.length === 3);
   assert.deepEqual(told, ["unknown", 1, "unknown"]);
 });
+
+// The base's examples with the words for a rest, until its service is on main and they are
+// disks-examples.jsonl (branch base/disks-rest-words).
+const NEXT = Object.fromEntries(readFileSync(new URL("disks-next-examples.jsonl", import.meta.url), "utf8").trim().split("\n")
+  .map((line) => {
+    const { name, ...rest } = JSON.parse(line);
+    return [name, rest];
+  }));
+const nextState = (name) => structuredClone(NEXT[name].state);
+const readNext = (state) => readDisksFile(JSON.stringify(state)).state;
+
+test("a rest, and whether a disk can be taken out, as the examples have them", () => {
+  for (const name of Object.keys(NEXT).filter((name) => name.startsWith("state-"))) readNext(nextState(name));
+  const rest = (name) => readNext(nextState(name)).disks[0].volumes[0].rest;
+  assert.equal(rest("state-open-rest-soon"), "soon");
+  assert.equal(rest("state-closed-at-rest"), "closed");
+  assert.equal(rest("state-newer-service-rest"), "other");
+  assert.equal(rest("state-open"), undefined);
+
+  const takingOut = (name) => readNext(nextState(name)).disks[0].takingOut;
+  assert.deepEqual(takingOut("state-closed"), { now: "safe", since: 812401500, why: undefined });
+  assert.deepEqual(takingOut("state-closed-not-known"), { now: "notKnown", since: 812401600, why: undefined });
+  assert.deepEqual(takingOut("state-open-written-to"), { now: "notSafe", since: 812403500, why: "writing" });
+});
+
+test("only the word `safe`, with its number, is a yes", () => {
+  const unknown = { now: "notKnown", since: undefined, why: undefined };
+  const read = (change) => {
+    const state = nextState("state-closed");
+    change(state.disks[0]);
+    return readNext(state).disks[0].takingOut;
+  };
+  assert.deepEqual(read((disk) => delete disk.taking_out), unknown);
+  assert.equal(read((disk) => delete disk.taking_out.since).now, "notKnown");
+  assert.equal(read((disk) => delete disk.taking_out.now).now, "notKnown");
+  assert.equal(read((disk) => (disk.taking_out.now = "probably")).now, "notKnown");
+  // `why` is said of `not_safe` alone, and a newer one is not known.
+  assert.equal(read((disk) => (disk.taking_out.why = "open")).why, undefined);
+  assert.equal(read((disk) => Object.assign(disk.taking_out, { now: "not_safe", why: "thinking" })).why, undefined);
+});
+
+test("a file older than one already told says of no disk that it can be taken out", async (t) => {
+  const folder = await mkdtemp(join(tmpdir(), "kit-"));
+  t.after(() => rm(folder, { recursive: true, force: true }));
+  const file = join(folder, "state.json");
+  const write = async (name, written) => {
+    await writeFile(`${file}.new`, JSON.stringify({ ...nextState(name), written }));
+    await rename(`${file}.new`, file);
+  };
+  await write("state-ejected-done-power-on", 20);
+  let state;
+  t.after(disksAt({ file, socket: join(folder, "none") }).state.observe((told) => (state = told), () => {}, () => {}));
+  const until = async (condition) => {
+    const deadline = performance.now() + 30_000;
+    while (!condition()) {
+      assert.ok(performance.now() < deadline, "not seen");
+      await new Promise((resolve) => setTimeout(resolve, 5));
+    }
+  };
+  await until(() => state?.disks[0].takingOut.now === "safe");
+  assert.notEqual(canBeTakenOut(state, ID), undefined);
+  await write("state-ejected-done-power-on", 19);
+  await until(() => state.disks[0].takingOut.now === "notKnown");
+  assert.equal(canBeTakenOut(state, ID), undefined);
+  await write("state-ejected-done-power-on", 21);
+  await until(() => state.disks[0].takingOut.now === "safe");
+});
