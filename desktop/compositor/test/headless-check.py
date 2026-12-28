@@ -23333,6 +23333,23 @@ def pointer_lookup(renderer, target, work):
     check(passed[0] > 0, f"{renderer}: windows that are not near were passed over: {passed[0]} times (T1039)")
 
 
+def to_and_fro(ctl, first, second):
+    """For 2.5 s the keyboard goes to and fro between the two windows, each with a long title of its
+    own: a line each time. (Titles that change make four lines a second only, T2402.) The title of
+    the window that has it at the end."""
+    titles = [c + "\U0001d54f" * 511 for c in "ab"]
+    for probe, title in zip((first, second), titles):
+        probe("title-hex " + title.encode().hex())
+    ids = sorted(w["id"] for w in ask(ctl, {"cmd": "windows"})["windows"] if w["mapped"])
+    ids = (ids[0], ids[-1])
+    end, i = time.monotonic() + 2.5, 0
+    while time.monotonic() < end:
+        ask(ctl, {"cmd": "test_focus", "id": ids[i % 2]})
+        i += 1
+        time.sleep(0.02)
+    return titles[(i - 1) % 2]
+
+
 def focus_feed(renderer, target, work):
     """T431: the focused window, for the shell's pieces that ask for it only
     (feed.rs). A piece whose file says `feed = yes` gets an inherited
@@ -23509,21 +23526,20 @@ def focus_feed(renderer, target, work):
         print(f"MEASURE {renderer}: 10,000 titles of the focused window built {b2 - b1} lines, {len(feed()['lines']) - n} read (T431 feed)", flush=True)
         check(0 < b2 - b1 <= 1000 and last()["focus"]["title"].startswith("009999"),
               f"{renderer}: 10,000 titles of the focused window build a line a turn at most: {b2 - b1} (T431 feed)")
-        # A title a roundtrip, so a turn each: still about 60 lines a second.
+        # A title a roundtrip, so a turn each: still four lines a second (T2402).
         a = time.monotonic()
         o("title-each 5000 40")
         wait_for(lambda: (last() or {}).get("focus", {}) and last()["focus"]["title"].startswith("004999"), 3)
         took, b3 = time.monotonic() - a, built()
-        allowed = int(took / 0.016) + 3
+        allowed = int(took * 4) + 2
         print(f"MEASURE {renderer}: 5,000 titles each followed by a roundtrip took {took * 1000:.0f} ms and built {b3 - b2} lines (allowed {allowed}) (T431 feed)", flush=True)
         check(0 < b3 - b2 <= allowed and last()["focus"]["title"].startswith("004999"),
-              f"{renderer}: a title a turn builds a line every 16 ms at most, the last the latest: {b3 - b2} in {took * 1000:.0f} ms (T431 feed)")
+              f"{renderer}: a title a turn builds four lines a second at most, the last the latest: {b3 - b2} in {took * 1000:.0f} ms (T431 feed)")
 
-        # A piece that does not read: 2.5 s of titles of 512 characters of
-        # four bytes, at about 60 lines a second, fill its socket.
+        # A piece that does not read: 2.5 s of lines with a title of 512
+        # characters of four bytes, about 50 a second, fill its socket.
         n, b0 = len(feed()["lines"]), built()
-        r = o("title-for 2500 512")
-        latest = f"{int(r.split()[-1]) - 1:06}" if r.startswith("ok ") else "?"
+        latest = to_and_fro(ctl, o, o2)
         a = time.monotonic()
         info = ask(ctl, {"cmd": "info"}, timeout=5)
         answered = time.monotonic() - a
@@ -23564,10 +23580,11 @@ def focus_feed(renderer, target, work):
         except OSError as e:
             check(False, f"{renderer}: the pieces started again, with the fault: {e!r} (T431 feed)")
             return
-        o = Probe(target, cenv)
-        probes.append(o)
+        o, o2 = Probe(target, cenv), Probe(target, cenv)
+        probes.extend((o, o2))
         o("toplevel 300 200 3355aa")
-        o("title-for 2500 512")
+        o2("toplevel 200 150 aa5533")
+        to_and_fro(ctl, o, o2)
         info = ask(ctl, {"cmd": "info"}, timeout=5)
         f = wait_for(lambda: (lambda v: v if v.get("eof") else None)(feed()), 3) or feed()
         text = open(os.path.join(rt, "wayland-feed-fault.log")).read()
