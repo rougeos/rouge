@@ -19,11 +19,6 @@ AWAY, BACK, STRONGEST = (0.3, 0.4), (0.42, 0.32), 800
 NAMED = 0.25
 
 
-def spring(a, b, ms, duration):
-    x = 2 * math.pi / duration * ms / 1000
-    return b + (a - b) * (1 + x) * math.exp(-x)
-
-
 def bend(place, slot, width=SCREEN[0]):
     x = place[0] + place[2] / 2
     dx, dy = slot[0] + slot[2] / 2 - x, slot[1] + slot[3] / 2 - (place[1] + place[3] / 2)
@@ -31,16 +26,32 @@ def bend(place, slot, width=SCREEN[0]):
     return dy * by, -dx * by
 
 
+def at_rest(at):
+    """The six numbers of the path, each with its speed: the bend's lead and the width, the straight path and the height."""
+    return [(v, 0) for v in (0, 0, at[2], at[0] + at[2] / 2, at[1], at[3])]
+
+
+def goes(now, place, slot, ms, is_away):
+    """The same `ms` after it is sent to the dock, or to its place. Each is on a spring that never swings past."""
+    bx, by = bend(place, slot) if is_away else (0, 0)
+    x, y, w, h = slot if is_away else place
+    lead, along = AWAY if is_away else BACK
+    out = []
+    for (at, speed), to, duration in zip(now, (bx, by, w, x + w / 2 - bx, y - by, h), (lead,) * 3 + (along,) * 3):
+        k, t = 2 * math.pi / duration, ms / 1000
+        far, slope = at - to, speed + k * (at - to)
+        out.append((to + (far + slope * t) * math.exp(-k * t), (slope - k * (far + slope * t)) * math.exp(-k * t)))
+    return out
+
+
+def body(now):
+    bx, by, w, x, y, h = (v for v, _ in now)
+    return [bx + x - w / 2, by + y, w, h]
+
+
 def path(place, slot, ms, is_away):
     """Where the window's body is, `ms` after it set off from the one place to the other, at rest there."""
-    lead, along = AWAY if is_away else BACK
-    a, b = (place, slot) if is_away else (slot, place)
-    # (Back it comes straight: the bend is that of a window called back on its way.)
-    bx, by = bend(place, slot) if is_away else (0, 0)
-    w, h = spring(a[2], b[2], ms, lead), spring(a[3], b[3], ms, along)
-    x = spring(0, bx, ms, lead) + spring(a[0] + a[2] / 2, b[0] + b[2] / 2 - bx, ms, along)
-    y = spring(0, by, ms, lead) + spring(a[1], b[1] - by, ms, along)
-    return [x - w / 2, y, w, h]
+    return body(goes(at_rest(place if is_away else slot), place, slot, ms, is_away))
 
 
 def step(hc, renderer, target, work):
@@ -261,30 +272,21 @@ def paths(hc, d, say):
     d.still()
     d.ask(cmd="test_motion", x=1, y=1)
 
-    # Called back on its way, and sent off again: it turns round from where it is.
+    # Called back on its way, and sent off again: it turns round from where it is, at the speed it has.
     d.bring(i)
     d.still()
-    turned, ats = d.ways()["turned"], []
-
-    def watch(seconds):
-        end = time.monotonic() + seconds
-        while time.monotonic() < end:
-            if w := d.on_way(i):
-                ats.append((time.monotonic(), *w["at"], w["away"]))
-
-    d.minimize(p, i)
-    watch(0.12)
-    d.bring(i)
-    watch(0.1)
-    d.minimize(p, i)
-    watch(0.05)
-    d.bring(i)
+    turned, home, now, looks = d.ways()["turned"], d.place(i), at_rest(d.place(i)), []
+    d.hold(90)
+    for is_away in (True, False, True, False):
+        now = goes(now, home, slot, 90, is_away)
+        d.minimize(p, i) if is_away else d.bring(i)
+        w = hc.wait_for(lambda: (w := d.on_way(i)) and near(w["at"], body(now)) and w, 1) or d.on_way(i)
+        looks.append((near(w and w["at"], body(now)), w and w["at"], body(now)))
+    off = [look for look in looks if not look[0]] or filled(hc, d.see(), body(now), WIDE)
+    d.hold()
     d.still()
-    # As fast as a spring of 0.3 s is at most, over the furthest that one of the numbers goes, and a frame of each side.
-    fast = 2 * math.pi / 0.3 / math.e * 1000
-    jumps = [(a, b) for a, b in zip(ats, ats[1:]) if max(abs(u - v) for u, v in zip(a[1:5], b[1:5])) > fast * (b[0] - a[0] + 0.05)]
-    say(d.ways()["turned"] == turned + 3 and {a[5] for a in ats} == {True, False} and not jumps and d.place(i)[:2] == [100, 100],
-        f"called back on its way, and minimized and called back again, it turns round without a jump: {d.ways()['turned'] - turned} times, {len(ats)} looks, {jumps[:2]}")
+    say(d.ways()["turned"] == turned + 3 and not off and d.place(i) == home,
+        f"called back on its way, minimized and called back again, it turns round each time from where it is, at its speed: {d.ways()['turned'] - turned} times, {off or looks}")
 
     # Not named at first, and then; and never.
     d.slot()
