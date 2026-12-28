@@ -70,6 +70,8 @@ Two limits belong to the first command:
 
 On the cable, networkd answers root, `rouge-cable-write` (three calls) and `rouge-network` (reading only); the Wi-Fi helper answers `rouge-network` and root.
 
+**What a network sets on the computer:** an address, a gateway, further routes, and endings of names with the server that answers for them (`UseDomains=yes`). The present manager takes the same, as far as its manual says. In stage 1 it stays so. From stage 2 only the first network adds further routes and name endings, and every other link gets its gateway only; our manager is not switched on by default in any image before that is in and tested. A VPN's own rules come before all of it.
+
 ### 2.3 Saved networks and passwords
 
 - One small file for each network, in `rouge-network`'s own folder of the encrypted machine area ([D110](../decisions/D110-machine-area.md)). The area is open before anybody signs in, so the computer is on its network at the sign-in screen, as today. At most 300 networks.
