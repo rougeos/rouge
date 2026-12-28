@@ -58,7 +58,7 @@ config:
     sha1=$(sha1sum < cef.tar.bz2); sha1=${sha1%% *}
     [ "$sha1" = %{cef-sha1} ] || { echo "the archive's SHA-1 is $sha1"; exit 1; }
     mkdir x
-    tar -xjf cef.tar.bz2 -C x --strip-components=1
+    tar --no-same-owner -xjf cef.tar.bz2 -C x --strip-components=1
     rm cef.tar.bz2
     install -d "%{out}"
     cp -R x/include x/libcef_dll x/cmake x/CMakeLists.txt "%{out}/"
