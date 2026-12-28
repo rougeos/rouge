@@ -8,7 +8,7 @@ import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { needsNative } from "../../fs/test/native.mjs";
-import { canBeTakenOut, disksAt } from "../src/disks.ts";
+import { AccountName, canBeTakenOut, disksAt } from "../src/disks.ts";
 import { startFakeDisks, startFakeService } from "../src/testing.ts";
 
 const { skip } = needsNative("openFolder");
@@ -77,8 +77,8 @@ async function plain(t, answer, { isMountRoot = async () => true } = {}) {
   return { disks: disksAt({ file, socket: join(folder, "disks"), isMountRoot }), write, stateOf, folder, calls: service.calls };
 }
 
-const said = (name) => (call) => {
-  const { error, parameters } = EXAMPLES[name].answer;
+const said = (name, examples = EXAMPLES) => (call) => {
+  const { error, parameters } = examples[name].answer;
   if (error) call.fail(error.slice("com.rougeos.Disks.".length), parameters);
   else call.answer(parameters);
 };
@@ -378,7 +378,8 @@ test("two disks with one name, and the same disk again", { skip }, async (t) => 
   assert.equal(state().vanished[0].wasOpen, false);
 });
 
-// Rests (T2325). The words are the base's next ones: disks-next-examples.jsonl.
+// Rests (T2325) and several people at one disk (T2421). The words are the base's next ones:
+// disks-next-examples.jsonl.
 const NEXT = Object.fromEntries(readFileSync(new URL("disks-next-examples.jsonl", import.meta.url), "utf8").trim().split("\n")
   .map((line) => {
     const { name, ...rest } = JSON.parse(line);
@@ -743,4 +744,137 @@ test("keepFor: a document opened while its drive is being ejected is kept after 
   finish();
   await busy;
   await until(() => holding(folder) > 0, "taken");
+});
+
+// Several people at one disk (D456).
+const bob = new AccountName("bob");
+const eve = new AccountName("eve");
+
+test("shared: how an eject ends, by the examples' replies and files", { skip }, async (t) => {
+  let answer, then;
+  const { disks, write } = await plain(t, (call, at) => {
+    at.write(then);
+    said(answer, NEXT)(call);
+  });
+  const E = 812350003;
+  const state = (name, change = () => {}) => {
+    const made = structuredClone(NEXT[name].state);
+    change(made);
+    return made;
+  };
+  const busy = { kind: "busy", eject: E, volumes: [`${ID}-p2`] };
+  const done = { kind: "done", eject: E, power: "off" };
+  const later = (made) => (made.ejected[0].eject = E + 1);
+  const cases = [
+    ["eject-done-asked-by-other", state("state-shared-ejected-done"), { ...done, askedByOther: bob }],
+    // The file says it where the reply was lost, and the reply where the file does not.
+    ["not-known", state("state-shared-ejected-done"), { ...done, askedByOther: bob }],
+    ["eject-done-asked-by-other", state("state-ejected-done"), { ...done, askedByOther: bob }],
+    ["eject-done-asked-by-other", state("state-ejected-done", later), { ...done, eject: E + 1, askedByOther: undefined }],
+    ["not-ejected-busy-held-by", state("state-shared-ejected-busy"), { ...busy, askedByOther: undefined, heldBy: [bob] }],
+    ["not-ejected-busy-asked-by-other", state("state-shared-ejected-busy-for-other"), { ...busy, askedByOther: bob, heldBy: [] }],
+    ["not-ejected-busy-asked-by-other", state("state-ejected-busy"), { ...busy, askedByOther: bob, heldBy: [] }],
+  ];
+  for (const [name, file, result] of cases) {
+    write(state("state-closed"));
+    [answer, then] = [name, file];
+    assert.deepEqual(await disks.eject(ID), result, name);
+  }
+});
+
+test("shared: three people at one disk", { skip }, async (t) => {
+  const { fake, disks, state } = await standIn(t);
+  const attachment = fake.plugIn();
+  const volume = `${attachment}-p1`;
+  fake.setOthers(attachment, [{ name: "bob" }, { name: "eve" }]);
+  await until(() => state().disks[0]?.alsoOpenFor.length === 2, "the others");
+  assert.deepEqual(state().disks[0].alsoOpenFor, [bob, eve]);
+  assert.equal(state().disks[0].isUsedByAnother, false);
+  assert.equal(state().disks[0].takingOut.now, "notSafe");
+  const opened = await openOne(t, disks, volume);
+  const next = await opened.again();
+  assert.equal(next.kind, "opened");
+  t.after(() => next.folder.close());
+  const ended = await disks.eject(attachment);
+  assert.deepEqual({ ...ended, eject: 0 }, { kind: "done", eject: 0, power: "off", askedByOther: undefined });
+});
+
+/** A disk of two volumes that bob has too, what was told of it, and the first volume open. */
+async function withBob(t) {
+  const stand = await standIn(t);
+  const attachment = stand.fake.plugIn({ volumes: [{}, {}] });
+  const [first, second] = [`${attachment}-p1`, `${attachment}-p2`];
+  stand.fake.setOthers(attachment, [{ name: "bob" }]);
+  const told = [];
+  t.after(stand.disks.state.observe((state) => told.push(state), () => {}, () => {}));
+  const mine = await openOne(t, stand.disks, first);
+  return { ...stand, attachment, first, second, told, mine };
+}
+
+test("shared: another ejects, what is held here keeps it, and the disk is back for both", { skip }, async (t) => {
+  const { fake, state, attachment, first, told, mine } = await withBob(t);
+  fake.setBusy(first, true);
+  const before = mine.untilClosing();
+  const held = fake.holdEject();
+  const theirs = fake.otherEjects(attachment, "bob");
+  await until(() => before.aborted, "the abort at their eject");
+  await until(() => told.at(-1).disks[0].closing !== undefined, "closing");
+  assert.deepEqual(told.at(-1).disks[0].closing.askedByOther, bob);
+  held.finish();
+  await theirs;
+  await until(() => state().ejected.length === 1 && !mine.untilClosing().aborted, "back");
+  const [end] = state().ejected;
+  assert.deepEqual([end.end, end.askedByOther, end.busy, end.heldBy], ["busy", bob, [first], []]);
+  assert.equal(state().disks[0].volumes[0].opening, mine.opening);
+});
+
+test("shared: an eject is given up as another holds a volume, and it opens again", { skip }, async (t) => {
+  const { fake, disks, state, attachment, first, second, told, mine } = await withBob(t);
+  fake.setOthers(attachment, [{ name: "bob", holds: [second] }]);
+  const before = mine.untilClosing();
+  const ended = await disks.eject(attachment);
+  assert.deepEqual({ ...ended, eject: 0 }, { kind: "busy", eject: 0, volumes: [second], heldBy: [bob], askedByOther: undefined });
+  await until(() => state().ejected.length === 1, "the end");
+  assert.ok(told.some((s) => s.disks[0]?.closing), "closing was told before the end");
+  const [disk] = state().disks;
+  assert.deepEqual(disk.alsoOpenFor, [bob]);
+  assert.deepEqual(disk.volumes.map((v) => v.state), ["closed", "closed"]);
+  assert.equal(disk.closing, undefined);
+  assert.equal(before.aborted, true);
+  assert.equal(mine.untilClosing().aborted, true);
+  assert.equal(canBeTakenOut(state(), attachment), undefined);
+  const again = await openOne(t, disks, first);
+  assert.ok(again.opening > mine.opening);
+  assert.equal(again.untilClosing().aborted, false);
+  // Bob has let go: now it can go.
+  fake.setOthers(attachment, [{ name: "bob" }]);
+  assert.equal((await disks.eject(attachment)).kind, "done");
+});
+
+test("shared: an eject while another's is under way waits for it and says whose it was", { skip }, async (t) => {
+  const { fake, disks, attachment } = await withBob(t);
+  const held = fake.holdEject();
+  const theirs = fake.otherEjects(attachment, "bob");
+  const asked = fake.calls.length;
+  const mine = disks.eject(attachment);
+  await until(() => fake.calls.length > asked, "the call");
+  await pause();
+  held.finish();
+  await theirs;
+  const ended = await mine;
+  assert.equal(ended.kind, "done");
+  assert.deepEqual(ended.askedByOther, bob);
+});
+
+test("shared: where people cannot share, the stand-in gives the disk to the other alone", { skip }, async (t) => {
+  const { fake, disks, state } = await standIn(t, { isOlderService: true });
+  const attachment = fake.plugIn();
+  fake.setOthers(attachment, [{ name: "bob" }]);
+  await until(() => state().disks[0]?.isUsedByAnother === true, "theirs");
+  assert.deepEqual(state().disks[0].volumes, []);
+  assert.deepEqual(await disks.open(`${attachment}-p1`), { kind: "refused", reason: "inUse" });
+  assert.deepEqual(await disks.eject(attachment), { kind: "refused", reason: "inUse" });
+  fake.setOthers(attachment, []);
+  await until(() => state().disks[0]?.volumes.length === 1, "free");
+  assert.equal(state().disks[0].isUsedByAnother, false);
 });
