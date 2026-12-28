@@ -529,7 +529,9 @@ def helper():
 
 def said():
     """What the sign-in screen's compositor of now, or the last one, has written."""
-    return out("journalctl -b -o cat --no-pager _SYSTEMD_INVOCATION_ID=$(systemctl show -P InvocationID rouge-greeter)")
+    # Its processes are in the login session's scope: read by the name the unit
+    # gives its log, never by the unit. ExecMainPID stays after the end.
+    return out("journalctl -b -o cat --no-pager -t rouge-greeter _PID=$(systemctl show -P ExecMainPID rouge-greeter)")
 
 
 def told_people():
@@ -563,10 +565,11 @@ def came(user):
           here and steps[-1:] == ["Done"], f"front={front()} {out(f'systemctl is-active {unit}')} {steps} {lines[-300:]}")
     command_line = out(f"tr '\\0' ' ' </proc/$(systemctl show -P MainPID {unit})/cmdline")
     hint = f"loginctl show-session $(loginctl show-user {user} -P Display) -P LockedHint"
-    opened = wait(lambda: "the lock: locked to " in out(f"journalctl -b -u {unit} -o cat --no-pager"), 10)
+    locks = f"journalctl -b -t rouge-compositor _UID=$(id -u {user}) -o cat --no-pager | grep -F 'the lock: '"
+    opened = wait(lambda: "the lock: locked to " in out(locks), 10)
     check(f"keyboard: {user}'s session starts locked, as the product's, and opens by the permission of the sign-in",
           "--start" not in command_line and opened and wait(lambda: out(hint) == "no", 10),
-          f"{command_line} hint={out(hint)} {out(f'journalctl -b -u {unit} -o cat --no-pager | grep -F the.lock | tail -3')}")
+          f"{command_line} hint={out(hint)} {out(locks + ' | tail -3')}")
 
 
 def first():
