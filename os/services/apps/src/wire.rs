@@ -4,6 +4,7 @@
 //! a change here is a change there first.
 
 use crate::framework::TooOld;
+use crate::reasons::Why;
 use serde::{Deserialize, Serialize};
 use serde_json::value::RawValue;
 use std::collections::BTreeSet;
@@ -52,6 +53,7 @@ pub enum Call {
     Look { id: String, source: String },
     Access { id: String },
     About { id: String },
+    Reasons { id: String },
     Refresh { source: String, more: bool },
     Change(Ask),
     Cancel { job: String },
@@ -213,6 +215,7 @@ fn call(method: &str, frame: &Frame) -> Result<Call, BadCall> {
         "Look" => object::<AppOfSource>(parameters).and_then(|p| Ok(Call::Look { id: id(p.id)?, source: source(p.source)? })),
         "Access" => object::<OneApp>(parameters).and_then(|p| Ok(Call::Access { id: id(p.id)? })),
         "About" => object::<OneApp>(parameters).and_then(|p| Ok(Call::About { id: id(p.id)? })),
+        "Reasons" => object::<OneApp>(parameters).and_then(|p| Ok(Call::Reasons { id: id(p.id)? })),
         "Refresh" => object::<OneSource>(parameters).and_then(|p| Ok(Call::Refresh { source: source(p.source)?, more: frame.more == Some(true) })),
         "Install" => object::<OneBuild>(parameters).and_then(|p| {
             let commit = if is_commit(&p.commit) { Ok(p.commit) } else { Err(BadCall::Malformed) };
@@ -589,6 +592,12 @@ impl Serialize for AboutAnswer {
         m.serialize_entry("running", &self.running)?;
         m.end()
     }
+}
+
+/// Why an app wants what it wants, in its own words.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct ReasonsAnswer {
+    pub reasons: Vec<Why>,
 }
 
 /// How far a refresh is.
@@ -1154,6 +1163,8 @@ mod tests {
             first_start: if is_given { Ok(true) } else { Err("answers-not-readable") },
             asks: if is_given { Ok(vec!["files".into()]) } else { Err("not-readable") },
         };
+        let why = || Why { word: "camera".into(), text: "To film".into() };
+        let reasons = || ReasonsAnswer { reasons: vec![why()] };
         let about = |is_given: bool| AboutAnswer {
             id: "a".into(),
             name: if is_given { Ok("A".into()) } else { Err("not-given") },
@@ -1179,7 +1190,9 @@ mod tests {
         code.insert("List>".into(), seen(&[json(&list(true)), json(&list(false))]));
         code.insert("Look>".into(), seen(&[json(&look(true)), json(&look(false))]));
         code.insert("Access>".into(), seen(&[json(&access(true)), json(&access(false))]));
+        code.insert("Why".into(), seen(&[json(&why())]));
         code.insert("About>".into(), seen(&[json(&about(true)), json(&about(false))]));
+        code.insert("Reasons>".into(), seen(&[json(&reasons())]));
         code.insert("Refresh>".into(), seen(&steps.map(|s| json(&s))));
         code.insert("Other".into(), seen(&[json(&other(true)), json(&other(false))]));
         code.insert("Open".into(), seen(&[json(&open(true)), json(&open(false))]));
@@ -1192,11 +1205,12 @@ mod tests {
             code.insert(method.into(), seen(&[json(&Started { job: "1".into() })]));
         }
         code.insert("Cancel>".into(), seen(&[json(&Empty {})]));
-        let calls: [(&str, &[&str]); 13] = [
+        let calls: [(&str, &[&str]); 14] = [
             ("List", &[]),
             ("Look", &["id", "source"]),
             ("Access", &["id"]),
             ("About", &["id"]),
+            ("Reasons", &["id"]),
             ("Refresh", &["source"]),
             ("Install", &["id", "source", "commit"]),
             ("Update", &["id", "installations?"]),
@@ -1230,6 +1244,7 @@ mod tests {
                 Call::Look { .. } => "Look",
                 Call::Access { .. } => "Access",
                 Call::About { .. } => "About",
+                Call::Reasons { .. } => "Reasons",
                 Call::Refresh { .. } => "Refresh",
                 Call::Change(Ask::Install { .. }) => "Install",
                 Call::Change(Ask::Update { .. }) => "Update",

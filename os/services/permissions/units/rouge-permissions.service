@@ -44,7 +44,8 @@ LimitCORE=0
 Environment=MALLOC_ARENA_MAX=1
 MemoryMax=32M
 MemorySwapMax=0
-# The threads that serve its callers, made at the start, and the accepting one.
-TasksMax=49
+# The threads that serve its callers, made at the start, the accepting one, and
+# the one that asks about a word alone.
+TasksMax=50
 Restart=on-failure
 RestartSec=1

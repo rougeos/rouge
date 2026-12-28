@@ -40,6 +40,8 @@ pub struct Others {
 pub struct Kept {
     /// The words that they were asked about, whatever they said.
     pub answered: Vec<String>,
+    /// The words that have no yes, and may be asked about alone.
+    pub open: Vec<String>,
     /// The install that the last dialog at a start was about.
     pub installation: Option<String>,
 }
@@ -54,6 +56,15 @@ pub struct About {
     pub maker: Maker,
     pub publisher: Option<String>,
     pub running: bool,
+    /// Why the app wants something, in its own words.
+    #[serde(skip)]
+    pub reasons: Vec<Reason>,
+}
+
+#[derive(Clone, Debug, Deserialize, PartialEq, Eq)]
+pub struct Reason {
+    pub word: String,
+    pub text: String,
 }
 
 impl Others {
@@ -61,8 +72,12 @@ impl Others {
         let said = call(&self.answers, "com.rougeos.Answers.Read", &json!({"app": app}), ANSWERS_TIME, go_on)?;
         let app = &said["apps"][0];
         let words = app["words"].as_array().ok_or("rouge-answers: no words")?;
-        let answered = words.iter().filter(|w| w["state"] != "unanswered").filter_map(|w| w["word"].as_str().map(String::from));
-        Ok(Kept { answered: answered.collect(), installation: app["asked"]["installation"].as_str().map(String::from) })
+        let those = |is: fn(&Value) -> bool| words.iter().filter(|w| is(w)).filter_map(|w| w["word"].as_str().map(String::from)).collect();
+        Ok(Kept {
+            answered: those(|w| w["state"] != "unanswered"),
+            open: those(|w| w["state"] != "yes" && w["may_ask"] == true),
+            installation: app["asked"]["installation"].as_str().map(String::from),
+        })
     }
 
     /// Keeps what the person said, and what the question was about.
@@ -71,9 +86,26 @@ impl Others {
         call(&self.answers, "com.rougeos.Answers.Save", &parameters, ANSWERS_TIME, go_on).map(drop)
     }
 
+    /// Keeps what the person said to the question alone. One that was answered
+    /// elsewhere meanwhile has its answer: that one counts.
+    pub fn save_alone(&self, app: &str, said: &Said) -> Result<(), String> {
+        let parameters = json!({"app": app, "origin": "alone", "answers": [said]});
+        match call(&self.answers, "com.rougeos.Answers.Save", &parameters, ANSWERS_TIME, &mut || true) {
+            Err(e) if e.contains("com.rougeos.Answers.AlreadyAsked") => Ok(()),
+            other => other.map(drop),
+        }
+    }
+
+    /// Who an app is from, and why it wants what it wants: without the second
+    /// a question has no reason.
     pub fn about(&self, app: &str, go_on: While) -> Result<About, String> {
         let said = call(&self.apps, "com.rougeos.Apps.About", &json!({"id": app}), APPS_TIME, go_on)?;
-        About::deserialize(said).map_err(|e| format!("rouge-apps: {e}"))
+        let mut about = About::deserialize(said).map_err(|e| format!("rouge-apps: {e}"))?;
+        match call(&self.apps, "com.rougeos.Apps.Reasons", &json!({"id": app}), ANSWERS_TIME, go_on) {
+            Ok(mut said) => about.reasons = Deserialize::deserialize(said["reasons"].take()).unwrap_or_default(),
+            Err(e) => rouge_peer::log!("rouge-permissions: {app}: its reasons are not known: {e}"),
+        }
+        Ok(about)
     }
 }
 

@@ -4,25 +4,25 @@
 # The service's tests hold its code to this file.
 #
 # It runs for each person, at $XDG_RUNTIME_DIR/rouge-permissions/questions. Only
-# the person's own programs outside a sandbox may call. One call a connection.
-# New fields and words may come: ignore a field you do not know, and leave out
-# of the answer a word you do not know.
+# the person's own programs outside a sandbox may call. One call a connection,
+# but for Tell. New fields and words may come: ignore a field you do not know,
+# and leave out of the answer a word you do not know.
 interface com.rougeos.Permissions
 
 # first:  the app's first start. Everything it asks for
 # update: a new build asks for more. Only what is new
-# alone:  the app wants one thing now that it was not given. One word, once.
-#         Not sent yet
+# alone:  the app wants one thing now that it was not given. One word, once. It
+#         stands for as long as the app wants it, and goes when it no longer does
 type Kind (first, update, alone)
 
 type Permission (
-  # Today: files, notifications. To come: microphone, camera, location, and in
+  # Today: files, notifications, microphone. To come: camera, location, and in
   # alone also background.
   word: string,
-  # Where its switch starts. In alone always false.
+  # Where its switch starts. In alone always false, and always for the microphone.
   on: bool,
   # Why, in the app's own words and the person's language if it has them: one
-  # line, at most 120 characters. The system has not checked it. Not sent yet.
+  # line, at most 120 characters. The system has not checked it.
   reason: ?string
 )
 
@@ -73,7 +73,9 @@ method Watch() -> (question: ?Question)
 # The question is on the screen, in front of the person: not behind the lock, not
 # in a session that is not in front. It has 10 seconds for that from when Watch
 # has it, and 10 again when Watch was called anew, but no more than 2 minutes in
-# all; else it is taken back. While no Watch is open every question is Gone here.
+# all; else it is taken back. One of the kind alone is not: it goes on standing,
+# behind the others, so that it can be shown after the unlock. While no Watch is
+# open every question is Gone here.
 method Shown(number: string) -> ()
 
 # What the person said, after Shown: before it the question is Gone here. A word
@@ -84,8 +86,66 @@ method Answer(number: string, answers: []Said) -> ()
 
 # The person closed it without an answer; after Shown too. first: the app does not
 # start, nothing is kept, and its next start asks again. update: it starts with
-# what it had, what is new is off, and the next start asks again. alone: a no.
+# what it had, what is new is off, and the next start asks again. alone: a no,
+# which is kept as an answer is.
 method Close(number: string) -> ()
+
+# What one program does with one word now.
+type Use (
+  # Today: microphone.
+  word: string,
+  # open:    it is connected to a microphone. Told always, also when it lasts a few
+  #          milliseconds
+  # waiting: it wants to record and hears silence, since the person has not said
+  #          the last word. The question alone comes once that lasts 300 ms
+  # refused: it tried after a no. Told for 10 seconds
+  state: (open, waiting, refused),
+  # The app's id, from its sandbox. Left out for a program outside one, and for
+  # one in a sandbox that cannot be named.
+  app: ?string,
+  # Without `app`: what the program calls itself, which nobody checked. Say it so:
+  # "a program that calls itself ...". One line, at most 128 characters; it may be
+  # empty. With `app`: empty.
+  name: string,
+  # When the oldest recording that has this state now came to it, in whole
+  # seconds of the clock that runs through sleep (CLOCK_BOOTTIME). A second one
+  # that starts or ends does not change it.
+  since: int
+)
+
+# For the sign that says who records. With `more`, an answer at once and one at
+# each change, none left out. One entry for each program and word, by its
+# strongest state: open, then waiting, then refused. At most 64, the newest.
+#
+# An empty list says that nobody records, and comes at once as any other does. A
+# connection that ends, also before the first answer, says that it is NOT KNOWN
+# who records, never that nobody does. Call again: after a second, then less
+# often. Three callers at a time.
+#
+# A program that opens a sound device itself, past the sound server, is not here.
+method Uses() -> (uses: []Use)
+
+# One recording, for Tell.
+type Recording (
+  # The caller's own for it, until it ends.
+  number: int,
+  word: string,
+  # As in Use. Left out: it ended.
+  state: ?(open, waiting, refused),
+  app: ?string,
+  # Without `app` what it calls itself, as it does: it is cleaned here.
+  name: ?string
+)
+
+# For the rule beside the sound server that opens the microphone to apps
+# (os/files/microphone). Many calls on one connection, each with `oneway` and
+# without an answer, for as long as the rule runs: one for each recording that
+# there is, then one without `use`, and from then on one at each change. The list
+# of Uses is known from the call without `use` until the connection ends.
+#
+# One caller at a time: a new one takes the place of the old, which is closed. A
+# call that is not written as above ends the connection.
+method Tell(use: ?Recording) -> ()
 
 # An install of an app and the build of it.
 type Asked (
@@ -99,7 +159,7 @@ type Asked (
 # seconds, then the last answer. may_ask false: it does not wait for a person.
 # A connection that closes without an answer: there are too many; try again.
 #
-# words: what the app asks for, of the words above.
+# words: what the app asks for: files, notifications, microphone.
 #
 # go:   start it, with what com.rougeos.Answers says
 # stop: do not. closed: the person closed the question. nobody-to-ask: nobody can

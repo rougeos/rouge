@@ -376,6 +376,20 @@ method About(id: string) -> (
   running: bool
 )
 
+# Why an app wants something, in its own words.
+type Why (
+  # files, notifications, microphone, camera, location
+  word: string,
+  # One line of at most 120 characters, in the first of the person's languages
+  # that the package has, else in English (D450). Nobody has checked it, so
+  # never show it as the system's.
+  text: string
+)
+
+# The reasons that an installed app's package gives. That a word is not here says
+# nothing of what the app asks for. Reads the machine only, and is quick.
+method Reasons(id: string) -> (reasons: []Why)
+
 # Fetches the source's catalogue. With `more`, an answer for each step, at
 # least every 10 seconds; without it, the last one only.
 method Refresh(source: string) -> (

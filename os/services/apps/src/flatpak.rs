@@ -72,6 +72,7 @@ mod ffi {
         pub fn g_key_file_load_from_data(f: File, data: Text, size: usize, flags: c_int, e: Failure) -> c_int;
         pub fn g_key_file_get_groups(f: File, n: *mut usize) -> Texts;
         pub fn g_key_file_get_keys(f: File, group: Text, n: *mut usize, e: Failure) -> Texts;
+        pub fn g_key_file_get_string(f: File, group: Text, key: Text, e: Failure) -> *mut c_char;
         pub fn g_key_file_get_value(f: File, group: Text, key: Text, e: Failure) -> *mut c_char;
         pub fn g_key_file_get_string_list(f: File, group: Text, key: Text, n: *mut usize, e: Failure) -> Texts;
         pub fn g_key_file_set_value(f: File, group: Text, key: Text, value: Text);
@@ -969,9 +970,20 @@ impl KeyFile {
     }
 
     pub fn read(data: &[u8]) -> Result<KeyFile, Error> {
+        KeyFile::load(data, 0)
+    }
+
+    /// With the lines of every language: else only those of this program's own
+    /// are there.
+    pub fn with_translations(data: &[u8]) -> Result<KeyFile, Error> {
+        const G_KEY_FILE_KEEP_TRANSLATIONS: c_int = 1 << 1;
+        KeyFile::load(data, G_KEY_FILE_KEEP_TRANSLATIONS)
+    }
+
+    fn load(data: &[u8], flags: c_int) -> Result<KeyFile, Error> {
         let file = KeyFile::new();
         // SAFETY: the bytes live through the call, which reads `len` of them.
-        did(|e| unsafe { ffi::g_key_file_load_from_data(file.0.as_ptr(), data.as_ptr().cast(), data.len(), 0, e) })?;
+        did(|e| unsafe { ffi::g_key_file_load_from_data(file.0.as_ptr(), data.as_ptr().cast(), data.len(), flags, e) })?;
         Ok(file)
     }
 
@@ -1003,6 +1015,13 @@ impl KeyFile {
     pub fn value(&self, group: &str, key: &str) -> Result<String, Error> {
         let (group, key) = (name(group), name(key));
         let value = call(|e| unsafe { ffi::g_key_file_get_value(self.0.as_ptr(), group.as_ptr(), key.as_ptr(), e) })?;
+        Ok(unsafe { taken(value.as_ptr()) }.unwrap_or_default())
+    }
+
+    /// A key's value as the text it is, its escapes read.
+    pub fn text(&self, group: &str, key: &str) -> Result<String, Error> {
+        let (group, key) = (name(group), name(key));
+        let value = call(|e| unsafe { ffi::g_key_file_get_string(self.0.as_ptr(), group.as_ptr(), key.as_ptr(), e) })?;
         Ok(unsafe { taken(value.as_ptr()) }.unwrap_or_default())
     }
 

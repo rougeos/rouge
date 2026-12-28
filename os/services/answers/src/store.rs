@@ -539,8 +539,8 @@ mod tests {
     #[test]
     fn a_full_store_refuses_a_new_app_and_nothing_else() {
         for (name, id, most) in [
-            ("many", (|n| format!("org.example.App{n:03}")) as fn(usize) -> String, 592),
-            ("long", |n| format!("a.{n:0253}"), 188),
+            ("many", (|n| format!("org.example.App{n:03}")) as fn(usize) -> String, 532),
+            ("long", |n| format!("a.{n:0253}"), 181),
         ] {
             let s = store(name);
             assert_eq!(filled(&s, id), most, "{name}");

@@ -17,29 +17,43 @@ use std::path::Path;
 pub const ACCOUNTS: &str = "/run/rouge/accounts-list";
 const FILE_MAX: u64 = 1 << 20;
 
-/// The languages in the person's own row, as Flatpak names the parts of a
-/// translation, each once and in the order of the letters: which comes first is
-/// no news here. None: not known now, which is not the same as none chosen.
-fn chosen(file: &Path) -> Option<Vec<String>> {
+#[derive(Deserialize)]
+struct Row {
+    own: bool,
+    /// Absent: nothing is known of the languages either.
+    display_name: Option<String>,
+    language: Option<String>,
+    #[serde(default)]
+    more_languages: Vec<String>,
+    formats: Option<String>,
+}
+
+/// The person's own row, if it is known now.
+fn own_row(file: &Path) -> Option<Row> {
     #[derive(Deserialize)]
     struct List {
         version: u64,
         accounts: Vec<Row>,
     }
-    #[derive(Deserialize)]
-    struct Row {
-        own: bool,
-        /// Absent: nothing is known of the languages either.
-        display_name: Option<String>,
-        language: Option<String>,
-        #[serde(default)]
-        more_languages: Vec<String>,
-        formats: Option<String>,
-    }
     let mut text = Vec::new();
     std::fs::File::open(file).ok()?.take(FILE_MAX).read_to_end(&mut text).ok()?;
     let list: List = serde_json::from_slice(&text).ok()?;
-    let row = list.accounts.into_iter().find(|r| r.own).filter(|r| list.version == 1 && r.display_name.is_some())?;
+    list.accounts.into_iter().find(|r| r.own).filter(|r| list.version == 1 && r.display_name.is_some())
+}
+
+/// What the person reads, their own language first, as locales. The computer's
+/// where they chose none, or it is not known: the session's own.
+pub fn read_by_person(file: &Path) -> Vec<String> {
+    let of = |r: Row| r.language.into_iter().chain(r.more_languages).collect::<Vec<_>>();
+    let chosen = own_row(file).map(of).unwrap_or_default();
+    if chosen.is_empty() { std::env::var("LANG").into_iter().collect() } else { chosen }
+}
+
+/// The languages in the person's own row, as Flatpak names the parts of a
+/// translation, each once and in the order of the letters: which comes first is
+/// no news here. None: not known now, which is not the same as none chosen.
+fn chosen(file: &Path) -> Option<Vec<String>> {
+    let row = own_row(file)?;
     let all = row.language.iter().chain(&row.more_languages).chain(&row.formats);
     Some(all.filter_map(|l| part(l)).collect::<BTreeSet<_>>().into_iter().collect())
 }
@@ -135,6 +149,12 @@ mod tests {
             assert_eq!(chosen(&file), languages.map(|l| l.into_iter().map(String::from).collect()), "{text}");
         }
         assert_eq!(chosen(&file.with_file_name("2.json")), None);
+
+        // In their order, and without the one that only dates are in.
+        std::fs::write(&file, own(r#","display_name":"Ann","language":"fr_CH.UTF-8","more_languages":["en_US.UTF-8","de_CH.UTF-8"],"formats":"it_CH.UTF-8""#)).unwrap();
+        assert_eq!(read_by_person(&file), ["fr_CH.UTF-8", "en_US.UTF-8", "de_CH.UTF-8"]);
+        let of_the_session: Vec<String> = std::env::var("LANG").into_iter().collect();
+        assert_eq!(read_by_person(&file.with_file_name("2.json")), of_the_session);
     }
 
     // The folder is not there, comes, goes with the account service, and comes

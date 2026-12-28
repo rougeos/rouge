@@ -152,6 +152,7 @@ pub fn work() -> Result<(), String> {
         Call::Look { id, source } => said(apps.look(id, source)),
         Call::Access { id } => said(apps.access(id)),
         Call::About { id } => said(apps.about(id)),
+        Call::Reasons { id } => said(apps.reasons(id)),
         // A word that cannot be said has nobody to hear it.
         Call::Refresh { source, .. } => match apps.refresh(source, &|percent| drop(say(&Said::Fetched(percent)))) {
             Ok(changed) => Said::Done(changed),

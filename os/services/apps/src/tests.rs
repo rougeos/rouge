@@ -228,7 +228,7 @@ fn account(address: &str) -> Apps {
     std::fs::create_dir(&folders.others).unwrap();
     std::fs::write(folders.others.join(format!("{SOURCE}.flatpakrepo")), "[Flatpak Repo]\nTitle=The Shop\n").unwrap();
     let rules = rules(&dir);
-    Apps { state: fresh("state"), reserved: dir.join("reserved-ids"), settings: dir.join("settings"), cards: dir.join("cards"), account: dir, image: root().join("none"), folders, rules, bus: root().join("none"), helper: built("rouge-apps-names") }
+    Apps { state: fresh("state"), reserved: dir.join("reserved-ids"), settings: dir.join("settings"), cards: dir.join("cards"), person: root().join("none"), account: dir, image: root().join("none"), folders, rules, bus: root().join("none"), helper: built("rouge-apps-names") }
 }
 
 /// Gives an account another source, by the same key.
@@ -632,6 +632,16 @@ fn who_an_app_is_from() {
     assert_eq!(about(&apps, "org.example.Sure"), ("The Sure".into(), true, shop.clone(), Maker::Confirmed, Some("example.org".into())));
     assert_eq!(about(&apps, EDITOR), ("The Editor".into(), true, shop.clone(), Maker::NotConfirmed, None));
     assert_eq!(apps.about("org.example.Lost").err(), Some(Reason::UnknownApp));
+    // Why it wants something, of its own files and in the person's language.
+    let file = apps.account.join(format!("app/{EDITOR}/current/active/metadata"));
+    let said = std::fs::read_to_string(&file).unwrap();
+    std::fs::write(&file, format!("{said}\n[X-Rouge-Permissions]\nmicrophone=To talk\nmicrophone[fr]=Pour parler\n")).unwrap();
+    let person = fresh("person").join("row");
+    std::fs::write(&person, r#"{"version":1,"accounts":[{"own":true,"display_name":"Ann","language":"fr_CH.UTF-8"}]}"#).unwrap();
+    let hers = Apps { person, ..apps.clone() };
+    assert_eq!(hers.reasons(EDITOR).unwrap().reasons, [crate::reasons::Why { word: "microphone".into(), text: "Pour parler".into() }]);
+    assert_eq!(hers.reasons("org.example.Sure").unwrap().reasons, []);
+    assert_eq!(hers.reasons("org.example.Lost").err(), Some(Reason::UnknownApp));
 
     // A source of ours answers for its apps, as long as the account has it as
     // the image does.

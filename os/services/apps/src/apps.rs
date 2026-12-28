@@ -3,10 +3,10 @@
 use crate::flatpak::{self, Build, Error, Installation, Installed, KeyFile, Kind, Offered, Piece, Remote};
 use crate::failure::{is_offline, reason};
 use crate::names::{self, Listed, Names};
-use crate::{bus, changed, framework, reserved, rules, settings};
+use crate::{bus, changed, framework, languages, reasons, reserved, rules, settings};
 use crate::sources::{self, Folders, Source};
 use crate::open::{self, Running, Took};
-use crate::wire::{AboutAnswer, AccessAnswer, App, Ask, Brought, Can, Catalogue, ListAnswer, LookAnswer, Maker, Open, Or, Other, Place, Reason, SourceState};
+use crate::wire::{AboutAnswer, AccessAnswer, App, Ask, Brought, Can, Catalogue, ListAnswer, LookAnswer, Maker, Open, Or, Other, Place, Reason, ReasonsAnswer, SourceState};
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::os::unix::fs::MetadataExt;
 use std::path::{Path, PathBuf};
@@ -40,6 +40,8 @@ pub struct Apps {
     pub settings: PathBuf,
     /// Where the graphics cards are told of.
     pub cards: PathBuf,
+    /// The accounts' file for this person, with their languages.
+    pub person: PathBuf,
     /// The service's own state folder; empty in the units that have none.
     pub state: PathBuf,
 }
@@ -57,6 +59,8 @@ impl Apps {
             reserved: reserved::LIST.into(),
             settings: settings::LIST.into(),
             cards: settings::CARDS.into(),
+            // SAFETY: a call with no memory of ours, which cannot fail.
+            person: Path::new(languages::ACCOUNTS).join(format!("{}.json", unsafe { libc::getuid() })),
             state: PathBuf::new(),
         }
     }
@@ -590,6 +594,15 @@ impl Apps {
             publisher,
             running: open::now().is_ok_and(|all| all.iter().any(|r| r.id == id)),
         })
+    }
+
+    /// Why an installed app wants something, in the person's language. What
+    /// cannot be read gives no reason, as an app that has none.
+    pub fn reasons(&self, id: &str) -> Result<ReasonsAnswer, Reason> {
+        let (account, image) = (self.in_account()?, self.in_image());
+        let (app, _) = Self::installed(id, &account, &image)?;
+        let of = |metadata: Vec<u8>| reasons::of(&metadata, &languages::read_by_person(&self.person));
+        Ok(ReasonsAnswer { reasons: app.metadata().map(of).unwrap_or_default() })
     }
 
     pub fn access(&self, id: &str) -> Result<AccessAnswer, Reason> {
