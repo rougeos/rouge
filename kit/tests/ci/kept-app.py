@@ -327,8 +327,10 @@ def cases():
     settle()
     if held:
         os.remove(path("gate"))
-    check("gate.had-name", held and answered(press) and press.answer == "started" and not helper_takes(),
-          f"{press}, the helper had the name {len(helper_takes())} times")
+    ok = answered(press)
+    check("gate.had-name", held and ok and press.answer == "started" and len(runs()) == 2 and not helper_takes(),
+          f"{'held' if held else 'the helper was not held'}, {press}, {len(runs())} runs, {show('SubState')}, "
+          f"the helper had the name {len(helper_takes())} times")
 
     # And at moments of no one's choosing.
     seed = random.randrange(1 << 30)
