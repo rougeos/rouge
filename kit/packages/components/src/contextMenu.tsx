@@ -1,7 +1,7 @@
 // A menu that opens at the pointer on a secondary press, or over what was pressed (menuList.tsx has how
 // every menu behaves).
 import { tiwi } from "@rouge-kit/style";
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type FC, type ReactNode } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type FC, type ReactNode } from "react";
 import { isMenuItem, MENU_SIZE, type MenuEntry } from "./menu-entry.ts";
 import { useAnchorKey } from "./menu-hold.ts";
 import { MenuList } from "./menuList.tsx";
@@ -84,8 +84,7 @@ export const ContextMenu: FC<ContextMenuProps> = props => {
     }
   }, [asked, isEmpty, close]);
   const isOpen = open !== undefined;
-  // Before the commit is sent: what the menu's opening changes around it is in its first frame.
-  useLayoutEffect(() => onOpenChange?.(isOpen), [isOpen]);
+  useEffect(() => onOpenChange?.(isOpen), [isOpen]);
   // A choice runs a frame after it is made (menuList.tsx). If the menu was closed meanwhile, for a row
   // that went, nothing is done.
   const openNow = useRef(open);
