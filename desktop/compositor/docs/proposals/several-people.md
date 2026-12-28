@@ -196,7 +196,7 @@ hardware, with piece 7.
 | Keyboard, pointer, touch | In front | The login service mutes them (D) | It lost them at the lock |
 | Arrangement and scale of the screens | Each person's own | Each compositor sets its own when it comes to the front | No change until the return |
 | Camera, microphone | In front | The person's own sound server lets go of every device. A sandboxed app gets them only from that server (D190, T1740) [OS] | The same as when a camera is unplugged |
-| Speakers | In front (D265) | The same: 0.05 s after the change its server lets go, and after 0.11 s the other's has them (M, T1940) | Its sound goes nowhere, and a player goes on into silence (M, T1940). So the desktop's own program pauses the players it knows as it goes behind, as the media key does. It starts none again |
+| Speakers | In front (D265) | The same: 0.05 s after the change its server lets go, and after 0.11 s the other's has them (M, T1940) | Its sound goes nowhere, and a player goes on into silence (M, T1940). So the desktop's own program pauses the players it knows as it goes behind, as the media key does (T2489). It starts none again. One that cannot pause goes on into silence |
 | Bluetooth headphones | In front | The sound server's manager gives them up when its session is not in front (D) [OS] | As the speakers |
 | Brightness, Bluetooth keyboards and mice, printers, Wi-Fi | The computer's | Nothing | Nothing |
 | A USB stick | Whoever opened it. A new one goes to whoever is in front | Nothing. The other can neither open nor eject it without an administrator's password (M, T1940) | It keeps its files open |

@@ -3,6 +3,7 @@
   "version": "0.0.0",
   "private": true,
   "type": "module",
+  "sideEffects": false,
   "license": "MIT",
   "description": "Web pages in an app: an element that shows one, drawn by an engine in a program of its own",
   "exports": {

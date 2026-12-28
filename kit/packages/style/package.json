@@ -3,6 +3,7 @@
   "version": "0.0.0",
   "private": true,
   "type": "module",
+  "sideEffects": ["*.css"],
   "license": "MIT",
   "description": "Styling: styled components in Tiwi's form and Tailwind classes, compiled at build time into the core's style properties; the resolver, the build step and its Vite, esbuild and Bun plugins, the run-time merge, and the class checker for editors",
   "exports": {

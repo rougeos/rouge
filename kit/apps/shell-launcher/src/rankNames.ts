@@ -22,6 +22,15 @@ export interface FoldedName<T extends Named> {
 }
 
 //
+// Constants.
+//
+
+/** More is a list to read, not a choice. */
+const MOST_APPS = 8;
+/** An app with many commands does not take the list from the others. */
+const MOST_COMMANDS = 4;
+
+//
 // Functions.
 //
 
@@ -36,10 +45,20 @@ export function foldNames<T extends Named>(items: readonly T[]): readonly Folded
   });
 }
 
+/** What was typed, made ready once for a whole list. */
+interface Typed {
+  readonly text: string;
+  /** One letter finds names and words that start with it: anywhere in a name, it finds nearly all. */
+  readonly isLong: boolean;
+}
+
+function readTyped(typed: string): Typed {
+  const text = fold(typed);
+  return { text, isLong: [...text].length > 1 };
+}
+
 /** How well it is found: lower is better, undefined for not at all. */
-function rank<T extends Named>(folded: FoldedName<T>, text: string): number | undefined {
-  // One letter finds names and words that start with it: anywhere in a name, it finds nearly all.
-  const isLong = [...text].length > 1;
+function rank<T extends Named>(folded: FoldedName<T>, { text, isLong }: Typed): number | undefined {
   const ways = [
     folded.name === text,
     folded.name.startsWith(text),
@@ -53,17 +72,28 @@ function rank<T extends Named>(folded: FoldedName<T>, text: string): number | un
 
 /** The best ones, `most` of them. */
 export function rankNames<T extends Named>(names: readonly FoldedName<T>[], typed: string, most: number): readonly T[] {
-  const text = fold(typed);
+  const sought = readTyped(typed);
   return names
-    .map(folded => ({ item: folded.item, rank: rank(folded, text) }))
+    .map(folded => ({ item: folded.item, rank: rank(folded, sought) }))
     .filter((found): found is { readonly item: T; readonly rank: number } => found.rank !== undefined)
     .sort((a, b) => a.rank - b.rank)
     .slice(0, most)
     .map(found => found.item);
 }
 
+/** The apps and the commands that the text finds, with room for `rows` in all. A few commands are there beside many
+ *  apps, but never in the place of an app whose name starts with the text. */
+export function rankBoth<A extends Named, C extends Named>(
+  apps: readonly FoldedName<A>[], commands: readonly FoldedName<C>[], typed: string, rows: number,
+): readonly [apps: readonly A[], commands: readonly C[]] {
+  const { text } = readTyped(typed);
+  const starting = Math.min(MOST_APPS, apps.filter(({ name }) => name.startsWith(text)).length);
+  const some = rankNames(commands, typed, Math.min(MOST_COMMANDS, Math.max(0, rows - starting)));
+  return [rankNames(apps, typed, Math.min(MOST_APPS, rows - some.length)), some];
+}
+
 /** Every one that the text finds, in the list's order: for a list that keeps its sections. */
 export function filterNames<T extends Named>(names: readonly FoldedName<T>[], typed: string): readonly T[] {
-  const text = fold(typed);
-  return names.filter(folded => rank(folded, text) !== undefined).map(folded => folded.item);
+  const sought = readTyped(typed);
+  return names.filter(folded => rank(folded, sought) !== undefined).map(folded => folded.item);
 }

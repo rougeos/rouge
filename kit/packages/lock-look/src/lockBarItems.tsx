@@ -1,6 +1,6 @@
 // What stands in the lock screen's bar. A status is a sign: it opens nothing, so it has no press, no
 // focus and no button's role; one without a text says its name in a tooltip.
-import type { FC } from "react";
+import { Fragment, type FC } from "react";
 import { Button, Icon, IconButton, Menu, PressableContext, Row, Text, Tooltip, type MenuEntry } from "@rouge-kit/components";
 import type { KeyDownEvent } from "@rouge-kit/react";
 import type { Icon as IconData } from "@rouge-kit/icons";
@@ -50,6 +50,8 @@ export interface LockBarKeys {
 interface LockBarItemsProps {
   readonly items: readonly LockBarItem[];
   readonly keys?: LockBarKeys;
+  /** Nobody sees it: a menu's button is there and opens nothing. */
+  readonly isResting?: boolean;
 }
 
 //
@@ -71,7 +73,7 @@ const Status = tiwi(Row)`
 //
 
 export const LockBarItems: FC<LockBarItemsProps> = props => {
-  const { items, keys } = props;
+  const { items, keys, isResting } = props;
 
   return (
     <>
@@ -96,7 +98,10 @@ export const LockBarItems: FC<LockBarItemsProps> = props => {
           );
         }
         const name = item.triggerLabel ?? item.label;
-        return (
+        const trigger = typeof item.trigger === "string"
+          ? <Button isPill label={name}>{item.trigger}</Button>
+          : <IconButton icon={item.trigger} label={name} isRound />;
+        return isResting ? <Fragment key={item.testID}>{trigger}</Fragment> : (
           <Menu
             key={item.testID}
             label={item.label}
@@ -107,9 +112,7 @@ export const LockBarItems: FC<LockBarItemsProps> = props => {
             hasKeys={keys?.stop === item.testID}
             within={keys?.room}
             testID={item.testID}
-            trigger={typeof item.trigger === "string"
-              ? <Button isPill label={name}>{item.trigger}</Button>
-              : <IconButton icon={item.trigger} label={name} isRound />}
+            trigger={trigger}
             onAction={item.onAction}
             onOpenChange={keys && (isOpen => keys.onOpenChange(item.testID, isOpen))}
           />

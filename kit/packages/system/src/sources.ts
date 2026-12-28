@@ -107,12 +107,22 @@ const battery: HelperSource<Battery> = { family: "power", name: "power.battery",
 /** The power family: the battery. */
 export const power = { battery } as const;
 
+const SOUND_DEVICE_KINDS = [
+  "headphones", "line-out", "speakers", "digital-output", "digital-input", "microphone", "headset-microphone", "line-in", "screen", "built-in",
+] as const;
+
+/** What a socket of the computer is, in the base system's words (os/docs/sound.md). */
+export type SoundDeviceKind = (typeof SOUND_DEVICE_KINDS)[number];
+
 /** The default sound output. Each field is undefined where the sound server does not say. */
 export interface SoundOutput {
   /** False when the server has no default output (the server runs, and says so). */
   readonly isPresent: boolean;
-  /** Its name, as the server gives it ("Speakers"). */
+  /** Its name, as the server gives it ("Speakers"): `soundDeviceName` gives the one to show. */
   readonly name: string | undefined;
+  /** As a device of the list has them. */
+  readonly kind: SoundDeviceKind | undefined;
+  readonly number: number | undefined;
   /** 0 to 1, on the scale volume controls show. */
   readonly volume: number | undefined;
   readonly isMuted: boolean | undefined;
@@ -121,11 +131,18 @@ export interface SoundOutput {
 /** What a write to the output sets: its volume (0 to 1), or its mute. */
 export type SoundOutputWrite = { readonly volume: number } | { readonly isMuted: boolean };
 
+/** What names a device. A kind that is not known here is none: the name is shown as it came. */
+const readDeviceName = (o: Record<string, unknown>): Pick<SoundDevice, "name" | "kind" | "number"> => ({
+  name: typeof o.name === "string" ? o.name : undefined,
+  kind: SOUND_DEVICE_KINDS.find((kind) => kind === o.kind),
+  number: numberOf(o.number),
+});
+
 function readSoundOutput(json: unknown): SoundOutput {
   const o = (typeof json === "object" && json !== null ? json : {}) as Record<string, unknown>;
   return {
     isPresent: o.isPresent === true,
-    name: typeof o.name === "string" ? o.name : undefined,
+    ...readDeviceName(o),
     volume: numberOf(o.volume),
     isMuted: typeof o.isMuted === "boolean" ? o.isMuted : undefined,
   };
@@ -142,8 +159,14 @@ const output: WritableSource<SoundOutput, SoundOutputWrite> = {
 export interface SoundDevice {
   /** The server's number for it, for as long as it is there: what a write names. */
   readonly id: number;
-  /** Its name, as the server gives it ("Speakers"); undefined where it gives none. */
+  /** Its name, as the server gives it ("Speakers"); undefined where it gives none.
+   *  `soundDeviceName` gives the one to show. */
   readonly name: string | undefined;
+  /** For a socket of the computer; undefined for what has a name of its own. */
+  readonly kind: SoundDeviceKind | undefined;
+  /** 2 for the second that would read the same, and so on; undefined for the first. It stays with the
+   *  device when another goes. `name` holds it already ("Headphones 2"). */
+  readonly number: number | undefined;
   /** Sound goes there, or comes from there. */
   readonly isDefault: boolean;
 }
@@ -161,7 +184,7 @@ function readDeviceList(json: unknown): readonly SoundDevice[] {
   return (Array.isArray(json) ? json : []).flatMap((entry) => {
     const o = (typeof entry === "object" && entry !== null ? entry : {}) as Record<string, unknown>;
     const id = numberOf(o.id);
-    return id === undefined ? [] : [{ id, name: typeof o.name === "string" ? o.name : undefined, isDefault: o.isDefault === true }];
+    return id === undefined ? [] : [{ id, ...readDeviceName(o), isDefault: o.isDefault === true }];
   });
 }
 
@@ -306,10 +329,12 @@ export type MediaPlayerAction = "play" | "pause" | "next" | "previous";
 
 /** A press on the player shown: what, and on which (its `player`). `seek` goes to a place in its
  *  track, in seconds from its start (past its end is its end), and names the song it was pressed on
- *  (its `track`): one that has gone since is `superseded`, and nothing moves. */
+ *  (its `track`): one that has gone since is `superseded`, and nothing moves. `pauseAll` is no press:
+ *  every player that plays is paused, whichever is shown. */
 export type MediaPlayerWrite =
   | { readonly action: MediaPlayerAction; readonly player: number }
-  | { readonly action: "seek"; readonly player: number; readonly track: number; readonly seconds: number };
+  | { readonly action: "seek"; readonly player: number; readonly track: number; readonly seconds: number }
+  | { readonly action: "pauseAll" };
 
 const PLAYER_STATES: readonly MediaPlayerState[] = ["playing", "paused", "stopped"];
 
@@ -347,10 +372,16 @@ const current: WritableSource<MediaPlayer, MediaPlayerWrite> = {
   family: "player",
   name: "player.current",
   read: readMediaPlayer,
-  write: (value) =>
-    value.action === "seek"
-      ? { action: value.action, player: value.player, track: value.track, seconds: value.seconds }
-      : { action: value.action, player: value.player },
+  write: (value) => {
+    switch (value.action) {
+      case "seek":
+        return { action: value.action, player: value.player, track: value.track, seconds: value.seconds };
+      case "pauseAll":
+        return { action: value.action };
+      default:
+        return { action: value.action, player: value.player };
+    }
+  },
 };
 
 /** The picture of the song shown. It comes after the song: until its `track` is that of

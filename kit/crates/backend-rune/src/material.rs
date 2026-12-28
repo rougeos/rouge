@@ -102,21 +102,21 @@ const RECTS_MAX: usize = 16;
 const CORNER_MAX: f32 = 32.0;
 
 /// A marked element. Rectangles are in window points; one with no area: not yet.
-struct Part {
+pub(crate) struct Part {
     /// As drawn, written by the renderer as it paints.
-    drawn: Live<[f32; 4]>,
+    pub(crate) drawn: Live<[f32; 4]>,
     /// As laid out for the frame last built.
     laid: [f32; 4],
     /// Its corners' radius as it is told ([`Mark::corner`]).
-    corner: Option<i32>,
+    pub(crate) corner: Option<i32>,
     /// It lands at once where it is laid out: nothing moves it there on a curve.
-    lands: bool,
+    pub(crate) lands: bool,
     /// The last drawn frame had it where it was laid out.
     at_rest: bool,
 }
 
 impl Part {
-    fn new() -> Self {
+    pub(crate) fn new() -> Self {
         Part { drawn: Live::new([0.0; 4]), laid: [0.0; 4], corner: Some(0), lands: false, at_rest: false }
     }
 
@@ -124,6 +124,24 @@ impl Part {
     fn is_drawn_at(&self, to: &[f32; 4]) -> bool {
         let drawn = self.drawn.get();
         !has_area(&drawn) || is_near(&drawn, to) || (self.lands && self.at_rest)
+    }
+
+    /// It is laid out as `mark` for the frame being built; whether that is where the frame draws it.
+    pub(crate) fn lay(&mut self, mark: &Mark) -> bool {
+        (self.laid, self.lands, self.corner) = (mark.to, mark.lands, mark.corner);
+        self.is_drawn_at(&mark.to)
+    }
+
+    /// Once the frame is drawn.
+    pub(crate) fn is_now_drawn(&mut self) {
+        self.at_rest = is_near(&self.drawn.get(), &self.laid);
+    }
+
+    /// Where the last frame drew it: as laid out for one that is there (what is drawn may be moved to whole
+    /// pixels).
+    #[cfg_attr(not(target_os = "linux"), allow(dead_code))]
+    pub(crate) fn seen(&self) -> [f32; 4] {
+        if self.at_rest { self.laid } else { self.drawn.get() }
     }
 }
 
@@ -264,10 +282,10 @@ fn marked<'a>(h: &'a Host, tree: &'a Tree) -> impl Iterator<Item = (&'a NodeId, 
 }
 
 /// A marked element of the frame being built.
-struct Mark {
+pub(crate) struct Mark {
     id: NodeId,
     /// Where it is laid out, in window points.
-    to: [f32; 4],
+    pub(crate) to: [f32; 4],
     /// It lands there at once: no curve of its own, nor one it follows.
     lands: bool,
     /// Its background as `0xRRGGBBAA`, when it is one plain color, whole from its first frame and
@@ -280,7 +298,7 @@ struct Mark {
 
 impl Mark {
     /// None: not laid out, or of no area.
-    fn of(h: &Host, cx: &Cx<Host>, env: &Env, id: NodeId, n: &Node) -> Option<Mark> {
+    pub(crate) fn of(h: &Host, cx: &Cx<Host>, env: &Env, id: NodeId, n: &Node) -> Option<Mark> {
         let to = cx.window_layout(&n.key).filter(has_area)?;
         let p = &n.props;
         let (env, flow) = crate::view::way_down(h, id, *env);
@@ -405,10 +423,7 @@ fn lay(made: &Made, marks: &[Mark]) -> bool {
     let mut parts = made.parts.borrow_mut();
     marks.iter().fold(true, |is_known, mark| {
         let Some(part) = parts.get_mut(&mark.id) else { return is_known };
-        part.laid = mark.to;
-        part.lands = mark.lands;
-        part.corner = mark.corner;
-        is_known && part.is_drawn_at(&mark.to)
+        part.lay(mark) && is_known
     })
 }
 
@@ -437,7 +452,7 @@ fn tell(slot: Slot, made: &Made, rects: Option<Vec<[i32; 5]>>, fill: Option<u32>
     let _ = (slot, made, rects, fill);
 }
 
-fn has_area(r: &[f32; 4]) -> bool {
+pub(crate) fn has_area(r: &[f32; 4]) -> bool {
     r[2] > 0.0 && r[3] > 0.0
 }
 
@@ -540,11 +555,10 @@ fn subtract(a: [i32; 4], b: [i32; 4]) -> Vec<[i32; 4]> {
 }
 
 #[cfg_attr(not(target_os = "linux"), allow(dead_code))]
-/// The marked rectangles as last drawn, as they are told: as laid out for one that is there, as
-/// `before_build` tells it (what is drawn may be moved to whole pixels). None of them where one has
+/// The marked rectangles as last drawn ([`Part::seen`]), as they are told. None of them where one has
 /// corners the compositor does not draw.
 fn current(made: &Made) -> Vec<[i32; 5]> {
-    let as_drawn = |p: &Part| Some((if p.at_rest { p.laid } else { p.drawn.get() }, p.corner?));
+    let as_drawn = |p: &Part| Some((p.seen(), p.corner?));
     let all: Option<Vec<_>> = made.parts.borrow().values().map(as_drawn).collect();
     rounded(all.unwrap_or_default().into_iter())
 }
@@ -583,7 +597,7 @@ pub(crate) fn frame_drawn(slot: Slot) {
         return;
     }
     let made = of(slot);
-    made.parts.borrow_mut().values_mut().for_each(|p| p.at_rest = is_near(&p.drawn.get(), &p.laid));
+    made.parts.borrow_mut().values_mut().for_each(Part::is_now_drawn);
     #[cfg(target_os = "linux")]
     {
         let (told, changed) = wl::declare(slot, &made);
