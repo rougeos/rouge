@@ -103,6 +103,8 @@ def step(hc, renderer, target, work):
         # Control and Command going down, and the banners' surface has the rest.
         sent = count(window) - before
         there = typed()
+        # Another surface that comes takes it from them no more than time does.
+        desk("layer other bottom 50 50 111111 keyboard=none")
         time.sleep(0.6)
         still = typed()
         back = pressed()
