@@ -88,9 +88,10 @@ if not IS_MAC:
                 buffer = c["attached"].pop(id, None)
                 if buffer:
                     fd, offset, w, h, stride = buffer
-                    at = lambda x, y: COLORS.get(tuple(os.pread(fd, 3, offset + y * stride + x * 4)))
-                    colors = {at(w - 12, h - 12), at(12, h - 12), at(w - 12, 40)}
-                    self.frames.append(((w, h), colors.pop() if len(colors) == 1 else "mixed"))
+                    at = lambda x, y: tuple(os.pread(fd, 3, offset + y * stride + x * 4))
+                    seen = [at(w - 24, h - 24), at(24, h - 24), at(w - 24, 60)]
+                    one = len(set(seen)) == 1 and COLORS.get(seen[0])
+                    self.frames.append(((w, h), one or "mixed " + str(seen)))
 
 
 class Sized:
@@ -149,6 +150,7 @@ def on_linux(folder):
         else:
             print("UNJUDGED app-size: SKIPPED, no compositor (KIT_COMPOSITOR)", flush=True)
         return
+    os.environ["ROUGE_COMPOSITOR_TEST_INPUT"] = "1"
     session = Session(folder, 1)
     try:
         if not session.started():
@@ -167,11 +169,20 @@ def app_of(folder, session, name, env):
     return w, proxy
 
 
+def told_to(session, **message):
+    """A request to the compositor that has to be taken: a refused movement moves nothing, and
+    what is judged after it would be a window that nobody touched."""
+    reply = ask(session.ctl, message)
+    if reply.get("ok") is False:
+        raise RuntimeError(f"the compositor refused {message['cmd']}: {reply}")
+    return reply
+
+
 def dialog(folder, session):
     asker = Asker(session)
     handle = asker.window("asks", (600, 400))["handle"]
     w, proxy = app_of(folder, session, "dialog", {"PARENT": handle})
-    ctl = lambda **m: ask(session.ctl, m)
+    ctl = lambda **m: told_to(session, **m)
     windows = lambda: [x for x in ctl(cmd="windows")["windows"] if x["mapped"]]
     parent = next(x["id"] for x in windows() if x["title"] == "asks")
     mine = lambda: next(x for x in windows() if x["id"] != parent)
