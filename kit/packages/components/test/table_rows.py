@@ -169,6 +169,11 @@ def menu(a):
 
 
 def turned():
+    # A language is taken only with a catalog beside the bundle; an empty one keeps the English words.
+    locales = os.path.splitext(BUNDLE)[0] + ".locales"
+    os.makedirs(locales, exist_ok=True)
+    with open(os.path.join(locales, "ar.json"), "w") as f:
+        f.write('{"messages":{}}')
     a = App(bundle=BUNDLE, size="460x560", n=0, painter="cpu", cwd=KIT, env={"KIT_LANG": "ar"})
     try:
         a.wait_first_frame(30)
