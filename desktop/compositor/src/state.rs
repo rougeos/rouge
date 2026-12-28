@@ -1656,7 +1656,8 @@ impl Comp {
     }
 
     /// Ping the client of a window the person acts on, at most once a
-    /// second; no pong within `ping_delay` marks it not answering.
+    /// second (but for a key in a field where text follows it, typing.rs);
+    /// no pong within `ping_delay` marks it not answering.
     ///
     /// The rule, in one place: a ping is sent only at an act of the person
     /// on that window that the compositor itself saw: a press or a key it
@@ -1689,7 +1690,7 @@ impl Comp {
         if !shell.alive() {
             return false;
         }
-        let p = self.pings.entry(id.clone()).or_insert_with(|| Ping { shell: shell.clone(), pending: None, last: None, answering: true });
+        let p = self.pings.entry(id.clone()).or_insert_with(|| Ping { shell: shell.clone(), pending: None, last: None, answering: true, is_missed: false });
         let now = std::time::Instant::now();
         if p.pending.is_some() {
             return false;
@@ -1760,6 +1761,7 @@ impl Comp {
         }
         let id = id.clone();
         p.pending = None;
+        p.is_missed = false;
         if !p.answering {
             p.answering = true;
             tracing::info!("{} answers again", self.client_named(&id));
@@ -1778,6 +1780,8 @@ impl Comp {
                 self.holds_now(&w);
             }
         }
+        // (In this order: both may ask again, one ping serves one of them, and the menu asks until its own went.)
+        self.typing_app_answers(&id);
         self.app_menu_answered(&id);
     }
 
@@ -1897,9 +1901,31 @@ impl Comp {
     pub fn key_input(&mut self, code: smithay::input::keyboard::Keycode, state: smithay::backend::input::KeyState, time: smithay::backend::input::InputTime) {
         let field = self.typing_field();
         if self.typing.waits(crate::typing::Waiting::Key(code, state, time, field, std::time::Instant::now())) {
+            self.typing.is_leaving |= state == smithay::backend::input::KeyState::Pressed && self.is_way_out(code);
             return;
         }
         self.key_is_done(code, state, time, field);
+    }
+
+    /// Whether this key's press leads away from what is typed: Escape, or one with Command, Control or Option,
+    /// which that key's own press begins. For a key that waits: what is held is what will be held then.
+    fn is_way_out(&mut self, code: smithay::input::keyboard::Keycode) -> bool {
+        use smithay::input::keyboard::keysyms;
+        let kb = self.seat.get_keyboard().unwrap();
+        let mut keys = kb.pressed_keys();
+        keys.retain(|held| !self.typing.lets_go(*held));
+        kb.with_xkb_state(self, |context| {
+            let xkb = context.xkb().lock().unwrap();
+            // SAFETY: the state is not kept.
+            let sym = |code| unsafe { xkb.state() }.key_get_one_sym(code).raw();
+            let leads = |code| {
+                matches!(
+                    sym(code),
+                    keysyms::KEY_Control_L | keysyms::KEY_Control_R | keysyms::KEY_Alt_L | keysyms::KEY_Alt_R | keysyms::KEY_Meta_L | keysyms::KEY_Meta_R | keysyms::KEY_Super_L | keysyms::KEY_Super_R
+                )
+            };
+            sym(code) == keysyms::KEY_Escape || leads(code) || keys.iter().any(|held| leads(*held))
+        })
     }
 
     /// `field`: the one that keys are written in as text now, if this one was typed there (typing.rs).
@@ -2063,6 +2089,10 @@ impl Comp {
                 }
             }
         });
+        // (Before its window is pinged for the press: one ping serves both.)
+        if pressed && kept.is_none() && modifier == Some(false) && field.is_some() {
+            self.typing_app_reads();
+        }
         // A key that went to the focused client, and only such a key, pings
         // its window and is remembered for its client: a kept key gives no
         // client a serial of input to present, nor a ping to time.
@@ -2184,6 +2214,7 @@ impl Comp {
             self.key_repeat_stop();
         }
         kb.input_forward(self, key.code, smithay::backend::input::KeyState::Pressed, serial, key.time, false);
+        self.typing_app_reads();
         self.key_went(key.code, serial, focus.as_ref());
         if let Some(c) = client {
             self.activation.presses.sent(c.clone(), serial.into());
@@ -2928,6 +2959,9 @@ pub struct Ping {
     pub pending: Option<Serial>,
     pub last: Option<std::time::Instant>,
     pub answering: bool,
+    /// What was typed after a key waited for its pong in vain (typing.rs), and does not wait again until it
+    /// answers.
+    pub is_missed: bool,
 }
 
 /// A press that a popup grab came over (`Comp::held_press`): the client, the

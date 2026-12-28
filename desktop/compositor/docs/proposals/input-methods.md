@@ -1,6 +1,6 @@
 # Typing Chinese and Korean: the design (T1922)
 
-**Status:** proposed by a kit agent on 2026-12-28 and read by the desktop's coordinator, whose points are worked in. Of [the pieces](#13-the-order-of-work) the first two are built. It follows [the first page](../../../../kit/docs/proposals/typing-chinese-and-korean.md) and the owner's decision, [D263](../../../../decisions/D263-chinese-and-korean-are-typed-with-fcitx5-in-our-look.md).
+**Status:** proposed by a kit agent on 2026-12-28 and read by the desktop's coordinator, whose points are worked in. Of [the pieces](#13-the-order-of-work) the first two and 2b are built. It follows [the first page](../../../../kit/docs/proposals/typing-chinese-and-korean.md) and the owner's decision, [D263](../../../../decisions/D263-chinese-and-korean-are-typed-with-fcitx5-in-our-look.md).
 
 How sure each claim is: **[M]** tried by us ([section 15](#15-what-was-tried-and-what-was-not)), **[S]** read at the source, **[R]** reported by others, **[J]** my judgment.
 
@@ -216,7 +216,7 @@ That was with the Wayland way under another desktop. **In our compositor,** with
 
 In the first three the Returns come after the text that was typed after them, and in Firefox they are lost.
 
-**So the next text is to wait until the app has read the key** (piece 2b). An app does not say when it has dealt with a key, but it answers a ping once it has read what came before. In a trial, three lines typed 40 ms a key while the app stands still, 8 times each [M]:
+**So what comes next waits until the app has read the key,** 1 s at the most (piece 2b, built). An app does not say when it has dealt with a key, but it answers a ping once it has read what came before. In a trial, three lines typed 40 ms a key while the app stands still, 8 times each [M]:
 
 | Wrong, of 8 | Still for 0.2 s | 0.44 s | 0.9 s |
 | --- | --- | --- | --- |
@@ -225,11 +225,11 @@ In the first three the Returns come after the text that was typed after them, an
 | Chromium, Electron and ours, each | 0 / 0 / 0 | 0 / 0 / 0 | 0 / 0 / 0 |
 
 - **All at once,** with no pause: Qt 6 was wrong 8 times, Firefox 6 and GTK 3 twice. With either wait none was, in any of the seven.
-- **A person does not feel it** in an app that answers: a key's text is in the app as soon as without it, 40 ms after a Return. The key waited about 2 ms or less in the middle, and 7 at the most.
+- **A person does not feel it** in an app that answers: 40 ms after a Return a key's text is in the app as soon as without it, in the six that are not ours. In ours that was not measured; the key waited about 2 ms there, and less in the others.
 - **An app that never answers** costs the longest wait once. After that nothing waits until it answers again.
-- **GTK 4 needs it in English too,** with the method off, once a person has added one: its letters go as text then (section 5).
-
-A pause longer than the wait mixes up the lines as before, so how long it may be is what is left to settle.
+- **GTK 4 needs it in English too,** with the method off, once a person has added one: its letters go as text then (section 5). In the other apps nothing waits so with the method off.
+- **A person who goes on to something else waits for no app.** A click, Escape, or a key with Command, Control or Option ends the wait at once, and so do another window and the lock. In the seven apps, each standing still, it was over within 1 ms of a click or Escape, and within 11 ms of the others, which were looked at only every 10 ms [M].
+- **What that costs:** in an app that stands still just then, it is as without the wait. In GTK 3, GTK 4 and Qt 6 the letter after the Return can land before it, and in Firefox the Return can be lost. So it is after a pause longer than 1 s too. No letter was lost.
 
 ## 7. The list of words
 
@@ -406,7 +406,7 @@ I built fcitx5's two files from it with fcitx5's own tools. It works [M]:
 | 0 | The base builds the packages (section 16). It can start now | They run in the test image, and type from a script | large |
 | 1 | Text input in the compositor, with a small engine of ours for the test; accents for those who need them | In GTK 3, GTK 4, Qt 6, Firefox, Chromium and our own field: unfinished and finished text, order at three speeds, password fields, accents as before | large |
 | 2 | fcitx5 on its line, in its limits | Stopped, killed and sending nonsense in the middle of a word; the limits seen from inside; nothing typed in any log | medium |
-| 2b | Text after a Return waits for the app (section 6) | First a trial in the real apps, with the time from a key to its text, with and without; an app that is busy, and one that never answers | small |
+| 2b | Text after a Return waits for the app, 1 s at the most, and for none after a click, Escape or a shortcut (section 6) | A trial in the real apps, with the time from a key to its text, with and without; an app that is busy, and one that never answers; each early end | small |
 | 3 | Korean: Control-Space and the key marked 한/영, the item, the menu; an administrator's question is refused as a whole window (section 4), which the compositor does not know yet | A person's day: apps, lock, a password, a game, two people | medium |
 | 4 | The list of words, after its design round; pinyin | Its place at each edge, on two screens at two scales, with no caret given; an old list pressed; read aloud by the screen reader | large |
 | 5 | Settings and first setup | Add, remove, switch, forget learned words | medium |
@@ -468,6 +468,10 @@ Hosted arm64 machines, Fedora 44's packages, unpacked and not installed. Throwaw
 | [52311906852](https://github.com/rougeos/rouge/actions/runs/52311906852) | Text after a Return waits for the app, none, 250 ms or 1 s at the most: GTK 3, GTK 4, Qt 6 | Section 6. With 1 s none is wrong |
 | [52311941216](https://github.com/rougeos/rouge/actions/runs/52311941216) | The same: Firefox, Chromium, Electron | The same |
 | [52311972220](https://github.com/rougeos/rouge/actions/runs/52311972220) | The same: ours | None is wrong with any of them |
+| [52323487853](https://github.com/rougeos/rouge/actions/runs/52323487853) | The wait as it is built: GTK 3, GTK 4, Qt 6 | None of 48 is wrong in each, busy or not, nor of 8 in English in GTK 4 |
+| [52323499612](https://github.com/rougeos/rouge/actions/runs/52323499612) | The same: Firefox, Chromium, Electron, ours | None of 48 in each |
+| [52326085763](https://github.com/rougeos/rouge/actions/runs/52326085763) | What ends the wait at once: GTK 3, GTK 4, Qt 6 | Each of the five, 5 times of 5. For the other four apps it does not count: the script's click took the field away |
+| [52328890857](https://github.com/rougeos/rouge/actions/runs/52328890857) | The same: Firefox, Chromium, Electron, ours | The same, all 5 of 5. In Firefox the Return was lost in most |
 
 **Not tried:** apps of wxWidgets, and GIMP: they have SDL open without drawing with it, so they are taken for SDL's and get no Korean or Chinese; fcitx5 with our compositor as the base will build it (tried with Fedora's and, in its limits, Ubuntu's older one); pinyin and zhuyin from our compositor, and in its limits; any of this on a real computer; how long the desktop's program takes to draw a new list; Cangjie and other table methods; a build of fcitx5 without Wayland and X11; the figures on a slow or full computer.
 

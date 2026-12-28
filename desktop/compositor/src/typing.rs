@@ -10,10 +10,14 @@
 //! - **What comes while a question is open waits behind it,** keys and buttons, and the pointer behind
 //!   a button (`Typing::waits`). So nothing overtakes, and the keyboard's own state is read in order. A
 //!   key that waited is asked about only in the field that it was typed in, and only for as long as an
-//!   answer may take: nothing waits for more than twice that.
+//!   answer may take: nothing waits for more than twice that, once the app has read the key before it.
 //! - **A character that it does not take goes to the app as text,** in one change with what the method
 //!   finished: a space sent as a key can land in front of the word that it ends. Any other key goes on
 //!   as a key, after the text.
+//! - **What comes after such a key waits until the app has read it** (`typing_app_reads`): many take text as
+//!   it comes and look at their keys later, so a Return would land behind the word typed after it. An app
+//!   that answers our pings is not felt to wait; one that stands still costs `READS_WITHIN`, once. A click,
+//!   Escape, or a key with Command, Control or Option waits for no app (`is_leaving`).
 //! - **A word is finished here, without the method** (`typing_word_ends`): what is shown becomes text,
 //!   and the method is told to forget it. So it is before a shortcut, a press of a button and another
 //!   surface with the keyboard, the lock included, and when no answer comes.
@@ -26,15 +30,19 @@
 use std::{
     collections::VecDeque,
     ops::Range,
+    rc::Rc,
     time::{Duration, Instant},
 };
 
 use smithay::{
     backend::input::{ButtonState, InputTime, KeyState},
     input::keyboard::{Keycode, Keysym},
-    reexports::calloop::{
-        RegistrationToken,
-        timer::{TimeoutAction, Timer},
+    reexports::{
+        calloop::{
+            RegistrationToken,
+            timer::{TimeoutAction, Timer},
+        },
+        wayland_server::backend::ClientId,
     },
     utils::{Logical, Point},
 };
@@ -43,7 +51,7 @@ use crate::{
     accents::{Accents, Made},
     engine::Engine,
     small_method::Small,
-    state::{Comp, KeyFate},
+    state::{Comp, KeyFate, client_id},
     text_input::{Put, TEXT_MAX},
 };
 
@@ -56,6 +64,10 @@ const LATES: u32 = 3;
 /// One that ends this often within `ENDS_WITHIN` is not started again.
 const ENDS: usize = 3;
 const ENDS_WITHIN: Duration = Duration::from_secs(60);
+
+/// How long what comes after a key waits for the app to have read it. With 250 ms, one that stood still for
+/// 0.44 s had its lines mixed up.
+const READS_WITHIN: Duration = Duration::from_secs(1);
 
 /// A key's press, as the layout under the method has it.
 #[derive(Clone, Copy)]
@@ -118,6 +130,14 @@ pub enum Waiting {
     Pointer(Point<f64, Logical>, InputTime),
 }
 
+/// The app that was sent a key as a key, and has not said yet that it has read it.
+struct Reader {
+    app: ClientId,
+    /// It still owed the answer to an earlier ping then. It is asked again after that.
+    is_again: bool,
+    clock: RegistrationToken,
+}
+
 #[derive(Default)]
 pub struct Typing {
     /// The person has added a method: who connects from now on is offered text input, if its toolkit was
@@ -152,6 +172,11 @@ pub struct Typing {
     pub is_going_on: bool,
     /// And that is a key that has waited for too long to be asked about.
     is_behind: bool,
+    reader: Option<Reader>,
+    /// Since when nobody waits for an app any more.
+    read_at: Option<Instant>,
+    /// Among what waits the person has gone on to something else than text: none of it waits for an app.
+    pub is_leaving: bool,
 }
 
 impl Typing {
@@ -183,6 +208,16 @@ impl Typing {
         self.waiting.len()
     }
 
+    /// Whether an app is waited for (for the check).
+    pub fn is_app_reading(&self) -> bool {
+        self.reader.is_some()
+    }
+
+    /// Whether the release of this key waits.
+    pub fn lets_go(&self, code: Keycode) -> bool {
+        self.waiting.iter().any(|w| matches!(w, Waiting::Key(c, KeyState::Released, ..) if *c == code))
+    }
+
     /// Whether it owes an answer that nobody waits for any more (for the check).
     pub fn is_late(&self) -> bool {
         self.owes
@@ -190,10 +225,11 @@ impl Typing {
 
     /// Whether what comes now has to wait.
     pub fn is_busy(&self) -> bool {
-        self.question.is_some() || (!self.waiting.is_empty() && !self.is_going_on)
+        self.question.is_some() || self.reader.is_some() || (!self.waiting.is_empty() && !self.is_going_on)
     }
 
-    /// Whether this waits behind an open question: it is done later then (`typing_goes_on`).
+    /// Whether this waits, behind an open question or an app that reads: it is done later then
+    /// (`typing_goes_on`).
     pub fn waits(&mut self, what: Waiting) -> bool {
         if !self.is_busy() {
             return false;
@@ -205,6 +241,7 @@ impl Typing {
             }
             self.waiting.pop_back_if(|w| matches!(w, Waiting::Pointer(..)));
         }
+        self.is_leaving |= matches!(what, Waiting::Button(_, ButtonState::Pressed, _));
         self.waiting.push_back(what);
         true
     }
@@ -380,6 +417,57 @@ impl Comp {
     pub fn typing_breaks_off(&mut self) {
         self.typing.accents.forgets();
         self.typing_word_ends();
+        self.typing_reads_no_more();
+    }
+
+    /// A key has gone to the app that has the keyboard, as a key, in a field. What comes next waits until the
+    /// app has read it, which it says by answering a ping.
+    pub fn typing_app_reads(&mut self) {
+        self.typing_reads_no_more();
+        // (An app may leave its accents to us after the person has taken the last method away.)
+        if self.typing.is_leaving || !self.typing.is_added {
+            return;
+        }
+        let focus = self.seat.get_keyboard().unwrap().current_focus();
+        let window = focus.and_then(|f| self.window_of(&f));
+        let Some((app, shell)) = window.as_ref().and_then(|w| Some((client_id(w)?, Rc::new(w.toplevel()?.client())))) else { return };
+        let (is_missed, is_again) = self.pings.get(&app).map_or((false, false), |p| (p.is_missed, p.pending.is_some()));
+        if is_missed || !(is_again || self.ping_now(app.clone(), shell)) {
+            return;
+        }
+        let clock = self.handle.insert_source(Timer::from_duration(READS_WITHIN), |_, _, state| {
+            // (This source ends with its own answer.)
+            if let Some(reader) = state.typing.reader.take() {
+                state.typing.read_at = Some(Instant::now());
+                if let Some(ping) = state.pings.get_mut(&reader.app) {
+                    ping.is_missed = true;
+                }
+            }
+            TimeoutAction::Drop
+        });
+        // (With no clock nothing waits.)
+        if let Ok(clock) = clock {
+            self.typing.reader = Some(Reader { app, is_again, clock });
+        }
+    }
+
+    /// An app has answered a ping.
+    pub fn typing_app_answers(&mut self, app: &ClientId) {
+        let Some(reader) = self.typing.reader.as_mut().filter(|r| r.app == *app) else { return };
+        if std::mem::take(&mut reader.is_again)
+            && let Some(shell) = self.pings.get(app).map(|p| p.shell.clone())
+            && self.ping_now(app.clone(), shell)
+        {
+            return;
+        }
+        self.typing_reads_no_more();
+    }
+
+    fn typing_reads_no_more(&mut self) {
+        if let Some(reader) = self.typing.reader.take() {
+            self.handle.remove(reader.clock);
+            self.typing.read_at = Some(Instant::now());
+        }
     }
 
     /// The word is finished as it is shown. A key that waits for its answer goes on as it is.
@@ -422,14 +510,20 @@ impl Comp {
         self.typing_starts();
     }
 
-    /// What waited is done, up to the next question.
+    /// What waited is done, up to the next question or the next app that reads.
     pub fn typing_goes_on(&mut self) {
+        if self.typing.is_leaving {
+            self.typing_reads_no_more();
+        }
         while self.typing.question.is_none()
+            && self.typing.reader.is_none()
             && let Some(what) = self.typing.waiting.pop_front()
         {
             self.typing.is_going_on = true;
             match what {
                 Waiting::Key(code, state, time, field, since) => {
+                    // (What it waited for an app is not the method's doing.)
+                    let since = self.typing.read_at.map_or(since, |t| t.max(since));
                     self.typing.is_behind = since.elapsed() > ANSWERS_WITHIN;
                     let field = field.filter(|f| self.typing_field() == Some(*f));
                     self.key_is_done(code, state, time, field);
@@ -440,6 +534,7 @@ impl Comp {
             }
             self.typing.is_going_on = false;
         }
+        self.typing.is_leaving &= !self.typing.waiting.is_empty();
     }
 
     /// Nothing is unfinished and nothing waits: the screen is about to lock, or the session pauses and the

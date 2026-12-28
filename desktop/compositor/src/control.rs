@@ -1314,7 +1314,7 @@ fn handle_request(state: &mut Comp, req: Request) -> (Value, Option<Vec<u8>>) {
             }
             let t = &state.typing;
             let is_ready = !t.is_starting();
-            json!({"ok": true, "on": t.is_on(), "is_ready": is_ready, "starts": t.starts, "asked": t.asked, "waiting": t.waiting(), "is_busy": t.is_busy(), "is_late": t.is_late()})
+            json!({"ok": true, "on": t.is_on(), "is_ready": is_ready, "starts": t.starts, "asked": t.asked, "waiting": t.waiting(), "is_busy": t.is_busy(), "is_late": t.is_late(), "is_app_reading": t.is_app_reading()})
         }
         Request::TestLock { event } => {
             let event = match event.as_str() {
