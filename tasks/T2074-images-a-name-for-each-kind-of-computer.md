@@ -5,7 +5,7 @@ status: queued
 owner: os-coordinator
 area: os
 created: 2026-12-27
-updated: 2026-12-28T05:43Z
+updated: 2026-12-28T06:13Z
 parent: T1877
 ---
 
@@ -62,3 +62,6 @@ Lean: 1
 - 2026-12-28T03:06Z priority: high
 - 2026-12-28T05:40Z answered: option 1 (Yes: a name for each kind of computer, with rouge-apple-dev first (Recommended))
 - 2026-12-28T05:43Z priority: cleared
+- 2026-12-28T06:13Z Built on base/image-names (20aa62840): rouge-apple-dev with latest, version and commit; policy and registries entry per name; updater, publishing, tags and documents.
+  - Running: the rehearsal by hand (run 52237444918) and the [image] [dev] push (run 52237446835).
+  - Seen on a local registry: the other kind's image is refused; still refused with matchRepository removed (the default rule compares the repository too); taken only by a rule that maps one name onto the other.
