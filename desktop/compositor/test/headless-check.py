@@ -34,6 +34,7 @@ Exits 0 when every step passes; prints PASS or FAIL lines as it goes.
 import argparse
 import contextlib
 import ctypes
+import difflib
 import errno
 import gc
 import glob
@@ -9474,6 +9475,17 @@ def judge_frames(who, bound, what, ms, a, b, tag="frame time"):
         print(f"UNJUDGED {who}: frame time not judged, the machine is loaded, enough to be the reason: {seen} ({tag})", flush=True)
     else:
         check(verdict == "PASS", f"{who}: frame time, {seen} ({tag})")
+
+
+def wrong_names(_target):
+    """T2488: a name after `--only` that no step has is refused before anything is started. (By itself such
+    a run had no step, and passed.)"""
+    for only, near in ("lock_sleeps", "lock_sleep"), ("run,edges", "edge"), ("qqqq", "none"):
+        r = subprocess.run([sys.executable, "-I", os.path.abspath(__file__), "--target", "/nonexistent", "--only", only],
+                           capture_output=True, text=True, timeout=60)
+        wrong = only.split(",")[-1]
+        check(r.returncode == 2 and r.stdout == "" and r.stderr.count("\n") == 1 and f"'{wrong}'" in r.stderr and near in r.stderr.split(";")[-1],
+              f"--only {only} is refused and starts nothing: exit {r.returncode}, {r.stderr.strip()[-200:]!r}, {r.stdout.strip()[-60:]!r} (T2488)")
 
 
 def frame_rule(_target):
@@ -33486,7 +33498,7 @@ STEP_SECONDS = {
     "desktops_elsewhere": (2, 2), "layer_first": (2, 2), "own_size": (2, 2), "window_frames": (2, 2),
     "control_file": (1, 2), "frame_cost": (1, 2), "popup_parents": (1, 1), "surface_parents": (1, 1),
     "faults": (0, 1), "typed_log": (1, 0), "bad_options": (0, 0), "cascade": (0, 0), "copied_types": (0, 0),
-    "display_props": (0, 0), "frame_rule": (0, 0), "touchpad": (0, 0),
+    "display_props": (0, 0), "frame_rule": (0, 0), "touchpad": (0, 0), "wrong_names": (0, 0),
 }
 DEFAULT_SECONDS = 15
 SHARD_TOTAL = [0]
@@ -36064,6 +36076,18 @@ def file_steps(taken, folder=STEP_FILES):
     return found
 
 
+def named(only, steps):
+    """The steps that `--only` names, in their usual order. A name that is no step's ends the check, with
+    the nearest names there are: left out in silence, the run would pass as if it had been in it (T2488)."""
+    known, names = [f.__name__ for f in steps], only.split(",")
+    wrong = {n: difflib.get_close_matches(n, known) for n in names if n not in known}
+    if wrong:
+        print("\n".join(f"--only: no step is named {n!r}; {'near it: ' + ', '.join(near) if near else 'none is near it'}"
+                        for n, near in wrong.items()), file=sys.stderr)
+        sys.exit(2)
+    return [f for f in steps if f.__name__ in names]
+
+
 def shard_of(units, spec):
     """The K-th of N parts of the (renderer, step) pairs, by spec "K/N". Every
     pair is put in exactly one part: the longest first, each into the part
@@ -36104,7 +36128,7 @@ def main():
     ap.add_argument("--touchpad-target", help="where desktop/touchpad's tools are built (touchpad_replay)")
     a = ap.parse_args()
     steps = [run, protocol, popup_grabs, held_menu, menu_drag, key_release, popup_parents, surface_parents, shell, layer_first, callback_times, late_pass, cascade, windows_return, windows_come_back, machine_sleeps, keyboard_layout, keyboard_lock_key, session_ready, stage1, painter, painter_front, window_frames, server_frames, shapes, dark_fallback, corner_grips, window_align, grip_band, shape_review, modes, stuck, first_place, own_size, first_click, lesser, control_file, speed, display_props, shadow_reach, buffer_format, corners_any, corners_review, crowds, outermost, cursors, cursor_pictures, scrolling, toolkits, glides, holds, pinches, touchpad, desktop_corners, wallpaper, focus_feed, desktop_press, activation, dialogs, pointer_lookup, system_keys, launcher, launcher_edges, menu_key, edge, edge_ends, opening, opening_edges, named_app, focus_after_menu, popup_keyboard, bar_menus, pieces, pieces_review, faults, scales, scale_ways, scale_review, scale_follow, scale_follow_review, scale_after, scale_cost, materials, card_times, blur_look, material_move, material_shared, fills, popup_exit, window_exit, window_enter, typed_log, lock_password, lock_check, lock_table, lock_sleep, screen_unused, screen_held, lock_line, lock_input, lock_cover, lock_starts, fill_wallpaper, unreadable, connections, behind, asked_unread, buffers_held, sandboxed, copied_types, pasted, nobody_there, app_scaled, kept_awake, app_states, drag_picture, frame_cost, screens, screens_own, held_pictures, screens_go, screens_pace, desktops, desktops_elsewhere, desktops_row, row_pictures, row_moves, row_swipes, row_carries, row_windows, desktops_long]
-    files = file_steps({f.__name__ for f in (*steps, *ASKED, bad_options, frame_rule)})
+    files = file_steps({f.__name__ for f in (*steps, *ASKED, bad_options, frame_rule, wrong_names)})
     steps += files
     if a.touchpad_target:
         TOUCHPAD_TARGET[0] = a.touchpad_target
@@ -36112,9 +36136,9 @@ def main():
         os.makedirs(a.pictures, exist_ok=True)
         PICTURES[0] = a.pictures
     if a.only:
-        steps = [f for f in steps + ASKED if f.__name__ in a.only.split(",")]
+        steps = named(a.only, steps + ASKED)
     renderers = ["pixman", "gles"] if a.renderer == "all" else [a.renderer]
-    units = ([] if a.only else [(None, bad_options), (None, frame_rule)]) + [(r, s) for r in renderers for s in steps]
+    units = ([] if a.only else [(None, bad_options), (None, frame_rule), (None, wrong_names)]) + [(r, s) for r in renderers for s in steps]
     if a.shard:
         units = shard_of(units, a.shard)
     # Where each step's time goes (T365): its sleeps (fixed ones, and the
