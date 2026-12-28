@@ -27,13 +27,45 @@ Each entry says what changed, and one of:
 - **New**: something an app can start using.
 - **Note**: nothing to change; worth knowing.
 
+## 2026-12-28: when the screen locks by itself is the person's choice (T2205)
+
+**New.** `screenLock.settings` in `@rouge-kit/system`: `lockAfter`, seconds (30 to 86400) or `"never"`, not
+set is ten minutes. A screen in Settings can offer it. An app that plays a film or a game holds the
+dim and the lock the way it already keeps the screen on.
+
+## 2026-12-28: a database write under way is finished before the app's process ends (T2231)
+
+**Note.** A write through `@rouge-kit/live-query` that is under way, or waits for another's lock, as
+an app is told to end is now committed: the process waits for it, 4 s at most, instead of ending
+200 ms after it was told. Nothing to change. Not waited for: files being copied, a database opened
+by other means, a Rust app's own writes
+([app-structure.md](app-structure.md#when-the-process-ends)).
+
+## 2026-12-28: a dialog with one button, and a menu that a key opens (T2200)
+
+- **New:** a `Dialog` without `onCancel` has its confirm button alone, which Return and Escape both
+  press: for what can only be told.
+- **New:** `Menu` takes `openRequest`: each new number above 0 opens it with its first item
+  highlighted, or closes it when it is open, for a key that leads to it.
+
+## 2026-12-28: what an app asks of a popover in a surface of its own reaches it (T2217)
+
+**Note.** A password's `focus()`, `focusFirst` and `Tx::focus` for something inside a popup of its
+own did nothing; they work now, asked as it opens too. A workaround can go.
+
 ## 2026-12-28: a popover in a surface of its own holds text fields (T2043)
 
 **Note.** A popover with a text field, in a popup of its own (a menu of the shell), ended the app; it
-now takes what is typed, secure fields too, and needs nothing from the app. Two things still differ
-from a popover drawn in the window ([overlays.md](overlays.md)): what the app itself asks of it
-(`Tx::focus`, a password's `focus()`) does not reach it, and it keeps its focus when another
+now takes what is typed, secure fields too, and needs nothing from the app. One thing still differs
+from a popover drawn in the window ([overlays.md](overlays.md)): it keeps its focus when another
 popover opens, so one that closes as the focus leaves it does not close then.
+
+## 2026-12-27: dates and times by the language and the region (T2209)
+
+**New.** `formatDate(date, { weekday, month, day, year }, timeZone?)` and `formatTime(date, timeZone?)`
+of `@rouge-kit/intl` write a date and a time in the app's language, in the region of the person's
+formats and on their 12- or 24-hour clock. **Act** for an app that writes day names, month names or
+"AM" and "PM" itself: take these instead.
 
 ## 2026-12-27: only a window that a person has seen comes back after a restart (T2165)
 
@@ -77,6 +109,11 @@ Format it as you draw, or draw `Shortcut`; a component that formats it itself ca
   Reload button over the last picture, and the rest of the window goes on. Its look is a proposal. On
   Linux the engine is a program of its own, named by `KIT_WEB_ENGINE` until it has a package
   ([web-view.md](web-view.md#the-engine-in-a-program-of-its-own)).
+
+- **Note: the lock screen's look is a package, `@rouge-kit/lock-look`** (T1945, T2218). For the desktop's own
+  programs and the first-start setup, not for apps: the bar, the time, the person, the gold, where they stand, and the
+  move into the desktop (`LeavingScreen`, `DesktopTransition`, `SIGN_IN`). It holds no words and nothing of the computer.
+
 - **New. What the person said each app may do follows changes: `answers.list` in `@rouge-kit/system`**
   (T1744; [README](../packages/system/README.md#calling-a-service-of-the-systems)). Read it with
   `useSystemValue`; it is read again after another window's or the desktop's change, and after your

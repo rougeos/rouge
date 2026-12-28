@@ -592,6 +592,34 @@ const keyboardSettings: WritableSource<KeyboardSettings, KeyboardWrite> = {
  *  sandbox, and on a Mac. */
 export const keyboard = { settings: keyboardSettings } as const;
 
+/** How long with no input until the screen locks, in seconds, or never. Undefined is not set: ten
+ *  minutes. */
+export interface ScreenSettings {
+  readonly lockAfter: number | "never" | undefined;
+}
+
+/** Undefined puts it back to the default. */
+export interface ScreenWrite {
+  readonly lockAfter: ScreenSettings["lockAfter"];
+}
+
+function readScreenSettings(json: unknown): ScreenSettings {
+  const o = (typeof json === "object" && json !== null ? json : {}) as Record<string, unknown>;
+  return { lockAfter: o.lockAfter === "never" || typeof o.lockAfter === "number" ? o.lockAfter : undefined };
+}
+
+const screenFile: WritableSource<ScreenSettings, ScreenWrite> = {
+  family: "screen",
+  name: "screen.settings",
+  read: readScreenSettings,
+  write: (value) => ({ lockAfter: value.lockAfter ?? null }),
+  isAbsentWithoutHelper: true,
+};
+
+/** The screen family: when it locks by itself. `noService` where there is no helper: in a sandbox,
+ *  and on a Mac. */
+export const screenLock = { settings: screenFile } as const;
+
 /** Whether the desktop looks for a sign-in page after joining a network. */
 export interface NetworkSettings {
   readonly isSignInCheckOn: boolean;

@@ -3,7 +3,7 @@
 // while the time is drawn by the scene (T310). The clock's group reads it out with the time.
 import type { FC } from "react";
 import { tiwi } from "@rouge-kit/style";
-import { strings } from "./strings.ts";
+import type { Text } from "@rouge-kit/intl";
 
 //
 // Constants.
@@ -17,6 +17,7 @@ export const dayTop = (isLarge: boolean): number => (isLarge ? 155 : 116) + 4;
 //
 
 interface LockDayProps {
+  readonly date: Text;
   readonly isLarge: boolean;
 }
 
@@ -47,7 +48,7 @@ const Day = tiwi.text`
 //
 
 export const LockDay: FC<LockDayProps> = props => {
-  const { isLarge } = props;
+  const { date, isLarge } = props;
 
-  return <Day role="none" $size={isLarge ? "large" : "medium"}>{strings.date}</Day>;
+  return <Day role="none" $size={isLarge ? "large" : "medium"}>{date}</Day>;
 };

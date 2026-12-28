@@ -166,6 +166,8 @@ Could not find (left as estimates above or open): Apple's published sizes for th
 
 ## 4. Our candidates, in the canvas
 
+The look that was settled (layout D over the gold) is a package, `kit/packages/lock-look`, which the lock program, the first-start setup and the prototypes draw with: the bar, the time and the date, the person, the line under the field, the gold, where they stand, and the move into the desktop and back. It holds no words, no password and nothing of the computer.
+
 Under Prototypes / Desktop, from `kit/apps/prototypes/lock-screen/` (one component a file; the entries in `lockScreen.canvas.tsx`):
 
 | Entry | What it shows |

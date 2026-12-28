@@ -161,6 +161,8 @@ de: 23 messages, 1 broken, 0 missing, 0 stale, 22 draft
 - A slot is one line with the same `{$value}` and `{#tag}…{/tag}` as its English. A translation
   that needs another shape is a whole MessageFormat 2 message, a string that starts with `.input`.
 - Set `state` to `draft` for what an agent or a machine wrote, `translated` once a person has read it.
+- Where a draft is a guess, say why in `"unsure"` beside the translation: the person who reads the file
+  looks there first. `extract` keeps it until the English changes.
 - Korean: a particle after a name (을/를, 이/가) cannot follow the value. Write the sentence so that
   it needs none.
 - A changed English text keeps the old translation as `stale`, with the old English in `previous`.

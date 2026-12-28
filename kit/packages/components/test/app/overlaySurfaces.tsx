@@ -16,10 +16,11 @@
 // of what scrolls (T2043). Bare opens a popover with no field, to time the other against; Outer
 // one that closes as the focus leaves it, from which Inner, as it closes, opens a second popover with a field.
 // Plain opens one whose two fields ask for no focus. The window has a field of its own. Buttons and
-// Listed open one each whose first focus is a button, and a list.
+// Listed open one each whose first focus is a button, and a list; Rowed one with a field in each row
+// of a virtualised list.
 import { caseSensitive, clipboardPaste, copy, scissors, trash2 } from "@rouge-kit/icons";
-import { useRef, useState, type FC } from "react";
-import { render, usePassword } from "@rouge-kit/react";
+import { useEffect, useRef, useState, type FC } from "react";
+import { HostNode, native, render, usePassword, VirtualList } from "@rouge-kit/react";
 import { tiwi } from "@rouge-kit/style";
 import { Button, ContextMenu, Menu, Popover, Select, TextInput, List, type MenuEntry } from "../../src/index.ts";
 
@@ -218,9 +219,21 @@ const App: FC = () => {
   const [isButtonsOpen, setIsButtonsOpen] = useState(false);
   const [buttonsTold, setButtonsTold] = useState("");
   const [isListedOpen, setIsListedOpen] = useState(false);
+  const [isRowedOpen, setIsRowedOpen] = useState(false);
+  const [rowed, setRowed] = useState("");
   const [listedTold, setListedTold] = useState("");
   const [innerTold, setInnerTold] = useState("");
   const asked = usePassword();
+  // What the app asks of the Asking popover: the focus as it opens, later, and as it closes.
+  const [isAskingOpen, setIsAskingOpen] = useState(false);
+  const [isArriving, setIsArriving] = useState(false);
+  const [asking, setAsking] = useState("");
+  const [found, setFound] = useState("unasked");
+  const early = usePassword();
+  const third = useRef<HostNode>(null);
+  useEffect(() => {
+    if (isAskingOpen) early.focus();
+  }, [isAskingOpen]);
   const timer = useRef<ReturnType<typeof setInterval>>(undefined);
   const tick = () => {
     clearInterval(timer.current);
@@ -269,6 +282,9 @@ const App: FC = () => {
         <Top>
           <Button testID="buttons" onPress={() => setIsButtonsOpen(true)}>Buttons</Button>
           <Button testID="listed" onPress={() => setIsListedOpen(true)}>Listed</Button>
+          <Button testID="rowed" onPress={() => setIsRowedOpen(true)}>Rowed</Button>
+          <Button testID="asking" onPress={() => setIsAskingOpen(true)}>Asking</Button>
+          <Button testID="arriving" onPress={() => { setIsLate(false); setAsking(""); setIsArriving(true); }}>Arriving</Button>
         </Top>
       )}
       {process.env.APP_FIELD && <TextInput label="Window" testID="field-window" spelling="off" onChange={setWindowTyped} />}
@@ -336,6 +352,40 @@ const App: FC = () => {
                 <List testID="listed-list" label="Trees" items={LISTED} shouldAutoFocus />
               </Tall>
             </FocusArea>
+          </Popover>
+        )}
+        {isAskingOpen && (
+          <Popover label="Asking" anchor="asking" onClose={() => setIsAskingOpen(false)}>
+            <Out id="out-asking" v={asking} />
+            <Out id="out-early" v={early.isEmpty ? "empty" : "some"} />
+            <Out id="out-found" v={found} />
+            <TextInput label="First" testID="asking-first" shouldAutoFocus spelling="off" onChange={(v) => setAsking(`first:${v}`)} />
+            <TextInput label="Early" isSecure password={early} testID="asking-early" />
+            <FocusArea ref={third}>
+              <TextInput label="Third" testID="asking-third" spelling="off" onChange={(v) => setAsking(`third:${v}`)} />
+            </FocusArea>
+            <Button testID="ask-third" onPress={() => void native.focusFirst(third).then((is) => setFound(String(is)))}>Third</Button>
+            {/* Asked in the same handler that closes the popover. */}
+            <Button testID="ask-closing" onPress={() => { early.focus(); setIsAskingOpen(false); }}>Close</Button>
+          </Popover>
+        )}
+        {isArriving && (
+          <Popover label="Arriving" anchor="asking" onClose={() => setIsArriving(false)}>
+            <Out id="out-arrived" v={asking} />
+            {/* What has the focus goes as the field arrives: nothing has it then. */}
+            {isLate
+              ? <TextInput label="Arrived" testID="arrived" shouldAutoFocus spelling="off" onChange={(v) => setAsking(`arrived:${v}`)} />
+              : <TextInput key="before" label="Before" testID="before" shouldAutoFocus spelling="off" onSubmit={() => setIsLate(true)} />}
+          </Popover>
+        )}
+        {isRowedOpen && (
+          <Popover label="Rowed" anchor="rowed" onClose={() => setIsRowedOpen(false)}>
+            <Out id="out-rowed" v={rowed} />
+            <Tall>
+              <VirtualList items={FIELD_ROWS} rowHeight={32} getKey={(i) => i} renderRow={(i) => (
+                <TextInput label={`In row ${i}`} testID={`field-inrow-${i}`} spelling="off" onChange={(v) => setRowed(`${i}:${v}`)} />
+              )} />
+            </Tall>
           </Popover>
         )}
         {isBareOpen && (

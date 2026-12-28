@@ -26,7 +26,7 @@ import { containsPattern } from "../files/format.ts";
 import { LONG, REPLIES } from "./fixture.ts";
 import { listTime, threadRecords, type ThreadMessage, type ThreadRecord } from "./format.ts";
 import { strings } from "./strings.ts";
-import { Frost } from "../frost.ts";
+import { Frost } from "@rouge-kit/lock-look";
 
 //
 // Types.

@@ -172,7 +172,7 @@ front when it is ready. Only then do the session's programs end. [OS]
 | Event | Open | Locking | Locked | Opening |
 | --- | --- | --- | --- | --- |
 | The order to lock | Locking | No change | No change: a program that repeats it could else end every check | Locked at once, with the cover |
-| Sleep is coming | Locked at once, with the cover | The same | The same. A running check ends, the field is emptied | The same |
+| Sleep is coming | Locked at once, with the cover. A session that started open stays open where the password cannot be checked | The same | The same. A running check ends, the field is emptied | The same |
 | Awake again | | | The first frame is the locked one. Sleep is held again (below) | |
 | A screen comes, or lights up | It shows the desktop | Its first frame is the cover, in the very commit that lights it | As in Locking | As in Locking |
 | A screen goes | Its windows move | It is no longer waited for. With none lit there is nothing to wait for | As in Locking | |
@@ -394,6 +394,15 @@ gives no new tries. [OS]
 | Another program asks through the login service | "Lock" locks. **"Unlock" is ignored,** and said in the log. Nothing of ours uses it [OS] | |
 | By itself, after 10 minutes without a touch | The screen dims 15 s before, and any touch stops it. Then it goes dark, and is locked. Each person can change the time or turn it off. An app that keeps the screen on keeps it from locking too; the menu bar shows which one, and it can be stopped there | Yes (the owner, 2026-12-26). Built in step 11 |
 
+**Dark, as step 11 builds it:**
+
+- A screen is switched off by its CRTC alone (ACTIVE), so that it keeps its place, and lit again by the commit of a
+  picture drawn then. A locked screen goes dark one minute after the last input, however it was locked.
+- The first input on a dark screen only lights it. At the lock a key is typed into the password's field as well.
+- **A monitor that leaves the bus when dark** (some on DisplayPort) reads as a pulled cable. Today's code then moves
+  its windows to the main screen, at once. Keeping them until the screen is lit and the connector has stayed gone for
+  a few seconds is a piece of its own, not built.
+
 **Sleep, step by step** (D for the login service's part):
 
 1. The compositor holds a "delay" lock on sleep all the time. The service says that sleep is coming and waits for it, 5
@@ -405,12 +414,17 @@ gives no new tries. [OS]
 4. It draws again at the word that the machine is awake or at the first input, whichever comes first, so a sleep that
    was called off leaves no still picture. The first frame is the locked one, and sleep is held again.
 
+The line is let go after 2 s at the most, though the frame has not been shown; the compositor goes on trying, and
+stops drawing only once the cover was seen. A session that started open (`--start open`: test images, and the first
+setup) is locked by a sleep where the password can be checked then; else it stays open, and the log says so. Step 6
+is built without the wait for the lock program's frame, which comes with step 5.
+
 - **The promise, in full:** after a sleep nobody uses the session without the password, always. In a fault (the 5 s are
   gone, the graphics card hangs) an old picture may show for a moment at waking. Step 6's check looks for that over many
   cycles.
 - **Two conditions for the lid** [OS]: the compositor never holds the lid itself, and a screen that is off for idleness
-  is switched off but keeps its place on the card. Otherwise the login service counts the screens wrongly. Nothing
-  switches a screen off for idleness today (R): the first to do it is step 11, and it holds the second condition.
+  is switched off but keeps its place on the card. Otherwise the login service counts the screens wrongly. Step 11 is
+  the first to switch one off for idleness, and it holds the second condition.
 - systemd freezes the session during sleep, on every image today [OS]. For Nvidia's driver that is to be turned off
   (spec 22); step 3's "stops drawing" is what holds there.
 

@@ -243,9 +243,16 @@ changes for a component or an app.
   `needs_state`). So a popover holds fields, secure ones too, whether they are there as it opens or
   arrive later (T2043). A handler of another kind that a layout calls has to be named there. What
   takes the focus while the popup is measured is not the popup: neither that focus nor its loss as
-  the popup takes the content is told to the app (`popups::is_focus_told`). What the app itself asks
-  of a popup in a surface of its own (`Tx::focus`, a password's `focus()`) does not reach it: it is
-  done on the window's tree.
+  the popup takes the content is told to the app (`popups::is_focus_told`).
+- **What the app asks of a popup.** The window's tree has the popup's elements, its runtime draws
+  them: whatever the app asks of a node in an overlay that has a popup (`Tx::focus`, a password's
+  `focus()`, `focusFirst`, a scroll, a reveal, an edit) is held and done on the popup's own
+  (popups.rs, `route`), once that is open (T2217). The last request for the focus wins, and one for
+  a popup that is gone is dropped, with "nothing found" for one that waits for an answer. A blur
+  takes the focus from the window and from each popup, and opens none. A rect answered for a node
+  there (`FocusPlace`) is in the popup's points, not the window's.
+- **macOS and X11.** Popups in surfaces of their own are built for them and read, not run: the
+  checks of this file run on Wayland.
 
 Its price, from the press to the menu's first frame, against the same menu drawn in the window
 (medians, our compositor, remote run 20261223-003630-0c11):
