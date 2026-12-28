@@ -1,12 +1,11 @@
 // An app's icon in the row, with the mark it has elsewhere (T662): darkened with a spinner when it
 // does not answer, as its window is (D202), and the dot in its corner when it asks for the person.
-// An app with no icon has the sign of a window on a plate of an icon's shape, so that both marks sit
-// on it as they do on an icon.
 import type { FC } from "react";
 import { AppIcon, Icon } from "@rouge-kit/components";
-import { appWindow, loaderCircle } from "@rouge-kit/icons";
+import { loaderCircle } from "@rouge-kit/icons";
 import { tiwi } from "@rouge-kit/style";
 import { ICON_SIDE } from "./iconSide.ts";
+import { SwitcherStandIn } from "./switcherStandIn.tsx";
 import type { AppIconFile } from "@rouge-kit/system";
 
 //
@@ -34,18 +33,6 @@ interface SwitcherPictureProps {
 const Place = tiwi.view`
   relative
   shrink-0
-`;
-
-const Plate = tiwi.view`
-  absolute
-  flex
-  items-center
-  justify-center
-  corner-continuous
-  bg-surface-1
-  border-hairline
-  border-line-1
-  text-primary
 `;
 
 const Turning = tiwi.view`
@@ -82,16 +69,7 @@ export const SwitcherPicture: FC<SwitcherPictureProps> = props => {
 
   return (
     <Place role="none" style={{ w: size, h: size }}>
-      <AppIcon
-        icon={icon}
-        size={size}
-        decodedSize={ICON_SIDE}
-        standIn={(
-          <Plate role="none" style={{ abs: [margin, margin], w: tile, h: tile, radius: tile * 0.235 }}>
-            <Icon icon={appWindow} size={Math.round(tile * 0.6)} stroke={1.25} />
-          </Plate>
-        )}
-      />
+      <AppIcon icon={icon} size={size} decodedSize={ICON_SIDE} standIn={<SwitcherStandIn size={size} margin={margin} />} />
       {isStuck ? (
         <Veil role="none" style={{ abs: [margin, margin], w: tile, h: tile, radius: tile * 0.235 }}>
           <Turning role="none"><Icon icon={loaderCircle} size={Math.round(tile * 0.5)} stroke={2.25} /></Turning>
