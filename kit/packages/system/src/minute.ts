@@ -1,11 +1,13 @@
-// One tick at each minute of the wall clock, shared by the bar's controllers (the clock and the
-// battery), so that the whole bar wakes once a minute and at no other time: one timer for the
-// process, set to the next minute's start and set again when it fires, none while nothing listens.
+// One tick at each minute of the wall clock, shared by all that follow it in a program (the menu bar's
+// clock and battery, the locked screen's), so that it wakes once a minute and at no other time: one
+// timer for the process, set to the next minute's start and set again when it fires, none while
+// nothing listens.
 //
 // A limit, known: Node's timers run on the monotonic clock, which stands still while the machine
 // sleeps. After a wake the next tick comes when the time left before the sleep has run out, so the
 // clock may show the minute of the sleep for up to a minute. A line from the compositor when the
-// screen comes back (its feed to the shell's pieces, T431) would end that; it is not there yet.
+// screen comes back (its feed to the shell's pieces, T431) would end that for the bar; it is not there
+// yet. The locked screen is told (T2218).
 
 //
 // Constants.
