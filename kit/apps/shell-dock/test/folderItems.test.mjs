@@ -74,6 +74,16 @@ test("a link is what it leads to, however it does", async t => {
   assert.deepEqual(items.filter(({ isFolder }) => isFolder).map(({ name }) => name).sort(), ["1st", "2nd", "Album", "out"]);
 });
 
+test("a link whose way has too many names is no folder", async t => {
+  // Each goes in and out of a folder a hundred times and to the next: the way of the first has 30 times that.
+  const { until } = await followed(t, path => {
+    mkdirSync(join(path, "a"));
+    for (let i = 1; i <= 30; i++) symlinkSync(`${"a/../".repeat(100)}${i === 30 ? "a" : i + 1}`, join(path, `${i}`));
+  });
+  const { items } = await until(({ kind }) => kind === "read");
+  assert.deepEqual(items.filter(({ isFolder }) => isFolder).map(({ name }) => name).sort(), ["27", "28", "29", "30", "a"]);
+});
+
 test("a file that comes, is renamed and goes is told, and keeps its id through the rename", async t => {
   const { path, until } = await followed(t);
   await until(holds());
@@ -324,6 +334,27 @@ test("while the reader stands still, no more than one list is on its way to it",
   for (const end = Date.now() + 5000; told.length === 0 && Date.now() < end; ) await sleep(20);
   assert.equal(told.at(-1)?.kind, "read");
   assert.equal(lists, 2);
+});
+
+test("the top may be a link that is gone for a while", async t => {
+  const root = newRoot(), real = join(root, "disk"), home = join(root, "home"), path = join(home, "Work", "Photos");
+  const { watched } = await readerTraced(t, root, { bounds: { unwatchedMs: 1000 } });
+  mkdirSync(join(real, "Work", "Photos"), { recursive: true });
+  symlinkSync(real, home);
+  const told = [], folder = followFolder(path, ({ kind }) => told.push(kind), home);
+  t.after(() => folder.end());
+  const until = async (is, what) => {
+    for (const end = Date.now() + 5000; !is() && Date.now() < end; ) await sleep(20);
+    assert.ok(is(), `${what}: ${told}`);
+  };
+  await until(() => told.at(-1) === "read", "at first");
+  unlinkSync(home);
+  mkdirSync(join(real, "Work", "one")); // The link itself is watched by nobody.
+  await until(() => told.at(-1) === "missing", "while it is gone");
+  await sleep(200);
+  assert.deepEqual(Object.values(watched()), [0, 0, 0], "nothing on the way is watched that is not there");
+  symlinkSync(real, home);
+  await until(() => told.at(-1) === "read", "once it is back");
 });
 
 test("a folder that cannot be watched is looked at again after a while, and watched when that can be", async t => {

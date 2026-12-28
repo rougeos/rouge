@@ -41,19 +41,24 @@ export const useFoldersService = controller(function useFoldersService({ folders
       return;
     }
     let again: ReturnType<typeof setTimeout> | undefined;
+    const onEnded = (why: string) => {
+      log(`[dock] the folders' service ended: ${why}`);
+      service.current = undefined;
+      again = setTimeout(start, AGAIN_MS);
+    };
     const start = () => {
-      service.current = serveFolders({
-        socket: `${runtime}/${DOCK_INTERFACE}`,
-        home: home(),
-        folders: () => latest.current.foldersNow(),
-        // It is not known where the folders are from the drawing on, and the service ends a moment later.
-        onKeep: (path, isKept) => (latest.current.isKnown ? latest.current.onKeep(path, isKept) : undefined),
-        onEnded: why => {
-          log(`[dock] the folders' service ended: ${why}`);
-          service.current = undefined;
-          again = setTimeout(start, AGAIN_MS);
-        },
-      });
+      try {
+        service.current = serveFolders({
+          socket: `${runtime}/${DOCK_INTERFACE}`,
+          home: home(),
+          folders: () => latest.current.foldersNow(),
+          // It is not known where the folders are from the drawing on, and the service ends a moment later.
+          onKeep: (path, isKept) => (latest.current.isKnown ? latest.current.onKeep(path, isKept) : undefined),
+          onEnded,
+        });
+      } catch (error) {
+        onEnded((error as Error).name);
+      }
     };
     start();
     return () => {

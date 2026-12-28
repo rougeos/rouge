@@ -250,6 +250,22 @@ test("a change that fails says so, and the next is taken", async t => {
   assert.doesNotMatch(said.mock.calls[0].arguments.map(String).join(" "), /Projects/, "no path is in the log");
 });
 
+test("where the dock has no list the service is over, and nobody waits", async t => {
+  let isBroken = false;
+  const { ended, list } = await served(t, {
+    onKeep: () => {
+      isBroken = true;
+      return "kept";
+    },
+  });
+  Object.defineProperty(list, "now", { get: () => {
+    if (isBroken) throw new TypeError("path:Projects");
+    return [];
+  } });
+  assert.equal(await Promise.race([keepInDock("Projects", true), sleep(3000).then(() => "nothing")]), "unknown");
+  assert.deepEqual(ended, ["it has no list (TypeError)"]);
+});
+
 test("a call that is too long is dropped while it is read, and one that is not whole in time", async t => {
   const { socket, asked } = await served(t, { bounds: { wholeMs: 300 } });
   const long = raw(socket);

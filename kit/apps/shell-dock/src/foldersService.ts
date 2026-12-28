@@ -108,7 +108,6 @@ export function serveFolders({ socket, home, folders, onKeep, onEnded }: Folders
   });
   thread.unref();
   let isOver = false;
-  const order = (what: Order) => thread.postMessage(what);
   const ended = (why: string) => {
     if (!isOver) {
       isOver = true;
@@ -117,33 +116,43 @@ export function serveFolders({ socket, home, folders, onKeep, onEnded }: Folders
     }
   };
 
+  const order = (what: { readonly kind: "list" } | { readonly kind: "outcome"; readonly turn: number; readonly outcome: KeepOutcome | undefined }) => {
+    try {
+      thread.postMessage({ ...what, folders: listNow() } satisfies Order);
+    } catch (error) {
+      // Nobody is to go by an old list, nor to wait for an answer that does not come.
+      ended(`it has no list (${(error as Error).name})`);
+    }
+  };
+
   const keep = async (turn: number, path: Uint8Array, isKept: boolean) => {
     let outcome: KeepOutcome | undefined;
     try {
       outcome = await onKeep(path, isKept);
-    } finally {
-      order({ kind: "outcome", turn, outcome, folders: listNow() });
+    } catch (error) {
+      console.error(`[dock] a folder's change failed: ${(error as Error).name}`);
     }
+    order({ kind: "outcome", turn, outcome });
   };
 
   thread.on("message", (said: Said) => {
     if (said.kind === "ended") {
       ended(said.why);
     } else if (!isOver) {
-      keep(said.turn, said.path, said.isKept).catch((error: Error) => console.error(`[dock] a folder's change failed: ${error.name}`));
+      void keep(said.turn, said.path, said.isKept);
     }
   });
   thread.on("error", (error: NodeJS.ErrnoException) => ended(error.code ?? error.name));
   thread.on("exit", code => ended(`its thread was over (${code})`));
 
   return {
-    tell: () => order({ kind: "list", folders: listNow() }),
+    tell: () => order({ kind: "list" }),
     end: () => {
       if (!isOver) {
         isOver = true;
         // The thread is over with it. Its socket stays, and refuses whoever comes: one that is there may be
         // another program's by now, and the next to start puts its own in this one's place.
-        order({ kind: "end" });
+        thread.postMessage({ kind: "end" } satisfies Order);
       }
     },
   };
