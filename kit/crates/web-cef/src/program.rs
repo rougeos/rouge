@@ -1,29 +1,32 @@
-//! The engine as a program of its own. The framework starts it and speaks to it over its standard
-//! input (`kit_web::line`); nothing of the app is in it, and nothing of Chromium in the app.
+//! The engine as a program of its own. The framework starts it and speaks to it over a line of ours
+//! (`kit_web::line`); nothing of the app is in it, and nothing of Chromium in the app.
 //!
 //! The views are the ones of the engine in the app's process (view.rs). Here their surface is the
 //! line: what Chromium draws, says and asks for is sent, and what comes is done on Chromium's own
 //! thread, which is this program's first.
 //!
-//! Its files (the library, the resources, `locales`) lie beside the program. Chromium's other
-//! processes are this program too, started again with switches that say which.
+//! Its files (the library, the resources, `locales`; on macOS the framework, which holds them all) lie
+//! beside the program. Chromium's other processes are this program too, started again with switches that
+//! say which.
 //!
 //! **Chromium takes a picture's buffer back when its callback returns**, whether or not the app still
 //! reads it, so a picture may change while it is shown. Preventing it would cost a copy of each. The app's
-//! `picture-done` therefore only limits how many are on their way.
+//! `picture-done` therefore only limits how many are on their way. On macOS the system knows who uses a
+//! surface, and Chromium leaves one in use alone, most of the time.
 
 use std::cell::RefCell;
 use std::collections::HashMap;
-use std::fs::File;
-use std::os::fd::{BorrowedFd, FromRawFd, OwnedFd};
-use std::os::unix::fs::FileExt;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, OnceLock};
 
 use cef::*;
 use kit_core::surface::{Cursor, Frame as Picture, FrameHandle, Layer, Lent, SurfaceClient, SurfaceHold, SurfaceSize, UiTask};
 use kit_web::line::message::{Command as Do, Life, ToApp, ToEngine};
-use kit_web::line::{HANDLES, Pixels, Plane};
+#[cfg(target_os = "macos")]
+use kit_web::line::Surface;
+#[cfg(target_os = "linux")]
+use kit_web::line::{HANDLES, Plane};
+use kit_web::line::{Handle, Pixels};
 use kit_web::serve::{Lender, Served, serve, shorten};
 use kit_web::{EngineConfig, Events, ViewOptions, WebEvent, WebView};
 
@@ -46,13 +49,21 @@ static IS_POSTED: AtomicBool = AtomicBool::new(false);
 static IS_ENDING: AtomicBool = AtomicBool::new(false);
 
 pub fn main() {
+    let program = std::env::current_exe().unwrap_or_default();
+    let beside = program.parent().map(|p| p.to_string_lossy().into_owned()).unwrap_or_default();
+    #[cfg(target_os = "macos")]
+    let framework = format!("{beside}/Chromium Embedded Framework.framework");
+    #[cfg(target_os = "macos")]
+    if let Err(e) = crate::mac::load(&framework) {
+        eprintln!("kit-web-engine: {e}");
+        std::process::exit(1);
+    }
     let _ = api_hash(sys::CEF_API_VERSION_LAST, 0);
     let args = args::Args::new();
     let code = execute_process(Some(args.as_main_args()), None::<&mut App>, std::ptr::null_mut());
     if code >= 0 {
         std::process::exit(code);
     }
-    let beside = std::env::current_exe().ok().and_then(|p| Some(p.parent()?.to_string_lossy().into_owned())).unwrap_or_default();
     let (served, folder) = match serve(vec![], wake) {
         Ok(served) => served,
         Err(e) => {
@@ -61,12 +72,20 @@ pub fn main() {
         }
     };
     let _ = SERVED.set(served);
+    #[cfg(target_os = "macos")]
+    crate::mac::install_app_protocol();
     let engine = crate::engine(EngineConfig { post_ui: Arc::new(|task| _ = on_ui(task)), data_dir: folder.path.clone() });
     let settings = Settings {
         no_sandbox: 1,
         windowless_rendering_enabled: 1,
+        #[cfg(target_os = "linux")]
         resources_dir_path: CefString::from(beside.as_str()),
+        #[cfg(target_os = "linux")]
         locales_dir_path: CefString::from(format!("{beside}/locales").as_str()),
+        #[cfg(target_os = "macos")]
+        framework_dir_path: CefString::from(framework.as_str()),
+        #[cfg(target_os = "macos")]
+        browser_subprocess_path: CefString::from(&*program.to_string_lossy()),
         root_cache_path: CefString::from(folder.path.as_str()),
         // Its lines hold addresses and what pages write to their console.
         log_severity: LogSeverity::DISABLE,
@@ -245,8 +264,8 @@ struct Sent {
 }
 
 struct Block {
-    file: File,
-    bytes: usize,
+    memory: Memory,
+    size: (u32, u32),
     picture: Option<u64>,
 }
 
@@ -259,27 +278,81 @@ impl Sent {
     }
 
     /// The rows in a block that the app has given back, or in a new one.
-    fn in_memory(&self, data: &[u8], picture: u64) -> std::io::Result<OwnedFd> {
+    fn in_memory(&self, data: &[u8], size: (u32, u32), picture: u64) -> Option<(Pixels, Vec<Handle>)> {
         let mut blocks = self.blocks.lock().unwrap();
         // Those of an older size are of no more use.
-        blocks.retain(|b| b.picture.is_some() || b.bytes == data.len());
+        blocks.retain(|b| b.picture.is_some() || b.size == size);
         let free = match blocks.iter().position(|b| b.picture.is_none()) {
             Some(free) => free,
             None => {
-                // SAFETY: a name that ends in zero.
-                let made = unsafe { libc::memfd_create(c"picture".as_ptr(), libc::MFD_CLOEXEC) };
-                if made < 0 {
-                    return Err(std::io::Error::last_os_error());
-                }
-                // SAFETY: just made, and nothing else holds it.
-                blocks.push(Block { file: unsafe { File::from_raw_fd(made) }, bytes: data.len(), picture: None });
+                blocks.push(Block { memory: Memory::new(size)?, size, picture: None });
                 blocks.len() - 1
             }
         };
         let block = &mut blocks[free];
-        block.file.write_all_at(data, 0)?;
+        let lent = block.memory.with(data, size)?;
         block.picture = Some(picture);
-        Ok(block.file.try_clone()?.into())
+        Some(lent)
+    }
+}
+
+/// Memory that is lent to the app again and again.
+#[cfg(target_os = "linux")]
+struct Memory(std::fs::File);
+
+#[cfg(target_os = "linux")]
+impl Memory {
+    fn new(_: (u32, u32)) -> Option<Memory> {
+        // SAFETY: a name that ends in zero.
+        let made = unsafe { libc::memfd_create(c"picture".as_ptr(), libc::MFD_CLOEXEC) };
+        // SAFETY: just made, and nothing else holds it.
+        (made >= 0).then(|| Memory(unsafe { std::os::fd::FromRawFd::from_raw_fd(made) }))
+    }
+
+    /// The rows in it, for the app.
+    fn with(&self, data: &[u8], (width, _): (u32, u32)) -> Option<(Pixels, Vec<Handle>)> {
+        std::os::unix::fs::FileExt::write_all_at(&self.0, data, 0).ok()?;
+        Some((Pixels::Memory { stride: width * 4 }, vec![self.0.try_clone().ok()?.into()]))
+    }
+}
+
+#[cfg(target_os = "macos")]
+struct Memory(Surface);
+
+#[cfg(target_os = "macos")]
+impl Memory {
+    fn new((width, height): (u32, u32)) -> Option<Memory> {
+        Surface::new(width, height).map(Memory)
+    }
+
+    /// The rows in it, for the app.
+    fn with(&self, data: &[u8], (width, height): (u32, u32)) -> Option<(Pixels, Vec<Handle>)> {
+        let row = width as usize * 4;
+        // The system may make its rows longer.
+        self.0.rows(|rows| {
+            let longer = rows.len() / height as usize;
+            rows.chunks_mut(longer).zip(data.chunks(row)).for_each(|(to, from)| to[..row].copy_from_slice(from));
+        })?;
+        Some((Pixels::Surface, vec![self.0.right()?]))
+    }
+}
+
+/// What the graphics card has drawn, for the app. Lent by Chromium for this call.
+fn on_card(handle: &FrameHandle<'_>) -> Option<(Pixels, Vec<Handle>)> {
+    match handle {
+        #[cfg(target_os = "linux")]
+        FrameHandle::Dmabuf { fourcc, modifier, planes } => {
+            let planes = &planes[..planes.len().min(HANDLES)];
+            // SAFETY: descriptors that are open for this call.
+            let copies = planes.iter().map(|p| unsafe { std::os::fd::BorrowedFd::borrow_raw(p.fd) }.try_clone_to_owned());
+            let copies = copies.collect::<std::io::Result<_>>().ok()?;
+            let planes = planes.iter().map(|p| Plane { offset: p.offset, stride: p.stride }).collect();
+            Some((Pixels::Card { fourcc: *fourcc, modifier: *modifier, planes }, copies))
+        }
+        #[cfg(target_os = "macos")]
+        // SAFETY: a surface that lives for this call.
+        FrameHandle::IoSurface(surface) => Some((Pixels::Surface, vec![unsafe { Surface::hold(*surface) }.right()?])),
+        _ => None,
     }
 }
 
@@ -287,19 +360,12 @@ impl SurfaceHold for Sent {
     fn present(&self, layer: Layer, frame: Picture<'_>, _lent: Option<Lent>) {
         let Some(served) = SERVED.get() else { return };
         let mut number = None;
-        let is_sent = self.lender.lock().unwrap().send(served, self.page, layer, (frame.width, frame.height), |picture| {
+        let size = (frame.width, frame.height);
+        let is_sent = self.lender.lock().unwrap().send(served, self.page, layer, size, |picture| {
             number = Some(picture);
             match frame.handle {
-                FrameHandle::Bgra { data, stride } => Some((Pixels::Memory { stride }, vec![self.in_memory(data, picture).ok()?])),
-                FrameHandle::Dmabuf { fourcc, modifier, planes } => {
-                    let planes = &planes[..planes.len().min(HANDLES)];
-                    // SAFETY: descriptors that Chromium lends for this call.
-                    let copies = planes.iter().map(|p| unsafe { BorrowedFd::borrow_raw(p.fd) }.try_clone_to_owned());
-                    let copies = copies.collect::<std::io::Result<_>>().ok()?;
-                    let planes = planes.iter().map(|p| Plane { offset: p.offset, stride: p.stride }).collect();
-                    Some((Pixels::Card { fourcc, modifier, planes }, copies))
-                }
-                FrameHandle::IoSurface(_) => None,
+                FrameHandle::Bgra { data, .. } => self.in_memory(data, size, picture),
+                handle => on_card(&handle),
             }
         });
         if let (false, Some(picture)) = (is_sent, number) {

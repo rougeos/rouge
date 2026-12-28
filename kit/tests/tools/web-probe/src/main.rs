@@ -19,7 +19,7 @@
 //! serves the inspect interface; snapshots go to KIT_PROBE_OUT (default ./probe-out).
 //! KIT_PROBE_COMPOSITOR names our compositor's control socket, for pictures of the screen too.
 
-#[cfg(target_os = "linux")]
+#[cfg(any(target_os = "linux", target_os = "macos"))]
 mod apart;
 mod pages;
 mod states;
@@ -668,9 +668,11 @@ fn latency(p: &mut Probe, times: u64, rest_us: u64) {
     for (what, samples) in [("move", moves), ("key", keys), ("move-drawn", moves_drawn), ("key-drawn", keys_drawn)] {
         println!("samples {what} {samples:.2?}");
     }
-    let (w, h) = p.log(v).0.lock().unwrap().presents.iter().rev().find(|(_, l, ..)| *l == Layer::Main).map_or((1, 1), |p| (p.2, p.3));
     #[cfg(target_os = "linux")]
-    summary(&format!("a picture of {w}x{h} into shared memory and out of it"), &mut apart::copies(w as usize * h as usize * 4));
+    {
+        let (w, h) = p.log(v).0.lock().unwrap().presents.iter().rev().find(|(_, l, ..)| *l == Layer::Main).map_or((1, 1), |p| (p.2, p.3));
+        summary(&format!("a picture of {w}x{h} into shared memory and out of it"), &mut apart::copies(w as usize * h as usize * 4));
+    }
     println!("the pictures: {:?}", p.log(v).0.lock().unwrap().kinds);
 }
 
@@ -729,9 +731,9 @@ fn main() {
         println!("window ready after {:.0} ms", (started - t_launch).as_secs_f64() * 1000.0);
         let post = backend().post_ui().expect("post_ui");
         let data_dir = out.join("profile").to_string_lossy().to_string();
-        #[cfg(target_os = "linux")]
+        #[cfg(any(target_os = "linux", target_os = "macos"))]
         let apart = std::env::var_os("KIT_WEB_ENGINE").map(|program| Arc::new(apart::Apart::new(program.into(), data_dir.clone())) as Arc<dyn WebEngine>);
-        #[cfg(not(target_os = "linux"))]
+        #[cfg(not(any(target_os = "linux", target_os = "macos")))]
         let apart = None;
         let engine: Arc<dyn WebEngine> = apart.unwrap_or_else(|| kit_web_cef::engine(EngineConfig { post_ui: post, data_dir }));
         let mut p = Probe { engine: engine.clone(), views: Vec::new(), seq: 0, next_id: 0, rate: 0, pages: pages_dir, out, started };
