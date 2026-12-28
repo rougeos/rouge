@@ -5,7 +5,7 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-22
-updated: 2026-12-28T02:51Z
+updated: 2026-12-28T08:14Z
 blocked: Waiting for the owner to compare the top bars and shorter setup flow in iteration 4.
 waiting: the owner
 parent: T118
@@ -252,3 +252,5 @@ Follow D501 and T461. Coordinate with OS and Kit on which answers can be collect
   - Kit’s Bluetooth proposal covers initial setup without a wired keyboard or pointer. Keep it for review when the base service is available. No pairing behavior is decided here.
 - 2026-12-28T01:15Z T2264 confirmed the T2244 draft works unchanged against the landed public appearance exports. The five remaining sample imports supply demonstration content and scenery. The soft bar remains a design option. No preview changed.
 - 2026-12-28T02:51Z assigned: apps-coordinator
+- 2026-12-28T08:14Z D453 allows setup to call CheckInternet once after the person chooses a network. Use Kit’s sign-in window (T2161) if required. Asked Kit to include the setup caller. Check the image for T751 first.
+  - A connection alone cannot establish internet access. Wait for a confirmed result before showing Online. Sign-in on an already configured computer makes no check.

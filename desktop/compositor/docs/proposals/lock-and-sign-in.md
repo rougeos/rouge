@@ -199,7 +199,8 @@ front when it is ready. Only then do the session's programs end. [OS]
 - **X11 apps need nothing more.** Their server will be a program of its own and a client like any other (D118); none is
   started today, and the compositor has no X11 code (R, its README and `src/`).
 - **"Locked" is said** (to the login service, and to whoever waits for sleep) only once every lit screen has shown a
-  frame without the desktop.
+  frame without the desktop. The login service is told so in its `LockedHint`, which can be late and decides nothing
+  ([several-people.md](several-people.md), section 3).
 
 ### The program that draws
 
