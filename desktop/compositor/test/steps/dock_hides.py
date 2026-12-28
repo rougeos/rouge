@@ -23,7 +23,7 @@ def step(hc, renderer, target, work):
     os.makedirs(folder, 0o700)
     probe = os.path.abspath(os.path.join(target, "examples", "probe-client"))
     listeners = {}
-    for name, keys in (("dock", f"order = 10\nreserves = yes\nzones = {DOCK}\nfeed = yes\ndock = {DOCK}\n"), ("bar", "order = 20\nfeed = yes\narea = yes\n")):
+    for name, keys in (("dock", f"order = 10\nreserves = yes\nzones = {DOCK}\nfeed = yes\ndock = {DOCK}\n"), ("bar", "order = 20\nfeed = yes\narea = org.rouge.Shell.column\n")):
         path = os.path.join(rt, name + ".sock")
         listeners[name] = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
         listeners[name].bind(path)
@@ -124,6 +124,15 @@ def step(hc, renderer, target, work):
         point(MID, REST + 20, 0.2)
         at = pieces["dock"]("pointer").split()[-2:]
         say(came and [float(v) for v in at] == [WIDTH / 2, 20], f"it comes for a pointer at the edge over its width, and has the pointer where it is seen: {came}, {at}")
+
+        away()
+        pieces["dock"](f"layer-input {DOCK} 100 20 200 {HEIGHT - 20}")
+        point(MID - 120, EDGE, 0.5)
+        beside = top()
+        point(MID, EDGE)
+        came = comes()
+        pieces["dock"](f"layer-input {DOCK} 0 0 {WIDTH} {HEIGHT}")
+        say(beside is None and came, f"it comes only over the part of it that takes the pointer: {beside}, {came}")
 
         # What keeps it.
         point(MID, H - 4, 1)
@@ -263,14 +272,15 @@ def step(hc, renderer, target, work):
         kept = top(), size(), usable()[3]
         point(MID, EDGE, 0.1)
         pieces["dock"](f"layer-zone {DOCK} 0")
+        seen = [top() for _ in range(6)]
         b("frame 500")
         time.sleep(1)
-        chosen = top(), size(), usable()
+        chosen = seen == [REST] * 6, top(), size(), usable()
         point(MID, 100)
         gone = hc.wait_for(lambda: top() is None, LEAVES + MOVES + 0.5)
         room = H - 28 - HEIGHT - OVER
         say(came and before == (28, H - 28) and kept == (REST, (28, room), room), f"with its room kept again it stays, and a zoomed window ends above it: {before}, {kept}")
-        say(chosen == (REST, (28, H - 28), whole) and gone, f"as it begins to hide the window has the room, and it stays out until the pointer at the edge has left: {chosen}, {gone}")
+        say(chosen == (True, REST, (28, H - 28), whole) and gone, f"as it begins to hide the window has the room, and it stays out until the pointer at the edge has left: {chosen}, {gone}")
 
         # Another start of its program, and another screen, with the zoomed window's sizes meanwhile.
         n = b("configures")

@@ -23,7 +23,8 @@
 - the button opens the launcher, and a press on it while the launcher is there closes it;
 - one that hides, chosen in the menu of that button, keeps no room, from the first start after it too: a
   zoomed window has the whole height; it is away until the pointer is at the screen's edge over it, stays for
-  its menu, and is shown for a few seconds as an app could not open, once;
+  its menu, and is shown for a few seconds as an app could not open, once; and while it is away a screen
+  reader reaches an item and presses it, over the accessibility bus;
 - with the compositor's feed cut, the kept apps stay and no dot does; at rest nothing is drawn.
 
 Which app a window is of is said to the compositor by the check (`test_units`), as there is no service
@@ -43,6 +44,8 @@ KIT = os.path.abspath(os.path.join(HERE, "..", "..", ".."))
 for folder in (("tests", "lib"), ("packages", "components", "test"), ("apps", "shell-launcher", "test"), ("apps", "shell-switcher", "test")):
     sys.path.insert(0, os.path.join(KIT, *folder))
 from kitapp import App, find  # noqa: E402
+from assistive import assistive  # noqa: E402
+from atspi import Client  # noqa: E402
 from checks import check, failures  # noqa: E402
 from painter import COMPOSITOR, ask, near, pixel, wait_for  # noqa: E402
 from launcher import BUNDLE, SCREEN, Desktop  # noqa: E402
@@ -629,17 +632,33 @@ def hides():
         file = d.kept_file()
         notes.close()
         d.stop("hides")
+        assistive(True)
         d = Dock(file=file, env={"KIT_SHELL_TRACE": "1"})
         d.height = 88 + OVER
         wait_for(lambda: d.row() == KEPT, 30)
         areas = re.findall(r"the usable area is now \S+ \d+x(\d+)", d.text())
         seen = d.is_seen()
+
+        # What a screen reader does: it is away for the eye alone.
+        client, token, answer, node = None, None, None, None
+        try:
+            client = Client(d.pid())
+            node = next((n for n in client.walk() if n["name"] == "Mail" and "Action" in n["ifaces"]), None)
+            answer = node and client.call(node["path"], "org.a11y.atspi.Action.DoAction", "0")
+            token = d.token(MAIL)
+        except (LookupError, RuntimeError) as e:
+            answer = str(e)
+        said, stays = d.said(MAIL), not d.is_seen()
+        check("dock.away-a-screen-reader-presses-an-item", token is not None and stays,
+              {"item": node and {k: node[k] for k in ("role", "name", "states")}, "answer": answer, "started": token is not None, "said": said, "away_all_the_time": stays})
+
         d.over(x, SCREEN[1] - 1)
         comes = came()
         check("dock.hides-after-a-restart", set(areas) <= {str(SCREEN[1] - 28)} and d.usable() == 0 and not seen and comes, {"areas": areas, "kept": d.usable(), "seen": seen, "comes": comes})
     finally:
         if d is not None:
             d.stop("hides-again")
+        assistive(False)
         manager.stop()
 
 
