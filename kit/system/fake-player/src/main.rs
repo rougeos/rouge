@@ -45,6 +45,7 @@
 //! `{"sayReads":true}` prints `fake-player: read` as each begins, held or not. `{"leave":true}`
 //! gives its name back and takes it again at once, on the same connection. `{"release":["a.b"]}` gives
 //! back these names of the namespace, and then `{"take":["a.c"]}` takes these beside those it has.
+//! `{"bytes":N}` has it send an array of so many bytes for its title.
 //! `"isSilent":true` in a change: nothing is said of it on the bus.
 //! After `ready` it says `fake-player: is :1.42 PID`, its unique name and its process.
 use std::collections::HashMap;
@@ -67,6 +68,8 @@ struct State {
     identity: String,
     status: String,
     title: Option<String>,
+    /// An array of so many bytes in the title's place, if any.
+    bytes: usize,
     artist: Option<Vec<String>>,
     can: [bool; 5],
     refusal: Option<String>,
@@ -99,6 +102,9 @@ impl State {
         let mut m = HashMap::new();
         if let Some(t) = &self.title {
             m.insert("xesam:title".to_string(), OwnedValue::try_from(Value::from(t.clone())).unwrap());
+        }
+        if self.bytes > 0 {
+            m.insert("xesam:title".to_string(), OwnedValue::try_from(Value::from(vec![7u8; self.bytes])).unwrap());
         }
         if let Some(a) = &self.artist {
             m.insert("xesam:artist".to_string(), OwnedValue::try_from(Value::from(a.clone())).unwrap());
@@ -374,6 +380,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         identity: name.clone(),
         status: "Stopped".into(),
         title: None,
+        bytes: 0,
         artist: None,
         can: [true; 5],
         refusal: None,
@@ -541,6 +548,9 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 }
                 if let Some(v) = change.get("hasPosition").and_then(|v| v.as_bool()) {
                     s.has_position = v;
+                }
+                if let Some(n) = change.get("bytes").and_then(|v| v.as_u64()) {
+                    s.bytes = n as usize;
                 }
                 if let Some(v) = change.get("artist") {
                     s.artist = v.as_array().map(|a| a.iter().filter_map(|x| x.as_str().map(str::to_string)).collect());
