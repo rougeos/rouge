@@ -201,6 +201,7 @@ If logins of an organization by hand are added to today's service first, they mo
 ### Two managers in one image, and the way back
 
 - **One word in the machine area says who is in charge:** `present`, `cable` or `own`. It is read at the start of the computer, so exactly one program ever holds a link. If it cannot be read, it counts as `present`. Only root sets it.
+- **Who writes `/run/rouge/network-cable`** (the word `cable`, in the running system; a program of root's, not written yet) does so before `sockets.target` at a start: `rouge-cable-write-ask.socket` and `rouge-online-router.socket` listen only where it is. When the word comes while the computer runs, that program starts the two sockets and starts the network service again; when it goes, it stops them and starts the service again, which ends its watch on the cables.
 - With `cable`, NetworkManager is told to leave cables alone.
 - **Going over to stage 2:** a helper that runs once writes our files from the networks that are saved, with the same hardware address for each and the same name towards the router. The old files stay for the way back, but a network that is forgotten later is taken out of them too.
 - **Going back:** set the word to `present` and start again. Networks that were added in between must be joined again. This is accepted, and the release's notes say so.
@@ -231,6 +232,7 @@ IPv4 and IPv6 are the old and the new kind of internet address. Most networks ha
 | C12 | Damaged answers from networkd and from callers | One hour, or a million; no crash | VM |
 | C13 | The clock is wrong by years at the first start | Right within 30 s of joining | VM |
 | C14 | The word is changed; it is damaged; the change is not confirmed; the computer starts with no network and goes back | One program holds each link at every moment; back on the network with the present manager each time | VM, then a real computer |
+| C15 | With stage 1: the word `cable` comes while the computer runs, and goes again | Within 5 s of its coming both sockets listen and the cables are watched; within 5 s of its going they are closed and the watch has ended | VM |
 
 ### Before stage 2 is the default, so before NetworkManager may go
 
