@@ -5,8 +5,8 @@ status: in-progress
 owner: t178-room
 area: os
 created: 2026-12-18
-updated: 2026-12-27T23:12Z
-blocked: Accepted; in the fifteenth joint branch, whose full run is going.
+updated: 2026-12-28T01:45Z
+blocked: On main with the fifteenth joint branch. Left, before a first release: the other items of the hardening pass, and a look on the test PC.
 ---
 
 ## Goal
@@ -216,3 +216,4 @@ This task is that list, taken in one pass and reviewed by an outside harness bef
   - One test was red, and by its own fault: it read the journal before the last lines were written. That test is repaired in the joint branch.
   - The branch is merged into the fifteenth, whose full run is going.
 - 2026-12-27T23:12Z blocked: Accepted; in the fifteenth joint branch, whose full run is going.
+- 2026-12-28T01:45Z blocked: On main with the fifteenth joint branch. Left, before a first release: the other items of the hardening pass, and a look on the test PC.

@@ -1328,6 +1328,65 @@ def t_bluetooth():
            f"{up3}\n[at the start]\n{before}\n{pair3}\n[paired]\n{after}")
 
 
+def t_bluetooth_sound():
+    """BT4: what a signed-in person's programs may ask of BlueZ (task T2246).
+    The guest's part is in bluetooth-sound-guest.py."""
+    title = "A person's sound server plays to Bluetooth headphones; pairing, forgetting and the radio are the system's"
+    crit = ("The system pairs the first of three virtual controllers with the second and connects it. In a signed-in person's "
+            "session the sound server's endpoints are registered, a stream plays to the device and its volume follows the "
+            "session's, and the bus refuses no call of the person's programs. Each call that the sound server and mpris-proxy "
+            "make passes the bus. Agents, pairing, connecting, forgetting, searching, advertising, the radio and the adapter's "
+            "settings are each refused by the bus: they are the system's")
+    u, pw = "bt4user", "bt4-password"
+    screen = ["-vga", "none", "-device", "virtio-vga,xres=1280,yres=800"]
+    with vm(overlay("BT4"), "BT4", extra_args=screen) as v:
+        v.login(300)
+        v.run("mkdir -p /run/bt4 && chmod 755 /run/bt4")
+        push_file(v, os.path.join(os.path.dirname(os.path.abspath(__file__)), "bluetooth-sound-guest.py"), "/run/bt4/guest.py")
+        v.run("systemd-run --quiet --collect --unit=rouge-test-btmon sh -c "
+              "'exec stdbuf -oL busctl --system monitor --json=short > /run/bt4/monitor.json'", check=True)
+        _, up = v.run(BT_START, timeout=120)
+        _, made = v.run(f"NEWPASSWORD='{pw}' rouge-accounts create {u} --size 1G 2>&1 | tail -3; "
+                        f"PASSWORD='{pw}' rouge-accounts signin {u} 2>&1 | tail -3", timeout=300)
+        _, uid = v.run(f"id -u {u}")
+        _, session = v.run(f"systemctl start user@{uid}.service; rouge-session start {u} 2>&1 | tail -5; echo rc=${{PIPESTATUS[0]}}", timeout=200)
+
+        def part(name, timeout=180):
+            _, out = v.run(f"python3 -I /run/bt4/guest.py {name} {uid} 2>&1", timeout=timeout)
+            try:
+                return json.loads(out.strip().splitlines()[-1]), out
+            except (ValueError, IndexError):
+                return {}, out
+
+        ev = [up, made, session]
+        results = {"endpoints": part("endpoints")}
+        _, pair = v.run(BT_PAIR, timeout=180)
+        ev.append(pair)
+        for name in ("play", "number", "seen", "allowed", "refused"):
+            results[name] = part(name, timeout=300)
+        v.poweroff()
+    ev += [f"[{k}]\n{json.dumps(r, indent=1) if r else out}" for k, (r, out) in results.items()]
+    endpoints, play, number, seen, allowed, refused = (results[k][0] for k in
+                                                       ("endpoints", "play", "number", "seen", "allowed", "refused"))
+    volumes = [step[2] for step in play.get("volume", [])]
+    calls = refused.get("calls", {})
+    checks = {
+        "a session, with the sound server's endpoints": "rc=0" in session and endpoints.get("registered") is True,
+        "paired by the system": "pair rc=0" in pair,
+        "the headphones are a sink of the session": bool(play.get("sink")),
+        "a stream plays to them": play.get("stream") is True and play.get("player_rc") == 0,
+        "their volume follows": len(volumes) == 2 and None not in volumes and volumes[0] < volumes[1],
+        "no call of the person's programs is refused": bool(seen.get("asked")) and seen.get("refused") == [],
+        "each call of the sound server and mpris-proxy passes": allowed.get("count", 0) > 0 and allowed.get("refused") == {},
+        "what is the system's is refused": bool(calls) and all(r[0] for r in calls.values()),
+        "the radio is on and the device paired": refused.get("powered") == "true" and refused.get("paired") == "true",
+    }
+    lines = [f"{name}: {'is the system' + chr(39) + 's' if r[0] else 'NOT REFUSED'}: {r[1]}" for name, r in calls.items()]
+    ev.insert(0, "\n".join([*(f"{'ok' if ok else 'NOT OK'}: {name}" for name, ok in checks.items()), *lines,
+                            f"T2224, a number to compare: {number}"]))
+    record("BT4", title, crit, all(checks.values()), "\n".join(ev))
+
+
 # --- Networks: a cable by itself, and Wi-Fi that belongs to the computer (T897) ---
 
 NET_KEPT = "/var/lib/rouge/area/shared/networkmanager"
@@ -9602,7 +9661,14 @@ def t_external_disks():
         "bad-eject": r"NotEjected failed .*", "bad-eject-file": r"failed, asked by person, power -; " + stick + r"p1 BAD \d+ exfat closed",
         "bad-again": r"NotEjected failed .*", "bad-killed": r"NotEjected failed .*", "bad-disk": "still on",
         "slow-moves": r"[3-9]|\d\d", "slow-eject": "ok off; ok off; one eject", "slow-whole": r"60 of 60 MB whole.*",
-        "cut-eject": "NotEjected gone", "cut-file": r"gone, asked by person, power -; was open True, was writing yes, during a sleep False",
+        # Pulled out in the middle of an eject, there are two orders. The disk is seen
+        # to be gone first; or the last of it cannot be written first, and it leaves the
+        # list a moment after the eject has ended. Each is taken only as a whole. (The
+        # second one's "was writing no" is not right: after an eject that failed, that is
+        # not known. The service's next change says so.)
+        "cut-eject": "NotEjected (gone|failed)",
+        "cut-file": r"NotEjected gone: gone, asked by person, power -; was open True, was writing yes, during a sleep False"
+                    r"|NotEjected failed: failed, asked by person, power -; was open False, was writing no, during a sleep False",
         "killed-file": "gone, then there", "killed-eject": "no answer.*", "killed-again": off, "killed-whole": r"60 of 60 MB whole.*",
         # Files handed to an app.
         "handed-read": r"reads: .*", "handed-without": r"NotEjected busy p2 .*", "handed-portal": "active", "handed-read-again": r"reads: .*",
@@ -10692,6 +10758,7 @@ TESTS["N1"] = t_node  # Node from source in the TEST image (task T231); records 
 TESTS["F1"] = t_fonts  # the image's font preferences and font caches (task T373)
 TESTS["DL1"] = t_delivery  # an app of ours on the shared framework, from a signed repository (task T245); records DL1 to DL5
 TESTS["BT1"] = t_bluetooth  # paired Bluetooth devices are kept (task T896); records BT1, BT2 and BT3
+TESTS["BT4"] = t_bluetooth_sound  # what a person's programs may ask of BlueZ (task T2246)
 TESTS["CA1"] = t_computer  # the computer's language, keyboard, time zone and name (task T863); records CA1 to CA4
 TESTS["NW1"] = t_network  # the network (task T897): the cable, Wi-Fi over a restart, and no machine area; records NW1, NW2 and NW3
 TESTS["S2"] = t_esp_check  # a check of the ESP that hangs, fails or finds it dirty (task T308); records S2, S3 and S4

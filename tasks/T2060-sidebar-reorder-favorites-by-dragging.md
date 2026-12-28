@@ -5,7 +5,7 @@ status: in-progress
 owner: t2060-sidebar-rows
 area: kit
 created: 2026-12-27
-updated: 2026-12-28T00:33Z
+updated: 2026-12-28T01:17Z
 blocked: waiting for the owner's answer
 waiting: the owner
 parent: T1690
@@ -92,3 +92,6 @@ Lean: 1
 - 2026-12-28T00:33Z A drag that sets off sideways takes the row (kit-coordinator: fix, #14521). The drag's two boxes had been nested the wrong way round since the first version (wrap_scroll_area's last two values swapped): repaired in 1117495a9.
   - Behaviour part on a hosted runner (gh-52195107078): 26 PASS, 0 FAIL, with a new check that the list fills its pane (seen red at 165 of 330).
   - Module of 1117495a9 in the worktree, entry renders whole off screen. Line added to the thread. Faults rerunning (gh-52195740755), pictures (gh-52195751212).
+- 2026-12-28T01:17Z Checks and faults on the current head 1117495a9 (gh-52195740755, hosted arm64): clean 26 PASS 0 FAIL; 12 of 12 faults caught, the sideways start among them.
+  - Handed to kit-coordinator for reading. Not merged with main; no kit workflow run yet.
+  - To do at the merge of main: four conflicts (changes.md, lists.md, Sidebar.canvas.tsx, sidebar.tsx) since step 1 landed, and the spoken place "<name>, <at> of <of>" needs its entry in the seven catalogs.

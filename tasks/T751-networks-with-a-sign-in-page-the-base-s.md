@@ -5,7 +5,7 @@ status: in-progress
 owner: t-network-service
 area: os
 created: 2026-12-23
-updated: 2026-12-27T22:35Z
+updated: 2026-12-28T01:45Z
 blocked: waiting for the owner's answer
 waiting: the owner
 ---
@@ -90,3 +90,4 @@ Lean: 1
 - 2026-12-27T22:35Z The full run on 8dbb8edf7 is green (52173733821), and the accounts run beside it.
   - NW19 to NW23 pass, 63 checks; NW18, the other network tests and G22 pass too.
   - Stage 1 is ready for the coordinator to land.
+- 2026-12-28T01:45Z Stage 1 is on main with the fifteenth joint branch: `unknown`, `sign_in` and `offline` are told apart. `online` waits for the owner's answer.

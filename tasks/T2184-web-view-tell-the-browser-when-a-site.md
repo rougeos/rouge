@@ -5,7 +5,7 @@ status: queued
 owner: kit-coordinator
 area: kit
 created: 2026-12-27
-updated: 2026-12-27T22:33Z
+updated: 2026-12-28T01:12Z
 parent: T503
 ---
 
@@ -30,3 +30,4 @@ The T2054 draft already gives questions numbers and associates them with a page.
   - 3. While Personal is hidden, withdraw its request and immediately ask again. On returning, only the new question is current. A late press on the old one should report that it did not count.
   - 4. Repeat with a reload at the same address and with a pending link stopped before commit. A new document ends the old question. If the original document is still there, consult its current state. Closing the tab and opening the Favorite anew must leave the old press retired.
 - 2026-12-27T22:33Z To add to the list, from T2228: what `page.keep()` keeps, and that a committed place comes back once, in its own profile, after the app has ended. A record whose profile is missing or another opens nothing; one that is only too old opens its address in its own profile and says so. What finishes after Close counts for nothing.
+- 2026-12-28T01:12Z Noted from the apps' coordinator (2026-12-28), as an acceptance case for a page's life apart from its view: two views at one address with different drafts typed; taking the first away and making it again gives a new document with an empty draft and no way back, while the other keeps its document, its draft and its history.
