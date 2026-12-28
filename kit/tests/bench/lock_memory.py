@@ -46,6 +46,11 @@ SCENARIOS = {
     # The software driver alone, in place of every driver that the image carries.
     "empty-one-driver": dict(kind="surface", size=(1920, 1080), scale=1, painter="shipped", env="one-driver"),
     "lock-one-driver": LOCK_OPEN | dict(env="one-driver"),
+    # The C library's pools: the launcher of an installed program sets two (os/files/kit-launcher/kit-react).
+    "lock-locked-1": LOCK_OPEN | dict(stage="locked", arenas=1),
+    "lock-locked-free": LOCK_OPEN | dict(stage="locked", arenas=0),
+    "sign-in-1": LOCK_OPEN | dict(stage="sign-in", arenas=1),
+    "sign-in-free": LOCK_OPEN | dict(stage="sign-in", arenas=0),
     "lock-still-clock": LOCK_OPEN | dict(stage="locked", bundle="still-clock"),
     "lock-no-gold": LOCK_OPEN | dict(bundle="no-gold"),
     "lock-bare-surface": LOCK_OPEN | dict(bundle="bare"),
@@ -127,7 +132,25 @@ def busy(pid):
     return used
 
 
-def read(name, spec, work, settle, heap, stacks, minute):
+def key_to_frame(told, times=8, rest=4, before=lambda: None):
+    """The median milliseconds from a letter typed, after `rest` s with nothing to draw, to the program's picture of it."""
+    took = []
+    for i in range(times):
+        time.sleep(rest)
+        before()
+        n = told(cmd="lock_state")["program"]["told"]
+        start = time.monotonic()
+        assert told(cmd="test_key", code=14 if i % 2 else 30).get("ok")
+        def drawn():
+            p = told(cmd="lock_state")["program"]
+            return p["told"] > n and p["drawn"] == p["told"] and not told(cmd="frames")["frames"]["due"]
+        if not wait_for(drawn, 5, 0.001):
+            return None
+        took.append((time.monotonic() - start) * 1000)
+    return round(statistics.median(took), 1)
+
+
+def read(name, spec, work, settle, heap, stacks, minute, trim):
     rt = tempfile.mkdtemp(prefix="r", dir=work)
     if spec["kind"] == "node":
         p = subprocess.Popen([NODE, "-e", "setInterval(() => {}, 1e9)"])
@@ -149,6 +172,8 @@ def read(name, spec, work, settle, heap, stacks, minute):
     if heap:
         mine |= {"LD_PRELOAD": heap, "KIT_HEAP": os.path.join(rt, "heap"), "KIT_HEAP_V8": os.path.join(rt, "v8")}
     mine |= ENVS.get(spec.get("env"), {})
+    if spec.get("arenas", 2):
+        mine["MALLOC_ARENA_MAX"] = str(spec.get("arenas", 2))
     stage = spec.get("stage", "open")
     args = ["--shell-folders", folder]
     if spec["kind"] == "lock":
@@ -220,6 +245,18 @@ def read(name, spec, work, settle, heap, stacks, minute):
         for m in maps:
             files[m["path"].rsplit("/", 1)[-1] or "(anonymous)"] += m["Pss"]
         one = {"maps": memory.by_mapping(maps), "kit": Inspect(sock).call("memory"), "files": dict(files.most_common(14)), "drawn_after_s": round(drawn_after, 2)}
+        if trim:
+            total = lambda: round(sum(m["Pss"] for m in memory.smaps(pid)) / 1024, 1)
+            typing = spec["kind"] == "lock" and stage != "open"
+            latency = key_to_frame(told) if typing else None
+            time.sleep(5)
+            was = total()
+            said = Inspect(sock).call("memory", trim=True)["malloc"]
+            one["trim"] = {"before_mb": was, "after_mb": total(), "trim_ms": round(said["trim_ms"], 2), "free_held_mb_before": round(one["kit"]["malloc"]["free_held"] / 1048576, 1)}
+            if typing:
+                # Each letter is drawn after the memory was given back.
+                one["trim"] |= {"key_ms": latency, "key_ms_after_trim": key_to_frame(told, rest=4, before=lambda: (Inspect(sock).call("memory", trim=True), time.sleep(0.5)))}
+                one["trim"]["after_typing_mb"] = total()
         if minute:
             # 65 s hold one change of the minute, or two.
             before = busy(pid)
@@ -250,6 +287,7 @@ def main():
     a.add_argument("--only", default=",".join(SCENARIOS))
     a.add_argument("--runs", type=int, default=2)
     a.add_argument("--heap", action="store_true")
+    a.add_argument("--trim", action="store_true", help="also what the C library gives back when asked (malloc_trim), and the letter after it")
     a.add_argument("--minute", action="store_true", help="also each program's processor time over 65 s at rest")
     a.add_argument("--stacks", default="0,8")
     a.add_argument("--settle", type=float, default=35, help="V8 collects by itself for the first time 20 to 30 s after the start")
@@ -270,11 +308,13 @@ def main():
         rows = {}
         for name in a.only.split(","):
             with readable():
-                runs = [read(name, SCENARIOS[name], work, a.settle, heap, [int(x) for x in a.stacks.split(",")], a.minute) for _ in range(a.runs)]
+                runs = [read(name, SCENARIOS[name], work, a.settle, heap, [int(x) for x in a.stacks.split(",")], a.minute, a.trim) for _ in range(a.runs)]
             rows[name] = runs
             total = [sum(m["pss"] for m in r["maps"].values()) / 1024 for r in runs]
             print(f"RESULT {name}: {statistics.median(total):.1f} MB Pss {[round(t, 1) for t in total]} {runs[-1].get('stage', '')} shown={runs[-1].get('shown', '')} drawn after {[r.get('drawn_after_s') for r in runs]} s", flush=True)
             print(f"FILES {name}: " + ", ".join(f"{k} {v / 1024:.1f}" for k, v in runs[-1].get("files", {}).items()), flush=True)
+            if a.trim:
+                print(f"TRIM {name}: {[r.get('trim') for r in runs]}", flush=True)
             if a.minute:
                 print(f"CPU {name}: {[round(sum(r['cpu_in_65_s'].values()), 2) for r in runs]} s of processor in 65 s; {runs[-1]['cpu_in_65_s']}", flush=True)
     finally:
