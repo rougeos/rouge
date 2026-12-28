@@ -1,0 +1,38 @@
+# One connection of rouge-environments-certs.socket: waits for the app's first
+# byte, then `p11-kit remote` over the computer's trust store, read only
+# (os/services/environments/README.md; task T2355).
+[Unit]
+Description=Rouge: the computer's certificates, for one connection
+CollectMode=inactive-or-failed
+
+[Service]
+ExecStart=/usr/libexec/rouge-environments/rouge-environments-certificates
+StandardInput=socket
+StandardOutput=socket
+StandardError=journal
+# No line in the journal for each start and end.
+LogLevelMax=notice
+UMask=0077
+NoNewPrivileges=yes
+ProtectSystem=strict
+ReadOnlyPaths=/run
+ProtectHome=read-only
+PrivateTmp=yes
+PrivateDevices=yes
+PrivateNetwork=yes
+RestrictAddressFamilies=AF_UNIX
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+RestrictNamespaces=yes
+RestrictRealtime=yes
+LockPersonality=yes
+MemoryDenyWriteExecute=yes
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+SystemCallFilter=~@privileged @resources @aio
+SystemCallErrorNumber=EPERM
+LimitCORE=0
+MemoryMax=32M
+MemorySwapMax=0
+TasksMax=8

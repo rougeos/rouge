@@ -42,7 +42,9 @@ merges. So it keeps what a service may install small, and reads little.
         settings file and the bus file of its second name (rouge-notices,
         which no .portal file lists); their content is read: a bus file starts
         only its own unit, the settings name those two backends and nobody
-        else, and no .portal file lists Notification yet. --no-xattr: for
+        else, and no .portal file lists Notification yet. rouge-environments
+        alone may install the bus file of org.freedesktop.Flatpak (BUS_NAMES),
+        read the same way. --no-xattr: for
         a local run on a file system without extended attributes (file
         capabilities are then not checked); without it, such a file system is
         a failure.
@@ -164,6 +166,13 @@ PORTALS = {"rouge-portal": "rouge", "rouge-secrets": "rouge-secrets"}
 # A second bus name of a backend, that of a second program of its package: a
 # bus file and no .portal file, so that the front end does not ask it (T1832).
 SECOND_NAMES = {"rouge-portal": "rouge-notices"}
+# The one other bus name a service may take, with its reason: a bus file that
+# starts its own user unit, and nothing beside it. `flatpak run` asks
+# org.freedesktop.Flatpak for a session at every start of an app, and
+# Flatpak's own helper under that name runs a caller's command on the
+# computer. So the name is taken by a service of ours that runs none (T2355,
+# decision D457).
+BUS_NAMES = {"rouge-environments": "org.freedesktop.Flatpak"}
 # In no .portal file yet: apps' notifications reach the desktop only after
 # that program has been read and tried (T1832). Adding it is a decision, made here.
 NOT_YET = "org.freedesktop.impl.portal.Notification"
@@ -452,7 +461,7 @@ class Rules:
         self.name = name
         self.as_person = as_person
         self.own = own
-        self.in_bound = matcher(BOUND + list(portal_paths(name) + second_paths(name)), name)
+        self.in_bound = matcher(BOUND + list(portal_paths(name) + second_paths(name) + bus_name_paths(name)), name)
         self.in_own = matcher(own, name)
 
     def fault(self, p, own_list):
@@ -705,6 +714,11 @@ def portal_paths(name):
 def second_paths(name):
     """The bus files of the service's second names."""
     return (bus_file(SECOND_NAMES[name]),) if name in SECOND_NAMES else ()
+
+
+def bus_name_paths(name):
+    """The bus file of the service's one name in BUS_NAMES."""
+    return (f"usr/share/dbus-1/services/{BUS_NAMES[name]}.service",) if name in BUS_NAMES else ()
 
 
 def check_bus(name, top, path, files, bad):
@@ -988,6 +1002,9 @@ def cmd_paths(name, top, element, opts):
         check_area(name, top, files, bad)
     if name in PORTALS:
         check_portal(name, top, files, bad)
+    for path in bus_name_paths(name):
+        if path in files:
+            check_bus(name, top, path, files, bad)
     if not files and os.path.isdir(top):
         bad.append(f"{top}: the checkout is empty; {element} installs nothing")
     print(f"service-check paths {name} ({element}): {len(files)} files")

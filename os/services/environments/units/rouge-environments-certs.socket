@@ -1,0 +1,19 @@
+# The computer's trusted certificates, for apps: each app that loads them gets
+# the path from `flatpak run` and connects here, one server for each
+# connection (os/services/environments/README.md; task T2355). The socket is
+# the manager's own, so it outlives every restart of the service: an app that
+# runs keeps its certificates.
+[Unit]
+Description=Rouge: the computer's certificates, for apps
+
+[Socket]
+ListenStream=%t/rouge-environments/pkcs11
+SocketMode=0600
+DirectoryMode=0700
+Accept=yes
+# README.md, "How many connections".
+MaxConnections=256
+# A burst waits a second; it does not close the socket until the next sign-in.
+PollLimitIntervalSec=1s
+PollLimitBurst=64
+TriggerLimitIntervalSec=0

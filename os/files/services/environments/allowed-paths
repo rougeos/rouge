@@ -1,0 +1,9 @@
+# Where the element services/environments/environments.bst may install files,
+# one pattern a line.
+usr/libexec/rouge-environments/rouge-environments
+usr/libexec/rouge-environments/rouge-environments-certificates
+usr/lib/systemd/user/rouge-environments.service
+usr/lib/systemd/user/rouge-environments-certs.socket
+usr/lib/systemd/user/rouge-environments-certs@.service
+usr/share/dbus-1/services/org.freedesktop.Flatpak.service
+usr/share/licenses/rouge-environments/**
