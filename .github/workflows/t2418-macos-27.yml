@@ -1,0 +1,24 @@
+# A trial of one branch (T2418), taken out before it lands: rounds of one test on macOS 27.
+name: t2418-macos-27
+on:
+  push:
+    branches: [kit/t2418-web-door]
+    paths: [.github/t2418/**, .github/workflows/t2418-macos-27.yml]
+permissions:
+  contents: read
+jobs:
+  rounds:
+    name: rounds (macOS 27)
+    runs-on: xcode-27
+    timeout-minutes: 45
+    steps:
+    - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      with:
+        persist-credentials: false
+    - name: Rounds
+      shell: bash
+      run: |
+        sw_vers; sysctl -n hw.ncpu hw.memsize
+        case "$(sw_vers -productVersion)" in 27.*) ;; *) echo "BROKEN: not macOS 27"; exit 2 ;; esac
+        (cd kit && (rustup toolchain install || rustup show) && rustc --version)
+        python3 -I .github/t2418/rounds.py
