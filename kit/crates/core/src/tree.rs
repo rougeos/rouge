@@ -108,6 +108,8 @@ pub enum Effect {
     FocusPlace(NodeId, u64),
     /// Answer the ask once the window that draws this node has shown it as it is now.
     PresentedIn(NodeId, u64),
+    /// Answer the ask once each shell surface has given the display server its picture as it is now.
+    Handed(u64),
     /// The records of a template list that follows its end changed: if it was at its end, the
     /// backend keeps it there in the frame that draws the change.
     Follow(String, NodeId),
@@ -619,6 +621,10 @@ impl Tree {
             }
             Op::PresentedIn { id, ask } => {
                 self.ask(id, Effect::PresentedIn(id, ask));
+                Ok(false)
+            }
+            Op::Handed { ask } => {
+                self.effects.push((About::Program, Effect::Handed(ask)));
                 Ok(false)
             }
             Op::SetValue { name, value } => {
