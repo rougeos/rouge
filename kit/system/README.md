@@ -169,9 +169,16 @@ some machines 0) for the cycles, and with 0 for the health. A null is never sent
 
 ### `sound`
 
-One source, `sound.output`: the default output's `name`, `volume` (on the cubic scale volume
-controls show, as the session manager's tool does: 1 is full, above 1 amplified) and `isMuted`,
-with `isPresent` false when the server has no default output. The sound server (PipeWire) has no
+`sound.output`: the default output's `name`, `volume` (on the cubic scale volume controls show, as
+the session manager's tool does: 1 is full, above 1 amplified) and `isMuted`, with `isPresent`
+false when the server has no default output.
+
+`sound.devices`, served only while watched: `outputs` and `inputs`, each a list of `id` (the
+server's number for the node), `name` (no control character, nothing that turns the text's
+direction, 200 characters at most) and `isDefault`. A write names one, `{"output":N}` or
+`{"input":N}`: the number must be one of that list's, and it is given to `wpctl set-default`. The
+session manager saves the choice in its state folder (`XDG_STATE_HOME/wireplumber`) and follows it
+again after a restart, and when a device that had gone comes back. The sound server (PipeWire) has no
 bus interface, so the helper starts its own tools, by their path (`/usr/bin`), with an argument
 vector and never through a shell, and links no library of theirs:
 

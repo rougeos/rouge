@@ -36,6 +36,7 @@ mod cut_text;
 mod display_scale;
 mod drags;
 mod draggable;
+mod reorder;
 mod drawers;
 mod first_content;
 mod first_rows;

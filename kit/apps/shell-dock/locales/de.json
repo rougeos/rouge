@@ -20,7 +20,7 @@
     "NSqvPvTA": {
       "source": "Keep in Dock",
       "where": [
-        "src/dockMenus.ts:14"
+        "src/dockMenus.ts:24"
       ],
       "state": "draft",
       "translation": "Im Dock behalten"
@@ -28,8 +28,8 @@
     "1TNIigcr": {
       "source": "Open",
       "where": [
-        "src/dockMenus.ts:16",
-        "src/dockMenus.ts:20"
+        "src/dockMenus.ts:29",
+        "src/dockMenus.ts:33"
       ],
       "state": "draft",
       "translation": "Öffnen"
@@ -37,7 +37,7 @@
     "1QfxQTOc": {
       "source": "Dismiss",
       "where": [
-        "src/dockMenus.ts:20"
+        "src/dockMenus.ts:33"
       ],
       "state": "draft",
       "translation": "Ausblenden"
@@ -45,7 +45,7 @@
     "h3wZdcxK": {
       "source": "Force Quit",
       "where": [
-        "src/dockMenus.ts:22"
+        "src/dockMenus.ts:35"
       ],
       "state": "draft",
       "translation": "Sofort beenden"
@@ -53,7 +53,7 @@
     "RiQMUh3p": {
       "source": "Running",
       "where": [
-        "src/dockMenus.ts:27"
+        "src/dockMenus.ts:45"
       ],
       "state": "draft",
       "translation": "Läuft"
@@ -61,7 +61,7 @@
     "fPIHTiXh": {
       "source": "{$name} is opening",
       "where": [
-        "src/dockMenus.ts:33"
+        "src/dockMenus.ts:51"
       ],
       "state": "draft",
       "translation": "{$name} wird geöffnet"
@@ -69,7 +69,7 @@
     "_EaP0BXn": {
       "source": "{$name} is taking long to open",
       "where": [
-        "src/dockMenus.ts:35"
+        "src/dockMenus.ts:53"
       ],
       "state": "draft",
       "translation": "{$name} braucht lange zum Öffnen"
@@ -77,7 +77,7 @@
     "wX_R2MIS": {
       "source": "{$name} is not answering",
       "where": [
-        "src/dockMenus.ts:37"
+        "src/dockMenus.ts:55"
       ],
       "state": "draft",
       "translation": "{$name} reagiert nicht"
@@ -85,7 +85,7 @@
     "TBhnmq5Z": {
       "source": "{$name} quit unexpectedly",
       "where": [
-        "src/dockMenus.ts:39"
+        "src/dockMenus.ts:57"
       ],
       "state": "draft",
       "translation": "{$name} wurde unerwartet beendet"
@@ -93,7 +93,7 @@
     "C2y5hEFC": {
       "source": "{$name} could not open",
       "where": [
-        "src/dockMenus.ts:41"
+        "src/dockMenus.ts:59"
       ],
       "state": "draft",
       "translation": "{$name} konnte nicht geöffnet werden"

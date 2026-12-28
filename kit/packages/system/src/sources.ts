@@ -138,6 +138,45 @@ const output: WritableSource<SoundOutput, SoundOutputWrite> = {
   write: (value) => ("volume" in value ? { volume: value.volume } : { isMuted: value.isMuted }),
 };
 
+/** One output or input the sound server has. */
+export interface SoundDevice {
+  /** The server's number for it, for as long as it is there: what a write names. */
+  readonly id: number;
+  /** Its name, as the server gives it ("Speakers"); undefined where it gives none. */
+  readonly name: string | undefined;
+  /** Sound goes there, or comes from there. */
+  readonly isDefault: boolean;
+}
+
+/** The outputs and inputs there are now. */
+export interface SoundDevices {
+  readonly outputs: readonly SoundDevice[];
+  readonly inputs: readonly SoundDevice[];
+}
+
+/** What a write chooses: the output or the input of that id. The session manager keeps the choice. */
+export type SoundDevicesWrite = { readonly output: number } | { readonly input: number };
+
+function readDeviceList(json: unknown): readonly SoundDevice[] {
+  return (Array.isArray(json) ? json : []).flatMap((entry) => {
+    const o = (typeof entry === "object" && entry !== null ? entry : {}) as Record<string, unknown>;
+    const id = numberOf(o.id);
+    return id === undefined ? [] : [{ id, name: typeof o.name === "string" ? o.name : undefined, isDefault: o.isDefault === true }];
+  });
+}
+
+// Served only while watched: an app that shows no list is told of no device.
+const devices: WritableSource<SoundDevices, SoundDevicesWrite> = {
+  family: "sound",
+  name: "sound.devices",
+  isOnDemand: true,
+  read: (json) => {
+    const o = (typeof json === "object" && json !== null ? json : {}) as Record<string, unknown>;
+    return { outputs: readDeviceList(o.outputs), inputs: readDeviceList(o.inputs) };
+  },
+  write: (value) => ("output" in value ? { output: value.output } : { input: value.input }),
+};
+
 function readLevels(json: unknown): readonly number[] {
   const bands: unknown = (typeof json === "object" && json !== null ? (json as Record<string, unknown>) : {}).bands;
   return Array.isArray(bands) ? bands.map((band) => numberOf(band) ?? 0) : [];
@@ -146,9 +185,9 @@ function readLevels(json: unknown): readonly number[] {
 // Served only while watched: the helper records what the output plays for as long as it is.
 const levels: HelperSource<readonly number[]> = { family: "sound", name: "sound.levels.4", read: readLevels, isOnDemand: true };
 
-/** The sound family: the default output, and `levels`, what it plays now as four numbers from 0 to
+/** The sound family: the default output, `devices`, the outputs and inputs there are, and `levels`, what it plays now as four numbers from 0 to
  *  1, low frequencies to high, some twenty times a second. */
-export const sound = { output, levels } as const;
+export const sound = { output, devices, levels } as const;
 
 /** The file of an app's icon, an SVG or a PNG by its name. It comes from an app, so it is opened with
  *  `openRegularFile` and decoded with `readPicture`, never otherwise. */

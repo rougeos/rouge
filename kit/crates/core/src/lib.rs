@@ -47,6 +47,7 @@ pub mod picture;
 pub mod props;
 pub mod protocol;
 pub mod record;
+pub mod reorder;
 pub mod review;
 pub mod role;
 pub mod row_keys;

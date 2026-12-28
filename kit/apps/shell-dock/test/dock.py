@@ -7,9 +7,10 @@
 - the kept apps that are installed, in their order, then the others that run, each for as long;
 - a press starts an app, which gets a token; its dot is there from then on, and after 0.3 s it is said to
   be opening; a press on one that opens, or on the app in front, starts nothing; a press on one behind
-  brings its window in front where the app is reached on the bus, as ours are, and starts no second copy
-  of one that only its command line reaches (its window does not come: that is the compositor's to do),
-  with the keyboard left where it is;
+  brings the window of it that was used last, and starts no second copy, whether the app is reached on the
+  bus, as ours are, or by its command line alone (T2390);
+- the menu of one that runs has its windows by their titles, the one in front checked, and brings the one
+  that is chosen; no title is in the program's log (T2390);
 - one whose window waits is said to take long, one that does not answer to be so, once it was pressed on;
   their menus offer Force Quit in place of Open, and Force Quit ends the start that runs;
 - one that quit by a fault, kept or not, or could not open, is marked and says so, until it is started again
@@ -47,6 +48,8 @@ FILES, MAIL, NOTES, SETTINGS = (f"com.rougeos.{name}" for name in ("Files", "Mai
 OTHER = "org.example.Settings"
 KEPT = [FILES, MAIL, NOTES, SETTINGS]
 RIGHT = 0x111
+# In the title of a window here: no log may have it.
+PRIVATE = "Quarterly"
 # How far the surface goes over what the dock keeps, less the 8 points over a window's edge.
 OVER = 36 - 8
 STARTED = "5" * 32
@@ -291,8 +294,30 @@ def as_it_ships():
         check("dock.another-that-runs-comes-last", bool(came), {"row": d.row()})
         wait_for(lambda: d.front() == OTHER, 5)
         d.press(NOTES)
+        came = wait_for(lambda: d.front() == NOTES, 5)
         again = d.token(NOTES, 0.7)
-        check("dock.a-press-on-one-behind-starts-no-second-copy", again is None and d.front() == OTHER, {"started_again": again is not None, "front": d.front()})
+        check("dock.a-press-on-one-behind-brings-it-and-starts-no-second-copy", again is None and bool(came), {"started_again": again is not None, "front": d.front()})
+
+        # Its windows, in its menu.
+        notes.say(f"title {PRIVATE} plans")
+        notes.say(f"extra 1 200 150 aa5533 app={NOTES}")
+        ids = lambda: [w["id"] for w in ask(d.ctl, {"cmd": "windows"})["windows"] if w["app_id"] == NOTES]  # noqa: E731
+        first = next(w["id"] for w in ask(d.ctl, {"cmd": "windows"})["windows"] if w["app_id"] == NOTES and w["title"].startswith(PRIVATE))
+        second = next((id for id in ids() if id != first), None)
+        ask(d.ctl, {"cmd": "test_focus", "id": second})
+        rows = lambda: {r["label"]: r for r in within(d.node(f"dock-{NOTES}-place-menu") or {}) if "-menu-window:" in (r.get("id") or "")}  # noqa: E731
+        d.press(NOTES, RIGHT)
+        wait_for(lambda: len(rows()) == 2, 5, 0.02)
+        shown = rows()
+        checked = [label for label, r in shown.items() if "checked" in (r.get("states") or [])]
+        check("dock.the-menu-has-its-windows", list(shown) == ["probe extra", f"{PRIVATE} plans"] and checked == ["probe extra"], {"rows": list(shown), "checked": checked, "states": [r.get("states") for r in shown.values()]})
+        if f"{PRIVATE} plans" in shown:
+            d.app.act(shown[f"{PRIVATE} plans"]["id"], surface="dock")
+        focused = lambda: next((w["id"] for w in ask(d.ctl, {"cmd": "windows"})["windows"] if w["focused"]), None)  # noqa: E731
+        came = wait_for(lambda: focused() == first, 5)
+        check("dock.a-window-chosen-in-the-menu-comes", bool(came), {"front": focused(), "chosen": first, "was": second})
+        notes.say("extra-gone")
+        ask(d.ctl, {"cmd": "test_focus", "id": next(w["id"] for w in ask(d.ctl, {"cmd": "windows"})["windows"] if w["app_id"] == OTHER)})
         d.names(SETTINGS)
         reached = App(bundle=WINDOW, size="400x300", cwd=os.path.dirname(WINDOW), env={"SHELL_TEST_MODE": "window", "KIT_APP_ID": SETTINGS, "KIT_NEW_INSTANCE": None, **d.ours})
         try:
@@ -383,6 +408,7 @@ def as_it_ships():
         cut = wait_for(lambda: d.row() and all(d.said(id) is None for id in d.row()), 5)
         check("dock.without-the-feed-the-kept-apps-stay-and-no-dot", "Running" in was.values() and bool(cut) and d.row() == [MAIL, NOTES, SETTINGS, OTHER],
               {"before": was, "after": {id: d.said(id) for id in d.row()}})
+        check("dock.no-title-in-the-log", len(d.text()) > 0 and PRIVATE not in d.text(), {"characters": len(d.text())})
     finally:
         d.stop("ships")
         d.kept = None
