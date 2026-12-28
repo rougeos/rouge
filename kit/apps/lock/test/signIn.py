@@ -236,8 +236,11 @@ def run(work):
                 last = look() if is_seen() else {"not seen": program()}
                 return all(k in last and (v(last[k]) if callable(v) else last[k] == v) for k, v in want.items())
         done = bool(wait_for(look_again, within, 0.03))
+        # (Heard is read before seen: a state may have come between the two.)
         if done and last["heard"] != last["line"]:
-            unheard.append((last["line"], last["heard"]))
+            look_again()
+        if done and last.get("heard") != last.get("line"):
+            unheard.append((last.get("line"), last.get("heard")))
         return done, last
 
     def crossings():
@@ -246,8 +249,10 @@ def run(work):
 
     def leaving():
         """What is still drawn and goes: the large person who is not chosen any more, and anything else."""
-        ids = [str(e["id"]) for e in inspect.call("unsettled") if e.get("exiting")]
-        return [any(i.startswith("lock-person-") for i in ids), [i for i in ids if not i.startswith("lock-person-")]]
+        goes = [e for e in inspect.call("unsettled") if e.get("exiting")]
+        # (What is in the person goes with them, and is told too. A path is made of ids.)
+        others = [e["id"] for e in goes if not any(part.startswith("lock-person-") for part in f"{e.get('path')}/{e['id']}".split("/"))]
+        return [len(others) < len(goes), others]
 
     def while_it_crosses(codes, back):
         """These keys, each once the one before is drawn: how many crossings there were before and in the end, and as the last
