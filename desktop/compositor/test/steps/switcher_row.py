@@ -126,6 +126,25 @@ def step(hc, renderer, target, work):
             gone()
 
             # The pointer: a press on it, then the choice.
+            here = on()
+            key(META, "press")
+            key(TAB)
+            made()
+            older = told()["n"]
+            key(TAB)
+            now = told()
+            says(switcher="drawn", n=now["n"])
+            time.sleep(PAST)
+            click(*centre)
+            say(shown() and on() is None, f"a press on it ends nothing: {report()}")
+            says(switcher="choose", n=older, at=0)
+            say(shown(), f"a choice made on an older state is not taken: {report()}")
+            says(switcher="choose", n=now["n"], at=2)
+            time.sleep(0.1)
+            say(on() == now["apps"][2]["id"] and not shown(), f"and the app it names is chosen: {on()} of {[x['id'] for x in now['apps']]}")
+            key(META, "release")
+            gone()
+
             # Beside it: a row small enough that a window shows around it.
             def corner():
                 w = next(w for w in windows() if w["focused"])
