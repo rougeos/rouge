@@ -95,7 +95,6 @@ export interface SidebarAction {
 export type SidebarRowHeight = 24 | 28 | 32;
 
 type Depth = (typeof DEPTHS)[number];
-type Fit = (typeof FITS)[number];
 /** How a row is drawn: its fill and its ring, in one field, since a template lets one prop of a
  *  component depend on the record. `Keys`: the ring while the sidebar has the keyboard's focus;
  *  `Menu`: the ring while a menu about the row is open, however it was asked for. */
@@ -115,8 +114,9 @@ interface Rec {
   hasCount: boolean;
   /** A badge in words: it is left out where it does not fit whole beside the name (T1974). */
   hasWord: boolean;
+  /** The row has no word at its end: its name has the line to itself. */
+  hasName: boolean;
   /** How the name takes its room: `grow`, all that is left; `word`, its own width, beside a word. */
-  fit: Fit;
   depth: Depth;
   isExpandable: boolean;
   /** For dragging rows into another order: the first-level row it moves with, its section (none for a
@@ -159,7 +159,6 @@ export const SIDEBAR_ROW_HEIGHT: SidebarRowHeight = 28;
 /** Nested rows step in this far per level (AppKit's outline view: 13 pt, measured). */
 const INDENT = 13;
 const TYPEAHEAD_MS = 1000;
-const FITS = ["grow", "word"] as const;
 /** A badge written in digits, with the marks a formatted count has ("1,204", "99+"). */
 const COUNT = /^\p{Nd}[\p{Nd}.,\s]*\+?$/u;
 const DEPTHS = ["d0", "d1", "d2", "d3", "d4"] as const;
@@ -691,7 +690,7 @@ export const Sidebar: FC<SidebarProps> = props => {
         : isRinged ? "selectedKeys" : "selected";
       const made: Rec = {
         key: f.key, isHeader: !it, isItem: !!it, label: String(it?.label ?? f.title ?? ""), name, glyph: it?.icon ?? null,
-        badge, hasCount: hasBadge && !hasWord, hasWord, fit: hasWord ? "word" : "grow",
+        badge, hasCount: hasBadge && !hasWord, hasWord, hasName: !hasWord,
         block: f.top?.id ?? f.key, group: f.section, isMovable: !!f.top?.isMovable && !f.top.isDisabled,
         depth: DEPTHS[Math.min(f.depth, 4)]!, isExpandable: !!it?.children?.length, hasLeafIcon: !it?.children?.length,
         isExpanded: it?.children?.length ? open.has(it.id) : null,
@@ -898,17 +897,29 @@ export const Sidebar: FC<SidebarProps> = props => {
                   ) : (
                     <IconCell role="none" $dim={r.isShut}><icon glyph={r.glyph} stroke={1.75} style={ICON} /></IconCell>
                   )}
-                  <Middle role="none" $fit={r.fit.is(...FITS)}>
-                    {/* The chevron is with the name, so that a word that wraps leaves it in place. */}
-                    <Name role="none" $fit={r.fit.is(...FITS)}>
-                      <Label $dim={r.isShut}>{r.label}</Label>
-                      {/* After the label, before the count and the actions, so their columns line
-                          up on every row; at the row's end when it has neither. */}
-                      {chevronAt === "end" ? when(r.isExpandable, disclosure()) : undefined}
-                    </Name>
-                    {when(r.hasWord, <Room role="none" />)}
-                    {when(r.hasWord, <Badge $material={isOnMaterial} $ink={r.ink.is(...ROW_INKS)}>{r.badge}</Badge>)}
-                  </Middle>
+                  {/* The chevron is with the name, so that a word that wraps leaves it in place. Beside a
+                      word the box is a group and a declared viewport: it clips the word away whole,
+                      which the picture checks then know is not seen. */}
+                  {when(r.hasWord, (
+                    <Middle role="group" $fit="word" testID={`viewport-${testID}-${r.key}`}>
+                      <Name role="none" $fit="word">
+                        <Label $dim={r.isShut}>{r.label}</Label>
+                        {chevronAt === "end" ? when(r.isExpandable, disclosure()) : undefined}
+                      </Name>
+                      <Room role="none" />
+                      <Badge $material={isOnMaterial} $ink={r.ink.is(...ROW_INKS)}>{r.badge}</Badge>
+                    </Middle>
+                  ))}
+                  {when(r.hasName, (
+                    <Middle role="none" $fit="grow">
+                      <Name role="none" $fit="grow">
+                        <Label $dim={r.isShut}>{r.label}</Label>
+                        {/* After the label, before the count and the actions, so their columns line
+                            up on every row; at the row's end when it has neither. */}
+                        {chevronAt === "end" ? when(r.isExpandable, disclosure()) : undefined}
+                      </Name>
+                    </Middle>
+                  ))}
                   {when(r.hasCount, <Badge $material={isOnMaterial} $ink={r.ink.is(...ROW_INKS)}>{r.badge}</Badge>)}
                   {acts.map((a, i) => when((r as any)[`hasAction${i}`], (
                     <Action key={a.id} $material={isOnMaterial} $ink={r.ink.is(...ROW_INKS)} role="button" aria-label={(r as any)[`actionName${i}`]} focusable={false} testID={`${testID}-${r.key}-${a.id}`}

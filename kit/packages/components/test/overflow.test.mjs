@@ -7,7 +7,7 @@
 // off at the stage's edge is still caught and its controls are still measured.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { VIEWPORT_PREFIX, nodes, overflow } from "./checks.mjs";
+import { VIEWPORT_PREFIX, nodes, overflow, rowCentring } from "./checks.mjs";
 
 const STAGE = [0, 0, 400, 200];
 
@@ -98,4 +98,15 @@ test("a control an ordinary clipping box hides is measured as before", () => {
   const measured = nodes(controls("box"));
   assert.deepEqual(measured.map((n) => n.id), ["under", "cut", "inside"]);
   assert.equal(measured.hidden, 0);
+});
+
+test("a label wholly hidden by a declared viewport is not held to its control's center line", () => {
+  const row = (id) => ({ role: "row", bounds: [0, 0, 200, 24], children: [
+    { role: "group", id, bounds: [0, 4, 120, 16], children: [
+      { role: "text", label: "Unavailable", bounds: [0, 20, 60, 16] },
+      { role: "button", label: "Remove", bounds: [80, 4, 16, 16] },
+    ] },
+  ] });
+  assert.equal(rowCentring(row(`${VIEWPORT_PREFIX}word`)).length, 0);
+  assert.equal(rowCentring(row("box")).length, 1);
 });

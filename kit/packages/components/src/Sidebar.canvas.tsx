@@ -408,4 +408,4 @@ export const SidebarLongBadge = entry("Sidebar: a long badge", () => (
       ))}
     </Sheet>
   </Preview>
-), { group: "Components/Sidebar", size: [700, 760] });
+), { group: "Components/Sidebar", size: [700, 784] });

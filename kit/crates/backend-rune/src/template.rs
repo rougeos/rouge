@@ -157,8 +157,6 @@ pub fn list(h: &Host, id: NodeId, ver: u64, key: &str, inh: &Inherited, env: Env
     let count = data.records.len();
     let est = row_height(&tree, id);
     let inh = inh.clone();
-    // For what a drag draws beside the rows, which keep `inh` for themselves.
-    let drag_inh = inh.clone();
     let list_key = key.to_string();
     // A list whose rows are put in order by dragging (reorder.rs), and the drag it shows.
     let is_reorderable = data.reorder_fields.is_some();
