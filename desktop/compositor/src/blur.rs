@@ -79,9 +79,9 @@
 //!   slow (`FREEZE_OVER_MS`): decided in each frame from that frame and the
 //!   picture's own record. Let go, it is made again in the next frame (asked
 //!   for at the release). A client moving its own rectangles is never frozen.
-//! - **Over something that plays**, pixman: a blur that follows its surface (`Follow`) and is
-//!   slow goes for as long as the surface is there. The others are the desktop's own, at rest or
-//!   for a moment; a banner comes by itself over a film.
+//! - **Over something that plays**, pixman: once a blur that follows its surface (`Follow`) was
+//!   slow there, the surfaces that come after have none (`Cache::follows_without`). Only these:
+//!   a banner comes by itself over a film, and the others when the person asks.
 //! - **Caps**, per output's pass (one cache each; this stage drives one
 //!   output): at most `schedule::ADMIT_MAX` materials admitted, their
 //!   pictures together at most `PICTURES_OUTPUTS` outputs' worth (each
@@ -1161,7 +1161,7 @@ struct Entry<T> {
     bytes: usize,
     /// Of a followed one: that picture, cut.
     cut: Option<Cut<T>>,
-    /// Of a followed one: its blur was slow over something that plays, and it goes without from then on.
+    /// Of a followed one: it has no blur, from its first frame on (`Cache::follows_without`).
     goes_without: bool,
     bag: DamageBag<i32, Physical>,
     /// Its last blurs' times (ms), the newest last, at most `TIMES`.
@@ -1391,6 +1391,10 @@ pub struct Cache<T> {
     /// the grab ends. None: the rule, `FREEZE_OVER_MS`; Some: forced (the
     /// check's pictures of both forms).
     pub freeze: Option<bool>,
+    /// pixman: the blur of one that follows its surface was slow over something that plays, so
+    /// the next ones have none, for the session. The one that is there keeps its own: nobody
+    /// sees one change.
+    follows_without: bool,
     /// A move or resize by the pointer is under way (`set_held`).
     held: bool,
     /// Another frame is wanted soon (a failing frame while the blur is on, a blur tried again
@@ -1435,6 +1439,7 @@ impl<T> Default for Cache<T> {
             is_last_drawn: false,
             stops_at_two: true,
             freeze: None,
+            follows_without: false,
             held: false,
             refresh: false,
             no_programs: false,
@@ -2126,7 +2131,7 @@ fn prepass<R, F, S, C>(
             }
             continue;
         };
-        let entry = cache.entries.entry(o.key.clone()).or_insert_with(Entry::new);
+        let entry = cache.entries.entry(o.key.clone()).or_insert_with(|| Entry { goes_without: cache.follows_without, ..Entry::new() });
         let region = region_of(at, out_rect, scale);
         cache.stats.regions.push((region.size.w, region.size.h));
         let made = Made { scale, at, region, mask: masked.then(|| Mask::of(at, &o.parts, o.outline.as_ref(), &seen)) };
@@ -2163,9 +2168,8 @@ fn prepass<R, F, S, C>(
         if frozen {
             cache.stats.frozen = cache.stats.frozen.saturating_add(1);
         }
-        // For as long as its surface is there, so that its look changes once at the most: in its
-        // second frame where something plays already, when next to nothing of it is painted.
-        entry.goes_without |= o.follows.is_some() && slow && !quiet;
+        // (By a whole record of its blurs: the first are of a cold start.)
+        cache.follows_without |= o.follows.is_some() && slow && !quiet && entry.times.len() >= TIMES;
         let goes_without = entry.goes_without && o.follows.is_some();
         let dec = if goes_without { Decision::Keep } else { dec };
         if goes_without {
