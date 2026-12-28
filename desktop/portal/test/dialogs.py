@@ -1097,9 +1097,12 @@ def disks(desk):
         return asked, time.monotonic()
 
     def is_served(what):
-        asked, dialog = desk.show()
-        dialog.choose(desk.folder, "one.txt")
-        check(f"{what}: a file of another disk is given at once", desk.ended(asked) == DONE and asked.seconds < AT_ONCE, (asked.result, asked.seconds))
+        """What a request of another app has, for a document on the computer. One that never comes to
+        Files is said here too: a look on the thread that serves everybody would hold it up."""
+        before, asked = desk.count(), Asked(desk)
+        if desk.until(lambda: desk.count() > before, AT_ONCE):
+            desk.files.dialogs[-1].choose(desk.folder, "one.txt")
+        check(f"{what}: a file of another disk is given at once", desk.ended(asked, AT_ONCE) == DONE and asked.seconds < AT_ONCE, (asked.result, asked.seconds))
         seconds = timed(desk.bus.read_all)
         check(f"{what}: the settings portal answers as before", seconds < 0.25, f"{seconds * 1000:.1f} ms")
 
@@ -1130,8 +1133,8 @@ def disks(desk):
         places[0].die()
         first, start = choose(0)
         desk.wait(2)
-        second, again = choose(0)
         is_served("one dead disk")
+        second, again = choose(0)
         check("a dead disk: an error after 5 s", desk.ended(first, 9) == ENDED and 4.9 < time.monotonic() - start < 7.5, f"{time.monotonic() - start:.1f} s")
         check("and with it for the one that waited its turn", desk.ended(second, AT_ONCE) == ENDED, second.result)
         third, again = choose(0)
