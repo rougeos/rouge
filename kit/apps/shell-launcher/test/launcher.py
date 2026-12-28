@@ -15,6 +15,9 @@ is its own check's (desktop/compositor/test/headless-check.py, `launcher`); here
   comes before it, and the app gets a token that brings its window in front; an app installed or
   removed while the panel is away is right at the next opening;
 - an app that is in the person's Flatpak folder alone, or in the system's, is listed and Return runs it;
+- a sum typed shows its answer as it is typed; Return copies it, and the panel stays and says so for a
+  moment; another app pastes it, and the panel pastes what another app copied with `native.copy`; an app
+  that the text also finds stays first and selected (T143);
 - an app that cannot start: the panel comes back to say so, once; if something was typed meanwhile it
   stays away, and says so at the next opening;
 - at another scale, where the screen is lower than it, the panel is right in its first picture;
@@ -68,6 +71,7 @@ HELPERS = [h for h in (os.environ.get("KIT_SYSTEM_HELPER"), os.path.join(KIT, "t
 HELPER = next((h for h in HELPERS if os.access(h, os.X_OK)), None)
 SCREEN, PLATE = (1200, 800), (560, 488)
 LOGO, SPACE, ESC, ENTER, DOWN, BACKSPACE, PAGE_DOWN = 125, 57, 1, 28, 108, 14, 109
+SHIFT, CTRL, TAB, V = 42, 29, 15, 47
 CODES = dict(zip("qwertyuiop", range(16, 26))) | dict(zip("asdfghjkl", range(30, 39))) | dict(zip("zxcvbnm", range(44, 51)))
 # The menu bar's black, between its mark and its middle.
 BAR = (200, 14)
@@ -706,6 +710,97 @@ def icons_are_there():
         shutil.rmtree(work, ignore_errors=True)
 
 
+def sums():
+    """A sum typed in the panel (T143), and the clipboard both ways between the panel and a window of
+    another app."""
+    d = Desktop(BUNDLE, prepare=lambda d: d.install("org.example.Orange", "100% Orange Juice"))
+    other = None
+    digits = dict(zip("123456789", range(2, 11))) | {"0": 11}
+    # On the compositor's keys: "*" and "%" are Shift with 8 and 5.
+    shifted = {"*": 9, "%": 6}
+
+    def enter_text(text):
+        for c in text:
+            if c in shifted:
+                d.key(SHIFT, "press")
+                d.key(shifted[c])
+                d.key(SHIFT, "release")
+            else:
+                d.key(digits[c])
+
+    def paste():
+        d.key(CTRL, "press")
+        d.key(V)
+        d.key(CTRL, "release")
+
+    def states(id):
+        return (d.node(id) or {}).get("states") or []
+
+    def label(id):
+        return (d.node(id) or {}).get("label")
+
+    def its(node):
+        return None if other is None else (find(other.tree(), node) or {})
+
+    try:
+        d.is_ready()
+        d.chord()
+        enter_text("12*7")
+        shown = wait_for(lambda: label("launcher-answer") == "12*7 equals 84", 5, 0.02)
+        check("launcher.sum.shown-while-typing", bool(shown) and "selected" in states("launcher-answer") and label("launcher-none") is None,
+              {"field": d.field(), "row": d.node("launcher-answer")})
+        d.key(ENTER)
+        said = wait_for(lambda: label("launcher-copied"), 3, 0.02)
+        check("launcher.sum.return-copies-and-the-panel-stays", said == "Copied" and d.now()["open"] and d.field() == "12*7",
+              {"said": said, "open": d.now()["open"], "field": d.field()})
+        check("launcher.sum.copied-is-said-for-a-moment", bool(said) and bool(wait_for(lambda: label("launcher-copied") is None, 4, 0.05)) and d.now()["open"],
+              {"still": label("launcher-copied"), "open": d.now()["open"]})
+        d.key(ESC)
+        d.key(ESC)
+        d.is_closed()
+
+        other = window(d.ours)
+        wait_for(d.focused, 10)
+        d.key(TAB)
+        time.sleep(0.3)
+        paste()
+        got = wait_for(lambda: its("sh-field").get("value") == "84", 5, 0.05)
+        check("launcher.sum.another-app-pastes-it", bool(got), {"its_field": its("sh-field").get("value"), "focused": d.focused()})
+        d.key(ENTER)
+        taken = wait_for(lambda: its("sh-copied").get("label") == "true", 5, 0.05)
+        d.is_ready()
+        d.chord()
+        wait_for(lambda: d.field() == "", 3, 0.02)
+        paste()
+        pasted = wait_for(lambda: d.field() == "from a window", 5, 0.05)
+        check("launcher.copy.from-an-apps-window", bool(taken and pasted), {"its_answer": its("sh-copied").get("label"), "pasted": d.field()})
+        d.key(ESC)
+        wait_for(lambda: d.field() == "", 3, 0.02)
+
+        enter_text("100%")
+        wait_for(lambda: d.node("launcher-answer"), 5, 0.02)
+        order = []
+
+        def walk(node):
+            if node.get("id") in ("launcher-org.example.Orange", "launcher-answer"):
+                order.append(node["id"])
+            for child in node.get("children") or []:
+                walk(child)
+        walk(d.tree())
+        check("launcher.sum.an-app-the-text-finds-stays-first",
+              order == ["launcher-org.example.Orange", "launcher-answer"] and "selected" in states(order[0]) and "selected" not in states("launcher-answer"),
+              {"order": order, "answer": d.node("launcher-answer")})
+        d.key(DOWN)
+        chosen = wait_for(lambda: "selected" in states("launcher-answer"), 3, 0.02)
+        d.key(ENTER)
+        said = wait_for(lambda: label("launcher-copied"), 3, 0.02)
+        check("launcher.sum.the-arrows-reach-it", bool(chosen) and said == "Copied" and d.now()["open"], {"chosen": bool(chosen), "said": said})
+    finally:
+        if other is not None:
+            other.stop()
+        d.stop("sums")
+
+
 def broken_for_good():
     state = os.path.join(tempfile.mkdtemp(prefix="kit-launcher-state-", dir="/tmp"), "state.json")
     with open(state, "w") as f:
@@ -761,6 +856,7 @@ def main():
     as_it_ships()
     pointer_and_closing()
     icons_are_there()
+    sums()
     broken_for_good()
     print(f"{len(failures)} failures", flush=True)
     return len(failures)

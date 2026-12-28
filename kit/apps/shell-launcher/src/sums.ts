@@ -243,10 +243,6 @@ function work(tokens: readonly Token[], ofWords: ReadonlySet<string>): { readonl
   const product = (): Value => {
     let a = signed();
     for (let sign = take("*", "/", "of"); sign; sign = take("*", "/", "of")) {
-      // "of" is said of a percent only.
-      if (sign === "of" && !a.isPercent) {
-        return fail();
-      }
       const b = signed();
       a = { number: sign === "/" ? a.number / b.number : a.number * b.number, isPercent: false };
       isWorked = true;
@@ -318,7 +314,7 @@ export function answerTo(typed: string, language: string): Answer | undefined {
   const ofWords = new Set([OF.en!, OF[own] ?? OF.en!]);
   const inWords = new Set(`${IN.en} ${IN[own] ?? ""}`.split(" "));
   // A conversion is a value, a unit, "in" and a unit. Its units are the words from the first one that
-  // is not an "of" of a percent.
+  // is not an "of", which is said of a percent only.
   const first = tokens.findIndex((token, i) => {
     const before = tokens[i - 1];
     return token.kind === "word" && !(ofWords.has(token.word.toLowerCase()) && before?.kind === "sign" && before.sign === "%");
