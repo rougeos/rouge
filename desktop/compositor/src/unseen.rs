@@ -44,6 +44,8 @@ impl Comp {
             if let Some(token) = self.unseen.timer.take() {
                 self.handle.remove(token);
             }
+            // What was asked for meanwhile, or before the first time here.
+            self.schedule_redraw();
             return self.idle_in_front();
         }
         // One time for all, in the place of each one's own.

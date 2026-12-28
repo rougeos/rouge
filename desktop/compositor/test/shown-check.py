@@ -103,6 +103,31 @@ def switch(vt):
     return ordered
 
 
+class Accounts:
+    """In the account service's place, which this machine has not: it answers, and nothing more. (With none a
+    compositor looks for it every five seconds.)"""
+
+    def __init__(self):
+        self.path, self.kept = "/run/rouge/accounts-check", []
+        os.makedirs(os.path.dirname(self.path), exist_ok=True)
+        self.listener = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+        self.listener.bind(self.path)
+        self.listener.listen(8)
+        threading.Thread(target=self.serves, daemon=True).start()
+
+    def serves(self):
+        while True:
+            try:
+                self.kept.append(self.listener.accept()[0])
+                self.kept[-1].sendall(b'{"answer":"ready"}\n')
+            except OSError:
+                return
+
+    def end(self):
+        self.listener.close()
+        os.unlink(self.path)
+
+
 class App:
     """examples/test-client: a window, which draws at each word that it may if it `draws`."""
 
@@ -206,7 +231,7 @@ def behind(first, second, clients, rt, seconds):
         words, woken, ms = over(seconds)
         check(all(seconds - 1 <= n <= seconds + 1 for n in words), f"behind, in {seconds} s: each app that draws goes on, one word a second: {words}")
         # (Each of the six answers its word, and what an answer wakes is not our own waking.)
-        check(woken <= seconds * 12, f"and the kernel woke the first {woken} times, {ms} ms of the processor")
+        check(woken <= seconds * 4, f"and the kernel woke the first {woken} times, {ms} ms of the processor")
         for a in apps:
             a.p.send_signal(signal.SIGSTOP)
         time.sleep(1.5)
@@ -236,7 +261,7 @@ def run(card, target, rt, clients, seconds):
     shutil.copy(os.path.join(target, "rouge-compositor"), tools)
     shim = os.path.join(tools, "stays-behind.so")
     subprocess.run(["cc", "-shared", "-fPIC", "-o", shim, "-x", "c", "-", "-x", "none", "-l:libsystemd.so.0"], input=STAYS_BEHIND, text=True, check=True)
-    sessions = []
+    sessions, accounts = [], Accounts()
 
     def start(name, vt, env=()):
         sessions.append(Session(card, rt, name, vt, tools, env))
@@ -302,6 +327,7 @@ def run(card, target, rt, clients, seconds):
     finally:
         for session in sessions:
             session.end()
+        accounts.end()
         if counts["FAIL"] or not counts["PASS"]:
             for session in sessions:
                 said = subprocess.run(["journalctl", "-u", session.unit, "-n", "8", "--no-pager", "-o", "cat"], capture_output=True, text=True).stdout
