@@ -31,6 +31,20 @@ shares no build with the renderer.
     (volume, the screen's and the keyboard's light, the media keys) go to that piece's feed, not to
     a client, and the compositor repeats a held level itself at the same delay and rate (T555).
     While a piece has the launcher, Command-Space shows its panel and reaches no client (T972).
+  - **Command-Tab goes between apps** (T2208, D264; `src/switcher.rs`; `switcher`), the one used last
+    first. A tap goes back to the app before. While Command is held each Tab steps on (held down it
+    repeats, and stops at the ends), Shift-Tab and Left step back, Escape or period leave things as
+    they were, and the release switches. The app comes with its windows, on their desktop.
+    Command with the key above Tab goes at once to the next window of the app in front, with Shift
+    the other way. A person who chose Control for shortcuts has Alt in place of Command, and
+    Windows-Tab goes between apps too.
+    - No client gets any of these keys, also not one that fills the screen or has stopped answering.
+      While an app is being chosen nobody has the keyboard. A client that had it has seen Command go
+      down and then been told that the keyboard left.
+    - Not while the screen is locked, at the sign-in screen, or while a question of the system has
+      the keyboard. A press of a button, a swipe, the lock, a dark screen or another session ends a
+      choice with nothing switched.
+    - Nothing of it is written to the log. The row of icons that shows the choice is not built yet.
   - **The keyboard's layout** (T1774, `src/layout.rs`) is the person's own, else the computer's. The
     person's is `/run/rouge/keyboard/<uid>.json`, `{"layout":"ch","variant":"fr"}` (D421; the base
     system writes it, 4 KiB at most), read at the start and at each change. The computer's is
@@ -729,6 +743,13 @@ shares no build with the renderer.
       lies beside the desktop's area when the piece has its end edge moved in, on its feed (above, "The
       desktop's end edge"); written as `launcher`, and not the same name. The piece also says there
       whether motion is reduced. One piece has it, as with the launcher.
+    - `menu` (optional): the namespace of the layer surface of the piece's that is the menu bar,
+      written as `launcher` and not the same name. Control-Escape gives that surface the keyboard,
+      then the key, so that the bar opens its menu with a popup of its own (`src/menu_key.rs`). If no
+      menu takes the keyboard within 250 ms, the window that had it has it again and a menu asked for
+      later is refused. Not while the screen is locked, while a surface holds the keyboard for itself
+      or a grab is open, while a button is held, or over a full screen window. One piece has it, as
+      with the launcher.
     - Anything else (an unknown key, a key twice, a missing `command`, an `order` out of range, a
       program as above that does not pass, a file that cannot be read, a symbolic link, a pipe or
       anything that is not a regular file, a file over 4 KiB, a `.shell` name that is not UTF-8
@@ -2157,6 +2178,11 @@ What a client can and cannot do today:
   - It ends when another app gets the keyboard, also if the pressed app never had it, and when the
     screen is locked. It does not end while nobody has the keyboard, as for a moment when a dialog
     closes in which Paste was chosen.
+  - **But for one copy made just before switching apps** (T2208). An app pressed less than a second
+    before Command-Tab may copy once more, for a second at most, though the keyboard has left it,
+    until the person presses a key or a button in another app. So Command-C with Command-Tab at its
+    heels copies, also in an app that is slow about it. The app that has the keyboard copies
+    meanwhile as ever, and the last copy stands.
   - An empty answer is no error: the descriptor is closed with nothing written. Toolkits keep it for as
     long as the offer is the same one, so the app is offered the copy again just before its next press.
   - The compositor holds the copy (the library gives an app's copy on by itself). The app that made it is

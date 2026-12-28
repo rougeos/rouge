@@ -5,7 +5,7 @@ status: in-progress
 owner: t2289-idle-program
 area: kit
 created: 2026-12-28
-updated: 2026-12-28T04:56Z
+updated: 2026-12-28T07:27Z
 parent: T2274
 ---
 
@@ -46,3 +46,11 @@ One thing is left and is ours: in the program that draws the desktop, a thread o
 - 2026-12-28T04:40Z The reading came back; the repair is being planned.
 - 2026-12-28T04:49Z Branch kit/t2289-column: the column has a surface only while it is open. A hosted check of it, with and without the change, is running.
 - 2026-12-28T04:56Z kit/t2289-column 1a728b9fc checked on a hosted runner: the column's own check passes with the change, and without it only the two new checks fail. It waits for the reading that says the thread goes quiet.
+- 2026-12-28T05:02Z kit/t2289-column 5fc58ca2a: an ask for the desktop's edge now outlives the surface it was made with (a press could be lost); the hosted checks of it and the further readings' pack are running. Nothing of them verified yet.
+- 2026-12-28T05:23Z The second measuring pack (further readings, the launcher's and the column's opening times) passed its trial under a compositor with no screen, whole and stopped in the middle, and is handed to kit-coordinator for the test computer.
+- 2026-12-28T05:27Z kit/t2289-column c13d1fe92: the column's check and the compositor's edge step pass with the change on arm64 and x86_64, and the new checks are red without it. The full desktop and kit workflows were not run. It waits for the test computer's readings.
+- 2026-12-28T05:33Z The column's change is seen on both types of processor (gh-52230523455, gh-52230516708): 39 of 39 checks pass, and with the surface gone at once only the check for the same surface is red.
+  - The second measuring program was not run: four calls it makes were missing in it. The base's coordinator saw it before starting it. A third is being made, and it is rehearsed out of its own archive.
+- 2026-12-28T05:47Z Pack 3 (the earlier one lacked four methods of its own, found by the base's coordinator by reading it) is rehearsed from the unpacked archive, its own code on the steps, and handed to kit-coordinator.
+- 2026-12-28T05:47Z The third measuring program is with the base's coordinator. It was rehearsed out of its own archive: every step, a stop and a kill in the middle, and the way back after each (gh-52232624930).
+- 2026-12-28T07:27Z Waiting: pack 3 is with kit-coordinator for the test computer's readings; kit/t2289-column is checked and held until they say the thread goes quiet. Nothing of mine is running.

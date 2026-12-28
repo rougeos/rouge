@@ -22,7 +22,7 @@ The apps we ship use the [app framework](13-app-framework.md). This list (D92) s
 | [Video player](#video-player) | "Video player for local files. Inspired by INAA." | Media and DRM in the browser are a separate matter (D145). |
 | Passwords manager | "Simple passwords manager. With agent transparent access." | Our own password manager and an autofill API (D148). |
 | Task Manager (working title) | A task manager, added by the owner on 2026-12-22 (T464). | [Ship with the desktop](../decisions/D523-task-manager-delivery.md) and read CPU and memory use for this account’s running apps directly. [Quit and Force Quit](#task-manager) apply to a group or a single launch. Broader visibility remains open (Q503). The existing Tasks app is the project board. |
-| Terminal | Only development images may offer a system terminal. In the product, Terminal opens into development sandboxes. People can paste directly. Programs can copy and receive an immediate empty reply when they ask to read the clipboard ([D435](../decisions/D435-an-environments-programs-never-read-the-clipboard.md)). | Planned with the developer experience ([D502](../decisions/D502-terminal-and-development-images.md)). libghostty and built-in multiplexing like Rex are candidates (Q150). A shortcut to a new terminal is under consideration with Kit (T507, T742). |
+| [Terminal](#terminal-and-development-environments) | Only development images may offer a system terminal. In the product, Terminal opens into development sandboxes. | Planned with the developer experience ([D502](../decisions/D502-terminal-and-development-images.md)). libghostty and built-in multiplexing like Rex are candidates (Q150). A shortcut to a new terminal is under consideration with Kit (T507, T742). |
 | [Bootable USB tool](#bootable-usb) | An app built with Kit to prepare a bootable USB drive for someone trying the system. | [D511](../decisions/D511-bootable-usb-app.md), T745. This can follow launch. OS supplies the image. |
 | Agent manager | Reuse the reference app’s usage reporting. Plan for automatic switching between subscriptions as a limit approaches, selected system actions through MCP and background tasks. | [D512](../decisions/D512-agent-manager-scope.md), T746–T748. Provider support, permissions and the scope of automatic switching are open. |
 | Screen capture | Capture a window with its shadow (D161, T065). | Review scrolling capture, extracting text from a region and redaction when work begins. The exact feature set remains open (Q158). |
@@ -171,11 +171,21 @@ Animate zooming in and out with the toolbar and keyboard. A two-finger pinch zoo
 
 [Open another document in its own window](../decisions/D542-preview-document-windows.md) (T685). For a new PDF, fit the first page proportionally within a square maximum, allowing for the window controls and available work area. Try the limit with both portrait and landscape pages before picking a side length. A restored window uses its saved placement where it fits (D501).
 
+## Terminal and development environments
+
+In Terminal, Control-C copies selected text. With no selection, send Control-C to the foreground program so the person can interrupt it. Control-V pastes. These keys work even when Control is the desktop shortcut key (owner, T1796, 28 December 2026). A program may copy text. A request from the program to read the clipboard gets an immediate empty reply ([D435](../decisions/D435-an-environments-programs-never-read-the-clipboard.md)).
+
+When Terminal reconnects, check which sessions are still running before attaching. A dropped connection alone says nothing about the program. The proposed service reports which sessions ended because the network restarted, the person stopped the environment or the engine failed. Terminal and Settings can explain that outcome until sign-out (T507, T826).
+
+Under [D457](../decisions/D457-a-linked-app-opens-in-its-environment.md), the app’s own icon opens the environment linked first. Explain that a linked app can also read and type in that environment’s terminals. The proposed link dialog distinguishes two steps. A person retries the command that prompted the link. Reopening the app gives it the linked folders and container engine. On unlink, explain that the running app keeps folder access until it closes (T826).
+
 ## Task Manager
 
-[Expand an app to see its running copies](../decisions/D541-task-manager-quit-scope.md) (T1148). Show total CPU and memory use for the signed-in account on the app row. Quit and Force Quit on that row affect the displayed group and show the count. On an individual row they affect only that copy.
+[Expand an app to see its running copies](../decisions/D541-task-manager-quit-scope.md) (T1148). Show the process count for a group alongside the app name, with total CPU and memory use for the signed-in account. Quit and Force Quit on the app row affect the displayed group. On an individual row they affect only that copy.
 
 Clicking the app row selects it. Clicking its chevron expands or collapses the group. Indent each child under its parent and keep resource values aligned (T506, T1661).
+
+Keep the toolbar labels **Quit** and **Force Quit…** for every selection. The warning names the app. For a group it includes the process count, and for a child row it includes the start time. Its confirmation button always says **Force Quit** (T506).
 
 Keep the resource readings read-only (D523). The desktop checks the original launch identifiers again before acting (T1151). A launch that has ended cannot be replaced by one that started later, even under the same name. Quit lets the app handle unsaved work. Warn before Force Quit (T662).
 
@@ -193,9 +203,43 @@ Checking a box leaves the words returned by `readDocument` unchanged. Comparing 
 
 ## Browsing Software
 
-[Software](../decisions/D552-software-name.md) appears under the icon and in the window (T1667). Keep the package identifier `@rouge-apps/app-store`.
+[Software](../decisions/D552-software-name.md) appears under the icon and in the window (T1667). The app ID is `com.rougeos.Store`, matching its [icon](../kit/design/app-icons/com.rougeos.Store.svg) and the name proposed in T1903. Keep the package identifier `@rouge-apps/app-store`. The T2004 trial uses a separate test ID.
 
-T889 follows the source and app ID from the catalog to the app page. The same ID can appear in two sources. The system service supplies the catalog location and the details of a specific build. T516 plans read-only catalog access for the signed Software app. The sandboxed launch still needs verification.
+T889 follows the source and app ID from the catalog to the app page. The same ID can appear in two sources. The system service supplies the catalog location and the details of a specific build.
+
+**Choosing a source ([D459](../decisions/D459-three-sources-of-apps-in-one-order.md), T1600).** New consumer machines will prefer `rouge`, then `flatport`, then `flathub` for a new install. Show the source on the app page and let the person choose another available copy before pressing Install.
+
+For example, when FlatPort and Flathub both offer LibreOffice, the app page defaults to FlatPort. Someone who already installed LibreOffice from Flathub keeps getting updates from Flathub.
+
+The image sets the order once. When T1600 delivers that order in `List.sources`, check the sources in that order for the app ID and architecture. Skip disabled sources. Choose the first offer only once every earlier enabled source is known to lack the app. The current alphabetical list of third-party sources and the order of search results cannot decide this.
+
+If FlatPort is off, Flathub can be the default for LibreOffice. If FlatPort is on but its source mark or catalog is missing, leave the default unset. Explain that FlatPort is temporarily unavailable and let the person choose Flathub explicitly. This also covers a first sign-in before the catalog arrives.
+
+Keep an explicit choice through a catalog refresh. Pass the chosen source to both `Look` and `Install`. If that offer disappears, require a new choice before installing from another source.
+
+**Cached catalogs (T851).** Display a saved listing, its details and its icon only while `List` reports an enabled source and the matching catalog. Match both the catalog’s own mark and its supplier’s mark. Replacing the signing keys can leave the source mark unchanged while removing the catalog. When `List` reports `never-fetched`, hide the saved entries until a matching catalog is available again.
+
+**Open for managed machines (T2338).** An organization might allow only `rouge`, or both `rouge` and `flatport`.
+
+**FlatPort catalog trial (T851).** Read validation details from the system’s FlatPort catalog only. Match the source, catalog and Flatpak bundle before displaying them. Keep the rating separate from [publisher confirmation](../decisions/D443-what-the-first-dialog-asks.md) and the app’s permission requests.
+
+Under T1600, the system confirms FlatPort apps without supplying a publisher address. Leave the address out. An author listed in the catalog cannot supply that confirmation.
+
+The trial uses seven `FlatPort::` keys in the signed AppStream catalog’s `<custom>` section. Software localizes the explanations offline.
+
+| Keys after `FlatPort::` | Meaning |
+| --- | --- |
+| `tier` | `gold`, `silver`, `compatible` or `pending`. Omit the rating while testing is pending or evidence is missing. |
+| `wayland`, `sandbox` | Display support (`native` or `xwayland-required`) and sandbox classification (`strict` or `disclosed`). |
+| `disclosures` | Comma-separated codes for exceptions. Omit when empty. |
+| `tested-version`, `tested-arch`, `tested-date` | Last release tested on hardware, architectures and test date (`YYYY-MM-DD`). List multiple architectures together only if the release and date apply to all of them. |
+
+For example, if only x86_64 was tested, an arm64 listing can describe that earlier test without claiming arm64 passed. Even a matching version and architecture cannot identify a particular rebuild. Check the published fields and the installed display on both architectures.
+
+**Read-only sandbox trial (T516, T851).** The service will supply catalog text and icon bytes. Software will read the text from its own cache and decode images through Kit’s picture helper inside the sandbox. Use the exact cached PNG name and the source and catalog marks for a listing. For an installed build, accept SVG as well as PNG. The sandboxed launch and data exchange still need verification.
+
+- Request one size per batch. Try up to 24 catalog icons or 16 installed icons within the request byte limit. Prioritize a single 128 px image for the open page over the 64 px list images. Try the other declared size if needed.
+- A missing icon leaves its row usable and needs no further inventory read. The service reports a catalog change once at the end of the batch. Discard stale images and refresh once. Check a replacement during a reply, a missing picture and an installed app with only an SVG.
 
 In the offline trial on 2026-12-23, searching for “pictures PDF” found Preview by its packaged description among 5,407 listings. The trial included Preview’s package declaration before Flatpak had added its bundle. Finding the published build in a real catalog still needs verification. Browsing needed no calls for individual apps. After a refresh, reopening the catalog caught a replacement at the same path within the same second. A late reply for the old selection could no longer replace the new page.
 
@@ -254,9 +298,11 @@ If the system cannot read its bundled apps, keep showing the apps it found in th
 
 Settings shows the service’s automatic app updates switch. Updates are on by default and include Software itself. If an update has been staged while the app is running, show that it will be used the next time the app starts. The later [seamless restart](../decisions/D170-seamless-app-updates.md) is separate.
 
-**Software’s Updates page (T508, design in review).** Keep available and active updates above Recently Updated. Show the newest completed updates first. An app that needs to reopen keeps that notice beside its update date. A canceled download does not count as an update.
+**Software’s Updates page (T508, flow approved in iteration 6).** Keep available and active updates above Recently Updated. Show the newest completed updates first. An app that needs to reopen keeps that notice beside its update date. A canceled download does not count as an update.
 
 When the download total is known, fill the spinner’s ring as bytes arrive. Let it spin whenever the total is unknown, including during installation. Finishing the download alone does not put the app in history. The preview pairs Kit’s ring (T1925) with a percentage during measured downloads.
+
+Use the Dock’s continuous corners for app icons. During implementation (T851), animate moves within and between lists. When changing pages, show locally cached icons on the first frame so they do not blink.
 
 **Shared updates under trial (T1662, T2275).** Software can offer Update even when the app’s version stays the same. The proposed service sets `update` for a different app build, a newer component the app uses or a missing language. A single web engine download can serve two apps. Count the apps affected. The count alone says nothing about the number or size of downloads.
 
@@ -270,17 +316,33 @@ The system can turn its automatic update into a manual one with the same job ID.
 
 An app can close while its Software page stays open (T1652). Use the [open build mark](../os/docs/apps-service.md) from the service to refresh the local list. A job remembers what was running when it finished. Only the current list can say whether the old version is still open. If the service cannot tell, omit the restart advice and any claim that the app is up to date. A failed read leaves the prior information marked as stale.
 
+## Wi-Fi and Bluetooth in Settings
+
+Follow the Wi-Fi choice of the account at the screen, including when people switch accounts. Only the person at the screen can change networks. Show a hardware address, if needed, as belonging to the current network ([D462](../decisions/D462-who-forgets-a-network-and-whose-wifi-switch.md)). The preference for automatic sign-in checks is separate (T2159).
+
+Pair Bluetooth devices in Settings. Under [D465](../decisions/D465-who-saved-a-network-may-forget-it.md), people can forget a Wi-Fi network they saved or remove a Bluetooth device they paired. Joining an existing network leaves that right with the person who first saved it.
+
+Warn an administrator before removing another person’s item. Treat unknown ownership the same way. Explain that removal affects everyone on the computer without identifying who saved the network or paired the device. Other users need administrator approval. Until the desktop can ask for it (T878), explain that an administrator can do this.
+
+Use the actions offered for the current saved network or pairing (T2344, T2252). If it disappears while the question is open, refresh the list. Never apply the answer to a new entry with the same name.
+
 ## App permissions in Settings
 
 For each installed app, use [Access](../os/docs/apps-service.md#accessid) to find the permissions it declares (T498, T1743). Show microphone and camera separately when each appears in `asks`. Sound playback alone gives no reason to show a microphone switch. A present, empty list means the app declares none. A missing or unreadable list leaves that unknown.
 
 If `first_start` is true and `asks` contains permissions, explain the first launch question in place of switches. Once answered, read the person’s choices from [Answers](../os/services/answers/README.md). A reason supplied by the app describes what it wants to do. Only the person can grant access.
 
+The proposed `Reasons(id)` call (T2299) returns the installed package’s explanations, one line of up to 120 characters per permission in a preferred language or English. Attribute each explanation to the app. The system has not verified it. Match it to a request from `Access`. A missing reason leaves that request visible, and an explanation alone never adds a switch.
+
+Under [D452](../decisions/D452-the-microphone-does-not-give-what-the-computer-plays.md), the microphone switch controls microphone input alone. While the system waits for an answer, the app receives silence (T2299). Recording the computer’s own audio needs a separate permission planned in T2320.
+
 ## Storage in Settings
 
 **Decided in [D519](../decisions/D519-settings-storage.md) (T802).** Show where space goes by app, file and user.
 
 Under [D448](../decisions/D448-every-app-has-a-home-of-its-own.md), count the app’s own Home once in that account’s app data, by app ID. When the last installed copy is removed and its data kept, the same bytes move to retained data. This holds even if the only file is a document in the app’s Home. Exclude those bytes from personal folders, program size and reclaimable cache. The person can find the document through [Show App Data](16-files-app.md#apps-location-under-review).
+
+For the installed check (T2297, T802), an App Home containing only the three empty mount points has no documents. Count files the system moved aside with the rest of the app’s data. Check that a link to a document in App Home does not cause the document to be counted twice.
 
 **Decided in [D525](../decisions/D525-show-app-data.md) and [D534](../decisions/D534-app-data-account-switch.md) (T778, T1115, T1607).** Put the option to allow changes in Files’ Show App Data view on each account page. It starts off and persists for that account. An administrator can change it for any account. A non-administrator can enable it for themselves with the system’s administrator password prompt. Everyone can disable it for themselves. Files asks for confirmation before showing data in either mode.
 

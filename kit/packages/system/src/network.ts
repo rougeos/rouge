@@ -1,18 +1,23 @@
 // The computer's networks, as the desktop and Settings ask for them (T1897): the base's network
 // service (T898, com.rougeos.Network in os/services/network), which alone knows what manages the
 // networks underneath. `network.state` is how things are (useSystemValue), `useNearbyNetworks` the
-// networks near by while somebody shows them, and `join`, `leave` and `setWifi` what can be asked.
+// networks near by while somebody shows them, and `join`, `joinWithPassword`, `leave` and `setWifi` what
+// can be asked.
 //
 // A screen shows the state, never what a call said: the service writes the file before it answers,
-// and a call here resolves only once that file has been read again.
+// and a call here reads that file again before it resolves. It waits two seconds for that and no
+// longer (stateFile.ts), so a call can resolve while the state still shows what was before it.
 //
-// No password passes through here: a join that needs one ends as `needsPassword`, and nothing is
-// sent. The field that sends one is native (T1825).
+// No password passes through here: `join` ends as `needsPassword` where one is needed, and sends nothing.
+// `joinWithPassword` takes the handle of a native field (`usePassword`, D248), whose text the framework's
+// native part alone has and sends.
 //
 // The names of networks say where the computer is: they are in no log line and no error.
+import type { Password } from "@rouge-kit/react";
+import { passwordCalls, type PasswordCalls } from "@rouge-kit/react/password-call";
 import { followNetworkState, readBars, readName, readSecurity, type NetworkBars, type NetworkName, type NetworkSecurity, type NetworkState, type FollowedState } from "./networkState.ts";
 import { reread } from "./stateFile.ts";
-import { callService, followService, type ServiceMethod, type ServiceResult } from "./serviceCall.ts";
+import { callService, followService, type CallOptions, type ServiceMethod, type ServiceResult } from "./serviceCall.ts";
 import { callFailureOf, wordOf } from "./serviceEnd.ts";
 import { fieldsOf, listOf, textOf, truthOf } from "./serviceRead.ts";
 import type { OwnSource } from "./sources.ts";
@@ -73,13 +78,18 @@ export type UnavailableReason =
   | "notSent"
   | "other";
 export type NotJoinedReason =
-  | "wrongPassword" | "outOfReach" | "refused" | "noAddress" | "timedOut" | "replaced" | "interrupted" | "other";
+  | "wrongPassword" | "outOfReach" | "refused" | "noAddress" | "timedOut" | "interrupted" | "other"
+  /** Another join, or `leave`, took its place. The one that took it may itself have been turned
+   *  down. */
+  | "replaced";
 
 /** How a request ended that was not done. */
 export type NetworkFailure =
-  /** Not accepted: nothing was done. */
+  /** Not accepted: what was asked was not done. A join asked for before it may still be under way,
+   *  or may have been ended by it (one that is turned down only after the computer has looked
+   *  around): the state says which. The same holds for `unavailable`. */
   | { readonly kind: "refused"; readonly reason: RefusedReason }
-  /** It cannot be done now: nothing was done. */
+  /** It cannot be done now: what was asked was not done. */
   | { readonly kind: "unavailable"; readonly reason: UnavailableReason }
   /** It may or may not have happened. The state says what is so; nothing is sent again. */
   | { readonly kind: "notKnown" };
@@ -100,6 +110,10 @@ export interface Network {
   readonly nearby: NearbySource;
   /** May take 75 seconds; a new one ends the one before. */
   readonly join: (target: JoinTarget) => Promise<JoinResult>;
+  /** Joins with what was typed in the password's field: a network that is not saved, or a saved one with a
+   *  new password. With an empty field, or none, it ends as `needsPassword` and nothing is sent: never the
+   *  saved password in its place. For an open network nothing is sent either. */
+  readonly joinWithPassword: (target: JoinTarget, password: Password) => Promise<JoinResult>;
   /** Leaves the Wi-Fi network, or gives up the join under way. */
   readonly leave: () => Promise<NetworkResult>;
   /** Wi-Fi on or off, for the whole computer. */
@@ -205,14 +219,23 @@ function nearbyOver(look: ServiceMethod<Record<string, never>, NearbyNetworks>):
 }
 
 /** The service at `places`: for a test, those of a stand-in (`startFakeNetwork`). An app takes
- *  `network`. */
-export function networkAt({ file, socket }: NetworkPlaces): Network {
+ *  `network`. `passwords` sends the calls that take one, and only the service's own address is on its
+ *  list; a stand-in has none, and is sent the handle, which says no more than whether something was typed. */
+export function networkAt({ file, socket }: NetworkPlaces, passwords?: PasswordCalls): Network {
   const service = { interface: NAME, socket: { path: socket } };
   const join: ServiceMethod<{ readonly name: string; readonly security: "open" }, boolean> = {
     service, method: "Join", timeoutMs: JOIN_MS, read: (v) => fieldsOf(v).network !== undefined,
   };
   const joinSaved: ServiceMethod<{ readonly network: string }, boolean> = {
     service, method: "JoinSaved", timeoutMs: JOIN_MS, read: (v) => fieldsOf(v) !== undefined,
+  };
+  // `password_saved`, since a network that is saved already can be joined and its new password not be kept.
+  const isKept = (v: unknown) => truthOf(fieldsOf(v).password_saved);
+  const joinNew: ServiceMethod<{ readonly name: string; readonly security: "password"; readonly password: Password }, boolean> = {
+    service, method: "Join", read: isKept, passwords,
+  };
+  const joinAnew: ServiceMethod<{ readonly network: string; readonly password: Password }, boolean> = {
+    service, method: "JoinSaved", read: isKept, passwords,
   };
   const leave: ServiceMethod<Record<string, never>, unknown> = { service, method: "Leave", timeoutMs: CALL_MS, read: fieldsOf };
   const setWifi: ServiceMethod<{ readonly on: boolean }, unknown> = { service, method: "SetWifi", timeoutMs: CALL_MS, read: fieldsOf };
@@ -235,8 +258,8 @@ export function networkAt({ file, socket }: NetworkPlaces): Network {
   };
 
   /** One call, once: its end is told when the state shows what it did. */
-  const call = async <P extends object, R>(method: ServiceMethod<P, R>, parameters: P) => {
-    const result = await callService(method, parameters);
+  const call = async <P extends object, R>(method: ServiceMethod<P, R>, parameters: P, options?: CallOptions) => {
+    const result = await callService(method, parameters, options);
     // Nothing reached the service, so there is nothing new to read.
     if (result.kind !== "notSent") {
       // So a call can say done while the screen still shows the state before it, until that reading comes.
@@ -264,10 +287,26 @@ export function networkAt({ file, socket }: NetworkPlaces): Network {
         : await call(joinSaved, { network: savedId });
       return result.kind === "done" ? { kind: "done", isSaved: result.value } : failureOf(result);
     },
+    joinWithPassword: async ({ name, security, savedId }, password) => {
+      if (security !== "password") return { kind: "refused", reason: security === "open" ? "value" : "unsupported" };
+      // A call with a password has no time limit of its own.
+      const late = new AbortController();
+      const timer = setTimeout(() => late.abort(), JOIN_MS);
+      try {
+        const result = savedId === undefined
+          ? await call(joinNew, { name: name.bytes, security: "password", password }, { signal: late.signal })
+          : await call(joinAnew, { network: savedId, password }, { signal: late.signal });
+        if (result.kind === "done") return { kind: "done", isSaved: result.value };
+        if (result.kind === "notSent" && result.reason === "noPassword") return { kind: "needsPassword" };
+        return failureOf(result);
+      } finally {
+        clearTimeout(timer);
+      }
+    },
     leave: () => plain(leave, {}),
     setWifi: (isOn) => plain(setWifi, { on: isOn }),
   };
 }
 
 /** Where the service is. */
-export const network: Network = networkAt({ file: "/run/rouge/network/state.json", socket: "/run/rouge-network/socket" });
+export const network: Network = networkAt({ file: "/run/rouge/network/state.json", socket: "/run/rouge-network/socket" }, passwordCalls);

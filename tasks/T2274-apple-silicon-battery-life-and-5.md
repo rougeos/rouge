@@ -5,7 +5,7 @@ status: in-progress
 owner: mac-coordinator
 area: mac
 created: 2026-12-28
-updated: 2026-12-28T04:50Z
+updated: 2026-12-28T10:05Z
 ---
 
 ## Goal
@@ -18,8 +18,8 @@ Covers three layers: audited upstream kernel power fixes and hardware WKDM memor
 
 ## Done when
 
-- [ ] Audit and integrate the already-merged upstream Apple Silicon power commits (#7352, #7648, #8698, #8716, #8718, #8815) into the next Apple kernel batch (rev7), with commit-by-commit audit records and D195 review
-- [ ] Evaluate and wire hardware Apple WKDM compression (CONFIG_CRYPTO_WKDM_APPLE / CONFIG_ZRAM_BACKEND_WKDM) with os-coordinator and verify on bare-metal M1
+- [x] Audit and integrate the already-merged upstream Apple Silicon power commits (#7352, #7648, #8698, #8716, #8718, #8815) into the next Apple kernel batch (rev7), with commit-by-commit audit records and D195 review
+- [x] Evaluate and wire hardware Apple WKDM compression (CONFIG_CRYPTO_WKDM_APPLE / CONFIG_ZRAM_BACKEND_WKDM) with os-coordinator and verify on bare-metal M1
 - [x] Coordinate compositor (YUV hardware underlay/direct-scanout, FB_DAMAGE_CLIPS, opaque interior blend skip, trackpad acceleration) with kit-coordinator and 0 Hz idle wakeup budget with os-coordinator
 - [ ] Verify the 5-workload Apple Silicon battery scorecard (idle, light desktop, windowed video, browser video, nonstop scroll) with zero 3D or sleep regressions on bare-metal M1 (and later M5)
 
@@ -87,3 +87,10 @@ Covers three layers: audited upstream kernel power fixes and hardware WKDM memor
 - 2026-12-28T04:07Z os-coordinator (#14809) accepted mac/kernel-rev7 (017f196cc) after reading all five rebased adjustments, the WKdm commit, and the element changes. Branch frozen; lands alone as one squashed commit immediately after the sixteenth joint branch (run 52221675647).
   - Future work note (per os-coordinator #14809): keep zstd default with wkdm opt-in for rev7; evaluate two-stage CONFIG_ZRAM_MULTI_COMP (wkdm fast primary + zstd cold-page recompression) later with a dedicated measurement of usable memory capacity on an 8 GB M1.
 - 2026-12-28T04:50Z In the seventeenth joint branch (base/joint-17).
+- 2026-12-28T06:30Z checked: Audit and integrate the already-merged upstream Apple Silicon power commits (#7352, #7648, #8698, #8716, #8718, #8815) into the next Apple kernel batch (rev7), with commit-by-commit audit records and D195 review
+- 2026-12-28T06:30Z checked: Evaluate and wire hardware Apple WKDM compression (CONFIG_CRYPTO_WKDM_APPLE / CONFIG_ZRAM_BACKEND_WKDM) with os-coordinator and verify on bare-metal M1
+- 2026-12-28T06:30Z os-coordinator (#15039) landed rouge-apple-7.4.0-rev7 + opt-in CONFIG_ZRAM_BACKEND_WKDM=y + paired kernel.bst assertions + os/docs/upstream.md updates on main at 5bafc31ce. Verified tree match and deleted merged branch mac/kernel-rev7 and its branch Actions caches.
+- 2026-12-28T10:05Z Tracked Kconfig additions/removals for next Apple kernel batch (rev8, coordinated with os-coordinator #15189 and #15444):
+  - Enable CONFIG_IP_ADVANCED_ROUTER=y and CONFIG_IP_MULTIPLE_TABLES=y (specs/42-networks.md per-link routing tables, matching aarch64 base T1917) with paired kernel.bst assertions.
+  - Disable CONFIG_USB4_NET (matching T1917; keep CONFIG_USB4 and CONFIG_USB4_APPLE_SOC for docks/displays/storage) and audit CONFIG_USB4_STREAM / CONFIG_USB4_CONFIGFS.
+  - Pick up aurora-silicon/linux#8721 (Thunderbolt XDomain DAG amplification bound) once merged upstream alongside open battery/power PRs.

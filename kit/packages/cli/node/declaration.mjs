@@ -25,6 +25,9 @@
 // - `locksScreen`: with `readsShellFeed`, true for the one piece whose menu locks the screen
 //   (T1516; docs/shell-surfaces.md, "The compositor's feed"): `kit-react shell-piece` writes
 //   `may_lock = yes`. Only the menu bar.
+// - `drawsLock`: with `hasWindow: false`, true for the one piece that draws the locked screen
+//   (T2218; docs/shell-surfaces.md, "The locked screen"): `kit-react shell-piece` writes
+//   `lock = yes`, and the compositor hands it a line of its own. It has no feed.
 // - `launcherSurface`: with `readsShellFeed`, the name of the piece's shell surface that is the
 //   launcher's panel, which the compositor itself shows at the launcher's key (T972;
 //   docs/shell-surfaces.md, "The launcher's panel"): `kit-react shell-piece` writes
@@ -93,6 +96,12 @@
 // - `icon`: the app's icon, one SVG drawing, its path from the app's folder ("icon.svg"). A
 //   package needs `summary`, `description` and `icon`. An app's files in the image have its icon too
 //   (service-files.mjs, T869); nothing else reads them yet.
+// - `permissions`: why the app wants a thing, shown where the person is asked (D204, D450; T2304):
+//   `{ "microphone": { "reason": "To record voice messages" } }`. The words are those of
+//   PERMISSIONS; `microphone` and `camera` also say that the app records or films. A reason is one
+//   line in English, at most 120 characters, translated as the app's other texts are. It grants
+//   nothing. `kit-react package` writes it into the package; an app in the image writes it nowhere.
+//   Default none.
 import { readFileSync, existsSync } from "node:fs";
 import { join, resolve } from "node:path";
 
@@ -101,7 +110,28 @@ export const APP_ID_NAMESPACE = "com.rougeos";
 
 /** Every field of the declaration. A package and an app's files in the image refuse any other
  *  (refuseUnknownFields): a new field is added here and in readDeclaration. */
-export const DECLARED_FIELDS = ["id", "name", "summary", "description", "icon", "hasWindow", "hasSurfaces", "readsShellFeed", "takesSystemKeys", "locksScreen", "restoresApps", "showsAwakeApps", "launcherSurface", "areaSurface", "minSize", "size", "titleBar", "isListedInCanvas", "languages", "runsWithoutWindow", "endsWhenHung", "actions", "opens", "opensWithin", "links", "opensReadOnly", "helper"];
+export const DECLARED_FIELDS = ["id", "name", "summary", "description", "icon", "hasWindow", "hasSurfaces", "readsShellFeed", "takesSystemKeys", "locksScreen", "drawsLock", "restoresApps", "showsAwakeApps", "launcherSurface", "areaSurface", "menuSurface", "minSize", "size", "titleBar", "isListedInCanvas", "languages", "runsWithoutWindow", "endsWhenHung", "actions", "opens", "opensWithin", "links", "opensReadOnly", "helper", "permissions"];
+
+/** The words of kit.permissions (D450), in the order a package writes them. */
+export const PERMISSIONS = ["microphone", "camera", "files", "notifications", "location"];
+
+/** The longest a reason may be, in characters (not bytes), in every language. The system passes
+ *  over a longer one. */
+export const MAX_REASON = 120;
+
+/** The id of a reason's message in the app's catalogs: written, not made from the English, so that
+ *  a changed English leaves the translation as stale. */
+export const reasonId = (word) => `kit.permissions.${word}.reason`;
+
+/** Why `text` is not a reason the system shows, or undefined: what it passes over. */
+export function reasonProblem(text) {
+  if (!text.trim()) return "it is empty";
+  if (/[\p{Cc}\u2028\u2029]/u.test(text)) return "it holds a line break or another control character";
+  if (/[\u202A-\u202E\u2066-\u2069]/.test(text)) return "it holds a character that overrides the direction of text";
+  const length = [...text].length;
+  if (length > MAX_REASON) return `it is ${length} characters, over ${MAX_REASON}`;
+  return undefined;
+}
 
 /** Where the helper `name` lies in the folder of an installed app. */
 export const helperPath = (name) => `bin/${name}`;
@@ -223,6 +253,9 @@ export function readDeclaration(dir = process.cwd()) {
   if (kit.takesSystemKeys === true && kit.readsShellFeed !== true) throw new Error(`${file}: kit.takesSystemKeys comes on the compositor's feed, so it needs kit.readsShellFeed`);
   if (kit.locksScreen !== undefined && typeof kit.locksScreen !== "boolean") throw new Error(`${file}: kit.locksScreen must be true or false`);
   if (kit.locksScreen === true && kit.readsShellFeed !== true) throw new Error(`${file}: kit.locksScreen is asked for on the compositor's feed, so it needs kit.readsShellFeed`);
+  if (kit.drawsLock !== undefined && typeof kit.drawsLock !== "boolean") throw new Error(`${file}: kit.drawsLock must be true or false`);
+  if (kit.drawsLock === true && kit.hasWindow !== false) throw new Error(`${file}: kit.drawsLock is only for a piece of the desktop (kit.hasWindow false)`);
+  if (kit.drawsLock === true && kit.readsShellFeed === true) throw new Error(`${file}: kit.drawsLock: the piece that draws the locked screen is told nothing else, so it has no kit.readsShellFeed`);
   if (kit.restoresApps !== undefined && typeof kit.restoresApps !== "boolean") throw new Error(`${file}: kit.restoresApps must be true or false`);
   if (kit.restoresApps === true && kit.readsShellFeed !== true) throw new Error(`${file}: kit.restoresApps is told on the compositor's feed which apps to start, so it needs kit.readsShellFeed`);
   if (kit.showsAwakeApps !== undefined && typeof kit.showsAwakeApps !== "boolean") throw new Error(`${file}: kit.showsAwakeApps must be true or false`);
@@ -236,6 +269,11 @@ export function readDeclaration(dir = process.cwd()) {
     if (typeof kit.areaSurface !== "string" || !/^[A-Za-z0-9-]{1,64}$/.test(kit.areaSurface)) throw new Error(`${file}: kit.areaSurface must be a shell surface's name (letters, digits and -, at most 64)`);
     if (kit.readsShellFeed !== true) throw new Error(`${file}: kit.areaSurface is asked for on the compositor's feed, so it needs kit.readsShellFeed`);
     if (kit.id === undefined) throw new Error(`${file}: kit.areaSurface is known to the compositor by the app's id and its name, so it needs kit.id`);
+  }
+  if (kit.menuSurface !== undefined) {
+    if (typeof kit.menuSurface !== "string" || !/^[A-Za-z0-9-]{1,64}$/.test(kit.menuSurface)) throw new Error(`${file}: kit.menuSurface must be a shell surface's name (letters, digits and -, at most 64)`);
+    if (kit.hasWindow !== false) throw new Error(`${file}: kit.menuSurface is only for a piece of the desktop (kit.hasWindow false)`);
+    if (kit.id === undefined) throw new Error(`${file}: kit.menuSurface is known to the compositor by the app's id and its name, so it needs kit.id`);
   }
   if (kit.isListedInCanvas !== undefined && typeof kit.isListedInCanvas !== "boolean") throw new Error(`${file}: kit.isListedInCanvas must be true or false`);
   if (kit.runsWithoutWindow !== undefined && typeof kit.runsWithoutWindow !== "boolean") throw new Error(`${file}: kit.runsWithoutWindow must be true or false`);
@@ -295,6 +333,18 @@ export function readDeclaration(dir = process.cwd()) {
     if (Object.keys(more).length) throw new Error(`${file}: kit.helper has a field other than name and purpose: ${Object.keys(more).join(", ")}`);
     if (kit.hasWindow === false) throw new Error(`${file}: kit.helper is for an app with a window (kit.hasWindow is false)`);
   }
+  if (kit.permissions !== undefined) {
+    const isObject = (v) => typeof v === "object" && v !== null && !Array.isArray(v);
+    if (!isObject(kit.permissions)) throw new Error(`${file}: kit.permissions must be an object, such as { "microphone": { "reason": "To record voice messages" } }`);
+    for (const [word, said] of Object.entries(kit.permissions)) {
+      if (!PERMISSIONS.includes(word)) throw new Error(`${file}: kit.permissions.${word}: no permission has this name; the names are ${PERMISSIONS.join(", ")}`);
+      if (!isObject(said) || typeof said.reason !== "string") throw new Error(`${file}: kit.permissions.${word} must be { "reason": "why the app wants it" }`);
+      const more = Object.keys(said).filter((k) => k !== "reason");
+      if (more.length) throw new Error(`${file}: kit.permissions.${word} has a field other than reason: ${more.join(", ")}`);
+      const problem = reasonProblem(said.reason);
+      if (problem) throw new Error(`${file}: kit.permissions.${word}.reason: ${problem}`);
+    }
+  }
   for (const field of ["minSize", "size"]) {
     const v = kit[field];
     if (v === undefined) continue;
@@ -315,10 +365,12 @@ export function readDeclaration(dir = process.cwd()) {
     readsShellFeed: kit.readsShellFeed ?? false, takesSystemKeys: kit.takesSystemKeys ?? false, runsWithoutWindow: kit.runsWithoutWindow ?? false,
     ...(kit.endsWhenHung ? { endsWhenHung: true } : {}),
     ...(kit.locksScreen ? { locksScreen: true } : {}),
+    ...(kit.drawsLock ? { drawsLock: true } : {}),
     ...(kit.restoresApps ? { restoresApps: true } : {}),
     ...(kit.showsAwakeApps ? { showsAwakeApps: true } : {}),
     ...(kit.launcherSurface ? { launcherSurface: kit.launcherSurface } : {}),
     ...(kit.areaSurface ? { areaSurface: kit.areaSurface } : {}),
+    ...(kit.menuSurface ? { menuSurface: kit.menuSurface } : {}),
     ...(kit.summary ? { summary: kit.summary } : {}),
     ...(kit.description ? { description: kit.description } : {}),
     ...(kit.icon ? { icon: kit.icon } : {}),
@@ -330,6 +382,7 @@ export function readDeclaration(dir = process.cwd()) {
     ...(kit.opensReadOnly ? { opensReadOnly: true } : {}),
     ...(kit.languages ? { languages: [...kit.languages] } : {}),
     ...(kit.links ? { links: [...kit.links] } : {}),
+    ...(kit.permissions ? { permissions: Object.fromEntries(PERMISSIONS.filter((word) => Object.hasOwn(kit.permissions, word)).map((word) => [word, { reason: kit.permissions[word].reason }])) } : {}),
     ...(kit.helper ? { helper: { name: kit.helper.name, purpose: kit.helper.purpose } } : {}),
     ...(kit.actions?.length ? { actions: kit.actions.map((a) => ({ name: a.name, ...(a.input ? { input: a.input } : {}) })) } : {}),
   };

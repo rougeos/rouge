@@ -1,0 +1,128 @@
+---
+id: T2305
+title: External disks: safe to pull out without ejecting, and who still uses one
+status: in-progress
+owner: t2034-external-disks
+area: os
+created: 2026-12-28
+updated: 2026-12-28T10:07Z
+parent: T2034
+---
+
+## Goal
+
+A person can see whether a USB drive may be pulled out, mostly without ejecting it, and is told by name what still uses it when it may not.
+
+The owner, 2026-12-28, in T2036: "Removable drives are a pain for users to use in Windows/MacOS because it's not clear when they need to eject or not, and when they try to, their often told that "some mysterious program" is using the drive. We need to solve ALL of these:"
+
+- "Have some indicator of whether the drive is in use or not, and whether it's safe to unplug (without ejecting potentially)."
+- "When trying to eject, have a clear message indicating WHAT is using it, and maybe offering to kill that process and eject after."
+- "Do some research to better understand user frustrations so that we can properly solve this age old problem."
+
+Files draws it and Apps does the research (T2036). This task is what the system's disk service has to give for it (T2034). Today it says that a volume is busy and not by whom, and it calls a drive safe only after an eject.
+
+First a design with a trial, at most one page: when a drive at rest can honestly be called safe, on each file system that we open, and what it costs in speed.
+
+## Done when
+
+- [ ] A drive that nothing is writing to is brought to a state on its own, within seconds, in which pulling it out loses nothing and leaves its file system clean; shown for FAT, exFAT, NTFS and a Linux file system by pulling a virtual stick at that moment
+- [ ] The service says for each drive: safe to pull out, being written to, or in use, and by which app or program, with the name a person knows
+- [ ] What it costs in speed is measured: many small files and one large one, with and without it
+- [ ] An app that holds the drive can be asked to close, and the eject goes on after it; nothing is ended without the person's yes, and what an app has not saved is said first
+- [ ] The interface is agreed with Apps and Kit before it is built; read by both outside readers before it merges
+
+## Log
+
+- 2026-12-28T06:09Z started
+- 2026-12-28T06:09Z Begun with the design and its trial; nothing is built into the service yet
+  - Read first: the library on who holds a thing (T113, parked on base/who) and the rule that a message names the app (D88)
+  - Next: a virtual stick pulled out at rest, for FAT, exFAT, NTFS and a Linux file system
+- 2026-12-28T06:12Z From Apps' research into what people report on other systems, taken as requirements for the design:
+  - Previews, folder watchers and search give way first, and never reopen a drive behind a notice that it is safe.
+  - Writing that is being finished, work that is open, and "not known" are told apart.
+  - "Safe" is said of the whole drive, and withdrawn before a new use begins, other signed-in people included.
+  - After an app has quit in the ordinary way the eject is tried again on the same drive only; a cancelled save stops it.
+  - Names and the question to quit are in the desktop's own dialog, not in Files (D173).
+- 2026-12-28T06:18Z First answer, asked by Apps: a disk that nobody has opened may be pulled out
+  - A stick with eight partitions (FAT, exFAT, ext4, Btrfs, XFS, an encrypted one, swap, NTFS) stayed plugged in for a minute with nobody opening it: nothing was written, and every byte is the same afterwards
+  - Two programs asked for two volumes of one disk at the same moment, thirty times: the file had called the disk in use before each of the 60 openings
+  - The file has no word for it yet: closed volumes alone do not say it (an eject may have failed before)
+- 2026-12-28T06:20Z A drive that nobody opened can be pulled out: shown by reading it back, byte for byte the same after a minute in the port
+  - Decided by the coordinator: the word for the whole drive (safe, not safe now, not known) lands first and alone; the rest of this task then makes it true more often
+  - The form of that word is with the coordinator, to be agreed with Kit and Apps; nothing is built before
+  - Beside it, the measuring for the page goes on
+- 2026-12-28T06:30Z The first piece is a word for each disk, "can be taken out now": safe, not safe, not known. Its form is with Apps and Kit. It is built once they have agreed.
+  - Safe is said only while nothing on the disk is open and everything is written, and it is taken back before anything is opened.
+  - After an eject or an opening that failed it is not known, and never shown as safe.
+- 2026-12-28T06:32Z Apps has agreed to the form of the word. Kit's answer is awaited. Apps asks that the trial also measures an opening by another app, and the switch back to a desktop that was behind.
+- 2026-12-28T06:32Z Pulling a virtual stick without an eject, so far (200 small files and one of 40 MiB just written)
+  - exFAT, five seconds later: every file is missing, and the check of the stick finds nothing wrong
+  - NTFS, five seconds later: every file is missing, and the check calls the stick damaged
+  - FAT: every file is there, but the stick is marked as not closed properly
+  - Closed first, as at an eject: FAT and exFAT have everything and are clean
+  - Apps has agreed to the word for the whole drive; Kit's answer is awaited, and nothing is pushed before
+- 2026-12-28T06:35Z Kit and Apps have agreed to the word for the whole drive. It is built on base/disks-at-rest, with a standing check that the file withdraws it before anything is opened
+- 2026-12-28T06:53Z The word for a whole disk is built and pushed to base/disks-at-rest (2a40adc4a). Run 52243018643 tries G29 alone.
+  - Each disk in a person's file says `safe`, `not_safe` or `not_known`, as Kit and Apps agreed.
+  - Tried in a virtual machine on virtual sticks, with the right build and with two wrong ones.
+  - The right build gave every wanted answer.
+  - A build that calls a disk safe once all its volumes are closed was wrong in each case for it: after an eject that failed (for the same person, for somebody who signs in later, after a new start), after an opening that failed, and after a failed eject of a disk nobody had opened.
+  - A build that opens first and writes the file after was wrong where the opening is held for a moment.
+  - Unit tests: 64 of 64 on the right build; 24 and 46 of 64 on the wrong ones.
+- 2026-12-28T07:34Z Trials for the page, on virtual sticks in a virtual machine:
+  - The word in time: of 30 openings by another program than the one that reads, the file was late 0 times. It said `not_safe` before the volume was open, each time.
+  - Back at a desktop that was behind while the disk was opened: right 10 of 10 times, never `safe` though open.
+  - A volume that the service closes when it is at rest: nothing missing and a clean check on all five kinds tried (FAT, exFAT, NTFS, ext4, Btrfs). One that stays open and is only written out: nothing missing either, but FAT and ext4 are not clean, and nobody hears of the next write in time.
+  - A slow stick, 128 MiB at 2 MiB a second, exFAT: the copy says that it has finished at once, with all of it still on its way for 64 seconds. With a limit on what may wait for one disk, the copy ends when the stick has it.
+  - Who holds a volume can be found with a person's own rights for an app in a sandbox, one of our apps and an environment. For a part of the system it can only be said that it is one.
+- 2026-12-28T07:38Z The page on a drive at rest is accepted by the coordinator and is with Apps and Kit. Seen in trials with virtual sticks:
+  - Pulled 5 s after a copy "ended", a stick had lost everything on exFAT, NTFS and ext4, and part on Btrfs. Closed, it lost nothing on any of five file systems.
+  - Proposed: the service closes a volume that nobody has used for 5 s, and Files opens it again at the next click.
+  - Who uses a drive is found within a few hundredths of a second; the names stay in the desktop's own program.
+  - A copy to a slow stick that ends when it is on the stick is a task of its own (T2323).
+- 2026-12-28T07:41Z Apps and Kit agree to a drive that closes by itself when nobody uses it. Settled with them:
+  - The service says first that a volume is about to rest, so that Files lets go of it; if something else uses it, the rest is given up without a word to anybody.
+  - A file that a running app was given keeps the drive open, also while the app has nothing open. So a document that is saved a minute later is saved.
+  - The interface's words come first, then the service (OS), the client and the portal's rule (Kit), and Files (Apps).
+- 2026-12-28T07:56Z The words of the interface for a drive at rest are settled with Kit and Apps (branch base/disks-rest-words). The first piece's run is right in all but two rows: two sticks with one name are numbered 2 and 3 instead of 1 and 2. That is looked at first.
+- 2026-12-28T08:14Z The image test's run 52243018643 was as wanted but for two rows, and those are the test's own: its new steps left disks of the same name in the file, so the next ones had higher numbers. The new steps come later now.
+  - A volume that an environment has mounted a second time, tried on five file systems: the disk is never called safe while that mount lives. One case was wrong and is repaired: a stick that can only be read, after a failed eject and a new start of the service.
+  - Pushed with the joint branch as 4bc57d4f1; run 52254590571 tries G29 alone.
+  - The words for a volume at rest are on a branch of their own, base/disks-rest-words (e7ebf6e73), for both sides to build on.
+- 2026-12-28T08:15Z The first piece is read again and accepted: a failed eject is remembered by the service's next process, and a second mount in a developer environment never lets a stick be called safe while it stands. Its test on an image runs (52254590571), and both outside readings of the final commit have begun.
+- 2026-12-28T08:20Z Agreed with Kit and Apps: no drive is closed by itself before the desktop's portal holds the drive for each running app that was given a file on it.
+  - The hold is Kit's, one for each app and volume, from the grant until the app has ended; with two apps on one drive, the end of one leaves the other's.
+  - The eject dialog names a running app that was given a file, before anything is asked of the service. It warns and does not refuse; Cancel leaves everything as it was.
+  - The look comes to the owner in Kit's round (T111).
+- 2026-12-28T08:28Z The owner said yes on 2026-12-28 to two people using a disk together (D456). It is built after the drive at rest, and before a second sign-in is offered.
+- 2026-12-28T08:30Z Agreed with Apps for two people at one disk: when an eject is refused because another person still uses the disk, the desktop names that person, leaves their work alone, and offers nothing that would end their apps.
+- 2026-12-28T08:40Z An idle drive is closed only after the person's desktop has said, for that very moment, that no running app was given a file on it (a new call, MayRest). Silence keeps the drive open. Kit's side is asked; Apps asked for the same thing on its own.
+  - The joint trial of both halves gets three more cases from Apps, each with an actual save at the end: a file handed over through Open With and not read yet; the desktop's part answering too late, or starting anew; and, on an installed image, a save on the same opening after a refused eject.
+  - Both outside readings of the first piece are judged. Their repairs are written and go through the trial and the image test next.
+- 2026-12-28T08:42Z Kit agrees to the call MayRest as it is written. Kit builds its half on the branch kit/t2325-portal-holds.
+  - One more condition before idle drives are closed: an app of ours that shows a document without keeping it open, as Preview does between pages, has to hold it too. That is Kit's piece 3.
+- 2026-12-28T08:45Z The words for a volume at rest have one call more, MayRest: the desktop says that it holds what has to stay open, and without that word nothing is closed. They are on base/disks-rest-words (f6844d662), for both sides to build on.
+  - Trials: a document saved after 60 s and after ten minutes arrives when the desktop keeps a handle of its own on each file that it gave to an app. A file handed over at the very moment of the closing: 150 rounds, never closed under it.
+  - btrfs on two sticks is not offered any more: the kernel writes to both, and an eject is of one.
+  - The repairs to the first piece are committed. They are pushed when the run of the commit before has ended.
+- 2026-12-28T09:20Z The service's half of the rest is written, on base/disks-rest-words (not on yet: no program asks for it)
+  - A volume that nobody has used for 5 s is closed, only at the desktop's word and only if nothing holds it. Then the disk is `safe`, if all of it is written
+  - 85 of 85 unit tests. A new case of the image test fails on a build that does not wait for the word, and passes on ours
+  - Tried together with Kit's half in a virtual machine: a save 30 s after the app has let go of its document reached the stick in every case (also with the desktop's part stopped, killed 7 times, with a second app that ended, and after an eject that was refused)
+  - When the last app has ended, the stick is safe 7 s later
+  - Still being tried: a file that is handed to an app in the very second before the closing
+- 2026-12-28T09:33Z Run 52254590571 is green with G29. The repairs after the outside readings are pushed (40ed32a20); run 52266908030 tries them
+  - The rest is pushed to base/disks-rest-words (fe517c56c) and not switched on
+  - 50 files were handed to an app in the second before a closing, past our file dialog: 41 went well, 8 apps did not start, and 1 app started and its save failed
+  - Proposed: whoever hands over a file holds it first, until the desktop's own part does. With the coordinator
+- 2026-12-28T09:34Z The repairs after the outside readings are read and accepted (40ed32a20); they land with the eighteenth after their run.
+  - The joint trial with the desktop's half: six cases, every save was on the stick when it was pulled out without an eject.
+  - One gap: a file handed to an app past the file dialog, in the second before a rest. Of 50 such, 8 apps did not start and one save failed. It is closed before a drive ever rests by itself. The form is proposed to Kit.
+  - Decided: a drive rests after a few quiet seconds, and later when it is used again and again, so that the sign does not jump.
+- 2026-12-28T09:49Z Settled by the coordinator, and built: a volume that is opened again within half a minute of its rest waits twice as long before the next one, up to half a minute. So the sign does not jump at every picture
+  - Settled as a condition for switching the rest on: no file is handed to an app before the desktop's own part holds its volume (Kit's piece). Then the 50 hand-overs are tried again, and all 50 have to go well
+- 2026-12-28T09:53Z Kit settled how a file is handed over in the second before a drive closes: the desktop holds the drive before it delivers the file, for "Open with", for dragging and for the file dialog.
+  - If the drive closed first, nothing is delivered; the drive is opened again and the file found anew.
+  - It is the fourth piece of T2325. Drives do not rest by themselves until it is on main and the joint trial has passed again with it.
+- 2026-12-28T10:07Z The run of the repairs has ended green, with the image test for external disks (31 min)
+  - The branch with the rest, the kept name (T2331) and the limit for slow sticks (T2323) is pushed, and its run is under way

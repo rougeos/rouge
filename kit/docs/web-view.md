@@ -8,8 +8,7 @@ the frames come from the Chromium Embedded Framework's off-screen mode for now, 
 our own embedding of Chromium, which will hand over the same kind of shared texture.
 
 Status: a prototype. It works on macOS (Apple Silicon) and on Linux, with a page at one pixel a point there.
-On Linux the engine is a program of its own ([below](#the-engine-in-a-program-of-its-own)); on macOS it is
-in the app's process still.
+The engine is a program of its own ([below](#the-engine-in-a-program-of-its-own)).
 
 ## Layers
 
@@ -73,7 +72,9 @@ thin margin that lasts a few frames.
 **Device scale.** The element reports its size in points and the scale of its display; the
 engine renders `points × scale` pixels, and at least one to the point. A surface that takes another's
 place in a box that keeps its size (an element given another `source`, or a new element with the `testID`
-of the one it replaces, as tabs are) is told that size too, once, by the layout that first shows it.
+of the one it replaces, as tabs are) is told that size too, once, by the layout that first shows it. On Linux
+the engine takes our scale only with one of its features off (`web-cef/src/lib.rs`); `web-probe scales` is
+the check that tells if a later engine drops that name.
 
 **Input.** The element takes pointer (move, leave, buttons with click counts, the secondary
 button), wheel (precise trackpad deltas with their phases, or line deltas), keys (with the text
@@ -91,11 +92,13 @@ as with the Embedded Framework today, and what the renderer reads later may have
 
 ## The engine in a program of its own
 
-What `<WebView>` uses on Linux. macOS follows (T2054).
+What `<WebView>` uses.
 
 | | |
 | --- | --- |
-| `crates/web/src/line.rs` | the messages, their limits, and the socket |
+| `crates/web/src/line.rs` | the messages and their limits |
+| `crates/web/src/line/socket.rs`, `ports.rs` | what carries them on Linux, and on macOS |
+| `crates/web/src/program.rs` | how the engine's program is started and ended, on both |
 | `crates/web/src/engine.rs` | the framework's side: `Engine`, one an app, and `View` |
 | `crates/web/src/serve.rs` | the engine's side, as far as it is the same for every engine |
 | `crates/web-cef/src/program.rs` | `kit-web-engine`, the program over the Embedded Framework |
@@ -107,8 +110,23 @@ not is not known.
 
 ### The line
 
-The framework and the engine's program talk over one socket without a name, made for that one
-engine, with messages of ours that name no engine. A message and its files travel together.
+The framework and the engine's program talk with messages of ours that name no engine. A message and its
+files travel together. On Linux they go over one socket without a name, made for that one engine.
+
+**On macOS they go from port to port**, and a picture is a right to a surface of the system's instead of a file.
+A program that is started there can only be given what any other program gets that the app starts at that
+moment. So it is given a door: a port for one greeting. The kernel says who greets, and only the program that we
+started is let in (`a_stranger_is_not_let_in`). Its greeting brings a right to one answer, and the answer brings
+both ports. The app makes them, so but for that one answer it never sends to a port that the engine names
+(`a_greeting_brings_one_right_to_one_answer`). In that moment the door goes, with what waits at it, and nothing
+that came there counts as the engine's (`what_waits_at_a_door_that_is_gone_is_not_the_engines`). So nobody else
+has a way to either side. What the app had registered for the programs it starts is back after the start
+(`what_was_registered_before_is_there_after_a_start`).
+
+Strangers may leave the program no room at the door. So a door is given up after 16 messages of theirs, or one
+that is longer than any of ours (`a_door_with_too_many_strangers_is_given_up`), and when the program ended outside
+after some had come. It is started once more by itself then
+(`a_program_that_found_no_room_is_started_once_more`), and a second time is a start that failed.
 
 **The app takes the engine's messages as hostile**, because the engine runs the web's code. The engine's
 side uses the same code with the same limits, but it trusts its app in one thing: where its files are, as
@@ -130,7 +148,7 @@ download's name is counted in its own bytes, as a folder does.
 | What | The app ends the line at | What the engine's side does before | Check (`crates/web`) |
 | --- | --- | --- | --- |
 | A message | more than 64 KiB or 4 files, or another number of files than it says | nothing longer comes about: its texts are cut (below) | `a_hostile_message_ends_the_line_and_leaves_nothing_open` |
-| A file | anything but memory and a graphics card's buffer | it sends no other | `a_file_that_is_no_pictures_ends_the_line` |
+| A file | anything but memory and a graphics card's buffer; on macOS anything but a surface, as large as the message says and laid out as pictures are, and not much longer than its rows | it sends no other | `a_file_that_is_no_pictures_ends_the_line`, `what_no_message_of_ours_has_ends_the_line`, `a_surface_is_what_it_says`, `a_surface_of_another_shape_is_refused` |
 | An address | 32 KiB | one that is longer is told as whose it is: `https://a.example/`, `blob:https://a.example/`, or `data:` | `an_address_is_told_whole_or_as_whose_it_is` |
 | A title, a name, a reason | 1 KiB | cut, between two letters | `a_page_at_its_limits_takes_no_other_along` |
 | Who asks | 1 KiB | the question is refused: a part of an origin is somebody else's | `what_does_not_fit_is_made_to_or_left_out` |
@@ -159,6 +177,18 @@ download's name is counted in its own bytes, as a folder does.
   never answer. So a file is asked for its name first, which the kernel keeps, and for more only when that is a
   graphics card's buffer's. One of another kind is closed on a thread that nobody waits for, and so is the app's
   end of the line, with what waits in it unread.
+- **On macOS a message keeps what came with it until all of that is known to be surfaces** (`line/ports.rs`). Else
+  it goes back whole, on such a thread too, and the line ends at once. So nothing in the app closes a thing
+  that it does not know while it holds a lock, whatever ends the line (`what_is_no_surface_holds_nobody_up`,
+  `what_waits_at_the_door_holds_nobody_up`).
+- **A surface brings what its maker attached to it.** Nothing of ours reads that; the renderer reads what says
+  how colors are meant. Three of these the app sets itself when it takes a picture in: the YCbCr matrix, the
+  transfer function and the color primaries. Whoever made the surface can change them after, and a picture with
+  a value that the renderer does not know is not drawn. Two are not set, and are read for a picture in HDR only:
+  the light levels of its content, and of the display that it was made on. One of another form is left out. So an
+  engine can get its own colors wrong, and nothing else. The renderer can also be given all five, and then it
+  reads none from the surface. Our message has no field for them yet, as every picture is plain sRGB; one in
+  another color space would bring it.
 - **A picture's file is as long as its rows need, where the rows are plain.** How a graphics card lays them
   otherwise only its driver knows: that is judged when the renderer imports the picture, which it refuses for
   a file shorter than the driver asks for. Memory is read, never mapped: a file that the engine cuts short
@@ -178,20 +208,30 @@ download's name is counted in its own bytes, as a folder does.
   wait has a thread of its own: one reads the line and hands pictures to the graphics card, one starts and ends
   the program, and one more removes a folder.
 - **An engine whose app is gone ends by itself.** A thread that does nothing else reads the line, and ends
-  the program within 3 s of the line's end, also while a page holds the engine's own thread.
+  the program within 3 s of the line's end, also while a page holds the engine's own thread, or within 6 s when
+  its folder cannot be removed by then.
 - **When it is gone, its pages stop**: each keeps its last picture, address and title, and comes back when
-  it is reloaded. Nothing starts it again by itself, so an engine that dies at each start is tried once a
-  press. The next one starts when the one before has ended, as both use the same folder, or 3 s after that one
-  was killed.
-- **When it does not answer for 5 s its pages say so**; a start may take 30 s. The question goes along with input, a command or a
+  it is reloaded or another address is opened in it. Nothing starts it again by itself, so an engine that dies
+  at each start is tried once a press. The next one starts when the one before has ended, as both use the same
+  folder, or 3 s after that one was killed.
+- **What broken engines leave has an end.** What one sent that is no picture is closed out of the way, and may
+  take its time. While four such closings have been held up for a second or more, in the whole app, no other
+  engine is started: its page stays stopped, as after any start that fails, and a press starts one again only
+  once what is held up has been closed (`line/closing.rs`, `no_engine_is_started_while_too_much_is_held_up`).
+- **When it does not answer for 5 s its pages say so**; a start may take 30 s, until the engine says that it has
+  started (`an_engine_that_starts_slowly_has_the_time_to`). The question goes along with input, a command or a
   load, so an app that is left alone has no timer. What a person does over the page meanwhile is not done
   later. The page and its window close at once all the same. Reload is the way out: it ends that engine,
   with every page in it, and opens this page in a new one.
-- **It gets nothing else of the app's**: its end of the line as standard input, a process group of its own,
+- **It gets nothing else of the app's**: its end of the line (on Linux as standard input), a process group of its own,
   the variables listed in `PASSED_ON` (`engine.rs`), and no other descriptor. Its own errors go nowhere,
-  as they may hold addresses; `KIT_WEB_ENGINE_ERRORS=1` lets them through for a trial.
+  as they may hold addresses; `KIT_WEB_ENGINE_ERRORS=1` lets them through for a trial. On macOS nobody who looks
+  after the app's own faults is told of the engine's (`the_engine_gets_nothing_else_of_the_apps`). The system still
+  writes its report of an engine that crashed, in `/Library/Logs/DiagnosticReports` and not in the person's own
+  folder. The way to the system's services (the bootstrap port) and the permissions that a person gave are the
+  app's there today, and the walls' task changes that.
 - **All pages are in one engine**, so a page that ends the engine takes the others along. They come back
-  one by one, each by its own reload.
+  one by one, each by its own reload or a new address.
 
 The app is told where the program is by `KIT_WEB_ENGINE` until it has a package (T1662). The program finds
 its library and resources beside itself.
@@ -205,9 +245,8 @@ Where an app has no folders, as in a checkout, each start of the engine makes a 
 folder for files of the moment, and it goes with the engine. The engine removes it at its end. When that was
 killed the app does, on a thread that nobody waits for. Neither follows a link, or goes deeper than 64 folders:
 what is below stays. When both are killed, or the app is and its engine hangs, files may be left there too;
-nothing of ours removes them later. On macOS, where the engine is in the app's process still, it is left
-to the system to clear. `KIT_WEB_DATA` names another place. The variables that say where are read once, when the
-app opens its first page.
+nothing of ours removes them later. `KIT_WEB_DATA` names another place. The variables that say where are read
+once, when the app opens its first page.
 
 Nothing of a page lasts yet: cookies and storage are in memory, and gone when the engine ends.
 
@@ -321,14 +360,47 @@ The React demo (`apps/web-demo`) needs the native module built with `--features 
 Building the Embedded Framework's wrapper library needs CMake and Ninja.
 
 On Linux, under our compositor with no screen: `python3 -I tests/tools/web-probe/run-linux.py check`
-(its first lines say how). The distribution's `Release` and `Resources` folders must be laid into one, which
-`CEF_PATH` and `KIT_CEF_DIR` then both name.
+(its first lines say how; `scales` in place of `check` looks at the pictures and the input at every screen
+scale). The distribution's `Release` and `Resources` folders must be laid into one, which `CEF_PATH` and
+`KIT_CEF_DIR` then both name.
 
-On macOS, the process that hosts the engine must not be signed with the hardened runtime by
-another team: under the official Node binary (signed that way) Chromium aborts in a background
-thread about a second after start, with no message; under a copy of the same binary signed ad
-hoc it runs. A shipped app is its own signed bundle, so this concerns development only, but the
-launcher must account for it (and the reason should be found).
+### Running it on macOS
+
+The demo with the engine in its own program, from `kit/`, after `npm ci` and with the Node we ship first on `PATH`
+(`tests/ci/node-mac DIR` fetches it in a workflow's job):
+
+```sh
+crates/web-cef/fetch.sh               # the pinned distribution, checked, into build/cef
+export CEF_PATH=…/cef_binary_…        # printed by fetch.sh; read when building
+cargo build --release --locked -p kit-web-cef --bin kit-web-engine
+cp target/release/kit-web-engine "$CEF_PATH/Release/"     # it finds the engine's framework beside itself
+KIT_ADDON_FEATURES=web crates/node-host/build-addon.sh    # the native module, with web views
+cd apps/web-demo && npm run build
+export KIT_WEB_ENGINE=$CEF_PATH/Release/kit-web-engine    # how the app finds the engine's program
+WEB_DEMO_URL=http://127.0.0.1:8000/first.html WEB_DEMO_SIDE=http://127.0.0.1:8000/beside.html npm start
+```
+
+`WEB_DEMO_URL` and `WEB_DEMO_SIDE` are the two pages' first addresses. Without them the demo opens public ones.
+`KIT_WEB_ENGINE_ERRORS=1` lets the engine's own errors through.
+
+As a hosted job these commands are one script, given to `tests/tools/remote start --hosted --rust --macos`
+([remote.md](remote.md)). It takes about 10 minutes, nearly all of it for the two builds.
+
+A check drives the demo in two ways, and `packages/components/test/mac_input.py` has both:
+
+- **The demo's own controls**, through the inspect socket: `act` on `back`, `forward` or `reload`. The tree has the
+  address as the value of `address`, the title as a text, and an arrow that has nowhere to go as `disabled`.
+- **The page**, by a click or a key posted through the system at a point of the element `page`. The tree does not
+  go into a page, so a check knows where its own page has its link.
+
+An address and a title come before the page's first picture, by some seconds at the engine's first start on a
+machine. A check that takes a picture waits for the picture: the demo writes "first frame … ms" beside the title.
+`snapshot` has the pages in it, and so has a picture of the window (`packages/components/test/macpicture.swift`).
+
+A process that hosts the engine itself, as an app did before the engine had its own program, must not be signed
+with the hardened runtime by another team: under the official Node binary (signed that way) Chromium aborts in a
+background thread about a second after start, with no message; under a copy of the same binary signed ad hoc it
+runs. An app whose engine is a program of its own runs under the official binary as it is.
 
 ## Linux: what a test on real hardware must check
 
@@ -346,16 +418,15 @@ launcher must account for it (and the reason should be found).
 
 - **Linux on a graphics card.** Frames reach the window as the card's own buffers, without a copy. A frame may
   tear, and at 120 pictures a second our window does not draw every one (`docs/proposals/web-view-frames.md`).
-- **A device scale of 2** (Linux): the engine asks, is told 2, and paints one pixel a point, on an open view
-  or a new one. `--force-device-scale-factor=2` did not change it. Nor does it paint fewer for a view of more
-  than 16,384 points a side, as it is told to: such a view gets no new picture.
+- **A view of more than 16,384 points a side** (Linux): the engine does not paint fewer pixels than points, as
+  it is told to: such a view gets no new picture.
 - **Windows.** Not started (shared D3D11 textures; Rune's surface has them).
 - **Focus leaving the page.** Tab cycles inside the page: the Embedded Framework's off-screen
   mode did not ask us to take focus back in our tests.
 - **Accessibility.** The page's accessibility tree is not delivered to ours.
 - **Drag and drop, context menus, file choosers, dialogs (`alert`), permissions, downloads,
   new windows** (one that a person's press opens is the same view's next page for now).
-- **Input methods.** Composition and commit are forwarded; not tested with a real input method.
+- **Input methods.** The engine takes composed and committed text (`web-probe states`), but the app's surface element
+  sends neither yet: only keys (T2303).
 - **Frame pacing.** The engine draws at the rate we set (60 by default), not in step with our
   display; external begin frames would tie the two.
-- **Shutdown** on macOS: the engine in the app's process is not shut down before that ends.
