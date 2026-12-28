@@ -398,7 +398,7 @@ impl Comp {
 
     /// Whether somebody sees what is on that screen now, and has the desktop there.
     fn asking_can_be_on(&self, screen: ScreenId) -> bool {
-        let is_open = self.lock.stage() == Stage::Open && !self.lock.is_greeter && self.lock.is_in_front();
+        let is_open = self.lock.stage() == Stage::Open && !self.lock.is_greeter && self.lock.is_in_front() && self.early.is_none();
         is_open && !self.unused.rests() && !self.screens[screen].is_dark && !self.is_held(screen)
     }
 
