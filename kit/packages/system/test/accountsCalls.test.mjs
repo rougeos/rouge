@@ -6,7 +6,8 @@ import assert from "node:assert/strict";
 import { existsSync, readFileSync } from "node:fs";
 import fsp from "node:fs/promises";
 import { current, watch } from "../src/family.ts";
-import { startFakeAccounts } from "../src/testing.ts";
+import { inspect } from "node:util";
+import { showRecoveryKey, startFakeAccounts } from "../src/testing.ts";
 import { readInterface } from "./interfaceFile.mjs";
 
 const INTERFACE = new URL("../../../../os/accounts/com.rougeos.Accounts.varlink", import.meta.url);
@@ -139,6 +140,7 @@ test("advanced protection goes on with a key that counts from confirm, and off a
   const offer = await fake.service.protect({ revision: 7, password });
   assert.equal(offer.kind, "key");
   assert.equal(page.value().own.hasAdvancedProtection, false, "nothing until the key is kept");
+  showRecoveryKey(offer.recoveryKey);
   assert.deepEqual(await offer.confirm(), { kind: "done", revision: 8 });
   assert.deepEqual(without(sent[0].parameters), sentAs("protect"));
   const on = page.value().own;
@@ -157,6 +159,7 @@ test("advanced protection is not on when the page closes before the key is kept"
   const { fake, page } = await recorded(t, BENS);
   const offer = await fake.service.protect({ revision: 7, password });
   offer.leave();
+  showRecoveryKey(offer.recoveryKey);
   assert.deepEqual(await offer.confirm(), { kind: "refused", reason: "lapsed" });
   assert.equal(page.value().own.hasAdvancedProtection, false);
 });
@@ -197,6 +200,7 @@ test("leave after confirm does nothing: the answer is waited for", async (t) => 
   ]) {
     const { fake } = await recorded(t, list);
     const offer = await call(fake.service);
+    showRecoveryKey(offer.recoveryKey);
     const end = offer.confirm();
     offer.leave();
     assert.equal((await end).kind, "done", name);
@@ -231,7 +235,8 @@ test("a refused Confirm of a protection leaves no key in its end", async (t) => 
   const { recovery_key: key } = NEXT["protect-key-to-show"].answer.parameters;
   const fake = await start(t, BENS, (call) => (call.method === "Confirm" ? call.fail("Refused", { reason: "own_password" }) : call.answer({ recovery_key: key })));
   const offer = await fake.service.protect({ revision: 7, password });
-  assert.equal(offer.recoveryKey, key);
+  assert.deepEqual(offer.recoveryKey.wire(), { text: key });
+  showRecoveryKey(offer.recoveryKey);
   const end = await offer.confirm();
   assert.deepEqual(end, { kind: "refused", reason: "ownPassword" });
   assert.ok(!JSON.stringify(end).includes(key));
@@ -386,6 +391,7 @@ test("when a call ends, the list shows what it did", async (t) => {
   assert.equal(page.value().others[0].isAdministrator, true);
   const offer = await fake.service.add({ password, signInName: "cat", displayName: "Cat", firstPassword: other, isAdministrator: false });
   assert.equal(page.value().others.some((one) => one.signInName === "cat"), false, "no account before the key is kept");
+  showRecoveryKey(offer.recoveryKey);
   const added = await offer.confirm();
   assert.equal(page.value().others.at(-1).id, added.id);
   assert.deepEqual(await fake.service.remove({ password, id: BEN.account, revision: 4, isSignedIn: false }), { kind: "done" });
@@ -522,7 +528,8 @@ test("a recovery key is given once, and counts from confirm on the same connecti
   const page = await show(t, fake);
   const offer = await fake.service.add(ADD);
   assert.equal(offer.kind, "key");
-  assert.match(offer.recoveryKey, /^([b-z]{8}-){7}[b-z]{8}$/);
+  assert.match(offer.recoveryKey.wire().text, /^([b-z]{8}-){7}[b-z]{8}$/);
+  showRecoveryKey(offer.recoveryKey);
   const [first, second] = [offer.confirm(), offer.confirm()];
   const added = await first;
   assert.deepEqual([added.kind, await second === added], ["done", true]);
@@ -532,8 +539,51 @@ test("a recovery key is given once, and counts from confirm on the same connecti
 
   const mine = await fake.service.newRecoveryKey({ revision: 7, password });
   assert.equal(page.value().own.revision, 7);
+  showRecoveryKey(mine.recoveryKey);
   assert.deepEqual(await mine.confirm(), { kind: "done", revision: 8 });
   assert.equal(page.value().own.revision, 8);
+});
+
+test("confirm is refused until the key has been drawn, and nothing is sent", async (t) => {
+  const fake = await start(t);
+  const offer = await fake.service.newRecoveryKey({ revision: 7, password });
+  assert.equal(offer.recoveryKey.isShown, false);
+  assert.deepEqual(await offer.confirm(), { kind: "refused", reason: "notShown" });
+  assert.deepEqual(fake.calls, ["NewRecoveryKey"]);
+  showRecoveryKey(offer.recoveryKey);
+  assert.equal(offer.recoveryKey.isShown, true);
+  assert.deepEqual(await offer.confirm(), { kind: "done", revision: 8 });
+});
+
+test("a key is wiped once its offer is over, however it ends, and prints as nothing", async (t) => {
+  for (const how of ["confirm", "refused confirm", "leave", "signal", "signal before", "the service ends it"]) {
+    let theirs;
+    const fake = await start(t, ADMINISTRATOR, (call, serve) => {
+      theirs ??= call;
+      if (how === "refused confirm" && call.method === "Confirm") return call.fail("Refused", { reason: "changed" });
+      void serve();
+    });
+    const stop = new AbortController();
+    if (how === "signal before") {
+      stop.abort();
+      assert.equal((await fake.service.add(ADD, { signal: stop.signal })).kind, "refused", how);
+      continue;
+    }
+    const offer = await fake.service.add(ADD, { signal: stop.signal });
+    const key = offer.recoveryKey;
+    let told = 0;
+    key.subscribe(() => told++);
+    showRecoveryKey(key);
+    const text = key.wire().text;
+    assert.ok(![inspect(offer, { showHidden: true, depth: 9 }), JSON.stringify(offer)].some((said) => said.includes(text)), how);
+    assert.equal(key.isForgotten, false, how);
+    if (how === "confirm" || how === "refused confirm") await offer.confirm();
+    if (how === "leave") offer.leave();
+    if (how === "signal") stop.abort();
+    if (how === "the service ends it") theirs.close();
+    await until(() => key.isForgotten, `wiped, ${how}`);
+    assert.deepEqual([key.wire(), key.isShown, told], [{}, false, 1], how);
+  }
 });
 
 test("a key that is given up, by leave or by the signal, changes nothing", async (t) => {
@@ -548,6 +598,7 @@ test("a key that is given up, by leave or by the signal, changes nothing", async
     if (how === "leave") offer.leave();
     else stop.abort();
     await until(() => ends === 1, `the connection closed, ${how}`);
+    showRecoveryKey(offer.recoveryKey);
     assert.deepEqual(await offer.confirm(), { kind: "refused", reason: "lapsed" }, how);
     assert.deepEqual(fake.calls, ["Add"], how);
     assert.equal(await lapses(offer), false, how);
@@ -563,6 +614,7 @@ test("an offer that the service ends is told as lapsed, and nothing is sent afte
   const offer = await fake.service.add(ADD);
   theirs.close();
   assert.equal(await lapses(offer), true);
+  showRecoveryKey(offer.recoveryKey);
   assert.deepEqual(await offer.confirm(), { kind: "refused", reason: "lapsed" });
   assert.deepEqual(fake.calls, ["Add"]);
 });
@@ -577,6 +629,7 @@ test("the end of confirm is the service's own word, and a lost reply is not know
   ]) {
     const fake = await start(t, ADMINISTRATOR, (call, serve) => (call.method === "Confirm" ? answer(call) : void serve()));
     const offer = await fake.service.add(ADD);
+    showRecoveryKey(offer.recoveryKey);
     assert.deepEqual(await offer.confirm(), expected, name);
     assert.deepEqual(fake.calls, ["Add", "Confirm"], name);
   }

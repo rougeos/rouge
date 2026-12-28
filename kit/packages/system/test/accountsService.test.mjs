@@ -254,27 +254,65 @@ test("an administrator's calls: the own password, and a new account's, apart fro
   ]);
 });
 
+/** A native part that has read the answer of a call that makes a key: it holds key 17. */
+function keyed(connect, answer = '{"parameters":{"recovery_key":17}}') {
+  const native = { forgotten: [], cancelled: [], isDrawn: false, asked: [] };
+  globalThis.__kitHost = {
+    callWithPasswords: async (method, others, fields, wait) => {
+      native.asked.push(wait);
+      return { ...(await connect()), answer };
+    },
+    cancelPasswordCall: (wait) => native.cancelled.push(wait),
+    recoveryKeyDrawn: (key) => key === 17 && native.isDrawn,
+    forgetRecoveryKey: (key) => native.forgotten.push(key),
+  };
+  return native;
+}
+const offered = () => accountsServiceOver({ path: "/nowhere" }, passwordCalls, async () => {});
+const ADD = { password, signInName: "cat", displayName: "Cat", firstPassword: newPassword, isAdministrator: false };
+
 test("a key's offer keeps the connection that the native part made, and confirms on it", async (t) => {
   const said = [];
   const it = await service(t, (s) => s.on("data", (data) => {
-    // The native part sends the first call; here only the second comes over the socket.
+    // The native part sends the first call and reads its answer; here only the second comes over the socket.
     said.push(String(data));
     says({ parameters: { account: "x", revision: 1 } })(s);
   }));
-  native(async () => {
-    const answer = await it.connect();
-    await turn();
-    says({ parameters: { recovery_key: "kkkk" } })(it.caller);
-    return answer;
-  });
-  const offer = await accountsServiceOver({ path: "/nowhere" }, passwordCalls, async () => {})
-    .add({ password, signInName: "cat", displayName: "Cat", firstPassword: newPassword, isAdministrator: false });
-  assert.equal(offer.recoveryKey, "kkkk");
+  const host = keyed(it.connect);
+  const offer = await offered().add(ADD);
+  assert.deepEqual(offer.recoveryKey.wire(), { recovery_key: 17 });
   assert.deepEqual(emptied, [2, 3, 4], "the fields are emptied as the key comes");
   assert.equal(it.ends, 0);
+  assert.deepEqual(await offer.confirm(), { kind: "refused", reason: "notShown" });
+  assert.deepEqual([said, host.forgotten], [[], []]);
+  host.isDrawn = true;
   assert.deepEqual(await offer.confirm(), { kind: "done", id: "x" });
   assert.deepEqual(said, ['{"method":"com.rougeos.Accounts.Confirm","parameters":{}}\0']);
+  assert.deepEqual(host.forgotten, [17]);
   await until(() => it.ends === 1);
+});
+
+test("an answer that the native part did not take is not known", async (t) => {
+  for (const [answer, end] of [["", notKnown], ['{"error":"com.rougeos.Accounts.Refused","parameters":{"reason":"wrong","seconds":0}}', { ...refused("wrong"), seconds: 0 }]]) {
+    keyed((await service(t)).connect, answer);
+    assert.deepEqual(await offered().add(ADD), end);
+  }
+});
+
+test("a wait that is given up ends the native part's, and wipes a key that still came", async (t) => {
+  const it = await service(t);
+  let go;
+  const gate = new Promise((resolve) => { go = resolve; });
+  const host = keyed(async () => { const answer = await it.connect(); await gate; return answer; });
+  const stop = new AbortController();
+  const end = offered().add(ADD, { signal: stop.signal });
+  await until(() => host.asked.length === 1);
+  stop.abort();
+  assert.deepEqual(await end, notKnown);
+  assert.deepEqual(host.cancelled, host.asked);
+  go();
+  await until(() => host.forgotten.length === 1);
+  assert.deepEqual(host.forgotten, [17]);
 });
 
 test("the fields are emptied as a call is done, not after the list is read again", async (t) => {

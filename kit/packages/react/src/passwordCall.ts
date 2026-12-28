@@ -12,10 +12,15 @@ export interface PasswordCallSent extends PasswordCallAnswer {
   readonly clear: () => void;
 }
 
+let lastWait = 0;
+
 /** Sends the call `method`, its interface's name first. Each password among `parameters` is the text that its
  *  field holds once this turn's work is done. It rejects at a mistake in the app's code: a call that is not on
- *  the list, or one whose passwords are not all given so. */
-async function send(method: string, parameters: object): Promise<PasswordCallSent> {
+ *  the list, or one whose passwords are not all given so.
+ *
+ *  Of a call that makes a recovery key it resolves once the service has answered, unless `signal` aborts
+ *  first: the connection is then ended. */
+async function send(method: string, parameters: object, signal?: AbortSignal): Promise<PasswordCallSent> {
   const host = loadHost();
   if (!host.callWithPasswords) {
     throw new Error("a call with a password: the native module is older than @rouge-kit/react; build it again");
@@ -39,7 +44,17 @@ async function send(method: string, parameters: object): Promise<PasswordCallSen
     names[name] = fields.map(nameOf);
     for (const field of fields) taken.add(field);
   }
-  const answer = await host.callWithPasswords(method, JSON.stringify(others), names);
+  const wait = ++lastWait;
+  const cancel = () => host.cancelPasswordCall?.(wait);
+  signal?.addEventListener("abort", cancel);
+  if (signal?.aborted) cancel();
+  const answer = await host.callWithPasswords(method, JSON.stringify(others), names, wait);
+  signal?.removeEventListener("abort", cancel);
+  // A key that came for a caller who has gone is nobody's.
+  if (signal?.aborted && answer.answer) {
+    const key = /^\{"parameters":\{"recovery_key":(\d+)\}\}$/.exec(answer.answer)?.[1];
+    if (key) host.forgetRecoveryKey?.(Number(key));
+  }
   return { ...answer, clear: () => { for (const field of taken) field.clear(); } };
 }
 

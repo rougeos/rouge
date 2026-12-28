@@ -375,7 +375,7 @@ function exchange<P extends object, R>(
     const connectWithPasswords = async (calls: PasswordCalls) => {
       // From here on it may go out: whoever stops waiting now does not know.
       isSent = true;
-      const { connection, reason, errno, clear } = await calls.send(name, parameters);
+      const { connection, reason, errno, clear, answer } = await calls.send(name, parameters, signal);
       if (connection === undefined) {
         const code = errno ? process.getBuiltinModule("node:util").getSystemErrorName(-errno) : undefined;
         return finish({ kind: "notSent", reason: reason && reason !== "noConnection" ? reason : notSentReason(code) });
@@ -396,6 +396,8 @@ function exchange<P extends object, R>(
       socket.on("data", onData);
       socket.on("error", () => lose("closed"));
       socket.on("close", () => lose("closed"));
+      // Of a call that makes a recovery key, the native part has read the answer.
+      if (answer !== undefined) onData(Buffer.from(`${answer}\0`));
     };
 
     const connect = () => {

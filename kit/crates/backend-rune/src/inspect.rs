@@ -274,6 +274,18 @@ fn with_password_names(mut tree: InspectNode, slot: Option<Slot>) -> Result<Insp
     Ok(tree)
 }
 
+/// `tree` without the recovery keys that are drawn (kit_core::recovery_keys): a screen reader is told them,
+/// a program that looks at the window is not.
+fn without_keys(mut tree: InspectNode) -> InspectNode {
+    for said in [&mut tree.label, &mut tree.description, &mut tree.value] {
+        if said.as_deref().is_some_and(kit_core::recovery_keys::is_in) {
+            *said = Some("recovery key, shown".into());
+        }
+    }
+    tree.children = tree.children.into_iter().map(without_keys).collect();
+    tree
+}
+
 fn each_unnamed_field<F: FnMut(&mut InspectNode)>(n: &mut InspectNode, f: &mut F) {
     if n.role == "textbox" && n.label.is_none() {
         f(n);
@@ -377,7 +389,7 @@ impl Inspector for RuneInspector {
                 Err(_) if !shown => Ok(vec![]),
                 Err(e) => Err(format!("shell surface {overlay}: {e}")),
             })?;
-            return with_password_names(with_popups(tree, None)?, None);
+            return Ok(without_keys(with_password_names(with_popups(tree, None)?, None)?));
         }
         let of = target(surface)?;
         let r = self.call("tree", of.address(json!({})), Duration::from_secs(20))?;
@@ -386,7 +398,7 @@ impl Inspector for RuneInspector {
             Target::Window(slot) => Some(slot),
             Target::Surface(_) => None,
         };
-        with_password_names(with_popups(convert(acc), slot)?, slot)
+        Ok(without_keys(with_password_names(with_popups(convert(acc), slot)?, slot)?))
     }
 
     fn act(&self, id: &str, action: Action, surface: Option<&str>) -> Result<(), String> {

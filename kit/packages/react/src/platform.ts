@@ -141,6 +141,9 @@ export interface PasswordCallAnswer {
   readonly reason?: "noPassword" | "notSame" | "tooLong" | "noConnection";
   /** Of `noConnection`: the system's own number, positive. */
   readonly errno?: number;
+  /** Of a call that makes a recovery key: its one answer, read by the native part, with the key's number in
+   *  the key's place. Empty: it is not known what was done. */
+  readonly answer?: string;
 }
 
 export interface NativeHost {
@@ -368,7 +371,13 @@ export interface NativeHost {
   /** Sends a call of the system's services that takes passwords, with what `fields` hold: of each password its
    *  field, and after it all that have to hold the same. `others` is a JSON object (D248; absent from older
    *  modules). */
-  callWithPasswords?(method: string, others: string, fields: Readonly<Record<string, readonly PasswordFieldName[]>>): Promise<PasswordCallAnswer>;
+  callWithPasswords?(method: string, others: string, fields: Readonly<Record<string, readonly PasswordFieldName[]>>, wait: number): Promise<PasswordCallAnswer>;
+  /** Ends the wait of the call that was given `wait`, and its connection (absent from older modules). */
+  cancelPasswordCall?(wait: number): void;
+  /** Whether a frame has been drawn with recovery key `key` (absent from older modules). */
+  recoveryKeyDrawn?(key: number): boolean;
+  /** Wipes recovery key `key`, or with none all of them (absent from older modules). */
+  forgetRecoveryKey?(key?: number): void;
   /** Dev setting (T343): the English word list stands in for the dictionary where the platform's checker
    *  cannot be asked (macOS; absent from older modules). Set by the canvas only. */
   devAutocorrectStandIn?(on: boolean): void;
