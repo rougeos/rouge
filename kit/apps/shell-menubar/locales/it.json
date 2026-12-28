@@ -28,7 +28,7 @@
     "7ZdLTzju": {
       "source": "Couldn't quit",
       "where": [
-        "src/appStatusMenu.ts:43"
+        "src/appStatusMenu.ts:44"
       ],
       "state": "draft",
       "translation": "Impossibile uscire"
@@ -36,7 +36,7 @@
     "1TNIigcr": {
       "source": "Open",
       "where": [
-        "src/appStatusMenu.ts:44"
+        "src/appStatusMenu.ts:45"
       ],
       "state": "draft",
       "translation": "Apri"
@@ -44,7 +44,7 @@
     "sQoLn0Hf": {
       "source": "Quit",
       "where": [
-        "src/appStatusMenu.ts:45"
+        "src/appStatusMenu.ts:46"
       ],
       "state": "draft",
       "translation": "Esci"

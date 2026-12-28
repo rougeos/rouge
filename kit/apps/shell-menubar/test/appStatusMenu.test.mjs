@@ -12,11 +12,11 @@ test("the bar's own section is there whatever the app says", () => {
   assert.deepEqual(short(appStatusMenu("Harbor Chat", { kind: "none" }, false)), OWN);
   assert.deepEqual(short(menuOf()), OWN);
   assert.deepEqual(short(menuOf(line, line)), OWN);
-  assert.deepEqual(short(appStatusMenu("Harbor Chat", { kind: "silent" }, false)), ["silent", ...OWN]);
+  assert.deepEqual(short(appStatusMenu("Harbor Chat", { kind: "silent" }, false)), ["silent", "-", ...OWN]);
   assert.deepEqual(short(appStatusMenu("Harbor Chat", { kind: "none" }, true)), ["# Harbor Chat", "failed", "open", "quit"]);
   const many = menuOf(...Array.from({ length: 2000 }, (_, id) => ({ id, title: `${id}` })));
   assert.deepEqual(short(many).slice(-3), OWN);
-  assert.equal(many.length, 60 + 3);
+  assert.equal(many.length, 60 + 1 + 3);
 });
 
 test("an app's rows are no headings and cannot be taken for the bar's own", () => {
@@ -26,7 +26,7 @@ test("an app's rows are no headings and cannot be taken for the bar's own", () =
 
 test("lines are only between rows, and a row with no words is left out", () => {
   const rows = [line, { id: 1, title: "A" }, line, { id: 2, title: "" }, line, { id: 3, title: "B" }, line];
-  assert.deepEqual(short(menuOf(...rows)), ["row:1", "-", "row:3", ...OWN]);
+  assert.deepEqual(short(menuOf(...rows)), ["row:1", "-", "row:3", "-", ...OWN]);
 });
 
 test("a menu in it is one, and one with nothing in it cannot be pressed", () => {

@@ -38,6 +38,7 @@ export function appStatusMenu(name: string, app: AppMenuRows, hasQuitFailed: boo
   const rows = app.kind === "rows" ? entriesOf(app.rows) : app.kind === "silent" ? [{ value: "silent", label: t`${name} is not answering`, isDisabled: true }] : [];
   return [
     ...rows,
+    ...(rows.length > 0 ? [{ separator: true as const }] : []),
     // (No row of an app's is a heading, so none can be taken for this one.)
     { group: name },
     ...(hasQuitFailed ? [{ value: "failed", label: t`Couldn't quit`, isDisabled: true, isWarning: true }] : []),
