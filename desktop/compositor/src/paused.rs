@@ -629,7 +629,8 @@ impl Comp {
     }
 
     /// It is waited for, if it has not drawn all it was told and somebody can see it. (With the screens off no
-    /// surface is told to draw.)
+    /// surface is told to draw. Each way they come back asks here: a monitor, a wake-up, our session
+    /// in front again all go through `screens_lit`, unused.rs.)
     pub fn memory_waits(&mut self) {
         if self.paused.waits.is_some() || !self.memory_is_owed() {
             return;
