@@ -1,5 +1,5 @@
 // The question when memory runs out (T2487), a part of the desktop's one program. Its surface is there
-// from the program's start with nothing in it, since to make one at that moment would need the
+// from the program's first frame on with nothing in it, since to make one at that moment would need the
 // memory that is missing; its size never changes, for the same reason. The compositor leaves it out
 // of the picture until there is a question, and dims the screen under it then
 // (desktop/compositor/docs/memory-line.md).
@@ -29,7 +29,7 @@ const Ground = tiwi.view`
 //
 
 export const MemoryQuestion: FC = () => {
-  const { question, isFailed, drawing, drawn, end, resume } = useMemoryQuestion();
+  const { isKept, question, isFailed, drawing, drawn, end, resume } = useMemoryQuestion();
   // Only what the compositor saw a person press is an order. The question has the keyboard as it stands.
   const key = t`Go to it with Tab, then press Space.`;
   const isAsking = question !== undefined;
@@ -52,11 +52,11 @@ export const MemoryQuestion: FC = () => {
   }, [drawing]);
   useEffect(() => () => waits.forEach(stop => stop()), []);
 
-  return (
+  return isKept ? (
     <ShellSurface name="memory" level="aboveAll" edge="top" align="center" offset={56} keyboard={isAsking && isDrawn ? "whileShown" : "never"} pointer={isAsking ? "all" : "none"} testID="memory-surface">
       <Ground role="none" assistiveRefusal={{ withKeyboard: key, without: key }}>
         {question ? <MemoryQuestionDialog question={question} isFailed={isFailed} onEnd={end} onResume={resume} /> : undefined}
       </Ground>
     </ShellSurface>
-  );
+  ) : undefined;
 };
