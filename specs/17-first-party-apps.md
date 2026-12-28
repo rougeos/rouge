@@ -62,6 +62,8 @@ In 16 generated cases across both tab layouts, using the row number ran a differ
 
 **What Reload opens (T2054, T2147).** In the Linux x86_64 engine trial, a reader followed a link from an article. While the new site had yet to answer, Reload opened the article again. Once the new page’s title appeared, Stop followed by Reload requested that new page. Show the address the engine reports. Keep the initial address fixed when switching layouts. Feeding each reported address back to the view as its starting address caused an extra visit on every link and Back in the trial with a simulated host.
 
+**Desktop coverage (T2271).** Kit exercised the engine on Linux arm64 and x86_64 and on Apple silicon Macs. The article trials below use the public React component. The Mac still needs that check with the web demo and the local articles. Windows needs a native host and a pinned engine distribution. The installed browser remains unverified on every target.
+
 **Back in a live page (T2253, T2254).** On Linux arm64, a single Kit WebView opened *The outer islands* in the separate browser engine. Following a link to *A winter crossing* enabled Back. Back restored the original title and address and enabled Forward.
 
 In a second trial the same component moved and resized six times to make room for the four arrangements. The link worked after the first move. Back, Forward and Back still worked after further moves. Each trial requested the two articles once each. The view kept its starting address throughout.

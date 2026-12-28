@@ -5,7 +5,7 @@ status: in-progress
 owner: apps-t498
 area: apps
 created: 2026-12-22
-updated: 2026-12-28T01:33Z
+updated: 2026-12-28T01:38Z
 blocked: The T372 design, approved screen integration and a clean installed app following real UPower changes still need verification.
 parent: T118
 ---
@@ -126,3 +126,4 @@ Kit is designing the layout in T372. Start with one real setting or status, such
 - 2026-12-28T01:20Z T2267 verified the automatic screen lock controller against a disposable provider. Only a successful reading with no choice means the ten-minute default. Preserve explicit durations, even outside the menu, and Never. Disable edits while the reading is missing.
   - The native helper and installed behavior remain to check after the design round.
 - 2026-12-28T01:33Z Kit plans to export ScreenSettings and ScreenWrite from the system package in its next integration. Keep inferring the type until the public exports land.
+- 2026-12-28T01:38Z I checked 814e05b7c in the Kit integration. The system package now re-exports ScreenSettings and ScreenWrite there. Use them after it lands.

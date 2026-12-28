@@ -5,7 +5,7 @@ status: done
 owner: apps-files-dates
 area: apps
 created: 2026-12-28
-updated: 2026-12-28T01:33Z
+updated: 2026-12-28T01:38Z
 parent: T117
 ---
 
@@ -46,6 +46,7 @@ Compare current dates and an earlier year using the public formatters. Preserve 
 - 2026-12-28T01:30Z checked: Show where the existing column and Kit agree or differ for at least two combinations of language and region. Include a change of year and the clock.
 - 2026-12-28T01:30Z done
 - 2026-12-28T01:33Z Kit took the Tasks clock follow-up. The planned change uses formatTime with the existing UTC shift. The candidate still used the earlier clock at 66271a527.
+- 2026-12-28T01:38Z The planned Tasks change now appears in the Kit integration at 85d801676. The clock passes the shifted time to formatTime in UTC, preserving the intended local hour.
 
 ## Result
 
