@@ -5,7 +5,7 @@ status: in-progress
 owner: t826-dev-env
 area: os
 created: 2026-12-23
-updated: 2026-12-28T10:04Z
+updated: 2026-12-28T10:06Z
 ---
 
 ## Goal
@@ -151,3 +151,4 @@ Lean: 1
   - The interface file passes its check. Done-when 4 is the coordinator's to tick.
 - 2026-12-28T10:04Z Its eight pieces are tasks now: T2352 to T2359, T2357 of them Kit's.
   - Our Terminal's sessions need a compiler named Zig, and Zig starts from one ready-compiled file. By our rule on building from source that is the owner's to allow (D179). A trial build comes first, so that the question has numbers.
+- 2026-12-28T10:06Z Started the trial build on hosted runners (branch trial/z-a1): Zig without LLVM plus the system's clang, and beside it LLVM 22 with all targets. The shared short-job runner stops at 45 minutes, so the branch carries its own workflow with a five-hour limit.

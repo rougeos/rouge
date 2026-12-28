@@ -5,7 +5,7 @@ status: in-progress
 owner: t2034-external-disks
 area: os
 created: 2026-12-28
-updated: 2026-12-28T09:53Z
+updated: 2026-12-28T10:07Z
 parent: T2034
 ---
 
@@ -124,3 +124,5 @@ First a design with a trial, at most one page: when a drive at rest can honestly
 - 2026-12-28T09:53Z Kit settled how a file is handed over in the second before a drive closes: the desktop holds the drive before it delivers the file, for "Open with", for dragging and for the file dialog.
   - If the drive closed first, nothing is delivered; the drive is opened again and the file found anew.
   - It is the fourth piece of T2325. Drives do not rest by themselves until it is on main and the joint trial has passed again with it.
+- 2026-12-28T10:07Z The run of the repairs has ended green, with the image test for external disks (31 min)
+  - The branch with the rest, the kept name (T2331) and the limit for slow sticks (T2323) is pushed, and its run is under way
