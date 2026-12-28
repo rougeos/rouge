@@ -14,7 +14,8 @@ program's feed puts the key `memory` in the state lines, and keeps the program's
 - with twelve apps, another person's and a long name, the title and Resume are in sight;
 - nothing of it is there behind the lock; it goes when nothing is paused, and the keyboard is where it was;
 - when the program ends while the question stands, the next one draws it as it is and orders nothing;
-- a screen reader finds a dialog with its name, and each button with its app's.
+- a screen reader finds a dialog with its name, and each button with its app's; what assistive technology
+  itself asks of a button orders nothing, and a sentence says which key does it.
 
 Which press counts is the compositor's to judge, and its own check. The desktop is the launcher's check's.
 
@@ -300,6 +301,13 @@ def heard():
         find = lambda name, role: wait_for(lambda: reader.find(name, role), 5, 0.2)
         found = {name: bool(find(name, role)) for name, role in
                  (("Your Computer Is Out of Memory", DIALOG), ("Resume", BUTTON), ("Force Quit \u2068Mail\u2069", BUTTON), ("Force Quit \u2068Draw\u2069", BUTTON))}
+        button, before = reader.find("Force Quit \u2068Mail\u2069", BUTTON), len(m.orders())
+        with reader.events() as e:
+            button and reader.call(button["path"], "org.a11y.atspi.Action.DoAction", "0")
+            time.sleep(1.2)
+            told = [line for line in e.lines if "Announcement" in line]
+        check("memory.what-an-aid-asks-orders-nothing", bool(button) and len(m.orders()) == before and any("Go to it with Tab, then press Space." in line for line in told),
+              {"button": bool(button), "orders": m.orders()[before:], "told": told})
         check("memory.a-reader-finds-each-by-name", came and all(found.values()), found if all(found.values()) else {**found, "all": [(n["name"], n["role"]) for n in reader.walk()][:60]})
     finally:
         m.stop("memory-heard")
