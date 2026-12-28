@@ -82,10 +82,12 @@ NAMES = {
 
 USER_DIRS = ["xdg-desktop", "xdg-documents", "xdg-download", "xdg-music", "xdg-pictures",
              "xdg-public-share", "xdg-templates", "xdg-videos"]
-# Given to no app: the folder of each app under xdg-run/app, Flatpak's own two
-# beside it, and the paths that lead there (ceiling_never_dirs in our Flatpak
-# patch 0003).
-NEVER_DIRS = ["xdg-run/app", "xdg-run/.flatpak", "xdg-run/.dbus-proxy", "/run/user", "/var/run"]
+# The only names under xdg-run that an app can be given, with what is under
+# them, and the other paths that lead to xdg-run, given to no app
+# (ceiling_run_names and ceiling_never_dirs in our Flatpak patch 0003; the
+# self-test compares them).
+RUN_NAMES = ["xdg-run/rouge-apps"]
+NEVER_DIRS = ["/run/user", "/var/run"]
 IFACE = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*(\.[A-Za-z_][A-Za-z0-9_]*)+$")
 
 
@@ -94,10 +96,17 @@ def normal(value):
     return re.sub(r"/(\./)*(?=/)", "", re.sub(r"(/\.)+(?=/|$)", "", value.split(":")[0])).rstrip("/")
 
 
+def in_dirs(path, dirs):
+    return any(path == d or path.startswith(d + "/") for d in dirs)
+
+
 def never_dir(value):
-    """Whether a filesystem value names one, however it is spelt."""
-    path = normal(value)
-    return path in ("/run", "xdg-run") or any(path == d or path.startswith(d + "/") for d in NEVER_DIRS)
+    """Whether a filesystem value names a part of xdg-run that no app is given,
+    however it is spelt."""
+    path = normal(value.replace("\\", ""))  # as Flatpak reads it
+    if in_dirs(path, ["xdg-run"]):
+        return not in_dirs(path, RUN_NAMES) or ".." in path.split("/")
+    return path == "/run" or in_dirs(path, NEVER_DIRS)
 
 
 # A second name an app may own (own-for ID NAME, D414). Some are given to no
@@ -151,7 +160,9 @@ BLOCKS = {"#open": "open, asked again (D190), not ruled", "#yes": "given to ever
 # Flatpak patch 0014 has the same, and the self-test compares them.
 USER_WHOLE = ["host", "host-root", "home"]
 USER_FOLDERS = USER_DIRS + ["/home", "/var/home", "/media", "/run/media", "/mnt"]
-PATCH = os.path.join(os.path.dirname(os.path.realpath(__file__)), "../patches/flatpak/0014-the-persons-answer.patch")
+PATCHES = os.path.join(os.path.dirname(os.path.realpath(__file__)), "../patches/flatpak")
+PATCH = os.path.join(PATCHES, "0014-the-persons-answer.patch")
+CEILING_PATCH = os.path.join(PATCHES, "0003-permission-ceiling.patch")
 
 
 def gives_user_folder(value):
@@ -170,6 +181,13 @@ def asked_in_patch(text):
     if not folders or not whole:
         return None, None
     return re.findall(r'strcmp \(fs, "([^"]+)"\) == 0', whole[0]), re.findall(r'"([^"]+)"', folders[1])
+
+
+def run_in_patch(text):
+    """RUN_NAMES and NEVER_DIRS, as the patch has them."""
+    code = "\n".join(line[1:] for line in text.split("\n") if line.startswith("+"))
+    found = [re.search(rf"\b{name}\[\] = \{{(.*?)NULL\s*\}};", code, re.S) for name in ("ceiling_run_names", "ceiling_never_dirs")]
+    return tuple(m and re.findall(r'"([^"]+)"', m[1]) for m in found)
 
 
 def listed_in(lines):
@@ -231,7 +249,7 @@ def parse(data):
             errors.append(f'line {n}: "{value}" follows user-dirs.dirs, which the person\'s programs may point '
                           "anywhere: write the folder as a ~/ path")
         elif kind == "filesystem" and never_dir(value):
-            errors.append(f'line {n}: "{value}" leads to a folder of xdg-run that no app is given (app, .flatpak, .dbus-proxy)')
+            errors.append(f'line {n}: "{value}" is, or leads to, a part of xdg-run that no app is given')
         else:
             if value == OPEN:
                 opens.append((n, line, "open, awaiting D184's rulings"))
@@ -456,9 +474,19 @@ def self_test():
         ("the runtime directory by its path refused", "test", good + b"filesystem /run/user/1000/app\n", 1),
         ("/run refused", "test", good + b"filesystem /run\n", 1),
         ("a service's folder under /run", "product", good + b"filesystem /run/example\n", 0),
-        ("another folder of xdg-run", "product", good + b"filesystem xdg-run/application\n", 0),
+        ("another folder of xdg-run refused", "test", good + b"filesystem xdg-run/application\n", 1),
+        ("the sound system's socket refused", "product", good + b"filesystem xdg-run/pipewire-0\n", 1),
+        ("the same, to read", "test", good + b"filesystem xdg-run/pipewire-0:ro\n", 1),
+        ("a socket of xdg-run in a block refused", "test", good + b"#open\nfilesystem xdg-run/bus\n#end\n", 1),
+        ("a socket of xdg-run refused, spelt otherwise", "test", good + b"filesystem \\xdg-run/./bus\n", 1),
+        ("a folder on the short list", "product", good + b"filesystem xdg-run/rouge-apps\n", 0),
+        ("a folder on the short list, spelt otherwise", "product", good + b"filesystem xdg-run//./rouge-apps/\n", 0),
+        ("a socket in a folder on the short list", "product", good + b"filesystem xdg-run/rouge-apps/apps:ro\n", 0),
+        ("a name that begins like one on the list", "test", good + b"filesystem xdg-run/rouge-apps-rules\n", 1),
+        ("a name of the list, lower down", "test", good + b"filesystem xdg-run/other/rouge-apps\n", 1),
+        ("out of a folder on the list again", "test", good + b"filesystem xdg-run/rouge-apps/../bus\n", 1),
         ("a hidden ~/ path", "product", good + b"filesystem ~/.themes:ro\n", 0),
-        ("a folder with a longer name", "product", good + b"filesystem xdg-run/.flatpak-helper\n", 0),
+        ("the folder of Flatpak's helper refused", "test", good + b"filesystem xdg-run/.flatpak-helper\n", 1),
         ("product, session bus refused", "product", good + b"socket session-bus\n", 1),
         ("product, system bus refused", "product", good + b"socket system-bus\n", 1),
         ("test, session bus allowed", "test", good + b"socket session-bus\n", 0),
@@ -529,6 +557,11 @@ def self_test():
     ok = asked == (USER_WHOLE, USER_FOLDERS)
     bad += not ok
     print(f"self-test: {'ok  ' if ok else 'FAIL'} the patch asks about the same folders: {asked}", file=sys.stderr)
+    with open(CEILING_PATCH) as f:
+        run = run_in_patch(f.read())
+    ok = run == (RUN_NAMES, NEVER_DIRS)
+    bad += not ok
+    print(f"self-test: {'ok  ' if ok else 'FAIL'} the patch has the same short list of xdg-run: {run}", file=sys.stderr)
     kept = (RESERVED_HEADER + "\n# ours\n\ncom.rougeos\n").encode()
     for name, data, want in (
             ("the ids: ours", kept, 0), ("the ids: ours and another", kept + b"org.example.Kept\n", 0),
