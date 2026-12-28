@@ -63,15 +63,19 @@ arrive first. Agents get nothing by any of this (T747).
 **Our apps answer the desktop alone.** Every call on the menu object, its properties and introspection included, is
 refused unless the sender is the present owner of `com.canonical.AppMenu.Registrar`, which the app follows. Signals
 are **addressed to that owner**, never broadcast: a broadcast `ItemsPropertiesUpdated` carries titles to any
-listener. A sandboxed app cannot own that name.
+listener. A sandboxed app cannot own that name. A program outside a sandbox can, so the desktop takes it at the
+start of the session and allows no replacement.
 
-**What Flatpak's bus filter does** (read; OS to confirm):
+**What Flatpak's bus filter does** (OS, from the source we ship; the test on an image is T2367):
 
-- An app in a sandbox cannot see another connection's unique name, so it gets `AccessDenied`.
+- A sandboxed app's call to another connection is refused unless it has a permission for a name that connection
+  owns or has owned.
 - A talk permission for a name reaches the connection that owns it, and keeps reaching it. **Our menu connection owns
-  no name**, so a permission by app id does not reach it.
+  no name**, so a permission by app id does not reach it. It must never ask for one, even for a moment: the
+  filter remembers.
+- Any sandbox can send a signal, so the desktop takes menu signals only from the connection it expects.
 - It filters what an app sends, not what comes in. So the sender check is ours, not the filter's.
-- It does not apply to an app given the whole session bus. A product image refuses that (flatpak-ceiling.md).
+- It does not apply to an app given the whole session bus. Every image we ship refuses that, the test image included.
 
 **What it does not stop:** a program outside any sandbox can watch the bus, or hold the desktop's name when the
 desktop does not. Such a program is the person (D183), and only the system's own run (D413). A dev environment has
@@ -90,7 +94,8 @@ A window's address is a claim. `rouge-menus` shows a menu only if the bus name b
 1. Resolve the name to its unique name once, and use only that from then on.
 2. Ask the bus for that connection's process.
 3. **A sandboxed app:** the bus sees Flatpak's proxy, not the app. That process's `/.flatpak-info` must name the app id
-   and instance that the window's security context has (the way portals identify a caller).
+   and instance that the window's security context has (the way portals identify a caller). The instance is compared
+   too. If the file cannot be read, refused: that process is never then taken for a program outside a sandbox.
 4. **A program in no sandbox:** that process must be the one on the Wayland connection, and have no `.flatpak-info`.
 
 **When the check cannot be made or fails:** no menu. The bar shows the app's name, and one log line says which app and
@@ -179,5 +184,6 @@ one press runs one command, after the keyboard is back; a silent app delays noth
 2. **Question for the owner.** GTK apps speak another interface. Add a reader for it later, or leave them without
    menus? Proposed: later, under T2300.
 3. D151 names the proposed standard for our apps. This direction replaces that: the record and spec need the change.
-4. To be tried: Qt's and Electron's window link; the process check through Flatpak's proxy.
+4. To be tried: Qt's and Electron's window link; on an image (T2367), the filter, and the bus (`dbus-daemon`) giving
+   the peer's `ProcessFD`, so that a process number used again is never taken for the old one.
 5. An app must compute gray and ticked as of its own window while the launcher has the keyboard. To be checked.
