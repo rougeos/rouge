@@ -10,6 +10,8 @@
 #                           OnFailure=); no user's name begins with "-"
 #   rouge-screen --waiting  status 0 while this start still owes a screen:
 #                           not good yet (rouge-update boot check)
+#   rouge-screen --word     25 s after the start (rouge-screen-word.timer): a
+#                           start that still owes a screen says so (T2452)
 # The greeter comes forward, or on a new computer the first start's setup
 # (task T1757); where none is wanted, or it does not come, the text login of
 # terminal 1. Or, where the text login is not kept (the one switch,
@@ -40,7 +42,39 @@ of_name() { case " $name " in *" $1 "*) ;; *) return 1 ;; esac; }
 
 # A screen, or a person, has been seen in this start: nothing later makes it a
 # failed one. A repair of a folder at sign-in, however long, comes after this.
-shown() { : >/run/rouge-screen.shown; }
+# The word of a slow start goes with it, so that terminal 1 holds nothing.
+shown() {
+  : >/run/rouge-screen.shown
+  [ ! -e /run/rouge-screen.word ] || to_tty1 '\033[2J\033[H'
+}
+
+# Through a program of its own: a redirection here could make terminal 1 this
+# script's controlling terminal, which its end would then hang up.
+to_tty1() { printf '%b' "$1" | tee /dev/tty1 >/dev/null; }
+
+# The word of a slow start, in the middle of terminal 1, by the kernel's own
+# console: writing it ends the start-up picture. While a compositor holds the
+# terminal it waits unseen. The kernel's letters are 8 by 16 dots on any screen,
+# so the image's large ones are loaded, which it takes only once the console has
+# the screen and nobody holds the terminal.
+word="This computer is still starting. It can take a few minutes."
+say_starting() {
+  put_word
+  for _ in 1 2 3 4 5; do
+    ! setfont -C /dev/tty1 latarcyrheb-sun32 2>/dev/null || break
+    sleep 0.2
+  done
+  # Again: other letters, other rows and columns.
+  put_word
+  # A screen that came meanwhile.
+  [ ! -e /run/rouge-screen.shown ] || to_tty1 '\033[2J\033[H'
+}
+put_word() {
+  size=$(stty -F /dev/tty1 size 2>/dev/null) || size='25 80'
+  column=$(((${size#* } - ${#word}) / 2 + 1))
+  [ "$column" -gt 0 ] || column=1
+  to_tty1 "\033[2J\033[$((${size% *} / 2));${column}H$word"
+}
 
 # The same where it is in front now: the -failed run has nothing left to do.
 in_sight() {
@@ -58,27 +92,6 @@ if [ "${1:-}" = --waiting ]; then
   waiting
   exit
 fi
-case "${1:-}" in --late) late=1 ;; --ended) ended=1 ;; *) name=${1:-} ;; esac
-# The marks are taken before anything is looked at: a session that ends from
-# now on leaves a new one, and the unit runs again. Those taken stay until a
-# run has ended well, so that a run again knows who left.
-if [ -n "$ended" ]; then
-  took=/run/rouge-screen.took
-  (umask 077; mkdir -p "$took")
-  for f in /run/rouge-screen.ended/*; do [ ! -e "$f" ] || mv -f "$f" "$took/"; done
-  for f in "$took"/*; do [ ! -e "$f" ] || name="${name:+$name }${f##*/}"; done
-  trap '[ $? != 0 ] || rm -f /run/rouge-screen.took/*' EXIT
-fi
-# One at a time: its three callers would otherwise act on what another is
-# changing. Given back when the script ends.
-# The lock is root's own to open: whoever can open a file can hold its lock.
-(umask 077; : >> /run/rouge-screen.lock)
-exec 9>/run/rouge-screen.lock || exit 1
-flock -w 60 9 || exit 1
-# A person's session has left: somebody was here.
-case "$name" in '' | -failed) ;; *) shown ;; esac
-[ "$(systemctl is-system-running 2>/dev/null)" != stopping ] || exit 0
-
 # Whether a screen may come to the front (task T1980). Sessions behind, each on
 # its own terminal, are no reason against it. It may, unless a person's session
 # holds the terminal in front (NAME's own counts too, unless the account service
@@ -131,6 +144,37 @@ END
     *) return 1 ;;
   esac
 }
+
+# Without the lock, which a run that waits for a screen holds; nothing is
+# started, switched or counted. Not where somebody is there.
+if [ "${1:-}" = --word ]; then
+  waiting || exit 0
+  may_come_forward
+  [ $? != 1 ] || exit 0
+  : >/run/rouge-screen.word
+  say_starting
+  exit 0
+fi
+case "${1:-}" in --late) late=1 ;; --ended) ended=1 ;; *) name=${1:-} ;; esac
+# The marks are taken before anything is looked at: a session that ends from
+# now on leaves a new one, and the unit runs again. Those taken stay until a
+# run has ended well, so that a run again knows who left.
+if [ -n "$ended" ]; then
+  took=/run/rouge-screen.took
+  (umask 077; mkdir -p "$took")
+  for f in /run/rouge-screen.ended/*; do [ ! -e "$f" ] || mv -f "$f" "$took/"; done
+  for f in "$took"/*; do [ ! -e "$f" ] || name="${name:+$name }${f##*/}"; done
+  trap '[ $? != 0 ] || rm -f /run/rouge-screen.took/*' EXIT
+fi
+# One at a time: its three callers would otherwise act on what another is
+# changing. Given back when the script ends.
+# The lock is root's own to open: whoever can open a file can hold its lock.
+(umask 077; : >> /run/rouge-screen.lock)
+exec 9>/run/rouge-screen.lock || exit 1
+flock -w 60 9 || exit 1
+# A person's session has left: somebody was here.
+case "$name" in '' | -failed) ;; *) shown ;; esac
+[ "$(systemctl is-system-running 2>/dev/null)" != stopping ] || exit 0
 
 # A sign-in screen left behind a person's session in front is stopped; not
 # while a sign-in is under way, which has it behind for a moment.
@@ -297,6 +341,9 @@ bring() {
     # Also without a display: this start's question is answered, and one that
     # is plugged in later does not make it a failed one.
     waiting || { shown; return 0; }
+    # The attempt's compositor has left the terminal: the word, if it is due, is
+    # on the screen now, and gets its large letters.
+    [ ! -e /run/rouge-screen.word ] || say_starting
     [ "$(cards)" != "$before" ] || attempts=$((attempts + 1))
     [ "$attempts" -lt 3 ] || [ "$(awake)" -lt 120 ] || cannot_start
   done

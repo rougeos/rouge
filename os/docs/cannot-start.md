@@ -69,6 +69,12 @@ The one switch is `keeps_text_login` in `rouge-screen`: the TEST image ships `ke
 
 The journal says when the first screen was in front: `rouge-screen: NAME is in front N s after the start`.
 
+## The word of a slow start
+
+25 s after the kernel's first line (`rouge-screen-word.timer`), a start that still owes a screen says "This computer is still starting. It can take a few minutes." (T2452; the words are in one line of `rouge-screen`). `rouge-screen --word` writes it on terminal 1 with the kernel's console, which ends the start-up picture, and loads the 16 by 32 letters that the image has. It takes no lock, switches no terminal and counts nothing. While a compositor holds the terminal the word waits unseen, and `rouge-screen` draws it again when an attempt has ended. Once a screen or a person has been seen it is cleared. A setup says it is ready before its first frame, so one that never drew counts as seen.
+
+So that no line of systemd's ends the picture or lands on the word, an image with a sign-in screen and no text login has `ShowStatus=no` (`60-rouge-no-status.conf`); the TEST image keeps its lines.
+
 ## After a failed start
 
 A later start that is good takes the counter off (the trial of [install.md](install.md)), and `rouge-boot-clear.service` notes the variables in the journal and removes them. A good computer's starts run none of this: the shells are started by failure only, and the clearing unit has a condition on the variables.

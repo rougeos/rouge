@@ -1,0 +1,11 @@
+# A person's session (task T2452): 25 s after the kernel's first line, a start
+# that still owes a screen says that it is still starting. Once a start.
+[Unit]
+Description=A word on the screen on a slow start
+
+[Timer]
+OnBootSec=25
+AccuracySec=1
+
+[Install]
+WantedBy=timers.target

@@ -1,0 +1,11 @@
+# A person's session (task T2452): no screen yet (rouge-screen-word.timer).
+[Unit]
+Description=Say on the screen that the start is taking long
+
+[Service]
+Type=oneshot
+ExecStart=/usr/libexec/rouge/session/rouge-screen --word
+TimeoutStartSec=60
+# As every rouge-* service of the system (os/docs/service.md, T1228).
+SystemCallFilter=~@aio
+SystemCallErrorNumber=EPERM

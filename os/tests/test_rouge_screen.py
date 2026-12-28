@@ -15,7 +15,7 @@ import tempfile
 import unittest
 
 SCRIPT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "files", "session", "rouge-screen")
-ROOTS = ("/run/", "/var/", "/usr/libexec/", "/proc/", "/sys/")
+ROOTS = ("/run/", "/var/", "/usr/libexec/", "/proc/", "/sys/", "/dev/tty1")
 TOOLS = {
     # What each unit is, from files; a unit that is started runs at once.
     "systemctl": """echo "systemctl $*" >>$T/asked
@@ -44,6 +44,7 @@ case "$1" in
 esac""",
     "chvt": "echo \"chvt $*\" >>$T/asked; [ -e $T/switch.fails ] || echo tty$1 >$T/sys/class/tty/tty0/active",
     "timeout": "shift 3; exec \"$@\"", "udevadm": "", "modprobe": "",
+    "stty": "echo 50 160", "setfont": "echo \"setfont $*\" >>$T/asked",
     # The lock is had six times a run: a script that waits and tries again for
     # ever ends there.
     "flock": "[ \"$1\" = -u ] || { echo x >>$T/locks; [ \"$(wc -l <$T/locks)\" -le 6 ]; }",
@@ -84,6 +85,7 @@ class Rules(unittest.TestCase):
         self.put("sys/class/drm/card0/present", "")
         self.put("sys/class/tty/tty0/active", "tty1\n")
         os.makedirs(os.path.join(self.t, "var/lib/rouge/area/services/rouge-setup"))
+        os.makedirs(os.path.join(self.t, "dev"))
 
     def put(self, path, text):
         path = os.path.join(self.t, path)
@@ -102,6 +104,70 @@ class Rules(unittest.TestCase):
             asked = f.read()
         started = re.findall(r"systemctl start (?:--no-block )?(\S+)", asked)
         return r.returncode, started, asked
+
+    WORD = "This computer is still starting."
+
+    def tty1(self):
+        try:
+            with open(os.path.join(self.t, "dev/tty1")) as f:
+                return f.read()
+        except FileNotFoundError:
+            return None
+
+    def word(self):
+        status, started, asked = self.run_rules("not-new", args=("--word",))
+        self.assertEqual((status, started), (0, []))
+        self.assertNotIn("chvt", asked)
+        self.assertNotIn("activate", asked)
+        self.assertNotIn("x", self.left_locks())
+        return asked
+
+    def left_locks(self):
+        with open(os.path.join(self.t, "locks")) as f:
+            return f.read()
+
+    def test_a_start_without_a_screen_says_so_once_it_is_asked(self):
+        self.without_the_text_login()
+        # The clock and /run are new after every restart, so each start says it.
+        asked = self.word()
+        self.assertIn(self.WORD, self.tty1())
+        self.assertIn("setfont -C ", asked)
+        # In the middle of 160 columns.
+        self.assertRegex(self.tty1(), r"\x1b\[25;\d\dH" + self.WORD)
+        self.assertFalse(os.path.exists(os.path.join(self.t, "run/rouge-screen.shown")))
+        # The screen that comes takes it away.
+        self.run_rules("not-new")
+        self.assertEqual(self.tty1(), "\x1b[2J\x1b[H")
+
+    def test_no_word_where_no_screen_is_owed_or_somebody_is_there(self):
+        # The TEST image as it is: the text login is kept.
+        self.word()
+        self.assertIsNone(self.tty1())
+        self.without_the_text_login()
+        # A screen or a person was seen: a usual start, or after a sleep.
+        self.put("run/rouge-screen.shown", "")
+        self.word()
+        os.unlink(os.path.join(self.t, "run/rouge-screen.shown"))
+        # A person's session in front.
+        self.sessions(9, ben=9)
+        self.word()
+        os.unlink(os.path.join(self.t, "units"))
+        self.put("sys/class/tty/tty0/active", "tty1\n")
+        # No display.
+        os.unlink(os.path.join(self.t, "sys/class/drm/card0-eDP-1/status"))
+        self.word()
+        self.assertIsNone(self.tty1())
+
+    def test_a_screen_that_comes_while_the_word_is_written_clears_it(self):
+        self.without_the_text_login()
+        self.put("bin/setfont", f"#!/bin/sh\n: >{self.t}/run/rouge-screen.shown\n")
+        self.word()
+        self.assertEqual(self.tty1(), "\x1b[2J\x1b[H")
+
+    def test_the_word_comes_once_a_start(self):
+        with open(os.path.join(os.path.dirname(SCRIPT), "rouge-screen-word.timer")) as f:
+            timer = [l for l in f.read().splitlines() if l.startswith("On")]
+        self.assertEqual(timer, ["OnBootSec=25"])
 
     def test_a_new_computer_gets_its_setup_and_another_the_sign_in_screen(self):
         self.assertEqual(self.run_rules("new")[1], ["rouge-setup-first.service"])
