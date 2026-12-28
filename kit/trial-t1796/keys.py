@@ -144,7 +144,8 @@ class Desk:
         p = Probe(self.probe_bin, self.env)
         p("toplevel 60 40 3355aa app=org.rouge.TrialProbe")
         end = time.time() + 5
-        while time.time() < end and not any(w["focused"] and w["app_id"] == "org.rouge.TrialProbe" for w in self.windows()):
+        while time.time() < end and not any(w["mapped"] and w["focused"] and w["app_id"] == "org.rouge.TrialProbe" for w in self.windows()):
+            p("mods")  # the probe reads its events in a command only
             time.sleep(0.05)
         p("clipboard")  # its data device: without one it is told of no copy
         w = next(w for w in self.windows() if w["app_id"] == "org.rouge.TrialProbe" and w["focused"])
