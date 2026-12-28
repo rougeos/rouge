@@ -9,8 +9,11 @@
 // name, once the command system publishes them, T094) and what the system menu holds.
 // The clock opens the Control Center (apps/shell-controls), where the compositor can make room. The
 // two rows are laid out to take them.
+//
+// With one of its menus open, Left and Right go along them, the clock's Control Center among them, and
+// round at the ends (T1790). What opens nothing is passed by.
 import { useContext, useEffect, useState, type FC, type ReactNode } from "react";
-import { Row } from "@rouge-kit/components";
+import { MenuRow, Row } from "@rouge-kit/components";
 import { t } from "@rouge-kit/intl";
 import { addKeyListener, SurfaceContext } from "@rouge-kit/react";
 import { useDesktopEdge } from "@rouge-kit/shell-controls/edge";
@@ -90,7 +93,7 @@ const End = tiwi(Row)`
 
 export const TopBar: FC<TopBarProps> = props => {
   const { shape, status, isSystemMenuOpen, systemMenuRequest } = props;
-  const { isAvailable, isWanted, toggle } = useDesktopEdge();
+  const { isAvailable, isWanted, toggle, openFrom, leave } = useDesktopEdge();
   const { isOn: isDoNotDisturb } = useDoNotDisturb();
   const hasNewNotices = useHasNewNotices();
   // The key into the bar, Control-Escape: the compositor gives the bar the keyboard and then the
@@ -105,23 +108,32 @@ export const TopBar: FC<TopBarProps> = props => {
 
   return (
     <Band role="group" aria-label={t`Menu bar`} testID="menu-bar" takesPointer style={{ h: shape.height }}>
-      <Start role="none">
-        <SystemMenu isInitiallyOpen={isSystemMenuOpen} openRequest={systemMenuRequest ?? keyRequest} />
-        <FocusedAppName />
-      </Start>
-      <Spacer role="none" />
-      <SessionWaitingItem />
-      <DesktopDots />
-      <End role="group" aria-label={t`Status`}>
-        {status}
-        <AppStatusItems />
-        <TypingStatus />
-        <BluetoothStatus />
-        <WifiStatus />
-        <SoundStatus />
-        <BatteryStatus />
-        <Clock isDoNotDisturb={isDoNotDisturb} hasNewNotices={hasNewNotices} isOpen={isWanted} onPress={isAvailable ? toggle : undefined} />
-      </End>
+      <MenuRow>
+        <Start role="none">
+          <SystemMenu isInitiallyOpen={isSystemMenuOpen} openRequest={systemMenuRequest ?? keyRequest} />
+          <FocusedAppName />
+        </Start>
+        <Spacer role="none" />
+        <SessionWaitingItem />
+        <DesktopDots />
+        <End role="group" aria-label={t`Status`}>
+          {status}
+          <AppStatusItems />
+          <TypingStatus />
+          <BluetoothStatus />
+          <WifiStatus />
+          <SoundStatus />
+          <BatteryStatus />
+          <Clock
+            isDoNotDisturb={isDoNotDisturb}
+            hasNewNotices={hasNewNotices}
+            isOpen={isWanted}
+            onPress={isAvailable ? toggle : undefined}
+            onArrive={openFrom}
+            onLeave={leave}
+          />
+        </End>
+      </MenuRow>
     </Band>
   );
 };

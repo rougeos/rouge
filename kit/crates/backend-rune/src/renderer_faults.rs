@@ -1,6 +1,6 @@
 //! Faults of the renderer that we carry a repair for (patches/rune/README.md).
 
-use rune::{App, AppSpec, Cx, El, Env, col, text};
+use rune::{App, AppSpec, Cx, El, Env, GesturePhase, WheelEvent, col, el, text};
 
 /// A covered window commits nothing: a face that arrives must not ask for a frame at every turn.
 #[test]
@@ -18,5 +18,32 @@ fn a_new_face_asks_for_a_frame_once() {
         // No commit follows, as with a covered window.
         rt.follow_font_families();
         assert!(!rt.follow_font_families(), "it asked again");
+    });
+}
+
+/// An app may scroll at once what fingers pan. They go on from there: their next movement does not
+/// take the view back to where they took it.
+#[test]
+fn fingers_go_on_from_where_an_app_scrolled() {
+    fn view(_: &(), _: &mut Cx<()>) -> El {
+        col().key("pan").size(100.0, 100.0).scroll_xy().free_pan(true).child(el().size(1000.0, 1000.0))
+    }
+    rune::credentials::scoped_headless(|| {
+        let spec = AppSpec::<()>::new("pan", (100.0, 100.0), || (), view);
+        let mut rt = App::new(spec).presence_opt_in(true).headless_runtime((100.0, 100.0), Env::new(false, 1.0));
+        rt.set_trackpad_momentum(true);
+        rt.frame(0.0);
+        rt.pointer_move(50.0, 50.0);
+        let fingers = |rt: &mut rune::Runtime<()>, dx: f32, dy: f32, phase: GesturePhase| {
+            rt.wheel_event(WheelEvent::new(dx, dy).at(50.0, 50.0).phase(phase).precise(true));
+            rt.frame(0.016);
+            rt.scroll_offset_f64("pan").unwrap()
+        };
+        fingers(&mut rt, -20.0, -30.0, GesturePhase::Began);
+        assert_eq!(fingers(&mut rt, -20.0, -30.0, GesturePhase::Moved), (40.0, 60.0));
+        rt.update(|_, tx| tx.scroll_to_instant("pan", 500.0, 400.0));
+        rt.frame(0.016);
+        assert_eq!(rt.scroll_offset_f64("pan"), Some((500.0, 400.0)));
+        assert_eq!(fingers(&mut rt, -10.0, 5.0, GesturePhase::Moved), (510.0, 395.0));
     });
 }

@@ -19,6 +19,8 @@
 //   comes, in order. A held level repeats (`"repeat":true`), from the compositor. Read here are
 //   Caps Lock, the volume's three keys and the four of the lights (T1262), and the three media keys
 //   (T555); the other keys change nothing until their levels come (kit/docs/proposals/bar-center-piece.md).
+//   While the screen is locked the state line says `"levels":true` too, and the program says what a key
+//   made of a level, `{"level":"volume","at":4375,"muted":false}`, for the locked screen's pill (T2219).
 // - For the piece that has the launcher (`launcherSurface`, `launcher = …`; T972), the state line
 //   also says `"launcher":"closed"` or `"opened"`, from the first on: the compositor keeps its panel
 //   off the screen until its key. `"launcherOpenings":3` beside it is how often it was on the screen:
@@ -107,6 +109,13 @@ import { log, shellFeed } from "@rouge-kit/react/platform";
 
 /** A system key the desktop acts on, by its name on the feed. */
 export type SystemKey = "volumeUp" | "volumeDown" | "mute" | "brightnessUp" | "brightnessDown" | "keyboardLightUp" | "keyboardLightDown" | "play" | "next" | "previous";
+
+/** How a level that a system key changes stands: 0 to 1. */
+export interface SystemLevel {
+  readonly kind: "volume" | "brightness" | "keyboard";
+  readonly level: number;
+  readonly isMuted: boolean;
+}
 
 /** What the compositor says of the system's question: whether one may be seen, the number of the one
  *  that is up, and whether the person's own press asked for it. */
@@ -290,6 +299,7 @@ const lockedListeners = new Set<(isLocked: boolean) => void>();
 let locked: boolean | undefined;
 const canLockListeners = new Set<(canLock: boolean) => void>();
 let canLock: boolean | undefined;
+let areLevelsWanted = false;
 const awakeListeners = new Set<(awake: Awake | undefined) => void>();
 let awake: Awake | undefined;
 const appsListeners = new Set<(told: ToldApps | undefined) => void>();
@@ -621,6 +631,7 @@ function openFeed(): void {
     if ("focus" in message) {
       publishLocked(message.locked === true);
       publishCanLock(message.canLock === true);
+      areLevelsWanted = message.levels === true;
       publishEnding(endingOf(message.canEnd, message.ending));
       publishFocus(focusOf(message.focus));
       publishAwake(awakeOf(message.awake, message.awakeUntil));
@@ -688,6 +699,7 @@ function openFeed(): void {
     publishAwake(undefined);
     publishAppsToStart([]);
     publishCanLock(false);
+    areLevelsWanted = false;
     publishEnding({ canEnd: false, left: undefined });
     publishSwitcher(undefined);
     publishApps(undefined, "");
@@ -720,6 +732,17 @@ export function watchSystemKeys(listener: (key: SystemKey, isRepeat: boolean) =>
   openFeed();
   keyListeners.add(listener);
   return () => keyListeners.delete(listener);
+}
+
+/** What a system key made of a level, for the locked screen, where the bar's pill is not seen: the
+ *  compositor passes it on just after such a key alone. Sent only while it asks for it, which is while
+ *  the screen is locked. */
+export function sayLevel({ kind, level, isMuted }: SystemLevel): void {
+  // (A line with no number in it ends what the compositor hears from this program.)
+  if (areLevelsWanted && Number.isFinite(level)) {
+    const at = Math.round(Math.min(1, Math.max(0, level)) * 10_000);
+    sayBack("a level could not be said", { level: kind, at, muted: isMuted });
+  }
 }
 
 /** How the launcher's panel stands (undefined: the compositor does not show one), and each thing that

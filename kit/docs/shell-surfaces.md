@@ -183,6 +183,16 @@ A `Menu`, a `MenuBar` or a `ContextMenu` in a `<ShellSurface>` is written as in 
   by Left and Right, as in a window. After Left or Right with the pointer off the bar, the pointer opens
   another title's menu only once something was pressed again: the compositor takes such a menu for what
   was chosen (T2389).
+- **Menus side by side are one row** inside a `MenuRow`, as the desktop's menu bar is (T1790). While one is
+  open, Left and Right close it and open the next as it is seen, round at the ends. Each `Menu` and
+  `MenuBar` inside takes its place by itself. What opens something else takes one with `useMenuRowStop`, as
+  the clock does for the Control Center.
+  - An arrow held down goes one step: the next menu is a surface of its own, which gets no repeats of a key
+    that was pressed before it came.
+  - A menu whose first row is a slider opens with no row chosen, and the arrows go on along the row. Down
+    chooses the slider, and then they move it.
+  - The Control Center has the focus on itself, and the arrows go on, until Down or Tab goes in to its
+    first tile. From then on they are its own. Escape closes it from anywhere in it.
 - **It goes with its surface**: when the surface is removed, made again or closed by the display
   server with a menu open, the menu closes first and the keyboard goes back to the window.
 - **A screen reader reads it** (T535): its items, the row the arrows are on, and it can press one. In the
@@ -291,6 +301,12 @@ A piece with several such surfaces names them in its declaration, `"reservingSur
 "dock"]`. The file then says `reserves = yes` without the flag, and `zones =` with their full names,
 and the session's start waits for the space of every one, not of the first (T780).
 
+**All of them belong in the program's first commit** (T2434). The thread that draws makes its device and
+draws the first frame before it takes the next commit: without a graphics processor that is 2 seconds
+and more, and the space would come when the windows are already placed. So a surface whose thickness
+the person sets reads it in its first render, as the dock does (`rowsAtStart` of `@rouge-kit/shell-db`),
+and what is in it may come later.
+
 `feed = yes` is written from the declaration, not from a flag: an app that declares
 `"readsShellFeed": true` (with `hasWindow` false) gets the compositor's feed to the shell's
 pieces, below. The background and the painter do not declare it, and so never have it.
@@ -327,7 +343,9 @@ on), and each system key is a line of its own, `{"key":"volumeUp","repeat":false
 `volumeUp`, `volumeDown`, `mute`, `micMute`, `brightnessUp`, `brightnessDown`,
 `keyboardLightUp`, `keyboardLightDown`, `play`, `next` and `previous`; a key line is an event,
 not a state, so every one comes, in order, and a held level repeats from the compositor
-(`"repeat":true`). While a piece takes them, no app gets those keys.
+(`"repeat":true`). While a piece takes them, no app gets those keys. While the screen is locked its state
+line has `"levels":true` too, and it says what a key made of a level,
+`{"level":"volume","at":4375,"muted":false}` (`sayLevel`; T2219): the locked screen shows it.
 
 The one piece that also declares `locksScreen` (the menu bar; `may_lock = yes` in its piece file,
 T1516) has `"canLock"` in its state line: `true` while a person's order to lock the screen is taken,
@@ -526,6 +544,10 @@ useEffect(() => {
 }, [state.number]);
 ```
 
+Between the states the line says how loud or how bright it is after a key for that (`watchLevel`; T2219). The
+pill for it is the menu bar's own, `OverlayPill` of `@rouge-kit/shell-menubar/overlayPill`. It is an event,
+which is not answered.
+
 `surfacesHanded()` answers when every surface of the program has given the display server the picture
 of all that was rendered before the call, seen or not. `presentedIn` waits for a picture to be on the
 screen, which one under the cover never is, so it would never answer here. `isHanded` is false when a
@@ -533,6 +555,27 @@ surface is closed or cannot be drawn: then say nothing.
 
 An error that nothing catches ends this piece's process, in a render too, where any other piece stays
 with nothing drawn. The cover is seen meanwhile, and the compositor starts the piece again.
+
+**The sign-in screen is the same piece** (T2398), and the only one that a sign-in screen's compositor
+starts. A state has four words more there: everybody with an account, who is chosen, the step of a
+sign-in and why the last one came to nothing (`signIn` in `lockLine.ts`). A press on a person's picture
+says `{"choose": …}`, and the compositor decides. It runs there as a user that is nobody's, so what it
+draws has to do without the session bus, the accounts' list of a person, and anything in a home folder:
+the people come from the compositor alone, and a person's color from their sign-in name. The accounts'
+list is not even asked for there. Two people whose names read the same have their sign-in names beside
+them. Of the display only the pictures of people hear the pointer, and the button for Return while it can
+be pressed.
+
+A state that is not whole (a word missing or unknown where only some are possible, somebody chosen who is
+not in the list, one sign-in name twice, a line without the people once there were some) is left out: it is
+not drawn and not answered, so the compositor shows its cover. Of several states that come together only
+the newest is read.
+
+**Another person can be asked for from one's own locked screen** (T2316; `between` in `lockLine.ts`),
+where the account service offers it: a button beside the bar says `{"choose": null}`. While the change
+runs there is no field, and nor is there on a screen that came to the front without being picked. That
+one says after a second how the field comes: not at once, as a screen that was picked has none either
+until its first picture is seen.
 
 The launcher closes this piece to the person's other programs before the app starts
 (`PR_SET_DUMPABLE`, the native `closeToOthers`), and does not start it where that fails.

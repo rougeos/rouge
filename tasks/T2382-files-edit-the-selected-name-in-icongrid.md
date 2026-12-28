@@ -5,8 +5,10 @@ status: in-progress
 owner: t2382-name-edit
 area: kit
 created: 2026-12-28
-updated: 2026-12-28T16:01Z
+updated: 2026-12-28T17:23Z
+waiting: the owner
 parent: T775
+preview: canvas kit/t2382-item-edit: Icon grid: a name being edited
 ---
 
 ## Goal
@@ -14,6 +16,13 @@ parent: T775
 Files can edit a selected name in Table today (T634). In Large Icons or a column, select Lake.jpg and press Return. The field should open on that name and let the person change it without leaving the view.
 
 IconGrid at d5282ec21 and the current List have no way to give a row or tile the editor that Table accepts. Keep extension handling, conflicts and writes with Files. Kit owns the field, selection, focus and scrolling.
+
+## Thread
+
+- 2026-12-28T16:03Z agent, iteration 1: Renaming a file in its place, in large icons and in a list: ready for you to look at, whenever you like
+  - in the preview, try the grid at the top: select an item and press Return. Below it: a name being edited, a refused name, a long name, and a list row
+  - the first opening may take a few minutes while it builds
+  - your turn: yes, or what to change. It ships in its present form meanwhile
 
 ## Done when
 
@@ -37,3 +46,14 @@ IconGrid at d5282ec21 and the current List have no way to give a row or tile the
 - 2026-12-28T14:45Z Wrote the behavior part item-edit (grid, list and a sidebar's list under our compositor) and its app; 51202ca40. First hosted run of it with the table's, lists', grid's and sidebar's parts: gh-52318414642.
 - 2026-12-28T15:34Z Found: a show of a row React draws did nothing (its slot is keyed by the element, not the record), so an edit of an item out of view opened no field, in the grid, the list and the table. Fixed in kit/crates/backend-rune (a07f9bdcc); checks added for it, for moving keys in the field, for the reason just out of view and a removal while away. Runs: gh-52327196319 (all parts, clippy) and gh-52327224469 (faults).
 - 2026-12-28T16:01Z The show repair brings the row into view; the field then had no focus (the table too): fixed by focusing once shown (d74596e8d), main's 63rd content merged (8f2aa4d65). Runs on this head: gh-52331923304 (all parts, clippy), gh-52331886274 (without the Rust repair), gh-52331950652 and gh-52331983447 (faults).
+- 2026-12-28T16:03Z preview: canvas kit/t2382-item-edit: Icon grid: a name being edited
+- 2026-12-28T16:35Z A press on a far row with a refused name left the field without the focus (grid, list, table): the row is now brought back first (1f9c61b76). Final runs: gh-52338225628 (all parts, clippy) and gh-52338309199 (faults).
+- 2026-12-28T17:02Z Final runs on 1f9c61b76 (base 8f2aa4d65), both with one red case: gh-52338225628 (new part 94/1, others 709/1, clippy clean) and gh-52338309199 (5 faults caught, 2 missed).
+  - Red: with the edited item scrolled far out of view, a press on another item is not heard by the field in the grid or the table (no commit); the list's passes. The field keeps its draft. The table's part was not run on main, only read: the path is the renderer's, which this branch does not change.
+  - Missed: the focus going back when the field goes (no check turns red without it), and focus-once-shown after a refusal in the list (the row is still built there).
+  - Not on the 64th unless the coordinator says so.
+- 2026-12-28T17:05Z For the 65th (coordinator): a press elsewhere now ends an edit whose field is not drawn, by the control's own focus, one rule in useEditedRow for grid, list and table (e45f72362). Trial run gh-52343542397: the new cases, the focus handed back removed, and the table with main's components.
+- 2026-12-28T17:23Z A name accepted or refused and then pressed away from, with the field out of view: the control's own focus now ends the edit, in grid, list and table. Head 40c0ef50c on main 642944739.
+  - Trial gh-52343542397: item-edit 150 pass, 0 fail; the same without our hand-back of focus also 150/0, so that code is removed (the core does it).
+  - Main's table had the far-press fault too, by a run: pressed another row, refusals 0, commits none.
+  - Final proof started on 40c0ef50c: gh-52346769309 (all parts), gh-52346796541 and gh-52346823126 (faults).

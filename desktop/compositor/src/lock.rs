@@ -914,6 +914,7 @@ impl Comp {
         // (The piece that draws the system's questions is told whether it may show one.)
         if matches!(event, Event::Away | Event::Front) {
             self.feed_area();
+            self.unseen_moved();
             self.typing_runs();
         }
         if was_shut != self.lock.is_shut() {
@@ -1195,6 +1196,7 @@ impl Comp {
     /// here gives it to nobody.
     fn take_from_all(&mut self, had: Option<WlSurface>) {
         let by = "the screen is locked";
+        self.app_menu_over(false);
         self.switcher_cancel();
         self.copy_late_ends();
         self.opening_ends();

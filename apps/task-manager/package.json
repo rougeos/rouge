@@ -4,15 +4,37 @@
   "version": "0.0.0",
   "type": "module",
   "license": "MIT",
+  "description": "Compare CPU and memory use by app",
+  "kit": {
+    "id": "com.rougeos.TaskManager",
+    "name": "Task Manager",
+    "summary": "Compare CPU and memory use by app",
+    "description": "Find your running apps, sort them by CPU or memory use and expand an app to see its individual launches.",
+    "icon": "icon.svg",
+    "hasWindow": true,
+    "size": [640, 460],
+    "titleBar": "hidden",
+    "minSize": [480, 280]
+  },
   "scripts": {
-    "test": "node --test test/*.test.mjs"
+    "dev": "kit-react dev",
+    "build": "kit-react build",
+    "test": "node --test test/*.test.mjs",
+    "start": "kit-react start --bundle dist/app.mjs"
   },
   "dependencies": {
+    "@rouge-kit/canvas": "*",
+    "@rouge-kit/commands": "*",
+    "@rouge-kit/components": "*",
     "@rouge-kit/icons": "*",
+    "@rouge-kit/intl": "*",
+    "@rouge-kit/live-query": "*",
     "@rouge-kit/react": "*",
+    "@rouge-kit/style": "*",
     "@rouge-kit/system": "*"
   },
   "devDependencies": {
+    "@rouge-kit/cli": "*",
     "react-test-renderer": "19.3.1"
   }
 }

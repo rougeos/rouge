@@ -57,6 +57,7 @@ hooks! {
     NoRoundProgram = "ROUGE_COMPOSITOR_TEST_NO_ROUND_PROGRAM",
     OpeningMs = "ROUGE_COMPOSITOR_TEST_OPENING_MS",
     PasteMs = "ROUGE_COMPOSITOR_TEST_PASTE_MS",
+    PictureHelper = "ROUGE_COMPOSITOR_TEST_PICTURE_HELPER",
     PingMs = "ROUGE_COMPOSITOR_TEST_PING_MS",
     PlacesMs = "ROUGE_COMPOSITOR_TEST_PLACES_MS",
     Pointer = "ROUGE_COMPOSITOR_TEST_POINTER",
@@ -79,6 +80,7 @@ hooks! {
     TakenMs = "ROUGE_COMPOSITOR_TEST_TAKEN_MS",
     ToolkitMs = "ROUGE_COMPOSITOR_TEST_TOOLKIT_MS",
     TypedMs = "ROUGE_COMPOSITOR_TEST_TYPED_MS",
+    WallpaperPartMs = "ROUGE_COMPOSITOR_TEST_WALLPAPER_PART_MS",
     // How long a second of unused.rs's times is.
     ScreenSecondMs = "ROUGE_COMPOSITOR_TEST_SCREEN_SECOND_MS",
     // scanout_check.rs says what each of these orders does.

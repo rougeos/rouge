@@ -1,11 +1,15 @@
 // The launcher's panel on the canvas (T972), over a fake of its apps: made-up names, with the stand-in
 // where an icon goes, as the canvas has no installed apps. Each is the panel as it ships: it can be
 // typed in, and closing it starts it afresh. The compositor's part, showing it at the key, is not
-// here.
+// here. The sums and conversions are also shown as they stand once typed (T143).
 import { useState, type FC } from "react";
 import { entry } from "@rouge-kit/canvas";
 import { fake, Fakes, type Fake } from "@rouge-kit/react";
+import { LauncherField } from "./launcherField.tsx";
 import { LauncherPanel } from "./launcherPanel.tsx";
+import { LauncherPlate } from "./launcherPlate.tsx";
+import { LauncherResults } from "./launcherResults.tsx";
+import { answerTo } from "./sums.ts";
 import { useIconsAhead } from "./useIconsAhead.ts";
 import { useLauncherApps, type LauncherApp } from "./useLauncherApps.ts";
 
@@ -41,6 +45,9 @@ const FEW_APPS = fakesOf(FEW);
 /** The first moment of a session. */
 const NOT_KNOWN = fakesOf(undefined);
 const ONE_FAILED = fakesOf(MANY, app("Remote Desktop Connection Manager"));
+const NONE: readonly LauncherApp[] = [];
+/** An app whose name is also a sum: it stays first. */
+const PERCENT = [app("100% Orange Juice")];
 
 //
 // Props.
@@ -48,6 +55,12 @@ const ONE_FAILED = fakesOf(MANY, app("Remote Desktop Connection Manager"));
 
 interface PanelProps {
   readonly fakes: readonly Fake[];
+}
+
+interface TypedProps {
+  readonly text: string;
+  readonly apps: readonly LauncherApp[];
+  readonly isCopied: boolean;
 }
 
 //
@@ -65,6 +78,32 @@ const Panel: FC<PanelProps> = props => {
   );
 };
 
+const Typed: FC<TypedProps> = props => {
+  const { text, apps, isCopied } = props;
+  const answer = answerTo(text, "en");
+
+  return (
+    <LauncherPlate
+      label="Launcher"
+      field={<LauncherField text={text} placeholder="Search" keys={[]} activeID={undefined} view="apps" testID="typed-field" onChangeText={() => {}} onKey={() => {}} onSwitch={undefined} />}
+      testID="typed"
+    >
+      <LauncherResults
+        apps={apps}
+        answer={answer}
+        isCopied={isCopied}
+        commandsApp={undefined}
+        commands={[]}
+        selected={0}
+        testID="typed"
+        onOpen={() => {}}
+        onRun={() => {}}
+        onCopy={() => {}}
+      />
+    </LauncherPlate>
+  );
+};
+
 //
 // Entries.
 //
@@ -73,3 +112,7 @@ export const ManyApps = entry("Launcher: many apps", () => <Panel fakes={MANY_AP
 export const FewApps = entry("Launcher: few apps", () => <Panel fakes={FEW_APPS} />, { group: GROUP, size: "content" });
 export const NotKnown = entry("Launcher: before the apps are known", () => <Panel fakes={NOT_KNOWN} />, { group: GROUP, size: "content" });
 export const OneFailed = entry("Launcher: an app that did not open", () => <Panel fakes={ONE_FAILED} />, { group: GROUP, size: "content" });
+export const Sum = entry("Launcher: a sum", () => <Typed text="(3+4)/2" apps={NONE} isCopied={false} />, { group: GROUP, size: "content" });
+export const SumBesideApp = entry("Launcher: a sum under an app", () => <Typed text="100%" apps={PERCENT} isCopied={false} />, { group: GROUP, size: "content" });
+export const Conversion = entry("Launcher: a conversion", () => <Typed text="5 km in miles" apps={NONE} isCopied={false} />, { group: GROUP, size: "content" });
+export const Copied = entry("Launcher: an answer copied", () => <Typed text="12*7" apps={NONE} isCopied />, { group: GROUP, size: "content" });
