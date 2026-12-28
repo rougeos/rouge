@@ -17,19 +17,22 @@
 //! - **There is a field** once somebody could sign in (`Greet::has_field`), and then
 //!   also while the service is gone, with its sign, as at any lock.
 //! - **A sign-in** has a connection of its own, made at Return: the service gives a
-//!   request 10 s, and answers one on each. It says the steps before its answer.
-//! - **One that is given up** (Escape, a sleep, the limit) ends its connection, and
-//!   the service takes back what it did. Another session in front is no reason, as
-//!   that is what a sign-in is for (lock.rs, `lock_on`).
+//!   request 10 s, and answers one on each. It says the steps before its answer,
+//!   each once and in their order, and each has its limit. So every try has an end.
+//! - **One that is given up** (Escape, a sleep, the limit) ends its connection. The
+//!   service takes back what it did, but not once it has begun to bring the session
+//!   to the front: then it goes on to its end. Another session in front is no reason
+//!   to give up, as that is what a sign-in is for (lock.rs, `lock_on`).
 //!
 //! The log has the steps and the answers, and nobody's name.
 
-use std::{fmt::Display, path::PathBuf};
+use std::{fmt::Display, path::PathBuf, time::Duration};
 
 use smithay::input::keyboard::{Keysym, ModifiersState, keysyms};
 
 use crate::{
-    accounts_line::{AccountsLine, Holder},
+    accounts_line::{AccountsLine, Holder, TURN},
+    check,
     lock::Sign,
     state::Comp,
 };
@@ -37,8 +40,11 @@ use crate::{
 /// Where the service listens. The folder is root's, so nobody else can answer
 /// there.
 pub const SOCKET: &str = "/run/rouge/greet";
-/// (A list of some hundred people, with their names.)
-const LIST: Holder = Holder { line: |state| &mut state.check.greet.list, longest: 64 * 1024, said: Comp::greet_listed, lost: Comp::greet_list_lost };
+/// The longest list there can be: the service has an ID for 1023 accounts (its
+/// subid.rs, SLOTS), and one is at most 1200 bytes here: 1024 of the full name (256
+/// characters, record.rs), 31 of the other, and the words around them.
+const LONGEST: usize = 1024 * 1200;
+const LIST: Holder = Holder { line: |state| &mut state.check.greet.list, longest: LONGEST, said: Comp::greet_listed, lost: Comp::greet_list_lost };
 const SIGN_IN: Holder = Holder { line: |state| &mut state.check.greet.sign_in, longest: 256, said: Comp::greet_said, lost: Comp::greet_lost };
 
 /// What the service says of a sign-in, one line each.
@@ -49,7 +55,7 @@ enum Said {
     Answer(Answer),
 }
 
-#[derive(Debug, PartialEq, serde::Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, PartialOrd, serde::Deserialize)]
 #[serde(rename_all = "lowercase")]
 enum Step {
     Checking,
@@ -57,6 +63,27 @@ enum Step {
     Starting,
     /// It is in front.
     Showing,
+}
+
+impl Step {
+    /// How long until the service says the next thing: its own limits on the longest
+    /// way there, one after the other, and 10 s for what has none. (os/accounts/src
+    /// has the names.) Only a service that stands still comes to the end of it.
+    fn limit(self) -> Duration {
+        // A session that did not come is taken back before that is said: this screen
+        // forward again (BACK), its stop, the account's lock (CHECK_WAIT), and the end
+        // of its programs (procs.rs).
+        const TAKES_BACK: u64 = 5 + 10 + 10 + 15;
+        Duration::from_secs(match self {
+            // A turn (LONGEST_WAIT), the longest check seen, the folder and then the
+            // disk's space (FOLDER_WAIT for each).
+            Step::Checking => 30 + 30 + 30 + 30 + 10,
+            // One that still ends (ENDING), the account's lock, the start (READY).
+            Step::Starting => 20 + 10 + 20 + TAKES_BACK + 10,
+            // A frame (FRAME), the account's lock.
+            Step::Showing => 3 + 10 + TAKES_BACK + 10,
+        })
+    }
 }
 
 #[derive(Debug, PartialEq, serde::Deserialize)]
@@ -99,6 +126,10 @@ pub struct Greet {
     chosen: Option<String>,
     /// The chosen person has left the list, and nobody has been chosen since.
     is_left: bool,
+    /// What the service said last of the sign-in that runs.
+    step: Option<Step>,
+    /// The last answer was that the chosen person is just being signed out.
+    waits_for_closing: bool,
 }
 
 impl Greet {
@@ -107,6 +138,11 @@ impl Greet {
     /// service may close what the one before it had opened.)
     pub fn has_field(&self) -> bool {
         self.sign_in.runs() || self.chosen.is_some() && self.people.iter().any(|p| p.state != "closing")
+    }
+
+    /// Whether the chosen person is just being signed out.
+    fn is_closing(&self) -> bool {
+        self.people.iter().any(|p| Some(&p.user) == self.chosen.as_ref() && p.state == "closing")
     }
 
     /// Whether a sign-in runs.
@@ -200,6 +236,11 @@ impl Comp {
             self.greet_other();
         } else if !greet.has_field() {
             self.password.wipe();
+            self.lock.said = None;
+        } else if greet.waits_for_closing && !greet.is_closing() {
+            // The sign to wait was for that.
+            greet.waits_for_closing = false;
+            self.lock.said = self.lock.said.filter(|s| *s != Sign::Wait);
         }
         self.lock_field();
         Ok(())
@@ -248,7 +289,8 @@ impl Comp {
             return false;
         };
         let asks = format!("{{\"op\":\"signin\",\"user\":\"{user}\"");
-        self.accounts_ask(SIGN_IN, asks, self.check.limit, |state| {
+        (self.check.greet.step, self.check.greet.waits_for_closing) = (None, false);
+        self.accounts_ask(SIGN_IN, asks, self.check.limit(check::LIMIT), |state| {
             state.greet_ends("there was no answer in time");
             state.lock_says(Sign::Cannot);
         })
@@ -260,17 +302,18 @@ impl Comp {
         let said: Said = serde_json::from_slice(line).map_err(|_| "the service said something else")?;
         let answer = match said {
             Said::Step { step } => {
-                self.accounts_go_on(SIGN_IN)?;
-                tracing::info!("the sign-in: {step:?}");
+                if self.check.greet.step >= Some(step) {
+                    return Err(TURN);
+                }
+                if self.accounts_go_on(SIGN_IN, self.check.limit(step.limit()))? {
+                    tracing::info!("the sign-in: {step:?}");
+                    self.check.greet.step = Some(step);
+                }
                 return Ok(());
             }
             Said::Answer(Answer::Ready) => {
                 self.check.greet.sign_in.answers()?;
                 self.accounts_send(SIGN_IN);
-                // It was given up while the connection was made.
-                if !self.check.greet.runs() {
-                    self.check.greet.sign_in.close();
-                }
                 return Ok(());
             }
             Said::Answer(answer) => answer,
@@ -278,9 +321,10 @@ impl Comp {
         let (took, is_in_time) = self.accounts_answered(SIGN_IN)?;
         tracing::info!("the sign-in: {answer:?} after {:.1} s", took.as_secs_f64());
         // It answers one request on each.
-        self.check.greet.sign_in.close();
+        self.check.greet.sign_in.leave();
+        self.check.greet.waits_for_closing = matches!(&answer, Answer::Unavailable { reason } if reason == "closing");
         self.lock.until = match answer {
-            Answer::Wrong { seconds } | Answer::Early { seconds } => crate::check::until(seconds),
+            Answer::Wrong { seconds } | Answer::Early { seconds } => check::until(seconds),
             _ => None,
         };
         self.lock.said = match answer {
@@ -296,18 +340,19 @@ impl Comp {
         Ok(())
     }
 
-    /// The sign-in that runs is given up, if one does: its connection ends, and the
-    /// service takes back what it did. Nothing is left of the password, sent or not.
+    /// The sign-in that runs is given up, if one does: its connection ends, made or
+    /// not, and the service takes back what it did, if the session is not on its way to
+    /// the front yet. Nothing is left of the password, sent or not.
     pub fn greet_ends(&mut self, why: &str) {
         if self.accounts_over(SIGN_IN) {
             tracing::info!("the sign-in is given up: {why}");
-            self.check.greet.sign_in.close();
+            self.check.greet.sign_in.leave();
         }
     }
 
     /// There is no connection for it, or none any more. The next Return makes one.
     fn greet_lost(&mut self, why: &dyn Display) {
-        self.check.greet.sign_in.close();
+        self.check.greet.sign_in.leave();
         if self.accounts_over(SIGN_IN) {
             tracing::warn!("the sign-in has no answer: {why}");
             self.lock_says(Sign::Cannot);

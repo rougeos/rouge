@@ -612,8 +612,11 @@ shares no build with the renderer.
   - **There is a field** only where somebody can sign in: somebody is chosen, and at least one person is not just being
     signed out. Else the padlock stands alone and what is typed is not kept. A service that goes later leaves the
     field, with its sign.
-  - **A sign-in that is given up** (Escape, a sleep, 45 s with no word of the service) ends its connection, and the
-    service takes back what it did. Another session in front does not end it.
+  - **A sign-in that is given up** (Escape, a sleep, the limit) ends its connection, and the service takes back what it
+    did, if it has not begun to bring the session forward. Another session in front does not end it.
+  - **Its limits**: 45 s to the service's first step, then one for each step, which comes once: 130 s for the check and
+    the folder, 100 s for the desktop's start, 63 s for its first frame. They are a little over the service's own limits
+    together, so only a service that stands still comes to the end of one.
   - **Not built yet**: the name on this plain screen, what the lock's program is told of the people, and a start with
     no other program and no socket for one. Keys are the computer's own layout, for everyone.
   - **The check**: a connection to `/run/rouge/accounts-check`, opened at the start and kept

@@ -32,9 +32,9 @@ use crate::{
 pub const SOCKET: &str = "/run/rouge/accounts-check";
 /// How long an answer is waited for. The service cannot end a check that has
 /// begun, so this is the only limit: its 10 s for a turn, the longest check seen
-/// (30 s), and 5 s to spare. A sign-in's first step is no longer than that (5 s for
-/// the try before it, then the check), and its limit begins anew at each.
-const LIMIT: Duration = Duration::from_secs(45);
+/// (30 s), and 5 s to spare. A sign-in has it until its first step, which comes after
+/// 5 s for the try before it, and then a limit for each (greet.rs, `Step::limit`).
+pub const LIMIT: Duration = Duration::from_secs(45);
 const HOLDER: Holder = Holder { line: |state| &mut state.check.line, longest: 256, said: Comp::check_said, lost: Comp::check_lost };
 
 /// What the service says, one line each.
@@ -57,13 +57,13 @@ pub struct Checks {
     line: AccountsLine,
     /// The sign-in screen's.
     pub greet: Greet,
-    /// `LIMIT`, or the check's (main.rs).
-    pub limit: Duration,
+    /// For the check: in the place of every limit (main.rs).
+    pub test_limit: Option<Duration>,
 }
 
 impl Default for Checks {
     fn default() -> Self {
-        Checks { line: AccountsLine::default(), greet: Greet::default(), limit: LIMIT }
+        Checks { line: AccountsLine::default(), greet: Greet::default(), test_limit: None }
     }
 }
 
@@ -76,6 +76,10 @@ impl Checks {
     /// Whether a check runs, or a sign-in.
     pub fn runs(&self) -> bool {
         self.line.runs() || self.greet.runs()
+    }
+
+    pub fn limit(&self, of: Duration) -> Duration {
+        self.test_limit.unwrap_or(of)
     }
 
     /// Whether the last connection was lost, with no other yet.
@@ -137,7 +141,7 @@ impl Comp {
             state.check_ends("there was no answer in time");
             state.lock_says(Sign::Cannot);
         };
-        let is_asked = if self.lock.is_greeter { self.greet_ask() } else { self.accounts_ask(HOLDER, "{\"op\":\"check\"".into(), self.check.limit, late) };
+        let is_asked = if self.lock.is_greeter { self.greet_ask() } else { self.accounts_ask(HOLDER, "{\"op\":\"check\"".into(), self.check.limit(LIMIT), late) };
         if !is_asked {
             self.lock_says(Sign::Cannot);
         }

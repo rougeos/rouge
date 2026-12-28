@@ -541,9 +541,9 @@ fn run(args: Args, start: Instant, notify: Option<String>, credentials: Option<P
         if let Some(ms) = test_hooks::parsed(Hook::PressMs) {
             state.activation.life = std::time::Duration::from_millis(ms);
         }
-        // How long an answer of the password's check is waited for (check.rs, LIMIT), shorter for the check.
+        // How long an answer of the password's check is waited for (check.rs and greet.rs), shorter for the check.
         if let Some(ms) = test_hooks::parsed(Hook::CheckMs) {
-            state.check.limit = std::time::Duration::from_millis(ms);
+            state.check.test_limit = Some(std::time::Duration::from_millis(ms));
         }
         // How long after a press what is copied is given (pasted.rs, PASTE_LIFE), shorter for the check.
         if let Some(ms) = test_hooks::parsed(Hook::PasteMs) {

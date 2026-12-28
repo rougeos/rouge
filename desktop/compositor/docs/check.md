@@ -341,9 +341,10 @@ And the lock's password (T1516), in two steps, with a stand-in for the account s
 
 The sign-in screen has a step of its own, `greeter` (T2326; `test/steps/greeter.py`, whose head lists the faults that
 were seen), with the same stand-in as the service's other socket: the list and its changes, who is chosen, each end of
-a sign-in, one that is given up, and the limit that begins anew at each step.
+a sign-in, one that is given up, also while its connection is still being made, and the limit that begins anew at each
+step, but not once it is over, and at no step twice. The longest list that the service can say is heard.
 
-Not checked there: the 45 s themselves (the limit is 1.5 s), a sleep in the middle of a check (the limit counts it by
+Not checked there: the limits themselves (each is 1.5 s), a sleep in the middle of a check (the limit counts it by
 the clock that goes on), and what the image's own file rights add.
 
 And the lock (task T1360), in four steps, each started as on a screen, with a permission:
