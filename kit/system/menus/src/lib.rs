@@ -281,7 +281,8 @@ impl Desk {
 
     /// Who has a name on the bus now, by the connection's own name, which is never given again.
     async fn owner(&self, service: &str) -> Option<String> {
-        let ask = self.conn.call_method(Some(BUS), "/org/freedesktop/DBus", Some(BUS), "GetNameOwner", &(service,));
+        let body = (service,);
+        let ask = self.conn.call_method(Some(BUS), "/org/freedesktop/DBus", Some(BUS), "GetNameOwner", &body);
         let reply = timeout(ANSWER, ask).await.ok()?.ok()?;
         reply.body().deserialize::<String>().ok().filter(|name| name.starts_with(':'))
     }

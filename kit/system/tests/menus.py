@@ -340,6 +340,21 @@ try:
     told = desk.until(lambda l: "registered" in l and {e["name"] for e in l["registered"]} == {a.name, boxed.name})
     report(told is not None, "gone-with-its-app", told)
 
+    # At rest, with a window in front whose menu is known: no line, and no wakeup of any thread.
+    desk.rest(1.5)
+
+    def switches():
+        count = 0
+        for task in os.listdir(f"/proc/{desk.proc.pid}/task"):
+            with open(f"/proc/{desk.proc.pid}/task/{task}/status") as f:
+                count += sum(int(l.split()[1]) for l in f if "ctxt_switches" in l)
+        return count
+
+    before = switches()
+    line = desk.next(5)
+    woke = switches() - before
+    report(line is None and woke == 0, "at-rest", f"{woke} wakeups in 5 s, {line}")
+
     # The window goes, and the program with its input.
     desk.say({"front": None})
     a.calls()
