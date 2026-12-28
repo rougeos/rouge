@@ -73,8 +73,10 @@ fn looks(p: &Probe, v: usize, scale: f32, step: &str) {
     let want = pixels((SIZE.0 as f32, SIZE.1 as f32), scale);
     let got = size(p, v, Layer::Main, want);
     check(&format!("scales.{step}.the-picture-has-the-screens-pixels"), got == Some(want), (got, want));
-    // The page may hear of its scale a moment after the picture.
-    let says = format!("is:{scale}:{}x{}", SIZE.0, SIZE.1);
+    // The page may hear of its scale a moment after the picture. Its width and height are the picture's, which
+    // the engine rounds up to whole pixels: a point more than the view's, at some scales.
+    let side = |v: u32| (v as f32 / scale).round() as u32;
+    let says = format!("is:{scale}:{}x{}", side(want.0), side(want.1));
     let since = Instant::now();
     let end = since + LIMIT;
     let is_said = loop {
