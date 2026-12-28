@@ -24,7 +24,7 @@ disks (D189, task T214).
                                                the same for one image of a
                                                hardware variant, REF:TAG, only
                                                when it is this digest
-  os/tools/dev-publish verify REF INDEX [--roots FILE]
+  os/tools/dev-publish verify REF INDEX [--roots FILE] [--judge REF@DIGEST]
                                                read back what REF holds at INDEX,
                                                the index and each image (or the
                                                one image a digest is), with the
@@ -46,14 +46,18 @@ disks (D189, task T214).
                                                of them published in PUBLISHED (REF
                                                when not given), and none of what
                                                `latest` there lists was dropped
-  os/tools/dev-publish variant-steps REF NAME  before the tag NAME moves: every
-                                               version that no computer may skip
-                                               is published as REF:NAME-VERSION
+  os/tools/dev-publish variant-steps REF NAME  before `latest` moves in the
+                                               variant NAME's REF: every version
+                                               that no computer may skip is
+                                               published as REF:VERSION
+  os/tools/dev-publish public REF@DIGEST       fail unless it can be read with
+                                               no login, as a computer reads it
   os/tools/dev-publish check-size FILE         fail when FILE is too large for a Release
   os/tools/dev-publish self-test               the decisions, without a registry
 
 The signature (task T1546, spec 21 section 8). The image asks for one of what
-it pulls from ghcr.io/rougeos/rouge-dev (os/files/image-policy). base.yml signs
+it pulls from ghcr.io/rougeos/rouge-dev, and from each hardware variant's name
+(os/files/image-policy). base.yml signs
 on main (job dev-sign) after the index is written and before `latest` or the
 version tag moves; `verify` then asks of the registry what a computer will ask,
 with the policy and keys taken out of the images, and any failure stops the run.
@@ -76,9 +80,10 @@ files are replaced only after `latest` moved (base.yml's dev-tag job), so that
 what is downloaded is always an image every test of its run passed; its git
 tag is moved to the commit of the files, so that its source archive matches.
 
-A hardware variant's development image (task T1877) is one aarch64 image in
-the same package, under tags of its own: REF:SHA-apple, the moving tag
-REF:apple (os/tools/lab-tag --profile apple) and REF:apple-VERSION. It is
+A hardware variant's development image (task T1877) is one aarch64 image
+under a name of its own (D449), ghcr.io/rougeos/rouge-apple-dev, with the tags
+SHA, VERSION and `latest` (os/tools/lab-tag --profile apple): a signature covers
+the name and not the tag, so a computer refuses another kind's image. It is
 signed and read back as the index is, and pruned by the same rules.
 
 What is pruned. A version of the package is deleted only when every one of
@@ -121,21 +126,21 @@ VARIANT_LABEL = "org.opencontainers.image.variant"
 
 REPO = os.environ.get("GITHUB_REPOSITORY", "rougeos/rouge")
 RELEASE = "rouge-dev"
-# The name the image's policy asks a signature of.
+# The names the image's policy asks a signature of: the generic image's, and one
+# for each hardware variant whose development image is published (D449).
 PUBLISHED = "ghcr.io/rougeos/rouge-dev"
+VARIANTS = ("apple",)
+NAMES = (PUBLISHED, *(f"ghcr.io/rougeos/rouge-{v}-dev" for v in VARIANTS))
 MOVING = "latest"
-# The hardware variants whose development image is published beside the generic
-# one, each under tags of its own: SHA-NAME, NAME and NAME-VERSION.
-VARIANT_TAGS = ("apple",)
 KEEP_DAYS = 30
 PRUNE_MAX = 20
 ARCHES = {"x86_64": "amd64", "aarch64": "arm64"}
 OCI_INDEX = "application/vnd.oci.image.index.v1+json"
 OCI_MANIFEST = "application/vnd.oci.image.manifest.v1+json"
 DOCKER_MANIFEST = "application/vnd.docker.distribution.manifest.v2+json"
-COMMIT_TAG = re.compile(r"^([0-9a-f]{40})(?:-(x86_64|aarch64|%s))?$" % "|".join(VARIANT_TAGS))
+COMMIT_TAG = re.compile(r"^([0-9a-f]{40})(?:-(x86_64|aarch64))?$")
 # A version tag (D194, task T325; os/files/update/rouge_version.py).
-VERSION_TAG = re.compile(r"^(?:(?:%s)-)?1\.\d{8}\.[1-9]\d{0,9}$" % "|".join(VARIANT_TAGS))
+VERSION_TAG = re.compile(r"^1\.\d{8}\.[1-9]\d{0,9}$")
 # Each file of a Release must be under 2 GiB (GitHub's documentation); the
 # disk job fails above this, before it is anywhere near.
 RELEASE_FILE_MAX = int(1.9 * 2**30)
@@ -299,15 +304,24 @@ def turns_on(text, ref):
     return re.search(rf"^  {re.escape(ref)}:\n    use-sigstore-attachments: true$", text, re.M) is not None
 
 
+def published_name(ref):
+    """The name a computer knows REF's repository by: a rehearsal's registry
+    holds it under the same last part."""
+    name = "ghcr.io/rougeos/" + ref.rsplit("/", 1)[-1]
+    if name not in NAMES:
+        raise Fault(f"{ref} is no name an image of ours is published under")
+    return name
+
+
 def localized_policy(policy, ref):
-    """An image's policy made into that of a read-back: what it asks of
-    PUBLISHED, asked of REF (the same name on main), and nothing else
-    accepted. A Fault when it does not ask of PUBLISHED a certificate that the
-    image's roots issued."""
-    entries = ((policy.get("transports") or {}).get("docker") or {}).get(PUBLISHED) or []
+    """An image's policy made into that of a read-back: what it asks of REF's
+    published name, asked of REF, and nothing else accepted. A Fault when it
+    does not ask of that name a certificate that the image's roots issued."""
+    published = published_name(ref)
+    entries = ((policy.get("transports") or {}).get("docker") or {}).get(published) or []
     if len(entries) != 1 or entries[0].get("type") != "sigstoreSigned" or "pki" not in entries[0] \
             or set(entries[0]) - {"type", "pki", "signedIdentity"} or set(entries[0]["pki"]) != {"caRootsPath", "subjectEmail"}:
-        raise Fault(f"the image's policy does not ask a certificate of our roots for {PUBLISHED}")
+        raise Fault(f"the image's policy does not ask a certificate of our roots for {published}")
     return {"default": [{"type": "reject"}], "transports": {"docker": {ref: [entries[0]]}}}
 
 
@@ -441,8 +455,8 @@ def signed_for(payload, ref, digest):
     return said["image"]["docker-manifest-digest"] == digest and name == ref
 
 
-def index_signed(ref, digest, roots, email, folder):
-    """Raises unless the registry holds a signature of the index DIGEST by a
+def signed_in_registry(ref, digest, roots, email, folder, what="the index"):
+    """Raises unless the registry holds a signature of DIGEST (WHAT it is) by a
     key whose certificate ROOTS issued with EMAIL. skopeo cannot be asked: once
     the images are signed it takes a tag of the index for their signatures, and
     `copy --multi-arch index-only` asks the policy nothing."""
@@ -450,7 +464,7 @@ def index_signed(ref, digest, roots, email, folder):
     out = os.path.join(folder, "index-signature")
     done("skopeo", "--insecure-policy", "copy", "-q", "--retry-times", "3", *tls,
          f"docker://{ref}:{digest.replace(':', '-')}.sig", f"dir:{out}",
-         what=f"{ref}@{digest} (the index) has no signature")
+         what=f"{ref}@{digest} ({what}) has no signature")
     with open(os.path.join(out, "manifest.json")) as f:
         layers = json.load(f)["layers"]
     for layer in layers:
@@ -470,7 +484,7 @@ def index_signed(ref, digest, roots, email, folder):
                 and signs(public, base64.b64decode(notes.get(SIGNATURE, "")), payload, folder) \
                 and signed_for(payload, ref, digest):
             return
-    raise Fault(f"{ref}@{digest} (the index) has no signature by a key of our roots")
+    raise Fault(f"{ref}@{digest} ({what}) has no signature by a key of our roots")
 
 
 def native():
@@ -484,13 +498,37 @@ def judge_of(children, here):
     return next((digest for digest, arch in children if arch == here), None)
 
 
-def verify(ref, digest, stand_in=None):
+def repository_trust():
+    """(roots, e-mail) that the checkout's own image policy asks of
+    PUBLISHED."""
+    folder = os.path.join(os.path.dirname(os.path.realpath(__file__)), "..", "files", "image-policy")
+    with open(os.path.join(folder, "policy.json")) as f:
+        pki = json.load(f)["transports"]["docker"][PUBLISHED][0]["pki"]
+    return os.path.join(folder, os.path.basename(pki["caRootsPath"])), pki["subjectEmail"]
+
+
+def latest_judge(ref, stand_in, folder):
+    """The generic image that `latest` beside REF names now, of this machine's
+    architecture, by digest and only if its signature holds under the
+    checkout's policy: a program out of it judges."""
+    generic = f"{ref.rsplit('/', 1)[0]}/{PUBLISHED.rsplit('/', 1)[1]}"
+    top = Registry(generic).manifest(MOVING)[1]
+    digest = judge_of([(m["digest"], (m.get("platform") or {}).get("architecture")) for m in top.get("manifests", [])],
+                      native())
+    if not digest:
+        raise Fault(f"{generic}:{MOVING} has no image that can run here")
+    roots, email = repository_trust()
+    signed_in_registry(generic, digest, stand_in or roots, email, folder, f"the image `{MOVING}` names")
+    return f"{generic}@{digest}"
+
+
+def verify(ref, digest, stand_in=None, judged_by=None):
     """The index at DIGEST and each of its images (or the one image DIGEST is,
     a hardware variant's), taken only as a computer with that image would take
     them: by the policy and the roots inside the image, asked of the skopeo of
-    an image this machine can run (every architecture's is built from the same
-    elements; a runner cannot run another's). For an image alone of another
-    architecture, that is the generic image's `latest` beside REF. STAND_IN: a
+    an image this machine can run (a runner cannot run another
+    architecture's): JUDGED_BY (REF@DIGEST of this run's own), else the index's
+    own of this architecture, else the one latest_judge gives. STAND_IN: a
     roots.pem of a rehearsal's own, in place of the image's."""
     reg = Registry(ref)
     top = reg.manifest(digest)[1]
@@ -502,19 +540,19 @@ def verify(ref, digest, stand_in=None):
     if not one_image and len(children) != len(ARCHES):
         raise Fault(f"{ref}@{digest} is not an index of {len(ARCHES)} images")
     tls = ["--src-tls-verify=false"] if local(ref) else []
+    published = published_name(ref)
     read, judge = "localhost/dev-verify:read", "localhost/dev-verify:judge"
-    own = judge_of(children, native())
-    if own:
-        judged_by = f"{ref}@{own}"
-    else:
-        generic = f"{ref.rsplit('/', 1)[0]}/{PUBLISHED.rsplit('/', 1)[1]}"
-        top_of = Registry(generic).manifest(MOVING)[1]
-        other = judge_of([(m["digest"], (m.get("platform") or {}).get("architecture"))
-                          for m in top_of.get("manifests", [])], native())
-        if not other:
-            raise Fault(f"{generic}:{MOVING} has no image that can run here, to judge {ref}@{digest}")
-        judged_by = f"{generic}@{other}"
     with tempfile.TemporaryDirectory() as d:
+        own = judge_of(children, native())
+        if judged_by:
+            why = "this run's own"
+        elif own:
+            judged_by, why = f"{ref}@{own}", "of what is read"
+        else:
+            latest = os.path.join(d, "latest")
+            os.mkdir(latest)
+            judged_by, why = latest_judge(ref, stand_in, latest), f"`{MOVING}` names it, and its signature holds"
+        print(f"judged by the skopeo of {judged_by} ({why})")
         pull(judged_by, f"containers-storage:{judge}")
         try:
             for n, (child, _) in enumerate(children):
@@ -529,8 +567,8 @@ def verify(ref, digest, stand_in=None):
                 for name in os.listdir(os.path.join(out, "registries.d")):
                     with open(os.path.join(out, "registries.d", name)) as f:
                         texts.append(f.read())
-                if not any(turns_on(t, PUBLISHED) for t in texts):
-                    raise Fault(f"the image does not fetch signatures for {PUBLISHED}")
+                if not any(turns_on(t, published) for t in texts):
+                    raise Fault(f"the image does not fetch signatures for {published}")
                 with open(os.path.join(out, "policy.json")) as f:
                     made = localized_policy(json.load(f), ref)
                 pki = made["transports"]["docker"][ref][0]["pki"]
@@ -546,7 +584,7 @@ def verify(ref, digest, stand_in=None):
                      f"docker://{ref}@{child}", f"dir:{out}/taken", what=f"{ref}@{child} is refused")
                 print(f"{ref}@{child}: taken with the image's policy")
                 if not one_image:
-                    index_signed(ref, digest, roots, pki["subjectEmail"], out)
+                    signed_in_registry(ref, digest, roots, pki["subjectEmail"], out)
                     print(f"{ref}@{digest}: the index is signed with a key of the image's roots")
         finally:
             subprocess.run(["podman", "rmi", "-f", judge], capture_output=True)
@@ -686,18 +724,35 @@ def check_steps(ref, commit, published):
 
 
 def check_variant_steps(ref, name):
-    """Before the variant's tag NAME moves: its computers look for a version
-    they may not skip as REF:NAME-VERSION, and one that is not there stops
+    """Before `latest` moves in the variant NAME's REF: its computers look for a
+    version they may not skip as REF:VERSION, and one that is not there stops
     them for good."""
     reg = Registry(ref)
     for version in listed_here():
-        there = image_at(reg, f"{name}-{version}")
+        there = image_at(reg, version)
         labels = (there[1] if there else {}).get(ARCHES["aarch64"]) or {}
         if (labels.get(VERSION_LABEL), labels.get(VARIANT_LABEL)) != (version, f"test-{name}"):
-            raise Fault(f"{version} is listed as not to be skipped and {ref}:{name}-{version} is not that version of "
-                        "the variant")
-        print(f"{ref}:{name}-{version} is published")
+            raise Fault(f"{version} is listed as not to be skipped and {ref}:{version} is not that version of the variant")
+        print(f"{ref}:{version} is published")
     print(f"variant-steps: {name} has every listed version")
+
+
+def public(ref):
+    """REF@DIGEST can be read with no login, as a computer reads it. A name that
+    is new on GHCR starts private, and only its owner can change that."""
+    name, digest = ref.split("@", 1)
+    token = os.environ.pop("GH_TOKEN", None)
+    try:
+        after_write(lambda: Registry(name).manifest(digest))
+    except (Fault, urllib.error.URLError) as e:
+        package = name.rsplit("/", 1)[1]
+        raise Fault(f"{name} cannot be read without signing in ({str(e)[:200]}). A new name on GHCR starts as private: "
+                    f"its owner makes it public (the organization's Packages, {package}, Package settings, Change "
+                    "visibility, Public), then the failed job is run again. No tag was moved.")
+    finally:
+        if token is not None:
+            os.environ["GH_TOKEN"] = token
+    print(f"{ref}: read without signing in")
 
 
 def kept_for_ever(reg, steps, latest):
@@ -712,9 +767,6 @@ def kept_for_ever(reg, steps, latest):
         if there is None:
             raise Fault(f"{v} is listed as not to be skipped and has no version tag: nothing is pruned")
         out |= there[0]
-        for name in VARIANT_TAGS:
-            there = image_at(reg, f"{name}-{v}")
-            out |= there[0] if there else set()
     return out
 
 
@@ -971,10 +1023,6 @@ def prune_plan(versions, latest, latest_children, commit_time, now, days=KEEP_DA
         if MOVING in tags or v["name"] == latest or v["name"] in latest_children:
             keep.append((v, f"held by {MOVING}"))
             continue
-        held = [t for t in VARIANT_TAGS if t in tags]
-        if held:
-            keep.append((v, f"held by {held[0]}"))
-            continue
         if v["name"] in steps:
             keep.append((v, "a version no computer may skip"))
             continue
@@ -1137,6 +1185,18 @@ def self_test():
           made["transports"]["docker"]["localhost:5000/rouge-dev"], asked["transports"]["docker"][PUBLISHED])
     check("the image's registries.d fetches signatures for the published name", turns_on(conf, PUBLISHED), True)
     check("but not for another", turns_on(conf, "ghcr.io/rougeos/rouge-lab"), False)
+    # A computer asks each name for its own signature (D449).
+    for name in NAMES:
+        short = name.rsplit("/", 1)[1]
+        made_here = localized_policy(asked, f"localhost:5000/{short}")
+        check(f"the image's policy and registries.d have {short}",
+              (turns_on(conf, name), list(made_here["transports"]["docker"])),
+              (True, [f"localhost:5000/{short}"]))
+    try:
+        published_name("localhost:5000/rouge-lab")
+        check("a name nothing of ours is published under", "taken", "refused")
+    except Fault:
+        check("a name nothing of ours is published under", "refused", "refused")
 
     def faults(policy):
         try:
@@ -1242,16 +1302,16 @@ def self_test():
     why = {v["id"]: r for v, r in keep}
     check("prune: a version tag alone keeps it", "no commit tag" in why.get(12, ""), True)
     check("prune: a young commit's index with its version tag is kept", "younger" in why.get(13, ""), True)
-    # A hardware variant's tags (T1877).
-    mt = [{"id": 21, "name": D(21), "tags": [f"{A}-apple", "apple-1.20261101.2000"]},
-          {"id": 22, "name": D(22), "tags": [f"{A}-apple", "apple"]},
-          {"id": 23, "name": D(23), "tags": [f"{B}-apple", "apple-1.20261219.2500"]},
-          {"id": 24, "name": D(24), "tags": ["apple-1.20261101.2001"]},
-          {"id": 25, "name": D(25), "tags": [f"{A}-other"]}]
-    delete, keep = prune_plan(mt, None, set(), ct, now)
-    check("prune: only a variant's old image that no moving tag holds is deleted",
+    # A hardware variant's package (T1877, D449): the same tags as the generic
+    # one's, under its own name.
+    mt = [{"id": 21, "name": D(21), "tags": [A, "1.20261101.2000"]},
+          {"id": 22, "name": D(22), "tags": [A, MOVING]},
+          {"id": 23, "name": D(23), "tags": [B, "1.20261219.2500"]},
+          {"id": 24, "name": D(24), "tags": ["1.20261101.2001"]},
+          {"id": 25, "name": D(25), "tags": [f"{A}-apple"]}]
+    delete, keep = prune_plan(mt, D(22), set(), ct, now)
+    check("prune: in a variant's package only the old image `latest` does not hold is deleted",
           sorted(v["id"] for v, _ in delete), [21])
-    check("prune: what `apple` holds is said", dict((v["id"], r) for v, r in keep).get(22), "held by apple")
     one = {"config": {}, "layers": []}
 
     def signs_one(got, doc, digest):
@@ -1390,12 +1450,13 @@ def main():
             index(a[1], a[2])
         elif len(a) in (6, 7) and a[0] == "sign":
             sign(a[1], a[2], a[3], a[4], a[5:])
+        elif len(a) == 2 and a[0] == "public":
+            public(a[1])
         elif len(a) == 3 and a[0] == "variant-steps":
             check_variant_steps(a[1], a[2])
-        elif len(a) == 3 and a[0] == "verify":
-            verify(a[1], a[2])
-        elif len(a) == 5 and a[0] == "verify" and a[3] == "--roots":
-            verify(a[1], a[2], os.path.abspath(a[4]))
+        elif len(a) in (3, 5, 7) and a[0] == "verify" and set(a[3::2]) <= {"--roots", "--judge"}:
+            given = dict(zip(a[3::2], a[4::2]))
+            verify(a[1], a[2], os.path.abspath(given["--roots"]) if "--roots" in given else None, given.get("--judge"))
         elif len(a) == 5 and a[0] == "release":
             release(a[1], a[2], a[3], a[4], apply)
         elif len(a) == 2 and a[0] == "prune":

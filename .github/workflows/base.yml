@@ -69,7 +69,7 @@ on:
         options: [none, pages16k, apple]
         default: none
       variant-publish:
-        description: 'With variant apple: publish its development image as ghcr.io/rougeos/rouge-dev:apple (task T1877); off main, a rehearsal'
+        description: 'With variant apple: publish its development image as ghcr.io/rougeos/rouge-apple-dev (task T1877); off main, a rehearsal'
         type: boolean
         default: false
       variant-only:
@@ -2411,31 +2411,153 @@ jobs:
           echo "index=$(tail -1 index.txt | sed 's/.* @ \([^ ]*\) .*/\1/')" >> "$GITHUB_OUTPUT"
         fi
         if [ -n "$VARIANT_DIGEST" ]; then
-          os/tools/dev-publish sign ghcr.io/rougeos/rouge-dev "$SHA-$VARIANT" "$d/key" "$cert" "$VARIANT_DIGEST"
+          os/tools/dev-publish sign "ghcr.io/rougeos/rouge-$VARIANT-dev" "$SHA" "$d/key" "$cert" "$VARIANT_DIGEST"
         fi
     - name: Delete the private key
       if: always()
       run: |
         rm -rf "$RUNNER_TEMP/dev-sign"
         [ ! -e "$RUNNER_TEMP/dev-sign" ]
-    - name: Read it back with the policy inside each image
+  # The read-back, in a job of its own (T2294): it runs a program out of an
+  # image, so it has neither the signing key's environment nor a way to write.
+  # The tags wait for it. On a branch it is the rehearsal: the run's two images
+  # in a registry on this runner, keys made here by the owner's script, what
+  # must be refused, and then the same read-back step as main's.
+  dev-read-back:
+    name: dev read-back
+    needs: [dev-x86_64, dev-aarch64, variant-dev, dev-sign]
+    if: >-
+      always() && !cancelled()
+      && ((github.ref == 'refs/heads/main' && needs.dev-sign.result == 'success')
+          || (github.ref != 'refs/heads/main' && needs.dev-x86_64.result == 'success' && needs.dev-aarch64.result == 'success'))
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    permissions:
+      contents: read
+      actions: read
+      packages: read
+    env:
+      SHA: ${{ github.sha }}
+      PUBLISH: ${{ github.ref == 'refs/heads/main' }}
+      REGISTRY_IMAGE: docker.io/library/registry:2.8.3@sha256:a3d8aaa63ed8681a604f1dea0aa03f100d5895b6a58ace528858a7b332415373
+    steps:
+    - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+    - name: Prepare runner
+      run: |
+        CLEANUP=background MIN_FREE_GB=40 os/tools/ci-prepare
+        command -v skopeo >/dev/null || os/tools/ci-apt-install skopeo
+        mkdir -p out image
+    - name: What to read (main)
+      if: env.PUBLISH == 'true'
       env:
-        INDEX: ${{ steps.sign.outputs.index }}
+        INDEX: ${{ needs.dev-sign.outputs.index }}
+        X86_64: ${{ needs.dev-x86_64.outputs.digest }}
+        VARIANT: ${{ inputs.variant }}
+        VARIANT_DIGEST: ${{ needs.variant-dev.result == 'success' && needs.variant-dev.outputs.digest || '' }}
+      run: |
+        {
+          echo "REG=ghcr.io/rougeos"; echo "INDEX=$INDEX"; echo "ROOTS="
+          echo "VARIANT=$VARIANT"; echo "VARIANT_DIGEST=$VARIANT_DIGEST"
+          # This run's own image judges a variant's, where the run built one.
+          if [ -n "$INDEX" ]; then echo "JUDGE=ghcr.io/rougeos/rouge-dev@$X86_64"; else echo "JUDGE="; fi
+        } >> "$GITHUB_ENV"
+    - name: Fetch dev-rehearsal-image-x86_64 and -aarch64
+      if: env.PUBLISH != 'true'
+      env:
+        GH_TOKEN: ${{ github.token }}
+      run: for a in x86_64 aarch64; do os/tools/ci-get-artifact dev-rehearsal-image-$a image; done
+    - name: The images in the runner's registry (rehearsal)
+      if: env.PUBLISH != 'true'
       run: |
         set -o pipefail
-        if [ "$GENERIC" = true ]; then
-          sudo -E os/tools/dev-publish verify ghcr.io/rougeos/rouge-dev "$INDEX" | tee -a "$GITHUB_STEP_SUMMARY"
+        docker run -d --name registry -p 127.0.0.1:5000:5000 "$REGISTRY_IMAGE" > /dev/null
+        for i in $(seq 30); do curl -sf http://127.0.0.1:5000/v2/ > /dev/null && break; sleep 1; done
+        for a in x86_64 aarch64; do
+          os/tools/dev-publish push oci-archive:image/rouge-dev-$a.oci.tar localhost:5000/rouge-dev:$SHA-$a | tee -a out/push.txt
+        done
+        rm -rf image
+    - name: Keys made here, and what is refused (rehearsal)
+      if: env.PUBLISH != 'true'
+      run: |
+        set -o pipefail
+        r=localhost:5000
+        k="$RUNNER_TEMP/dev-sign"; other="$RUNNER_TEMP/dev-sign-other"
+        os/tools/dev-keys --rehearse "$k" > /dev/null
+        os/tools/dev-keys --rehearse "$other" > /dev/null
+        roots="$k/public/os/files/image-policy/TEST-dev-roots.pem"
+        os/tools/dev-publish index $r/rouge-dev $SHA | tee out/index.txt
+        index=$(tail -1 out/index.txt | sed 's/.* @ \([^ ]*\) .*/\1/')
+        digest() { sed -n "s/.*rouge-dev:$SHA-$1 @ //p" out/push.txt | tail -1; }
+        x86_64=$(digest x86_64); aarch64=$(digest aarch64)
+        # NAME KEYS: sign the index NAME:SHA and its images with KEYS' image key.
+        sign() {
+          os/tools/dev-publish sign "$1" "$SHA" "$2/github/dev-image-signing/DEV_SIGN_KEY" \
+            "$2/public/os/files/image-policy/TEST-dev-sign.crt" "$x86_64" "$aarch64"
+        }
+        # NAME WHY WHAT: what a computer of these images says to NAME's index.
+        refused() {
+          if sudo -E os/tools/dev-publish verify "$1" "$index" --roots "$roots" > out/refused.txt 2>&1; then
+            echo "$3 was taken"; cat out/refused.txt; exit 1
+          fi
+          grep -q "$2" out/refused.txt || { echo "$3: refused for another reason"; cat out/refused.txt; exit 1; }
+          { echo "refused: $3"; grep -m1 "$2" out/refused.txt | sed 's/.*Source image rejected: //'; } | tee -a out/sign.txt
+        }
+        refused $r/rouge-dev 'A signature was required' "the unsigned index"
+        sign $r/rouge-dev "$other" | tee -a out/sign.txt
+        refused $r/rouge-dev 'signed by unknown authority' "an index signed by a key that no root of the image's issued"
+        sign $r/rouge-dev "$k" | tee -a out/sign.txt
+        # A computer refuses the other kind's image (D449): signed by the same
+        # key under one name, asked for under the other. Both ways round, the
+        # signatures carried along.
+        mkdir -p "$k/attach"
+        printf 'docker:\n  localhost:5000:\n    use-sigstore-attachments: true\n' > "$k/attach/all.yaml"
+        tls="--src-tls-verify=false --dest-tls-verify=false"
+        carry() { skopeo --registries.d "$k/attach" copy -q --all --preserve-digests $tls "docker://$1" "docker://$2"; }
+        carry $r/rouge-dev:$SHA $r/cross/rouge-apple-dev:$SHA
+        refused $r/cross/rouge-apple-dev 'is not accepted' "an image signed for rouge-dev, asked for as rouge-apple-dev"
+        skopeo copy -q --all --preserve-digests $tls docker://$r/rouge-dev@$index docker://$r/other/rouge-apple-dev:$SHA
+        sign $r/other/rouge-apple-dev "$k" | tee -a out/sign.txt
+        carry $r/other/rouge-apple-dev:$SHA $r/other/rouge-dev:$SHA
+        refused $r/other/rouge-dev 'is not accepted' "an image signed for rouge-apple-dev, asked for as rouge-dev"
+        # What main's variant-only run reads: one arm64 image under the
+        # variant's name, judged by the image `latest` names.
+        carry $r/rouge-dev:$SHA $r/rouge-dev:latest
+        skopeo copy -q --preserve-digests $tls docker://$r/rouge-dev@$aarch64 docker://$r/rouge-apple-dev:$SHA
+        os/tools/dev-publish sign $r/rouge-apple-dev "$SHA" "$k/github/dev-image-signing/DEV_SIGN_KEY" \
+          "$k/public/os/files/image-policy/TEST-dev-sign.crt" "$aarch64" | tee -a out/sign.txt
+        rm -rf "$other" "$k"/github* "$k"/root-*
+        {
+          echo "REG=$r"; echo "INDEX=$index"; echo "ROOTS=$roots"
+          echo "VARIANT=apple"; echo "VARIANT_DIGEST=$aarch64"; echo "JUDGE="
+        } >> "$GITHUB_ENV"
+    - name: Read it back with the policy inside each image
+      env:
+        GH_TOKEN: ${{ github.token }}
+      run: |
+        set -o pipefail
+        given=()
+        [ -z "$ROOTS" ] || given+=(--roots "$ROOTS")
+        if [ -n "$INDEX" ]; then
+          sudo -E os/tools/dev-publish verify "$REG/rouge-dev" "$INDEX" "${given[@]}" | tee -a out/read.txt
         fi
         if [ -n "$VARIANT_DIGEST" ]; then
-          sudo -E os/tools/dev-publish verify ghcr.io/rougeos/rouge-dev "$VARIANT_DIGEST" | tee -a "$GITHUB_STEP_SUMMARY"
+          # A new name starts private; the judge reads with no login, as a
+          # computer does.
+          os/tools/dev-publish public "$REG/rouge-$VARIANT-dev@$VARIANT_DIGEST" | tee -a out/read.txt
+          [ -z "$JUDGE" ] || given+=(--judge "$JUDGE")
+          sudo -E os/tools/dev-publish verify "$REG/rouge-$VARIANT-dev" "$VARIANT_DIGEST" "${given[@]}" | tee -a out/read.txt
         fi
+    - name: One page
+      if: always()
+      run: |
+        { echo '### The read-back'; echo '```'; cat out/sign.txt out/read.txt 2>/dev/null; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
 
   dev-tag:
     name: dev tag
-    needs: [image-x86_64, image-products-x86_64, image-aarch64, lint-x86_64, lint-aarch64, integrity, integrity-product, updates, accounts, lab, dev-x86_64, dev-aarch64, dev-sign, plan]
+    needs: [image-x86_64, image-products-x86_64, image-aarch64, lint-x86_64, lint-aarch64, integrity, integrity-product, updates, accounts, lab, dev-x86_64, dev-aarch64, dev-sign, dev-read-back, plan]
     if: >-
       always() && !cancelled() && needs.dev-x86_64.result == 'success' && needs.dev-aarch64.result == 'success'
-      && (github.ref != 'refs/heads/main' || needs.dev-sign.result == 'success')
+      && (github.ref != 'refs/heads/main' || (needs.dev-sign.result == 'success' && needs.dev-read-back.result == 'success'))
     concurrency:
       group: rouge-dev-tag
       cancel-in-progress: false
@@ -2518,34 +2640,16 @@ jobs:
           [ "$got" = "$a" ]
         done
         { echo '### Index'; echo '```'; cat out/index.txt; echo '```'; } >> out/summary.md
-    # Task T1546, as main's job dev-sign does it, with keys made here by the
-    # owner's script (os/tools/dev-keys, T2294): refused before it is signed,
-    # refused with a signature by a key no root of these issued, taken after.
-    - name: Sign, read back and refuse (rehearsal)
+    # As the updater reads it, both architectures (task T2108). The signature
+    # is the job dev-read-back's.
+    - name: As the updater reads it (rehearsal)
       if: env.PUBLISH != 'true'
       run: |
         set -o pipefail
-        k="$RUNNER_TEMP/dev-sign"; other="$RUNNER_TEMP/dev-sign-other"
-        os/tools/dev-keys --rehearse "$k" > /dev/null
-        os/tools/dev-keys --rehearse "$other" > /dev/null
-        verify() { sudo -E os/tools/dev-publish verify localhost:5000/rouge-dev "$INDEX" --roots "$k/public/os/files/image-policy/TEST-dev-roots.pem"; }
-        sign() { os/tools/dev-publish sign localhost:5000/rouge-dev "$SHA" "$1/github/dev-image-signing/DEV_SIGN_KEY" \
-          "$1/public/os/files/image-policy/TEST-dev-sign.crt" "$(cat release/rouge-dev-x86_64.digest)" "$(cat release/rouge-dev-aarch64.digest)"; }
-        if verify > out/unsigned.txt 2>&1; then echo "an unsigned image was taken"; cat out/unsigned.txt; exit 1; fi
-        grep -q 'A signature was required' out/unsigned.txt || { cat out/unsigned.txt; exit 1; }
-        { echo "before signing, refused:"; grep 'A signature was required' out/unsigned.txt | head -1; } | tee out/sign.txt
-        sign "$other" | tee -a out/sign.txt
-        if verify > out/foreign.txt 2>&1; then echo "an image signed by a key no root issued was taken"; cat out/foreign.txt; exit 1; fi
-        grep -q 'signed by unknown authority' out/foreign.txt || { cat out/foreign.txt; exit 1; }
-        { echo "signed by a key no root issued, refused:"; grep 'signed by unknown authority' out/foreign.txt | head -1; } | tee -a out/sign.txt
-        sign "$k" | tee -a out/sign.txt
-        rm -rf "$other" "$k"/github* "$k"/root-*
-        verify | tee -a out/sign.txt
-        # And as the updater reads it, both architectures (task T2108).
         printf '[[registry]]\nlocation = "localhost:5000"\ninsecure = true\n' \
           | sudo tee /etc/containers/registries.conf.d/zz-rehearsal.conf > /dev/null
-        os/tools/update-look "localhost:5000/rouge-dev:$SHA" "$VERSION" | tee -a out/sign.txt
-        { echo '### The signature'; echo '```'; cat out/sign.txt; echo '```'; } >> out/summary.md
+        os/tools/update-look "localhost:5000/rouge-dev:$SHA" "$VERSION" | tee out/look.txt
+        { echo '### As the updater reads it'; echo '```'; cat out/look.txt; echo '```'; } >> out/summary.md
     # Task T1489: before `latest` moves. A list that names a version that is
     # not published, or drops one that `latest` has, stops the job here.
     - name: The versions no computer may skip
@@ -2613,14 +2717,16 @@ jobs:
       run: cat out/summary.md >> "$GITHUB_STEP_SUMMARY" 2>/dev/null || true
 
   # The variant's tags (task T1877), after its image is signed and read back:
-  # `apple-VERSION`, then `apple`, never backwards (os/tools/lab-tag), one run
-  # at a time. A branch's rehearsal does this in variant-dev.
+  # VERSION, then `latest`, of rouge-VARIANT-dev, never backwards
+  # (os/tools/lab-tag), one run at a time, after the read-back (which also asks
+  # that the name can be read with no login). A branch's rehearsal does this in variant-dev.
   variant-tag:
     name: variant tag
-    needs: [lint-sources, variant-aarch64, variant-dev, dev-sign, plan]
+    needs: [lint-sources, variant-aarch64, variant-dev, dev-sign, dev-read-back, plan]
     if: >-
       always() && !cancelled() && github.ref == 'refs/heads/main'
       && needs.variant-dev.result == 'success' && needs.dev-sign.result == 'success'
+      && needs.dev-read-back.result == 'success'
     concurrency:
       group: rouge-variant-tag
       cancel-in-progress: false
@@ -2643,8 +2749,10 @@ jobs:
         VERSION: ${{ needs.plan.outputs.version }}
       run: |
         set -o pipefail
-        os/tools/dev-publish variant-steps ghcr.io/rougeos/rouge-dev "$VARIANT"
+        ref="ghcr.io/rougeos/rouge-$VARIANT-dev"
+        os/tools/dev-publish variant-steps "$ref" "$VARIANT"
         os/tools/lab-tag --profile "$VARIANT" move "$GITHUB_SHA" "$DIGEST" "$VERSION" | tee -a "$GITHUB_STEP_SUMMARY"
+        os/tools/dev-publish prune "$ref" --apply
 
   accounts:
     needs: [image-x86_64, plan]

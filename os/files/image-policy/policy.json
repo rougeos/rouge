@@ -8,6 +8,13 @@
           "pki": {"caRootsPath": "/usr/lib/rouge/keys/TEST-dev-roots.pem", "subjectEmail": "gen-1@rouge-dev.invalid"},
           "signedIdentity": {"type": "matchRepository"}
         }
+      ],
+      "ghcr.io/rougeos/rouge-apple-dev": [
+        {
+          "type": "sigstoreSigned",
+          "pki": {"caRootsPath": "/usr/lib/rouge/keys/TEST-dev-roots.pem", "subjectEmail": "gen-1@rouge-dev.invalid"},
+          "signedIdentity": {"type": "matchRepository"}
+        }
       ]
     },
     "docker-daemon": {

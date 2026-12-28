@@ -557,7 +557,8 @@ cmd_rehearse() {
   # One raise, and more until the last image key is one the policy of this
   # checkout takes.
   local asked
-  asked=$(sed -n 's/.*"subjectEmail": "gen-\([0-9]*\)@.*/\1/p' "$(dirname "$0")/../files/image-policy/policy.json")
+  # Every name asks for the same one: the highest, if they ever differ.
+  asked=$(sed -n 's/.*"subjectEmail": "gen-\([0-9]*\)@.*/\1/p' "$(dirname "$0")/../files/image-policy/policy.json" | sort -n | tail -1)
   cmd_next "$d/root-2" "$d/public"
   while [ "$(cat "$d/public/${boot}/generation")" -lt "${asked:-1}" ]; do cmd_next "$d/root-2" "$d/public"; done
   # A signature by each generation's image key over one message, checked
