@@ -48,6 +48,9 @@ struct State {
     cursor: ks::Cursor,
     caret: Option<[f32; 4]>,
     size: Option<SurfaceSize>,
+    /// The last run of presses began with the one that brought the window forward, which the producer
+    /// never had: its counts are one less.
+    is_after_activation: bool,
     frames: u64,
     /// When each recent frame was presented to us, by frame id (for [`FrameStats`]).
     arrived: std::collections::VecDeque<(u64, std::time::Instant)>,
@@ -935,6 +938,16 @@ pub fn element(id: NodeId, node_key: &str, source: &str, [top, right, bottom, le
         }
         tx.live_only();
     });
+    // The press that brings a window forward does nothing in a surface (D213): the producer hears no press,
+    // drag or release of it. The renderer keeps a primary one from the drag below (`view.rs`), and still
+    // counts it as the first of its run.
+    let s9 = s.clone();
+    e = e.on_any_press(move |_h: &mut Host, _: rune::PointerButton, p: rune::PointerEvent, tx: &mut Tx| {
+        if is_to_front(tx) && (0.0..p.w).contains(&p.x) && (0.0..p.h).contains(&p.y) {
+            s9.state.lock().unwrap().is_after_activation = true;
+        }
+        tx.live_only();
+    });
     let s4 = s.clone();
     e = e.on_drag_any(move |d: &mut rune::Drag, tx: &mut Tx| {
         let button = match tx.button() {
@@ -944,10 +957,19 @@ pub fn element(id: NodeId, node_key: &str, source: &str, [top, right, bottom, le
         };
         let m = mods(tx.mods());
         let (x, y) = (d.x, d.y);
+        // A secondary one comes here, all of it marked.
+        if is_to_front(tx) {
+            return tx.live_only();
+        }
+        let clicks = {
+            let mut st = s4.state.lock().unwrap();
+            st.is_after_activation &= d.clicks > 1;
+            d.clicks.saturating_sub(u32::from(st.is_after_activation)).max(1)
+        };
         match d.phase {
-            rune::Phase::Down => s4.send(Input::Button { x, y, button, down: true, clicks: d.clicks.max(1), mods: m }),
+            rune::Phase::Down => s4.send(Input::Button { x, y, button, down: true, clicks, mods: m }),
             rune::Phase::Move => s4.send(Input::PointerMove { x, y, mods: m }),
-            rune::Phase::Up => s4.send(Input::Button { x, y, button, down: false, clicks: d.clicks.max(1), mods: m }),
+            rune::Phase::Up => s4.send(Input::Button { x, y, button, down: false, clicks, mods: m }),
         }
         tx.live_only();
     });
@@ -997,6 +1019,11 @@ pub fn element(id: NodeId, node_key: &str, source: &str, [top, right, bottom, le
         e = e.child(el().absolute(x - left, y - top).w(w).h(h).ime_cursor());
     }
     e
+}
+
+/// Whether this press is the one that brought its window forward. A shell surface has no window to bring.
+fn is_to_front(tx: &Tx) -> bool {
+    crate::signals::is_activating(tx) && !crate::shell::active()
 }
 
 /// A place moved into a surface of this size, by its nearest edge. It is at least a point wide.
