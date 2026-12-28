@@ -4,7 +4,7 @@ person's programs may ask of BlueZ on the system bus. Run as root:
 
     python3 -I bluetooth-sound-guest.py PART UID
 
-PART is endpoints, play, number, seen, allowed or refused. The last line
+PART is endpoints, play, look, number, seen, allowed or refused. The last line
 printed is the part's answer, as JSON."""
 import json
 import math
@@ -227,6 +227,21 @@ def seen():
     return {"asked": sorted(asked), "refused": refused}
 
 
+def look():
+    """Two more facts, yes or no, printed and not judged."""
+    repo = "/run/bt4/repo-dir"
+    run(["bash", "/run/bt4/flatpak-repo.sh", repo, "wayland"], timeout=600)
+    unit = ["systemd-run", "--user", "--wait", "--pipe", "--quiet", "--collect", "--"]
+    app = "com.rougeos.test.Sound"
+    run(unit + ["sh", "-c", f"flatpak remote-add --user --gpg-import={repo}/key.gpg rouge-test file://{repo}/repo && "
+                f"flatpak install --user -y --noninteractive rouge-test {app}"], timeout=600, person=True)
+    rc, said = run(unit + ["flatpak", "run", "--command=bash", app, "-c",
+                           "pactl list sinks; pactl list sources; pactl list cards"], timeout=90, person=True)
+    there = address(1)
+    return {"ran": rc == 0, "listed": "bluez_output." in said,
+            "look-a": there in said or there.replace(":", "_") in said, "look-b": "device-1" in said}
+
+
 NONE = "/com/rougeos/test/none"
 
 
@@ -314,5 +329,5 @@ def refused():
 
 if __name__ == "__main__":
     part = {"endpoints": endpoints, "play": play, "number": number, "seen": seen, "allowed": allowed,
-            "refused": refused}[sys.argv[1]]
+            "refused": refused, "look": look}[sys.argv[1]]
     print(json.dumps(part()))

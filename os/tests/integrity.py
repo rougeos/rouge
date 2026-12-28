@@ -1364,8 +1364,9 @@ def t_bluetooth_sound():
         results = {"endpoints": part("endpoints")}
         _, pair = v.run(BT_PAIR, timeout=180)
         ev.append(pair)
-        for name in ("play", "number", "seen", "allowed", "refused"):
-            results[name] = part(name, timeout=300)
+        push_file(v, os.path.join(os.path.dirname(os.path.abspath(__file__)), "flatpak-repo.sh"), "/run/bt4/flatpak-repo.sh")
+        for name in ("play", "look", "number", "seen", "allowed", "refused"):
+            results[name] = part(name, timeout=1300 if name == "look" else 300)
         v.poweroff()
     ev += [f"[{k}]\n{json.dumps(r, indent=1) if r else out}" for k, (r, out) in results.items()]
     endpoints, play, number, seen, allowed, refused = (results[k][0] for k in
