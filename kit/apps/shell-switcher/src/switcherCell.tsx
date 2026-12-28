@@ -56,7 +56,7 @@ const Name = tiwi.text`
   text-xs
   text-primary
   text-center
-  truncate
+  truncate-fade
 `;
 
 //
