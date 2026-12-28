@@ -125,7 +125,7 @@ impl Disk {
     }
 
     pub fn closing(&self, people: &People) -> Option<Closing> {
-        let under = self.under.as_ref().map(|u| Closing { eject: u.eject, asked_by: u.asked_by, written: u.written });
+        let under = self.under.as_ref().map(|u| Closing { eject: u.eject, asked_by: u.asked_by, written: u.written, step: None });
         under.or_else(|| self.leaving.as_ref().filter(|_| people.is_shutting_down).map(|(closing, _)| closing.clone()))
     }
 
@@ -514,7 +514,7 @@ impl<B: Base> Disks<B> {
         if !is_shutting_down || disk.open.is_empty() {
             disk.leaving = None;
         } else if disk.leaving.is_none() {
-            disk.leaving = Some((Closing { eject: next(), asked_by: AskedBy::Shutdown, written: 0 }, self.base.written(&disk.at)));
+            disk.leaving = Some((Closing { eject: next(), asked_by: AskedBy::Shutdown, written: 0, step: None }, self.base.written(&disk.at)));
         }
         disk.settle();
     }
@@ -579,7 +579,7 @@ impl<B: Base> Disks<B> {
             let now = disk.safety(people, records.get(disk.at.seq));
             if disk.taking_out.is_none_or(|said| said.now != now) {
                 *number += 1;
-                disk.taking_out = Some(TakingOut { now, since: *number });
+                disk.taking_out = Some(TakingOut { now, since: *number, why: None });
             }
         }
         for me in &people.signed_in {

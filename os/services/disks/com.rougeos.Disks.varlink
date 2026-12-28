@@ -124,7 +124,13 @@ type Disk (
 
 # since: new each time `now` changes, from the one count. So it goes up at every
 #   new use. What was said for an earlier number is over: show it no more.
-type TakingOut (now: Safety, since: int)
+# why: only with `not_safe`. Absent: not known. It can change without a new
+#   `since`.
+type TakingOut (now: Safety, since: int, why: ?Why)
+
+#   writing: something was written to the disk in the last two seconds.
+#   open: nothing was. That says nothing of the next moment.
+type Why (writing, open)
 
 #   safe: it can be taken out without an eject. Nothing on it is open, and
 #     everything is written. Before anything on it is opened, for anybody, the
@@ -168,7 +174,10 @@ type Volume (
   folder: ?string,
 
   # Only with `open` and `closing`. Absent: it can be written to.
-  read_only: ?ReadOnly
+  read_only: ?ReadOnly,
+
+  # Only with `open` and `closed`. Absent: it is not at rest, nor about to be.
+  rest: ?Rest
 )
 
 #   closed: it can be opened.
@@ -180,6 +189,33 @@ type Volume (
 #   not_readable: nothing on it that this computer can read.
 #   failed: it could not be opened. It can be tried again.
 type VolumeState (closed, opening, open, closing, encrypted, not_readable, failed)
+
+# A volume at rest: the service has closed it because nobody used it. It does so
+# only when each Open of the opening agreed to that (`rests`), and nothing has
+# moved on the disk for 5 seconds. It is no eject: the disk has no `closing`.
+#
+#   soon: only with `open`. It is about to be closed. A reader that only looks
+#     lets go of the folder now. After about a second, what still holds it has the
+#     rest given up. Nobody is asked or told about that.
+#   closed: only with `closed`. It was closed for that. Open it at its next use,
+#     without asking anybody. Whether the disk can be taken out, `taking_out`
+#     says, and nothing else.
+#     Only whoever had it open finds this in their file. It is gone when the
+#     volume is opened, when the disk is ejected, when they sign out and when the
+#     service starts again: it is `closed` like any other then.
+#
+# Given up: the field is gone, and the volume is `open` with the same `opening`
+# and `folder`. It was never away. Take the folder up again, without Open. While
+# the file says `soon`, the try has not ended. The next `soon` of an opening comes
+# 5 seconds after that at the earliest.
+#
+# Do not let go at `soon` of what a person works with: an open document, a copy, a
+# file that was handed to an app which still runs. An Open during `soon` is
+# answered as always: the opening that is there, or a new one if it was closed
+# already.
+#
+# Take a word that you do not know as if the field were not there.
+type Rest (soon, closed)
 
 #   switch: a switch on the card or the stick, or the disk as a whole.
 #   file_system: this kind can only be read, or only here.
@@ -197,8 +233,14 @@ type Closing (
   # Bytes written to the disk since it began, renewed about once a second. It
   # says that something moves. How much is left is not known. It can take
   # minutes: the disk must stay in.
-  written: int
+  written: int,
+  # Absent: not known.
+  step: ?Step
 )
+
+#   asking: something may still hold a volume. It has about a second to let go.
+#   writing: nothing holds one any more. What is left is being written out.
+type Step (asking, writing)
 
 #   person: Eject was called.
 #   sign_out: the person who had it open has signed out.
@@ -272,7 +314,11 @@ type Writing (no, yes, not_known)
 # It ends within 30 seconds; wait 40. When it has not ended by then, the end is
 # NotKnown, and an opening that has begun goes on: the file tells. One that still
 # waits for its turn then, or when its caller leaves, is not begun any more.
-method Open(volume: string) -> (opening: int, folder: string, read_only: ?ReadOnly)
+#
+# rests: true: the volume may be closed when nobody uses it, see Rest. Absent or
+#   false: it stays open until an eject, whatever another caller has said. An
+#   older service answers BadRequest to this field: call again without it.
+method Open(volume: string, rests: ?bool) -> (opening: int, folder: string, read_only: ?ReadOnly)
 
 # Closes every volume of a disk, writes out what is left and switches the disk
 # off if it can be. The reply comes when it can be taken out.

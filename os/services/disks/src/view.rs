@@ -112,6 +112,7 @@ impl File {
                 opening: open.map(|o| o.number),
                 folder: open.map(|o| o.folder.clone()),
                 read_only: open.and_then(|o| o.read_only(v)),
+                rest: None,
             }
         };
         let disks: Vec<messages::Disk> = shown

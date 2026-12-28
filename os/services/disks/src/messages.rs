@@ -68,6 +68,9 @@ words! {
     Ended { Done, Busy, Gone, Failed }
     Power { Off, On }
     Writing { No, Yes, NotKnown }
+    Rest { Soon, Closed }
+    Why { Writing, Open }
+    Step { Asking, Writing }
     /// Of a whole disk.
     Safety { Safe, NotSafe, NotKnown }
     /// Why a call was not accepted.
@@ -111,6 +114,8 @@ pub struct Disk {
 pub struct TakingOut {
     pub now: Safety,
     pub since: u64,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub why: Option<Why>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
@@ -130,6 +135,8 @@ pub struct Volume {
     pub folder: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub read_only: Option<ReadOnly>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub rest: Option<Rest>,
 }
 
 /// A volume as it was, of a disk that was ejected or has gone.
@@ -149,6 +156,8 @@ pub struct Closing {
     pub eject: u64,
     pub asked_by: AskedBy,
     pub written: u64,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub step: Option<Step>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
@@ -247,6 +256,7 @@ struct Call {
 struct Parameters {
     volume: Option<String>,
     attachment: Option<String>,
+    rests: Option<bool>,
 }
 
 /// Whether it can be a name of ours: what is not is never looked for.
@@ -261,8 +271,8 @@ pub fn parse(message: &[u8]) -> Result<Wish, Reply> {
     }
     let method = call.method.strip_prefix(INTERFACE).and_then(|m| m.strip_prefix('.'));
     let wish = match (method, call.parameters) {
-        (Some("Open"), Some(Parameters { volume: Some(volume), attachment: None })) if is_name(&volume) => Wish::Open { volume },
-        (Some("Eject"), Some(Parameters { attachment: Some(attachment), volume: None })) if is_name(&attachment) => Wish::Eject { attachment },
+        (Some("Open"), Some(Parameters { volume: Some(volume), attachment: None, rests: _ })) if is_name(&volume) => Wish::Open { volume },
+        (Some("Eject"), Some(Parameters { attachment: Some(attachment), volume: None, rests: None })) if is_name(&attachment) => Wish::Eject { attachment },
         _ => return Err(Reply::BadRequest),
     };
     Ok(wish)
@@ -289,6 +299,7 @@ mod tests {
         let mut take = |name: &str| left.remove(name).unwrap_or_else(|| panic!("no example {name}"));
 
         assert_eq!(parse(take("open")["request"].to_string().as_bytes()), Ok(Wish::Open { volume: "3f9a1c2b-41-p1".into() }));
+        assert_eq!(parse(take("open-rests")["request"].to_string().as_bytes()), Ok(Wish::Open { volume: "3f9a1c2b-41-p1".into() }));
         assert_eq!(parse(take("eject")["request"].to_string().as_bytes()), Ok(Wish::Eject { attachment: "3f9a1c2b-41".into() }));
 
         let folder = "/run/media/ann/3f9a1c2b-41-p1-417".to_owned();
