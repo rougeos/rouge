@@ -105,7 +105,8 @@ impl Hiding {
     /// `frame` apart.
     pub fn callbacks_apart(&self, surface: &WlSurface, frame: Duration) -> Duration {
         let settles = self.is_it(surface) && self.settles_until.is_some_and(|until| Instant::now() < until);
-        if settles { frame } else { FRAME_THROTTLE }
+        // (The question's is drawn before it is seen.)
+        if settles || self.resting.as_ref() == Some(surface) { frame } else { FRAME_THROTTLE }
     }
 
     /// How far below its place it is now, in points.

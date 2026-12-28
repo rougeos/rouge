@@ -87,20 +87,22 @@ def step(hc, renderer, target, work):
     folder, base = os.path.join(rt, "shell.d"), os.path.join(rt, "base")
     os.makedirs(folder, 0o700)
     probe = os.path.abspath(os.path.join(target, "examples", "probe-client"))
-    path = os.path.join(rt, "desk.sock")
-    listener = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
-    listener.bind(path)
-    listener.listen(4)
-    with open(os.path.join(folder, "desk.shell"), "w") as f:
-        f.write(f"command = {probe} --connect {path}\nfeed = yes\nawake = yes\nends = yes\nmemory = {QUESTION}\n")
+    listeners = {}
+    for name, has in (("bar", "awake = yes\nends = yes"), ("desk", f"memory = {QUESTION}")):
+        path = os.path.join(rt, name + ".sock")
+        listeners[name] = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+        listeners[name].bind(path)
+        listeners[name].listen(4)
+        with open(os.path.join(folder, name + ".shell"), "w") as f:
+            f.write(f"command = {probe} --connect {path}\nfeed = yes\n{has}\n")
     # The guard's folder is not there yet, nor its socket.
     open(os.path.join(rt, "org.example.C.desktop"), "w").close()
     comp, ctl, cenv, log = hc.start(renderer, target, rt, f"wayland-paused-{renderer}", {
         "ROUGE_COMPOSITOR_TEST_INPUT": "1", "ROUGE_COMPOSITOR_TEST_PING_MS": "400",
+        "ROUGE_COMPOSITOR_TEST_TAKEN_MS": "60000",  # (The pieces here read their lines when they are asked.)
         "ROUGE_COMPOSITOR_TEST_MEMORY": os.path.join(base, "memory")}, ("--shell-folders", folder))
     W, H = hc.SIZE
-    apps = {}
-    desk = None
+    apps, desk, bar = {}, None, None
 
     def ask(**req):
         return hc.told_to(ctl, req)
@@ -114,6 +116,7 @@ def step(hc, renderer, target, work):
             with open(self.path, "w") as said:
                 self.p = subprocess.Popen([probe], env=dict(cenv, WAYLAND_DEBUG="1"), stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=said, text=True, bufsize=1)
             self.frozen, self.from_ = False, 0
+            self("sync")  # (It is of the unit that is said as it connects.)
             apps[name] = self
 
         def stop(self):
@@ -149,8 +152,8 @@ def step(hc, renderer, target, work):
         return what()
 
     def told(key="memory"):
-        """That key of the piece's last state line."""
-        got = desk("feed")
+        """That key of its piece's last state line."""
+        got = (desk if key == "memory" else bar)("feed")
         states = [v for v in map(json.loads, json.loads(got)["lines"]) if "focus" in v] if got.startswith("{") else []
         return states[-1].get(key) if states else None
 
@@ -158,7 +161,7 @@ def step(hc, renderer, target, work):
         return sum(json.loads(line).get("memory") == "refused" for line in json.loads(desk("feed"))["lines"])
 
     def order(**said):
-        desk("feed-write " + (json.dumps(said) + "\n").encode().hex())
+        (desk if "memory" in said else bar)("feed-write " + (json.dumps(said) + "\n").encode().hex())
 
     def button(state, x, y):
         ask(cmd="test_button", x=x, y=y, state=state)
@@ -168,6 +171,8 @@ def step(hc, renderer, target, work):
         button("release", x, y)
 
     def pixel(x, y):
+        """Once nothing moves on the screen any more."""
+        hc.caught_up(ctl)
         return hc.pixel(hc.png_rgba(ask(cmd="picture")["png"])[2], x, y)
 
     def middle(name):
@@ -190,13 +195,16 @@ def step(hc, renderer, target, work):
             apps[name]("sync")
 
     try:
-        desk = hc.ShellProbe(listener)
-        desk("layer bar top 800 28 336699 anchor=tlr exclusive=28 keyboard=none")
+        desk, bar = hc.ShellProbe(listeners["desk"]), hc.ShellProbe(listeners["bar"])
+        bar("layer bar top 800 28 336699 anchor=tlr exclusive=28 keyboard=none")
         a, b = App("org.example.A"), App("org.example.B")
         for p, color, size in ((a, "cc2222", "300 200"), (b, "22aa44", "200 150")):
             p("clipboard")
             p(f"toplevel {size} {color} server app={p.name}")
         hc.wait_for(lambda: window(a.name) and window(b.name), 5)
+        # (Neither covers the other.)
+        w = window(b.name)
+        ask(cmd="test_drag", x=w["x"] + 100, y=w["y"] - 14, to_x=120, to_y=H - 180)
         say(told() is None and not window(a.name)["paused"], f"without a guard nothing is paused: {told()}")
 
         os.mkdir(base, 0o700)
@@ -371,7 +379,8 @@ def step(hc, renderer, target, work):
         before = pixel(*mid)
         desk(f"layer {QUESTION} overlay {SIZE[0]} {SIZE[1]} 993366 anchor=t keyboard=none")
         rest = pixel(*mid)
-        say(rest == before and becomes([late], focused) == [late], f"at rest the question's surface is not seen: {before}, {rest}")
+        paced = int(desk(f"layer-frames {QUESTION} 500").split()[1])
+        say(rest == before and becomes([late], focused) == [late] and paced >= 5, f"at rest the question's surface is not seen, and can be drawn at the screen's pace: {before}, {rest}, {paced} frames in 0.5 s")
         pause(b.name, c.name, late)
         want = {"id": "1", "app": b.name, "name": unit(b.name), "kind": "app", "windows": 1, "bytes": 100 * MIB}
         is_told = becomes(3, lambda: len((told() or {}).get("units", [])))
@@ -383,7 +392,7 @@ def step(hc, renderer, target, work):
         hidden = becomes({"locked": True}, told)
         ask(cmd="unlock")
         say(hidden == {"locked": True} and becomes(3, lambda: len((told() or {}).get("units", []))) == 3, f"and behind the lock nothing of it: {hidden}")
-        corner = (W - 5, H - 5)
+        corner = (W - 5, 5)  # (On the bar.)
         plain = pixel(*corner)
         order(memory="goOn")
         say(becomes(1, refusals) == 1, f"an order with no question to press is refused: {refusals()}")
@@ -392,15 +401,16 @@ def step(hc, renderer, target, work):
         time.sleep(0.05)
         click(*mid)
         order(memory="goOn")
-        time.sleep(0.3)
+        time.sleep(0.1)
         dimmed = tuple(int(v * 0.75) for v in plain[:3])
         say(hc.close(pixel(*mid), PLAIN) and hc.close(pixel(*corner), dimmed, 3), f"it stands in the middle, over all else, which is dimmed: {pixel(*mid)}, {pixel(*corner)} for {plain}")
         say(refusals() == 1 and guard.orders(None, within=0.3) == [], f"a press right after it came is nothing, and is not called refused: {refusals()}")
         time.sleep(0.4)
+        had = bar("pointer")
         click(20, 10)
         order(memory="goOn")
-        say(becomes(2, refusals) == 2 and guard.orders(None, within=0.3) == [], f"a press beside it is none: {refusals()}")
-        desk("layer later overlay 400 300 2266aa keyboard=none")
+        say(becomes(2, refusals) == 2 and guard.orders(None, within=0.3) == [] and bar("pointer") == had, f"a press beside it is none, and nobody else gets it: {refusals()}, {had}, {bar('pointer')}")
+        bar("layer later overlay 400 300 2266aa keyboard=none")
         say(hc.close(pixel(*mid), PLAIN), f"it is over what is shown later: {pixel(*mid)}")
 
         click(*mid)
@@ -418,7 +428,7 @@ def step(hc, renderer, target, work):
         # The program ends while the question stands: the next one is told all, and a press from before is none of its.
         click(*mid)
         desk.close()
-        desk = hc.ShellProbe(listener)
+        desk = hc.ShellProbe(listeners["desk"])
         clear = becomes(True, lambda: hc.close(pixel(*corner), plain, 3))
         came = becomes(2, lambda: len((told() or {}).get("units", [])))
         desk(f"layer {QUESTION} overlay {SIZE[0]} {SIZE[1]} 993366 anchor=t keyboard=exclusive")
@@ -463,7 +473,9 @@ def step(hc, renderer, target, work):
             if p.p.poll() is None:
                 p.goes_on()
             p.close()
-        if desk is not None:
-            desk.close()
+        for piece in (desk, bar):
+            if piece is not None:
+                piece.close()
         hc.stop(comp, log)
-        listener.close()
+        for listener in listeners.values():
+            listener.close()
