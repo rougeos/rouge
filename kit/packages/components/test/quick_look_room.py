@@ -11,8 +11,8 @@ both is as high as what they are rendered in, here the part of the window betwee
 - `.WHERE.SIZE.buttons`: no button of the window lies under it.
 - `.problem`, `.filter`, `.both`: the same with the save dialog's rows at the bottom (T659): a line
   under the name, a menu above, or both. Judged only where the rows are as high as there.
-- `.bars-grow`: the rows come and go while the panel is open, and it is clear of them each time; with
-  them gone it is back where it was.
+- `.bars-grow`: the rows go and come back while the panel is open, and then the line under the name
+  wraps: the panel is clear of them each time, higher without them, and as it was with them back.
 - `.WHERE.SIZE.place`: with room, it stands where it always has: 132 points down, 32 from the end,
   520 wide, a picture area of 325 points.
 
@@ -104,14 +104,15 @@ def looked_at(where, size, has_room, pictures, bars=None):
 
 def grown(a, size, first):
     seen = []
-    for has_bars in (False, True):
+    for rows in (44, BARS["both"], BARS["both"] + 16):  # the last: a second line under the name
         a.action("above")
-        wait_for(lambda: bool(find(a.tree(), "filter")) == has_bars)
+        wait_for(lambda: abs(size[1] - room_of(a, size)[1] - room_of(a, size)[3] - rows) <= NEAR)
         a.inspect.idle(5)
         panel, room = bounds(a, "ql"), room_of(a, size)
-        seen.append({"bars": has_bars, "panel": panel, "room": room, "ok": bool(panel) and inside(panel, room, GAP)})
-    check("quick-look-room.bars-grow", all(s["ok"] for s in seen) and seen[0]["panel"][3] > first[3] + 1 and seen[1]["panel"] == first,
-          {"first": first, "then": seen})
+        low = size[1] - room[1] - room[3]
+        seen.append({"rows": low, "panel": panel, "room": room, "ok": bool(panel) and abs(low - rows) <= NEAR and inside(panel, room, GAP)})
+    check("quick-look-room.bars-grow", all(s["ok"] for s in seen) and seen[0]["panel"][3] > first[3] + 1 and seen[1]["panel"] == first
+          and seen[2]["panel"][3] < first[3] - 1, {"first": first, "then": seen})
 
 
 def main():

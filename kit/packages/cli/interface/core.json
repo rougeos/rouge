@@ -287,7 +287,8 @@
       "outside": "bool",
       "passive": "bool",
       "restore": "bool",
-      "side": "overlay::Side"
+      "side": "overlay::Side",
+      "within": "text or null"
     },
     "props::Bind": {
       "extend": "bool",

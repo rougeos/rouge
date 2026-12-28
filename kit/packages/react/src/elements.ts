@@ -289,6 +289,9 @@ export interface OverlaySpec {
   margin?: number;
   /** At most as long as the room on its side; a long list inside scrolls. */
   fit?: boolean;
+  /** The key (`testID`) of an element it stays inside, by `margin`, instead of the window: with
+   *  `fit`, no longer than that either. It follows that element in the same frame. */
+  within?: string;
   /** Focus moves inside and stays; what is below is inert; outside presses and Escape dismiss. */
   modal?: boolean;
   /** With `modal`: whether a press outside dismisses (default true). */

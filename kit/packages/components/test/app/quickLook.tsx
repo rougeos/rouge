@@ -11,7 +11,7 @@
 // title bar and a row of buttons, 48 points each, with no readouts. `window`: the panel is an app's,
 // over the window; `container`: a preview's, drawn in place over the list. QL_BARS gives the bottom the
 // save dialog's own rows: `problem`, a line under the name; `filter`, a menu above; or `both`. The
-// button above the list takes them away and gives them back while the panel is open.
+// button above the list changes them while the panel is open: gone, back, and then the line longer.
 import { readSync, writeFileSync } from "node:fs";
 import { open } from "node:fs/promises";
 import { join } from "node:path";
@@ -33,6 +33,8 @@ const START = process.env.QL_START ?? "f0";
 const HAS_CANCEL = process.env.QL_CANCEL === "1";
 const ROOM = process.env.QL_ROOM;
 const BARS = process.env.QL_BARS;
+/** Two lines in a window 680 points wide. */
+const LONG_NOTICE = "Choose a name that is free in this folder, and one that a file may have on every disk: no slash, no colon and no point at its start, please.";
 const LATE_MS = Number(process.env.QL_LATE ?? 1500);
 const COLORS = ["#c03030", "#3050c0"];
 const KEYMAP = defineShortcuts([ShowQuickLook, CloseQuickLook], {
@@ -154,6 +156,7 @@ const Name = tiwi.view`
 const Problem = tiwi.text`
   pt-[34px]
   text-xs
+  whitespace-normal
 `;
 
 const Readout = tiwi.text`
@@ -173,7 +176,8 @@ const Files: FC = () => {
   const [selected, setSelected] = useState(START);
   const [isLooking, setIsLooking] = useState(false);
   const [isAsking, setIsAsking] = useState(false);
-  const [hasBars, setHasBars] = useState(BARS !== undefined);
+  const [change, setChange] = useState(0);
+  const hasBars = change !== 1;
   const [said, setSaid] = useState<string[]>([]);
   const [opened, setOpened] = useState(0);
   useState(() => handles.listeners.add(() => setOpened(handles.open)));
@@ -194,15 +198,15 @@ const Files: FC = () => {
     const panel = isLooking ? <QuickLook item={ITEMS[at]!} testID="ql" onStep={() => {}} onClose={() => setIsLooking(false)} /> : undefined;
     return (
       <>
-        <Bar><Button testID="above" onPress={() => setHasBars(!hasBars)}>Search</Button></Bar>
+        <Bar><Button testID="above" onPress={() => setChange(change + 1)}>Search</Button></Bar>
         <Pane testID="room">
           <List label="Pictures" items={ROWS} selected={[selected]} shouldAutoFocus testID="files" onSelectionChange={ids => setSelected(ids[0] ?? selected)} />
           {ROOM === "container" ? <Preview>{panel}</Preview> : panel}
         </Pane>
-        {hasBars && BARS !== "problem" ? <FilterBar><Button size="large" testID="filter" onPress={() => {}}>All Files</Button></FilterBar> : undefined}
+        {BARS && hasBars && BARS !== "problem" ? <FilterBar><Button size="large" testID="filter" onPress={() => {}}>All Files</Button></FilterBar> : undefined}
         {BARS ? (
           <SaveBar>
-            <Name>{hasBars && BARS !== "filter" ? <Problem testID="problem">Choose a name that is free.</Problem> : undefined}</Name>
+            <Name>{hasBars && BARS !== "filter" ? <Problem testID="problem">{change < 3 ? "Choose a name that is free." : LONG_NOTICE}</Problem> : undefined}</Name>
             <Button size="large" testID="cancel" onPress={() => {}}>Cancel</Button>
             <Button size="large" variant="primary" testID="attach" onPress={() => {}}>Save</Button>
           </SaveBar>
