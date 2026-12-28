@@ -101,6 +101,7 @@ import socket
 import stat
 import subprocess
 import sys
+import tarfile
 import tempfile
 import threading
 import time
@@ -2496,6 +2497,8 @@ class Install:
         self.given = t.get("given")
         # What the given start-up partition held and keeps: {path: digest}.
         self.kept = {}
+        # What became of the start-up keys, where they were asked for.
+        self.protection = None
         self._phase = "nothing written"
         # What is being done, for the sentence that says it could not be.
         self.doing = "lock the disk"
@@ -2782,6 +2785,9 @@ class Install:
         except Exception as e:  # noqa: BLE001
             journal(f"the finished table could not be checked: {e}: {getattr(e, 'detail', '')}")
         self.remove_words(p1)
+        if self.o.get("protect"):
+            self.protection = self.protect(p1)
+            journal(f"start-up protection: {json.dumps(self.protection)}")
         self.phase = "done"
         return t1 - t0, t2 - t1, deployed[0]
 
@@ -2947,6 +2953,45 @@ class Install:
             os.rmdir(where)
         except Exception as e:  # noqa: BLE001
             journal(f"the screen's words of an unfinished installation were not removed: {e}")
+
+    def protect(self, p1):
+        """The computer's start-up keys, once the installation is done: what
+        became of them. Nothing here fails the installation. An older set of
+        ours that the firmware enforces is left as it is: the update's to renew.
+        """
+        if not protection_offered(self.given):
+            return protection(why="not_offered")
+        if not self.o.get("self") or self.o.get("stored"):
+            return protection(why="other_image")
+        state = None
+        try:
+            status, said = enroll("look")
+            state = said.get("state")
+            if state in ("protected", "older_on", "ours_off", "after_restart"):
+                return protection(state, setup_mode=said.get("setup_mode"))
+            if state in ("foreign_on", "foreign_off"):
+                return protection(state, "not_ours", setup_mode=said.get("setup_mode"))
+            if status or state != "setup":
+                return protection(why=said.get("why") or "not_known", setup_mode=said.get("setup_mode"))
+            folder = tempfile.mkdtemp(prefix="rouge-enroll.", dir="/var/tmp")
+            where = f"{folder}/esp"
+            try:
+                likes = start_files(self.image, folder)
+                os.makedirs(where, exist_ok=True)
+                self.mount_esp(p1, where, "ro," + STRANGE)
+                try:
+                    status, said = enroll("write", "--esp", where, "--like", *likes)
+                finally:
+                    sh("umount", where)
+                    self.mounts.remove(where)
+            finally:
+                if where not in self.mounts:
+                    shutil.rmtree(folder, ignore_errors=True)
+            return protection(said.get("state"), said.get("why") if status else None, said.get("wrote") or (),
+                              said.get("setup_mode"))
+        except Exception as e:  # noqa: BLE001 (the installation is done)
+            journal(f"start-up protection: {e}: {getattr(e, 'detail', '')}")
+            return protection(state, "not_known")
 
     def written_back(self, top, esp, p1):
         """Whether what was written is on the disk, before it says it is
@@ -3202,6 +3247,63 @@ def write_screen(esp, source=SCREEN):
         journal(f"the screen for a computer that cannot start could not be written: {e}")
 
 
+# The computer's start-up keys (task T2361, stage 1): rouge-enroll looks at
+# what the firmware holds and writes ours. Only in a virtual machine of the
+# TEST image until the later stages: a real computer's maker and cards sign
+# start-up programs too, and a system beside this one would no longer start.
+ENROLL = "/usr/bin/rouge-enroll"
+TEST_IMAGE = "/usr/libexec/rouge-test"
+
+
+def protection_offered(given):
+    """Whether this run may write start-up keys at all: never into given
+    partitions, where another system stays."""
+    return not given and os.path.isdir(TEST_IMAGE) and \
+        subprocess.run(["/usr/bin/systemd-detect-virt", "--vm", "--quiet"], stdin=subprocess.DEVNULL).returncode == 0
+
+
+def start_files(image, folder):
+    """Copies, in folder, of the programs that an installation of this stick's
+    own image puts on a start-up partition, so that rouge-enroll compares what
+    is there with something else than itself: the boot image and the loader
+    from the image's top layer, as the store has it, and the screen of a
+    computer that cannot start."""
+    config, why = stored_data("config", image["stored"], image["config"])
+    if config is None:
+        raise StickDamaged(why)
+    layer = f"{folder}/layer.tar"
+    with open(layer, "wb") as f:
+        stored_layer(json.loads(config)["rootfs"]["diff_ids"][-1], f)
+    found = []
+    with tarfile.open(layer, "r:") as tar:
+        for member in tar:
+            name = member.name.removeprefix("./")
+            if member.isfile() and re.fullmatch(
+                    r"boot/EFI/Linux/[^/]+\.efi|usr/lib/systemd/boot/efi/systemd-boot[a-z0-9]+\.efi\.signed", name):
+                found.append(f"{folder}/{len(found)}.efi")
+                with tar.extractfile(member) as source, open(found[-1], "wb") as f:
+                    shutil.copyfileobj(source, f)
+    os.unlink(layer)
+    return found + [p for p in (SCREEN,) if os.path.isfile(p)]
+
+
+def enroll(*args):
+    """One run of rouge-enroll: (its exit code, the line it printed)."""
+    TOOL["rouge-enroll"] = ENROLL
+    r = sh("rouge-enroll", *args, check=False, limit=PROXY_SECONDS)
+    said = json.loads(r.stdout)
+    if r.returncode not in (0, 1, 2) or not isinstance(said, dict):
+        raise ValueError(f"rouge-enroll {args[0]}: status {r.returncode}: {r.stdout.strip()[-300:]}")
+    return r.returncode, said
+
+
+def protection(state=None, why=None, wrote=(), setup_mode=None):
+    """What became of the start-up keys. state: the firmware's, as rouge-enroll
+    names it, or None; why: the code of what stopped it; wrote: the lists that
+    were written; setup_mode: False once the firmware holds a platform key."""
+    return {"state": state, "why": why, "wrote": list(wrote), "setup_mode": setup_mode}
+
+
 def execute(t, o, keys, arch, image):
     """Install what plan_for described. Never raises: the result says whether
     it failed, with its one sentence ("why") and whether anything was written."""
@@ -3244,7 +3346,7 @@ def execute(t, o, keys, arch, image):
             os.close(lock)
     SIGNALS["hold"] = False
     return {"failed": False, "seconds": time.time() - started, "image_seconds": pull, "install_seconds": install,
-            "verity": verity, "nothing_written": False}
+            "verity": verity, "nothing_written": False, "protection": inst.protection}
 
 
 def confirm_windows(windows, t):

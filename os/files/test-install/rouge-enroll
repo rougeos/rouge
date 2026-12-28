@@ -107,6 +107,8 @@ class Failed(Refused):
     """A write failed, or did not read back."""
 
 
+PLATFORM_NAME = "Rouge platform key of this computer"
+
 # -- libcrypto -----------------------------------------------------------------
 
 class Crypto:
@@ -228,7 +230,7 @@ class Crypto:
             self.need(c.X509_gmtime_adj(c.X509_getm_notBefore(cert), -86400))
             self.need(c.X509_gmtime_adj(c.X509_getm_notAfter(cert), 30 * 365 * 86400))
             name = c.X509_get_subject_name(cert)
-            self.need(c.X509_NAME_add_entry_by_txt(name, b"CN", 0x1001, b"Rouge platform key of this computer",
+            self.need(c.X509_NAME_add_entry_by_txt(name, b"CN", 0x1001, PLATFORM_NAME.encode(),
                                                    -1, -1, 0))
             self.need(c.X509_set_issuer_name(cert, name))
             self.need(c.X509_set_pubkey(cert, key))
@@ -466,7 +468,15 @@ def as_wanted(firmware, keys):
             for name, wanted in (("db", keys.db + keys.keep_db), ("KEK", keys.kek + keys.keep_kek))}
 
 
-def state(firmware, keys):
+def made_here(firmware, crypto):
+    """Whether the platform key carries the name that `write` gives it. The
+    name proves nothing to who can write keys, but tells a set of ours, this
+    one or an older one, from keys that somebody else put in."""
+    certificates = [e for e in entries(firmware.read("PK") or b"") if e[0] == X509]
+    return len(certificates) == 1 and crypto.names(certificates[0][2])[0] == PLATFORM_NAME
+
+
+def state(firmware, crypto, keys):
     """What the firmware is, as one word."""
     setup, secure = flag(firmware, "SetupMode"), flag(firmware, "SecureBoot")
     ours = all(as_wanted(firmware, keys).values())
@@ -474,8 +484,11 @@ def state(firmware, keys):
         # A platform key over our lists, and the firmware says setup mode
         # until it starts again.
         word = "after_restart" if ours and firmware.read("PK") else "setup"
-    elif ours:
+    elif ours and made_here(firmware, crypto):
         word = "protected" if secure else "ours_off"
+    elif secure and made_here(firmware, crypto):
+        # An older set of ours: what starts this system is trusted still.
+        word = "older_on"
     else:
         word = "foreign_on" if secure else "foreign_off"
     return {"state": word, "secure_boot": secure, "setup_mode": setup}
@@ -753,7 +766,7 @@ def main(argv=None, firmware=None, lock=lock_memory, efivars=EFIVARS):
                     raise Refused("like", f"{path} is not there")
                 likes.add(hashlib.sha256(data).digest())
             write(firmware, crypto, keys, rouge_signer.notices(a.notices), a.esp, likes, lock=lock, done=done)
-        out, status = dict(state(firmware, keys), wrote=done), 0
+        out, status = dict(state(firmware, crypto, keys), wrote=done), 0
         if a.command == "look":
             out["lists"] = lists(firmware, crypto, keys)
         if a.command == "check" and out["state"] != "protected":

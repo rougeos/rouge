@@ -535,6 +535,30 @@ def main(d):
     status, said = run(fw, command="check")
     check("check: a certificate nobody named is another's", (status, said["state"]), (1, "foreign_off"))
 
+    # A set of ours that other roots signed: the lists differ, the platform
+    # key has the name that `write` gives it. Under another name it is not ours.
+    def held(platform):
+        fw = Made()
+        run(fw)
+        fw.kept.update(db=E.signature_list([b"an older root" * 4]), SecureBoot=b"\x01")
+        if platform:
+            fw.kept["PK"] = E.signature_list([b"x" * 16 + platform])
+        return fw
+    for what, platform, want in (("an older set of ours, enforced", None, "older_on"),
+                                 ("older lists under another platform key", b"not a certificate", "foreign_on")):
+        fw = held(platform)
+        before = len(fw.writes)
+        status, said = run(fw, command="look")
+        check(what, (status, said["state"], len(fw.writes)), (0, want, before))
+    fw = held(None)
+    fw.kept["SecureBoot"] = b"\x00"
+    check("an older set of ours, not enforced", run(fw, command="look")[1]["state"], "foreign_off")
+    fw = Made()
+    run(fw)
+    fw.kept.update(PK=E.signature_list([b"another platform key" * 4]), SecureBoot=b"\x01")
+    status, said = run(fw, command="check")
+    check("our db under another platform key is not ours", (status, said["state"]), (1, "foreign_on"))
+
     # The factory's lists, named with whose they are.
     fw = Made()
     ders = [openssl("x509", "-in", p, "-outform", "DER")

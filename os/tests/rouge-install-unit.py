@@ -15,6 +15,7 @@ import shutil
 import signal
 import subprocess
 import sys
+import tarfile
 import tempfile
 import types
 
@@ -689,6 +690,7 @@ class FakeInstall:
     def __init__(self, *a):
         self.doing, self.work, self.phase, self.unmounted = "erase the disk", None, "nothing written", False
         self.lock = None
+        self.protection = None
 
     def run(self):
         ri.SIGNALS["hold"] = True
@@ -737,7 +739,7 @@ OWN = {"stored": f"localhost/bootc-sha256:{'a' * 64}", "called": "this system's 
 
 
 def drive(tool=lambda name, args: None, flush=lambda named: None, patches=(), given=None, esp=None, image=None,
-          windows=None, asked=()):
+          windows=None, asked=(), options=()):
     """execute() over the real Install: the tools and the disk are stand-ins.
     tool(name, args) may raise for a call; flush(named) for a flush, named
     saying whether the last write has been tried. given: the partitions given,
@@ -771,7 +773,10 @@ def drive(tool=lambda name, args: None, flush=lambda named: None, patches=(), gi
             out = json.dumps({"partitiontable": {"partitions": [{"name": "EFI-SYSTEM"}, {"name": "root"}]}})
         if name == "bootc" and "inspect" in args:
             out = CONFIG + b"\n"
-        return ri.Ran(0, tool(name, args) or out, b"" if kw.get("binary") else "")
+        said = tool(name, args)
+        if isinstance(said, ri.Ran):
+            return said
+        return ri.Ran(0, said or out, b"" if kw.get("binary") else "")
 
     def layer(d, out):
         seen.append(("bootc", ("layer", d)))
@@ -825,7 +830,7 @@ def drive(tool=lambda name, args: None, flush=lambda named: None, patches=(), gi
         setattr(ri.Install, n, f)
     try:
         t = {"name": "sdb", "diskseq": 7, "size": 64 << 30, "sector": 512}
-        o = {"swap": 0, "self": True, "follow": "x", "proxy": None, "windows": asked}
+        o = {"swap": 0, "self": True, "follow": "x", "proxy": None, "windows": asked, **dict(options)}
         if given:
             t.update(given=given, partitions={p["name"]: {"devnum": 0} for p in given.values()})
             o["into"] = {role: p["id"] for role, p in given.items()}
@@ -855,6 +860,111 @@ def failing(*when):
             if match(name, args):
                 raise error
     return tool
+
+
+def start_keys(looked, wrote=None, status=0, offered=True, options=(("protect", True),)):
+    """A whole run with the start-up keys asked for, over a rouge-enroll that
+    says `looked` to look and `wrote` to write (its exit: status).
+    -> (result, rouge-enroll's calls, everything that happened)."""
+    def tool(name, args):
+        if name == "rouge-enroll":
+            said = looked if args[0] == "look" else wrote
+            # The exit code is the failing run's: write's, or look's alone.
+            code = status if args[0] == "write" or wrote is None else 0
+            return ri.Ran(code, said if isinstance(said, str) else json.dumps(said), "")
+
+    real = ri.protection_offered, ri.start_files
+    ri.protection_offered = lambda given_: offered and not given_
+    ri.start_files = lambda image_, folder: [f"{folder}/0.efi"]
+    try:
+        r, seen = drive(tool, options=options)
+    finally:
+        ri.protection_offered, ri.start_files = real
+    return r, [a for n, a in seen if n == "rouge-enroll"], seen
+
+
+def answer(state, setup=False, wrote=()):
+    return {"state": state, "setup_mode": setup, "secure_boot": False, "wrote": list(wrote)}
+
+
+r, calls, seen = start_keys(answer("setup", True), answer("ours_off", wrote=["db", "KEK", "PK"]))
+check("setup mode: looked, then written from a read-only start-up partition",
+      [c[0] for c in calls] == ["look", "write"] and calls[1][1] == "--esp" and calls[1][3] == "--like"
+      and any(n == "mount" and "ro,nosuid,nodev,noexec" in a and a[-1] == calls[1][2] for n, a in seen), (calls, seen))
+named = max(i for i, (n, a) in enumerate(seen) if n == "sfdisk")
+check("the keys go in after the disk says it is whole", named < [n for n, _ in seen].index("rouge-enroll"), seen)
+check("and the result says what was written", r["failed"] is False and r["protection"]
+      == ri.protection("ours_off", wrote=["db", "KEK", "PK"], setup_mode=False), r)
+for state in ("protected", "older_on", "ours_off", "after_restart"):
+    r, calls, _ = start_keys(answer(state))
+    check(f"{state}: nothing written", [c[0] for c in calls] == ["look"]
+          and r["protection"] == ri.protection(state, setup_mode=False), (calls, r))
+for state in ("foreign_on", "foreign_off"):
+    r, calls, _ = start_keys(answer(state))
+    check(f"{state}: not ours, nothing written", [c[0] for c in calls] == ["look"]
+          and r["protection"] == ri.protection(state, "not_ours", setup_mode=False), (calls, r))
+for what, looked, status in (("a firmware that cannot be read", {"why": "no_secure_boot", "wrote": []}, 1),
+                             ("an answer that is not one", "Segmentation fault", 0)):
+    r, calls, _ = start_keys(looked, status=status)
+    check(f"{what}: nothing written, and the installation is done",
+          [c[0] for c in calls] == ["look"] and r["failed"] is False and r["protection"]["wrote"] == []
+          and r["protection"]["why"] in ("no_secure_boot", "not_known"), (calls, r))
+for what, said, status in (("a refusal", {"why": "not_ours", "setup_mode": True, "wrote": []}, 1),
+                           ("a write that failed", {"why": "read_back", "setup_mode": False, "wrote": ["db"]}, 2)):
+    r, _, _ = start_keys(answer("setup", True), said, status=status)
+    check(f"{what}: the installation is done, and the result says why",
+          r["failed"] is False and r["protection"]
+          == ri.protection(why=said["why"], wrote=said["wrote"], setup_mode=said["setup_mode"]), r)
+r, calls, _ = start_keys(answer("setup", True), offered=False)
+check("where it is not offered: rouge-enroll is not run", calls == [] and r["protection"]["why"] == "not_offered", r)
+r, calls, _ = start_keys(answer("setup", True), options=(("protect", True), ("stored", "nvidia")))
+check("the stick's other system: rouge-enroll is not run", calls == [] and r["protection"]["why"] == "other_image",
+      (calls, r))
+r, calls, _ = start_keys(answer("setup", True), options=())
+check("not asked for: rouge-enroll is not run", calls == [] and r["failed"] is False and r["protection"] is None, r)
+def offered(given, test_image=True, virtual=True):
+    real = os.path.isdir, subprocess.run
+    os.path.isdir = lambda p: test_image if p == ri.TEST_IMAGE else real[0](p)
+    subprocess.run = lambda *a, **kw: types.SimpleNamespace(returncode=0 if virtual else 1)
+    try:
+        return ri.protection_offered(given)
+    finally:
+        os.path.isdir, subprocess.run = real
+
+
+check("offered in a virtual machine of the TEST image, and nowhere else: never into given partitions",
+      [offered(False), offered(True), offered(False, test_image=False), offered(False, virtual=False)]
+      == [True, False, False, False])
+
+
+def started_with(members):
+    """start_files over a store whose top layer holds these files."""
+    folder = tempfile.mkdtemp(prefix="ri-like-")
+    real = ri.stored_data, ri.stored_layer, ri.SCREEN
+
+    def layer(d, out):
+        assert d == "sha256:top"
+        with tarfile.open(fileobj=out, mode="w") as tar:
+            for name, data in members:
+                member = tarfile.TarInfo(name)
+                member.size = len(data)
+                tar.addfile(member, io.BytesIO(data))
+
+    ri.stored_data = lambda *a: (json.dumps({"rootfs": {"diff_ids": ["sha256:low", "sha256:top"]}}).encode(), None)
+    ri.stored_layer, ri.SCREEN = layer, os.path.join(folder, "no-screen")
+    try:
+        got = [open(p, "rb").read() for p in ri.start_files({"stored": "n", "config": "c"}, folder)]
+        return got, sorted(os.listdir(folder))
+    finally:
+        ri.stored_data, ri.stored_layer, ri.SCREEN = real
+        shutil.rmtree(folder)
+
+
+got, left = started_with([("boot/EFI/Linux/6.1.efi", b"kernel"), ("./usr/lib/systemd/boot/efi/systemd-bootx64.efi.signed",
+                          b"loader"), ("usr/lib/systemd/boot/efi/systemd-bootx64.efi", b"bare"),
+                          ("boot/EFI/Linux/../../x.efi", b"astray"), ("usr/lib/x.efi.signed", b"other")])
+check("compared with: the top layer's boot image and signed loader, under names of this run's",
+      got == [b"kernel", b"loader"] and left == ["0.efi", "1.efi"], (got, left))
 
 
 def told(r, **want):
