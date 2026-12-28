@@ -5,7 +5,7 @@ status: in-progress
 owner: Apps coordinator
 area: apps
 created: 2026-12-23
-updated: 2026-12-28T09:14Z
+updated: 2026-12-28T09:18Z
 blocked: T508 design review and checking the installed window from main remain. T1349 verified the controller on both architectures.
 parent: T508
 ---
@@ -118,3 +118,6 @@ Show when an update is installed while the earlier version is still running. Kee
   - The app page identifies the source and offers the other available copies. Keep each installed origin. The managed subset is open. Asked OS how the service reports preference order. The earlier note about an open consumer choice is superseded.
 - 2026-12-28T09:14Z Checked the current Apps service and Software index. The service lists our own sources first and the others alphabetically, which would put Flathub ahead of FlatPort. A name match can also rank ahead of a description match in search. Recorded the ordering issue in T1600.
   - Use all eligible offers for the ID when choosing a default, independently of search order and page boundaries. Verify an explicit Flathub choice across a refresh and update. Wait for the OS contract and published catalog before checking the installed flow. Iteration 7 stays unchanged.
+- 2026-12-28T09:15Z Recorded the consumer source order, the alternative source choice, existing installations and the FlatPort metadata trial in the Software spec on main (834fdd46c). Verified the links and whitespace. Documentation only. No installed source, UI or runtime behavior changed.
+- 2026-12-28T09:18Z OS recorded the owner’s order in D459. The image will set it once and List.sources will report it. Skip sources marked off. Wait for the revised service before relying on this order. Carry an explicit source through Look and Install. Managed choices remain open in T2338.
+  - Compared the seven agreed fields in all 37 local FlatPort AppStream entries at f27f8ce with their curated records. All IDs and fields matched. There are 36 x86_64 hardware test records. Resolve Studio has only a build check and correctly omits hardware test fields. No arm64 hardware evidence. The signed, published catalogs and installed Software are still to be checked.
