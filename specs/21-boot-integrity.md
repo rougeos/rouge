@@ -893,6 +893,8 @@ What the TPM's secrets are bound to is Q138 and comes later, with a recovery way
 
 **Decided (D428, 2026-12-26):** the first installer asks for this step, leads the person through it, and goes on without it after one more confirmation.
 
+**Decided (D463, 2026-12-28):** a person can keep Windows and install beside it. Windows makes the room itself, and its encryption is paused before the keys are changed. Such a computer keeps Microsoft's certificates for Windows beside ours.
+
 | Route | How | Verdict |
 | --- | --- | --- |
 | **Firmware setup mode** (GNOME OS's way) (**recommended**) | The user clears the Secure Boot keys in firmware setup (vendor-specific menus). Our installer then writes: a new per-machine PK; KEKs (our two offline ones; Microsoft's only where a Microsoft certificate is in db); db (our two offline certificates, D440, plus only the Microsoft certificates this machine needs); the current dbx. Then it turns Secure Boot on. systemd-boot can do the writing itself (`secure-boot-enroll`, keys under `/loader/keys/`), and bootc can place the files at install ([loader.conf](https://www.freedesktop.org/software/systemd/man/latest/loader.conf.html), [bootc key management](https://bootc.dev/blog/2026-may-05-sealed-images-key-management/)) | Strongest result: our key in db, no third party in the chain, PKfail's leaked keys replaced. The hard part is guiding users through vendor menus. systemd warns that leaving Microsoft's certificates out can "soft-brick" machines whose GPU or storage option ROMs need them |
@@ -902,7 +904,7 @@ What the TPM's secrets are bound to is Q138 and comes later, with a recovery way
 **Which Microsoft certificates stay in db.** With Secure Boot off, as at installation, the firmware's log records the drivers that ran but no approval. So the installer reads each card's ROM, unpacks its boot drivers and reads who signed them, and checks the log's list of drivers against them. When it cannot tell, it keeps both third-party certificates (UEFI CA 2011, Option ROM UEFI CA 2023) and says so. A driver signed by nobody starts under no certificate: it says so and leaves Secure Boot off. It keeps only what the hardware needs:
 
 - the Option ROM CA 2023 and the third-party CA, where a GPU or storage ROM needs them;
-- the Windows CA only if the user wants to dual-boot Windows.
+- the Windows CA only if the user wants to dual-boot Windows (D463).
 
 Each certificate kept is a path for other signed code to run before ours. The TPM's PCR 7 binding catches that path (3.2), and the sign-in picture shows it.
 
@@ -979,6 +981,7 @@ A downloaded update is to be checked four times before it can affect the machine
 2. **Our image signature, before anything is staged. Built for the TEST/dev image, with test keys of its own (T1546, D429); no product image asks for one yet (T246).**
    - The image's `containers-policy.json` asks a signature of what it pulls from `ghcr.io/rougeos/rouge-dev`, by one of two keys (`os/files/image-policy`, `rouge/image-policy.bst`). Every pull obeys that file, bootc's included, so `rouge-update` and a typed command are held to it alike. Other registries and repositories are as before. `--enforce-container-sigpolicy` is not used: bootc 1.17.6 refuses it together with `--target-imgref`, which `rouge-update` passes.
    - Each architecture's image is signed, and the index over them: `rouge-update` pulls an architecture's image by digest.
+   - A hardware variant's development image has a name of its own, `ghcr.io/rougeos/rouge-apple-dev` (D449), with its own entry in the same file: the signature covers the name, so a computer refuses another kind's image.
    - The workflow signs after the index is written and before a tag that a computer follows moves, and reads back with the policy inside the images (`base.yml`, jobs `dev sign` and `dev tag`; `os/tools/dev-publish`). The first key signs; its private half is a secret that only runs of `main` may use. The second is the owner's spare.
    - Both are to be replaced by D440's layout, with two offline root keys of the development image's own ([D447](../decisions/D447-the-development-image-has-offline-root-keys-of-its-own.md), T2294; not built).
    - `rouge-update` says a refused image in one sentence and exits 4.

@@ -1941,6 +1941,8 @@ def t_external_disks():
             "one that is pulled out meanwhile is `gone`. A call for a disk that has gone never reaches the next one, also after a sleep. "
             "After a sign-out the disk is closed and the next person can open it. Ended in the middle of an eject, the service starts "
             "again and finds how things are. An app that has looked at a file no longer keeps the disk, because of the desktop's portal. "
+            "While an app runs that was given such a file (a scope with Flatpak's name stands in for it), the portal's "
+            "holds.json names the volume and the app, the person's alone to read, and names nothing once it has ended. "
             "A card in the computer's own reader is opened also when it is put in after the service's start, and at no moment does the file say "
             "that it cannot be read, unless that stays so. "
             "Each of the base's text files is tried with and without it")
@@ -2156,6 +2158,7 @@ def t_external_disks():
         "killed-file": "gone, then there", "killed-eject": "no answer.*", "killed-again": off, "killed-whole": r"60 of 60 MB whole.*",
         # Files handed to an app.
         "handed-read": r"reads: .*", "handed-without": r"NotEjected busy p2 .*", "handed-portal": "active", "handed-read-again": r"reads: .*",
+        "holds-file": "ann:600 the volume, for the app", "holds-ended": "nothing held",
         "handed-with": off, "handed-back-old": r"ended: .*", "handed-back-new": r"reads: .*", "handed-back-old-still": r"ended: .*",
         # Who is at the screen.
         "locked-open": r"Refused locked .*", "behind-file-front": r"stick, \S.* \d+; used by ann", "behind-file": stick + r"p1 DATA \d+ vfat closed; p2 MORE \d+ exfat open",
@@ -2210,7 +2213,8 @@ def t_two_people():
             "each terminal is root's once the desktop is up and held by rouge-terminal@N from before the compositor's start, "
             "also after a restart, kept by it after the session, and started anew for another person's; every way to change the front (chvt, the login service's "
             "switch methods, the kernel's VT_ACTIVATE) is refused to both; a compositor that dies behind starts again "
-            "behind; one that dies in front starts again in front, and past its limit the sign-in screen comes; the end of a session behind changes nothing and frees its terminal; the end of the one in front "
+            "behind; the session in front, locked through the login service, is marked locked there, and the mark goes "
+            "with the session of a compositor that is killed; one that dies in front starts again in front, and past its limit the sign-in screen comes; the end of a session behind changes nothing and frees its terminal; the end of the one in front "
             "brings the sign-in screen and leaves the other behind it; a terminal with a text login is skipped and the "
             "login left; a machine with no developer's key has no rule that lets anybody switch. PLAYED BY THE TEST: "
             "the word that a frame is shown (T1934) and, where no session has ended, the sign-in screen coming forward")
@@ -2247,7 +2251,7 @@ def t_two_people():
         for name in ("two-people-guest.py", "greeter-guest.py"):
             push_file(v, os.path.join(here, name), f"/run/g27/{name}")
         v.run("chmod 644 /run/g27/*.py", check=True)
-        for name in ("setup", "both", "refusals", "restart-behind", "crash-front", "end-behind", "end-front",
+        for name in ("setup", "both", "refusals", "restart-behind", "locked-mark", "crash-front", "end-behind", "end-front",
                      "text-login", "another"):
             phase(name)
         checks["ran to its end"] = True

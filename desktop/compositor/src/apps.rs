@@ -357,6 +357,11 @@ impl Comp {
         Seen { of, rows, waiting: last, focus }
     }
 
+    /// Who each connected program with a window is (switcher.rs).
+    pub fn apps_who(&self) -> HashMap<ClientId, Which> {
+        self.seen().of
+    }
+
     /// Who a window's program is. What the window says itself counts before it is
     /// shown, too.
     pub fn which_of(&self, window: &WlSurface) -> Option<Which> {

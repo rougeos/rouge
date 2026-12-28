@@ -36,6 +36,7 @@ names, a field. Designed for the lock screen (T223).
 | `focus` | 1 | Depth of field: 0 is all in focus, 2 twice the designed blur. |
 | `brightness` | 1 | The light of the grains and the shaft. |
 | `time` | absent | Present: a still picture at this moment of the scene, in seconds (for a frozen entry, reduced motion, a battery). Absent: moving. |
+| `hold` | 0 | 1: it stands where it is, and goes on from there once this is 0 again (a lock screen nobody touches). It costs what a still costs. |
 | `seed` | 0 | Another arrangement of the same dust. |
 
 A number not in the table is ignored; a number out of range is clamped.

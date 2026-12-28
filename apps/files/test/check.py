@@ -15,8 +15,8 @@ KIT = APP.parents[1] / "kit"
 sys.path.insert(0, str(KIT / "tests/lib"))
 from kitapp import App, centre, pointer, window_rect
 from checks import check, failures
-from driving import click, typed, wait_for
-from reading import in_view, node, walk
+from driving import click, key, typed, wait_for
+from reading import focused, in_view, node, walk
 
 
 MANIFEST = json.loads((APP / "package.json").read_text())
@@ -159,6 +159,75 @@ def exercise(app, home):
         check(f"files-home.selected-{index}", "selected" in states, states)
 
 
+def edits(app, home):
+    """Drive the Home window and check both the selected row and the actual directory."""
+    def capture(name):
+        # Only the generated Home is in this window. Keep its tree beside
+        # the picture so the selected key can be read even with a hidden suffix.
+        folder = KIT.parent / "build" / "ci-logs" / "files-home"
+        folder.mkdir(parents=True, exist_ok=True)
+        app.inspect.idle(5)
+        app.inspect.present()
+        app.inspect.snapshot(str(folder / f"{name}.png"))
+        (folder / f"{name}.json").write_text(json.dumps(app.tree(), indent=2))
+
+    def selected(name):
+        return "selected" in node(app, "files-table-" + name).get("states", [])
+
+    def draft():
+        return next((n["value"] for n in walk(node(app, "files-table-edit")) if "value" in n), None)
+
+    click(app, "files-toolbar-new-folder")
+    check("files-home.folder-dialog", bool(wait_for(lambda: node(app, "files-name-field"))), focused(app))
+    typed("Travel")
+    capture("new-folder")
+    click(app, "files-name-confirm")
+    check("files-home.created", wait_for(lambda: selected("Travel")) and (home / "Travel").is_dir(), rows(app))
+    key("Up")
+    check("files-home.after-create", wait_for(lambda: selected("Pictures")), focused(app))
+
+    source, taken = home / "A.txt", home / "Z.txt"
+    click(app, "files-table-A.txt")
+    key("Return")
+    check("files-home.edit-visible-name", wait_for(lambda: draft() == "A"), draft())
+    typed("Z")
+    key("Return")
+    check("files-home.conflict", draft() == "Z" and focused(app) == ["files-table-edit"]
+          and source.read_bytes() == b"first" and taken.read_bytes() == b"last", [draft(), focused(app)])
+    capture("conflict")
+    key("Escape")
+    check("files-home.cancel", wait_for(lambda: draft() is None and selected("A.txt")), rows(app))
+
+    click(app, "files-toolbar-rename")
+    check("files-home.rename-button", wait_for(lambda: draft() == "A"), draft())
+    typed("Lake")
+    key("Return")
+    renamed = home / "Lake.txt"
+    check("files-home.renamed", wait_for(lambda: selected("Lake.txt") and draft() is None)
+          and not source.exists() and renamed.read_bytes() == b"first", rows(app))
+    key("Down")
+    check("files-home.after-rename", wait_for(lambda: selected("Z.txt")), focused(app))
+
+    key("Return")
+    check("files-home.edit-next", wait_for(lambda: draft() == "Z"), draft())
+    typed("Map.png")
+    key("Return")
+    check("files-home.extension-choice", bool(wait_for(lambda: node(app, "files-extension-alternate")))
+          and taken.read_bytes() == b"last", focused(app))
+    capture("extension")
+    key("Escape")
+    check("files-home.keep-draft", wait_for(lambda: draft() == "Map.png" and focused(app) == ["files-table-edit"])
+          and taken.exists(), [draft(), focused(app)])
+    key("Return")
+    if wait_for(lambda: node(app, "files-extension-confirm")):
+        click(app, "files-extension-confirm")
+    check("files-home.change-extension", wait_for(lambda: selected("Map.png")) and not taken.exists()
+          and (home / "Map.png").read_bytes() == b"last" and not (home / "Map.png.txt").exists(), rows(app))
+    capture("renamed")
+    key("Up")
+    check("files-home.after-extension", wait_for(lambda: selected("Lake.txt")), focused(app))
+
+
 def show_item(bundle):
     """T1710. Use Kit's asker and its measured items, with the shipping Files on the session bus."""
     sys.path.insert(0, str(KIT / "packages/components/test"))
@@ -239,13 +308,16 @@ def main():
         home = Path(root) / "user"
         for folder in ("Documents", "Pictures", "Music"):
             (home / folder).mkdir(parents=True)
-        for name in (".profile", "A.txt", "Z.txt", "Documents/.private", "Documents/Guide.md"):
+        for name in (".profile", "Documents/.private", "Documents/Guide.md"):
             (home / name).touch()
+        (home / "A.txt").write_bytes(b"first")
+        (home / "Z.txt").write_bytes(b"last")
         app = App(bundle=bundle, cwd=APP, size=None,
                   args=args[args.index("--bundle") + 2:],
                   env={**launch_env(root), "KIT_WATCH_DRAWN": "files-table-*"})
         try:
             exercise(app, home)
+            edits(app, home)
         finally:
             app.stop()
     show_item(bundle)

@@ -293,6 +293,9 @@ cache_elements() {
   # The play set (task T299): TEST/dev image only, small too.
   echo kit/play.bst
   echo kit/painter.bst
+  # The program that draws the locked screen (task T2296), small as the
+  # painter.
+  echo kit/lock.bst
   # The framework's helper for system values (task T571): TEST/dev image
   # only; a small Rust build (58 crates), so in this entry.
   echo kit/system.bst

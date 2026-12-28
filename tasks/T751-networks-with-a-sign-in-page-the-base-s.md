@@ -5,9 +5,7 @@ status: in-progress
 owner: t-network-service
 area: os
 created: 2026-12-23
-updated: 2026-12-28T01:45Z
-blocked: waiting for the owner's answer
-waiting: the owner
+updated: 2026-12-28T11:19Z
 ---
 
 ## Goal
@@ -42,6 +40,10 @@ Recommended: yes, for the setup only. The sign-in screen of a computer that is a
 3. No server: only what works without one
 
 Lean: 1
+
+## Answer
+
+- 2026-12-28T08:01Z option 1: Both as recommended
 
 ## Done when
 
@@ -91,3 +93,41 @@ Lean: 1
   - NW19 to NW23 pass, 63 checks; NW18, the other network tests and G22 pass too.
   - Stage 1 is ready for the coordinator to land.
 - 2026-12-28T01:45Z Stage 1 is on main with the fifteenth joint branch: `unknown`, `sign_in` and `offline` are told apart. `online` waits for the owner's answer.
+- 2026-12-28T07:04Z priority: high
+- 2026-12-28T08:01Z answered: option 1 (Both as recommended)
+- 2026-12-28T08:03Z priority: cleared
+- 2026-12-28T08:08Z The owner's answer is recorded as D453. Next on a branch: the setup of a new computer may call the check. Then the question to a server, over plain web and HTTPS, tried against a server of the test's own. The real server is a task of its own, T2329.
+- 2026-12-28T08:09Z started
+- 2026-12-28T08:09Z The owner's answer (D453) is in work: first the setup of a new computer may ask too, on a small branch of its own; then the question to a server of ours.
+- 2026-12-28T08:23Z Piece 1 is pushed (base/setup-check): the setup of a new computer may ask while it is at the screen; the sign-in screen and a setup behind another screen may not.
+  - 60 unit tests pass; the test for this fails when either half of the rule is taken away. The image run with NW19 to NW23 is on its way.
+  - For the question to a server: a throwaway trial with the system's own TLS library was measured on the build machine; the note goes to the coordinator before any code.
+- 2026-12-28T08:30Z Stage 2, the question to a server: the interface's lines are settled (sign_in_open), the code is being written on base/online-server
+  - Asked over HTTPS first; the plain question goes beside it after 0.7 s
+  - A caught plain question waits for an HTTPS connection that has come about already
+  - The servers' file has a last day; after it the computer does as in stage 1
+- 2026-12-28T08:51Z The setup of a new computer may ask too (D453): run 52255996680 is green, NW19 to NW23 pass
+  - With the sign-in screen in front, it and the setup behind it are refused and nobody is asked
+  - With the setup at the screen its call is one question
+  - Branch base/setup-check, commit 66c84464c; the last run before a merge is still to be a full one
+- 2026-12-28T08:51Z The setup's part is read, and green on an image (run 52255996680, NW19 to NW23): the setup of a new computer may have the network asked while it is at the screen, the sign-in screen never. It goes into the eighteenth. The question to a server of ours is written against a server that the test makes; on a network that drops secure connections without a word, the sign-in page is found after 0.75 s.
+- 2026-12-28T09:02Z The question to a server is written: base/online-server, commit 1110b24e8, run 52261908808 is going
+  - No server is named in the image, so a computer asks nobody's address as before
+  - Unit tests: 23 of rouge-online, 62 of rouge-network, against servers that the tests make
+  - The interface has sign_in_open, with three example lines for the desktop
+  - New record NW25: a server of the test's own on the image
+- 2026-12-28T09:41Z Run 52261908808: NW19 to NW23 pass, NW25 red in one of 18 checks
+  - The fault was the test's own server: it hung up after the first message's second packet, where it should stay silent
+  - Shown on the build machine both ways, and repaired; the program is unchanged
+  - The run goes again
+- 2026-12-28T09:48Z Both outside reviews of the second part are read. One fault found: with the first server silent and a sign-in page that holds the secure connection open, the answer was "unknown" instead of "sign-in page".
+  - It is being repaired, with small points beside it.
+  - The one red check of the last run was the test's own fault, and is repaired.
+- 2026-12-28T09:56Z The points of both outside readings are repaired in one commit, which goes up when the current run has ended
+  - A page that was caught at the second server counts at the end of the round
+  - The build tries the servers' file as the program does
+- 2026-12-28T10:17Z Run 52268430291 on b94798ac4 is green: NW19 to NW23 and NW25 pass. Pushed 5e97c8dd2, the repairs from both readings, with the same tests named
+- 2026-12-28T10:56Z Run 52274213962 on 5e97c8dd2 is green: NW19 to NW23 and NW25 pass on x86_64.
+  - The repair's diff is with the coordinator. The branch merges with today's main without a conflict.
+- 2026-12-28T11:08Z The coordinator has read the repair and accepts it. The piece waits for the eighteenth joint branch, where the full set runs on x86_64 and aarch64. base/online-server stays as it is.
+- 2026-12-28T11:19Z The repairs after the outside readings are read and accepted, and their run is green on x86_64. Waits for the eighteenth joint branch.
