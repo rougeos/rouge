@@ -192,9 +192,7 @@ impl Engine {
     }
 
     pub fn forgets(&mut self) {
-        // (If it does not take that, its next key ends it: the line says so from then on.)
-        let _ = self.line.forgets();
-        let _ = self.writes();
+        self.line.forgets();
     }
 
     /// Reads once.

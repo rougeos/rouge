@@ -1,0 +1,140 @@
+"""A trial, never lands (T1922): each fault put into the source, the step run, its red lines read."""
+import subprocess
+import sys
+
+TI, TY, ST, TK, AC = "src/text_input.rs", "src/typing.rs", "src/state.rs", "src/toolkit.rs", "src/accents.rs"
+EN, EL, LI = "src/engine.rs", "src/engine_line.rs", "src/engine_limits.rs"
+# Name: what is replaced in which file, and a part of the line it is to turn red.
+FAULTS = {
+    "before-commit": ([(TI, "        if !is_commit {\n            return;\n        }\n", "")], "a field counts from its commit"),
+    "password": ([(TI, "(put.is_typed || !now.kind.is_secret) && ", "")], "a field that becomes a password's"),
+    "caret-not-cut": ([(TI, "cut(app_scale::rect_holding(caret, shape::sane_rect(w.geometry()).loc, k), shape::geometry(&w))",
+                        "app_scale::rect_holding(caret, shape::sane_rect(w.geometry()).loc, k)")], "a caret outside the window"),
+    "goes-unseen": ([("src/state.rs", "        if is_going {\n            self.text_moves();\n        }\n", "")], "as the screen locks"),
+    "comes-unseen": ([("src/state.rs", "            crate::behind::keep_more(&self.dh, f);\n            self.text_moves();\n", "            crate::behind::keep_more(&self.dh, f);\n")], "another window of the app"),
+    "counts-asked-only": ([(TI, "        if is_commit {\n", "        if is_commit && self.is_asked {\n")], "its commits were counted"),
+    "zero-byte": ([(TI, " && !t.contains('\\0')", "")], "Traceback|what the protocol can't carry"),
+    "later-untold": ([(TI, "            input.enter(surface);\n        }\n    }\n}\n\nimpl Dispatch2<ZwpTextInputV3", "        }\n    }\n}\n\nimpl Dispatch2<ZwpTextInputV3")],
+                     "one that it makes while it has the keyboard"),
+    "no-bound": ([(TI, "PER_CLIENT: usize = 32", "PER_CLIENT: usize = 64")], "text inputs of an app"),
+    "keeps-text": ([(TI, "    sent: Sent,\n    field: Option<Kept>,", "    sent: Sent,\n    heap: Vec<String>,\n    field: Option<Kept>,"),
+                    (TI, "            _ => {}\n        }\n        if !is_commit", "            input::Request::SetSurroundingText { text, .. } => self.heap.push(text),\n            _ => {}\n        }\n        if !is_commit")],
+                   "never committed (20 MB)"),
+    # typing.py
+    "keys-overtake": ([(ST, "        if self.typing.waits(crate::typing::Waiting::Key(code, state, time, field, std::time::Instant::now())) {\n", "        if false {\n")], "are done after it, in order"),
+    "click-overtakes": ([(ST, "        if self.typing.waits(crate::typing::Waiting::Button(button, state, time)) {\n", "        if false {\n")], "are done after it, in order"),
+    "pointer-overtakes": ([(ST, "        if self.typing.waits(crate::typing::Waiting::Pointer(pos, time)) {\n", "        if false {\n")], "and the click where the pointer was"),
+    "space-as-key": ([(TY, "        let letter = key.filter(|_| !is_taken).and_then(|k| k.letter());\n", "        let letter: Option<char> = None;\n")], "is text too"),
+    "release-goes-on": ([(ST, "        Some(KeyFate::System(_) | KeyFate::Typed) => (true,", "        Some(KeyFate::Typed) => (false, repeating == Some(code)),\n        Some(KeyFate::System(_)) => (true,")], "letters it takes are unfinished text"),
+    "shortcut-in-word": ([(ST, "                if modifier == Some(false) {\n                    data.typing_breaks_off();\n                }\n", "")], "a shortcut finishes the word"),
+    "click-in-word": ([(ST, "            self.glide_end();\n            self.typing_breaks_off();\n", "            self.glide_end();\n")], "so does a press of the pointer"),
+    "window-in-word": ([(ST, "            self.typing_breaks_off();\n        }\n        let is_going", "        }\n        let is_going")], "and another window"),
+    "password-asks": ([(TY, "(self.typing.is_on && !field.kind.is_secret)", "self.typing.is_on")], "in a password's, the keys are the app's"),
+    "word-of-another-field": ([(TY, "            self.typing.forgets();\n            self.typing.accents.forgets();\n            self.typing.field = field;\n", "            self.typing.accents.forgets();\n            self.typing.field = field;\n")], "in a field enabled anew"),
+    "no-repeat": ([(ST, "            self.key_repeat_start(code, Repeats::Typed(key));\n", "")], "a letter that is held"),
+    "repeats-on": ([(ST, "        Some(KeyFate::System(_) | KeyFate::Typed) => (true, repeating == Some(code)),", "        Some(KeyFate::Typed) => (true, false),\n        Some(KeyFate::System(_)) => (true, repeating == Some(code)),"),
+                    (ST, "                || !matches!(state.key_fates.get(&code), Some(KeyFate::System(_) | KeyFate::Typed))\n", "")], "a letter that is held"),
+    "no-deadline": ([(TY, "ANSWERS_WITHIN: Duration = Duration::from_millis(250)", "ANSWERS_WITHIN: Duration = Duration::from_millis(1900)")], "with no answer the word stays"),
+    "s1": ([(TY, "    fn typing_word_ends(&mut self) {\n", "    fn typing_word_ends(&mut self) {\n        self.typing.accents.forgets();\n")], "takes nothing from it|nor does the end of the time"),
+    "s2": ([(TI, "if !self.text.on.as_ref().is_some_and(|(s, _)| toolkit::leaves_accents(s)) {", "if true {")], "its field and a sequence go on"),
+    "s3": ([(TY, "if made != Made::Nothing {", "if made == Made::Part {")], "so is one that is held and ends"),
+    "s4": ([(TY, "self.is_added && self.accents.is_there()", "self.is_added")], "where the system has no sequences"),
+    "s5": ([(TK, "self.takes_text() && self.toolkit() == Toolkit::Gtk4 && !self.qt_wayland && !self.ours", "self.gtk4")], "a browser that has GTK 4"),
+    "s6": ([(TY, "if self.typing.is_overdue { self.typing.lates + 1 }", "if self.typing.question.is_none() { self.typing.lates + 1 }")], "three answers in good time"),
+    "still-asked": ([(TY, "        self.typing.owes |= key.is_some();\n", "")], "so do the next ones|with no answer"),
+    "never-ended": ([(TY, "            state.typing_ended(\"it did not answer\");\n", "")], "after 2 s it is started again"),
+    "late-answer": ([(TY, "            // It came too late, or the keyboard had gone elsewhere. The method was told to forget that word.\n", "            let put = Put { finished: &answer.finished, unfinished: &answer.unfinished, marked: answer.marked.clone(), is_typed: false };\n            self.typing_writes(put, None, false);\n")], "an answer that comes too late"),
+    "word-not-forgotten": ([(TY, "        self.typing.forgets();\n        self.typing_writes(Put { finished: &shown,", "        self.typing_writes(Put { finished: &shown,")], "an answer that comes too late|a shortcut|lock"),
+    "ends-for-ever": ([(TY, "ENDS: usize = 3", "ENDS: usize = 99")], "the third end within a minute"),
+    # text_offer.py
+    "offered-to-all": ([("src/globals.rs", "client.get_data::<ClientState>().is_some_and(|c| c.takes_text)", "client.get_data::<ClientState>().is_some()")], "nobody has added a method"),
+    "sdl-offered": ([(TK, "is_tried && !self.own_drawing", "is_tried")], "libSDL3.so.0') is not offered"),
+    "waits-for-ever": ([(TK, "                    state.comes_unread(n);\n                    TimeoutAction::Drop\n", "                    let _ = (n, state);\n                    TimeoutAction::Drop\n")], "is let in without it"),
+    "read-in-the-loop": ([(TK, "        let key = crate::clients::key_of(&data);\n        match", "        let key = crate::clients::key_of(&data);\n        std::thread::sleep(self.toolkits.slow);\n        match")], "and nobody waits for it"),
+    "late-counts": ([(TK, "            && let Some(coming) = coming.take()\n        {\n", "            && let Some(mut coming) = coming.take()\n        {\n            coming.1.takes_text = true;\n")], "is let in without it"),
+    # 1d, in typing.py
+    "accents-unmade": ([("src/accents.rs", "        let Some(state) = &mut self.state else { return Made::Nothing };\n        let is_open", "        return Made::Nothing;\n        #[allow(unreachable_code)]\n        let Some(state) = &mut self.state else { return Made::Nothing };\n        let is_open")], "an accent is text, after the word"),
+    "backspace-breaks": ([("src/accents.rs", "matches!(sym, Keysym::BackSpace | Keysym::Escape)", "matches!(sym, Keysym::Escape)")], "takes back the dead key alone"),
+    "sequence-goes-on": ([(TY, "        self.typing.accents.forgets();\n        self.typing_word_ends();", "        self.typing_word_ends();")], "a shortcut ends a sequence"),
+    "dead-key-repeats": ([(TY, "if made != Made::Nothing {", "if matches!(made, Made::Text(_)) {")], "a dead key that is held is one"),
+    "accent-dropped": ([(AC, "(!accents.is_empty()).then(", "(!accents.is_empty() && dead.is_empty()).then(")], "a letter that no sequence has|and those that no sequence has"),
+    # engine.py, piece 2
+    "any-process": ([(EN, "                && is_ours(&stream, pid)\n", "")], "three others that connect before it"),
+    "socket-stays": ([(EN, "if self.conns.len() == Line::CONNECTIONS\n", "if self.conns.len() > Line::CONNECTIONS\n")], "the socket is gone once both|a third connection is refused"),
+    "never-ready": ([(EN, "READY_WITHIN: Duration = Duration::from_secs(5)", "READY_WITHIN: Duration = Duration::from_secs(50)")], "one that does not get ready"),
+    "environment": ([(EN, "cmd.env_clear().stdin(", "cmd.stdin(")], "it gets nothing of the session's environment"),
+    "no-place": ([(EN, "                libc::write(place, ENDS_EARLY.as_ptr().cast(), ENDS_EARLY.count_bytes());\n", "                let _ = (place, ENDS_EARLY);\n")], "it gets nothing of the session's environment"),
+    "no-limits": ([(EN, "                engine_limits::limits()\n", "                Ok(())\n")], "it has its limits"),
+    "words-open": ([(EN, 'let words = record::private(&data, "fcitx5", person).map_err(std::io::Error::other)?;', 'let words = data.join("fcitx5"); std::fs::create_dir_all(&words)?;')], "the one folder that it can write to"),
+    "not-killed": ([(EN, "        let _ = self.child.kill();\n        let _ = self.child.wait();\n", "")], "stopped in the middle of a word"),
+    "end-unheard": ([(EN, "if state.typing.engine(number).is_some() {\n                state.typing_ended(\"its program has gone\")", "if false {\n                state.typing_ended(\"its program has gone\")"),
+                     (EN, 'Ok(0) => Err("its connection has closed".into()),', "Ok(0) => Ok(Vec::new()),")], "killed, its word is finished"),
+    "speaks-aloud": ([(EN, ".stderr(Stdio::null())", "")], "nothing of what it sent"),
+    "noise-for-ever": ([(EL, "UNASKED_MAX: usize = 1 << 20", "UNASKED_MAX: usize = 1 << 40")], "one that writes without end"),
+    "text-too-long": ([(EL, "TEXT_MAX: usize = 4000", "TEXT_MAX: usize = 40000")], "a text that is too long"),
+    "any-answer": ([(EL, "self.open.take_if(|(call, _)| *call == to)", "self.open.take()")], "answers a question that was not asked"),
+    "sensitive-untold": ([(EL, "if question.is_sensitive != self.is_sensitive {", "if false {")], "of a sensitive field it is told"),
+    "over-untold": ([(EL, "if std::mem::replace(&mut self.is_over, question.is_over) {", "if std::mem::replace(&mut self.is_over, question.is_over) && false {")], "of keys in a password|which is dropped then"),
+    "over-at-once": ([(EL, "        self.is_over = true;\n        if let", '        self.is_over = true;\n        if let At::Ready(field) = &self.at { let field = field.clone(); let _ = self.calls(&field, CONTEXT, "Reset", &(), false); }\n        if let'),
+                      (EN, "        self.line.forgets();\n", "        self.line.forgets();\n        let _ = self.writes();\n")], "of keys in a password"),
+    "password-one-look": ([(TY, "kind.is_some_and(|k| !k.is_secret)", "kind.is_some()")], "of keys in a password, in an app that leaves its accents to us"),
+    "password-no-look": ([(TY, "kind.is_some_and(|k| !k.is_secret)", "kind.is_some()"), (TY, "(self.typing.is_on() && !field.kind.is_secret)", "self.typing.is_on()")], "of keys in a password, in any other"),
+    # engine-limits-check.py
+    "room-unbounded": ([(LI, 'add(&["--size", ROOM, "--perms"', 'add(&["--perms"')], "its room has an end"),
+    "file-unbounded": ([(LI, "(libc::RLIMIT_FSIZE, FILE), ", "")], "so has a file"),
+    "memory-unbounded": ([(LI, "(libc::RLIMIT_AS, MEMORY), ", "")], "and its memory"),
+    "core": ([(LI, "(libc::RLIMIT_CORE, 0), ", "")], "it leaves no core"),
+    "files-seen": ([(LI, '"--ro-bind", "/usr", "/usr", ', '"--ro-bind", "/usr", "/usr", "--ro-bind", "/tmp", "/tmp", ')], "a file of the person's"),
+    "session-seen": ([(LI, '"--clearenv", ', ""), (EN, "cmd.env_clear().stdin(", "cmd.stdin(")], "and its environment is ours"),
+    "outlives": ([(LI, '"--disable-userns", "--die-with-parent", "--new-session"]);', '"--disable-userns", "--new-session"]);')], "with the compositor killed"),
+    "dead-to-app": ([(AC, "if is_dead(sym) || (is_open && sym == Keysym::Multi_key) {", "if is_dead(sym) && !is_open {")], "a dead key after a dead key"),
+    "digit-with-accent": ([(AC, ".filter(|c| c.is_alphabetic())?", ".filter(|c| !c.is_control())?")], "a character that is no letter"),
+    "escape-goes-on": ([(AC, "matches!(sym, Keysym::BackSpace | Keysym::Escape)", "matches!(sym, Keysym::BackSpace)")], "Escape ends a sequence"),
+    "release-alone": ([(ST, "        Some(KeyFate::System(_) | KeyFate::Typed) => (true, repeating == Some(code)),", "        Some(KeyFate::Typed) => (false, repeating == Some(code)),\n        Some(KeyFate::System(_)) => (true, repeating == Some(code)),")], "Escape ends a sequence"),
+    "one-order": ([(AC, "for keys in [last, &turned[..]] {", "let _ = &turned;\n            for keys in [last] {")], "two of them are one character"),
+    "all-of-them": ([(AC, "BEFORE: usize = 3", "BEFORE: usize = 99")], "of six the last four"),
+    "before-stays": ([(AC, "        self.before.clear();\n", "")], "another window and the lock"),
+    "outlives-both": ([(TY, "        self.typing.accents.forgets();\n        self.typing_word_ends();", "        self.typing_word_ends();"), (TY, "            self.typing.accents.forgets();\n            self.typing.field = field;", "            self.typing.field = field;")], "another window and the lock"),
+    "gtk4-not-asked": ([(TI, "self.text.asks || toolkit::leaves_accents(s)", "self.text.asks")], "a GTK 4 app has its accents from here"),
+    "gtk4-password-left": ([(TY, "(field.leaves_accents || (self.typing.is_on && !field.kind.is_secret))", "(!field.kind.is_secret && (field.leaves_accents || self.typing.is_on))")], "in its password's field too"),
+    "gtk4-password-asks": ([(TY, "!self.typing.is_behind && !is_secret", "!self.typing.is_behind && (!is_secret || true)")], "in its password's field too"),
+}
+
+
+def run(step):
+    r = subprocess.run([sys.executable, "-I", *(["test/engine-limits-check.py"] if step == "limits" else ["test/headless-check.py", "--renderer", "pixman", "--only", step]), "--target", "target/checked"],
+                       capture_output=True, text=True)
+    lines = (r.stdout + r.stderr).splitlines()
+    return r.returncode, [l for l in lines if l.startswith(("PASS pixman", "PASS engine"))], [l for l in lines if l.startswith(("FAIL ", "Traceback"))], lines
+
+
+step, names = sys.argv[1], sys.argv[2:]
+code, passed, failed, lines = run(step)
+print(f"== clean: exit {code}, {len(passed)} passed, {len(failed)} failed", flush=True)
+if code or not passed:
+    print("\n".join(lines[-40:]))
+    sys.exit("BROKEN: red with the clean build")
+seen = 0
+for name in names:
+    edits, line = FAULTS[name]
+    before = {}
+    for path, old, new in edits:
+        text = open(path).read()
+        before.setdefault(path, text)
+        assert text.count(old) == 1, (name, path, text.count(old))
+        open(path, "w").write(text.replace(old, new))
+    try:
+        b = subprocess.run(["cargo", "build", "--locked", "--profile", "checked", "--features", "scanout-check" if step == "limits" else "test-hooks", "--bins"], capture_output=True, text=True)
+        if b.returncode:
+            print(f"== {name}: DOES NOT BUILD\n{b.stderr[-1500:]}", flush=True)
+            continue
+        code, passed, failed, lines = run(step)
+        hit = [l for l in failed if any(p in l for p in line.split("|"))]
+        seen += bool(hit)
+        print(f"== {name}: exit {code}, {'SEEN' if hit else 'NOT SEEN'}: {len(failed)} red", flush=True)
+        print("\n".join("   " + l[:400] for l in failed), flush=True)
+    finally:
+        for path, text in before.items():
+            open(path, "w").write(text)
+print(f"== faults: {seen} of {len(names)} seen")
+sys.exit(seen != len(names))

@@ -3,7 +3,7 @@
 puts it in bubblewrap's place: the same arguments, no walls, and a child that speaks as fcitx5 does and types
 as the checks' small method does (src/small_method.rs). What it is to do wrong is in the file `how` beside
 it, by the step: {"start": ..., "keys": ...}. It writes there what it was started with (`starts`) and each
-call that it heard (`heard`), a line each."""
+call that it heard with the time (`heard`), a line each."""
 import ctypes
 import json
 import os
@@ -170,6 +170,7 @@ def third():
 
 
 def types():
+    print("quokka, by itself", file=sys.stderr, flush=True)
     start, _, wait = how("start").partition(" ")
     if start == "after":
         time.sleep(int(wait) / 1000)
@@ -188,7 +189,7 @@ def types():
         if kind != CALL:
             continue
         member = fields[3]
-        note("heard", [member, *values])
+        note("heard", [member, *values, time.monotonic()])
         if member == "CreateInputContext":
             line.answers(serial, "oay", "/field/1", bytes(16))
         elif member == "SetCurrentIM":
