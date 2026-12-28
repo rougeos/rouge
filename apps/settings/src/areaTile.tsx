@@ -1,6 +1,6 @@
 import type { FC } from "react";
 import { Column, Icon } from "@rouge-kit/components";
-import { batteryCharging, power, volume2 } from "@rouge-kit/icons";
+import { batteryCharging, keyRound, power, volume2 } from "@rouge-kit/icons";
 import { tiwi } from "@rouge-kit/style";
 import type { Area } from "./useSettingsWindow.ts";
 
@@ -46,6 +46,10 @@ const Tile = tiwi(Column)`
         from-[#FF92C9]
         to-[#D3407E]
       `,
+      password: `
+        from-[#67BFFF]
+        to-[#2563EB]
+      `,
     },
   }}
 `;
@@ -60,8 +64,8 @@ export const AreaTile: FC<AreaTileProps> = props => {
 
   return (
     <Tile role="none" $size={isLarge ? "large" : "small"} $area={area}>
-      {area === "sound"
-        ? <Icon icon={volume2} isFilled size={size} />
+      {area === "password" ? <Icon icon={keyRound} isFilled size={size} />
+        : area === "sound" ? <Icon icon={volume2} isFilled size={size} />
         : <Icon icon={hasNoBattery ? power : batteryCharging} size={size} />}
     </Tile>
   );

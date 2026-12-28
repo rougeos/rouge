@@ -135,6 +135,7 @@ One control of the library, `AppIcon`, draws an app's icon in every place (T2330
 - **A table's row** draws its app's icon as every other place does (a column's `app`, T2337): the same tile, shadow and plate, at the row's 16 pt, where the tile is 13 pt. In a disabled row, and in an absent one (an app that was removed and whose data was kept), tile, shadow and plate fade to half together, selected or not. A table's rows are a template and hold no control that reads, so the table reads the pictures itself and draws them with the same part `AppIcon` does.
 - **`useAppIcons` gives pictures alone**, with no tile under them, no shadow and no plate: it is for a place that draws a picture itself, such as a list's 16 pt rows. A place that can hold a control uses `AppIcon`, and a table uses its `app`.
 - **A small place** is decoded at its own size up to 20 pt; above that places share pictures of 48 and 96 pt.
+- **The first frame** (T2462). An icon that the program keeps, at any size, is in the first frame of what shows it. A program that has just started keeps none: each comes from the base's confined decoder, two at a time, so what is shown right away (the dock at sign-in, a new window's rows) has the plate first and the icons as they come. A place that knows what it will show has them read ahead (`readAppIconsAhead`), as the launcher and the app switcher do. A canvas entry draws pixels it has, never a file with `Image`, which is decoded beside the frames ([images.md](../docs/images.md)).
 
 ## Sizes and what changes when small
 

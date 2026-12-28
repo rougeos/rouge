@@ -3,7 +3,8 @@
 // changes when it is pressed, one with a name alone, and a status and a button named by a long text
 // of their own. And a password field, which a button fills, with a status that says how many letters it
 // has (T984). And a menu with two headings over rows of the same name, with a status that says which was
-// chosen (T1912). With WINDOW_TITLE its window is a `<Window>` of that title, which two buttons change and take
+// chosen (T1912). And two buttons alike, one of them where assistive technology is refused, with a status
+// that says what was asked of them (T2414). With WINDOW_TITLE its window is a `<Window>` of that title, which two buttons change and take
 // away (T820).
 import { useState, type FC } from "react";
 import { render, Window } from "@rouge-kit/react";
@@ -66,7 +67,13 @@ const App: FC = () => {
   const [password, setPassword] = useState("");
   const [title, setTitle] = useState(TITLE);
   const [chosen, setChosen] = useState("none");
+  const [asked, setAsked] = useState("nothing");
 
+  const letter = (name: string) => (
+    <Item role="button" aria-label={name} accessibleActions={[{ name: "Archive", onInvoke: () => setAsked(`${name} archived`) }]} onPress={() => setAsked(`${name} pressed`)}>
+      <Text>{name}</Text>
+    </Item>
+  );
   const page = (
     <Page>
       <Item role="status" aria-label="No Reports Yet" aria-description={SENTENCE} testID="empty">
@@ -92,6 +99,11 @@ const App: FC = () => {
       <Item role="button" aria-label="Fill" onPress={() => setPassword(SECRET)} testID="fill">
         <Text>Fill</Text>
       </Item>
+      <Item role="status" aria-label={`Asked: ${asked}`} testID="asked">
+        <Text>{asked}</Text>
+      </Item>
+      {letter("Letter")}
+      <Item assistiveRefusal={{ withKeyboard: "Press Return.", without: "Click it." }}>{letter("Sealed Letter")}</Item>
       <Corner>
         <Menu label="Apps" entries={APPS} align="end" testID="apps" trigger={<Button>Apps</Button>} onAction={setChosen} />
         <Item role="status" aria-label={`Chosen: ${chosen}`} testID="chosen">
