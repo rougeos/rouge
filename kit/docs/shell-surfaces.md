@@ -377,7 +377,9 @@ on), and each system key is a line of its own, `{"key":"volumeUp","repeat":false
 not a state, so every one comes, in order, and a held level repeats from the compositor
 (`"repeat":true`). While a piece takes them, no app gets those keys. While the screen is locked its state
 line has `"levels":true` too, and it says what a key made of a level,
-`{"level":"volume","at":4375,"muted":false}` (`sayLevel`; T2219): the locked screen shows it.
+`{"level":"volume","at":4375,"muted":false}` (`sayLevel`; T2219): the locked screen shows it. While
+another person's session is in front the state line has `"behind":true` (`watchBehind`; T2489): the
+program pauses what plays then (`apps/shell/src/pauseMusicBehind.ts`).
 
 The one piece that also declares `locksScreen` (the menu bar; `may_lock = yes` in its piece file,
 T1516) has `"canLock"` in its state line: `true` while a person's order to lock the screen is taken,

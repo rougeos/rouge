@@ -387,6 +387,14 @@ nothing has to be put together from what a player said and what it answered.
   - Of the places waiting, the last one goes.
   - The position shown is read back: the player is read again once it has taken the call, whether it says
     `Seeked` or not. "Done" means that it took the call, not that it moved.
+- **A pause of all.** `{"action":"pauseAll"}` names no player (T2489): the desktop says it as somebody
+  else's desktop comes to the front.
+  - Each player that plays and says that it can pause is asked once, whichever is shown, and so is one
+    that has not answered yet. One known to be paused or stopped is told nothing.
+  - They are asked side by side, apart from the one call at a time above: one that does not answer in
+    2 seconds holds up no other, and the answer is `unknown` with how many did not say that they paused.
+  - The presses that wait are `superseded`, so that no play starts one after it. Said before the players
+    are known, it waits until they are; with no bus to ask, or one that goes first, it is `unavailable`.
 - **The bus.** Where `DBUS_SESSION_BUS_ADDRESS` says; without it, zbus takes
   `$XDG_RUNTIME_DIR/bus`, else `/run/user/<uid>/bus`. No session bus, or one that takes the
   connection and never answers (3 seconds), is `noService`; one that lets nobody follow it is
