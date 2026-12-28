@@ -46,7 +46,7 @@ def run(a):
     full = text(a, "sb420-vault", "Vault")
     check("sidebar-badge.left-out", bool(n and full) and (w is None or w[1] >= n[1] + n[3] - 1) and abs(n[2] - full[2]) < 0.6,
           {"name": n, "word": w, "with room": full})
-    for row, name, count in (("count", LONG, "12"), ("digits", "Inbox", "1,204")):
+    for row, name, count in (("count", LONG, "12"), ("digits", LONG, "1,204")):
         n, c = text(a, f"sb160-{row}", name), text(a, f"sb160-{row}", count)
         check(f"sidebar-badge.count.{row}", same_line(n, c) and c[2] > 8, {"name": n, "count": c})
     for width in (160, 420):
@@ -61,7 +61,7 @@ def run(a):
         check(f"sidebar-badge.action.{id}", bool(row and button) and button[2] > 0 and button[0] + button[2] <= row[0] + row[2] + 0.5,
               {"row": row, "button": button})
     said = {id: (find(a.tree(), f"sb160-{id}") or {}).get("label") for id in ("vault", "count", "digits", "open")}
-    check("sidebar-badge.said", said == {"vault": "Vault, Nicht verfügbar", "count": LONG, "digits": "Inbox", "open": f"{LONG}, Not connected"}, said)
+    check("sidebar-badge.said", said == {"vault": "Vault, Nicht verfügbar", "count": LONG, "digits": LONG, "open": f"{LONG}, Not connected"}, said)
 
 
 def main():

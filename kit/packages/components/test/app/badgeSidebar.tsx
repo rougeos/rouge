@@ -16,7 +16,7 @@ const SECTIONS: SidebarSection[] = [{ id: "fav", title: "Favorites", items: [
   { id: "vault", label: "Vault", icon: folder, badge: "Nicht verfügbar" },
   { id: "long", label: LONG, icon: folder, badge: "Away" },
   { id: "count", label: LONG, icon: folder, badge: 12 },
-  { id: "digits", label: "Inbox", icon: folder, badge: "1,204" },
+  { id: "digits", label: LONG, icon: folder, badge: "1,204" },
   { id: "open", label: LONG, icon: folder, badge: "Away", badgeLabel: "Not connected", children: [{ id: "child", label: "Child" }] },
 ] }];
 const WIDTHS = [160, 420] as const;
