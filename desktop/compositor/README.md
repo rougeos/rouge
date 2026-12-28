@@ -1661,6 +1661,16 @@ shares no build with the renderer.
     - 1,024 such requests at once from one client; one more, and an id that is no app's, count for
       nothing. An app in a sandbox is not offered this.
   - It is about the screen only. A closed lid and the person's own Sleep win, whatever an app asked.
+- **The menus of the app in front** (T741, `src/app_menus.rs`; the design is
+  `kit/docs/proposals/app-commands-on-the-desktop.md`). An app can say where on the session bus a window's menus are,
+  by KDE's `org_kde_kwin_appmenu_manager`, as Qt 6 does. Nothing shows them yet: they stay in the window.
+  - The piece whose file says `app_menus = yes` is told on its feed of the front window's address, and whose window
+    it is. The window's last address counts, given before or after it was shown.
+  - It says when the person has chosen an item. The shell's menu or the launcher's panel goes, the window has the
+    keyboard, and the press counts as one in that app: so Paste has something to paste, and what the item opens
+    comes forward. The piece is told `now` once the app has answered a ping sent after all that. An app that takes
+    longer than a second does not run it.
+  - Checks: `app_menus` and `app_menu_chosen` in `test/steps/`.
 - **How each app is** (T662, `src/apps.rs`; the design is
   [app-states.md](../../kit/docs/proposals/app-states.md)), for the piece with `apps = yes`:
   - Its state line carries `"apps":[{"id":"org.example.Mail","windows":2,"answers":true}]`: every app with a
@@ -1837,6 +1847,17 @@ What a client can and cannot do today:
     in one turn of the loop at most.
   - A unit's name is read from the kernel for the process that connected, held by a descriptor
     meanwhile (`SO_PEERPIDFD`), so a process number used again names nobody.
+- **Where an app's menus are** (T741, `src/app_menus.rs`) is told to the one piece with `app_menus = yes`, of the window
+  in front alone, and to no app.
+  - An app in a sandbox cannot give one yet: it is not offered the interface, which is the owner's to rule on
+    (D184).
+  - The address is the app's claim, and any program can name another's. The piece is told with it whose window that is:
+    the process of a program in no sandbox, or what its sandbox said. Whoever reads the menu asks the bus whether
+    that connection is this client's, first.
+  - The compositor calls nobody on the bus. It takes an address only in the form the bus has for one, 255 bytes a
+    part at most, keeps one for each surface, and writes none to its log.
+  - That piece can have an item run in the app, and with it what is copied given to the app: once for each press of
+    the person's on that piece, and only in the window that is in front.
 - **How each app is** (T662, `src/apps.rs`) is told to one piece of the shell, by its file, and to no app: which
   apps run, and what a window claims, is private.
   - That piece may write three words on its feed, under the rules above. Two have an app asked whether it
@@ -1905,7 +1926,7 @@ What a client can and cannot do today:
     windows. The control socket's `built` counts the sends prepared from the idle, not the line
     of an attach.
   - A piece cannot write to it (its side is shut for writing, but for those with `awake = yes`,
-    `apps = yes`, `restores = yes`, `may_lock = yes`, a `launcher` or an `area`) and cannot hold the compositor:
+    `apps = yes`, `restores = yes`, `app_menus = yes`, `may_lock = yes`, a `launcher` or an `area`) and cannot hold the compositor:
     nothing is written blocking, and a write never raises SIGPIPE (`send` with `MSG_NOSIGNAL`).
     The compositor's own queue for a piece is at most the rest of the line being sent (at the
     start, the version line) and the latest state not yet started; a newer one replaces it, and
