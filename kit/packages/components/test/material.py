@@ -455,7 +455,8 @@ def run_glide(scale, work):
         panel, content = rest[140], rest[340]
         check(f"{tag}.rest", bool(m.get("fill")) and m.get("rects") == [[40, 195, 200, 120, 0]] and panel != content,
               {"material": m, "panel": panel, "content": content})
-        bare = tuple(png_rows(ask(ctl, {"cmd": "picture", "rect": [2, 2, 1, 1]})["png"])[0][:3])
+        # At the top, clear of the screen's corner: that is black (T431).
+        bare = tuple(png_rows(ask(ctl, {"cmd": "picture", "rect": [100, 2, 1, 1]})["png"])[0][:3])
         judge = glide_judge(panel, content, bare, m.get("fill") or "#f2f2f2d6")
         # Pressed beside the sampling: the press may be answered only once the window has moved.
         fills, stopped, t0, pressed = [], threading.Event(), time.time(), []

@@ -463,8 +463,9 @@ shares no build with the renderer.
   - `--wallpaper none` shows the plain color instead (`BG`): it is for checks that read a color
     behind windows.
 - **The desktop's rounded corners** (task T431; `src/corners.rs`; the canvas's look in
-  `kit/docs/screen-corners.md`). Off by default: with the radius at 0 nothing of it is in the
-  scene, and the picture is the one without it, byte for byte. When on:
+  `kit/docs/screen-corners.md`). On by default, all four, at the windows' radius of 18 points
+  (`FRAME_RADIUS`; the owner, 2026-12-28). With the radius at 0 nothing of it is in the scene, and
+  the picture is the one without it, byte for byte. When on:
   - **The area** they round is the output less the space reserved at its top edge (the bar), with
     the output's own sides and bottom: a strip or a dock at the bottom is inside it and cut by its
     bottom corners. With nothing reserved at the top, the area is the whole output, so they can be
@@ -484,8 +485,8 @@ shares no build with the renderer.
     drawn whole, with no corners (`drawn` false). So is the lock's cover.
   - **Input is unchanged** by a corner: a press in its black reaches what is under it.
   - **Set on a running session** through the control socket (`set_desktop_corners`, below): the
-    radius in points (0 to 64; 0 or `"default"` is off) and `"all"` four corners or the `"top"`
-    two. There is no session configuration for it yet: its home is the desktop's settings when
+    radius in points (0 to 64; 0 is off; `"default"` is the windows' radius) and `"all"` four
+    corners or the `"top"` two. There is no session configuration for it yet: its home is the desktop's settings when
     they exist, read here as the touchpad's and the scrolling's will be.
   - **In pictures**: the control socket's `picture` has them (the checks need them there). A
     person's screenshot should not, when there is a way for a person to take one; not built.
@@ -1705,7 +1706,7 @@ shares no build with the renderer.
   | `{"cmd":"wallpaper"}` | what is behind everything (above, "The wallpaper"): `shows` (`gradient` or `none`), its mean `color` (null with none), the kept picture's `size` in pixels, how many were made since the start (`makes`) and what the last took (`made_ms`) |
   | `{"cmd":"feed"}` | the focused window's feed: `built`, the state lines built so far, and the `pieces` that have one (never a line's text) |
   | `{"cmd":"launcher"}` | the launcher's panel: whether there is a `surface`, it is `ready`, it is `open`, a key `waits` for it, and its process was `ended` for having none; and `shown_us`, the last 64 openings in microseconds, from the key's own time to the refresh that shows the panel (headless: the refresh a screen would show it at) |
-  | `{"cmd":"set_desktop_corners","radius":16,"corners":"top"}` | either or both set now: `radius` a whole number of points from 0 (off) to 64, or `"default"` (off); `corners` `"all"` or `"top"`. Answers as `desktop_corners`; anything else is refused with `ok: false` and changes nothing |
+  | `{"cmd":"set_desktop_corners","radius":16,"corners":"top"}` | either or both set now: `radius` a whole number of points from 0 (off) to 64, or `"default"` (18, the windows' radius); `corners` `"all"` or `"top"`. Answers as `desktop_corners`; anything else is refused with `ok: false` and changes nothing |
   | `{"cmd":"frames"}` | the frame log: frames drawn since start, empty repaints, page flips, `ready_ms`, `first_frame_ms`, `first_flip_ms`, `first_window_ms`, `first_window_frame_ms`, the last 64 frames as [ms since start, µs to draw], and `sharp`: the last frame's enlarging filter, sharp (true) or smoothed, for the output's pass and the shrink way's picture (null: not drawn or not known), and `damaged_px`: the pixels damaged in the frames drawn since start (headless only; the sum of each frame's damage rectangles) |
 
   On the screen, the picture is the scene drawn again in full with the screen's renderer into a
