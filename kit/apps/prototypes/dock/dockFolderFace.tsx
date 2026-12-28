@@ -42,7 +42,7 @@ export const DockFolderFace: FC<DockFolderFaceProps> = props => {
   const width = tile * 0.76;
   return (
     <>
-      <DockPicture path={FOLDER_PICTURES[role]} tile={tile} />
+      <DockPicture of={{ path: FOLDER_PICTURES[role] }} tile={tile} />
       {share != null ? (
         <Track role="none" style={{ abs: [tile * 0.12, tile * 0.8], w: width, h: 5 }}><Done role="none" style={{ abs: [1, 1], w: (width - 2) * share, h: 3 }} /></Track>
       ) : null}

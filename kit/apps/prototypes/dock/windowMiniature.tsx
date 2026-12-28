@@ -98,7 +98,7 @@ export const WindowMiniature: FC<WindowMiniatureProps> = props => {
           {LINES.map((share, i) => <Line key={i} role="none" style={{ w: (tile * 0.73 - 8) * share }} />)}
         </Card>
       </Frame>
-      <Corner role="none" style={{ abs: [tile - badge + 3, tile - badge + 1], w: badge, h: badge }}><DockPicture path={app.icon} tile={badge} /></Corner>
+      <Corner role="none" style={{ abs: [tile - badge + 3, tile - badge + 1], w: badge, h: badge }}><DockPicture of={app.icon} tile={badge} /></Corner>
     </Layout>
   );
 };
