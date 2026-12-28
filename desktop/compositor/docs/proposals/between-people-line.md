@@ -42,7 +42,7 @@ Neither side says a new line before the other has said `people`. `1` is the vers
 
 | The service says | When, and what the compositor does |
 | --- | --- |
-| `{"answer":"ready","people":1,"others":true}` | Today's first line, with two more fields. `others`: the service makes the changes. Without it nobody else is offered or asked for |
+| `{"answer":"ready","people":1,"others":true}` | Today's first line, with two more fields. `others`: the service makes the changes. Without it nobody else is offered or asked for. **(B)** Where the image has changes switched off, the line is `{"answer":"ready"}` as before, and none of the words on this page is said or taken |
 | `{"step":"changing","change":41}` | The `change` is taken. The field has been gone since the press, with nothing in its place, and keys are dropped but Escape. After 1.5 s it says "One moment…". A number that is not higher than all before ends the connection |
 | `{"answer":"done","change":41}` | The other's first frame was shown |
 | `{"answer":"back","change":41,"reason":"silent"}` | Given up after `changing`; Mei is in front, still or again. **(B)** Not where a third session has come forward meanwhile: that one is left there. `silent`: "Tom's desktop does not answer". `start` (the greeter was not ready), `sleep`, `error`, and a connection that is lost: "Cannot change now" |
@@ -50,7 +50,7 @@ Neither side says a new line before the other has said `people`. `1` is the vers
 | `{"answer":"unavailable","reason":"memory"}` | Not begun. `memory`: section 9's sentence. `closing`: "Signing out…", with the clock. `account` (nobody has that name), `sleep`, `error`: "Cannot change now" |
 | `{"say":"get_ready","change":41,"picked":true}` | Before a session is brought forward. The lock program draws a new picture. `picked`: keys count right after the first frame. To the greeter also `"user":"tom"`, if somebody was chosen. Until they are in its list nobody is chosen; without `user`, or with the next change, that ends |
 | `{"say":"open","change":41}` | After a sign-in at the greeter, before that session is brought forward: it opens as it comes to the front |
-| `{"say":"lock","change":41}` | Be locked. What `get_ready` and `open` gave is gone. To the one in front where nobody asked (a sign-out), and to the other when a change is given up. **(B)** That one hears it before the one who asked hears `back`, also while it is in front itself |
+| `{"say":"lock","change":41}` | Be locked. What `get_ready` and `open` gave is gone. To the one in front where nobody asked (a sign-out), and to the other when a change is given up. **(B)** That one hears it before the one who asked hears `back`, also while it is in front itself. **(B)** It is said again on each new connection of that session until `locked` comes, but nothing from before a sleep is said after it |
 
 | The compositor says | When, and what the service does |
 | --- | --- |
@@ -77,7 +77,8 @@ Neither side says a new line before the other has said `people`. `1` is the vers
 - The service gives them, each higher, also after a restart of its own: the microseconds since the start-up will do.
 - **The compositor drops a word with a lower number than the highest it has heard,** without an answer. A higher one
   ends what `get_ready` and `open` of a lower one gave. **The service drops** any but the running change's, and what
-  comes from another session than the two that this change is between.
+  comes from another session than the one that is brought forward **(B)**. `locked` counts from the one that was told
+  `lock`, whatever runs.
 - `setting_up` and `shown` carry the highest number heard. With none heard they are not said, and the service goes by
   `STATUS=shown N`.
 - **`open` counts once.** It lapses at `lock`, at a sleep and with its connection, and so does `picked`. A second one
