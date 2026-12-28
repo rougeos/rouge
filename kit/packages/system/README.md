@@ -533,10 +533,11 @@ and `unknown` are not "no disks": say that disks are not available.
 - `diskName` and `volumeName` make the words, the same in every app: the name in an isolate, its
   number when it is not 1, else its size and kind. Names are a stranger's text: log none, and put
   them into a message as a value. Printing a state does not show them.
-- `wasWriting` is `yes`, `no` or `notKnown`. **As of 2026-12-28, until the base's next image,** a
-  `no` beside a failed eject does not mean that nothing was lost.
-- **As of 2026-12-28, until the base's next image,** a volume that is `notReadable` right after its
-  disk was plugged in may only be early, by about a second.
+- `wasWriting` is `no` when nothing was open for writing since the last eject that ended `done`,
+  `yes` when the volume was being closed, and `notKnown` in every other case. Only `no` says that
+  nothing was lost.
+- A disk appears once its partitions are known, five seconds at most, so `notReadable` can be shown
+  at once. (A disk whose partitions take longer than that may still turn readable.)
 
 ### Opening a volume, ejecting a disk
 
