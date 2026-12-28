@@ -427,6 +427,8 @@ Hosted arm64 machines, Fedora 44's packages, unpacked and not installed. Throwaw
 | [52249691616](https://github.com/rougeos/rouge/actions/runs/52249691616) | A shortcut in the middle of a word: GTK 3, Qt 6, Firefox | 87 of 96; the nine only all at once |
 | [52258492494](https://github.com/rougeos/rouge/actions/runs/52258492494) | All of it again with the last changes: GTK 3, GTK 4, Qt 6, SDL 2 | 90 of 97; the seven only all at once |
 | [52258500352](https://github.com/rougeos/rouge/actions/runs/52258500352) | The same: Firefox, Chromium, Electron, ours | 125 of 128; the three are Firefox's, only all at once |
+| [52275992088](https://github.com/rougeos/rouge/actions/runs/52275992088) | What a dead key or Compose that comes to nothing gives: GTK 3, GTK 4, Qt 6, Firefox, Chromium, ours | GTK 4 alone keeps the accent on the letter. Ours lost it then, and let Escape through |
+| [52281664404](https://github.com/rougeos/rouge/actions/runs/52281664404) | The same after the change, beside GTK 4 by itself: 37 dead keys before a letter, alone and in pairs | 387 of 407 are the same text. In the other 20 no accent of ours is missing: another order, or another character for a rare key |
 
 **Not tried:** apps of wxWidgets, and GIMP: they have SDL open without drawing with it, so they are taken for SDL's and get no Korean or Chinese; its limits; fcitx5 with our compositor; any of this on a real computer; x86_64; the private line from the compositor's own language; how long the desktop's program takes to draw a new list; Cangjie and other table methods; a build of fcitx5 without Wayland and X11; the figures on a slow or full computer.
 
