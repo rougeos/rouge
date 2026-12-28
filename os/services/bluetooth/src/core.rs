@@ -56,6 +56,10 @@ struct Asked {
 
 struct Under {
     path: String,
+    /// The row as it was chosen: BlueZ's list may have lost or changed it by
+    /// the time the pairing ends.
+    name: Option<Name>,
+    kind: Kind,
     turn: u64,
     asked: Option<Asked>,
     is_refused_here: bool,
@@ -66,6 +70,8 @@ struct Adding {
     session: String,
     who: Who,
     from: u64,
+    /// The adapter that it searches with.
+    adapter: String,
     rows: Rows,
     search_until: Instant,
     is_searching: bool,
@@ -88,6 +94,8 @@ pub struct Core {
     connecting: Vec<String>,
     failed: Vec<String>,
     add: Option<Adding>,
+    /// BlueZ has our pairing agent.
+    is_registered: bool,
     /// Switched off by the person, and kept.
     is_off_kept: bool,
     /// An adapter that has come is still to be set as the person left it.
@@ -116,6 +124,7 @@ pub async fn run(bus: Bus, hub: Arc<Hub>, folder: &Path, state_dir: PathBuf, sys
         connecting: Vec::new(),
         failed: Vec::new(),
         add: None,
+        is_registered: false,
         is_off_kept,
         is_to_be_set: true,
         was_on_for_keyboard: false,
@@ -181,8 +190,10 @@ impl Core {
         self.picture.as_ref()?.adapter.as_ref().map(|a| a.path.as_str())
     }
 
-    async fn register(&self) {
-        if let Err(e) = self.bus.register_agent().await {
+    async fn register(&mut self) {
+        let end = self.bus.register_agent().await;
+        self.is_registered = end.is_ok();
+        if let Err(e) = end {
             log!("rouge-bluetooth: the agent is not registered: {}", e.name());
         }
     }
@@ -201,7 +212,11 @@ impl Core {
         let before = self.adapter().map(str::to_owned);
         // With no adapter bluetoothd does not run: that is known, and is not
         // "not known".
-        let has_none = || std::fs::read_dir(self.sys.join("class/bluetooth")).map_or(true, |mut d| d.next().is_none());
+        let has_none = || match std::fs::read_dir(self.sys.join("class/bluetooth")) {
+            Ok(mut d) => d.next().is_none(),
+            // The folder is there once the kernel has Bluetooth at all.
+            Err(e) => e.kind() == std::io::ErrorKind::NotFound,
+        };
         self.picture = match self.bus.read().await {
             Ok(picture) => Some(picture),
             Err(_) => has_none().then(Picture::default),
@@ -209,13 +224,18 @@ impl Core {
         if self.adapter() != before.as_deref() {
             self.is_to_be_set = true;
         }
+        // Again, where BlueZ did not take it.
+        if !self.is_registered && self.adapter().is_some() {
+            self.register().await;
+        }
         self.set_power_as_left().await;
         self.check_add().await;
         if let Some(p) = &self.picture {
             let there = |path: &str| p.devices.iter().any(|d| d.path == path);
             let kept = self.add.as_ref().map(|a| a.rows.paths().map(str::to_owned).collect::<Vec<_>>()).unwrap_or_default();
             self.names.keep(|path| there(path) || kept.iter().any(|k| k == path));
-            self.failed.retain(|path| there(path));
+            // A failure is told until something happens to the device.
+            self.failed.retain(|path| p.devices.iter().any(|d| d.path == *path && !d.is_connected));
         }
     }
 
@@ -275,6 +295,7 @@ impl Core {
             None => Some(Stopped::NotRunning),
             Some(p) => match &p.adapter {
                 None => Some(Stopped::NoAdapter),
+                Some(a) if a.path != add.adapter => Some(Stopped::NoAdapter),
                 Some(a) if !a.is_powered => Some(Stopped::Off),
                 _ if !screen::may(add.who, self.screen.as_ref()) => Some(Stopped::Behind),
                 _ if add.who != Who::Root && self.screen.as_ref().is_some_and(|s| s.is_locked) => Some(Stopped::Locked),
@@ -379,6 +400,7 @@ impl Core {
             session: session.clone(),
             who,
             from,
+            adapter,
             rows: Rows::default(),
             search_until: now + SEARCH,
             is_searching: true,
@@ -462,27 +484,43 @@ impl Core {
             None if self.picture.is_none() => Err(Fault::Unavailable(Unavailable::NotRunning)),
             None => Err(Fault::Unavailable(Unavailable::NoAdapter)),
             Some(_) if on && self.besides.is_held_off => Err(Fault::Unavailable(Unavailable::HeldOff)),
-            Some(adapter) => {
-                // Kept first: a restart in between leaves what was asked for.
-                let word: &[u8] = if on { b"no" } else { b"yes" };
-                if let Err(e) = rouge_peer::state::save(&self.state_dir, OFF, word, 4) {
-                    log!("rouge-bluetooth: what was asked for is not kept: {e}");
-                    let _ = tell.send(Err(Fault::Unavailable(Unavailable::Failed)));
-                    return;
-                }
-                self.is_off_kept = !on;
-                self.is_to_be_set = false;
-                self.was_on_for_keyboard = false;
-                if adapter.is_powered == on {
-                    Ok(())
-                } else {
-                    self.spawn(tell, None, move |bus| async move { bus.set_powered(&adapter.path, on).await });
-                    return;
-                }
-            }
+            Some(adapter) => self.switch(&adapter.path, adapter.is_powered, on).await,
         };
         let _ = self.publish();
         let _ = tell.send(end);
+    }
+
+    /// Keeps what the person wants and makes it so, one call at a time: the
+    /// thread waits, so that what is kept and what is cannot cross. A refusal
+    /// keeps what was kept before.
+    async fn switch(&mut self, adapter: &str, is_powered: bool, on: bool) -> Result<(), Fault> {
+        let was_off_kept = self.is_off_kept;
+        // Kept first: a restart in between leaves what was asked for.
+        self.keep_off(!on)?;
+        if is_powered != on
+            && let Err(e) = self.bus.set_powered(adapter, on).await
+        {
+            log!("rouge-bluetooth: a call did not succeed: {}", e.name());
+            if e == Lost::Lost {
+                return Err(Fault::NotKnown);
+            }
+            self.keep_off(was_off_kept)?;
+            return Err(Fault::Unavailable(Unavailable::Failed));
+        }
+        self.is_to_be_set = false;
+        self.was_on_for_keyboard = false;
+        self.look().await;
+        Ok(())
+    }
+
+    fn keep_off(&mut self, is_off: bool) -> Result<(), Fault> {
+        let word: &[u8] = if is_off { b"yes" } else { b"no" };
+        rouge_peer::state::save(&self.state_dir, OFF, word, 4).map_err(|e| {
+            log!("rouge-bluetooth: what was asked for is not kept: {e}");
+            Fault::Unavailable(Unavailable::Failed)
+        })?;
+        self.is_off_kept = is_off;
+        Ok(())
     }
 
     /// The Add that this caller holds.
@@ -498,12 +536,16 @@ impl Core {
         if add.pairing.is_some() {
             return Err(Fault::Unavailable(Unavailable::Busy));
         }
-        let path = path.filter(|p| add.rows.get(p).is_some()).ok_or(Fault::Refused(Refused::Changed))?;
+        let row = path.and_then(|p| add.rows.get(&p).cloned()).ok_or(Fault::Refused(Refused::Changed))?;
+        let path = row.path;
         self.counted += 1;
         let turn = self.counted;
         let adapter = self.ready()?.to_owned();
         if let Some(add) = &mut self.add {
-            add.pairing = Some(Under { path: path.clone(), turn, asked: None, is_refused_here: false, is_timed_out: false });
+            // From here on the row stays, whatever BlueZ's list loses, until
+            // the device is paired.
+            add.rows.keep(&path);
+            add.pairing = Some(Under { path: path.clone(), name: row.name, kind: row.kind, turn, asked: None, is_refused_here: false, is_timed_out: false });
         }
         // The search rests while a pairing is under way.
         let _ = self.bus.stop_search(&adapter).await;
@@ -561,10 +603,13 @@ impl Core {
     async fn search_again(&mut self, from: u64, session: &str) -> Result<(), Fault> {
         let adapter = self.ready().map(str::to_owned);
         let add = self.add_of(from, session)?;
-        add.search_until = Instant::now() + SEARCH;
-        add.is_searching = true;
-        if add.pairing.is_none() {
+        let is_resting = add.pairing.is_some();
+        if !is_resting {
             self.bus.search(&adapter?).await.map_err(|_| Fault::Unavailable(Unavailable::Failed))?;
+        }
+        if let Some(add) = &mut self.add {
+            add.search_until = Instant::now() + SEARCH;
+            add.is_searching = true;
         }
         Ok(())
     }
@@ -618,7 +663,10 @@ impl Core {
         match done {
             Done::Call { tell, connected, end } => {
                 if let Some(path) = connected {
-                    self.connecting.retain(|p| *p != path);
+                    // One of them: another call may still be under way.
+                    if let Some(at) = self.connecting.iter().position(|p| *p == path) {
+                        self.connecting.remove(at);
+                    }
                     if end.is_err() {
                         self.failed.push(path);
                     }
@@ -649,16 +697,14 @@ impl Core {
                 _ => End::NotKnown,
             },
         };
-        let row = add.rows.get(&path).cloned();
-        if end != End::Paired {
-            add.rows.keep(&path);
-        }
-        let kind = row.as_ref().map_or(Kind::Other, |r| r.kind);
-        let name: Option<Name> = row.and_then(|r| r.name);
-        let (found, _) = self.names.of(&path, name.as_ref(), kind);
+        let name = under.name.clone();
+        let (found, _) = self.names.of(&path, name.as_ref(), under.kind);
+        let mut end = end;
         if end == End::Paired {
+            // `paired` says trusted too: without that it is not so.
             if let Err(e) = self.bus.set_trusted(&path).await {
                 log!("rouge-bluetooth: a paired device is not trusted: {}", e.name());
+                end = End::NotKnown;
             }
             let (bus, path) = (self.bus.clone(), path.clone());
             // Pairing connects nothing by itself; how this ends the list says.

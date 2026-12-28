@@ -1,6 +1,6 @@
 # The Bluetooth service (`rouge-bluetooth`, T2252)
 
-**State: the interface file and its examples; nothing built.** [com.rougeos.Bluetooth.varlink](../services/bluetooth/com.rougeos.Bluetooth.varlink) is the truth for names, limits and ends; [examples.jsonl](../services/bluetooth/examples.jsonl) has a line for each. What the desktop needs of it is in [Kit's page](../../kit/docs/proposals/bluetooth.md). It is shaped as [rouge-network](../services/network/README.md) is.
+**State: written; its image tests are not all there yet.** [com.rougeos.Bluetooth.varlink](../services/bluetooth/com.rougeos.Bluetooth.varlink) is the truth for names, limits and ends; [examples.jsonl](../services/bluetooth/examples.jsonl) has a line for each. What the desktop needs of it is in [Kit's page](../../kit/docs/proposals/bluetooth.md). It is shaped as [rouge-network](../services/network/README.md) is.
 
 The service stands between the desktop and BlueZ. It holds the one pairing agent, registered from the computer's start, and keeps one bit of its own, that the person switched Bluetooth off: BlueZ does not remember it, and switches every adapter on as it starts. Pairings are BlueZ's, in the machine area (T896).
 

@@ -44,6 +44,8 @@ struct World {
     stranger: Option<std::num::NonZeroU32>,
     /// A question to ask about this device.
     to_ask: Option<String>,
+    /// Calls that are refused, by member.
+    refuses: Vec<&'static str>,
 }
 
 fn at(device: &str) -> String {
@@ -109,6 +111,11 @@ impl World {
         let member = header.member().unwrap().to_string();
         let path = header.path().unwrap().to_string();
         let body = message.body();
+        let what = if member == "Set" { body.deserialize::<(String, String, Value)>().unwrap().1 } else { member.clone() };
+        if self.refuses.contains(&what.as_str()) {
+            server.reply_error(&header, "org.bluez.Error.Failed", &"").await.unwrap();
+            return;
+        }
         match member.as_str() {
             "GetNameOwner" => {
                 let name: String = body.deserialize().unwrap();
@@ -406,4 +413,48 @@ fn what_was_kept_holds_over_a_start_and_a_damaged_file_leaves_it_off() {
         std::thread::sleep(Duration::from_millis(100));
         assert_eq!(bed.list().power, power, "{name}");
     }
+}
+
+#[test]
+fn a_switch_that_bluez_refuses_is_not_kept() {
+    let bed = bed("refused-off", None, |w| w.refuses.push("Powered"));
+    assert_eq!(bed.call(Call::SetPower { on: false }), Err(Fault::Unavailable(Unavailable::Failed)));
+    assert_eq!(std::fs::read(bed.folder.join("state").join(OFF)).unwrap(), b"no");
+    assert_eq!(bed.list().power, Power::On);
+}
+
+#[test]
+fn a_row_and_its_number_stay_when_the_device_goes_during_a_pairing() {
+    let bed = bed("gone", None, |w| {
+        w.devices.insert(at("h"), headphones(false));
+        w.devices.insert(at("i"), headphones(false));
+    });
+    let session = bed.add();
+    let second = bed.added("both", |a| a.found.iter().find(|f| f.number == 2).map(|f| f.found.clone()));
+    bed.call(Call::Pair { session: session.clone(), found: second.clone() }).unwrap();
+    bed.added("a question", |a| a.pairing.as_ref()?.question.clone());
+    bed.change(|w| {
+        w.devices.remove(&at("i"));
+    });
+    std::thread::sleep(Duration::from_millis(100));
+    bed.call(Call::Cancel { session }).unwrap();
+    let ended = bed.added("its end", |a| a.ended.clone());
+    assert_eq!((ended.end, &ended.found, ended.name.map(|n| n.text)), (End::RefusedHere, &second, Some("Desk headphones".into())));
+    let rows = bed.added("the rows", |a| Some(a.found.iter().map(|f| (f.found.clone(), f.number)).collect::<Vec<_>>()));
+    assert!(rows.len() == 2 && rows.contains(&(second, 2)), "{rows:?}");
+}
+
+#[test]
+fn a_device_that_cannot_be_trusted_is_not_said_to_be_paired_() {
+    let bed = bed("trust", None, |w| {
+        w.devices.insert(at("h"), headphones(false));
+        w.refuses.push("Trusted");
+    });
+    let session = bed.add();
+    let found = bed.added("the headphones", |a| a.found.first().map(|f| f.found.clone()));
+    bed.call(Call::Pair { session: session.clone(), found }).unwrap();
+    let question = bed.added("a question", |a| a.pairing.as_ref()?.question.clone());
+    bed.call(Call::Answer { session, question: question.question, is_yes: true, code: None }).unwrap();
+    let ended = bed.added("its end", |a| a.ended.clone());
+    assert_eq!((ended.end, ended.device), (End::NotKnown, None));
 }
