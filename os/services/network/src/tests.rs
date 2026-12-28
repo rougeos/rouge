@@ -49,7 +49,9 @@ fn every_example() {
     let joined = |s: Seen| Some(Joined { name: s.name, security: s.security, bars: s.bars, network: s.network });
     let joining = |s: Seen, asked| Some(Joining { name: s.name, security: s.security, network: s.network, asked });
     let wifi = |on, joined, joining| Some(Wifi { on, held_off_by: None, joined, joining });
-    let state = |internet, cable, wifi| State { version: 1, kept: true, saved: 41, internet, internet_checked: None, metered: None, cable, wifi };
+    let state = |internet, cable, wifi| {
+        State { version: 1, kept: true, saved: 41, internet, internet_checked: None, sign_in_open: None, metered: None, cable, wifi }
+    };
     let on = |internet, joined| state(internet, Cable::Unplugged, wifi(true, joined, None));
     let checked = |internet, network| State { internet_checked: Some(5025), ..on(internet, joined(network)) };
     let phone = seen("Ann's phone", Security::Password, 3, Some("02be55a1"));
@@ -76,6 +78,8 @@ fn every_example() {
         ("name-not-text", on(Unknown, Some(odd))),
         ("checked-unknown", checked(Unknown, home())),
         ("sign-in", checked(SignIn, cafe())),
+        ("sign-in-open", State { sign_in_open: Some("http://203.0.113.7/".into()), ..checked(SignIn, cafe()) }),
+        ("sign-in-open-ipv6", State { sign_in_open: Some("http://[2001:db8::7]/".into()), ..checked(SignIn, cafe()) }),
         ("no-internet", checked(NoInternet, home())),
         ("online", checked(Online, home())),
     ];
@@ -400,23 +404,28 @@ fn a_wish_and_its_end() {
     assert_eq!(hear(&mut s), line("bad-request"));
 }
 
-/// Which is the owner's to say (T751): it changes with screen::may_check alone.
+/// The setup of a new computer has it asked while it is at the screen (D453),
+/// and the sign-in screen never.
 #[test]
-fn the_setup_has_no_network_asked() {
+fn who_has_the_network_asked() {
+    const GREETER: u32 = 60;
     let bed = bed();
-    *bed.at.lock().unwrap() = Some(AtScreen { uid: 855, class: "greeter".into() });
     let setup = Who::Program(855);
-    assert_eq!(hear(&mut bed.call(setup, &request("check-internet"))), line("refused-not-allowed"));
-    assert!(!bed.hub.has_orders());
-    let mut s = bed.call(setup, &request("leave"));
-    bed.order().tell.try_send(Reply::Done).unwrap();
-    assert_eq!(hear(&mut s), line("leave-done"));
-    for (who, uid, class) in [(Who::Root, 855, "greeter"), (ANN, 1000, "user")] {
+    for (who, uid, class) in [(setup, 855, "greeter"), (Who::Root, GREETER, "greeter"), (ANN, 1000, "user")] {
         *bed.at.lock().unwrap() = Some(AtScreen { uid, class: class.into() });
         let mut s = bed.call(who, &request("check-internet"));
         bed.order().tell.try_send(Reply::Internet(Internet::SignIn)).unwrap();
         assert_eq!(hear(&mut s), line("check-internet-sign-in"), "{who:?}");
     }
+    // The setup's user with somebody else at the screen, or nobody.
+    for screen in [Some((GREETER, "greeter")), Some((1000, "user")), None] {
+        *bed.at.lock().unwrap() = screen.map(|(uid, class)| AtScreen { uid, class: class.into() });
+        for who in [Who::Program(GREETER), Who::Another, setup] {
+            // Before a word is sent.
+            assert_eq!(hear(&mut bed.connect(who)), line("refused-not-allowed"), "{who:?} {screen:?}");
+        }
+    }
+    assert!(!bed.hub.has_orders());
 }
 
 #[test]
@@ -515,6 +524,7 @@ fn the_file_is_replaced_whole() {
         saved: 41,
         internet: Internet::Offline,
         internet_checked: None,
+        sign_in_open: None,
         metered: None,
         cable: Cable::Unplugged,
         wifi: None,

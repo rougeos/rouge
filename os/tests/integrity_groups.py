@@ -249,7 +249,7 @@ GROUPS = {
     ],
     "network-online": [
         # Whether a network wants a sign-in page (T751), against a network of
-        # the test's own (records NW19 to NW23): one start.
+        # the test's own (records NW19 to NW23, NW25): one start.
         "NW19",
     ],
     "network-life": [
