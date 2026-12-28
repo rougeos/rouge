@@ -268,7 +268,8 @@ def run(renderer, target, work):
 
     1. an idle compositor draws no frame (its first frame, then nothing for 1 s);
     2. a small client's window is listed (title, app id, geometry) and focused;
-    3. the picture holds the window's pixels where the window is listed, and the background around it;
+    3. the picture holds the window's pixels where the window is listed, the background around it, and
+       black in the screen's four corners, which the desktop rounds with nothing asked (T431);
     4. with the window open and idle, no frame is drawn for 1 s;
     5. the client gone, its window is no longer listed;
     6. a control client that asks for pictures and reads nothing does not stop the desktop: another
@@ -335,11 +336,14 @@ def run(renderer, target, work):
         x, y = w["x"], w["y"]
         # Not the output's centre: the pointer starts there and is drawn.
         inside = [(x + 2, y + 2), (x + w["width"] // 4, y + w["height"] // 4), (x + w["width"] - 3, y + w["height"] - 3)]
-        outside = [(2, 2), (x - 3, y + 10), (x + w["width"] + 2, y + 10), (SIZE[0] - 3, SIZE[1] - 3)]
+        outside = [(SIZE[0] // 2, 2), (x - 3, y + 10), (x + w["width"] + 2, y + 10), (SIZE[0] // 2, SIZE[1] - 3)]
+        corners = [(2, 2), (SIZE[0] - 3, 2), (SIZE[0] - 3, SIZE[1] - 3), (2, SIZE[1] - 3)]
         got_in = [pixel(rows, *p) for p in inside]
         got_out = [pixel(rows, *p) for p in outside]
+        got_corners = [pixel(rows, *p) for p in corners]
         check(all(close(c, WIN) for c in got_in), f"{renderer}: window pixels where it is listed {got_in}")
         check(all(close(c, BG) for c in got_out), f"{renderer}: background around it {got_out}")
+        check(all(close(c, (0, 0, 0)) for c in got_corners), f"{renderer}: the screen's corners are black, the desktop's being round {got_corners} (T431)")
 
         # 4. Idle with a window open.
         n0 = frames(ctl)
@@ -472,9 +476,19 @@ class Probe:
             self.p.wait()
 
 
-def start(renderer, target, rt, name, extra_env=None, extra_args=(), preexec_fn=None, plain=True):
+def no_corners(ctl):
+    """The desktop's rounded corners off (corners.rs), for a step that judges
+    what a window, a layer or the wallpaper itself has in the screen's corners:
+    their black lies over just those pixels. Every other step has them, as the
+    desktop does; what they look like is `desktop_corners`'s."""
+    r = ask(ctl, {"cmd": "set_desktop_corners", "radius": 0})
+    assert r.get("ok") and r["desktop_corners"]["drawn"] is False, r
+
+
+def start(renderer, target, rt, name, extra_env=None, extra_args=(), preexec_fn=None, plain=True, corners=True):
     """A compositor for a step; `plain`: with no wallpaper, so that what is
-    behind windows is one color (BG) that a step can compare with."""
+    behind windows is one color (BG) that a step can compare with. `corners`
+    false: without the desktop's (`no_corners` says when)."""
     env = dict(os.environ, XDG_RUNTIME_DIR=rt, **(extra_env or {}))
     env.pop("WAYLAND_DISPLAY", None)
     if "NOTIFY_SOCKET" not in (extra_env or {}):
@@ -487,6 +501,8 @@ def start(renderer, target, rt, name, extra_env=None, extra_args=(), preexec_fn=
         env=env, stdout=log, stderr=subprocess.STDOUT, preexec_fn=preexec_fn)
     ctl = os.path.join(rt, name + ".control")
     wait_for(lambda: os.path.exists(ctl))
+    if not corners:
+        no_corners(ctl)
     # PROBE_CONTROL: a probe's window opens as one the person asked for.
     return comp, ctl, dict(env, WAYLAND_DISPLAY=name, PROBE_CONTROL=ctl), log
 
@@ -4434,7 +4450,7 @@ def shell(renderer, target, work):
     listener.listen(4)
     probe = os.path.join(target, "examples", "probe-client")
     comp, ctl, cenv, log = start(renderer, target, rt, "wayland-shell", {"ROUGE_COMPOSITOR_TEST_INPUT": "1"},
-                                 ("--shell", f"{probe} --connect {sock}"))
+                                 ("--shell", f"{probe} --connect {sock}"), corners=False)
     ordinary = []
     sh = None
     try:
@@ -9328,7 +9344,7 @@ def window_frames(renderer, target, work):
     BACK, BLACK, GREY = (40, 46, 58), (0, 0, 0), (0x60, 0x60, 0x60)
     C1, C2 = (0x33, 0x55, 0xaa), (0xaa, 0x55, 0x33)
     CTRL, LOGO, R = 29, 125, 12
-    comp, ctl, cenv, log = start(renderer, target, rt, "wayland-frames", env, ("--no-shell-folders", "--shell", f"{tp} --set a"))
+    comp, ctl, cenv, log = start(renderer, target, rt, "wayland-frames", env, ("--no-shell-folders", "--shell", f"{tp} --set a"), corners=False)
     p1, p2 = Probe(target, cenv), Probe(target, cenv)
     try:
         p1("toplevel 300 200 3355aa")
@@ -9433,7 +9449,7 @@ def server_frames(renderer, target, work):
 
     def run_one(name, scale, body, painter=True):
         extra = ("--no-shell-folders",) + (("--shell", f"{tp} --set s --styled") if painter else ()) + (("--scale", str(scale)) if scale != 1 else ())
-        comp, ctl, cenv, log = start(renderer, target, rt, name, env, extra)
+        comp, ctl, cenv, log = start(renderer, target, rt, name, env, extra, corners=False)
         probes = []
         try:
             body(comp, ctl, cenv, probes, scale)
@@ -9828,7 +9844,7 @@ def shapes(renderer, target, work):
     env = {"ROUGE_COMPOSITOR_TEST_INPUT": "1", "ROUGE_COMPOSITOR_TEST_PING_MS": "600"}
     BACK, C1, BUTTON, ACTIVE, DIMMED = (40, 46, 58), (0x33, 0x55, 0xaa), (0xcc, 0x88, 0x00), (0x33, 0x66, 0xcc), (0x99, 0x99, 0x99)
     extra = ("--no-shell-folders", "--shell", f"{tp} --set s --styled")
-    comp, ctl, cenv, log = start(renderer, target, rt, renderer + "-shape", env, extra)
+    comp, ctl, cenv, log = start(renderer, target, rt, renderer + "-shape", env, extra, corners=False)
     logname = os.path.join(rt, renderer + "-shape.log")
     probes = []
 
@@ -10812,7 +10828,7 @@ def shape_review(renderer, target, work):
             stop(*global_comp)
         run["n"] += 1
         tag = f"{renderer}-review{run['n']}"
-        comp, ctl, cenv, log = start(renderer, target, rt, tag, env, extra)
+        comp, ctl, cenv, log = start(renderer, target, rt, tag, env, extra, corners=False)
         run.update(comp=(comp, log), ctl=ctl, cenv=cenv, log=os.path.join(rt, tag + ".log"))
 
     def ctl_ask(req, timeout=10):
@@ -13941,7 +13957,7 @@ def app_scaled(renderer, target, work):
 
     def comp_at(*args, env=None):
         n[0] += 1
-        return start(renderer, target, rt, f"{renderer}-as{n[0]}", {"ROUGE_COMPOSITOR_TEST_INPUT": "1", **(env or {})}, ("--no-shell-folders", *args))
+        return start(renderer, target, rt, f"{renderer}-as{n[0]}", {"ROUGE_COMPOSITOR_TEST_INPUT": "1", **(env or {})}, ("--no-shell-folders", *args), corners=False)
 
     def misses(rows, ox, oy, bw, bh, clip=None):
         """Pixels of the probe's pattern (bw x bh, from (ox, oy)) that are
@@ -19054,7 +19070,7 @@ def wallpaper(renderer, target, work):
         listener = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
         listener.bind(sock)
         listener.listen(4)
-        comp, ctl, cenv, log = start(renderer, target, rt, f"wayland-wall{n}", env, ("--shell", f"{probe} --connect {sock}", *args), plain=False)
+        comp, ctl, cenv, log = start(renderer, target, rt, f"wayland-wall{n}", env, ("--shell", f"{probe} --connect {sock}", *args), plain=False, corners=False)
         sh = ShellProbe(listener)
         listener.close()
         return comp, ctl, cenv, log, sh
@@ -19394,7 +19410,7 @@ def desktop_corners(renderer, target, work):
             dmg = lambda: ask(ctl, {"cmd": "frames"})["frames"].get("damaged_px", -1)
             setc(ctl, radius=0)
             a = dmg()
-            setc(ctl, radius=R)
+            side = setc(ctl, radius=R)["desktop_corners"]["square_px"]
             turned = dmg() - a
             # A frame after that is not a whole one: the pointer moved.
             def pointer_moved():
@@ -32092,7 +32108,7 @@ def fills(renderer, target, work):
         try:
             comp, ctl, cenv, log = start(renderer, target, rt, f"{renderer}-fills-s{scale}", {"ROUGE_COMPOSITOR_TEST_INPUT": "1"},
                                          ("--no-shell-folders", "--scale", str(scale), "--shell", f"{probe_bin} --connect {sock}",
-                                          "--shell", f"{tp} --set s --design-shadow"))
+                                          "--shell", f"{tp} --set s --design-shadow"), corners=False)
         finally:
             SIZE = size0
         probes = []
