@@ -982,6 +982,7 @@ impl Comp {
     /// The machine is awake again, or its sleep was called off.
     pub fn sleep_over(&mut self) {
         self.sleep_ends();
+        self.feed_woke();
         self.unused_wake();
         self.away_woke();
     }

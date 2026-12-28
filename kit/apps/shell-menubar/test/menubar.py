@@ -48,6 +48,11 @@ window, test/app/shell.tsx in the components' tests):
 - the clock follows the session's zone (TZ): the clock of a bar in a zone 5:30 east of UTC and
   of a bar in UTC, read in the same minute, say that minute in each zone, in the bar's words
   ("Thu Jan 15  4:40 PM");
+- the clock is right at once when the computer woke (T1866), which the check plays with a clock of the
+  bar's own that it sets on (test/app/clockSetOn.cjs) and the feed's count of wakes: the first count
+  is no wake; at the next one the bar says the new minute, and the minute after it comes at its start
+  and not when the timer of before the sleep ends; of two wakes within a second the last one's minute is
+  shown; and a wake in the minute that is shown draws nothing;
 - the battery is the power service's (T2223), a stand-in (kit/system's fake-power) on a system bus
   of its own: it reads "Battery 57%", and a press opens its menu with the charge, the power source and
   the time, which follow the service while it is open: on battery, charging, full, and with no
@@ -115,6 +120,7 @@ HELPERS = [h for h in (os.environ.get("KIT_SYSTEM_HELPER"), os.path.join(KIT, "t
                        os.path.join(SYSTEM, "target", "release", "kit-system")) if h]
 HELPER = next((h for h in HELPERS if os.access(h, os.X_OK)), None)
 STANDIN = os.path.join(SYSTEM, "tests", "standin")
+CLOCK_SET_ON = os.path.join(HERE, "app", "clockSetOn.cjs")
 
 
 def ink(x0, x1, y=0):
@@ -151,20 +157,20 @@ def entry(root, app_id, name, more=""):
     os.rename(os.path.join(folder, ".new"), os.path.join(folder, app_id + ".desktop"))
 
 
-def start_bar(feed, zone, n, system_bus, sound, image, home=None):
+def start_bar(feed, zone, n, system_bus, sound, image, home=None, more={}):
     """The program from its own folder, in `zone`, with the system bus at `system_bus` (None: none, so
     that no service of the machine's is heard), its sound from the
     stand-in server whose state is `sound` and the apps' names from `image`, handed `feed` (one end
     of a socket pair, or None) inheritable, as the compositor hands it. A second program beside the
     first needs a `home` of its own: the desktop's database is one program's alone, and another one
-    stands still for five seconds at its start, waiting for it."""
+    stands still for five seconds at its start, waiting for it. `more`: variables of its own."""
     env = {"TZ": zone, "KIT_SYSTEM_HELPER": HELPER or HELPERS[-1], "KIT_SYSTEM_TOOLS": STANDIN, "FAKE_SOUND": sound,
            "KIT_SYSTEM_IMAGE": image, "FLATPAK_SYSTEM_DIR": os.path.join(image, "flatpak"),
            "DBUS_SYSTEM_BUS_ADDRESS": system_bus or "unix:path=/nonexistent",
            # Where Settings is looked for when it is asked for a page, its unit too, and no check of which
            # process holds its name (all for the test build of the module).
            "KIT_TEST_IMAGE_SHARE": os.path.join(image, "share"), "KIT_TEST_IMAGE_UNITS": os.path.join(image, "units"),
-           "KIT_TEST_OWNER_UNCHECKED": "1"}
+           "KIT_TEST_OWNER_UNCHECKED": "1", **more}
     if home is not None:
         env["HOME"] = home
     if feed is not None:
@@ -598,6 +604,9 @@ def main():
               {"said": said, "want": want})
 
         battery_checks(bar, utc, upower, image)
+        utc.stop()
+        utc = None
+        wake_checks(utc_sound, image)
     except Exception as e:
         check("menubar.run", False, {"error": str(e)[:800], "at": traceback.format_exc()[-1500:]})
     finally:
@@ -718,6 +727,96 @@ def volume_checks(bar, ours, sound, lights):
           gone_told and back_told and without is None and back is None and len(writes(sound)) == before,
           {"told": [gone_told, back_told], "key_without_service": without, "service_back": back,
            "writes": writes(sound)[before:]})
+
+
+def wake_checks(sound, image):
+    """The clock when the computer woke (T1866), of a bar by itself. The check sets that bar's clock on, and
+    its timers know nothing of it: what a sleep does."""
+    work = tempfile.mkdtemp(prefix="menubar-wake-")
+    file = os.path.join(work, "set-on")
+    ms = 0
+
+    def at():
+        """The time of day, as the bar has it."""
+        return time.time() + ms / 1000
+
+    def sleeps(minutes, second=None):
+        """The clock goes on by so many minutes, and to `second` of that minute."""
+        nonlocal ms
+        ms += minutes * 60_000 + (0 if second is None else round((second - at() % 60) * 1000))
+        with open(file + ".new", "w") as f:
+            f.write(str(ms))
+        os.rename(file + ".new", file)
+
+    def told(wakes):
+        send(ours, {"focus": None, "area": {"end": 0, "backs": 0}, "locked": False, "wakes": wakes})
+
+    def shown():
+        said = label(bar, "menu-bar-clock")
+        return None if said is None else said.split()
+
+    def shows_soon(timeout):
+        """How long it took until the bar says the minute that it is, or None."""
+        start = time.monotonic()
+        while time.monotonic() - start < timeout:
+            if shown() == clock_words(at(), 0).split():
+                return round(time.monotonic() - start, 2)
+            time.sleep(0.02)
+        return None
+
+    os.mkdir(os.path.join(work, "home"))
+    sleeps(0, second=10)
+    ours, theirs = socket.socketpair()
+    send(ours, {"feed": 1})
+    bar = start_bar(theirs.fileno(), "UTC", 13, None, sound, image, home=os.path.join(work, "home"),
+                    more={"NODE_OPTIONS": "--require=" + CLOCK_SET_ON, "CLOCK_SET_ON": file})
+    theirs.close()
+    try:
+        bar.wait_sockets(30)
+        shown_surface(bar)
+        first = shows_soon(5)
+
+        # The first count is no wake: a minute that has gone by is not looked for.
+        sleeps(3, second=10)
+        told(4)
+        time.sleep(0.7)
+        still = shown()
+        check("menubar.clock-the-first-count-is-no-wake", first is not None and still == clock_words(at() - 180, 0).split(),
+              {"right at its start after": first, "says": still, "it is": clock_words(at(), 0)})
+
+        # A wake 3 s before a minute's turn, while the bar's timer has some 50 s left.
+        sleeps(0, second=57)
+        told(5)
+        woke, turns = shows_soon(2), 60 - at() % 60
+        time.sleep(max(0, turns))
+        late = shows_soon(3)
+        check("menubar.clock-is-right-at-a-wake", woke is not None and woke < 1, {"after": woke})
+        check("menubar.clock-the-minute-after-a-wake-is-on-time", late is not None and late < 1, {"after its start": late})
+
+        sleeps(5, second=20)
+        told(6)
+        time.sleep(0.2)
+        sleeps(7, second=20)
+        told(7)
+        twice = shows_soon(2)
+        check("menubar.clock-two-wakes-within-a-second", twice is not None and twice < 1, {"after": twice, "says": shown()})
+
+        # At rest it draws nothing, and at a wake in the same minute neither.
+        time.sleep(1)
+        counts = [bar.inspect.frames()]
+        for wakes in (None, 8):
+            if wakes is not None:
+                told(wakes)
+            time.sleep(1)
+            counts.append(bar.inspect.frames())
+        check("menubar.clock-a-wake-in-the-same-minute-draws-nothing", counts[0] == counts[1] == counts[2] and shown() == clock_words(at(), 0).split(),
+              {"frames before, a second on, and a second after the wake": counts})
+    finally:
+        bar.stop()
+        ours.close()
+        if failures:
+            log_tail(bar)
+        shutil.rmtree(work, ignore_errors=True)
 
 
 def battery_checks(bar, utc, upower, image):

@@ -591,6 +591,7 @@ shares no build with the renderer.
     While it is away, `"why"` says why the last one is: `asked`, `press`, `desktop`, `keyboard`,
     `lock`, `fullScreen`, `surface` or `screen`. A state is never dropped, and the latest replaces one not yet
     sent. An ask that came to nothing is seen in that `backs` went up and no line had the edge in before.
+    The same line says `"wakes":2`, how often the computer woke since the compositor started (T1866).
   - **An ask waits** until the surface has a picture, asks for the keyboard exclusively and is on the top
     or the overlay layer. A press takes back one that waits, and does what it does.
   - **A press** beside the edge reaches the surface, or nothing where the surface is not. One on the
