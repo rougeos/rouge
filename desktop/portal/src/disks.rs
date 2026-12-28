@@ -1018,7 +1018,7 @@ mod tests {
         });
         assert_eq!(stand.handles(), 0);
         let renewals = stand.keeper.renewals.as_mut().expect("not taken");
-        assert_eq!(renewals.try_recv().expect("told"), [folder.clone()]);
+        assert_eq!(renewals.try_recv().expect("told"), std::slice::from_ref(&folder));
     }
 
     #[test]

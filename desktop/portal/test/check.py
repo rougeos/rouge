@@ -502,20 +502,18 @@ def restarted(bus):
         check("ended, the file changed meanwhile, started again: every value is signaled", set(seen) == ALL and seen[APPEARANCE, "color-scheme"] == 1, seen)
     second = subprocess.run([bus.program, "--folder", str(bus.folder)], env={"DBUS_SESSION_BUS_ADDRESS": bus.address, "XDG_RUNTIME_DIR": str(bus.work / "run")}, capture_output=True, timeout=10)
     check("a second one beside it ends, with an error", second.returncode == 1 and bus.is_running(), second.stderr.decode().strip())
-    answer = holds(bus)
-    check("and the first one's socket for holds still answers", answer == b'{"paths":[]}\n', answer)
+    check("and the first one's socket for holds still takes a caller", *takes_a_caller(bus.work / "run/rouge-portal/hold"))
 
 
-def holds(bus):
-    """What the program answers on its own socket to a question about no file."""
+def takes_a_caller(path):
+    """Whether a program listens on the socket. What it says is its own tests' matter: it answers no
+    caller that is not in a session."""
     try:
         with socket.socket(socket.AF_UNIX) as caller:
-            caller.settimeout(5)
-            caller.connect(str(bus.work / "run/rouge-portal/hold"))
-            caller.sendall(b'{"uris":[]}\n')
-            return caller.makefile("rb").readline()
+            caller.connect(str(path))
+            return True, ""
     except OSError as error:
-        return str(error)
+        return False, str(error)
 
 
 def front_end(bus):
