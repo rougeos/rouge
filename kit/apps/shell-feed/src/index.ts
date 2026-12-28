@@ -337,8 +337,13 @@ const LEAVE_ORDERS = ["sleep", "restart", "shutDown", "back"] as const satisfies
 /** More characters than this without a line end are no line of the feed: they are dropped, and that is
  *  said. Counted as a string here has them, where one of the longest titles is twice its characters. The
  *  longest state line has 162 thousand, with 64 windows, 65 programs and 32 apps that ask for attention,
- *  and 320 at most for each app that runs beside them. */
-const MOST_PENDING = 256 * 1024;
+ *  and 320 at most for each app that runs beside them; and while memory has run out, 1200 for each of 512
+ *  units at the most. */
+const MOST_PENDING = 1024 * 1024;
+
+/** The longest line that the compositor takes, in bytes and without its end. At a longer one it hears
+ *  no more of the program. */
+const MOST_SAID = 512;
 
 //
 // The feed, read once for the process.
@@ -1280,16 +1285,22 @@ export function onMemoryOrderRefused(listener: () => void): () => void {
   return () => memoryRefusedListeners.delete(listener);
 }
 
-/** Orders those units to end, or everything to go on, for the press that is under way. Nothing is
- *  said while nothing is paused: a compositor without these words ends what it hears from the
- *  program at a line it does not know. Returns whether the line was written. */
+/** Orders those units to end, or everything to go on, for the press that is under way. Of more units
+ *  than one line has room for, the first ones: the others stay listed. Nothing is said while nothing is
+ *  paused: a compositor without these words ends what it hears from the program at a line it does not
+ *  know. Returns whether the line was written. */
 export function orderOfMemory(order: { readonly end: readonly string[] } | "goOn"): boolean {
   const fd = shellFeed();
   if (fd === undefined || pausedMemory === undefined) {
     return false;
   }
+  const lineFor = (ids: readonly string[]) => JSON.stringify({ memory: "end", ids });
+  let ids = order === "goOn" ? [] : order.end;
+  while (Buffer.byteLength(lineFor(ids)) > MOST_SAID) {
+    ids = ids.slice(0, -1);
+  }
   try {
-    writeSync(fd, `${JSON.stringify(order === "goOn" ? { memory: "goOn" } : { memory: "end", ids: order.end })}\n`);
+    writeSync(fd, `${order === "goOn" ? JSON.stringify({ memory: "goOn" }) : lineFor(ids)}\n`);
     return true;
   } catch (e) {
     log(`[shell-feed] the compositor could not be told of the memory: ${(e as Error).message}`);

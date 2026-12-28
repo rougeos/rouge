@@ -83,6 +83,9 @@ if (process.argv[2] === "area") {
     say(paused ?? null);
     if (paused?.units.length === 2) {
       orderOfMemory({ end: ["1", "3"] });
+    } else if (paused?.units.length === 3) {
+      // More than a line has room for.
+      orderOfMemory({ end: Array.from({ length: 200 }, (_, i) => String(10_000 + i)) });
     } else if (paused) {
       orderOfMemory("goOn");
     }
@@ -424,6 +427,14 @@ if (process.argv[2] === "area") {
       saw: [["sent", false], ["at first", null], [{ units: [drawn, boxed], otherBytes: 700, isEnough: true }], ["refused"], [null], [{ units: [{ ...drawn, isEnding: true }], otherBytes: 0, isEnough: false }], [null]],
       back: '{"memory":"end","ids":["1","3"]}\n{"memory":"goOn"}\n',
     });
+  });
+
+  test("an order to end more units than one line has room for names the first ones, in a line that the compositor takes (T2487)", async () => {
+    const units = [1, 2, 3].map((n) => ({ id: String(n), app: null, name: `${n}.scope`, kind: "scope", windows: 0, bytes: 1 }));
+    const { back } = await seen(['{"feed":1}\n', `${JSON.stringify({ focus: null, memory: { enough: true, units } })}\n`], "memory");
+    const { ids } = JSON.parse(back);
+    assert.ok(back.length - 1 <= 512 && back.length - 1 > 500, `${back.length - 1} bytes`);
+    assert.deepEqual(ids, Array.from(ids, (_, i) => String(10_000 + i)));
   });
 
   test("the desktop's edge is told as the compositor says it, and only a compositor that says it is told anything (T1732)", async () => {
