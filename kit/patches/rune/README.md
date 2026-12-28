@@ -25,8 +25,7 @@ git -C $R clean -fdq
 git -C $R apply $PWD/patches/rune/proposed/NAME.patch
 C=$PWD/../build/rune-proposed.toml
 { echo '[patch."https://github.com/rougeos/rune"]'
-  for c in rune rune-core rune-dbus rune-edit rune-gpu rune-image rune-kit-core rune-media-av rune-media-surface \
-           rune-present rune-render-core rune-render-fx rune-text rune-transfer rune-window; do
+  for c in $(grep -oE '^rune[a-z-]* = \{ git' Cargo.toml | cut -d' ' -f1); do   # every one, or two copies meet
     echo "$c = { path = \"$R/crates/$c\" }"; done; } > $C
 CARGO_BUILD_JOBS=6 cargo build -q --release -p kit-node-host --config $C > ../build/rune-proposed.log 2>&1 \
   || { grep -E "^error" -A 14 ../build/rune-proposed.log | head -120; exit 1; }
@@ -465,6 +464,7 @@ Patches added after this base, with the checks their authors named (not reverted
 | A layer surface that is on no screen says so (`layer-surface-off-screen.patch`, `852aa258`, in the pin from `f69051a1`) | behaviour `dock` (`dock.a-screen-reader-is-told-that-it-is-away`), red without it | T2450 |
 | A field in a popup copies and pastes (`clipboard-in-popups.patch`, `572bdc92`, in the pin from `f69051a1`) | behaviour `wifi-question` (`*.paste.what-an-app-copied`) and `paste-surfaces` (`paste.*.popover.*`), red without it | T2429 |
 | A layer surface says what is live in it as it comes (`surface-says-what-is-live-as-it-comes.patch`, `f69051a1`, in the pin from `f69051a1`) | behaviour `notices` (`notices.heard.the-first`), `questions` (`questions.heard.one-that-comes-by-itself`, `.nothing-of-one-that-goes-at-once`) and `several-surfaces` (`several.display.its-words-once`), red without it | T2431 |
+| With Control or the logo key, a layout without Latin letters is read as the American one (`commands-without-latin-letters.patch`, `91a69c6a`, in the pin from `91a69c6a`) | behaviour `place-keys`, red without it | T1797 |
 
 ## Worth offering upstream
 
@@ -603,6 +603,7 @@ This is the renderer's part of the running list of patches that their own projec
 | A layer surface that is on no screen says so (`layer-surface-off-screen.patch`, `852aa258`) | yes | a plain gap: a surface that its compositor took off the screen is read as showing |
 | A field in a popup copies and pastes (`clipboard-in-popups.patch`, `572bdc92`) | yes | a plain fault: a popup's runtime asks for the clipboard and nobody answers |
 | A layer surface says what is live in it as it comes (`surface-says-what-is-live-as-it-comes.patch`, `f69051a1`) | yes | a surface that is shown for what it says, as a notification is, is never heard |
+| With Control or the logo key, a layout without Latin letters is read as the American one (`commands-without-latin-letters.patch`, `91a69c6a`) | yes | Ctrl+Q was not Ctrl+Q in Greek, Hebrew or Bulgarian, whose Q key types an ASCII mark |
 
 ## The patches
 
@@ -3608,3 +3609,23 @@ size.
   `several.display.its-words-once`, `description.window-opens`.
 - **Upstream**: not reported.
 - **In the pin** since 2026-12-28: `f69051a1` (in `f69051a1`, tag `pin-2026-12-28f`), on `572bdc92`.
+
+### With Control or the logo key, a layout without Latin letters is read as the American one (T1797)
+
+- **What**: `commands-without-latin-letters.patch`, in `rune-window`'s keymap state, which windows,
+  layer surfaces and popups all ask. While Control or the logo key is held and AltGr is not, a key of the
+  letters, digits and marks is the American layout's in its place, if the layout in force types no more than
+  one Latin letter with no modifier.
+- **Why**: only a key that types a character outside ASCII was read so, and only with the primary key held. The
+  Q key types ";" in Greek, "/" in Hebrew and "," in Bulgarian, so it was not Ctrl+Q; and where the logo key is
+  Command, Control with a letter came as the Cyrillic or Greek one. macOS does it for Command, and GNOME's
+  compositor for its own shortcuts.
+- **Why at most one letter**: of the 594 layouts and variants of the system's list (2026-12-28), 227 type none, the
+  Bengali, Gujarati and Punjabi ones a stray "z", and every other at least 18.
+- **Unchanged**: a layout with Latin letters; what is typed without the two keys, or with AltGr; the text of a
+  window's physical key event and the key's unmodified character, which nothing of ours reads. The renderer's own
+  shortcut tables do: there Greek Q is Ctrl+Q and still Ctrl+; as well.
+- **To take it out**: nothing in the framework names it.
+- **Tests**: none in the renderer. In the framework: behaviour `place-keys`, red without it.
+- **Upstream**: a candidate, not reported.
+- **In the pin** since 2026-12-28: `91a69c6a` (tag `pin-2026-12-28g`), on `f69051a1`.
