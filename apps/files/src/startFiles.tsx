@@ -175,12 +175,16 @@ export async function startFiles(
 
     let isStarted = windowless;
     const reserve = (saved?: string, id = saved === undefined ? undefined : windows.placement(saved)) => {
-      const placement = id ?? randomUUID();
+      let reserved: UUID | undefined;
+      if (id === undefined) {
+        reserved = randomUUID();
+        id = reserved;
+      }
       const browser: Browser = {
         instance: ++instance,
-        id: saved === undefined ? windows.nextPlacement() ?? placement : placement,
+        id: saved === undefined ? windows.nextPlacement() ?? id : id,
         saved,
-        reserved: id === undefined ? placement : undefined,
+        reserved,
         requests: [],
         offers: [],
         focused: 0,
