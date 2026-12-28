@@ -61,7 +61,10 @@ public:
     # Python's bytecode for -O and -OO, which nothing here is run with; the
     # plain .pyc files stay.
     - find %{prefix} -name '*.opt-[12].pyc' -delete
-    - mkdir /boot /run /sysroot /var /var/tmp
+    # /efi: where systemd mounts the start-up partition on a computer whose
+    # boot images have a partition of their own, which is then at /boot (T1619).
+    # Elsewhere it stays empty, and the start-up partition is at /boot.
+    - mkdir /boot /efi /run /sysroot /var /var/tmp
     # Relative targets: bootc container lint rejects absolute ones.
     # /home is a real directory: the users' subvolume (@homes) is mounted
     # there at boot (os/files/bootc/rouge-data-mounts).

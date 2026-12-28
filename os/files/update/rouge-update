@@ -2471,7 +2471,7 @@ def step_signer(c):
         raise Stop(1, NOT_ACCEPTED)
 
 
-def check_staged(esp=None, efivars=None, status=None, mark=None, entries=None, tree="/"):
+def check_staged(boot=None, efivars=None, status=None, mark=None, entries=None, tree="/"):
     """step_signer again, on the start file bootc has written: a label is only
     what the image says of itself. A refused one is unstaged."""
     try:
@@ -2481,7 +2481,7 @@ def check_staged(esp=None, efivars=None, status=None, mark=None, entries=None, t
         s = deployments((status or bootc_status)())[0]["staged"]
         if not s or not s["files"]:
             return
-        found = rouge_signer.inspect(os.path.join(esp or esp_path(), "EFI", "Linux", "bootc",
+        found = rouge_signer.inspect(os.path.join(boot or boot_path(), "EFI", "Linux", "bootc",
                                                   f"bootc_composefs-{s['files']}.efi"))
     except (OSError, ValueError, KeyError, struct.error, subprocess.SubprocessError) as e:
         print(f"rouge-update: warning: the staged version's signature cannot be checked ({str(e)[:200]})", flush=True)
@@ -2502,12 +2502,19 @@ NOT_ACCEPTED = "This version is signed with a key this computer no longer accept
 STAGED_MARK = "/run/composefs/staged-deployment"
 
 
-def esp_path():
-    r, out, err = bounded(["bootctl", "--print-esp-path"], timeout=BOOTCTL_LIMIT)
+def esp_path(which="--print-esp-path"):
+    """Where the EFI partition is, with the boot loader."""
+    r, out, err = bounded(["bootctl", which], timeout=BOOTCTL_LIMIT)
     path = out.decode(errors="replace").strip()
     if r or not os.path.isdir(path):
         raise Stop(1, f"The EFI partition is not found: {tail(err)}")
     return path
+
+
+def boot_path():
+    """Where our boot images and their entries are: on a boot partition of
+    their own beside a shared EFI partition (T1619), else on that one."""
+    return esp_path("--print-boot-path")
 
 
 def partition_device(uuid):
@@ -2537,7 +2544,7 @@ def started_from(esp, efivars=None, device_of=partition_device):
 def withdrawal_context():
     esp = esp_path()
     started, elsewhere = started_from(esp)
-    return {"tree": "/", "esp": esp, "efivars": EFIVARS, "say": lambda m: say(5, m), "arch": efi_arch(),
+    return {"tree": "/", "esp": esp, "boot": boot_path(), "efivars": EFIVARS, "say": lambda m: say(5, m), "arch": efi_arch(),
             "started": started, "elsewhere": elsewhere, "sync_folder": sync_folder, "make_writable": make_writable}
 
 
@@ -3570,8 +3577,8 @@ def self_test_signer(check, stops):
     names = contextlib.nullcontext() if platform.machine() in ("x86_64", "aarch64") else \
         unittest.mock.patch("platform.machine", return_value="aarch64")
     with names, tempfile.TemporaryDirectory() as d:
-        vars_, esp, entries, mark = (os.path.join(d, n) for n in ("vars", "esp", "entries.staged", "mark"))
-        uki = os.path.join(esp, "EFI", "Linux", "bootc", f"bootc_composefs-{'a' * 128}.efi")
+        vars_, boot, entries, mark = (os.path.join(d, n) for n in ("vars", "boot", "entries.staged", "mark"))
+        uki = os.path.join(boot, "EFI", "Linux", "bootc", f"bootc_composefs-{'a' * 128}.efi")
         os.makedirs(vars_)
         os.makedirs(os.path.dirname(uki))
 
@@ -3592,7 +3599,7 @@ def self_test_signer(check, stops):
             put(uki, rouge_signer.made_program(b"u", key=key))
             os.makedirs(entries, exist_ok=True)
             put(mark, b"{}")
-            check_staged(esp, vars_, lambda: status, mark, entries, d)
+            check_staged(boot, vars_, lambda: status, mark, entries, d)
         check("signer: a staged start file of the newer key stays",
               lambda: staged_as(b"key2") is None and os.path.exists(mark) and os.path.isdir(entries))
 
@@ -3600,7 +3607,7 @@ def self_test_signer(check, stops):
             os.unlink(uki)
             put(mark, b"{}")
             with contextlib.redirect_stdout(io.StringIO()) as said:
-                check_staged(esp, vars_, lambda: status, mark, entries, d)
+                check_staged(boot, vars_, lambda: status, mark, entries, d)
             return "not where it is expected" in said.getvalue() and os.path.exists(mark)
         check("signer: a staged start file that is not where expected is said", moved)
 
@@ -3930,6 +3937,36 @@ def self_test_failed_counter(check):
         run(efivars=os.path.join(d, "ro"))
         check("initrd: with no variable to count in either, off", lambda: os.path.exists(off))
 
+        # Which partition is mounted for the entries: a mount that writes down
+        # what it was asked, and fails.
+        tools, asked = os.path.join(d, "tools"), os.path.join(d, "asked")
+        os.mkdir(tools)
+        for name, does in (("mkdir", ":"), ("mount", f'echo "$*" >"{asked}"; exit 1'), ("umount", ":")):
+            with open(os.path.join(tools, name), "w") as f:
+                f.write(f"#!/bin/sh\n{does}\n")
+            os.chmod(os.path.join(tools, name), 0o755)
+
+        def mounted(**said):
+            for name in ("Loader", "Stub"):
+                path = os.path.join(vars_, f"{name}DevicePartUUID-{LOADER_GUID}")
+                with contextlib.suppress(FileNotFoundError):
+                    os.unlink(path)
+                if name in said:
+                    with open(path, "wb") as f:
+                        f.write(b"\x06\0\0\0" + (said[name] + "\0").encode("utf-16-le"))
+            path = os.environ["PATH"]
+            os.environ["PATH"] = f"{tools}:{path}"
+            try:
+                run("bootc_x-1.conf", esp="")
+            finally:
+                os.environ["PATH"] = path
+            with open(asked) as f:
+                return f.read().split()[-2]
+        check("initrd: the entries are looked for where the boot image came from",
+              lambda: mounted(Loader="AB-1", Stub="CD-2") == "/dev/disk/by-partuuid/cd-2")
+        check("initrd: and where the image does not say it, on the loader's partition",
+              lambda: mounted(Loader="AB-1") == "/dev/disk/by-partuuid/ab-1")
+
 
 def self_test_game(check):
     """An update put off for a game (task T1955)."""
@@ -3989,6 +4026,31 @@ def self_test_keep_screen(check):
         before = os.stat(kept).st_mtime_ns, os.stat(kept).st_ino
         check("screen: what is the same is not written again",
               lambda: run() == 0 and (os.stat(kept).st_mtime_ns, os.stat(kept).st_ino) == before)
+
+        # shared-efi, with programs that write down how they were called.
+        script = os.path.join(os.path.dirname(script), "shared-efi")
+        efi, image, asked, tools = (os.path.join(d, n) for n in ("efi", "image", "asked", "tools"))
+        os.makedirs(os.path.join(efi, "EFI", "systemd"))
+        os.mkdir(image)
+        os.mkdir(tools)
+
+        def shared(there, mounted=True, updates=0):
+            for name, does in (("mount", 'echo "$2"'), ("bootctl", f'echo "$3"; exit {updates}'), ("mountpoint", f"exit {int(not mounted)}")):
+                with open(os.path.join(tools, name), "w") as f:
+                    f.write(f'#!/bin/sh\nexec >>"{asked}"\n{does}\n')
+                os.chmod(os.path.join(tools, name), 0o755)
+            for path, data in ((os.path.join(image, "systemd-bootx64.efi.signed"), b"a"),
+                               (os.path.join(efi, "EFI", "systemd", "systemd-bootx64.efi"), there), (asked, b"")):
+                with open(path, "wb") as f:
+                    f.write(data)
+            env = dict(os.environ, ROUGE_TEST_EFI=efi, ROUGE_TEST_LOADER=image, PATH=f"{tools}:{os.environ['PATH']}")
+            rc = subprocess.run(["/bin/sh", script], env=env, check=False).returncode
+            with open(asked) as f:
+                return rc, [x.split(",")[1] if "," in x else x for x in f.read().split()]
+        check("shared EFI partition: the image's loader is there: not opened", lambda: shared(b"a") == (0, []))
+        check("  another one is: opened, brought up to date, shut", lambda: shared(b"b") == (0, ["rw", "update", "ro"]))
+        check("  shut too when that fails", lambda: shared(b"b", updates=1) == (1, ["rw", "update", "ro"]))
+        check("  no partition of its own: nothing", lambda: shared(b"b", mounted=False) == (0, []))
 
 
 def self_test_refusal(check):

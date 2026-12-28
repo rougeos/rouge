@@ -58,11 +58,12 @@ def computer():
 
 @contextlib.contextmanager
 def esp_mounted(read_only=False):
-    """The ESP that the computer started from."""
-    with open(f"{EFIVARS}/LoaderDevicePartUUID-{LOADER_GUID}", "rb") as f:
+    """The partition this start's boot image came from: the ESP, or a boot
+    partition beside it (T1619)."""
+    with open(f"{EFIVARS}/StubDevicePartUUID-{LOADER_GUID}", "rb") as f:
         uuid = f.read()[4:].decode("utf-16-le").rstrip("\0")
     if not re.fullmatch(r"[0-9A-Fa-f-]{36}", uuid):
-        raise OSError("the boot loader's partition is not a UUID")
+        raise OSError("the boot image's partition is not a UUID")
     mnt = tempfile.mkdtemp(prefix="rouge-setup-esp.", dir="/run")
     try:
         options = "nodev,nosuid,noexec,fmask=0177,dmask=0077"

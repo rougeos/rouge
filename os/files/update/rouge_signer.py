@@ -36,6 +36,7 @@ then the one step that touches the computer.
                                                the form firmware takes
     python3 -I rouge_signer.py self-test
 """
+import contextlib
 import datetime
 import hashlib
 import json
@@ -46,6 +47,7 @@ import struct
 import subprocess
 import sys
 import tempfile
+import types
 
 # The image's label: the generation its programs are signed with.
 LABEL = "org.rouge.boot.signer"
@@ -527,6 +529,27 @@ def replace(path, data, sync_folder):
         raise NotWritten(f"{os.path.basename(path)} on the EFI partition does not read back as written")
 
 
+@contextlib.contextmanager
+def writable(esp):
+    """The EFI partition while a file on it changes: where another system
+    shares it, it is mounted read-only (T1619)."""
+    shut = os.statvfs(esp).f_flag & os.ST_RDONLY
+
+    def remount(how, check):
+        subprocess.run(["mount", "-o", f"remount,{how},nosuid,nodev,noexec", esp], check=check, stdin=subprocess.DEVNULL,
+                       timeout=60)
+    if shut:
+        try:
+            remount("rw", True)
+        except (OSError, subprocess.SubprocessError) as e:
+            raise NotWritten(f"the EFI partition cannot be written ({e})") from e
+    try:
+        yield
+    finally:
+        if shut:
+            remount("ro", False)
+
+
 def loader_places(esp, arch, started):
     """(path, ours by its place) of the boot loader: systemd's own folder, the
     fallback path (which another system sharing the partition may own), and
@@ -541,7 +564,7 @@ def loader_places(esp, arch, started):
 
 def withdraw(dep, c):
     """One start's work, after it is known good. `dep`: rouge-update's
-    deployments(). `c`: esp, efivars, tree (the running root), arch (x64 or
+    deployments(). `c`: esp, boot (where the boot images are), efivars, tree (the running root), arch (x64 or
     aa64), started (the loader's file this start came from, if on this
     partition), elsewhere (this start came from another one), tried (hashes of the notices tried in vain with this version),
     sync_folder, make_writable, say. Returns (state, why): "none" (nothing to
@@ -582,14 +605,16 @@ def withdraw_now(dep, c):
     places = loader_places(esp, c["arch"], c.get("started"))
     for path, by_place in places:
         if os.path.lexists(path + ".new"):
-            os.unlink(path + ".new")
+            with writable(esp):
+                os.unlink(path + ".new")
         there = inspect(path)
         if there is None and not by_place:
             continue
         if there is not None and not (by_place or there["boot"]):
             continue
         if there is None or there["signers"] is None or there["signers"] & ever:
-            replace(path, own, c["sync_folder"])
+            with writable(esp):
+                replace(path, own, c["sync_folder"])
             c["say"](f"the boot loader at {path[len(esp):]} is replaced with this version's")
 
     # What the firmware started this time must go on starting.
@@ -611,7 +636,7 @@ def withdraw_now(dep, c):
     parts = []
     for what, v in (("the version that runs", dep["running"]), ("the version kept to go back to", dep["kept"])):
         need(v and v["files"], f"bootc's status does not name the files of {what}")
-        there = inspect(os.path.join(esp, "EFI", "Linux", "bootc", f"bootc_composefs-{v['files']}.efi"))
+        there = inspect(os.path.join(c["boot"], "EFI", "Linux", "bootc", f"bootc_composefs-{v['files']}.efi"))
         if there is None or there["signers"] is None or there["verity"] != v["files"]:
             c["warning"] = True
             return "waits", (f"the start file of {what} ({v['version'] or v['digest'][:19]}) is not its own; "
@@ -621,7 +646,7 @@ def withdraw_now(dep, c):
         there = inspect(path)
         if there is not None and (by_place or there["boot"]):
             parts.append((f"the boot loader at {path[len(esp):]}", there["signers"]))
-    screen = inspect(os.path.join(esp, "EFI", "Linux", "rouge-cannot-start.efi"))
+    screen = inspect(os.path.join(c["boot"], "EFI", "Linux", "rouge-cannot-start.efi"))
     if screen is not None:
         parts.append(("the screen of a computer that cannot start", screen["signers"]))
     why = holds_back(notice["hashes"], parts)
@@ -863,9 +888,10 @@ def scenarios(d, shutil):
         s = dict(loader=loader(b"key1"), other=loader(b"key1"), elsewhere=None, running=version(b"run"),
                  kept=version(b"kept"), screen=made_program(b"screen", key=b"key2"), stray=None, secure=1,
                  own=loader(b"key2"), dbx=b"", notices=[made_notice(old)], staged=None, has_kept=True,
-                 away=False)
+                 away=False, apart=False)
         s.update(over)
         tree, esp, vars_ = (os.path.join(d, n) for n in ("tree", "esp", "vars"))
+        boot = os.path.join(d, "boot") if s["apart"] else esp
         put(os.path.join(tree, "usr/lib/systemd/boot/efi/systemd-bootx64.efi.signed"), s["own"])
         os.makedirs(os.path.join(tree, NOTICES.lstrip("/")))
         for i, notice in enumerate(s["notices"]):
@@ -881,11 +907,11 @@ def scenarios(d, shutil):
                            ("EFI/Linux/bootc/bootc_composefs-b2.efi", s["kept"]),
                            ("EFI/Linux/rouge-cannot-start.efi", s["screen"]), ("EFI/x/stray.efi", s["stray"])):
             if data is not None:
-                put(os.path.join(esp, path), data)
+                put(os.path.join(boot if path.startswith("EFI/Linux/") else esp, path), data)
         dep = {"running": {"digest": "sha256:r", "files": "a1", "version": "2"}, "staged": s["staged"],
                "kept": {"digest": "sha256:k", "files": "b2", "version": "1"} if s["has_kept"] else None}
         said = []
-        c = {"tree": tree, "esp": esp, "efivars": vars_, "arch": "x64", "say": said.append, "tried": frozenset(),
+        c = {"tree": tree, "esp": esp, "boot": boot, "efivars": vars_, "arch": "x64", "say": said.append, "tried": frozenset(),
              "started": None if s["elsewhere"] is None else os.path.join(esp, "EFI/Else/loader.efi"),
              "elsewhere": s["away"], "sync_folder": os.fsync, "make_writable": lambda p: None}
         return dep, c, s
@@ -926,7 +952,7 @@ def scenarios(d, shutil):
     def waits(why, warns=False, **over):
         (state, said), c, s = run(**over)
         return (state == "waits" and why in said and not appended(c) and bool(c.get("warning")) == warns
-                and at(c, "EFI/Linux/bootc/bootc_composefs-b2.efi") == s["kept"])
+                and read(os.path.join(c["boot"], "EFI/Linux/bootc/bootc_composefs-b2.efi"), LOADER_MAX) == s["kept"])
 
     def given(**over):
         (state, _), c, _ = run(**over)
@@ -1042,6 +1068,23 @@ def scenarios(d, shutil):
             return give(dep, c)[0] == "given" and not os.path.exists(path + ".new")
         return test
 
+    def opened(test, fails=False, want=("rw", "ro")):
+        """test() with an EFI partition that is mounted read-only, by stand-ins."""
+        asked, real, real_run = [], os.statvfs, subprocess.run
+
+        def run_(args, **kw):
+            if args[0] != "mount":
+                return real_run(args, **kw)
+            asked.append(args[2].split(",")[1])
+            if fails and kw["check"]:
+                raise subprocess.CalledProcessError(32, args)
+        os.statvfs = lambda p: types.SimpleNamespace(f_flag=os.ST_RDONLY)
+        subprocess.run = run_
+        try:
+            return test() and tuple(asked) == want
+        finally:
+            os.statvfs, subprocess.run = real, real_run
+
     def no_room():
         dep, c, s = computer()
         real = os.fsync
@@ -1089,6 +1132,16 @@ def scenarios(d, shutil):
             "to go back to (1) is not its own", warns=True, kept=version(b"kept", verity="a1"))),
         ("a kept start file that cannot be read, likewise", lambda: waits("is not its own", warns=True, kept=b"junk")),
         ("an older screen holds it back", lambda: waits("cannot start", screen=made_program(b"s", key=b"key1"))),
+        ("boot images on a partition of their own: given, the loader where it was", lambda: loaders(apart=True)),
+        ("  a kept version of the older key there holds it back", lambda: waits("kept to go back", apart=True,
+                                                                              kept=version(b"kept", key=b"key1"))),
+        ("  so does an older screen there", lambda: waits("cannot start", apart=True,
+                                                        screen=made_program(b"s", key=b"key1"))),
+        ("a shared EFI partition: opened for the loader, and shut again", lambda: opened(
+            lambda: given(other=None))),
+        ("  shut again too where the loader cannot be written", lambda: opened(no_room)),
+        ("  and one that cannot be opened: waits, nothing touched", lambda: opened(lambda: waits(
+            "cannot be written", warns=True), fails=True, want=("rw",))),
         ("no kept version", lambda: waits("no version to go back", has_kept=False)),
         ("an update staged", lambda: waits("staged", staged={"digest": "s"})),
         ("this version is itself of the older key", lambda: waits("this version itself", own=loader(b"key1"),

@@ -30,5 +30,6 @@ config:
   install-commands:
   - install -Dm644 out/cannot-start.efi "%{install-root}%{indep-libdir}/rouge/stop/cannot-start.efi"
   - install -Dm755 keep-screen "%{install-root}%{libexecdir}/rouge/keep-screen"
+  - install -Dm755 shared-efi "%{install-root}%{libexecdir}/rouge/shared-efi"
   - install -Dm644 50-rouge-keep-screen.conf "%{install-root}%{indep-libdir}/systemd/system/systemd-boot-update.service.d/50-rouge-keep-screen.conf"
   - install -Dm644 -t "%{install-root}%{datadir}/licenses/rouge-cannot-start" %{datadir}/licenses/rouge-desktop-fonts/Inter-LICENSE.txt

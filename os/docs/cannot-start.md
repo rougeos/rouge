@@ -14,7 +14,7 @@ So a person who opens the loader's menu sees one entry more, "Help with starting
 
 It is not an entry in `loader/entries`, because bootc takes that folder as its own: it replaces it whole at every update and going back, and its rollback asserts that there are exactly two entries.
 
-- `/usr/libexec/rouge/keep-screen` copies it there at every start, where the loader is kept current (`systemd-boot-update.service`), and writes only what differs. It comes with the first start that runs the unit.
+- `/usr/libexec/rouge/keep-screen` copies it there at every start (to the boot partition, where the boot images have one of their own: [install.md](install.md)), where the loader is kept current (`systemd-boot-update.service`), and writes only what differs. It comes with the first start that runs the unit.
 - The installer writes it before anything else, with `installation` in `EFI/rouge/cannot-start.words`. The installed system's first start removes that file. A disk cut before bootc has written the loader still holds nothing the firmware starts. In partitions given beside another system ([install.md](install.md)) it is written once the root names its start-up partition, and the word goes before the system gets its name, so a finished one never says that it did not finish.
 - `rouge-esp-pieces` takes a one-shot that names it as the start that follows it.
 

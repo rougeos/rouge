@@ -51,7 +51,10 @@ rouge_boot_failed() {
     version=
     counted=
     where=${ROUGE_TEST_ESP:-/run/rouge-boot-failed}
-    uuid=$(text LoaderDevicePartUUID | tr 'A-F' 'a-f')
+    # The partition the boot image came from, which holds the entries too: not
+    # always the loader's own (T1619).
+    uuid=$(text StubDevicePartUUID | tr 'A-F' 'a-f')
+    [ -n "$uuid" ] || uuid=$(text LoaderDevicePartUUID | tr 'A-F' 'a-f')
     if [ -n "${ROUGE_TEST_ESP:-}" ] || { [ -n "$uuid" ] && mkdir -p "$where" &&
         mount -t vfat -o nodev,nosuid,noexec "/dev/disk/by-partuuid/$uuid" "$where"; }; then
         entries=$where/loader/entries

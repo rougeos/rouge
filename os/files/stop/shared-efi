@@ -1,0 +1,24 @@
+#!/bin/sh
+# The boot loader on a start-up partition that another system shares (Windows,
+# task T1619). There it is at /efi, mounted read-only, so that an ordinary start
+# of ours writes nothing on it. Only when the loader on it is not this image's
+# is it made writable, for `bootctl update`, and read-only again however that
+# ends. systemd-boot-update.service then finds nothing left to do. Elsewhere
+# /efi is an empty folder and nothing happens.
+# The ROUGE_TEST_ variables are for its test (rouge-update self-test).
+set -eu
+efi=${ROUGE_TEST_EFI:-/efi}
+from=${ROUGE_TEST_LOADER:-/usr/lib/systemd/boot/efi}
+mountpoint -q "$efi" || exit 0
+
+differs=
+for new in "$from"/systemd-boot*.efi.signed; do
+    old=$efi/EFI/systemd/$(basename "$new" .signed)
+    [ -f "$old" ] && [ "$(sha256sum <"$new")" = "$(sha256sum <"$old")" ] || differs=1
+done
+[ -n "$differs" ] || exit 0
+
+trap 'mount -o remount,ro,nosuid,nodev,noexec "$efi"' EXIT
+trap 'exit 1' TERM
+mount -o remount,rw,nosuid,nodev,noexec "$efi"
+bootctl --variables=no --graceful update
