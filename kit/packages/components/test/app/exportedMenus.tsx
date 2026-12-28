@@ -30,9 +30,9 @@ const MIN = { width: 200, height: 150 };
 const SIZE = { width: 420, height: 300 };
 
 const Bold = command("text.bold", { title: "Bold" });
-const Erase = command("text.erase_all", { title: "Erase_All" });
+const Erase = command("text.eraseAll", { title: "Erase_All" });
 const One = command("recent.one", { title: "One" });
-const KEYMAP = defineShortcuts([Bold, Erase, One], { "text.bold": "Mod+B", "text.erase_all": "Mod+Shift+Backspace", "recent.one": "none" });
+const KEYMAP = defineShortcuts([Bold, Erase, One], { "text.bold": "Mod+B", "text.eraseAll": "Mod+Shift+Backspace", "recent.one": "none" });
 const MENUS: MenuBarMenu[] = [
   { title: "Text", items: [item(Bold), separator, submenu("Recent", [item(One)])] },
   { title: "Edit", items: [item(Erase)] },

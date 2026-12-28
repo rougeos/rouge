@@ -14,7 +14,7 @@ use std::cell::{Cell, RefCell};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU32, Ordering};
 
-use kit_core::ROOT;
+use kit_core::{NodeId, ROOT};
 use serde_json::Value;
 
 use crate::bus::menus;
@@ -48,8 +48,7 @@ fn of(slot: Slot) -> std::rc::Rc<Of> {
 }
 
 /// After a batch, once each window has what it draws: the menus that were published with it.
-pub(crate) fn after_batch(h: &Host) {
-    let published = h.program.tree.borrow_mut().take_published();
+pub(crate) fn after_batch(h: &Host, published: &[(NodeId, Arc<Value>)]) {
     if !crate::shape::takes_menus() || published.is_empty() {
         return;
     }

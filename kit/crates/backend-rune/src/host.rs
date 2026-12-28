@@ -619,7 +619,10 @@ impl Host {
         let is_drawn_again = if let Some(moves) = moves {
             crate::windows::after_batch(self, left, moves);
             #[cfg(target_os = "linux")]
-            crate::menu_address::after_batch(self);
+            {
+                let published = self.program.tree.borrow_mut().take_published();
+                crate::menu_address::after_batch(self, &published);
+            }
             self.take_share(tx)
         } else {
             crate::shell::after_batch(&self.program, left);
