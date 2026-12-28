@@ -4939,14 +4939,22 @@ mod root {
     /// runs first, then the real resizer. SIGTERM ends the script with the
     /// status of a cancel; `real BYTES` is the real resizer as a step of it,
     /// `hang SECONDS` a wait that SIGTERM ends.
+    ///
+    /// It starts with the stops blocked (`resizer_start`). python3 unblocks
+    /// them: not every `env --default-signal` does (uutils' only resets the
+    /// handler).
     fn stand_in(base: &std::path::Path, name: &str, what: &str) {
         use std::os::unix::fs::PermissionsExt;
+        // python3 does not start with a folder as its standard input, which
+        // waits on 3 meanwhile; the last two signals it ignores by itself.
+        const UNBLOCK: &str = "import os, signal, sys; os.dup2(3, 0); os.close(3); signal.pthread_sigmask(signal.SIG_SETMASK, []); \
+                               [signal.signal(s, signal.SIG_DFL) for s in (signal.SIGPIPE, signal.SIGXFSZ)]; os.execv(sys.argv[1], sys.argv[1:])";
         let w = base.join(name);
         let real = format!("ROUGE_TEST_RESIZE=$n {{exec}} env --block-signal=TERM,INT,HUP {t} space::root::the_resizer \
                             --exact --ignored --nocapture >/dev/null", t = std::env::current_exe().unwrap().display());
         std::fs::write(&w, format!(
             "#!/bin/sh\n\
-             [ -n \"$UNBLOCKED\" ] || exec env --default-signal=TERM,INT,HUP UNBLOCKED=1 /bin/sh \"$0\" \"$@\"\n\
+             [ -n \"$UNBLOCKED\" ] || UNBLOCKED=1 exec python3 -Ic '{UNBLOCK}' /bin/sh \"$0\" \"$@\" 3<&0 </dev/null\n\
              trap 'exit {c}' TERM\n\
              at=/proc/$$/fd/0\n\
              real() {{ n=$1; {step}; }}\n\
@@ -5914,7 +5922,10 @@ mod root {
         let lo = out(&format!("truncate -s 16M {s} && losetup -f --show {s}", s = stuck.display()));
         assert!(sh(&format!("dmsetup create acc-stuck --table '0 32768 linear {} 0'", lo.trim())));
         suspend("acc-stuck", true);
-        let flag = slow_resize(&base, "trap '' TERM; exec dd if=/dev/mapper/acc-stuck of=/dev/null bs=4096 count=1 iflag=direct 2>/dev/null");
+        // Not dd: uutils' cannot read a block device with O_DIRECT. The folder
+        // stays open in it, on 3.
+        let flag = slow_resize(&base, r#"trap '' TERM; exec python3 -Ic 'import mmap, os
+os.preadv(os.open("/dev/mapper/acc-stuck", os.O_RDONLY | os.O_DIRECT), [mmap.mmap(-1, 4096)], 0)' 3<&0 </dev/null 2>/dev/null"#);
         std::fs::write(&flag, b"").unwrap();
         set_kill_wait(Duration::from_secs(1));
         folder::set_flush_ceiling(Duration::from_secs(2));
@@ -6807,6 +6818,14 @@ mod root {
         let _torn = Torn(base.clone());
         sh("udevadm settle -t 10");
         crate::own::account_for_tests(&base.join("area"), "fc", 6 << 30, "correct horse battery").unwrap();
+        // In one process there is one service, so its wipe of a name that has a change
+        // and no more is here too (task T2341).
+        assert_eq!(crate::own::wipe_for_tests("gone"), Err(format!("gone{}", crate::steps::NO_ACCOUNT)));
+        let area = crate::store::Area::open(&base.join("area")).unwrap();
+        area.write_intent("gone", &crate::store::Intent::Passwd { kind: "password".into(), old: 0, new: 2, verified: true, before: vec![0, 1], uuid: "x".into(),
+                                                                 fp: "x".into(), sweep: vec![], entry: None }).unwrap();
+        assert_eq!(crate::own::wipe_for_tests("gone").map(|r| r["erased_keyslots"].clone()), Ok(serde_json::json!(0)));
+        assert_eq!(area.read_intent("gone"), Ok(None));
         let file = disk().image("fc").unwrap();
         let held = allocated_bytes(&file);
         std::fs::write("/run/rouge/accounts/test-pause", "fail signin fc 1\n").unwrap();
@@ -6816,6 +6835,24 @@ mod root {
         rouge_peer::log!("MEASURE the service's sign-in failed: {} -> {} MiB set aside", held >> 20, now >> 20);
         assert!(now <= held + 2 * STEP, "{} MiB stayed set aside, {} MiB before", now >> 20, held >> 20);
         assert!(!folder::is_open("fc").unwrap());
+        // The next one opens it, and each part of it that can take long has its name
+        // (task T2409). In one process there is one service, so it is here.
+        std::fs::remove_file("/run/rouge/accounts/test-pause").unwrap();
+        crate::slow::every();
+        let t = Instant::now();
+        crate::own::sign_in_for_tests("fc", "correct horse battery").unwrap();
+        let (took, steps) = (t.elapsed(), crate::slow::every());
+        let named: Duration = steps.iter().map(|(_, t)| *t).sum();
+        rouge_peer::log!("MEASURE a sign-in of {:.3} s, {:.3} s of it without a name: {steps:?}", took.as_secs_f64(), took.saturating_sub(named).as_secs_f64());
+        assert!(named <= took, "a wait inside another was counted twice");
+        let names: BTreeSet<&str> = steps.iter().map(|(s, _)| *s).collect();
+        let long = ["waiting for the user's lock", "looking for a change that was cut", "closing what was left open", "making a loop device",
+                    "reading the folder's header", "checking the password", "waiting for a turn", "opening a key slot", "reading a key slot",
+                    "opening the volume", "opening the folder", "waiting for the folder's lock", "waiting for the space lock", "planning the folder's space",
+                    "mounting the folder", "giving the folder its space", "measuring the space", "making the session's files", "noting the sign-in",
+                    "writing the records", "letting a loop device go", "writing the lists of accounts"];
+        assert_eq!(long.iter().filter(|s| !names.contains(*s)).collect::<Vec<_>>(), Vec::<&&str>::new(), "without a name; there are {names:?}");
+        sign_out("fc");
     }
 
     /// A growth that a request stops while its room is being set aside grows

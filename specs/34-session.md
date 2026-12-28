@@ -54,6 +54,14 @@ One script, `rouge-screen`, holds the rules, as these units: at the announcement
 
 The sign-in screen's compositor speaks to the account service on a socket of its own (`/run/rouge/greet`, that user's alone; `os/accounts/src/greet.rs` says the words), and only the process that leads the greeter's session is answered. An admitted connection is told `{"answer":"ready"}` before anything is read, as on the lock screen's socket (26, section 18.4), and the request follows that line; a refused one is closed without a word. The service opens the folder, starts the session behind the sign-in screen, brings it forward and stops the sign-in screen once the session has shown a frame, and undoes what the try did when it does not come to that. A sign-in that is given up (its connection closed) before the session is brought forward is taken back. A try under way is noted under `/run`: a service that finds the note at its start undoes the try.
 
+After a wrong password the answer can have `password_set` ([26](26-account-service.md), section 18.5): how the password that counts now was set, for somebody who still types the one before. It is there only while that password counts, and only where it was not set with the one before.
+
+- `what` is `password_by_administrator`, `password_by_recovery_key` or `password_by_repair`. For a word that is not known here, the screen says that a new password was set.
+- `time` is in seconds since 1970. The screen shows the date.
+- `by` is who did it (`name`, `display_name`), for an administrator's alone.
+
+Example: "Eve set a new password for this account on 28 December."
+
 
 ## 3. The compositor: the contract
 
